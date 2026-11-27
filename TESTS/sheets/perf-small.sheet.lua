@@ -1,0 +1,496 @@
+-- How long the actions of the page take against a made-up vault of 200 open and 600 done tasks in 6 areas (app
+-- `perf-hub-small` of .testing.lua, tools/sheet-perf-vault.mjs; three vaults in the settings of the hub). The same
+-- steps against 1500 open and 4500 done tasks in 60 areas: perf-large.sheet.lua (the two files are the same from the
+-- line `-- the steps` on; tools/sheet-perf-vault.test.mjs holds them to it). Numbers, not a check: each `measure` has
+-- only a wide `max` that says "something hangs". Run it several times for the median and the spread:
+--   testing sheets run --sheet perf-small --root . --repeat 5 --result
+-- What each number is (all in ms of the page, `performance.now()` since the start of the navigation, or around an
+-- action in the page without the driver):
+--   start: ...            the start of the page: hello (and how many before the engine was ready), pairing, the list
+--                         from the hub (snapshot), the vault list, the list drawn, the vault entries of the menu
+--                         Project usable (that is the "choice of the vault" a person waits for)
+--   api: ...              one request of the page to the hub, timed in the page: a write that changes nothing (the
+--                         engine call alone, no scan after it), a status change, a new task, a task done, a task moved
+--                         in its list and to another area (each of these waits for the engine and then for the scan of
+--                         the whole vault, settle_write), a small board, one with a photo behind and one over 1 MiB
+--                         (board_save and the scan), a read that needs the engine while nothing else runs, and the same
+--                         read while a board with a photo is being saved
+--   ui: ...               the same as a person does it, from the click to what the page shows: a new task through the
+--                         capture dialog, a status changed in the detail, a board with a picture closed (saved), and
+--                         the longest time the page could not run anything while that board was saved
+-- The real vault and the installed app are compared by hand: tasks-desktop/abnahme-startzeit-und-whiteboard-speichern-am-echten-vault.
+local ID = "tasks-desktop.perf-small"
+local APP = "perf-hub-small"
+local TITLE = "tasks-desktop: how long start, task writes and boards take (vault of 200 open tasks)"
+
+-- the steps (the same in perf-small and perf-large)
+
+local TARGET = "perf-00/perf-target"
+local OTHER = "perf-00/perf-other"
+-- Open like TARGET and never changed otherwise: a reorder needs both in one group (status), and OTHER flips to doing.
+local TICK = "perf-00/perf-tick"
+-- The longest a single action may take before the sheet says it hangs: a measure past it is red (the value is kept),
+-- and each reading of a measure may take as long (its `timeout`, below; testing.nvim gives a reading 2 s without it).
+local HANG = 60000
+-- The start may take longer: with 6000 tasks the list came after 44 to 81 s (the first snapshot ran into the 30 s of
+-- the engine, 2026-11-28).
+local START = 5 * HANG
+
+-- Helpers in the page, put there once after the start: requests of the page with its session, an operation of
+-- tasks-ops/1, timing, a picture behind a board, the entries of the resource timing.
+local HELPERS = [==[(() => {
+  performance.setResourceTimingBufferSize(10000);
+  const token = () => sessionStorage.getItem('tasks-desktop.session');
+  const req = async (path, body) => {
+    const init = { cache: 'no-store', credentials: 'omit', headers: { Authorization: 'Bearer ' + token() } };
+    if (body !== undefined) {
+      init.method = 'POST';
+      init.headers['Content-Type'] = 'application/json';
+      init.body = typeof body === 'string' ? body : JSON.stringify(body);
+    }
+    const r = await fetch(path, init);
+    if (!r.ok) throw new Error(path + ': ' + r.status + ' ' + (await r.text()));
+    return r.json();
+  };
+  let n = 0;
+  const op = async (ops) => {
+    const d = await req('/api/tasks/ops', { client_op_id: 'perf-' + Date.now() + '-' + n++, ops });
+    const bad = d.results.find((e) => !e.ok);
+    if (bad) throw new Error(JSON.stringify(bad));
+    return d;
+  };
+  const timed = async (fn) => {
+    const t = performance.now();
+    await fn();
+    return performance.now() - t;
+  };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // The first entry of the resource timing whose address matches, and its end since the start of the navigation.
+  const entries = (re) => performance.getEntriesByType('resource').filter((e) => re.test(new URL(e.name).pathname));
+  const first = (re) => {
+    const e = entries(re)[0];
+    if (!e) throw new Error('no request to ' + re);
+    return e;
+  };
+  // A picture behind a board as a photo is: 1600 x 1000 of soft colours with grain, as a JPEG (the page makes every
+  // picture at most 1600 on its longer edge, BoardEditor IMAGE_EDGE, at quality 0.85). `grain` decides its size: 6 is
+  // about a photo of a whiteboard, 55 a picture as large as a busy photo gets. Always the same picture (seeded).
+  const picture = async (kind, grain) => {
+    const c = document.createElement('canvas');
+    c.width = 1600;
+    c.height = 1000;
+    const g = c.getContext('2d');
+    const img = g.createImageData(c.width, c.height);
+    let s = 7;
+    const rnd = () => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296;
+    for (let y = 0; y < c.height; y++)
+      for (let x = 0; x < c.width; x++) {
+        const i = (y * c.width + x) * 4;
+        img.data[i] = 120 + 100 * Math.sin(x / 210) + rnd() * grain;
+        img.data[i + 1] = 120 + 100 * Math.cos(y / 170) + rnd() * grain;
+        img.data[i + 2] = 120 + 90 * Math.sin((x + y) / 330) + rnd() * grain;
+        img.data[i + 3] = 255;
+      }
+    g.putImageData(img, 0, 0);
+    if (kind === 'url') return c.toDataURL('image/jpeg', 0.85);
+    return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.95));
+  };
+  // A write that must have changed a file: one that changed nothing would be timed without the scan after it.
+  const changed = (d) => {
+    if (!d.results.some((e) => (e.changed_ids ?? []).length > 0)) throw new Error('nothing changed: ' + JSON.stringify(d.results));
+    return d;
+  };
+  const stroke = (y) => {
+    const points = [];
+    for (let i = 0; i <= 40; i++) points.push(200 + i * 30, y + Math.sin(i / 3) * 40, 0.6);
+    return { tool: 'pen', color: 'text', width: 6, points };
+  };
+  // A board as the page saves it: its ink and an SVG preview (with the picture when there is one, as the page does
+  // while the preview stays below 2 MB, ink.ts previewSvg).
+  const board = (href) => {
+    const page = { background: 'grid', strokes: [stroke(300), stroke(500), stroke(700)] };
+    if (href) page.image = { href, x: 0, y: 0, w: 1600, h: 1000 };
+    const ink = JSON.stringify({ schema: 'tasks-ink/1', pages: [page] });
+    const paths = page.strokes.map((s) => '<path d="M' + s.points.filter((_, i) => i % 3 !== 2).join(' ') + '"/>').join('');
+    const pic = href && href.length < 2 * 1024 * 1024 - 64 * 1024 ? '<image href="' + href + '" x="0" y="0" width="1600" height="1000"/>' : '';
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000">' + pic + paths + '</svg>';
+    return { ink, svg };
+  };
+  let boards = 0;
+  const boardBody = (id, href) => {
+    const b = board(href);
+    const name = 'perf-' + (href ? 'photo' : 'small') + '-' + Date.now() + '-' + boards++;
+    return JSON.stringify({ id, name, ink: b.ink, svg: b.svg });
+  };
+  const saveBoard = async (id, href) => {
+    const d = await req('/api/tasks/board', boardBody(id, href));
+    if (!d.results?.[0]?.ok) throw new Error(JSON.stringify(d));
+    return d;
+  };
+  // The answer of the hub to a board as a number: its HTTP status, or 0 when the request did not get one (the connection
+  // was closed while the body was sent).
+  const boardStatus = async (id, href) => {
+    const body = boardBody(id, href);
+    window.__boardBytes = body.length;
+    try {
+      const r = await fetch('/api/tasks/board', {
+        method: 'POST',
+        cache: 'no-store',
+        credentials: 'omit',
+        headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' },
+        body,
+      });
+      return r.status;
+    } catch {
+      return 0;
+    }
+  };
+  // The status the next change sets on a task that is open at first: doing, open, doing, ...
+  let flip = 'open';
+  window.__perf = {
+    req, op, changed, timed, sleep, entries, first, picture, boardBody, saveBoard, boardStatus,
+    flip: () => (flip = flip === 'doing' ? 'open' : 'doing'),
+  };
+  return true;
+})()]==]
+
+-- A request of the page to the hub, timed in the page: `body` is JavaScript that awaits what is timed.
+local function api(name, body, unit, hang)
+  return {
+    measure = "(async () => { const p = window.__perf; " .. body .. " })()",
+    name = name,
+    unit = unit or "ms",
+    max = hang or HANG,
+    timeout = hang or HANG,
+  }
+end
+
+-- The resource timing of a request of the start, since the start of the navigation.
+local function start(name, re, field)
+  return {
+    measure = "window.__perf.first(" .. re .. ")." .. field,
+    name = "start - " .. name,
+    unit = "ms",
+    max = START,
+  }
+end
+
+local CAPTURE = 'dialog[aria-labelledby="capture-title"]'
+local BOARD = "dialog.board"
+
+local sheet = {
+  id = ID,
+  task = "tasks-desktop/sheet-dauer-der-button-aktionen-messen-start-task-whiteboard",
+  title = TITLE,
+  engine = "browser",
+  app = APP,
+  sizes = { { cols = 1200, rows = 900 } },
+  steps = {
+    -- the start: the link of the hub (a pairing code), the list with the target task open
+    {
+      open = "${link}&view=list&open=" .. TARGET,
+      note = "the page, as a click in the hub opens it",
+    },
+    {
+      wait = "document.querySelector('button.mb-trigger[data-for=\"project\"]') !== null",
+      timeout = 30000,
+      note = "the menu bar is there",
+    },
+    {
+      click = 'button.mb-trigger[data-for="project"]',
+      note = "the menu Project open while the page starts",
+    },
+    {
+      -- Each part is noted the first time it holds (the wait asks often): the list drawn, and the vault entries of the
+      -- menu, all three there and none disabled (they are disabled until the list is read).
+      wait = [==[(() => {
+        const s = (window.__seen ??= {});
+        const now = performance.now();
+        if (s.list === undefined && document.querySelectorAll('.rows .line').length > 0) s.list = now;
+        const radios = [...document.querySelectorAll('[data-menu="project"] [role="menuitemradio"]')];
+        if (s.vaults === undefined && radios.length === 3 && radios.every((r) => !r.disabled)) s.vaults = now;
+        return s.list !== undefined && s.vaults !== undefined;
+      })()]==],
+      timeout = START,
+      note = "the list is drawn and the three vaults can be chosen in the menu",
+    },
+    { press = "Escape", note = "the menu closed" },
+    { expect = HELPERS, note = "the helpers of the measures" },
+    {
+      measure = "performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd",
+      name = "start - page loaded (DOMContentLoaded)",
+      unit = "ms",
+      max = START,
+    },
+    start("hello answered (first)", "/\\/api\\/tasks\\/hello$/", "responseEnd"),
+    {
+      measure = "window.__perf.entries(/\\/api\\/tasks\\/hello$/).filter((e) => e.startTime < window.__seen.list).length",
+      name = "start - hello calls until the list",
+      unit = "calls",
+    },
+    start("paired (session exchanged)", "/\\/auth\\/exchange$/", "responseEnd"),
+    start("snapshot answered", "/\\/api\\/tasks\\/snapshot$/", "responseEnd"),
+    {
+      measure = "(() => { const e = window.__perf.first(/\\/api\\/tasks\\/snapshot$/); return e.responseEnd - e.requestStart })()",
+      name = "start - snapshot request to answer",
+      unit = "ms",
+      max = START,
+    },
+    start("vault list answered", "/\\/api\\/vaults$/", "responseEnd"),
+    { measure = "window.__seen.list", name = "start - list drawn", unit = "ms", max = START },
+    {
+      measure = "window.__seen.vaults",
+      name = "start - vault entries of the menu usable",
+      unit = "ms",
+      max = START,
+    },
+
+    -- the hub alone, from the page: what the engine and the scan after a write cost
+    api(
+      "api - write without a change (engine only)",
+      "const t = performance.now(); const d = await p.op([{ op: 'set', id: '"
+        .. TARGET
+        .. "', patch: { status: 'open' } }]); "
+        .. "if ((d.results[0].changed_ids ?? []).length > 0) throw new Error('it changed: ' + JSON.stringify(d.results[0])); "
+        .. "return performance.now() - t;"
+    ),
+    api(
+      "api - status change (engine and scan)",
+      "return p.timed(async () => p.changed(await p.op([{ op: 'set', id: '"
+        .. OTHER
+        .. "', patch: { status: p.flip() } }])));"
+    ),
+    api(
+      "api - new task (engine and scan)",
+      "return p.timed(async () => p.changed(await p.op([{ op: 'new', area: 'perf-00', title: 'Perf new ' + Date.now() }])));"
+    ),
+    api(
+      "api - task done (engine and scan)",
+      "const made = await p.op([{ op: 'new', area: 'perf-00', title: 'Perf done ' + Date.now() }]); "
+        .. "const id = made.results[0].id; "
+        .. "const preview = await p.req('/api/tasks/done_preview?id=' + id); "
+        .. "return p.timed(async () => p.changed(await p.op([{ op: 'done', id, confirm: preview.confirm }])));"
+    ),
+    -- A task moved: to another place in its list (a drag in the list or on the board, `reorder`; TICK goes before and
+    -- after TARGET in turn, so every run writes), and to another area (`move_area`: the file is renamed and every place
+    -- that names the old id is written; a new task each run, so nothing names it and the vault does not fill up).
+    api(
+      "api - task reordered (engine and scan)",
+      "window.__before = !window.__before; const where = window.__before ? { before: '"
+        .. TARGET
+        .. "' } : { after: '"
+        .. TARGET
+        .. "' }; "
+        .. "return p.timed(async () => p.changed(await p.op([{ op: 'reorder', id: '"
+        .. TICK
+        .. "', ...where }])));"
+    ),
+    api(
+      "api - task moved to another area (engine and scan)",
+      "const made = await p.op([{ op: 'new', area: 'perf-00', title: 'Perf move ' + Date.now() }]); "
+        .. "const id = made.results[0].id; "
+        .. "return p.timed(async () => p.changed(await p.op([{ op: 'move_area', id, to_area: 'perf-01' }])));",
+      "ms",
+      -- a move writes every file that names the task: with 6000 tasks it took longer than a minute (2026-11-28)
+      5 * HANG
+    ),
+    api("api - small board saved", "return p.timed(() => p.saveBoard('" .. OTHER .. "', null));"),
+    api(
+      "api - board with a photo saved",
+      "const href = await p.picture('url', 6); window.__href = href; return p.timed(() => p.saveBoard('"
+        .. OTHER
+        .. "', href));"
+    ),
+    api(
+      "api - request size of the board with a photo",
+      "return p.boardBody('" .. OTHER .. "', window.__href).length / 1024;",
+      "KiB"
+    ),
+    api(
+      "api - engine read while idle",
+      "return p.timed(() => p.req('/api/tasks/done_preview?id=' + '" .. TARGET .. "'));"
+    ),
+    api(
+      "api - engine read while a photo board saves",
+      "const saving = p.saveBoard('"
+        .. OTHER
+        .. "', window.__href); await p.sleep(30); "
+        .. "const ms = await p.timed(() => p.req('/api/tasks/done_preview?id=' + '"
+        .. TARGET
+        .. "')); await saving; return ms;"
+    ),
+    -- A board whose request is larger than 1 MiB (a busy photo: the page lets its preview reach 2 MB): `board` is an
+    -- upload path with its own limit (crates/tasks-hub/src/server/boards.rs `within_board`), not the 1 MiB of the other
+    -- API bodies. The number is the HTTP status (200), 413 if the general limit caught it again, or 0 when the browser
+    -- saw the connection closed; `max` holds it to 200.
+    {
+      measure = "(async () => { const p = window.__perf; const href = await p.picture('url', 55); window.__bigHref = href; "
+        .. "return p.boardStatus('"
+        .. OTHER
+        .. "', href); })()",
+      name = "api - answer to a board over 1 MiB (HTTP status)",
+      unit = "status",
+      min = 200,
+      max = 200,
+    },
+    {
+      measure = "window.__perf.timed(() => window.__perf.saveBoard('"
+        .. OTHER
+        .. "', window.__bigHref))",
+      name = "api - board over 1 MiB saved",
+      unit = "ms",
+      max = HANG,
+    },
+    {
+      measure = "window.__boardBytes / 1024",
+      name = "api - request size of that board",
+      unit = "KiB",
+    },
+
+    -- as a person does it: from the action to what the page shows
+    {
+      expect = "(() => { const b = [...document.querySelectorAll('button.row')].find((r) => r.textContent.includes('"
+        .. TARGET
+        .. "')); if (b) b.dataset.perfTarget = ''; return b !== undefined; })()",
+      note = "the row of the target task",
+    },
+    { click = "button.row[data-perf-target]", note = "its detail opened, as a person does" },
+    {
+      wait = "document.querySelector('aside.detail select[data-field=\"status\"]') !== null",
+      timeout = 10000,
+      note = "the detail of the target task",
+    },
+    {
+      measure = [==[(async () => {
+        const select = document.querySelector('aside.detail select[data-field="status"]');
+        const title = () => document.querySelector('aside.detail [data-field="title"]');
+        const want = select.value === 'doing' ? 'open' : 'doing';
+        const t = performance.now();
+        select.value = want;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        const answered = () => window.__perf.entries(/\/api\/tasks\/ops$/).some((e) => e.startTime >= t);
+        while (!(answered() && title() && !title().readOnly)) {
+          if (performance.now() - t > 30000) throw new Error('the write was not answered in 30 s');
+          await new Promise((r) => setTimeout(r, 5));
+        }
+        return performance.now() - t;
+      })()]==],
+      name = "ui - status changed in the detail",
+      unit = "ms",
+      max = HANG,
+    },
+    { click = 'aside.detail [data-attach="board"]', note = "a new board of the target task" },
+    { wait = "document.querySelector('" .. BOARD .. "')?.open === true", timeout = 10000 },
+    {
+      -- The picture through the file field of the board, as a person picks a photo.
+      expect = [==[(async () => {
+        const blob = await window.__perf.picture('blob', 6);
+        const input = document.querySelector('dialog.board input[type="file"]');
+        const dt = new DataTransfer();
+        dt.items.add(new File([blob], 'photo.jpg', { type: 'image/jpeg' }));
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+      })()]==],
+      note = "a photo behind the board",
+    },
+    {
+      wait = "document.querySelector('dialog.board svg[role=\"img\"] image') !== null",
+      timeout = 10000,
+      note = "the picture is on the board",
+    },
+    {
+      measure = [==[(async () => {
+        const d = document.querySelector('dialog.board');
+        const surface = d.querySelector('svg[role="img"]');
+        const box = surface.getBoundingClientRect();
+        const at = (f) => ({ clientX: box.x + box.width * f, clientY: box.y + box.height * 0.5 });
+        const base = { pointerType: 'pen', pointerId: 21, isPrimary: true, bubbles: true, button: 0, buttons: 1, pressure: 0.7 };
+        surface.dispatchEvent(new PointerEvent('pointerdown', { ...base, ...at(0.3) }));
+        for (const f of [0.35, 0.4, 0.45, 0.5, 0.55, 0.6]) surface.dispatchEvent(new PointerEvent('pointermove', { ...base, button: -1, ...at(f) }));
+        surface.dispatchEvent(new PointerEvent('pointerup', { ...base, buttons: 0, pressure: 0, ...at(0.6) }));
+        // The page while the board is saved: the longest gap of a timer that asks every 10 ms, and the long tasks.
+        let stall = 0;
+        let last = performance.now();
+        let ticking = true;
+        const tick = () => {
+          const now = performance.now();
+          stall = Math.max(stall, now - last - 10);
+          last = now;
+          if (ticking) setTimeout(tick, 10);
+        };
+        setTimeout(tick, 10);
+        const t = performance.now();
+        d.querySelector('header button').click();
+        while (d.isConnected && d.open && performance.now() - t < 30000) await new Promise((r) => setTimeout(r, 5));
+        if (d.isConnected && d.open) throw new Error('still open after 30 s: ' + d.textContent.slice(0, 200));
+        const ms = performance.now() - t;
+        ticking = false;
+        window.__stall = stall;
+        return ms;
+      })()]==],
+      name = "ui - board with picture closed (saved)",
+      unit = "ms",
+      max = HANG,
+    },
+    {
+      measure = "window.__stall",
+      name = "ui - longest stall of the page while saving",
+      unit = "ms",
+    },
+    -- The write of the board settled (the title of the detail is read only until the list is read again, as
+    -- ui/e2e/app.spec.ts settled() asks): a task created while a write is on its way is not sent, and the capture
+    -- dialog closes all the same.
+    {
+      wait = "(() => { const t = document.querySelector('aside.detail [data-field=\"title\"]'); "
+        .. "return t !== null && !t.readOnly; })()",
+      timeout = HANG,
+      note = "the write of the board settled",
+    },
+    -- The float of the target task closed first, as ui/e2e/app.spec.ts capture() does (closeFloat).
+    {
+      click = "dialog.peek[open] button[data-close]",
+      note = "the float of the target task closed",
+    },
+    { wait = "document.querySelector('dialog.peek[open]') === null", timeout = 10000 },
+    { press = "c", note = "the capture dialog" },
+    {
+      wait = "document.querySelector('" .. CAPTURE .. "')?.open === true",
+      timeout = 10000,
+    },
+    {
+      measure = [==[(async () => {
+        const d = document.querySelector('dialog[aria-labelledby="capture-title"]');
+        const title = d.querySelector('input[type="text"][maxlength="300"]');
+        const name = 'Perf capture ' + Date.now();
+        title.value = name;
+        title.dispatchEvent(new Event('input', { bubbles: true }));
+        const area = d.querySelector('select[required]');
+        area.value = 'perf-00';
+        area.dispatchEvent(new Event('change', { bubbles: true }));
+        const t = performance.now();
+        d.querySelector('button[type="submit"]').click();
+        // Made: the dialog is closed and the new task is open in its detail (as ui/e2e/app.spec.ts capture()).
+        const made = () => !(d.isConnected && d.open) && [...document.querySelectorAll('aside.detail .task-title')].some((e) => e.textContent === name);
+        while (!made() && performance.now() - t < 30000) await new Promise((r) => setTimeout(r, 5));
+        if (!made()) throw new Error('not made in 30 s: ' + (d.isConnected && d.open ? d.textContent.slice(0, 200) : 'dialog closed') + '; connected ' + d.isConnected + ', open dialogs ' + document.querySelectorAll('dialog[open]').length + ', ops ' + window.__perf.entries(/\/api\/tasks\/ops$/).filter((e) => e.startTime >= t).length + ', title field ' + title.value);
+        return performance.now() - t;
+      })()]==],
+      name = "ui - new task (Create to dialog closed)",
+      unit = "ms",
+      max = HANG,
+    },
+    { press = "Escape", note = "the float of the new task closed" },
+  },
+}
+
+-- Every measure may take as long as an action may before it hangs: the plan of the runner grows with it.
+-- (a sheet loads without the globals of Lua: no ipairs)
+for i = 1, #sheet.steps do
+  local step = sheet.steps[i]
+  if step.measure and not step.timeout then
+    step.timeout = HANG
+  end
+end
+
+return sheet
