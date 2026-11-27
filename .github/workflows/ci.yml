@@ -103,9 +103,27 @@ jobs:
       - if: ${{ !cancelled() }}
         run: cargo deny check
       # No crate version younger than a week (a hijacked release is caught within hours, usually; see
-      # tools/check-lock-age.py).
-      - if: ${{ !cancelled() }}
+      # tools/check-lock-age.py). Its publication dates are kept between runs: a hosted runner starts without them and
+      # asking crates.io for all ~290 crates at one request a second took 5 of the job's 5.5 minutes (2026-11-27).
+      # The cache of GitHub is the repository's and its branch's: a branch ci/<name> reads the dates of main but cannot
+      # write them, and nothing in this job builds a crate (no build script runs here).
+      - id: lock-age-cache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/lock-age-cache.json
+          key: lock-age-${{ hashFiles('Cargo.lock') }}
+          restore-keys: lock-age-
+      - id: lock-age
+        if: ${{ !cancelled() }}
+        env:
+          LOCK_AGE_CACHE: ${{ runner.temp }}/lock-age-cache.json
         run: python3 tools/check-lock-age.py --min-days 7
+      - if: ${{ !cancelled() && steps.lock-age.outcome != 'skipped' && steps.lock-age-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/lock-age-cache.json
+          key: lock-age-${{ hashFiles('Cargo.lock') }}
       # appkit is the one git source: the commit Cargo.lock pins must be the one its tag names now.
       - if: ${{ !cancelled() }}
         run: python3 tools/check-appkit-pin.py
