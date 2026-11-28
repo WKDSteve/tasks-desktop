@@ -5,9 +5,9 @@ import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { menuTab, openExportMenu, submenu } from './menu';
 
-// The tab View of the menu bar against the real hub and engine: only views, with the submenus Review and Repos,
-// the saved views under their own name, the export as a submenu, and the theme and the tiles in Options. Which view
-// is offered where is viewTabMenu.ts (unit tests).
+// The tabs View, Plan and Review of the menu bar against the real hub and engine: only views, the daily ones and the submenu
+// More in View, the saved views under their own name, the export as a submenu, and the theme and the tiles in Options.
+// Which view is offered where is viewTabMenu.ts (unit tests).
 
 test.use({ locale: 'en-US' });
 
@@ -26,51 +26,57 @@ async function pair(page: Page, path: string): Promise<string[]> {
   return problems;
 }
 
-test('View: sections, the submenus Review and Repos, a view chosen from one, its link and its dot', async ({ page }) => {
+test('View: the daily views and More, a view chosen in Review, its link and its dot', async ({ page }) => {
   const problems = await pair(page, '/#view=list');
   await expect(menuTab(page, 'View')).toHaveAccessibleName('View, current: List');
   await menuTab(page, 'View').click();
   const menu = page.getByRole('menu', { name: /^View/ });
   // Views only: no export entry, no tiles, no theme beside them.
   await expect(menu.getByRole('group', { name: 'Daily' })).toBeVisible();
-  for (const name of ['Today', 'List', 'Board', 'Inbox', 'Plan', 'Connections', 'Acceptance']) {
+  for (const name of ['Today', 'List', 'Board', 'Inbox']) {
     await expect(menu.getByRole('menuitemradio', { name, exact: true })).toBeVisible();
   }
-  // Review and Repos hold their views; the calendar and the other dates are in the tab Office: they are not in the tab itself.
+  // Plan, Connections and the Acceptance are in the tabs Plan and Review; the calendar and the other dates are in the tab Office.
+  for (const name of ['Plan', 'Connections', 'Acceptance', 'Statistics']) {
+    await expect(menu.getByRole('menuitemradio', { name, exact: true })).toHaveCount(0);
+  }
   await expect(menu.getByRole('menuitemradio', { name: 'Calendar', exact: true })).toHaveCount(0);
   await expect(menu.getByRole('menuitem', { name: 'Save tasks as CSV file ...' })).toHaveCount(0);
   await expect(menu.getByRole('menuitem', { name: /tiles/ })).toHaveCount(0);
   await expect(menu.getByRole('menuitemradio', { name: 'Dark' })).toHaveCount(0);
-  for (const name of ['Review', 'Repos', 'Export']) await expect(submenu(page, name)).toBeVisible();
-  // The saved views are named so, and are a plain entry of the tab.
-  await expect(menu.getByRole('menuitemradio', { name: 'Saved views', exact: true })).toHaveAttribute('href', /#view=views/);
-
-  // The pointer opens the submenu beside its item; its views are links to their places.
-  await submenu(page, 'Review').hover();
-  const review = page.getByRole('menu', { name: 'Review' });
-  await expect(review.getByRole('menuitemradio')).toHaveText(['Statistics', 'Finished']);
-  await expect(review.getByRole('menuitemradio', { name: 'Finished' })).toHaveAttribute('href', /#view=done/);
-  await review.getByRole('menuitemradio', { name: 'Statistics' }).click();
-  await expect(page).toHaveURL(/#view=stats/);
-  // The view shown is named by the tab and by its submenu.
-  await expect(menuTab(page, 'View')).toHaveAccessibleName('View, current: Statistics');
-  await menuTab(page, 'View').click();
-  await expect(submenu(page, 'Review')).toHaveAccessibleName('Review, current: Statistics');
+  for (const name of ['More', 'Export']) await expect(submenu(page, name)).toBeVisible();
+  // The saved views are named so, and sit in More with the repos.
+  await submenu(page, 'More').hover();
+  const more = page.getByRole('menu', { name: 'More' });
+  await expect(more.getByRole('menuitemradio', { name: 'Saved views', exact: true })).toHaveAttribute('href', /#view=views/);
   await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  // The tab Review: its views are links to their places, and the view shown is named by the tab.
+  await menuTab(page, 'Review').click();
+  const check = page.getByRole('menu', { name: /^Review/ });
+  await expect(check.getByRole('menuitemradio')).toHaveText(['Acceptance', 'Statistics', 'Finished']);
+  await expect(check.getByRole('menuitemradio', { name: 'Finished' })).toHaveAttribute('href', /#view=done/);
+  await check.getByRole('menuitemradio', { name: 'Statistics' }).click();
+  await expect(page).toHaveURL(/#view=stats/);
+  await expect(menuTab(page, 'Review')).toHaveAccessibleName('Review, current: Statistics');
+  await expect(menuTab(page, 'View')).toHaveAccessibleName('View');
   expect(problems).toEqual([]);
 });
 
-test('View: a submenu opens with the keys and the view is chosen with Enter', async ({ page }) => {
+test('Plan: the project tree and the plans are there; a submenu opens with the keys and the view is chosen with Enter', async ({ page }) => {
   await pair(page, '/#view=list');
+  await menuTab(page, 'Plan').click();
+  await expect(page.getByRole('menu', { name: /^Plan/ }).getByRole('menuitemradio').first()).toHaveText('Plan');
+  await page.keyboard.press('Escape');
   await menuTab(page, 'View').focus();
   await page.keyboard.press('ArrowDown');
-  await submenu(page, 'Review').focus();
+  await submenu(page, 'More').focus();
   await page.keyboard.press('ArrowRight');
-  const review = page.getByRole('menu', { name: 'Review' });
-  await expect(review.getByRole('menuitemradio', { name: 'Statistics' })).toBeFocused();
+  const more = page.getByRole('menu', { name: 'More' });
+  await expect(more.getByRole('menuitemradio').first()).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/#view=stats/);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics');
+  await expect(page).toHaveURL(/#view=views/);
 });
 
 test('View: the export is a submenu that names the view it takes', async ({ page }) => {
@@ -114,8 +120,8 @@ test('View: in a narrow window the submenu folds open inside the menu, in the li
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await menuTab(page, 'View').click();
-    await submenu(page, 'Review').click();
-    const time = page.getByRole('menu', { name: 'Review' });
+    await submenu(page, 'More').click();
+    const time = page.getByRole('menu', { name: 'More' });
     await expect(time).toBeVisible();
     await expect(time).toHaveClass(/mb-fold/);
     const box = await time.boundingBox();

@@ -20,12 +20,11 @@ const HINTS = {
     'menu.contacts_import': 'Contacts from a vCard (.vcf) or CSV file (UTF-8) into an area: first a trial run shows what would be made, which are duplicates (a mail a contact already has: never overwritten) and what is not taken over; then you confirm.',
     'menu.contacts_export': 'The contacts as a vCard (3.0 or 4.0) or CSV file to save, all or of an area, a tag or an organisation. In a CSV a cell that a spreadsheet would read as a formula gets a leading apostrophe.',
     'nav.meetings': 'Every meeting of the vault in one list: today, this week, later, the series and the past ones (with a note when the minutes or the result are missing), with a search and filters.',
-    review: 'The views that look back: the numbers of the tasks and the tasks that are finished.',
+    more: 'What fits no other tab: the saved views and the repos.',
     export: 'What the view shown draws: to a file, to the clipboard or to the printer.',
     save: 'Save',
     copy: 'Copy',
     print: 'Print',
-    repos: 'The views of your repos: the tiles of the repos and the light of each one (checkout and CI).',
   },
   de: {
     'nav.calendar': 'Die offenen Tasks an ihren Tagen: ein Monat oder eine Woche, mit dem Balken von Start bis Fällig. Einen Task auf einen Tag ziehen setzt sein Fälligkeitsdatum.',
@@ -45,12 +44,11 @@ const HINTS = {
     'menu.contacts_import': 'Kontakte aus einer vCard- (.vcf) oder CSV-Datei (UTF-8) in einen Bereich: erst zeigt ein Probelauf, was angelegt würde, welche Dubletten sind (eine Mail, die schon ein Kontakt hat: nie überschrieben) und was nicht übernommen wird; dann bestätigst du.',
     'menu.contacts_export': 'Die Kontakte als vCard- (3.0 oder 4.0) oder CSV-Datei zum Speichern, alle oder die eines Bereichs, Tags oder einer Organisation. In einer CSV bekommt eine Zelle, die ein Tabellenprogramm als Formel lesen würde, einen Apostroph davor.',
     'nav.meetings': 'Alle Meetings des Vaults in einer Liste: heute, diese Woche, später, die Serien und die vergangenen (mit Hinweis, wenn Protokoll oder Ergebnis fehlt), mit Suche und Filter.',
-    review: 'Die Ansichten, die zurückblicken: die Zahlen der Tasks und die erledigten Tasks.',
+    more: 'Was in keinen anderen Reiter passt: die gespeicherten Ansichten und die Repos.',
     export: 'Was die gezeigte Ansicht zeichnet: in eine Datei, in die Zwischenablage oder zum Drucker.',
     save: 'Speichern',
     copy: 'Kopieren',
     print: 'Drucken',
-    repos: 'Die Ansichten deiner Repos: die Kacheln der Repos und die Ampel je Repo (Checkout und CI).',
   },
 } as const;
 

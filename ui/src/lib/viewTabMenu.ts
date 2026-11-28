@@ -5,7 +5,10 @@
 // it is missing. The learning plans (learnViews.ts) and the appointments (officeViews.ts: meetings, calendar, timeline,
 // reminders) have a tab of their own.
 
-export type ViewGroupId = 'daily' | 'plan' | 'review' | 'saved' | 'repos';
+export type ViewGroupId = 'daily' | 'plan' | 'check' | 'more';
+
+/** The three tabs the views are spread over: View (the daily ones and More), Plan and Check. */
+export type ViewTabId = 'view' | 'plan' | 'check';
 
 /** How a group is shown: a section with a heading, a submenu, or its views alone (no heading). */
 export type ViewGroupForm = 'section' | 'submenu' | 'bare';
@@ -27,23 +30,32 @@ export interface ViewGroup {
   views: readonly ViewEntry[];
 }
 
-/** The groups in the order of the menu: from the daily step to the review, then the saved views and the repos. */
-export const VIEW_GROUPS: readonly ViewGroup[] = [
+/**
+ * The tabs and their groups, in the order of the menu. View keeps the daily views and, in a submenu More, what fits no
+ * other tab (the saved views and the repos). Plan holds the views that look ahead, Check those that look back and
+ * judge. A view that fits no tab yet belongs in More.
+ */
+export const VIEW_TABS: readonly { id: ViewTabId; groups: readonly ViewGroup[] }[] = [
   {
-    id: 'daily',
-    form: 'section',
-    views: [
-      { id: 'today' },
-      { id: 'list' },
-      { id: 'board', usable: 'reorder' },
-      { id: 'inbox' },
+    id: 'view',
+    groups: [
+      { id: 'daily', form: 'section', views: [{ id: 'today' }, { id: 'list' }, { id: 'board', usable: 'reorder' }, { id: 'inbox' }] },
+      {
+        id: 'more',
+        form: 'submenu',
+        views: [{ id: 'views', needs: ['views'] }, { id: 'repos' }, { id: 'repostatus', machine: true }],
+      },
     ],
   },
-  { id: 'plan', form: 'section', views: [{ id: 'plan' }, { id: 'tree', needs: ['projects'] }, { id: 'cross' }, { id: 'abnahme' }] },
-  { id: 'review', form: 'submenu', views: [{ id: 'stats' }, { id: 'done', needs: ['finished'] }] },
-  { id: 'saved', form: 'bare', views: [{ id: 'views', needs: ['views'] }] },
-  { id: 'repos', form: 'submenu', views: [{ id: 'repos' }, { id: 'repostatus', machine: true }] },
+  { id: 'plan', groups: [{ id: 'plan', form: 'bare', views: [{ id: 'plan' }, { id: 'tree', needs: ['projects'] }, { id: 'cross' }] }] },
+  { id: 'check', groups: [{ id: 'check', form: 'bare', views: [{ id: 'abnahme' }, { id: 'stats' }, { id: 'done', needs: ['finished'] }] }] },
 ];
+
+/** Every group of every tab. */
+export const VIEW_GROUPS: readonly ViewGroup[] = VIEW_TABS.flatMap((t) => t.groups);
+
+/** The groups of tab `id`. */
+export const groupsOf = (id: ViewTabId): readonly ViewGroup[] => VIEW_TABS.find((t) => t.id === id)?.groups ?? [];
 
 /** What decides which views are offered. */
 export interface ViewFacts {

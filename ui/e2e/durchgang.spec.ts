@@ -233,7 +233,7 @@ test('a hint that lies on the next control lets the pointer through, so the firs
 test('an explanation stays open when it is pressed in (its text can be copied) until a press outside', async ({ page }) => {
   await pair(page);
   await closeFloat(page);
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
+  await page.getByRole('menuitem', { name: /^Plan(,|$)/ }).click();
   await page.getByRole('menuitemradio', { name: 'Plan', exact: true }).click();
   await page.keyboard.press('Escape');
   const tip = page.locator('#hint-tip');
@@ -500,7 +500,7 @@ test('the marks of rows, cards and stage lines are explained with one tab stop e
   await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
   await page.getByRole('menuitemradio', { name: 'Board', exact: true }).click();
   await check('.wrap > p.count');
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
+  await page.getByRole('menuitem', { name: /^Plan(,|$)/ }).click();
   await page.getByRole('menuitemradio', { name: 'Plan', exact: true }).click();
   // The plan explains its stages first, and says so in the name of the button.
   await check('section.stages', 'the stages and the marks of a task');
@@ -539,35 +539,38 @@ for (const lang of ['en', 'de'] as const) {
       const viewMenu = page.getByRole('menubar').getByRole('menuitem').nth(2);
       // The tab names the view shown once the page has drawn it (a click before that finds the tab drawn again).
       await expect(viewMenu).toHaveAccessibleName(/current: |aktuell: /);
-      await viewMenu.click();
+      // The tabs View, Plan and Check: every view of each reads well.
+      for (const idx of [2, 3, 4]) {
+      const tabMenu = page.getByRole('menubar').getByRole('menuitem').nth(idx);
+      await tabMenu.click();
       // The views of the tab: the plain entries, then the views of each submenu (they are in the page while it is open).
       const plain = await (async () => {
         // The first click right after the start may find the bar drawn again: click until the menu is open.
         await expect(async () => {
-          if ((await page.getByRole('menuitemradio').count()) === 0) await viewMenu.click();
+          if ((await page.getByRole('menuitemradio').count()) === 0) await tabMenu.click();
           await expect(page.getByRole('menuitemradio').first()).toBeVisible({ timeout: 1000 });
         }).toPass({ timeout: 10000 });
         const n = await page.getByRole('menuitemradio').count();
         await page.keyboard.press('Escape');
         return n;
       })();
-      await viewMenu.click();
+      await tabMenu.click();
       const parents = await page.locator('button.mb-parent:not([disabled])').count();
       await page.keyboard.press('Escape');
       const sizes: number[] = [];
       for (let j = 0; j < parents; j++) {
-        await viewMenu.click();
+        await tabMenu.click();
         await page.locator('button.mb-parent:not([disabled])').nth(j).click();
         sizes.push(await page.locator('.mb-subpopup').getByRole('menuitemradio').count());
         // The first Escape closes the submenu, the second the menu.
         await page.keyboard.press('Escape');
         await page.keyboard.press('Escape');
       }
-      expect(plain).toBeGreaterThan(4);
-      // The export submenu has no view in it, Review and Repos have two.
-      expect(sizes.filter((n) => n > 0).length).toBeGreaterThanOrEqual(2);
+      // View holds the daily views and More, Plan and Check their views plain; the export submenu has no view in it.
+      expect(plain).toBeGreaterThan(idx === 2 ? 3 : 2);
+      if (idx === 2) expect(sizes.filter((n) => n > 0).length).toBeGreaterThanOrEqual(1);
       const visit = async (sub: number | null, i: number): Promise<void> => {
-        await viewMenu.click();
+        await tabMenu.click();
         if (sub !== null) await page.locator('button.mb-parent:not([disabled])').nth(sub).click();
         const radio = (sub === null ? page.getByRole('menuitemradio') : page.locator('.mb-subpopup').getByRole('menuitemradio')).nth(i);
         const name = (await radio.textContent())?.trim() ?? String(i);
@@ -577,6 +580,7 @@ for (const lang of ['en', 'de'] as const) {
       };
       for (let i = 0; i < plain; i++) await visit(null, i);
       for (let j = 0; j < sizes.length; j++) for (let i = 0; i < sizes[j]!; i++) await visit(j, i);
+      }
       // The tab Office: its views (meetings, calendar, timeline, reminders) read well too.
       const officeTab = page.getByRole('menubar').getByRole('menuitem', { name: /^Office(,|$)/ });
       await officeTab.click();
@@ -634,7 +638,7 @@ test('Back and Forward of the browser walk through the views and the open task',
 
 test('Back closes the popup of a task and Forward opens it again; closing it by hand leaves the place', async ({ page }) => {
   await pair(page);
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
+  await page.getByRole('menuitem', { name: /^Plan(,|$)/ }).click();
   await page.getByRole('menuitemradio', { name: 'Plan', exact: true }).click();
   const first = page.getByRole('region', { name: 'Stages' }).locator('.stage li').getByRole('button').first();
   const title = (await first.innerText()).trim();

@@ -19,7 +19,7 @@ describe('menuGroupHints', () => {
     });
 
     it(`has a hint for the tab Office and the submenus (${lang})`, () => {
-      for (const group of ['office', 'review', 'repos', 'export']) expect(groupHint(lang, group).length, group).toBeGreaterThan(20);
+      for (const group of ['office', 'more', 'export']) expect(groupHint(lang, group).length, group).toBeGreaterThan(20);
     });
   }
 });

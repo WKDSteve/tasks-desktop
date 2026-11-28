@@ -29,8 +29,7 @@ test('the defaults dialog of the web variant: a start view that holds when the p
   await page.goto(pageUrl());
   await page.getByRole('button', { name: /Choose folder|Ordner wählen/ }).click();
   await expect(page.getByRole('menubar')).toBeVisible({ timeout: 30_000 });
-  await menuTab(page, 'View').click();
-  await submenu(page, 'Review').click();
+  await menuTab(page, 'Review').click();
   await expect(page.getByRole('menuitemradio', { name: 'Statistics', exact: true })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
   expect(seen.errors).toEqual([]);

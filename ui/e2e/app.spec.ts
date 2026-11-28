@@ -2212,13 +2212,13 @@ test('the page loads only the language it shows, and the other one when the pers
   });
   await pair(page);
   const bar = page.getByRole('menubar').getByRole('menuitem');
-  await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Office', 'Lists', 'Learning plans', 'Options', 'Help']);
+  await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Learning plans', 'Options', 'Help']);
   expect(words).toEqual(['i18n-en']);
   await page.getByRole('menuitem', { name: 'Options' }).click();
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click();
   await expect.poll(() => words).toEqual(['i18n-en', 'i18n-de']);
   // While German loads, the page stays English: never a key in place of a word.
-  await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Office', 'Lists', 'Learning plans', 'Options', 'Help']);
+  await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Learning plans', 'Options', 'Help']);
   release();
   await expect(bar).toHaveText(['Arbeit', 'Projekt', /^\W*Ansicht$/, 'Office', 'Listen', 'Lernpläne', 'Optionen', 'Hilfe']);
   // A reload starts in German, with the German words alone.
@@ -2230,7 +2230,7 @@ test('the page loads only the language it shows, and the other one when the pers
   // Back to English for the tests after this one in the same profile.
   await page.getByRole('menuitem', { name: 'Optionen' }).click();
   await page.getByRole('menuitemradio', { name: 'English' }).click();
-  await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Office', 'Lists', 'Learning plans', 'Options', 'Help']);
+  await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Learning plans', 'Options', 'Help']);
 });
 
 test('the German page has no violations either', async ({ page }) => {
@@ -3106,7 +3106,7 @@ test('the menus are Tasks, Project, View, Options and Help, with sections and th
   await pair(page);
   await showList(page);
   const bar = page.getByRole('menubar').getByRole('menuitem');
-  await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Office', 'Lists', 'Learning plans', 'Options', 'Help']);
+  await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Learning plans', 'Options', 'Help']);
   // The name of the app is no name of a menu too: one word must not stand twice in the bar.
   const brandName = (await page.locator('.kit-brand').getAttribute('aria-label')) ?? '';
   expect(await bar.allTextContents()).not.toContain(brandName);
@@ -8718,7 +8718,7 @@ test('no view makes the window itself scroll: a hidden label of a row stays insi
 test('a middle click on a view of the menu opens it in a new tab, paired; this tab keeps its view', async ({ page, context }) => {
   await pair(page);
   await showList(page);
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
+  await page.getByRole('menuitem', { name: /^Plan(,|$)/ }).click();
   const [tab] = await Promise.all([
     context.waitForEvent('page'),
     page.getByRole('menuitemradio', { name: 'Plan', exact: true }).click({ button: 'middle' }),
@@ -8824,7 +8824,7 @@ test('Defaults: start view, order and filter are set in a dialog, hold after a r
   await page.keyboard.press('Escape');
   await page.goto('/');
   await expect(page.getByRole('menubar')).toBeVisible();
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
+  await page.getByRole('menuitem', { name: /^Plan(,|$)/ }).click();
   await expect(page.getByRole('menuitemradio', { name: 'Plan', exact: true })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
   expect((await prefsOf()).filter ?? '').not.toContain('"open"');

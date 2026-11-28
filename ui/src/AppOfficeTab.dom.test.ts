@@ -41,7 +41,7 @@ const labels = (menu: HTMLElement) => [...menu.querySelectorAll('.mb-item .mb-te
 
 it('stands between View and the learning plans with its sections, and View has no Time submenu', async () => {
   await start(['paths', 'path', 'meetings', 'meeting', 'meeting_ops']);
-  expect([...document.querySelectorAll<HTMLButtonElement>('button.mb-trigger')].map((b) => b.dataset.for)).toEqual(['tasks', 'project', 'view', 'office', 'learn', 'options', 'help']);
+  expect([...document.querySelectorAll<HTMLButtonElement>('button.mb-trigger')].map((b) => b.dataset.for)).toEqual(['tasks', 'project', 'view', 'plan', 'check', 'office', 'learn', 'options', 'help']);
   const office = open('office');
   expect(trigger('office')!.textContent).toBe('Office');
   expect(labels(office)).toEqual(['Meetings', 'Kalender', 'Zeitleiste', 'Erinnerungen', 'Neues Meeting ...']);

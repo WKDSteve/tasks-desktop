@@ -230,7 +230,7 @@ test('a middle click on a view of the menu opens the same file in a new window a
   const seen = await watchPage(page);
   await openVault(page, vaultFiles(), 'Next task');
   await showList(page);
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
+  await page.getByRole('menuitem', { name: /^Plan(,|$)/ }).click();
   const [win] = await Promise.all([
     context.waitForEvent('page'),
     page.getByRole('menuitemradio', { name: 'Plan', exact: true }).click({ button: 'middle' }),

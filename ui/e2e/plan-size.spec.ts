@@ -51,7 +51,7 @@ async function openPlan(page: Page): Promise<void> {
   await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
   await page.getByRole('menuitemradio', { name: 'List', exact: true }).click();
   await expect(page.locator('button.row').first()).toBeVisible();
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
+  await page.getByRole('menuitem', { name: /^Plan(,|$)/ }).click();
   await expect(page.getByRole('menuitemradio', { name: 'Plan', exact: true })).toBeVisible();
 }
 

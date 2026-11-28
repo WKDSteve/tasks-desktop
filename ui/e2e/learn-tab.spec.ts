@@ -30,7 +30,7 @@ const bar = (page: Page) => page.getByRole('menubar');
 test('the tab Learning plans: after View, the learning paths with the dot of the view shown, by keys, axe', async ({ page }) => {
   const problems = await pair(page, '/#view=list');
   const triggers = bar(page).locator('button.mb-trigger');
-  await expect(triggers).toHaveText(['Work', 'Project', /^\W*View$/, 'Office', 'Lists', 'Learning plans', 'Options', 'Help']);
+  await expect(triggers).toHaveText(['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Learning plans', 'Options', 'Help']);
   const tab = bar(page).getByRole('menuitem', { name: 'Learning plans', exact: true });
   // The list is shown: no dot on the tab.
   await expect(tab.locator('.mb-current')).toHaveCount(0);

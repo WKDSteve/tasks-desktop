@@ -36,7 +36,7 @@
   import { vaultMenuItems, vaultMenuOpened } from './lib/vaultMenu';
   import { isLearnView, learnMenu } from './lib/learnViews';
   import { isOfficeView, officeMenu } from './lib/officeViews';
-  import { isMenuView, viewMenu } from './lib/viewTabMenu';
+  import { groupsOf, isMenuView, viewMenu, type ViewTabId } from './lib/viewTabMenu';
   import SetupCard from './views/SetupCard.svelte';
   import HubNotice from './views/HubNotice.svelte';
   import Toast from './views/Toast.svelte';
@@ -344,6 +344,38 @@
     onselect: () => app.setView(id as View),
     ...apart(id as View),
   });
+  /**
+   * A tab of views (viewTabMenu.ts: View, Plan, Check): the name of the view shown where it is one of the tab, the
+   * entries the engine and the variant offer, and the export of the view shown. Left out when it holds no view.
+   */
+  const viewTab = (id: ViewTabId, label: string, hint: string, ready: boolean): Menu[] => {
+    const groups = groupsOf(id);
+    const entries = viewMenu({ can: (c) => app.can(c), machine: app.machineActions }, groups);
+    if (entries.length === 0) return [];
+    return [
+      {
+        id,
+        label,
+        hint,
+        current: isMenuView(app.view, groups) ? viewLabel(app.view) : null,
+        items: [
+          ...entries.map((entry): MenuItem => {
+            if (entry.kind === 'section') return { kind: 'section', label: t(`menu.sec.view_${entry.group}` as Key) };
+            if (entry.kind === 'view') return viewItem(entry.id, entry.disabled);
+            return {
+              kind: 'submenu',
+              label: t(`menu.sub.${entry.group}` as Key),
+              hint: groupHint(app.lang, entry.group),
+              items: entry.views.map((v) => viewItem(v.id, v.disabled)),
+            };
+          }),
+          // The learning paths and the other views of the learning plans are in a tab of their own (learnViews.ts).
+          // The export belongs to the view that is shown: it takes what that view draws.
+          exportSubmenu(ready),
+        ],
+      },
+    ];
+  };
   /** The submenu Export of the tab View: what the view shown draws, to a file, the clipboard or the printer. */
   const exportSubmenu = (ready: boolean): MenuItem => {
     const all = exportItems(ready);
@@ -480,28 +512,9 @@
           { kind: 'action', label: t('menu.reload'), hint: t('hint.item.menu.reload'), onselect: () => window.location.reload() },
         ],
       },
-      {
-        id: 'view',
-        label: t('menu.view'),
-        hint: t('hint.ui.menu.view'),
-        // Like the learning plans: the name of the view shown, where it is one of this tab.
-        current: isMenuView(app.view) ? viewLabel(app.view) : null,
-        items: [
-          ...viewMenu({ can: (c) => app.can(c), machine: app.machineActions }).map((entry): MenuItem => {
-            if (entry.kind === 'section') return { kind: 'section', label: t(`menu.sec.view_${entry.group}` as Key) };
-            if (entry.kind === 'view') return viewItem(entry.id, entry.disabled);
-            return {
-              kind: 'submenu',
-              label: t(`menu.sub.${entry.group}` as Key),
-              hint: groupHint(app.lang, entry.group),
-              items: entry.views.map((v) => viewItem(v.id, v.disabled)),
-            };
-          }),
-          // The learning paths and the other views of the learning plans are in a tab of their own (learnViews.ts).
-          // The export belongs to the view that is shown: it takes what that view draws.
-          exportSubmenu(ready),
-        ],
-      },
+      ...viewTab('view', t('menu.view'), t('hint.ui.menu.view'), ready),
+      ...viewTab('plan', t('menu.tab_plan'), t('hint.ui.menu.tab_plan'), ready),
+      ...viewTab('check', t('menu.tab_check'), t('hint.ui.menu.tab_check'), ready),
       // The tab Office, after View: appointments (meetings, calendar, timeline), reminders and the new meeting
       // (officeViews.ts); only the views the engine serves.
       ...(officeSections.length > 0
