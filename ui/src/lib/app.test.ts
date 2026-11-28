@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError, type HubArea, type HubAreas, type OpsRequest, type VaultList } from './api';
 import { buildContextMenu } from 'appkit-ui/contextmenu';
 import { createContextRegistry, tagTarget } from './context';
-import { App, EXCHANGE_RETRIES, LAYOUT_VIEWS, type Env } from './app.svelte';
+import { App, EXCHANGE_RETRIES, FIRST_READ_RETRIES, LAYOUT_VIEWS, type Env } from './app.svelte';
 import type { CachedList } from './cache';
 import type { Groupings, Result, Snapshot, TaskEntry, View } from './contract';
 import { task } from './fixtures';
@@ -1419,6 +1419,51 @@ describe('App, cache and hub', () => {
     await vi.waitFor(() => expect(m.saved.length).toBeGreaterThan(0));
     expect(m.saved.at(-1)?.hubVault).toBe('main');
     m.app.stop();
+  });
+
+  it('says the vault is being read while the first list is read, and not after', async () => {
+    const { app, hub } = make({ token: 't' });
+    let release = () => {};
+    hub.holdSnapshot = new Promise<void>((resolve) => (release = resolve));
+    const started = app.start(null);
+    await vi.waitFor(() => expect(hub.snapshotCalls.length).toBe(1));
+    expect(app.phase).toBe('starting');
+    expect(app.readingVault).toBe(true);
+    release();
+    await started;
+    expect(app.phase).toBe('ready');
+    expect(app.readingVault).toBe(false);
+    app.stop();
+  });
+
+  it('asks again at once when the hub ended the first read for its time, and does not say offline', async () => {
+    // A large vault read for the first time: the guard ends the request (408), the hub reads on and keeps the list.
+    const { app, hub } = make({ token: 't' });
+    hub.snapshotFails = [new ApiError(408, 'timeout', 'the request took too long'), new ApiError(504, 'engine_timeout', 'x')];
+    const phases: string[] = [];
+    let release = () => {};
+    hub.holdSnapshot = new Promise<void>((resolve) => (release = resolve));
+    const started = app.start(null);
+    await vi.waitFor(() => expect(hub.snapshotCalls.length).toBe(1));
+    const seen = setInterval(() => phases.push(app.phase), 1);
+    release();
+    await started;
+    clearInterval(seen);
+    expect(hub.snapshotCalls.length).toBe(3);
+    expect(phases).not.toContain('offline');
+    expect(app.connection).not.toBe('offline');
+    expect(app.phase).toBe('ready');
+    app.stop();
+  });
+
+  it('tells a first read that keeps running out of time as any failure, after a few tries', async () => {
+    const { app, hub } = make({ token: 't', sleep: () => new Promise(() => {}) });
+    hub.snapshotFails = Array.from({ length: 10 }, () => new ApiError(408, 'timeout', 'x'));
+    await app.start(null);
+    expect(hub.snapshotCalls.length).toBe(FIRST_READ_RETRIES + 1);
+    expect(app.phase).toBe('offline');
+    expect(app.readingVault).toBe(false);
+    app.stop();
   });
 
   it('holds the session of the tab as soon as the cached list is drawn, before the hub has answered', async () => {

@@ -1414,6 +1414,7 @@ const en = {
   'conn.cached': 'from cache',
   'conn.full': 'not live: too many windows',
   'state.loading': 'Loading ...',
+  'state.reading_vault': 'Reading the vault ... a large vault takes a while the first time.',
   'state.pairing': 'Pairing ...',
   'state.needs_pairing.title': 'This browser is not paired with the hub',
   'state.needs_pairing.body':

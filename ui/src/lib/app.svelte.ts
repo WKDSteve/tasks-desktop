@@ -412,6 +412,13 @@ const UPLOAD_REFUSALS = new Map<string, string>([
 
 /** A window that gets the focus reads the start at login again at most this often (it can change in hub-desktop). */
 const AUTOSTART_EVERY_MS = 30_000;
+/** How often the first list is asked again when the hub ended the request for its time while it read on (`isSlowRead`). */
+export const FIRST_READ_RETRIES = 3;
+
+/** The hub ended the request for its time (408 of the guard) or the engine for its own (504): not a hub that is gone. */
+function isSlowRead(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 408 || error.status === 504);
+}
 /** A failed first read of ai-desktop is asked again after 1 s, 2 s and 4 s, then at the next focus of the window. */
 const AI_DESKTOP_RETRIES = 3;
 const AI_DESKTOP_RETRY_MS = 1_000;
@@ -963,6 +970,10 @@ export class App {
   /** The read in progress (and the reads it repeats), if any. */
   private loop: Promise<void> | null = null;
   private dirty = false;
+  /** The first list is being read (the page holds none yet): the start says "Reading the vault" (a large one takes long). */
+  readingVault = $state(false);
+  /** First reads in a row that the hub ended for their time while it went on reading (`FIRST_READ_RETRIES`). */
+  #slowFirstReads = 0;
 
   constructor(readonly env: Env) {
     this.mode = env.mode ?? null;
@@ -5996,6 +6007,7 @@ export class App {
         } while (this.dirty && !this.stopped);
       } finally {
         this.loop = null;
+        this.readingVault = false;
       }
     })();
     return this.loop;
@@ -6004,6 +6016,7 @@ export class App {
   private async readOnce(): Promise<void> {
     const hub = this.env.hub;
     const seq = ++this.#reads;
+    if (!this.snapshot) this.readingVault = true;
     try {
       // The vault the hub reads tells whether the remembered filter is of it: asked beside the list (it needs no
       // engine) and awaited before the list is put on the page, so that the filter of another vault is never drawn
@@ -6013,6 +6026,7 @@ export class App {
       // cache holds a part of it, and a "not modified" must not leave that
       // part standing in for the list.
       const result = await hub.snapshot(this.snapshot ? this.etag : null);
+      this.#slowFirstReads = 0;
       if (named) await within(named, 1500);
       if (result.kind === 'fresh') {
         // What the agents did since the list before (only against a whole list the page held, not the first one).
@@ -6045,6 +6059,15 @@ export class App {
         this.phase = 'unavailable';
         return;
       }
+      // The first list ran out of the time a request may take: the hub goes on reading the vault (a large one, read
+      // for the first time, takes minutes) and keeps what it read. Asked again at once, the page waits for that same
+      // scan and stays "reading" instead of saying "offline". A few times, then it is told as any failure.
+      if (!this.snapshot && isSlowRead(error) && this.#slowFirstReads < FIRST_READ_RETRIES && !this.stopped) {
+        this.#slowFirstReads += 1;
+        this.dirty = true;
+        return;
+      }
+      this.#slowFirstReads = 0;
       if (this.tasks.length === 0) this.phase = 'offline';
       this.connection = 'offline';
       void this.watchHub();

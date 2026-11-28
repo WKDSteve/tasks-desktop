@@ -282,9 +282,13 @@ export class FakeHub {
   }
   /** While set, a read of the list does not answer (a slow engine, a busy machine). */
   holdSnapshot: Promise<void> | null = null;
+  /** The next reads of the list end with these errors, one each (the guard's 408 for a read that took too long). */
+  snapshotFails: ApiError[] = [];
   async snapshot(etag: string | null) {
     this.snapshotCalls.push(etag);
     if (this.holdSnapshot) await this.holdSnapshot;
+    const fail = this.snapshotFails.shift();
+    if (fail) throw fail;
     if (!this.token) throw new ApiError(401, 'unauthorized', 'x');
     if (etag !== null && etag === this.doc.digest) return { kind: 'not_modified' as const };
     return { kind: 'fresh' as const, doc: this.doc, etag: this.doc.digest ?? null };

@@ -945,7 +945,8 @@
          not take the whole page with it. -->
     <svelte:boundary>
       {#if app.phase === 'starting'}
-        <p class="note">{t('state.loading')}</p>
+        <!-- The first list of a large vault can take long (its first scan): said, not a bare "Loading". -->
+        <p class="note" role="status">{t(app.readingVault ? 'state.reading_vault' : 'state.loading')}</p>
       {:else if app.phase === 'needs_pairing'}
         <section class="card centered">
           <h1>{t('state.needs_pairing.title')}</h1>

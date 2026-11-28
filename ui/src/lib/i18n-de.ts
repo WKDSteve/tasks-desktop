@@ -1418,6 +1418,7 @@ const de: Record<PageKey, string> = {
   'conn.cached': 'aus dem Cache',
   'conn.full': 'nicht live: zu viele Fenster',
   'state.loading': 'Lade ...',
+  'state.reading_vault': 'Vault wird gelesen ... ein grosser Vault braucht beim ersten Mal eine Weile.',
   'state.pairing': 'Koppeln ...',
   'state.needs_pairing.title': 'Dieser Browser ist nicht mit dem Hub gekoppelt',
   'state.needs_pairing.body':
