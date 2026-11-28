@@ -91,7 +91,7 @@ export function currentPeriod(mode: PeriodMode, today: string, custom?: { from?:
 // ── the evaluations ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /** What can be counted. The first three are the ones shown until the person chooses. */
-export const METRICS = ['finished', 'created', 'changed', 'quick', 'effort', 'commits', 'bugs', 'prio1'] as const;
+export const METRICS = ['finished', 'created', 'changed', 'quick', 'effort', 'commits', 'bugs', 'prio1', 'balance'] as const;
 export type Metric = (typeof METRICS)[number];
 export const DEFAULT_METRICS: readonly Metric[] = ['finished', 'created', 'changed'];
 
@@ -123,7 +123,7 @@ export function periodTasks<T extends Pick<TaskEntry, 'created' | 'updated'>>(ta
 }
 
 /** The evaluations that are counted from the finished tasks. */
-export type FinishedMetric = Exclude<Metric, 'created' | 'changed'>;
+export type FinishedMetric = Exclude<Metric, 'created' | 'changed' | 'balance'>;
 
 /** The commit a finished task names as done in, or none. */
 const commitOf = (item: FinishedItem): string | undefined =>
@@ -169,6 +169,8 @@ export function metricValues(
   days: Days,
   /** The finished tasks are a filtered part of those that were read, and more were there: every figure is at least. */
   cut = false,
+  /** The engine tells when a finished task was made (`finished_created`): `created` then counts those too. */
+  madeKnown = false,
 ): Record<Metric, MetricValue> {
   const open = periodTasks(tasks, days);
   const created = open.created.length;
@@ -176,8 +178,25 @@ export function metricValues(
   const none: MetricValue = { value: null, partial: false };
   const known = (value: number, partial = false): MetricValue => ({ value, partial });
   if (finished === null) {
-    return { finished: none, created: known(created), changed: known(changed), quick: none, effort: none, commits: none, bugs: none, prio1: none };
+    // Made in the period and open is a part of those made: at least, while the finished ones are not here yet.
+    return {
+      finished: none,
+      created: known(created, madeKnown),
+      changed: known(changed),
+      quick: none,
+      effort: none,
+      commits: none,
+      bugs: none,
+      prio1: none,
+      balance: none,
+    };
   }
+  const within = (day: string | undefined) => day !== undefined && day >= days.since && day <= days.until;
+  // Made and finished in the period: the engine counts them over all that match; narrowed on the page, from the entries.
+  const madeAndFinished = madeKnown
+    ? (finished.stats.created_in_window ?? finished.items.filter((i) => within(i.created)).length)
+    : 0;
+  const made = created + madeAndFinished;
   const read = cut || finished.items.length < finished.total;
   const quick = finishedOf('quick', finished).length;
   const commits = new Set(finishedOf('commits', finished).map(commitOf)).size;
@@ -185,13 +204,15 @@ export function metricValues(
   const prio = (n: number) => finished.stats.by_prio.find((p) => p.prio === n)?.count ?? 0;
   return {
     finished: known(finished.total, cut),
-    created: known(created),
+    created: known(made, cut),
     changed: known(changed),
     quick: known(quick, read),
     effort: known(Math.round(finished.stats.effort_days * 10) / 10, cut),
     commits: known(commits, read),
     bugs: known(kind('bug'), cut),
     prio1: known(prio(1), cut),
+    // The open pile grows by what is made and shrinks by what is finished.
+    balance: known(made - finished.total, cut),
   };
 }
 

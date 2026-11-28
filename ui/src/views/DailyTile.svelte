@@ -112,7 +112,11 @@
   const read = $derived(
     answer !== null && answer.since === days.since && answer.until === days.until && answer.area === area ? answer.doc : null,
   );
-  const needsFinished = $derived(prefs.metrics.some((m) => m !== 'created' && m !== 'changed'));
+  // The tasks made in the period and finished since are the engine's to count (`finished_created`): made and balance need them.
+  const madeKnown = $derived(app.can('finished_created'));
+  const needsFinished = $derived(
+    prefs.metrics.some((m) => (m !== 'created' && m !== 'changed' && m !== 'balance') || (madeKnown && (m === 'created' || m === 'balance'))),
+  );
   // The entries are read (pages of the engine, several questions) only for what is counted from them: the quick wins
   // and the commits, a filter the page applies, or the list of tasks behind a figure. The other figures are the engine's.
   const rest = $derived(area !== undefined ? { ...forFinished.filter, areas: [] } : forFinished.filter);
@@ -140,7 +144,7 @@
   const finished = $derived(narrowed?.doc ?? read);
 
   const counted = $derived(filtered ? app.shown : app.tasks);
-  const values = $derived(metricValues(counted, finished, days, narrowed?.cut ?? false));
+  const values = $derived(metricValues(counted, finished, days, narrowed?.cut ?? false, madeKnown));
   /** The parts of the filter not taken for the finished tasks, in words; only while a figure of them is shown. */
   const ignoredText = $derived(needsFinished ? forFinished.ignored.map(partName).join(', ') : '');
 
@@ -180,7 +184,9 @@
   function textOf(metric: Metric): string {
     const v = values[metric];
     if (v.value === null) return '–';
-    return `${v.partial ? '≥ ' : ''}${v.value}`;
+    // A balance shows its sign: the pile grew (+) or shrank (-).
+    const n = metric === 'balance' && v.value > 0 ? `+${v.value}` : `${v.value}`;
+    return `${v.partial ? '≥ ' : ''}${n}`;
   }
 
   // The float with the tasks behind a number (or, from the title, behind the three of the period): chosen with the same
@@ -189,7 +195,11 @@
 
   function groupOf(metric: Metric): DailyGroup | null {
     const heading = `${textOf(metric)} ${t(`daily.m.${metric}` as Key)}`;
-    if (metric === 'created') return { key: metric, heading, cut: false, open: openTasks.created, list: () => app.listCreatedIn(days) };
+    // The list holds the open tasks made in the period; those made in it and finished since are counted, not listed.
+    if (metric === 'created') {
+      return { key: metric, heading, cut: madeKnown && (values.created.value ?? 0) > openTasks.created.length, open: openTasks.created, list: () => app.listCreatedIn(days) };
+    }
+    if (metric === 'balance') return null;
     // The list has no filter for "changed but not made" in the days: no way there that would show more than were counted.
     if (metric === 'changed') return { key: metric, heading, cut: false, open: openTasks.changed };
     // Only the figures are read until a list is asked for: the entries follow in a moment.
@@ -327,7 +337,7 @@
     <ul class="figures">
       {#each shownMetrics as metric (metric)}
         <li data-figure={metric} data-hint={t(`hint.ui.daily.m.${metric}` as Key)}>
-          {#if values[metric].value === null}
+          {#if values[metric].value === null || metric === 'balance'}
             <span class="num">{textOf(metric)}</span>
             <span class="muted">{t(`daily.m.${metric}` as Key)}</span>
           {:else}

@@ -89,6 +89,23 @@ describe('the evaluations of a period', () => {
     for (const m of ['finished', 'quick', 'effort', 'commits', 'bugs', 'prio1'] as const) expect(v[m], m).toEqual({ value: null, partial: false });
   });
 
+  it('counts the tasks made and finished in the period as made, and the balance of the open pile', () => {
+    const open = [{ created: '2026-10-20', updated: '2026-10-20' }] as never;
+    const withMade = finishedDoc({ stats: { ...finishedDoc().stats, created_in_window: 2 } });
+    const v = metricValues(open, withMade, days, false, true);
+    expect(v.created).toEqual({ value: 3, partial: false });
+    expect(v.balance).toEqual({ value: 0, partial: false });
+    // an engine without the capability: as before, the open ones alone
+    expect(metricValues(open, withMade, days).created.value).toBe(1);
+    // the finished ones are not here yet: at least the open ones, and no balance
+    const wait = metricValues(open, null, days, false, true);
+    expect(wait.created).toEqual({ value: 1, partial: true });
+    expect(wait.balance.value).toBeNull();
+    // narrowed on the page (no `created_in_window`): from the entries
+    const entries = finishedDoc({ items: [{ id: 'a/1', created: '2026-10-21' }, { id: 'a/2', created: '2026-09-01' }] as never, total: 2 });
+    expect(metricValues([], entries, days, false, true).created.value).toBe(1);
+  });
+
   it('works out the finished ones, the quick wins, the effort, the different commits, the bugs and the priority 1', () => {
     const v = metricValues([], finishedDoc(), days);
     expect(v.finished.value).toBe(3);
@@ -110,7 +127,7 @@ describe('the evaluations of a period', () => {
   });
 
   it('knows eight evaluations, and shows three until the person chooses', () => {
-    expect(METRICS).toHaveLength(8);
+    expect(METRICS).toHaveLength(9);
     expect(DEFAULT_METRICS).toEqual(['finished', 'created', 'changed']);
   });
 });
