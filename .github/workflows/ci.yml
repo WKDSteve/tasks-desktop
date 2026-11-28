@@ -105,6 +105,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TESTING_REUSE: ${{ inputs.full && 'off' || '' }}
+          # The workflow's own LIB_NVIM_DIR points at the pinned engine checkout, which plan does not have: testing.nvim
+          # would take an override that is no directory as an error.
+          LIB_NVIM_DIR: ${{ github.workspace }}/.deps/lib.nvim
         run: |
           # What changes every job: the tools, the workflows, the locks and manifests, the pins.
           common="tools,.github,engine.lock,mobile.lock,Cargo.toml,Cargo.lock,deny.toml,ui/package.json,ui/pnpm-lock.yaml,ui/pnpm-workspace.yaml,.mwgrc"

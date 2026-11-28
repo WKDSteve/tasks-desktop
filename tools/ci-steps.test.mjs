@@ -137,3 +137,8 @@ test("plan: a newer push ends the older run, and a run by hand takes nothing ove
   assert.match(ci, /workflow_dispatch:\n {4}inputs:\n {6}full:/);
   assert.match(jobText("plan"), /TESTING_REUSE: \$\{\{ inputs\.full && 'off' \|\| '' \}\}/);
 });
+
+test("plan: testing.nvim finds its lib.nvim in the checkout of plan, not at the pinned engine's path", () => {
+  const reuse = jobText("plan");
+  assert.match(reuse.slice(reuse.indexOf("id: reuse")), /LIB_NVIM_DIR: \$\{\{ github\.workspace \}\}\/\.deps\/lib\.nvim/);
+});
