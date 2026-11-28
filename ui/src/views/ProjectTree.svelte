@@ -118,6 +118,14 @@
     display: flex;
     gap: 0.4rem;
   }
+  .all button {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: var(--text);
+    cursor: pointer;
+    padding: 0.25rem 0.7rem;
+  }
   ul {
     list-style: none;
     margin: 0.4rem 0 0;
