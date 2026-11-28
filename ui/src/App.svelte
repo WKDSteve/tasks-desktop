@@ -983,6 +983,8 @@
                     ? t('nav.abnahme')
                   : app.view === 'cross'
                     ? t('nav.cross')
+                  : app.view === 'tree'
+                    ? t('nav.tree')
                   : app.view === 'meetings'
                     ? t('nav.meetings')
                   : app.view === 'contacts'
@@ -1025,6 +1027,8 @@
           <Lazy {app} load={() => import('./views/AbnahmeView.svelte')} />
         {:else if app.view === 'cross'}
           <Lazy {app} load={() => import('./views/CrossView.svelte')} />
+        {:else if app.view === 'tree'}
+          <Lazy {app} load={() => import('./views/ProjectTree.svelte')} />
         {:else if app.view === 'meetings'}
           <Lazy {app} load={() => import('./views/MeetingsView.svelte')} />
         {:else if app.view === 'contacts'}

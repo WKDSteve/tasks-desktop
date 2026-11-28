@@ -39,7 +39,7 @@ export const VIEW_GROUPS: readonly ViewGroup[] = [
       { id: 'inbox' },
     ],
   },
-  { id: 'plan', form: 'section', views: [{ id: 'plan' }, { id: 'cross' }, { id: 'abnahme' }] },
+  { id: 'plan', form: 'section', views: [{ id: 'plan' }, { id: 'tree', needs: ['projects'] }, { id: 'cross' }, { id: 'abnahme' }] },
   { id: 'review', form: 'submenu', views: [{ id: 'stats' }, { id: 'done', needs: ['finished'] }] },
   { id: 'saved', form: 'bare', views: [{ id: 'views', needs: ['views'] }] },
   { id: 'repos', form: 'submenu', views: [{ id: 'repos' }, { id: 'repostatus', machine: true }] },

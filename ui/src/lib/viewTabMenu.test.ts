@@ -20,6 +20,12 @@ describe('viewTabMenu', () => {
     ]);
   });
 
+  it('offers the project tree after the plans, only where the engine serves projects', () => {
+    expect(shape(facts(['projects']))).toContain('tree');
+    expect(shape(facts(['projects'])).slice(5, 8)).toEqual(['§plan', 'plan', 'tree']);
+    expect(shape(facts([]))).not.toContain('tree');
+  });
+
   it('turns a submenu into a plain entry with one view and leaves it out with none', () => {
     // No finished view: Review has stats only. No machine actions (web): Repos has the repos only.
     const out = shape(facts([], false));
@@ -44,6 +50,6 @@ describe('viewTabMenu', () => {
     expect(isMenuView('stats')).toBe(true);
     expect(isMenuView('calendar')).toBe(false);
     expect(isMenuView('learn')).toBe(false);
-    expect(VIEW_GROUPS.flatMap((g) => g.views.map((v) => v.id))).toHaveLength(12);
+    expect(VIEW_GROUPS.flatMap((g) => g.views.map((v) => v.id))).toHaveLength(13);
   });
 });

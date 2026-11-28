@@ -49,6 +49,7 @@ export function paletteActions(app: App): PaletteAction[] {
   add('go.inbox', t('palette.go', { view: t('nav.inbox') }), () => app.setView('inbox'));
   add('go.abnahme', t('palette.go', { view: t('nav.abnahme') }), () => app.setView('abnahme'));
   add('go.cross', t('palette.go', { view: t('nav.cross') }), () => app.setView('cross'));
+  if (app.can('projects')) add('go.tree', t('palette.go', { view: t('nav.tree') }), () => app.setView('tree'));
   if (app.canMeetings) add('go.meetings', t('palette.go', { view: t('nav.meetings') }), () => app.setView('meetings'));
   if (app.canContacts) add('go.contacts', t('palette.go', { view: t('nav.contacts') }), () => app.setView('contacts'));
   add('go.calendar', t('palette.go', { view: t('nav.calendar') }), () => app.setView('calendar'));
