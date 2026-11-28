@@ -174,6 +174,25 @@ describe('PathsView', () => {
     expect(m.app.pathPoint).toBeNull();
   });
 
+  it('drops an asked point when the area filter hides every path, so a later change of the filter does not jump to it', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const { m, page } = await show();
+    m.app.filter = { ...m.app.filter, areas: ['elsewhere'] };
+    await settle();
+    await vi.waitFor(() => expect(page.querySelector('.scope-note')).not.toBeNull());
+    // "Open in the path" while nothing is shown: there is no tree to show the point in.
+    m.app.openPath('lib/lua', 'meta');
+    await settle();
+    await vi.waitFor(() => expect(m.app.pathPoint).toBeNull());
+    // Much later the filter is changed: the page does not jump to the point.
+    m.app.filter = { ...m.app.filter, areas: [] };
+    await settle();
+    await vi.waitFor(() => expect(page.querySelector('button.pick[data-path="lib/lua"]')).not.toBeNull());
+    await settle();
+    expect(document.activeElement?.closest('[data-point="meta"]')).toBeNull();
+    expect(m.app.pathPoint).toBeNull();
+  });
+
   it('asks before it closes a point under {safety}, sends ack only after yes, and cancel sends nothing', async () => {
     const { m, page } = await show();
     const safe = doc('e1', [

@@ -247,9 +247,17 @@
 
   // A point asked for while its path is shown, or once it is read and drawn: the tree stands beside the list of the
   // paths, so a path read before that list came has no point to focus yet (the asked one would be forgotten unfocused).
+  // A list that came and is empty (the area filter hides every path) draws no tree: the wish is dropped, so that a
+  // change of the filter much later does not jump to the point (decided by Stefan, 2026-11-29). Only a list not read
+  // yet is waited for.
   $effect(() => {
     const read = doc;
-    if (app.pathPoint === null || read === null || !treeDrawn) return;
+    if (app.pathPoint === null) return;
+    if (shownList !== null && shownList.length === 0) {
+      untrack(() => (app.pathPoint = null));
+      return;
+    }
+    if (read === null || !treeDrawn) return;
     untrack(() => showAskedPoint(read));
   });
 
