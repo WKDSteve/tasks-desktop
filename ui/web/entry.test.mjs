@@ -101,6 +101,16 @@ test('the permission of a stored folder, and asking for it again', async () => {
   assert.equal(await grantAccess(handle('v', { onRequest: () => { throw domError('NotFoundError'); } })), 'gone');
 });
 
+test('the permission is asked of the kit for reading and writing, within the wait the page gives', async () => {
+  // The limit is the kit's (appkit-web permissionOf, LOOK_WAIT_MS 2 s); the page passes its mode and its own wait.
+  const modes = [];
+  const silent = { kind: 'directory', name: 's', queryPermission: (opts) => (modes.push(opts?.mode), NEVER()) };
+  const began = Date.now();
+  assert.equal(await permissionOf(silent, 30), 'prompt');
+  assert.ok(Date.now() - began < 1_000, `answered after ${Date.now() - began} ms, not within the 30 ms given`);
+  assert.deepEqual(modes, ['readwrite']);
+});
+
 function entryOver({ win, recent = new RecentFolders(memoryKv()), open, now = () => 7, forgotten, pending, waitMs } = {}) {
   const states = [];
   const entry = new Entry({ win, recent, open: open ?? (async () => ({ files: 3, skipped: [] })), now, forgotten, pending, waitMs });

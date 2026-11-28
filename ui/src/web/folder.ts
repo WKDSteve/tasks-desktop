@@ -7,6 +7,7 @@
 
 import {
   grantAccess as kitGrantAccess,
+  LOOK_WAIT_MS,
   permissionOf as kitPermissionOf,
   pickFolder as kitPickFolder,
   type AccessMode,
@@ -19,6 +20,7 @@ import {
 export {
   displayName,
   idbKeyValue,
+  LOOK_WAIT_MS,
   MAX_RECENT,
   oneLine,
   pickerSupport,
@@ -31,6 +33,7 @@ export {
   type PickResult,
   type Recent,
   type Support,
+  within,
 } from 'appkit-web/folder';
 
 /** The mode asked for. `readwrite` from the start, so that writing (step 8) does not ask a second time. */
@@ -51,39 +54,12 @@ export function pickReadOnlyFolder(win: PickerWindow): Promise<PickResult> {
 }
 
 /**
- * How long the browser gets to answer a look that should be quick: the permission of a stored folder, the list of the
- * folders used before. Chrome was seen to leave `queryPermission` of a stored handle unanswered for good (2026-11-19);
- * without a limit the way in stayed on "starting" with nothing to click.
- */
-export const LOOK_WAIT_MS = 2000;
-
-/**
- * `promise`, or `fallback` once `ms` have passed without an answer. A promise that rejects still rejects (inside the
- * limit). The timer is cleared when the answer comes first.
- */
-export function within<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => resolve(fallback), ms);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
-}
-
-/**
  * The permission a stored handle has now; `gone` when the folder does not exist any more. A browser that does not
- * answer within `waitMs` is taken to want to be asked (`prompt`): the folder's row then offers "Allow access", whose
- * click asks with `requestPermission`.
+ * answer within `waitMs` (`LOOK_WAIT_MS` of the kit: Chrome was seen to leave `queryPermission` unanswered for good) is
+ * taken to want to be asked (`prompt`): the folder's row then offers "Allow access", whose click asks again.
  */
 export function permissionOf(handle: DirHandle, waitMs: number = LOOK_WAIT_MS): Promise<PermissionState | 'gone'> {
-  return within(kitPermissionOf(handle, MODE), waitMs, 'prompt');
+  return kitPermissionOf(handle, MODE, waitMs);
 }
 
 /** Ask for the permission again. Must run inside a click (the first thing the click handler does). */
