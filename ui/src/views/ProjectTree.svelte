@@ -25,7 +25,7 @@
   function openAll(): void {
     opened = allKeys(app.projects, plans, app.tasks);
   }
-  // Right opens a node, Left closes it (or, closed, moves to the node above); Up and Down move between the rows.
+  // Right opens a node, Left closes it; Up and Down move between the rows.
   function onKey(event: KeyboardEvent, row: TreeRow): void {
     const target = event.currentTarget as HTMLElement;
     const items = [...(target.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[data-row] .name') ?? [])];
