@@ -82,3 +82,58 @@ test("ui and hygiene: the checks do not wait for each other", () => {
     assert.match(condition(step), /!cancelled\(\)/, `hygiene step without !cancelled():\n${step}`);
   }
 });
+
+// The plan of the run (job plan, `testing ci reuse`): which jobs a push needs. A job that is left out must be visible
+// as skipped and must have been green before for the same paths; the paths of the jobs are named once, in plan.
+
+/** The text of one job, up to the next job. */
+function jobText(job) {
+  const start = ci.indexOf(`\n  ${job}:\n`);
+  assert.ok(start >= 0, `no job ${job}`);
+  const rest = ci.slice(start + 1);
+  const next = rest.slice(1).search(/\n {2}[a-z][\w-]*:\n/);
+  return next < 0 ? rest : rest.slice(0, next + 1);
+}
+const jobIf = (job) => (jobText(job).match(/^ {4}if: (.*)$/m) ?? [])[1] ?? "";
+
+test("plan: every job but plan waits for plan and is left out only when plan says reuse (or no part runs)", () => {
+  for (const job of ["hygiene", "ui", "rust"]) {
+    assert.match(jobText(job), /^ {4}needs: plan$/m, `${job} does not need plan`);
+    assert.ok(jobIf(job).includes(`needs.plan.outputs.${job} != 'reuse'`), `${job} is not left out by plan's output`);
+  }
+  for (const job of ["hub", "browser"]) {
+    assert.match(jobText(job), /^ {4}needs: (plan|\[plan, hub\])$/m, `${job} does not need plan`);
+    assert.ok(jobIf(job).includes("needs.plan.outputs.parts != '[]'"), `${job} is not left out when no part runs`);
+  }
+  assert.match(jobText("browser"), /part: \$\{\{ fromJSON\(needs\.plan\.outputs\.parts\) \}\}/, "the parts are not plan's");
+});
+
+test("plan: the paths are named once, in plan, never as a filter per job or per trigger", () => {
+  assert.doesNotMatch(ci, /^\s*paths(-ignore)?:/m, "a paths filter in ci.yml (the paths belong in the plan job)");
+  const plan = jobText("plan");
+  for (const key of ["ui", "rust", "hygiene"]) assert.match(plan, new RegExp(`--job=${key}(?![\\w-])`), `plan names no paths of ${key}`);
+  assert.match(plan, /--job="browser\$\{part\}=/, "plan names no paths of the browser parts");
+  // the name of a part in the run is the name testing ci reuse looks the job up by
+  assert.match(plan, /--name="browser\$\{part\}:browser \(\$\{part\}\/4\)"/);
+  assert.match(jobText("browser"), /name: browser \(\$\{\{ matrix\.part \}\}\/4\)/);
+});
+
+test("plan: what changes every job is in every path list, and a failing plan runs everything", () => {
+  const plan = jobText("plan");
+  const common = plan.match(/common="([^"]+)"/)?.[1] ?? "";
+  for (const need of ["tools", ".github", "engine.lock", "mobile.lock", "Cargo.toml", "Cargo.lock", "ui/package.json", "ui/pnpm-lock.yaml"]) {
+    assert.ok(common.split(",").includes(need), `${need} is not in the common paths`);
+  }
+  assert.match(plan, /--job=ui="\$\{common\},ui"/);
+  assert.match(plan, /hub="\$\{common\},crates,ui,/);
+  const reuse = plan.slice(plan.indexOf("id: reuse"));
+  assert.match(reuse.slice(0, reuse.indexOf("run:")), /continue-on-error: true/, "a failing step of plan must not stop the run");
+  // no output of plan is `reuse` when the step failed: every consumer compares with `!= 'reuse'`, never `== 'run'`
+  assert.doesNotMatch(ci, /outputs\.\w+ == 'run'/);
+});
+
+test("plan: a newer push ends the older run, and a run by hand takes nothing over", () => {
+  assert.match(ci, /cancel-in-progress: true/);
+  assert.match(ci, /workflow_dispatch:\n {4}inputs:\n {6}full:/);
+  assert.match(jobText("plan"), /TESTING_REUSE: \$\{\{ inputs\.full && 'off' \|\| '' \}\}/);
+});
