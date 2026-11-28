@@ -27,9 +27,13 @@ export function vaultMenuOpened(app: Pick<App, 'loadFolderVaults'>): void {
 export function vaultMenuItems(app: VaultMenuApp): MenuItem[] {
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
   const ready = app.phase === 'ready';
+  // The vaults of the hub are one line of its settings, read without the engine: another one can be chosen as soon as
+  // the list is there, while the first list is still read (a large vault takes long) and while the engine of this one is
+  // not ready (the way out of a vault that does not work). Not while the hub is not reached or the tab has no session.
+  const canSwitch = app.vaultList !== null && (ready || app.phase === 'starting' || app.phase === 'unavailable');
   // The web variant names the folder it reads (the engine's id there is the name of its mount point, the same for all).
   const folders = app.folderVaultList ?? [];
-  const vault = folders.find((v) => v.active)?.name ?? app.snapshot?.vault?.id;
+  const vault = folders.find((v) => v.active)?.name ?? app.snapshot?.vault?.id ?? app.vaultList?.active;
   const areas = new Set(app.tasks.map((x) => x.area)).size;
   return [
     { kind: 'section', label: t('menu.sec.vault') },
@@ -39,7 +43,7 @@ export function vaultMenuItems(app: VaultMenuApp): MenuItem[] {
       kind: 'radio' as const,
       label: v.name === 'main' ? `${v.label} (main)` : `${v.name} (${v.label})`,
       checked: v.name === app.vaultList?.active,
-      disabled: !ready || app.vaultBusy,
+      disabled: !canSwitch || app.vaultBusy,
       hint: t('hint.item.menu.vault_switch'),
       onselect: () => void app.selectVault(v.name),
     })),
@@ -74,6 +78,7 @@ export function vaultMenuItems(app: VaultMenuApp): MenuItem[] {
           kind: 'action' as const,
           label: t('menu.vaults_manage'),
           hint: t('hint.item.menu.vaults_manage'),
+          // The dialog is one of the ready page (App.svelte); choosing another vault is the entries above.
           disabled: !ready || !app.vaultList,
           onselect: () => app.openVaults(),
         },

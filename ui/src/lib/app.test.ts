@@ -4602,6 +4602,39 @@ describe('writing', () => {
       return m;
     }
 
+    /** The vault entries of the menu "Project" and whether each can be chosen. */
+    const vaultRadios = (app: App) =>
+      vaultMenuItems(app).flatMap((i) => (i.kind === 'radio' ? [{ label: i.label, disabled: i.disabled ?? false }] : []));
+
+    it('offers the other vaults while the first list is still read (a large vault takes long)', async () => {
+      const { app, hub } = make({ token: 't' });
+      let release = () => {};
+      hub.holdSnapshot = new Promise<void>((resolve) => (release = resolve));
+      void app.start(null);
+      await vi.waitFor(() => expect(app.vaultList).not.toBeNull());
+      expect(app.phase).toBe('starting');
+      expect(vaultRadios(app)).toEqual([
+        { label: 'tasks-vault (main)', disabled: false },
+        { label: 'native (wkdbook-native)', disabled: false },
+      ]);
+      // The vault read is named before its list is there.
+      expect(vaultMenuItems(app).some((i) => i.kind === 'info' && i.label.includes('main'))).toBe(true);
+      await app.selectVault('native');
+      expect(hub.vaultCalls).toEqual(['select native']);
+      release();
+      app.stop();
+    });
+
+    it('offers the other vaults while the engine of this one is not ready (the way out of a vault that does not work)', async () => {
+      const { app, hub } = make({ token: 't', sleep: () => new Promise(() => {}) });
+      hub.engineReady = false;
+      void app.start(null);
+      await vi.waitFor(() => expect(app.vaultList).not.toBeNull());
+      expect(app.phase).toBe('unavailable');
+      expect(vaultRadios(app).every((r) => !r.disabled)).toBe(true);
+      app.stop();
+    });
+
     it('reads the list after the page is ready, and has none when the hub has none', async () => {
       const { app } = await readyVaults();
       expect(app.vaultList?.active).toBe('main');

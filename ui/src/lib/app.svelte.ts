@@ -5565,6 +5565,9 @@ export class App {
             }
           }
           this.phase = 'unavailable';
+          // The vaults of the hub need no engine: another one can be chosen while this one does not work (the menu
+          // "Project" offers them as soon as they are read).
+          if (this.env.mode !== 'web' && this.env.hub.hasToken && this.vaultList === null) void this.loadVaults();
           // The steps of the first start the hub offers for what it misses (not in the web variant: no hub). Read again
           // when what is missing changed.
           if (this.env.mode !== 'web' && this.setupState.info?.problem !== this.problem) await this.setupState.load();
