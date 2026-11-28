@@ -50,6 +50,8 @@
 
   // Which popup is open (the three icons share one place).
   let open = $state<'period' | 'print' | 'metrics' | null>(null);
+  /** The float with the tasks behind a number (or, from the title, behind the three of the period). */
+  let listed = $state<Metric | 'all' | null>(null);
   let card = $state<HTMLElement | undefined>();
 
   function choose(next: Partial<DailyPrefs>): void {
@@ -73,8 +75,17 @@
   }
 
   /** The finished tasks of the days, a page at a time (the engine's page is short), up to `FINISHED_READ`; `null` on a failure. */
-  async function readFinished(since: string, until: string, area: string | undefined, signal: AbortSignal): Promise<Finished | null> {
+  async function readFinished(
+    since: string,
+    until: string,
+    area: string | undefined,
+    items: boolean,
+    signal: AbortSignal,
+  ): Promise<Finished | null> {
     try {
+      // The figures (total, effort, kinds, priorities) are the engine's over all that match, whatever the page: one
+      // question of one entry is enough unless the entries themselves are needed (see `needsItems`).
+      if (!items) return await app.finished({ ...(area !== undefined ? { area } : {}), since, until, limit: 1, offset: 0 }, signal);
       let all: Finished | undefined;
       let offset = 0;
       for (;;) {
@@ -97,28 +108,34 @@
   const filtered = $derived(narrows(app.filter));
   const forFinished = $derived(finishedFilter(app.matchFilter(app.filter)));
   const area = $derived(filtered ? app.finishedArea : undefined);
-  let answer = $state<{ since: string; until: string; area: string | undefined; doc: Finished } | null>(null);
+  let answer = $state<{ since: string; until: string; area: string | undefined; full: boolean; doc: Finished } | null>(null);
   const read = $derived(
     answer !== null && answer.since === days.since && answer.until === days.until && answer.area === area ? answer.doc : null,
   );
   const needsFinished = $derived(prefs.metrics.some((m) => m !== 'created' && m !== 'changed'));
+  // The entries are read (pages of the engine, several questions) only for what is counted from them: the quick wins
+  // and the commits, a filter the page applies, or the list of tasks behind a figure. The other figures are the engine's.
+  const rest = $derived(area !== undefined ? { ...forFinished.filter, areas: [] } : forFinished.filter);
+  const needsItems = $derived(
+    needsFinished && (narrows(rest) || prefs.metrics.some((m) => m === 'quick' || m === 'commits') || listed !== null),
+  );
   $effect(() => {
     const { since, until } = days;
     const name = area;
+    const items = needsItems;
     void app.snapshot?.rev;
     if (!needsFinished || !app.can('finished')) {
       answer = null;
       return;
     }
     const controller = new AbortController();
-    void readFinished(since, until, name, controller.signal).then((doc) => {
-      if (!controller.signal.aborted) answer = doc === null ? null : { since, until, area: name, doc };
+    void readFinished(since, until, name, items, controller.signal).then((doc) => {
+      if (!controller.signal.aborted) answer = doc === null ? null : { since, until, area: name, full: items, doc };
     });
     return () => controller.abort();
   });
   // What is left to narrow by on the page: the areas are not, when the engine was asked for them. Nothing left, the
   // engine's figures stand as they are (exact, also beyond what was read).
-  const rest = $derived(area !== undefined ? { ...forFinished.filter, areas: [] } : forFinished.filter);
   const narrowed = $derived(read !== null && narrows(rest) ? narrowFinished(read, rest) : null);
   const finished = $derived(narrowed?.doc ?? read);
 
@@ -168,7 +185,6 @@
 
   // The float with the tasks behind a number (or, from the title, behind the three of the period): chosen with the same
   // functions the numbers are counted with.
-  let listed = $state<Metric | 'all' | null>(null);
   const openTasks = $derived(periodTasks(counted, days));
 
   function groupOf(metric: Metric): DailyGroup | null {
@@ -176,7 +192,8 @@
     if (metric === 'created') return { key: metric, heading, cut: false, open: openTasks.created, list: () => app.listCreatedIn(days) };
     // The list has no filter for "changed but not made" in the days: no way there that would show more than were counted.
     if (metric === 'changed') return { key: metric, heading, cut: false, open: openTasks.changed };
-    if (finished === null) return null;
+    // Only the figures are read until a list is asked for: the entries follow in a moment.
+    if (finished === null || answer?.full !== true) return null;
     return {
       key: metric,
       heading,
