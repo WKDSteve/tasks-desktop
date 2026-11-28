@@ -119,7 +119,7 @@ jobs:
             jobs+=(--job="browser${part}=${hub}" --name="browser${part}:browser (${part}/4)")
           done
           # hygiene has no paths: it runs for every new tree (it is the cheap one, and it reads the whole tree).
-          jobs+=(--job=hygiene)
+          jobs+=(--job=hygiene=)
           nvim -n -i NONE --headless -u NONE -l .deps/testing.nvim/scripts/testing.lua ci reuse "${jobs[@]}"
       # The parts of the browser tests that run, as the matrix of job browser; `[]` when none (then the hub is not built).
       - id: parts

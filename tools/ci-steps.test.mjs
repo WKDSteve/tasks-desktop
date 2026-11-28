@@ -112,6 +112,7 @@ test("plan: the paths are named once, in plan, never as a filter per job or per 
   assert.doesNotMatch(ci, /^\s*paths(-ignore)?:/m, "a paths filter in ci.yml (the paths belong in the plan job)");
   const plan = jobText("plan");
   for (const key of ["ui", "rust", "hygiene"]) assert.match(plan, new RegExp(`--job=${key}(?![\\w-])`), `plan names no paths of ${key}`);
+  assert.match(plan, /--job=hygiene=\)/, "hygiene needs the empty path list --job=<key>= (testing ci reuse rejects --job=<key>)");
   assert.match(plan, /--job="browser\$\{part\}=/, "plan names no paths of the browser parts");
   // the name of a part in the run is the name testing ci reuse looks the job up by
   assert.match(plan, /--name="browser\$\{part\}:browser \(\$\{part\}\/4\)"/);
