@@ -2509,12 +2509,14 @@ test('the tile Today counts only the tasks the filter of the list keeps: finishe
     await search('Dailyfilter');
     await expect(card.locator('[data-filtered]')).toHaveText('Filtered');
     await expect(figure('finished')).toHaveText('2');
-    await expect(figure('created')).toHaveText('1');
+    // "Made" counts every task made in the period, the finished ones too (the engine's `finished_created`): the one open
+    // and the two finished, all created today.
+    await expect(figure('created')).toHaveText('3');
     await expect(figure('changed')).toHaveText('0');
-    // A narrower word: the one made today is out, the two finished stay.
+    // A narrower word: the open one made today is out, the two finished stay, and they were made today as well.
     await search('Dailyfilter d00');
     await expect(figure('finished')).toHaveText('2');
-    await expect(figure('created')).toHaveText('0');
+    await expect(figure('created')).toHaveText('2');
     await expectAccessible(page, 'the tile Today, filtered');
 
     // The filter cleared: every task of the vault again, at least the two of the test.
@@ -2546,12 +2548,14 @@ test('a number of the tile Today opens the tasks it counts in a float; the title
     await page.getByRole('searchbox', { name: /search/i }).first().fill('Dailylist');
     await chooseView(page, 'View', 'Today');
     const card = page.locator('section[data-tile="daily"]');
-    await expect(card.locator('li[data-figure="created"] .num')).toHaveText('1');
+    // The figure counts the open one made today and the finished one made today (`finished_created`); the float lists only
+    // the open ones: the finished one is counted there, and listed in the group "finished".
+    await expect(card.locator('li[data-figure="created"] .num')).toHaveText('2');
     const float = page.locator('dialog.daily-list');
     const rows = (group: string) => float.locator(`section[data-group="${group}"] li[data-task]`);
 
     // "new": the one made today, not the one changed today. Esc closes.
-    await card.getByRole('button', { name: /^Show the 1 new,/ }).click();
+    await card.getByRole('button', { name: /^Show the 2 new,/ }).click();
     await expect(float).toBeVisible();
     await expect(rows('created')).toHaveText([/Dailylist o001/]);
     await expect(float.locator('section[data-group]')).toHaveCount(1);
@@ -2970,10 +2974,10 @@ test('the tile Today turns to a week, a month and days that are named, counts wh
   await expect(page.locator('section[data-tile="daily"] [data-range]')).toHaveText('2025-12-01 – 2025-12-31');
   const again = page.locator('section[data-tile="daily"]');
 
-  // What is counted: three at first, eight to choose from, each one ticked or unticked.
+  // What is counted: three at first, nine to choose from (the open balance is the ninth), each one ticked or unticked.
   await expect(again.locator('li[data-figure]')).toHaveCount(3);
   await again.locator('button[data-popup="metrics"]').click();
-  await expect(again.locator('input[data-metric]')).toHaveCount(8);
+  await expect(again.locator('input[data-metric]')).toHaveCount(9);
   await again.locator('input[data-metric="quick"]').check();
   await again.locator('input[data-metric="commits"]').check();
   await again.locator('input[data-metric="changed"]').uncheck();
@@ -9132,7 +9136,9 @@ test('the statistics show what the engine counted as finished in the last 30 day
   await expect(figure.locator('.n')).toHaveText('5');
   const day = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10);
   const next = new Date(Date.now() - 28 * 86_400_000).toISOString().slice(0, 10);
-  expect([day, next]).toContain(asked[0]);
+  // The tile Today asks the same route (one finished figure for the day, `since` = today) before the statistics do: the
+  // question of the statistics is the one that began 29 or 28 days ago, not the first one asked.
+  expect(asked.some((since) => since === day || since === next), `asked: ${asked.join(', ')}`).toBe(true);
   const table = page.getByRole('table', { name: 'The numbers per area' });
   await expect(table.locator('thead th[data-col="finished"]')).toHaveText('Finished (30 days)');
   await expect(table.getByRole('row', { name: /lib\.nvim/ }).locator('td[data-col="finished"]')).toHaveText('3');
