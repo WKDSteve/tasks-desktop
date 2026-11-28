@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Locator } from '@playwright/test';
 import { openTask, WRITE_BUDGET } from './camera';
 import { expect, test } from './fixtures';
 
@@ -8,6 +9,17 @@ import { expect, test } from './fixtures';
 // (`camera=(self), microphone=(self)` for its page), `getUserMedia` and the recorder are the real ones. A real camera
 // and a real microphone stay a check by hand.
 test.use({ locale: 'en-US', launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
+
+/**
+ * Wait until the preview of a recording has shown `n` more pictures than now. The recorder gets a picture only when the
+ * camera gives one; a fixed wait stopped a recording before any came on a busy runner (CI run 46159098587: the file held
+ * only the head of a WebM, 110 bytes).
+ */
+async function picturesFlowed(taking: Locator, n = 20): Promise<void> {
+  const shown = () => taking.locator('video').evaluate((v: HTMLVideoElement) => v.getVideoPlaybackQuality().totalVideoFrames);
+  const at = await shown();
+  await expect.poll(shown, { timeout: 15_000 }).toBeGreaterThanOrEqual(at + n);
+}
 
 test('a video is recorded with the camera of the browser and attached, and a photo is taken and attached', async ({ page }) => {
   test.slow();
@@ -19,7 +31,7 @@ test('a video is recorded with the camera of the browser and attached, and a pho
   await page.getByRole('group', { name: 'Video' }).getByRole('button', { name: 'Record a video' }).click();
   const taking = float.getByRole('group', { name: 'Record a video' });
   await expect(taking.getByRole('status')).toContainText('Recording', { timeout: 15_000 });
-  await page.waitForTimeout(1000);
+  await picturesFlowed(taking);
   await taking.getByRole('button', { name: 'Stop and attach' }).click();
   await expect(attached).toHaveValue(/^\[video-\d{8}-\d{6}\.webm\]\(assets\/videos\/video-\d{8}-\d{6}\.webm\)$/, { timeout: WRITE_BUDGET });
   const clips = readdirSync(join(dir, 'assets', 'videos'));
@@ -41,6 +53,48 @@ test('a video is recorded with the camera of the browser and attached, and a pho
   expect(taken.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe(true);
   expect(taken.readUInt32BE(16)).toBeGreaterThan(0);
   expect(problems).toEqual([]);
+});
+
+test('a camera that gives no picture for a while: the recording is stopped only after pictures came', async ({ page }) => {
+  test.slow();
+  // A camera as on a busy machine: one picture, then three seconds without one, then pictures again. A canvas stream
+  // sends a picture only when the canvas is drawn.
+  await page.addInitScript(() => {
+    const devices = navigator.mediaDevices;
+    devices.getUserMedia = async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 160;
+      canvas.height = 120;
+      const g = canvas.getContext('2d')!;
+      let n = 0;
+      const draw = () => {
+        n += 1;
+        g.fillStyle = `hsl(${(n * 37) % 360} 70% 50%)`;
+        g.fillRect(0, 0, canvas.width, canvas.height);
+      };
+      const stream = canvas.captureStream(30);
+      draw();
+      setTimeout(() => setInterval(draw, 33), 3000);
+      return stream;
+    };
+  });
+  const { float, dir, attached } = await openTask(page, 'Attach browser slow camera');
+  const bar = float.getByRole('group', { name: 'Attach to this task' });
+  await bar.locator('details[data-choice="video"] summary').click();
+  await page.getByRole('group', { name: 'Video' }).getByRole('button', { name: 'Record a video' }).click();
+  const taking = float.getByRole('group', { name: 'Record a video' });
+  await expect(taking.getByRole('status')).toContainText('Recording', { timeout: 15_000 });
+  const began = Date.now();
+  await picturesFlowed(taking);
+  // The stop waits for the pictures that came after the pause, not for a fixed time: a recording stopped before them
+  // would hold no picture of the recording at all when the encoder is late (the 110 bytes of CI run 46159098587).
+  expect(Date.now() - began).toBeGreaterThan(2000);
+  await taking.getByRole('button', { name: 'Stop and attach' }).click();
+  await expect(attached).toHaveValue(/^\[video-\d{8}-\d{6}\.webm\]/, { timeout: WRITE_BUDGET });
+  const clips = readdirSync(join(dir, 'assets', 'videos'));
+  expect(clips).toHaveLength(1);
+  // More than the head of a WebM: pictures were recorded.
+  expect(readFileSync(join(dir, 'assets', 'videos', clips[0] ?? '')).length).toBeGreaterThan(200);
 });
 
 /** How many pictures the task folder holds (none while it has no folder of pictures yet). */
