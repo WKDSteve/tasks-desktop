@@ -4024,6 +4024,9 @@ export class App {
     const text = body.trim();
     const names = typeof areas === 'string' ? [areas] : [...new Set(areas)];
     if (names.length === 0) return null;
+    // Another write is on its way (or the list is still read after it): `write` would send nothing. Refused and said,
+    // and the form stays open with what was typed; closing it would drop the title without a word.
+    if (this.refusedWhileSaving()) return null;
     const result = await this.write(
       names.map((area) => ({
         op: 'new' as const,

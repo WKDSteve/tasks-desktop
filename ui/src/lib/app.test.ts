@@ -3812,6 +3812,27 @@ describe('writing', () => {
     expect(app.view).toBe('list');
   });
 
+  it('keeps the capture open with what was typed when Create comes while another write is on its way, and says why', async () => {
+    const { app, hub } = await ready();
+    // A write on its way (the list is still read after it): its answer is held.
+    let release!: () => void;
+    hub.holdOps = new Promise<void>((resolve) => (release = resolve));
+    const setting = app.setField('pub/a', 'status', 'doing');
+    await vi.waitFor(() => expect(app.saving).toBe(true));
+    app.openCapture();
+    expect(await app.createTask('pub', 'A new thing')).toBeNull();
+    // Nothing sent for it, the form is not closed, and the person is told.
+    expect(hub.sent.flatMap((r) => r.ops).filter((op) => op.op === 'new')).toEqual([]);
+    expect(app.capturing).toBe(true);
+    expect(app.toast).toMatchObject({ kind: 'error', text: 'Speichert noch - gleich noch einmal versuchen.' });
+    hub.holdOps = null;
+    release();
+    await setting;
+    // Done: the same Create goes through.
+    expect(await app.createTask('pub', 'A new thing')).toBe('pub/created');
+    expect(app.capturing).toBe(false);
+  });
+
   it('creates one task per area named, in one write, with the same fields and text', async () => {
     const { app, hub } = await ready();
     app.openCapture();
