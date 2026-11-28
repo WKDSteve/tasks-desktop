@@ -24,6 +24,9 @@ const test = {
   include: ['src/**/*.test.ts', 'e2e/**/*.test.ts', 'e2e-device/**/*.test.ts'],
   // Both languages at once (the page loads one on demand, i18n.ts): a test switches the language synchronously.
   setupFiles: ['src/test-setup.ts'],
+  // A case waits up to 5 s for a state (`vi.waitFor`, test-setup.ts); the default limit of a case (5 s) would cut that
+  // short on a busy machine.
+  testTimeout: 15_000,
   // Four workers, not one per core: on the busy runner eleven workers starting at once did not all answer within the
   // minute vitest gives a worker ("Timeout waiting for worker to respond", runs 41798163368 and 43630294438). Four
   // are no slower: 16 s against 18 s for the whole suite on twelve cores.

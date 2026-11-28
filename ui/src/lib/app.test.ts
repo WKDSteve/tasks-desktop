@@ -977,7 +977,10 @@ describe('App', () => {
     try {
       await app.start(null);
       await app.loadEnums();
-      await vi.advanceTimersByTimeAsync(60_000);
+      // Past the three retries (1 s, 2 s, 4 s later) and no further: every minute of fake time also drives the page's
+      // loops that wait with short timers (the stream's backoff, the double's 1 ms sleep), thousands of times, and on a
+      // busy machine that took longer than the test may (tasks-desktop/vitest-unter-last-wechselnde-faelle-in-app-test-ts-und).
+      await vi.advanceTimersByTimeAsync(8_000);
       // The first read and three more (1 s, 2 s, 4 s later), then only the next focus asks.
       expect(asked).toBe(4);
       expect(app.aiDesktop).toBeNull();
@@ -985,7 +988,8 @@ describe('App', () => {
       await vi.advanceTimersByTimeAsync(500);
       const before = asked;
       app.stop();
-      await vi.advanceTimersByTimeAsync(60_000);
+      // Longer than any retry a read could still have planned (4 s).
+      await vi.advanceTimersByTimeAsync(8_000);
       expect(asked).toBe(before);
     } finally {
       vi.useRealTimers();
