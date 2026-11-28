@@ -93,12 +93,16 @@
       if (document.visibilityState === 'visible') app.tabShown();
     };
     document.addEventListener('visibilitychange', onVisible);
+    // A reminder that comes due is told by a system notice: the clock looks twice a minute (a minute is the finest a
+    // reminder has), and at once when the window is back (a PC that slept).
+    const noticeClock = setInterval(() => app.tellDueReminders(), 30_000);
     // A middle click or Ctrl+click on a task opens it in a new tab, as a link does.
     const stopApart = installTaskApart(app, window);
     return () => {
       stopApart();
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
+      clearInterval(noticeClock);
       clearTimeout(chordTimer);
       app.stop();
     };
@@ -672,6 +676,13 @@
             hint: t('hint.item.menu.zebra'),
             checked: app.zebra,
             onselect: () => app.setZebra(!app.zebra),
+          },
+          {
+            kind: 'check',
+            label: t('menu.desk_notice'),
+            hint: t('hint.item.menu.desk_notice'),
+            checked: app.deskNotice,
+            onselect: () => void app.setDeskNotice(!app.deskNotice),
           },
           {
             kind: 'check',

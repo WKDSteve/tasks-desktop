@@ -187,7 +187,8 @@ import {
   type MinutesDraft,
   type Shortcuts,
 } from './minutes';
-import type { RemindersMail } from './reminders';
+import { namedTitles, noticesDue, parseTold, stringifyTold, type NoticePermission, type Notifier } from './deskNotice';
+import { reminderRows, type RemindersMail } from './reminders';
 import { DEFAULT_ROW_ACTIONS, parseRowActions, serializeRowActions, type RowActionPrefs } from './rowActions';
 import {
   DEFAULT_CATEGORY_ICON_PREFS,
@@ -322,6 +323,8 @@ export interface Env {
   visible?(): boolean;
   /** Whether the window has the focus now (`document.hasFocus`): no focus event is to come. Left out: it has not. */
   hasFocus?(): boolean;
+  /** The system notice for a reminder that came due (`lib/deskNotice.ts`). Left out where the browser has none. */
+  notify?: Notifier;
   /** The ways out of the page for an export: a file the browser saves, the clipboard, the printer. Replaced in tests. */
   out: {
     save(name: string, text: string, type: string): boolean;
@@ -521,6 +524,12 @@ export class App {
   groupAreas = $state(false);
   /** Every second row of a list on a quieter ground. */
   zebra = $state(false);
+  /** A reminder that comes due is told by a system notice (popup and sound) while the page is open (`lib/deskNotice.ts`). */
+  deskNotice = $state(false);
+  /** What the browser allows for notices: `unsupported` where there is no way to show one. */
+  deskNoticePermission = $state<NoticePermission>('unsupported');
+  /** The keys of the reminders told today (`deskNotice.ts`), loaded from the prefs on the first look. */
+  #told: Set<string> | null = null;
   /** The saved views and the lists of tasks of the overview leave out the learning tasks (`lib/learning.ts`). */
   learningHidden = $state(false);
   /** XP, levels and rewards in the learning paths (off: none of them, and no notice of a level reached). */
@@ -994,6 +1003,8 @@ export class App {
     this.areaCountsShown = safe(() => env.prefs.getItem('tasks-desktop.area-counts')) !== 'off';
     this.areaSplit = safe(() => env.prefs.getItem('tasks-desktop.area-split')) !== 'off';
     this.zebra = safe(() => env.prefs.getItem('tasks-desktop.zebra')) === 'on';
+    this.deskNoticePermission = env.notify?.permission() ?? 'unsupported';
+    this.deskNotice = this.deskNoticePermission === 'granted' && safe(() => env.prefs.getItem('tasks-desktop.desk-notice')) === 'on';
     this.learningHidden = safe(() => env.prefs.getItem('tasks-desktop.hide-learning')) === 'on';
     this.gamification = safe(() => env.prefs.getItem('tasks-desktop.gamification')) !== 'off';
     this.#takeCategoryIcons(parseCategoryIcons(safe(() => env.prefs.getItem(CATEGORY_ICONS_KEY))));
@@ -1075,6 +1086,7 @@ export class App {
     this.setAreaCounts(true);
     this.setAreaSplit(true);
     this.setZebra(false);
+    void this.setDeskNotice(false);
     this.setLearningHidden(false);
     this.setRowActions(DEFAULT_ROW_ACTIONS);
     this.setGroupAreas(false);
@@ -4396,6 +4408,51 @@ export class App {
     safe(() => this.env.prefs.setItem('tasks-desktop.zebra', on ? 'on' : 'off'));
   }
 
+  /**
+   * Switch the system notices for due reminders on or off. Switching on asks the browser for the permission (inside
+   * the click that calls this); when it is not given the switch stays off and a toast says why. Switched on, what is
+   * due is told at once (`tellDueReminders`).
+   */
+  async setDeskNotice(on: boolean): Promise<void> {
+    const notify = this.env.notify;
+    if (on) {
+      if (!notify) return void this.say('error', 'desk_notice.unsupported');
+      let permission = notify.permission();
+      if (permission === 'default') permission = await notify.request();
+      this.deskNoticePermission = permission;
+      if (permission !== 'granted') return void this.say('error', 'desk_notice.denied');
+    }
+    this.deskNotice = on;
+    safe(() => this.env.prefs.setItem('tasks-desktop.desk-notice', on ? 'on' : 'off'));
+    if (on) this.tellDueReminders();
+  }
+
+  /**
+   * Tell the reminders that are due now by a system notice, each once (what was told today is kept in the prefs, so a
+   * page opened again does not tell it twice). Called on a clock while the page is open; silent when the notices are
+   * off, not allowed, or the list is not read yet.
+   */
+  tellDueReminders(): void {
+    const notify = this.env.notify;
+    if (!this.deskNotice || !notify || notify.permission() !== 'granted' || !this.snapshot) return;
+    const now = new Date(this.env.now());
+    const today = localToday(now);
+    this.today = today;
+    this.#told ??= parseTold(safe(() => this.env.prefs.getItem('tasks-desktop.desk-notice-told')), today);
+    const due = noticesDue(reminderRows(this.tasks, this.snapshot.reminders, today), now, today, this.#told);
+    for (const notice of due) {
+      const { named, more } = namedTitles(notice);
+      const title = notice.kind === 'at' ? named[0]! : translate(this.lang, 'desk_notice.day_title', { n: notice.titles.length });
+      const body =
+        notice.kind === 'at'
+          ? translate(this.lang, 'desk_notice.at_body')
+          : named.join(' · ') + (more > 0 ? translate(this.lang, 'desk_notice.more', { n: more }) : '');
+      notify.show(title, body, notice.tag, () => this.setView('reminders'));
+      for (const key of notice.keys) this.#told.add(key);
+    }
+    if (due.length > 0) safe(() => this.env.prefs.setItem('tasks-desktop.desk-notice-told', stringifyTold(today, this.#told!)));
+  }
+
   setRowActions(prefs: RowActionPrefs): void {
     this.rowActions = prefs;
     safe(() => this.env.prefs.setItem('tasks-desktop.row-actions', serializeRowActions(prefs)));
@@ -6515,6 +6572,8 @@ export class App {
   async focused(): Promise<void> {
     // A page that stood open over midnight: a reminder may be due since.
     this.today = localToday(new Date(this.env.now()));
+    // A PC that slept: what came due meanwhile is told now, not at the next beat of the clock.
+    this.tellDueReminders();
     // The CI state of a finished task changes in the Backlog, which moves no revision: asked again here, when shown.
     if (this.ciOpen !== null) void this.readCiOpen();
     // A window the hub refused a stream (too many windows) tries again now, not at the end of its backoff: the window

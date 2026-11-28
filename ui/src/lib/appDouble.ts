@@ -919,6 +919,7 @@ export function make(
     askSession?: (onLate?: (token: string) => void) => Promise<string | null>;
     visible?: () => boolean;
     hasFocus?: () => boolean;
+    notify?: Env['notify'];
     chooseFolder?: () => void;
     folderVaults?: Env['folderVaults'];
     fetchFn?: typeof fetch;
@@ -969,6 +970,7 @@ export function make(
     ...(overrides.askSession ? { askSession: overrides.askSession } : {}),
     ...(overrides.visible ? { visible: overrides.visible } : {}),
     ...(overrides.hasFocus ? { hasFocus: overrides.hasFocus } : {}),
+    ...(overrides.notify ? { notify: overrides.notify } : {}),
     ...(overrides.chooseFolder ? { chooseFolder: overrides.chooseFolder } : {}),
     ...(overrides.folderVaults ? { folderVaults: overrides.folderVaults } : {}),
     out: {

@@ -5779,6 +5779,59 @@ test('the timeline shows a task as a bar from start to due; the keys, a drag and
   removeFile(next);
 });
 
+test('a reminder at a time of day is told by a system notice while the page is open, once, and a click opens the reminders', async ({ page }) => {
+  const title = 'Desk notice e2e';
+  const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'desk-notice-e2e.md');
+  // The time of the day is the first minute: the notice is due whenever the test runs (a time that has passed is told late).
+  writeFileSync(file, `---\ntitle: ${title}\nstatus: open\nkind: task\nremind: ${localDay(0)}\nremind_at: "00:00"\n---\n\nNot for a notice.\n`);
+  // A browser here would show a real notice: the page gets a recorder in its place, with the permission given.
+  await page.addInitScript(() => {
+    const told: { title: string; body: string; tag: string }[] = [];
+    (window as unknown as { __told: typeof told }).__told = told;
+    class Recorder {
+      static permission = 'granted';
+      static async requestPermission(): Promise<string> {
+        return 'granted';
+      }
+      onclick: (() => void) | null = null;
+      constructor(
+        public title: string,
+        options: { body: string; tag: string },
+      ) {
+        told.push({ title, body: options.body, tag: options.tag });
+        (window as unknown as { __last: Recorder }).__last = this;
+      }
+      close(): void {}
+    }
+    (window as unknown as { Notification: typeof Recorder }).Notification = Recorder;
+  });
+  await watchViolations(page);
+  await pair(page);
+  const told = () => page.evaluate(() => (window as unknown as { __told: { title: string; tag: string }[] }).__told);
+  expect(await told()).toEqual([]);
+
+  // Off until it is switched on in Options; then the due reminder is told, once.
+  await toggleOption(page, 'Notice on this PC for due reminders');
+  await expect.poll(async () => (await told()).filter((n) => n.title === title)).toHaveLength(1);
+  expect((await told()).find((n) => n.title === title)?.tag).toBe('at|lib.nvim/desk-notice-e2e');
+
+  // Not again: a reload of the page remembers that it was told today.
+  await page.reload();
+  await showList(page);
+  await page.waitForTimeout(500);
+  expect((await told()).filter((n) => n.title === title)).toHaveLength(0);
+
+  // A click on the notice brings the reminders to the front (told again: the record of the day is taken away first).
+  await page.evaluate(() => localStorage.removeItem('tasks-desktop.desk-notice-told'));
+  await toggleOption(page, 'Notice on this PC for due reminders');
+  await toggleOption(page, 'Notice on this PC for due reminders');
+  await expect.poll(async () => (await told()).filter((n) => n.title === title)).toHaveLength(1);
+  await page.evaluate(() => (window as unknown as { __last: { onclick: () => void } }).__last.onclick());
+  await expect(page.locator('[data-reminder="lib.nvim/desk-notice-e2e"]')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  expect(consoleProblems.get(page)).toEqual([]);
+});
+
 test('the reminders view lists a reminder by its day and shows the mail of the hub; a hub without a mail account sends nothing', async ({ page }) => {
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'reminder-mail-e2e.md');
   writeFileSync(file, `---\ntitle: Reminder mail e2e\nstatus: open\nkind: task\nremind: ${localDay(-1)}\n---\n\nThe text of the task is not for a mail.\n`);

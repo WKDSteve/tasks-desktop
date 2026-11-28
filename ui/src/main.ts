@@ -7,6 +7,7 @@ import App from './App.svelte';
 import { Hub } from './lib/api';
 import { App as AppState, TOKEN_KEY, type Env } from './lib/app.svelte';
 import { indexedDbStore } from './lib/cache';
+import { browserNotifier } from './lib/deskNotice';
 import { copyText, printSheet, saveText } from './lib/exportDom';
 import { loadLang, translate } from './lib/i18n';
 import { trackHistory } from './lib/trackHistory.svelte';
@@ -56,6 +57,7 @@ const env: Env = {
   reload: () => window.location.reload(),
   visible: () => document.visibilityState !== 'hidden',
   hasFocus: () => document.hasFocus(),
+  notify: browserNotifier(window),
   // The same page in a new window. Not `noopener`: the browser then gives the new window a copy of this tab's
   // session storage, and with it the session (it is paired without a new code).
   openWindow: (route) => window.open(`${window.location.pathname}${window.location.search}${route}`, '_blank') !== null,

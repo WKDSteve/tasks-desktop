@@ -12,6 +12,7 @@ import App from './App.svelte';
 import { Hub } from './lib/api';
 import { App as AppState, type Env } from './lib/app.svelte';
 import { indexedDbStore } from './lib/cache';
+import { browserNotifier } from './lib/deskNotice';
 import { copyText, printSheet, saveText } from './lib/exportDom';
 import { detectLang, loadLang, translate } from './lib/i18n';
 import { logo } from './lib/logo';
@@ -218,6 +219,7 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
     fetchFn,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     reload: () => window.location.reload(),
+    notify: browserNotifier(window),
     // Another vault is another folder: the page starts again at the way in (a folder used before is one click). The
     // fragment goes, so that neither the view nor a task of this folder is taken into the next one.
     chooseFolder: toEntry,
