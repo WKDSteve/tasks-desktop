@@ -556,12 +556,12 @@ jobs:
       # family as the eleven Neovims of testing-desktop, 7622df3).
       - id: test_workspace
         if: ${{ !cancelled() && steps.engine.outcome == 'success' && steps.ui_build.outcome == 'success' && steps.mobile.outcome == 'success' }}
-        run: cargo test --workspace --locked --exclude hub-testkit
+        run: cargo test --workspace --locked --no-fail-fast --exclude hub-testkit
         env:
           RUST_TEST_THREADS: "4"
       - id: test_testkit
         if: ${{ !cancelled() && steps.engine.outcome == 'success' && steps.ui_build.outcome == 'success' && steps.mobile.outcome == 'success' }}
-        run: cargo test --locked -p hub-testkit -- --test-threads=1
+        run: cargo test --locked --no-fail-fast -p hub-testkit -- --test-threads=1
       # The release build is a window program (no console window for the link, the login entry or a double click); a
       # debug build stays a console program, so only a release test run proves the attribute.
       - name: The release build is a window program

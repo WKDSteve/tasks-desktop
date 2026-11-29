@@ -68,7 +68,7 @@ test("rust: the builds the Rust tests need do not wait for the checks before the
 
 test("rust: what builds the hub waits for the engine, the interface and the phone page", () => {
   const list = steps("rust");
-  for (const text of ["cargo clippy", "cargo test --workspace", "cargo test --locked -p hub-testkit", "--test window_program", "Temp dir of this job"]) {
+  for (const text of ["cargo clippy", "cargo test --workspace", "-p hub-testkit", "--test window_program", "Temp dir of this job"]) {
     const step = list[find(list, text)];
     for (const need of NEEDS_HUB) assert.ok(condition(step).includes(need), `${text} does not wait for ${need}`);
   }
@@ -173,4 +173,12 @@ test("hygiene: the dates of check-lock-age are saved only after a run that went 
 test("plan: testing.nvim finds its lib.nvim in the checkout of plan, not at the pinned engine's path", () => {
   const reuse = jobText("plan");
   assert.match(reuse.slice(reuse.indexOf("id: reuse")), /LIB_NVIM_DIR: \$\{\{ github\.workspace \}\}\/\.deps\/lib\.nvim/);
+});
+
+test("rust: both cargo test steps run with --no-fail-fast, so a red test binary does not hide the ones after it", () => {
+  // Run 46222081843: push.rs was red and hid the red search_route.rs behind it until the next run.
+  const list = steps("rust");
+  for (const text of ["cargo test --workspace", "-p hub-testkit -- --test-threads"]) {
+    assert.match(list[find(list, text)], /cargo test [^\n]*--no-fail-fast/, `${text} stops at the first red binary`);
+  }
 });
