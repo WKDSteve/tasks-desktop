@@ -1,5 +1,5 @@
 // The hints of the tab Office and some of its views, and of the submenus of the tab View and the headings of its submenu Export. They stand here, not in the language files, and the
-// page loads this part after its start (App.svelte), so the start stays within its budget (tools/check-bundle-size.py).
+// page loads this part after its start (App.svelte), so the start stays within its budget (tools/check-bundle-size.py). The hints of a tab belong to its menu in App.svelte (viewTab).
 
 const HINTS = {
   en: {
