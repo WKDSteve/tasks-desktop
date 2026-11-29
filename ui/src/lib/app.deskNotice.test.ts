@@ -25,7 +25,9 @@ function fakeNotifier(permission: NoticePermission, answer: NoticePermission = p
 
 async function ready(opts: { now: number; permission?: NoticePermission; answer?: NoticePermission; prefs?: Map<string, string> }) {
   const n = fakeNotifier(opts.permission ?? 'granted', opts.answer);
-  const m = make({ token: 't', now: opts.now, notify: n.notifier, ...(opts.prefs ? { prefs: opts.prefs } : {}) });
+  // `now` of the double is read at every call from this object: a test moves the clock by setting `clock.now`.
+  const clock = { token: 't', now: opts.now, notify: n.notifier, ...(opts.prefs ? { prefs: opts.prefs } : {}) };
+  const m = make(clock);
   m.hub.doc = snapshot([
     task('pub/call', { title: 'Call Anna', remind: '2026-11-28', remind_at: '11:00' } as never),
     task('pub/day', { title: 'Look at the CI', remind: '2026-11-20' } as never),
@@ -33,7 +35,7 @@ async function ready(opts: { now: number; permission?: NoticePermission; answer?
   ]);
   await m.app.start(null);
   m.app.stop();
-  return { ...m, n };
+  return { ...m, n, clock };
 }
 
 describe('the system notice for a due reminder', () => {
@@ -68,6 +70,23 @@ describe('the system notice for a due reminder', () => {
     expect(again.app.deskNotice).toBe(true);
     again.app.tellDueReminders();
     expect(again.n.shown).toEqual([]);
+  });
+
+  it('does not tell twice when a second tab of the page has told it meanwhile (the prefs are shared)', async () => {
+    const prefs = new Map([['tasks-desktop.desk-notice', 'on']]);
+    // Both tabs look early in the morning: nothing is due yet for either.
+    const a = await ready({ now: at(7, 0), prefs });
+    const b = await ready({ now: at(7, 0), prefs });
+    a.app.tellDueReminders();
+    b.app.tellDueReminders();
+    expect([a.n.shown.length, b.n.shown.length]).toEqual([0, 0]);
+    // The reminders come due: the first tab to look tells them, the second finds them told.
+    a.clock.now = at(11, 5);
+    b.clock.now = at(11, 5);
+    a.app.tellDueReminders();
+    expect(a.n.shown).toHaveLength(2);
+    b.app.tellDueReminders();
+    expect(b.n.shown).toEqual([]);
   });
 
   it('tells a reminder with a time at its minute and not before', async () => {

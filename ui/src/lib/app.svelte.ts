@@ -535,8 +535,6 @@ export class App {
   deskNotice = $state(false);
   /** What the browser allows for notices: `unsupported` where there is no way to show one. */
   deskNoticePermission = $state<NoticePermission>('unsupported');
-  /** The keys of the reminders told today (`deskNotice.ts`), loaded from the prefs on the first look. */
-  #told: Set<string> | null = null;
   /** The saved views and the lists of tasks of the overview leave out the learning tasks (`lib/learning.ts`). */
   learningHidden = $state(false);
   /** XP, levels and rewards in the learning paths (off: none of them, and no notice of a level reached). */
@@ -4452,8 +4450,10 @@ export class App {
     const now = new Date(this.env.now());
     const today = localToday(now);
     this.today = today;
-    this.#told ??= parseTold(safe(() => this.env.prefs.getItem('tasks-desktop.desk-notice-told')), today);
-    const due = noticesDue(reminderRows(this.tasks, this.snapshot.reminders, today), now, today, this.#told);
+    // What was told today is read from the prefs at every look, not kept: a second tab of the page (same prefs) has
+    // told some of it meanwhile, and a page that stands open over midnight drops the day before.
+    const told = parseTold(safe(() => this.env.prefs.getItem('tasks-desktop.desk-notice-told')), today);
+    const due = noticesDue(reminderRows(this.tasks, this.snapshot.reminders, today), now, today, told);
     for (const notice of due) {
       const { named, more } = namedTitles(notice);
       const title = notice.kind === 'at' ? named[0]! : translate(this.lang, 'desk_notice.day_title', { n: notice.titles.length });
@@ -4462,9 +4462,9 @@ export class App {
           ? translate(this.lang, 'desk_notice.at_body')
           : named.join(' · ') + (more > 0 ? translate(this.lang, 'desk_notice.more', { n: more }) : '');
       notify.show(title, body, notice.tag, () => this.setView('reminders'));
-      for (const key of notice.keys) this.#told.add(key);
+      for (const key of notice.keys) told.add(key);
     }
-    if (due.length > 0) safe(() => this.env.prefs.setItem('tasks-desktop.desk-notice-told', stringifyTold(today, this.#told!)));
+    if (due.length > 0) safe(() => this.env.prefs.setItem('tasks-desktop.desk-notice-told', stringifyTold(today, told)));
   }
 
   setRowActions(prefs: RowActionPrefs): void {
