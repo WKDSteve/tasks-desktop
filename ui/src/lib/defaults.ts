@@ -15,6 +15,7 @@ export const START_VIEWS: readonly View[] = [
   'list',
   'board',
   'plan',
+  'tree',
   'inbox',
   'abnahme',
   'cross',

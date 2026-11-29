@@ -81,7 +81,8 @@
         onchange={(e) => app.setDefaults({ startView: parseDefaults(JSON.stringify({ startView: e.currentTarget.value })).startView })}
       >
         <option value="last">{t('defaults.start_view.last')}</option>
-        {#each START_VIEWS as view (view)}
+        <!-- The project tree only where the engine knows projects, as in the menu and the palette. -->
+        {#each START_VIEWS.filter((view) => view !== 'tree' || app.can('projects')) as view (view)}
           <option value={view}>{t(`nav.${view}` as Key)}</option>
         {/each}
       </select>

@@ -139,3 +139,36 @@ describe('the defaults dialog: icons of the categories', () => {
     expect(field(root, 'constructor').value).toBe('🏗');
   });
 });
+
+describe('the start view', () => {
+  const offered = (root: HTMLElement): string[] =>
+    [...root.querySelectorAll<HTMLOptionElement>('#defaults-view option')].map((o) => o.value);
+
+  it('offers the project tree, after the plan, where the engine knows projects', async () => {
+    const m = make({ token: 't' });
+    made = m;
+    m.hub.capabilities = [...(m.hub.capabilities ?? []), 'projects'];
+    await m.app.start(null);
+    m.app.stop();
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted = mount(DefaultsDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+    await settle();
+    const views = offered(root);
+    expect(views.indexOf('tree')).toBe(views.indexOf('plan') + 1);
+    expect(root.querySelector('#defaults-view option[value="tree"]')?.textContent).toBe(translate(m.app.lang, 'nav.tree'));
+  });
+
+  it('does not offer it where the engine knows no projects', async () => {
+    const m = make({ token: 't' });
+    made = m;
+    await m.app.start(null);
+    m.app.stop();
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted = mount(DefaultsDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+    await settle();
+    expect(offered(root)).not.toContain('tree');
+    expect(offered(root)).toContain('plan');
+  });
+});
