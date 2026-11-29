@@ -63,6 +63,8 @@ def answers(nvim, engine, lib, vault):
         "TEMP": os.environ.get("TEMP", ""),
         "TMP": os.environ.get("TMP", ""),
         "LIB_NVIM_DIR": str(lib),
+        # No home of the person's: nothing of a config or a state folder is read.
+        "HOME": str(vault.parent / "home"),
     }
     got = {}
     for command in ["list", "plan", "next"]:
@@ -92,7 +94,11 @@ def main():
         unpack(args.bundle, tmp / "b")
         make_vault(tmp / "vault")
         engine, lib = tmp / "b" / "tasks.nvim", tmp / "b" / "lib.nvim"
-        cut = answers(tmp / "b" / "nvim" / "bin" / "nvim.exe", engine, lib, tmp / "vault")
+        # The program of Windows is nvim.exe, of the others nvim; the bundle holds content, not modes (bundle.rs sets it).
+        bin = tmp / "b" / "nvim" / "bin"
+        program = bin / "nvim.exe" if (bin / "nvim.exe").is_file() else bin / "nvim"
+        program.chmod(0o755)
+        cut = answers(program, engine, lib, tmp / "vault")
         whole = answers(full, engine, lib, tmp / "vault")
     failed = False
     for command, (code, out, err) in cut.items():

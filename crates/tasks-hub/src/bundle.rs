@@ -130,7 +130,25 @@ fn extract(bytes: &[u8], into: &Path) -> io::Result<()> {
         if copied != length {
             return Err(bad("the bundle ends too early"));
         }
+        drop(file);
+        make_runnable(&target, &path)?;
     }
+}
+
+/// The program of the bundled Neovim must be runnable where files have a mode: the bundle holds content, not modes.
+#[cfg(unix)]
+fn make_runnable(target: &Path, path: &str) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    if path == "nvim/bin/nvim" {
+        fs::set_permissions(target, fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
+fn make_runnable(_target: &Path, _path: &str) -> io::Result<()> {
+    Ok(())
 }
 
 /// Unpack `bytes` below `folder`, under a name of its content: all of it or nothing, and earlier ones go.
@@ -245,6 +263,24 @@ mod tests {
         let _ = fs::remove_dir_all(&folder);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn the_program_of_neovim_can_be_run_after_unpacking() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let folder = scratch("mode");
+        let bytes = packed(&[("nvim/bin/nvim", b"program"), ("nvim/share/x.lua", b"x")]);
+        let done = unpack(&bytes, &folder).unwrap();
+        let mode = |p: &str| {
+            fs::metadata(done.root.join(p))
+                .unwrap()
+                .permissions()
+                .mode()
+        };
+        assert_eq!(mode("nvim/bin/nvim") & 0o111, 0o111);
+        assert_eq!(mode("nvim/share/x.lua") & 0o111, 0);
+        let _ = fs::remove_dir_all(&folder);
+    }
+
     #[test]
     fn a_bundle_is_unpacked_once_and_an_earlier_one_goes() {
         let folder = scratch("once");
@@ -279,10 +315,13 @@ mod tests {
         for bytes in [
             packed(&[("../out.txt", b"x")]),
             packed(&[("a\\b.txt", b"x")]),
-            packed(&[("C:/x.txt", b"x")]),
             b"not a bundle at all".to_vec(),
         ] {
             assert!(unpack(&bytes, &folder).is_err());
+        }
+        // A drive letter leads out of the folder only where there are drives; elsewhere `C:` is a plain folder name.
+        if cfg!(windows) {
+            assert!(unpack(&packed(&[("C:/x.txt", b"x")]), &folder).is_err());
         }
         let good = packed(&[("a.txt", b"12345")]);
         let mut gz = GzDecoder::new(good.as_slice());

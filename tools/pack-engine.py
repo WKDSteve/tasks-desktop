@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Pack what the engine needs into one file for the program: Neovim, cut down, and tasks.nvim and lib.nvim.
 
-    python tools/pack-engine.py --out dist/engine-bundle.bin [--cache target/engine-bundle]
+    python tools/pack-engine.py --out dist/engine-bundle.bin [--cache target/engine-bundle] [--target windows|linux|macos]
+    python tools/pack-engine.py --unpack-full target/nvim-full [--target ...]    (the whole Neovim of the lock, for the smoke test)
 
-Neovim comes from tools/nvim.lock, checked by its SHA256; of it only the program and `share/nvim/runtime/lua` are kept, in the
+Neovim comes from tools/nvim.lock (the build of the system the bundle is for, `--target`, the system running the script
+unless said), checked by its SHA256; of it only the program and `share/nvim/runtime/lua` are kept, in the
 layout of the release, so that Neovim finds its runtime by where it stands. tasks.nvim and lib.nvim come from the commits
 of engine.lock. `cargo build` with TASKS_HUB_ENGINE_BUNDLE=<the file> embeds it (crates/tasks-hub/src/bundle.rs).
 
@@ -16,11 +18,13 @@ import gzip
 import hashlib
 import io
 import os
+import platform
 import re
 import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.error
@@ -30,10 +34,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MAGIC = b"tasks-engine-bundle-1\n"
-# What Neovim may take unpacked, its program and its runtime: more is a mistake in the cutting.
-NVIM_BUDGET = 10 * 1024 * 1024
-# Of `bin/` the program and the one library it cannot start without; the clipboard and hex tools are for editing.
-NVIM_BIN = {"nvim.exe", "lua51.dll"}
+# What Neovim may take unpacked, its program and its runtime: more is a mistake in the cutting. The program of Linux and
+# macOS is one static file (13 MB of v0.12.6 on Linux), Windows has it in two files and the 10 MB it was cut to.
+MB = 1024 * 1024
+# Per system: the key prefix of its build in tools/nvim.lock, and of `bin/` the program and the one library it cannot start
+# without (the clipboard and hex tools are for editing). The program of Windows is nvim.exe, of the others nvim.
+TARGETS = {
+    "windows": {"prefix": "", "bin": {"nvim.exe", "lua51.dll"}, "program": "nvim/bin/nvim.exe", "budget": 10 * MB},
+    "linux": {"prefix": "linux_x86_64_", "bin": {"nvim"}, "program": "nvim/bin/nvim", "budget": 16 * MB},
+    "macos": {"prefix": "macos_arm64_", "bin": {"nvim"}, "program": "nvim/bin/nvim", "budget": 16 * MB},
+}
 # Annotations for the language server, never loaded.
 NVIM_NOT_NEEDED = "share/nvim/runtime/lua/vim/_meta/"
 TIMEOUT_S = 120
@@ -76,9 +86,23 @@ def sha256_of(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def host_target():
+    return {"Windows": "windows", "Linux": "linux", "Darwin": "macos"}.get(platform.system(), "windows")
+
+
+def pins_for(pins, target):
+    """version, url and sha256 of the build of Neovim for `target`; a system without a build in the lock is an error."""
+    prefix = TARGETS[target]["prefix"]
+    try:
+        return {"version": pins["version"], "url": pins[f"{prefix}url"], "sha256": pins[f"{prefix}sha256"]}
+    except KeyError as missing:
+        raise SystemExit(f"pack-engine: tools/nvim.lock has no {missing} for {target}") from None
+
+
 def nvim_zip(pins, cache):
-    """The zip of the release, from the cache or the network; never one with another sum."""
-    cached = cache / f"nvim-{pins['version']}-{pins['sha256'][:16]}.zip"
+    """The archive of the release (zip or tar.gz), from the cache or the network; never one with another sum."""
+    suffix = ".zip" if pins["url"].endswith(".zip") else ".tar.gz"
+    cached = cache / f"nvim-{pins['version']}-{pins['sha256'][:16]}{suffix}"
     if cached.is_file():
         data = cached.read_bytes()
     else:
@@ -91,26 +115,51 @@ def nvim_zip(pins, cache):
     return data
 
 
-def nvim_files(data):
+def archive_members(data):
+    """(name, reader) of every regular file of a zip or tar.gz of Neovim; links and folders are left out."""
+    if data[:2] == b"PK":
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            for name in archive.namelist():
+                if not name.endswith("/"):
+                    yield name, lambda name=name: archive.read(name)
+    else:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+            for member in archive:
+                if member.isfile():
+                    yield member.name, lambda member=member: archive.extractfile(member).read()
+
+
+def nvim_files(data, target="windows"):
     """`nvim/...` of the files that stay, and the text of the licence."""
     files = {}
     licence = ""
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        for name in archive.namelist():
-            if name.endswith("/"):
-                continue
-            # The top folder of the zip is nvim-win64/.
-            rest = name.split("/", 1)[1] if "/" in name else name
-            in_bin = rest.startswith("bin/") and rest[len("bin/") :] in NVIM_BIN
-            in_lua = rest.startswith("share/nvim/runtime/lua/") and not rest.startswith(NVIM_NOT_NEEDED)
-            keep = in_bin or in_lua
-            if rest.upper().startswith("LICENSE") or rest.upper().startswith("SHARE/NVIM/RUNTIME/LICENSE"):
-                licence = archive.read(name).decode("utf-8", "replace")
-            if keep:
-                files[f"nvim/{rest}"] = archive.read(name)
-    if "nvim/bin/nvim.exe" not in files:
-        raise SystemExit("pack-engine: no bin/nvim.exe in the zip of Neovim")
+    bin_keep = TARGETS[target]["bin"]
+    for name, read in archive_members(data):
+        # The top folder of the archive is nvim-win64/, nvim-linux-x86_64/ or nvim-macos-arm64/.
+        rest = name.split("/", 1)[1] if "/" in name else name
+        in_bin = rest.startswith("bin/") and rest[len("bin/") :] in bin_keep
+        in_lua = rest.startswith("share/nvim/runtime/lua/") and not rest.startswith(NVIM_NOT_NEEDED)
+        if rest.upper().startswith("LICENSE") or rest.upper().startswith("SHARE/NVIM/RUNTIME/LICENSE"):
+            licence = read().decode("utf-8", "replace")
+        if in_bin or in_lua:
+            files[f"nvim/{rest}"] = read()
+    program = TARGETS[target]["program"]
+    if program not in files:
+        raise SystemExit(f"pack-engine: no {program[len('nvim/'):]} in the archive of Neovim")
     return files, licence
+
+
+def unpack_full(data, into):
+    """The whole archive below `into`, without its top folder: the full Neovim the smoke test compares the cut one with."""
+    for name, read in archive_members(data):
+        rest = name.split("/", 1)[1] if "/" in name else name
+        if Path(rest).is_absolute() or ".." in Path(rest).parts:
+            raise SystemExit(f"pack-engine: {name} leads out of the folder")
+        target = into / rest
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(read())
+        if rest.startswith("bin/"):
+            target.chmod(0o755)
 
 
 def checkout_files(repo, commit, prefix, parts):
@@ -145,16 +194,17 @@ def pack(files):
     return out.getvalue()
 
 
-def collect(cache):
-    nvim_pins = read_pins(ROOT / "tools" / "nvim.lock")
+def collect(cache, target="windows"):
+    nvim_pins = pins_for(read_pins(ROOT / "tools" / "nvim.lock"), target)
     engine_pins = read_pins(ROOT / "engine.lock")
-    files, _ = nvim_files(nvim_zip(nvim_pins, cache))
+    files, _ = nvim_files(nvim_zip(nvim_pins, cache), target)
     # The zip of the release holds no licence of Neovim itself: this is LICENSE.txt of its tag.
     licence = (ROOT / "tools" / "neovim-LICENSE.txt").read_text(encoding="utf-8")
     size = sum(len(v) for v in files.values())
     lua = sum(len(v) for k, v in files.items() if "/runtime/lua/" in k)
-    if size > NVIM_BUDGET:
-        raise SystemExit(f"pack-engine: Neovim is {size} bytes, its Lua {lua}: over the budget of {NVIM_BUDGET}")
+    budget = TARGETS[target]["budget"]
+    if size > budget:
+        raise SystemExit(f"pack-engine: Neovim is {size} bytes, its Lua {lua}: over the budget of {budget}")
     files.update(checkout_files(engine_pins["repo"], engine_pins["commit"], "tasks.nvim", ["lua", "scripts", "examples", "LICENSE"]))
     files.update(checkout_files(engine_pins["lib_repo"], engine_pins["lib_commit"], "lib.nvim", ["lua", "LICENSE"]))
     notice = (
@@ -169,10 +219,19 @@ def collect(cache):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--unpack-full", type=Path, metavar="DIR", help="unpack the whole Neovim of the lock into DIR and stop")
     parser.add_argument("--cache", type=Path, default=ROOT / "target" / "engine-bundle")
+    parser.add_argument("--target", choices=sorted(TARGETS), default=host_target(), help="the system the bundle is for")
     args = parser.parse_args()
-    files, size, lua = collect(args.cache)
+    if args.unpack_full:
+        pins = pins_for(read_pins(ROOT / "tools" / "nvim.lock"), args.target)
+        unpack_full(nvim_zip(pins, args.cache), args.unpack_full)
+        print(f"{args.unpack_full}: Neovim {pins['version']} for {args.target}")
+        return 0
+    if not args.out:
+        parser.error("--out is required")
+    files, size, lua = collect(args.cache, args.target)
     packed = pack(files)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_bytes(packed)
