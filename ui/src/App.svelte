@@ -334,6 +334,11 @@
 
   /** The name of a view in the menu: the saved views are named so there, as "Views" would stand twice beside the tab. */
   const viewLabel = (id: string): string => (id === 'views' ? t('menu.saved_views') : t(`nav.${id}` as Key));
+  /**
+   * The name of the view shown in the tab's `current`: a view of the statistics with its family ("Statistics: Areas"),
+   * as the heading names it; in the menu the section says that.
+   */
+  const shownLabel = (id: string): string => (isStatsView(id) ? t('stats.heading', { view: t(`nav.${id}` as Key) }) : viewLabel(id));
   /** A view of the tab View: a radio that goes there (as a link, with the new tab where the page can open one). */
   const viewItem = (id: string, disabled: boolean): MenuItem => ({
     kind: 'radio',
@@ -358,7 +363,7 @@
         id,
         label,
         hint,
-        current: isMenuView(app.view, groups) ? viewLabel(app.view) : null,
+        current: isMenuView(app.view, groups) ? shownLabel(app.view) : null,
         items: [
           ...entries.map((entry): MenuItem => {
             if (entry.kind === 'section') return { kind: 'section', label: t(`menu.sec.view_${entry.group}` as Key) };

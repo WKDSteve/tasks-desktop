@@ -4690,7 +4690,8 @@ describe('writing', () => {
     });
 
     it('opens the tasks finished in the days of the tile Today in the view Done, with these days', async () => {
-      const { app } = await ready();
+      // The view Done needs the engine's finished tasks (setView goes to Today without them).
+      const { app } = await ready([], { capabilities: ['finished'] });
       app.showFinishedIn({ since: '2026-11-02', until: '2026-11-08' });
       expect(app.view).toBe('done');
       expect(app.finishedPrefs).toMatchObject({ preset: 'custom', from: '2026-11-02', to: '2026-11-08' });

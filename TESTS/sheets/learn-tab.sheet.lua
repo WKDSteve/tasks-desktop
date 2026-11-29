@@ -31,8 +31,8 @@ return {
     },
     {
       expect = "[...document.querySelectorAll('button.mb-trigger')].map((b) => b.dataset.for).join(',')"
-        .. " === 'tasks,project,view,office,lists,learn,options,help'",
-      note = "its place: after Lists, before Options",
+        .. " === 'tasks,project,view,plan,check,office,lists,learn,options,help'",
+      note = "its place: after Lists, before Options (View, Plan and Check hold the views of the page)",
     },
     {
       expect = "document.querySelector('"

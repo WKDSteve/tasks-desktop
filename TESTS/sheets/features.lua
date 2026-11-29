@@ -54,6 +54,11 @@ return {
     docs = "README.md",
   },
   {
+    id = "tasks.stats-views",
+    title = "The views of the statistics in the tab Check: overview, areas, history and figures, each with its cards and its link, the dot of the view shown",
+    docs = "README.md",
+  },
+  {
     id = "tasks.learn-views",
     title = "Badges, rewards, competence catalogue and evidence of all learning paths: earned and open badges, a reward granted and taken back, a field with its stage and paths, evidence by field",
     docs = "README.md",

@@ -6460,6 +6460,8 @@ export class App {
     // overview of the same family, not a statistics without a card. Before the engine has said, `can` lets it through;
     // the start falls back once it has (after hello).
     if (view === 'statshistory' && !this.can('history')) view = 'stats';
+    // The project tree and the finished tasks likewise where the engine has not got them: Today, as the start does.
+    if ((view === 'tree' && !this.can('projects')) || (view === 'done' && !this.can('finished'))) view = 'today';
     // A window of one task (or of one card of the statistics) becomes a page of views when one is chosen.
     this.solo = false;
     this.statsCard = null;

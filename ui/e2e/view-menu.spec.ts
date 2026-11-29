@@ -59,7 +59,7 @@ test('View: the daily views and More, a view chosen in Review, its link and its 
   await expect(check.getByRole('menuitemradio', { name: 'Finished' })).toHaveAttribute('href', /#view=done/);
   await check.getByRole('menuitemradio', { name: 'Overview' }).click();
   await expect(page).toHaveURL(/#view=stats/);
-  await expect(menuTab(page, 'Review')).toHaveAccessibleName('Review, current: Overview');
+  await expect(menuTab(page, 'Review')).toHaveAccessibleName('Review, current: Statistics: Overview');
   await expect(menuTab(page, 'View')).toHaveAccessibleName('View');
   expect(problems).toEqual([]);
 });
@@ -88,7 +88,7 @@ test('Review: the views of the statistics in their section, each with its cards,
   await menu.getByRole('menuitemradio', { name: 'Areas' }).click();
   await expect(page).toHaveURL(/#view=statsareas/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics: Areas');
-  await expect(menuTab(page, 'Review')).toHaveAccessibleName('Review, current: Areas');
+  await expect(menuTab(page, 'Review')).toHaveAccessibleName('Review, current: Statistics: Areas');
   const cards = page.locator('.stats [data-card]');
   await expect(cards).toHaveCount(2);
   await expect(page.locator('.stats [data-card="chart"]')).toBeVisible();

@@ -59,7 +59,7 @@ it('stands in Check as a section Statistics between the acceptance and the finis
   await start(['finished', 'history']);
   // The page starts on the overview: the tab carries the dot and says the view.
   expect(trigger('check')!.textContent).toBe('●Prüfen');
-  expect(trigger('check')!.getAttribute('aria-label')).toBe('Prüfen, aktuell: Überblick');
+  expect(trigger('check')!.getAttribute('aria-label')).toBe('Prüfen, aktuell: Statistik: Überblick');
   const tab = open('check');
   expect(labels(tab)).toEqual(['Abnahme', 'Überblick', 'Bereiche', 'Verlauf', 'Kennzahlen', 'Erledigt', 'Exportieren']);
   expect(tab.textContent).toContain('Statistik');
@@ -78,7 +78,7 @@ it('opens a view of the statistics with its cards, carries the dot and names the
   await drawn();
   expect(document.querySelector('h1')?.textContent?.trim()).toBe('Statistik: Bereiche');
   expect(cards()).toEqual(['chart', 'table']);
-  expect(trigger('check')!.getAttribute('aria-label')).toBe('Prüfen, aktuell: Bereiche');
+  expect(trigger('check')!.getAttribute('aria-label')).toBe('Prüfen, aktuell: Statistik: Bereiche');
   // Another view of the family keeps the same part: the filter stays, the cards change.
   app.setView('statsfigures');
   flushSync();
