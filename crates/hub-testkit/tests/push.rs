@@ -310,6 +310,25 @@ impl Rig {
         assert_eq!(doc["results"][0]["outcome"], "changed", "{doc}");
     }
 
+    /// Wait until the hub's snapshot shows the task in `status`.
+    async fn wait_for_status(&self, id: &str, status: &str) {
+        for _ in 0..50 {
+            let (_, doc) = self
+                .send("GET", "/api/tasks/snapshot", &self.token, "")
+                .await;
+            let seen = doc["tasks"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|t| t["id"] == id && t["status"] == status);
+            if seen {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("the snapshot never showed {id} as {status}");
+    }
+
     /// The endpoints told, in order.
     fn sent(&self) -> Vec<String> {
         self.service
@@ -408,6 +427,10 @@ async fn a_task_that_starts_to_wait_for_a_decision_is_told_once_to_the_phones_th
     assert_eq!(r.sent().len(), 1, "{:?}", r.sent());
     // Out of the status and back in: told again.
     r.set_status("alpha.nvim/t1", "open").await;
+    // The hub must look at the task outside the status first: two changes before one look are one change (the
+    // notice job compares snapshots), which made this step a race on a busy machine.
+    r.wait_for_status("alpha.nvim/t1", "open").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
     r.set_status("alpha.nvim/t1", "decision").await;
     assert_eq!(r.wait_for(2).await, 2, "{:?}", r.sent());
 }

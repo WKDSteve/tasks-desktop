@@ -3049,13 +3049,15 @@ test('the tile does not show the finished figure of one period under the days of
   await expect(finished).toHaveText('0');
 });
 
-test('every entry of the header explains itself on hover: the seven menus and the connection', async ({ page }) => {
+test('every entry of the header explains itself on hover: the nine menus and the connection', async ({ page }) => {
   await pair(page);
   const tip = page.locator('#hint-tip');
   const entries = [
     [page.getByRole('menuitem', { name: 'Work', exact: true }), /Create, find and edit tasks/],
     [page.getByRole('menuitem', { name: 'Project', exact: true }), /vault, the plan and the export/],
     [page.getByRole('menuitem', { name: /^View(,|$)/ }), /Switch the view/],
+    [page.getByRole('menuitem', { name: 'Plan', exact: true }), /Projects, plans and what goes with them/],
+    [page.getByRole('menuitem', { name: 'Review', exact: true }), /Look back and judge/],
     [page.getByRole('menuitem', { name: /^Office(,|$)/ }), /Appointments, reminders and people/],
     [page.getByRole('menuitem', { name: 'Lists', exact: true }), /Quick lists of short entries/],
     [page.getByRole('menuitem', { name: 'Learning plans', exact: true }), /views of the learning plans/],
@@ -3071,7 +3073,7 @@ test('every entry of the header explains itself on hover: the seven menus and th
     await expect(tip).toBeHidden();
   }
   // Every entry of the bar is on the list above: a menu added without a hint fails here.
-  await expect(page.getByRole('menubar').getByRole('menuitem')).toHaveCount(8);
+  await expect(page.getByRole('menubar').getByRole('menuitem')).toHaveCount(10);
 });
 
 test('the controls of the list and the headings of the tiles explain themselves on hover', async ({ page }) => {
