@@ -7,7 +7,7 @@ pub(super) fn engine_unavailable(st: &Shared) -> Response {
     let body = json!({ "error": {
         "code": "engine_unavailable",
         "message": "the engine is not ready",
-        "problem": st.rt().status.problem,
+        "problem": Runtime::status(st.rt().as_ref()).problem,
     }});
     (StatusCode::SERVICE_UNAVAILABLE, axum::Json(body)).into_response()
 }

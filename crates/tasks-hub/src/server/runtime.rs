@@ -115,6 +115,23 @@ pub(super) struct AppParts {
 }
 
 impl VaultRuntime {
+    /// Look at the areas once (`spawn_area_look`), for a runtime whose engine was not asked them: the start of the hub.
+    pub(super) fn look_at_areas(&self) {
+        let Some(engine) = self.engine.as_ref().filter(|_| self.status.engine_ready) else {
+            return;
+        };
+        let job = spawn_area_look(
+            Arc::clone(engine),
+            Arc::clone(&self.classes),
+            self.vault.clone(),
+            &self.status,
+            Arc::clone(&self.late_status),
+        );
+        if let Ok(mut jobs) = self.jobs.lock() {
+            jobs.push(job);
+        }
+    }
+
     /// Stop the refresher and the indexer.
     pub(super) fn stop(&self) {
         if let Ok(mut jobs) = self.jobs.lock() {
@@ -159,15 +176,6 @@ pub(super) fn build_runtime(
     let folder = vault.clone();
     let mut jobs = Vec::new();
     let late_status = Arc::new(std::sync::OnceLock::new());
-    if let Some(engine) = engine.as_ref().filter(|_| status.engine_ready) {
-        jobs.push(spawn_area_look(
-            Arc::clone(engine),
-            Arc::clone(&app.classes),
-            folder.clone(),
-            &status,
-            Arc::clone(&late_status),
-        ));
-    }
     if let Some(index) = &search {
         jobs.push(search::spawn_indexer(Arc::clone(index), &store));
     }

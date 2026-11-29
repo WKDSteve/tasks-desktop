@@ -125,7 +125,16 @@ struct EngineState {
 }
 
 /// Find the engine and ask it `hello`.
-async fn engine_state(file: &FileConfig, env: &Env) -> EngineState {
+/// Whether `engine_state` asks the engine for the areas before it calls the engine ready.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AreaCheck {
+    /// Asked now: a vault without one area is refused (a vault that is chosen, a command of the console).
+    Now,
+    /// Not asked: the start of the hub, which must name its port first; its runtime looks at the areas once it serves.
+    Later,
+}
+
+async fn engine_state(file: &FileConfig, env: &Env, areas: AreaCheck) -> EngineState {
     let failed = |code: &'static str, note: String| EngineState {
         status: HubStatus {
             engine_ready: false,
@@ -152,10 +161,24 @@ async fn engine_state(file: &FileConfig, env: &Env) -> EngineState {
         .get("TASKS_HUB_ENGINE")
         .is_some_and(|v| v.to_string_lossy() == "process");
     let engine = tasks_engine(cfg, one_process);
-    // Whether the vault has an area (the wrong folder has none) is not asked here: `areas` reads every file of the
-    // vault, a minute and more for a large one read for the first time, and the hub would name its port only after it.
-    // The runtime asks it once the hub serves (`server::runtime::spawn_area_look`), and says `vault_empty` then.
+    // `areas` reads every file of the vault, a minute and more for a large one read for the first time: the start of
+    // the hub does not wait for it (`AreaCheck::Later`), its runtime looks once it serves
+    // (`server::runtime::spawn_area_look`) and says `vault_empty` then.
     match probe(&engine).await {
+        // A vault without one area is nearly always the wrong folder: say it
+        // instead of showing an empty list that looks like a working app.
+        Ok(_)
+            if areas == AreaCheck::Now
+                && matches!(area_names(&engine).await, Ok(names) if names.is_empty()) =>
+        {
+            failed(
+                "vault_empty",
+                format!(
+                    "no area with ROADMAP/tasks or Backlog was found in {} (is this the right vault?)",
+                    setup.vault.value.display()
+                ),
+            )
+        }
         Ok(info) => EngineState {
             status: HubStatus {
                 engine_ready: true,
@@ -360,7 +383,7 @@ impl ConfigVaults {
 
     /// The command line for a run of test sheets, in the vault that is read now.
     async fn sheet_command(&self) -> Result<crate::sheetrun::SheetCommand, String> {
-        let state = engine_state(&self.fresh()?.effective(), &self.env).await;
+        let state = engine_state(&self.fresh()?.effective(), &self.env, AreaCheck::Now).await;
         match (state.nvim, state.script, state.vault) {
             (Some(nvim), Some(script), Some(vault)) => Ok(crate::sheetrun::SheetCommand {
                 // A sheet is real editing (file types, syntax, plugins): the Neovim of the bundle cannot do that.
@@ -397,7 +420,7 @@ impl crate::allvaults::VaultEngines for ConfigVaults {
             let mut next = self.fresh()?;
             next.active = (name != config::MAIN_VAULT).then(|| name.to_owned());
             // Only for this question: nothing is written, the vault that is read stays.
-            let state = engine_state(&next.effective(), &self.env).await;
+            let state = engine_state(&next.effective(), &self.env, AreaCheck::Now).await;
             state.engine.ok_or_else(|| {
                 if let Some(note) = &state.note {
                     eprintln!("note: vault {name:?} cannot be read: {note}");
@@ -524,7 +547,7 @@ impl VaultAdmin<VaultTarget> for ConfigVaults {
             // The vault the hub reads moved: the engine is set up for the new folder first, and nothing changes
             // when that does not work.
             next.active = reading.active.clone();
-            let state = engine_state(&next.effective(), &self.env).await;
+            let state = engine_state(&next.effective(), &self.env, AreaCheck::Now).await;
             let Some(engine) = state.engine else {
                 if let Some(note) = &state.note {
                     eprintln!("note: vault {name:?} cannot be read from its new folder: {note}");
@@ -556,7 +579,7 @@ impl VaultAdmin<VaultTarget> for ConfigVaults {
             } else {
                 return Err("there is no vault of this name".to_owned());
             }
-            let state = engine_state(&next.effective(), &self.env).await;
+            let state = engine_state(&next.effective(), &self.env, AreaCheck::Now).await;
             let Some(engine) = state.engine else {
                 // The terminal of whoever runs the hub gets the whole reason (it may hold paths).
                 if let Some(note) = &state.note {
@@ -600,7 +623,7 @@ impl ConfigVaults {
         next.vault = Some(folder);
         next.active = None;
         let policy = self.policy_for(config::MAIN_VAULT)?;
-        let state = engine_state(&next.effective(), &self.env).await;
+        let state = engine_state(&next.effective(), &self.env, AreaCheck::Now).await;
         if let Some(note) = &state.note {
             eprintln!("note: the vault of the first start cannot be read yet: {note}");
         }
@@ -620,7 +643,7 @@ impl ConfigVaults {
         next.nvim = Some(nvim);
         next.active = reading.active.clone();
         let policy = self.policy_for(next.active_name())?;
-        let state = engine_state(&next.effective(), &self.env).await;
+        let state = engine_state(&next.effective(), &self.env, AreaCheck::Now).await;
         if let Some(note) = &state.note {
             eprintln!("note: the vault cannot be read with the Neovim of the first start: {note}");
         }
@@ -699,7 +722,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
     // No other hub runs here: what earlier programs unpacked can go.
     crate::bundle::sweep_earlier(&env);
 
-    let state = engine_state(&file.effective(), &env).await;
+    let state = engine_state(&file.effective(), &env, AreaCheck::Later).await;
     if let Some(note) = &state.note {
         eprintln!("{note}");
     }
@@ -839,6 +862,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         scheduler: Some(Arc::new(scheduler)),
     };
     let extras = || Extras {
+        look_at_areas: true,
         tailnet: tailnet.clone(),
         push: Some(push.clone()),
         past_the_guard: Vec::new(),
@@ -1311,7 +1335,7 @@ pub async fn phone_export(target: &Path) -> Result<String, String> {
     let env = Env::from_process();
     let dir = app_dir(&env)?;
     let file = config::load_file(&dir).map_err(|e| e.to_string())?;
-    let state = engine_state(&file.effective(), &env).await;
+    let state = engine_state(&file.effective(), &env, AreaCheck::Now).await;
     let Some(engine) = state.engine else {
         return Err(format!(
             "the engine is not ready: {}",
@@ -1361,7 +1385,7 @@ pub async fn areas(command: AreasCommand) -> Result<String, String> {
     let env = Env::from_process();
     let dir = app_dir(&env)?;
     let file = config::load_file(&dir).map_err(|e| e.to_string())?;
-    let state = engine_state(&file.effective(), &env).await;
+    let state = engine_state(&file.effective(), &env, AreaCheck::Now).await;
     let Some(engine) = state.engine else {
         return Err(format!(
             "the engine is not ready: {}",

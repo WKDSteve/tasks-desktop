@@ -206,6 +206,7 @@ row two
             tailnet: None,
             push: None,
             past_the_guard: Vec::new(),
+            look_at_areas: false,
         },
     )
     .await

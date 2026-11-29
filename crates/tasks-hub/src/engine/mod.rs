@@ -53,7 +53,7 @@ pub async fn probe(engine: &dyn Engine) -> Result<EngineInfo, ProbeProblem> {
 /// the next try started from nothing again.
 pub const SCAN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
 
-/// The calls that read every file of the vault and come first after a start: the hub asks `areas` before it serves (is
+/// The calls that read every file of the vault and come first after a start: the hub asks `areas` once it serves (is
 /// the vault empty, which classes do its areas have), the page asks `snapshot` for its list. Whichever runs first pays
 /// for the files never read; under load that was `areas` (twice 30 s, the hub did not come up in 7 minutes).
 pub const SCAN_CALLS: [Method; 2] = [Calls::Snapshot, Calls::Areas];

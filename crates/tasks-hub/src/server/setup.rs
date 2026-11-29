@@ -53,7 +53,7 @@ pub(super) async fn setup_state(
         .flatten()
     };
     axum::Json(json!({
-        "problem": rt.status.problem,
+        "problem": Runtime::status(rt.as_ref()).problem,
         "install": install,
         "pick_program": first.can_pick_program(),
         "program": appkit_hub::editor::nvim_file_name(),
@@ -229,7 +229,7 @@ pub(super) async fn setup_nvim(State(st): State<Arc<Shared>>, body: Bytes) -> Re
         return first_start_unavailable();
     };
     let needs_nvim = |problem: Option<&str>| problem.is_some_and(|p| NVIM_PROBLEMS.contains(&p));
-    if !needs_nvim(rt.status.problem) {
+    if !needs_nvim(Runtime::status(rt.as_ref()).problem) {
         return not_now("Neovim is not what the hub is missing");
     }
     drop(rt);
@@ -247,7 +247,7 @@ pub(super) async fn setup_nvim(State(st): State<Arc<Shared>>, body: Bytes) -> Re
         }
     };
     let _one_at_a_time = st.switching.lock().await;
-    if !needs_nvim(st.rt().status.problem) {
+    if !needs_nvim(Runtime::status(st.rt().as_ref()).problem) {
         return not_now("Neovim is not what the hub is missing");
     }
     match first.set_nvim(chosen).await {

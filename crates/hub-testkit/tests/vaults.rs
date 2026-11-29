@@ -250,6 +250,7 @@ async fn rig(name: &str, with_admin: bool) -> Rig {
                 tailnet: None,
                 push: None,
                 past_the_guard: Vec::new(),
+                look_at_areas: false,
             },
         )
         .await

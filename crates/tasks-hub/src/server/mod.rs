@@ -175,6 +175,9 @@ pub struct Extras {
     /// handler's own refusal, the second wall of a route that is not released for devices. Empty in every hub.
     #[doc(hidden)]
     pub past_the_guard: Vec<&'static str>,
+    /// The runtime of the start looks at the areas of the vault once the hub serves (`spawn_area_look`): the start did
+    /// not ask them (`app::AreaCheck::Later`). Off where the engine was asked already, and in the tests.
+    pub look_at_areas: bool,
 }
 
 /// Bind and serve, with a list of vaults the page may choose from.
@@ -210,6 +213,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         tailnet,
         push,
         past_the_guard,
+        look_at_areas,
     } = extras;
     let rules = past_the_guard.iter().fold(guard_rules(), |rules, name| {
         rules.with_device_route(crate::IDENTITY.route(name), Level::Read)
@@ -271,6 +275,9 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         refresh.clone(),
         &parts,
     );
+    if look_at_areas {
+        runtime.look_at_areas();
+    }
     let build: BuildRuntime<VaultRuntime> = Arc::new(move |target: VaultTarget| {
         // The classes belong to the vault: the one that is chosen brings its own.
         let mut app = parts.clone();
@@ -716,9 +723,23 @@ mod tests {
     }
 
     /// An engine whose `areas` answers only when the test lets it, with the names it was given; it refuses the rest.
+    /// It counts the questions for the areas and the answers it gave.
     struct HeldAreas {
         go: tokio::sync::Notify,
         names: Vec<&'static str>,
+        asked: std::sync::atomic::AtomicUsize,
+        answered: std::sync::atomic::AtomicUsize,
+    }
+
+    impl HeldAreas {
+        fn new(names: Vec<&'static str>) -> Arc<Self> {
+            Arc::new(Self {
+                go: tokio::sync::Notify::new(),
+                names,
+                asked: std::sync::atomic::AtomicUsize::new(0),
+                answered: std::sync::atomic::AtomicUsize::new(0),
+            })
+        }
     }
 
     impl Engine for HeldAreas {
@@ -731,8 +752,11 @@ mod tests {
                 if method != Calls::Areas {
                     return Err(EngineError::Busy);
                 }
+                self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 self.go.notified().await;
                 let areas: Vec<_> = self.names.iter().map(|n| json!({ "name": n })).collect();
+                self.answered
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 Ok(crate::engine::Reply {
                     kind: "tasks.areas".to_owned(),
                     text: json!({ "kind": "tasks.areas", "areas": areas }).to_string(),
@@ -741,45 +765,70 @@ mod tests {
         }
     }
 
-    async fn settled_status(rt: &VaultRuntime) -> HubStatus {
-        for _ in 0..100 {
-            if rt.late_status.get().is_some() {
+    /// Waits until the look at the areas has had its answer, and a moment for the look to act on it.
+    async fn after_the_look(engine: &HeldAreas) {
+        for _ in 0..200 {
+            if engine.answered.load(std::sync::atomic::Ordering::SeqCst) > 0 {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        Runtime::status(rt).clone()
+        assert_eq!(engine.answered.load(std::sync::atomic::Ordering::SeqCst), 1);
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 
     #[tokio::test]
     async fn the_hub_is_ready_while_the_areas_are_read_and_an_empty_vault_is_said_after() {
-        let engine = Arc::new(HeldAreas {
-            go: tokio::sync::Notify::new(),
-            names: Vec::new(),
-        });
+        let engine = HeldAreas::new(Vec::new());
         let rt = runtime_over(Some(engine.clone()));
-        // The areas are not read yet (a large vault read for the first time): the hub already answers, ready.
+        rt.look_at_areas();
+        // The areas are asked but not read yet (a large vault read for the first time): the hub already answers, ready.
         tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(engine.asked.load(std::sync::atomic::Ordering::SeqCst), 1);
         assert!(Runtime::status(rt.as_ref()).engine_ready);
-        assert_eq!(rt.setup_required(), None);
         // They came, and there is none: the wrong folder, said by the status as before.
         engine.go.notify_one();
-        let status = settled_status(&rt).await;
+        after_the_look(&engine).await;
+        let status = Runtime::status(rt.as_ref());
         assert!(!status.engine_ready);
         assert_eq!(status.problem, Some("vault_empty"));
     }
 
     #[tokio::test]
     async fn a_vault_with_areas_stays_ready_after_the_look() {
-        let engine = Arc::new(HeldAreas {
-            go: tokio::sync::Notify::new(),
-            names: vec!["pub"],
-        });
+        let engine = HeldAreas::new(vec!["pub"]);
         let rt = runtime_over(Some(engine.clone()));
+        rt.look_at_areas();
         engine.go.notify_one();
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        after_the_look(&engine).await;
         assert!(rt.late_status.get().is_none());
         assert!(Runtime::status(rt.as_ref()).engine_ready);
+    }
+
+    #[test]
+    fn the_routes_read_the_status_as_the_runtime_says_it() {
+        // The field holds the status of the start; a later `vault_empty` is only in `Runtime::status`. A route that read
+        // the field said `null` where hello said `vault_empty`, and the page asked the setup again every five seconds.
+        for (name, source) in [
+            ("setup.rs", include_str!("setup.rs")),
+            ("answer.rs", include_str!("answer.rs")),
+        ] {
+            for raw in ["rt.status.", "rt().status."] {
+                assert!(
+                    !source.contains(raw),
+                    "{name} reads `{raw}` past Runtime::status"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn only_the_runtime_of_the_start_looks_at_the_areas() {
+        // A vault that was chosen was asked for its areas before (`AreaCheck::Now`): its runtime asks nothing more.
+        let engine = HeldAreas::new(vec!["pub"]);
+        let _rt = runtime_over(Some(engine.clone()));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(engine.asked.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 
     #[tokio::test]

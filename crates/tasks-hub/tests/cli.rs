@@ -762,6 +762,30 @@ fn areas_propose_check_and_the_active_file() {
     }
 }
 
+/// A folder without one area is nearly always the wrong vault: `areas check` says so and fails, before it judges any
+/// classes (the start of the hub does not wait for the areas, the commands of the console still do).
+#[test]
+fn areas_check_on_a_folder_without_areas_fails_and_says_why() {
+    let config = temp_dir("areas-empty");
+    let empty = temp_dir("areas-empty-vault");
+    let out = command(&config)
+        .env("TASKS_VAULT", &*empty)
+        .env_remove("TASKS_EXTRA_AREAS")
+        .args(["areas", "check"])
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    if err.contains("not ready")
+        && !err.contains("right vault")
+        && std::env::var_os("TASKS_DESKTOP_REQUIRE_ENGINE").is_none()
+    {
+        eprintln!("skipped: no engine on this machine");
+        return;
+    }
+    assert!(!out.status.success(), "{out:?}");
+    assert!(err.contains("right vault"), "{err}");
+}
+
 /// `areas` as a program for a vault that is not `main`: the proposal is of schema 2, keyed by the vault that is read,
 /// and what the file says about the other vaults stays.
 #[test]
