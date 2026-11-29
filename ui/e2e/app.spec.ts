@@ -2220,12 +2220,12 @@ test('the page loads only the language it shows, and the other one when the pers
   // While German loads, the page stays English: never a key in place of a word.
   await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Learning plans', 'Options', 'Help']);
   release();
-  await expect(bar).toHaveText(['Arbeit', 'Projekt', /^\W*Ansicht$/, 'Office', 'Listen', 'Lernpläne', 'Optionen', 'Hilfe']);
+  await expect(bar).toHaveText(['Arbeit', 'Projekt', /^\W*Ansicht$/, 'Planen', 'Prüfen', 'Office', 'Listen', 'Lernpläne', 'Optionen', 'Hilfe']);
   // A reload starts in German, with the German words alone.
   await page.unroute(/\/assets\/i18n-de-[^/]+\.js$/);
   words.length = 0;
   await page.reload();
-  await expect(bar).toHaveText(['Arbeit', 'Projekt', /^\W*Ansicht$/, 'Office', 'Listen', 'Lernpläne', 'Optionen', 'Hilfe']);
+  await expect(bar).toHaveText(['Arbeit', 'Projekt', /^\W*Ansicht$/, 'Planen', 'Prüfen', 'Office', 'Listen', 'Lernpläne', 'Optionen', 'Hilfe']);
   expect(words).toEqual(['i18n-de']);
   // Back to English for the tests after this one in the same profile.
   await page.getByRole('menuitem', { name: 'Optionen' }).click();
@@ -2247,12 +2247,12 @@ test('the German page has no violations either', async ({ page }) => {
   // Its icon is really drawn: the policy of the page lets it through.
   await expect.poll(() => page.locator('.kit-brand img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
   const bar = page.getByRole('menubar').getByRole('menuitem');
-  await expect(bar).toHaveText(['Arbeit', 'Projekt', /^\W*Ansicht$/, 'Office', 'Listen', 'Lernpläne', 'Optionen', 'Hilfe']);
+  await expect(bar).toHaveText(['Arbeit', 'Projekt', /^\W*Ansicht$/, 'Planen', 'Prüfen', 'Office', 'Listen', 'Lernpläne', 'Optionen', 'Hilfe']);
   await showListDe(page);
   const result = await new AxeBuilder({ page }).analyze();
   expect(result.violations, JSON.stringify(result.violations, null, 1)).toEqual([]);
   // The region of the hint popup is named in German too: the word comes from the page, not from the kit.
-  await chooseView(page, 'Ansicht', 'Plan');
+  await chooseView(page, 'View', 'Plan');
   await page.locator('.chips .info').focus();
   await expect(page.getByRole('region', { name: 'Erklärung', exact: true })).toBeAttached();
   await page.keyboard.press('Escape');
@@ -3157,7 +3157,7 @@ test('the menu bar opens with the keyboard, switches views, language and theme',
   await expect(page.getByText('Next task')).toBeVisible();
 
   // Down opens a menu and focuses its first item; Escape gives the focus back.
-  const view = page.getByRole('menuitem', { name: 'View' });
+  const view = page.getByRole('menuitem', { name: /^View(,|$)/ });
   await view.focus();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitemradio', { name: 'Today' })).toBeFocused();
@@ -3165,7 +3165,7 @@ test('the menu bar opens with the keyboard, switches views, language and theme',
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.locator('section.list')).toBeVisible();
-  await page.getByRole('menuitem', { name: 'View' }).focus();
+  await page.getByRole('menuitem', { name: /^View(,|$)/ }).focus();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
@@ -3176,9 +3176,13 @@ test('the menu bar opens with the keyboard, switches views, language and theme',
   await expect(page.getByRole('menu')).toHaveCount(1);
   await page.locator('main button').first().focus();
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await page.getByRole('menuitem', { name: 'View' }).focus();
+  await page.getByRole('menuitem', { name: /^View(,|$)/ }).focus();
 
   // Left and Right walk the menus.
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('menuitem', { name: /^Plan(,|$)/ })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('menuitem', { name: /^Review(,|$)/ })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('menuitem', { name: 'Office' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
