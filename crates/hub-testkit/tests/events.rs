@@ -17,7 +17,9 @@ use tasks_hub::classes::AreaPolicy;
 use tasks_hub::client;
 use tasks_hub::config::Env;
 use tasks_hub::engine::{CliEngine, CliEngineConfig, Engine};
-use tasks_hub::server::{start, HubStatus, Limits, RunningServer, ServerConfig, WatchConfig};
+use tasks_hub::server::{
+    start_with, Extras, HubStatus, Limits, RunningServer, ServerConfig, WatchConfig,
+};
 use tasks_hub::store::RefreshOptions;
 
 mod common;
@@ -44,6 +46,8 @@ struct Timing {
     heartbeat: Duration,
     max_age: Option<Duration>,
     sessions: usize,
+    /// The hub of the start looks at the areas of a vault that has none (the wrong folder).
+    empty_vault_look: bool,
 }
 
 impl Default for Timing {
@@ -54,6 +58,7 @@ impl Default for Timing {
             heartbeat: Duration::from_secs(15),
             max_age: None,
             sessions: 16,
+            empty_vault_look: false,
         }
     }
 }
@@ -85,6 +90,9 @@ async fn rig(name: &str, timing: Timing) -> Rig {
     let dir = unique(name);
     let vault = dir.to_path_buf();
     set_n(&vault, 0);
+    if timing.empty_vault_look {
+        std::fs::write(vault.join(".fake-areas-none"), "").unwrap();
+    }
     let engine: Arc<dyn Engine> = Arc::new(CliEngine::new(CliEngineConfig {
         dialect: tasks_hub::engine::DIALECT,
         nvim: PathBuf::from(env!("CARGO_BIN_EXE_fake-nvim")),
@@ -98,37 +106,44 @@ async fn rig(name: &str, timing: Timing) -> Rig {
         max_reply_bytes: 1024 * 1024,
     }));
     let control = Secret::generate(TOKEN_BYTES).unwrap();
-    let server = start(ServerConfig {
-        devices: None,
-        addr: "127.0.0.1:0".parse().unwrap(),
-        limits: Limits {
-            snapshot_max_age: timing.max_age,
-            heartbeat: timing.heartbeat,
-            max_sessions: timing.sessions,
-            ..Limits::default()
-        },
-        clock: Arc::new(ManualClock::new()),
-        pairing_ttl: Duration::from_secs(60),
-        control_secret: control.clone(),
-        instance: Secret::generate(CODE_BYTES).unwrap(),
-        status: HubStatus {
-            engine_ready: true,
-            problem: None,
-            capabilities: Vec::new(),
-        },
-        engine: Some(engine),
-        policy: Arc::new(AreaPolicy::default()),
-        usage: None,
-        ui: tasks_hub::ui::UiFiles::none(),
-        watch: Some(WatchConfig {
-            vault: vault.clone(),
-            refresh: RefreshOptions {
-                debounce: timing.debounce,
-                max_wait: Duration::from_secs(1),
-                interval: timing.interval,
+    let extras = Extras {
+        look_at_areas: timing.empty_vault_look,
+        ..Extras::default()
+    };
+    let server = start_with(
+        ServerConfig {
+            devices: None,
+            addr: "127.0.0.1:0".parse().unwrap(),
+            limits: Limits {
+                snapshot_max_age: timing.max_age,
+                heartbeat: timing.heartbeat,
+                max_sessions: timing.sessions,
+                ..Limits::default()
             },
-        }),
-    })
+            clock: Arc::new(ManualClock::new()),
+            pairing_ttl: Duration::from_secs(60),
+            control_secret: control.clone(),
+            instance: Secret::generate(CODE_BYTES).unwrap(),
+            status: HubStatus {
+                engine_ready: true,
+                problem: None,
+                capabilities: Vec::new(),
+            },
+            engine: Some(engine),
+            policy: Arc::new(AreaPolicy::default()),
+            usage: None,
+            ui: tasks_hub::ui::UiFiles::none(),
+            watch: Some(WatchConfig {
+                vault: vault.clone(),
+                refresh: RefreshOptions {
+                    debounce: timing.debounce,
+                    max_wait: Duration::from_secs(1),
+                    interval: timing.interval,
+                },
+            }),
+        },
+        extras,
+    )
     .await
     .unwrap();
     let mut r = Rig {
@@ -203,6 +218,67 @@ async fn a_stream_starts_with_where_it_stands() {
     assert_eq!(doc["seq"], 0);
     assert_eq!(doc["rev"], "rev:000000");
     assert_eq!(doc["instance"], r.server.instance());
+}
+
+/// What `GET /api/tasks/hello` says of the engine: whether it is ready, and the problem.
+async fn engine_said(r: &Rig) -> (Value, Value) {
+    let reply = client::request(port(r), "GET", "/api/tasks/hello", &[], "")
+        .await
+        .unwrap();
+    let doc: Value = serde_json::from_str(&reply.body).unwrap();
+    (
+        doc["engine"]["ready"].clone(),
+        doc["engine"]["problem"].clone(),
+    )
+}
+
+/// The page reads `hello` at once, while the hub still looks at the areas, and sees a working hub; its stream opens
+/// after its first list (the engine answers one question at a time, the areas first). The stream says the status then.
+#[tokio::test]
+async fn a_vault_found_empty_after_the_start_is_said_on_the_stream() {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    let r = rig(
+        "late-empty",
+        Timing {
+            empty_vault_look: true,
+            ..Timing::default()
+        },
+    )
+    .await;
+    let mut sse = Sse::open(r.server.addr(), Some(&r.token)).await.unwrap();
+    let first = sse.next(WAIT).await.expect("a hello");
+    assert!(first.starts_with("event: hello\n"), "{first:?}");
+    let said = sse.next(WAIT).await.expect("a status event");
+    assert!(said.starts_with("event: status\n"), "{said:?}");
+    assert_eq!(
+        engine_said(&r).await,
+        (Value::Bool(false), Value::from("vault_empty"))
+    );
+    // Said once.
+    assert!(sse.next(QUIET).await.is_none());
+}
+
+#[tokio::test]
+async fn a_stream_opened_after_the_late_status_says_it_at_once() {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    let r = rig(
+        "late-empty-before",
+        Timing {
+            empty_vault_look: true,
+            ..Timing::default()
+        },
+    )
+    .await;
+    let until = tokio::time::Instant::now() + WAIT;
+    while engine_said(&r).await.1 != "vault_empty" {
+        assert!(tokio::time::Instant::now() < until, "the look did not end");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let mut sse = Sse::open(r.server.addr(), Some(&r.token)).await.unwrap();
+    let first = sse.next(WAIT).await.expect("a hello");
+    assert!(first.starts_with("event: hello\n"), "{first:?}");
+    let said = sse.next(WAIT).await.expect("a status event");
+    assert!(said.starts_with("event: status\n"), "{said:?}");
 }
 
 #[tokio::test]

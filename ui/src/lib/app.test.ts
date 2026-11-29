@@ -1603,6 +1603,34 @@ describe('App, cache and hub', () => {
     app.stop();
   });
 
+  it('reads hello again when the hub says its status changed, and waits for the engine as at the start', async () => {
+    const m = make({ token: 't' });
+    await m.app.start(null);
+    expect(m.app.phase).toBe('ready');
+    const asked = m.hub.helloCalls;
+    // The hub found no area in the vault after the page had read hello (it said a working hub then).
+    m.hub.engineReady = false;
+    (m.app as unknown as { onMessage(message: { event: string; data: string }): void }).onMessage({ event: 'status', data: '{}' });
+    await vi.waitFor(() => expect(m.app.phase).toBe('unavailable'));
+    expect(m.app.problem).toBe('x');
+    expect(m.hub.helloCalls).toBeGreaterThan(asked);
+    // Another vault was chosen: the page comes back as at the start.
+    m.hub.engineReady = true;
+    await vi.waitFor(() => expect(m.app.phase).toBe('ready'));
+    m.app.stop();
+  });
+
+  it('keeps the page as it is when the status event finds the engine still ready', async () => {
+    const m = make({ token: 't' });
+    await m.app.start(null);
+    const asked = m.hub.helloCalls;
+    (m.app as unknown as { onMessage(message: { event: string; data: string }): void }).onMessage({ event: 'status', data: '{}' });
+    await vi.waitFor(() => expect(m.hub.helloCalls).toBe(asked + 1));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(m.app.phase).toBe('ready');
+    m.app.stop();
+  });
+
   describe('when the hub reads the data classes again (the web variant, after areas.json changed)', () => {
     const tell = (app: App, event: string) =>
       (app as unknown as { onMessage(message: { event: string; data: string }): void }).onMessage({ event, data: '{}' });

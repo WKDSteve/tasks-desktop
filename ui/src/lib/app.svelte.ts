@@ -5781,6 +5781,24 @@ export class App {
     }
   }
 
+  /**
+   * The hub said its status changed (`event: status`): `hello` is read again. An engine that is not ready any more
+   * (the vault holds no area) is waited for as at the start, which says what is wrong and offers the steps; the
+   * stream ends until then. An answer that does not come leaves the page as it is.
+   */
+  private async readStatusAgain(): Promise<void> {
+    if (this.stopped) return;
+    let hello: Awaited<ReturnType<typeof this.env.hub.hello>>;
+    try {
+      hello = await this.env.hub.hello();
+    } catch {
+      return;
+    }
+    if (this.stopped || hello.engine.ready) return;
+    this.stream.cut();
+    void this.start(null);
+  }
+
   /** Ends the wait of `watchHub` before its next question (`focused`). */
   #wakeWatch: (() => void) | null = null;
 
@@ -6712,6 +6730,11 @@ export class App {
       // What the cache and the exports rest on may be out of date: the classes are asked again with the list.
       this.classesMoved = true;
       void this.refresh();
+      return;
+    }
+    if (message.event === 'status') {
+      // The status of the hub changed after the page read it (no area in the vault, found once the hub served).
+      void this.readStatusAgain();
       return;
     }
     if (message.event === 'hello') {

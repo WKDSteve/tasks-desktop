@@ -10,7 +10,7 @@ pub(super) struct VaultRuntime {
     pub(super) status: HubStatus,
     /// The status after the look at the areas (`spawn_area_look`), when it found none: the vault is the wrong folder.
     /// Set once; until then `status` holds.
-    pub(super) late_status: Arc<std::sync::OnceLock<HubStatus>>,
+    pub(super) late_status: Arc<LateStatus>,
     /// The data classes of the areas.
     pub(super) classes: Arc<AreaPolicy>,
     /// Shows a task file in an editor; none in a hub that cannot.
@@ -175,7 +175,7 @@ pub(super) fn build_runtime(
         .map(|engine| SearchIndex::new(engine, crate::engine::Calls::Bodies));
     let folder = vault.clone();
     let mut jobs = Vec::new();
-    let late_status = Arc::new(std::sync::OnceLock::new());
+    let late_status = Arc::new(LateStatus::default());
     if let Some(index) = &search {
         jobs.push(search::spawn_indexer(Arc::clone(index), &store));
     }
@@ -282,6 +282,40 @@ pub(super) fn build_runtime(
     }
 }
 
+/// A status that came after the start (`spawn_area_look`), and a signal for the event streams that it came: a page that
+/// read `hello` before it reads it again (`event: status`) instead of showing an empty list as a working app.
+pub(super) struct LateStatus {
+    status: std::sync::OnceLock<HubStatus>,
+    said: tokio::sync::watch::Sender<bool>,
+}
+
+impl Default for LateStatus {
+    fn default() -> Self {
+        Self {
+            status: std::sync::OnceLock::new(),
+            said: tokio::sync::watch::channel(false).0,
+        }
+    }
+}
+
+impl LateStatus {
+    pub(super) fn get(&self) -> Option<&HubStatus> {
+        self.status.get()
+    }
+
+    /// Takes the first status only, and says it to the streams then.
+    pub(super) fn set(&self, status: HubStatus) {
+        if self.status.set(status).is_ok() {
+            self.said.send_replace(true);
+        }
+    }
+
+    /// True once a status was set: at once for a stream opened after, on change for one open before.
+    pub(super) fn watch(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.said.subscribe()
+    }
+}
+
 /// The look at the areas, once the hub serves: a vault without one area is nearly always the wrong folder, so the
 /// status says `vault_empty` then instead of an empty list that looks like a working app; and the areas without a data
 /// class are named on the console. Not before the hub serves: `areas` reads every file of the vault.
@@ -290,7 +324,7 @@ pub(super) fn spawn_area_look(
     classes: Arc<AreaPolicy>,
     vault: Option<PathBuf>,
     status: &HubStatus,
-    late: Arc<std::sync::OnceLock<HubStatus>>,
+    late: Arc<LateStatus>,
 ) -> JoinHandle<()> {
     let capabilities = status.capabilities.clone();
     tokio::spawn(async move {
@@ -298,7 +332,7 @@ pub(super) fn spawn_area_look(
             Ok(names) if names.is_empty() => {
                 let place = vault.map_or_else(String::new, |v| format!(" in {}", v.display()));
                 eprintln!("no area with ROADMAP/tasks or Backlog was found{place} (is this the right vault?)");
-                let _ = late.set(HubStatus {
+                late.set(HubStatus {
                     engine_ready: false,
                     problem: Some("vault_empty"),
                     capabilities,

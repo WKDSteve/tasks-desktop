@@ -370,6 +370,10 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
                     .into_iter()
                     .map(|name| json!({ "name": name, "open": 0 })),
             );
+            // A vault without one area (the wrong folder): `<vault>/.fake-areas-none`.
+            if vault.join(".fake-areas-none").exists() {
+                areas.clear();
+            }
             doc["areas"] = json!(areas);
         }
         // An area asked for that the engine does not know (any more): the whole read is refused, as the engine does.

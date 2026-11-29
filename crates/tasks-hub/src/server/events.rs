@@ -23,6 +23,9 @@ impl Drop for VisitGuard {
     }
 }
 
+/// The status of the hub changed after the start: the page reads `hello` again.
+const STATUS_EVENT: &str = "event: status\ndata: {}\n\n";
+
 /// Resolves when the session of the stream ends; never, for a request that carries none.
 async fn session_ended(end: Option<&SessionEnd>) {
     match end {
@@ -63,6 +66,8 @@ pub(super) async fn events(
     let (mut changes, seq, rev) = rt.store.subscribe();
     // The finished tasks are not in the snapshot: a change only there is an event of its own.
     let mut finished = rt.finished.subscribe();
+    // A status that came after the start (no area in the vault): the page reads `hello` again.
+    let mut late = rt.late_status.watch();
     let (tx, rx) = mpsc::channel::<Bytes>(16);
     let heartbeat = st.limits.heartbeat;
     let instance = st.instance.clone();
@@ -80,6 +85,12 @@ pub(super) async fn events(
         if tx.send(Bytes::from(hello)).await.is_err() {
             return;
         }
+        // Said before the stream was opened (the page read `hello` before it came): said now.
+        if *late.borrow_and_update() && tx.send(Bytes::from(STATUS_EVENT)).await.is_err() {
+            return;
+        }
+        // The sender goes with the runtime (another vault was chosen): that branch is left alone then.
+        let mut late_open = true;
         let mut ticker =
             tokio::time::interval_at(tokio::time::Instant::now() + heartbeat, heartbeat);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -101,6 +112,13 @@ pub(super) async fn events(
                         "event: finished\ndata: {}\n\n".to_owned()
                     }
                     Err(broadcast::error::RecvError::Closed) => return,
+                },
+                said = late.changed(), if late_open => match said {
+                    Ok(()) => STATUS_EVENT.to_owned(),
+                    Err(_) => {
+                        late_open = false;
+                        continue;
+                    }
                 },
                 _ = ticker.tick() => ": ping\n\n".to_owned(),
                 () = tx.closed() => return,
