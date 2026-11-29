@@ -76,14 +76,13 @@ for (const [how, body] of Object.entries(ENDS)) {
 // A signal. `process.emit` runs the listeners and nothing else (on Windows a real SIGINT cannot be sent to a process,
 // it kills it at once), so what is tested is what this module's listener does. The 30 s timer keeps the process alive:
 // it ends at once with the exit code of the signal only if the listener ends it; without the listener, or without its
-// `process.exit`, the process runs until `timeout` kills it (code null) and the case is red.
+// `process.exit`, the process runs until `timeout` kills it (code null) and the case is red. The exit code tells the two
+// apart, not the clock: a busy machine took more than ten seconds to start the node of the case.
 for (const [signal, expected] of [['SIGINT', 130], ['SIGTERM', 143]]) {
   test(`the root is removed and the process ends at once with ${expected} when it gets ${signal}`, (t) => {
     const home = testDir(t, 'home');
-    const began = Date.now();
-    const r = run(home, `made(); process.emit('${signal}'); setTimeout(() => {}, 30000);`, { timeout: 10_000 });
-    assert.equal(r.code, expected, `exit ${r.code}: ${r.out}${r.err}`);
-    assert.ok(Date.now() - began < 8_000, 'the process was killed by the timeout, not ended by the listener');
+    const r = run(home, `made(); process.emit('${signal}'); setTimeout(() => {}, 120000);`, { timeout: 60_000 });
+    assert.equal(r.code, expected, `exit ${r.code} (null: killed by the timeout, not ended by the listener): ${r.out}${r.err}`);
     assert.equal(resolve(dirname(r.root)), resolve(home), `no root was printed: ${r.out}${r.err}`);
     assert.equal(existsSync(r.root), false, `${r.root} is still there`);
     assert.deepEqual(readdirSync(home), [], 'nothing is left in the temp dir');
@@ -107,7 +106,7 @@ for (const [order, body] of Object.entries({
   test(`a host that handles SIGINT itself keeps it, and the root goes when the host ends (listener ${order})`, (t) => {
     const home = testDir(t, 'home');
     const r = run(home, `${HOST}
-${body}`, { timeout: 10_000 });
+${body}`, { timeout: 60_000 });
     assert.equal(r.code, 5, `the host ends the process, not this module: exit ${r.code}: ${r.out}${r.err}`);
     assert.match(r.out, /HOST/);
     assert.match(r.out, /STILL=true/, 'the root was removed while the host still worked');

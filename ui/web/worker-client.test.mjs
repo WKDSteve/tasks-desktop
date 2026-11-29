@@ -19,8 +19,9 @@ const fixture = resolve(here, '..', '..', 'e2e', 'fixture', 'vault');
 const SHIM = readFileSync(resolve(here, '..', 'src', 'web', 'vim-shim.lua'), 'utf8');
 const ROOT = '/vault';
 
-// An answer that never comes (a wrong id, a lost message) must fail the test, not hang the run.
-const test = (name, fn) => base(name, { timeout: 30_000 }, fn);
+// An answer that never comes (a wrong id, a lost message) must fail the test, not hang the run. A guard against a hang,
+// not a measure: the first case starts the Lua VM (2.3 s on a quiet machine), which took over 30 s under full load.
+const test = (name, fn) => base(name, { timeout: 120_000 }, fn);
 
 /** The fixture vault as the folder reader hands it over: relative path -> bytes. */
 function vaultFiles() {

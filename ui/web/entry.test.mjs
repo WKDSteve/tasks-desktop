@@ -5,7 +5,7 @@
 //   node --experimental-strip-types --test web/entry.test.mjs        (from ui/)
 
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { Entry, mountFolder } from '../src/web/entry.ts';
 import {
   displayName,
@@ -143,17 +143,26 @@ test('a permission the browser never says counts as one to ask for, and the star
   // Chrome 158 left queryPermission of both stored folders unanswered (2026-11-19): the page stayed on "starting".
   assert.equal(await permissionOf(handle('v', { perm: 'hang' }), 20), 'prompt');
   const recent = new RecentFolders(memoryKv());
-  await recent.remember(handle('kept', { perm: 'granted' }), 3);
-  await recent.remember(handle('silent', { perm: 'hang' }), 2);
-  await recent.remember(handle('also', { perm: 'hang' }), 1);
+  const log = [];
+  await recent.remember(handle('kept', { perm: 'granted', log }), 3);
+  await recent.remember(handle('silent', { perm: 'hang', log }), 2);
+  await recent.remember(handle('also', { perm: 'hang', log }), 1);
   const { entry } = entryOver({ win: SECURE(async () => handle('x')), recent, waitMs: 40 });
-  const began = Date.now();
-  await entry.start();
+  // The folders are asked side by side, one limit and not one per folder: both silent folders are asked before the
+  // first limit has run out. Counted with a stopped clock, not timed (a busy machine took 344 ms for 280 once).
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const starting = entry.start();
+    for (let i = 0; i < 20 && !log.includes('query also'); i += 1) await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(log.filter((l) => l.startsWith('query')).toSorted(), ['query also', 'query kept', 'query silent']);
+    mock.timers.tick(40);
+    await starting;
+  } finally {
+    mock.timers.reset();
+  }
   assert.equal(entry.state.step, 'choose');
   assert.deepEqual(entry.state.recent.map((r) => [r.name, r.access]), [['kept', 'granted'], ['silent', 'prompt'], ['also', 'prompt']]);
   assert.equal(entry.state.notice, null);
-  // the folders are asked side by side: one limit, not one per folder
-  assert.ok(Date.now() - began < 40 * 2 + 200, `took ${Date.now() - began} ms`);
 });
 
 test('a list of folders that never comes, or that cannot be read, leads to the start page with the picker and a line', async () => {
