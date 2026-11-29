@@ -58,6 +58,11 @@ fn tasks_before(call: &Call<'_>) {
     {
         std::thread::sleep(Duration::from_millis(text.trim().parse().unwrap_or(0)));
     }
+    if call.method == "areas"
+        && let Ok(text) = std::fs::read_to_string(base.join(".fake-areas-ms"))
+    {
+        std::thread::sleep(Duration::from_millis(text.trim().parse().unwrap_or(0)));
+    }
     if call.method == "task"
         && let Ok(text) = std::fs::read_to_string(base.join(".fake-task-ms"))
     {

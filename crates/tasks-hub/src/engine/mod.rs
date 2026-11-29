@@ -47,6 +47,31 @@ pub async fn probe(engine: &dyn Engine) -> Result<EngineInfo, ProbeProblem> {
     appkit_hub::engine::probe(engine, &DIALECT).await
 }
 
+/// The longest a call that reads every file of the vault ([`SCAN_CALLS`]) may take. The first one of a large vault,
+/// whose files were never read (a virus scanner looks at each, the machine is busy), took 56 s for 6000 tasks where the
+/// next took 0.8 s (2026-11-28); past the 30 s of the other calls it ended the persistent host and its parse cache, so
+/// the next try started from nothing again.
+pub const SCAN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
+
+/// The calls that read every file of the vault and come first after a start: the hub asks `areas` before it serves (is
+/// the vault empty, which classes do its areas have), the page asks `snapshot` for its list. Whichever runs first pays
+/// for the files never read; under load that was `areas` (twice 30 s, the hub did not come up in 7 minutes).
+pub const SCAN_CALLS: [Method; 2] = [Calls::Snapshot, Calls::Areas];
+
+/// The engine of the hub for `cfg`: a persistent host, or a process per question (`one_process`), with the calls that
+/// read the whole vault given their own limit ([`SCAN_TIMEOUT`]).
+#[must_use]
+pub fn tasks_engine(cfg: CliEngineConfig, one_process: bool) -> CliEngine {
+    let engine = if one_process {
+        CliEngine::new(cfg)
+    } else {
+        CliEngine::with_host(cfg)
+    };
+    SCAN_CALLS.into_iter().fold(engine, |engine, call| {
+        engine.with_call_timeout(call, SCAN_TIMEOUT)
+    })
+}
+
 /// The configuration of a `CliEngine` for what the setup found.
 #[must_use]
 pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {

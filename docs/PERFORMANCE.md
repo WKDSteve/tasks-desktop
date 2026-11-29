@@ -67,7 +67,12 @@ start times only within one run.
 - **The hub holds the snapshot and the search index.** They answer in one or two milliseconds; an unchanged
   snapshot (`If-None-Match`) is 0.2 ms and no body.
 - **The first snapshot is the engine reading the vault**, about 2 s for 786 open tasks (0.9 MB of JSON). The page
-  shows nothing before it.
+  shows the cached list before it, or "Reading the vault ..." in a browser that has none. A vault whose files were
+  never read takes far longer the first time: 56 s for 6000 tasks written a moment before (a virus scanner looks at
+  each file, the machine was busy), 0.8 s right after (2026-11-28). The calls that read the whole vault first
+  (`snapshot`, and `areas`, which the hub asks before it serves) therefore have their own limit of 180 s
+  (`SCAN_TIMEOUT`, the other calls of the engine keep 30 s), the read of the list waits for it past the guard's
+  30 s, and a read the guard ended anyway is not lost: the hub keeps it for the next request.
 - **`areas` and `next` are held like a task detail**: the first request for a state of the vault goes to the engine
   (200 to 500 ms), every later one with the same question takes under a millisecond until anything in the vault
   changes: `areas` for 30 seconds, `next` for 5 seconds only (it depends on more than the state of the vault: a claim
@@ -76,8 +81,8 @@ start times only within one run.
 - **A task detail goes to the engine** (170 to 210 ms) and is then held for a short while: for 30 seconds, at most
   64 of them, and until anything in the vault changes. Opened again at once it takes 0.3 ms; opened again a minute
   later it is asked of the engine again.
-- **The search index is built about half a second after the first snapshot**; until then the search says
-  `building`. A query on the built index takes about 2 ms.
+- **The search index is built two seconds after the first snapshot** (it waits for it: the engine answers one call
+  at a time and the list comes first); until then the search says `building`. A query on the built index takes about 2 ms.
 
 ## Caching of the page's files
 

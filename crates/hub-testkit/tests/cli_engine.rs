@@ -527,3 +527,34 @@ async fn a_check_that_is_given_up_is_stopped_with_its_process() {
     // The place is free again.
     wait_for_queued(&engine, 0).await;
 }
+
+/// The engine of the hub gives the calls that read the whole vault their own limit (`SCAN_TIMEOUT`): the first
+/// snapshot of a large vault, and the hub's own `areas` before it serves, may take longer than the other calls may,
+/// which still end at the engine's limit.
+#[tokio::test]
+async fn the_scans_of_the_hubs_engine_may_take_longer_than_the_other_calls() {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    let dir = Scratch::new("snapshot-limit");
+    std::fs::write(dir.join(".fake-snapshot-ms"), "1500").unwrap();
+    std::fs::write(dir.join(".fake-areas-ms"), "1500").unwrap();
+    let cfg = || CliEngineConfig {
+        vault: dir.to_path_buf(),
+        timeout: Duration::from_millis(500),
+        ..config(Env::from_process())
+    };
+    let plain = CliEngine::new(cfg()).call(Calls::Snapshot, None).await;
+    assert!(matches!(plain, Err(EngineError::Timeout)), "{plain:?}");
+    let hubs = tasks_hub::engine::tasks_engine(cfg(), true);
+    hubs.call(Calls::Snapshot, None)
+        .await
+        .expect("the scan of the vault has its own limit");
+    hubs.call(Calls::Areas, None)
+        .await
+        .expect("so has the hub's own read of the areas");
+    let plain = CliEngine::new(cfg()).call(Calls::Areas, None).await;
+    assert!(matches!(plain, Err(EngineError::Timeout)), "{plain:?}");
+    // The others keep the engine's limit.
+    let slow = fake(json!({ "sleep_ms": 1500 }));
+    let list = hubs.call(Calls::List, Some(&slow)).await;
+    assert!(matches!(list, Err(EngineError::Timeout)), "{list:?}");
+}

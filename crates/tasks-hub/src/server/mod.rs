@@ -562,6 +562,24 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
 mod tests {
     use super::*;
 
+    /// The list may wait for the first scan of a large vault (`engine::SCAN_TIMEOUT`) and one call ahead of it; the
+    /// guard's 30 s ended it with a 408. Only the list: every other route keeps the guard's limit.
+    #[test]
+    fn the_list_may_wait_for_the_scan_and_nothing_else_may() {
+        let rules = guard_rules();
+        let limit = rules
+            .long_limit(&crate::IDENTITY.route("snapshot"))
+            .expect("the list has a limit of its own");
+        assert!(limit > crate::engine::SCAN_TIMEOUT, "{limit:?}");
+        for other in ["task", "ops", "events", "hello", "areas"] {
+            assert_eq!(
+                rules.long_limit(&crate::IDENTITY.route(other)),
+                None,
+                "{other}"
+            );
+        }
+    }
+
     #[test]
     fn task_ids_are_two_plain_names() {
         for good in [

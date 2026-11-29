@@ -14,9 +14,11 @@ use tasks_hub::app::{self, ServeOptions};
 #[tokio::main]
 async fn main() -> Result<(), String> {
     let server = tokio::spawn(app::serve(ServeOptions { port: Some(0) }));
-    // The link needs the hub's record (`hub.json`), which the server writes once it listens.
+    // The link needs the hub's record (`hub.json`), which the server writes once it listens. The hub reads the areas of
+    // the vault before that: a large vault written a moment before took 65 s on a busy machine (2026-11-29), so the
+    // wait is the one the sheets give the link (`ready.timeout_ms` of `.testing.lua`, 5 minutes).
     let mut link = None;
-    for _ in 0..300 {
+    for _ in 0..3000 {
         if server.is_finished() {
             break;
         }
@@ -29,7 +31,7 @@ async fn main() -> Result<(), String> {
     let Some(mut link) = link else {
         return match server.await {
             Ok(Err(e)) => Err(e),
-            _ => Err("the hub did not start within 30 s".to_owned()),
+            _ => Err("the hub did not start within 5 minutes".to_owned()),
         };
     };
     // A sheet of the phone page (`TASKS_SETUP_HUB_PHONE` set) gets the link of the page under /m/: the code is single

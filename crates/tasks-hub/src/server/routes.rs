@@ -2724,6 +2724,13 @@ pub(super) fn guard_rules() -> GuardRules {
     // A whiteboard with a picture behind is a body of several MiB: past the guard's 1 MiB only as an upload path. Its
     // own limit (48 MiB), the JSON it must carry and the time it may take are then the route's (`boards::within_board`).
     .with_upload_path(crate::IDENTITY.route("board"))
+    // The list waits for the scan of the whole vault, whose first run on a large one takes minutes
+    // (`engine::SCAN_TIMEOUT`), behind at most one other call of the engine (30 s): past the guard's 30 s it was
+    // ended with a 408 and the page said "offline".
+    .with_long_path(
+        crate::IDENTITY.route("snapshot"),
+        crate::engine::SCAN_TIMEOUT + std::time::Duration::from_secs(30),
+    )
     // The phone page (tasks-mobile) under /m/, with its manifest, its worker and the Trusted Types policy it
     // registers the worker with (tasks-mobile/src/lib/worker.ts).
     .with_installable_page("/m", MOBILE_WORKER_POLICY)

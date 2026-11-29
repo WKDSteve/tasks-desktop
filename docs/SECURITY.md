@@ -99,7 +99,11 @@ thing, the data class of an area.
 * `snapshot` has the `digest` of the document as its `ETag`; a client that
   sends `If-None-Match` gets `304`. The hub holds one snapshot and serves it
   from memory; it is replaced when the vault changed (below), and a client
-  that asks while it is being replaced waits for that one answer.
+  that asks while it is being replaced waits for that one answer. It is the
+  one route with a time limit of its own past the guard's 30 s
+  (`GuardRules::with_long_path`, 210 s): it waits for the scan of the vault,
+  whose first run on a large vault takes minutes; every check of the guard
+  applies as to any other route.
 * `events` is a server-sent event stream: a `hello` with where the stream
   stands, then one `tasks` event per change with the ids that were changed,
   added or removed (ids only: no title, no path), a heartbeat every 15

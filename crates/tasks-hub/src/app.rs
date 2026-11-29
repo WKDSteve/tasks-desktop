@@ -16,7 +16,7 @@ use crate::classes::{self, AreaPolicy, Classes};
 use crate::client;
 use crate::config::{self, Env, FileConfig};
 use crate::discovery::discover;
-use crate::engine::{cli_config_from_setup, probe, Calls, CliEngine, Engine, Method};
+use crate::engine::{cli_config_from_setup, probe, tasks_engine, Calls, CliEngine, Engine, Method};
 use crate::server::{
     self, BoxFuture, Extras, HubStatus, Limits, ServerConfig, VaultAdmin, VaultInfo, VaultList,
     VaultTarget, WatchConfig, APP_NAME, DEFAULT_PORT,
@@ -151,11 +151,7 @@ async fn engine_state(file: &FileConfig, env: &Env) -> EngineState {
     let one_process = env
         .get("TASKS_HUB_ENGINE")
         .is_some_and(|v| v.to_string_lossy() == "process");
-    let engine = if one_process {
-        CliEngine::new(cfg)
-    } else {
-        CliEngine::with_host(cfg)
-    };
+    let engine = tasks_engine(cfg, one_process);
     match probe(&engine).await {
         // A vault without one area is nearly always the wrong folder: say it
         // instead of showing an empty list that looks like a working app.
