@@ -54,7 +54,7 @@ describe('StatsView, the effort of the tasks the filter keeps', () => {
     // The tile stays while the answer is awaited, with the figure of before marked as waiting: nothing jumps.
     expect(target.querySelector('[data-figure="effort"]')?.getAttribute('aria-busy')).toBe('true');
     // Once the typing stopped: one question, for the tasks the whole word keeps.
-    await vi.waitFor(() => expect(m.hub.estimates.length).toBe(2), { timeout: 2000 });
+    await vi.waitFor(() => expect(m.hub.estimates.length).toBe(2));
     expect([...(m.hub.estimates[1]?.ids ?? [])].sort()).toEqual(['pub/alpha', 'pub/alphabet']);
     await vi.waitFor(() => expect(target.querySelector('[data-figure="effort"]')?.getAttribute('aria-busy')).toBeNull());
     // And no late one after it.

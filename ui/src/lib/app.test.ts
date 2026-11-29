@@ -961,7 +961,7 @@ describe('App', () => {
     };
     await app.start(null);
     await app.loadEnums();
-    await vi.waitFor(() => expect(app.aiFeatures).toBe(true), { timeout: 3_000 });
+    await vi.waitFor(() => expect(app.aiFeatures).toBe(true));
     expect(asked).toHaveLength(2);
     app.stop();
   });
@@ -982,6 +982,9 @@ describe('App', () => {
       // busy machine that took longer than the test may (tasks-desktop/vitest-unter-last-wechselnde-faelle-in-app-test-ts-und).
       await vi.advanceTimersByTimeAsync(8_000);
       // The first read and three more (1 s, 2 s, 4 s later), then only the next focus asks.
+      expect(asked).toBe(4);
+      // A fourth retry would come 8 s after the third (15 s in all): past it, nothing more was asked.
+      await vi.advanceTimersByTimeAsync(8_500);
       expect(asked).toBe(4);
       expect(app.aiDesktop).toBeNull();
       await app.focused();
