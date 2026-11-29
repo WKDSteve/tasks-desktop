@@ -314,6 +314,9 @@ jobs:
       - name: Build the phone page
         run: python tools/build-mobile.py
       - run: cargo build --locked -p tasks-hub
+      # The binary is built again exactly when ui/dist or ui/dist-mobile changed (crates/tasks-hub/build.rs); puts both
+      # back as they were.
+      - run: python tools/check-hub-rebuild.py
       # The two pages go along: the browser tests compare what the hub serves with ui/dist and ui/dist-mobile of the
       # checkout (ui/e2e/fresh.ts). The common root of the three paths is the checkout, so they unpack in place.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
