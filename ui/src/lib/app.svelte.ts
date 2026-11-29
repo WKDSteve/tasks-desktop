@@ -6038,6 +6038,9 @@ export class App {
         this.etag = result.etag;
         if (this.sort !== 'default') void this.readOrder();
         this.checkState.listChanged();
+        // A reminder in the list just read is told now, not at the next beat of the clock (up to 30 s): notices switched
+        // on while the list was still read (a page shown from its cache) told nothing then. Each is told once a day.
+        this.tellDueReminders();
       }
       this.cachedAt = null;
       this.phase = 'ready';

@@ -122,3 +122,23 @@ describe('the system notice for a due reminder', () => {
     expect(app.view).toBe('reminders');
   });
 });
+
+describe('the system notice when the list is read', () => {
+  it('tells a reminder that came with a fresh list at once, not at the next beat of the clock', async () => {
+    const prefs = new Map([['tasks-desktop.desk-notice', 'on']]);
+    const n = fakeNotifier('granted');
+    const m = make({ token: 't', now: at(11, 5), notify: n.notifier, prefs });
+    m.hub.doc = snapshot([task('pub/later', { title: 'Next week', remind: '2026-12-05' } as never)]);
+    await m.app.start(null);
+    m.app.stop();
+    expect(m.app.deskNotice).toBe(true);
+    expect(n.shown).toEqual([]);
+    // The list read again holds a reminder that is due: told by the read itself (no clock, no focus in this test).
+    m.hub.doc = snapshot([task('pub/call', { title: 'Call Anna', remind: '2026-11-28', remind_at: '11:00' } as never)], 'rev:2');
+    await m.app.refresh();
+    expect(n.shown.map((s) => s.tag)).toEqual(['at|pub/call']);
+    // Read once more: told once a day, not at every read.
+    await m.app.refresh();
+    expect(n.shown).toHaveLength(1);
+  });
+});
