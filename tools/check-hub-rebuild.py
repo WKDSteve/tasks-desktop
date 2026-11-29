@@ -28,6 +28,15 @@ import sys
 CRATE = "tasks-hub"
 # The folders the build script embeds, relative to the repository.
 FOLDERS = ["ui/dist", "ui/dist-mobile"]
+# A folder the build script requires while this variable is set (it fails without it on purpose): the cases without
+# the folder are then left out.
+REQUIRED_BY = {"ui/dist-mobile": "TASKS_HUB_REQUIRE_MOBILE"}
+
+
+def required(folder: str, environ: dict[str, str]) -> str | None:
+    """The variable that makes the build script require the folder, when it is set; else None."""
+    var = REQUIRED_BY.get(folder)
+    return var if var and environ.get(var) is not None else None
 
 
 class CargoFailed(Exception):
@@ -113,6 +122,10 @@ def main() -> int:
             original = None
             expect(f"{folder}: the file put back", False)
 
+            var = required(folder, dict(os.environ))
+            if var:
+                print(f"note: {var} is set, the build requires {folder}: the cases without it are left out")
+                continue
             os.makedirs(aside_root, exist_ok=True)
             os.replace(path, aside)
             moved = True

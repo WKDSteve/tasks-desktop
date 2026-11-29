@@ -42,5 +42,13 @@ class HubFresh(unittest.TestCase):
         self.assertIsNone(mod.hub_fresh(""))
 
 
+class Required(unittest.TestCase):
+    def test_the_phone_page_is_required_only_while_the_variable_is_set(self):
+        self.assertEqual(mod.required("ui/dist-mobile", {"TASKS_HUB_REQUIRE_MOBILE": "1"}), "TASKS_HUB_REQUIRE_MOBILE")
+        self.assertEqual(mod.required("ui/dist-mobile", {"TASKS_HUB_REQUIRE_MOBILE": ""}), "TASKS_HUB_REQUIRE_MOBILE")
+        self.assertIsNone(mod.required("ui/dist-mobile", {}))
+        self.assertIsNone(mod.required("ui/dist", {"TASKS_HUB_REQUIRE_MOBILE": "1"}))
+
+
 if __name__ == "__main__":
     unittest.main()
