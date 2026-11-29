@@ -31,7 +31,9 @@ person without administrator rights or with a program that is not signed.
 2. **Bump the version** in `crates/tasks-hub/Cargo.toml`, in its own commit, and push it. The tag
    must be `v` plus exactly that version; the workflow refuses otherwise.
 3. **Wait for the CI of that commit.** The workflow looks for a green `ci` run of the very commit
-   that the tag points at and stops without one.
+   that the tag points at and stops without one. On `main` a started `ci` run is finished, never cancelled by a
+   newer push; the verdict of a commit is the first completed run that contains it (a newer run may take over the
+   jobs an older one had green), and the rolling build builds the newest green commit.
 4. **Tag and push:** `git tag vX.Y.Z && git push origin vX.Y.Z`. The workflow
    - checks the tag, the version, that the commit is on `main`, the green CI, and that no published
      release of the tag exists (`check`),
