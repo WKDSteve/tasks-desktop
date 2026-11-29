@@ -15,7 +15,8 @@
 # - hub (Windows): the hub binary with the interface and the phone page, once, for the browser tests.
 # - browser (Windows, four parts in parallel): the browser tests of the hub against that binary, E2E_SHARD=<part>/4
 #   (ui/e2e/shard.ts); each part starts its own hub.
-# - rust (Windows): clippy, the Rust tests, the release build as a window program, the web variant, the install scripts.
+# - rust (Windows): clippy, the Rust tests, the release build as a window program, the install scripts.
+# - web (Windows): the web variant, the engine against nvim and the page in three browsers; reads ui/ only.
 # - plan (Linux, first, seconds): `testing ci reuse` of testing.nvim decides per job whether an earlier push run of this
 #   workflow had it green for an ancestor of the commit with its paths unchanged since; such a job is skipped (shown as
 #   "reuse" in the summary of plan, and as skipped in the run, never silently green). The paths of every job are named
@@ -79,6 +80,7 @@ jobs:
       hygiene: ${{ steps.reuse.outputs.hygiene }}
       ui: ${{ steps.reuse.outputs.ui }}
       rust: ${{ steps.reuse.outputs.rust }}
+      web: ${{ steps.reuse.outputs.web }}
       parts: ${{ steps.parts.outputs.parts }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
@@ -114,7 +116,12 @@ jobs:
           # What a built hub reads besides: the crates, the page, the scripts, the assets, the fixture.
           hub="${common},crates,ui,scripts,assets,e2e"
           jobs=(--job=ui="${common},ui")
-          jobs+=(--job=rust="${hub}")
+          # The web variant reads ui/ and the engine pin, nothing of the crates.
+          jobs+=(--job=web="${common},ui")
+          # rust builds the interface into the hub, but its tests read only these files of ui/ (the words of the sorts,
+          # the data classes of the web page: routes.rs, classes_cases.rs); a change of the rest of ui/src is not theirs.
+          rustui="ui/web,ui/src/web,ui/src/lib/sort.ts"
+          jobs+=(--job=rust="${common},crates,scripts,assets,e2e,${rustui}")
           for part in 1 2 3 4; do
             jobs+=(--job="browser${part}=${hub}" --name="browser${part}:browser (${part}/4)")
           done
@@ -377,6 +384,88 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The web variant (ui/src/web, ui/web, ui/e2e-web): the engine in wasmoon against nvim, and the page as one file in
+  # Chrome, Firefox and WebKit. It reads ui/ and nothing of the crates, so a change of the crates leaves it out and a
+  # change of ui/src leaves out `rust` (plan names the paths of both).
+  web:
+    needs: plan
+    if: ${{ needs.plan.outputs.web != 'reuse' }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      # The pins must exist: a typo in engine.lock fails here, not later.
+      - name: Fetch the pinned engine (tasks.nvim) and lib.nvim
+        id: engine
+        run: |
+          commit="$(sed -n 's/^commit *= *//p' engine.lock)"
+          lib_commit="$(sed -n 's/^lib_commit *= *//p' engine.lock)"
+          rm -rf engine
+          mkdir engine
+          git clone --quiet https://github.com/WKDSteve/tasks.nvim engine/tasks.nvim
+          git -C engine/tasks.nvim checkout --quiet "$commit"
+          git clone --quiet https://github.com/WKDSteve/lib.nvim engine/lib.nvim
+          git -C engine/lib.nvim checkout --quiet "$lib_commit"
+      # The Neovim of tools/nvim.lock, checked by its SHA256 before anything of it is used.
+      - name: Neovim of tools/nvim.lock
+        id: nvim
+        run: |
+          url="$(sed -n 's/^url *= *//p' tools/nvim.lock)"
+          sum="$(sed -n 's/^sha256 *= *//p' tools/nvim.lock)"
+          tmp="$(cygpath -u "$RUNNER_TEMP")"
+          curl -fsSL "$url" -o "$tmp/nvim.zip"
+          echo "$sum  $tmp/nvim.zip" | sha256sum -c -
+          python -m zipfile -e "$tmp/nvim.zip" "$tmp/nvim"
+          cygpath -w "$tmp/nvim/nvim-win64/bin" >> "$GITHUB_PATH"
+      - run: nvim --version | head -n1 && pnpm --version
+      # The web variant builds itself (`pnpm web:build`); it needs the installed packages, not the hub's interface.
+      - name: Install the packages
+        id: install
+        working-directory: ui
+        run: pnpm install --frozen-lockfile
+      # The engine of the web variant: tasks.nvim in wasmoon (Lua 5.4) must answer every read method byte for byte as
+      # nvim does on the pinned commits (ui/web/engine.test.mjs).
+      #
+      # The Node and browser steps run through tools/run-with-temp.mjs: the command gets a temp dir of its own, empty at
+      # the start, and the step fails when a test left a folder of its own in it (`tasks-desktop-*`, `tasks-web-*`; the
+      # tests get theirs from ui/web/tmp.mjs, which removes them also after a failure). Not strict: Chrome, Playwright and
+      # Node keep caches in the temp dir (chrome_chrome_url_fetcher_*, playwright-transform-cache, node-compile-cache)
+      # that are theirs and not the tests'. Rust is checked strict, below.
+      - name: Web engine against nvim
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.nvim.outcome == 'success' }}
+        working-directory: ui
+        env:
+          TASKS_WEB_COMPARE: "1"
+        run: node ../tools/run-with-temp.mjs -- pnpm web:test
+      # The page of the web variant as one file: built, opened from disk in Chrome (the project of ui/playwright.web.config.ts,
+      # tests in ui/e2e-web/), the engine started in its worker, a folder chosen (a fake one, the same fixture vault and the
+      # same hostile tasks as the hub's browser tests in the job browser): the overview, a task, the search, the filters, the plan, the
+      # check, accessibility, writing with its conflict check, and what the data classes keep in IndexedDB. Every test holds
+      # the page to the same two rules: not one request, not one violation of its own policy.
+      # Firefox and WebKit are Playwright's own builds (the read only way in and the record of the browser APIs run there,
+      # ui/playwright.web.config.ts), in the tool cache of the runner.
+      - name: Firefox and WebKit for the web page
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: ui
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.tool_cache }}/ms-playwright
+        run: pnpm exec playwright install firefox webkit
+      - name: Web page (one file) in Chrome, Firefox and WebKit from disk, without a request
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: ui
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.tool_cache }}/ms-playwright
+        run: |
+          pnpm web:build
+          node ../tools/run-with-temp.mjs -- pnpm web:e2e
+
   rust:
     needs: plan
     if: ${{ needs.plan.outputs.rust != 'reuse' }}
@@ -432,51 +521,15 @@ jobs:
         id: mobile
         if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
         run: python tools/build-mobile.py
-      # The engine of the web variant: tasks.nvim in wasmoon (Lua 5.4) must answer every read method byte for byte as
-      # nvim does on the pinned commits (ui/web/engine.test.mjs).
-      #
-      # The Node and browser steps run through tools/run-with-temp.mjs: the command gets a temp dir of its own, empty at
-      # the start, and the step fails when a test left a folder of its own in it (`tasks-desktop-*`, `tasks-web-*`; the
-      # tests get theirs from ui/web/tmp.mjs, which removes them also after a failure). Not strict: Chrome, Playwright and
-      # Node keep caches in the temp dir (chrome_chrome_url_fetcher_*, playwright-transform-cache, node-compile-cache)
-      # that are theirs and not the tests'. Rust is checked strict, below.
-      - name: Web engine against nvim
-        if: ${{ !cancelled() && steps.ui_build.outcome == 'success' && steps.nvim.outcome == 'success' }}
-        working-directory: ui
-        env:
-          TASKS_WEB_COMPARE: "1"
-        run: node ../tools/run-with-temp.mjs -- pnpm web:test
-      # The page of the web variant as one file: built, opened from disk in Chrome (the project of ui/playwright.web.config.ts,
-      # tests in ui/e2e-web/), the engine started in its worker, a folder chosen (a fake one, the same fixture vault and the
-      # same hostile tasks as the hub's browser tests in the job browser): the overview, a task, the search, the filters, the plan, the
-      # check, accessibility, writing with its conflict check, and what the data classes keep in IndexedDB. Every test holds
-      # the page to the same two rules: not one request, not one violation of its own policy.
-      # Firefox and WebKit are Playwright's own builds (the read only way in and the record of the browser APIs run there,
-      # ui/playwright.web.config.ts), in the tool cache of the runner.
-      - name: Firefox and WebKit for the web page
-        if: ${{ !cancelled() && steps.ui_build.outcome == 'success' }}
-        working-directory: ui
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.tool_cache }}/ms-playwright
-        run: pnpm exec playwright install firefox webkit
-      - name: Web page (one file) in Chrome, Firefox and WebKit from disk, without a request
-        if: ${{ !cancelled() && steps.ui_build.outcome == 'success' }}
-        working-directory: ui
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.tool_cache }}/ms-playwright
-        run: |
-          pnpm web:build
-          node ../tools/run-with-temp.mjs -- pnpm web:e2e
       # The tests of this job get a temp dir of its own, empty at the start, so the count after them sees only what they
       # left. TEMP and TMP are read on Windows, TMPDIR elsewhere. `New-Item` fails when the folder is there already, so
-      # "empty at the start" is checked, not assumed. The check that counts what is in it runs after `cargo test`. It
-      # starts after the web steps above, which have temp dirs of their own (see there): those run Node tools and Chrome
-      # with caches in the temp dir, and a strict count would take them for the tests' leftovers.
+      # "empty at the start" is checked, not assumed. The check that counts what is in it runs after `cargo test`.
       #
-      # From here on the steps do not wait for the web steps above: a red web step must not hide the Rust tests (a test
-      # of hub-testkit went stale unseen behind one, run 45029064794). A step runs unless the run was cancelled, as long
-      # as what it needs succeeded: the engine, the interface and the phone page for everything that builds the hub
-      # (build.rs embeds both), the tests for the checks that read what they left. The job is still red when any step was.
+      # The web variant has a job of its own (web): a red web step must not hide the Rust tests (a test of hub-testkit
+      # went stale unseen behind one, run 45029064794), and a change of ui/src alone must not run them (plan). A step
+      # runs unless the run was cancelled, as long as what it needs succeeded: the engine, the interface and the phone
+      # page for everything that builds the hub (build.rs embeds both), the tests for the checks that read what they
+      # left. The job is still red when any step was.
       - name: Temp dir of this job
         id: job_temp
         if: ${{ !cancelled() && steps.engine.outcome == 'success' && steps.ui_build.outcome == 'success' && steps.mobile.outcome == 'success' }}

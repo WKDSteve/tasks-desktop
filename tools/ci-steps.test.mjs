@@ -37,12 +37,24 @@ const find = (list, text) => {
 
 const NEEDS_HUB = ["steps.engine.outcome == 'success'", "steps.ui_build.outcome == 'success'", "steps.mobile.outcome == 'success'"];
 
-test("rust: every step after the web steps runs even when a web step was red", () => {
-  const list = steps("rust");
-  const web = find(list, "pnpm web:e2e");
-  const after = list.slice(web + 1);
-  assert.ok(after.length > 5, "the steps after the web steps were not found");
-  for (const step of after) assert.match(condition(step), /!cancelled\(\)/, `step without !cancelled():\n${step}`);
+test("rust: the web variant is not a step of it (job web), so a red web step cannot hide the Rust tests", () => {
+  for (const text of ["pnpm web:e2e", "pnpm web:test", "playwright install"]) {
+    assert.ok(!steps("rust").some((s) => s.includes(text)), `rust still runs ${text}`);
+  }
+  const list = steps("web");
+  for (const text of ["pnpm web:test", "pnpm web:e2e", "playwright install firefox webkit"]) find(list, text);
+  const install = find(list, "pnpm install --frozen-lockfile");
+  for (const step of list.slice(install + 1)) assert.match(condition(step), /!cancelled\(\)/, `web step without !cancelled():\n${step}`);
+});
+
+test("web: its steps wait for what they need (the engine, Neovim, the packages) and not for each other", () => {
+  const list = steps("web");
+  const compare = condition(list[find(list, "pnpm web:test")]);
+  for (const need of ["steps.install.outcome == 'success'", "steps.nvim.outcome == 'success'"]) assert.ok(compare.includes(need), `web:test does not wait for ${need}`);
+  assert.ok(condition(list[find(list, "pnpm web:e2e")]).includes("steps.install.outcome == 'success'"));
+  for (const [id, text] of [["engine", "Fetch the pinned engine"], ["nvim", "Neovim of tools/nvim.lock"], ["install", "Install the packages"]]) {
+    assert.match(list[find(list, text)], new RegExp(`\\n {8}id: ${id}\\n`), `${text} has no id ${id}`);
+  }
 });
 
 test("rust: the builds the Rust tests need do not wait for the checks before them", () => {
@@ -97,7 +109,7 @@ function jobText(job) {
 const jobIf = (job) => (jobText(job).match(/^ {4}if: (.*)$/m) ?? [])[1] ?? "";
 
 test("plan: every job but plan waits for plan and is left out only when plan says reuse (or no part runs)", () => {
-  for (const job of ["hygiene", "ui", "rust"]) {
+  for (const job of ["hygiene", "ui", "rust", "web"]) {
     assert.match(jobText(job), /^ {4}needs: plan$/m, `${job} does not need plan`);
     assert.ok(jobIf(job).includes(`needs.plan.outputs.${job} != 'reuse'`), `${job} is not left out by plan's output`);
   }
@@ -111,7 +123,7 @@ test("plan: every job but plan waits for plan and is left out only when plan say
 test("plan: the paths are named once, in plan, never as a filter per job or per trigger", () => {
   assert.doesNotMatch(ci, /^\s*paths(-ignore)?:/m, "a paths filter in ci.yml (the paths belong in the plan job)");
   const plan = jobText("plan");
-  for (const key of ["ui", "rust", "hygiene"]) assert.match(plan, new RegExp(`--job=${key}(?![\\w-])`), `plan names no paths of ${key}`);
+  for (const key of ["ui", "rust", "web", "hygiene"]) assert.match(plan, new RegExp(`--job=${key}(?![\\w-])`), `plan names no paths of ${key}`);
   assert.match(plan, /--job=hygiene=\)/, "hygiene needs the empty path list --job=<key>= (testing ci reuse rejects --job=<key>)");
   assert.match(plan, /--job="browser\$\{part\}=/, "plan names no paths of the browser parts");
   // the name of a part in the run is the name testing ci reuse looks the job up by
@@ -127,6 +139,13 @@ test("plan: what changes every job is in every path list, and a failing plan run
   }
   assert.match(plan, /--job=ui="\$\{common\},ui"/);
   assert.match(plan, /hub="\$\{common\},crates,ui,/);
+  // web reads ui/ and nothing of the crates; rust reads of ui/ only what its tests name (the words of the sorts, the
+  // data classes of the web page), so a change of ui/src alone leaves rust out and a change of the crates leaves web out.
+  assert.match(plan, /--job=web="\$\{common\},ui"/);
+  const rustPaths = plan.match(/--job=rust="([^"]+)"/)?.[1] ?? "";
+  assert.ok(!rustPaths.includes("${hub}"), "rust takes all of ui/ (hub) again");
+  assert.match(plan, /rustui="ui\/web,ui\/src\/web,ui\/src\/lib\/sort\.ts"/);
+  assert.ok(rustPaths.includes("${rustui}") && rustPaths.includes("crates"), "rust does not read the crates and its files of ui/");
   const reuse = plan.slice(plan.indexOf("id: reuse"));
   assert.match(reuse.slice(0, reuse.indexOf("run:")), /continue-on-error: true/, "a failing step of plan must not stop the run");
   // no output of plan is `reuse` when the step failed: every consumer compares with `!= 'reuse'`, never `== 'run'`
