@@ -8,7 +8,7 @@
 curl -fsSL https://github.com/WKDSteve/tasks-desktop/releases/download/latest/install.sh | sh
 ```
 
-Run it again to update. `uninstall.sh` removes it again. The archives are `tasks-hub-x86_64-unknown-linux-gnu.tar.gz` and `tasks-hub-aarch64-apple-darwin.tar.gz` (the program and its LICENSE); on macOS an archive downloaded by a browser is quarantined, the script's own download is not. These programs carry no engine: see the last paragraph.
+Run it again to update. `uninstall.sh` removes it again. The archives are `tasks-hub-x86_64-unknown-linux-gnu.tar.gz` and `tasks-hub-aarch64-apple-darwin.tar.gz` (the program and its LICENSE); on macOS an archive downloaded by a browser is quarantined, the script's own download is not. These programs carry their engine: see the last paragraph.
 
 **Windows:**
 
@@ -26,4 +26,4 @@ Run it again to update to the newest rolling build.
 
 Or take the file yourself: `tasks-hub-windows-x86_64.exe`. A double click starts the hub in the background and opens the browser (a second click finds the running hub). Windows SmartScreen warns about an unsigned program: "More info", then "Run anyway". `uninstall.ps1` removes it again; `SHA256SUMS` holds the checksums of all files.
 
-The Windows program carries its engine. The Linux and macOS programs need **Neovim 0.12 or newer** and checkouts of `tasks.nvim` and `lib.nvim` (the engine); it finds them through `TASKS_ENGINE_DIR` and `LIB_NVIM_DIR`, `REPOS_DIR`, or the settings file. Your vault is set with `TASKS_VAULT`. Without them the page says what is missing. `tasks-hub --version` names the commit this file was built from; `tasks-hub stop` ends the hub.
+Every program carries its engine (Neovim, cut down, with `tasks.nvim` and `lib.nvim`), so Neovim and checkouts are not needed; what you set by hand (`TASKS_ENGINE_DIR`, `LIB_NVIM_DIR`, the settings file) goes first. Your vault is set with `TASKS_VAULT`. `tasks-hub --version` names the commit this file was built from; `tasks-hub stop` ends the hub.

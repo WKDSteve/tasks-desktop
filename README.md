@@ -193,9 +193,9 @@ The script takes the archive of your system (`tasks-hub-x86_64-unknown-linux-gnu
 `tasks-hub-aarch64-apple-darwin.tar.gz`, with `X.Y.Z-` after `tasks-hub-` in a release), checks it against
 `SHA256SUMS` and runs `tasks-hub install`; `uninstall.sh` of the same page removes it again. Linux is built on
 x86-64 (ubuntu 22.04); the macOS build is experimental: the CI builds, installs and uninstalls it, but it has not
-been started on a real Mac. Unlike the Windows program, these carry no engine: the hub needs **Neovim 0.12 or newer**
-on `PATH` and checkouts of `tasks.nvim` and `lib.nvim` (`TASKS_ENGINE_DIR` and `LIB_NVIM_DIR`, `REPOS_DIR`, or the
-settings file); without them the page says what is missing.
+been started on a real Mac. Like the Windows program, these carry their engine (Neovim 0.12, cut down, with `tasks.nvim`
+and `lib.nvim`): no Neovim and no checkouts are needed, and what you set by hand (`TASKS_ENGINE_DIR`, `LIB_NVIM_DIR`, the
+settings file) still goes first.
 
 On Windows they download the program of that build, check it against its `SHA256SUMS` (a wrong or missing
 checksum installs nothing), and hand over to `tasks-hub install`, which replaces the program in one
@@ -699,7 +699,7 @@ settings folder, so it is not offered again. No console window opens for any of 
 In a terminal, `tasks-hub setup` asks the same questions there (where your vault is, whether to install; an empty
 line skips the vault) and then starts the hub; a build of your own started from a terminal (a console program)
 asks them on its first start too. Without a person at the console (a pipe, a script) nothing is asked;
-`TASKS_DESKTOP_NO_SETUP=1` switches the questions off. The Windows program of a rolling build or a release carries its engine (Neovim 0.12, cut down, with tasks.nvim and lib.nvim, see `tools/nvim.lock`): what is set by hand goes first, then that, then what is found on the machine. A build of your own without `TASKS_HUB_ENGINE_BUNDLE` needs Neovim 0.12+ and checkouts of `tasks.nvim` and `lib.nvim` (the engine), found through
+`TASKS_DESKTOP_NO_SETUP=1` switches the questions off. The program of a rolling build or a release (Windows, Linux, macOS) carries its engine (Neovim 0.12, cut down, with tasks.nvim and lib.nvim, see `tools/nvim.lock`): what is set by hand goes first, then that, then what is found on the machine. A build of your own without `TASKS_HUB_ENGINE_BUNDLE` needs Neovim 0.12+ and checkouts of `tasks.nvim` and `lib.nvim` (the engine), found through
 `TASKS_ENGINE_DIR` and `LIB_NVIM_DIR`, `REPOS_DIR` or the settings file; the vault is `TASKS_VAULT`.
 `tasks-hub --version` names the commit of the build; `tasks-hub stop` ends the hub.
 

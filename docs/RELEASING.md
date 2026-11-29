@@ -9,7 +9,7 @@ machine.
 | File | What |
 | ---- | ---- |
 | `tasks-hub-X.Y.Z-x86_64-pc-windows-msvc.zip` | the program for Windows, with its engine |
-| `tasks-hub-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` | the program for Linux (no engine: Neovim and checkouts on the machine) |
+| `tasks-hub-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` | the program for Linux, with its engine |
 | `tasks-hub-X.Y.Z-aarch64-apple-darwin.tar.gz` | the program for macOS on Apple silicon (experimental, only when its leg was green) |
 | `install.ps1`, `install.sh` | the install scripts of appkit's release-kit, stamped for this tag: they install exactly this release |
 | `uninstall.ps1`, `uninstall.sh` | the scripts of `scripts/` at this tag |
@@ -94,7 +94,9 @@ Code signing (Authenticode, notarisation) and the updater key are separate decis
 ## The engine in the program
 
 A rolling build and a release carry their engine, so that a double click needs neither Neovim nor checkouts:
-`tools/pack-engine.py` packs Neovim, cut down to its program, `lua51.dll` and its Lua runtime (at most 10 MB unpacked), and
+`tools/pack-engine.py` packs the Neovim of the system (`tools/nvim.lock` holds the build of each: Windows, Linux x86-64,
+macOS arm64), cut down to its program (on Windows with `lua51.dll`) and its Lua runtime (at most 10 MB unpacked on Windows,
+16 MB elsewhere, where the program is one static file), and
 tasks.nvim and lib.nvim at the commits of `engine.lock`; `TASKS_HUB_ENGINE_BUNDLE` embeds the file, and the hub unpacks it
 once below its configuration folder. What was set by hand (the settings, `TASKS_NVIM`, `TASKS_ENGINE_DIR`, `LIB_NVIM_DIR`)
 goes first, what is found on the machine comes last. To open a file in an editor the hub looks for a full Neovim on `PATH`.

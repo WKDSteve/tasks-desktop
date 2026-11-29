@@ -53,6 +53,6 @@ sha256sum -c SHA256SUMS --ignore-missing
 
 The program is not signed yet: Windows may show SmartScreen. The script does not need that.
 
-The Windows program carries the tasks engine. The Linux and macOS archives do not: there the hub needs Neovim 0.12 or
-newer on `PATH` and checkouts of `tasks.nvim` and `lib.nvim` (`TASKS_ENGINE_DIR` and `LIB_NVIM_DIR`, `REPOS_DIR`, or
-the settings file).
+Every program carries the tasks engine (Neovim, cut down, with `tasks.nvim` and `lib.nvim`), also the Linux and macOS
+archives: no Neovim and no checkouts are needed. What you set by hand (`TASKS_ENGINE_DIR`, `LIB_NVIM_DIR`, the settings
+file) goes first.
