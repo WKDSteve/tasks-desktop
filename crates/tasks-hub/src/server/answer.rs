@@ -161,6 +161,7 @@ pub(super) async fn ask_held_for(
 ) -> Result<String, Response> {
     let rt = st.rt();
     let rev = rt.store.latest().and_then(|c| c.rev.clone());
+    let epoch = rt.details.lock().map_or(0, |d| d.epoch);
     if let Some(rev) = &rev {
         let hit = rt
             .details
@@ -176,7 +177,7 @@ pub(super) async fn ask_held_for(
         let now = rt.store.latest().and_then(|c| c.rev.clone());
         let table = rt.details.lock().ok().filter(|_| now.as_ref() == Some(rev));
         if let Some(mut details) = table {
-            details.put(rev, key, Bytes::from(reply.text.clone()));
+            details.put_since(epoch, rev, key, Bytes::from(reply.text.clone()));
         }
     }
     Ok(reply.text)

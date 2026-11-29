@@ -279,6 +279,9 @@ pub(super) struct Details {
     pub(super) rev: Option<String>,
     pub(super) docs: HashMap<String, (std::time::Instant, Bytes)>,
     pub(super) order: std::collections::VecDeque<String>,
+    /// Raised by every `forget`: an answer read before a write must not be kept after it. The scan after a write runs
+    /// in the background, so the state (`rev`) can stay the same for a while after the write answered.
+    pub(super) epoch: u64,
 }
 
 impl Details {
@@ -305,6 +308,15 @@ impl Details {
     pub(super) fn forget(&mut self) {
         self.docs.clear();
         self.order.clear();
+        self.epoch += 1;
+    }
+
+    /// Keep `doc` for `rev`, unless a write dropped the table since the engine was asked (`epoch`, read before the
+    /// question): the document may then be the one of before the write, under a state that is not yet scanned anew.
+    pub(super) fn put_since(&mut self, epoch: u64, rev: &str, id: &str, doc: Bytes) {
+        if self.epoch == epoch {
+            self.put(rev, id, doc);
+        }
     }
 
     pub(super) fn put(&mut self, rev: &str, id: &str, doc: Bytes) {
@@ -322,5 +334,39 @@ impl Details {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The scan after a write runs in the background, so the state stays the same for a while after the write: a
+    /// document asked before the write and kept after it would be served as the state's until the scan ends.
+    #[test]
+    fn a_document_asked_before_a_write_is_not_kept_after_it() {
+        let mut details = Details::default();
+        let asked = details.epoch;
+        // The write answers: the table is dropped, the state (`rev:1`) is not scanned anew yet.
+        details.forget();
+        details.put_since(
+            asked,
+            "rev:1",
+            "a/x",
+            Bytes::from_static(b"before the write"),
+        );
+        assert_eq!(details.get_within("rev:1", "a/x", DETAILS_TTL), None);
+        // One asked after the write is kept.
+        let asked = details.epoch;
+        details.put_since(
+            asked,
+            "rev:1",
+            "a/x",
+            Bytes::from_static(b"after the write"),
+        );
+        assert_eq!(
+            details.get_within("rev:1", "a/x", DETAILS_TTL),
+            Some(Bytes::from_static(b"after the write"))
+        );
     }
 }
