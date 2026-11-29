@@ -135,6 +135,29 @@ describe('installAppHistory', () => {
     expect(t.entries.length).toBe(3);
   });
 
+  it('takes the view the page went to when it could not show the one of the entry, in the same entry', () => {
+    const t = tab();
+    const app = fakeApp([]);
+    const h = installAppHistory(app, t);
+    h.sync();
+    app.view = 'statshistory';
+    h.sync();
+    app.view = 'list';
+    h.sync();
+    // The engine now keeps no series: the page shows the overview instead of the history (App.setView).
+    app.setView = function (view: View) {
+      this.view = view === 'statshistory' ? 'stats' : view;
+    };
+    t.go(-1);
+    expect(app.view).toBe('stats');
+    // The entry was rewritten to the overview; what the restore did is not a new place.
+    expect(places(t)[1]).toEqual({ view: 'stats', selectedId: null });
+    h.sync();
+    expect(t.entries.length).toBe(3);
+    t.go(1);
+    expect(app.view).toBe('list');
+  });
+
   it('opens the view alone when the task of the entry is gone, in the same entry', () => {
     const t = tab();
     const app = fakeApp(['a/1']);

@@ -24,3 +24,29 @@ describe('the history of the statistics as the start view', () => {
     expect(m.app.view).toBe('stats');
   });
 });
+
+// The same view reached after the start (a link typed in, Back or Forward): `setView` decides, once the engine has said.
+describe('the history of the statistics chosen after the start', () => {
+  it('is the overview where the engine keeps no series, and the overview is what is remembered', async () => {
+    const m = make({ token: 't' });
+    m.hub.capabilities = [];
+    await m.app.start(null);
+    m.app.setView('list');
+    m.app.setView('statshistory');
+    expect(m.app.view).toBe('stats');
+    expect(m.prefs.get('tasks-desktop.view')).toBe('stats');
+    m.app.stop();
+  });
+
+  it('is shown where the engine keeps the series, and before the engine has said what it can', async () => {
+    const before = make({ token: 't' });
+    before.app.setView('statshistory');
+    expect(before.app.view).toBe('statshistory');
+    const m = make({ token: 't' });
+    m.hub.capabilities = ['history'];
+    await m.app.start(null);
+    m.app.setView('statshistory');
+    expect(m.app.view).toBe('statshistory');
+    m.app.stop();
+  });
+});

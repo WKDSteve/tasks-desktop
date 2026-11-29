@@ -207,6 +207,9 @@ export function installAppHistory(
       // A filter still waiting belongs to the entry that is left: it is not written into the one come to.
       settle();
       app.setView(place.view);
+      // The view the page went to: another one where it could not show the place's (the history of the statistics
+      // without the engine's series). The entry then takes that view.
+      const view = app.view;
       // A task that is gone cannot be opened: the place is the view alone, and takes the entry it came from.
       const open = place.selectedId !== null && app.tasks.some((t) => t.id === place.selectedId);
       app.select(open ? place.selectedId : null);
@@ -217,8 +220,8 @@ export function installAppHistory(
       // What the place keeps; a place from before a state was kept leaves that state as it is.
       applyKept(app, place);
       const kept = keptOf(app);
-      last = { view: place.view, selectedId: open ? place.selectedId : null, ...(peek ? { peek: true as const } : {}), ...kept };
-      if ((!open && place.selectedId !== null) || KEPT.some((key) => place[key] !== kept[key])) nav.record(last, { replace: true });
+      last = { view, selectedId: open ? place.selectedId : null, ...(peek ? { peek: true as const } : {}), ...kept };
+      if (view !== place.view || (!open && place.selectedId !== null) || KEPT.some((key) => place[key] !== kept[key])) nav.record(last, { replace: true });
     },
   });
   return {

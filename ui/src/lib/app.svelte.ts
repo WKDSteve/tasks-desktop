@@ -6456,6 +6456,10 @@ export class App {
     if (view === 'board' && !this.can('reorder')) return;
     // The views are the vault's: an engine that keeps none has no tab of them.
     if (view === 'views' && !this.can('views')) return;
+    // The history of the statistics where the engine keeps no series (a link, Back or Forward after the start): the
+    // overview of the same family, not a statistics without a card. Before the engine has said, `can` lets it through;
+    // the start falls back once it has (after hello).
+    if (view === 'statshistory' && !this.can('history')) view = 'stats';
     // A window of one task (or of one card of the statistics) becomes a page of views when one is chosen.
     this.solo = false;
     this.statsCard = null;
