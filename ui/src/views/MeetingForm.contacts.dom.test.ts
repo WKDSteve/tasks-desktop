@@ -3,7 +3,7 @@
 // name that is exactly one contact fills the address and the role that are still empty. What is typed stays; a name two
 // contacts have, or none, fills nothing. Without the engine capability nothing is read or offered.
 import { flushSync, mount, tick, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import type { ContactEntry } from '../lib/contract';
 import MeetingForm from './MeetingForm.svelte';
@@ -38,10 +38,11 @@ async function settle(): Promise<void> {
   }
 }
 
-async function open(items: ContactEntry[], caps = ['meetings', 'meeting', 'meeting_ops', 'contacts']): Promise<HTMLElement> {
+async function open(items: ContactEntry[], caps = ['meetings', 'meeting', 'meeting_ops', 'contacts'], lateMs = 0): Promise<HTMLElement> {
   made = make({ token: 't', now: new Date('2026-11-24T10:00:00').getTime() });
   made.hub.capabilities = caps;
   made.hub.contactItems = items;
+  if (lateMs > 0) made.hub.holdContacts = new Promise((r) => setTimeout(r, lateMs));
   made.hub.doc = snapshot([]);
   await made.app.start(null);
   made.app.openMeetingForm({ date: '2026-11-25' });
@@ -51,6 +52,11 @@ async function open(items: ContactEntry[], caps = ['meetings', 'meeting', 'meeti
   await settle();
   root.querySelector<HTMLButtonElement>('fieldset.group > button')!.click();
   await settle();
+  // the contacts come through a chunk loaded on demand and a read of the hub: on a slow machine (the runner) they are
+  // not there after a few ticks, so wait until the form offers them (CI run 46293364396)
+  if (caps.includes('contacts') && items.length > 0) {
+    await vi.waitFor(() => expect(root.querySelectorAll('#meeting-contact-names option').length).toBeGreaterThan(0), { timeout: 5000 });
+  }
   return root;
 }
 
@@ -78,6 +84,12 @@ describe('the participant field and the contacts', () => {
       ['Rick Beispiel', 'Beispiel GmbH'],
       ['Twin', ''],
     ]);
+  });
+
+  it('offers the contact names also when the hub answers late', async () => {
+    const root = await open([RICK], undefined, 800);
+    const options = [...root.querySelectorAll('#meeting-contact-names option')].map((o) => (o as HTMLOptionElement).value);
+    expect(options).toEqual(['Rick Beispiel']);
   });
 
   it('fills the address and the role of the chosen contact where they are empty', async () => {
