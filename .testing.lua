@@ -21,7 +21,7 @@ return {
     profiles = {
       fast = { "fmt", "control-chars", "process-starts", "color-literals", "testing-lua" },
       quick = { "fast", "ui-install", "ui-check", "ui-test" },
-      full = { "quick", "ui-build", "clippy", "rust-test" },
+      full = { "quick", "ui-build", "clippy", "rust-test", "hub-testkit" },
     },
     steps = {
       fmt = { run = { "cargo", "fmt", "--check" } },
@@ -76,6 +76,12 @@ return {
       },
       ["rust-test"] = {
         run = { "cargo", "test", "--workspace", "--locked", "--exclude", "hub-testkit" },
+        timeout = "40m",
+      },
+      -- the hubs with the fake engine and their limits of time, one after another as in the CI (job rust); without it a
+      -- change of the hub went out CLEAN while the CI was red (b47c6784, the call counts of detail_cache.rs)
+      ["hub-testkit"] = {
+        run = { "cargo", "test", "--locked", "-p", "hub-testkit", "--", "--test-threads=1" },
         timeout = "40m",
       },
     },
