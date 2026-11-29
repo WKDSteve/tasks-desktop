@@ -42,7 +42,7 @@ export const submenu = (page: Page, name: string | string[]): Locator =>
 
 /** Open the menu `menu` and choose the view `item`, in the tab and the submenu it sits in (`WHERE`). */
 export async function chooseFromMenu(page: Page, menu: string, item: string): Promise<void> {
-  const place = menu === 'View' ? WHERE[item] : undefined;
+  const place = menu === 'View' || menu === 'Ansicht' ? WHERE[item] : undefined;
   await menuTab(page, place?.tab ?? menu).click();
   const radio = page.getByRole('menuitemradio', { name: item, exact: true });
   // A view of a submenu is not in the page until the submenu is open; one that stands alone (a submenu with one view
