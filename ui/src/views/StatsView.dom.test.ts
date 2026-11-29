@@ -36,6 +36,7 @@ describe('StatsView, the effort of the tasks the filter keeps', () => {
     expect(m.app.can('estimate')).toBe(true);
     const target = document.createElement('div');
     document.body.append(target);
+    m.app.setView('stats');
     mounted = mount(StatsView, { target, props: { app: m.app } });
     flushSync();
     await settle();
@@ -70,6 +71,7 @@ describe('StatsView, the effort of the tasks the filter keeps', () => {
     m.app.setStatsTiles(withTile(m.app.statsTiles, 'n:effort', false));
     const target = document.createElement('div');
     document.body.append(target);
+    m.app.setView('stats');
     mounted = mount(StatsView, { target, props: { app: m.app } });
     flushSync();
     await settle();
@@ -96,6 +98,7 @@ describe('StatsView, the cards', () => {
     m.app.setLang('en');
     const page = document.createElement('div');
     document.body.append(page);
+    m.app.setView('stats');
     mounted = mount(StatsView, { target: page, props: { app: m.app } });
     flushSync();
     await settle();
@@ -159,6 +162,7 @@ describe('StatsView, the cards', () => {
     await m.app.start(null);
     const page = document.createElement('div');
     document.body.append(page);
+    m.app.setView('stats');
     mounted = mount(StatsView, { target: page, props: { app: m.app } });
     flushSync();
     await settle();
@@ -215,6 +219,7 @@ describe('StatsView, the cards', () => {
     await m.app.start(null);
     const page = document.createElement('div');
     document.body.append(page);
+    m.app.setView('stats');
     mounted = mount(StatsView, { target: page, props: { app: m.app } });
     flushSync();
     await settle();
@@ -239,6 +244,7 @@ describe('StatsView, the bars as SVG', () => {
     m.app.setLang('en');
     const page = document.createElement('div');
     document.body.append(page);
+    m.app.setView('stats');
     mounted = mount(StatsView, { target: page, props: { app: m.app } });
     flushSync();
     await settle();
@@ -285,6 +291,7 @@ describe('StatsView, the numbers that have a history', () => {
     target.querySelector<HTMLButtonElement>('.figures [data-history="effort"]')?.click();
     await settle();
     expect(m.app.statsHistory.metric).toBe('effortDays');
+    // The overview draws the card of the history: it stays, and the card comes into view.
     expect(m.app.view).toBe('stats');
     // Opened inside the statistics: there is no way back to another view to name.
     expect(m.app.historyFrom).toBeNull();

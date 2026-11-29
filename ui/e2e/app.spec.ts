@@ -8855,7 +8855,7 @@ test('Defaults: the layout of one view is reset in the dialog, the others stay, 
   await chooseView(page, 'View', 'Plan');
   const display = page.getByRole('group', { name: 'Show the plan as' });
   await display.getByRole('button', { name: 'Graph' }).click();
-  await chooseView(page, 'View', 'Statistics');
+  await chooseView(page, 'View', 'Overview');
   const stats = { dim: 'kind', sort: 'count' };
   await page.evaluate((s) => localStorage.setItem('tasks-desktop.stats', JSON.stringify(s)), stats);
   await page.reload();
@@ -9909,7 +9909,7 @@ test('an entry of the legend narrows the statistics and the view stays; a second
   await showList(page);
   await page.keyboard.press('g');
   await page.keyboard.press('s');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics: Overview');
   await page.getByRole('group', { name: 'Cut up by' }).getByRole('button', { name: 'Priority' }).click();
   const open = page.locator('button.figure[data-figure="open"] .n');
   await expect(open).toHaveText(/^\d+$/);
@@ -9925,7 +9925,7 @@ test('an entry of the legend narrows the statistics and the view stays; a second
   await first.focus();
   await page.keyboard.press('Enter');
   await expect(first).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics: Overview');
   await expect(open).toHaveText(String(one));
   expect(await first.getAttribute('aria-label')).toMatch(/count only these/);
   // The others stay in the legend, to be added.
@@ -9950,7 +9950,7 @@ test('the statistics count the open tasks per area, cut up by a field, and a num
   await showList(page);
   await page.keyboard.press('g');
   await page.keyboard.press('s');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics: Overview');
   const table = page.getByRole('table', { name: 'The numbers per area' });
   await expect(table).toBeVisible();
   await expectAccessible(page, 'statistics');

@@ -37,7 +37,7 @@ test('View: the daily views and More, a view chosen in Review, its link and its 
     await expect(menu.getByRole('menuitemradio', { name, exact: true })).toBeVisible();
   }
   // Plan, Connections and the Acceptance are in the tabs Plan and Review; the calendar and the other dates are in the tab Office.
-  for (const name of ['Plan', 'Connections', 'Acceptance', 'Statistics']) {
+  for (const name of ['Plan', 'Connections', 'Acceptance', 'Overview', 'Areas', 'Finished']) {
     await expect(menu.getByRole('menuitemradio', { name, exact: true })).toHaveCount(0);
   }
   await expect(menu.getByRole('menuitemradio', { name: 'Calendar', exact: true })).toHaveCount(0);
@@ -55,11 +55,11 @@ test('View: the daily views and More, a view chosen in Review, its link and its 
   // The tab Review: its views are links to their places, and the view shown is named by the tab.
   await menuTab(page, 'Review').click();
   const check = page.getByRole('menu', { name: /^Review/ });
-  await expect(check.getByRole('menuitemradio')).toHaveText(['Acceptance', 'Statistics', 'Finished']);
+  await expect(check.getByRole('menuitemradio')).toHaveText(['Acceptance', 'Overview', 'Areas', 'History', 'Figures', 'Finished']);
   await expect(check.getByRole('menuitemradio', { name: 'Finished' })).toHaveAttribute('href', /#view=done/);
-  await check.getByRole('menuitemradio', { name: 'Statistics' }).click();
+  await check.getByRole('menuitemradio', { name: 'Overview' }).click();
   await expect(page).toHaveURL(/#view=stats/);
-  await expect(menuTab(page, 'Review')).toHaveAccessibleName('Review, current: Statistics');
+  await expect(menuTab(page, 'Review')).toHaveAccessibleName('Review, current: Overview');
   await expect(menuTab(page, 'View')).toHaveAccessibleName('View');
   expect(problems).toEqual([]);
 });
@@ -77,6 +77,36 @@ test('Plan: the project tree and the plans are there; a submenu opens with the k
   await expect(more.getByRole('menuitemradio').first()).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#view=views/);
+});
+
+test('Review: the views of the statistics in their section, each with its cards, its link and the dot', async ({ page }) => {
+  const problems = await pair(page, '/#view=list');
+  await menuTab(page, 'Review').click();
+  const menu = page.getByRole('menu', { name: /^Review/ });
+  await expect(menu.getByRole('group', { name: 'Statistics' })).toBeVisible();
+  await expect(menu.getByRole('group', { name: 'Look back' })).toBeVisible();
+  await menu.getByRole('menuitemradio', { name: 'Areas' }).click();
+  await expect(page).toHaveURL(/#view=statsareas/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics: Areas');
+  await expect(menuTab(page, 'Review')).toHaveAccessibleName('Review, current: Areas');
+  const cards = page.locator('.stats [data-card]');
+  await expect(cards).toHaveCount(2);
+  await expect(page.locator('.stats [data-card="chart"]')).toBeVisible();
+  await expect(page.locator('.stats [data-card="table"]')).toBeVisible();
+  await expectAccessible(page, 'statistics: areas');
+  // Another view of the family, by the keys: the cards change, the filter bar stays.
+  await menuTab(page, 'Review').focus();
+  await page.keyboard.press('ArrowDown');
+  await page.getByRole('menuitemradio', { name: 'Figures' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#view=statsfigures/);
+  await expect(cards).toHaveCount(1);
+  await expect(page.locator('.stats [data-card="figures"]')).toBeVisible();
+  // The overview has every card, as the statistics had before.
+  await page.goto('/#view=stats');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics: Overview');
+  await expect(cards).toHaveCount(4);
+  expect(problems).toEqual([]);
 });
 
 test('View: the export is a submenu that names the view it takes', async ({ page }) => {

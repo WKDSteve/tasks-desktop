@@ -55,7 +55,12 @@ export function paletteActions(app: App): PaletteAction[] {
   add('go.calendar', t('palette.go', { view: t('nav.calendar') }), () => app.setView('calendar'));
   add('go.timeline', t('palette.go', { view: t('nav.timeline') }), () => app.setView('timeline'));
   add('go.reminders', t('palette.go', { view: t('nav.reminders') }), () => app.setView('reminders'));
-  add('go.stats', t('palette.go', { view: t('nav.stats') }), () => app.setView('stats'));
+  // The views of the statistics (a section of the tab Check, statsViews.ts), each named with the family it belongs to.
+  add('go.stats', t('palette.go', { view: t('stats.heading', { view: t('nav.stats') }) }), () => app.setView('stats'));
+  add('go.statsareas', t('palette.go', { view: t('stats.heading', { view: t('nav.statsareas') }) }), () => app.setView('statsareas'));
+  if (app.can('history'))
+    add('go.statshistory', t('palette.go', { view: t('stats.heading', { view: t('nav.statshistory') }) }), () => app.setView('statshistory'));
+  add('go.statsfigures', t('palette.go', { view: t('stats.heading', { view: t('nav.statsfigures') }) }), () => app.setView('statsfigures'));
   if (app.can('finished')) add('go.done', t('palette.go', { view: t('nav.done') }), () => app.setView('done'));
   add('go.repos', t('palette.go', { view: t('nav.repos') }), () => app.setView('repos'));
   if (app.machineActions) add('go.repostatus', t('palette.go', { view: t('nav.repostatus') }), () => app.setView('repostatus'));

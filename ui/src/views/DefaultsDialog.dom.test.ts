@@ -171,6 +171,28 @@ describe('the start view', () => {
     expect(offered(root)).not.toContain('tree');
     expect(offered(root)).toContain('plan');
   });
+
+  it('offers the history of the statistics only where the engine keeps the series, named with its family', async () => {
+    for (const history of [false, true]) {
+      const m = make({ token: 't' });
+      made = m;
+      if (history) m.hub.capabilities = [...(m.hub.capabilities ?? []), 'history'];
+      await m.app.start(null);
+      m.app.stop();
+      const root = document.createElement('div');
+      document.body.append(root);
+      mounted = mount(DefaultsDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+      await settle();
+      expect(offered(root).includes('statshistory'), String(history)).toBe(history);
+      expect(offered(root)).toContain('statsareas');
+      expect(root.querySelector('#defaults-view option[value="statsareas"]')?.textContent).toBe(
+        translate(m.app.lang, 'stats.heading', { view: translate(m.app.lang, 'nav.statsareas') }),
+      );
+      await unmount(mounted);
+      mounted = undefined;
+      root.remove();
+    }
+  });
 });
 
 describe('the start view kept as the project tree', () => {

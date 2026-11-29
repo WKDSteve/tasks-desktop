@@ -13,16 +13,17 @@ const tab = (id: ViewTabId, f: ViewFacts) => shape(f, groupsOf(id));
 
 describe('viewTabMenu', () => {
   it('spreads the views over View, Plan and Check as Stefan asked', () => {
-    const f = facts(['finished', 'views', 'reorder', 'projects']);
+    const f = facts(['finished', 'views', 'reorder', 'projects', 'history']);
     expect(tab('view', f)).toEqual(['§daily', 'today', 'list', 'board', 'inbox', 'more▸views,repos,repostatus']);
     expect(tab('plan', f)).toEqual(['plan', 'tree', 'cross']);
-    expect(tab('check', f)).toEqual(['abnahme', 'stats', 'done']);
+    // Check: the acceptance, the views of the statistics in a section (statsViews.ts), then the finished tasks.
+    expect(tab('check', f)).toEqual(['abnahme', '§stats', 'stats', 'statsareas', 'statshistory', 'statsfigures', '§past', 'done']);
     expect(VIEW_TABS.map((t) => t.id)).toEqual(['view', 'plan', 'check']);
   });
 
-  it('offers the project tree only where the engine serves projects, and the finished view only with finished', () => {
+  it('offers the project tree only with projects, the history of the statistics only with history, the finished view only with finished', () => {
     expect(tab('plan', facts([]))).toEqual(['plan', 'cross']);
-    expect(tab('check', facts([]))).toEqual(['abnahme', 'stats']);
+    expect(tab('check', facts([]))).toEqual(['abnahme', '§stats', 'stats', 'statsareas', 'statsfigures']);
   });
 
   it('turns More into a plain entry with one view and leaves it out with none', () => {
@@ -46,6 +47,6 @@ describe('viewTabMenu', () => {
     expect(isMenuView('stats', groupsOf('plan'))).toBe(false);
     expect(isMenuView('calendar')).toBe(false);
     expect(isMenuView('learn')).toBe(false);
-    expect(VIEW_GROUPS.flatMap((g) => g.views.map((v) => v.id))).toHaveLength(13);
+    expect(VIEW_GROUPS.flatMap((g) => g.views.map((v) => v.id))).toHaveLength(16);
   });
 });

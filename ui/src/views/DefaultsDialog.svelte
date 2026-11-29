@@ -6,6 +6,7 @@
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
   import { LAYOUT_VIEWS, type App } from '../lib/app.svelte';
   import { START_VIEWS, parseDefaults } from '../lib/defaults';
+  import { isStatsView } from '../lib/statsViews';
   import { activeFilters, parseFilter } from '../lib/filter';
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
@@ -15,6 +16,19 @@
 
   let { app, open, onclose }: { app: App; open: boolean; onclose: () => void } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
+  // A view of the statistics is named with its family ("Statistics: Areas"); the layout is the whole family's.
+  const viewName = (view: string): string =>
+    isStatsView(view) ? t('stats.heading', { view: t(`nav.${view}` as Key) }) : t(`nav.${view}` as Key);
+  const layoutName = (view: string): string => (view === 'stats' ? t('stats.title') : t(`nav.${view}` as Key));
+  // The start views an engine has to serve with a capability, as the menu offers them only then.
+  const NEEDS = new Map([
+    ['tree', 'projects'],
+    ['statshistory', 'history'],
+  ]);
+  const offeredStart = (view: string): boolean => {
+    const need = NEEDS.get(view);
+    return need === undefined || app.can(need) || app.defaults.startView === view;
+  };
 
   let dialog: HTMLDialogElement | undefined = $state();
 
@@ -81,10 +95,11 @@
         onchange={(e) => app.setDefaults({ startView: parseDefaults(JSON.stringify({ startView: e.currentTarget.value })).startView })}
       >
         <option value="last">{t('defaults.start_view.last')}</option>
-        <!-- The project tree only where the engine knows projects, as in the menu and the palette; kept as the choice
-             it stays shown, so the field does not show another view than the one that is kept. -->
-        {#each START_VIEWS.filter((view) => view !== 'tree' || app.can('projects') || app.defaults.startView === 'tree') as view (view)}
-          <option value={view}>{t(`nav.${view}` as Key)}</option>
+        <!-- The project tree only where the engine knows projects, the history only where it keeps the series, as in the
+             menu and the palette; kept as the choice it stays shown, so the field does not show another view than the
+             one that is kept. -->
+        {#each START_VIEWS.filter(offeredStart) as view (view)}
+          <option value={view}>{viewName(view)}</option>
         {/each}
       </select>
       <label class="check" data-hint={t('hint.form.defaults.start_with')}>
@@ -260,11 +275,11 @@
       {#each LAYOUT_VIEWS as view (view)}
         {@const changed = app.layoutChanged(view)}
         <div class="row layout">
-          <span class="name">{t(`nav.${view}` as Key)}</span>
+          <span class="name">{layoutName(view)}</span>
           {#if changed}
             <button
               type="button"
-              aria-label={t('defaults.layout.reset_view', { view: t(`nav.${view}` as Key) })}
+              aria-label={t('defaults.layout.reset_view', { view: layoutName(view) })}
               onclick={() => app.resetLayout(view)}
               data-testid={`defaults-layout-${view}`}>{t('defaults.layout.reset')}</button
             >

@@ -5,7 +5,7 @@
 // it is missing. The learning plans (learnViews.ts) and the appointments (officeViews.ts: meetings, calendar, timeline,
 // reminders) have a tab of their own.
 
-export type ViewGroupId = 'daily' | 'plan' | 'check' | 'more';
+export type ViewGroupId = 'daily' | 'plan' | 'check' | 'stats' | 'past' | 'more';
 
 /** The three tabs the views are spread over: View (the daily ones and More), Plan and Check. */
 export type ViewTabId = 'view' | 'plan' | 'check';
@@ -48,7 +48,19 @@ export const VIEW_TABS: readonly { id: ViewTabId; groups: readonly ViewGroup[] }
     ],
   },
   { id: 'plan', groups: [{ id: 'plan', form: 'bare', views: [{ id: 'plan' }, { id: 'tree', needs: ['projects'] }, { id: 'cross' }] }] },
-  { id: 'check', groups: [{ id: 'check', form: 'bare', views: [{ id: 'abnahme' }, { id: 'stats' }, { id: 'done', needs: ['finished'] }] }] },
+  {
+    id: 'check',
+    groups: [
+      { id: 'check', form: 'bare', views: [{ id: 'abnahme' }] },
+      // The statistics cut into views of their own (statsViews.ts): the overview draws every card, the others a part.
+      {
+        id: 'stats',
+        form: 'section',
+        views: [{ id: 'stats' }, { id: 'statsareas' }, { id: 'statshistory', needs: ['history'] }, { id: 'statsfigures' }],
+      },
+      { id: 'past', form: 'section', views: [{ id: 'done', needs: ['finished'] }] },
+    ],
+  },
 ];
 
 /** Every group of every tab. */

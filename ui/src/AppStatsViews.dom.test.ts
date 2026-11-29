@@ -1,0 +1,94 @@
+// @vitest-environment jsdom
+// The views of the statistics in the tab Check, in the whole page: a section Statistics between the acceptance and the
+// finished tasks, every entry with a hint, the dot of the view shown, the heading naming the family, and the cards each
+// view of the statistics draws; an engine without the history or the finished tasks leaves those views out.
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { afterEach, expect, it, vi } from 'vitest';
+import App from './App.svelte';
+
+vi.mock('./lib/logo', () => ({ logo: '' }));
+import { make, snapshot } from './lib/appDouble';
+import { task } from './lib/fixtures';
+
+let page: ReturnType<typeof mount> | undefined;
+let made: ReturnType<typeof make> | undefined;
+
+afterEach(async () => {
+  if (page) await unmount(page);
+  made?.app.stop();
+  page = undefined;
+  made = undefined;
+  document.body.innerHTML = '';
+});
+
+async function start(capabilities: string[] | null): Promise<ReturnType<typeof make>> {
+  // The page starts on the statistics (the view it was left on): Today needs more of a snapshot than the helper makes.
+  made = make({ token: 't', prefs: new Map([['tasks-desktop.view', 'stats']]) });
+  made.hub.capabilities = capabilities;
+  // the whole page reads the incomplete files of the snapshot, which the helper leaves out
+  made.hub.doc = { ...snapshot([task('pub/alpha', { status: 'open' }), task('pub/beta', { status: 'doing' })]), incomplete: [] };
+  page = mount(App, { target: document.body, props: { app: made.app, code: null } });
+  flushSync();
+  for (let i = 0; i < 20 && made.app.phase !== 'ready'; i += 1) await new Promise((r) => setTimeout(r, 5));
+  await tick();
+  flushSync();
+  return made;
+}
+
+const trigger = (id: string) => document.querySelector<HTMLButtonElement>(`button.mb-trigger[data-for="${id}"]`);
+const open = (id: string): HTMLElement => {
+  trigger(id)!.click();
+  flushSync();
+  return document.querySelector<HTMLElement>(`[role="menu"][data-menu="${id}"]`)!;
+};
+const labels = (menu: HTMLElement) => [...menu.querySelectorAll('.mb-item .mb-text')].map((el) => el.textContent);
+const cards = () => [...document.querySelectorAll<HTMLElement>('[data-card]')].map((el) => el.dataset['card']);
+
+// The statistics are a part loaded on demand: wait for its cards.
+async function drawn(): Promise<void> {
+  await vi.waitFor(
+    () => {
+      flushSync();
+      expect(cards().length).toBeGreaterThan(0);
+    },
+    { timeout: 5000 },
+  );
+}
+
+it('stands in Check as a section Statistics between the acceptance and the finished tasks', async () => {
+  await start(['finished', 'history']);
+  // The page starts on the overview: the tab carries the dot and says the view.
+  expect(trigger('check')!.textContent).toBe('●Prüfen');
+  expect(trigger('check')!.getAttribute('aria-label')).toBe('Prüfen, aktuell: Überblick');
+  const tab = open('check');
+  expect(labels(tab)).toEqual(['Abnahme', 'Überblick', 'Bereiche', 'Verlauf', 'Kennzahlen', 'Erledigt', 'Exportieren']);
+  expect(tab.textContent).toContain('Statistik');
+  expect(tab.textContent).toContain('Zurückblicken');
+  expect(tab.querySelector<HTMLAnchorElement>('[href*="#view=statsareas"]')).not.toBeNull();
+  // Every view carries a hint (the submenu Export has its own test, its hint comes with the part loaded later).
+  for (const item of tab.querySelectorAll('.mb-item:not(.mb-parent)')) expect((item.getAttribute('data-hint') ?? item.getAttribute('title') ?? '').length, item.textContent ?? '').toBeGreaterThan(10);
+  expect(trigger('eval')).toBeNull();
+});
+
+it('opens a view of the statistics with its cards, carries the dot and names the family in the heading', async () => {
+  const { app } = await start(['finished', 'history']);
+  [...open('check').querySelectorAll<HTMLElement>('.mb-item')].find((el) => el.textContent?.includes('Bereiche'))!.click();
+  flushSync();
+  expect(app.view).toBe('statsareas');
+  await drawn();
+  expect(document.querySelector('h1')?.textContent?.trim()).toBe('Statistik: Bereiche');
+  expect(cards()).toEqual(['chart', 'table']);
+  expect(trigger('check')!.getAttribute('aria-label')).toBe('Prüfen, aktuell: Bereiche');
+  // Another view of the family keeps the same part: the filter stays, the cards change.
+  app.setView('statsfigures');
+  flushSync();
+  expect(cards()).toEqual(['figures']);
+  app.setView('stats');
+  flushSync();
+  expect(cards()).toEqual(['chart', 'figures', 'history', 'table']);
+});
+
+it('leaves the history and the finished tasks out when the engine serves neither (not greyed)', async () => {
+  await start([]);
+  expect(labels(open('check'))).toEqual(['Abnahme', 'Überblick', 'Bereiche', 'Kennzahlen', 'Exportieren']);
+});

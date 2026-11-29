@@ -28,7 +28,7 @@ describe('the context menu of a number of the statistics', () => {
     expect(items.map((i) => i.label)).toEqual([translate('en', 'today.tiles.history', { what: 'Effort' })]);
     items[0]?.onselect?.();
     expect(app.statsHistory.metric).toBe('effortDays');
-    expect(app.view).toBe('stats');
+    expect(app.view).toBe('statshistory');
     app.stop();
   });
 

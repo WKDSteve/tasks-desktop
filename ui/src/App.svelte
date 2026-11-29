@@ -36,6 +36,7 @@
   import { vaultMenuItems, vaultMenuOpened } from './lib/vaultMenu';
   import { isLearnView, learnMenu } from './lib/learnViews';
   import { isOfficeView, officeMenu } from './lib/officeViews';
+  import { isStatsView } from './lib/statsViews';
   import { groupsOf, isMenuView, viewMenu, type ViewTabId } from './lib/viewTabMenu';
   import SetupCard from './views/SetupCard.svelte';
   import HubNotice from './views/HubNotice.svelte';
@@ -1011,8 +1012,8 @@
                     ? t('nav.timeline')
                   : app.view === 'reminders'
                     ? t('nav.reminders')
-                  : app.view === 'stats'
-                    ? t('nav.stats')
+                  : isStatsView(app.view)
+                    ? t('stats.heading', { view: t(`nav.${app.view}` as Key) })
                     : app.view === 'done'
                       ? t('nav.done')
                       : app.view === 'views'
@@ -1055,7 +1056,8 @@
           <Lazy {app} load={() => import('./views/TimelineView.svelte')} />
         {:else if app.view === 'reminders'}
           <Lazy {app} load={() => import('./views/RemindersView.svelte')} />
-        {:else if app.view === 'stats'}
+        {:else if isStatsView(app.view)}
+          <!-- The views of the statistics are one view with fewer cards (statsViews.ts): one part, loaded once. -->
           <Lazy {app} load={() => import('./views/StatsView.svelte')} />
         {:else if app.view === 'done'}
           <Lazy {app} load={() => import('./views/FinishedView.svelte')} />

@@ -311,7 +311,7 @@ test('the plan, the order of the list and the field of the statistics belong to 
   await goTo('List');
   await order.selectOption('roi');
   await expect.poll(() => inAddress('sort')).toBe('roi');
-  await goTo('Statistics');
+  await chooseFromMenu(page, 'View', 'Overview');
   await cut.getByRole('button', { name: 'Kind' }).click();
   await expect(cut.getByRole('button', { name: 'Kind' })).toHaveAttribute('aria-pressed', 'true');
   // The field of the statistics is kept in the entry, not in the address.
@@ -322,7 +322,7 @@ test('the plan, the order of the list and the field of the statistics belong to 
   await plan.selectOption('');
   await goTo('List');
   await order.selectOption('default');
-  await goTo('Statistics');
+  await chooseFromMenu(page, 'View', 'Overview');
   await cut.getByRole('button', { name: 'Status' }).click();
   await page.waitForTimeout(600);
 

@@ -287,7 +287,7 @@ describe('the way to the history and back', () => {
     m.app.setView('today');
     m.app.filter = { ...m.app.filter, areas: ['pub'] };
     m.app.openHistory('withValue', 240);
-    expect(m.app.view).toBe('stats');
+    expect(m.app.view).toBe('statshistory');
     expect(m.app.statsHistory.metric).toBe('withValue');
     expect(m.app.filter.areas).toEqual(['pub']);
     expect(m.app.historyFrom).toEqual({ view: 'today', scroll: 240 });
@@ -299,6 +299,23 @@ describe('the way to the history and back', () => {
     expect(m.app.todayScroll).toBe(240);
     expect(m.app.historyFrom).toBeNull();
     expect(m.app.filter.areas).toEqual(['pub']);
+    m.app.stop();
+  });
+
+  it('stays in the overview, which draws the history, and opens the view History from a view of the statistics without it', async () => {
+    const m = make({ token: 't' });
+    m.hub.capabilities = [...(m.hub.capabilities ?? []), 'history'];
+    await m.app.start(null);
+    m.app.setView('stats');
+    m.app.openHistory('ready', 0);
+    expect(m.app.view).toBe('stats');
+    expect(m.app.historyShown).toBe(1);
+    m.app.setView('statsfigures');
+    m.app.openHistory('doing', 0);
+    expect(m.app.view).toBe('statshistory');
+    expect(m.app.statsHistory.metric).toBe('doing');
+    // inside the statistics there is no way back to name
+    expect(m.app.historyFrom).toBeNull();
     m.app.stop();
   });
 

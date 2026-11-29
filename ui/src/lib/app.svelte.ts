@@ -207,6 +207,7 @@ import { pathRoute, taskRoute, viewRoute } from './route';
 import { learnFallback } from './learnViews';
 import { routinesStarted } from './routine';
 import { cardRoute, parseCardFolds, withCardFolded, type CardRoute, type StatsCard } from './statsCards';
+import { cardsOf, isStatsView } from './statsViews';
 
 /** No task: the learning tasks that are hidden while none is. */
 const NO_IDS: ReadonlySet<string> = new Set();
@@ -222,7 +223,7 @@ const RUN_HIDDEN_MS = 30_000;
 
 export type Phase = 'starting' | 'needs_pairing' | 'offline' | 'unavailable' | 'ready';
 export type Connection = 'live' | 'reconnecting' | 'offline';
-export type View = 'today' | 'list' | 'board' | 'plan' | 'inbox' | 'abnahme' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'timeline' | 'reminders' | 'stats' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes';
+export type View = 'today' | 'list' | 'board' | 'plan' | 'inbox' | 'abnahme' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'timeline' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes';
 export type Theme = 'auto' | 'light' | 'dark';
 /** The blocks of the Today view that a person may hide. */
 export { ORDERED_TILES, TILES, type OrderedTile, type Tile } from './tiles-list';
@@ -5043,17 +5044,18 @@ export class App {
   }
 
   /**
-   * The statistics with the history of one figure, from a number of another view: the filter stays as it is (the
-   * history is of the areas it names), and the way back knows the view and how far it was scrolled.
+   * The history of one figure, from a number: a view that draws the card of the history (the overview) brings it into
+   * view, any other opens the view History of the statistics. The filter stays as it is (the history is of the areas
+   * it names), and the way back from a view outside the statistics knows the view and how far it was scrolled.
    */
   openHistory(metric: HistoryMetric, scroll = 0): void {
     if (!this.can('history')) return;
     this.setStatsHistory({ ...this.statsHistory, metric });
-    // From a number of the statistics itself the history is a card further down: no way back to name, the one there
-    // was (from Today) stays.
-    if (this.view !== 'stats') this.historyFrom = { view: this.view, scroll };
+    // From a number of the statistics itself the history is a view of the same family: no way back to name, the one
+    // there was (from Today) stays.
+    if (!isStatsView(this.view)) this.historyFrom = { view: this.view, scroll };
     this.historyShown += 1;
-    this.setView('stats');
+    if (!cardsOf(this.view).includes('history')) this.setView('statshistory');
   }
 
   /** Back to where the history was opened from, scrolled as it was. */
@@ -5601,6 +5603,8 @@ export class App {
         if (this.view === 'views' && !this.can('views')) this.view = 'today';
         // The project tree as the start view (kept, or of the defaults) where this engine knows no projects.
         if (this.view === 'tree' && !this.can('projects')) this.view = 'today';
+        // The history of the statistics where this engine keeps no series: the overview of the same family.
+        if (this.view === 'statshistory' && !this.can('history')) this.view = 'stats';
         break;
       } catch {
         this.connection = 'offline';
@@ -6454,7 +6458,7 @@ export class App {
     this.solo = false;
     this.statsCard = null;
     // the way back from the history belongs to the visit it was opened for: leaving the statistics another way ends it
-    if (view !== 'stats') this.historyFrom = null;
+    if (!isStatsView(view)) this.historyFrom = null;
     this.view = view;
     if (view === 'inbox') this.ensureInboxSelection(true);
     // The board is the built-in view of the tab: its bar makes views, which need the fields of the engine.

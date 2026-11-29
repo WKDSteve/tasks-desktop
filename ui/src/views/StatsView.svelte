@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The statistics of the vault, one card under the other below the filter: the headline numbers, a bar per area cut
+  // The statistics of the vault, one card under the other below the filter (the overview has every card, the
+  // other views of the statistics some of them, statsViews.ts): the headline numbers, a bar per area cut
   // up by one field (the choice of the field stands over the bars), the history of a figure (cut up by the same field
   // where the series of the engine counts it), and the numbers of the bars as a table. A card folds, opens alone in
   // a window and is printed or exported (StatsCard). A window of one card (`app.statsCard`) shows that card alone.
@@ -31,6 +32,8 @@
   import { bucketClass as classOf, bucketLabel as labelOfBucket, bucketName, dimHint as hintOfDim } from '../lib/statsWords';
   import type { StatDim } from '../lib/stats';
   import { tileShown } from '../lib/statsTiles';
+  import { cardsOf } from '../lib/statsViews';
+  import type { StatsCard as CardName } from '../lib/statsCards';
   import Info from 'appkit-ui/Info.svelte';
   import type { CardTable } from '../lib/statsExport';
   import { barsSvgOf } from '../lib/statsSvg';
@@ -62,7 +65,8 @@
 
   // The effort of the tasks the filter keeps is the engine's figure (WEB-13): asked again when they or the vault change.
   // Not asked while its tile is hidden: nobody reads the answer.
-  const shows = (card: 'chart' | 'history' | 'table' | 'figures'): boolean => app.statsCard === null || app.statsCard === card;
+  // A view of the statistics draws its cards (statsViews.ts); a window of one card draws that card alone.
+  const shows = (card: CardName): boolean => (app.statsCard === null ? cardsOf(app.view).includes(card) : app.statsCard === card);
   const figuresDrawn = $derived(shows('figures') && (app.statsCard === 'figures' || !app.statsFolded.includes('figures')));
   const source = $derived(
     app.can('estimate') && figuresDrawn && tileShown(app.statsTiles, 'n:effort') ? effortSource(tasks, app.tasks) : null,
@@ -294,7 +298,7 @@
   {#if shows('figures')}
     <StatsCard {app} card="figures" title={t('stats.figures')} tables={figuresTables} drawnTables bind:section={figuresCard}>
       {#snippet head()}
-        <Info hint={t('hint.stats')} label={t('hint.about', { what: t('nav.stats') })} />
+        <Info hint={t('hint.stats')} label={t('hint.about', { what: t('stats.title') })} />
       {/snippet}
       <StatsTiles {app} {tasks} {figures} {finished} {effort} onfinished={openFinished} />
     </StatsCard>
