@@ -294,7 +294,7 @@ jobs:
             fi
           fi
           echo "count=$count" >> "$GITHUB_OUTPUT"
-      - uses: WKDSteve/appkit/release-kit/publish@8197aeef2117871658749dc30655b698f9aa4f9d # v0.87.0
+      - uses: WKDSteve/appkit/release-kit/publish@552ff9b50a45b80f3428eb0efb836ae7a3546a59 # v0.88.0
         with:
           token: ${{ github.token }}
           tag: ${{ github.ref_name }}
