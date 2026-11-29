@@ -137,7 +137,8 @@ describe('the system notice when the list is read', () => {
     m.hub.doc = snapshot([task('pub/call', { title: 'Call Anna', remind: '2026-11-28', remind_at: '11:00' } as never)], 'rev:2');
     await m.app.refresh();
     expect(n.shown.map((s) => s.tag)).toEqual(['at|pub/call']);
-    // Read once more: told once a day, not at every read.
+    // A fresh list once more (another revision, the same reminder): told once a day, not at every read.
+    m.hub.doc = snapshot([task('pub/call', { title: 'Call Anna', remind: '2026-11-28', remind_at: '11:00' } as never)], 'rev:3');
     await m.app.refresh();
     expect(n.shown).toHaveLength(1);
   });
