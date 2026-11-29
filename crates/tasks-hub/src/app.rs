@@ -152,16 +152,10 @@ async fn engine_state(file: &FileConfig, env: &Env) -> EngineState {
         .get("TASKS_HUB_ENGINE")
         .is_some_and(|v| v.to_string_lossy() == "process");
     let engine = tasks_engine(cfg, one_process);
+    // Whether the vault has an area (the wrong folder has none) is not asked here: `areas` reads every file of the
+    // vault, a minute and more for a large one read for the first time, and the hub would name its port only after it.
+    // The runtime asks it once the hub serves (`server::runtime::spawn_area_look`), and says `vault_empty` then.
     match probe(&engine).await {
-        // A vault without one area is nearly always the wrong folder: say it
-        // instead of showing an empty list that looks like a working app.
-        Ok(_) if matches!(area_names(&engine).await, Ok(names) if names.is_empty()) => failed(
-            "vault_empty",
-            format!(
-                "no area with ROADMAP/tasks or Backlog was found in {} (is this the right vault?)",
-                setup.vault.value.display()
-            ),
-        ),
         Ok(info) => EngineState {
             status: HubStatus {
                 engine_ready: true,
@@ -653,7 +647,7 @@ fn start_policy(dir: &Path, file: &FileConfig) -> Result<Arc<AreaPolicy>, String
 }
 
 /// The names of the areas the engine knows.
-async fn area_names(engine: &dyn Engine) -> Result<Vec<String>, String> {
+pub(crate) async fn area_names(engine: &dyn Engine) -> Result<Vec<String>, String> {
     let reply = engine
         .call(Calls::Areas, None)
         .await
@@ -709,23 +703,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
     if let Some(note) = &state.note {
         eprintln!("{note}");
     }
-    if let Some(engine) = &state.engine {
-        match area_names(engine.as_ref()).await {
-            Ok(names) => {
-                let open = policy.unclassified(names.iter().map(String::as_str));
-                if !open.is_empty() {
-                    eprintln!(
-                        "note: {} of {} areas have no data class and are treated as unclassified \
-                         (run `tasks-hub areas propose`): {}",
-                        open.len(),
-                        names.len(),
-                        open.join(", ")
-                    );
-                }
-            }
-            Err(e) => eprintln!("note: could not list the areas: {e}"),
-        }
-    }
+    // The areas without a data class are named by the runtime, once it has read them (`spawn_area_look`).
     let status = state.status.clone();
 
     // Counts per day of how the interface is used (see `tasks-hub usage`).

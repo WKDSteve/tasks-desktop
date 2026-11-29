@@ -8,6 +8,9 @@ pub(super) struct VaultRuntime {
     /// The folder of the vault, when the engine is there.
     pub(super) vault: Option<PathBuf>,
     pub(super) status: HubStatus,
+    /// The status after the look at the areas (`spawn_area_look`), when it found none: the vault is the wrong folder.
+    /// Set once; until then `status` holds.
+    pub(super) late_status: Arc<std::sync::OnceLock<HubStatus>>,
     /// The data classes of the areas.
     pub(super) classes: Arc<AreaPolicy>,
     /// Shows a task file in an editor; none in a hub that cannot.
@@ -69,7 +72,7 @@ impl Runtime for VaultRuntime {
     type Target = VaultTarget;
 
     fn status(&self) -> &HubStatus {
-        &self.status
+        self.late_status.get().unwrap_or(&self.status)
     }
 
     fn stop(&self) {
@@ -77,7 +80,7 @@ impl Runtime for VaultRuntime {
     }
 
     fn setup_required(&self) -> Option<&'static str> {
-        appkit_hub::discovery::setup_reason(self.status.problem)
+        appkit_hub::discovery::setup_reason(Runtime::status(self).problem)
     }
 }
 
@@ -155,6 +158,16 @@ pub(super) fn build_runtime(
         .map(|engine| SearchIndex::new(engine, crate::engine::Calls::Bodies));
     let folder = vault.clone();
     let mut jobs = Vec::new();
+    let late_status = Arc::new(std::sync::OnceLock::new());
+    if let Some(engine) = engine.as_ref().filter(|_| status.engine_ready) {
+        jobs.push(spawn_area_look(
+            Arc::clone(engine),
+            Arc::clone(&app.classes),
+            folder.clone(),
+            &status,
+            Arc::clone(&late_status),
+        ));
+    }
     if let Some(index) = &search {
         jobs.push(search::spawn_indexer(Arc::clone(index), &store));
     }
@@ -222,6 +235,7 @@ pub(super) fn build_runtime(
     VaultRuntime {
         vault: folder,
         status,
+        late_status,
         classes: Arc::clone(&app.classes),
         opener: app.opener.clone(),
         login: app.login.clone(),
@@ -258,6 +272,45 @@ pub(super) fn build_runtime(
         _watcher: watcher,
         finished,
     }
+}
+
+/// The look at the areas, once the hub serves: a vault without one area is nearly always the wrong folder, so the
+/// status says `vault_empty` then instead of an empty list that looks like a working app; and the areas without a data
+/// class are named on the console. Not before the hub serves: `areas` reads every file of the vault.
+pub(super) fn spawn_area_look(
+    engine: Arc<dyn Engine>,
+    classes: Arc<AreaPolicy>,
+    vault: Option<PathBuf>,
+    status: &HubStatus,
+    late: Arc<std::sync::OnceLock<HubStatus>>,
+) -> JoinHandle<()> {
+    let capabilities = status.capabilities.clone();
+    tokio::spawn(async move {
+        match crate::app::area_names(engine.as_ref()).await {
+            Ok(names) if names.is_empty() => {
+                let place = vault.map_or_else(String::new, |v| format!(" in {}", v.display()));
+                eprintln!("no area with ROADMAP/tasks or Backlog was found{place} (is this the right vault?)");
+                let _ = late.set(HubStatus {
+                    engine_ready: false,
+                    problem: Some("vault_empty"),
+                    capabilities,
+                });
+            }
+            Ok(names) => {
+                let open = classes.unclassified(names.iter().map(String::as_str));
+                if !open.is_empty() {
+                    eprintln!(
+                        "note: {} of {} areas have no data class and are treated as unclassified \
+                         (run `tasks-hub areas propose`): {}",
+                        open.len(),
+                        names.len(),
+                        open.join(", ")
+                    );
+                }
+            }
+            Err(e) => eprintln!("note: could not list the areas: {e}"),
+        }
+    })
 }
 
 /// The most task documents kept.

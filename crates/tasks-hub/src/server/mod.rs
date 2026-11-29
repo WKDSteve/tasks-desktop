@@ -672,13 +672,17 @@ mod tests {
     }
 
     fn bare_runtime() -> Arc<VaultRuntime> {
+        runtime_over(None)
+    }
+
+    fn runtime_over(engine: Option<Arc<dyn Engine>>) -> Arc<VaultRuntime> {
         let status = HubStatus {
             engine_ready: true,
             problem: None,
             capabilities: Vec::new(),
         };
         Arc::new(build_runtime(
-            None,
+            engine,
             status,
             None,
             None,
@@ -709,6 +713,73 @@ mod tests {
                 repo_status: None,
             },
         ))
+    }
+
+    /// An engine whose `areas` answers only when the test lets it, with the names it was given; it refuses the rest.
+    struct HeldAreas {
+        go: tokio::sync::Notify,
+        names: Vec<&'static str>,
+    }
+
+    impl Engine for HeldAreas {
+        fn call<'a>(
+            &'a self,
+            method: Method,
+            _params: Option<&'a serde_json::Value>,
+        ) -> crate::engine::CallFuture<'a> {
+            Box::pin(async move {
+                if method != Calls::Areas {
+                    return Err(EngineError::Busy);
+                }
+                self.go.notified().await;
+                let areas: Vec<_> = self.names.iter().map(|n| json!({ "name": n })).collect();
+                Ok(crate::engine::Reply {
+                    kind: "tasks.areas".to_owned(),
+                    text: json!({ "kind": "tasks.areas", "areas": areas }).to_string(),
+                })
+            })
+        }
+    }
+
+    async fn settled_status(rt: &VaultRuntime) -> HubStatus {
+        for _ in 0..100 {
+            if rt.late_status.get().is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        Runtime::status(rt).clone()
+    }
+
+    #[tokio::test]
+    async fn the_hub_is_ready_while_the_areas_are_read_and_an_empty_vault_is_said_after() {
+        let engine = Arc::new(HeldAreas {
+            go: tokio::sync::Notify::new(),
+            names: Vec::new(),
+        });
+        let rt = runtime_over(Some(engine.clone()));
+        // The areas are not read yet (a large vault read for the first time): the hub already answers, ready.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(Runtime::status(rt.as_ref()).engine_ready);
+        assert_eq!(rt.setup_required(), None);
+        // They came, and there is none: the wrong folder, said by the status as before.
+        engine.go.notify_one();
+        let status = settled_status(&rt).await;
+        assert!(!status.engine_ready);
+        assert_eq!(status.problem, Some("vault_empty"));
+    }
+
+    #[tokio::test]
+    async fn a_vault_with_areas_stays_ready_after_the_look() {
+        let engine = Arc::new(HeldAreas {
+            go: tokio::sync::Notify::new(),
+            names: vec!["pub"],
+        });
+        let rt = runtime_over(Some(engine.clone()));
+        engine.go.notify_one();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(rt.late_status.get().is_none());
+        assert!(Runtime::status(rt.as_ref()).engine_ready);
     }
 
     #[tokio::test]
