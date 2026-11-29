@@ -107,6 +107,17 @@ async fn rig(name: &str) -> Rig {
         .as_str()
         .unwrap()
         .to_owned();
+    // The kit builds the index after the first snapshot (appkit v0.87.0): a page reads the list first, so does the test.
+    let first = client::request(
+        port,
+        "GET",
+        "/api/tasks/snapshot",
+        &[("Authorization", &format!("Bearer {token}"))],
+        "",
+    )
+    .await
+    .unwrap();
+    assert_eq!(first.status, 200, "{}", first.body);
     Rig {
         server,
         vault,
