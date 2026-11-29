@@ -4680,6 +4680,18 @@ describe('writing', () => {
       app.stop();
     });
 
+    it('asks a hub with one vault for its list once while the engine is not ready, not at every look', async () => {
+      // Each look at the hub sleeps 5 s; here five of them pass at once.
+      let looks = 0;
+      const { app, hub } = make({ token: 't', sleep: () => (++looks < 5 ? Promise.resolve() : new Promise(() => {})) });
+      hub.engineReady = false;
+      hub.vaultDoc = null;
+      void app.start(null);
+      await vi.waitFor(() => expect(looks).toBe(5));
+      expect(hub.vaultsCalls).toBe(1);
+      app.stop();
+    });
+
     it('reads the list after the page is ready, and has none when the hub has none', async () => {
       const { app } = await readyVaults();
       expect(app.vaultList?.active).toBe('main');

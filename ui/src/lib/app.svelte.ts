@@ -5577,8 +5577,9 @@ export class App {
           }
           this.phase = 'unavailable';
           // The vaults of the hub need no engine: another one can be chosen while this one does not work (the menu
-          // "Project" offers them as soon as they are read).
-          if (this.env.mode !== 'web' && this.env.hub.hasToken && this.vaultList === null) void this.loadVaults();
+          // "Project" offers them as soon as they are read). Once per start: a hub with one vault has no list, and
+          // asking it every 5 s gets the same answer (`#hubVault` is null then; an error leaves it unset, asked again).
+          if (this.env.mode !== 'web' && this.env.hub.hasToken && this.#hubVault === undefined) void this.loadVaults();
           // The steps of the first start the hub offers for what it misses (not in the web variant: no hub). Read again
           // when what is missing changed.
           if (this.env.mode !== 'web' && this.setupState.info?.problem !== this.problem) await this.setupState.load();
@@ -6059,9 +6060,11 @@ export class App {
         this.phase = 'unavailable';
         return;
       }
-      // The first list ran out of the time a request may take: the hub goes on reading the vault (a large one, read
-      // for the first time, takes minutes) and keeps what it read. Asked again at once, the page waits for that same
-      // scan and stays "reading" instead of saying "offline". A few times, then it is told as any failure.
+      // The first list ran out of the time a request may take. After the guard's 408 the hub goes on reading the vault
+      // (a large one, read for the first time, takes minutes) and keeps what it read: asked again at once, the page
+      // waits for that same scan. After the engine's 504 the scan was given up; the next one starts anew but finds
+      // the files read once (on 2026-11-28 the second try took 15 s where the first ran past the limit). Either way
+      // the page stays "reading" instead of saying "offline". A few times, then it is told as any failure.
       if (!this.snapshot && isSlowRead(error) && this.#slowFirstReads < FIRST_READ_RETRIES && !this.stopped) {
         this.#slowFirstReads += 1;
         this.dirty = true;
