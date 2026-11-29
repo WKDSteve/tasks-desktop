@@ -169,6 +169,17 @@ class Main(unittest.TestCase):
         self.assertIn("release.yml", words)
         self.assertIn(OTHER, words)
 
+    def test_the_ci_kit_is_held_to_the_same_commit_as_the_release_kit(self):
+        # ci.yml takes ci-kit/plan, check and nvim: one version of appkit, the one of Cargo.lock.
+        same = f"      - id: plan\n        uses: WKDSteve/appkit/ci-kit/plan@{SHA} # v0.1.0\n"
+        code, words = self.run_main(lock(tagged(), tagged(), tagged()), [SHA], workflows={"ci.yml": same})
+        self.assertEqual(code, 0, words)
+        self.assertIn("1 step(s)", words)
+        other = f"      - uses: WKDSteve/appkit/ci-kit/check@{OTHER} # v0.0.9\n"
+        code, words = self.run_main(lock(tagged(), tagged(), tagged()), [SHA], workflows={"ci.yml": other})
+        self.assertEqual(code, 1, words)
+        self.assertIn("ci.yml: WKDSteve/appkit/ci-kit/check@", words)
+
     def test_a_quoted_other_case_or_root_action_is_read_too(self):
         for line in (
             f'      - uses: "WKDSteve/appkit/release-kit/publish@{OTHER}"\n',

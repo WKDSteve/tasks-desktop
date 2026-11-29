@@ -95,8 +95,28 @@ test("ui and hygiene: the checks do not wait for each other", () => {
   }
 });
 
-// The plan of the run (job plan, `testing ci reuse`): which jobs a push needs. A job that is left out must be visible
-// as skipped and must have been green before for the same paths; the paths of the jobs are named once, in plan.
+// The plan of the run (job plan, appkit ci-kit/plan over `testing ci reuse`): which jobs a push needs. A job that is left
+// out must be visible as skipped and must have been green before for the same paths; the paths of the jobs are named
+// once, in .github/ci-plan.txt (format: ci-kit/ci_plan.py of appkit).
+
+const planFile = readFileSync(fileURLToPath(new URL("../.github/ci-plan.txt", import.meta.url)), "utf8").replace(/\r\n/g, "\n");
+
+/** The plan file as job -> {parts, paths}, the groups (`@name`) expanded, as ci_plan.py reads it. */
+function planJobs() {
+  const groups = new Map();
+  const jobs = new Map();
+  const list = (value) => value.split(",").map((p) => p.trim()).filter(Boolean);
+  const expand = (paths) => paths.flatMap((p) => (p.startsWith("@") ? expand(groups.get(p.slice(1)) ?? assert.fail(`no group ${p}`)) : [p]));
+  for (const raw of planFile.split("\n")) {
+    const line = raw.split("#")[0].trim();
+    let m;
+    if (!line || /^[\w-]+\s*:/.test(line)) continue;
+    if ((m = line.match(/^@([\w-]+)\s*=(.*)$/))) groups.set(m[1], list(m[2]));
+    else if ((m = line.match(/^([\w-]+)(?:\s+x(\d+))?\s*=(.*)$/))) jobs.set(m[1], { parts: Number(m[2] ?? 0), paths: expand(list(m[3])) });
+    else assert.fail(`not a line of the plan file: ${line}`);
+  }
+  return jobs;
+}
 
 /** The text of one job, up to the next job. */
 function jobText(job) {
@@ -108,49 +128,51 @@ function jobText(job) {
 }
 const jobIf = (job) => (jobText(job).match(/^ {4}if: (.*)$/m) ?? [])[1] ?? "";
 
+const KIT_PLAN = /uses: WKDSteve\/appkit\/ci-kit\/plan@[0-9a-f]{40} # v\d+\.\d+\.\d+\n/;
+
 test("plan: every job but plan waits for plan and is left out only when plan says reuse (or no part runs)", () => {
+  assert.match(jobText("plan"), KIT_PLAN, "plan is not the job of the kit (ci-kit/plan on a commit)");
   for (const job of ["hygiene", "ui", "rust", "web"]) {
     assert.match(jobText(job), /^ {4}needs: plan$/m, `${job} does not need plan`);
-    assert.ok(jobIf(job).includes(`needs.plan.outputs.${job} != 'reuse'`), `${job} is not left out by plan's output`);
+    assert.ok(jobIf(job).includes(`fromJSON(needs.plan.outputs.results).${job} != 'reuse'`), `${job} is not left out by plan's output`);
   }
+  // browser is `reuse` only when every part is; hub builds the binary for the parts that run.
   for (const job of ["hub", "browser"]) {
     assert.match(jobText(job), /^ {4}needs: (plan|\[plan, hub\])$/m, `${job} does not need plan`);
-    assert.ok(jobIf(job).includes("needs.plan.outputs.parts != '[]'"), `${job} is not left out when no part runs`);
+    assert.ok(jobIf(job).includes("fromJSON(needs.plan.outputs.results).browser != 'reuse'"), `${job} is not left out when no part runs`);
   }
-  assert.match(jobText("browser"), /part: \$\{\{ fromJSON\(needs\.plan\.outputs\.parts\) \}\}/, "the parts are not plan's");
+  assert.match(jobText("browser"), /part: \$\{\{ fromJSON\(fromJSON\(needs\.plan\.outputs\.parts\)\.browser\) \}\}/, "the parts are not plan's");
 });
 
-test("plan: the paths are named once, in plan, never as a filter per job or per trigger", () => {
-  assert.doesNotMatch(ci, /^\s*paths(-ignore)?:/m, "a paths filter in ci.yml (the paths belong in the plan job)");
-  const plan = jobText("plan");
-  for (const key of ["ui", "rust", "web", "hygiene"]) assert.match(plan, new RegExp(`--job=${key}(?![\\w-])`), `plan names no paths of ${key}`);
-  assert.match(plan, /--job=hygiene=\)/, "hygiene needs the empty path list --job=<key>= (testing ci reuse rejects --job=<key>)");
-  assert.match(plan, /--job="browser\$\{part\}=/, "plan names no paths of the browser parts");
-  // the name of a part in the run is the name testing ci reuse looks the job up by
-  assert.match(plan, /--name="browser\$\{part\}:browser \(\$\{part\}\/4\)"/);
+test("plan: the paths are named once, in the plan file, never as a filter per job or per trigger", () => {
+  assert.doesNotMatch(ci, /^\s*paths(-ignore)?:/m, "a paths filter in ci.yml (the paths belong in .github/ci-plan.txt)");
+  const jobs = planJobs();
+  for (const key of ["ui", "rust", "web", "hygiene", "browser"]) assert.ok(jobs.has(key), `the plan file names no paths of ${key}`);
+  // hygiene runs for every new tree: an empty path list.
+  assert.deepEqual(jobs.get("hygiene").paths, []);
+  // the kit names the parts `browser (n/4)`, which is the name of the job in the run that testing ci reuse looks up
+  assert.equal(jobs.get("browser").parts, 4);
   assert.match(jobText("browser"), /name: browser \(\$\{\{ matrix\.part \}\}\/4\)/);
+  assert.match(jobText("browser"), /E2E_SHARD: \$\{\{ matrix\.part \}\}\/4/);
 });
 
-test("plan: what changes every job is in every path list, and a failing plan runs everything", () => {
-  const plan = jobText("plan");
-  const common = plan.match(/common="([^"]+)"/)?.[1] ?? "";
+test("plan: what changes every job is in every path list, and plan reads what a part needs", () => {
+  const jobs = planJobs();
   // `.gitattributes` decides how every file is checked out (line endings): a change of it reaches every job.
-  for (const need of ["tools", ".github", ".gitattributes", "engine.lock", "mobile.lock", "Cargo.toml", "Cargo.lock", "ui/package.json", "ui/pnpm-lock.yaml"]) {
-    assert.ok(common.split(",").includes(need), `${need} is not in the common paths`);
+  const common = ["tools", ".github", ".gitattributes", "engine.lock", "mobile.lock", "Cargo.toml", "Cargo.lock", "ui/package.json", "ui/pnpm-lock.yaml"];
+  for (const key of ["ui", "rust", "web", "browser"]) {
+    for (const need of common) assert.ok(jobs.get(key).paths.includes(need), `${need} is not in the paths of ${key}`);
   }
-  assert.match(plan, /--job=ui="\$\{common\},ui"/);
-  assert.match(plan, /hub="\$\{common\},crates,ui,/);
+  assert.ok(jobs.get("ui").paths.includes("ui"));
+  for (const need of ["crates", "ui", "scripts", "assets", "e2e"]) assert.ok(jobs.get("browser").paths.includes(need), `browser does not read ${need}`);
   // web reads ui/ and nothing of the crates; rust reads of ui/ only what its tests name (the words of the sorts, the
   // data classes of the web page), so a change of ui/src alone leaves rust out and a change of the crates leaves web out.
-  assert.match(plan, /--job=web="\$\{common\},ui"/);
-  const rustPaths = plan.match(/--job=rust="([^"]+)"/)?.[1] ?? "";
-  assert.ok(!rustPaths.includes("${hub}"), "rust takes all of ui/ (hub) again");
-  assert.match(plan, /rustui="ui\/web,ui\/src\/web,ui\/src\/lib\/sort\.ts"/);
-  assert.ok(rustPaths.includes("${rustui}") && rustPaths.includes("crates"), "rust does not read the crates and its files of ui/");
-  const reuse = plan.slice(plan.indexOf("id: reuse"));
-  assert.match(reuse.slice(0, reuse.indexOf("run:")), /continue-on-error: true/, "a failing step of plan must not stop the run");
-  // no output of plan is `reuse` when the step failed: every consumer compares with `!= 'reuse'`, never `== 'run'`
-  assert.doesNotMatch(ci, /outputs\.\w+ == 'run'/);
+  assert.ok(jobs.get("web").paths.includes("ui") && !jobs.get("web").paths.includes("crates"));
+  const rust = jobs.get("rust").paths;
+  assert.ok(!rust.includes("ui"), "rust takes all of ui/ again");
+  for (const need of ["crates", "ui/web", "ui/src/web", "ui/src/lib/sort.ts"]) assert.ok(rust.includes(need), `rust does not read ${need}`);
+  // no output of plan is `reuse` when the plan failed: every consumer compares with `!= 'reuse'`, never `== 'run'`
+  assert.doesNotMatch(ci, /== 'run'/);
 });
 
 test("plan: a newer push ends the older run on a branch only, and a run by hand takes nothing over", () => {
@@ -158,7 +180,18 @@ test("plan: a newer push ends the older run on a branch only, and a run by hand 
   assert.match(ci, /cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}/);
   assert.doesNotMatch(ci, /cancel-in-progress: true/);
   assert.match(ci, /workflow_dispatch:\n {4}inputs:\n {6}full:/);
-  assert.match(jobText("plan"), /TESTING_REUSE: \$\{\{ inputs\.full && 'off' \|\| '' \}\}/);
+  assert.match(jobText("plan"), /\n {10}full: \$\{\{ inputs\.full \}\}\n/);
+});
+
+test("the kit: every action of appkit's ci-kit on one commit, and its guard runs in hygiene", () => {
+  const commits = new Set([...ci.matchAll(/WKDSteve\/appkit\/ci-kit\/[\w-]+@([0-9a-f]{40})/g)].map((m) => m[1]));
+  assert.equal(commits.size, 1, `the kit on ${commits.size} commits`);
+  assert.ok(steps("hygiene").some((s) => /uses: WKDSteve\/appkit\/ci-kit\/check@/.test(s)), "the guard of the kit does not run");
+  // Neovim of tools/nvim.lock through the kit, not inline, in each job that runs it
+  for (const job of ["browser", "web", "rust"]) {
+    assert.ok(steps(job).some((s) => s.includes("Neovim of tools/nvim.lock") && /uses: WKDSteve\/appkit\/ci-kit\/nvim@/.test(s)), `${job}: Neovim not by the kit`);
+  }
+  assert.doesNotMatch(ci, /sha256sum -c/, "an inline Neovim install is left");
 });
 
 test("hygiene: the dates of check-lock-age are saved only after a run that went through", () => {
@@ -168,11 +201,6 @@ test("hygiene: the dates of check-lock-age are saved only after a run that went 
   assert.ok(save, "the cache of the publication dates is not saved");
   assert.match(condition(save), /steps\.lock-age\.outcome == 'success'/);
   assert.doesNotMatch(condition(save), /outcome != 'skipped'/);
-});
-
-test("plan: testing.nvim finds its lib.nvim in the checkout of plan, not at the pinned engine's path", () => {
-  const reuse = jobText("plan");
-  assert.match(reuse.slice(reuse.indexOf("id: reuse")), /LIB_NVIM_DIR: \$\{\{ github\.workspace \}\}\/\.deps\/lib\.nvim/);
 });
 
 test("rust: both cargo test steps run with --no-fail-fast, so a red test binary does not hide the ones after it", () => {
