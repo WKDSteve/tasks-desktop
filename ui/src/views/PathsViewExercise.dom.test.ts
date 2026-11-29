@@ -173,6 +173,26 @@ describe('task float of a learning point', () => {
     expect(sentOps(m)).toEqual([]);
   });
 
+  it('asks before Escape throws a typed result away; untouched it closes at once', async () => {
+    const { m, page } = await show();
+    const float = await openFloat(page, 'ls');
+    type(float, 'total 12');
+    const escape = () =>
+      float.querySelector('textarea')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    escape();
+    await settle();
+    expect((float as HTMLDialogElement).open).toBe(true);
+    expect(float.querySelector('.leave-ask')).not.toBeNull();
+    expect((float.querySelector('textarea') as HTMLTextAreaElement).value).toBe('total 12');
+    float.querySelector<HTMLButtonElement>('.leave-ask button:first-of-type')!.click();
+    await vi.waitFor(() => expect(page.querySelector('dialog[data-exercise]')).toBeNull());
+    expect(sentOps(m)).toEqual([]);
+
+    const again = await openFloat(page, 'ls');
+    again.querySelector('textarea')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(page.querySelector('dialog[data-exercise]')).toBeNull());
+  });
+
   it('closes with its button and gives the focus back to the point', async () => {
     const { page } = await show();
     const float = await openFloat(page, 'ls');

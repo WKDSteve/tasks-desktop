@@ -6,6 +6,9 @@
   // that nothing is sent that would be refused, and shows the engine's reason in words when it refuses all the same.
   import { onMount, untrack } from 'svelte';
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
+  import { leaveGuard } from 'appkit-ui/leaveGuard';
+  import LeaveAsk from 'appkit-ui/LeaveAsk.svelte';
+  import { translate } from '../lib/i18n';
   import { parseMarkdown } from 'appkit-ui/markdown';
   import Blocks from 'appkit-ui/Blocks.svelte';
   import type { App } from '../lib/app.svelte';
@@ -53,6 +56,10 @@
   let missing = $state(false);
   let refusal = $state<string | null>(null);
   let sending = $state(false);
+  // A result typed and not yet in the plan is lost when the float closes: Escape and a click beside it ask first
+  // (leaveGuard), as the other forms do; "Close" is the person's own choice.
+  let leaving = $state(false);
+  const isDirty = (): boolean => draft.trim() !== (parts.ergebnis ?? '').trim();
 
   const shown: ExerciseKey[] = ['aufgabe', 'fertig', 'nachweis'];
 
@@ -87,10 +94,21 @@
   bind:this={dialog}
   class="exercise"
   data-exercise
-  use:closeOnBackdrop
+  use:closeOnBackdrop={{ closeable: () => !isDirty() }}
+  use:leaveGuard={{ dirty: isDirty, ask: () => (leaving = true) }}
   aria-labelledby="exercise-title"
   {onclose}
 >
+  {#if leaving}<LeaveAsk
+      confirm={translate(app.lang, 'leave.confirm')}
+      discard={translate(app.lang, 'leave.discard')}
+      keep={translate(app.lang, 'leave.keep')}
+      ondiscard={() => {
+        leaving = false;
+        dialog?.close();
+      }}
+      onkeep={() => (leaving = false)}
+    />{/if}
   <h3 id="exercise-title">{w('ex.title', { label })}</h3>
   <p class="state">{w('ex.state', { state: stateWord })}</p>
   {#if !hasTask}
