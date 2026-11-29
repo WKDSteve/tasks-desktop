@@ -297,8 +297,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Only the parts that were not green for these paths before (job plan).
-        part: ${{ fromJSON(fromJSON(needs.plan.outputs.parts).browser) }}
+        # Only the parts that were not green for these paths before (job plan). `parts` is one JSON object
+        # ({"browser":[1,3]}): its member is the list already, a second fromJSON on it fails and GitHub then leaves the
+        # job out of the run without a word (run 46311624033).
+        part: ${{ fromJSON(needs.plan.outputs.parts).browser }}
     name: browser (${{ matrix.part }}/4)
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)

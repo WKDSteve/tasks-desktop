@@ -141,7 +141,9 @@ test("plan: every job but plan waits for plan and is left out only when plan say
     assert.match(jobText(job), /^ {4}needs: (plan|\[plan, hub\])$/m, `${job} does not need plan`);
     assert.ok(jobIf(job).includes("fromJSON(needs.plan.outputs.results).browser != 'reuse'"), `${job} is not left out when no part runs`);
   }
-  assert.match(jobText("browser"), /part: \$\{\{ fromJSON\(fromJSON\(needs\.plan\.outputs\.parts\)\.browser\) \}\}/, "the parts are not plan's");
+  // `parts` is one JSON object; its member is the list itself (a second fromJSON drops the job silently, run 46311624033)
+  assert.match(jobText("browser"), /part: \$\{\{ fromJSON\(needs\.plan\.outputs\.parts\)\.browser \}\}/, "the parts are not plan's");
+  assert.doesNotMatch(ci, /fromJSON\(fromJSON\(/, "fromJSON over a member of parts, which is a list already");
 });
 
 test("plan: the paths are named once, in the plan file, never as a filter per job or per trigger", () => {
