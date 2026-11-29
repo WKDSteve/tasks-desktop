@@ -5787,17 +5787,27 @@ export class App {
    * stream ends until then. An answer that does not come leaves the page as it is.
    */
   private async readStatusAgain(): Promise<void> {
-    if (this.stopped) return;
+    if (this.stopped || this.#streamPaused || this.#readingStatus) return;
+    this.#readingStatus = true;
     let hello: Awaited<ReturnType<typeof this.env.hub.hello>>;
     try {
       hello = await this.env.hub.hello();
     } catch {
       return;
+    } finally {
+      this.#readingStatus = false;
     }
-    if (this.stopped || hello.engine.ready) return;
+    if (this.stopped || this.#streamPaused || hello.engine.ready) return;
+    // The loop of the stream ends (it sees no session for it) instead of opening a stream again, which would say the
+    // same status and start one more wait; the stream follows again once the engine is there (`followStream`).
+    this.#streamPaused = true;
     this.stream.cut();
     void this.start(null);
   }
+  /** The page waits for the engine after a status event: no stream until it is there. */
+  #streamPaused = false;
+  /** A status event is being read: another one that comes meanwhile is the same news. */
+  #readingStatus = false;
 
   /** Ends the wait of `watchHub` before its next question (`focused`). */
   #wakeWatch: (() => void) | null = null;
@@ -6682,6 +6692,7 @@ export class App {
   }
 
   private followStream(): Promise<void> {
+    this.#streamPaused = false;
     const fetchFn: typeof fetch = (input, init) =>
       this.env.fetchFn(input, init).then(
         (response) => {
@@ -6697,7 +6708,7 @@ export class App {
       fetchFn,
       url: () => this.env.hub.url('/api/tasks/events'),
       bearer: () => this.env.hub.bearer,
-      hasToken: () => this.env.hub.hasToken,
+      hasToken: () => this.env.hub.hasToken && !this.#streamPaused,
       sleep: async (ms) => {
         // The stream broke: said at once when no hub answers, and asked again right before the next try.
         void this.watchHub();

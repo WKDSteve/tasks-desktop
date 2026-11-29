@@ -1620,6 +1620,33 @@ describe('App, cache and hub', () => {
     m.app.stop();
   });
 
+  it('ends its stream on a status event and does not open it again while it waits for the engine', async () => {
+    let streams = 0;
+    // Every stream of the hub says at once that its status changed (as it does for a vault found empty), then breaks.
+    const fetchFn = (async (input: RequestInfo | URL) => {
+      if (!String(input).includes('/api/tasks/events')) return new Response('', { status: 503 });
+      streams += 1;
+      // A page that went on opening streams would never give the test back its turn: refused after a few.
+      if (streams > 5) return new Response('', { status: 503 });
+      return new Response('event: hello\ndata: {}\n\nevent: status\ndata: {}\n\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    }) as typeof fetch;
+    // The backoff of the stream ends at once; the wait of the start for the engine (5 s) never does.
+    const sleep = (ms: number): Promise<void> => (ms >= 5000 ? new Promise<void>(() => {}) : Promise.resolve());
+    const m = make({ token: 't', fetchFn, sleep });
+    await m.app.start(null);
+    m.hub.engineReady = false;
+    await vi.waitFor(() => expect(m.app.phase).toBe('unavailable'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(streams).toBe(1);
+    const asked = m.hub.helloCalls;
+    await new Promise((r) => setTimeout(r, 50));
+    expect(m.hub.helloCalls).toBe(asked);
+    m.app.stop();
+  });
+
   it('keeps the page as it is when the status event finds the engine still ready', async () => {
     const m = make({ token: 't' });
     await m.app.start(null);
