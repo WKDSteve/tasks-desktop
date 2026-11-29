@@ -161,6 +161,15 @@ test("plan: a newer push ends the older run on a branch only, and a run by hand 
   assert.match(jobText("plan"), /TESTING_REUSE: \$\{\{ inputs\.full && 'off' \|\| '' \}\}/);
 });
 
+test("hygiene: the dates of check-lock-age are saved only after a run that went through", () => {
+  // The script keeps what it found when it stops half way; saved under the key of Cargo.lock that half cache would be a
+  // hit for every later run, and nothing would ever complete it.
+  const save = steps("hygiene").find((s) => s.includes("actions/cache/save"));
+  assert.ok(save, "the cache of the publication dates is not saved");
+  assert.match(condition(save), /steps\.lock-age\.outcome == 'success'/);
+  assert.doesNotMatch(condition(save), /outcome != 'skipped'/);
+});
+
 test("plan: testing.nvim finds its lib.nvim in the checkout of plan, not at the pinned engine's path", () => {
   const reuse = jobText("plan");
   assert.match(reuse.slice(reuse.indexOf("id: reuse")), /LIB_NVIM_DIR: \$\{\{ github\.workspace \}\}\/\.deps\/lib\.nvim/);

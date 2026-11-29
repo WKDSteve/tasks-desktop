@@ -210,7 +210,10 @@ jobs:
         env:
           LOCK_AGE_CACHE: ${{ runner.temp }}/lock-age-cache.json
         run: python3 tools/check-lock-age.py --min-days 7
-      - if: ${{ !cancelled() && steps.lock-age.outcome != 'skipped' && steps.lock-age-cache.outputs.cache-hit != 'true' }}
+      # Saved only after a run that went through: the script keeps the dates it has found even when it stops half way
+      # (crates.io refuses), and a half cache under the key of Cargo.lock would be a hit for every later run, which then
+      # asks again for the missing ones and never saves them.
+      - if: ${{ !cancelled() && steps.lock-age.outcome == 'success' && steps.lock-age-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/lock-age-cache.json
