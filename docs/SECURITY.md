@@ -401,8 +401,9 @@ holder of the rules. The route:
   links) are the engine's and its refusals come back as they are;
 * does not stop at a part that failed: the answer is the engine's
   `tasks.result`, one entry per operation, never "ok" for a part;
-* scans before it answers when something changed, so the next read is the new
-  state and the open streams hear of it; a write that ended without an answer
+* starts a scan when something changed, without waiting for it: the snapshot
+  held is old from then on, so the next read waits for that scan and is the new
+  state, and the open streams hear of it; a write that ended without an answer
   is `502 outcome_unknown` and also starts a scan. The page sends at most 50
   moves to another area in one request (`MOVE_MAX` in `ui/src/lib/bulk.ts`):
   a move rewrites several files. Measured 2026-10-18 with

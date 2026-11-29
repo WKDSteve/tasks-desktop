@@ -752,7 +752,7 @@ pub(super) async fn estimate(State(st): State<Arc<Shared>>, body: Bytes) -> Resp
 }
 
 /// What follows a write: a scan when it changed something or met a file the snapshot does not hold yet, so that the next
-/// read is the new state and the open streams hear of it.
+/// read is the new state and the open streams hear of it. The scan runs in the background; the answer does not wait.
 pub(super) async fn settle_write(st: &Shared, reply: &str) {
     let wrote = serde_json::from_str::<serde_json::Value>(reply)
         .ok()
@@ -786,7 +786,10 @@ pub(super) async fn settle_write(st: &Shared, reply: &str) {
         })
         .unwrap_or(false);
     if wrote || conflict {
-        let _ = st.rt().store.refresh("ops").await;
+        // Not waited for: the answer is the engine's (a scan of a large vault takes seconds, and it held every write
+        // and the busy state of the page). The snapshot held is old from here on, so the next read joins this scan
+        // and is the new state; the streams hear of it when it is done.
+        st.rt().store.refresh_soon("ops");
         // The documents held for the state (a task's, a meeting's) are dropped too: the state of the vault is its
         // Markdown files, and a write can change a document without them (a file attached to a folder lists a new
         // asset, the Markdown stays as it was), so the same state would still answer with the document of before.
@@ -801,9 +804,9 @@ pub(super) async fn settle_write(st: &Shared, reply: &str) {
 
 /// `POST /api/tasks/ops`: changes, through the one door of the engine. The
 /// answer is the engine's `tasks.result`, with a part that failed told per
-/// operation (not all-or-nothing). A write that changed something is
-/// followed by a scan before the answer, so that the next read is the new
-/// state, and the open streams hear of it.
+/// operation (not all-or-nothing). A write that changed something starts a
+/// scan (not waited for), so that the next read is the new state, and the open
+/// streams hear of it.
 pub(super) async fn ops(
     State(st): State<Arc<Shared>>,
     caller: Option<axum::Extension<Caller>>,

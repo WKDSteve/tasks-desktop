@@ -73,6 +73,9 @@ start times only within one run.
   (`snapshot`, and `areas`, which the hub asks before it serves) therefore have their own limit of 180 s
   (`SCAN_TIMEOUT`, the other calls of the engine keep 30 s), the read of the list waits for it past the guard's
   30 s, and a read the guard ended anyway is not lost: the hub keeps it for the next request.
+- **A write answers after the engine's write, not after the scan behind it.** The scan runs in the background; the
+  read that follows the write waits for it, so the page still gets the new state (statuses, boards: the answer took
+  0.65 to 3.9 s with 6000 tasks while it waited for the scan, the engine alone 0.18 s).
 - **`areas` and `next` are held like a task detail**: the first request for a state of the vault goes to the engine
   (200 to 500 ms), every later one with the same question takes under a millisecond until anything in the vault
   changes: `areas` for 30 seconds, `next` for 5 seconds only (it depends on more than the state of the vault: a claim

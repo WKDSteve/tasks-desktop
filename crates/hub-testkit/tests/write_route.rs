@@ -1,6 +1,6 @@
 //! The write route: the form is checked at the door, the engine does the
-//! work, a write is followed by a scan before the answer, and a dry run is
-//! none.
+//! work, a write is followed by a scan (in the background: the next read waits
+//! for it, the answer does not), and a dry run is none.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -201,7 +201,7 @@ async fn a_write_goes_through_and_the_next_read_is_the_new_state() {
     assert_eq!(doc["client_op_id"], "c-1");
     assert_eq!(doc["results"][0]["outcome"], "changed");
 
-    // The scan ran before the answer: the very next read is the new state.
+    // The scan after the write: the very next read is the new state.
     let (_, after) = get(&r, "/api/tasks/snapshot").await;
     assert_ne!(
         before["rev"], after["rev"],
@@ -209,8 +209,35 @@ async fn a_write_goes_through_and_the_next_read_is_the_new_state() {
     );
 }
 
+/// The answer of a write is the engine's: it does not wait for the scan after it (a scan of a large vault takes
+/// seconds), and the read after it still is the new state (it waits for that scan).
 #[tokio::test]
-async fn a_write_refused_as_a_conflict_reads_the_vault_again_before_it_answers() {
+async fn a_write_answers_before_the_scan_and_the_next_read_waits_for_it() {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    let r = rig("write-soon").await;
+    let (_, before) = get(&r, "/api/tasks/snapshot").await;
+    // From now on every scan takes this long; the write itself does not scan.
+    std::fs::write(r.vault.join(".fake-snapshot-ms"), "4000").unwrap();
+    let body = r#"{"client_op_id":"c-soon","ops":[{"op":"set","id":"alpha.nvim/t1","patch":{"status":"doing"}}]}"#;
+    let asked = std::time::Instant::now();
+    let (status, doc) = post(&r, "/api/tasks/ops", body, JSON, true).await;
+    let answered = asked.elapsed();
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["results"][0]["outcome"], "changed");
+    assert!(
+        answered < Duration::from_millis(3500),
+        "the answer waited for the scan: {answered:?}"
+    );
+    let (_, after) = get(&r, "/api/tasks/snapshot").await;
+    std::fs::remove_file(r.vault.join(".fake-snapshot-ms")).unwrap();
+    assert_ne!(
+        before["rev"], after["rev"],
+        "the read after the write was the old state"
+    );
+}
+
+#[tokio::test]
+async fn a_write_refused_as_a_conflict_makes_the_next_read_the_vault_again() {
     let _one_at_a_time = ONE_AT_A_TIME.lock().await;
     let r = rig("conflict").await;
     let (_, before) = get(&r, "/api/tasks/snapshot").await;
