@@ -279,6 +279,12 @@
         problem = t('capture.body_too_long', { max: BODY_MAX });
         return;
       }
+      // Another write is on its way: the page refuses this one with a toast, but the toast lies under the backdrop of
+      // this modal dialog (dimmed, inert, not read out). Said here as well, in the form that stays open.
+      if (app.saving) {
+        problem = t('write.busy');
+        return;
+      }
       const created = await app.createTask(names, title.trim(), fields, body);
       // After the task is made: a plain task becomes the folder of its assets.
       if (created) await app.attachAll(created, files, attach);

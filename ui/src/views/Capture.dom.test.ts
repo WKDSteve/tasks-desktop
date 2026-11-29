@@ -106,3 +106,30 @@ describe('Suggest fields: a job that waits for a yes', () => {
     expect(m.hub.dropped).toEqual([]);
   });
 });
+
+describe('Create while another write is on its way', () => {
+  it('says why in the form, not only in a toast under the backdrop, and keeps the form', async () => {
+    const m = make({ token: 't' });
+    made = m;
+    await m.app.start(null);
+    m.app.stop();
+    const target = document.createElement('div');
+    document.body.append(target);
+    mounted = mount(Capture, { target, props: { app: m.app } });
+    m.app.openCapture();
+    await settle();
+    const title = document.querySelector<HTMLInputElement>('input[maxlength="300"]');
+    if (!title) throw new Error('no title field');
+    title.value = 'Typed while the board saves';
+    title.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    m.app.saving = true;
+    document.querySelector('form')?.requestSubmit();
+    await vi.waitFor(() =>
+      expect(document.querySelector('dialog .problem')?.textContent).toBe(t(m, 'write.busy')),
+    );
+    expect(m.app.capturing).toBe(true);
+    expect(title.value).toBe('Typed while the board saves');
+    m.app.saving = false;
+  });
+});
