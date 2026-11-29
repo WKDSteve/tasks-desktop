@@ -372,6 +372,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("sheet_snap"), get(sheet_snap))
         .route(&r("finished"), get(finished))
         .route(&r("history"), get(history))
+        .route(&r("activity"), get(activity))
         .route(&r("waits"), get(waits))
         .route(&r("links"), get(links))
         .route(&r("enums"), get(enums))

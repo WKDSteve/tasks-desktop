@@ -1037,6 +1037,32 @@ pub(super) async fn finished(State(st): State<Arc<Shared>>, RawQuery(query): Raw
     }
 }
 
+/// `GET /api/tasks/activity?area=&since=&until=&by=`: the tasks created and finished per day or week of a window, from
+/// the files alone (capability `activity`). A read the page asks once per filter and window and then plays back (the
+/// time travel of the timeline); the counting is the engine's, which also checks the days, `by` and the number of rows.
+pub(super) async fn activity(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+    let params = match parse_query(query.as_deref(), &["area", "since", "until", "by"]) {
+        Ok(p) => p,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
+    };
+    if let Some(area) = params.get("area")
+        && crate::config::valid_area_name(area).is_err()
+    {
+        return error_body(StatusCode::BAD_REQUEST, "bad_query", "area is not a name");
+    }
+    let mut request = serde_json::Map::new();
+    for key in ["area", "since", "until", "by"] {
+        if let Some(value) = params.get(key) {
+            request.insert(key.to_owned(), json!(value));
+        }
+    }
+    let request = serde_json::Value::Object(request);
+    match ask(&st, Calls::Activity, Some(&request)).await {
+        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
+        Err(response) => response,
+    }
+}
+
 /// `GET /api/tasks/history?area=&since=&until=&resolution=`: the figures of the overview over time (open, ready, with a
 /// value, ...), one point per day or week. A read; the series is the engine's (it writes the figures down below
 /// `_Telemetry/history` of the vault), the page only draws it. The days and the resolution are checked by the engine.

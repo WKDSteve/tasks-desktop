@@ -3,10 +3,12 @@
 // the tests that mount a component in a DOM (`*.dom.test.ts`) share it, so both test the app as it is, not a copy.
 
 import type { IntentAnswer } from './intent';
-import { ApiError, type AssetAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type SetupInfo, type SetupStep, type VaultList } from './api';
+import { ApiError, type ActivityQuery, type AssetAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type SetupInfo, type SetupStep, type VaultList } from './api';
 import { App, type Env } from './app.svelte';
 import type { CachedList, ListStore } from './cache';
 import type {
+  Activity,
+  ActivityRow,
   ChecklistDocument,
   ChecklistEntry,
   Checklists,
@@ -22,6 +24,57 @@ import type { RepoStatus } from './repoStatus';
 
 /** The reads of the tab "Lernpläne" over all paths, by the name of their route. */
 export type LearnReadName = 'learn_next' | 'learn_notes' | 'learn_evidence' | 'learn_history' | 'competences';
+
+/** One row of `tasks.activity` for the tests: a day (or the days `start`..`end`), created and finished. */
+export function activityRow(start: string, created: number, finished: number, end = start): ActivityRow {
+  return {
+    start,
+    end,
+    created,
+    finished,
+    balance: finished - created,
+    ...(created > 0 ? { ratio: Math.round((finished / created) * 100) / 100 } : {}),
+    effort_days_done: 0,
+    done_without_effort: finished,
+    effort_days_new: 0,
+    new_without_effort: created,
+    lead_days: { count: 0, missing: finished },
+  };
+}
+
+/**
+ * A `tasks.activity` for the tests, by day: one row per day of the window (`since`..`until`, default the 3 days up to
+ * 2026-01-03), one task created and none finished each day unless `rows` says otherwise.
+ */
+export function activityOf(query: ActivityQuery, rows?: ActivityRow[]): Activity {
+  const since = query.since ?? '2026-01-01';
+  const until = query.until ?? '2026-01-03';
+  const days: ActivityRow[] = [];
+  if (!rows) {
+    for (let t = Date.parse(`${since}T00:00:00Z`); t <= Date.parse(`${until}T00:00:00Z`); t += 86_400_000) {
+      days.push(activityRow(new Date(t).toISOString().slice(0, 10), 1, 0));
+    }
+  }
+  const all = rows ?? days;
+  const created = all.reduce((n, r) => n + r.created, 0);
+  const finished = all.reduce((n, r) => n + r.finished, 0);
+  return {
+    schema: 1,
+    kind: 'tasks.activity',
+    generated_at: '2026-01-03T00:00:00Z',
+    vault: 'v',
+    engine: { name: 'tasks.nvim', version: '0' },
+    digest: 'sha256:00000000000000aa',
+    since,
+    until,
+    by: query.by ?? 'day',
+    ...(query.area !== undefined ? { area: query.area } : {}),
+    rows: all,
+    total: activityRow(since, created, finished, until),
+    undated: 0,
+    incomplete: [],
+  } as unknown as Activity;
+}
 
 export function snapshot(tasks: TaskEntry[], rev = 'rev:1'): Snapshot {
   return {
@@ -428,6 +481,23 @@ export class FakeHub {
   async history(query: { area?: string; since?: string; until?: string; resolution?: string }) {
     this.historyCalls.push(query);
     return this.historyDoc as never;
+  }
+  /**
+   * What `activity` answers: a document, or one made from the question (by default one row per day of the window,
+   * one task created and none finished each day). `activityCalls` is what it was asked, in order; `activityHold` holds
+   * the answers back until it settles; `activityFail` makes the engine refuse.
+   */
+  activityDoc: unknown | ((query: ActivityQuery) => unknown) = (query: ActivityQuery) => activityOf(query);
+  activityCalls: ActivityQuery[] = [];
+  activityHold: Promise<void> | null = null;
+  activityFail = false;
+  async activity(query: ActivityQuery, signal?: AbortSignal): Promise<Activity> {
+    this.activityCalls.push(query);
+    if (this.activityHold) await this.activityHold;
+    if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    if (this.activityFail) throw new ApiError(503, 'engine_busy', 'x');
+    const doc = typeof this.activityDoc === 'function' ? (this.activityDoc as (q: ActivityQuery) => unknown)(query) : this.activityDoc;
+    return doc as Activity;
   }
   async waits() {
     this.waitsCalls += 1;

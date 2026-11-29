@@ -269,6 +269,11 @@ const READ_METHODS = [
 const BY_ID = ['task', 'done_preview', 'plan_for'];
 /** The learning path of the fixture (`tasks.path` takes the id of a path, not of a task). */
 const PATH_CASE = ['path', JSON.stringify({ id: 'lib.nvim/lua-lernen' })];
+/** The activity per day and per week of a window with days of its own (the default window ends today). */
+const ACTIVITY_CASES = [
+  ['activity', JSON.stringify({ since: '2025-06-01', until: '2026-12-31', by: 'day' })],
+  ['activity', JSON.stringify({ since: '2025-06-01', until: '2026-12-31', by: 'week', area: 'lib.nvim' })],
+];
 
 const mask = (text) =>
   text.trim().replace(/"generated_at":"[^"]*"/g, '"generated_at":"*"').replace(/"time":"\d\d:\d\d"/g, '"time":"*"').replace(/"engine":\{[^}]*\}/g, '"engine":{*}');
@@ -296,7 +301,7 @@ function nvimCaller(t, label, vault) {
 test('every read method answers a document of the engine, not an error', async () => {
   const e = await engine();
   const id = JSON.parse(e.call('list', null, { root: ROOT }).text).items[0].id;
-  const cases = [...READ_METHODS.map((m) => [m]), ...BY_ID.map((m) => [m, JSON.stringify({ id })]), PATH_CASE];
+  const cases = [...READ_METHODS.map((m) => [m]), ...BY_ID.map((m) => [m, JSON.stringify({ id })]), PATH_CASE, ...ACTIVITY_CASES];
   for (const [method, params] of cases) {
     const doc = JSON.parse(e.call(method, params ? `{"params":${params}}` : null, { root: ROOT }).text);
     assert.notEqual(doc.kind, 'tasks.error', `${method}: ${doc.message}`);
@@ -307,7 +312,7 @@ test('every read method answers as nvim does on the same commit', { skip: NEEDS_
   const nvim = nvimCaller(t, 'compare', () => fixture);
   const e = await engine();
   const id = JSON.parse(e.call('list', null, { root: ROOT }).text).items[0].id;
-  const cases = [...READ_METHODS.map((m) => [m]), ...BY_ID.map((m) => [m, JSON.stringify({ id })]), PATH_CASE];
+  const cases = [...READ_METHODS.map((m) => [m]), ...BY_ID.map((m) => [m, JSON.stringify({ id })]), PATH_CASE, ...ACTIVITY_CASES];
   for (const [method, params] of cases) {
     const web = e.call(method, params ? `{"params":${params}}` : null, { root: ROOT }).text;
     assert.equal(mask(web), mask(nvim(method, params)), `${method} differs`);
@@ -343,6 +348,9 @@ test('the edge cases of a real vault answer as nvim does, for every read method 
     if (mask(web) !== mask(there)) differs.push(`${method} ${params ?? ''}`.trim());
   };
   for (const method of READ_METHODS) check(method);
+  // the activity of the edge vault: days that are none, finished files without a day, CRLF heads (by week: some years)
+  for (const [method, params] of ACTIVITY_CASES) check(method, params);
+  check('activity', JSON.stringify({ since: '2020-01-01', until: '2026-12-31', by: 'week' }));
   // `list` and `finished` give a page of 100 at most: every page, by the offset, each compared with nvim's.
   const pages = (method) => {
     const items = [];

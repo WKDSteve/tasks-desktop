@@ -1,6 +1,7 @@
 // The hub's routes, as typed calls. Only the shapes the UI needs.
 
 import type {
+  Activity,
   Areas,
   Check,
   Ci,
@@ -48,6 +49,14 @@ import { ApiError, failure, HubClient, textOf, type Hello, type SnapshotResult a
 // The transport (the bearer token, the refusal, the pairing code, hello, the snapshot with its tag, rescan) is the
 // kit's; this file is the routes of the tasks.
 export { ApiError, type Hello };
+
+/** What `activity` is asked for: an area (or group), the days of the window (both included), day or week. */
+export interface ActivityQuery {
+  area?: string;
+  since?: string;
+  until?: string;
+  by?: 'day' | 'week';
+}
 
 /** What `finished` is asked for: the days, an area or a plan, a page, and the CI states (capability `finished_ci`). */
 export interface FinishedQuery {
@@ -996,6 +1005,18 @@ export class Hub extends HubClient<Snapshot> {
       );
     const path = `/api/tasks/finished${parts.length > 0 ? `?${parts.join('&')}` : ''}`;
     return this.json<Finished>(path, signal ? { signal } : undefined);
+  }
+
+  /**
+   * What was created and finished per day or week of a window, from the files alone (capability `activity`): asked
+   * once per filter and window and played back by the page (the time travel), never once per frame.
+   */
+  activity(query: ActivityQuery, signal?: AbortSignal): Promise<Activity> {
+    const parts = Object.entries(query)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`);
+    const path = `/api/tasks/activity${parts.length > 0 ? `?${parts.join('&')}` : ''}`;
+    return this.json<Activity>(path, signal ? { signal } : undefined);
   }
 
   /** The figures of the overview over time, one point per day or week (the engine keeps the series). */

@@ -29,9 +29,10 @@ import {
 import { addOps, type AddTarget } from './picker';
 import { connectOp, edgeOp, parseGraphOrder, phaseOp, type DepEdge, type EdgeAction, type EdgeKind, type GraphOrder } from './depGraph';
 import { COLUMNS, columnsOf, isColumn, neighbourColumn, placeNear, stepInGroup, type Column, type Move } from './board';
-import { ApiError, type AgentKind, type AgentTab, type AiDesktop, type BoardRequest, type BoardSaved, type CheckAll, type SheetRunState, type Hub, type HubArea, type HubAreas, type SearchResult, type VaultList } from './api';
+import { ApiError, type ActivityQuery, type AgentKind, type AgentTab, type AiDesktop, type BoardRequest, type BoardSaved, type CheckAll, type SheetRunState, type Hub, type HubArea, type HubAreas, type SearchResult, type VaultList } from './api';
 import { cacheableClass, cacheableList, type CachedList, type ListStore } from './cache';
 import type {
+  Activity,
   ContactDocument,
   ContactEntry,
   DonePreview,
@@ -5026,6 +5027,11 @@ export class App {
   setStatsHistory(prefs: HistoryPrefs): void {
     this.statsHistory = prefs;
     safe(() => this.env.prefs.setItem('tasks-desktop.stats-history', JSON.stringify(prefs)));
+  }
+
+  /** Created and finished per day or week of a window (capability `activity`; the engine counts, the page plays it). */
+  activity(query: ActivityQuery, signal?: AbortSignal): Promise<Activity> {
+    return this.env.hub.activity(query, signal);
   }
 
   /** The figures of the overview over time (the engine keeps the series; the page only draws it). */

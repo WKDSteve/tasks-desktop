@@ -820,6 +820,20 @@ export function createWebHub(deps: HubDeps): WebHub {
         }
         return passOn('history', params);
       }
+      case 'activity': {
+        // created and finished per day or week of a window (capability `activity`); the engine checks the days, `by`
+        // and the number of rows, as for the hub of the machine
+        const q = parseQuery(query, ['area', 'since', 'until', 'by']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const area = q.get('area');
+        if (area !== undefined && !validAreaName(area)) return errorBody(400, 'bad_query', 'area is not a name');
+        const params: Record<string, unknown> = {};
+        for (const key of ['area', 'since', 'until', 'by']) {
+          const v = q.get(key);
+          if (v !== undefined) params[key] = v;
+        }
+        return passOn('activity', params);
+      }
       case 'waits': {
         const q = parseQuery(query, ['area']);
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);

@@ -92,7 +92,7 @@ pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of the contract `tasks-export/1` and `tasks-ops/1`: the table of this app. The seam
 /// reads the flags of each entry; it knows no call by name.
-static SPECS: [MethodSpec; 38] = [
+static SPECS: [MethodSpec; 39] = [
     MethodSpec::bare("hello", "tasks.hello"),
     MethodSpec::bare("snapshot", "tasks.snapshot"),
     MethodSpec::read("list", "tasks.list"),
@@ -144,6 +144,9 @@ static SPECS: [MethodSpec; 38] = [
     // The contacts as one vCard or CSV text to save (capability `contacts_export`); the import is the operation
     // `contacts_import` of `ops`.
     MethodSpec::read("contacts_export", "tasks.contacts_export"),
+    // Created and finished per day or week of a window, from the files alone: fetched once, played back by the page
+    // (capability `activity`).
+    MethodSpec::read("activity", "tasks.activity"),
 ];
 
 /// The calls of the tasks engine, by name.
@@ -189,9 +192,10 @@ impl Calls {
     pub const Checklists: Method = Method::new(&SPECS[35]);
     pub const Checklist: Method = Method::new(&SPECS[36]);
     pub const ContactsExport: Method = Method::new(&SPECS[37]);
+    pub const Activity: Method = Method::new(&SPECS[38]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 38] = [
+    pub const ALL: [Method; 39] = [
         Self::Hello,
         Self::Snapshot,
         Self::List,
@@ -230,6 +234,7 @@ impl Calls {
         Self::Checklists,
         Self::Checklist,
         Self::ContactsExport,
+        Self::Activity,
     ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.
@@ -282,6 +287,6 @@ mod table_tests {
             assert_eq!(Calls::parse(m.as_str()), Some(m));
             assert!(m.reply_kind().starts_with("tasks."), "{}", m.as_str());
         }
-        assert_eq!(Calls::ALL.len(), 38);
+        assert_eq!(Calls::ALL.len(), 39);
     }
 }

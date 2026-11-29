@@ -326,6 +326,29 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             ]);
             doc["incomplete"] = json!([]);
         }
+        "activity" => {
+            doc["digest"] = json!("sha256:00000000000000aa");
+            doc["since"] = params.get("since").cloned().unwrap_or(json!("2026-01-01"));
+            doc["until"] = params.get("until").cloned().unwrap_or(json!("2026-01-02"));
+            doc["by"] = params.get("by").cloned().unwrap_or(json!("day"));
+            if let Some(area) = params.get("area") {
+                doc["area"] = area.clone();
+            }
+            let row = |day: &str, created: u32, finished: u32| {
+                json!({
+                    "start": day, "end": day, "created": created, "finished": finished,
+                    "balance": i64::from(finished) - i64::from(created),
+                    "effort_days_done": 0, "done_without_effort": finished,
+                    "effort_days_new": 0, "new_without_effort": created,
+                    "lead_days": { "count": 0, "missing": finished },
+                })
+            };
+            doc["rows"] = json!([row("2026-01-01", 2, 1), row("2026-01-02", 1, 0)]);
+            doc["total"] = row("2026-01-01", 3, 1);
+            doc["total"]["end"] = json!("2026-01-02");
+            doc["undated"] = json!(0);
+            doc["incomplete"] = json!([]);
+        }
         "waits" => {
             doc["rev"] = json!("rev:aaaaaa");
             doc["digest"] = json!("sha256:00000000000000aa");

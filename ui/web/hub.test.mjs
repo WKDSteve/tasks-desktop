@@ -70,6 +70,9 @@ test('a request the Rust hub refuses never reaches the engine', async () => {
     ['finished?limit=-1', 400, 'bad_query'],
     ['finished?offset=x', 400, 'bad_query'],
     ['waits?x=1', 400, 'bad_query'],
+    ['activity?x=1', 400, 'bad_query'],
+    ['activity?area=..', 400, 'bad_query'],
+    ['activity?by=day&by=week', 400, 'bad_query'],
     ['waits?area=..', 400, 'bad_query'],
     ['links?x=1', 400, 'bad_query'],
     ['areas?x=1', 400, 'bad_query'],
@@ -108,7 +111,7 @@ test('a request the Rust hub refuses never reaches the engine', async () => {
 
 test('a valid read passes its parameters to the engine and the document back unchanged', async () => {
   const doc = '{"kind":"tasks.task","x":1}';
-  const h = hub({ task: doc, next: '{"n":1}', order: '{"o":1}', plan_for: '{"p":1}', finished: '{"f":1}', done_preview: '{"d":1}', waits: '{"w":1}', paths: '{"ps":1}' });
+  const h = hub({ task: doc, next: '{"n":1}', order: '{"o":1}', plan_for: '{"p":1}', finished: '{"f":1}', done_preview: '{"d":1}', waits: '{"w":1}', paths: '{"ps":1}', activity: '{"ac":1}' });
   const r = await h.get('task?id=lib.nvim/alpha');
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-type'), 'application/json');
@@ -128,6 +131,8 @@ test('a valid read passes its parameters to the engine and the document back unc
   await h.get('paths?include_done=1');
   await h.get('paths?area=lib.nvim');
   await h.get('paths?levels=1');
+  // created and finished per day of a window (capability `activity`, the time travel)
+  await h.get('activity?area=lib.nvim&since=2026-01-01&until=2026-03-31&by=day');
   assert.deepEqual(h.calls, [
     ['task', { params: { id: 'lib.nvim/alpha' } }],
     ['next', { params: { n: 3, actor: 'cdx', area: 'lib.nvim' } }],
@@ -142,6 +147,7 @@ test('a valid read passes its parameters to the engine and the document back unc
     ['paths', { params: { include_done: true } }],
     ['paths', { params: { area: 'lib.nvim' } }],
     ['paths', { params: { levels: true } }],
+    ['activity', { params: { area: 'lib.nvim', since: '2026-01-01', until: '2026-03-31', by: 'day' } }],
   ]);
 });
 

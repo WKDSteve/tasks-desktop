@@ -132,6 +132,36 @@ async fn a_page_of_finished_tasks_of_a_plan_has_the_size_the_engine_takes() {
     );
 }
 
+/// The time travel asks the activity of a window by day once (`MAX_DAYS` of `ui/src/lib/timeTravelData.ts`): one row per
+/// day, oldest first; 800 days are taken, 801 are refused.
+#[tokio::test]
+async fn the_activity_by_day_has_a_row_per_day_and_the_size_the_page_asks() {
+    let Some((engine, _)) = engine().await else {
+        return;
+    };
+    let params = json!({ "since": "2026-01-01", "until": "2026-01-31", "by": "day" });
+    let reply = engine
+        .call(Calls::Activity, Some(&params))
+        .await
+        .expect("activity");
+    assert_eq!(reply.kind, "tasks.activity");
+    let doc: Value = serde_json::from_str(&reply.text).unwrap();
+    let rows = doc["rows"].as_array().expect("rows");
+    assert_eq!(rows.len(), 31, "{doc}");
+    assert_eq!(rows[0]["start"], "2026-01-01");
+    assert_eq!(rows[30]["end"], "2026-01-31");
+    let most = json!({ "since": "2024-09-21", "until": "2026-11-29", "by": "day" });
+    engine
+        .call(Calls::Activity, Some(&most))
+        .await
+        .expect("800 days are taken");
+    let more = json!({ "since": "2024-09-20", "until": "2026-11-29", "by": "day" });
+    assert!(
+        engine.call(Calls::Activity, Some(&more)).await.is_err(),
+        "801 days are refused: MAX_DAYS is the engine's limit"
+    );
+}
+
 #[tokio::test]
 async fn the_engine_is_found_and_probed() {
     let Some((engine, setup)) = engine().await else {

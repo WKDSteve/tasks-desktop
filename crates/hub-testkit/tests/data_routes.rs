@@ -293,6 +293,25 @@ async fn next_passes_only_what_was_asked_and_with_the_right_types() {
 }
 
 #[tokio::test]
+async fn activity_passes_the_area_the_days_and_the_resolution_on() {
+    let h = hub(Some(fake_engine()), ready()).await;
+    let r = get(
+        &h,
+        "/api/tasks/activity?area=alpha.nvim&since=2026-03-01&until=2026-03-31&by=week",
+        &[],
+    )
+    .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc: Value = serde_json::from_str(&r.body).unwrap();
+    assert_eq!(doc["kind"], "tasks.activity", "{doc}");
+    assert_eq!(doc["area"], "alpha.nvim", "{doc}");
+    assert_eq!(doc["since"], "2026-03-01", "{doc}");
+    assert_eq!(doc["until"], "2026-03-31", "{doc}");
+    assert_eq!(doc["by"], "week", "{doc}");
+    assert_eq!(doc["rows"].as_array().map(Vec::len), Some(2), "{doc}");
+}
+
+#[tokio::test]
 async fn order_passes_the_sort_and_the_area_and_nothing_else() {
     let h = hub(Some(fake_engine()), ready()).await;
     let r = get(&h, "/api/tasks/order?sort=prio-effort&area=alpha.nvim", &[]).await;
@@ -450,6 +469,9 @@ async fn queries_that_are_not_plain_are_refused_before_the_engine() {
         "/api/tasks/history?x=1",
         "/api/tasks/history?area=..",
         "/api/tasks/history?since=2026-01-01&since=2026-01-02",
+        "/api/tasks/activity?x=1",
+        "/api/tasks/activity?area=..",
+        "/api/tasks/activity?by=day&by=week",
         "/api/tasks/waits?x=1",
         "/api/tasks/waits?area=..",
         "/api/tasks/waits?area=a&area=b",
