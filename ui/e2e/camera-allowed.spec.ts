@@ -74,7 +74,10 @@ test('a camera that gives no picture for a while: the recording is stopped only 
       };
       const stream = canvas.captureStream(30);
       draw();
-      setTimeout(() => setInterval(draw, 33), 3000);
+      setTimeout(() => {
+        (window as unknown as { resumedAt?: number }).resumedAt = Date.now();
+        setInterval(draw, 33);
+      }, 3000);
       return stream;
     };
   });
@@ -84,11 +87,17 @@ test('a camera that gives no picture for a while: the recording is stopped only 
   await page.getByRole('group', { name: 'Video' }).getByRole('button', { name: 'Record a video' }).click();
   const taking = float.getByRole('group', { name: 'Record a video' });
   await expect(taking.getByRole('status')).toContainText('Recording', { timeout: 15_000 });
-  const began = Date.now();
   await picturesFlowed(taking);
   // The stop waits for the pictures that came after the pause, not for a fixed time: a recording stopped before them
   // would hold no picture of the recording at all when the encoder is late (the 110 bytes of CI run 46159098587).
-  expect(Date.now() - began).toBeGreaterThan(2000);
+  // Measured from the moment the camera gave pictures again (not from "Recording", which a busy start can move past
+  // most of the pause): they came, and the stop waited for some of them.
+  const sinceResumed = await page.evaluate(() => {
+    const at = (window as unknown as { resumedAt?: number }).resumedAt;
+    return at === undefined ? null : Date.now() - at;
+  });
+  expect(sinceResumed).not.toBeNull();
+  expect(sinceResumed ?? 0).toBeGreaterThan(300);
   await taking.getByRole('button', { name: 'Stop and attach' }).click();
   await expect(attached).toHaveValue(/^\[video-\d{8}-\d{6}\.webm\]/, { timeout: WRITE_BUDGET });
   const clips = readdirSync(join(dir, 'assets', 'videos'));
