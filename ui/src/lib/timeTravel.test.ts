@@ -98,6 +98,13 @@ describe('step, jump, today and the scrubber', () => {
     expect(seek(play(p), 12.5)).toMatchObject({ pos: 12.5, playing: false, glide: null });
     expect(seek(p, -4).pos).toBe(0);
   });
+
+  it('a day that is not a number (an empty scrubber) leaves the position alone', () => {
+    const p = createPlayer({ span: 100, pos: 40 });
+    expect(seek(p, Number.NaN).pos).toBe(40);
+    expect(run(jump(p, Number.NaN), 500).pos).toBe(40);
+    expect(run(play(seek(p, Number.POSITIVE_INFINITY)), 1000).pos).toBeCloseTo(43);
+  });
 });
 
 describe('the glide of a step (D8)', () => {

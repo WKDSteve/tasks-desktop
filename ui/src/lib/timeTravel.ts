@@ -119,6 +119,7 @@ export function target(p: Player): number {
 
 /** Glide to a position (cut at both ends); with reduced motion it is there at once. */
 export function glideTo(p: Player, to: number): Player {
+  if (!Number.isFinite(to)) return p;
   const goal = clamp(to, 0, p.span);
   if (p.reduced || goal === p.pos) return { ...p, pos: goal, glide: null };
   return { ...p, glide: { from: p.pos, to: goal, elapsed: 0, duration: glideMs(p.speed) } };
@@ -156,6 +157,7 @@ export const first = (p: Player): Player => jump(p, 0);
 
 /** The scrubber: straight to the day, no glide, held. */
 export function seek(p: Player, day: number): Player {
+  if (!Number.isFinite(day)) return { ...p, playing: false, glide: null };
   return { ...p, playing: false, glide: null, pos: clamp(day, 0, p.span) };
 }
 
