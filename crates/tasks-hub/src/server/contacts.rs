@@ -61,6 +61,15 @@ pub(super) async fn contacts(
         Err(why) => return bad_query(why),
     };
     let device = is_device(caller.as_deref());
+    // A phone asks only for an area it may see: the engine refuses an unknown area, so the answer for a private one (an
+    // empty page, `partial` by `limit`) would tell the phone that it exists and how many contacts it holds.
+    if device
+        && request["area"]
+            .as_str()
+            .is_some_and(|area| !device_cut::released(&st.rt().classes, area))
+    {
+        return not_found();
+    }
     match ask_as(&st, device, Calls::Contacts, Some(&request)).await {
         // A phone gets the contacts of the released areas, cut (`device_cut::contacts`, MOB-02).
         Ok(reply) if device => {

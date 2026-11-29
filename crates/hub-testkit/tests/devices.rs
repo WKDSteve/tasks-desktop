@@ -511,6 +511,28 @@ async fn a_phone_reads_the_contacts_of_released_areas_and_writes_them_only_where
         !doc["items"][0].to_string().contains("example.org"),
         "{doc}"
     );
+    // A private area asked by name is no area at all: the same 404 as one that does not exist, without asking the
+    // engine (an empty page of an existing area, `partial` by `limit=1&offset=k`, would tell that it is there and how
+    // many it holds).
+    let calls = || {
+        std::fs::read_to_string(r._dir.join("vault").join(".fake-calls-contacts"))
+            .unwrap_or_default()
+    };
+    let before = calls();
+    for area in ["secret-area", "beta.nvim", "nope"] {
+        let path = format!("/api/tasks/contacts?area={area}&limit=1&offset=1");
+        let (status, doc) = r.send("GET", &path, &phone, "").await;
+        assert_eq!(
+            (status, doc["error"]["code"].clone()),
+            (404, json!("not_found")),
+            "{area}: {doc}"
+        );
+    }
+    assert_eq!(
+        calls(),
+        before,
+        "the engine is not asked for an area the phone may not see"
+    );
     r.merge("contact", &one("alpha.nvim"));
     let (status, doc) = r
         .send("GET", "/api/tasks/contact?id=alpha.nvim/rick", &phone, "")
@@ -524,13 +546,20 @@ async fn a_phone_reads_the_contacts_of_released_areas_and_writes_them_only_where
     for word in ["example.org", "1234567", "Hidden", "secret-area", "E:/"] {
         assert!(!doc.to_string().contains(word), "{word} in {doc}");
     }
-    assert_eq!(doc["history"].as_array().unwrap().len(), 1, "{doc}");
+    // the meetings of an internal area are no history without the setting: who was there is what the meeting itself
+    // does not tell a phone either (its participants are cut)
+    assert_eq!(doc["history"], json!([]), "{doc}");
     r.merge("contact", &one("gamma.nvim"));
     let (status, doc) = r
         .send("GET", "/api/tasks/contact?id=gamma.nvim/rick", &phone, "")
         .await;
     assert_eq!(status, 200, "{doc}");
     assert!(doc["notes"].as_str().unwrap().contains("1234567"), "{doc}");
+    assert_eq!(
+        doc["history"],
+        json!([]),
+        "a public contact at an internal meeting: {doc}"
+    );
     for id in ["secret-area/rick", "beta.nvim/rick"] {
         let path = format!("/api/tasks/contact?id={id}");
         let (status, doc) = r.send("GET", &path, &phone, "").await;
@@ -609,6 +638,17 @@ async fn a_phone_reads_the_contacts_of_released_areas_and_writes_them_only_where
         .await;
     assert_eq!(status, 200, "{doc}");
     assert!(doc["notes"].as_str().unwrap().contains("1234567"), "{doc}");
+    let ids: Vec<&str> = doc["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        ["alpha.nvim/m1"],
+        "the internal meeting with the setting: {doc}"
+    );
     for op in [new("alpha.nvim"), set("alpha.nvim/rick")] {
         let (status, doc) = r.op(&phone, &op).await;
         assert_eq!(status, 200, "{op}: {doc}");

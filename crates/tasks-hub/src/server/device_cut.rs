@@ -1188,11 +1188,18 @@ pub(crate) fn contact(classes: &AreaPolicy, doc: &Value, release: Release) -> Op
         out.insert("body".to_owned(), json_str(""));
         out.insert("notes".to_owned(), json_str(""));
     }
+    // Only the meetings whose people the phone may see: who was there (`present`) is what the cut of an internal meeting
+    // without `meetings.internal_people` takes away (`meeting_people`), a history must not tell it either.
     let history: Vec<Value> = doc["history"]
         .as_array()
         .map_or(&[][..], Vec::as_slice)
         .iter()
-        .filter(|h| h["id"].as_str().is_some_and(|id| released_id(classes, id)))
+        .filter(|h| {
+            h["id"].as_str().is_some_and(|id| {
+                released_id(classes, id)
+                    && area_of(id).is_some_and(|area| meeting_people(classes, area, release))
+            })
+        })
         .map(|h| {
             Value::Object(copy(
                 h,
