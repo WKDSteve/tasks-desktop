@@ -172,3 +172,18 @@ describe('the start view', () => {
     expect(offered(root)).toContain('plan');
   });
 });
+
+describe('the start view kept as the project tree', () => {
+  it('stays shown as the choice where the engine knows no projects', async () => {
+    const m = make({ token: 't' });
+    made = m;
+    await m.app.start(null);
+    m.app.stop();
+    m.app.setDefaults({ startView: 'tree' });
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted = mount(DefaultsDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+    await settle();
+    expect(root.querySelector<HTMLSelectElement>('#defaults-view')?.value).toBe('tree');
+  });
+});

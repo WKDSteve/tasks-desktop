@@ -81,8 +81,9 @@
         onchange={(e) => app.setDefaults({ startView: parseDefaults(JSON.stringify({ startView: e.currentTarget.value })).startView })}
       >
         <option value="last">{t('defaults.start_view.last')}</option>
-        <!-- The project tree only where the engine knows projects, as in the menu and the palette. -->
-        {#each START_VIEWS.filter((view) => view !== 'tree' || app.can('projects')) as view (view)}
+        <!-- The project tree only where the engine knows projects, as in the menu and the palette; kept as the choice
+             it stays shown, so the field does not show another view than the one that is kept. -->
+        {#each START_VIEWS.filter((view) => view !== 'tree' || app.can('projects') || app.defaults.startView === 'tree') as view (view)}
           <option value={view}>{t(`nav.${view}` as Key)}</option>
         {/each}
       </select>

@@ -5593,6 +5593,8 @@ export class App {
         if (this.view === 'board' && !this.can('reorder')) this.view = 'today';
         if (this.view === 'done' && !this.can('finished')) this.view = 'today';
         if (this.view === 'views' && !this.can('views')) this.view = 'today';
+        // The project tree as the start view (kept, or of the defaults) where this engine knows no projects.
+        if (this.view === 'tree' && !this.can('projects')) this.view = 'today';
         break;
       } catch {
         this.connection = 'offline';
