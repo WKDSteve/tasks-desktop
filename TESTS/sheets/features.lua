@@ -14,6 +14,16 @@ return {
     docs = "README.md",
   },
   {
+    id = "tasks.contact-suggestions",
+    title = "The contacts in the meeting form: a name offered with its organisation, one contact fills address and role, a name two contacts have fills nothing; the meetings of a contact by link and by address, the latest first",
+    docs = "README.md",
+  },
+  {
+    id = "tasks.exercise-float",
+    title = "The task float of an exercise point: inside a wide and a narrow window, its field and buttons in reach, in the light and the dark theme",
+    docs = "README.md",
+  },
+  {
     id = "tasks.meetings-make",
     title = "A meeting from a quick line of the palette: nothing written before Create, its cover, a recording, a document; a meeting that is over opens on its result, is ticked and done",
     docs = "README.md",

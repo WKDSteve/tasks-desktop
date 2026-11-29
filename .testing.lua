@@ -205,6 +205,63 @@ return {
         },
         ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=", as = "link" },
       },
+      -- The same hub with the contacts and meetings of the sheet contact-suggestions (tools/sheet-contacts-vault.mjs: a
+      -- contact named by a link and by his address, two of one name, two of one address); everything else as
+      -- `levels-hub`. The engine must know `participant_contacts`.
+      ["contacts-hub"] = {
+        build = {
+          { "pnpm", "--dir", "ui", "build" },
+          { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
+        },
+        prepare = { "node", "tools/sheet-contacts-vault.mjs", "${temp}" },
+        run = { "target/debug/examples/setup-hub.exe" },
+        env = {
+          TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
+          TASKS_VAULT = "${temp}/vault",
+          TASKS_MARKER_DOCS = "",
+          TASKS_EXTRA_AREAS = "",
+          TASKS_LISTS_FILE = "${temp}/lists.json",
+          TASKS_FRECENCY_FILE = "${temp}/frecency.json",
+          TASKS_LINKS = "",
+          TASKS_TRUST_VAULT_LINT = "",
+          TASKS_DESKTOP_TAILNET = "",
+          NVIM_CONFIG_DIR = "",
+          TASKS_DESKTOP_NO_GH = "1",
+          TASKS_DESKTOP_EDITOR_LOG = "${temp}/editor.log",
+          TASKS_DESKTOP_PICK_RESULT = "${temp}/picked",
+          APPKIT_FAMILY_DIR = "${temp}/family",
+          AI_DESKTOP_CONFIG_DIR = "${temp}/ai-desktop",
+        },
+        ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=", as = "link" },
+      },
+      -- The same hub with one learning path and its exercise point (tools/sheet-exercise-vault.mjs: the task float of
+      -- TESTS/sheets/exercise-float.sheet.lua); everything else as `levels-hub`.
+      ["exercise-hub"] = {
+        build = {
+          { "pnpm", "--dir", "ui", "build" },
+          { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
+        },
+        prepare = { "node", "tools/sheet-exercise-vault.mjs", "${temp}" },
+        run = { "target/debug/examples/setup-hub.exe" },
+        env = {
+          TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
+          TASKS_VAULT = "${temp}/vault",
+          TASKS_MARKER_DOCS = "",
+          TASKS_EXTRA_AREAS = "",
+          TASKS_LISTS_FILE = "${temp}/lists.json",
+          TASKS_FRECENCY_FILE = "${temp}/frecency.json",
+          TASKS_LINKS = "",
+          TASKS_TRUST_VAULT_LINT = "",
+          TASKS_DESKTOP_TAILNET = "",
+          NVIM_CONFIG_DIR = "",
+          TASKS_DESKTOP_NO_GH = "1",
+          TASKS_DESKTOP_EDITOR_LOG = "${temp}/editor.log",
+          TASKS_DESKTOP_PICK_RESULT = "${temp}/picked",
+          APPKIT_FAMILY_DIR = "${temp}/family",
+          AI_DESKTOP_CONFIG_DIR = "${temp}/ai-desktop",
+        },
+        ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=", as = "link" },
+      },
       -- The same hub with the learning paths of the competence map (tools/sheet-pathmap-vault.mjs): a finished root, two
       -- projects where one needs the other, a soft requirement, a circle and an unknown id. The engine must know
       -- `requires`.
