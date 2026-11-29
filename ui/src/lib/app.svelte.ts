@@ -5055,7 +5055,9 @@ export class App {
     // there was (from Today) stays.
     if (!isStatsView(this.view)) this.historyFrom = { view: this.view, scroll };
     this.historyShown += 1;
-    if (!cardsOf(this.view).includes('history')) this.setView('statshistory');
+    // A window of one card other than the history shows the whole statistics again (the overview, scrolled to it).
+    const drawn = this.statsCard === null ? cardsOf(this.view).includes('history') : this.statsCard === 'history';
+    if (!drawn) this.setView(this.statsCard === null ? 'statshistory' : 'stats');
   }
 
   /** Back to where the history was opened from, scrolled as it was. */

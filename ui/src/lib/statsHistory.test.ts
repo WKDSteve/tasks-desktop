@@ -319,6 +319,24 @@ describe('the way to the history and back', () => {
     m.app.stop();
   });
 
+  it('shows the whole overview from a window of another card, and stays in a window of the history card', async () => {
+    const m = make({ token: 't' });
+    m.hub.capabilities = [...(m.hub.capabilities ?? []), 'history'];
+    await m.app.start(null);
+    // A window of the figures alone (#view=stats&card=figures): its view is the overview, which draws the history,
+    // but the window shows only the figures.
+    m.app.openCardRoute({ card: 'figures' });
+    m.app.openHistory('ready', 0);
+    expect(m.app.statsCard).toBeNull();
+    expect(m.app.view).toBe('stats');
+    expect(m.app.statsHistory.metric).toBe('ready');
+    m.app.openCardRoute({ card: 'history' });
+    m.app.openHistory('doing', 0);
+    expect(m.app.statsCard).toBe('history');
+    expect(m.app.statsHistory.metric).toBe('doing');
+    m.app.stop();
+  });
+
   it('forgets the way back when the statistics are left another way, and says so when a start meets a write on its way', async () => {
     const m = make({ token: 't' });
     m.hub.capabilities = [...(m.hub.capabilities ?? []), 'history'];
