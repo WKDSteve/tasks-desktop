@@ -134,7 +134,8 @@ test("plan: the paths are named once, in plan, never as a filter per job or per 
 test("plan: what changes every job is in every path list, and a failing plan runs everything", () => {
   const plan = jobText("plan");
   const common = plan.match(/common="([^"]+)"/)?.[1] ?? "";
-  for (const need of ["tools", ".github", "engine.lock", "mobile.lock", "Cargo.toml", "Cargo.lock", "ui/package.json", "ui/pnpm-lock.yaml"]) {
+  // `.gitattributes` decides how every file is checked out (line endings): a change of it reaches every job.
+  for (const need of ["tools", ".github", ".gitattributes", "engine.lock", "mobile.lock", "Cargo.toml", "Cargo.lock", "ui/package.json", "ui/pnpm-lock.yaml"]) {
     assert.ok(common.split(",").includes(need), `${need} is not in the common paths`);
   }
   assert.match(plan, /--job=ui="\$\{common\},ui"/);
@@ -152,8 +153,10 @@ test("plan: what changes every job is in every path list, and a failing plan run
   assert.doesNotMatch(ci, /outputs\.\w+ == 'run'/);
 });
 
-test("plan: a newer push ends the older run, and a run by hand takes nothing over", () => {
-  assert.match(ci, /cancel-in-progress: true/);
+test("plan: a newer push ends the older run on a branch only, and a run by hand takes nothing over", () => {
+  // On main a started run is finished (pushes closer than the longest job would cancel every run and starve the rolling build).
+  assert.match(ci, /cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}/);
+  assert.doesNotMatch(ci, /cancel-in-progress: true/);
   assert.match(ci, /workflow_dispatch:\n {4}inputs:\n {6}full:/);
   assert.match(jobText("plan"), /TESTING_REUSE: \$\{\{ inputs\.full && 'off' \|\| '' \}\}/);
 });

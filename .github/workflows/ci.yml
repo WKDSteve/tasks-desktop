@@ -20,8 +20,9 @@
 # - plan (Linux, first, seconds): `testing ci reuse` of testing.nvim decides per job whether an earlier push run of this
 #   workflow had it green for an ancestor of the commit with its paths unchanged since; such a job is skipped (shown as
 #   "reuse" in the summary of plan, and as skipped in the run, never silently green). The paths of every job are named
-#   once, in plan, not as filters per job. A run of a newer push ends the older one (concurrency below); the jobs the
-#   older run had green before count for the newer run. A run by hand with `full` takes nothing over.
+#   once, in plan, not as filters per job. On a branch a run of a newer push ends the older one, on main it does not
+#   (concurrency below); the jobs an older run had green count for the newer run. A run by hand with `full` takes nothing
+#   over.
 #
 # Tools: Rust, Python, Chrome, PowerShell and ShellCheck are the hosted images' own; Node is pinned below, pnpm by its
 # version, Neovim by tools/nvim.lock (checked against its SHA256). Actions are pinned by commit (concept 7.4); the
@@ -46,9 +47,12 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  # A newer push ends the run it overtakes, on main too: its jobs that were green before the cancel count for the newer
-  # run (job plan, testing ci reuse), so nothing is lost; the rolling build takes the newest green commit.
-  cancel-in-progress: true
+  # On a branch a newer push ends the run it overtakes: its jobs that were green before the cancel count for the newer run
+  # (job plan, testing ci reuse), so nothing is lost. On main a run that started is finished (Stefan, 2026-11-29: take over,
+  # do not cancel): pushes closer together than the longest job (rust, 13 to 16 minutes) would otherwise cancel every run
+  # before it is green, and the rolling build (the newest green commit) would build nothing. GitHub keeps one newer run
+  # waiting and drops the older waiting ones; the newer run takes over what the finished ones had green.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -112,7 +116,7 @@ jobs:
           LIB_NVIM_DIR: ${{ github.workspace }}/.deps/lib.nvim
         run: |
           # What changes every job: the tools, the workflows, the locks and manifests, the pins.
-          common="tools,.github,engine.lock,mobile.lock,Cargo.toml,Cargo.lock,deny.toml,ui/package.json,ui/pnpm-lock.yaml,ui/pnpm-workspace.yaml,.mwgrc"
+          common="tools,.github,.gitattributes,engine.lock,mobile.lock,Cargo.toml,Cargo.lock,deny.toml,ui/package.json,ui/pnpm-lock.yaml,ui/pnpm-workspace.yaml,.mwgrc"
           # What a built hub reads besides: the crates, the page, the scripts, the assets, the fixture.
           hub="${common},crates,ui,scripts,assets,e2e"
           jobs=(--job=ui="${common},ui")
