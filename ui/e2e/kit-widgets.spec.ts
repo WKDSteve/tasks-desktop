@@ -29,9 +29,7 @@ const focusedName = (page: Page): Promise<string> =>
   });
 
 test('Tab out of an open context menu closes it and moves on in the page from its trigger', async ({ page }) => {
-  // Red with the kit v0.90.1: the focus fell to the body. Fixed in appkit@35d219e; on again with the kit release that
-  // carries it (tasks-desktop/kit-mit-dem-tab-fix-des-kontextmenues-einbinden).
-  test.fixme(true, 'needs the appkit release with appkit@35d219e');
+  // Red with the kit up to v0.92.1: the focus fell to the body. Fixed in appkit@35d219e (v0.92.2).
   await pair(page);
   const trigger = page.locator('button.row').first();
   await trigger.focus();
