@@ -27,21 +27,30 @@
   let phase = $state<'loading' | 'ready' | 'failed'>('loading');
   let filter = $state<ReportFilter>({ ...NO_REPORT_FILTER });
 
-  // The list, read again when the view changes or a new snapshot came.
+  // The kind of the list shown (not state: the effect below must not follow it).
+  let listed: string | null = null;
+
+  // The list, read again when the view changes or a new snapshot came. A new state of the vault keeps the list shown
+  // until the new one is there (no loading line: the place in the list and the focus stay); another kind starts afresh.
   $effect(() => {
     void app.snapshot?.rev;
     const wanted = kind;
-    phase = 'loading';
+    if (listed !== wanted) {
+      listed = null;
+      found = [];
+      phase = 'loading';
+    }
     const abort = new AbortController();
     app
       .readReports(wanted, abort.signal)
       .then((doc) => {
         if (abort.signal.aborted) return;
         found = doc.items;
+        listed = wanted;
         phase = 'ready';
       })
       .catch(() => {
-        if (abort.signal.aborted) return;
+        if (abort.signal.aborted || listed === wanted) return;
         phase = 'failed';
       });
     return () => abort.abort();
@@ -149,7 +158,7 @@
   <div class="split">
     <nav class="list" aria-label={t('reports.list')}>
       {#if phase === 'loading'}
-        <p class="none" role="status">{t('reports.loading')}</p>
+        <p class="none" role="status" data-reports-loading>{t('reports.loading')}</p>
       {:else if phase === 'failed'}
         <p class="none" role="alert">{t('reports.failed')}</p>
       {:else if found.length === 0}

@@ -162,6 +162,27 @@ describe('the tab Documents', () => {
     expect(m.app.reportChoice).toBe(SPIKE.id);
   });
 
+  it('keeps the list while a new state of the vault reads it again: no loading line, the focused row keeps the focus', async () => {
+    const m = await boot();
+    const root = await show(m, 'reports');
+    const row = root.querySelector<HTMLButtonElement>(`[data-report="${SPIKE.id}"]`)!;
+    row.focus();
+    let seenLoading = false;
+    const watch = new MutationObserver(() => {
+      if (root.querySelector('[data-reports-loading]')) seenLoading = true;
+    });
+    watch.observe(root, { childList: true, subtree: true });
+    const reads = m.hub.reportQueries.length;
+    m.hub.doc = snapshot([task('pub/a', { etag: 'e2' })], 'rev:2');
+    await m.app.refresh();
+    await settle();
+    watch.disconnect();
+    expect(m.hub.reportQueries.length).toBe(reads + 1);
+    expect(seenLoading).toBe(false);
+    expect(rows(root)).toEqual([SPIKE.id, OTHER.id, OLDER.id]);
+    expect(document.activeElement).toBe(row);
+  });
+
   it('lists the reference works in their own view, and reads none of the reports there', async () => {
     const m = await boot();
     m.app.openReport(SPIKE.id);

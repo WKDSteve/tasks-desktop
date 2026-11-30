@@ -251,12 +251,14 @@ export function validReportId(id: string): boolean {
   return (
     validAreaName(area) &&
     name !== '' &&
-    name.length <= 200 &&
+    // bytes of UTF-8, as the hub counts them (`str::len`)
+    new TextEncoder().encode(name).length <= 200 &&
     !/[/\\]/.test(name) &&
     !name.startsWith('.') &&
     !name.includes('..') &&
+    // every control character, as the hub's `char::is_control` (C0, DEL and C1)
     // eslint-disable-next-line no-control-regex
-    !/[\u0000-\u001f\u007f]/.test(name)
+    !/[\u0000-\u001f\u007f-\u009f]/.test(name)
   );
 }
 

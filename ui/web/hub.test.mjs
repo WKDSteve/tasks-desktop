@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkEstimateRequest, createWebHub, parseQuery, validAreaName, validTaskId } from '../src/web/hub.ts';
+import { checkEstimateRequest, createWebHub, parseQuery, validAreaName, validReportId, validTaskId } from '../src/web/hub.ts';
 import { readCorpus } from '../src/web/search.ts';
 
 /**
@@ -40,6 +40,13 @@ test('what an id, an area and a query may be', () => {
   }
   for (const bad of ['', '.x', 'x.', 'x ', 'a/b', 'a,b', 'a:b', 'a\u0001', 'x'.repeat(129)]) assert.equal(validAreaName(bad), false, JSON.stringify(bad));
   assert.equal(validAreaName('lib.nvim'), true);
+  // The id of a report as the hub checks it (`valid_report_id`): a control character of C1 too, and at most 200 bytes
+  // of UTF-8 (150 umlauts are 300), whatever the query lets through.
+  for (const bad of ['lib.nvim/x\u0085y', `lib.nvim/${'ä'.repeat(150)}`, 'lib.nvim/ref/', 'lib.nvim/a\\b']) {
+    assert.equal(validReportId(bad), false, JSON.stringify(bad));
+  }
+  assert.equal(validReportId(`lib.nvim/${'ä'.repeat(100)}`), true);
+  assert.equal(validReportId('lib.nvim/ref/status'), true);
 
   assert.deepEqual([...parseQuery('', ['id'])], []);
   assert.deepEqual([...parseQuery('id=a/b&n=3', ['id', 'n'])], [['id', 'a/b'], ['n', '3']]);
