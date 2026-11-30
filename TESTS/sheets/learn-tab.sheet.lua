@@ -30,9 +30,11 @@ return {
       note = "paired: the tab is in the bar (the engine has the learning paths)",
     },
     {
-      expect = "[...document.querySelectorAll('button.mb-trigger')].map((b) => b.dataset.for).join(',')"
-        .. " === 'tasks,project,view,plan,check,office,lists,learn,options,help'",
-      note = "its place: after Lists, before Options (View, Plan and Check hold the views of the page)",
+      -- Documents stands between Lists and the learning plans when the engine has views of documents (`docViews`).
+      expect = "['tasks,project,view,plan,check,office,lists,docs,learn,options,help',"
+        .. " 'tasks,project,view,plan,check,office,lists,learn,options,help']"
+        .. ".includes([...document.querySelectorAll('button.mb-trigger')].map((b) => b.dataset.for).join(','))",
+      note = "its place: after Lists (and Documents), before Options (View, Plan and Check hold the views of the page)",
     },
     {
       expect = "document.querySelector('"
