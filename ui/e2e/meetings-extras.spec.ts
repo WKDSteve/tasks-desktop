@@ -149,6 +149,10 @@ test('the form names a meeting at the same time, and makes the meeting with its 
     await page.locator('[data-meetings-new]').click();
     const form = page.getByRole('dialog', { name: 'New meeting' });
     await expect(form).toBeVisible();
+    // The list of the zones is the browser's own (Intl.supportedValuesOf, Baseline 2022): it is filled.
+    const zones = form.locator('#meeting-zones option');
+    expect(await zones.count()).toBeGreaterThan(100);
+    await expect(form.locator('#meeting-zones option[value="Europe/Vienna"]')).toHaveCount(1);
     await form.getByRole('textbox', { name: 'Title' }).fill('Ext e2e m03');
     await form.getByRole('combobox', { name: 'Area' }).selectOption('lib.nvim');
     await form.getByLabel('Date').fill(day(4));

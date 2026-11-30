@@ -107,3 +107,33 @@ test('on a touch screen a tap on the label of a field shows its hint at once', a
   await expect(tip).toBeVisible();
   await expect(tip).toHaveText(TARGET);
 });
+
+test('the rows of About explain themselves on Tab: Build and the two pins show the popup, Escape closes it first', async ({
+  page,
+}) => {
+  await pair(page);
+  await page.getByRole('menuitem', { name: 'Help', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'About ...' }).click();
+  const dialog = page.getByRole('dialog', { name: 'About tasks-desktop' });
+  await expect(dialog).toBeVisible();
+  const tip = page.locator('#hint-tip');
+
+  for (const [label, text] of [
+    ['Build', /^The commit this program was built from/],
+    ['Tested with tasks.nvim', /^The commit the tests of this build ran against/],
+    ['Tested with lib.nvim', /^The commit the tests of this build ran against/],
+  ] as const) {
+    const term = dialog.getByText(label, { exact: true });
+    // Tab until the term has the focus: the dialog decides where the focus starts, the order of the rows is fixed.
+    await expect(async () => {
+      await page.keyboard.press('Tab');
+      await expect(term).toBeFocused({ timeout: 200 });
+    }).toPass({ timeout: 10_000 });
+    await expect(tip).toBeVisible();
+    await expect(tip).toHaveText(text);
+    // Escape takes the popup first; the dialog stays.
+    await page.keyboard.press('Escape');
+    await expect(tip).toBeHidden();
+    await expect(dialog).toBeVisible();
+  }
+});

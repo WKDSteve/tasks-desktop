@@ -575,3 +575,32 @@ test('a handle that throws is a failed result, never an exception', async () => 
   assert.equal(result.undone, true, 'before the first write there is nothing to take back');
   assert.deepEqual(mutating(disk.log), []);
 });
+
+test('the files are written in a fixed order, sorted by path: new ones, changed ones, removals last', async () => {
+  const { disk, baseline } = await opened({ ...VAULT, 'A/ROADMAP/tasks/d.md': 'task d' });
+  disk.log.length = 0;
+  const result = await writeBack({
+    root: disk.root,
+    baseline,
+    // given in no order: the engine's list is a set
+    changes: changes({
+      added: ['B/z.md', 'A/y.md', 'B/a.md'],
+      modified: ['A/ROADMAP/tasks/c.md', 'A/ROADMAP/tasks/a.md'],
+      removed: ['A/ROADMAP/tasks/d.md', 'A/ROADMAP/tasks/b.md'],
+    }),
+    files: filesOf({ 'B/z.md': 'z', 'A/y.md': 'y', 'B/a.md': 'a', 'A/ROADMAP/tasks/c.md': 'c2', 'A/ROADMAP/tasks/a.md': 'a2' }),
+  });
+  assert.equal(result.status, 'written', JSON.stringify(result));
+  const order = mutating(disk.log)
+    .filter((entry) => /^(close|remove) /.test(entry))
+    .map((entry) => entry.replace(/^close /, 'w ').replace(/^remove /, 'r '));
+  assert.deepEqual(order, [
+    'w A/y.md',
+    'w B/a.md',
+    'w B/z.md',
+    'w A/ROADMAP/tasks/a.md',
+    'w A/ROADMAP/tasks/c.md',
+    'r A/ROADMAP/tasks/b.md',
+    'r A/ROADMAP/tasks/d.md',
+  ]);
+});

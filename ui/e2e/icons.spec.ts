@@ -151,6 +151,17 @@ test('the icons of the categories are chosen in the defaults: another icon on th
     await expect(section.getByRole('alert')).toBeVisible();
     await expectAccessible(page, 'a wrong icon of a category');
     await expect(icon).toHaveText(BUG);
+    // One grapheme is one character, however many code points it has (Intl.Segmenter of the browser); two are not.
+    for (const [text, taken] of [
+      ['\u{1F469}\u200D\u{1F4BB}', true],
+      ['🇩🇪', true],
+      ['ab', false],
+      ['🇩🇪🇫🇷', false],
+    ] as const) {
+      await bug.fill(text);
+      if (taken) await expect(bug).not.toHaveAttribute('aria-invalid', 'true');
+      else await expect(bug).toHaveAttribute('aria-invalid', 'true');
+    }
     await bug.fill('🪲');
     await expect(section.getByRole('alert')).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Close' }).click();

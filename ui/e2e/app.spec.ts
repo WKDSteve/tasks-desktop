@@ -8190,6 +8190,17 @@ test('the actions of a row: only on the row under the pointer or with the focus,
   await page.keyboard.press('Escape');
   await expect(asking).toHaveCount(0);
 
+  // j and k move the selection: the selected row draws its bar, and the one it left does not.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const selected = page.locator('.rows .row-host:has([aria-current="true"]) .id');
+  for (const key of ['j', 'j', 'k']) {
+    await page.keyboard.press(key);
+    await expect(selected).toHaveCount(1);
+    const id = (await selected.innerText()).trim();
+    await expect.poll(drawn).toEqual([`${id}:move`]);
+  }
+  await expect(selected).toHaveText(await idOf(0));
+
   // More actions are a choice in Options > Defaults, each for itself.
   const defaults = page.getByRole('dialog', { name: 'Defaults' });
   const openDefaults = async () => {
@@ -9873,6 +9884,53 @@ test('a file from this computer is attached to a task: a plain task becomes a fo
   expect(statSync(asset).size).toBe(body.length);
   await expectAccessible(page, 'the detail with an attached file');
   expect(consoleProblems.get(page)).toEqual([]);
+});
+
+test('text, a picture, a sound and a video are attached by their content, and a program is refused in words', async ({ page }) => {
+  const slug = `upload-kinds-e2e-${Date.now().toString(36)}`;
+  const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${slug}.md`);
+  writeFileSync(file, `---\ntitle: Upload kinds e2e\nstatus: open\nkind: task\n---\n\nFiles of every kind come here.\n`);
+  await pair(page);
+  await showList(page);
+  await page.getByRole('searchbox', { name: /search/i }).first().fill('Upload kinds e2e');
+  await page.locator('button.row', { hasText: 'Upload kinds e2e' }).click();
+  const float = taskFloat(page);
+  await expect(float).toBeVisible();
+
+  // The start of each file is what the hub reads: a real header, not only a name.
+  const png = Buffer.from(
+    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4d90000000049454e44ae426082',
+    'hex',
+  );
+  const m4a = Buffer.concat([Buffer.from('00000020667479704d344120000000004d34412069736f6d', 'hex'), Buffer.alloc(64)]);
+  const webm = Buffer.concat([Buffer.from('1a45dfa39f4286810142f7810142f2810442f381084282847765626d', 'hex'), Buffer.alloc(64)]);
+  const kinds = [
+    { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('plain words\n') },
+    { name: 'dot.png', mimeType: 'image/png', buffer: png },
+    { name: 'memo.m4a', mimeType: 'audio/mp4', buffer: m4a },
+    { name: 'clip.webm', mimeType: 'video/webm', buffer: webm },
+  ];
+  const folder = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', slug);
+  const found = (name: string): string[] =>
+    existsSync(folder) ? readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((p) => p.replace(/\\/g, '/').endsWith(`/${name}`)) : [];
+  for (const kind of kinds) {
+    await float.locator('[data-file-picker]').setInputFiles(kind);
+    await expect(page.getByText('The file is attached: ').filter({ hasText: `/${kind.name}` })).toBeVisible({ timeout: WRITE_BUDGET });
+    await expect.poll(() => found(kind.name), { timeout: WRITE_BUDGET, message: JSON.stringify(existsSync(folder) ? readdirSync(folder, { recursive: true }) : []) }).toHaveLength(1);
+    expect(statSync(join(folder, found(kind.name)[0]!)).size).toBe(kind.buffer.length);
+  }
+
+  // A program is not taken: the page says so in words, not as a code of a failed write.
+  await float.locator('[data-file-picker]').setInputFiles({
+    name: 'tool.exe',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.concat([Buffer.from('MZ'), Buffer.alloc(126)]),
+  });
+  await expect(page.getByText('The hub takes no file of this type here, or its content is not what its name says: nothing was attached.')).toBeVisible({ timeout: WRITE_BUDGET });
+  await expect(page.getByText(/write\.failed/)).toHaveCount(0);
+  expect(found('tool.exe')).toEqual([]);
+  // The refusal is the hub's answer 415, which the browser logs as a failed resource: that one line is expected.
+  expect((consoleProblems.get(page) ?? []).filter((line) => !line.includes('status of 415'))).toEqual([]);
 });
 
 test('the test sheet of a task runs from the acceptance view, and says how it ended', async ({ page }) => {

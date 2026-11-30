@@ -1,0 +1,111 @@
+// The switch of the language never shows a key in place of a word: not while the other language loads (it is a chunk
+// of its own, i18n.ts `loadLang`), not when the page starts again in the language it remembers. A watcher in the page
+// collects every text that is a key of the page (the keys of i18n-en.ts) from the first paint on; the switch goes
+// English -> German -> English, with a reload in German in between, and the German words held back for a while so the
+// time in which a key could show is long. The native window of the installed hub starts the same page; its start is
+// left to a person (tasks-desktop/abnahme-sprache-umschalten-im-echten-hub-fenster-deutsch-kom).
+
+import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { STATE } from './global';
+import en from '../src/lib/i18n-en';
+
+test.use({ locale: 'en-US' });
+
+const state = (): { token: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string };
+
+// The keys a text node or a label could show by mistake: dotted keys only ("nav.today"), a bare word could be a word.
+const KEYS = Object.keys(en).filter((key) => key.includes('.'));
+
+/** Watch the page from its first paint for a text, a label or a title that is a key; `window.__keysSeen` has them. */
+async function watchKeys(page: Page): Promise<void> {
+  await page.addInitScript((keys) => {
+    const known = new Set(keys);
+    const seen = new Set<string>();
+    (window as unknown as { __keysSeen: Set<string> }).__keysSeen = seen;
+    const look = (text: string | null | undefined): void => {
+      const t = (text ?? '').trim();
+      if (t !== '' && known.has(t)) seen.add(t);
+    };
+    const visit = (node: Node): void => {
+      if (node.nodeType === Node.TEXT_NODE) return look(node.textContent);
+      if (!(node instanceof Element)) return;
+      for (const name of ['aria-label', 'title', 'placeholder']) look(node.getAttribute(name));
+      for (const child of node.childNodes) visit(child);
+    };
+    new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.type === 'characterData') look(r.target.textContent);
+        else if (r.type === 'attributes') look((r.target as Element).getAttribute(r.attributeName ?? ''));
+        else r.addedNodes.forEach(visit);
+      }
+    }).observe(document, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['aria-label', 'title', 'placeholder'],
+    });
+  }, KEYS);
+}
+
+/** Escape until the dialog is gone: the first one may close the hint popup of the control that has the focus. */
+async function closeDialog(page: Page, name: string): Promise<void> {
+  const dialog = page.getByRole('dialog', { name });
+  await expect(async () => {
+    if ((await dialog.count()) > 0) await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+}
+
+const keysSeen = (page: Page): Promise<string[]> =>
+  page.evaluate(() => [...(window as unknown as { __keysSeen: Set<string> }).__keysSeen]);
+
+const ENGLISH = ['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Documents', 'Learning plans', 'Options', 'Help'];
+const GERMAN = ['Arbeit', 'Projekt', /^\W*Ansicht$/, 'Planen', 'Prüfen', 'Office', 'Listen', 'Dokumente', 'Lernpläne', 'Optionen', 'Hilfe'];
+
+test('switching the language and starting again in it never shows a key, in the list and in a dialog', async ({ page }) => {
+  expect(KEYS.length).toBeGreaterThan(500);
+  await watchKeys(page);
+  // The German words are held back for a second each time they are asked for.
+  await page.route(/\/assets\/i18n-de-[^/]+\.js$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue().catch(() => undefined);
+  });
+  await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
+  await page.goto('/#view=list');
+  const bar = page.getByRole('menubar').getByRole('menuitem');
+  await expect(bar).toHaveText(ENGLISH);
+  await expect(page.locator('button.row').first()).toBeVisible();
+  // A dialog in English before the switch, and in German after the reload.
+  await page.getByRole('menuitem', { name: 'Help', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'About ...' }).click();
+  await expect(page.getByRole('dialog', { name: 'About tasks-desktop' })).toBeVisible();
+  await closeDialog(page, 'About tasks-desktop');
+
+  try {
+    await page.getByRole('menuitem', { name: 'Options' }).click();
+    await page.getByRole('menuitemradio', { name: 'Deutsch' }).click();
+    await expect(bar).toHaveText(GERMAN);
+    await expect(page.locator('button.row').first()).toBeVisible();
+
+    // The start in the remembered language: the first paint waits for its words.
+    await page.reload();
+    await expect(bar).toHaveText(GERMAN);
+    await page.getByRole('menuitem', { name: 'Hilfe', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Über ...' }).click();
+    await expect(page.getByRole('dialog', { name: 'Über tasks-desktop' })).toBeVisible();
+    await closeDialog(page, 'Über tasks-desktop');
+  } finally {
+    // Back to English for the tests after this one in the same profile.
+    await page.getByRole('menuitem', { name: 'Optionen' }).click();
+    await page.getByRole('menuitemradio', { name: 'English' }).click();
+    await expect(bar).toHaveText(ENGLISH);
+  }
+  expect(await keysSeen(page)).toEqual([]);
+
+  // The counter-check: a key put into the page is seen, so the empty list above means something.
+  await page.evaluate(() => document.body.append(Object.assign(document.createElement('span'), { textContent: 'nav.today' })));
+  await expect.poll(() => keysSeen(page)).toEqual(['nav.today']);
+});
