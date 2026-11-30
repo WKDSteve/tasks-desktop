@@ -18,6 +18,7 @@ pub mod discovery;
 pub mod docmap;
 pub mod editor;
 pub mod engine;
+pub mod enginevars;
 pub mod family;
 pub mod firststart;
 pub mod keeprunning;

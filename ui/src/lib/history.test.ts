@@ -56,6 +56,7 @@ function fakeApp(ids: string[]) {
     planChoice: '',
     pathChoice: '',
     reportChoice: '',
+    ruleChoice: '',
     sort: 'default',
     setSort(word) {
       this.sort = word;
@@ -102,7 +103,7 @@ describe('isPlace', () => {
 describe('installAppHistory', () => {
   // The places as the tests before the filter wrote them: what a place keeps is left out while it is as it came (a
   // filter with nothing on, every plan, the plan's order, the statistics by status and count, no learning path).
-  const AS_CAME: Partial<Place> = { filter: '{}', plan: '', sort: 'default', stats: 'status:count', path: '', report: '' };
+  const AS_CAME: Partial<Place> = { filter: '{}', plan: '', sort: 'default', stats: 'status:count', path: '', report: '', rule: '' };
   const places = (t: ReturnType<typeof tab>) =>
     t.entries.map((e) => {
       const state = (e as { state: Place } | null)?.state ?? null;
@@ -306,9 +307,19 @@ describe('the place in the address', () => {
     expect(placeRoute({ view: 'list', selectedId: null, path: 'a/p' })).toEqual({ view: 'list' });
     expect(placeRoute({ view: 'paths', selectedId: null, path: '' })).toEqual({ view: 'paths' });
     // the document read in the tab Documents, in its two views only
-    expect(routePlace(readRoute(reportRoute('ALL/ref/status')))).toEqual({ view: 'references', selectedId: null, report: 'ALL/ref/status' });
+    // (a link to a document closes the float of a rule: it names none)
+    expect(routePlace(readRoute(reportRoute('ALL/ref/status')))).toEqual({ view: 'references', selectedId: null, report: 'ALL/ref/status', rule: '' });
     expect(placeRoute({ view: 'reports', selectedId: null, report: 'ALL/2026-01-10_x' })).toEqual({ view: 'reports', report: 'ALL/2026-01-10_x' });
     expect(placeRoute({ view: 'list', selectedId: null, report: 'ALL/x' })).toEqual({ view: 'list' });
+    // ...and the rule open in its float over it: a middle click opens a new tab with it open
+    expect(routePlace(readRoute(`${reportRoute('ALL/2026-01-10_x')}&rule=ABC-12`))).toEqual({
+      view: 'reports',
+      selectedId: null,
+      report: 'ALL/2026-01-10_x',
+      rule: 'ABC-12',
+    });
+    expect(placeRoute({ view: 'reports', selectedId: null, report: 'ALL/x', rule: 'ABC-12' })).toEqual({ view: 'reports', report: 'ALL/x', rule: 'ABC-12' });
+    expect(placeRoute({ view: 'list', selectedId: null, rule: 'ABC-12' })).toEqual({ view: 'list' });
   });
 
   it('leaves the address of a window of one task to it', () => {

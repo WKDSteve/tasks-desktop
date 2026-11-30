@@ -2,6 +2,7 @@
 // that are maps, a clock that stands still. `make` builds an `App` on them; the tests of the state (app.test.ts) and
 // the tests that mount a component in a DOM (`*.dom.test.ts`) share it, so both test the app as it is, not a copy.
 
+import type { EngineVars } from './engineVars';
 import type { IntentAnswer } from './intent';
 import { ApiError, type ActivityQuery, type AssetAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type SetupInfo, type SetupStep, type VaultList } from './api';
 import { App, type Env } from './app.svelte';
@@ -15,7 +16,7 @@ import type {
   ContactDocument,
   ContactsExport,
   ContactEntry,
-  Contacts, ReportDocument, ReportEntry, Reports, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, View, Views } from './contract';
+  Contacts, ReportDocument, ReportEntry, Reports, RuleDocument, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, View, Views } from './contract';
 import { task } from './fixtures';
 import type { PrintSheet } from './export';
 import type { RemindersMail } from './reminders';
@@ -135,6 +136,16 @@ export class FakeHub {
     return on;
   };
   keepRunningRefused = false;
+  /** The variables the engine gets (`engine_vars`); null: the hub has no list. A name `FAILS` is refused as the hub would. */
+  engineVarsDoc: EngineVars | null = { vars: [{ name: 'RULES_VAULT', set: true }], defaults: ['RULES_VAULT'], max: 32 };
+  engineVarsSaved: string[][] = [];
+  engineVars = async (): Promise<EngineVars | null> => this.engineVarsDoc;
+  setEngineVars = async (names: string[]): Promise<EngineVars> => {
+    this.engineVarsSaved.push([...names]);
+    if (names.includes('FAILS')) throw new ApiError(409, 'engine_vars_refused', 'the engine does not start with these variables');
+    this.engineVarsDoc = { vars: names.map((name) => ({ name, set: name === 'RULES_VAULT' })), defaults: ['RULES_VAULT'], max: 32 };
+    return this.engineVarsDoc;
+  };
   /** ai-desktop as the hub finds it; null: the hub cannot say (the web variant). */
   aiDesktopFound: { installed: boolean; running: boolean } | null = { installed: false, running: false };
   aiDesktop = async (): Promise<{ installed: boolean; running: boolean } | null> => this.aiDesktopFound;
@@ -809,6 +820,15 @@ export class FakeHub {
     if (!report) throw new ApiError(404, 'not_found', 'no such report');
     const doc = this.reportDocs.get(id) ?? { text: `# ${report.title}\n`, refs: [] };
     return { kind: 'tasks.report', report, text: doc.text, text_truncated: false, refs: doc.refs } as unknown as ReportDocument;
+  }
+  /** The rules the double knows (`tasks.rule`), and what was asked; any other id is not_found. */
+  ruleDocs = new Map<string, { rule: RuleDocument['rule']; text: string }>();
+  ruleReads: string[] = [];
+  async rule(id: string): Promise<RuleDocument> {
+    this.ruleReads.push(id);
+    const doc = this.ruleDocs.get(id);
+    if (!doc) throw new ApiError(404, 'not_found', 'no such rule');
+    return { kind: 'tasks.rule', rule: doc.rule, text: doc.text, text_truncated: false } as unknown as RuleDocument;
   }
   contactBodies = new Map<string, Partial<ContactDocument>>();
   /** What `contacts_export` was asked and what it answers (the text of the file and how many contacts it holds). */

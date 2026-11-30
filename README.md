@@ -491,15 +491,30 @@ holds two views: **Reports** (`#view=reports`: the files below `ROADMAP/reports/
 occasion) and **Reference works** (`#view=references`: those below `ROADMAP/nachschlagewerke/`, kept current, with the
 day of their `Stand` line). Each lists its documents by area, newest first, with a filter by words, area and month; a
 click reads one beside the list (`&report=<id>` in the link, so a document can be bookmarked and opened in a new tab).
-The engine says which references of the text lead somewhere: a task (`lib.nvim/alpha`), another report or reference work
-and a file in a folder beside the report are links, everything else (a typo, a commit) stays text. A click opens an open
-task in its float, a finished one read only, another document in the reader (with **Back** to the one before) and names
-a file by its path; a middle click or Ctrl+click opens the link in a new tab. Both views are in the web variant too. The
-page reads them through two routes (a session needed, not for a paired phone):
+The engine says which references of the text lead somewhere: a task (`lib.nvim/alpha`), another report or reference work,
+a file in a folder beside the report and a rule of the rules-vault (`ABC-12`, when the engine finds it there once) are
+links, everything else (a typo, a commit) stays text. A click opens an open task in its float, a finished one read only,
+another document in the reader (with **Back** to the one before), a rule in a float with its title, ruleset, severity
+and text (`&rule=<ID>` in the link; Escape or Back closes it) and names a file by its path; a middle click or
+Ctrl+click opens the link in a new tab. The engine finds the rules-vault by its setting `reports.rules_vault` or by
+`RULES_VAULT`, which the hub passes on (Options > *Engine variables ...*). Both views are in the web variant too; there
+a rule id stays text (the browser has no rules-vault). The page reads them through three routes (a session needed, not
+for a paired phone):
 
 - `GET /api/tasks/reports?area=&kind=report|reference`: the documents of the vault or of an area.
 - `GET /api/tasks/report?id=<area>/<name>` (a reference work: `<area>/ref/<name>`): one document with its text, its
-  files and its references (`raw`, `kind`, `target`), as the engine reads them.
+  files and its references (`raw`, `kind`, `target`, a rule with its `ruleset`), as the engine reads them.
+- `GET /api/tasks/rule?id=<ID>`: one rule (`ABC-12`) with its title, ruleset, severity and text.
+
+**Engine variables** (Options > *Behaviour* > *Engine variables ...*, only in the page of the hub: the web variant has no
+process environment, and a phone does not change the settings of the PC). The engine runs with a short list of variables
+of the machine (`PATH`, `TEMP`, `HOME`, `REPOS_DIR` and the vault). This list names more that the hub passes on, with the
+value the machine has; a name that is not set there is not passed, and the page shows only whether each one is set,
+never its value. By default it is `RULES_VAULT` (the rules a report names). Saving checks the names (letters, digits and
+`_`, at most 32 names), writes `engine_vars` to `config.json` and starts the engine anew, the way choosing a vault does;
+a list the engine does not start with is refused and nothing changes. The routes, the page of the PC only:
+`GET /api/tasks/engine_vars` (`{ vars: [{ name, set }], defaults, max }`) and `POST /api/tasks/engine_vars`
+`{ "vars": ["NAME", ...] }`.
 
 The view **Learning plans › Overview** (`#view=learn`, the first of the tab) is the glance: the tile **My learning** with
 a period (**Today | Week | Month | Quarter | Year**, as the calendar has them, kept on this device) and, from the series

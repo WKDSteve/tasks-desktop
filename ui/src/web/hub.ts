@@ -242,6 +242,11 @@ export function validAreaName(name: string): boolean {
  * `<area>/<name>` of a report, `<area>/ref/<name>` of a reference work (`valid_report_id` of the hub): the area a name,
  * the name one file name without a way up. Which file it is, is the engine's to say.
  */
+/** A rule id as the hub checks it (`valid_rule_id`): capital letters, a dash, digits; at most 100 bytes. */
+export function validRuleId(id: string): boolean {
+  return id.length <= 100 && /^[A-Z]+-[0-9]+$/.test(id);
+}
+
 export function validReportId(id: string): boolean {
   const at = id.indexOf('/');
   if (at <= 0) return false;
@@ -877,6 +882,15 @@ export function createWebHub(deps: HubDeps): WebHub {
         const id = q.get('id');
         if (id === undefined || !validReportId(id)) return errorBody(400, 'bad_query', 'id must be <area>/<name>');
         return passOn('report', { id });
+      }
+      case 'rule': {
+        // one rule of the rules-vault (`valid_rule_id` of the hub); the browser has no rules-vault, so the engine
+        // answers not_found and a report names no rule as a reference here
+        const q = parseQuery(query, ['id']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const id = q.get('id');
+        if (id === undefined || !validRuleId(id)) return errorBody(400, 'bad_query', 'id must be a rule id like ABC-12');
+        return passOn('rule', { id });
       }
       case 'waits': {
         const q = parseQuery(query, ['area']);

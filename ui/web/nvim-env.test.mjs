@@ -22,6 +22,7 @@ const MACHINE = {
   TASKS_DESKTOP_TAILNET: 'machine.tailnet.ts.net',
   NVIM_CONFIG_DIR: 'E:/real/nvim',
   CLAUDE_CODE_SESSION_ID: 'session-of-the-person',
+  RULES_VAULT: 'E:/real/rules-vault',
   XDG_STATE_HOME: 'E:/real/state',
   LOCALAPPDATA: 'E:/real/appdata',
   GITHUB_TOKEN: 'secret',

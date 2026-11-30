@@ -58,6 +58,7 @@
   let shortcutOpen = $state(false);
   let installOpen = $state(false);
   let defaultsOpen = $state(false);
+  let engineVarsOpen = $state(false);
   // These dialogs are loaded when they are first opened (the main chunk has a budget) and kept from then on (`Lazy`).
   let updateOpen = $state(false);
   // A view of the menu is a link to its place: the browser's context menu (and Shift+click) opens it in a new tab, which
@@ -770,6 +771,17 @@
             hint: t('hint.item.menu.defaults'),
             onselect: () => (defaultsOpen = true),
           },
+          // only a hub that starts the engine itself has a list (not the web variant)
+          ...(app.engineVars === null
+            ? []
+            : [
+                {
+                  kind: 'action' as const,
+                  label: t('menu.engine_vars'),
+                  hint: t('hint.item.menu.engine_vars'),
+                  onselect: () => (engineVarsOpen = true),
+                },
+              ]),
           {
             kind: 'check',
             label: t('shortcuts.label'),
@@ -1224,6 +1236,13 @@
     load={() => import('./views/DefaultsDialog.svelte')}
     extra={{ open: defaultsOpen, onclose: () => (defaultsOpen = false) }}
     onfailed={() => (defaultsOpen = false)}
+  />
+  <Lazy
+    {app}
+    when={engineVarsOpen}
+    load={() => import('./views/EngineVarsDialog.svelte')}
+    extra={{ open: engineVarsOpen, onclose: () => (engineVarsOpen = false) }}
+    onfailed={() => (engineVarsOpen = false)}
   />
   <Lazy
     {app}

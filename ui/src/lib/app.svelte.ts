@@ -1,6 +1,7 @@
 // The state of the page and what keeps it true: pairing, the held list, the
 // event stream and the detail of the selected task.
 
+import type { EngineVars } from './engineVars';
 import { signOut } from 'appkit-ui/signout';
 import {
   MOVE_MAX,
@@ -34,6 +35,7 @@ import { cacheableClass, cacheableList, type CachedList, type ListStore } from '
 import type {
   Activity,
   ReportDocument,
+  RuleDocument,
   Reports,
   ContactDocument,
   ContactEntry,
@@ -880,6 +882,8 @@ export class App {
   autostart = $state<boolean | null>(null);
   /** Whether a hub in the background stays without a page (`keep_running`); null: nothing to switch here. */
   keepRunning = $state<boolean | null>(null);
+  /** The variables the engine gets besides the fixed ones (`engine_vars`); null: this hub offers no list (web variant). */
+  engineVars = $state<EngineVars | null>(null);
   /** ai-desktop as the hub finds it; null: nobody can say (the web variant), and the Options menu has no switch. */
   aiDesktop = $state<AiDesktop | null>(null);
   /** The switch "Show AI functions" (`tasks-desktop.ai`): on unless turned off; it only counts where ai-desktop is found. */
@@ -917,6 +921,8 @@ export class App {
   pathChoice = $state('');
   /** The report or reference work open in the tab Documents ('': none chosen yet); kept when the view is left. */
   reportChoice = $state('');
+  /** The rule a reference of the document opened in its float ('': none); part of the place, so Back closes it. */
+  ruleChoice = $state('');
   /**
    * The project the plan view shows as its page (`ProjectPage`) while no plan is chosen; empty for none. Choosing a plan
    * in the plan view's choice leaves it, the trail over a plan of a project comes back to it.
@@ -1417,6 +1423,7 @@ export class App {
       // Whether the Help menu offers the installation (a hub that runs from a download); the web variant has no hub.
       if (this.env.mode !== 'web') void this.setupState.load();
       void this.readKeepRunning();
+      void this.readEngineVars();
       void this.readAiDesktop();
       this.ranges = rangesOf((await this.env.hub.enums()).enums);
     } catch (error) {
@@ -2141,7 +2148,13 @@ export class App {
   /** Open the report or reference work `id` in its view of the tab Documents (a reference work is `<area>/ref/<name>`). */
   openReport(id: string): void {
     this.reportChoice = id;
+    this.ruleChoice = '';
     this.setView(/^[^/]+\/ref\//.test(id) ? 'references' : 'reports');
+  }
+
+  /** Show the rule `id` (`ABC-12`) a reference of the document names in its float over the reader; '' closes it. */
+  openRule(id: string): void {
+    this.ruleChoice = id;
   }
 
   /**
@@ -2247,6 +2260,11 @@ export class App {
   /** One report or reference work with its text and the table of its references (`tasks.report`). */
   readReport(id: string, signal?: AbortSignal): Promise<ReportDocument> {
     return this.env.hub.report(id, signal);
+  }
+
+  /** One rule of the rules-vault the engine knows (`tasks.rule`). */
+  readRule(id: string, signal?: AbortSignal): Promise<RuleDocument> {
+    return this.env.hub.rule(id, signal);
   }
 
   /**
@@ -5249,6 +5267,24 @@ export class App {
     }
   }
 
+  private async readEngineVars(): Promise<void> {
+    this.engineVars = await this.env.hub.engineVars();
+  }
+
+  /**
+   * Keep `names` as the variables the engine gets and let the hub start it anew with them (Options, "Engine
+   * variables"). Null when it is done (told), else what the hub said, for the dialog to show.
+   */
+  async saveEngineVars(names: string[]): Promise<string | null> {
+    try {
+      this.engineVars = await this.env.hub.setEngineVars(names);
+      this.say('ok', 'engine_vars.saved');
+      return null;
+    } catch (error) {
+      return error instanceof Error && error.message !== '' ? error.message : translate(this.lang, 'engine_vars.failed');
+    }
+  }
+
   private async readKeepRunning(): Promise<void> {
     try {
       this.keepRunning = await this.env.hub.keepRunning();
@@ -5378,7 +5414,7 @@ export class App {
    * The address named a place (a reload, a copied address, a link opened in a new tab): the page opens on its view,
    * with its task open as soon as the list has it.
    */
-  openPlace(view: View, open: string | null, filter?: string, kept: { plan?: string; sort?: string; report?: string } = {}): void {
+  openPlace(view: View, open: string | null, filter?: string, kept: { plan?: string; sort?: string; report?: string; rule?: string } = {}): void {
     this.view = view;
     // The filter the address names (a link, a new tab, a reload); an address without one keeps the remembered filter.
     if (filter !== undefined) this.filter = filterOfText(filter);
@@ -5387,6 +5423,8 @@ export class App {
     if (kept.plan !== undefined) this.planChoice = kept.plan;
     // the document of the tab Documents a link names (a reference opened in a new tab)
     if (kept.report !== undefined) this.reportChoice = kept.report;
+    // and the rule whose float is open over it
+    if (kept.rule !== undefined) this.ruleChoice = kept.rule;
     if (kept.sort !== undefined) {
       const word = parseSort(kept.sort);
       if (word !== 'default' || kept.sort === 'default') {

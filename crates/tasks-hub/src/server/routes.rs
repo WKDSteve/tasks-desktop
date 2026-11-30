@@ -1134,6 +1134,39 @@ pub(super) async fn report(State(st): State<Arc<Shared>>, RawQuery(query): RawQu
     }
 }
 
+/// A rule id as the engine takes it (`ABC-12`: capital letters, a dash, digits; at most 100 bytes). Checked here so a
+/// request that cannot be one never reaches the engine.
+pub(super) fn valid_rule_id(id: &str) -> bool {
+    let Some((family, number)) = id.split_once('-') else {
+        return false;
+    };
+    id.len() <= 100
+        && !family.is_empty()
+        && family.bytes().all(|b| b.is_ascii_uppercase())
+        && !number.is_empty()
+        && number.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `GET /api/tasks/rule?id=<ID>`: one rule of the rules-vault the engine knows (setting or `$RULES_VAULT`), with its
+/// title, ruleset and text (capability `rule`): what a rule reference of a report shows. The page of the PC only.
+pub(super) async fn rule(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+    let params = match parse_query(query.as_deref(), &["id"]) {
+        Ok(p) => p,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
+    };
+    let Some(id) = params.get("id").filter(|id| valid_rule_id(id)) else {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_query",
+            "id must be a rule id like ABC-12",
+        );
+    };
+    match ask(&st, Calls::Rule, Some(&json!({ "id": id }))).await {
+        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
+        Err(response) => response,
+    }
+}
+
 /// `GET /api/tasks/history?area=&since=&until=&resolution=`: the figures of the overview over time (open, ready, with a
 /// value, ...), one point per day or week. A read; the series is the engine's (it writes the figures down below
 /// `_Telemetry/history` of the vault), the page only draws it. The days and the resolution are checked by the engine.
@@ -1653,6 +1686,44 @@ pub(super) async fn keep_running_set(State(st): State<Arc<Shared>>, body: Bytes)
             "keep_running_failed",
             "the change stopped unexpectedly",
         ),
+    }
+}
+
+/// `GET /api/tasks/engine_vars`: the variables of the hub's environment the engine gets besides the fixed ones, each with
+/// whether it is set on this machine (never its value), and the list the hub starts from. The page of the PC only.
+pub(super) async fn engine_vars_get(State(st): State<Arc<Shared>>) -> Response {
+    let Some(admin) = st.rt().engine_vars.clone() else {
+        return error_body(
+            StatusCode::NOT_FOUND,
+            "engine_vars_unavailable",
+            "this hub has no settings to keep the list in",
+        );
+    };
+    axum::Json(crate::enginevars::document(&admin.list())).into_response()
+}
+
+/// `POST /api/tasks/engine_vars` `{ "vars": ["NAME", ...] }`: keep the list and start the engine anew with it, the way
+/// choosing a vault does (one change at a time); the answer is the list as `GET` gives it afterwards. A name that is
+/// not one, twice, or more than the limit is refused and nothing changes; so is a list the engine does not start with.
+pub(super) async fn engine_vars_set(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let names = match crate::enginevars::names_of(&body) {
+        Ok(names) => names,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_engine_vars", &why),
+    };
+    let Some(admin) = st.rt().engine_vars.clone() else {
+        return error_body(
+            StatusCode::NOT_FOUND,
+            "engine_vars_unavailable",
+            "this hub has no settings to keep the list in",
+        );
+    };
+    let _one_at_a_time = st.switching.lock().await;
+    match admin.set(names).await {
+        Ok(target) => {
+            st.replace_runtime((st.build)(target));
+            axum::Json(crate::enginevars::document(&admin.list())).into_response()
+        }
+        Err(why) => error_body(StatusCode::CONFLICT, "engine_vars_refused", &why),
     }
 }
 

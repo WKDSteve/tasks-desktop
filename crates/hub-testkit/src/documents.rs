@@ -365,6 +365,14 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             doc["refs"] =
                 json!([{ "raw": "alpha.nvim/t1", "kind": "task", "target": "alpha.nvim/t1" }]);
         }
+        "rule" => {
+            doc["digest"] = json!("sha256:00000000000000ad");
+            let id = params.get("id").cloned().unwrap_or(json!("ABC-12"));
+            doc["rule"] =
+                json!({ "id": id, "ruleset": "work", "family": "ABC", "title": "A rule" });
+            doc["text"] = json!("#### `ABC-12` - A rule\n\nIts text.\n");
+            doc["text_truncated"] = json!(false);
+        }
         "activity" => {
             doc["digest"] = json!("sha256:00000000000000aa");
             doc["since"] = params.get("since").cloned().unwrap_or(json!("2026-01-01"));

@@ -144,7 +144,9 @@ test('a valid read passes its parameters to the engine and the document back unc
   await h.get('reports?area=lib.nvim&kind=reference');
   await h.get('report?id=lib.nvim/2026-01-10_spike');
   await h.get('report?id=lib.nvim/ref/status');
-  for (const bad of ['reports?kind=memo', 'report?id=lib.nvim', 'report?id=lib.nvim/ref/a/b', 'report?id=lib.nvim/..x', 'report?id=lib.nvim/.hidden']) {
+  await h.get('rule?id=ABC-12');
+  for (const bad of ['reports?kind=memo', 'report?id=lib.nvim', 'report?id=lib.nvim/ref/a/b', 'report?id=lib.nvim/..x', 'report?id=lib.nvim/.hidden',
+    'rule', 'rule?id=abc-12', 'rule?id=ABC', 'rule?id=ABC-12x', 'rule?id=ABC-1-2', 'rule?id=../ABC-12']) {
     assert.equal((await h.get(bad)).status, 400, bad);
   }
   assert.deepEqual(h.calls, [
@@ -165,6 +167,7 @@ test('a valid read passes its parameters to the engine and the document back unc
     ['reports', { params: { area: 'lib.nvim', kind: 'reference' } }],
     ['report', { params: { id: 'lib.nvim/2026-01-10_spike' } }],
     ['report', { params: { id: 'lib.nvim/ref/status' } }],
+    ['rule', { params: { id: 'ABC-12' } }],
   ]);
 });
 

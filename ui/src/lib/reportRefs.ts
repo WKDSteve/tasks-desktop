@@ -12,7 +12,8 @@ import { taskRoute } from './route';
 export type RefAction =
   | { kind: 'task'; id: string; done: boolean }
   | { kind: 'report'; id: string }
-  | { kind: 'file'; path: string };
+  | { kind: 'file'; path: string }
+  | { kind: 'rule'; id: string };
 
 /** The fragment that opens the report or reference work `id` in its view (a reference work is `<area>/ref/<name>`). */
 export function reportRoute(id: string): string {
@@ -30,17 +31,31 @@ export function actionOf(ref: ReportRef): RefAction | null {
   if (ref.kind === 'task' && ref.target) return { kind: 'task', id: ref.target, done: ref.done === true };
   if (ref.kind === 'report' && ref.target) return { kind: 'report', id: ref.target };
   if (ref.kind === 'file' && ref.target) return { kind: 'file', path: ref.target };
+  if (ref.kind === 'rule' && ref.target) return { kind: 'rule', id: ref.target };
   return null;
 }
 
 /**
  * The route of an action: the place a new tab opens. A file is the report it stands in with `&file=<path>` (the file
- * view of the concept, K4; until it is built, the new tab shows the report).
+ * view of the concept, K4; until it is built, the new tab shows the report); a rule is the report with its float open
+ * (`&rule=<ID>`).
  */
 function routeOf(action: RefAction, report: string): string {
   if (action.kind === 'task') return taskRoute(action.id);
   if (action.kind === 'report') return reportRoute(action.id);
+  if (action.kind === 'rule') return `${reportRoute(report)}&rule=${encodeURIComponent(action.id)}`;
   return `${reportRoute(report)}&file=${encodeURIComponent(action.path).replace(/%2F/gi, '/')}`;
+}
+
+/**
+ * The text of a rule without its first heading when that heading names the rule (`` #### `ABC-12` - Title ``): the
+ * float says id and title in its own head already.
+ */
+export function ruleBody(text: string, id: string): string {
+  const lines = text.replace(/^\n+/, '').split('\n');
+  const first = lines[0] ?? '';
+  if (/^#{1,6}\s/.test(first) && first.includes(id)) return lines.slice(1).join('\n').replace(/^\n+/, '');
+  return text;
 }
 
 /**

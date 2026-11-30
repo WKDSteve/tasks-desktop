@@ -8,9 +8,9 @@ const EN = {
   'reports.title': 'Reports',
   'references.title': 'Reference works',
   'reports.intro':
-    'The reports of the vault (ROADMAP/reports of each area): written once for an occasion, newest first. A task, a report or a file named in one opens with a click; a middle click opens it in a new tab.',
+    'The reports of the vault (ROADMAP/reports of each area): written once for an occasion, newest first. A task, a report, a file or a rule named in one opens with a click; a middle click opens it in a new tab.',
   'references.intro':
-    'The reference works of the vault (ROADMAP/nachschlagewerke of each area): kept up to date, with the day of their last state. A task, a report or a file named in one opens with a click; a middle click opens it in a new tab.',
+    'The reference works of the vault (ROADMAP/nachschlagewerke of each area): kept up to date, with the day of their last state. A task, a report, a file or a rule named in one opens with a click; a middle click opens it in a new tab.',
   'reports.search': 'Search',
   'reports.search.hint': 'Only the documents whose title or id holds these words.',
   'reports.area': 'Area',
@@ -35,6 +35,14 @@ const EN = {
   'reports.file': 'File in the vault: {path}',
   'reports.file.hint': 'The view of files comes with a later version; the path names the file in the vault.',
   'reports.list': 'Documents',
+  'rule.label': 'Rule {id}',
+  'rule.ruleset': 'Ruleset',
+  'rule.severity': 'Severity',
+  'rule.loading': 'Reading the rule ...',
+  'rule.missing': 'The rule {id} is not in the rules-vault (or two rulesets have it).',
+  'rule.close': 'Close',
+  'rule.close.hint': 'Back to the document (Escape).',
+  'rule.truncated': 'The rule is long: only its first part is shown.',
 } as const;
 
 type ReportsKey = keyof typeof EN;
@@ -43,9 +51,9 @@ const DE: Record<ReportsKey, string> = {
   'reports.title': 'Reports',
   'references.title': 'Nachschlagewerke',
   'reports.intro':
-    'Die Reports des Vaults (ROADMAP/reports jeder Area): einmal zu einem Anlass geschrieben, die neuesten zuerst. Eine Task, ein Report oder eine Datei, die darin genannt ist, öffnet sich mit einem Klick; ein Mittelklick öffnet sie in einem neuen Tab.',
+    'Die Reports des Vaults (ROADMAP/reports jeder Area): einmal zu einem Anlass geschrieben, die neuesten zuerst. Eine Task, ein Report, eine Datei oder eine Regel, die darin genannt ist, öffnet sich mit einem Klick; ein Mittelklick öffnet sie in einem neuen Tab.',
   'references.intro':
-    'Die Nachschlagewerke des Vaults (ROADMAP/nachschlagewerke jeder Area): laufend aktuell gehalten, mit dem Tag ihres letzten Stands. Eine Task, ein Report oder eine Datei, die darin genannt ist, öffnet sich mit einem Klick; ein Mittelklick öffnet sie in einem neuen Tab.',
+    'Die Nachschlagewerke des Vaults (ROADMAP/nachschlagewerke jeder Area): laufend aktuell gehalten, mit dem Tag ihres letzten Stands. Eine Task, ein Report, eine Datei oder eine Regel, die darin genannt ist, öffnet sich mit einem Klick; ein Mittelklick öffnet sie in einem neuen Tab.',
   'reports.search': 'Suche',
   'reports.search.hint': 'Nur die Dokumente, deren Titel oder Id diese Wörter enthält.',
   'reports.area': 'Area',
@@ -70,6 +78,14 @@ const DE: Record<ReportsKey, string> = {
   'reports.file': 'Datei im Vault: {path}',
   'reports.file.hint': 'Die Ansicht der Dateien kommt mit einer späteren Version; der Pfad nennt die Datei im Vault.',
   'reports.list': 'Dokumente',
+  'rule.label': 'Regel {id}',
+  'rule.ruleset': 'Regelwerk',
+  'rule.severity': 'Schwere',
+  'rule.loading': 'Lese die Regel ...',
+  'rule.missing': 'Die Regel {id} steht nicht im rules-vault (oder zwei Regelwerke haben sie).',
+  'rule.close': 'Schließen',
+  'rule.close.hint': 'Zurück zum Dokument (Escape).',
+  'rule.truncated': 'Die Regel ist lang: nur ihr erster Teil wird gezeigt.',
 };
 
 export type { ReportsKey };

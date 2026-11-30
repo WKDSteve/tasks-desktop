@@ -153,7 +153,8 @@ async fn engine_state(file: &FileConfig, env: &Env, areas: AreaCheck) -> EngineS
         Ok(setup) => setup,
         Err(problem) => return failed(problem.code(), problem.to_string()),
     };
-    let cfg = cli_config_from_setup(&setup, env.clone());
+    // the variables of the environment the settings pass on (`engine_vars`, by default the rules-vault)
+    let cfg = cli_config_from_setup(&setup, env.clone().pass(file.app.engine_vars()));
     // A persistent engine process answers in milliseconds where a process per
     // question needs a second; `TASKS_HUB_ENGINE=process` asks for the
     // one-process-per-question way (a bug hunt, an old engine).
@@ -376,7 +377,7 @@ impl ConfigVaults {
         let setup = discover(&file, &self.env)
             .await
             .map_err(|e| e.to_string())?;
-        let mut cfg = cli_config_from_setup(&setup, self.env.clone());
+        let mut cfg = cli_config_from_setup(&setup, self.env.clone().pass(file.app.engine_vars()));
         cfg.timeout = UPLOAD_COPY_TIMEOUT;
         Ok(Arc::new(CliEngine::new(cfg)))
     }
@@ -429,6 +430,51 @@ impl crate::allvaults::VaultEngines for ConfigVaults {
                     "this vault cannot be read ({})",
                     state.status.problem.unwrap_or("engine_unavailable")
                 )
+            })
+        })
+    }
+}
+
+impl crate::enginevars::EngineVarsAdmin for ConfigVaults {
+    fn list(&self) -> Vec<(String, bool)> {
+        self.current()
+            .app
+            .engine_vars()
+            .into_iter()
+            .map(|name| {
+                let set = self.env.is_set(&name);
+                (name, set)
+            })
+            .collect()
+    }
+
+    fn set(&self, names: Vec<String>) -> BoxFuture<'_, Result<VaultTarget, String>> {
+        Box::pin(async move {
+            let _one = self.gate.lock().await;
+            config::valid_engine_vars(&names)?;
+            let reading = self.current();
+            let mut next = self.fresh()?;
+            next.app.engine_vars = Some(names);
+            // the vault that is read now, whatever the file says of the active one
+            let mut started = next.clone();
+            started.active.clone_from(&reading.active);
+            let state = engine_state(&started.effective(), &self.env, AreaCheck::Later).await;
+            let Some(engine) = state.engine else {
+                if let Some(note) = &state.note {
+                    eprintln!("note: the engine with the new variables does not start: {note}");
+                }
+                return Err(format!(
+                    "the engine does not start with these variables ({}); nothing was changed",
+                    state.status.problem.unwrap_or("engine_unavailable")
+                ));
+            };
+            let policy = self.policy_for(reading.active_name())?;
+            self.keep(next, false)?;
+            Ok(VaultTarget {
+                engine: Some(engine),
+                status: state.status,
+                vault: state.vault,
+                policy: Some(policy),
             })
         })
     }
@@ -829,6 +875,8 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
             env: env.clone(),
         });
     let settings_gate = config_vaults.gate();
+    let engine_vars_admin: Arc<dyn crate::enginevars::EngineVarsAdmin> =
+        Arc::clone(&config_vaults) as Arc<dyn crate::enginevars::EngineVarsAdmin>;
     let vaults: Arc<dyn VaultAdmin<VaultTarget>> = config_vaults;
     let snapshot_root = env.path("REPOS_DIR");
     let upload_dir = dir.join("uploads");
@@ -879,6 +927,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
             crate::keeprunning::SettingsFile::new(dir.clone())
                 .with_gate(Arc::clone(&settings_gate)),
         )),
+        engine_vars: Some(Arc::clone(&engine_vars_admin)),
         // ai-desktop as the discovery of appkit finds it (its manifest, its hub.json), read anew on each request.
         family: Some(Arc::new(crate::family::Discovered::new(env.clone()))),
         // A task handed to an agent goes to the job intake of the running ai-desktop.

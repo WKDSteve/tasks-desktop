@@ -333,6 +333,8 @@ return {
         env = {
           TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
           TASKS_VAULT = "${temp}/vault",
+          -- the rules-vault of the run: the engine gets it (engine_vars of the hub, by default RULES_VAULT)
+          RULES_VAULT = "${temp}/rules-vault",
           TASKS_MARKER_DOCS = "",
           TASKS_EXTRA_AREAS = "",
           TASKS_LISTS_FILE = "${temp}/lists.json",

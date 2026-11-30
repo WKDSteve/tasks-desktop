@@ -311,6 +311,16 @@ async fn reports_and_report_pass_their_parameters_on() {
 }
 
 #[tokio::test]
+async fn rule_passes_its_id_on() {
+    let h = hub(Some(fake_engine()), ready()).await;
+    let r = get(&h, "/api/tasks/rule?id=ABC-12", &[]).await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc: Value = serde_json::from_str(&r.body).unwrap();
+    assert_eq!(doc["kind"], "tasks.rule", "{doc}");
+    assert_eq!(doc["rule"]["id"], "ABC-12", "{doc}");
+}
+
+#[tokio::test]
 async fn activity_passes_the_area_the_days_and_the_resolution_on() {
     let h = hub(Some(fake_engine()), ready()).await;
     let r = get(
@@ -503,6 +513,15 @@ async fn queries_that_are_not_plain_are_refused_before_the_engine() {
         "/api/tasks/report?id=ALL/ref/../x",
         "/api/tasks/report?id=ALL/ref/",
         "/api/tasks/report?id=ALL/x&id=ALL/y",
+        "/api/tasks/rule",
+        "/api/tasks/rule?id=abc-12",
+        "/api/tasks/rule?id=ABC",
+        "/api/tasks/rule?id=ABC-",
+        "/api/tasks/rule?id=-12",
+        "/api/tasks/rule?id=ABC-12x",
+        "/api/tasks/rule?id=ABC-1-2",
+        "/api/tasks/rule?id=../ABC-12",
+        "/api/tasks/rule?id=ABC-12&id=ABC-13",
         "/api/tasks/waits?x=1",
         "/api/tasks/waits?area=..",
         "/api/tasks/waits?area=a&area=b",

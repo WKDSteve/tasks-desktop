@@ -66,6 +66,8 @@ export const MACHINE_VARS = [
   'TASKS_DESKTOP_TAILNET',
   'NVIM_CONFIG_DIR',
   'CLAUDE_CODE_SESSION_ID',
+  // the rules-vault of this machine: its rule ids would be references of the reports of a test (`tasks.report`)
+  'RULES_VAULT',
 ];
 
 /**

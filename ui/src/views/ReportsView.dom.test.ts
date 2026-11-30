@@ -10,6 +10,14 @@ import { task } from '../lib/fixtures';
 import type { ReportEntry, ReportRef } from '../lib/contract';
 import ReportsView from './ReportsView.svelte';
 
+// jsdom has no modal dialog: the float of a rule (RuleFloat) opens and closes one
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.open = false;
+};
+
 type Made = ReturnType<typeof make>;
 
 const entry = (id: string, title: string, kind: 'report' | 'reference', date?: string): ReportEntry =>
@@ -33,6 +41,17 @@ const SPIKE_REFS: ReportRef[] = [
   { raw: '2026-10-30_analyse.md', kind: 'report', target: 'pub/2026-10-30_analyse' },
   { raw: 'spike-daten/a.csv', kind: 'file', target: 'pub/ROADMAP/reports/spike-daten/a.csv' },
   { raw: 'tasks.nvim@1a2b3c4', kind: 'commit', repo: 'tasks.nvim', sha: '1a2b3c4' },
+];
+
+const RULE_TEXT = [
+  '# Rules',
+  '',
+  'Kept by `ABC-12`; a stale one XYZ-07.',
+  '',
+].join('\n');
+const RULE_REFS: ReportRef[] = [
+  { raw: 'ABC-12', kind: 'rule', target: 'ABC-12', ruleset: 'work' },
+  { raw: 'XYZ-07', kind: 'rule', target: 'XYZ-07', ruleset: 'work' },
 ];
 
 let mounted: ReturnType<typeof mount>[] = [];
@@ -181,6 +200,47 @@ describe('the tab Documents', () => {
     expect(seenLoading).toBe(false);
     expect(rows(root)).toEqual([SPIKE.id, OTHER.id, OLDER.id]);
     expect(document.activeElement).toBe(row);
+  });
+
+  it('opens a rule in its float over the reader (the engine reads it), says one that is gone, and Close closes it', async () => {
+    const m = await boot();
+    m.hub.reportDocs.set(SPIKE.id, { text: RULE_TEXT, refs: RULE_REFS });
+    m.hub.ruleDocs.set('ABC-12', {
+      rule: { id: 'ABC-12', ruleset: 'work', family: 'ABC', title: 'Shared checkouts', severity: 'critical' },
+      text: '\n#### `ABC-12` - Shared checkouts\n\nThe text of the rule.\n',
+    });
+    m.app.openReport(SPIKE.id);
+    const root = await show(m, 'reports');
+    const href = '#view=reports&report=pub/2026-11-17_spike&rule=ABC-12';
+    expect(ref(root, href).dataset.refKind).toBe('rule');
+    const event = click(ref(root, href));
+    await settle();
+    expect(event.defaultPrevented).toBe(true);
+    expect(m.app.ruleChoice).toBe('ABC-12');
+    expect(m.hub.ruleReads).toEqual(['ABC-12']);
+    const float = root.querySelector<HTMLDialogElement>('dialog[data-rule-float="ABC-12"]')!;
+    expect(float.querySelector('#rule-float-title')?.textContent).toContain('Shared checkouts');
+    expect(float.querySelector('[data-rule-ruleset]')?.textContent).toBe('work');
+    expect(float.querySelector('[data-rule-severity]')?.textContent).toBe('critical');
+    expect(float.querySelector('[data-rule-text]')?.textContent).toContain('The text of the rule.');
+    // its first heading is the float's head, not twice
+    expect(float.querySelector('[data-rule-text] h1, [data-rule-text] h2, [data-rule-text] h3, [data-rule-text] h4')).toBeNull();
+    click(float.querySelector<HTMLElement>('[data-rule-close]')!);
+    await settle();
+    expect(m.app.ruleChoice).toBe('');
+    // a rule the rules-vault no longer has (a stale link): said in the float, the reader stays
+    click(ref(root, '#view=reports&report=pub/2026-11-17_spike&rule=XYZ-07'));
+    await settle();
+    expect(root.querySelector('[data-rule-missing]')?.textContent).toContain('XYZ-07');
+    expect(root.querySelector('[data-report-text]')?.textContent).toContain('Kept by');
+  });
+
+  it('a new document closes the float of a rule', async () => {
+    const m = await boot();
+    m.app.openReport(SPIKE.id);
+    m.app.openRule('ABC-12');
+    m.app.openReport(OLDER.id);
+    expect(m.app.ruleChoice).toBe('');
   });
 
   it('lists the reference works in their own view, and reads none of the reports there', async () => {

@@ -62,6 +62,41 @@ struct Fake {
     active: Mutex<String>,
     added: Mutex<Vec<String>>,
     moved: Mutex<Vec<String>>,
+    /// The variables the engine gets (`engine_vars`); set when a list is taken.
+    vars: Mutex<Vec<String>>,
+}
+
+/// The list of the variables the engine gets: `RULES_VAULT` is set in this "environment", the others are not. A new
+/// list starts the engine anew, in vault b (so the page reads other tasks afterwards); `FAILS` stands for a list the
+/// engine does not start with.
+impl tasks_hub::enginevars::EngineVarsAdmin for Fake {
+    fn list(&self) -> Vec<(String, bool)> {
+        self.vars
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|n| (n.clone(), n == "RULES_VAULT"))
+            .collect()
+    }
+
+    fn set(&self, names: Vec<String>) -> BoxFuture<'_, Result<VaultTarget, String>> {
+        Box::pin(async move {
+            if names.iter().any(|n| n == "FAILS") {
+                return Err("the engine does not start with these variables".to_owned());
+            }
+            *self.vars.lock().unwrap() = names;
+            Ok(VaultTarget {
+                engine: Some(engine_for(&self.b)),
+                status: HubStatus {
+                    engine_ready: true,
+                    problem: None,
+                    capabilities: Vec::new(),
+                },
+                vault: Some(self.b.clone()),
+                policy: None,
+            })
+        })
+    }
 }
 
 impl VaultAdmin<VaultTarget> for Fake {
@@ -191,6 +226,7 @@ async fn rig(name: &str, with_admin: bool) -> Rig {
         active: Mutex::new("main".to_owned()),
         added: Mutex::new(Vec::new()),
         moved: Mutex::new(Vec::new()),
+        vars: Mutex::new(vec!["RULES_VAULT".to_owned()]),
     });
     let control = Secret::generate(TOKEN_BYTES).unwrap();
     let cfg = ServerConfig {
@@ -230,6 +266,9 @@ async fn rig(name: &str, with_admin: bool) -> Rig {
             Extras {
                 login: None,
                 keep_running: None,
+                engine_vars: Some(
+                    Arc::clone(&fake) as Arc<dyn tasks_hub::enginevars::EngineVarsAdmin>
+                ),
                 family: None,
                 agent: None,
                 first_start: None,
@@ -399,6 +438,70 @@ async fn choosing_a_vault_changes_what_is_read_and_ends_the_streams_of_the_old_o
     assert!(again.next(Duration::from_secs(5)).await.is_some());
     let (_, body) = get(&r, "/api/vaults").await;
     assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["active"], "b");
+}
+
+#[tokio::test]
+async fn the_engine_variables_are_named_without_values_and_a_new_list_starts_the_engine_anew() {
+    let r = rig("engine-vars", true).await;
+    let route = "/api/tasks/engine_vars";
+    let (status, body) = get(&r, route).await;
+    assert_eq!(status, 200, "{body}");
+    let doc: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        doc["vars"],
+        serde_json::json!([{ "name": "RULES_VAULT", "set": true }])
+    );
+    assert_eq!(doc["defaults"], serde_json::json!(["RULES_VAULT"]));
+    assert_eq!(listed(&r).await, 2, "vault a has the tasks 0 and 1");
+
+    // a new list: kept, and the engine started anew (the fake starts it in vault b)
+    let (status, doc) = post(&r, route, r#"{"vars":["RULES_VAULT","OTHER_ONE"]}"#, true).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(
+        doc["vars"],
+        serde_json::json!([{ "name": "RULES_VAULT", "set": true }, { "name": "OTHER_ONE", "set": false }])
+    );
+    assert_eq!(listed(&r).await, 5, "the new engine answers");
+
+    // what is not a list of names is refused, and so is one the engine does not start with: nothing changes
+    for bad in [
+        r#"{"vars":["A=B"]}"#,
+        r#"{"vars":["X","x"]}"#,
+        r#"{"vars":"X"}"#,
+        r#"{"vars":["X"],"values":{"X":"1"}}"#,
+        "nonsense",
+    ] {
+        let (status, doc) = post(&r, route, bad, true).await;
+        assert_eq!(
+            (status, doc["error"]["code"].as_str()),
+            (400, Some("bad_engine_vars")),
+            "{bad}"
+        );
+    }
+    let (status, doc) = post(&r, route, r#"{"vars":["FAILS"]}"#, true).await;
+    assert_eq!(
+        (status, doc["error"]["code"].as_str()),
+        (409, Some("engine_vars_refused")),
+        "{doc}"
+    );
+    assert_eq!(
+        post(&r, route, r#"{"vars":[]}"#, false).await.0,
+        401,
+        "a session comes first"
+    );
+    let (_, body) = get(&r, route).await;
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap()["vars"],
+        serde_json::json!([{ "name": "RULES_VAULT", "set": true }, { "name": "OTHER_ONE", "set": false }]),
+        "a refused request changed nothing"
+    );
+}
+
+#[tokio::test]
+async fn a_hub_without_settings_offers_no_list_of_engine_variables() {
+    let r = rig("engine-vars-none", false).await;
+    let (status, _) = get(&r, "/api/tasks/engine_vars").await;
+    assert_eq!(status, 404);
 }
 
 #[tokio::test]

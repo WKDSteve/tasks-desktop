@@ -1,5 +1,6 @@
 // The hub's routes, as typed calls. Only the shapes the UI needs.
 
+import { parseEngineVars, type EngineVars } from './engineVars';
 import type {
   Activity,
   Areas,
@@ -20,6 +21,7 @@ import type {
   ChecklistDocument,
   Checklists,
   ReportDocument,
+  RuleDocument,
   Reports,
   ContactDocument,
   Contacts,
@@ -739,6 +741,22 @@ export class Hub extends HubClient<Snapshot> {
   }
 
   /** Give a hub in the background the order to stay, or take it back; what the settings say afterwards. */
+  /** The variables the engine gets besides the fixed ones, named with whether each is set; null: this hub has no list. */
+  async engineVars(): Promise<EngineVars | null> {
+    try {
+      return parseEngineVars(await this.json<unknown>('/api/tasks/engine_vars'));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Keep `names` as the list and start the engine anew with it; the answer is the list afterwards. The hub's refusal throws. */
+  async setEngineVars(names: string[]): Promise<EngineVars> {
+    const doc = parseEngineVars(await this.postJson<unknown>('/api/tasks/engine_vars', { vars: names }));
+    if (!doc) throw new Error('the hub answered no list');
+    return doc;
+  }
+
   async setKeepRunning(on: boolean): Promise<boolean | null> {
     const doc = await this.postJson<{ on: boolean | null }>('/api/tasks/keep_running', { on });
     return typeof doc.on === 'boolean' ? doc.on : null;
@@ -917,6 +935,11 @@ export class Hub extends HubClient<Snapshot> {
   report(id: string, signal?: AbortSignal): Promise<ReportDocument> {
     const path = `/api/tasks/report?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
     return this.json<ReportDocument>(path, signal ? { signal } : undefined);
+  }
+
+  /** One rule of the rules-vault the engine knows, with its title, ruleset and text (`tasks.rule`). */
+  rule(id: string, signal?: AbortSignal): Promise<RuleDocument> {
+    return this.json<RuleDocument>(`/api/tasks/rule?id=${encodeURIComponent(id)}`, signal ? { signal } : undefined);
   }
 
   /** One meeting with its body and the sections the engine reads (`tasks.meeting`). */

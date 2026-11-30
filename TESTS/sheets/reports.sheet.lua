@@ -67,8 +67,8 @@ return {
       note = "read by the engine",
     },
     {
-      expect = "[...document.querySelectorAll('[data-report-reader] a[data-ref-kind]')].map((a) => a.dataset.refKind).join(',') === 'task,report,report,file'",
-      note = "the task, the two documents and the data file are links (the engine's table)",
+      expect = "[...document.querySelectorAll('[data-report-reader] a[data-ref-kind]')].map((a) => a.dataset.refKind).join(',') === 'task,rule,report,report,file'",
+      note = "the task, the rule, the two documents and the data file are links (the engine's table)",
     },
     {
       expect = text()
@@ -101,6 +101,17 @@ return {
       timeout = 5000,
       note = "named by its path",
     },
+
+    -- the rule in its float (the engine got the rules-vault of the run: engine_vars of the hub)
+    { click = '[data-report-reader] a[data-ref-kind="rule"]', note = "the rule RSH-01" },
+    {
+      wait = q('dialog[data-rule-float="RSH-01"][open] [data-rule-text]') .. " !== null",
+      timeout = 10000,
+      note = "its float with the text the engine read",
+    },
+    { shot = "rule-float", note = "the rule over the reader" },
+    { click = "[data-rule-close]", note = "Close" },
+    { wait = q("dialog[data-rule-float][open]") .. " === null", timeout = 5000 },
 
     -- the task in its float
     { click = '[data-report-reader] a[data-ref-kind="task"]', note = "the task lib.nvim/alpha" },

@@ -3,12 +3,13 @@
   // search and the filters area and month, and a reader beside the list. The engine lists them and reads one with the
   // table of its references (`tasks.reports`, `tasks.report`); the reader of the kit draws the text and makes the
   // references the engine names links to the routes of this page (lib/reportRefs.ts). A plain click opens the target
-  // here (a task in its float, a finished task read only, another document in this reader with Back), a middle click
-  // in a new tab. The words are the chunk's (lib/reportsTexts.ts).
+  // here (a task in its float, a finished task read only, another document in this reader with Back, a rule in its
+  // float, RuleFloat), a middle click in a new tab. The words are the chunk's (lib/reportsTexts.ts).
   import Blocks from 'appkit-ui/Blocks.svelte';
   import Info from 'appkit-ui/Info.svelte';
   import { parseMarkdown, type RefInline } from 'appkit-ui/markdown';
   import type { App } from '../lib/app.svelte';
+  import RuleFloat from './RuleFloat.svelte';
   import type { ReportDocument, ReportEntry } from '../lib/contract';
   import { DOC_VIEWS } from '../lib/docViews';
   import { translate, type Key } from '../lib/i18n';
@@ -117,6 +118,8 @@
       else app.reveal(action.id);
     } else if (action.kind === 'report') {
       choose(action.id);
+    } else if (action.kind === 'rule') {
+      app.openRule(action.id);
     } else {
       file = action.path;
     }
@@ -213,6 +216,7 @@
       {/if}
     </article>
   </div>
+  <RuleFloat {app} />
 </section>
 
 <style>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseMarkdown, type Inline } from 'appkit-ui/markdown';
 import type { ReportRef } from './contract';
-import { actionOf, refsOf, reportRoute, viewOfReport } from './reportRefs';
+import { actionOf, refsOf, reportRoute, ruleBody, viewOfReport } from './reportRefs';
 
 const REFS: ReportRef[] = [
   { raw: 'ALL/open-task', kind: 'task', target: 'ALL/open-task' },
@@ -54,5 +54,29 @@ describe('the references of a report', () => {
     };
     for (const b of tree) if (b.t === 'p') walk(b.children);
     expect(hrefs).toEqual(['#task=ALL%2Fopen-task', '#task=ALL%2Fdone-task', '#view=references&report=ALL/ref/status']);
+  });
+
+  it('a rule the engine found is a link to the report with its float open; in a code span, in a word, in italics', () => {
+    const { refs, action } = refsOf([...REFS, { raw: 'ABC-12', kind: 'rule', target: 'ABC-12', ruleset: 'work' }], REPORT);
+    const href = `${reportRoute(REPORT)}&rule=ABC-12`;
+    expect(refs('ABC-12')).toEqual({ kind: 'rule', href });
+    expect(action(href)).toEqual({ kind: 'rule', id: 'ABC-12' });
+    expect(refs('ABC-13')).toBeNull();
+    const tree = parseMarkdown('Kept by `ABC-12`, by ABC-12 and by _ABC-12_; ABC-13 is a typo.', { refs });
+    const found: string[] = [];
+    const walk = (items: Inline[]): void => {
+      for (const i of items) {
+        if (i.t === 'ref') found.push(`${i.kind}:${i.href}`);
+        if ('children' in i) walk(i.children);
+      }
+    };
+    for (const b of tree) if (b.t === 'p') walk(b.children);
+    expect(found).toEqual([`rule:${href}`, `rule:${href}`, `rule:${href}`]);
+  });
+
+  it('the text of a rule drops its first heading when it names the rule (the float says id and title)', () => {
+    expect(ruleBody('\n#### `ABC-12` - Shared checkouts\n\nThe text.\n', 'ABC-12')).toBe('The text.\n');
+    expect(ruleBody('## Another heading\n\nThe text.\n', 'ABC-12')).toBe('## Another heading\n\nThe text.\n');
+    expect(ruleBody('The text without a heading.\n', 'ABC-12')).toBe('The text without a heading.\n');
   });
 });

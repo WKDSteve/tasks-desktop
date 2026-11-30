@@ -324,6 +324,11 @@ export function prepareVault(): { root: string; vault: string; config: string } 
   return { root, vault, config };
 }
 
+/** The rules-vault of the hub of a run (`RULES_VAULT`), beside its vault. */
+export function rulesVault(vault: string): string {
+  return join(vault, '..', 'rules-vault');
+}
+
 /** The folder the folder dialog returns in a test. */
 export function pickedFolder(config: string): string {
   return join(config, '..', 'picked-vault');
@@ -353,6 +358,8 @@ export function env(config: string): NodeJS.ProcessEnv {
     // do not exist, so nothing is ever written there).
     APPKIT_FAMILY_DIR: join(config, '..', 'family'),
     AI_DESKTOP_CONFIG_DIR: join(config, '..', 'ai-desktop'),
+    // The rules-vault of this run (a test writes its rules there, `rulesVault`), not this machine's.
+    RULES_VAULT: join(config, '..', 'rules-vault'),
   };
 }
 

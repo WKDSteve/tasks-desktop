@@ -193,6 +193,7 @@ row two
             opener,
             login: login_entry,
             keep_running: stay,
+            engine_vars: None,
             family,
             agent,
             first_start: None,

@@ -37,6 +37,52 @@ pub struct TasksSettings {
     /// The notices of meetings and of reminders at a time of day (`crate::schedule`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meetings: Option<MeetingsSettings>,
+    /// The variables of the hub's environment the engine gets besides the fixed ones (appkit `Env::pass`): names only,
+    /// the values stay the environment's. None: [`DEFAULT_ENGINE_VARS`]; an empty list: none at all. Changed in the
+    /// page (Options, "Engine variables").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine_vars: Option<Vec<String>>,
+}
+
+/// The variables the engine gets when the settings name none: the rules-vault whose rule ids a report links
+/// (tasks.nvim `reports.rules_vault`, else `$RULES_VAULT`).
+pub const DEFAULT_ENGINE_VARS: [&str; 1] = ["RULES_VAULT"];
+
+impl TasksSettings {
+    /// The names of the variables the engine gets besides the fixed ones, in their order.
+    #[must_use]
+    pub fn engine_vars(&self) -> Vec<String> {
+        self.engine_vars.clone().unwrap_or_else(|| {
+            DEFAULT_ENGINE_VARS
+                .iter()
+                .map(|n| (*n).to_owned())
+                .collect()
+        })
+    }
+}
+
+/// Is `names` a list the engine may get: each a name of letters, digits and `_` (appkit `valid_pass_name`), each once
+/// (case folded: a variable of Windows is one whatever its case), at most `appkit_hub::env::MAX_PASS`.
+pub fn valid_engine_vars(names: &[String]) -> Result<(), String> {
+    if names.len() > appkit_hub::env::MAX_PASS {
+        return Err(format!(
+            "engine_vars: at most {} names",
+            appkit_hub::env::MAX_PASS
+        ));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for name in names {
+        if !appkit_hub::env::valid_pass_name(name) {
+            return Err(format!(
+                "engine_vars: {name:.40?} is not a name of a variable (letters, digits and _, at most {} bytes)",
+                appkit_hub::env::MAX_PASS_NAME
+            ));
+        }
+        if !seen.insert(name.to_ascii_uppercase()) {
+            return Err(format!("engine_vars: {name:.40?} is named twice"));
+        }
+    }
+    Ok(())
 }
 
 /// `meetings` of `config.json`: how the scheduler of the hub tells meetings and reminders at a time of day.
@@ -192,6 +238,9 @@ impl AppSettings for TasksSettings {
         if let Some(meetings) = &self.meetings {
             meetings.validate()?;
         }
+        if let Some(names) = &self.engine_vars {
+            valid_engine_vars(names)?;
+        }
         Ok(())
     }
 }
@@ -266,6 +315,27 @@ mod tests {
     use hub_testkit::scratch::Scratch;
 
     use super::*;
+
+    #[test]
+    fn the_engine_gets_the_rules_vault_unless_the_settings_name_another_list() {
+        assert_eq!(TasksSettings::default().engine_vars(), ["RULES_VAULT"]);
+        let none = TasksSettings {
+            engine_vars: Some(Vec::new()),
+            ..TasksSettings::default()
+        };
+        assert!(
+            none.engine_vars().is_empty(),
+            "an empty list is none at all"
+        );
+        let file: TasksSettings =
+            serde_json::from_str(r#"{"engine_vars":["OTHER","RULES_VAULT"]}"#).unwrap();
+        assert_eq!(file.engine_vars(), ["OTHER", "RULES_VAULT"]);
+        assert!(file.validate().is_ok());
+        for bad in [r#"{"engine_vars":["A=B"]}"#, r#"{"engine_vars":["X","x"]}"#] {
+            let s: TasksSettings = serde_json::from_str(bad).unwrap();
+            assert!(s.validate().is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn env_override_wins_for_the_config_dir() {

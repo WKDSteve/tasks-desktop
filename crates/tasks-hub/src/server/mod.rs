@@ -137,6 +137,9 @@ pub struct Extras {
     pub login: Option<Arc<dyn crate::loginentry::LoginEntry>>,
     /// The order to stay of a hub in the background (`keep_running` of the settings); none: the page offers no switch.
     pub keep_running: Option<Arc<dyn crate::keeprunning::KeepRunning>>,
+    /// The variables the engine gets besides the fixed ones (`engine_vars` of the settings); none: the page offers no
+    /// list to change.
+    pub engine_vars: Option<Arc<dyn crate::enginevars::EngineVarsAdmin>>,
     /// The other apps of the family (ai-desktop); none: the route says none is found.
     pub family: Option<Arc<dyn crate::family::FamilyApps>>,
     /// Where a task is handed to an agent (ai-desktop's job intake); none: the route says this hub hands nothing over.
@@ -198,6 +201,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         all_vaults,
         login,
         keep_running,
+        engine_vars,
         family,
         agent,
         first_start,
@@ -245,6 +249,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         all_vaults,
         login,
         keep_running,
+        engine_vars,
         family,
         agent,
         first_start,
@@ -375,6 +380,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("activity"), get(activity))
         .route(&r("reports"), get(reports))
         .route(&r("report"), get(report))
+        .route(&r("rule"), get(rule))
         .route(&r("waits"), get(waits))
         .route(&r("links"), get(links))
         .route(&r("enums"), get(enums))
@@ -457,6 +463,10 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             get(autostart_get)
                 .post(autostart_set)
                 .layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("engine_vars"),
+            get(engine_vars_get).post(engine_vars_set),
         )
         .route(
             &r("keep_running"),
@@ -706,6 +716,7 @@ mod tests {
                 all_vaults: None,
                 login: None,
                 keep_running: None,
+                engine_vars: None,
                 family: None,
                 agent: None,
                 first_start: None,

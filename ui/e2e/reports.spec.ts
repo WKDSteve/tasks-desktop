@@ -5,12 +5,13 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { menuTab } from './menu';
-import { removeFile } from './hub';
+import { removeFile, rulesVault } from './hub';
 
 // The tab Documents against the real hub and engine: the reports of the vault and its reference works in their views,
 // a document read with the references the engine names as links (a typo stays text), a plain click that opens a task
-// in its float and another report in the reader with Back, and a middle click that opens a new tab at the route. Each
-// test writes its own documents (names only this file uses) and removes them.
+// in its float and another report in the reader with Back, a rule of the run's rules-vault in its float, and a middle
+// click that opens a new tab at the route. Each test writes its own documents (names only this file uses) and removes
+// them.
 
 test.use({ locale: 'en-US' });
 
@@ -19,6 +20,9 @@ const reports = (): string => join(state().vault, 'lib.nvim', 'ROADMAP', 'report
 const references = (): string => join(state().vault, 'lib.nvim', 'ROADMAP', 'nachschlagewerke');
 
 const SPIKE = '2026-11-17_e2e-rep-spike';
+const RULES = '2026-11-18_e2e-rep-rules';
+/** The rule of the run's rules-vault (`RULES_VAULT` of the test hub) the report names. */
+const rule = (): string => join(rulesVault(state().vault), 'rulesets', 'e2e', '_rules', 'RPT', 'RPT-01.md');
 const OLDER = '2026-10-30_e2e-rep-older';
 const STATUS = 'e2e-rep-status';
 
@@ -40,6 +44,8 @@ function write(): void {
 }
 
 test.afterEach(() => {
+  removeFile(join(reports(), `${RULES}.md`));
+  removeFile(rule());
   removeFile(join(reports(), `${SPIKE}.md`));
   removeFile(join(reports(), `${OLDER}.md`));
   removeFile(join(references(), `${STATUS}.md`));
@@ -113,4 +119,63 @@ test('Reports: a middle click on a reference opens a new tab at its route; this 
   await expect(tab.locator('[data-report-text]')).toContainText('Stand 2026-11-20');
   await expect(page).toHaveURL(new RegExp(`report=lib\\.nvim(/|%2F)${SPIKE}`));
   await tab.close();
+});
+
+function writeRules(): void {
+  mkdirSync(reports(), { recursive: true });
+  writeFileSync(join(reports(), `${RULES}.md`), '# E2e rep rules\n\nKept by `RPT-01`; a typo RPT-02 stays text.\n');
+  mkdirSync(join(rule(), '..'), { recursive: true });
+  writeFileSync(rule(), '---\nid: RPT-01\nseverity: critical\n---\n\n#### `RPT-01` - E2e rep rule title\n\nThe text of the e2e rule.\n');
+}
+
+test('Reports: a rule the report names opens in its float (the engine reads it), Escape closes it, a middle click opens a new tab with it', async ({ page, context }) => {
+  writeRules();
+  const problems = await pair(page, `/#view=reports&report=lib.nvim/${RULES}`);
+  const reader = page.locator('[data-report-reader]');
+  await expect(reader.locator('[data-report-text]')).toContainText('Kept by');
+  // the engine's table: the rule is a link, the typo is not
+  await expect(reader.locator('a[data-ref-kind="rule"]')).toHaveText(['RPT-01']);
+  await expect(reader).toContainText('RPT-02');
+  await reader.locator('a[data-ref-kind="rule"]').click();
+  const float = page.getByRole('dialog', { name: /RPT-01/ });
+  await expect(float).toBeVisible();
+  await expect(float).toContainText('E2e rep rule title');
+  await expect(float.locator('[data-rule-ruleset]')).toHaveText('e2e');
+  await expect(float.locator('[data-rule-text]')).toContainText('The text of the e2e rule.');
+  await expect(page).toHaveURL(/&rule=RPT-01/);
+  await expectAccessible(page, 'the float of a rule');
+  await page.keyboard.press('Escape');
+  await expect(float).toBeHidden();
+  await expect(page).not.toHaveURL(/rule=/);
+
+  // a middle click: a new tab with the float open, this page as it was
+  const opened = context.waitForEvent('page');
+  await reader.locator('a[data-ref-kind="rule"]').click({ button: 'middle' });
+  const tab = await opened;
+  await tab.waitForLoadState();
+  await expect(tab).toHaveURL(/&rule=RPT-01$/);
+  await expect(tab.getByRole('dialog', { name: /RPT-01/ })).toContainText('The text of the e2e rule.');
+  await expect(float).toBeHidden();
+  await tab.close();
+  expect(problems).toEqual([]);
+});
+
+test('Options: the engine variables name RULES_VAULT as set on the machine of the hub, without its value; axe', async ({ page }) => {
+  const problems = await pair(page, '/#view=list');
+  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Engine variables ...' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Engine variables' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('[data-engine-var]')).toHaveCount(1);
+  await expect(dialog.locator('[data-engine-var="RULES_VAULT"] [data-engine-var-state]')).toHaveAttribute('data-engine-var-state', 'set');
+  // never a value: the folder of the run is not on the page
+  await expect(dialog).not.toContainText('rules-vault');
+  await expectAccessible(page, 'the dialog of the engine variables');
+  // a name that is not one is said at the field (saving would start the engine of the shared test hub anew: hub-testkit)
+  await dialog.locator('[data-engine-vars-new]').fill('A=B');
+  await dialog.locator('[data-engine-vars-add]').click();
+  await expect(dialog.locator('[data-engine-vars-problem]')).toBeVisible();
+  await dialog.locator('[data-engine-vars-cancel]').click();
+  await expect(dialog).toBeHidden();
+  expect(problems).toEqual([]);
 });

@@ -2,8 +2,9 @@
 // The vault of the test sheet TESTS/sheets/reports.sheet.lua (`prepare` of the app `reports-hub` in .testing.lua): a
 // copy of the synthetic fixture vault (e2e/fixture/vault) in the folder of the run, plus what the tab "Documents" reads:
 // two reports of one area in two months, one of another area, and a reference work. The newest report names a task of
-// the fixture vault, a typo of a task id, the older report, the reference work, a data file beside it and a commit.
-// Nothing of a real vault is read or written.
+// the fixture vault, a rule of the rules-vault of the run (`RULES_VAULT` of the app, beside the vault), a typo of a task
+// id, the older report, the reference work, a data file beside it and a commit. Nothing of a real vault is read or
+// written.
 //
 //   node tools/sheet-reports-vault.mjs <folder of the run>
 
@@ -23,7 +24,7 @@ export const FILES = {
   [`${AREA}/ROADMAP/reports/${SPIKE}.md`]: [
     '# Reports sheet spike',
     '',
-    'The task `lib.nvim/alpha` is open; a typo `lib.nvim/alpah-reports-sheet` stays text.',
+    'The task `lib.nvim/alpha` is open, kept by `RSH-01`; a typo `lib.nvim/alpah-reports-sheet` stays text.',
     '',
     `See [the older report](${OLDER}.md), [the status](../nachschlagewerke/${STATUS}.md) and`,
     '[the data](reports-sheet-spike-daten/a.csv). Landed in tasks.nvim@1a2b3c4.',
@@ -41,12 +42,23 @@ export const FILES = {
   ['cascade.nvim/ROADMAP/reports/2026-11-02_reports-sheet-other.md']: '# Reports sheet other area\n\nA report of another area.\n',
 };
 
+/** The rules-vault of the run (below `run`, beside the vault), by the path of each file in it. */
+export const RULES = {
+  'rulesets/sheet/_rules/RSH/RSH-01.md':
+    '---\nid: RSH-01\nseverity: critical\n---\n\n#### `RSH-01` - Reports sheet rule\n\nThe text of the rule of the reports sheet.\n',
+};
+
 /** Write the vault below `run` (the folder of the run); returns its path. */
 export function prepare(run) {
   const vault = join(run, 'vault');
   cpSync(join(repo, 'e2e', 'fixture', 'vault'), vault, { recursive: true });
   for (const [path, text] of Object.entries(FILES)) {
     const file = join(vault, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+  for (const [path, text] of Object.entries(RULES)) {
+    const file = join(run, 'rules-vault', path);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);
   }
