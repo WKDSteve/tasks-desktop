@@ -37,11 +37,14 @@ const A = 'lib.nvim';
 const head = (fields: string) => `---\n${fields}\ncreated: 2026-11-30\nupdated: 2026-11-30\n---\n\n`;
 const tree = (slug: string) => `## Lernpunkte\n\n- [ ] Motion e2e ${slug} {#root}\n  - [ ] Leaf e2e ${slug} {#leaf}\n`;
 
-/** A project with a path that needs another one: a frame, two boxes and an edge on the map. */
+/** A project with a path that needs another one (a frame, two boxes and an edge on the map), and a link between two areas. */
 const FILES: Record<string, string> = {
   [`${A}/ROADMAP/projects/rm-e2e-project.md`]: head(`title: RM e2e project\nstatus: doing\nareas: [${A}]\nphase_order: []`),
   [`${A}/ROADMAP/paths/rm-e2e-first.md`]: head(`title: RM e2e first\nstatus: doing\nproject: ${A}/rm-e2e-project`) + tree('first'),
   [`${A}/ROADMAP/paths/rm-e2e-second.md`]: head(`title: RM e2e second\nstatus: planning\nrequires: [${A}/rm-e2e-first]`) + tree('second'),
+  // a link between two areas, so the connections table has a number whatever the other tests left of the vault
+  [`${A}/ROADMAP/tasks/rm-e2e-target.md`]: head('title: RM e2e target\nstatus: open\nkind: task') + 'Waited for.\n',
+  [`cascade.nvim/ROADMAP/tasks/rm-e2e-waiter.md`]: head(`title: RM e2e waiter\nstatus: open\nkind: task\nafter: [${A}/rm-e2e-target]`) + 'Comes after.\n',
 };
 
 for (const motion of ['reduce', 'no-preference'] as const) {
@@ -60,8 +63,7 @@ for (const motion of ['reduce', 'no-preference'] as const) {
       // The guided connections table: the number under the pointer grows.
       await pair(page, '/');
       await chooseFromMenu(page, 'View', 'Connections');
-      // the first number of the table (the files of the map add links of their own)
-      const cell = page.locator('table.guided td button').first();
+      const cell = page.getByRole('button', { name: /^cascade\.nvim and lib\.nvim: \d+ links?, open the list$/ });
       await expect(cell).toBeVisible();
       const chip = page.locator('table.guided .chip').first();
       if (still) expect(await gliding(chip)).toBe(0);
