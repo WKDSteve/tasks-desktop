@@ -29,6 +29,8 @@ export const FILES = {
     `See [the older report](${OLDER}.md), [the status](../nachschlagewerke/${STATUS}.md) and`,
     '[the data](reports-sheet-spike-daten/a.csv). Landed in tasks.nvim@1a2b3c4.',
     '',
+    `The status by its id: ${AREA}/ref/${STATUS}.`,
+    '',
     '## Results',
     '',
     '| Step | Time |',
@@ -40,6 +42,9 @@ export const FILES = {
   [`${AREA}/ROADMAP/reports/${OLDER}.md`]: '# Reports sheet older\n\nThe older text of the reports sheet.\n',
   [`${AREA}/ROADMAP/nachschlagewerke/${STATUS}.md`]: '# Reports sheet status\n\nStand 2026-11-20\n\n## Änderungslog\n\n- 2026-11-20: begun.\n',
   ['cascade.nvim/ROADMAP/reports/2026-11-02_reports-sheet-other.md']: '# Reports sheet other area\n\nA report of another area.\n',
+  // The README of a folder is no document (tasks.nvim 215698b): neither among the reports nor the reference works.
+  [`${AREA}/ROADMAP/reports/README.md`]: '# Reports sheet readme\n\nThe index of the reports.\n',
+  [`${AREA}/ROADMAP/nachschlagewerke/README.md`]: '# Reports sheet ref readme\n\nThe index of the reference works.\n',
 };
 
 /** The rules-vault of the run (below `run`, beside the vault), by the path of each file in it. */

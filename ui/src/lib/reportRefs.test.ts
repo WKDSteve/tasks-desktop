@@ -74,6 +74,24 @@ describe('the references of a report', () => {
     expect(found).toEqual([`rule:${href}`, `rule:${href}`, `rule:${href}`]);
   });
 
+  it('the id of a reference work in running text opens the reference works; in a code span and as a word', () => {
+    // tasks.nvim aa63e75: the engine lists `ALL/ref/status` itself (raw = the id), never the report `ref`.
+    const { refs, action } = refsOf([...REFS, { raw: 'ALL/ref/status', kind: 'report', target: 'ALL/ref/status' }], REPORT);
+    const href = '#view=references&report=ALL/ref/status';
+    expect(refs('ALL/ref/status')).toEqual({ kind: 'report', href });
+    expect(action(href)).toEqual({ kind: 'report', id: 'ALL/ref/status' });
+    const tree = parseMarkdown('The status is `ALL/ref/status`; see ALL/ref/status too.', { refs });
+    const found: string[] = [];
+    const walk = (items: Inline[]): void => {
+      for (const i of items) {
+        if (i.t === 'ref') found.push(`${i.kind}:${i.href}`);
+        if ('children' in i) walk(i.children);
+      }
+    };
+    for (const b of tree) if (b.t === 'p') walk(b.children);
+    expect(found).toEqual([`report:${href}`, `report:${href}`]);
+  });
+
   it('the text of a rule drops its first heading when it names the rule (the float says id and title)', () => {
     expect(ruleBody('\n#### `ABC-12` - Shared checkouts\n\nThe text.\n', 'ABC-12')).toBe('The text.\n');
     expect(ruleBody('## Another heading\n\nThe text.\n', 'ABC-12')).toBe('## Another heading\n\nThe text.\n');

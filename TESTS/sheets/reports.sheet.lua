@@ -67,8 +67,8 @@ return {
       note = "read by the engine",
     },
     {
-      expect = "[...document.querySelectorAll('[data-report-reader] a[data-ref-kind]')].map((a) => a.dataset.refKind).join(',') === 'task,rule,report,report,file'",
-      note = "the task, the rule, the two documents and the data file are links (the engine's table)",
+      expect = "[...document.querySelectorAll('[data-report-reader] a[data-ref-kind]')].map((a) => a.dataset.refKind).join(',') === 'task,rule,report,report,file,report'",
+      note = "the task, the rule, the two documents, the data file and the id of the reference work in the text are links (the engine's table)",
     },
     {
       expect = text()
@@ -131,6 +131,24 @@ return {
     { click = '[data-report="' .. STATUS .. '"]' },
     { wait = text() .. ".includes('Stand 2026-11-20')", timeout = 10000 },
     { shot = "reference", note = "a reference work read" },
+
+    -- the id of a reference work in running text (tasks.nvim aa63e75) is a link to it
+    {
+      expect = "(location.hash = '#view=reports&report=" .. SPIKE .. "', true)",
+      note = "the newest report again",
+    },
+    { wait = text() .. ".includes('Reports sheet spike')", timeout = 10000 },
+    {
+      expect = "(() => { const a = [...document.querySelectorAll('[data-report-reader] a[data-ref-kind=\"report\"]')].find((x) => x.textContent === '"
+        .. STATUS
+        .. "'); if (!a) return false; a.click(); return true; })()",
+      note = "a click on the id in the text, not on the link [the status]",
+    },
+    {
+      wait = text() .. ".includes('Stand 2026-11-20') && location.hash.includes('view=references')",
+      timeout = 10000,
+      note = "the reference work in its view",
+    },
   },
   judge = {
     "the list reads as a list of documents: title, area and day of each, the filters above it",
