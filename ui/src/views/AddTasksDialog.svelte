@@ -106,6 +106,8 @@
   async function send(ids: readonly string[]): Promise<void> {
     if (!target || ids.length === 0) {
       asking = null;
+      // Nothing left to send (all were left out): the row with Apply is back, and so is the focus.
+      if (target) void tick().then(() => applyButton?.focus());
       return;
     }
     busy = true;

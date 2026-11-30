@@ -188,6 +188,71 @@ test('tasks are put into a phase of a plan from the plan view, and a new task is
   }
 });
 
+test('a task of another plan is moved only on the answer, and the focus follows the question and comes back to Add', async ({
+  page,
+}) => {
+  test.slow();
+  const problems = await pair(page);
+  await chooseView(page, 'View', 'List');
+  const from = 'pick-e2e-move-from';
+  const to = 'pick-e2e-move-to';
+  try {
+    // The task belongs to the plan "from", made from its plan field.
+    await capture(page, 'Pick e2e move r000', { keep: true });
+    await taskFloat(page).locator('aside.detail button[data-field="plan"]').click();
+    const search = taskFloat(page).getByRole('combobox', { name: 'Search plans' });
+    await search.press('ArrowDown');
+    await search.press('Enter');
+    const made = page.getByRole('dialog', { name: 'Create a plan' });
+    await made.getByLabel('Title', { exact: true }).fill('Pick e2e move from');
+    await made.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(made).toHaveCount(0, { timeout: WRITE_BUDGET });
+    await expect.poll(() => front('pick-e2e-move-r000'), { timeout: WRITE_BUDGET }).toContain(`plan: lib.nvim/${from}`);
+    await closeFloat(page);
+
+    // The plan "to", made in the wizard: the plan view opens on it.
+    await page.getByRole('menuitem', { name: 'Project', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Create a plan' }).click();
+    const wizard = page.getByRole('dialog', { name: 'Create a plan' });
+    await wizard.getByLabel('Title', { exact: true }).fill('Pick e2e move to');
+    await wizard.getByLabel('Area of the plan file').selectOption('lib.nvim');
+    await wizard.getByLabel(/Phases in order/).fill('one, two');
+    await wizard.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(wizard).toHaveCount(0, { timeout: WRITE_BUDGET });
+    await expect(page.locator('.plan-select select')).toHaveValue(`lib.nvim/${to}`);
+
+    await page.getByRole('button', { name: 'Add tasks to phase one' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add tasks to Pick e2e move to, phase one' });
+    await dialog.getByRole('combobox', { name: 'Search open tasks' }).fill('Pick e2e move r000');
+    await dialog.getByRole('option').first().click();
+    const add = dialog.getByRole('button', { name: 'Add', exact: true });
+
+    // Add asks first, and the question has the focus on its first answer: the row with Add is gone.
+    await add.click();
+    const ask = dialog.getByRole('group', { name: /belong to another plan or project/ });
+    await expect(ask).toBeVisible();
+    await expect(ask.getByRole('button', { name: 'Move them here' })).toBeFocused();
+    // Leaving the only one out sends nothing: the dialog stays, and the focus is back on Add, not on the page.
+    await ask.getByRole('button', { name: 'Leave those out' }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(add).toBeFocused();
+    expect(front('pick-e2e-move-r000')).toContain(`plan: lib.nvim/${from}`);
+
+    // The second time the answer is yes: the task moves, and the dialog closes.
+    await add.click();
+    await ask.getByRole('button', { name: 'Move them here' }).click();
+    await expect(dialog).toHaveCount(0, { timeout: WRITE_BUDGET });
+    await expect.poll(() => front('pick-e2e-move-r000'), { timeout: WRITE_BUDGET }).toContain(`plan: lib.nvim/${to}`);
+    expect(front('pick-e2e-move-r000')).toContain('phase: one');
+
+    expect(await violations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  } finally {
+    removeFile(planFile(from));
+    removeFile(planFile(to));
+  }
+});
+
 test.describe('on a touchscreen', () => {
   test.use({ hasTouch: true });
 
