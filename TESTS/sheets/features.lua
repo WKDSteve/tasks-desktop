@@ -73,4 +73,9 @@ return {
     title = "Badges, rewards, competence catalogue and evidence of all learning paths: earned and open badges, a reward granted and taken back, a field with its stage and paths, evidence by field",
     docs = "README.md",
   },
+  {
+    id = "tasks.reports",
+    title = "The tab Documents: the reports and the reference works of the vault in their views, filtered by area, month and words; a document read with the references the engine names as links to tasks, other documents and files, Back",
+    docs = "README.md",
+  },
 }

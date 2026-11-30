@@ -19,6 +19,8 @@ import type {
   Links,
   ChecklistDocument,
   Checklists,
+  ReportDocument,
+  Reports,
   ContactDocument,
   Contacts,
   ContactsExport,
@@ -904,6 +906,17 @@ export class Hub extends HubClient<Snapshot> {
   contact(id: string, signal?: AbortSignal): Promise<ContactDocument> {
     const path = `/api/tasks/contact?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
     return this.json<ContactDocument>(path, signal ? { signal } : undefined);
+  }
+
+  /** The reports or reference works of the vault or an area, by area and newest first (`tasks.reports`). */
+  reports(query: { area?: string; kind?: 'report' | 'reference' } = {}, signal?: AbortSignal): Promise<Reports> {
+    return this.json<Reports>(this.listPath('reports', query), signal ? { signal } : undefined);
+  }
+
+  /** One report or reference work with its text and the table of its references (`tasks.report`). */
+  report(id: string, signal?: AbortSignal): Promise<ReportDocument> {
+    const path = `/api/tasks/report?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
+    return this.json<ReportDocument>(path, signal ? { signal } : undefined);
   }
 
   /** One meeting with its body and the sections the engine reads (`tasks.meeting`). */

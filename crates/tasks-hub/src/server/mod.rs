@@ -373,6 +373,8 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("finished"), get(finished))
         .route(&r("history"), get(history))
         .route(&r("activity"), get(activity))
+        .route(&r("reports"), get(reports))
+        .route(&r("report"), get(report))
         .route(&r("waits"), get(waits))
         .route(&r("links"), get(links))
         .route(&r("enums"), get(enums))

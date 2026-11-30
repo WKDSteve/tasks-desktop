@@ -293,6 +293,24 @@ async fn next_passes_only_what_was_asked_and_with_the_right_types() {
 }
 
 #[tokio::test]
+async fn reports_and_report_pass_their_parameters_on() {
+    let h = hub(Some(fake_engine()), ready()).await;
+    let r = get(&h, "/api/tasks/reports?area=alpha.nvim&kind=reference", &[]).await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc: Value = serde_json::from_str(&r.body).unwrap();
+    assert_eq!(doc["kind"], "tasks.reports", "{doc}");
+    assert_eq!(doc["area"], "alpha.nvim", "{doc}");
+    assert_eq!(doc["report_kind"], "reference", "{doc}");
+    for id in ["alpha.nvim/2026-01-10_spike", "alpha.nvim/ref/status"] {
+        let r = get(&h, &format!("/api/tasks/report?id={id}"), &[]).await;
+        assert_eq!(r.status, 200, "{id}: {r:?}");
+        let doc: Value = serde_json::from_str(&r.body).unwrap();
+        assert_eq!(doc["kind"], "tasks.report", "{doc}");
+        assert_eq!(doc["report"]["id"], id, "{doc}");
+    }
+}
+
+#[tokio::test]
 async fn activity_passes_the_area_the_days_and_the_resolution_on() {
     let h = hub(Some(fake_engine()), ready()).await;
     let r = get(
@@ -472,6 +490,19 @@ async fn queries_that_are_not_plain_are_refused_before_the_engine() {
         "/api/tasks/activity?x=1",
         "/api/tasks/activity?area=..",
         "/api/tasks/activity?by=day&by=week",
+        "/api/tasks/reports?x=1",
+        "/api/tasks/reports?area=..",
+        "/api/tasks/reports?kind=memo",
+        "/api/tasks/report",
+        "/api/tasks/report?id=ALL",
+        "/api/tasks/report?id=ALL/../x",
+        "/api/tasks/report?id=ALL/.hidden",
+        "/api/tasks/report?id=../ALL/x",
+        "/api/tasks/report?id=ALL/a/b",
+        "/api/tasks/report?id=ALL/ref/a/b",
+        "/api/tasks/report?id=ALL/ref/../x",
+        "/api/tasks/report?id=ALL/ref/",
+        "/api/tasks/report?id=ALL/x&id=ALL/y",
         "/api/tasks/waits?x=1",
         "/api/tasks/waits?area=..",
         "/api/tasks/waits?area=a&area=b",

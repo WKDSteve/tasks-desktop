@@ -781,12 +781,31 @@ describe('App', () => {
   it('tells a task the address named that the list does not have, and shows the page as it is', async () => {
     const { app, hub } = make({ token: 't' });
     hub.doc = snapshot([task('pub/a')], 'rev:1');
+    hub.finishedDoc = { kind: 'tasks.finished', items: [], total: 0, incomplete: [] };
     app.openRoute('pub/gone');
     await app.start(null);
     expect(app.solo).toBe(false);
     expect(app.selectedId).toBeNull();
-    expect(app.toast?.kind).toBe('error');
+    // not open: it is looked up among the finished tasks of its area first
+    await vi.waitFor(() => expect(app.toast?.kind).toBe('error'));
     expect(app.toast?.text).toContain('pub/gone');
+    expect(hub.finishedQueries[0]).toMatchObject({ area: 'pub' });
+    expect(app.finishedPeek).toBeNull();
+    app.stop();
+  });
+
+  it('shows a finished task the address named read only, found on a later page of its area', async () => {
+    const { app, hub } = make({ token: 't' });
+    hub.doc = snapshot([task('pub/a')], 'rev:1');
+    hub.finishedDoc = (query: { offset?: number }) =>
+      (query.offset ?? 0) === 0
+        ? { kind: 'tasks.finished', items: [{ id: 'pub/other', title: 'Other' }], total: 2, next_offset: 1, incomplete: [] }
+        : { kind: 'tasks.finished', items: [{ id: 'pub/done', title: 'Done' }], total: 2, incomplete: [] };
+    app.openRoute('pub/done');
+    await app.start(null);
+    await vi.waitFor(() => expect(app.finishedPeek?.id).toBe('pub/done'));
+    expect(app.solo).toBe(false);
+    expect(app.toast?.kind).not.toBe('error');
     app.stop();
   });
 

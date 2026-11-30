@@ -339,6 +339,32 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             ]);
             doc["incomplete"] = json!([]);
         }
+        "reports" => {
+            doc["digest"] = json!("sha256:00000000000000ab");
+            if let Some(area) = params.get("area") {
+                doc["area"] = area.clone();
+            }
+            if let Some(kind) = params.get("kind") {
+                doc["report_kind"] = kind.clone();
+            }
+            doc["items"] = json!([
+                { "id": "alpha.nvim/2026-01-10_spike", "area": "alpha.nvim", "kind": "report", "title": "Spike",
+                  "date": "2026-01-10", "file": "alpha.nvim/ROADMAP/reports/2026-01-10_spike.md", "files": [] },
+                { "id": "alpha.nvim/ref/status", "area": "alpha.nvim", "kind": "reference", "title": "Status",
+                  "file": "alpha.nvim/ROADMAP/nachschlagewerke/status.md", "files": [] },
+            ]);
+            doc["incomplete"] = json!([]);
+        }
+        "report" => {
+            doc["digest"] = json!("sha256:00000000000000ac");
+            let id = params.get("id").cloned().unwrap_or(json!("alpha.nvim/x"));
+            doc["report"] = json!({ "id": id, "area": "alpha.nvim", "kind": "report", "title": "Spike",
+                                    "file": "alpha.nvim/ROADMAP/reports/x.md", "files": [] });
+            doc["text"] = json!("# Spike\n\nSee `alpha.nvim/t1`.\n");
+            doc["text_truncated"] = json!(false);
+            doc["refs"] =
+                json!([{ "raw": "alpha.nvim/t1", "kind": "task", "target": "alpha.nvim/t1" }]);
+        }
         "activity" => {
             doc["digest"] = json!("sha256:00000000000000aa");
             doc["since"] = params.get("since").cloned().unwrap_or(json!("2026-01-01"));

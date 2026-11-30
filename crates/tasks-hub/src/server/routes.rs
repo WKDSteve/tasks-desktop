@@ -1063,6 +1063,77 @@ pub(super) async fn activity(State(st): State<Arc<Shared>>, RawQuery(query): Raw
     }
 }
 
+/// `GET /api/tasks/reports?area=&kind=`: the reports and reference works of the vault or an area, by area and newest
+/// first (capability `reports`). The page of the PC only: a phone has no route to them.
+pub(super) async fn reports(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+    let params = match parse_query(query.as_deref(), &["area", "kind"]) {
+        Ok(p) => p,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
+    };
+    if let Some(area) = params.get("area")
+        && crate::config::valid_area_name(area).is_err()
+    {
+        return error_body(StatusCode::BAD_REQUEST, "bad_query", "area is not a name");
+    }
+    if let Some(kind) = params.get("kind")
+        && kind != "report"
+        && kind != "reference"
+    {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_query",
+            "kind is report or reference",
+        );
+    }
+    let mut request = serde_json::Map::new();
+    for key in ["area", "kind"] {
+        if let Some(value) = params.get(key) {
+            request.insert(key.to_owned(), json!(value));
+        }
+    }
+    let request = serde_json::Value::Object(request);
+    match ask(&st, Calls::Reports, Some(&request)).await {
+        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
+        Err(response) => response,
+    }
+}
+
+/// Whether `id` can be the id of a report: `<area>/<name>` (a reference work `<area>/ref/<name>`), the area a name of the
+/// vault, the name one file name without a way up. Which file it is, is the engine's to say.
+pub(super) fn valid_report_id(id: &str) -> bool {
+    let Some((area, rest)) = id.split_once('/') else {
+        return false;
+    };
+    let name = rest.strip_prefix("ref/").unwrap_or(rest);
+    crate::config::valid_area_name(area).is_ok()
+        && !name.is_empty()
+        && name.len() <= 200
+        && !name.contains(['/', '\\'])
+        && !name.starts_with('.')
+        && !name.contains("..")
+        && !name.chars().any(char::is_control)
+}
+
+/// `GET /api/tasks/report?id=<area>/<name>`: one report or reference work with its text and the table of its references
+/// that lead somewhere (capability `reports`). The page of the PC only.
+pub(super) async fn report(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+    let params = match parse_query(query.as_deref(), &["id"]) {
+        Ok(p) => p,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
+    };
+    let Some(id) = params.get("id").filter(|id| valid_report_id(id)) else {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_query",
+            "id must be <area>/<name>",
+        );
+    };
+    match ask(&st, Calls::Report, Some(&json!({ "id": id }))).await {
+        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
+        Err(response) => response,
+    }
+}
+
 /// `GET /api/tasks/history?area=&since=&until=&resolution=`: the figures of the overview over time (open, ready, with a
 /// value, ...), one point per day or week. A read; the series is the engine's (it writes the figures down below
 /// `_Telemetry/history` of the vault), the page only draws it. The days and the resolution are checked by the engine.

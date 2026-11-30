@@ -1,0 +1,299 @@
+<script lang="ts">
+  // The tab Documents: the reports (`view` reports) or the reference works (`view` references) of the vault, with a
+  // search and the filters area and month, and a reader beside the list. The engine lists them and reads one with the
+  // table of its references (`tasks.reports`, `tasks.report`); the reader of the kit draws the text and makes the
+  // references the engine names links to the routes of this page (lib/reportRefs.ts). A plain click opens the target
+  // here (a task in its float, a finished task read only, another document in this reader with Back), a middle click
+  // in a new tab. The words are the chunk's (lib/reportsTexts.ts).
+  import Blocks from 'appkit-ui/Blocks.svelte';
+  import Info from 'appkit-ui/Info.svelte';
+  import { parseMarkdown, type RefInline } from 'appkit-ui/markdown';
+  import type { App } from '../lib/app.svelte';
+  import type { ReportDocument, ReportEntry } from '../lib/contract';
+  import { DOC_VIEWS } from '../lib/docViews';
+  import { translate, type Key } from '../lib/i18n';
+  import { refsOf, type RefAction } from '../lib/reportRefs';
+  import { filterReports, NO_REPORT_FILTER, reportChoices, type ReportFilter } from '../lib/reportsList';
+  import { isReportsKey, reportsText, type ReportsKey } from '../lib/reportsTexts';
+  import { markHidden } from '../lib/text';
+
+  let { app, view }: { app: App; view: 'reports' | 'references' } = $props();
+  const t = (key: Key | ReportsKey, params: Record<string, string | number> = {}) =>
+    isReportsKey(key) ? reportsText(app.lang, key, params) : translate(app.lang, key, params);
+
+  const kind = $derived(DOC_VIEWS.find((v) => v.id === view)?.kind ?? 'report');
+
+  let found = $state<ReportEntry[]>([]);
+  let phase = $state<'loading' | 'ready' | 'failed'>('loading');
+  let filter = $state<ReportFilter>({ ...NO_REPORT_FILTER });
+
+  // The list, read again when the view changes or a new snapshot came.
+  $effect(() => {
+    void app.snapshot?.rev;
+    const wanted = kind;
+    phase = 'loading';
+    const abort = new AbortController();
+    app
+      .readReports(wanted, abort.signal)
+      .then((doc) => {
+        if (abort.signal.aborted) return;
+        found = doc.items;
+        phase = 'ready';
+      })
+      .catch(() => {
+        if (abort.signal.aborted) return;
+        phase = 'failed';
+      });
+    return () => abort.abort();
+  });
+
+  const choices = $derived(reportChoices(found));
+  const shown = $derived(filterReports(found, filter));
+
+  // The document read: the one the place names (`app.reportChoice`), when it belongs to this view.
+  let doc = $state<ReportDocument | null>(null);
+  let reading = $state<'idle' | 'loading' | 'failed'>('idle');
+  // The documents read before in this reader, for Back.
+  let trail = $state<string[]>([]);
+  // A file a reference named (the file view comes later): its path is shown.
+  let file = $state<string | null>(null);
+
+  const chosen = $derived(app.reportChoice);
+  // a reference work is `<area>/ref/<name>`; the other view does not read it
+  const ofThisView = $derived(chosen !== '' && /^[^/]+\/ref\//.test(chosen) === (view === 'references'));
+
+  $effect(() => {
+    const id = chosen;
+    if (!ofThisView) {
+      doc = null;
+      reading = 'idle';
+      return;
+    }
+    reading = 'loading';
+    file = null;
+    const abort = new AbortController();
+    app
+      .readReport(id, abort.signal)
+      .then((d) => {
+        if (abort.signal.aborted) return;
+        doc = d;
+        reading = 'idle';
+      })
+      .catch(() => {
+        if (abort.signal.aborted) return;
+        doc = null;
+        reading = 'failed';
+      });
+    return () => abort.abort();
+  });
+
+  const table = $derived(doc ? refsOf(doc.refs, doc.report.id) : null);
+  const blocks = $derived(doc && table ? parseMarkdown(doc.text, { refs: (raw) => table.refs(raw) }) : []);
+
+  function choose(id: string): void {
+    if (doc && doc.report.id !== id) trail = [...trail, doc.report.id];
+    app.openReport(id);
+  }
+
+  function back(): void {
+    const previous = trail.at(-1);
+    if (previous === undefined) return;
+    trail = trail.slice(0, -1);
+    app.openReport(previous);
+  }
+
+  function follow(action: RefAction): void {
+    if (action.kind === 'task') {
+      if (action.done) void app.openFinishedTask(action.id);
+      else app.reveal(action.id);
+    } else if (action.kind === 'report') {
+      choose(action.id);
+    } else {
+      file = action.path;
+    }
+  }
+
+  function onref(ref: RefInline): void {
+    const action = table?.action(ref.href);
+    if (action) follow(action);
+  }
+</script>
+
+<section class="reports" aria-label={t(`nav.${view}` as Key)} data-reports={view}>
+  <header class="head">
+    <h2>{t(view === 'references' ? 'references.title' : 'reports.title')}</h2>
+    <Info hint={t(view === 'references' ? 'references.intro' : 'reports.intro')} label={t('hint.about', { what: t(`nav.${view}` as Key) })} />
+  </header>
+
+  <div class="bar" role="group" aria-label={t('reports.list')}>
+    <label class="field" data-hint={t('reports.search.hint')}>
+      <span>{t('reports.search')}</span>
+      <input spellcheck="false" type="search" bind:value={filter.text} data-reports-search />
+    </label>
+    <label class="field" data-hint={t('reports.area.hint')}>
+      <span>{t('reports.area')}</span>
+      <select bind:value={filter.area} data-reports-area>
+        <option value="">{t('reports.area.all')}</option>
+        {#each choices.areas as area (area)}<option value={area}>{area}</option>{/each}
+      </select>
+    </label>
+    <label class="field" data-hint={t('reports.month.hint')}>
+      <span>{t('reports.month')}</span>
+      <select bind:value={filter.month} data-reports-month>
+        <option value="">{t('reports.month.all')}</option>
+        {#each choices.months as month (month)}<option value={month}>{month}</option>{/each}
+      </select>
+    </label>
+  </div>
+
+  <div class="split">
+    <nav class="list" aria-label={t('reports.list')}>
+      {#if phase === 'loading'}
+        <p class="none" role="status">{t('reports.loading')}</p>
+      {:else if phase === 'failed'}
+        <p class="none" role="alert">{t('reports.failed')}</p>
+      {:else if found.length === 0}
+        <p class="none" data-reports-none>{t('reports.empty')}</p>
+      {:else if shown.length === 0}
+        <p class="none" data-reports-empty>{t('reports.none_filtered')}</p>
+      {:else}
+        <p class="note" data-reports-count>{t('reports.count', { n: shown.length, total: found.length })}</p>
+        <ul>
+          {#each shown as r (r.id)}
+            <li>
+              <button
+                type="button"
+                class="doc"
+                data-report={r.id}
+                aria-current={r.id === chosen ? 'true' : undefined}
+                onclick={() => choose(r.id)}
+              >
+                <span class="title">{markHidden(r.title)}</span>
+                <span class="meta">{r.date ?? t('reports.undated')} · {r.area}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </nav>
+
+    <article class="reader" aria-live="polite" data-report-reader>
+      {#if !ofThisView}
+        <p class="none">{t('reports.choose')}</p>
+      {:else if reading === 'loading'}
+        <p class="none" role="status">{t('reports.reading')}</p>
+      {:else if reading === 'failed'}
+        <p class="none" role="alert" data-report-failed>{t('reports.read_failed', { id: chosen })}</p>
+      {:else if doc}
+        {#if trail.length > 0}
+          <button type="button" class="back" data-report-back data-hint={t('reports.back.hint')} onclick={back}>{t('reports.back')}</button>
+        {/if}
+        {#if file !== null}
+          <p class="file" role="status" data-report-file data-hint={t('reports.file.hint')}>{t('reports.file', { path: file })}</p>
+        {/if}
+        <div class="text" data-report-text={doc.report.id}>
+          <Blocks {blocks} headingBase={2} {onref} />
+        </div>
+        {#if doc.text_truncated}<p class="note" data-report-truncated>{t('reports.truncated')}</p>{/if}
+        {#if doc.report.files.length > 0}
+          <h3>{t('reports.files')}</h3>
+          <ul class="files" data-report-files>
+            {#each doc.report.files as f (f)}<li><code translate="no">{markHidden(f)}</code></li>{/each}
+          </ul>
+        {/if}
+      {/if}
+    </article>
+  </div>
+</section>
+
+<style>
+  .reports {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    min-width: 0;
+  }
+  .head,
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.8rem;
+  }
+  h2 {
+    margin: 0;
+  }
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  button,
+  input[type='search'],
+  select {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 0.25rem 0.6rem;
+  }
+  button {
+    cursor: pointer;
+  }
+  .split {
+    display: grid;
+    grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+  @media (width < 50rem) {
+    .split {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  button.doc {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    padding: 0.4rem 0.5rem;
+    min-height: 2.5rem;
+  }
+  button.doc:hover,
+  button.doc[aria-current='true'] {
+    background: var(--surface-2);
+  }
+  .title {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .meta,
+  .none,
+  .note,
+  .file {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin: 0;
+  }
+  .reader {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .back {
+    margin-bottom: 0.5rem;
+  }
+  .files {
+    list-style: disc;
+    padding-left: 1.2rem;
+  }
+</style>

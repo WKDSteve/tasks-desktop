@@ -264,7 +264,7 @@ test('the worker serves the embedded WASM and refuses a second init', async () =
 // must differ: the time of the answer and the runtime (`engine`: no Neovim in the browser).
 const READ_METHODS = [
   'hello', 'areas', 'snapshot', 'list', 'next', 'links', 'groupings', 'views', 'lists', 'order', 'finished', 'check',
-  'estimate', 'waits', 'plan_compare', 'paths',
+  'estimate', 'waits', 'plan_compare', 'paths', 'reports',
 ];
 const BY_ID = ['task', 'done_preview', 'plan_for'];
 /** The learning path of the fixture (`tasks.path` takes the id of a path, not of a task). */
@@ -348,6 +348,11 @@ test('the edge cases of a real vault answer as nvim does, for every read method 
     if (mask(web) !== mask(there)) differs.push(`${method} ${params ?? ''}`.trim());
   };
   for (const method of READ_METHODS) check(method);
+  // every report and reference work of the edge vault, by its id, and the list of each kind
+  for (const kind of ['report', 'reference']) check('reports', JSON.stringify({ kind }));
+  const documents = JSON.parse(e.call('reports', null, { root: ROOT }).text).items ?? [];
+  assert.ok(documents.length >= 5, `the reports of the edge vault are read: ${documents.length}`);
+  for (const item of documents) check('report', JSON.stringify({ id: item.id }));
   // the activity of the edge vault: days that are none, finished files without a day, CRLF heads (by week: some years)
   for (const [method, params] of ACTIVITY_CASES) check(method, params);
   check('activity', JSON.stringify({ since: '2020-01-01', until: '2026-12-31', by: 'week' }));

@@ -1,0 +1,116 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './fixtures';
+import { expectAccessible, watchViolations } from './a11y';
+import { STATE } from './global';
+import { menuTab } from './menu';
+import { removeFile } from './hub';
+
+// The tab Documents against the real hub and engine: the reports of the vault and its reference works in their views,
+// a document read with the references the engine names as links (a typo stays text), a plain click that opens a task
+// in its float and another report in the reader with Back, and a middle click that opens a new tab at the route. Each
+// test writes its own documents (names only this file uses) and removes them.
+
+test.use({ locale: 'en-US' });
+
+const state = (): { token: string; vault: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; vault: string };
+const reports = (): string => join(state().vault, 'lib.nvim', 'ROADMAP', 'reports');
+const references = (): string => join(state().vault, 'lib.nvim', 'ROADMAP', 'nachschlagewerke');
+
+const SPIKE = '2026-11-17_e2e-rep-spike';
+const OLDER = '2026-10-30_e2e-rep-older';
+const STATUS = 'e2e-rep-status';
+
+function write(): void {
+  mkdirSync(reports(), { recursive: true });
+  mkdirSync(references(), { recursive: true });
+  writeFileSync(
+    join(reports(), `${SPIKE}.md`),
+    [
+      '# E2e rep spike',
+      '',
+      'The task `lib.nvim/alpha`, a typo `lib.nvim/alpah-e2e-rep`.',
+      `See [the older one](${OLDER}.md) and [the status](../nachschlagewerke/${STATUS}.md).`,
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(join(reports(), `${OLDER}.md`), '# E2e rep older\n\nThe older text of e2e rep.\n');
+  writeFileSync(join(references(), `${STATUS}.md`), '# E2e rep status\n\nStand 2026-11-20\n');
+}
+
+test.afterEach(() => {
+  removeFile(join(reports(), `${SPIKE}.md`));
+  removeFile(join(reports(), `${OLDER}.md`));
+  removeFile(join(references(), `${STATUS}.md`));
+});
+
+async function pair(page: Page, path: string): Promise<string[]> {
+  const problems: string[] = [];
+  page.on('console', (m) => {
+    if ((m.type() === 'error' || m.type() === 'warning') && !isMachineFault(m.text())) problems.push(`${m.type()}: ${m.text()}`);
+  });
+  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+  await watchViolations(page);
+  await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
+  await page.goto(path);
+  await expect(page.getByRole('menubar')).toBeVisible();
+  return problems;
+}
+
+test('Documents: the tab holds Reports and Reference works, each a link to its view', async ({ page }) => {
+  const problems = await pair(page, '/#view=list');
+  await menuTab(page, 'Documents').click();
+  const menu = page.getByRole('menu', { name: /^Documents/ });
+  await expect(menu.getByRole('menuitemradio')).toHaveText(['Reports', 'Reference works']);
+  await expect(menu.getByRole('menuitemradio', { name: 'Reports' })).toHaveAttribute('href', /#view=reports/);
+  await menu.getByRole('menuitemradio', { name: 'Reference works' }).click();
+  await expect(page).toHaveURL(/#view=references/);
+  expect(problems).toEqual([]);
+});
+
+test('Reports: a report read with the references the engine names; a click opens the task, another report, Back', async ({ page }) => {
+  write();
+  const problems = await pair(page, '/#view=reports');
+  const row = page.locator(`[data-report="lib.nvim/${SPIKE}"]`);
+  await expect(row).toBeVisible();
+  await expect(page.locator(`[data-report="lib.nvim/ref/${STATUS}"]`)).toHaveCount(0);
+  await row.click();
+  const reader = page.locator('[data-report-reader]');
+  await expect(reader.locator('[data-report-text]')).toContainText('The task');
+  await expect(page).toHaveURL(new RegExp(`report=lib\\.nvim(/|%2F)${SPIKE}`));
+  // the engine's table: the task and the two documents are links, the typo is not
+  await expect(reader.locator('a[data-ref-kind="task"]')).toHaveText(['lib.nvim/alpha']);
+  await expect(reader.locator('a[data-ref-kind="report"]')).toHaveText(['the older one', 'the status']);
+  await expect(reader.locator('a[data-ref-kind="report"]').last()).toHaveAttribute('href', `#view=references&report=lib.nvim/ref/${STATUS}`);
+  await expect(reader).toContainText('lib.nvim/alpah-e2e-rep');
+  await expectAccessible(page, 'a report read');
+
+  // another report in the reader, and Back
+  await reader.locator('a[data-ref-kind="report"]').first().click();
+  await expect(reader.locator('[data-report-text]')).toContainText('The older text of e2e rep');
+  await reader.locator('[data-report-back]').click();
+  await expect(reader.locator('[data-report-text]')).toContainText('The task');
+
+  // the task in its float
+  await reader.locator('a[data-ref-kind="task"]').click();
+  const float = page.getByRole('dialog', { name: 'Task' });
+  await expect(float).toBeVisible();
+  await expect(float.getByRole('textbox').first()).toHaveValue(/^Alpha /);
+  expect(problems).toEqual([]);
+});
+
+test('Reports: a middle click on a reference opens a new tab at its route; this page stays', async ({ page, context }) => {
+  write();
+  await pair(page, `/#view=reports&report=lib.nvim/${SPIKE}`);
+  const reader = page.locator('[data-report-reader]');
+  await expect(reader.locator('[data-report-text]')).toContainText('The task');
+  const opened = context.waitForEvent('page');
+  await reader.locator('a[data-ref-kind="report"]').last().click({ button: 'middle' });
+  const tab = await opened;
+  await tab.waitForLoadState();
+  await expect(tab).toHaveURL(new RegExp(`#view=references&report=lib\\.nvim(/|%2F)ref(/|%2F)${STATUS}$`));
+  await expect(tab.locator('[data-report-text]')).toContainText('Stand 2026-11-20');
+  await expect(page).toHaveURL(new RegExp(`report=lib\\.nvim(/|%2F)${SPIKE}`));
+  await tab.close();
+});

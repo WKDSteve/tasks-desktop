@@ -92,7 +92,7 @@ pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of the contract `tasks-export/1` and `tasks-ops/1`: the table of this app. The seam
 /// reads the flags of each entry; it knows no call by name.
-static SPECS: [MethodSpec; 39] = [
+static SPECS: [MethodSpec; 41] = [
     MethodSpec::bare("hello", "tasks.hello"),
     MethodSpec::bare("snapshot", "tasks.snapshot"),
     MethodSpec::read("list", "tasks.list"),
@@ -147,6 +147,10 @@ static SPECS: [MethodSpec; 39] = [
     // Created and finished per day or week of a window, from the files alone: fetched once, played back by the page
     // (capability `activity`).
     MethodSpec::read("activity", "tasks.activity"),
+    // The reports and reference works of the vault and one of them with the table of its references (capability
+    // `reports`): the page of the tab Documents.
+    MethodSpec::read("reports", "tasks.reports"),
+    MethodSpec::read("report", "tasks.report"),
 ];
 
 /// The calls of the tasks engine, by name.
@@ -193,9 +197,11 @@ impl Calls {
     pub const Checklist: Method = Method::new(&SPECS[36]);
     pub const ContactsExport: Method = Method::new(&SPECS[37]);
     pub const Activity: Method = Method::new(&SPECS[38]);
+    pub const Reports: Method = Method::new(&SPECS[39]);
+    pub const Report: Method = Method::new(&SPECS[40]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 39] = [
+    pub const ALL: [Method; 41] = [
         Self::Hello,
         Self::Snapshot,
         Self::List,
@@ -235,6 +241,8 @@ impl Calls {
         Self::Checklist,
         Self::ContactsExport,
         Self::Activity,
+        Self::Reports,
+        Self::Report,
     ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.
@@ -287,6 +295,6 @@ mod table_tests {
             assert_eq!(Calls::parse(m.as_str()), Some(m));
             assert!(m.reply_kind().starts_with("tasks."), "{}", m.as_str());
         }
-        assert_eq!(Calls::ALL.len(), 39);
+        assert_eq!(Calls::ALL.len(), 41);
     }
 }

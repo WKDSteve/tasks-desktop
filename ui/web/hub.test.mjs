@@ -133,6 +133,13 @@ test('a valid read passes its parameters to the engine and the document back unc
   await h.get('paths?levels=1');
   // created and finished per day of a window (capability `activity`, the time travel)
   await h.get('activity?area=lib.nvim&since=2026-01-01&until=2026-03-31&by=day');
+  // the reports and reference works of the tab Documents (capability `reports`)
+  await h.get('reports?area=lib.nvim&kind=reference');
+  await h.get('report?id=lib.nvim/2026-01-10_spike');
+  await h.get('report?id=lib.nvim/ref/status');
+  for (const bad of ['reports?kind=memo', 'report?id=lib.nvim', 'report?id=lib.nvim/ref/a/b', 'report?id=lib.nvim/..x', 'report?id=lib.nvim/.hidden']) {
+    assert.equal((await h.get(bad)).status, 400, bad);
+  }
   assert.deepEqual(h.calls, [
     ['task', { params: { id: 'lib.nvim/alpha' } }],
     ['next', { params: { n: 3, actor: 'cdx', area: 'lib.nvim' } }],
@@ -148,6 +155,9 @@ test('a valid read passes its parameters to the engine and the document back unc
     ['paths', { params: { area: 'lib.nvim' } }],
     ['paths', { params: { levels: true } }],
     ['activity', { params: { area: 'lib.nvim', since: '2026-01-01', until: '2026-03-31', by: 'day' } }],
+    ['reports', { params: { area: 'lib.nvim', kind: 'reference' } }],
+    ['report', { params: { id: 'lib.nvim/2026-01-10_spike' } }],
+    ['report', { params: { id: 'lib.nvim/ref/status' } }],
   ]);
 });
 

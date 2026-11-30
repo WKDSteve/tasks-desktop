@@ -15,7 +15,7 @@ import type {
   ContactDocument,
   ContactsExport,
   ContactEntry,
-  Contacts, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, View, Views } from './contract';
+  Contacts, ReportDocument, ReportEntry, Reports, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, View, Views } from './contract';
 import { task } from './fixtures';
 import type { PrintSheet } from './export';
 import type { RemindersMail } from './reminders';
@@ -792,6 +792,23 @@ export class FakeHub {
     const contact = this.contactItems.find((c) => c.id === id);
     if (!contact) throw new ApiError(404, 'not_found', 'no such contact');
     return { kind: 'tasks.contact', contact, body: '', body_truncated: false, notes: '', ...this.contactBodies.get(id) } as unknown as ContactDocument;
+  }
+  /** The reports and reference works the double lists, and the text and references each one is read with. */
+  reportItems: ReportEntry[] = [];
+  reportDocs = new Map<string, { text: string; refs: ReportDocument['refs'] }>();
+  reportQueries: { area?: string; kind?: string }[] = [];
+  reportReads: string[] = [];
+  async reports(query: { area?: string; kind?: 'report' | 'reference' } = {}): Promise<Reports> {
+    this.reportQueries.push({ ...query });
+    const items = this.reportItems.filter((r) => (query.area === undefined || r.area === query.area) && (query.kind === undefined || r.kind === query.kind));
+    return { kind: 'tasks.reports', items, incomplete: [] } as unknown as Reports;
+  }
+  async report(id: string): Promise<ReportDocument> {
+    this.reportReads.push(id);
+    const report = this.reportItems.find((r) => r.id === id);
+    if (!report) throw new ApiError(404, 'not_found', 'no such report');
+    const doc = this.reportDocs.get(id) ?? { text: `# ${report.title}\n`, refs: [] };
+    return { kind: 'tasks.report', report, text: doc.text, text_truncated: false, refs: doc.refs } as unknown as ReportDocument;
   }
   contactBodies = new Map<string, Partial<ContactDocument>>();
   /** What `contacts_export` was asked and what it answers (the text of the file and how many contacts it holds). */

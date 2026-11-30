@@ -121,8 +121,9 @@ const CONTROL =
   '[role="slider"], [role="treeitem"]';
 
 test('a hint goes where it covers no other control: the one of Help in a wide window', async ({ page }) => {
-  // Below Help the popup would lie on the filters; above, beside or below - it takes a place that is free.
-  await page.setViewportSize({ width: 1200, height: 800 });
+  // Below Help the popup would lie on the filters; above, beside or below - it takes a place that is free. Wide: right
+  // of Help is room for the popup (26rem at most); at 1200 px there is none since the bar has eleven tabs.
+  await page.setViewportSize({ width: 1400, height: 800 });
   await pair(page);
   await showList(page);
   await page.keyboard.press('Escape');

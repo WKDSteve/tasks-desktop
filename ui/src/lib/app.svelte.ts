@@ -33,6 +33,8 @@ import { ApiError, type ActivityQuery, type AgentKind, type AgentTab, type AiDes
 import { cacheableClass, cacheableList, type CachedList, type ListStore } from './cache';
 import type {
   Activity,
+  ReportDocument,
+  Reports,
   ContactDocument,
   ContactEntry,
   DonePreview,
@@ -223,7 +225,7 @@ const RUN_HIDDEN_MS = 30_000;
 
 export type Phase = 'starting' | 'needs_pairing' | 'offline' | 'unavailable' | 'ready';
 export type Connection = 'live' | 'reconnecting' | 'offline';
-export type View = 'today' | 'list' | 'board' | 'plan' | 'inbox' | 'abnahme' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'timeline' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes';
+export type View = 'today' | 'list' | 'board' | 'plan' | 'inbox' | 'abnahme' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'timeline' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references';
 export type Theme = 'auto' | 'light' | 'dark';
 /** The blocks of the Today view that a person may hide. */
 export { ORDERED_TILES, TILES, type OrderedTile, type Tile } from './tiles-list';
@@ -913,6 +915,8 @@ export class App {
   planChoice = $state('');
   /** The learning path open in the view of the learning paths ('': none chosen yet); kept when the view is left. */
   pathChoice = $state('');
+  /** The report or reference work open in the tab Documents ('': none chosen yet); kept when the view is left. */
+  reportChoice = $state('');
   /**
    * The project the plan view shows as its page (`ProjectPage`) while no plan is chosen; empty for none. Choosing a plan
    * in the plan view's choice leaves it, the trail over a plan of a project comes back to it.
@@ -2128,6 +2132,44 @@ export class App {
   get canContacts(): boolean {
     return this.can('contacts') && this.can('contact');
   }
+
+  /** The engine lists and reads the reports and reference works: the tab Documents is offered. */
+  get canReports(): boolean {
+    return this.can('reports') && this.can('report');
+  }
+
+  /** Open the report or reference work `id` in its view of the tab Documents (a reference work is `<area>/ref/<name>`). */
+  openReport(id: string): void {
+    this.reportChoice = id;
+    this.setView(/^[^/]+\/ref\//.test(id) ? 'references' : 'reports');
+  }
+
+  /**
+   * Show the finished task `id` read only (`FinishedDialog`): the engine reads open tasks only, so its entry is looked
+   * up in the finished tasks of its area, page by page (at most `pages`). Told when it is not there.
+   */
+  async openFinishedTask(id: string, pages = 20): Promise<void> {
+    const area = id.split('/')[0];
+    if (!area) return;
+    let offset = 0;
+    for (let page = 0; page < pages; page += 1) {
+      let doc: Finished;
+      try {
+        doc = await this.env.hub.finished({ area, limit: 100, offset });
+      } catch {
+        this.say('error', 'peek.missing', { id });
+        return;
+      }
+      const item = doc.items.find((it) => it.id === id);
+      if (item) {
+        this.finishedPeek = item;
+        return;
+      }
+      if (doc.next_offset === undefined) break;
+      offset = doc.next_offset;
+    }
+    this.say('error', 'peek.missing', { id });
+  }
   get canMakeContacts(): boolean {
     return this.canContacts && !this.readOnly;
   }
@@ -2195,6 +2237,16 @@ export class App {
   /** One contact with its text and its notes. */
   readContact(id: string, signal?: AbortSignal): Promise<ContactDocument> {
     return this.env.hub.contact(id, signal);
+  }
+
+  /** The reports or reference works of the vault, by area and newest first (`tasks.reports`). */
+  readReports(kind: 'report' | 'reference', signal?: AbortSignal): Promise<Reports> {
+    return this.env.hub.reports({ kind }, signal);
+  }
+
+  /** One report or reference work with its text and the table of its references (`tasks.report`). */
+  readReport(id: string, signal?: AbortSignal): Promise<ReportDocument> {
+    return this.env.hub.report(id, signal);
   }
 
   /**
@@ -5326,13 +5378,15 @@ export class App {
    * The address named a place (a reload, a copied address, a link opened in a new tab): the page opens on its view,
    * with its task open as soon as the list has it.
    */
-  openPlace(view: View, open: string | null, filter?: string, kept: { plan?: string; sort?: string } = {}): void {
+  openPlace(view: View, open: string | null, filter?: string, kept: { plan?: string; sort?: string; report?: string } = {}): void {
     this.view = view;
     // The filter the address names (a link, a new tab, a reload); an address without one keeps the remembered filter.
     if (filter !== undefined) this.filter = filterOfText(filter);
     // The plan and the order the address names, as for the filter; an order this page does not know is left out. The
     // order is read from the engine once the list is there (`start`).
     if (kept.plan !== undefined) this.planChoice = kept.plan;
+    // the document of the tab Documents a link names (a reference opened in a new tab)
+    if (kept.report !== undefined) this.reportChoice = kept.report;
     if (kept.sort !== undefined) {
       const word = parseSort(kept.sort);
       if (word !== 'default' || kept.sort === 'default') {
@@ -5379,7 +5433,8 @@ export class App {
     if (id === null) return;
     this.#route = null;
     if (!this.tasks.some((t) => t.id === id)) {
-      this.say('error', 'peek.missing', { id });
+      // not open: a finished task (a reference of a report opened in a new tab) is shown read only; else it is told gone
+      void this.openFinishedTask(id);
       return;
     }
     this.peeking = false;

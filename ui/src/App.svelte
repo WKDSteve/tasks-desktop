@@ -36,6 +36,7 @@
   import { vaultMenuItems, vaultMenuOpened } from './lib/vaultMenu';
   import { isLearnView, learnMenu } from './lib/learnViews';
   import { isOfficeView, officeMenu } from './lib/officeViews';
+  import { docMenu, isDocView } from './lib/docViews';
   import { isStatsView } from './lib/statsViews';
   import { groupsOf, isMenuView, viewMenu, type ViewTabId } from './lib/viewTabMenu';
   import SetupCard from './views/SetupCard.svelte';
@@ -423,6 +424,8 @@
   const learnSections = $derived(learnMenu({ can: (c) => app.can(c), gamification: app.gamification }));
   // The views of the tab Office the engine serves now (officeViews.ts).
   const officeSections = $derived(officeMenu((c) => app.can(c)));
+  // The views of the tab Documents the engine serves now (docViews.ts): both or none.
+  const docViews = $derived(docMenu((c) => app.can(c)));
   // The menu bar of the page (the native shell shows the same entries).
   const menus = $derived.by((): Menu[] => {
     const ready = app.phase === 'ready';
@@ -613,6 +616,26 @@
                   onselect: () => app.askNewChecklist(),
                 },
               ],
+            },
+          ]
+        : []),
+      // The tab Documents, after Lists: the reports and the reference works of the vault, read with the references in
+      // them followed (docViews.ts); only when the engine lists and reads them.
+      ...(docViews.length > 0
+        ? [
+            {
+              id: 'docs',
+              label: t('menu.docs'),
+              hint: t('hint.ui.menu.docs'),
+              current: isDocView(app.view) ? t(`nav.${app.view}` as Key) : null,
+              items: docViews.map((id) => ({
+                kind: 'radio' as const,
+                label: t(`nav.${id}` as Key),
+                hint: t(`hint.item.nav.${id}` as Key),
+                checked: app.view === id,
+                onselect: () => app.setView(id as View),
+                ...apart(id as View),
+              })),
             },
           ]
         : []),
@@ -1009,6 +1032,8 @@
                     ? t('nav.meetings')
                   : app.view === 'contacts'
                     ? t('nav.contacts')
+                  : app.view === 'reports' || app.view === 'references'
+                    ? t(`nav.${app.view}`)
                   : app.view === 'lists'
                     ? t('nav.lists')
                   : app.view === 'calendar'
@@ -1053,6 +1078,8 @@
           <Lazy {app} load={() => import('./views/MeetingsView.svelte')} />
         {:else if app.view === 'contacts'}
           <Lazy {app} load={() => import('./views/ContactsView.svelte')} />
+        {:else if app.view === 'reports' || app.view === 'references'}
+          <Lazy {app} load={() => import('./views/ReportsView.svelte')} extra={{ view: app.view }} />
         {:else if app.view === 'lists'}
           <Lazy {app} load={() => import('./views/ListsView.svelte')} />
         {:else if app.view === 'calendar'}

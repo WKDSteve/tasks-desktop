@@ -40,6 +40,10 @@ export function placeRoute(place: Place): Route {
     ...(place.sort !== undefined && place.sort !== 'default' ? { sort: place.sort } : {}),
     // The learning path shown: a link (a box of the competence map opened in a new tab) names it.
     ...(place.view === 'paths' && place.path !== undefined && place.path !== '' ? { path: place.path } : {}),
+    // The document read in the tab Documents: a link (a reference middle-clicked into a new tab) names it.
+    ...((place.view === 'reports' || place.view === 'references') && place.report !== undefined && place.report !== ''
+      ? { report: place.report }
+      : {}),
   };
 }
 
@@ -54,6 +58,7 @@ export function routePlace(route: Record<string, string>): Place | null {
     ...(route.plan !== undefined ? { plan: route.plan } : {}),
     ...(route.sort !== undefined ? { sort: route.sort } : {}),
     ...(route.path !== undefined ? { path: route.path } : {}),
+    ...(route.report !== undefined ? { report: route.report } : {}),
   };
 }
 
@@ -80,11 +85,13 @@ export interface Place {
   stats?: string;
   /** The learning path shown in the view of the paths; missing: left as it is. */
   path?: string;
+  /** The document read in the tab Documents; missing: left as it is. */
+  report?: string;
 }
 
 /** What a place keeps besides where it is: the filter, the plan, the order, the statistics. */
-type Kept = Required<Pick<Place, 'filter' | 'plan' | 'sort' | 'stats' | 'path'>>;
-const KEPT = ['filter', 'plan', 'sort', 'stats', 'path'] as const;
+type Kept = Required<Pick<Place, 'filter' | 'plan' | 'sort' | 'stats' | 'path' | 'report'>>;
+const KEPT = ['filter', 'plan', 'sort', 'stats', 'path', 'report'] as const;
 
 function keptOf(app: HistoryApp): Kept {
   return {
@@ -93,6 +100,7 @@ function keptOf(app: HistoryApp): Kept {
     sort: app.sort,
     stats: `${app.statsDim}:${app.statsSort}`,
     path: app.pathChoice,
+    report: app.reportChoice,
   };
 }
 
@@ -127,6 +135,8 @@ export interface HistoryApp {
   planChoice: string;
   /** The learning path chosen in the view of the paths: kept the same way. */
   pathChoice: string;
+  /** The document read in the tab Documents: kept the same way. */
+  reportChoice: string;
   sort: SortWord;
   setSort(word: SortWord): void;
   statsDim: StatDim;
@@ -174,6 +184,7 @@ function applyKept(app: HistoryApp, place: Place): void {
   if (place.filter !== undefined && place.filter !== filterText(app.filter)) app.filter = filterOfText(place.filter);
   if (place.plan !== undefined && place.plan !== app.planChoice) app.planChoice = place.plan;
   if (place.path !== undefined && place.path !== app.pathChoice) app.pathChoice = place.path;
+  if (place.report !== undefined && place.report !== app.reportChoice) app.reportChoice = place.report;
   if (place.sort !== undefined) {
     const word = parseSort(place.sort);
     if ((word !== 'default' || place.sort === 'default') && word !== app.sort) app.setSort(word);

@@ -1,0 +1,86 @@
+// The words of the tab Documents (`views/ReportsView.svelte`), English and German. They live here and not in `i18n`: the
+// view is a chunk of its own, and its words come with it instead of with the start of the page (the start has a
+// budget, tools/check-bundle-size.py). The menu entries and their hints stay in `i18n`.
+
+import type { Lang } from './i18n';
+
+const EN = {
+  'reports.title': 'Reports',
+  'references.title': 'Reference works',
+  'reports.intro':
+    'The reports of the vault (ROADMAP/reports of each area): written once for an occasion, newest first. A task, a report or a file named in one opens with a click; a middle click opens it in a new tab.',
+  'references.intro':
+    'The reference works of the vault (ROADMAP/nachschlagewerke of each area): kept up to date, with the day of their last state. A task, a report or a file named in one opens with a click; a middle click opens it in a new tab.',
+  'reports.search': 'Search',
+  'reports.search.hint': 'Only the documents whose title or id holds these words.',
+  'reports.area': 'Area',
+  'reports.area.all': 'All areas',
+  'reports.area.hint': 'Only the documents of one area.',
+  'reports.month': 'Month',
+  'reports.month.all': 'All months',
+  'reports.month.hint': 'Only the documents of one month (by the day in their name or their Stand line).',
+  'reports.empty': 'No document of this kind in the vault.',
+  'reports.none_filtered': 'No document fits the filter.',
+  'reports.loading': 'Reading the documents ...',
+  'reports.failed': 'The documents could not be read.',
+  'reports.count': '{n} of {total}',
+  'reports.undated': 'no day',
+  'reports.choose': 'Choose a document on the left to read it.',
+  'reports.reading': 'Reading ...',
+  'reports.read_failed': 'This document could not be read: {id}',
+  'reports.back': 'Back',
+  'reports.back.hint': 'The document read before this one.',
+  'reports.truncated': 'The text is long: only its first part is shown.',
+  'reports.files': 'Files of this report',
+  'reports.file': 'File in the vault: {path}',
+  'reports.file.hint': 'The view of files comes with a later version; the path names the file in the vault.',
+  'reports.list': 'Documents',
+} as const;
+
+type ReportsKey = keyof typeof EN;
+
+const DE: Record<ReportsKey, string> = {
+  'reports.title': 'Reports',
+  'references.title': 'Nachschlagewerke',
+  'reports.intro':
+    'Die Reports des Vaults (ROADMAP/reports jeder Area): einmal zu einem Anlass geschrieben, die neuesten zuerst. Eine Task, ein Report oder eine Datei, die darin genannt ist, öffnet sich mit einem Klick; ein Mittelklick öffnet sie in einem neuen Tab.',
+  'references.intro':
+    'Die Nachschlagewerke des Vaults (ROADMAP/nachschlagewerke jeder Area): laufend aktuell gehalten, mit dem Tag ihres letzten Stands. Eine Task, ein Report oder eine Datei, die darin genannt ist, öffnet sich mit einem Klick; ein Mittelklick öffnet sie in einem neuen Tab.',
+  'reports.search': 'Suche',
+  'reports.search.hint': 'Nur die Dokumente, deren Titel oder Id diese Wörter enthält.',
+  'reports.area': 'Area',
+  'reports.area.all': 'Alle Areas',
+  'reports.area.hint': 'Nur die Dokumente einer Area.',
+  'reports.month': 'Monat',
+  'reports.month.all': 'Alle Monate',
+  'reports.month.hint': 'Nur die Dokumente eines Monats (nach dem Tag im Namen oder der Stand-Zeile).',
+  'reports.empty': 'Keine Dokumente dieser Art im Vault.',
+  'reports.none_filtered': 'Kein Dokument passt zum Filter.',
+  'reports.loading': 'Lese die Dokumente ...',
+  'reports.failed': 'Die Dokumente ließen sich nicht lesen.',
+  'reports.count': '{n} von {total}',
+  'reports.undated': 'ohne Tag',
+  'reports.choose': 'Wähle links ein Dokument, um es zu lesen.',
+  'reports.reading': 'Lese ...',
+  'reports.read_failed': 'Dieses Dokument ließ sich nicht lesen: {id}',
+  'reports.back': 'Zurück',
+  'reports.back.hint': 'Das Dokument, das du davor gelesen hast.',
+  'reports.truncated': 'Der Text ist lang: nur sein erster Teil wird gezeigt.',
+  'reports.files': 'Dateien dieses Reports',
+  'reports.file': 'Datei im Vault: {path}',
+  'reports.file.hint': 'Die Ansicht der Dateien kommt mit einer späteren Version; der Pfad nennt die Datei im Vault.',
+  'reports.list': 'Dokumente',
+};
+
+export type { ReportsKey };
+
+/** Whether `key` is a word of the tab Documents (else one of the page, `i18n`). */
+export function isReportsKey(key: string): key is ReportsKey {
+  return Object.hasOwn(EN, key);
+}
+
+/** A word of the tab Documents. */
+export function reportsText(lang: Lang, key: ReportsKey, params: Record<string, string | number> = {}): string {
+  const text: string = lang === 'de' ? DE[key] : EN[key];
+  return text.replace(/\{(\w+)\}/g, (all, k: string) => (Object.hasOwn(params, k) ? String(params[k]) : all));
+}

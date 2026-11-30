@@ -122,6 +122,17 @@ export function edgeFiles() {
   done('edge.nvim', '2026-01-03_crlf-done', (head(['title: Done with CRLF', 'status: done', ...day]) + 'x\n').replaceAll('\n', '\r\n'));
   done('edge.nvim', '2026-01-04_ünï', head(['title: Done with an umlaut', 'status: done', 'tags: [ü]', ...day]) + 'x\n');
 
+  // reports and reference works (`reports`, `report`): CRLF, a title from the frontmatter, none at all, a name without a
+  // day, letters outside ASCII, files in a folder beside it, references of every kind and a typo
+  const report = (area, name, text) => (f[`${area}/ROADMAP/reports/${name}.md`] = typeof text === 'string' ? utf8(text) : text);
+  report('edge.nvim', '2026-01-05_spike', '# Spike\n\nOpen `edge.nvim/crlf`, finished `edge.nvim/2026-01-03_shipped`, a typo `edge.nvim/crfl`.\n\nSee [the other](2026-01-06_ünï.md), [the state](../nachschlagewerke/zustand.md), [data](spike-daten/a.csv) and lib.nvim@0123abc.\n');
+  f['edge.nvim/ROADMAP/reports/spike-daten/a.csv'] = utf8('a,b\n1,2\n');
+  f['edge.nvim/ROADMAP/reports/spike-daten/sub/b.txt'] = utf8('b\n');
+  report('edge.nvim', '2026-01-06_ünï', '# Ünï report\r\n\r\nBack to [the spike](2026-01-05_spike.md).\r\n');
+  report('edge.nvim', 'undated', head(['title: A report without a day']) + 'Text.\n');
+  report('edge.nvim', '2026-01-07_no-title', 'No heading at all.\n');
+  f['edge.nvim/ROADMAP/nachschlagewerke/zustand.md'] = utf8('# Zustand\n\nStand 2026-01-08\n\nSee `edge.nvim/bom`.\n');
+
   // many tasks: the paging, the limits and the order of a long list
   for (let i = 0; i < 120; i++) {
     const n = String(i).padStart(3, '0');

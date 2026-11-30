@@ -238,6 +238,28 @@ export function validAreaName(name: string): boolean {
   return !/[\u0000-\u001f\u007f-\u009f/\\,:*?"<>|]/.test(name);
 }
 
+/**
+ * `<area>/<name>` of a report, `<area>/ref/<name>` of a reference work (`valid_report_id` of the hub): the area a name,
+ * the name one file name without a way up. Which file it is, is the engine's to say.
+ */
+export function validReportId(id: string): boolean {
+  const at = id.indexOf('/');
+  if (at <= 0) return false;
+  const area = id.slice(0, at);
+  const rest = id.slice(at + 1);
+  const name = rest.startsWith('ref/') ? rest.slice(4) : rest;
+  return (
+    validAreaName(area) &&
+    name !== '' &&
+    name.length <= 200 &&
+    !/[/\\]/.test(name) &&
+    !name.startsWith('.') &&
+    !name.includes('..') &&
+    // eslint-disable-next-line no-control-regex
+    !/[\u0000-\u001f\u007f]/.test(name)
+  );
+}
+
 /** `<area>/<slug>`: two plain names. The engine says whether the task is there. */
 export function validTaskId(id: unknown): id is string {
   if (typeof id !== 'string') return false;
@@ -833,6 +855,26 @@ export function createWebHub(deps: HubDeps): WebHub {
           if (v !== undefined) params[key] = v;
         }
         return passOn('activity', params);
+      }
+      case 'reports': {
+        // the reports and reference works (capability `reports`), judged as the hub judges the query
+        const q = parseQuery(query, ['area', 'kind']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const area = q.get('area');
+        if (area !== undefined && !validAreaName(area)) return errorBody(400, 'bad_query', 'area is not a name');
+        const kind = q.get('kind');
+        if (kind !== undefined && kind !== 'report' && kind !== 'reference') {
+          return errorBody(400, 'bad_query', 'kind is report or reference');
+        }
+        return passOn('reports', { ...(area !== undefined ? { area } : {}), ...(kind !== undefined ? { kind } : {}) });
+      }
+      case 'report': {
+        // one report or reference work: `<area>/<name>` or `<area>/ref/<name>` (`valid_report_id` of the hub)
+        const q = parseQuery(query, ['id']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const id = q.get('id');
+        if (id === undefined || !validReportId(id)) return errorBody(400, 'bad_query', 'id must be <area>/<name>');
+        return passOn('report', { id });
       }
       case 'waits': {
         const q = parseQuery(query, ['area']);
