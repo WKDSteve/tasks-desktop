@@ -117,6 +117,90 @@ test('the board, the views and the inbox come without flicker: fetched while idl
   expect(problems).toEqual([]);
 });
 
+test('the list comes without flicker from Today, at once after the key, and its search box takes the cursor', async ({ page }) => {
+  // The list is loaded on demand too (every view but Today, ui/src/views/startViews.test.ts): fetched while idle after
+  // the start, it must draw with its heading, in the frame after the key, as when it was in the start.
+  const problems = await pair(page, '/#view=today');
+  await expect(page.locator('main h1')).toHaveText('Today');
+  await expect.poll(() => fetched(page), { message: 'the chunk of the list is fetched while the page is idle' }).toContain('ListView');
+  await page.evaluate(async () => {
+    const url = performance
+      .getEntriesByType('resource')
+      .map((entry) => entry.name)
+      .find((name) => /\/assets\/ListView-[^/]+\.js$/.test(name));
+    if (url) await import(url);
+  });
+  await page.locator('main').click({ position: { x: 5, y: 5 } });
+
+  // Every frame: the heading, whether the list is under it, and when; the time of the key that asked for it.
+  await page.evaluate(() => {
+    const w = window as unknown as { listFrames: { at: number; heading: string; list: boolean }[]; sampling: boolean; keyAt: number };
+    w.listFrames = [];
+    w.sampling = true;
+    w.keyAt = 0;
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'l') w.keyAt = performance.now();
+    }, { capture: true });
+    const sample = (at: number) => {
+      if (!w.sampling) return;
+      w.listFrames.push({
+        at,
+        heading: document.querySelector('main h1')?.textContent?.trim() ?? '',
+        list: document.querySelector('main section.list') !== null,
+      });
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await chord(page, 'l');
+  await expect(page.locator('main h1')).toHaveText('List');
+  await expect(page.locator('main section.list')).toBeVisible();
+  const { frames, keyAt } = await page.evaluate(() => {
+    const w = window as unknown as { listFrames: { at: number; heading: string; list: boolean }[]; sampling: boolean; keyAt: number };
+    w.sampling = false;
+    return { frames: w.listFrames, keyAt: w.keyAt };
+  });
+  expect(frames.filter((f) => f.heading === 'List' && !f.list).map((f) => JSON.stringify(f)), 'frames with the heading of the list but without it').toEqual([]);
+  const drawn = frames.find((f) => f.list && f.at >= keyAt);
+  expect(drawn, 'a frame with the list after the key').toBeDefined();
+  const delay = (drawn?.at ?? 0) - keyAt;
+  test.info().annotations.push({ type: 'list switch (ms)', description: delay.toFixed(1) });
+  // One frame is about 17 ms; a chunk fetched on the switch would be a round trip to the hub and its parse on top.
+  expect(delay, 'from the key to the first frame with the list').toBeLessThan(100);
+
+  // The search box is handed up through `Lazy` (no binding there): `/` in the list puts the cursor in it.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('/');
+  await expect(page.getByRole('searchbox', { name: 'Search id and title' })).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
+test('a deep link to the list loads it at the start', async ({ page }) => {
+  const problems = await pair(page, '/#view=list');
+  await expect(page.locator('main h1')).toHaveText('List');
+  await expect(page.locator('main section.list')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('Find a task from Today puts the cursor in the search box of the list, even before its chunk came', async ({ page }) => {
+  // The chunk of the list is held until the menu item is chosen: Find waits for it (`findTask` in App.svelte), and the
+  // box is there only once the list is drawn.
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/assets\/ListView-[^/]+\.js$/, async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+  const problems = await pair(page, '/#view=today');
+  await expect(page.locator('main h1')).toHaveText('Today');
+  await page.getByRole('menuitem', { name: 'Work', exact: true }).click();
+  await page.getByRole('menu').getByRole('menuitem', { name: /Find a task/ }).click();
+  await expect(page.locator('main h1')).toHaveText('List');
+  release();
+  await expect(page.getByRole('searchbox', { name: 'Search id and title' })).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
 test('a deep link to the board loads it at the start', async ({ page }) => {
   const problems = await pair(page, '/#view=board');
   await expect(page.locator('main h1')).toHaveText('Board');

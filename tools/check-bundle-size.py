@@ -98,6 +98,13 @@ check comes from `appkit-ui/image-url` (no parser), the detail loads the reader 
 its documents. The start went from 949.1 to 846.4 kB; the budget is the measured start plus 10 %, and the check fails
 when the reader is back in the start, whatever the room (`KEPT_OUT`).
 
+On 2026-11-30 (tasks-desktop/start-budget-945-kb-ansichten-standardmaessig-nachladen) the start stood at 868 kB (main
+553) and `ListView` was the last view besides Today still in it. Every view but Today loads on demand since: the list is
+fetched when the page is idle like the board and drawn with its heading (`ui/e2e/lazy-views.spec.ts` measures the switch),
+and `ui/src/views/startViews.test.ts` walks the static imports from `main.ts` and fails on any `*View.svelte` it reaches,
+so a new view cannot land in the start unnoticed. The start is 815 kB (main 500), 116 kB below the budget, which stays.
+What is left in the start of the candidates named above is no view: `Detail` and `Capture`, drawn from every view.
+
 usage: check-bundle-size.py [--dist ui/dist] [--budget-kb 931]
 """
 import argparse

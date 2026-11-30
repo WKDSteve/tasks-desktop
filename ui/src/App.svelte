@@ -7,7 +7,6 @@
   import { keymap, pressOf } from './lib/keymap';
   import { ago, hasKey, translate, type Key } from './lib/i18n';
   import Today from './views/Today.svelte';
-  import ListView from './views/ListView.svelte';
   import TaskDialog from './views/TaskDialog.svelte';
   import { floating } from './lib/floating';
   import ConflictsButton from './views/ConflictsButton.svelte';
@@ -68,8 +67,10 @@
     href: routeHref(location, { view }),
     ...(app.canDetach ? { onopennew: () => app.openViewApart(view) } : {}),
   });
-  // The board, the views and the inbox: opened often, but rarely at the start (Today and List are). Their chunk comes
+  // The list, the board, the views and the inbox: opened often, but Today is what the page starts with. Every view but
+  // Today loads on demand (`ui/src/views/startViews.test.ts` fails on one imported statically); the chunks of these come
   // when the page is idle after its start, so that the first open draws them in the frame of their heading (`loader`).
+  const loadList = loader(() => import('./views/ListView.svelte'));
   const loadViews = loader(() => import('./views/ViewsView.svelte'));
   const loadBoard = loader(() => import('./views/BoardView.svelte'));
   const loadInbox = loader(() => import('./views/InboxView.svelte'));
@@ -78,7 +79,7 @@
   $effect(() => {
     if (app.phase !== 'ready' || preloaded) return;
     preloaded = true;
-    preload([loadViews, loadBoard, loadInbox, loadAttachBar, loadMarkdown]);
+    preload([loadList, loadViews, loadBoard, loadInbox, loadAttachBar, loadMarkdown]);
   });
   let chordTimer: ReturnType<typeof setTimeout> | undefined;
   let searchBox = $state<HTMLInputElement | null>(null);
@@ -408,6 +409,8 @@
   /** The list with the cursor in its search box. */
   async function findTask(): Promise<void> {
     app.setView('list');
+    // Opened before its chunk came (the page was not idle yet): the box is there only once the list is drawn.
+    await loadList().catch(() => undefined);
     await tick();
     searchBox?.focus();
   }
@@ -1122,7 +1125,7 @@
         {:else if app.view === 'learnnotes'}
           <Lazy {app} load={() => import('./views/LearnNotesView.svelte')} />
         {:else}
-          <ListView {app} bind:searchBox />
+          <Lazy {app} load={loadList} extra={{ onsearchbox: (box: HTMLInputElement | null) => (searchBox = box) }} />
         {/if}
       {/if}
 

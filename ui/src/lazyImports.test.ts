@@ -10,6 +10,7 @@ const ON_DEMAND = [
   'ShortcutDialog',
   'UpdateDialog',
   'VaultsDialog',
+  'ListView',
   'PlanView',
   'PlanWizard',
   'Matrix',

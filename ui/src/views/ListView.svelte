@@ -24,8 +24,15 @@
   import { REMIND_CHOICES } from '../lib/remind';
   import { parseSort, SORT_GROUPS, sortStamp } from '../lib/sort';
 
-  let { app, searchBox = $bindable(null) }: { app: App; searchBox?: HTMLInputElement | null } =
-    $props();
+  let { app, onsearchbox }: { app: App; onsearchbox?: (box: HTMLInputElement | null) => void } = $props();
+
+  // The page loads this view on demand (`App.svelte`): a binding does not pass `Lazy`, so the search box is handed up
+  // (the key `/` and Find put the cursor in it), and taken back when the view goes.
+  let searchBox = $state<HTMLInputElement | null>(null);
+  $effect(() => {
+    onsearchbox?.(searchBox);
+    return () => onsearchbox?.(null);
+  });
 
   const t = (key: Key, params: Record<string, string | number> = {}) =>
     translate(app.lang, key, params);
