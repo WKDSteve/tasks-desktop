@@ -14,6 +14,8 @@
 //! * `.fake-merge-<method>.json`: keys put into the answer of that method (see the end of `tasks_fill`);
 //! * `.fake-bodies-page`: how many bodies one page holds;
 //! * `.fake-snapshot-ms`: a `snapshot` takes that long (an engine started slowly on a busy machine);
+//! * `.fake-snapshot-fail`: every `snapshot` fails (an engine that cannot read the vault); each attempt is still
+//!   counted in `.fake-calls`, so a hub that never holds a state can be told from one that never asked;
 //! * `.fake-task-ms`, `.fake-task-calls`: a `task` read takes that long, and every one is counted;
 //! * `.fake-task-body`, `.fake-task-refs`: the body every task has and its refs (one per line);
 //! * `.fake-task-file`: the file every task is in; `.fake-task-done-file`: the file a finished one (`task` with
@@ -57,6 +59,17 @@ fn tasks_before(call: &Call<'_>) {
         && let Ok(text) = std::fs::read_to_string(base.join(".fake-snapshot-ms"))
     {
         std::thread::sleep(Duration::from_millis(text.trim().parse().unwrap_or(0)));
+    }
+    if call.method == "snapshot" && base.join(".fake-snapshot-fail").exists() {
+        if let Ok(mut calls) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(base.join(".fake-calls"))
+        {
+            let _ = writeln!(calls, "failed");
+        }
+        eprintln!("fake-nvim snapshot failed in {}", call.vault);
+        std::process::exit(1);
     }
     if call.method == "areas"
         && let Ok(text) = std::fs::read_to_string(base.join(".fake-areas-ms"))

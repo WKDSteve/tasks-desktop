@@ -402,9 +402,19 @@ async fn the_timer_does_not_scan_for_nobody() {
         },
     )
     .await;
-    // Several periods with no stream open: the vault is not scanned.
+    // The indexer of the search reads the first snapshot itself, once, as the hub starts; the timer is the rest.
+    let deadline = std::time::Instant::now() + WAIT;
+    while calls(&r.vault) == 0 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the indexer did not read the first snapshot"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let first = calls(&r.vault);
+    // Several periods with no stream open: the vault is not scanned again.
     tokio::time::sleep(Duration::from_millis(1200)).await;
-    assert_eq!(calls(&r.vault), 0, "scanned with nobody listening");
+    assert_eq!(calls(&r.vault), first, "scanned with nobody listening");
 
     // Once someone listens the net is back.
     let mut sse = Sse::open(r.server.addr(), Some(&r.token)).await.unwrap();

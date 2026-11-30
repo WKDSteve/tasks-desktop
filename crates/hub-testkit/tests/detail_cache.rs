@@ -25,10 +25,40 @@ struct Rig {
 }
 
 async fn rig(name: &str) -> Rig {
+    rig_with(name, false).await
+}
+
+/// A hub that never holds a state of the vault: the engine cannot read a snapshot. Since the indexer of the search asks
+/// for the first snapshot itself, as soon as the hub runs, this is the one way a hub stays without one.
+async fn cold_rig(name: &str) -> Rig {
+    let r = rig_with(name, true).await;
+    // The indexer's one attempt, so that what is counted after it is the test's own.
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while scans(&r.vault) == 0 {
+        assert!(
+            Instant::now() < deadline,
+            "the indexer did not ask for the first snapshot"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    r
+}
+
+/// The snapshots the engine was asked for (read or failed).
+fn scans(vault: &Path) -> usize {
+    std::fs::read_to_string(vault.join(".fake-calls"))
+        .map(|t| t.lines().count())
+        .unwrap_or(0)
+}
+
+async fn rig_with(name: &str, no_snapshot: bool) -> Rig {
     let dir = Scratch::new(&format!("detail-{name}"));
     let vault = dir.to_path_buf();
     std::fs::create_dir_all(vault.join("alpha.nvim").join("ROADMAP").join("tasks")).unwrap();
     std::fs::write(vault.join(".fake-n"), "2").unwrap();
+    if no_snapshot {
+        std::fs::write(vault.join(".fake-snapshot-fail"), "").unwrap();
+    }
     let engine: Arc<dyn Engine> = Arc::new(CliEngine::new(CliEngineConfig {
         dialect: tasks_hub::engine::DIALECT,
         nvim: PathBuf::from(env!("CARGO_BIN_EXE_fake-nvim")),
@@ -198,18 +228,19 @@ async fn a_second_look_at_a_task_costs_no_engine_question_until_the_vault_change
 
 #[tokio::test]
 async fn a_hub_that_holds_no_snapshot_keeps_nothing_and_fetches_no_scan_for_a_task() {
-    let r = rig("cold").await;
+    let r = cold_rig("cold").await;
     std::fs::write(r.vault.join(".fake-task-ms"), "0").unwrap();
-    std::fs::write(r.vault.join(".fake-calls"), "").ok();
+    let before = scans(&r.vault);
     task(&r, "alpha.nvim/t1").await;
     task(&r, "alpha.nvim/t1").await;
     // Both looks went to the engine: there was no state to key them by.
     assert_eq!(calls(&r.vault), 2);
     // And asking for a task did not make the hub scan the whole vault.
-    let scans = std::fs::read_to_string(r.vault.join(".fake-calls"))
-        .map(|t| t.lines().count())
-        .unwrap_or(0);
-    assert_eq!(scans, 0, "no snapshot was fetched for a task");
+    assert_eq!(
+        scans(&r.vault),
+        before,
+        "no snapshot was fetched for a task"
+    );
 }
 
 async fn get(r: &Rig, path: &str) -> (u16, Value) {
@@ -297,7 +328,7 @@ async fn areas_and_next_are_asked_once_per_state_of_the_vault() {
 
 #[tokio::test]
 async fn a_hub_that_holds_no_snapshot_asks_areas_and_next_every_time() {
-    let r = rig("areas-cold").await;
+    let r = cold_rig("areas-cold").await;
     get(&r, "/api/tasks/areas").await;
     get(&r, "/api/tasks/areas").await;
     get(&r, "/api/tasks/next").await;
