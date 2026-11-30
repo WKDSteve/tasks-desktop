@@ -262,6 +262,18 @@ database), whose permission is the origin's. A switch of vaults hands the next p
 tab's `sessionStorage`. This is a property of `file://`, not something the page can change; open no
 HTML file of unknown origin in the browser profile that runs the page, or serve the page from a place of its own.
 
+**Requests of another page from disk (`ui/src/web/handoff.ts`).** The same origin lets casedesk-web (the casedesk page,
+also opened from disk) reach this page through a `BroadcastChannel` (`tasks-web.handoff`, messages `tasks-handoff/1`):
+it hands in a follow-up task of a case, a line that names a file of the case in a task or a checklist entry, a new entry,
+and asks which open tasks carry the tag of its case. A message says nothing about who sent it (every page from disk can
+post on the channel), so the page takes only a fixed set and checks it field by field (`judge`): the operations `new`
+(kind `task`, fields `tags` and `actor` only), `append_note`, `entry_add`, `entry_set` (the text only) and a
+reminder after `new`; the reads `case_tasks` (by a case tag, only id, title, status, area, version and tags of the
+matching open tasks), `checklists` and the open entries of one `checklist`. Anything else is refused with its reason.
+Nothing is read before the person allowed reading once in this page (until it is closed); nothing is written before the
+person said yes to that very change, shown in words with the text it writes. A vault opened read-only refuses every change.
+The change goes through the hub's `ops` like the page's own, with its locks and its check of the version read.
+
 ## The interface
 
 The page and its files are embedded in the binary (`build.rs`) into a table

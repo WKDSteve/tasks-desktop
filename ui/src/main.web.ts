@@ -9,12 +9,12 @@ import { CheckoutFolder, type SnapshotDir } from './web/snapshots';
 import { mount, unmount } from 'svelte';
 import './app.css';
 import App from './App.svelte';
-import { Hub } from './lib/api';
+import { Hub, type OpsRequest } from './lib/api';
 import { App as AppState, type Env } from './lib/app.svelte';
 import { indexedDbStore } from './lib/cache';
 import { browserNotifier } from './lib/deskNotice';
 import { copyText, printSheet, saveText } from './lib/exportDom';
-import { detectLang, loadLang, translate } from './lib/i18n';
+import { detectLang, loadLang, translate, type Key } from './lib/i18n';
 import { logo } from './lib/logo';
 import { trackHistory } from './lib/trackHistory.svelte';
 import { routedTask } from './lib/route';
@@ -34,6 +34,7 @@ import { guardUnload, localDay, VaultSession } from './web/vault-session';
 import { FolderVaults, forgetVaultPrefs, takeSwitch, vaultOpened, vaultPrefs } from './web/vault-switch';
 import type { WebHub } from './web/hub';
 import WebEntry from './web/WebEntry.svelte';
+import { dialogAsk, HANDOFF_CHANNEL, startHandoff, type OpsResult } from './web/handoff';
 import { watchFolder, type Watcher } from 'appkit-web/watch';
 
 /** Where the vault lies in the engine's file system. */
@@ -276,6 +277,26 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
   mount(App, { target, props: { app: state, code: CODE } });
   trackHistory(state, window);
   followTaskRoute(state, window);
+  // casedesk-web, another page from disk in this browser, hands in follow-up tasks of a case and entries of a checklist
+  // (web/handoff.ts): read only after the person allowed it, written only after a yes to the change itself.
+  if (typeof BroadcastChannel === 'function') {
+    const words = (key: string, params?: Record<string, string>) => translate(state.lang, key as Key, params ?? {});
+    startHandoff({
+      channel: new BroadcastChannel(HANDOFF_CHANNEL),
+      vault: name,
+      readOnly,
+      call: async (method, params) => {
+        await session.idle();
+        const answer = await client.call(method, JSON.stringify({ params }), { root: ROOT });
+        const doc = JSON.parse(answer.text) as Record<string, unknown>;
+        if (answer.code !== null) throw new Error(String(doc['message'] ?? answer.code));
+        return doc;
+      },
+      ops: (request) => env.hub.ops(request as unknown as OpsRequest) as unknown as Promise<OpsResult>,
+      ask: dialogAsk(document, words, name),
+      words,
+    });
+  }
   // A link to a view of the tab Learning plans not built yet, pasted into the open page: the history leaves it.
   window.addEventListener('hashchange', () => {
     const missing = missingLearnView(window.location.hash);

@@ -2789,6 +2789,19 @@ const de: Record<PageKey, string> = {
   'hint.form.meeting.recording': 'Die Adresse der Aufzeichnung (Teams, Zoom, Freigabe); leer entfernt sie.',
   'hint.form.meeting.attend': 'Abgehakt: der Teilnehmer war da.',
   'hint.form.meeting.agenda': 'Abgehakt: der Punkt ist besprochen.',
+  'handoff.read_title': 'Eine andere Seite fragt nach diesem Vault',
+  'handoff.read_text': '{from}, eine Seite aus einer Datei in diesem Browser, möchte aus dem Vault {vault} lesen: die offenen Tasks eines Falls (über sein Tag) und die Checklisten mit ihren offenen Punkten. Erlauben, bis diese Seite geschlossen wird?',
+  'handoff.ops_title': '{from} möchte etwas in {vault} ändern',
+  'handoff.ops_text': 'Geschrieben wird nur mit deinem Ja. Die Engine schreibt es wie eine Änderung von hier.',
+  'handoff.allow': 'Erlauben',
+  'handoff.write': 'Schreiben',
+  'handoff.refuse': 'Nein',
+  'handoff.new': 'Neue Task in {area}',
+  'handoff.note': 'Eine Notiz an die Task {id}',
+  'handoff.entry_add': 'Neuer Punkt in der Liste {list}',
+  'handoff.entry_set': 'Neuer Text des Punkts {id}',
+  'handoff.tags': 'Tags: {tags}',
+  'handoff.remind': 'Erinnerung: {remind}',
 };
 
 export default de;

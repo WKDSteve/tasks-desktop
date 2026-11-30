@@ -2789,6 +2789,19 @@ const en = {
   'hint.form.meeting.recording': 'The address of the recording (Teams, Zoom, a share); empty removes it.',
   'hint.form.meeting.attend': 'Ticked: the participant was there.',
   'hint.form.meeting.agenda': 'Ticked: the item was dealt with.',
+  'handoff.read_title': 'Another page asks for this vault',
+  'handoff.read_text': '{from}, a page opened from disk in this browser, asks to read from the vault {vault}: the open tasks of one case (by its tag) and the checklists with their open entries. Allow it until this page is closed?',
+  'handoff.ops_title': '{from} asks for a change in {vault}',
+  'handoff.ops_text': 'Nothing is written unless you say yes. The engine writes it as a change made here.',
+  'handoff.allow': 'Allow',
+  'handoff.write': 'Write it',
+  'handoff.refuse': 'No',
+  'handoff.new': 'New task in {area}',
+  'handoff.note': 'A note on the task {id}',
+  'handoff.entry_add': 'New entry in the list {list}',
+  'handoff.entry_set': 'New text of the entry {id}',
+  'handoff.tags': 'Tags: {tags}',
+  'handoff.remind': 'Reminder: {remind}',
 } as const;
 
 export default en;
