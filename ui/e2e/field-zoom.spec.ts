@@ -1,7 +1,7 @@
 // A phone zooms the page in when a field with a font under 16 px gets the focus (iOS Safari does, Chrome on Android
 // for small fonts too), and the page stays zoomed after the field is left. The page served by the hub is used on a
 // phone or a tablet too: on a touch screen every field of the detail of a task and of the vaults dialog has a font of
-// 16 px or more. The zoom itself only a real iOS shows; this test checks its cause, the computed font of the fields.
+// 16 px or more, and so have the palette and the search of the documentation (fields of the kit). The zoom itself only a real iOS shows; this test checks its cause, the computed font of the fields.
 
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
@@ -57,7 +57,32 @@ test('on a touch screen the fields of the detail and of the vaults dialog have a
   expect(inVaults.length).toBeGreaterThan(0);
   expect(inVaults.filter((f) => f.px < 16)).toEqual([]);
 
+  // Escape until it is gone: the first one may close the hint of the field with the focus.
+  await expect(async () => {
+    if ((await dialog.count()) > 0) await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+
+  // The palette (Ctrl+K) and the search of the documentation: fields of the kit.
+  await page.keyboard.press('Control+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  await expect(palette).toBeVisible();
+  const inPalette = await fieldFonts(palette);
+  expect(inPalette.length).toBeGreaterThan(0);
+  expect(inPalette.filter((f) => f.px < 16)).toEqual([]);
+  await expect(async () => {
+    if ((await palette.count()) > 0) await page.keyboard.press('Escape');
+    await expect(palette).toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+  await page.getByRole('menuitem', { name: 'Help', exact: true }).tap();
+  await page.getByRole('menuitem', { name: 'Releasing', exact: true }).tap();
+  const docs = page.getByRole('dialog', { name: 'Documentation' });
+  await expect(docs).toBeVisible();
+  const inDocs = await fieldFonts(docs);
+  expect(inDocs.length).toBeGreaterThan(0);
+  expect(inDocs.filter((f) => f.px < 16)).toEqual([]);
+
   // The counter-check: a field made small on purpose is found, so an empty list above means something.
-  await dialog.locator('input, textarea, select').first().evaluate((el) => ((el as HTMLElement).style.fontSize = '13px'));
-  expect((await fieldFonts(dialog)).filter((f) => f.px < 16)).toHaveLength(1);
+  await docs.locator('input').first().evaluate((el) => ((el as HTMLElement).style.fontSize = '13px'));
+  expect((await fieldFonts(docs)).filter((f) => f.px < 16)).toHaveLength(1);
 });
