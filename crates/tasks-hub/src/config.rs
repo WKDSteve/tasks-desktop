@@ -74,8 +74,17 @@ pub fn valid_engine_vars(names: &[String]) -> Result<(), String> {
     for name in names {
         if !appkit_hub::env::valid_pass_name(name) {
             return Err(format!(
-                "engine_vars: {name:.40?} is not a name of a variable (letters, digits and _, at most {} bytes)",
+                "engine_vars: {name:.40?} is not a name the engine may get (letters, digits and _, at most {} bytes; \
+                 nothing that changes how Neovim, Lua or git start)",
                 appkit_hub::env::MAX_PASS_NAME
+            ));
+        }
+        // the switches of the engine come from the settings alone (TASKS_VAULT, TASKS_EXTRA_AREAS), or are kept out on
+        // purpose (TASKS_MARKER_DOCS, TASKS_TRUST_VAULT_LINT): appkit leaves out the prefix of the vault switch anyway,
+        // the page is told here
+        if name.to_ascii_uppercase().starts_with("TASKS_") {
+            return Err(format!(
+                "engine_vars: {name:.40?} is a switch of the engine, which the hub sets from its settings"
             ));
         }
         if !seen.insert(name.to_ascii_uppercase()) {
@@ -331,6 +340,22 @@ mod tests {
             serde_json::from_str(r#"{"engine_vars":["OTHER","RULES_VAULT"]}"#).unwrap();
         assert_eq!(file.engine_vars(), ["OTHER", "RULES_VAULT"]);
         assert!(file.validate().is_ok());
+        // never a switch of the engine (TASKS_*: the hub sets them from its settings, or on purpose never) nor a name that
+        // changes how Neovim, Lua or git start (appkit valid_pass_name)
+        for kept_out in [
+            "TASKS_MARKER_DOCS",
+            "tasks_trust_vault_lint",
+            "GIT_DIR",
+            "NVIM_APPNAME",
+            "LUA_PATH",
+            "XDG_CONFIG_HOME",
+            "LIB_NVIM_PATH",
+        ] {
+            assert!(
+                valid_engine_vars(&[kept_out.to_owned()]).is_err(),
+                "{kept_out}"
+            );
+        }
         for bad in [r#"{"engine_vars":["A=B"]}"#, r#"{"engine_vars":["X","x"]}"#] {
             let s: TasksSettings = serde_json::from_str(bad).unwrap();
             assert!(s.validate().is_err(), "{bad}");

@@ -740,7 +740,6 @@ export class Hub extends HubClient<Snapshot> {
     await this.postJson<unknown>('/api/tasks/split_drop', { job });
   }
 
-  /** Give a hub in the background the order to stay, or take it back; what the settings say afterwards. */
   /** The variables the engine gets besides the fixed ones, named with whether each is set; null: this hub has no list. */
   async engineVars(): Promise<EngineVars | null> {
     try {
@@ -757,6 +756,7 @@ export class Hub extends HubClient<Snapshot> {
     return doc;
   }
 
+  /** Give a hub in the background the order to stay, or take it back; what the settings say afterwards. */
   async setKeepRunning(on: boolean): Promise<boolean | null> {
     const doc = await this.postJson<{ on: boolean | null }>('/api/tasks/keep_running', { on });
     return typeof doc.on === 'boolean' ? doc.on : null;

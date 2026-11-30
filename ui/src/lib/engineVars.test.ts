@@ -15,6 +15,11 @@ describe('the variables the engine gets', () => {
     expect(refusalOf('_x1', [], 32)).toBeNull();
     for (const bad of ['', '1A', 'A-B', 'A B', 'A=B', 'Ä', 'A'.repeat(MAX_NAME + 1)]) expect(refusalOf(bad, [], 32)).toBe('invalid');
     expect(refusalOf('rules_vault', ['RULES_VAULT'], 32)).toBe('twice');
+    // as the hub: never a switch of the engine nor a name that changes how Neovim, Lua or git start
+    for (const kept of ['TASKS_MARKER_DOCS', 'tasks_links', 'GIT_DIR', 'NVIM_APPNAME', 'NVIM', 'VIMINIT', 'MYVIMRC', 'EXINIT', 'XDG_CONFIG_HOME', 'LUA_PATH', 'LIB_NVIM_PATH']) {
+      expect(refusalOf(kept, [], 32), kept).toBe('kept_out');
+    }
+    expect(refusalOf('GITHUB_X', [], 32)).toBeNull();
     expect(refusalOf('B', ['A'], 1)).toBe('max');
   });
 });

@@ -1395,6 +1395,7 @@ const en = {
   'engine_vars.failed': 'The list could not be saved.',
   'engine_vars.invalid': 'A name is letters, digits and _ (not starting with a digit), at most 64.',
   'engine_vars.twice': 'This name is in the list already.',
+  'engine_vars.kept_out': 'The hub never passes this one on: a switch of the engine (TASKS_...) or a variable that changes how Neovim, Lua or git start.',
   'engine_vars.max': 'At most {max} names.',
   'hint.dialog.engine_vars': 'The values stay those of this machine: the page only learns whether a variable is set. The phone page and the web variant have no such list.',
   'menu.defaults': 'Defaults ...',

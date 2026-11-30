@@ -8,6 +8,10 @@ use serde_json::{json, Value};
 
 use crate::server::{BoxFuture, VaultTarget};
 
+/// The largest body of `POST /api/tasks/engine_vars`: the longest list (32 names of 64 bytes, about 2.2 KiB) with room,
+/// far below what a request may be elsewhere (the small bodies of the guard are 1 KiB, too little for it).
+pub const MAX_BODY_BYTES: usize = 4096;
+
 /// The list of the settings and the engine started with a new one.
 pub trait EngineVarsAdmin: Send + Sync {
     /// The names the engine gets now, each with whether it is set in the hub's environment.

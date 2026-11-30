@@ -5,6 +5,7 @@
   // place (`app.ruleChoice`, `&rule=<ID>`): Back closes it, a middle click opens a new tab with it open. A rule the
   // rules-vault does not have (a link that went stale) is said, not an error of the reader.
   import Blocks from 'appkit-ui/Blocks.svelte';
+  import { ApiError } from 'appkit-ui/client';
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
   import { parseMarkdown } from 'appkit-ui/markdown';
   import type { App } from '../lib/app.svelte';
@@ -21,7 +22,7 @@
 
   let dialog: HTMLDialogElement | undefined = $state();
   let doc = $state<RuleDocument | null>(null);
-  let phase = $state<'idle' | 'loading' | 'missing'>('idle');
+  let phase = $state<'idle' | 'loading' | 'missing' | 'failed'>('idle');
 
   const id = $derived(app.ruleChoice);
 
@@ -42,9 +43,10 @@
         doc = d;
         phase = 'idle';
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (abort.signal.aborted) return;
-        phase = 'missing';
+        // gone (the engine said not_found: a stale link, a rules-vault without it) or not read (the hub, the engine)
+        phase = error instanceof ApiError && (error.status === 404 || error.code === 'not_found') ? 'missing' : 'failed';
       });
     return () => abort.abort();
   });
@@ -82,6 +84,8 @@
     <p class="muted" role="status">{t('rule.loading')}</p>
   {:else if phase === 'missing'}
     <p role="alert" data-rule-missing>{t('rule.missing', { id })}</p>
+  {:else if phase === 'failed'}
+    <p role="alert" data-rule-failed>{t('rule.failed', { id })}</p>
   {:else if doc}
     <dl class="meta">
       <dt>{t('rule.ruleset')}</dt>

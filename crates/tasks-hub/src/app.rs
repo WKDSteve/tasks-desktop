@@ -435,6 +435,15 @@ impl crate::allvaults::VaultEngines for ConfigVaults {
     }
 }
 
+/// The settings the engine of a new list of variables starts with: those the hub reads now (`reading`, as it holds
+/// them), with the new list. Not the file as it is on disk: a change made there by hand meanwhile (another folder of the
+/// active vault, another main vault or lib.nvim) is taken when a vault is chosen, not by the way of a list of variables.
+fn started_with(reading: &FileConfig, names: Vec<String>) -> FileConfig {
+    let mut started = reading.clone();
+    started.app.engine_vars = Some(names);
+    started
+}
+
 impl crate::enginevars::EngineVarsAdmin for ConfigVaults {
     fn list(&self) -> Vec<(String, bool)> {
         self.current()
@@ -454,10 +463,8 @@ impl crate::enginevars::EngineVarsAdmin for ConfigVaults {
             config::valid_engine_vars(&names)?;
             let reading = self.current();
             let mut next = self.fresh()?;
-            next.app.engine_vars = Some(names);
-            // the vault that is read now, whatever the file says of the active one
-            let mut started = next.clone();
-            started.active.clone_from(&reading.active);
+            next.app.engine_vars = Some(names.clone());
+            let started = started_with(&reading, names);
             let state = engine_state(&started.effective(), &self.env, AreaCheck::Later).await;
             let Some(engine) = state.engine else {
                 if let Some(note) = &state.note {
@@ -1654,6 +1661,25 @@ mod vault_tests {
             vault,
             base,
         )
+    }
+
+    /// The engine of a new list of variables reads the vault the hub reads now, as it holds it: a change of the file by
+    /// hand meanwhile (another folder of the active vault, another main vault) is not taken by the way.
+    #[test]
+    fn a_new_list_of_engine_variables_starts_the_engine_of_the_vault_that_is_read() {
+        let reading = FileConfig {
+            vault: Some(PathBuf::from("/read/main")),
+            active: Some("work".to_owned()),
+            vaults: vec![config::VaultEntry {
+                name: "work".to_owned(),
+                path: PathBuf::from("/read/work"),
+            }],
+            ..FileConfig::default()
+        };
+        let started = started_with(&reading, vec!["OTHER".to_owned()]);
+        assert_eq!(started.app.engine_vars(), ["OTHER"]);
+        assert_eq!(started.effective().vault, Some(PathBuf::from("/read/work")));
+        assert_eq!(started.vault, Some(PathBuf::from("/read/main")));
     }
 
     /// A folder of its own beside `vault`: two names never read one folder.

@@ -235,6 +235,18 @@ describe('the tab Documents', () => {
     expect(root.querySelector('[data-report-text]')?.textContent).toContain('Kept by');
   });
 
+  it('says that a rule could not be read when the hub fails, and that it is gone only when the engine says so', async () => {
+    const m = await boot();
+    m.hub.reportDocs.set(SPIKE.id, { text: RULE_TEXT, refs: RULE_REFS });
+    m.hub.ruleFailure = new Error('the hub is away');
+    m.app.openReport(SPIKE.id);
+    const root = await show(m, 'reports');
+    click(ref(root, '#view=reports&report=pub/2026-11-17_spike&rule=ABC-12'));
+    await settle();
+    expect(root.querySelector('[data-rule-missing]')).toBeNull();
+    expect(root.querySelector('[data-rule-failed]')?.textContent).toContain('ABC-12');
+  });
+
   it('a new document closes the float of a rule', async () => {
     const m = await boot();
     m.app.openReport(SPIKE.id);

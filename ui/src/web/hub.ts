@@ -238,15 +238,15 @@ export function validAreaName(name: string): boolean {
   return !/[\u0000-\u001f\u007f-\u009f/\\,:*?"<>|]/.test(name);
 }
 
-/**
- * `<area>/<name>` of a report, `<area>/ref/<name>` of a reference work (`valid_report_id` of the hub): the area a name,
- * the name one file name without a way up. Which file it is, is the engine's to say.
- */
 /** A rule id as the hub checks it (`valid_rule_id`): capital letters, a dash, digits; at most 100 bytes. */
 export function validRuleId(id: string): boolean {
   return id.length <= 100 && /^[A-Z]+-[0-9]+$/.test(id);
 }
 
+/**
+ * `<area>/<name>` of a report, `<area>/ref/<name>` of a reference work (`valid_report_id` of the hub): the area a name,
+ * the name one file name without a way up. Which file it is, is the engine's to say.
+ */
 export function validReportId(id: string): boolean {
   const at = id.indexOf('/');
   if (at <= 0) return false;

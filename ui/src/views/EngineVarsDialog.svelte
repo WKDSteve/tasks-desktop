@@ -5,6 +5,7 @@
   // when it does not take it. Only a hub that starts the engine itself offers this (not the web variant, not the phone).
   import Info from 'appkit-ui/Info.svelte';
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
+  import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { refusalOf, type EngineVar } from '../lib/engineVars';
   import { floating } from '../lib/floating';
@@ -24,14 +25,16 @@
   const max = $derived(app.engineVars?.max ?? 32);
   const defaults = $derived(app.engineVars?.defaults ?? []);
 
-  // the list of the hub each time the dialog opens
+  // the list of the hub when the dialog opens (not again while it is open: a late read would throw the changes away)
+  let shown = false;
   $effect(() => {
-    if (open) {
-      rows = (app.engineVars?.vars ?? []).map((v) => ({ ...v }));
+    if (open && !shown) {
+      rows = untrack(() => (app.engineVars?.vars ?? []).map((v) => ({ ...v })));
       draft = '';
       problem = null;
       failed = null;
     }
+    shown = open;
   });
 
   $effect(() => {
@@ -69,6 +72,11 @@
   }
 
   async function save(): Promise<void> {
+    // a name typed and not added goes with the list (or says why not, and nothing is saved)
+    if (draft.trim() !== '') {
+      add();
+      if (problem !== null) return;
+    }
     saving = true;
     failed = null;
     const why = await app.saveEngineVars(rows.map((r) => r.name));

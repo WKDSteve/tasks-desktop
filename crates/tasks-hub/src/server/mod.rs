@@ -466,7 +466,9 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         )
         .route(
             &r("engine_vars"),
-            get(engine_vars_get).post(engine_vars_set),
+            get(engine_vars_get)
+                .post(engine_vars_set)
+                .layer(DefaultBodyLimit::max(crate::enginevars::MAX_BODY_BYTES)),
         )
         .route(
             &r("keep_running"),

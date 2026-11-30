@@ -824,8 +824,11 @@ export class FakeHub {
   /** The rules the double knows (`tasks.rule`), and what was asked; any other id is not_found. */
   ruleDocs = new Map<string, { rule: RuleDocument['rule']; text: string }>();
   ruleReads: string[] = [];
+  /** A failure of every rule read that is no not_found (the hub or the engine away); null: none. */
+  ruleFailure: Error | null = null;
   async rule(id: string): Promise<RuleDocument> {
     this.ruleReads.push(id);
+    if (this.ruleFailure) throw this.ruleFailure;
     const doc = this.ruleDocs.get(id);
     if (!doc) throw new ApiError(404, 'not_found', 'no such rule');
     return { kind: 'tasks.rule', rule: doc.rule, text: doc.text, text_truncated: false } as unknown as RuleDocument;

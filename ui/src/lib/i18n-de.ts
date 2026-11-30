@@ -1399,6 +1399,7 @@ const de: Record<PageKey, string> = {
   'engine_vars.failed': 'Die Liste ließ sich nicht speichern.',
   'engine_vars.invalid': 'Ein Name besteht aus Buchstaben, Ziffern und _ (nicht mit einer Ziffer vorne), höchstens 64.',
   'engine_vars.twice': 'Dieser Name steht schon in der Liste.',
+  'engine_vars.kept_out': 'Diese gibt der Hub nie weiter: ein Schalter der Engine (TASKS_...) oder eine Variable, die ändert, wie Neovim, Lua oder git starten.',
   'engine_vars.max': 'Höchstens {max} Namen.',
   'hint.dialog.engine_vars': 'Die Werte bleiben die dieses Rechners: die Seite erfährt nur, ob eine Variable gesetzt ist. Die Handy-Seite und die Web-Variante haben keine solche Liste.',
   'menu.defaults': 'Standard-Einstellungen ...',

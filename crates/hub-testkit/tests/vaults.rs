@@ -495,6 +495,20 @@ async fn the_engine_variables_are_named_without_values_and_a_new_list_starts_the
         serde_json::json!([{ "name": "RULES_VAULT", "set": true }, { "name": "OTHER_ONE", "set": false }]),
         "a refused request changed nothing"
     );
+    // the longest list goes through (32 names of 64 bytes); a body larger than any list is refused before it is read
+    let longest: Vec<String> = (0..32)
+        .map(|i| format!("V{i:02}{}", "A".repeat(61)))
+        .collect();
+    let body = serde_json::json!({ "vars": longest }).to_string();
+    let (status, doc) = post(&r, route, &body, true).await;
+    assert_eq!(
+        status,
+        200,
+        "the longest list ({} bytes): {doc}",
+        body.len()
+    );
+    let large = format!(r#"{{"vars":["{}"]}}"#, "A".repeat(5000));
+    assert_eq!(post(&r, route, &large, true).await.0, 413, "a body of 5 KB");
 }
 
 #[tokio::test]

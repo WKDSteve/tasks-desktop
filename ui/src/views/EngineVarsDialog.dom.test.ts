@@ -121,6 +121,25 @@ describe('the dialog of the engine variables', () => {
     expect(m.app.engineVars?.vars.map((v) => v.name)).toEqual(['RULES_VAULT', 'GONE_HERE']);
   });
 
+  it('keeps what was changed when the list of the hub comes in late, and saves a typed name without Add', async () => {
+    const { m, root } = await dialog();
+    await addName(root, 'OTHER_ONE');
+    // the list of the hub arrives while the dialog is open (the read of the start, a second tab)
+    m.app.engineVars = { vars: [{ name: 'RULES_VAULT', set: true }], defaults: ['RULES_VAULT'], max: 3 };
+    await settle();
+    expect(names(root)).toEqual(['RULES_VAULT', 'GONE_HERE', 'OTHER_ONE']);
+    // a name typed and not added goes with the save
+    const input = root.querySelector<HTMLInputElement>('[data-engine-vars-new]')!;
+    root.querySelector<HTMLButtonElement>('[data-engine-var="GONE_HERE"] [data-engine-var-remove]')!.click();
+    await settle();
+    input.value = 'TYPED_ONLY';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    root.querySelector<HTMLButtonElement>('[data-engine-vars-save]')!.click();
+    await settle();
+    expect(m.hub.engineVarsSaved.at(-1)).toEqual(['RULES_VAULT', 'OTHER_ONE', 'TYPED_ONLY']);
+  });
+
   it('a hub without a list (the web variant) gives the page none', async () => {
     const m = make({ token: 't' });
     made = m;

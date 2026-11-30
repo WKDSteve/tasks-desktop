@@ -38,9 +38,18 @@ export function parseEngineVars(doc: unknown): EngineVars | null {
   return { vars, defaults: d.defaults, max: d.max };
 }
 
+/**
+ * Names the hub never passes on (appkit `valid_pass_name`, tasks-hub `valid_engine_vars`): the switches of the engine
+ * (`TASKS_*`, the hub sets them from its settings or on purpose never) and what changes how Neovim, Lua or git start.
+ */
+const KEPT_OUT = ['NVIM', 'MYVIMRC', 'EXINIT', 'VIMINIT', 'VIMRUNTIME'];
+const KEPT_OUT_PREFIXES = ['TASKS_', 'LIB_NVIM_', 'NVIM_', 'VIM', 'GIT_', 'XDG_', 'LUA_'];
+
 /** Why `name` cannot join `names` (the list as it is in the dialog), or null when it can. */
-export function refusalOf(name: string, names: readonly string[], max: number): 'invalid' | 'twice' | 'max' | null {
+export function refusalOf(name: string, names: readonly string[], max: number): 'invalid' | 'kept_out' | 'twice' | 'max' | null {
   if (name.length > MAX_NAME || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return 'invalid';
+  const upper = name.toUpperCase();
+  if (KEPT_OUT.includes(upper) || KEPT_OUT_PREFIXES.some((p) => upper.startsWith(p))) return 'kept_out';
   // a variable of Windows is one whatever its case
   if (names.some((n) => n.toUpperCase() === name.toUpperCase())) return 'twice';
   if (names.length >= max) return 'max';
