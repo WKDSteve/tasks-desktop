@@ -102,17 +102,18 @@ On 2026-11-30 (tasks-desktop/start-budget-945-kb-ansichten-standardmaessig-nachl
 553) and `ListView` was the last view besides Today still in it. Every view but Today loads on demand since: the list is
 fetched when the page is idle like the board and drawn with its heading (`ui/e2e/lazy-views.spec.ts` measures the switch),
 and `ui/src/views/startViews.test.ts` walks the static imports from `main.ts` and fails on any `*View.svelte` it reaches,
-so a new view cannot land in the start unnoticed. The start is 815 kB (main 500), 116 kB below the budget, which stays.
+so a new view cannot land in the start unnoticed. The start is 815 kB (main 500): budget lowered to 897 (measured + 10 %,
+the rule of 2026-11-25; decision of 2026-11-30 in the orchestrator chat feedback-kataloge-umsetzen), 82 kB of room.
 What is left in the start of the candidates named above is no view: `Detail` and `Capture`, drawn from every view.
 
-usage: check-bundle-size.py [--dist ui/dist] [--budget-kb 931]
+usage: check-bundle-size.py [--dist ui/dist] [--budget-kb 897]
 """
 import argparse
 import pathlib
 import re
 import sys
 
-BUDGET_KB = 931
+BUDGET_KB = 897
 
 # `from"./x.js"` and `import"./x.js"` of a built chunk: a static import. A dynamic `import("./x.js")` has a bracket.
 STATIC_IMPORT = re.compile(r'(?:from|import)\s*"\./([^"]+\.js)"')
