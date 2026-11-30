@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
@@ -151,11 +151,13 @@ test('meetings with the mouse: a picture in the month, overlap, the day, diamond
       .evaluateAll((els) => els.map((el) => ({ day: el.getAttribute('data-col') ?? '', x: el.getBoundingClientRect().x })));
     const here = cols.findIndex((c) => c.day === day(0));
     expect(here).toBeGreaterThanOrEqual(0);
-    const there = here < cols.length - 1 ? here + 1 : here - 1;
+    const from = cols[here];
+    const to = cols[here < cols.length - 1 ? here + 1 : here - 1];
+    if (!from || !to) throw new Error('the week has no column beside today');
     let answer = nextAnswer(page);
-    await dragBy(page, blockA.locator('.open'), cols[there].x - cols[here].x, 60 * PX_PER_MIN);
+    await dragBy(page, blockA.locator('.open'), to.x - from.x, 60 * PX_PER_MIN);
     await answer;
-    await expect.poll(() => readFileSync(fileA, 'utf8'), { timeout: WRITE_BUDGET }).toMatch(new RegExp(`date: "?${cols[there].day}`));
+    await expect.poll(() => readFileSync(fileA, 'utf8'), { timeout: WRITE_BUDGET }).toMatch(new RegExp(`date: "?${to.day}`));
     expect(readFileSync(fileA, 'utf8')).toMatch(/time: "?11:00/);
     expect(readFileSync(fileA, 'utf8')).toMatch(/duration: 1h\b/);
 
@@ -187,6 +189,6 @@ test('meetings with the mouse: a picture in the month, overlap, the day, diamond
     expect(problems).toEqual([]);
   } finally {
     for (const file of [fileB, fileC, ...taskFiles]) if (existsSync(file)) removeFile(file);
-    if (existsSync(folderA)) rmSync(folderA, { recursive: true, force: true });
+    if (existsSync(folderA)) removeFile(folderA);
   }
 });
