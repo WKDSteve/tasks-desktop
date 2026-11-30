@@ -98,8 +98,8 @@ test('switching the language and starting again in it never shows a key, in the 
     await expect(page.getByRole('dialog', { name: 'Über tasks-desktop' })).toBeVisible();
     await closeDialog(page, 'Über tasks-desktop');
   } finally {
-    // Back to English for the tests after this one in the same profile.
-    await page.getByRole('menuitem', { name: 'Optionen' }).click();
+    // Back to English for the tests after this one in the same profile, from whichever language a failure left.
+    await page.getByRole('menuitem', { name: /^(Optionen|Options)$/ }).click();
     await page.getByRole('menuitemradio', { name: 'English' }).click();
     await expect(bar).toHaveText(ENGLISH);
   }
