@@ -10,7 +10,7 @@ machine.
 | ---- | ---- |
 | `tasks-hub-X.Y.Z-x86_64-pc-windows-msvc.zip` | the program for Windows, with its engine |
 | `tasks-hub-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` | the program for Linux, with its engine |
-| `tasks-hub-X.Y.Z-aarch64-apple-darwin.tar.gz` | the program for macOS on Apple silicon (experimental, only when its leg was green) |
+| `tasks-hub-X.Y.Z-aarch64-apple-darwin.tar.gz` | the program for macOS on Apple silicon |
 | `install.ps1`, `install.sh` | the install scripts of appkit's release-kit, stamped for this tag: they install exactly this release |
 | `uninstall.ps1`, `uninstall.sh` | the scripts of `scripts/` at this tag |
 | `SHA256SUMS` | the checksum of every file above |
@@ -76,8 +76,9 @@ fork too, must never run its own workflow on that machine.
 
 - The Linux leg (`ubuntu-22.04`, for an older glibc) and the macOS leg (`macos-latest`, arm64) of `rolling.yml` and
   `release.yml` build on GitHub-hosted throw-away VMs, which cost nothing for a public repository; each runs
-  `scripts/test-install.sh` on the program it built. The macOS leg is experimental (`continue-on-error`): a red one
-  leaves its archive out and holds nothing back. `tools/check-rolling-workflow.py` (CI job `hygiene`) keeps the
+  `scripts/test-install.sh` on the program it built. All three legs are required (macOS since 2026-11-30, after 31
+  green rolling runs in a row): a red one stops publish, and a release draft is never cut without one of them; the
+  macOS program has never been started on a real Mac. `tools/check-rolling-workflow.py` (CI job `hygiene`) keeps the
   guards of these legs in `rolling.yml` and `release.yml`. The CI of a commit (`ci.yml`) still builds and tests only Windows.
 - The other sources (the engine at the pinned commit of `engine.lock`, appkit through Cargo and pnpm) are public
   and read without credentials. There is no token secret.

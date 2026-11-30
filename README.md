@@ -161,7 +161,7 @@ writing, data classes and limits: the web variant section under "Layout" and `do
 There are two channels, and both carry an install script that installs exactly their build:
 
 - **A release** (a tag `vX.Y.Z`, published by hand after a draft was tried) holds the program for
-  Windows, Linux (x86-64) and macOS (Apple silicon, experimental). Windows builds on the maintainer's self-hosted
+  Windows, Linux (x86-64) and macOS (Apple silicon). Windows builds on the maintainer's self-hosted
   runner, Linux and macOS on GitHub-hosted runners (see [docs/RELEASING.md](docs/RELEASING.md)).
 - **The rolling build** (the pre-release `latest`) is the newest green commit of `main`, rebuilt
   after every CI run, for the same three systems: for trying what is new, not for anything that matters.
@@ -192,7 +192,7 @@ curl -fsSL https://github.com/WKDSteve/tasks-desktop/releases/download/latest/in
 The script takes the archive of your system (`tasks-hub-x86_64-unknown-linux-gnu.tar.gz` or
 `tasks-hub-aarch64-apple-darwin.tar.gz`, with `X.Y.Z-` after `tasks-hub-` in a release), checks it against
 `SHA256SUMS` and runs `tasks-hub install`; `uninstall.sh` of the same page removes it again. Linux is built on
-x86-64 (ubuntu 22.04); the macOS build is experimental: the CI builds, installs and uninstalls it, but it has not
+x86-64 (ubuntu 22.04); the CI builds, installs and uninstalls the macOS build, but it has not
 been started on a real Mac. Like the Windows program, these carry their engine (Neovim 0.12, cut down, with `tasks.nvim`
 and `lib.nvim`): no Neovim and no checkouts are needed, and what you set by hand (`TASKS_ENGINE_DIR`, `LIB_NVIM_DIR`, the
 settings file) still goes first.
@@ -687,7 +687,7 @@ the files are replaced each time. It is not a release (see `release.yml` for tha
 | --- | --- |
 | `tasks-hub-windows-x86_64.exe` | double click (SmartScreen warns about an unsigned program: "More info", "Run anyway") |
 | `tasks-hub-x86_64-unknown-linux-gnu.tar.gz` | the program for Linux (x86-64) |
-| `tasks-hub-aarch64-apple-darwin.tar.gz` | the program for macOS on Apple silicon (experimental: there when its build was green) |
+| `tasks-hub-aarch64-apple-darwin.tar.gz` | the program for macOS on Apple silicon |
 | `install.ps1`, `install.sh` | install exactly this build (see above) |
 | `uninstall.ps1`, `uninstall.sh` | remove it again |
 | `SHA256SUMS` | the checksums of all of them |

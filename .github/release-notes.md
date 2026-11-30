@@ -36,7 +36,7 @@ script comes from the release-kit of appkit, the uninstall script from `scripts/
 | ------ | ------- |
 | Windows (x86-64) | `tasks-hub-<version>-x86_64-pc-windows-msvc.zip` |
 | Linux (x86-64) | `tasks-hub-<version>-x86_64-unknown-linux-gnu.tar.gz` |
-| macOS (Apple silicon, experimental: only there when its build was green) | `tasks-hub-<version>-aarch64-apple-darwin.tar.gz` |
+| macOS (Apple silicon) | `tasks-hub-<version>-aarch64-apple-darwin.tar.gz` |
 
 On Linux and macOS, install for the current user without root (the script picks the archive of your system, checks
 it against `SHA256SUMS` and runs `tasks-hub install`); `uninstall.sh` removes it again:
