@@ -196,13 +196,15 @@ test("the kit: every action of appkit's ci-kit on one commit, and its guard runs
   assert.doesNotMatch(ci, /sha256sum -c/, "an inline Neovim install is left");
 });
 
-test("hygiene: the dates of check-lock-age are saved only after a run that went through", () => {
+test("hygiene: check-lock-age runs through appkit ci-kit/lock-age, not by steps of its own", () => {
   // The script keeps what it found when it stops half way; saved under the key of Cargo.lock that half cache would be a
-  // hit for every later run, and nothing would ever complete it.
-  const save = steps("hygiene").find((s) => s.includes("actions/cache/save"));
-  assert.ok(save, "the cache of the publication dates is not saved");
-  assert.match(condition(save), /steps\.lock-age\.outcome == 'success'/);
-  assert.doesNotMatch(condition(save), /outcome != 'skipped'/);
+  // hit for every later run, and nothing would ever complete it. The kit saves only after a check that went through
+  // (appkit 3ff4619, held by its ci-kit/test_ci_kit.py), so the job takes the kit and keeps no cache steps beside it.
+  const list = steps("hygiene");
+  const kit = list[find(list, "ci-kit/lock-age@")];
+  assert.match(kit, /uses: WKDSteve\/appkit\/ci-kit\/lock-age@[0-9a-f]{40} # v\d+\.\d+\.\d+\n/);
+  assert.match(condition(kit), /!cancelled\(\)/, "a red step before it would skip the check");
+  assert.ok(!list.some((s) => /actions\/cache\/|check-lock-age\.py/.test(s)), "an inline lock-age step is left");
 });
 
 test("rust: both cargo test steps run with --no-fail-fast, so a red test binary does not hide the ones after it", () => {
