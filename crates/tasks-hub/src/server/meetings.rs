@@ -246,10 +246,14 @@ pub(super) fn release_of(st: &Shared) -> device_cut::Release {
 
 /// Whether `id` names a meeting the engine reads (`tasks.meeting` of that very id); `Err`: the answer to send when the
 /// engine could not say. A plan, a project, a learning path or nothing at all of that name is `false`.
+///
+/// Asked of the engine each time, never from the answers held for the revision (`ask_held`): an upload asks again right
+/// before the real `attach`, and a meeting deleted meanwhile is still the held answer until the watcher has moved the
+/// revision. Since the indexer reads the first snapshot itself (appkit v0.90), a revision is there from the start.
 #[allow(clippy::result_large_err)]
 pub(super) async fn is_meeting(st: &Shared, id: &str) -> Result<bool, Response> {
-    match meeting_document(st, id).await {
-        Ok(text) => Ok(serde_json::from_str::<serde_json::Value>(&text)
+    match ask(st, Calls::Meeting, Some(&json!({ "id": id }))).await {
+        Ok(reply) => Ok(serde_json::from_str::<serde_json::Value>(&reply.text)
             .is_ok_and(|doc| doc["kind"] == "tasks.meeting" && doc["meeting"]["id"] == id)),
         Err(response) if response.status() == StatusCode::NOT_FOUND => Ok(false),
         Err(response) => Err(response),
