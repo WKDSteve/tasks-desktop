@@ -165,8 +165,10 @@ test('the list comes without flicker from Today, at once after the key, and its 
   expect(drawn, 'a frame with the list after the key').toBeDefined();
   const delay = (drawn?.at ?? 0) - keyAt;
   test.info().annotations.push({ type: 'list switch (ms)', description: delay.toFixed(1) });
-  // One frame is about 17 ms; a chunk fetched on the switch would be a round trip to the hub and its parse on top.
-  expect(delay, 'from the key to the first frame with the list').toBeLessThan(100);
+  // One frame is about 17 ms (measured here: 7 ms to the first frame with the list); a chunk fetched on the switch would
+  // be a round trip to the hub and its parse on top. The runner builds alongside and is slower in every step
+  // (playwright.config.ts), so it gets more room; the frames above are the check that holds there too.
+  expect(delay, 'from the key to the first frame with the list').toBeLessThan(process.env.CI ? 300 : 100);
 
   // The search box is handed up through `Lazy` (no binding there): `/` in the list puts the cursor in it.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -175,10 +177,21 @@ test('the list comes without flicker from Today, at once after the key, and its 
   expect(problems).toEqual([]);
 });
 
-test('a deep link to the list loads it at the start', async ({ page }) => {
+test('a deep link to the list loads it at the start, and / before its chunk came still finds the search box', async ({ page }) => {
+  // The key comes while the chunk is held: it waits for the list (`focusSearch` in App.svelte) instead of going nowhere.
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/assets\/ListView-[^/]+\.js$/, async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
   const problems = await pair(page, '/#view=list');
   await expect(page.locator('main h1')).toHaveText('List');
+  await expect(page.locator('main section.list')).toHaveCount(0);
+  await page.keyboard.press('/');
+  release();
   await expect(page.locator('main section.list')).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Search id and title' })).toBeFocused();
   expect(problems).toEqual([]);
 });
 

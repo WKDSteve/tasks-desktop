@@ -1,6 +1,7 @@
 // Every view but the one the page starts with loads on demand (`Lazy` with `import()` in `App.svelte`): a view in the
 // start is parsed at every start, and each new one used to take the start over its budget
-// (tools/check-bundle-size.py). This walks the static imports from `main.ts` through the sources and fails on a view it
+// (tools/check-bundle-size.py). This walks the static imports from each start of the page (`main.ts`, and `main.web.ts`
+// of the web variant) through the sources and fails on a view it
 // reaches, whatever its name: `lazyImports.test.ts` only knows the views it lists. A dynamic `import()` and an
 // `import type` are not followed. A view is a component named `*View.svelte`.
 import { describe, expect, it } from 'vitest';
@@ -40,10 +41,13 @@ function resolveImport(from: string, spec: string): string | null {
   return forms.find((path) => path in SOURCES) ?? null;
 }
 
-/** The source files the start parses: `main.ts` and what it imports statically, down the chain. */
-function startFiles(): Set<string> {
+/** The starts of the page: the hub's and the web variant's. */
+const ENTRIES = ['main.ts', 'main.web.ts'];
+
+/** The source files a start parses: its entry and what it imports statically, down the chain. */
+function startFiles(entries: readonly string[] = ENTRIES): Set<string> {
   const seen = new Set<string>();
-  const pending = ['main.ts'];
+  const pending = [...entries];
   for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
     if (seen.has(file)) continue;
     seen.add(file);
@@ -69,11 +73,15 @@ describe('the views of the start', () => {
     expect(staticImports(text)).toEqual(['./views/ListView.svelte', './lib/a', './app.css', './x']);
   });
 
-  it('reaches App and Today, so the walk follows the page', () => {
+  it('reaches App and Today from both starts, so the walk follows the page', () => {
+    for (const entry of ENTRIES) expect(entry in SOURCES, entry).toBe(true);
     const files = startFiles();
     expect(files).toContain('App.svelte');
     expect(files).toContain('views/Today.svelte');
     expect(files).toContain('lib/app.svelte.ts');
+    // Only the web variant starts with its entry screen: its start is walked too.
+    expect(files).toContain('web/WebEntry.svelte');
+    expect(startFiles(['main.ts'])).not.toContain('web/WebEntry.svelte');
   });
 
   it('has no view but the start view: every other one loads on demand (Lazy, import())', () => {

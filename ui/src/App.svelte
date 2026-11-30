@@ -280,7 +280,7 @@
       case '/':
         if (view === 'list') {
           event.preventDefault();
-          searchBox?.focus();
+          void focusSearch();
         }
         break;
       case 'Escape':
@@ -409,7 +409,14 @@
   /** The list with the cursor in its search box. */
   async function findTask(): Promise<void> {
     app.setView('list');
-    // Opened before its chunk came (the page was not idle yet): the box is there only once the list is drawn.
+    await focusSearch();
+  }
+
+  /**
+   * The cursor in the search box of the list. The list loads on demand: shown before its chunk came (a link to the
+   * list, a key before the page was idle), the box is there only once the list is drawn.
+   */
+  async function focusSearch(): Promise<void> {
     await loadList().catch(() => undefined);
     await tick();
     searchBox?.focus();
