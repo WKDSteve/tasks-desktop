@@ -492,8 +492,10 @@ occasion) and **Reference works** (`#view=references`: those below `ROADMAP/nach
 day of their `Stand` line). Each lists its documents by area, newest first, with a filter by words, area and month; a
 click reads one beside the list (`&report=<id>` in the link, so a document can be bookmarked and opened in a new tab).
 The engine says which references of the text lead somewhere: a task (`lib.nvim/alpha`), another report or reference work,
-a file in a folder beside the report and a rule of the rules-vault (`ABC-12`, when the engine finds it there once) are
-links, everything else (a typo, a commit) stays text. A click opens an open task in its float, a finished one read only,
+a file in a folder beside the report, a rule of the rules-vault (`ABC-12`, when the engine finds it there once) and a
+commit `repo@sha` of a repository the vault names in `commit-links.json` (`{ "version": 1, "github": { "<owner>":
+["<repo>", ...] } }`, see the README of tasks.nvim) are links, everything else (a typo, a commit of another repository)
+stays text. A commit opens its page on GitHub in a new tab, in the web variant as well. A click opens an open task in its float, a finished one read only,
 another document in the reader (with **Back** to the one before), a rule in a float with its title, ruleset, severity
 and text (`&rule=<ID>` in the link; Escape or Back closes it) and names a file by its path; a middle click or
 Ctrl+click opens the link in a new tab. The engine finds the rules-vault by its setting `reports.rules_vault` or by

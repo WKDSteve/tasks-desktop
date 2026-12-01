@@ -26,7 +26,19 @@ export function viewOfReport(id: string): ReturnType<typeof viewOfKind> {
   return viewOfKind(/^[^/]+\/ref\//.test(id) ? 'reference' : 'report');
 }
 
-/** What the reference `ref` opens, or null for one the page does not follow (a commit: its own task, E3). */
+/**
+ * The page of a commit on GitHub, as the engine gave it (`url`, only for a repository `commit-links.json` of the vault
+ * names): an address of `github.com` that ends in the commit, else null. The page builds no address itself (WEB-13); it
+ * only refuses one that is not GitHub's.
+ */
+export function commitUrl(ref: ReportRef): string | null {
+  if (ref.kind !== 'commit' || typeof ref.url !== 'string') return null;
+  return /^https:\/\/github\.com\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}\/commit\/[0-9a-f]{7,40}$/.test(ref.url)
+    ? ref.url
+    : null;
+}
+
+/** What the reference `ref` opens in the page, or null for one it does not follow (a commit opens GitHub instead). */
 export function actionOf(ref: ReportRef): RefAction | null {
   if (ref.kind === 'task' && ref.target) return { kind: 'task', id: ref.target, done: ref.done === true };
   if (ref.kind === 'report' && ref.target) return { kind: 'report', id: ref.target };
@@ -60,7 +72,8 @@ export function ruleBody(text: string, id: string): string {
 
 /**
  * The table of a report as the reader's `refs`: the raw string to the kind and the route; null for what the engine did
- * not list (a typo stays text). `actions` gets each route's action, for the plain click.
+ * not list (a typo stays text). `actions` gets each route's action, for the plain click. A commit with its address on
+ * GitHub is an external target: the reader draws it as a link to a new tab, the page is not asked.
  */
 export function refsOf(
   refs: readonly ReportRef[],
@@ -68,7 +81,13 @@ export function refsOf(
 ): { refs: (raw: string) => RefTarget | null; action: (href: string) => RefAction | null } {
   const byRaw = new Map<string, { target: RefTarget; action: RefAction }>();
   const byHref = new Map<string, RefAction>();
+  const external = new Map<string, RefTarget>();
   for (const ref of refs) {
+    const url = commitUrl(ref);
+    if (url !== null) {
+      if (!external.has(ref.raw)) external.set(ref.raw, { kind: 'commit', href: url, external: true });
+      continue;
+    }
     const action = actionOf(ref);
     if (action === null || byRaw.has(ref.raw)) continue;
     const href = routeOf(action, report);
@@ -76,7 +95,7 @@ export function refsOf(
     if (!byHref.has(href)) byHref.set(href, action);
   }
   return {
-    refs: (raw) => byRaw.get(raw)?.target ?? null,
+    refs: (raw) => byRaw.get(raw)?.target ?? external.get(raw) ?? null,
     action: (href) => byHref.get(href) ?? null,
   };
 }

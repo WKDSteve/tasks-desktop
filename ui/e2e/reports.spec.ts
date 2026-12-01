@@ -160,6 +160,47 @@ test('Reports: a rule the report names opens in its float (the engine reads it),
   expect(problems).toEqual([]);
 });
 
+const COMMITS = '2026-11-19_e2e-rep-commits';
+/** The vault's list of repositories on GitHub (tasks.nvim 326177f): lib.nvim is there, other-e2e-rep.nvim is not. */
+const commitLinks = (): string => join(state().vault, 'commit-links.json');
+
+test('Reports: a commit of a repository on GitHub opens its page there in a new tab; one of another repository stays text', async ({ page, context }) => {
+  mkdirSync(reports(), { recursive: true });
+  writeFileSync(commitLinks(), '{ "version": 1, "github": { "octo-e2e": ["lib.nvim"] } }\n');
+  writeFileSync(
+    join(reports(), `${COMMITS}.md`),
+    '# E2e rep commits\n\nLanded in lib.nvim@1a2b3c4, not yet in other-e2e-rep.nvim@5e6f7a8.\n',
+  );
+  try {
+    const url = 'https://github.com/octo-e2e/lib.nvim/commit/1a2b3c4';
+    // the page of GitHub is never asked: the new tab gets an answer of the test
+    await context.route('https://github.com/**', (route) => route.fulfill({ contentType: 'text/plain', body: 'the commit page' }));
+    const problems = await pair(page, `/#view=reports&report=lib.nvim/${COMMITS}`);
+    const reader = page.locator('[data-report-reader]');
+    await expect(reader.locator('[data-report-text]')).toContainText('Landed in');
+    const commit = reader.locator('a[data-ref-kind="commit"]');
+    await expect(commit).toHaveText(['lib.nvim@1a2b3c4']);
+    await expect(commit).toHaveAttribute('href', url);
+    await expect(commit).toHaveAttribute('target', '_blank');
+    await expect(commit).toHaveAttribute('rel', /noopener/);
+    await expect(reader).toContainText('other-e2e-rep.nvim@5e6f7a8');
+    await expectAccessible(page, 'a report with a commit link');
+
+    const before = page.url();
+    const opened = context.waitForEvent('page');
+    await commit.click();
+    const tab = await opened;
+    await tab.waitForLoadState();
+    expect(tab.url()).toBe(url);
+    await tab.close();
+    expect(page.url(), 'this page stays where it was').toBe(before);
+    expect(problems).toEqual([]);
+  } finally {
+    removeFile(join(reports(), `${COMMITS}.md`));
+    removeFile(commitLinks());
+  }
+});
+
 test('Options: the engine variables name RULES_VAULT as set on the machine of the hub, without its value; axe', async ({ page }) => {
   const problems = await pair(page, '/#view=list');
   await page.getByRole('menuitem', { name: 'Options', exact: true }).click();

@@ -280,7 +280,7 @@ jobs:
           test -f "dist/tasks-hub-${VERSION}-x86_64-pc-windows-msvc.zip" || { echo "::error::no Windows archive"; exit 1; }
           test -f "dist/tasks-hub-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" || { echo "::error::no Linux archive"; exit 1; }
           test -f "dist/tasks-hub-${VERSION}-aarch64-apple-darwin.tar.gz" || { echo "::error::no macOS archive"; exit 1; }
-      - uses: WKDSteve/appkit/release-kit/publish@35d219e0dc86f17dd8a33bed1eae730b95da0ad2 # v0.92.2
+      - uses: WKDSteve/appkit/release-kit/publish@cc65001c74c5d6a84a0133010b4b888d45b5d180 # v0.93.0
         with:
           token: ${{ github.token }}
           tag: ${{ github.ref_name }}

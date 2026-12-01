@@ -67,15 +67,23 @@ return {
       note = "read by the engine",
     },
     {
-      expect = "[...document.querySelectorAll('[data-report-reader] a[data-ref-kind]')].map((a) => a.dataset.refKind).join(',') === 'task,rule,report,report,file,report'",
-      note = "the task, the rule, the two documents, the data file and the id of the reference work in the text are links (the engine's table)",
+      expect = "[...document.querySelectorAll('[data-report-reader] a[data-ref-kind]')].map((a) => a.dataset.refKind).join(',') === 'task,rule,report,report,file,commit,report'",
+      note = "the task, the rule, the two documents, the data file, the commit and the id of the reference work in the text are links (the engine's table)",
     },
     {
       expect = text()
         .. ".includes('lib.nvim/alpah-reports-sheet') && "
         .. text()
-        .. ".includes('tasks.nvim@1a2b3c4')",
-      note = "the typo and the commit stay text",
+        .. ".includes('other.nvim@5e6f7a8') && "
+        .. "[...document.querySelectorAll('[data-report-reader] a[data-ref-kind]')].every((a) => !a.textContent.includes('other.nvim'))",
+      note = "the typo and a commit of a repository commit-links.json does not name stay text",
+    },
+    {
+      expect = "(() => { const a = "
+        .. q('[data-report-reader] a[data-ref-kind="commit"]')
+        .. "; return a.textContent === 'tasks.nvim@1a2b3c4' && a.target === '_blank' && a.rel.includes('noopener')"
+        .. " && a.href === 'https://github.com/octo-org/tasks.nvim/commit/1a2b3c4' })()",
+      note = "the commit of tasks.nvim leads to its page on GitHub, in a new tab",
     },
     { shot = "reader", note = "the report as it reads, with its references" },
 
@@ -153,7 +161,7 @@ return {
   judge = {
     "the list reads as a list of documents: title, area and day of each, the filters above it",
     "the report reads like the Markdown it is (headings, the table, code), at the width of a page",
-    "a reference that is a link looks like a link and says what it leads to; the typo and the commit look like the text around them",
+    "a reference that is a link looks like a link and says what it leads to; the typo and the commit of other.nvim look like the text around them",
     "Back says where it goes; the float of the task lies over the list as anywhere else",
   },
 }

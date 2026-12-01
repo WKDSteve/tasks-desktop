@@ -46,7 +46,7 @@ dependencies = [
 [[package]]
 name = "appkit-core"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.92.2#35d219e0dc86f17dd8a33bed1eae730b95da0ad2"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.93.0#cc65001c74c5d6a84a0133010b4b888d45b5d180"
 dependencies = [
  "getrandom 0.4.3",
  "libc",
@@ -59,7 +59,7 @@ dependencies = [
 [[package]]
 name = "appkit-hub"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.92.2#35d219e0dc86f17dd8a33bed1eae730b95da0ad2"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.93.0#cc65001c74c5d6a84a0133010b4b888d45b5d180"
 dependencies = [
  "aes-gcm",
  "appkit-core",
@@ -83,7 +83,7 @@ dependencies = [
 [[package]]
 name = "appkit-mobile"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.92.2#35d219e0dc86f17dd8a33bed1eae730b95da0ad2"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.93.0#cc65001c74c5d6a84a0133010b4b888d45b5d180"
 dependencies = [
  "getrandom 0.4.3",
  "p256",
@@ -97,7 +97,7 @@ dependencies = [
 [[package]]
 name = "appkit-scratch"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.92.2#35d219e0dc86f17dd8a33bed1eae730b95da0ad2"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.93.0#cc65001c74c5d6a84a0133010b4b888d45b5d180"
 dependencies = [
  "tempfile",
 ]
@@ -105,7 +105,7 @@ dependencies = [
 [[package]]
 name = "appkit-testkit"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.92.2#35d219e0dc86f17dd8a33bed1eae730b95da0ad2"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.93.0#cc65001c74c5d6a84a0133010b4b888d45b5d180"
 dependencies = [
  "appkit-core",
  "appkit-hub",

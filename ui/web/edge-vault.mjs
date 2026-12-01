@@ -131,7 +131,9 @@ export function edgeFiles() {
   report('edge.nvim', '2026-01-06_ünï', '# Ünï report\r\n\r\nBack to [the spike](2026-01-05_spike.md).\r\n');
   report('edge.nvim', 'undated', head(['title: A report without a day']) + 'Text.\n');
   report('edge.nvim', '2026-01-07_no-title', 'No heading at all.\n');
-  f['edge.nvim/ROADMAP/nachschlagewerke/zustand.md'] = utf8('# Zustand\n\nStand 2026-01-08\n\nSee `edge.nvim/bom`.\n');
+  // the repositories on GitHub (tasks.nvim 326177f): lib.nvim@0123abc of the spike gets its address, in any case
+  f['commit-links.json'] = utf8('{ "version": 1, "github": { "octo-org": ["Lib.nvim"] } }\n');
+  f['edge.nvim/ROADMAP/nachschlagewerke/zustand.md'] =utf8('# Zustand\n\nStand 2026-01-08\n\nSee `edge.nvim/bom`.\n');
 
   // many tasks: the paging, the limits and the order of a long list
   for (let i = 0; i < 120; i++) {

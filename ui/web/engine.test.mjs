@@ -353,6 +353,10 @@ test('the edge cases of a real vault answer as nvim does, for every read method 
   const documents = JSON.parse(e.call('reports', null, { root: ROOT }).text).items ?? [];
   assert.ok(documents.length >= 5, `the reports of the edge vault are read: ${documents.length}`);
   for (const item of documents) check('report', JSON.stringify({ id: item.id }));
+  // the web engine reads commit-links.json of the vault too: the commit of the spike carries its address
+  const spike = JSON.parse(e.call('report', JSON.stringify({ params: { id: 'edge.nvim/2026-01-05_spike' } }), { root: ROOT }).text);
+  const commit = (spike.refs ?? []).find((r) => r.kind === 'commit');
+  assert.equal(commit?.url, 'https://github.com/octo-org/Lib.nvim/commit/0123abc', JSON.stringify(spike.refs));
   // the activity of the edge vault: days that are none, finished files without a day, CRLF heads (by week: some years)
   for (const [method, params] of ACTIVITY_CASES) check(method, params);
   check('activity', JSON.stringify({ since: '2020-01-01', until: '2026-12-31', by: 'week' }));

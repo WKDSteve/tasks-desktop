@@ -3,8 +3,8 @@
 // copy of the synthetic fixture vault (e2e/fixture/vault) in the folder of the run, plus what the tab "Documents" reads:
 // two reports of one area in two months, one of another area, and a reference work. The newest report names a task of
 // the fixture vault, a rule of the rules-vault of the run (`RULES_VAULT` of the app, beside the vault), a typo of a task
-// id, the older report, the reference work, a data file beside it and a commit. Nothing of a real vault is read or
-// written.
+// id, the older report, the reference work, a data file beside it, a commit of a repository `commit-links.json` names
+// on GitHub and one it does not. Nothing of a real vault is read or written.
 //
 //   node tools/sheet-reports-vault.mjs <folder of the run>
 
@@ -27,7 +27,7 @@ export const FILES = {
     'The task `lib.nvim/alpha` is open, kept by `RSH-01`; a typo `lib.nvim/alpah-reports-sheet` stays text.',
     '',
     `See [the older report](${OLDER}.md), [the status](../nachschlagewerke/${STATUS}.md) and`,
-    '[the data](reports-sheet-spike-daten/a.csv). Landed in tasks.nvim@1a2b3c4.',
+    '[the data](reports-sheet-spike-daten/a.csv). Landed in tasks.nvim@1a2b3c4, not yet in other.nvim@5e6f7a8.',
     '',
     `The status by its id: ${AREA}/ref/${STATUS}.`,
     '',
@@ -45,6 +45,8 @@ export const FILES = {
   // The README of a folder is no document (tasks.nvim 215698b): neither among the reports nor the reference works.
   [`${AREA}/ROADMAP/reports/README.md`]: '# Reports sheet readme\n\nThe index of the reports.\n',
   [`${AREA}/ROADMAP/nachschlagewerke/README.md`]: '# Reports sheet ref readme\n\nThe index of the reference works.\n',
+  // The repositories on GitHub (tasks.nvim 326177f): a commit of tasks.nvim gets its address, one of other.nvim none.
+  ['commit-links.json']: '{ "version": 1, "github": { "octo-org": ["tasks.nvim"] } }\n',
 };
 
 /** The rules-vault of the run (below `run`, beside the vault), by the path of each file in it. */

@@ -35,6 +35,35 @@ describe('the references of a report', () => {
     expect(actionOf(REFS[6]!)).toBeNull();
   });
 
+  it('a commit with its address on GitHub opens there in a new tab; any other address stays text', () => {
+    const url = 'https://github.com/octo-org/tasks.nvim/commit/1a2b3c4';
+    const listed: ReportRef[] = [
+      { raw: 'tasks.nvim@1a2b3c4', kind: 'commit', repo: 'tasks.nvim', sha: '1a2b3c4', url },
+      { raw: 'x@1a2b3c5', kind: 'commit', repo: 'x', sha: '1a2b3c5', url: 'https://evil.example/x/commit/1a2b3c5' },
+      { raw: 'y@1a2b3c6', kind: 'commit', repo: 'y', sha: '1a2b3c6', url: 'http://github.com/o/y/commit/1a2b3c6' },
+      { raw: 'z@1a2b3c7', kind: 'commit', repo: 'z', sha: '1a2b3c7', url: 'https://github.com/o/z/tree/main' },
+      { raw: 'h@1a2b3c8', kind: 'commit', repo: 'h', sha: '1a2b3c8', url: 'https://evil.example/o/h/commit/1a2b3c8' },
+      { raw: 'g@1a2b3c9', kind: 'commit', repo: 'g', sha: '1a2b3c9', url: 'https://github.com.evil.example/o/g/commit/1a2b3c9' },
+    ];
+    const { refs, action } = refsOf(listed, REPORT);
+    expect(refs('tasks.nvim@1a2b3c4')).toEqual({ kind: 'commit', href: url, external: true });
+    expect(action(url)).toBeNull();
+    for (const raw of ['x@1a2b3c5', 'y@1a2b3c6', 'z@1a2b3c7', 'h@1a2b3c8', 'g@1a2b3c9']) expect(refs(raw), raw).toBeNull();
+    const tree = parseMarkdown('Landed in tasks.nvim@1a2b3c4 and `tasks.nvim@1a2b3c4`.', { refs });
+    const found: Inline[] = [];
+    const walk = (items: Inline[]): void => {
+      for (const i of items) {
+        if (i.t === 'ref') found.push(i);
+        else if ('children' in i) walk(i.children);
+      }
+    };
+    for (const b of tree) if (b.t === 'p') walk(b.children);
+    expect(found.map((i) => i.t === 'ref' && [i.href, i.external])).toEqual([
+      [url, true],
+      [url, true],
+    ]);
+  });
+
   it('finds the action of a plain click by the route, one per file', () => {
     const { refs, action } = refsOf(REFS, REPORT);
     expect(action(refs('ALL/done-task')!.href)).toEqual({ kind: 'task', id: 'ALL/done-task', done: true });
