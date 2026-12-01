@@ -50,6 +50,10 @@ fn is_markdown(name: &str) -> bool {
 /// The file of the vault root that holds the engine's area groups (tasks.nvim `area_groups.FILE`).
 pub const AREA_GROUPS_FILE: &str = "area-groups.json";
 
+/// The file of the vault root that names the repositories on GitHub whose commits a report links
+/// (tasks.nvim `commit_links.FILE`): a change changes the links of an open report.
+pub const COMMIT_LINKS_FILE: &str = "commit-links.json";
+
 /// The folder of the vault root that holds the engine's claims (tasks.nvim `claims.DIR`).
 pub const CLAIMS_DIR: &str = ".claims";
 
@@ -74,9 +78,11 @@ pub fn relevant(relative: &Path, entry: impl FnOnce() -> Entry) -> bool {
         // name (`.git`, `.obsidian`, a tool's state file) is not an area, and
         // a scan that is woken by its own tools would never rest. An area is
         // a folder: a file in the root is not one.
-        // The area groups of the engine (`area-groups.json`): the one file of
+        // The area groups of the engine (`area-groups.json`): a file of
         // the root that is read; a change changes the groups of the snapshot.
         [AREA_GROUPS_FILE] => true,
+        // The repositories on GitHub (`commit-links.json`): the addresses of the commits of a report.
+        [COMMIT_LINKS_FILE] => true,
         // The claims of the engine (`<vault>/.claims/<area>/<slug>.json`, tasks.nvim `claims`): the one hidden
         // folder that is read; a claim set or taken by Neovim or the CLI changes the `rev` of the snapshot. The
         // folders are made with the first claim and may be removed as a whole.
@@ -318,6 +324,16 @@ mod tests {
         // It costs no system call either.
         let _ = relevant(Path::new("area-groups.json"), || {
             panic!("asked for the area groups file")
+        });
+    }
+
+    #[test]
+    fn the_commit_links_file_matters() {
+        assert!(file("commit-links.json"));
+        assert!(gone("commit-links.json"));
+        assert!(!file("lib.nvim/commit-links.json"));
+        let _ = relevant(Path::new("commit-links.json"), || {
+            panic!("asked for the commit links file")
         });
     }
 

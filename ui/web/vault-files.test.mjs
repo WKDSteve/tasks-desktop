@@ -111,6 +111,8 @@ test('which files and folders are read', () => {
   assert.equal(wantedFile('vault.json', true), false, 'no file of that name is read by the engine');
   assert.equal(wantedFile('area-groups.json', true), true, 'the engine reads the area groups');
   assert.equal(wantedFile('area-groups.json', false), false);
+  assert.equal(wantedFile('commit-links.json', true), true, 'the engine reads the repositories whose commits a report links');
+  assert.equal(wantedFile('commit-links.json', false), false);
   assert.equal(wantedDir('.git'), false);
   assert.equal(wantedDir('.obsidian'), false);
   assert.equal(wantedDir('node_modules'), false);

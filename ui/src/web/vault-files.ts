@@ -46,8 +46,11 @@ export const UPLOAD_DIR = '/home/web/upload';
 /** The marker file of a vault (tasks.nvim `vault_marker.lua`): layout version, extra areas, defaults. */
 export const MARKER_FILE = 'tasks-vault.json';
 
-/** Files at the root of the vault that are read besides the task files (data classes, vault marker, area groups). */
-export const ROOT_FILES: ReadonlySet<string> = new Set(['areas.json', MARKER_FILE, 'area-groups.json']);
+/**
+ * Files at the root of the vault that are read besides the task files (data classes, vault marker, area groups, the
+ * repositories on GitHub whose commits a report links: tasks.nvim `commit_links`).
+ */
+export const ROOT_FILES: ReadonlySet<string> = new Set(['areas.json', MARKER_FILE, 'area-groups.json', 'commit-links.json']);
 
 const SKIPPED_DIRS: ReadonlySet<string> = new Set(['node_modules']);
 
