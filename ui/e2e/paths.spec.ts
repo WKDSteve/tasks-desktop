@@ -370,3 +370,76 @@ test('levels set in a form: written into ## Level with a badge, refused when the
     removeFile(taskFile);
   }
 });
+
+test.describe('the menu of a point with a mouse', () => {
+  test.use({ hasTouch: false });
+
+  test('shows only in the row under the pointer, in the row with the focus and while open, in a place kept for it', async ({ page }) => {
+    const slug = 'paths-e2e-p05';
+    const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'paths');
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, `${slug}.md`);
+    const title = 'Path e2e p05';
+    writeFileSync(file, PATH(slug, title));
+    try {
+      const problems = await pair(page, '/#view=paths');
+      await page.locator(`button[data-path="lib.nvim/${slug}"]`).click();
+      const tree = page.getByRole('list', { name: `Learning points of ${title}` });
+      await expect(tree).toBeVisible();
+      const row = (key: string) => tree.locator(`li[data-point="${key}"] > .row`);
+      const menu = (key: string) => row(key).locator('> [data-choice="point"]');
+      await page.mouse.move(0, 0);
+      await expect(menu('meta')).toHaveCSS('opacity', '0');
+      await expect(menu('co')).toHaveCSS('opacity', '0');
+      const before = await menu('meta').boundingBox();
+
+      // The pointer over a row shows its menu, only there, and nothing moves.
+      await row('meta').hover();
+      await expect(menu('meta')).toHaveCSS('opacity', '1');
+      await expect(menu('co')).toHaveCSS('opacity', '0');
+      expect(await menu('meta').boundingBox()).toEqual(before);
+
+      // The focus in a row shows it as well, without a pointer.
+      await page.mouse.move(0, 0);
+      await expect(menu('meta')).toHaveCSS('opacity', '0');
+      await row('co').locator('button.mark').focus();
+      await expect(menu('co')).toHaveCSS('opacity', '1');
+      await expect(menu('meta')).toHaveCSS('opacity', '0');
+
+      // An open menu stays there when the pointer leaves its row, even without the focus in it (a click in Safari does
+      // not focus the button it opened).
+      await row('meta').hover();
+      await menu('meta').locator('summary').click();
+      await expect(menu('meta').locator('[data-choice-id="note"]')).toBeVisible();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.mouse.move(0, 0);
+      await expect(menu('meta')).toHaveCSS('opacity', '1');
+      await menu('meta').locator('summary').click();
+      await expect(menu('meta').locator('[data-choice-id="note"]')).toBeHidden();
+      expect(problems).toEqual([]);
+    } finally {
+      removeFile(file);
+    }
+  });
+});
+
+test('on a touch screen the menu of every point is there without a pointer', async ({ page }) => {
+  const slug = 'paths-e2e-p06';
+  const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'paths');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${slug}.md`);
+  const title = 'Path e2e p06';
+  writeFileSync(file, PATH(slug, title));
+  try {
+    const problems = await pair(page, '/#view=paths');
+    await page.locator(`button[data-path="lib.nvim/${slug}"]`).tap();
+    const tree = page.getByRole('list', { name: `Learning points of ${title}` });
+    await expect(tree).toBeVisible();
+    for (const key of ['meta', 'co', 'cc']) {
+      await expect(tree.locator(`li[data-point="${key}"] > .row > [data-choice="point"]`)).toHaveCSS('opacity', '1');
+    }
+    expect(problems).toEqual([]);
+  } finally {
+    removeFile(file);
+  }
+});

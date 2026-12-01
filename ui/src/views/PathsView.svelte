@@ -1227,6 +1227,22 @@
     gap: 0.4rem;
     min-height: 2.2rem;
   }
+  /* The menu of a point: there for the pointer over its row, for the focus inside the row and while it is open; else
+     only its place is kept (opacity, not display), so nothing moves when it shows. A touch screen has no pointer to rest
+     on a row, and a device with a finger and a mouse may be used with the finger: always there. */
+  .row > :global([data-choice='point']) {
+    opacity: 0;
+  }
+  .row:hover > :global([data-choice='point']),
+  .row:focus-within > :global([data-choice='point']),
+  .row > :global([data-choice='point'][open]) {
+    opacity: 1;
+  }
+  @media (hover: none), (any-pointer: coarse) {
+    .row > :global([data-choice='point']) {
+      opacity: 1;
+    }
+  }
   .fold,
   .fold-space,
   .mark {
