@@ -172,7 +172,7 @@
     }
   }
   /** Write a list field (`after`, `refs`) when the typed list differs from the one the file has. */
-  function changeList(key: 'after' | 'refs' | 'links', current: readonly string[], typed: string): void {
+  function changeList(key: 'after' | 'refs' | 'links' | 'code', current: readonly string[], typed: string): void {
     if (!task || !tagsChanged(current, typed)) return;
     const list = parseList(typed);
     if (key === 'links') {
@@ -944,6 +944,25 @@
             <a href={link} target="_blank" rel="noopener noreferrer">{link}</a>
           {/each}
         </div>
+      {/if}
+      {#if app.can('code_places')}
+        <!-- the places in code the task is about (`code:`); the engine checks each one and resolves it for "Betrifft" -->
+        <label class="line" data-hint={hintOf(app.lang, 'hint.field', 'code')}>
+          <span>{t('field.code')} <small>({t('field.tags_hint')})</small></span>
+          <input spellcheck="false"
+            type="text"
+            value={tagsText(shown.code ?? [])}
+            data-field="code"
+            readonly={app.locked}
+            disabled={!listEditable(shown.code ?? [])}
+            title={listEditable(shown.code ?? []) ? undefined : t('field.list_plain')}
+            placeholder="lua/x.lua#M.read, appkit:crates/a/src/b.rs"
+            onchange={(e) => changeList('code', shown.code ?? [], e.currentTarget.value)}
+          />
+        </label>
+        {#if (task.code?.length ?? 0) > 0}
+          <Lazy {app} load={() => import('./CodePlaces.svelte')} extra={{ task }} />
+        {/if}
       {/if}
     </div>
     {/key}

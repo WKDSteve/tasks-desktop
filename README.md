@@ -1281,6 +1281,34 @@ a link. The work machine (`NVIM_MACHINE_ROLE=workstation`) shows no such button.
 
 The web variant has no hub: it offers no button.
 
+### Affects: the places in code of a task
+
+The field *Places in code* of the detail holds the places a task is about, comma-separated, each
+`[<repo>:]<path>[#<function>]`: the id of a node of the docmap map of the repo and, behind `#`, a function in it
+(without `<repo>` the repo of the area; `appkit:` alone is the root of a repo). The engine checks each place when it is
+written (the frontmatter field `code:`, capability `code_places`). Below the field, the section **Affects** shows them
+by repo: the repo as a chip with its link to GitHub, the places with *In docmap* (the generated page of the repo at the
+node, opened by the hub in the default browser, as for *Open in DocMap* above), the mark *outdated* where the map of
+the repo no longer names the place (moved, renamed or gone: the hint says so), and the file on GitHub. Each link opens a
+new tab.
+
+The engine resolves the places (`code_places`): the repo of each place, whether `<repo>/docs/map/module_map.json` below
+the folders of the repos names it, and its address on GitHub: the repository from `commit-links.json` of the vault (see
+the reports above), else from `meta.repo_url` of the map; the page computes none of it and draws an address only when it
+is one of `https://github.com/`. *In docmap* is there only where the hub can open the page: the map names the place, a
+repo tile of that name is on this device with its generated page, and this is not the work machine. The hub opens only
+a place the engine names for that task; the page sends the task and the place as written, never a path.
+
+- `GET /api/tasks/code?id=<task>`: the places of the task, each `{ place, repo, path, name?, docmap, github?,
+  github_file?, open }` (`docmap`: `found`, `stale` or `no_map`; `open`: the hub can open its page here). Not released
+  for a paired phone yet (the phone page does not show the places); the handler already keeps a task of an area that
+  is not released from one, and gives a phone no `open`.
+- `POST /api/tasks/code_open` `{ "id", "place" }`: open the generated page of the place's repo at its node (`#tab=tree&id=<path>`).
+  Not for a phone.
+
+The web variant shows the same list read only, with GitHub (from `commit-links.json` of the folder) and without *In
+docmap*: the browser holds no repos and opens nothing.
+
 ### AI functions (ai-desktop)
 
 AI does not push itself forward. The page offers its AI functions (handing a task to an agent of ai-desktop) only

@@ -61,6 +61,7 @@ mod assets;
 mod boards;
 mod check;
 mod checklists;
+mod code_places;
 mod contacts;
 pub(crate) mod device_cut;
 mod events;
@@ -384,6 +385,8 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("report"), get(report))
         // The files a report names (the folders beside it, its links to files), for the file view.
         .route(&r("report_file"), get(self::report_files::report_file))
+        // The places in code a task names, resolved by the engine (section "Betrifft" of the detail).
+        .route(&r("code"), get(self::code_places::code_get))
         .route(&r("rule"), get(rule))
         .route(&r("waits"), get(waits))
         .route(&r("links"), get(links))
@@ -438,6 +441,10 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(
             &r("vault_reveal"),
             post(vault_reveal).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("code_open"),
+            post(self::code_places::code_open).layer(DefaultBodyLimit::max(small)),
         )
         .route(
             &r("report_file_reveal"),

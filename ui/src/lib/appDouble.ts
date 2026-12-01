@@ -4,7 +4,7 @@
 
 import type { EngineVars } from './engineVars';
 import type { IntentAnswer } from './intent';
-import { ApiError, type ActivityQuery, type AssetAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type SetupInfo, type SetupStep, type VaultList } from './api';
+import { ApiError, type ActivityQuery, type AssetAnswer, type CodePlacesAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type SetupInfo, type SetupStep, type VaultList } from './api';
 import { App, type Env } from './app.svelte';
 import type { CachedList, ListStore } from './cache';
 import type {
@@ -940,6 +940,20 @@ export class FakeHub {
   }
   async openInDocmap(id: string, index: number): Promise<void> {
     this.docmapOpened.push(`${id} ${index}`);
+    if (this.vaultError) throw this.vaultError;
+  }
+  /** The places of each task the hub resolves (`code`), what was asked and what was opened (`<id> <place>`). */
+  codeDocs = new Map<string, CodePlacesAnswer['places']>();
+  codeAsked: string[] = [];
+  codeOpened: string[] = [];
+  async codePlaces(id: string): Promise<CodePlacesAnswer> {
+    this.codeAsked.push(id);
+    const places = this.codeDocs.get(id);
+    if (!places) throw new ApiError(404, 'not_found', 'no such task');
+    return { kind: 'tasks.code_places', id, places } as unknown as CodePlacesAnswer;
+  }
+  async openCodePlace(id: string, place: string): Promise<void> {
+    this.codeOpened.push(`${id} ${place}`);
     if (this.vaultError) throw this.vaultError;
   }
   async selectVault(name: string): Promise<void> {

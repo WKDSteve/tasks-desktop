@@ -92,7 +92,7 @@ pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of the contract `tasks-export/1` and `tasks-ops/1`: the table of this app. The seam
 /// reads the flags of each entry; it knows no call by name.
-static SPECS: [MethodSpec; 43] = [
+static SPECS: [MethodSpec; 44] = [
     MethodSpec::bare("hello", "tasks.hello"),
     MethodSpec::bare("snapshot", "tasks.snapshot"),
     MethodSpec::read("list", "tasks.list"),
@@ -155,6 +155,9 @@ static SPECS: [MethodSpec; 43] = [
     // The calendar entries that are no meetings of a window of days, with their sums per day and type (capability
     // `time_entries`); the writes are `time_add`, `time_set`, `time_remove` and `time_import` of `ops`.
     MethodSpec::read("time_entries", "tasks.time_entries"),
+    // The places in code a task names (`code:`), each with its repo, the state of its docmap map and its addresses on
+    // GitHub (capability `code_places`): the section "Betrifft" of the detail.
+    MethodSpec::read("code_places", "tasks.code_places"),
 ];
 
 /// The calls of the tasks engine, by name.
@@ -205,9 +208,10 @@ impl Calls {
     pub const Report: Method = Method::new(&SPECS[40]);
     pub const Rule: Method = Method::new(&SPECS[41]);
     pub const TimeEntries: Method = Method::new(&SPECS[42]);
+    pub const CodePlaces: Method = Method::new(&SPECS[43]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 43] = [
+    pub const ALL: [Method; 44] = [
         Self::Hello,
         Self::Snapshot,
         Self::List,
@@ -251,6 +255,7 @@ impl Calls {
         Self::Report,
         Self::Rule,
         Self::TimeEntries,
+        Self::CodePlaces,
     ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.
@@ -303,6 +308,6 @@ mod table_tests {
             assert_eq!(Calls::parse(m.as_str()), Some(m));
             assert!(m.reply_kind().starts_with("tasks."), "{}", m.as_str());
         }
-        assert_eq!(Calls::ALL.len(), 43);
+        assert_eq!(Calls::ALL.len(), 44);
     }
 }

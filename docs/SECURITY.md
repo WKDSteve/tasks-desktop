@@ -991,6 +991,25 @@ that the page asks no other host, in the app and in the web variant (Chrome, Fir
 the file from the chosen folder, part by part by its exact name, with the same checks and limits.
 
 
+## Places in code of a task (`GET /api/tasks/code`, `POST /api/tasks/code_open`)
+
+A data route behind a session. The query names a task id (`valid_task_id`, `400` otherwise, before the engine is asked);
+the engine resolves the places of its `code:` (`code_places`: repo, whether the docmap map of the repo names the place,
+the addresses on GitHub, never a path of the machine), and the hub adds `open` to each: the map names the place, exactly
+one repo tile of that name is on this device, its generated page is there and this is not the work machine. The guard
+does not release the route for a paired phone (it releases exactly what the phone page asks, and that page does not
+show the places yet: `403 not_for_devices`); behind it the handler already keeps a task of an area that is not released
+from a device (`device_cut::released_id`, `404` without asking the engine, as `task`) and gives it no `open`
+(`hub-testkit/tests/devices.rs`, `the_places_in_code_are_kept_from_a_phone`). The page draws a GitHub address only when it is one of `https://github.com/<owner>/<repo>`
+(and `/blob/HEAD/<path>` below it); the engine builds them from `commit-links.json` of the vault or `meta.repo_url` of the
+map, which it takes only in that form.
+
+`code_open` takes `{ "id", "place" }` (the place as written) and opens nothing but a place the engine names for that task
+and finds in the map (`found`): the folder is the repo tile of that name (two of one name: none), the page is its
+generated `index.html` (`appkit_hub::browser::open_index_html`: the fixed file name below the folder, no link out of
+it, the link built there; the node only as the fragment `#tab=tree&id=<node>`, at most 128 bytes, encoded). Not for a
+phone (`403 not_for_devices`, `hub-testkit/tests/devices.rs`), not on the work machine.
+
 ## Files of a report (`GET /api/tasks/report_file`, `POST /api/tasks/report_file_reveal`)
 
 The file view of the tab Documents. A data route behind a session, not for a paired phone (the guard keeps it from a

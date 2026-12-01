@@ -1034,6 +1034,14 @@ export function createWebHub(deps: HubDeps): WebHub {
           },
         });
       }
+      case 'code': {
+        // The places in code of a task (`GET /api/tasks/code` of the hub): the engine resolves them; the browser holds no
+        // repos (every place is `no_map`, GitHub from commit-links.json) and opens nothing, so no place has `open`.
+        const q = parseQuery(query, ['id']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const id = idRequired(q);
+        return typeof id === 'string' ? passOn('code_places', { id }) : id;
+      }
       case 'rule': {
         // one rule of the rules-vault (`valid_rule_id` of the hub); the browser has no rules-vault, so the engine
         // answers not_found and a report names no rule as a reference here

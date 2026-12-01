@@ -5,27 +5,26 @@ import type {
   Activity,
   Areas,
   Check,
+  ChecklistDocument,
+  Checklists,
   Ci,
+  CodePlaceResolved,
+  CodePlacesDocument,
+  Competences,
+  ContactDocument,
+  Contacts,
+  ContactsExport,
   DonePreview,
   Estimate,
   Finished,
   Groupings,
   History,
-  Competences,
   LearnEvidence,
   LearnHistory,
   LearnNext,
   LearnNotes,
   LevelsSpec,
   Links,
-  ChecklistDocument,
-  Checklists,
-  ReportDocument,
-  RuleDocument,
-  Reports,
-  ContactDocument,
-  Contacts,
-  ContactsExport,
   MeetingDocument,
   MeetingParse,
   Meetings,
@@ -36,7 +35,10 @@ import type {
   Paths,
   PlanCompare,
   PlanFor,
+  ReportDocument,
+  Reports,
   Result,
+  RuleDocument,
   Snapshot,
   TaskDocument,
   TimeEntries,
@@ -444,6 +446,11 @@ export interface SetupStep {
  * is unchanged since the tag the page held, null when there is none to draw.
  */
 export type AssetAnswer = { blob: Blob; tag: string | null } | 'same' | null;
+
+/** The places of a task as the hub gives them: the engine's document, each place with `open` (the hub can open it). */
+export type CodePlacesAnswer = Omit<CodePlacesDocument, 'places'> & {
+  places: (CodePlaceResolved & { open?: boolean })[];
+};
 
 /**
  * What a read of a file of a report gave (`GET report_file`): its bytes and whether the text was cut after its first
@@ -867,6 +874,20 @@ export class Hub extends HubClient<Snapshot> {
   /** Open docmap-desktop at the `index`-th place of a task (the page names the task and the number, never a path). */
   openInDocmap(id: string, index: number): Promise<void> {
     return this.vaultPost('/api/tasks/docmap_open', { id, index });
+  }
+
+  /**
+   * The places in code of a task (`code:`), as the engine resolves them (`tasks.code_places`: repo, the state of the
+   * docmap map, the addresses on GitHub), each with `open` when the hub can open the docmap page of its repo here.
+   */
+  codePlaces(id: string, signal?: AbortSignal): Promise<CodePlacesAnswer> {
+    const path = `/api/tasks/code?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
+    return this.json<CodePlacesAnswer>(path, signal ? { signal } : undefined);
+  }
+
+  /** Open the docmap page of the repo of a place of a task at its node (the page names the task and the place). */
+  openCodePlace(id: string, place: string): Promise<void> {
+    return this.vaultPost('/api/tasks/code_open', { id, place });
   }
 
   /** Read another vault; the hub swaps what it holds and the page reads everything again. */

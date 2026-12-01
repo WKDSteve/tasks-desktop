@@ -1036,6 +1036,7 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
             "asset",
             "report_file",
             "report_file_reveal",
+            "code_open",
             "meeting/ics",
             "meeting/thumb",
             "meeting_parse",
@@ -1060,6 +1061,11 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
             "/api/tasks/report_file_reveal",
             r#"{"id":"alpha.nvim/r","file":"alpha.nvim/x.csv"}"#,
         ),
+        (
+            "POST",
+            "/api/tasks/code_open",
+            r#"{"id":"alpha.nvim/t1","place":"lua/x.lua"}"#,
+        ),
         ("GET", "/api/tasks/meeting/ics?id=alpha.nvim/m1", ""),
         ("GET", "/api/tasks/meeting/thumb?id=alpha.nvim/m1", ""),
         (
@@ -1078,6 +1084,38 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
             (status, doc["error"]["code"].clone()),
             (403, json!("not_for_devices")),
             "{method} {path}: {doc}"
+        );
+    }
+}
+
+/// The places in code of a task (`code`): not released for a phone at the guard (tasks-mobile does not ask them yet, and
+/// the guard holds exactly what it asks); past the guard, the handler still keeps a task of an area that is not
+/// released from it, without asking the engine (as `task`), and a phone opens nothing (`code_open`, the second wall).
+#[tokio::test]
+async fn the_places_in_code_are_kept_from_a_phone() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("code-guard").await;
+    let (_, phone) = r.phone().await;
+    let (status, doc) = r
+        .send("GET", "/api/tasks/code?id=alpha.nvim/t1", &phone, "")
+        .await;
+    assert_eq!(
+        (status, doc["error"]["code"].clone()),
+        (403, json!("not_for_devices")),
+        "{doc}"
+    );
+    drop(r);
+    let r = Rig::past_the_guard("code-second-wall", vec!["code"]).await;
+    let (_, phone) = r.phone().await;
+    for path in [
+        "/api/tasks/code?id=secret-area/plan",
+        "/api/tasks/code?id=beta.nvim/loose",
+    ] {
+        let (status, doc) = r.send("GET", path, &phone, "").await;
+        assert_eq!(
+            (status, doc["error"]["code"].clone()),
+            (404, json!("not_found")),
+            "{path}: {doc}"
         );
     }
 }
