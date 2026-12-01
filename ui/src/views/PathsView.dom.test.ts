@@ -383,6 +383,32 @@ describe('PathsView', () => {
     await vi.waitFor(() => expect(sentOps(m)).toEqual([{ op: 'unpromote', container: 'lib/lua', point: 'cc', if_match: 'e1' }]));
     // The engine names no inverse of `unpromote`: the way back is the promotion of the same point, on no version.
     await vi.waitFor(() => expect(m.app.toast?.undo).toEqual([{ op: 'promote', container: 'lib/lua', point: 'cc' }]));
+    // The toast's way back is sent as it stands.
+    m.hub.next_ops = {
+      kind: 'tasks.result',
+      ok: true,
+      dry_run: false,
+      results: [{ n: 1, op: 'new', ok: true, id: 'lib/c-compiler', outcome: 'created' }],
+    } as unknown as Result;
+    await m.app.undo();
+    expect(sentOps(m).at(-1)).toEqual({ op: 'promote', container: 'lib/lua', point: 'cc' });
+  });
+
+  it('takes the promotion back for a task with a priority, and offers no way back that would lose it', async () => {
+    const { m, page } = await show();
+    m.hub.doc = snapshot([task('lib/c-compiler', { status: 'open', prio: 1 })], 'rev:2');
+    await m.app.refresh();
+    m.hub.next_ops = {
+      kind: 'tasks.result',
+      ok: true,
+      dry_run: false,
+      results: [{ n: 1, op: 'unpromote', ok: true, id: 'lib/c-compiler', outcome: 'removed', container: 'lib/lua' }],
+    } as unknown as Result;
+    await choose(page, 'cc', 'Beförderung zurücknehmen');
+    await vi.waitFor(() => expect(sentOps(m)).toHaveLength(1));
+    await vi.waitFor(() => expect(m.app.saving).toBe(false));
+    expect(m.app.toast?.kind).toBe('ok');
+    expect(m.app.toast?.undo).toBeUndefined();
   });
 
   it('says why the engine keeps a promotion (the task holds work), leaves the file and offers no way back', async () => {

@@ -549,7 +549,27 @@
   /** The promotion of a point taken back; the engine says no (with its reason, on the toast) while the task holds work. */
   async function unpromote(node: PathNode): Promise<void> {
     if (!doc || refused()) return;
-    await send(unpromoteOp(doc.path.id, doc.path.etag, node), [promoteOp(doc.path.id, undefined, node)]);
+    // Taking it back removes the task file; a new promotion makes a fresh task. That is a way back only for a task that
+    // has nothing of its own (no priority, value, dates, blockers, commits): else the toast offers none, rather than one
+    // that loses what the person set.
+    const made = node.promoted ? promotedTask(node.promoted) : undefined;
+    const plain = made !== undefined && !holdsOwn(made);
+    await send(unpromoteOp(doc.path.id, doc.path.etag, node), plain ? [promoteOp(doc.path.id, undefined, node)] : undefined);
+  }
+  /** What a promotion never sets, so what a new promotion could not give back. */
+  function holdsOwn(task: NonNullable<ReturnType<typeof promotedTask>>): boolean {
+    return (
+      task.prio !== undefined ||
+      task.value !== undefined ||
+      task.severity !== undefined ||
+      task.waits_for !== undefined ||
+      task.due !== undefined ||
+      task.start !== undefined ||
+      (task.commits?.length ?? 0) > 0 ||
+      task.blocked_by.length > 0 ||
+      task.after.length > 0 ||
+      task.refs.length > 0
+    );
   }
 
   function choicesOf(node: PathNode): Choice[] {
