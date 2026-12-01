@@ -59,6 +59,14 @@ pub(super) async fn code_get(
         Ok(doc) => doc,
         Err(response) => return response,
     };
+    // A phone gets what it shows and no more (the head without the vault, no `open`), as every route of a device.
+    if device {
+        return json_response(
+            StatusCode::OK,
+            device_cut::code_places(&doc).to_string(),
+            None,
+        );
+    }
     let rt = st.rt();
     let family = if device { None } else { rt.family.clone() };
     let folders = rt

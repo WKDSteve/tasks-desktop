@@ -359,6 +359,39 @@ pub(crate) fn task(classes: &AreaPolicy, doc: &Value) -> Option<Value> {
     Some(Value::Object(out))
 }
 
+/// The fields of a place in code a phone is given (`tasks.code_places`): what it shows, nothing the engine may add.
+const CODE_PLACE_FIELDS: &[&str] = &[
+    "place",
+    "repo",
+    "path",
+    "name",
+    "docmap",
+    "github",
+    "github_file",
+];
+
+/// `tasks.code_places` for a phone (the task is of a released area, the route checked it): the head without the
+/// vault and its `digest`, the id, and of each place only the fields it shows; `open` is the PC's, a phone opens nothing.
+pub(crate) fn code_places(doc: &Value) -> Value {
+    let mut out = copy(doc, HEAD_FIELDS);
+    if let Some(id) = doc.get("id") {
+        out.insert("id".to_owned(), id.clone());
+    }
+    let places: Vec<Value> = doc["places"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .map(|place| {
+            let mut p = copy(place, CODE_PLACE_FIELDS);
+            p.insert("open".to_owned(), Value::Bool(false));
+            Value::Object(p)
+        })
+        .collect();
+    out.insert("places".to_owned(), Value::Array(places));
+    Value::Object(out)
+}
+
 /// `tasks.donepreview` for a phone, or `None` when the task is not of a released area. What finishing it frees is told
 /// only for released areas; a plan or project it closes only when every area of it is released (the snapshot of the
 /// phone names those).
@@ -1245,6 +1278,30 @@ mod tests {
             ),
         ]))
         .unwrap()
+    }
+
+    /// The document of the places for a phone: the head without the vault, its digest and its rev, of each place only what
+    /// the page shows, never `open`.
+    #[test]
+    fn the_places_of_a_task_reach_a_phone_cut() {
+        let doc = json!({
+            "kind": "tasks.code_places", "schema": 1, "plugin": "tasks.nvim", "rev": "rev:1", "digest": "sha256:1",
+            "vault": { "id": "my-vault" }, "id": "open/a", "later": "E:/repos",
+            "places": [{ "place": "lua/x.lua", "repo": "open", "path": "lua/x.lua", "docmap": "found",
+                         "github": "https://github.com/o/open", "open": true, "map": "E:/repos/open/docs/map" }],
+        });
+        let cut = code_places(&doc);
+        let text = cut.to_string();
+        for word in ["my-vault", "sha256", "rev:1", "E:/repos", "later"] {
+            assert!(!text.contains(word), "{word} in {text}");
+        }
+        assert_eq!(cut["id"], "open/a");
+        assert_eq!(cut["kind"], "tasks.code_places");
+        assert_eq!(
+            cut["places"],
+            json!([{ "place": "lua/x.lua", "repo": "open", "path": "lua/x.lua", "docmap": "found",
+                     "github": "https://github.com/o/open", "open": false }])
+        );
     }
 
     /// The places in code of a task reach a phone with its entry (it asks `code` for them only then); the file and the

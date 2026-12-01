@@ -1101,6 +1101,9 @@ async fn a_phone_reads_the_places_in_code_of_a_released_area_without_open() {
     assert_eq!(status, 200, "{doc}");
     assert_eq!(doc["places"][0]["place"], "lua/x.lua", "{doc}");
     assert_eq!(doc["places"][0]["open"], false, "{doc}");
+    // cut for a phone like every route of a device: no digest of the vault (the fake engine sends one)
+    assert!(doc.get("digest").is_none(), "{doc}");
+    assert!(doc.get("vault").is_none(), "{doc}");
     for path in [
         "/api/tasks/code?id=secret-area/plan",
         "/api/tasks/code?id=beta.nvim/loose",
