@@ -692,7 +692,7 @@
           {#if proseBlocks.length > 0}
             <div class="prose path-text" data-path-text><Blocks blocks={proseBlocks} headingBase={2} images={imageSource} /></div>
           {/if}
-          {#if doc.body_truncated && !prose.cut}<p class="muted" role="note" data-path-text-cut>{t('paths.text_cut')}</p>{/if}
+          {#if doc.body_truncated && !prose.cut}<p class="text-cut" role="note" data-path-text-cut>{t('paths.text_cut')}</p>{/if}
           <div class="progress" role="img" aria-label={t('paths.progress_of', { title }) + ': ' + progressText(progress)} data-progress>
             {#each progressParts(progress) as part (part.kind)}
               <span class="part {part.kind}" style:flex-grow={part.n} data-part={part.kind}></span>
@@ -1118,6 +1118,7 @@
   .count,
   .sub,
   .status,
+  .text-cut,
   .busy,
   .host {
     color: var(--muted);

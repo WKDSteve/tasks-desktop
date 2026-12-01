@@ -231,15 +231,28 @@ export function xpPercent(xp: { earned: number; possible: number } | undefined):
 
 /**
  * The text of a path above its learning points (the why, the self check): the body of the file up to the heading
- * `## Lernpunkte` / `## Learning points`, or up to the first line of the tree when the file has no such heading. `cut`:
- * the body went on after it, so the text is whole; false when the body ended inside the text (a body the engine cut
- * short ends there).
+ * `## Lernpunkte` / `## Learning points`, which the engine reads as the start of the tree (a file without it has no
+ * tree, its whole body is text). Like the engine, a line inside a code fence is text, whatever it looks like. `cut`:
+ * the body went on after the heading, so the text is whole; false when the body ended inside the text (a body the
+ * engine cut short ends there).
  */
 export function pathProse(body: string): { text: string; cut: boolean } {
   const lines = body.split(/\r?\n/);
-  const at = lines.findIndex((line) => /^##\s+(Lernpunkte|Learning points)\s*$/i.test(line) || /^\s*[-*+]\s+\[[ xX~!-]\]/.test(line));
-  if (at < 0) return { text: body.trim(), cut: false };
-  return { text: lines.slice(0, at).join('\n').trim(), cut: true };
+  let fence: string | null = null;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!;
+    if (fence !== null) {
+      if (line.trimStart().startsWith(fence)) fence = null;
+      continue;
+    }
+    const opens = /^\s*(```|~~~)/.exec(line);
+    if (opens) {
+      fence = opens[1]!;
+      continue;
+    }
+    if (/^##\s+(Lernpunkte|Learning points)\s*$/i.test(line)) return { text: lines.slice(0, i).join('\n').trim(), cut: true };
+  }
+  return { text: body.trim(), cut: false };
 }
 
 /** The operation that makes point `node` of the path or task `container` a task of its own. */

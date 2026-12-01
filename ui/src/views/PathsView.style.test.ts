@@ -28,7 +28,7 @@ describe('the style of the view of the paths', () => {
   });
 
   it('keeps the quiet texts muted', () => {
-    for (const name of ['.none', '.summary', '.figures', '.count', '.sub', '.status']) {
+    for (const name of ['.none', '.summary', '.figures', '.count', '.sub', '.status', '.text-cut']) {
       const rule = all.find((r) => r.selectors.includes(name) && /\bcolor:/.test(r.body));
       expect(rule?.body, name).toContain('var(--muted)');
     }

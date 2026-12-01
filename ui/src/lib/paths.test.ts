@@ -70,9 +70,21 @@ describe('paths: the text above the tree', () => {
     expect(pathProse('Why.\n## Learning points\n- [ ] one')).toEqual({ text: 'Why.', cut: true });
   });
 
-  it('ends where the tree starts when the file has no heading for it', () => {
-    expect(pathProse('Why.\n\n- [ ] one\n  - [x] two\n')).toEqual({ text: 'Why.', cut: true });
-    expect(pathProse('- [ ] one\n')).toEqual({ text: '', cut: true });
+  it('keeps checkboxes of a self check above the heading: only the heading starts the tree, as in the engine', () => {
+    expect(pathProse('Self check:\n- [ ] Can I explain a table?\n- [ ] And a metatable?\n\n## Lernpunkte\n- [ ] one\n')).toEqual({
+      text: 'Self check:\n- [ ] Can I explain a table?\n- [ ] And a metatable?',
+      cut: true,
+    });
+  });
+
+  it('keeps what stands in a code fence, a heading too, whatever it looks like', () => {
+    const fenced = 'Why.\n\n```md\n## Lernpunkte\n- [ ] an example\n```\n\nMore text.\n\n## Lernpunkte\n- [ ] real\n';
+    expect(pathProse(fenced)).toEqual({ text: 'Why.\n\n```md\n## Lernpunkte\n- [ ] an example\n```\n\nMore text.', cut: true });
+    expect(pathProse('~~~\n## Learning points\n~~~\ntext')).toEqual({ text: '~~~\n## Learning points\n~~~\ntext', cut: false });
+  });
+
+  it('has no tree without the heading: the whole body is text and not cut', () => {
+    expect(pathProse('Why.\n\n- [ ] one\n  - [x] two\n')).toEqual({ text: 'Why.\n\n- [ ] one\n  - [x] two', cut: false });
   });
 
   it('is the whole body (not cut) when no tree follows, and keeps a list that is no tree', () => {
