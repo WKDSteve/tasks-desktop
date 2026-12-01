@@ -383,6 +383,9 @@ test.describe('the menu of a point with a mouse', () => {
     writeFileSync(file, PATH(slug, title));
     try {
       const problems = await pair(page, '/#view=paths');
+      // Chrome takes any-pointer from the machine, not from the emulation: a machine with a touch screen shows every menu.
+      const coarse = await page.evaluate(() => matchMedia('(hover: none), (any-pointer: coarse)').matches);
+      test.skip(coarse, 'this machine has a touch screen: every menu is always there');
       await page.locator(`button[data-path="lib.nvim/${slug}"]`).click();
       const tree = page.getByRole('list', { name: `Learning points of ${title}` });
       await expect(tree).toBeVisible();
