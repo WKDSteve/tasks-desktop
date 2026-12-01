@@ -173,6 +173,8 @@ test('cutAtCharacter drops only a character the cut split', () => {
     [[0x61, face[0], face[1], face[2]], [0x61]],
     [[0x80, 0x80], [0x80, 0x80]],
     [[], []],
+    // no UTF-8 before the end (Latin-1): left as it is, like `cut_at_character` of the hub
+    [[0xff, 0x61, 0xc3], [0xff, 0x61, 0xc3]],
   ];
   for (const [input, want] of cases) {
     assert.deepEqual([...cutAtCharacter(new Uint8Array(input))], want, JSON.stringify(input));

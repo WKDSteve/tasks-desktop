@@ -201,6 +201,19 @@ describe('the tab Documents', () => {
     expect(root.querySelector('[data-report-text]')?.textContent).toContain('Spike');
   });
 
+  it('a place that names another document and its file at once asks for the file only under that document', async () => {
+    const m = await boot();
+    m.app.openReport(SPIKE.id);
+    const root = await show(m, 'reports');
+    expect(root.querySelector('[data-report-text]')?.textContent).toContain('Spike');
+    // Back or a link: both at once, as the history sets them
+    m.app.reportChoice = OLDER.id;
+    m.app.reportFileChoice = 'pub/ROADMAP/reports/older-daten/a.csv';
+    await settle();
+    expect(m.hub.reportFileReads).toEqual([[OLDER.id, 'pub/ROADMAP/reports/older-daten/a.csv']]);
+    expect(root.querySelector('[data-report-file-failed]')).not.toBeNull();
+  });
+
   it('lists the files beside a report as buttons that open them, relative to the vault', async () => {
     const m = await boot();
     m.hub.reportItems = [{ ...SPIKE, file: 'pub/ROADMAP/reports/2026-11-17_spike.md', files: ['spike-daten/a.csv'] }, OLDER];

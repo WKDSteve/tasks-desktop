@@ -221,14 +221,24 @@ export async function readFileAt(
 }
 
 /**
- * The bytes without a character the end cut in two: the last one to three bytes when they start a UTF-8 sequence that
- * is not complete. A text that is no UTF-8 stays as it is.
+ * The bytes without a character the end cut in two (`cut_at_character` of the hub): when the bytes are UTF-8 up to an
+ * incomplete sequence at the end, that sequence goes. A text that is no UTF-8 elsewhere stays as it is, like the hub's.
  */
 export function cutAtCharacter(bytes: Uint8Array): Uint8Array {
+  const strict = new TextDecoder('utf-8', { fatal: true });
+  const valid = (part: Uint8Array): boolean => {
+    try {
+      strict.decode(part);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (valid(bytes)) return bytes;
   // Walk back over at most three continuation bytes to the start of the last sequence.
   let start = bytes.length - 1;
   while (start >= 0 && bytes.length - start <= 4 && ((bytes[start] as number) & 0xc0) === 0x80) start -= 1;
-  if (start < 0) return bytes;
+  if (start < 0 || !valid(bytes.subarray(0, start))) return bytes;
   const lead = bytes[start] as number;
   const need = lead >= 0xf0 && lead <= 0xf4 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc2 && lead < 0xe0 ? 2 : 1;
   return need > 1 && bytes.length - start < need ? bytes.subarray(0, start) : bytes;

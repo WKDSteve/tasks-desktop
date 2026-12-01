@@ -218,11 +218,15 @@
         {#if trail.length > 0}
           <button type="button" class="back" data-report-back data-hint={t('reports.back.hint')} onclick={back}>{t('reports.back')}</button>
         {/if}
-        {#if file !== ''}
+        {#if file !== '' && doc.report.id === chosen}
+          <!-- Only for the document the place names: a place that names another document and its file at once (Back,
+               a link) must not ask for that file under the document still shown. -->
           {#await import('./ReportFile.svelte') then view}
-            <view.default {app} report={doc.report.id} path={file} />
+            <view.default {app} report={chosen} path={file} />
+          {:catch}
+            <p class="none" role="alert" data-report-file-chunk-failed>{t('reports.file.chunk_failed')}</p>
           {/await}
-        {:else}
+        {:else if file === ''}
           <div class="text" data-report-text={doc.report.id}>
             <Blocks {blocks} headingBase={2} {onref} highlight={highlighter?.highlight} />
           </div>

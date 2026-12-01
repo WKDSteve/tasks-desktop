@@ -117,14 +117,13 @@ pub fn read(vault: &Path, rel: &str) -> Result<Read, Refusal> {
     }
     let path: PathBuf =
         crate::meetings::inside(vault, vault, &vault.join(rel)).ok_or(Refusal::Missing)?;
-    let size = std::fs::metadata(&path)
-        .map_err(|_| Refusal::Missing)?
-        .len();
+    // What is decided is what was read: the size of the file before the read may be another one (a file that grows).
+    let file = std::fs::File::open(&path).map_err(|_| Refusal::Missing)?;
     let whole = |limit: u64, content_type: &'static str| -> Result<Read, Refusal> {
-        if size > limit {
+        let (bytes, more) = bounded(&file, limit).map_err(|_| Refusal::Missing)?;
+        if more {
             return Err(Refusal::TooLarge);
         }
-        let bytes = std::fs::read(&path).map_err(|_| Refusal::Missing)?;
         Ok(Read {
             bytes,
             content_type,
@@ -136,12 +135,8 @@ pub fn read(vault: &Path, rel: &str) -> Result<Read, Refusal> {
         Shape::Pdf => whole(MAX_PDF_BYTES, "application/pdf"),
         Shape::Html => whole(MAX_HTML_BYTES, "text/plain; charset=utf-8"),
         Shape::Text => {
-            let file = std::fs::File::open(&path).map_err(|_| Refusal::Missing)?;
-            let mut bytes = Vec::new();
-            file.take(MAX_TEXT_BYTES)
-                .read_to_end(&mut bytes)
-                .map_err(|_| Refusal::Missing)?;
-            let truncated = size > MAX_TEXT_BYTES;
+            let (mut bytes, truncated) =
+                bounded(&file, MAX_TEXT_BYTES).map_err(|_| Refusal::Missing)?;
             if truncated {
                 cut_at_character(&mut bytes);
             }
@@ -152,6 +147,18 @@ pub fn read(vault: &Path, rel: &str) -> Result<Read, Refusal> {
             })
         }
     }
+}
+
+/// At most `limit` bytes of `source`, and whether there was more: one byte past the limit is read to know it, never
+/// more.
+fn bounded(source: impl std::io::Read, limit: u64) -> std::io::Result<(Vec<u8>, bool)> {
+    let mut bytes = Vec::new();
+    source.take(limit + 1).read_to_end(&mut bytes)?;
+    let more = bytes.len() as u64 > limit;
+    if more {
+        bytes.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    }
+    Ok((bytes, more))
 }
 
 /// Drop the bytes of a character that the cut split at the end (at most three); a text that is no UTF-8 stays as it is.
@@ -228,6 +235,34 @@ mod tests {
         let root = json!({ "report": { "file": "r.md", "files": ["r-x/a.csv"] }, "refs": [] });
         assert!(belongs(&root, "r-x/a.csv"));
         assert!(!belongs(&json!({}), "r-x/a.csv"));
+    }
+
+    /// A text that is no UTF-8 before its end keeps every byte; a character cut at the end goes (the web variant's
+    /// `cutAtCharacter` does the same, ui/web/hub-report-file.test.mjs).
+    #[test]
+    fn only_a_character_cut_at_the_end_of_utf8_is_dropped() {
+        for (input, want) in [
+            (vec![0x61, 0xc3], vec![0x61]),
+            (vec![0x61, 0xc3, 0xa4], vec![0x61, 0xc3, 0xa4]),
+            (vec![0x61, 0xe2, 0x82], vec![0x61]),
+            (vec![0xff, 0x61, 0xc3], vec![0xff, 0x61, 0xc3]),
+        ] {
+            let mut bytes = input.clone();
+            cut_at_character(&mut bytes);
+            assert_eq!(bytes, want, "{input:?}");
+        }
+    }
+
+    /// A file that grows after its size was looked at is still read only up to the limit: the read itself is bounded.
+    #[test]
+    fn a_read_is_bounded_by_the_limit_whatever_the_size_was() {
+        let endless = std::io::repeat(b'x');
+        let (bytes, more) = bounded(endless, 10).unwrap();
+        assert_eq!(bytes.len(), 10);
+        assert!(more);
+        let (bytes, more) = bounded(&b"0123456789"[..], 10).unwrap();
+        assert_eq!(bytes, b"0123456789");
+        assert!(!more);
     }
 
     #[test]

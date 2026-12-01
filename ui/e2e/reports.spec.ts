@@ -242,6 +242,13 @@ test('Reports: the files of a report in the file view: a table, coloured JSON, a
     const img = page.locator(`[data-report-file="${base}/p.svg"] img`);
     await expect(img).toHaveAttribute('src', /^blob:/);
     await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+    // the SVG is drawn into a PNG: its address opened on its own ("open image in a new tab") is no SVG document
+    const shown = context.waitForEvent('page');
+    await img.evaluate((i: HTMLImageElement) => window.open(i.src, '_blank'));
+    const picture = await shown;
+    await picture.waitForLoadState();
+    expect(await picture.evaluate(() => document.contentType)).toBe('image/png');
+    await picture.close();
 
     // the HTML file: only a link; the tab it opens draws the page and runs none of its script
     await reader.locator(`[data-report-file-open="${base}/page.html"]`).click();

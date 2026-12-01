@@ -2,9 +2,11 @@
   // A file of a report in the reader of the tab Documents: one of the folders beside it, or one its links lead to. The
   // hub reads it (`GET report_file`: only a file the engine's report names, sealed, a text only its first 512 kB) and
   // the file view of the kit shows it by its kind (`FileView`): a picture, CSV as a table, JSON, YAML, TOML, Lua and logs
-  // coloured as runs, markdown in the reader. A PDF and an HTML file open only in a new tab, as a `blob:` of this page:
+  // coloured as runs, markdown in the reader, a picture (an SVG drawn into a PNG first: a `blob:` of the SVG itself, opened
+  // on its own, could run its script). A PDF and an HTML file open only in a new tab, as a `blob:` of this page:
   // the PDF as it is, the HTML behind its own first line, a CSP that allows no script and no request, so it runs nothing
-  // in this page's origin. Other kinds show their name and "show in folder" where the page has a machine.
+  // in this page's origin (a `<meta http-equiv="refresh">` of the file may still send that tab to another address: a CSP
+  // cannot stop it, and the tab is no part of this page). Other kinds show their name and "show in folder" where the page has a machine.
   // The chunk of this view is loaded only when a file is shown (ReportsView).
   import Blocks from 'appkit-ui/Blocks.svelte';
   import FileView from 'appkit-ui/FileView.svelte';
@@ -52,7 +54,16 @@
         failed = answer === null ? 'missing' : 'too_large';
         return;
       }
-      if (shape === 'image') show(answer.blob);
+      if (shape === 'image') {
+        // An SVG is a document that can hold script: a `blob:` of it opened on its own ("open image in a new tab")
+        // would run in this page's origin where a browser does not pass the page's policy on. It is shown as the
+        // picture it draws instead (PNG); a raster picture is shown as it is.
+        const svg = answer.blob.type === 'image/svg+xml' || /\.svg$/i.test(file);
+        const picture = svg ? await rasterOf(answer.blob) : answer.blob;
+        if (abort.signal.aborted) return;
+        if (picture === null) failed = 'missing';
+        else show(picture);
+      }
       else if (shape === 'pdf') show(new Blob([answer.blob], { type: 'application/pdf' }));
       else if (shape === 'html') show(guardedHtml(await answer.blob.text()));
       else {
@@ -67,6 +78,34 @@
       if (made !== null) URL.revokeObjectURL(made);
     };
   });
+
+  /** The largest side of the picture an SVG is drawn into. */
+  const MAX_RASTER_SIDE = 4096;
+
+  /**
+   * The picture an SVG draws, as PNG: the SVG is loaded as an image (which runs none of its script) and drawn on a
+   * canvas, at its own size, at most `MAX_RASTER_SIDE` on its longer side. Null when it cannot be drawn.
+   */
+  async function rasterOf(svg: Blob): Promise<Blob | null> {
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const width = img.naturalWidth || 300;
+      const height = img.naturalHeight || 150;
+      const scale = Math.min(1, MAX_RASTER_SIDE / Math.max(width, height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    } catch {
+      return null;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
 
   /**
    * An HTML file as a page that runs nothing: its own first line is a CSP without script, request or form, so the text
