@@ -113,6 +113,22 @@ describe('the section "Betrifft" of the detail', () => {
     expect(m.hub.codeOpened).toEqual(['pub/a lua/a.lua#M.f']);
   });
 
+  it('a write of another field neither asks again nor empties the section', async () => {
+    const { m, root } = await show({ code: [PLACES[0]!.place], places: [PLACES[0]!] });
+    expect(m.hub.codeAsked).toEqual(['pub/a']);
+    const section = root.querySelector('[data-code-places]');
+    await m.app.editField('pub/a', 'title', 'Another title');
+    await settle();
+    expect(m.hub.codeAsked, 'one read: the section is not drawn again with every write').toEqual(['pub/a']);
+    expect(root.querySelector('[data-code-places]')).toBe(section);
+  });
+
+  it('draws a place the list names twice (a file edited by hand) twice', async () => {
+    const twice = [PLACES[0]!, PLACES[0]!];
+    const { root } = await show({ code: [PLACES[0]!.place, PLACES[0]!.place], places: twice });
+    expect(root.querySelectorAll('[data-code-place="lua/a.lua#M.f"]')).toHaveLength(2);
+  });
+
   it('a task without places neither asks nor shows the section', async () => {
     const { m, root } = await show({});
     expect(m.hub.codeAsked).toEqual([]);

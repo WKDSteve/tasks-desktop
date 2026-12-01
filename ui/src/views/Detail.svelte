@@ -960,12 +960,14 @@
             onchange={(e) => changeList('code', shown.code ?? [], e.currentTarget.value)}
           />
         </label>
-        {#if (task.code?.length ?? 0) > 0}
-          <Lazy {app} load={() => import('./CodePlaces.svelte')} extra={{ task }} />
-        {/if}
       {/if}
     </div>
     {/key}
+    <!-- outside the block that is drawn again with every write: the section asks the engine only when the task or its
+         places change, and keeps what it shows meanwhile -->
+    {#if app.can('code_places') && (task.code?.length ?? 0) > 0}
+      <Lazy {app} load={() => import('./CodePlaces.svelte')} extra={{ task }} />
+    {/if}
 
     <h3>{t('detail.props')}</h3>
     <dl>

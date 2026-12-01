@@ -97,7 +97,8 @@
           {/if}
         </div>
         <ul>
-          {#each group.places as place (place.place)}
+          <!-- by position: a list edited by hand may name a place twice -->
+          {#each group.places as place, i (i)}
             {@const file = place.path === '' ? null : fileHref(place.github_file)}
             <li data-code-place={place.place}>
               <code translate="no">{markHidden(placeLabel(place))}</code>
