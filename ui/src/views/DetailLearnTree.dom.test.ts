@@ -65,11 +65,11 @@ function tree(etag = 't1', nodes?: PathNode[]): TaskTree {
 
 const TEXT = 'Text.\n\n## Lernpunkte\n\n- [ ] Tabellen {#tab}\n';
 
-async function show(opts: { body?: string; doc?: TaskTree | null; capable?: boolean } = {}) {
+async function show(opts: { body?: string; doc?: TaskTree | null; capable?: boolean; weiter?: boolean } = {}) {
   const m = make({ token: 't' });
   made = m;
   if (opts.capable !== false) m.hub.capabilities = [...(m.hub.capabilities ?? []), 'task_tree'];
-  m.hub.doc = snapshot([task('pub/a', { title: 'A task', etag: 'e1' }), task('pub/weiter', { title: 'Weiter' })]);
+  m.hub.doc = snapshot([task('pub/a', { title: 'A task', etag: 'e1' }), task('pub/b', { title: 'B task', etag: 'e2' }), ...(opts.weiter === false ? [] : [task('pub/weiter', { title: 'Weiter', status: 'doing' })])]);
   m.hub.taskBody = opts.body ?? TEXT;
   if (opts.doc !== null) m.hub.taskTrees.set('pub/a', opts.doc ?? tree());
   await m.app.start(null);
@@ -198,5 +198,66 @@ describe('Detail: the learning tree of a task', () => {
     m.hub.next_ops = { kind: 'tasks.result', ok: true, dry_run: false, results: [{ n: 1, op: 'new', ok: true, id: 'pub/neu', outcome: 'created' }] } as unknown as Result;
     await choose(root, 'meta', 'promote');
     await vi.waitFor(() => expect(sentOps(m).at(-1)).toEqual({ op: 'promote', container: 'pub/a', point: 'meta', if_match: 't1' }));
+  });
+
+  it('opens the task a point was promoted to only while it is in the list; a finished one is named, not opened', async () => {
+    const open = await show();
+    await vi.waitFor(() => expect(open.root.querySelector('[data-task-tree] [data-point="weiter"]')).not.toBeNull());
+    expect(point(open.root, 'weiter').querySelector('button.link')).not.toBeNull();
+    void unmount(mounted!);
+    mounted = undefined;
+    made?.app.stop();
+    document.body.replaceChildren();
+    const gone = await show({ weiter: false });
+    await vi.waitFor(() => expect(gone.root.querySelector('[data-task-tree] [data-point="weiter"]')).not.toBeNull());
+    expect(point(gone.root, 'weiter').querySelector('button.link')).toBeNull();
+    expect(point(gone.root, 'weiter').textContent).toContain('pub/weiter');
+  });
+
+  it('closes a form whose point moved when the tree is read again, so its text cannot land at another point', async () => {
+    const { m, root } = await show();
+    await vi.waitFor(() => expect(root.querySelector('[data-task-tree] [data-point="meta"]')).not.toBeNull());
+    await choose(root, 'meta', 'note');
+    expect(point(root, 'meta').querySelector('textarea')).not.toBeNull();
+    // another program put a point above: every index below moves by one
+    const base = tree('t2').nodes;
+    const moved = [
+      base[0]!,
+      node(2, { key: 'neu', label: 'new point' }),
+      ...base.slice(1).map((n) => ({ ...n, index: n.index + 1, line: n.line + 1 })),
+    ];
+    m.hub.taskTrees.set('pub/a', tree('t2', moved));
+    m.hub.next_ops = ok;
+    point(root, 'ref').querySelector<HTMLButtonElement>('button.mark')!.click();
+    await vi.waitFor(() => expect(m.hub.taskTreeCalls.length).toBeGreaterThan(1));
+    await settle();
+    expect(root.querySelector('[data-task-tree] textarea')).toBeNull();
+    expect(point(root, 'neu')).not.toBeNull();
+  });
+
+  it('keeps the tree on screen when it cannot be read again, and says so', async () => {
+    const { m, root } = await show();
+    await vi.waitFor(() => expect(root.querySelector('[data-task-tree] [data-point="meta"]')).not.toBeNull());
+    m.hub.taskTrees.delete('pub/a');
+    m.hub.next_ops = ok;
+    point(root, 'meta').querySelector<HTMLButtonElement>('button.mark')!.click();
+    await vi.waitFor(() => expect(root.querySelector('[data-task-tree] [role="alert"]')).not.toBeNull());
+    expect(point(root, 'meta')).not.toBeNull();
+  });
+
+  it('shows no tree of the task before while the tree of the task now opened is read', async () => {
+    const { m, root } = await show();
+    await vi.waitFor(() => expect(root.querySelector('[data-task-tree] [data-point="meta"]')).not.toBeNull());
+    const other = { ...tree('b1', [node(1, { key: 'bnode', depth: 0, parent: undefined, label: 'only in b' })]), id: 'pub/b', title: 'B task' } as TaskTree;
+    m.hub.taskTrees.set('pub/b', other);
+    let release!: () => void;
+    m.hub.taskTreeGates.push(new Promise<void>((resolve) => (release = resolve)));
+    m.app.select('pub/b');
+    await vi.waitFor(() => expect(m.hub.taskTreeCalls.at(-1)).toBe('pub/b'));
+    await settle();
+    // the answer for b is held back: the points of a are not on screen under the task b
+    expect(root.querySelector('[data-task-tree] [data-point="meta"]')).toBeNull();
+    release();
+    await vi.waitFor(() => expect(root.querySelector('[data-task-tree] [data-point="bnode"]')).not.toBeNull());
   });
 });

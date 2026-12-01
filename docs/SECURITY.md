@@ -1078,8 +1078,10 @@ as `http://` or `https://` in a new tab without a referrer, as in the view of th
 
 The engine now takes an open task as the `id` of `node_set` when no path has that id, so a point in the tree of a task is
 ticked, given a reason or a note, promoted and taken back like one of a path (the reads and writes of the page go through
-`task_tree` and `ops`). That is no new right for a phone: it may send `node_set` with a state and a reason only for an id
-of a released area (`device_refusal`, as for a path), and it still reads no tree of a task.
+`task_tree` and `ops`). For a phone that is a new effect of a right it has: it may send `node_set` with a state and a
+reason for an id of a released area (`device_refusal`, as for a path), and the engine now writes that into the tree of a
+task of that area as well, where before it refused the id. The phone page offers it for paths only and reads no tree of
+a task; the area and the level (`change`) are those it has anyway, and no note and no XP are among its fields.
 
 ## The reads of the tab Lernpläne (`learn_next`, `learn_notes`, `learn_evidence`, `learn_history`, `competences`)
 

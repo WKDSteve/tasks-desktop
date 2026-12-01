@@ -46,12 +46,14 @@
     try {
       const answer = await app.taskTree(id);
       if (mine !== asked) return;
-      if (doc?.id !== answer.id) editing = null;
       doc = answer;
+      // A form stays only while its point is where it was (a read may have moved the points: a promotion, a write of
+      // another program), else its text would land at another point.
+      if (editing && !answer.nodes.some((n) => n.index === editing!.index && pointId(n) === editing!.point)) editing = null;
       failed = false;
     } catch {
       if (mine !== asked) return;
-      doc = null;
+      // The tree on screen stays (a short fault is no reason to lose a form); the page says it could not read.
       failed = true;
     }
   }
@@ -63,7 +65,9 @@
     untrack(() => void read(id));
   });
 
-  type Editing = { kind: 'reason'; index: number; state: PointState } | { kind: 'note'; index: number };
+  type Editing = { kind: 'reason'; index: number; point: string; state: PointState } | { kind: 'note'; index: number; point: string };
+  /** What names a point besides its place: its key, else its text (the place alone moves when points are added above). */
+  const pointId = (node: PathNode): string => node.key ?? `#${node.label}`;
   let editing = $state<Editing | null>(null);
   let draft = $state('');
   let problem = $state('');
@@ -84,7 +88,7 @@
   function pick(node: PathNode, state: PointState): void {
     if (!doc) return;
     if (needsReason(state)) {
-      editing = { kind: 'reason', index: node.index, state };
+      editing = { kind: 'reason', index: node.index, point: pointId(node), state };
       draft = '';
       problem = '';
       return;
@@ -92,7 +96,7 @@
     void send(stateOp(task.id, doc.etag, node, state));
   }
   function editNote(node: PathNode): void {
-    editing = { kind: 'note', index: node.index };
+    editing = { kind: 'note', index: node.index, point: pointId(node) };
     draft = node.note ?? '';
     problem = '';
   }
@@ -143,8 +147,9 @@
   <h3 id="task-learn-title">{words.title}</h3>
   {#if failed}
     <p class="warn" role="alert">{words.failed}</p>
-  {:else if doc === null}
-    <p class="muted">{t('paths.loading')}</p>
+  {/if}
+  {#if doc === null}
+    {#if !failed}<p class="muted">{t('paths.loading')}</p>{/if}
   {:else if doc.has_tree}
     <p class="muted" data-progress>{progressText(doc.progress)}</p>
     {#if doc.tree_problems.length > 0}
@@ -181,9 +186,17 @@
               {#if parent}<span class="count">{progressText(node.progress)}</span>{/if}
             </span>
             {#if node.promoted}
-              <button type="button" class="link" aria-label={t('paths.promoted.open', { id: node.promoted })} onclick={() => app.reveal(node.promoted!)}
-                >{t('paths.promoted', { id: node.promoted })}</button
-              >
+              {@const made = app.tasks.find((x) => x.id === node.promoted)}
+              {#if made}
+                <button type="button" class="link" aria-label={t('paths.promoted.open', { id: node.promoted })} onclick={() => app.reveal(node.promoted!)}
+                  >{t('paths.promoted', { id: node.promoted })}</button
+                >
+                <span class="count">{t(`status.${made.status}` as Key)}</span>
+              {:else}
+                <!-- A task that is finished (or not in this vault) is not in the list: nothing to open. -->
+                <span>{t('paths.promoted', { id: node.promoted })}</span>
+                <span class="count">{node.closed ? `${t('paths.promoted.finished')} · ${stateWord(node.derived)}` : stateWord(node.derived)}</span>
+              {/if}
             {/if}
             {#if choicesOf(node).length > 0}
               <ChoiceMenu label={t('paths.more', { label })} short={t('paths.menu')} choices={choicesOf(node)} disabled={busy} name="task-point" onblocked={() => {}} />
