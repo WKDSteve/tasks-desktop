@@ -403,6 +403,7 @@ const en = {
   'paths.progress': '{learned} learned · {seen} seen · {dropped} not applicable · {open} open',
   'paths.blocked': '{n} of the open ones blocked',
   'paths.progress_of': 'Progress of {title}',
+  'paths.menu.unpromote': 'Take the promotion back',
   'paths.problems': 'The tree has {n} problems',
   'paths.problems_one': 'The tree has 1 problem',
   'paths.problem.line': 'Line {line}',

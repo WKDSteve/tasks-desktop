@@ -2548,6 +2548,11 @@ export class App {
       saidWith?: Record<string, string | number>;
       /** A reorder: when it wrote more than one file, the words say that the order was renumbered there. */
       renumbers?: boolean;
+      /**
+       * The way back of a write the engine gives no inverse for (`unpromote`): it is put on the toast when the write
+       * went through and the engine named none. The engine judges it like any other write.
+       */
+      undoWith?: Op[];
     } = {},
   ): Promise<Result | null> {
     // Every way to change a task ends here (keys, palette, menus, drops): refused with the reason, nothing is sent.
@@ -2585,7 +2590,7 @@ export class App {
           this.say('error', 'write.invalid', { message: failed.error?.message ?? code }, undo);
         } else this.say('error', 'write.failed', { code }, undo);
       } else {
-        const undo = opts.undoable === false ? undefined : this.inverseOf(result);
+        const undo = opts.undoable === false ? undefined : (this.inverseOf(result) ?? opts.undoWith);
         // A reorder numbers the neighbours where the spot needs it: more than one file is told.
         const files = result.results.reduce((n, r) => n + (r.writes ?? 0), 0);
         // A finish (`done`, a point of a path, a path) that started routines waiting for it says when they are due.

@@ -42,6 +42,7 @@
     parseXp,
     progressParts,
     promoteOp,
+    unpromoteOp,
     REASON_MAX,
     resultOp,
     rewardOp,
@@ -292,9 +293,10 @@
    * Send one operation; a refusal because the file moved on is said here. The path is read again either way: every
    * write counts `app.writes` up, which the effect above reads.
    */
-  async function send(op: Parameters<App['write']>[0][number]): Promise<Result | null> {
+  async function send(op: Parameters<App['write']>[0][number], undoWith?: Parameters<App['write']>[0]): Promise<Result | null> {
     conflict = false;
     return app.write([op], {
+      ...(undoWith ? { undoWith } : {}),
       onAnswer: (answer) => {
         const failed = answer.results.find((r) => !r.ok);
         if (failed?.error?.code === 'conflict') {
@@ -544,6 +546,12 @@
     if (made?.ok && typeof made.id === 'string') app.reveal(made.id);
   }
 
+  /** The promotion of a point taken back; the engine says no (with its reason, on the toast) while the task holds work. */
+  async function unpromote(node: PathNode): Promise<void> {
+    if (!doc || refused()) return;
+    await send(unpromoteOp(doc.path.id, doc.path.etag, node), [promoteOp(doc.path.id, undefined, node)]);
+  }
+
   function choicesOf(node: PathNode): Choice[] {
     const out: Choice[] = [];
     if (isMarkable(node)) {
@@ -565,6 +573,7 @@
       });
       out.push({ id: 'promote', label: t('paths.promote_of', { label: shownLabel(node) }), onselect: () => void promote(node) });
     }
+    if (node.promoted !== undefined) out.push({ id: 'unpromote', label: t('paths.menu.unpromote'), onselect: () => void unpromote(node) });
     if (game && ownsXp(node)) out.push({ id: 'xp', label: t('paths.menu.xp'), onselect: () => editXp(node) });
     if (game && node.promoted !== undefined && promotedTask(node.promoted))
       out.push({ id: 'task_xp', label: t('paths.menu.task_xp'), onselect: () => editTaskXp(node) });

@@ -358,6 +358,50 @@ describe('PathsView', () => {
     expect(m.app.view).toBe('list');
   });
 
+  const choose = async (page: HTMLElement, key: string, text: string): Promise<void> => {
+    const menu = point(page, key).querySelector<HTMLElement>('[data-choice="point"]')!;
+    menu.querySelector<HTMLElement>('summary')!.click();
+    await settle();
+    [...menu.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes(text))!.click();
+  };
+
+  it('takes the promotion of a point back from its menu, on the version read, and the toast promotes it again', async () => {
+    const { m, page } = await show();
+    // A point that is no task has no such entry.
+    const plain = point(page, 'meta').querySelector<HTMLElement>('[data-choice="point"]')!;
+    plain.querySelector<HTMLElement>('summary')!.click();
+    await settle();
+    expect([...plain.querySelectorAll('button')].some((b) => b.textContent?.includes('Beförderung zurücknehmen'))).toBe(false);
+    plain.querySelector<HTMLElement>('summary')!.click();
+    m.hub.next_ops = {
+      kind: 'tasks.result',
+      ok: true,
+      dry_run: false,
+      results: [{ n: 1, op: 'unpromote', ok: true, id: 'lib/c-compiler', outcome: 'removed', container: 'lib/lua' }],
+    } as unknown as Result;
+    await choose(page, 'cc', 'Beförderung zurücknehmen');
+    await vi.waitFor(() => expect(sentOps(m)).toEqual([{ op: 'unpromote', container: 'lib/lua', point: 'cc', if_match: 'e1' }]));
+    // The engine names no inverse of `unpromote`: the way back is the promotion of the same point, on no version.
+    await vi.waitFor(() => expect(m.app.toast?.undo).toEqual([{ op: 'promote', container: 'lib/lua', point: 'cc' }]));
+  });
+
+  it('says why the engine keeps a promotion (the task holds work), leaves the file and offers no way back', async () => {
+    const { m, page } = await show();
+    m.hub.next_ops = {
+      kind: 'tasks.result',
+      ok: false,
+      dry_run: false,
+      results: [
+        { n: 1, op: 'unpromote', ok: false, error: { code: 'invalid_argument', message: 'lib/c-compiler is doing: it holds work of its own, take it back by hand' } },
+      ],
+    } as unknown as Result;
+    await choose(page, 'cc', 'Beförderung zurücknehmen');
+    await vi.waitFor(() => expect(m.app.toast?.kind).toBe('error'));
+    expect(m.app.toast?.text).toContain('it holds work of its own, take it back by hand');
+    expect(m.app.toast?.undo).toBeUndefined();
+    expect(point(page, 'cc').dataset.state).toBe('open');
+  });
+
   it('a tick while the path is read again after a write is refused and said, not sent on the old version', async () => {
     const { m, page } = await show();
     let release!: () => void;

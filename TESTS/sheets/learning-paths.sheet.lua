@@ -89,6 +89,15 @@ local function with_reason(key, state, reason)
   }
 end
 
+-- Back walks through the places the page put in the history (the task, the list): as often as it takes, at most three
+-- times. The words of the menu are not used: the page speaks the language of the browser.
+local BACK = "(async () => { for (let i = 0; i < 3; i += 1) { if (document.querySelector('"
+  .. point("promo")
+  .. "')) return true; history.back(); await new Promise((r) => setTimeout(r, 1000)); }"
+  .. " return document.querySelector('"
+  .. point("promo")
+  .. "') !== null; })()"
+
 local steps = {
   {
     open = "${link}&view=paths",
@@ -192,6 +201,48 @@ local rest = {
   },
   { press = "Escape", note = "the float closed" },
   { wait = "document.querySelector('dialog[open]') === null", timeout = 5000 },
+
+  -- the promotion taken back from the menu of the point (the task holds no work yet), and made again
+  { expect = BACK, note = "Back of the browser: the view of the learning paths" },
+  {
+    click = point("promo") .. ' [data-choice="point"] summary',
+    note = "the menu of the promoted point",
+  },
+  {
+    click = point("promo") .. ' button[data-choice-id="unpromote"]',
+    note = "take the promotion back",
+  },
+  {
+    wait = read("path", "id=" .. PATH, "!/Promote point → \\S+/.test(d.body)"),
+    timeout = 15000,
+    note = "the arrow is gone from the file, the point is no task any more",
+  },
+  {
+    wait = "document.querySelector('"
+      .. point("promo")
+      .. "') !== null && document.querySelector('"
+      .. point("promo")
+      .. " .promoted') === null && document.querySelector('.busy') === null",
+    timeout = 15000,
+    note = "and in the view, read again: the line names no task",
+  },
+  {
+    click = point("promo") .. ' [data-choice="point"] summary',
+    note = "the menu of the point again",
+  },
+  { click = point("promo") .. ' button[data-choice-id="promote"]', note = "promote it again" },
+  {
+    wait = read("path", "id=" .. PATH, "/Promote point → \\S+/.test(d.body)"),
+    timeout = 15000,
+    note = "the line of the point names a task again",
+  },
+  {
+    wait = "document.querySelector('dialog[open]') !== null",
+    timeout = 15000,
+    note = "its float opened",
+  },
+  { press = "Escape", note = "the float closed" },
+  { wait = "document.querySelector('dialog[open]') === null", timeout = 5000 },
   {
     expect = read(
       "path",
@@ -211,17 +262,7 @@ local rest = {
       .. "; })()",
     note = "the task finished as seen with a reason, by another program",
   },
-  {
-    -- Back walks through the places the page put in the history (the task, the list): as often as it takes, at most
-    -- three times. The words of the menu are not used: the page speaks the language of the browser.
-    expect = "(async () => { for (let i = 0; i < 3; i += 1) { if (document.querySelector('"
-      .. point("promo")
-      .. "')) return true; history.back(); await new Promise((r) => setTimeout(r, 1000)); }"
-      .. " return document.querySelector('"
-      .. point("promo")
-      .. "') !== null; })()",
-    note = "Back of the browser, to the view of the learning paths",
-  },
+  { expect = BACK, note = "Back of the browser, to the view of the learning paths" },
   {
     wait = "document.querySelector('"
       .. point("promo")

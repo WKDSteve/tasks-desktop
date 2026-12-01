@@ -234,6 +234,11 @@ export function promoteOp(container: string, etag: string | undefined, node: Pic
   return { op: 'promote', container, point: pointRef(node), ...match(etag) };
 }
 
+/** The operation that takes the promotion of point `node` back (the engine refuses it while the task holds work of its own). */
+export function unpromoteOp(container: string, etag: string | undefined, node: Pick<PathNode, 'key' | 'index'>): Op {
+  return { op: 'unpromote', container, point: pointRef(node), ...match(etag) };
+}
+
 /** A note as the engine takes it: lines kept, the ends of lines as `\n`, trailing space of the whole trimmed. */
 export function cleanNote(text: string): string {
   return text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();

@@ -244,7 +244,8 @@ describe('PathsView: setting the levels', () => {
     m.app.setGamification(false);
     await settle();
     expect(page.querySelector('[data-levels-open]')).toBeNull();
-    // a promoted point has nothing else in its menu: with the switch off it has none
-    expect(point(page, 'cc').querySelector('[data-choice="point"]')).toBeNull();
+    // a promoted point has nothing else in its menu than taking the promotion back: no XP of the task with the switch off
+    const ids = [...point(page, 'cc').querySelectorAll('[data-choice="point"] [data-choice-id]')].map((b) => b.getAttribute('data-choice-id'));
+    expect(ids).toEqual(['unpromote']);
   });
 });

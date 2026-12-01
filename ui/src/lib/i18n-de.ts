@@ -404,6 +404,7 @@ const de: Record<PageKey, string> = {
   'paths.progress': '{learned} gelernt · {seen} angeschaut · {dropped} entfällt · {open} offen',
   'paths.blocked': 'davon {n} blockiert',
   'paths.progress_of': 'Fortschritt von {title}',
+  'paths.menu.unpromote': 'Beförderung zurücknehmen',
   'paths.problems': 'Der Baum hat {n} Probleme',
   'paths.problems_one': 'Der Baum hat 1 Problem',
   'paths.problem.line': 'Zeile {line}',
