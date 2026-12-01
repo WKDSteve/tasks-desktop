@@ -50,6 +50,7 @@ import type {
   MovePlan,
   Next,
   PathDocument,
+  TaskTree,
   Paths,
   Competences,
   LearnEvidence,
@@ -1638,6 +1639,11 @@ export class App {
   /** One learning path with its tree (`tasks.path`): the states, the progress and the derived state are the engine's. */
   path(id: string, signal?: AbortSignal): Promise<PathDocument> {
     return this.env.hub.path(id, signal);
+  }
+
+  /** The learning tree of an open task (`tasks.task_tree`): its points, progress and version are the engine's. */
+  taskTree(id: string, signal?: AbortSignal): Promise<TaskTree> {
+    return this.env.hub.taskTree(id, signal);
   }
 
   finished(query: FinishedQuery, signal?: AbortSignal): Promise<Finished> {

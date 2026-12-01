@@ -230,6 +230,15 @@ export function xpPercent(xp: { earned: number; possible: number } | undefined):
 }
 
 /**
+ * Whether a text has the heading of the learning points (`## Lernpunkte` / `## Learning points`): the page asks the engine
+ * for the tree of a task only then. The engine reads the tree (a heading inside a code fence is text to it, and the
+ * section then stays away); this only decides whether to ask.
+ */
+export function hasLearnSection(body: string): boolean {
+  return /^##\s+(Lernpunkte|Learning points)\s*$/im.test(body);
+}
+
+/**
  * The text of a path above its learning points (the why, the self check): the body of the file up to the heading
  * `## Lernpunkte` / `## Learning points`, which the engine reads as the start of the tree (a file without it has no
  * tree, its whole body is text). Like the engine, a line inside a code fence is text, whatever it looks like. `cut`:

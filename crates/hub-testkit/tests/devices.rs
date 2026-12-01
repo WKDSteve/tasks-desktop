@@ -1041,6 +1041,7 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
             "meeting/thumb",
             "meeting_parse",
             "board",
+            "task_tree",
         ],
     )
     .await;
@@ -1078,6 +1079,7 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
             "/api/tasks/board",
             r#"{"id":"alpha.nvim/m1","name":"b","ink":"{}","svg":"<svg/>"}"#,
         ),
+        ("GET", "/api/tasks/task_tree?id=alpha.nvim/t1", ""),
     ] {
         let (status, doc) = r.send(method, path, &phone, body).await;
         assert_eq!(
@@ -1115,6 +1117,44 @@ async fn a_phone_reads_the_places_in_code_of_a_released_area_without_open() {
             "{path}: {doc}"
         );
     }
+}
+
+/// The learning tree of a task (`task_tree`): the PC reads the engine's document, a malformed id is refused before the
+/// engine is asked, and a phone gets nothing of it (the route is not one of its routes).
+#[tokio::test]
+async fn the_pc_reads_the_learning_tree_of_a_task_and_a_phone_does_not() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("task-tree").await;
+    r.merge(
+        "task_tree",
+        &json!({ "id": "alpha.nvim/t1", "title": "T1", "etag": "sha256:1", "has_tree": true, "nodes": [],
+                 "progress": { "learned": 0, "seen": 0, "dropped": 0, "open": 0, "blocked": 0, "total": 0 },
+                 "tree_problems": [] }),
+    );
+    let pc = r.pc().await;
+    let (status, doc) = r
+        .send("GET", "/api/tasks/task_tree?id=alpha.nvim/t1", &pc, "")
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["kind"], "tasks.task_tree", "{doc}");
+    assert_eq!(doc["etag"], "sha256:1", "{doc}");
+    for path in [
+        "/api/tasks/task_tree",
+        "/api/tasks/task_tree?id=..%2Fx",
+        "/api/tasks/task_tree?id=a/t&x=1",
+    ] {
+        let (status, doc) = r.send("GET", path, &pc, "").await;
+        assert_eq!(status, 400, "{path}: {doc}");
+    }
+    let (_, phone) = r.phone().await;
+    let (status, doc) = r
+        .send("GET", "/api/tasks/task_tree?id=alpha.nvim/t1", &phone, "")
+        .await;
+    assert_eq!(
+        (status, doc["error"]["code"].clone()),
+        (403, json!("not_for_devices")),
+        "{doc}"
+    );
 }
 
 /// The learning paths reach a phone cut (MOB-02): only those of released areas, without what names another area or a

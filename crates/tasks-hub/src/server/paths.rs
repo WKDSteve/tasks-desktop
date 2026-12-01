@@ -107,6 +107,32 @@ pub(super) async fn path(
     }
 }
 
+/// `GET /api/tasks/task_tree?id=<area>/<slug>`: the learning tree of an open task, its section `## Lernpunkte`
+/// (`tasks.task_tree`, capability `task_tree`): the points as `path` has them and the `etag` of the file for the writes
+/// of `ops`. Not for a paired phone: the route is not one of its routes, and a request that gets here as one is not
+/// answered either.
+pub(super) async fn task_tree(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    if is_device(caller.as_deref()) {
+        return error_body(
+            StatusCode::FORBIDDEN,
+            "not_for_devices",
+            "the learning tree of a task is not released for devices",
+        );
+    }
+    let id = match path_id(query.as_deref()) {
+        Ok(id) => id,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_id", why),
+    };
+    match ask_as(&st, false, Calls::TaskTree, Some(&json!({ "id": id }))).await {
+        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
+        Err(response) => response,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

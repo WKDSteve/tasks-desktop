@@ -1066,6 +1066,21 @@ nothing else of its note, at the level `change`; no note, no XP,
 only when it is `http://` or `https://`, in a new tab without a referrer (`rel="noopener noreferrer"`,
 `referrerpolicy="no-referrer"`).
 
+## The learning tree of a task (`GET /api/tasks/task_tree`)
+
+A data route behind a session: the tree of the section `## Lernpunkte` of an open task (`tasks.task_tree`, capability
+`task_tree`), which the detail of a task shows. The query names a task id (`valid_task_id`, `400` otherwise, before the
+engine is asked); the document is passed on as the engine wrote it, asked each time, and carries the `etag` of the task
+file for the writes of `ops`. Not for a paired phone: the route is not one of its routes, and the handler refuses a
+device again with `403 not_for_devices` (`hub-testkit/tests/devices.rs`, `a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too`),
+because the phone page does not show the tree of a task. The page draws every label, reason and note as text, a link only
+as `http://` or `https://` in a new tab without a referrer, as in the view of the learning paths.
+
+The engine now takes an open task as the `id` of `node_set` when no path has that id, so a point in the tree of a task is
+ticked, given a reason or a note, promoted and taken back like one of a path (the reads and writes of the page go through
+`task_tree` and `ops`). That is no new right for a phone: it may send `node_set` with a state and a reason only for an id
+of a released area (`device_refusal`, as for a path), and it still reads no tree of a task.
+
 ## The reads of the tab Lernpläne (`learn_next`, `learn_notes`, `learn_evidence`, `learn_history`, `competences`)
 
 Five data routes, each behind a session (in the security matrix). A paired phone has two of them, `learn_next` and

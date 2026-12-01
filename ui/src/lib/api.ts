@@ -32,6 +32,7 @@ import type {
   Next,
   Order,
   PathDocument,
+  TaskTree,
   Paths,
   PlanCompare,
   PlanFor,
@@ -1201,6 +1202,12 @@ export class Hub extends HubClient<Snapshot> {
   path(id: string, signal?: AbortSignal): Promise<PathDocument> {
     const path = `/api/tasks/path?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
     return this.json<PathDocument>(path, signal ? { signal } : undefined);
+  }
+
+  /** The learning tree of an open task, the section `## Lernpunkte` of its file (capability `task_tree`). */
+  taskTree(id: string, signal?: AbortSignal): Promise<TaskTree> {
+    const path = `/api/tasks/task_tree?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
+    return this.json<TaskTree>(path, signal ? { signal } : undefined);
   }
 
   /** Where the areas hang together: the links between the open tasks of different areas. */

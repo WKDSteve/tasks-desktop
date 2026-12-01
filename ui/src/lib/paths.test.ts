@@ -5,6 +5,7 @@ import {
   cleanNote,
   cleanReason,
   clickedState,
+  hasLearnSection,
   indicesOf,
   isMarkable,
   labelText,
@@ -60,6 +61,22 @@ const tree = [
   { index: 4, parent: 1, children: 0 },
   { index: 5, children: 0 },
 ];
+
+describe('paths: whether a task text has the section of the learning points', () => {
+  it('is the heading in German or English, any case, on a line of its own', () => {
+    expect(hasLearnSection('Text.\n\n## Lernpunkte\n\n- [ ] a\n')).toBe(true);
+    expect(hasLearnSection('## Learning points\n- [ ] a')).toBe(true);
+    expect(hasLearnSection('## lernpunkte  \r\n- [ ] a')).toBe(true);
+  });
+
+  it('is not a heading of another level, one with more words, or the word in a sentence', () => {
+    expect(hasLearnSection('### Lernpunkte\n- [ ] a')).toBe(false);
+    expect(hasLearnSection('# Lernpunkte\n- [ ] a')).toBe(false);
+    expect(hasLearnSection('## Lernpunkte der Woche\n')).toBe(false);
+    expect(hasLearnSection('Die Lernpunkte stehen unten.\n')).toBe(false);
+    expect(hasLearnSection('')).toBe(false);
+  });
+});
 
 describe('paths: the text above the tree', () => {
   it('is what stands before the heading of the points, in German or English', () => {

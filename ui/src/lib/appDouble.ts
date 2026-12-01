@@ -592,6 +592,18 @@ export class FakeHub {
     if (doc === undefined) throw new ApiError(404, 'not_found', `no path ${id}`);
     return doc as never;
   }
+  /** The learning tree of each task (`task_tree`), what was asked, and a gate to hold an answer back. */
+  taskTrees = new Map<string, unknown>();
+  taskTreeCalls: string[] = [];
+  taskTreeGates: Promise<void>[] = [];
+  async taskTree(id: string) {
+    this.taskTreeCalls.push(id);
+    const doc = this.taskTrees.get(id);
+    const gate = this.taskTreeGates.shift();
+    if (gate) await gate;
+    if (doc === undefined) throw new ApiError(404, 'not_found', `no task ${id}`);
+    return doc as never;
+  }
   /** The categories each question of `next` left out, in order; and what it answers (none: no task). */
   nextAsked: string[][] = [];
   nextAnswer: ((notCategory: readonly string[]) => Partial<Next>) | null = null;

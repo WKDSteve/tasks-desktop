@@ -1146,6 +1146,13 @@ export function createWebHub(deps: HubDeps): WebHub {
         const id = idRequired(q);
         return typeof id === 'string' ? passOn('path', { id }) : id;
       }
+      case 'task_tree': {
+        // The learning tree of an open task (`tasks.task_tree`, `GET /api/tasks/task_tree` of the hub).
+        const q = parseQuery(query, ['id']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const id = idRequired(q);
+        return typeof id === 'string' ? passOn('task_tree', { id }) : id;
+      }
       case 'plan_for': {
         const q = parseQuery(query, ['id', 'direction']);
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);

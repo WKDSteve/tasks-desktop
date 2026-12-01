@@ -43,6 +43,7 @@
   import { AssetImages } from '../lib/assetImages.svelte';
   import { shownIcon } from '../lib/icons';
   import { lacksAlt } from '../lib/images';
+  import { hasLearnSection } from '../lib/paths';
   import AssetImg from './AssetImg.svelte';
   import ImageViewer from './ImageViewer.svelte';
   import ItemIcon from './ItemIcon.svelte';
@@ -967,6 +968,11 @@
          places change, and keeps what it shows meanwhile -->
     {#if app.can('code_places') && (task.code?.length ?? 0) > 0}
       <Lazy {app} load={() => import('./CodePlaces.svelte')} extra={{ task }} />
+    {/if}
+    <!-- The learning tree of the file, only for a task whose text has the section: the engine reads it and judges every
+         write, and the section stays away when it finds no tree. -->
+    {#if app.can('task_tree') && hasLearnSection(body)}
+      <Lazy {app} load={() => import('./TaskLearnTree.svelte')} extra={{ task }} />
     {/if}
 
     <h3>{t('detail.props')}</h3>

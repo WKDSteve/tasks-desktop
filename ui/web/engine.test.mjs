@@ -266,7 +266,7 @@ const READ_METHODS = [
   'hello', 'areas', 'snapshot', 'list', 'next', 'links', 'groupings', 'views', 'lists', 'order', 'finished', 'check',
   'estimate', 'waits', 'plan_compare', 'paths', 'reports',
 ];
-const BY_ID = ['task', 'done_preview', 'plan_for'];
+const BY_ID = ['task', 'done_preview', 'plan_for', 'task_tree'];
 /** The learning path of the fixture (`tasks.path` takes the id of a path, not of a task). */
 const PATH_CASE = ['path', JSON.stringify({ id: 'lib.nvim/lua-lernen' })];
 /** The activity per day and per week of a window with days of its own (the default window ends today). */
