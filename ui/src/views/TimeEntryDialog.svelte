@@ -1,0 +1,234 @@
+<script lang="ts">
+  // The form of a calendar entry that is no meeting (`app.timeDraft`): a new one (`time_add`) or one of the calendar
+  // (`time_set` with what changed, on the version of its day file; another day moves it). The engine judges every field
+  // (a time that is none, a reason of a type that has none) and its refusal is said by the write; the page only lays the
+  // form out. An imported entry changed here counts as changed by hand: an import of its day leaves it.
+  import { closeOnBackdrop } from 'appkit-ui/backdrop';
+  import type { App } from '../lib/app.svelte';
+  import { areaLabel } from '../lib/filter';
+  import { floating } from '../lib/floating';
+  import { translate, type Key } from '../lib/i18n';
+  import { minutesOf, TIME_REASONS, TIME_TYPES, type TimeEntryForm } from '../lib/timeEntries';
+
+  let { app }: { app: App } = $props();
+  const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
+
+  let dialog: HTMLDialogElement | undefined = $state();
+  let form = $state<TimeEntryForm | null>(null);
+  let busy = $state(false);
+  const draft = $derived(app.timeDraft);
+  const entry = $derived(draft?.entry ?? null);
+  const editable = $derived(app.canEditTime && !app.locked);
+
+  const areas = $derived(
+    [...app.allAreaNames]
+      .map((name) => ({ value: name, label: app.shortAreas ? areaLabel(name, app.allAreaNames) : name, title: name }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
+  );
+
+  $effect(() => {
+    if (!dialog) return;
+    if (draft !== null && !dialog.open) {
+      form = { ...draft.form };
+      busy = false;
+      dialog.showModal();
+    }
+    if (draft === null && dialog.open) dialog.close();
+  });
+
+  /** The end after the beginning (the engine says the same; here the button waits for it). */
+  const badTime = $derived(
+    form !== null && !form.allDay && ((minutesOf(form.start) ?? 0) >= (minutesOf(form.end === '00:00' ? '24:00' : form.end) ?? 0)),
+  );
+  const canSave = $derived(editable && form !== null && form.area !== '' && form.date !== '' && !badTime && !busy && !app.saving);
+
+  async function save(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    if (!form || !canSave) return;
+    busy = true;
+    const done = await app.saveTimeEntry($state.snapshot(form) as TimeEntryForm, entry);
+    busy = false;
+    if (done) app.closeTimeEntry();
+  }
+
+  async function remove(): Promise<void> {
+    if (!entry || !editable || busy) return;
+    busy = true;
+    const done = await app.removeTimeEntry(entry);
+    busy = false;
+    if (done) app.closeTimeEntry();
+  }
+</script>
+
+<dialog
+  bind:this={dialog}
+  class="time-entry"
+  use:floating={{ kind: 'time-entry', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
+  use:closeOnBackdrop={{ closeable: () => !busy }}
+  aria-labelledby="time-entry-title"
+  onclose={() => app.closeTimeEntry()}
+  data-time-dialog
+>
+  {#if form}
+    <form onsubmit={save}>
+      <h2 id="time-entry-title">{t('time.form.heading')}</h2>
+      {#if entry && (entry.source || entry.edited)}
+        <p class="muted" data-time-origin>
+          {#if entry.source}{t('time.source', { source: entry.source })}{/if}{#if entry.edited} · {t('time.edited')}{/if}
+        </p>
+      {/if}
+      {#if !editable}<p class="muted">{t('time.form.read_only')}</p>{/if}
+      <fieldset disabled={!editable}>
+        <div class="row">
+          <label data-hint={t('hint.form.time.area')}>
+            <span>{t('time.form.area')}</span>
+            <select bind:value={form.area} required data-time-area>
+              {#each areas as a (a.value)}<option value={a.value} title={a.title}>{a.label}</option>{/each}
+            </select>
+          </label>
+          <label data-hint={t('hint.form.time.date')}>
+            <span>{t('time.form.date')}</span>
+            <input type="date" bind:value={form.date} required data-time-date />
+          </label>
+        </div>
+        <label class="check" data-hint={t('hint.form.time.all_day')}>
+          <input type="checkbox" bind:checked={form.allDay} data-time-allday />
+          <span>{t('time.form.all_day')}</span>
+        </label>
+        {#if !form.allDay}
+          <div class="row">
+            <label data-hint={t('hint.form.time.start')}>
+              <span>{t('time.form.start')}</span>
+              <input type="time" bind:value={form.start} required data-time-start />
+            </label>
+            <label data-hint={t('hint.form.time.end')}>
+              <span>{t('time.form.end')}</span>
+              <input type="time" bind:value={form.end} required aria-describedby="time-entry-bad" data-time-end />
+            </label>
+          </div>
+          <p id="time-entry-bad" class="bad" class:hidden={!badTime} role="status">{t('time.form.bad_time')}</p>
+        {/if}
+        <div class="row">
+          <label data-hint={t('hint.form.time.type')}>
+            <span>{t('time.form.type')}</span>
+            <select bind:value={form.type} data-time-type>
+              {#each TIME_TYPES as type (type)}<option value={type}>{t(`time.type.${type}` as Key)}</option>{/each}
+            </select>
+          </label>
+          {#if form.type === 'absence'}
+            <label data-hint={t('hint.form.time.reason')}>
+              <span>{t('time.form.reason')}</span>
+              <select bind:value={form.reason} data-time-reason>
+                <option value="">{t('time.form.reason.none')}</option>
+                {#each TIME_REASONS as reason (reason)}<option value={reason}>{t(`time.reason.${reason}` as Key)}</option>{/each}
+              </select>
+            </label>
+          {/if}
+        </div>
+        <label data-hint={t('hint.form.time.title')}>
+          <span>{t('time.form.title')}</span>
+          <!-- svelte-ignore a11y_autofocus -->
+          <input type="text" bind:value={form.title} maxlength="300" spellcheck="true" autofocus data-time-title />
+        </label>
+        <label data-hint={t('hint.form.time.tags')}>
+          <span>{t('time.form.tags')}</span>
+          <input type="text" bind:value={form.tags} autocomplete="off" spellcheck="false" data-time-tags />
+        </label>
+        <label data-hint={t('hint.form.time.note')}>
+          <span>{t('time.form.note')}</span>
+          <textarea bind:value={form.note} rows="3" maxlength="2000" spellcheck="true" data-time-note></textarea>
+        </label>
+      </fieldset>
+      <div class="buttons">
+        {#if entry && editable}
+          <button type="button" class="danger" onclick={() => void remove()} disabled={busy} data-time-remove>{t('time.form.remove')}</button>
+        {/if}
+        <span class="grow"></span>
+        <button type="button" onclick={() => dialog?.close()} data-time-cancel>{t('time.form.cancel')}</button>
+        {#if editable}
+          <button type="submit" class="primary" disabled={!canSave} data-time-save>{t('time.form.save')}</button>
+        {/if}
+      </div>
+    </form>
+  {/if}
+</dialog>
+
+<style>
+  dialog {
+    width: min(34rem, calc(100vw - 2rem));
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem 1.2rem;
+  }
+  dialog::backdrop {
+    background: var(--backdrop);
+  }
+  h2 {
+    margin: 0 0 0.6rem;
+    font-size: 1.1rem;
+  }
+  fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+  label.check {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+  .row > label {
+    flex: 1 1 10rem;
+  }
+  input,
+  select,
+  textarea {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.35rem 0.5rem;
+    font: inherit;
+    min-width: 0;
+  }
+  .muted {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin: 0 0 0.5rem;
+  }
+  .bad {
+    color: var(--bad);
+    margin: 0;
+    font-size: 0.85rem;
+  }
+  /* the space of the message stays, so no button moves under the pointer */
+  .bad.hidden {
+    visibility: hidden;
+  }
+  .buttons {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.8rem;
+  }
+  .grow {
+    flex: 1;
+  }
+  .danger {
+    color: var(--bad);
+  }
+</style>

@@ -62,10 +62,14 @@ import type {
   Snapshot,
   TaskDocument,
   TaskEntry,
+  TimeEntries,
+  TimeEntryItem,
+  TimeImportReport,
   View as SavedView,
   ViewSelect,
   Waits,
 } from './contract';
+import { entryOf, patchOf, type TimeEntryForm } from './timeEntries';
 import { expandAreas, isAreaGroup, NO_AREA, type AreaGroupInfo } from './areaGroups';
 import type { AssetAnswer, AssetOwner, ReportFileAnswer, FinishedQuery, LearnEvidenceQuery, LearnHistoryQuery, LearnNextQuery, LearnNotesQuery, Op } from './api';
 import { adoptOps, followUpOp, runAnswer, type Answer, type AnswerKind } from './agentAnswer';
@@ -2038,6 +2042,113 @@ export class App {
     if (!this.can('meeting_ops')) return false;
     const result = await this.write([{ op: 'meeting_set', id: m.id, patch, ...(m.etag ? { if_match: m.etag } : {}) }]);
     return result?.results.every((r) => r.ok) === true;
+  }
+
+  // ── calendar entries that are no meetings (capabilities `time_entries`, `time_ops`) ──
+
+  /** The engine reads calendar entries: the calendar offers the layer "time". */
+  get canTimeEntries(): boolean {
+    return this.can('time_entries');
+  }
+  /** The engine writes them, and this hub may write. */
+  get canEditTime(): boolean {
+    return this.canTimeEntries && this.can('time_ops') && !this.readOnly;
+  }
+
+  /** The form of an entry while it is open: what it starts from, and the entry it changes (none: a new one). */
+  timeDraft = $state<{ form: TimeEntryForm; entry: TimeEntryItem | null } | null>(null);
+  /** The import of a `time-blocks/1` file is open. */
+  timeImportOpen = $state(false);
+
+  /** The area of the last entry written or imported in this session. */
+  private lastTimeArea = '';
+
+  /** The area a new entry or an import goes to first: the last one used, an area `Zeit` or `Time`, else that of a meeting. */
+  get timeArea(): string {
+    const names = this.allAreaNames;
+    if (this.lastTimeArea !== '' && names.includes(this.lastTimeArea)) return this.lastTimeArea;
+    const named = ['Zeit', 'Time'].find((n) => names.includes(n));
+    return named ?? this.meetingArea([]);
+  }
+
+  /** The entries of a window of days, with the engine's sums. */
+  timeEntriesIn(since: string, until: string, signal?: AbortSignal): Promise<TimeEntries> {
+    return this.env.hub.timeEntries({ since, until }, signal);
+  }
+
+  /** Open the form of an entry: `entry` to change it, else a new one from `form`. */
+  openTimeEntry(form: TimeEntryForm, entry: TimeEntryItem | null = null): void {
+    if (this.phase !== 'ready' || !this.canTimeEntries) return;
+    if (entry === null && !this.canEditTime) return;
+    this.timeDraft = { form, entry };
+  }
+
+  closeTimeEntry(): void {
+    this.timeDraft = null;
+  }
+
+  openTimeImport(): void {
+    if (this.phase !== 'ready' || !this.canEditTime) return;
+    this.timeImportOpen = true;
+  }
+
+  closeTimeImport(): void {
+    this.timeImportOpen = false;
+  }
+
+  /**
+   * Save the form: `time_add` for a new entry, `time_set` with what changed on the version of the day file the calendar
+   * read (another change in between is refused by the engine and said). True when it was written (or nothing changed).
+   */
+  async saveTimeEntry(form: TimeEntryForm, entry: TimeEntryItem | null): Promise<boolean> {
+    if (!this.canEditTime) return false;
+    this.lastTimeArea = form.area;
+    let op: Op;
+    if (entry === null) {
+      op = { op: 'time_add', area: form.area, date: form.date, entry: entryOf(form) };
+    } else if (form.date !== entry.date || form.area !== entry.area) {
+      // another day is another file: the entry moves there (added, then taken from its old day); moved by hand, it keeps
+      // no source, so an import of its old day does not take it back
+      const result = await this.write([
+        { op: 'time_add', area: form.area, date: form.date, entry: entryOf(form) },
+        { op: 'time_remove', id: entry.id, if_match: entry.etag },
+      ]);
+      return result?.results.every((r) => r.ok) === true;
+    } else {
+      const patch = patchOf(entry, form);
+      if (patch === null) return true;
+      op = { op: 'time_set', id: entry.id, patch, if_match: entry.etag };
+    }
+    const result = await this.write([op]);
+    return result?.results.every((r) => r.ok) === true;
+  }
+
+  /** Remove an entry, on the version the calendar read; the toast offers the way back. */
+  async removeTimeEntry(entry: TimeEntryItem): Promise<boolean> {
+    if (!this.canEditTime) return false;
+    const result = await this.write([{ op: 'time_remove', id: entry.id, if_match: entry.etag }]);
+    return result?.results.every((r) => r.ok) === true;
+  }
+
+  /**
+   * Import a `time-blocks/1` document into an area (`time_import`): `dry` is the preview, which writes nothing. The
+   * engine's report, or null when no engine answered (said).
+   */
+  async importTime(area: string, doc: Record<string, unknown>, dry: boolean, signal?: AbortSignal): Promise<TimeImportReport | null> {
+    if (!this.canEditTime) return null;
+    if (!dry) this.lastTimeArea = area;
+    if (!dry) {
+      const result = await this.write([{ op: 'time_import', area, doc }], { undoable: false });
+      const entry = result?.results[0];
+      return entry?.ok ? ((entry as { report?: TimeImportReport }).report ?? null) : null;
+    }
+    try {
+      const result = await this.env.hub.ops({ client_op_id: this.opId(), dry_run: true, ops: [{ op: 'time_import', area, doc }] }, signal);
+      const entry = result.results[0];
+      return entry?.ok ? ((entry as { report?: TimeImportReport }).report ?? null) : null;
+    } catch {
+      return null;
+    }
   }
 
   /** Save a board of the drawing surface; the engine's entry, or null when it reached no engine (said). */

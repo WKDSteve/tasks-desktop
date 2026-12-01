@@ -566,6 +566,53 @@ export function meetingsParams(q: Map<string, string>): Record<string, unknown> 
   return params;
 }
 
+/** The types of a calendar entry the engine knows (`time_entries.TYPES`). */
+const TIME_TYPES = ['work', 'break', 'away', 'absence', 'travel', 'note'];
+
+/** Whole days from one `YYYY-MM-DD` to another. */
+function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+}
+
+/**
+ * The question of `time_entries` from its query, as the hub asks it (`time_request`), or why it is refused: both ends of
+ * the window are needed, at most 400 days apart.
+ */
+export function timeEntriesParams(q: Map<string, string>): Record<string, unknown> | string {
+  const params: Record<string, unknown> = {};
+  for (const key of ['since', 'until'] as const) {
+    const day = q.get(key);
+    if (day === undefined) return 'since and until are needed, days YYYY-MM-DD';
+    if (!isDay(day)) return 'since and until are days, YYYY-MM-DD';
+    params[key] = day;
+  }
+  const span = daysBetween(params['since'] as string, params['until'] as string);
+  if (span < 0) return 'since is after until';
+  if (span + 1 > 400) return 'a window holds 400 days at most';
+  const area = q.get('area');
+  if (area !== undefined) {
+    if (!validAreaName(area)) return 'area is not a name';
+    params['area'] = area;
+  }
+  const type = q.get('type');
+  if (type !== undefined) {
+    if (!TIME_TYPES.includes(type)) return 'type is work, break, away, absence, travel or note';
+    params['type'] = type;
+  }
+  for (const [key, max] of [
+    ['tag', 60],
+    ['source', 40],
+  ] as const) {
+    const word = q.get(key);
+    if (word === undefined) continue;
+    if (word.length === 0 || word.length > max || !/^[A-Za-z0-9_.-]+$/.test(word)) {
+      return `${key} holds letters, digits, _ . - only`;
+    }
+    params[key] = word;
+  }
+  return params;
+}
+
 /** A query of plain pairs, or the reason it is not (`parse_query` of appkit-hub). */
 export function parseQuery(query: string, allowed: readonly string[]): Map<string, string> | string {
   const out = new Map<string, string>();
@@ -770,6 +817,13 @@ export function createWebHub(deps: HubDeps): WebHub {
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);
         const params = meetingsParams(q);
         return typeof params === 'string' ? errorBody(400, 'bad_query', params) : passOn('meetings', params);
+      }
+      case 'time_entries': {
+        // The calendar entries of a window of days (`GET /api/tasks/time_entries`), judged as the hub judges the query.
+        const q = parseQuery(query, ['since', 'until', 'area', 'type', 'tag', 'source']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const params = timeEntriesParams(q);
+        return typeof params === 'string' ? errorBody(400, 'bad_query', params) : passOn('time_entries', params);
       }
       case 'meeting': {
         const q = parseQuery(query, ['id']);
@@ -1524,6 +1578,11 @@ export const OPS_ALLOWED = [
   'contact_delete',
   // a vCard or CSV text the person picked made into contacts; a dry run is the preview
   'contacts_import',
+  // the calendar entries that are no meetings: one added, changed, removed, and a time-blocks/1 document by key
+  'time_add',
+  'time_set',
+  'time_remove',
+  'time_import',
   // the checklists: lists and their entries (the attachments go through `upload` and `board`)
   'checklist_new',
   'checklist_set',

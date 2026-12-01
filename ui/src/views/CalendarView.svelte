@@ -32,7 +32,8 @@
   import FilterNote from './FilterNote.svelte';
   import Lazy from './Lazy.svelte';
   import MeetingThumb from './MeetingThumb.svelte';
-  import type { MeetingEntry } from '../lib/contract';
+  import type { MeetingEntry, TimeEntries, TimeEntryItem } from '../lib/contract';
+  import { emptyForm, formOf, hoursText, layoutEntries, sumsOf, TIME_TYPES, typeKey } from '../lib/timeEntries';
   import { filterMeetings, meetingsByDay, NO_FILTER, placeSign, type MeetingFilter } from '../lib/timeGrid';
   import { seriesNote } from '../lib/series';
   import { localized, originalTime } from '../lib/zones';
@@ -90,6 +91,39 @@
   // a meeting of another zone in this machine's time (its own time is named beside it)
   const shownMeetings = $derived(filterMeetings(found, filter).map((m) => localized(m)));
   const meetingDays = $derived(meetingsByDay(shownMeetings, days));
+  // The calendar entries that are no meetings of the days on view (capability `time_entries`): a layer of their own,
+  // with the engine's sums per day and type.
+  let showTime = $state(true);
+  let timeType = $state('');
+  let timeDoc = $state<TimeEntries | null>(null);
+  $effect(() => {
+    void app.writes;
+    void app.snapshot?.rev;
+    const first = days[0];
+    const last = days[days.length - 1];
+    if (!app.canTimeEntries || !showTime || first === undefined || last === undefined) {
+      timeDoc = null;
+      return;
+    }
+    const abort = new AbortController();
+    app
+      .timeEntriesIn(first, last, abort.signal)
+      .then((read) => {
+        if (!abort.signal.aborted) timeDoc = read;
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) timeDoc = null;
+      });
+    return () => abort.abort();
+  });
+  const timeTypes = $derived(timeType === '' ? undefined : new Set([timeType]));
+  const timeLayout = $derived(layoutEntries(timeDoc?.items ?? [], days, timeTypes));
+  const timeSums = $derived((timeDoc?.sums ?? []).filter((x) => timeTypes === undefined || timeTypes.has(x.type)));
+  const canNewTime = $derived(app.canEditTime && !app.locked);
+  /** The minutes of work of a day, as the engine counted them (the month shows this one sum). */
+  const workOf = (day: string): number => sumsOf(timeSums, day).find((x) => x.type === 'work')?.minutes ?? 0;
+  const openTime = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e);
+  const newTime = (day: string): void => app.openTimeEntry(emptyForm(app.timeArea, day));
   const hourly = $derived(mode !== 'month');
   const canNew = $derived(app.canMakeMeetings && !app.locked);
 
@@ -446,7 +480,34 @@
         {/if}
       </div>
     {/if}
+    {#if app.canTimeEntries}
+      <div class="bar filters" role="group" aria-label={t('time.layer')}>
+        <label class="mode" data-hint={t('hint.form.calendar.time')}>
+          <input type="checkbox" bind:checked={showTime} data-calendar-time />
+          <span>{t('time.layer')}</span>
+        </label>
+        <label class="mode" data-hint={t('hint.form.calendar.time_type')}>
+          <span>{t('time.filter')}</span>
+          <select bind:value={timeType} disabled={!showTime} data-calendar-time-type>
+            <option value="">{t('time.filter.all')}</option>
+            {#each TIME_TYPES as type (type)}<option value={type}>{t(typeKey(type) as Key)}</option>{/each}
+          </select>
+        </label>
+        {#if canNewTime}
+          <button type="button" data-time-new onclick={() => newTime(mode === 'month' ? (chosen ?? app.today) : anchor)}>
+            {t('time.new')}
+          </button>
+          <button type="button" data-time-import-open onclick={() => app.openTimeImport()}>{t('time.import')}</button>
+        {/if}
+      </div>
+    {/if}
     <p class="help">{hourly ? t('calendar.grid_help') : t('calendar.help')}</p>
+    {#if timeDoc?.truncated}<p class="help cut" data-time-cut>{t('time.cut')}</p>{/if}
+    {#if (timeDoc?.problems.length ?? 0) > 0}
+      <p class="help cut" data-time-problems title={timeDoc?.problems.map((p) => `${p.file}: ${p.msg}`).join('\n')}>
+        {t('time.problems', { n: new Set(timeDoc?.problems.map((p) => p.id)).size })}
+      </p>
+    {/if}
     {#if foundTotal > found.length}
       <p class="help cut" data-meetings-cut>{t('meetings.cut', { n: found.length, total: foundTotal })}</p>
     {/if}
@@ -461,7 +522,7 @@
 
   <div class="layout">
     {#if hourly}
-      <Lazy {app} load={() => import('./TimeGrid.svelte')} extra={{ days, meetings: shownMeetings, marks }} />
+      <Lazy {app} load={() => import('./TimeGrid.svelte')} extra={{ days, meetings: shownMeetings, marks, time: timeLayout, timeSums }} />
     {:else}
       <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
       <table class="grid" class:week={mode === 'week'} role="grid" aria-label={heading} onkeydown={onGridKey}>
@@ -489,6 +550,15 @@
                 >
                   <span class="num" aria-hidden="true">{Number(day.slice(8))}</span>
                   <ul>
+                    {#each timeLayout.allDay.get(day) ?? [] as e (e.id)}
+                      <li>
+                        <button type="button" class="chip time type-{e.type}" data-time-entry={e.id} onclick={() => openTime(e)}>
+                          <span class="sr-only">{t(typeKey(e.type) as Key)}: </span>
+                          <span aria-hidden="true">▤</span>
+                          <span class="chip-title">{e.reason ? t(`time.reason.${e.reason}` as Key) : t(typeKey(e.type) as Key)}{e.title ? ` · ${e.title}` : ''}</span>
+                        </button>
+                      </li>
+                    {/each}
                     {#each ms.slice(0, cap) as m (m.id)}
                       <li>
                         <button
@@ -518,6 +588,9 @@
                       </li>
                     {/each}
                   </ul>
+                  {#if workOf(day) > 0}
+                    <span class="time-sum" data-time-sum={day}>{t('time.sum.minutes', { type: t('time.type.work'), hours: hoursText(workOf(day)) })}</span>
+                  {/if}
                   {#if ms.length + here.length > cap}
                     <button type="button" class="more" onclick={() => (opened = day)}>
                       {t('calendar.more', { n: ms.length + here.length - cap })}
@@ -726,6 +799,40 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .chip.time {
+    border-style: dashed;
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    border-color: var(--time-color, var(--muted));
+  }
+  .chip.time .chip-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .type-work {
+    --time-color: var(--chart-1);
+  }
+  .type-travel {
+    --time-color: var(--chart-2);
+  }
+  .type-absence {
+    --time-color: var(--chart-3);
+  }
+  .type-note {
+    --time-color: var(--chart-4);
+  }
+  .type-break {
+    --time-color: var(--chart-5);
+  }
+  .type-away {
+    --time-color: var(--chart-6);
+  }
+  .time-sum {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--muted);
   }
   .chip.meeting {
     border-color: var(--accent);

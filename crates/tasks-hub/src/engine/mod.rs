@@ -92,7 +92,7 @@ pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of the contract `tasks-export/1` and `tasks-ops/1`: the table of this app. The seam
 /// reads the flags of each entry; it knows no call by name.
-static SPECS: [MethodSpec; 42] = [
+static SPECS: [MethodSpec; 43] = [
     MethodSpec::bare("hello", "tasks.hello"),
     MethodSpec::bare("snapshot", "tasks.snapshot"),
     MethodSpec::read("list", "tasks.list"),
@@ -152,6 +152,9 @@ static SPECS: [MethodSpec; 42] = [
     MethodSpec::read("reports", "tasks.reports"),
     MethodSpec::read("report", "tasks.report"),
     MethodSpec::read("rule", "tasks.rule"),
+    // The calendar entries that are no meetings of a window of days, with their sums per day and type (capability
+    // `time_entries`); the writes are `time_add`, `time_set`, `time_remove` and `time_import` of `ops`.
+    MethodSpec::read("time_entries", "tasks.time_entries"),
 ];
 
 /// The calls of the tasks engine, by name.
@@ -201,9 +204,10 @@ impl Calls {
     pub const Reports: Method = Method::new(&SPECS[39]);
     pub const Report: Method = Method::new(&SPECS[40]);
     pub const Rule: Method = Method::new(&SPECS[41]);
+    pub const TimeEntries: Method = Method::new(&SPECS[42]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 42] = [
+    pub const ALL: [Method; 43] = [
         Self::Hello,
         Self::Snapshot,
         Self::List,
@@ -246,6 +250,7 @@ impl Calls {
         Self::Reports,
         Self::Report,
         Self::Rule,
+        Self::TimeEntries,
     ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.
@@ -298,6 +303,6 @@ mod table_tests {
             assert_eq!(Calls::parse(m.as_str()), Some(m));
             assert!(m.reply_kind().starts_with("tasks."), "{}", m.as_str());
         }
-        assert_eq!(Calls::ALL.len(), 42);
+        assert_eq!(Calls::ALL.len(), 43);
     }
 }

@@ -16,7 +16,7 @@ import type {
   ContactDocument,
   ContactsExport,
   ContactEntry,
-  Contacts, ReportDocument, ReportEntry, Reports, RuleDocument, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, View, Views } from './contract';
+  Contacts, ReportDocument, ReportEntry, Reports, RuleDocument, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, TimeEntries, TimeEntryItem, TimeSum, View, Views } from './contract';
 import { task } from './fixtures';
 import type { PrintSheet } from './export';
 import type { RemindersMail } from './reminders';
@@ -635,6 +635,27 @@ export class FakeHub {
    * engine); null: no cut. The double holds one series, so the cut is of all its meetings.
    */
   meetingCap: number | null = null;
+  /** The calendar entries that are no meetings the double holds, and the sums it answers with (as the engine counted). */
+  timeItems: TimeEntryItem[] = [];
+  timeSums: TimeSum[] = [];
+  timeQueries: Array<{ since: string; until: string }> = [];
+  async timeEntries(query: { since: string; until: string }): Promise<TimeEntries> {
+    this.timeQueries.push({ ...query });
+    const items = this.timeItems.filter((e) => e.date >= query.since && e.date <= query.until);
+    return {
+      kind: 'tasks.time_entries',
+      schema: 1,
+      since: query.since,
+      until: query.until,
+      types: ['work', 'break', 'away', 'absence', 'travel', 'note'],
+      reasons: ['vacation', 'sick', 'holiday', 'comp_time'],
+      items,
+      sums: this.timeSums.filter((x) => (x.date ?? '') >= query.since && (x.date ?? '') <= query.until),
+      totals: [],
+      problems: [],
+      incomplete: [],
+    } as unknown as TimeEntries;
+  }
   async meetings(query: { task?: string; area?: string; since?: string; until?: string; limit?: number; offset?: number }): Promise<Meetings> {
     this.meetingQueries.push({ ...query });
     if (this.holdMeetings) await this.holdMeetings;

@@ -39,9 +39,11 @@ import type {
   Result,
   Snapshot,
   TaskDocument,
+  TimeEntries,
   Views,
   Waits,
 } from './contract';
+import type { TimeEntryInput } from './timeEntries';
 import type { ViewForm } from './views';
 import { parseRepos, parseSuggestions, type HubRepos, type RepoGroup } from './repos';
 import { parseIntentAnswer, type IntentAnswer } from './intent';
@@ -206,6 +208,16 @@ export type Op =
    * duplicate is never imported and never overwrites. No inverse.
    */
   | { op: 'contacts_import'; area: string; text: string; as: 'vcf' | 'csv'; delimiter?: ',' | ';' | 'tab'; lang?: 'de' | 'en' }
+  /**
+   * The calendar entries that are no meetings (capability `time_ops`): one file per day `<area>/TIME/<date>.md`, an entry
+   * `<area>/<date>#<n>`, changed on the version of its day file (`if_match`, `""`: the day has no file yet). `time_add`
+   * names the day by `area` and `date` or by `id` (as its inverse does). `time_import` takes a `time-blocks/1` document
+   * of another program by key; a dry run is the preview.
+   */
+  | { op: 'time_add'; area?: string; date?: string; id?: string; entry: TimeEntryInput; tz?: string; if_match?: string }
+  | { op: 'time_set'; id: string; patch: Partial<Record<keyof TimeEntryInput, unknown>>; if_match?: string }
+  | { op: 'time_remove'; id: string; if_match?: string }
+  | { op: 'time_import'; area: string; doc: Record<string, unknown> }
   /**
    * The checklists (capability `checklists`): a list is a folder `_list-<slug>/` of the vault, an entry a file in it
    * (`_list-<list>/<slug>`). A `#word` of an entry's title is a tag (the engine takes it out of the title). The inverses
@@ -882,6 +894,14 @@ export class Hub extends HubClient<Snapshot> {
     signal?: AbortSignal,
   ): Promise<Meetings> {
     return this.json<Meetings>(this.listPath('meetings', query), signal ? { signal } : undefined);
+  }
+
+  /** The calendar entries that are no meetings of a window of days, with their sums (`tasks.time_entries`). */
+  timeEntries(
+    query: { since: string; until: string; area?: string; type?: string; tag?: string; source?: string },
+    signal?: AbortSignal,
+  ): Promise<TimeEntries> {
+    return this.json<TimeEntries>(this.listPath('time_entries', query), signal ? { signal } : undefined);
   }
 
   /** The checklists of the vault by title, with how many entries each holds and how many are open (`tasks.checklists`). */

@@ -1,0 +1,246 @@
+// The calendar entries that are no meetings (`tasks.time_entries`, capability `time_entries`) as the calendar lays them
+// out: the day-long ones above the grid, the timed ones in a lane of their own beside the meetings, overlapping ones
+// side by side; the sums the engine counted, per day and type; the form of an entry made into the request the engine
+// judges. The page computes no rule of an entry (WEB-13): whether a time is valid, an import's merge and the sums are
+// the engine's word. Pure.
+
+import type { TimeEntryItem, TimeSum } from './contract';
+
+/** The types the engine knows, in its order (`time_entries.TYPES`); the document names them too (`types`). */
+export const TIME_TYPES = ['work', 'break', 'away', 'absence', 'travel', 'note'] as const;
+export type TimeTypeName = (typeof TIME_TYPES)[number];
+
+/** The reasons of an absence (`time_entries.REASONS`). */
+export const TIME_REASONS = ['vacation', 'sick', 'holiday', 'comp_time'] as const;
+
+/** The schema of the exchange document of another program (casedesk's worklog). */
+export const BLOCKS_SCHEMA = 'time-blocks/1';
+
+/** The most bytes of a `time-blocks/1` file the page reads (the engine's request limit is 256 KiB). */
+export const MAX_BLOCKS_BYTES = 240_000;
+
+/** What a request gives of an entry (`time_add`, `time_set`): the engine checks every field. */
+export interface TimeEntryInput {
+  all_day?: boolean;
+  start?: string;
+  end?: string;
+  type: string;
+  reason?: string;
+  title?: string;
+  tags?: string[];
+  note?: string;
+  source?: string;
+  key?: string;
+  certainty?: string;
+  sum?: string;
+}
+
+/** Minutes since midnight of `HH:MM` (`24:00` is 1440), or null. */
+export function minutesOf(text: string | undefined): number | null {
+  if (text === undefined) return null;
+  if (text === '24:00') return 1440;
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(text);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+/** `7:05` of a number of minutes. */
+export function hoursText(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+}
+
+/** A timed entry placed in its lane: minutes of the day, and its column among those it overlaps. */
+export interface PlacedEntry {
+  entry: TimeEntryItem;
+  start: number;
+  end: number;
+  col: number;
+  cols: number;
+}
+
+/** The entries of the days on view: the day-long ones, and the timed ones placed in their lane. */
+export interface TimeLayout {
+  allDay: Map<string, TimeEntryItem[]>;
+  timed: Map<string, PlacedEntry[]>;
+}
+
+/**
+ * Lay out the entries of `days`. Entries whose times overlap stand side by side: a group of overlapping entries gets as
+ * many columns as it needs at most, each entry the first column free at its start. An entry of a type the filter leaves
+ * out is not laid out (`types`: the types shown; none given: all).
+ */
+export function layoutEntries(items: readonly TimeEntryItem[], days: readonly string[], types?: ReadonlySet<string>): TimeLayout {
+  const allDay = new Map<string, TimeEntryItem[]>();
+  const timed = new Map<string, PlacedEntry[]>();
+  const wanted = new Set(days);
+  const byDay = new Map<string, PlacedEntry[]>();
+  for (const e of items) {
+    if (!wanted.has(e.date)) continue;
+    if (types && !types.has(e.type)) continue;
+    if (e.all_day) {
+      const list = allDay.get(e.date) ?? [];
+      list.push(e);
+      allDay.set(e.date, list);
+      continue;
+    }
+    const start = minutesOf(e.start);
+    const end = minutesOf(e.end);
+    if (start === null || end === null || end <= start) continue;
+    const list = byDay.get(e.date) ?? [];
+    list.push({ entry: e, start, end, col: 0, cols: 1 });
+    byDay.set(e.date, list);
+  }
+  for (const [day, list] of byDay) {
+    list.sort((a, b) => a.start - b.start || a.end - b.end || a.entry.id.localeCompare(b.entry.id));
+    // groups of entries that overlap one another, one after the other
+    let group: PlacedEntry[] = [];
+    let groupEnd = -1;
+    const close = (): void => {
+      const cols = group.reduce((n, p) => Math.max(n, p.col + 1), 1);
+      for (const p of group) p.cols = cols;
+      group = [];
+    };
+    for (const p of list) {
+      if (group.length > 0 && p.start >= groupEnd) close();
+      const busy = new Set(group.filter((q) => q.end > p.start).map((q) => q.col));
+      let col = 0;
+      while (busy.has(col)) col += 1;
+      p.col = col;
+      group.push(p);
+      groupEnd = Math.max(groupEnd, p.end);
+    }
+    close();
+    timed.set(day, list);
+  }
+  return { allDay, timed };
+}
+
+/** The sums of one day, the engine's, in the order of the types (a type it does not list comes last). */
+export function sumsOf(sums: readonly TimeSum[], day: string): TimeSum[] {
+  const order = (t: string): number => {
+    const i = (TIME_TYPES as readonly string[]).indexOf(t);
+    return i < 0 ? TIME_TYPES.length : i;
+  };
+  return sums.filter((s) => s.date === day).sort((a, b) => order(a.type) - order(b.type));
+}
+
+/** What the form of an entry holds, every text as typed. */
+export interface TimeEntryForm {
+  area: string;
+  date: string;
+  allDay: boolean;
+  start: string;
+  end: string;
+  type: string;
+  reason: string;
+  title: string;
+  /** Comma separated, as in the task form. */
+  tags: string;
+  note: string;
+}
+
+/** An empty form for a day (and a time, from the grid). */
+export function emptyForm(area: string, date: string, start = '09:00', end = '10:00'): TimeEntryForm {
+  return { area, date, allDay: false, start, end, type: 'work', reason: '', title: '', tags: '', note: '' };
+}
+
+/** The form of an existing entry. */
+export function formOf(e: TimeEntryItem): TimeEntryForm {
+  return {
+    area: e.area,
+    date: e.date,
+    allDay: e.all_day,
+    start: e.start ?? '09:00',
+    // a field of a time has no 24:00: the end of the day is shown as 00:00 (and sent as 24:00 again, `entryOf`)
+    end: e.end === '24:00' ? '00:00' : (e.end ?? '10:00'),
+    type: e.type,
+    reason: e.reason ?? '',
+    title: e.title,
+    tags: e.tags.join(', '),
+    note: e.note ?? '',
+  };
+}
+
+/** The tags of the form's text: comma or blank separated, without `#`, each once. */
+export function tagsOf(text: string): string[] {
+  const out: string[] = [];
+  for (const raw of text.split(/[,\s]+/)) {
+    const tag = raw.replace(/^#/, '').trim();
+    if (tag !== '' && !out.includes(tag)) out.push(tag);
+  }
+  return out;
+}
+
+/** The entry of a form, as `time_add` takes it. */
+export function entryOf(form: TimeEntryForm): TimeEntryInput {
+  const entry: TimeEntryInput = { type: form.type };
+  if (form.allDay) entry.all_day = true;
+  else {
+    entry.start = form.start;
+    // 00:00 as an end is the end of the day: the engine's word for it is 24:00 (its end must come after the start)
+    entry.end = form.end === '00:00' ? '24:00' : form.end;
+  }
+  if (form.type === 'absence' && form.reason !== '') entry.reason = form.reason;
+  if (form.title.trim() !== '') entry.title = form.title.trim();
+  const tags = tagsOf(form.tags);
+  if (tags.length > 0) entry.tags = tags;
+  if (form.note.trim() !== '') entry.note = form.note.replace(/\s+$/, '');
+  return entry;
+}
+
+/**
+ * The patch of `time_set` from an entry to a form: the fields that differ; `null` takes a reason, a title, the tags or
+ * the note away. Nothing when nothing changed (no write).
+ */
+export function patchOf(e: TimeEntryItem, form: TimeEntryForm): Record<string, unknown> | null {
+  const patch: Record<string, unknown> = {};
+  const next = entryOf(form);
+  if (form.allDay !== e.all_day) {
+    if (form.allDay) patch['all_day'] = true;
+    else {
+      patch['start'] = next.start;
+      patch['end'] = next.end;
+    }
+  } else if (!form.allDay && (next.start !== e.start || next.end !== e.end)) {
+    patch['start'] = next.start;
+    patch['end'] = next.end;
+  }
+  if (next.type !== e.type) patch['type'] = next.type;
+  if ((next.reason ?? null) !== (e.reason ?? null)) patch['reason'] = next.reason ?? null;
+  if ((next.title ?? '') !== e.title) patch['title'] = next.title ?? null;
+  const tags = next.tags ?? [];
+  if (tags.join('\n') !== e.tags.join('\n')) patch['tags'] = tags.length > 0 ? tags : null;
+  if ((next.note ?? '') !== (e.note ?? '')) patch['note'] = next.note ?? null;
+  return Object.keys(patch).length > 0 ? patch : null;
+}
+
+/** Why a picked file cannot be imported, or its document. The engine judges every entry; this is the shape only. */
+export type BlocksFile = { ok: true; doc: Record<string, unknown>; days: number; entries: number } | { ok: false; why: 'too_large' | 'not_json' | 'not_blocks' };
+
+/** Read a `time-blocks/1` file the person picked: JSON with that schema and a list of entries. */
+export function readBlocksFile(text: string): BlocksFile {
+  if (new TextEncoder().encode(text).length > MAX_BLOCKS_BYTES) return { ok: false, why: 'too_large' };
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { ok: false, why: 'not_json' };
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return { ok: false, why: 'not_blocks' };
+  const doc = value as Record<string, unknown>;
+  if (doc['schema'] !== BLOCKS_SCHEMA || !Array.isArray(doc['entries'])) return { ok: false, why: 'not_blocks' };
+  const entries = doc['entries'] as unknown[];
+  const days = new Set<string>();
+  for (const e of entries) {
+    if (typeof e === 'object' && e !== null && typeof (e as Record<string, unknown>)['date'] === 'string') {
+      days.add((e as Record<string, unknown>)['date'] as string);
+    }
+  }
+  if (Array.isArray(doc['days'])) for (const d of doc['days']) if (typeof d === 'string') days.add(d);
+  return { ok: true, doc, days: days.size, entries: entries.length };
+}
+
+/** The key of the words of a type (`time.type.work`); an unknown type has its own word. */
+export function typeKey(type: string): string {
+  return (TIME_TYPES as readonly string[]).includes(type) ? `time.type.${type}` : 'time.type.unknown';
+}

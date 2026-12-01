@@ -56,7 +56,9 @@ export type ImportAnswer = { kind: 'report'; report: ContactImportReport; dryRun
 /** The answer of the one entry of a result of `contacts_import`. */
 export function answerOf(result: Result): ImportAnswer {
   const entry = result.results[0];
-  if (entry?.ok && entry.report) return { kind: 'report', report: entry.report, dryRun: result.dry_run };
+  // `report` is the one of `contacts_import` or of `time_import`; this answer is the first one (it lists `created`)
+  const report = entry?.report as ContactImportReport | undefined;
+  if (entry?.ok && report && Array.isArray(report.created)) return { kind: 'report', report, dryRun: result.dry_run };
   return { kind: 'refused', message: entry?.error?.message ?? entry?.error?.code ?? '' };
 }
 

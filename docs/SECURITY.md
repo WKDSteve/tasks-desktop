@@ -839,6 +839,20 @@ gate on writes: the engine's result and its inverse for Undo carry the old addre
 hub or the page names an address or a number (the engine's errors do not; the cut empties an error's message anyway).
 Tested in the guard matrix (`devices.rs`, `a_phone_reads_the_contacts_of_released_areas_and_writes_them_only_where_their_data_is_released`).
 
+## Calendar entries (`GET /api/tasks/time_entries`, `ops` `time_*`)
+
+One data route behind a session (in the security matrix, `crates/hub-testkit/src/subjects/tasks.rs`). It is not released
+for a paired phone: the guard keeps it from a device, and the handler refuses one again with `403 not_for_devices`
+(`server/time.rs`). The query is plain (`parse_query`): two days `YYYY-MM-DD`, both needed and at most 400 apart, an
+area name, one type word of the engine's six, a tag and a source of letters, digits, `_ . -`; anything else is `400`
+before the engine is asked. The answer is the engine's document as it is. The operations `time_add`, `time_set`,
+`time_remove` and `time_import` are in the list of `ops` (`OPS_ALLOWED`) and refused to a phone like every operation it
+is not released for. `time_import` carries a `time-blocks/1` document the person picked: the page reads the file as text
+and checks only its shape (`readBlocksFile`, at most 240 000 bytes); the engine checks every entry (types, times, keys,
+the source) and writes nothing of a document it refuses. A note of an entry is untrusted text: the page shows it as text,
+never as markup. The web variant judges the query the same way (`timeEntriesParams` in `ui/src/web/hub.ts`, tested
+against the same cases).
+
 ## Meetings (`GET /api/tasks/meetings`, `meeting`, `meeting/ics`, `meeting/thumb`)
 
 Four data routes, each behind a session (they are in the security matrix, `crates/hub-testkit/src/subjects/tasks.rs`).

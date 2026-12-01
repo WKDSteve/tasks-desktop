@@ -1,0 +1,125 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './fixtures';
+import { expectAccessible, violations, watchViolations } from './a11y';
+import { STATE } from './global';
+import { removeFile } from './hub';
+import { removeTree, tempDir } from '../web/tmp.mjs';
+
+// The layer "time" of the calendar (calendar entries that are no meetings) against the real hub and the real engine: a
+// time-blocks/1 file (as casedesk's `:Cases worklog blocks` writes it) is a trial run first and imported on confirm, its
+// entries stand in the lane of the week with the work of the day under its name, a second import changes nothing, an
+// entry opened is changed and removed through the form. Every rule is the engine's: the test reads the day file it
+// wrote. The case numbers and titles are invented.
+
+test.use({ locale: 'en-US' });
+test.describe.configure({ mode: 'serial' });
+
+const state = (): { token: string; vault: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; vault: string };
+
+/** How long a write may take to be answered (the engine's 5 s for a call, and a call it may wait behind). */
+const WRITE_BUDGET = 15_000;
+
+/** Today on the wall of this machine, `YYYY-MM-DD`. */
+function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const dayFile = (): string => join(state().vault, 'lib.nvim', 'TIME', `${today()}.md`);
+
+async function pair(page: Page, path: string): Promise<string[]> {
+  const problems: string[] = [];
+  page.on('console', (m) => {
+    if ((m.type() === 'error' || m.type() === 'warning') && !isMachineFault(m.text())) problems.push(`${m.type()}: ${m.text()}`);
+  });
+  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+  await watchViolations(page);
+  await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
+  await page.goto(path);
+  await expect(page.getByRole('menubar')).toBeVisible();
+  return problems;
+}
+
+test.afterEach(() => {
+  if (existsSync(dayFile())) removeFile(dayFile());
+});
+
+test('time: a time-blocks/1 file is a trial run, imported on confirm, shown in the lane of the week, changed and removed', async ({ page }) => {
+  const dir = tempDir('time-e2e');
+  const file = join(dir, 'blocks.json');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      schema: 'time-blocks/1',
+      source: 'casedesk',
+      days: [today()],
+      entries: [
+        { date: today(), start: '09:00', end: '10:15', type: 'work', title: 'SAP 100001', tags: ['sap-100001'], key: 'm:1', certainty: 'likely' },
+        { date: today(), start: '11:00', end: '11:15', type: 'work', title: 'CS 0200002', tags: ['cs-0200002'], key: 'm:2', certainty: 'measured' },
+      ],
+    }),
+  );
+  try {
+    const problems = await pair(page, '/#view=calendar');
+    await page.locator('[data-time-import-open]').click();
+    const dialog = page.getByRole('dialog', { name: 'Import calendar entries' });
+    await expect(dialog).toBeVisible();
+    await dialog.locator('[data-time-import-area]').selectOption('lib.nvim');
+    await dialog.locator('[data-time-file]').setInputFiles(file);
+
+    // the trial run: two would be added, nothing is written yet
+    await expect(dialog.locator('[data-time-import-summary]')).toContainText('2 new');
+    expect(existsSync(dayFile())).toBe(false);
+    await expectAccessible(page, 'the trial run of an import of calendar entries');
+
+    // confirmed: the day file is there, with the source and the key of each entry
+    await dialog.locator('[data-time-import-run]').click();
+    await expect(dialog.locator('[data-time-import-done]')).toBeVisible({ timeout: WRITE_BUDGET });
+    const written = readFileSync(dayFile(), 'utf8');
+    expect(written).toContain('- 09:00-10:15 work: SAP 100001 #sap-100001 {source=casedesk key=m:1 certainty=likely');
+    expect(written).toContain('- 11:00-11:15 work: CS 0200002 #cs-0200002 {source=casedesk key=m:2 certainty=measured');
+    await dialog.locator('[data-time-import-close]').click();
+    await expect(dialog).toBeHidden();
+
+    // the week: the entries in the lane, the work of the day under its name
+    await page.getByRole('combobox', { name: 'Show' }).selectOption('week');
+    const grid = page.locator('[data-timegrid="week"]');
+    await expect(grid).toBeVisible();
+    const first = grid.locator(`.entry[data-time-entry="lib.nvim/${today()}#1"]`);
+    await expect(first).toBeVisible();
+    await expect(grid.locator(`[data-time-sums="${today()}"]`)).toHaveText('Work: 1:30 h');
+    await expectAccessible(page, 'the week of the calendar with calendar entries');
+
+    // again: nothing to change
+    await page.locator('[data-time-import-open]').click();
+    await dialog.locator('[data-time-import-area]').selectOption('lib.nvim');
+    await dialog.locator('[data-time-file]').setInputFiles(file);
+    await expect(dialog.locator('[data-time-import-summary]')).toContainText('2 unchanged');
+    await expect(dialog.locator('[data-time-import-run]')).toBeDisabled();
+    await dialog.locator('[data-time-import-close]').click();
+
+    // the form: a title changed by hand (an import of the day leaves it then), then the entry removed
+    await first.click();
+    const form = page.getByRole('dialog', { name: 'Calendar entry' });
+    await expect(form).toBeVisible();
+    await expect(form.locator('[data-time-origin]')).toContainText('from casedesk');
+    await form.locator('[data-time-title]').fill('SAP 100001 checked');
+    await form.locator('[data-time-save]').click();
+    await expect(form).toBeHidden({ timeout: WRITE_BUDGET });
+    await expect.poll(() => readFileSync(dayFile(), 'utf8'), { timeout: WRITE_BUDGET }).toContain('work: SAP 100001 checked #sap-100001');
+    await expect(first).toHaveAttribute('aria-label', /changed by hand/, { timeout: WRITE_BUDGET });
+
+    await first.click();
+    await expect(form).toBeVisible();
+    await form.locator('[data-time-remove]').click();
+    await expect(form).toBeHidden({ timeout: WRITE_BUDGET });
+    await expect.poll(() => readFileSync(dayFile(), 'utf8'), { timeout: WRITE_BUDGET }).not.toContain('SAP 100001');
+
+    expect(await violations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  } finally {
+    removeTree(dir);
+  }
+});

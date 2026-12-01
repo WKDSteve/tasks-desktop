@@ -78,6 +78,7 @@ mod schedule;
 mod settings;
 mod setup;
 mod testing;
+mod time;
 mod upload;
 pub use self::upload::DEFAULT_UPLOAD_MAX_BYTES;
 mod vaults;
@@ -401,6 +402,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("meeting/thumb"), get(self::meetings::meeting_thumb))
         // The contacts (Office concept, wave 3): the list and one contact; the writes are `ops`. Not for a phone.
         .route(&r("contacts"), get(self::contacts::contacts))
+        .route(&r("time_entries"), get(self::time::time_entries))
         .route(&r("contact"), get(self::contacts::contact))
         .route(&r("contacts_export"), get(self::contacts::contacts_export))
         // The checklists (tab "Lists"): the lists with their counts and one list through its filter; the writes are

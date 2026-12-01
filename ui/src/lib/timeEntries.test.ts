@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import type { TimeEntryItem } from './contract';
+import {
+  emptyForm,
+  entryOf,
+  formOf,
+  hoursText,
+  layoutEntries,
+  minutesOf,
+  patchOf,
+  readBlocksFile,
+  sumsOf,
+  tagsOf,
+  typeKey,
+} from './timeEntries';
+
+function item(id: string, date: string, start: string | null, end: string | null, extra: Partial<TimeEntryItem> = {}): TimeEntryItem {
+  return {
+    id,
+    day: id.replace(/#\d+$/, ''),
+    area: 'Zeit',
+    date,
+    all_day: start === null,
+    ...(start !== null ? { start, end: end ?? undefined } : {}),
+    minutes: 0,
+    type: 'work',
+    title: '',
+    tags: [],
+    edited: false,
+    etag: 'sha256:0000000000000000',
+    ...extra,
+  } as TimeEntryItem;
+}
+
+describe('minutes and hours', () => {
+  it('reads HH:MM and 24:00, nothing else', () => {
+    expect(minutesOf('09:30')).toBe(570);
+    expect(minutesOf('24:00')).toBe(1440);
+    expect(minutesOf('9:30')).toBeNull();
+    expect(minutesOf('24:01')).toBeNull();
+    expect(minutesOf(undefined)).toBeNull();
+    expect(hoursText(450)).toBe('7:30');
+    expect(hoursText(5)).toBe('0:05');
+  });
+});
+
+describe('layoutEntries', () => {
+  const D = '2026-12-01';
+  it('puts day-long entries above and timed ones in columns where they overlap', () => {
+    const lay = layoutEntries(
+      [
+        item('Zeit/2026-12-01#1', D, null, null, { type: 'absence', reason: 'vacation' }),
+        item('Zeit/2026-12-01#2', D, '09:00', '10:00'),
+        item('Zeit/2026-12-01#3', D, '09:30', '11:00'),
+        item('Zeit/2026-12-01#4', D, '10:00', '10:30'),
+        item('Zeit/2026-12-01#5', D, '12:00', '13:00'),
+        item('Zeit/2026-12-09#1', '2026-12-09', '09:00', '10:00'),
+      ],
+      [D],
+    );
+    expect(lay.allDay.get(D)?.map((e) => e.id)).toEqual(['Zeit/2026-12-01#1']);
+    const placed = lay.timed.get(D) ?? [];
+    expect(placed.map((p) => [p.entry.id, p.col, p.cols])).toEqual([
+      ['Zeit/2026-12-01#2', 0, 2],
+      ['Zeit/2026-12-01#3', 1, 2],
+      ['Zeit/2026-12-01#4', 0, 2],
+      ['Zeit/2026-12-01#5', 0, 1],
+    ]);
+    expect(lay.timed.has('2026-12-09')).toBe(false);
+  });
+
+  it('leaves out the types the filter does not show, and an entry without a valid time', () => {
+    const lay = layoutEntries(
+      [item('a#1', D, '09:00', '10:00'), item('a#2', D, '11:00', '12:00', { type: 'away' }), item('a#3', D, '13:00', '12:00')],
+      [D],
+      new Set(['away']),
+    );
+    expect(lay.timed.get(D)?.map((p) => p.entry.id)).toEqual(['a#2']);
+  });
+});
+
+describe('the sums of a day', () => {
+  it('in the order of the types', () => {
+    const sums = sumsOf(
+      [
+        { date: '2026-12-01', type: 'away', minutes: 30, days: 0, count: 1 },
+        { date: '2026-12-01', type: 'work', minutes: 300, days: 0, count: 4 },
+        { date: '2026-12-02', type: 'work', minutes: 60, days: 0, count: 1 },
+      ],
+      '2026-12-01',
+    );
+    expect(sums.map((s) => s.type)).toEqual(['work', 'away']);
+  });
+});
+
+describe('the form of an entry', () => {
+  it('makes the entry of time_add: a reason only for an absence, tags without #', () => {
+    const form = { ...emptyForm('Zeit', '2026-12-01'), title: ' Case 1 ', tags: '#sap-1, sap-1 x', reason: 'sick' };
+    expect(entryOf(form)).toEqual({ type: 'work', start: '09:00', end: '10:00', title: 'Case 1', tags: ['sap-1', 'x'] });
+    expect(entryOf({ ...form, type: 'absence', allDay: true })).toEqual({
+      type: 'absence',
+      all_day: true,
+      reason: 'sick',
+      title: 'Case 1',
+      tags: ['sap-1', 'x'],
+    });
+    expect(tagsOf('  ')).toEqual([]);
+  });
+
+  it('makes the patch of time_set: only what changed, null takes a field away', () => {
+    const e = item('Zeit/2026-12-01#2', '2026-12-01', '09:00', '10:00', { title: 'Case 1', tags: ['sap-1'], note: 'n' });
+    const form = formOf(e);
+    expect(patchOf(e, form)).toBeNull();
+    expect(patchOf(e, { ...form, end: '10:30' })).toEqual({ start: '09:00', end: '10:30' });
+    expect(patchOf(e, { ...form, title: '', tags: '', note: '' })).toEqual({ title: null, tags: null, note: null });
+    expect(patchOf(e, { ...form, allDay: true })).toEqual({ all_day: true });
+    expect(patchOf(e, { ...form, type: 'absence', reason: 'vacation' })).toEqual({ type: 'absence', reason: 'vacation' });
+  });
+
+  it('sends an end of 00:00 as 24:00, the end of the day the engine takes, and shows 24:00 as 00:00', () => {
+    expect(entryOf({ ...emptyForm('Zeit', '2026-12-01', '23:00', '00:00') })).toMatchObject({ start: '23:00', end: '24:00' });
+    const late = item('Zeit/2026-12-01#3', '2026-12-01', '23:00', '24:00');
+    const form = formOf(late);
+    expect(form.end).toBe('00:00');
+    expect(patchOf(late, form)).toBeNull();
+  });
+});
+
+describe('readBlocksFile', () => {
+  it('takes a time-blocks/1 document and counts its days and entries', () => {
+    const text = JSON.stringify({
+      schema: 'time-blocks/1',
+      source: 'casedesk',
+      days: ['2026-12-01', '2026-12-02'],
+      entries: [{ date: '2026-12-01', start: '09:00', end: '10:00', type: 'work', key: 'k' }],
+    });
+    const read = readBlocksFile(text);
+    expect(read.ok && [read.days, read.entries]).toEqual([2, 1]);
+  });
+
+  it('says why a file is none', () => {
+    expect(readBlocksFile('{')).toEqual({ ok: false, why: 'not_json' });
+    expect(readBlocksFile('[]')).toEqual({ ok: false, why: 'not_blocks' });
+    expect(readBlocksFile(JSON.stringify({ schema: 'tasks-ops/1', entries: [] }))).toEqual({ ok: false, why: 'not_blocks' });
+    expect(readBlocksFile('x'.repeat(240_001))).toEqual({ ok: false, why: 'too_large' });
+  });
+});
+
+describe('typeKey', () => {
+  it('names an unknown type as unknown', () => {
+    expect(typeKey('work')).toBe('time.type.work');
+    expect(typeKey('meeting')).toBe('time.type.unknown');
+  });
+});

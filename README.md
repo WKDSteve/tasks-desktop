@@ -446,6 +446,18 @@ Meetings are made and changed through `ops` (`meeting_new`, `meeting_set`, `meet
 (`ui/src/lib/meetingLink.ts`), in a new tab of the system's browser (`rel="noopener noreferrer"`), which hands Teams or
 Zoom on; other schemes (`msteams:`, `zoommtg:`) are shown, never opened.
 
+**Calendar entries through the hub.** A calendar entry records what was or is (work on a case, a break, an absence);
+it is not an appointment (that is a meeting). The engine keeps one file per day, `<area>/TIME/<YYYY-MM-DD>.md`
+(capabilities `time_entries` and `time_ops`). `GET /api/tasks/time_entries?since=&until=&area=&type=&tag=&source=` answers
+the entries of a window of at most 400 days with the engine's sums per day and type; they are written through `ops`
+(`time_add`, `time_set`, `time_remove`, each with the engine's inverse for Undo, and `time_import`, which takes a
+`time-blocks/1` document of another program by key: a dry run is the preview, a second import changes nothing, an entry
+changed by hand stays). The calendar shows them as the layer **Time** (a switch and a type filter in its bar): in the week
+and the day a lane at the left of each column beside the meetings (away and breaks dashed), the day-long ones in the bar
+above, the sums under the name of the day; in the month a chip of a day-long entry and the work of the day. *New entry*
+opens the form of an entry, *Import entries ...* the import of a file (casedesk writes one with
+`:Cases worklog blocks`). Not for a phone.
+
 **Contacts through the hub.** A contact is a person of a third party, one file in `<area>/CONTACTS/` (capabilities `contacts`
 and `contact` of the engine). `GET /api/tasks/contacts?area=&limit=&offset=` lists them by name (one page of at most 100; the
 page reads them all, up to 1000), `GET /api/tasks/contact?id=<area>/<slug>` reads one with its text and its notes; they are

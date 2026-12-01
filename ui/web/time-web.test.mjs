@@ -1,0 +1,44 @@
+// The calendar entries that are no meetings in the web variant without an engine: the query of `time_entries` judged as
+// the Rust hub judges it (`time_request`), and the operations `time_add`, `time_set`, `time_remove`, `time_import` let
+// through as operations of `ops`.
+//
+//   node --experimental-strip-types --test web/time-web.test.mjs        (from ui/)
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { checkOpsRequest, parseQuery, timeEntriesParams } from '../src/web/hub.ts';
+
+/** The answer of the web hub to a query string, as the hub would give it. */
+function judge(query) {
+  const q = parseQuery(query, ['since', 'until', 'area', 'type', 'tag', 'source']);
+  return typeof q === 'string' ? q : timeEntriesParams(q);
+}
+
+test('the query of time_entries is judged as the hub judges it', () => {
+  assert.deepEqual(judge('since=2026-12-01&until=2026-12-07&area=Zeit&type=absence&tag=sap-1&source=casedesk'), {
+    since: '2026-12-01',
+    until: '2026-12-07',
+    area: 'Zeit',
+    type: 'absence',
+    tag: 'sap-1',
+    source: 'casedesk',
+  });
+  assert.deepEqual(judge('since=2026-12-01&until=2026-12-01'), { since: '2026-12-01', until: '2026-12-01' });
+  assert.equal(judge(''), 'since and until are needed, days YYYY-MM-DD');
+  assert.equal(judge('since=2026-12-01'), 'since and until are needed, days YYYY-MM-DD');
+  assert.equal(judge('since=2026-12-01&until=1.12.'), 'since and until are days, YYYY-MM-DD');
+  assert.equal(judge('since=2026-12-02&until=2026-12-01'), 'since is after until');
+  assert.equal(judge('since=2025-01-01&until=2026-12-01'), 'a window holds 400 days at most');
+  assert.deepEqual(judge('since=2025-11-01&until=2026-12-04'), { since: '2025-11-01', until: '2026-12-04' }, '399 days');
+  assert.equal(judge('since=2026-12-01&until=2026-12-01&type=meeting'), 'type is work, break, away, absence, travel or note');
+  assert.equal(judge(`since=2026-12-01&until=2026-12-01&tag=${'a'.repeat(61)}`), 'tag holds letters, digits, _ . - only');
+  assert.equal(judge('since=2026-12-01&until=2026-12-01&area=..'), 'area is not a name');
+  assert.equal(typeof judge('since=2026-12-01&until=2026-12-01&limit=5'), 'string', 'an unknown key');
+});
+
+test('the time operations pass the shape check of ops', () => {
+  for (const op of ['time_add', 'time_set', 'time_remove', 'time_import']) {
+    const checked = checkOpsRequest(JSON.stringify({ schema: 1, ops: [{ op }] }));
+    assert.equal(typeof checked, 'object', `${op}: ${String(checked)}`);
+  }
+});

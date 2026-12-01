@@ -1173,6 +1173,8 @@
     <Lazy {app} when={app.meetingOpen !== null} load={() => import('./views/MeetingPage.svelte')} onfailed={() => app.closeMeeting()} />
     <Lazy {app} when={app.contactDraft !== null} load={() => import('./views/ContactForm.svelte')} onfailed={() => app.closeContactForm()} />
     <Lazy {app} when={app.contactsIo !== null} load={() => import('./views/ContactsIoDialog.svelte')} onfailed={() => app.closeContactsIo()} />
+    <Lazy {app} when={app.timeDraft !== null} load={() => import('./views/TimeEntryDialog.svelte')} onfailed={() => app.closeTimeEntry()} />
+    <Lazy {app} when={app.timeImportOpen} load={() => import('./views/TimeImportDialog.svelte')} onfailed={() => app.closeTimeImport()} />
     <Lazy {app} when={app.contactOpen !== null} load={() => import('./views/ContactPage.svelte')} onfailed={() => app.closeContact()} />
     <DoneDialog {app} />
     <PrioDialog {app} />

@@ -1,0 +1,177 @@
+//! The route of the calendar entries that are no meetings (`<area>/TIME/<day>.md` of the engine, capability
+//! `time_entries`): the entries of a window of days with their sums per day and type, as the engine wrote them. The
+//! page draws them as a layer of the calendar and computes nothing (WEB-13). The writes are the operations `time_add`,
+//! `time_set`, `time_remove` and `time_import` of `ops`.
+//!
+//! Not for devices: a calendar entry is a record of the person's own day (work on a case, an absence), and no phone view
+//! asks for it. The guard lets no paired phone through to this route; the handler refuses one all the same (the second
+//! wall).
+
+use super::*;
+
+/// The keys of the query of `time_entries`.
+const TIME_QUERY: [&str; 6] = ["since", "until", "area", "type", "tag", "source"];
+
+/// The types the engine knows (`time_entries.TYPES`); another word is refused here, before an engine is asked.
+const TYPES: [&str; 6] = ["work", "break", "away", "absence", "travel", "note"];
+
+/// The longest window, in days (the engine's `MAX_DAYS`).
+const MAX_DAYS: i64 = 400;
+
+fn bad_query(why: &str) -> Response {
+    error_body(StatusCode::BAD_REQUEST, "bad_query", why)
+}
+
+fn not_for_devices() -> Response {
+    error_body(
+        StatusCode::FORBIDDEN,
+        "not_for_devices",
+        "calendar entries are not for paired devices",
+    )
+}
+
+/// A word of a tag or a source: letters, digits, `_`, `.`, `-` (the engine's `is_tag`, `is_source`).
+fn plain_word(s: &str, max: usize) -> bool {
+    !s.is_empty()
+        && s.len() <= max
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+}
+
+/// The question of `time_entries` from its query; `Err`: why it is refused.
+pub(super) fn time_request(query: Option<&str>) -> Result<serde_json::Value, &'static str> {
+    let params = parse_query(query, &TIME_QUERY)?;
+    let mut request = serde_json::Map::new();
+    let mut days = Vec::new();
+    for key in ["since", "until"] {
+        let Some(day) = params.get(key) else {
+            return Err("since and until are needed, days YYYY-MM-DD");
+        };
+        let Some(n) = crate::schedule::day_of(day) else {
+            return Err("since and until are days, YYYY-MM-DD");
+        };
+        days.push(n);
+        request.insert(key.to_owned(), json!(day));
+    }
+    // whole days from since to until (jiff counts in days for a civil date)
+    let span = i64::from(
+        days[0]
+            .until(days[1])
+            .map_err(|_| "since and until are days, YYYY-MM-DD")?
+            .get_days(),
+    );
+    if span < 0 {
+        return Err("since is after until");
+    }
+    if span + 1 > MAX_DAYS {
+        return Err("a window holds 400 days at most");
+    }
+    if let Some(area) = params.get("area") {
+        if crate::config::valid_area_name(area).is_err() {
+            return Err("area is not a name");
+        }
+        request.insert("area".to_owned(), json!(area));
+    }
+    if let Some(kind) = params.get("type") {
+        if !TYPES.contains(&kind.as_str()) {
+            return Err("type is work, break, away, absence, travel or note");
+        }
+        request.insert("type".to_owned(), json!(kind));
+    }
+    if let Some(tag) = params.get("tag") {
+        if !plain_word(tag, 60) {
+            return Err("tag holds letters, digits, _ . - only");
+        }
+        request.insert("tag".to_owned(), json!(tag));
+    }
+    if let Some(source) = params.get("source") {
+        if !plain_word(source, 40) {
+            return Err("source holds letters, digits, _ . - only");
+        }
+        request.insert("source".to_owned(), json!(source));
+    }
+    Ok(serde_json::Value::Object(request))
+}
+
+/// `GET /api/tasks/time_entries?since=&until=&area=&type=&tag=&source=`: the calendar entries of the window
+/// (`tasks.time_entries`). A window is always named on both ends, so the answer is held for the state of the vault.
+pub(super) async fn time_entries(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    if is_device(caller.as_deref()) {
+        return not_for_devices();
+    }
+    let request = match time_request(query.as_deref()) {
+        Ok(r) => r,
+        Err(why) => return bad_query(why),
+    };
+    match ask_held(
+        &st,
+        false,
+        &format!("time_entries {request}"),
+        Calls::TimeEntries,
+        Some(&request),
+    )
+    .await
+    {
+        Ok(text) => json_response(StatusCode::OK, text, None),
+        Err(response) => response,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_query_of_time_entries_becomes_the_engine_s_question_or_is_refused() {
+        assert_eq!(
+            time_request(Some(
+                "since=2026-12-01&until=2026-12-07&area=Zeit&type=absence&tag=sap-1&source=casedesk"
+            )),
+            Ok(json!({
+                "since": "2026-12-01", "until": "2026-12-07", "area": "Zeit", "type": "absence",
+                "tag": "sap-1", "source": "casedesk"
+            }))
+        );
+        assert_eq!(
+            time_request(Some("since=2026-12-01&until=2026-12-01")),
+            Ok(json!({ "since": "2026-12-01", "until": "2026-12-01" }))
+        );
+        assert_eq!(
+            time_request(None),
+            Err("since and until are needed, days YYYY-MM-DD")
+        );
+        assert_eq!(
+            time_request(Some("since=2026-12-01")),
+            Err("since and until are needed, days YYYY-MM-DD")
+        );
+        assert_eq!(
+            time_request(Some("since=2026-12-01&until=1.12.")),
+            Err("since and until are days, YYYY-MM-DD")
+        );
+        assert_eq!(
+            time_request(Some("since=2026-12-02&until=2026-12-01")),
+            Err("since is after until")
+        );
+        assert_eq!(
+            time_request(Some("since=2025-01-01&until=2026-12-01")),
+            Err("a window holds 400 days at most")
+        );
+        assert_eq!(
+            time_request(Some("since=2026-12-01&until=2026-12-01&type=meeting")),
+            Err("type is work, break, away, absence, travel or note")
+        );
+        assert_eq!(
+            time_request(Some("since=2026-12-01&until=2026-12-01&tag=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")),
+            Err("tag holds letters, digits, _ . - only")
+        );
+        assert_eq!(
+            time_request(Some("since=2026-12-01&until=2026-12-01&area=../x")),
+            Err("area is not a name")
+        );
+        assert!(time_request(Some("since=2026-12-01&until=2026-12-01&limit=5")).is_err());
+    }
+}

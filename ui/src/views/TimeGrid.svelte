@@ -8,7 +8,8 @@
   import { tick } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { parseDate, type Mark } from '../lib/calendar';
-  import type { MeetingEntry } from '../lib/contract';
+  import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
+  import { formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout } from '../lib/timeEntries';
   import { translate, type Key } from '../lib/i18n';
   import { joinLink } from '../lib/meetingLink';
   import { wallTime } from '../lib/meetings';
@@ -35,7 +36,22 @@
   import MeetingThumb from './MeetingThumb.svelte';
   import { seriesNote } from '../lib/series';
 
-  let { app, days, meetings, marks }: { app: App; days: string[]; meetings: MeetingEntry[]; marks: Map<string, Mark[]> } = $props();
+  let {
+    app,
+    days,
+    meetings,
+    marks,
+    time = { allDay: new Map(), timed: new Map() },
+    timeSums = [],
+  }: {
+    app: App;
+    days: string[];
+    meetings: MeetingEntry[];
+    marks: Map<string, Mark[]>;
+    /** The calendar entries that are no meetings, laid out (`layoutEntries`); none: the layer is off. */
+    time?: TimeLayout;
+    timeSums?: TimeSum[];
+  } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
   /** The height of a half hour, in pixels; a minute is a twelfth of it less. */
@@ -52,6 +68,27 @@
   const weekday = $derived(new Intl.DateTimeFormat(app.lang, { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' }));
   const longDay = $derived(new Intl.DateTimeFormat(app.lang, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }));
   const nameOf = (day: string, long = false): string => (long ? longDay : weekday).format(parseDate(day) ?? new Date());
+
+  // The lane of the calendar entries: the left part of a column that has some, the meetings beside it.
+  const LANE = '30%';
+  const laneOf = (day: string): string => ((time.timed.get(day)?.length ?? 0) > 0 ? LANE : '0%');
+  const typeName = (type: string): string => t(typeKey(type) as Key);
+  const entryLabel = (e: TimeEntryItem): string => {
+    const what = e.reason ? `${typeName(e.type)} (${t(`time.reason.${e.reason}` as Key)})` : typeName(e.type);
+    const when = e.all_day ? t('time.form.all_day') : `${e.start ?? ''}–${e.end ?? ''}`;
+    return [what, when, e.title, e.edited ? t('time.edited') : ''].filter((x) => x !== '').join(' · ');
+  };
+  const openEntry = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e);
+  /** The sums under the name of a day: in a week the work only, in a day every type. */
+  const sumsShown = (day: string): TimeSum[] => {
+    const all = sumsOf(timeSums, day);
+    return single ? all : all.filter((x) => x.type === 'work');
+  };
+  const sumText = (x: TimeSum): string =>
+    x.minutes > 0
+      ? t('time.sum.minutes', { type: typeName(x.type), hours: hoursText(x.minutes) })
+      : t('time.sum.days', { type: typeName(x.type), n: x.days });
+  const placedLabel = (p: PlacedEntry): string => entryLabel(p.entry);
 
   // The line of now moves on every minute.
   let minute = $state(0);
@@ -208,7 +245,12 @@
   <div class="head" style:grid-template-columns={columns}>
     <span></span>
     {#each days as day (day)}
-      <h4 class:today={day === app.today} data-head={day}>{nameOf(day, single)}</h4>
+      <h4 class:today={day === app.today} data-head={day}>
+        {nameOf(day, single)}
+        {#if sumsShown(day).length > 0}
+          <span class="sums" data-time-sums={day}>{sumsShown(day).map(sumText).join(' · ')}</span>
+        {/if}
+      </h4>
     {/each}
   </div>
 
@@ -216,6 +258,13 @@
     <span class="rowname">{t('calendar.allday')}</span>
     {#each days as day (day)}
       <ul data-allday={day}>
+        {#each time.allDay.get(day) ?? [] as e (e.id)}
+          <li>
+            <button type="button" class="chip time type-{e.type}" data-time-entry={e.id} title={entryLabel(e)} onclick={() => openEntry(e)}>
+              <span class="sr-only">{entryLabel(e)}</span><span aria-hidden="true">▤ {e.reason ? t(`time.reason.${e.reason}` as Key) : typeName(e.type)}{e.title ? ` · ${e.title}` : ''}</span>
+            </button>
+          </li>
+        {/each}
         {#each allDay.get(day) ?? [] as m (m.id)}
           <li>
             <button
@@ -258,12 +307,33 @@
           role="group"
           aria-label={t('calendar.hours', { date: nameOf(day, true) })}
           data-col={day}
+          style:--lane={laneOf(day)}
           onpointerdown={(e) => sketchDown(e, day)}
           onpointermove={sketchMove}
           onpointerup={sketchUp}
           onpointercancel={sketchUp}
           ondblclick={(e) => sketchDouble(e, day)}
         >
+          {#each time.timed.get(day) ?? [] as p (p.entry.id)}
+            <button
+              type="button"
+              class="entry type-{p.entry.type}"
+              class:faint={p.entry.type === 'away' || p.entry.type === 'break'}
+              class:edited={p.entry.edited}
+              style:top="{top(p.start)}px"
+              style:height="{Math.max(top(p.end - p.start), 10)}px"
+              style:left="calc(var(--lane) * {p.col / p.cols})"
+              style:width="calc(var(--lane) / {p.cols} - 2px)"
+              title={placedLabel(p)}
+              aria-label={placedLabel(p)}
+              data-time-entry={p.entry.id}
+              onpointerdown={(e) => e.stopPropagation()}
+              ondblclick={(e) => e.stopPropagation()}
+              onclick={() => openEntry(p.entry)}
+            >
+              <span aria-hidden="true">{hhmm(p.start)} {p.entry.title || typeName(p.entry.type)}</span>
+            </button>
+          {/each}
           {#each blocksOnDay(day) as b (b.meeting.id)}
             {@const at = placed(b)}
             {@const link = single ? joinLink(b.meeting.online) : null}
@@ -277,8 +347,8 @@
                 class:dragging={drag?.id === b.meeting.id && drag.moved && drag.day !== day}
                 style:top="{top(at.start)}px"
                 style:height="{Math.max(top(at.end - at.start), 12)}px"
-                style:left="calc({(b.col / b.cols) * 100}% + 1px)"
-                style:width="calc({100 / b.cols}% - 3px)"
+                style:left="calc({(b.col / b.cols) * 100}% + var(--lane, 0%) * {1 - b.col / b.cols} + 1px)"
+                style:width="calc({100 / b.cols}% - var(--lane, 0%) / {b.cols} - 3px)"
                 data-meeting={b.meeting.id}
                 data-series={b.meeting.series}
               >
@@ -338,6 +408,61 @@
 </div>
 
 <style>
+  .entry {
+    position: absolute;
+    overflow: hidden;
+    padding: 0 0.2rem;
+    border: 1px solid var(--time-color, var(--muted));
+    border-left-width: 3px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--time-color, var(--muted)) 16%, var(--surface));
+    color: var(--text);
+    font: inherit;
+    font-size: 0.7rem;
+    line-height: 1.2;
+    text-align: start;
+    cursor: pointer;
+    z-index: 1;
+  }
+  .entry.faint {
+    border-style: dashed;
+    opacity: 0.75;
+  }
+  .entry.edited {
+    border-right-style: double;
+  }
+  .entry:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .chip.time {
+    border-style: dashed;
+    border-color: var(--time-color, var(--muted));
+  }
+  .sums {
+    display: block;
+    font-weight: normal;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  .type-work {
+    --time-color: var(--chart-1);
+  }
+  .type-travel {
+    --time-color: var(--chart-2);
+  }
+  .type-absence {
+    --time-color: var(--chart-3);
+  }
+  .type-note {
+    --time-color: var(--chart-4);
+  }
+  .type-break {
+    --time-color: var(--chart-5);
+  }
+  .type-away {
+    --time-color: var(--chart-6);
+  }
   .timegrid {
     display: flex;
     flex-direction: column;
