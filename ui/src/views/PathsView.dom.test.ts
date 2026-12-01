@@ -131,6 +131,16 @@ describe('PathsView', () => {
     expect(items[1]!.querySelector('.where')!.textContent).toBe('Zeile 17');
     expect(items[1]!.querySelector('.what')!.textContent).toBe('<img src=x onerror=alert(1)> is no mark');
     expect(box.querySelector('img')).toBeNull();
+    // Text of the engine in another direction of writing cannot turn the line and the point around.
+    expect(items[0]!.querySelector('bdi[data-problem-key]')!.textContent).toBe('Punkt meta');
+    expect(items[0]!.querySelector('.what')!.tagName).toBe('BDI');
+  });
+
+  it('says one problem in the singular', async () => {
+    const d = doc();
+    (d as unknown as { tree_problems: unknown[] }).tree_problems = [{ code: 'bad_mark', line: 12, message: 'no mark' }];
+    const { page } = await show(d);
+    expect(page.querySelector('[data-tree-problems] summary')!.textContent).toBe('Der Baum hat 1 Problem');
   });
 
   it('shows no problems box for a tree without problems', async () => {

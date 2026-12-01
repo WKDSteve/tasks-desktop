@@ -405,6 +405,7 @@ const de: Record<PageKey, string> = {
   'paths.blocked': 'davon {n} blockiert',
   'paths.progress_of': 'Fortschritt von {title}',
   'paths.problems': 'Der Baum hat {n} Probleme',
+  'paths.problems_one': 'Der Baum hat 1 Problem',
   'paths.problem.line': 'Zeile {line}',
   'paths.problem.key': 'Punkt {key}',
   'paths.tree': 'Lernpunkte von {title}',

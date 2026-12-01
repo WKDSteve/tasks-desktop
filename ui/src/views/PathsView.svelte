@@ -726,14 +726,14 @@
           {#if doc.tree_problems.length > 0}
             <!-- What the engine found in the tree, each with its line, its point and its text (untrusted: drawn as text). -->
             <details class="problems" data-tree-problems>
-              <summary>{t('paths.problems', { n: doc.tree_problems.length })}</summary>
+              <summary>{t(doc.tree_problems.length === 1 ? 'paths.problems_one' : 'paths.problems', { n: doc.tree_problems.length })}</summary>
               <ul>
                 {#each doc.tree_problems as problem, i (i)}
                   <li data-problem={problem.code}>
                     <span class="where"
-                      >{t('paths.problem.line', { line: problem.line })}{#if problem.key}{` · ${t('paths.problem.key', { key: markHidden(problem.key) })}`}{/if}</span
+                      >{t('paths.problem.line', { line: problem.line })}{#if problem.key}{' · '}<bdi data-problem-key>{t('paths.problem.key', { key: markHidden(problem.key) })}</bdi>{/if}</span
                     >
-                    <span class="what">{markHidden(problem.message)}</span>
+                    <bdi class="what">{markHidden(problem.message)}</bdi>
                   </li>
                 {/each}
               </ul>
@@ -1232,6 +1232,7 @@
     cursor: pointer;
   }
   .problems ul {
+    overflow-wrap: anywhere;
     margin: 0.3rem 0 0;
     padding-inline-start: 1.2rem;
     color: var(--text);

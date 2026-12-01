@@ -22,6 +22,11 @@ describe('the style of the view of the paths', () => {
     expect(safety[0]!.body).toContain('var(--warn)');
   });
 
+  it('breaks a long problem of the engine inside the page (a path or key without a space)', () => {
+    const list = all.find((r) => r.selectors.includes('.problems ul'));
+    expect(list?.body).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+
   it('keeps the quiet texts muted', () => {
     for (const name of ['.none', '.summary', '.figures', '.count', '.sub', '.status']) {
       const rule = all.find((r) => r.selectors.includes(name) && /\bcolor:/.test(r.body));

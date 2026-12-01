@@ -404,6 +404,7 @@ const en = {
   'paths.blocked': '{n} of the open ones blocked',
   'paths.progress_of': 'Progress of {title}',
   'paths.problems': 'The tree has {n} problems',
+  'paths.problems_one': 'The tree has 1 problem',
   'paths.problem.line': 'Line {line}',
   'paths.problem.key': 'point {key}',
   'paths.tree': 'Learning points of {title}',
