@@ -446,3 +446,48 @@ test('on a touch screen the menu of every point is there without a pointer', asy
     removeFile(file);
   }
 });
+
+test('the text of a path stands above its tree as text, with its headings in order and nothing from it run', async ({ page }) => {
+  const slug = 'paths-e2e-p07';
+  const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'paths');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${slug}.md`);
+  const title = 'Path e2e p07';
+  writeFileSync(
+    file,
+    `---
+title: ${title}
+status: doing
+---
+
+Why this path e2e p07 exists. <b>not bold</b> <img src=x onerror="window.__ran = true">
+
+## Self check
+
+What is a table in Lua?
+
+## Lernpunkte
+
+- [ ] Tables e2e p07 {#tables}
+`,
+  );
+  try {
+    const problems = await pair(page, '/#view=paths');
+    await page.locator(`button[data-path="lib.nvim/${slug}"]`).click();
+    const tree = page.getByRole('list', { name: `Learning points of ${title}` });
+    await expect(tree).toBeVisible();
+    const text = page.locator('[data-path-text]');
+    await expect(text).toContainText('Why this path e2e p07 exists.');
+    await expect(text).toContainText('<b>not bold</b>');
+    await expect(text.getByRole('heading', { name: 'Self check', level: 4 })).toBeVisible();
+    // The text is above the tree, and the points are not drawn in it a second time.
+    await expect(text).not.toContainText('Tables e2e p07');
+    expect(await text.evaluate((el, t) => !!(el.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING), await tree.elementHandle())).toBe(true);
+    expect(await page.evaluate(() => (window as unknown as { __ran?: boolean }).__ran)).toBeUndefined();
+    await expectAccessible(page, 'the text of a learning path above its tree');
+    expect(problems).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    removeFile(file);
+  }
+});

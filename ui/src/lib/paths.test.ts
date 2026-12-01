@@ -17,6 +17,7 @@ import {
   progressParts,
   promoteOp,
   parseXp,
+  pathProse,
   REASON_MAX,
   rewardOp,
   stateOp,
@@ -59,6 +60,30 @@ const tree = [
   { index: 4, parent: 1, children: 0 },
   { index: 5, children: 0 },
 ];
+
+describe('paths: the text above the tree', () => {
+  it('is what stands before the heading of the points, in German or English', () => {
+    expect(pathProse('Why this path.\n\n## Selbstcheck\n\nWhat is a table?\n\n## Lernpunkte\n\n- [ ] one\n')).toEqual({
+      text: 'Why this path.\n\n## Selbstcheck\n\nWhat is a table?',
+      cut: true,
+    });
+    expect(pathProse('Why.\n## Learning points\n- [ ] one')).toEqual({ text: 'Why.', cut: true });
+  });
+
+  it('ends where the tree starts when the file has no heading for it', () => {
+    expect(pathProse('Why.\n\n- [ ] one\n  - [x] two\n')).toEqual({ text: 'Why.', cut: true });
+    expect(pathProse('- [ ] one\n')).toEqual({ text: '', cut: true });
+  });
+
+  it('is the whole body (not cut) when no tree follows, and keeps a list that is no tree', () => {
+    expect(pathProse('Only text.\n\n- a list\n- of things\n')).toEqual({ text: 'Only text.\n\n- a list\n- of things', cut: false });
+    expect(pathProse('')).toEqual({ text: '', cut: false });
+  });
+
+  it('reads a body of Windows line ends', () => {
+    expect(pathProse('Why.\r\n\r\n## Lernpunkte\r\n- [ ] one\r\n').text).toBe('Why.');
+  });
+});
 
 describe('paths: the tree', () => {
   it('hides every point below a folded parent, however deep, and keeps the rest in document order', () => {

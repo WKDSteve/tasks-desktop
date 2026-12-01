@@ -10,7 +10,8 @@
   import { translate, type Key } from '../lib/i18n';
   import type { PathDocument, PathEntry, PathNode, PathProgress, Result } from '../lib/contract';
   import Info from 'appkit-ui/Info.svelte';
-  import { hostOf } from 'appkit-ui/markdown';
+  import Blocks from 'appkit-ui/Blocks.svelte';
+  import { hostOf, parseMarkdown } from 'appkit-ui/markdown';
   import ChoiceMenu, { type Choice } from './ChoiceMenu.svelte';
   import AssetImg from './AssetImg.svelte';
   import ImageViewer from './ImageViewer.svelte';
@@ -41,6 +42,7 @@
     pointRef,
     parseXp,
     progressParts,
+    pathProse,
     promoteOp,
     unpromoteOp,
     REASON_MAX,
@@ -108,6 +110,11 @@
   // form, given back when another path is opened or the view goes.
   const assetOwner = $derived(doc && doc.path.id === chosen && doc.path.folder ? doc.path.id : null);
   let images = $state<AssetImages | null>(null);
+  // The text of the path above its tree (untrusted): the reader of the app draws it as text, an image only from the
+  // folder of the path.
+  const prose = $derived(doc ? pathProse(doc.body) : { text: '', cut: true });
+  const proseBlocks = $derived(prose.text === '' ? [] : parseMarkdown(prose.text, { assets: images !== null }));
+  const imageSource = $derived(images?.source(t('image.missing')));
   $effect(() => {
     const id = assetOwner;
     if (id === null) {
@@ -682,6 +689,10 @@
             </div>
           {/if}
           {#if doc.path.summary}<p class="summary">{markHidden(doc.path.summary)}</p>{/if}
+          {#if proseBlocks.length > 0}
+            <div class="prose path-text" data-path-text><Blocks blocks={proseBlocks} headingBase={2} images={imageSource} /></div>
+          {/if}
+          {#if doc.body_truncated && !prose.cut}<p class="muted" role="note" data-path-text-cut>{t('paths.text_cut')}</p>{/if}
           <div class="progress" role="img" aria-label={t('paths.progress_of', { title }) + ': ' + progressText(progress)} data-progress>
             {#each progressParts(progress) as part (part.kind)}
               <span class="part {part.kind}" style:flex-grow={part.n} data-part={part.kind}></span>

@@ -229,6 +229,19 @@ export function xpPercent(xp: { earned: number; possible: number } | undefined):
   return Math.max(0, Math.min(100, Math.floor((xp.earned * 100) / xp.possible)));
 }
 
+/**
+ * The text of a path above its learning points (the why, the self check): the body of the file up to the heading
+ * `## Lernpunkte` / `## Learning points`, or up to the first line of the tree when the file has no such heading. `cut`:
+ * the body went on after it, so the text is whole; false when the body ended inside the text (a body the engine cut
+ * short ends there).
+ */
+export function pathProse(body: string): { text: string; cut: boolean } {
+  const lines = body.split(/\r?\n/);
+  const at = lines.findIndex((line) => /^##\s+(Lernpunkte|Learning points)\s*$/i.test(line) || /^\s*[-*+]\s+\[[ xX~!-]\]/.test(line));
+  if (at < 0) return { text: body.trim(), cut: false };
+  return { text: lines.slice(0, at).join('\n').trim(), cut: true };
+}
+
 /** The operation that makes point `node` of the path or task `container` a task of its own. */
 export function promoteOp(container: string, etag: string | undefined, node: Pick<PathNode, 'key' | 'index'>): Op {
   return { op: 'promote', container, point: pointRef(node), ...match(etag) };

@@ -136,6 +136,38 @@ describe('PathsView', () => {
     expect(items[0]!.querySelector('.what')!.tagName).toBe('BDI');
   });
 
+  it('shows the text of the path above its tree as text, with no picture from the net', async () => {
+    const d = doc();
+    (d as unknown as { body: string }).body =
+      'Warum dieser Pfad.\n\n<img src=x onerror=alert(1)>\n\n## Selbstcheck\n\nWas ist eine Tabelle?\n\n![Bild](https://example.com/x.png)\n\n## Lernpunkte\n\n- [ ] Lua {#lua}\n';
+    const { page } = await show(d);
+    const text = page.querySelector<HTMLElement>('[data-path-text]')!;
+    expect(text).not.toBeNull();
+    expect(text.textContent).toContain('Warum dieser Pfad.');
+    expect(text.textContent).toContain('<img src=x onerror=alert(1)>');
+    expect(text.querySelector('h4')?.textContent).toBe('Selbstcheck');
+    // A picture from the net is not loaded: the page draws only its description.
+    expect(text.querySelector('img')).toBeNull();
+    // The points are not drawn a second time as text.
+    expect(text.textContent).not.toContain('Lua {#lua}');
+    expect(page.querySelector('[data-path-text-cut]')).toBeNull();
+  });
+
+  it('says that a text the engine cut short ends there', async () => {
+    const d = doc();
+    (d as unknown as { body: string; body_truncated: boolean }).body = 'Ein sehr langer Text';
+    (d as unknown as { body_truncated: boolean }).body_truncated = true;
+    const { page } = await show(d);
+    expect(page.querySelector('[data-path-text]')!.textContent).toContain('Ein sehr langer Text');
+    expect(page.querySelector('[data-path-text-cut]')?.textContent).toContain('gekürzt');
+  });
+
+  it('shows no text block for a path whose body is only its tree', async () => {
+    const { page } = await show();
+    expect(page.querySelector('[data-path-text]')).toBeNull();
+    expect(page.querySelector('[data-path-text-cut]')).toBeNull();
+  });
+
   it('says one problem in the singular', async () => {
     const d = doc();
     (d as unknown as { tree_problems: unknown[] }).tree_problems = [{ code: 'bad_mark', line: 12, message: 'no mark' }];
