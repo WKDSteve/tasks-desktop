@@ -85,13 +85,13 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-async function show(): Promise<{ m: Made; page: HTMLElement }> {
+async function show(first: PathDocument = doc()): Promise<{ m: Made; page: HTMLElement }> {
   const m = make({ token: 't' });
   made = m;
   m.hub.capabilities = null;
   m.hub.doc = snapshot([task('lib/c-compiler', { status: 'doing' })], 'rev:1');
   m.hub.pathsDoc = { kind: 'tasks.paths', rev: 'p1', digest: 'd', items: [ENTRY], incomplete: [] };
-  m.hub.pathDocs.set('lib/lua', doc());
+  m.hub.pathDocs.set('lib/lua', first);
   await m.app.start(null);
   const page = document.createElement('div');
   document.body.append(page);
@@ -113,6 +113,31 @@ afterEach(() => {
 });
 
 describe('PathsView', () => {
+  it('names the problems of the tree with their line, point and text, drawn as text', async () => {
+    const d = doc();
+    (d as unknown as { tree_problems: unknown[] }).tree_problems = [
+      { code: 'duplicate_key', line: 14, key: 'meta', message: 'the key meta is used twice' },
+      { code: 'bad_mark', line: 17, message: '<img src=x onerror=alert(1)> is no mark' },
+    ];
+    const { page } = await show(d);
+    const box = page.querySelector<HTMLDetailsElement>('details[data-tree-problems]')!;
+    expect(box).not.toBeNull();
+    expect(box.open).toBe(false);
+    expect(box.querySelector('summary')!.textContent).toBe('Der Baum hat 2 Probleme');
+    const items = [...box.querySelectorAll('li')];
+    expect(items.map((li) => li.dataset.problem)).toEqual(['duplicate_key', 'bad_mark']);
+    expect(items[0]!.querySelector('.where')!.textContent).toBe('Zeile 14 · Punkt meta');
+    expect(items[0]!.querySelector('.what')!.textContent).toBe('the key meta is used twice');
+    expect(items[1]!.querySelector('.where')!.textContent).toBe('Zeile 17');
+    expect(items[1]!.querySelector('.what')!.textContent).toBe('<img src=x onerror=alert(1)> is no mark');
+    expect(box.querySelector('img')).toBeNull();
+  });
+
+  it('shows no problems box for a tree without problems', async () => {
+    const { page } = await show();
+    expect(page.querySelector('[data-tree-problems]')).toBeNull();
+  });
+
   it('chooses the first path, draws the tree, and the parent and the promoted point have no mark to click', async () => {
     const { m, page } = await show();
     expect(m.app.pathChoice).toBe('lib/lua');

@@ -724,7 +724,20 @@
             {/if}
           {/if}
           {#if doc.tree_problems.length > 0}
-            <p class="problems" role="note">{t('paths.problems', { n: doc.tree_problems.length })}</p>
+            <!-- What the engine found in the tree, each with its line, its point and its text (untrusted: drawn as text). -->
+            <details class="problems" data-tree-problems>
+              <summary>{t('paths.problems', { n: doc.tree_problems.length })}</summary>
+              <ul>
+                {#each doc.tree_problems as problem, i (i)}
+                  <li data-problem={problem.code}>
+                    <span class="where"
+                      >{t('paths.problem.line', { line: problem.line })}{#if problem.key}{` · ${t('paths.problem.key', { key: markHidden(problem.key) })}`}{/if}</span
+                    >
+                    <span class="what">{markHidden(problem.message)}</span>
+                  </li>
+                {/each}
+              </ul>
+            </details>
           {/if}
           {#if conflict}
             <p class="conflict" role="alert">{t('paths.conflict')}</p>
@@ -1214,6 +1227,18 @@
   }
   .problems {
     color: var(--warn);
+  }
+  .problems summary {
+    cursor: pointer;
+  }
+  .problems ul {
+    margin: 0.3rem 0 0;
+    padding-inline-start: 1.2rem;
+    color: var(--text);
+  }
+  .problems .where {
+    color: var(--muted);
+    margin-inline-end: 0.4rem;
   }
   .point {
     padding-left: calc(var(--depth) * 1.4rem);
