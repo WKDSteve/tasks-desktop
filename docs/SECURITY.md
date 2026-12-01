@@ -1000,7 +1000,11 @@ one repo tile of that name is on this device, its generated page is there and th
 phone reads the route at `read` (the phone page shows the places read only) for a task of a released area alone
 (`device_cut::released_id`, `404` without asking the engine otherwise, as `task`) and never gets `open`
 (`hub-testkit/tests/devices.rs`, `a_phone_reads_the_places_in_code_of_a_released_area_without_open`); a task entry carries
-its `code` to a phone (`device_cut::TASK_FIELDS`), the places themselves name no path of the machine. The page draws a GitHub address only when it is one of `https://github.com/<owner>/<repo>`
+its `code` to a phone (`device_cut::TASK_FIELDS`), the places themselves name no path of the machine. The document reaches a phone
+cut (`device_cut::code_places`): the head without the vault, the id, and of each place only what the page shows.
+A released task may name a place in another repo; that place reaches the phone with it, with the repo's GitHub address
+and the state of its map (decided 2026-12-01: what a released task names is released with it; the repo's name stands
+in the place anyway). The page draws a GitHub address only when it is one of `https://github.com/<owner>/<repo>`
 (and `/blob/HEAD/<path>` below it); the engine builds them from `commit-links.json` of the vault or `meta.repo_url` of the
 map, which it takes only in that form.
 
