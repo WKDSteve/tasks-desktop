@@ -365,6 +365,13 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             doc["refs"] =
                 json!([{ "raw": "alpha.nvim/t1", "kind": "task", "target": "alpha.nvim/t1" }]);
         }
+        "code_places" => {
+            doc["digest"] = json!("sha256:00000000000000ae");
+            doc["id"] = params.get("id").cloned().unwrap_or(json!("alpha.nvim/t1"));
+            doc["places"] = json!([{ "place": "lua/x.lua", "repo": "alpha.nvim", "path": "lua/x.lua",
+                                     "docmap": "found", "github": "https://github.com/o/alpha.nvim",
+                                     "github_file": "https://github.com/o/alpha.nvim/blob/HEAD/lua/x.lua" }]);
+        }
         "rule" => {
             doc["digest"] = json!("sha256:00000000000000ad");
             let id = params.get("id").cloned().unwrap_or(json!("ABC-12"));

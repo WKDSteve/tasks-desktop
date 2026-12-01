@@ -63,6 +63,8 @@ const TASK_FIELDS: &[&str] = &[
     "folder",
     "valid",
     "open_questions",
+    // The places in code it names (`code:`): the phone shows them read only (section "Betrifft", `GET code`).
+    "code",
     "etag",
 ];
 
@@ -1243,6 +1245,21 @@ mod tests {
             ),
         ]))
         .unwrap()
+    }
+
+    /// The places in code of a task reach a phone with its entry (it asks `code` for them only then); the file and the
+    /// problems stay on the PC.
+    #[test]
+    fn a_task_entry_keeps_its_places_in_code_for_a_phone() {
+        let doc = json!({
+            "kind": "tasks.snapshot", "schema": 1, "rev": "rev:000001", "digest": "sha256:1",
+            "areas": [{ "name": "open", "open": 1, "by_status": { "open": 1 } }],
+            "tasks": [{ "id": "open/a", "area": "open", "slug": "a", "title": "A", "status": "open",
+                        "code": ["lua/x.lua#M.f", "appkit:"], "file": "E:/vault/open/ROADMAP/tasks/a.md" }],
+        });
+        let cut = snapshot(&classes(), &doc);
+        assert_eq!(cut["tasks"][0]["code"], json!(["lua/x.lua#M.f", "appkit:"]));
+        assert!(cut["tasks"][0].get("file").is_none());
     }
 
     #[test]

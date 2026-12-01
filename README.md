@@ -1300,14 +1300,14 @@ repo tile of that name is on this device with its generated page, and this is no
 a place the engine names for that task; the page sends the task and the place as written, never a path.
 
 - `GET /api/tasks/code?id=<task>`: the places of the task, each `{ place, repo, path, name?, docmap, github?,
-  github_file?, open }` (`docmap`: `found`, `stale` or `no_map`; `open`: the hub can open its page here). Not released
-  for a paired phone yet (the phone page does not show the places); the handler already keeps a task of an area that
-  is not released from one, and gives a phone no `open`.
+  github_file?, open }` (`docmap`: `found`, `stale` or `no_map`; `open`: the hub can open its page here). A paired
+  phone reads the places of a task of a released area, never with `open`: the phone page shows them read only, with
+  GitHub (a task entry carries `code` to a phone, so the page asks only for a task that names places).
 - `POST /api/tasks/code_open` `{ "id", "place" }`: open the generated page of the place's repo at its node (`#tab=tree&id=<path>`).
   Not for a phone.
 
-The web variant shows the same list read only, with GitHub (from `commit-links.json` of the folder) and without *In
-docmap*: the browser holds no repos and opens nothing.
+The web variant and the phone page show the same list read only, with GitHub (in the web variant from
+`commit-links.json` of the folder) and without *In docmap*: the browser holds no repos, a phone opens nothing on the PC.
 
 ### AI functions (ai-desktop)
 

@@ -2927,6 +2927,8 @@ pub(super) fn guard_rules() -> GuardRules {
     .with_device_route(crate::IDENTITY.route("next"), Level::Read)
     .with_device_route(crate::IDENTITY.route("task"), Level::Read)
     .with_device_route(crate::IDENTITY.route("done_preview"), Level::Read)
+    // The places in code of a task of a released area, read only, never with `open` (`server/code_places.rs`).
+    .with_device_route(crate::IDENTITY.route("code"), Level::Read)
     // What this device may do now, so the phone page offers only that (the hub still judges every request).
     .with_device_route(crate::IDENTITY.route("device"), Level::Read)
     // The test sheets of a task, run by the testing hub (`server/testing.rs`): reading what there is and where a run

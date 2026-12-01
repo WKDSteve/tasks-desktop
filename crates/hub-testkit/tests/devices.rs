@@ -1088,25 +1088,19 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
     }
 }
 
-/// The places in code of a task (`code`): not released for a phone at the guard (tasks-mobile does not ask them yet, and
-/// the guard holds exactly what it asks); past the guard, the handler still keeps a task of an area that is not
-/// released from it, without asking the engine (as `task`), and a phone opens nothing (`code_open`, the second wall).
+/// The places in code of a task (`code`): a phone reads those of a task of a released area, never with `open` (it
+/// opens nothing on the PC); a task of an area that is not released is not there for it, and the engine is not asked.
 #[tokio::test]
-async fn the_places_in_code_are_kept_from_a_phone() {
+async fn a_phone_reads_the_places_in_code_of_a_released_area_without_open() {
     let _one = ONE_AT_A_TIME.lock().await;
-    let r = Rig::new("code-guard").await;
+    let r = Rig::new("code-phone").await;
     let (_, phone) = r.phone().await;
     let (status, doc) = r
         .send("GET", "/api/tasks/code?id=alpha.nvim/t1", &phone, "")
         .await;
-    assert_eq!(
-        (status, doc["error"]["code"].clone()),
-        (403, json!("not_for_devices")),
-        "{doc}"
-    );
-    drop(r);
-    let r = Rig::past_the_guard("code-second-wall", vec!["code"]).await;
-    let (_, phone) = r.phone().await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["places"][0]["place"], "lua/x.lua", "{doc}");
+    assert_eq!(doc["places"][0]["open"], false, "{doc}");
     for path in [
         "/api/tasks/code?id=secret-area/plan",
         "/api/tasks/code?id=beta.nvim/loose",
