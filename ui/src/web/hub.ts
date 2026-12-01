@@ -58,9 +58,10 @@ export interface HubDeps {
   /**
    * The bytes of an image file of the folder (`path` relative to the vault, checked by the hub before), read from the
    * folder itself (the VM holds only the text files); `missing` when there is no such file, `too_large` over
-   * `maxBytes`. Without it every asset is missing.
+   * `maxBytes`; with `head` a larger file gives its first `maxBytes` (`truncated`: the files of a report). Without it
+   * every asset is missing.
    */
-  asset?(path: string, maxBytes: number): Promise<AssetRead>;
+  asset?(path: string, maxBytes: number, head?: boolean): Promise<AssetRead>;
   /**
    * The write path for a request that takes files the page sent (`attach` of an upload, `board_save`): the files (name
    * -> bytes) go to the engine's upload folder, `request` is the JSON of `ops` with `upload_dir` set by this hub.
@@ -70,7 +71,7 @@ export interface HubDeps {
 }
 
 /** What reading an asset gave (`HubDeps.asset`). */
-export type AssetRead = { bytes: Uint8Array } | 'missing' | 'too_large';
+export type AssetRead = { bytes: Uint8Array; truncated?: true } | 'missing' | 'too_large';
 
 /** The largest picture and the largest drawing handed on (`crate::assets` of the hub). */
 export const MAX_ASSET_RASTER_BYTES = 20 * 1024 * 1024;
@@ -265,6 +266,72 @@ export function validReportId(id: string): boolean {
     // eslint-disable-next-line no-control-regex
     !/[\u0000-\u001f\u007f-\u009f]/.test(name)
   );
+}
+
+/** A plain relative path (`meetings::plain_relative` of the hub): parts without `.`, `..`, a control character, a `:` or a backslash. */
+export function plainRelative(path: string): boolean {
+  if (path === '' || path.length > 512 || path.startsWith('/') || path.includes('\\') || path.includes(':')) return false;
+  // eslint-disable-next-line no-control-regex
+  return path.split('/').every((part) => part !== '' && part !== '.' && part !== '..' && !/[\u0000-\u001f\u007f-\u009f]/.test(part));
+}
+
+/** The query of `report_file` (`file_request` of the hub): the id of the report and a plain path, or why it is refused. */
+export function reportFileQuery(query: string): { id: string; file: string } | string {
+  let fileRaw: string | undefined;
+  const rest: string[] = [];
+  for (const pair of query.split('&').filter((p) => p !== '')) {
+    const cut = pair.indexOf('=');
+    if (cut >= 0 && pair.slice(0, cut) === 'file') {
+      if (fileRaw !== undefined) return 'a query parameter is given twice';
+      fileRaw = pair.slice(cut + 1);
+    } else rest.push(pair);
+  }
+  const q = parseQuery(rest.join('&'), ['id']);
+  if (typeof q === 'string') return q;
+  const id = q.get('id');
+  if (id === undefined || !validReportId(id)) return 'id must be <area>/<name>';
+  const file = fileRaw === undefined ? null : decodedFile(fileRaw);
+  if (file === null || !plainRelative(file)) return 'file is a plain path relative to the vault';
+  return { id, file };
+}
+
+/**
+ * Whether the report `doc` (`tasks.report`) names `file` (relative to the vault): one of the files of the folders
+ * beside it, or the target of one of its links to a file (`report_files::belongs` of the hub).
+ */
+export function reportNames(doc: unknown, file: string): boolean {
+  const d = (doc ?? {}) as { report?: { file?: unknown; files?: unknown }; refs?: unknown };
+  const reportFile = typeof d.report?.file === 'string' ? d.report.file : '';
+  const cut = reportFile.lastIndexOf('/');
+  const folder = cut < 0 ? '' : reportFile.slice(0, cut);
+  const files = Array.isArray(d.report?.files) ? d.report.files : [];
+  const beside = files.some((f) => typeof f === 'string' && (folder === '' ? f === file : `${folder}/${f}` === file));
+  const refs = Array.isArray(d.refs) ? d.refs : [];
+  return (
+    beside ||
+    refs.some((r) => typeof r === 'object' && r !== null && (r as { kind?: unknown }).kind === 'file' && (r as { target?: unknown }).target === file)
+  );
+}
+
+/** The largest PDF and HTML file of a report handed on, and the part of a text (`report_files` of the hub). */
+export const MAX_REPORT_PDF_BYTES = 20 * 1024 * 1024;
+export const MAX_REPORT_HTML_BYTES = 5 * 1024 * 1024;
+export const MAX_REPORT_TEXT_BYTES = 512 * 1024;
+
+const REPORT_IMAGES: Readonly<Record<string, string>> = { ...ASSET_TYPES, bmp: 'image/bmp' };
+
+/** How a file of a report is handed on, by its kind (`report_files::shape` of the hub). */
+export function reportFileShape(file: string): { type: string; limit: number; head: boolean } {
+  const name = file.slice(file.lastIndexOf('/') + 1);
+  const dot = name.lastIndexOf('.');
+  const ext = dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
+  const image = Object.hasOwn(REPORT_IMAGES, ext) ? REPORT_IMAGES[ext] : undefined;
+  if (image !== undefined) {
+    return { type: image, limit: image === 'image/svg+xml' ? MAX_ASSET_SVG_BYTES : MAX_ASSET_RASTER_BYTES, head: false };
+  }
+  if (ext === 'pdf') return { type: 'application/pdf', limit: MAX_REPORT_PDF_BYTES, head: false };
+  if (ext === 'html' || ext === 'htm') return { type: 'text/plain; charset=utf-8', limit: MAX_REPORT_HTML_BYTES, head: false };
+  return { type: 'text/plain; charset=utf-8', limit: MAX_REPORT_TEXT_BYTES, head: true };
 }
 
 /** `<area>/<slug>`: two plain names. The engine says whether the task is there. */
@@ -882,6 +949,36 @@ export function createWebHub(deps: HubDeps): WebHub {
         const id = q.get('id');
         if (id === undefined || !validReportId(id)) return errorBody(400, 'bad_query', 'id must be <area>/<name>');
         return passOn('report', { id });
+      }
+      case 'report_file': {
+        // A file a report names (`GET /api/tasks/report_file` of the hub): the engine's report says which files are
+        // its own; the file is read from the folder itself, sealed, an HTML file as plain text.
+        const request = reportFileQuery(query);
+        if (typeof request === 'string') return errorBody(400, 'bad_query', request);
+        const missing = errorBody(404, 'no_file', 'the report names no such file');
+        const doc = await engine('report', { id: request.id });
+        if (doc instanceof Response) return doc.status === 404 ? missing : doc;
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(doc.text);
+        } catch {
+          parsed = null;
+        }
+        if (!reportNames(parsed, request.file) || !deps.asset) return missing;
+        const shape = reportFileShape(request.file);
+        const read = await deps.asset(request.file, shape.limit, shape.head).catch(() => 'missing' as const);
+        if (read === 'too_large') return errorBody(413, 'too_large', 'the file is larger than the page is given');
+        if (read === 'missing') return missing;
+        return new Response(read.bytes as BodyInit, {
+          status: 200,
+          headers: {
+            'Content-Type': shape.type,
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            'Cache-Control': 'no-store',
+            ...(read.truncated ? { 'X-Truncated': '1' } : {}),
+          },
+        });
       }
       case 'rule': {
         // one rule of the rules-vault (`valid_rule_id` of the hub); the browser has no rules-vault, so the engine

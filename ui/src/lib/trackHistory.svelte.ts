@@ -32,6 +32,7 @@ export function trackHistory(
       void app.pathChoice;
       void app.reportChoice;
       void app.ruleChoice;
+      void app.reportFileChoice;
       void app.sort;
       void app.statsDim;
       void app.statsSort;

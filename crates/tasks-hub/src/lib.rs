@@ -28,6 +28,7 @@ pub mod meetings;
 pub mod newvault;
 pub mod notices;
 pub mod precompress;
+pub mod report_files;
 pub mod repos;
 pub mod schedule;
 pub mod search;

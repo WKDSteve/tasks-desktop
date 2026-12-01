@@ -70,6 +70,7 @@ mod mail;
 mod meetings;
 mod paths;
 mod push;
+mod report_files;
 mod repos;
 mod routes;
 mod runtime;
@@ -380,6 +381,8 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("activity"), get(activity))
         .route(&r("reports"), get(reports))
         .route(&r("report"), get(report))
+        // The files a report names (the folders beside it, its links to files), for the file view.
+        .route(&r("report_file"), get(self::report_files::report_file))
         .route(&r("rule"), get(rule))
         .route(&r("waits"), get(waits))
         .route(&r("links"), get(links))
@@ -433,6 +436,10 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(
             &r("vault_reveal"),
             post(vault_reveal).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("report_file_reveal"),
+            post(self::report_files::report_file_reveal).layer(DefaultBodyLimit::max(small)),
         )
         .route(
             &r("upload"),

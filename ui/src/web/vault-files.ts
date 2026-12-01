@@ -12,7 +12,13 @@ import { isDir, isFile, mkdirTree, removeTree, type MemFs } from './engine.ts';
 export interface FileHandleLike {
   kind: 'file';
   name: string;
-  getFile(): Promise<{ size: number; lastModified?: number; arrayBuffer(): Promise<ArrayBuffer> }>;
+  getFile(): Promise<{
+    size: number;
+    lastModified?: number;
+    arrayBuffer(): Promise<ArrayBuffer>;
+    /** A part of the file (a `Blob` has it); without it the whole file is read and cut. */
+    slice?(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> };
+  }>;
 }
 
 /** The part of a `FileSystemDirectoryHandle` the reader uses. */
@@ -175,13 +181,15 @@ export function placeholderPath(bytes: Uint8Array): string | null {
  * The bytes of the file at `path` (relative to `root`, `/` separated) as the folder holds it now: each part is looked
  * up by its exact name among the entries of its folder, a folder for every part but the last, a file for that one.
  * `missing` when a part is not there or not of its kind (or a name is not one a path may hold), `too_large` over
- * `maxBytes`. The page's image files are read this way, one at a time, never into the VM.
+ * `maxBytes`; with `head` a larger file gives its first `maxBytes` instead (`truncated`, cut at the end of a character).
+ * The page's image files and the files of a report are read this way, one at a time, never into the VM.
  */
 export async function readFileAt(
   root: DirHandleLike,
   path: string,
   maxBytes: number,
-): Promise<{ bytes: Uint8Array } | 'missing' | 'too_large'> {
+  head = false,
+): Promise<{ bytes: Uint8Array; truncated?: true } | 'missing' | 'too_large'> {
   const parts = path.split('/');
   if (!parts.every(safeName)) return 'missing';
   let dir: DirHandleLike = root;
@@ -201,10 +209,29 @@ export async function readFileAt(
     }
     if (found.kind !== 'file') return 'missing';
     const file = await found.getFile();
-    if (file.size > maxBytes) return 'too_large';
+    if (file.size > maxBytes) {
+      if (!head) return 'too_large';
+      // Only the first `maxBytes`, the bytes of a character the cut split dropped (`cut_at_character` of the hub).
+      const part = file.slice ? await file.slice(0, maxBytes).arrayBuffer() : (await file.arrayBuffer()).slice(0, maxBytes);
+      return { bytes: cutAtCharacter(new Uint8Array(part)), truncated: true };
+    }
     return { bytes: new Uint8Array(await file.arrayBuffer()) };
   }
   return 'missing';
+}
+
+/**
+ * The bytes without a character the end cut in two: the last one to three bytes when they start a UTF-8 sequence that
+ * is not complete. A text that is no UTF-8 stays as it is.
+ */
+export function cutAtCharacter(bytes: Uint8Array): Uint8Array {
+  // Walk back over at most three continuation bytes to the start of the last sequence.
+  let start = bytes.length - 1;
+  while (start >= 0 && bytes.length - start <= 4 && ((bytes[start] as number) & 0xc0) === 0x80) start -= 1;
+  if (start < 0) return bytes;
+  const lead = bytes[start] as number;
+  const need = lead >= 0xf0 && lead <= 0xf4 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc2 && lead < 0xe0 ? 2 : 1;
+  return need > 1 && bytes.length - start < need ? bytes.subarray(0, start) : bytes;
 }
 
 /** Whether the reader enters this folder: hidden folders (`.git`, `.obsidian`, ...) and `node_modules` are left out. */

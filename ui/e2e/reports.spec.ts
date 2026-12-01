@@ -201,6 +201,107 @@ test('Reports: a commit of a repository on GitHub opens its page there in a new 
   }
 });
 
+const FILED = '2026-11-19_e2e-rep-files';
+const filesDir = (): string => join(reports(), `${FILED}-daten`);
+
+test('Reports: the files of a report in the file view: a table, coloured JSON, a picture, an HTML file only in a new tab that runs nothing; Back to the text', async ({
+  page,
+  context,
+}) => {
+  mkdirSync(filesDir(), { recursive: true });
+  writeFileSync(join(reports(), `${FILED}.md`), `# E2e rep files\n\nThe [data](${FILED}-daten/a.csv).\n\n\`\`\`json\n{"k": true}\n\`\`\`\n`);
+  writeFileSync(join(filesDir(), 'a.csv'), 'step,ms\nread,12\n');
+  writeFileSync(join(filesDir(), 'm.json'), '{ "step": "read", "ms": 12 }\n');
+  writeFileSync(
+    join(filesDir(), 'p.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>\n',
+  );
+  writeFileSync(join(filesDir(), 'page.html'), '<!doctype html><title>e2e rep page</title><p>A page.</p><script>document.title = "ran"</script>\n');
+  try {
+    const problems = await pair(page, `/#view=reports&report=lib.nvim/${FILED}`);
+    const reader = page.locator('[data-report-reader]');
+    await expect(reader.locator('[data-report-text]')).toContainText('E2e rep files');
+    // a code block of the text is coloured by its language
+    await expect(reader.locator('[data-report-text] pre .tok-literal')).toHaveText('true');
+
+    // the link of the text opens the CSV as a table, the switch shows its raw text
+    await reader.locator('a[data-ref-kind="file"]').click();
+    const base = `lib.nvim/ROADMAP/reports/${FILED}-daten`;
+    const view = page.locator(`[data-report-file="${base}/a.csv"]`);
+    await expect(view.locator('th')).toHaveText(['step', 'ms']);
+    await expect.poll(() => decodeURIComponent(page.url())).toContain(`&file=${base}/a.csv`);
+    await view.getByRole('button', { name: 'Raw text' }).click();
+    await expect(view.locator('pre code')).toHaveText('step,ms\nread,12');
+    await expectAccessible(page, 'a CSV of a report as its raw text');
+
+    // the list of files: the JSON coloured, the picture drawn from a blob: of the page
+    await reader.locator(`[data-report-file-open="${base}/m.json"]`).click();
+    await expect(page.locator(`[data-report-file="${base}/m.json"] .tok-key`).first()).toHaveText('"step"');
+    await expectAccessible(page, 'a JSON of a report, coloured');
+    await reader.locator(`[data-report-file-open="${base}/p.svg"]`).click();
+    const img = page.locator(`[data-report-file="${base}/p.svg"] img`);
+    await expect(img).toHaveAttribute('src', /^blob:/);
+    await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+
+    // the HTML file: only a link; the tab it opens draws the page and runs none of its script
+    await reader.locator(`[data-report-file-open="${base}/page.html"]`).click();
+    const link = page.locator(`[data-report-file="${base}/page.html"] a[target="_blank"]`);
+    await expect(link).toHaveAttribute('href', /^blob:/);
+    await expect(link).toHaveAttribute('rel', /noopener/);
+    await expect(page.locator('[data-report-file] iframe')).toHaveCount(0);
+    const opened = context.waitForEvent('page');
+    await link.click();
+    const tab = await opened;
+    await tab.waitForLoadState();
+    // The page's own CSP reaches the blob in Chrome already; the first line of the file is the wall that holds
+    // without it (a browser that does not pass the policy on): it stands in the tab, first in its head.
+    expect(
+      await tab.evaluate(() => {
+        const first = document.head.firstElementChild;
+        return first?.getAttribute('http-equiv') === 'Content-Security-Policy' ? first.getAttribute('content') : null;
+      }),
+    ).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'");
+    await expect(tab.locator('p')).toHaveText('A page.');
+    expect(await tab.title(), 'its script did not run').toBe('e2e rep page');
+    await tab.close();
+
+    // back to the text; the route forgets the file
+    await page.locator('[data-report-file-close]').click();
+    await expect(reader.locator('[data-report-text]')).toContainText('E2e rep files');
+    await expect(page).not.toHaveURL(/&file=/);
+    expect(problems).toEqual([]);
+  } finally {
+    for (const name of ['a.csv', 'm.json', 'p.svg', 'page.html']) removeFile(join(filesDir(), name));
+    removeFile(join(reports(), `${FILED}.md`));
+  }
+});
+
+test('Reports: the hub hands on only a file the report names; another file of the vault is no_file', async ({ page }) => {
+  mkdirSync(filesDir(), { recursive: true });
+  writeFileSync(join(reports(), `${FILED}.md`), '# E2e rep files\n\nNo link.\n');
+  writeFileSync(join(filesDir(), 'a.csv'), 'x\n');
+  try {
+    await pair(page, '/#view=reports');
+    const ask = (file: string) =>
+      page.evaluate(
+        async ([token, report, path]) => {
+          const r = await fetch(`/api/tasks/report_file?id=${report}&file=${path}`, { headers: { Authorization: `Bearer ${token}` } });
+          return { status: r.status, type: r.headers.get('content-type'), csp: r.headers.get('content-security-policy') };
+        },
+        [state().token, `lib.nvim/${FILED}`, file] as const,
+      );
+    const beside = await ask(`lib.nvim/ROADMAP/reports/${FILED}-daten/a.csv`);
+    expect(beside.status).toBe(200);
+    expect(beside.csp).toContain('sandbox');
+    for (const other of ['lib.nvim/ROADMAP/tasks/alpha.md', `lib.nvim/ROADMAP/reports/${FILED}.md`, '../secret.txt']) {
+      expect((await ask(other)).status, other).not.toBe(200);
+    }
+  } finally {
+    removeFile(join(filesDir(), 'a.csv'));
+    removeFile(join(reports(), `${FILED}.md`));
+  }
+});
+
 test('Options: the engine variables name RULES_VAULT as set on the machine of the hub, without its value; axe', async ({ page }) => {
   const problems = await pair(page, '/#view=list');
   await page.getByRole('menuitem', { name: 'Options', exact: true }).click();

@@ -1034,6 +1034,8 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
         "second-wall",
         vec![
             "asset",
+            "report_file",
+            "report_file_reveal",
             "meeting/ics",
             "meeting/thumb",
             "meeting_parse",
@@ -1047,6 +1049,16 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
             "GET",
             "/api/tasks/asset?kind=task&id=alpha.nvim/t1&file=assets/x.png",
             "",
+        ),
+        (
+            "GET",
+            "/api/tasks/report_file?id=alpha.nvim/r&file=alpha.nvim/x.csv",
+            "",
+        ),
+        (
+            "POST",
+            "/api/tasks/report_file_reveal",
+            r#"{"id":"alpha.nvim/r","file":"alpha.nvim/x.csv"}"#,
         ),
         ("GET", "/api/tasks/meeting/ics?id=alpha.nvim/m1", ""),
         ("GET", "/api/tasks/meeting/thumb?id=alpha.nvim/m1", ""),

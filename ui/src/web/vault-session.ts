@@ -198,9 +198,9 @@ export class VaultSession {
    * An image file of the folder (`path` relative to the vault, checked by the hub), read from the folder itself: the VM
    * holds only the text files. `missing` when it is not there or cannot be read.
    */
-  async asset(path: string, maxBytes: number): Promise<AssetRead> {
+  async asset(path: string, maxBytes: number, head = false): Promise<AssetRead> {
     try {
-      return await readFileAt(this.deps.handle, path, maxBytes);
+      return await readFileAt(this.deps.handle, path, maxBytes, head);
     } catch {
       return 'missing';
     }

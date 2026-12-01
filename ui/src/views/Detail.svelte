@@ -9,6 +9,7 @@
   import { formatNumber, hintOf, labelOf, translate, type Key } from '../lib/i18n';
   import { areaLabel } from '../lib/filter';
   import { loadMarkdown } from './markdownLoader';
+  import { hasFence, loadHighlight } from './highlightLoader';
   import { editableBody, hasHidden, markHidden, MAX_BODY_EDIT } from '../lib/text';
   import { REMIND_CHOICES } from '../lib/remind';
   import { REPEAT_FROMS } from '../lib/next';
@@ -93,6 +94,15 @@
     );
   });
   const blocks = $derived(raw || !markdown ? [] : markdown.parseMarkdown(body, { assets: images !== null }));
+  // The colours of a code block: the highlighter of the kit, loaded when the text has one.
+  let highlighter = $state(loadHighlight.loaded());
+  $effect(() => {
+    if (highlighter || raw || !hasFence(body)) return;
+    loadHighlight().then(
+      (module) => (highlighter = module),
+      () => undefined,
+    );
+  });
   const icon = $derived(
     task ? shownIcon({ kind: 'task', id: task.id, icon: task.icon, point: task.point, category: task.category }, app.pathIcons, app.categoryIcons) : null,
   );
@@ -1205,7 +1215,7 @@
       {:else}
         <!-- A long text scrolls in its box: the box takes the focus, so the keyboard can scroll it (as the plain text). -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <div class="body prose" tabindex="0"><Blocks {blocks} headingBase={2} images={imageSource} /></div>
+        <div class="body prose" tabindex="0"><Blocks {blocks} headingBase={2} images={imageSource} highlight={highlighter?.highlight} /></div>
       {/if}
       {#if detail.doc.body_truncated}<p class="muted">{t('detail.body_truncated')}</p>{/if}
       {#if app.can('append_note')}

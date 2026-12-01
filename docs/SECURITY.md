@@ -909,7 +909,8 @@ met, with where it is; what this change closed says so.
 Retrieval. The hub hands out only these: `asset` (an image kind or the strokes of a board, `Content-Type` by that kind,
 `nosniff`, `default-src 'none'; style-src 'unsafe-inline'; sandbox`, `no-store`), `meeting/thumb` and `repos/image` (the
 hub's own PNG, or an SVG with the same seal), and `meeting/ics` (`Content-Disposition: attachment`, `text/calendar`,
-`nosniff`, sealed). A file with another ending (a PDF, an archive) is never served: the vault is read by the engine or
+`nosniff`, sealed), and `report_file` (a file a report names, below). A file with another ending (a PDF, an archive) is
+never served by the others: the vault is read by the engine or
 the person's own programs. The upload folder is never served.
 
 The web variant (`ui/src/web`) has no hub and no upload: it writes into the folder the person chose, and is not part of
@@ -974,6 +975,41 @@ are given back when the view goes (`URL.revokeObjectURL`). The browser tests put
 `onload`, a `foreignObject` with a frame, an image of another host) as an asset and check that nothing of it runs and
 that the page asks no other host, in the app and in the web variant (Chrome, Firefox, WebKit). The web variant reads
 the file from the chosen folder, part by part by its exact name, with the same checks and limits.
+
+
+## Files of a report (`GET /api/tasks/report_file`, `POST /api/tasks/report_file_reveal`)
+
+The file view of the tab Documents. A data route behind a session, not for a paired phone (the guard keeps it from a
+device, the handler refuses one again with `403 not_for_devices`, `hub-testkit/tests/devices.rs`). The query names the
+report (`id`, `valid_report_id`) and a path relative to the vault (`file`, percent-decoded strictly like the file of an
+asset, `decoded_file`, then plain parts: no `..`, `.`, empty part, root, drive, colon, backslash or control character);
+anything else is `400` before the engine is asked. Which files are a report's is the engine's to say: the hub reads the
+report (`tasks.report`) and takes the path only when the report lists it, as a file of the folders beside it
+(`report.files`, relative to the report's folder) or as the target of one of its links to a file (`refs` of kind
+`file`); every other path is `404 no_file`, so the route reads no file of the vault the engine did not name for that
+report (`report_files::belongs`). Once every link is followed (`canonicalize`) the file must still lie in the vault.
+
+What is handed on, by the ending (`report_files::shape`): a picture (`png`, `jpg`, `jpeg`, `webp`, `gif`, `bmp`, `svg`)
+with its media type up to 20 MB (an SVG 2 MB), a PDF as `application/pdf` up to 20 MB, an HTML file whole as
+`text/plain` up to 5 MB, every other file as `text/plain` and only its first 512 kB, cut at the end of a character, with
+`X-Truncated: 1`. Over a limit: `413 too_large`. Every answer is sealed like an asset (`nosniff`, `default-src 'none';
+style-src 'unsafe-inline'; sandbox`, `no-store`, `Content-Disposition: inline` with a name the hub makes): the hub never
+serves a page of the vault as a page.
+
+The page reads the file with the session and shows it with the file view of appkit-ui, which sets every text as text
+(runs of `highlight`, no HTML string; a `<script>` of a file stays characters). A picture is a `blob:` of the page drawn
+as `<img>`. A PDF and an HTML file are never drawn in the page: the page offers a link to a `blob:` of its own in a new
+tab (`noopener`), the PDF as it is, the HTML behind a first line of its own, `<meta http-equiv="Content-Security-Policy"
+content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">`: a
+`blob:` document lives in the page's origin, so the file must not run script there, and with that policy before its
+first byte it runs none and fetches nothing. Chrome passes the page's own CSP on to a `blob:` of it as well, so a script
+there is blocked twice; the line is the wall that holds where a browser does not (the browser test reads the first line
+of the blob back, opens the tab and checks that its script did not run).
+The addresses are given back when the view goes. The web variant answers the same route from the folder handle
+(`ui/src/web/hub.ts`, the same membership and limits, `ui/web/hub-report-file.test.mjs`).
+
+`report_file_reveal` takes `{ "id", "file" }` (the same checks, the same membership) and shows the folder of that file in
+the file manager (the opener of appkit, no shell); the page names no folder. The web variant has no such route.
 
 ## Learning paths (`GET /api/tasks/paths`, `path`)
 

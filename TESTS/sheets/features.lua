@@ -75,7 +75,7 @@ return {
   },
   {
     id = "tasks.reports",
-    title = "The tab Documents: the reports and the reference works of the vault in their views, filtered by area, month and words; a document read with the references the engine names as links to tasks, other documents and files, Back",
+    title = "The tab Documents: the reports and the reference works of the vault in their views, filtered by area, month and words; a document read with the references the engine names as links to tasks, other documents and files, Back; the files of a document in the file view (CSV as a table, JSON coloured, a picture, a PDF or an HTML file only into a new tab), code blocks coloured",
     docs = "README.md",
   },
 }

@@ -67,7 +67,7 @@ import type {
   Waits,
 } from './contract';
 import { expandAreas, isAreaGroup, NO_AREA, type AreaGroupInfo } from './areaGroups';
-import type { AssetAnswer, AssetOwner, FinishedQuery, LearnEvidenceQuery, LearnHistoryQuery, LearnNextQuery, LearnNotesQuery, Op } from './api';
+import type { AssetAnswer, AssetOwner, ReportFileAnswer, FinishedQuery, LearnEvidenceQuery, LearnHistoryQuery, LearnNextQuery, LearnNotesQuery, Op } from './api';
 import { adoptOps, followUpOp, runAnswer, type Answer, type AnswerKind } from './agentAnswer';
 
 /** The note an inverse of `node_set` carries (capability `node_note`), as a part of the operation; none: `{}`. */
@@ -923,6 +923,8 @@ export class App {
   reportChoice = $state('');
   /** The rule a reference of the document opened in its float ('': none); part of the place, so Back closes it. */
   ruleChoice = $state('');
+  /** The file of the document shown in the reader of the tab Documents, relative to the vault ('': the text). */
+  reportFileChoice = $state('');
   /**
    * The project the plan view shows as its page (`ProjectPage`) while no plan is chosen; empty for none. Choosing a plan
    * in the plan view's choice leaves it, the trail over a plan of a project comes back to it.
@@ -2149,12 +2151,18 @@ export class App {
   openReport(id: string): void {
     this.reportChoice = id;
     this.ruleChoice = '';
+    this.reportFileChoice = '';
     this.setView(/^[^/]+\/ref\//.test(id) ? 'references' : 'reports');
   }
 
   /** Show the rule `id` (`ABC-12`) a reference of the document names in its float over the reader; '' closes it. */
   openRule(id: string): void {
     this.ruleChoice = id;
+  }
+
+  /** Show the file `path` (relative to the vault) of the document read in the reader; '' shows the text again. */
+  openReportFile(path: string): void {
+    this.reportFileChoice = path;
   }
 
   /**
@@ -2260,6 +2268,24 @@ export class App {
   /** One report or reference work with its text and the table of its references (`tasks.report`). */
   readReport(id: string, signal?: AbortSignal): Promise<ReportDocument> {
     return this.env.hub.report(id, signal);
+  }
+
+  /**
+   * A file the report `id` names (`GET report_file`): its bytes and whether the text was cut after its first part;
+   * `too_large` over its limit, null when the report does not name it or it cannot be read.
+   */
+  readReportFile(id: string, path: string, signal?: AbortSignal): Promise<ReportFileAnswer> {
+    return this.env.hub.reportFile(id, path, signal);
+  }
+
+  /** The page can show the folder of a file in the file manager (the PC's hub; the web variant has no machine). */
+  get canRevealReportFile(): boolean {
+    return this.machineActions;
+  }
+
+  /** Show the folder of a file the report `id` names in the file manager. */
+  revealReportFile(id: string, path: string): Promise<void> {
+    return this.env.hub.revealReportFile(id, path);
   }
 
   /** One rule of the rules-vault the engine knows (`tasks.rule`). */
@@ -5414,7 +5440,12 @@ export class App {
    * The address named a place (a reload, a copied address, a link opened in a new tab): the page opens on its view,
    * with its task open as soon as the list has it.
    */
-  openPlace(view: View, open: string | null, filter?: string, kept: { plan?: string; sort?: string; report?: string; rule?: string } = {}): void {
+  openPlace(
+    view: View,
+    open: string | null,
+    filter?: string,
+    kept: { plan?: string; sort?: string; report?: string; rule?: string; file?: string } = {},
+  ): void {
     this.view = view;
     // The filter the address names (a link, a new tab, a reload); an address without one keeps the remembered filter.
     if (filter !== undefined) this.filter = filterOfText(filter);
@@ -5425,6 +5456,8 @@ export class App {
     if (kept.report !== undefined) this.reportChoice = kept.report;
     // and the rule whose float is open over it
     if (kept.rule !== undefined) this.ruleChoice = kept.rule;
+    // and the file of it shown in the reader
+    if (kept.file !== undefined) this.reportFileChoice = kept.file;
     if (kept.sort !== undefined) {
       const word = parseSort(kept.sort);
       if (word !== 'default' || kept.sort === 'default') {

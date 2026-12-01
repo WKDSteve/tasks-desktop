@@ -4,7 +4,8 @@
 // two reports of one area in two months, one of another area, and a reference work. The newest report names a task of
 // the fixture vault, a rule of the rules-vault of the run (`RULES_VAULT` of the app, beside the vault), a typo of a task
 // id, the older report, the reference work, a data file beside it, a commit of a repository `commit-links.json` names
-// on GitHub and one it does not. Nothing of a real vault is read or written.
+// on GitHub and one it does not; beside it lie a JSON file, a picture, a PDF and an HTML file for the file view.
+// Nothing of a real vault is read or written.
 //
 //   node tools/sheet-reports-vault.mjs <folder of the run>
 
@@ -39,6 +40,13 @@ export const FILES = {
     '',
   ].join('\n'),
   [`${AREA}/ROADMAP/reports/reports-sheet-spike-daten/a.csv`]: 'step,ms\nread,12\n',
+  // The file view (its kinds), in the folder named like the report (the engine lists it below the report): JSON
+  // coloured, a picture, a PDF and an HTML file only into a new tab.
+  [`${AREA}/ROADMAP/reports/${SPIKE}-dateien/m.json`]: '{ "step": "read", "ms": 12, "ok": true }\n',
+  [`${AREA}/ROADMAP/reports/${SPIKE}-dateien/p.svg`]:
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#3877d9"/></svg>\n',
+  [`${AREA}/ROADMAP/reports/${SPIKE}-dateien/paper.pdf`]: '%PDF-1.4\n%%EOF\n',
+  [`${AREA}/ROADMAP/reports/${SPIKE}-dateien/page.html`]: '<!doctype html><title>x</title><p>A page.</p><script>document.title = "ran"</script>\n',
   [`${AREA}/ROADMAP/reports/${OLDER}.md`]: '# Reports sheet older\n\nThe older text of the reports sheet.\n',
   [`${AREA}/ROADMAP/nachschlagewerke/${STATUS}.md`]: '# Reports sheet status\n\nStand 2026-11-20\n\n## Änderungslog\n\n- 2026-11-20: begun.\n',
   ['cascade.nvim/ROADMAP/reports/2026-11-02_reports-sheet-other.md']: '# Reports sheet other area\n\nA report of another area.\n',

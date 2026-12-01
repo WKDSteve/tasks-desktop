@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 // The tab Documents in a DOM: the list of one kind with its filters, the reader of the document the place names, and the
 // references the engine named as links to the routes of the page. A plain click follows them here (an open task in its
-// float, a finished one read only, another document in the reader with Back, a file shown by its path); a click with a
-// modifier is the browser's. The engine's reading is the browser tests'.
+// float, a finished one read only, another document in the reader with Back, a file in the file view by its kind); a
+// click with a modifier is the browser's. The engine's reading is the browser tests'.
 import { flushSync, mount, tick, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import { task } from '../lib/fixtures';
 import type { ReportEntry, ReportRef } from '../lib/contract';
@@ -19,6 +19,13 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
 };
 
 type Made = ReturnType<typeof make>;
+
+// The file view and the highlighter are chunks of their own (`import()` in the view): loaded once here, so the first
+// test that shows a file does not wait for their transform.
+beforeAll(async () => {
+  await import('./ReportFile.svelte');
+  await import('./highlightLoader').then((m) => m.loadHighlight());
+}, 60_000);
 
 const entry = (id: string, title: string, kind: 'report' | 'reference', date?: string): ReportEntry =>
   ({ id, area: id.split('/')[0]!, kind, title, file: `${id}.md`, files: [], ...(date ? { date } : {}) }) as ReportEntry;
@@ -141,13 +148,18 @@ describe('the tab Documents', () => {
     ]);
   });
 
-  it('follows a plain click: an open task in its float, a finished one read only, a file by its path', async () => {
+  it('follows a plain click: an open task in its float, a finished one read only, a file in the file view', async () => {
     const m = await boot();
     m.hub.finishedDoc = { kind: 'tasks.finished', items: [{ id: 'pub/done', title: 'Done' }], total: 1, incomplete: [] };
     m.app.openReport(SPIKE.id);
     const root = await show(m, 'reports');
     click(ref(root, '#view=reports&report=pub/2026-11-17_spike&file=pub/ROADMAP/reports/spike-daten/a.csv'));
-    expect(root.querySelector('[data-report-file]')?.textContent).toContain('pub/ROADMAP/reports/spike-daten/a.csv');
+    await settle();
+    expect(m.app.reportFileChoice).toBe('pub/ROADMAP/reports/spike-daten/a.csv');
+    expect(root.querySelector('[data-report-file="pub/ROADMAP/reports/spike-daten/a.csv"]')).not.toBeNull();
+    click(root.querySelector<HTMLElement>('[data-report-file-close]')!);
+    await settle();
+    expect(m.app.reportFileChoice).toBe('');
     click(ref(root, '#task=pub%2Fdone'));
     await settle();
     expect(m.app.finishedPeek?.id).toBe('pub/done');
@@ -155,6 +167,89 @@ describe('the tab Documents', () => {
     expect(event.defaultPrevented).toBe(true);
     expect(m.app.selectedId).toBe('pub/a');
     expect(m.app.peeking).toBe(true);
+  });
+
+  it('shows a file by its kind: a CSV as a table, a JSON coloured, a refused file said; the text again on close', async () => {
+    const m = await boot();
+    const csv = 'pub/ROADMAP/reports/spike-daten/a.csv';
+    const json = 'pub/ROADMAP/reports/spike-daten/m.json';
+    const big = 'pub/ROADMAP/reports/spike-daten/big.log';
+    m.hub.reportFiles.set(`${SPIKE.id}\n${csv}`, { text: 'step,ms\nread,12\n' });
+    m.hub.reportFiles.set(`${SPIKE.id}\n${json}`, { text: '{"k": true}', truncated: true });
+    m.hub.reportFiles.set(`${SPIKE.id}\n${big}`, 'too_large');
+    m.app.openReport(SPIKE.id);
+    m.app.openReportFile(csv);
+    const root = await show(m, 'reports');
+    await settle();
+    expect(root.querySelector('[data-report-text]')).toBeNull();
+    expect([...root.querySelectorAll(`[data-report-file="${csv}"] th`)].map((th) => th.textContent)).toEqual(['step', 'ms']);
+    m.app.openReportFile(json);
+    await settle();
+    const view = root.querySelector<HTMLElement>(`[data-report-file="${json}"]`)!;
+    expect(view.querySelector('.tok-key')?.textContent).toBe('"k"');
+    expect(view.querySelector('.tok-literal')?.textContent).toBe('true');
+    expect(view.textContent).toContain('512 kB');
+    m.app.openReportFile(big);
+    await settle();
+    expect(root.querySelector(`[data-report-file="${big}"] [data-report-file-failed="too_large"]`)).not.toBeNull();
+    m.app.openReportFile('pub/ROADMAP/reports/spike-daten/none.csv');
+    await settle();
+    expect(root.querySelector('[data-report-file-failed="missing"]')).not.toBeNull();
+    expect(m.hub.reportFileReads.map(([, path]) => path)).toEqual([csv, json, big, 'pub/ROADMAP/reports/spike-daten/none.csv']);
+    click(root.querySelector<HTMLElement>('[data-report-file-close]')!);
+    await settle();
+    expect(root.querySelector('[data-report-text]')?.textContent).toContain('Spike');
+  });
+
+  it('lists the files beside a report as buttons that open them, relative to the vault', async () => {
+    const m = await boot();
+    m.hub.reportItems = [{ ...SPIKE, file: 'pub/ROADMAP/reports/2026-11-17_spike.md', files: ['spike-daten/a.csv'] }, OLDER];
+    m.app.openReport(SPIKE.id);
+    const root = await show(m, 'reports');
+    const button = root.querySelector<HTMLElement>('[data-report-file-open="pub/ROADMAP/reports/spike-daten/a.csv"]')!;
+    expect(button.textContent).toBe('spike-daten/a.csv');
+    click(button);
+    await settle();
+    expect(m.app.reportFileChoice).toBe('pub/ROADMAP/reports/spike-daten/a.csv');
+    expect(button.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('offers "show in folder" for a kind it does not show, on the PC only', async () => {
+    const m = await boot();
+    m.app.openReport(SPIKE.id);
+    m.app.openReportFile('pub/ROADMAP/reports/spike-daten/raw.zip');
+    const root = await show(m, 'reports');
+    await settle();
+    const reveal = root.querySelector<HTMLButtonElement>('[data-report-file] .file-view button');
+    expect(reveal).toBeDefined();
+    click(reveal!);
+    await settle();
+    expect(m.hub.reportFileReveals).toEqual([[SPIKE.id, 'pub/ROADMAP/reports/spike-daten/raw.zip']]);
+    expect(m.hub.reportFileReads).toEqual([]);
+  });
+
+  it('offers no "show in folder" in the web variant (it has no machine)', async () => {
+    const m = make({ token: 't', mode: 'web' });
+    made = m;
+    m.hub.capabilities = ['reports', 'report'];
+    m.hub.reportItems = [SPIKE];
+    m.hub.doc = snapshot([task('pub/a')]);
+    await m.app.start(null);
+    m.app.openReport(SPIKE.id);
+    m.app.openReportFile('pub/ROADMAP/reports/spike-daten/raw.zip');
+    const root = await show(m, 'reports');
+    await settle();
+    expect(root.querySelector('[data-report-file="pub/ROADMAP/reports/spike-daten/raw.zip"]')).not.toBeNull();
+    expect(root.querySelector('[data-report-file] .file-view button')).toBeNull();
+  });
+
+  it('colours a code block of the text by its language', async () => {
+    const m = await boot();
+    m.hub.reportDocs.set(SPIKE.id, { text: '# Spike\n\n```json\n{"a": null}\n```\n', refs: [] });
+    m.app.openReport(SPIKE.id);
+    const root = await show(m, 'reports');
+    await settle();
+    expect(root.querySelector('[data-report-text] pre .tok-literal')?.textContent).toBe('null');
   });
 
   it('opens another document in the reader, and Back goes back to the one before', async () => {

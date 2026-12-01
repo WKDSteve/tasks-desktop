@@ -433,6 +433,23 @@ export interface SetupStep {
  */
 export type AssetAnswer = { blob: Blob; tag: string | null } | 'same' | null;
 
+/**
+ * What a read of a file of a report gave (`GET report_file`): its bytes and whether the text was cut after its first
+ * part, `too_large` over its limit, null when the report does not name it or it cannot be read.
+ */
+export type ReportFileAnswer = { blob: Blob; truncated: boolean } | 'too_large' | null;
+
+/**
+ * A path for the query as the hub reads it (`decoded_file`): letters, digits, `. _ - /` as they are, every other
+ * character as the escapes of its UTF-8 bytes (`encodeURIComponent` leaves `! ' ( ) * ~` as they are; the hub takes
+ * no such character plain).
+ */
+export function queryPath(path: string): string {
+  return encodeURIComponent(path)
+    .replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+    .replace(/%2F/gi, '/');
+}
+
 export type AssetOwner = 'task' | 'plan' | 'project' | 'path' | 'meeting' | 'checklist';
 
 /** The question of `checklist`: the list, the engine's filter (days of `created`, a tag, words, the state) and a page. */
@@ -935,6 +952,26 @@ export class Hub extends HubClient<Snapshot> {
   report(id: string, signal?: AbortSignal): Promise<ReportDocument> {
     const path = `/api/tasks/report?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
     return this.json<ReportDocument>(path, signal ? { signal } : undefined);
+  }
+
+  /**
+   * A file the report `id` names (`path` relative to the vault), read with the session: the bytes, and whether the hub
+   * cut the text after its first part (`X-Truncated`).
+   */
+  async reportFile(id: string, path: string, signal?: AbortSignal): Promise<ReportFileAnswer> {
+    const route = `/api/tasks/report_file?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}&file=${queryPath(path)}`;
+    try {
+      const response = await this.request(route, signal ? { signal } : undefined);
+      if (response.status === 413) return 'too_large';
+      return response.ok ? { blob: await response.blob(), truncated: response.headers.get('X-Truncated') === '1' } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Show the folder of a file the report `id` names in the file manager. */
+  revealReportFile(id: string, path: string): Promise<void> {
+    return this.vaultPost('/api/tasks/report_file_reveal', { id, file: path });
   }
 
   /** One rule of the rules-vault the engine knows, with its title, ruleset and text (`tasks.rule`). */

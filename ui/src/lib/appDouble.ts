@@ -4,7 +4,7 @@
 
 import type { EngineVars } from './engineVars';
 import type { IntentAnswer } from './intent';
-import { ApiError, type ActivityQuery, type AssetAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type SetupInfo, type SetupStep, type VaultList } from './api';
+import { ApiError, type ActivityQuery, type AssetAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type SetupInfo, type SetupStep, type VaultList } from './api';
 import { App, type Env } from './app.svelte';
 import type { CachedList, ListStore } from './cache';
 import type {
@@ -820,6 +820,20 @@ export class FakeHub {
     if (!report) throw new ApiError(404, 'not_found', 'no such report');
     const doc = this.reportDocs.get(id) ?? { text: `# ${report.title}\n`, refs: [] };
     return { kind: 'tasks.report', report, text: doc.text, text_truncated: false, refs: doc.refs } as unknown as ReportDocument;
+  }
+  /** The files of the reports (`<report id>\n<path>` to the bytes, `too_large`, or a text cut after its first part). */
+  reportFiles = new Map<string, { text: string; truncated?: boolean; type?: string } | 'too_large'>();
+  reportFileReads: [string, string][] = [];
+  reportFileReveals: [string, string][] = [];
+  async reportFile(id: string, path: string): Promise<ReportFileAnswer> {
+    this.reportFileReads.push([id, path]);
+    const file = this.reportFiles.get(`${id}\n${path}`);
+    if (file === undefined) return null;
+    if (file === 'too_large') return 'too_large';
+    return { blob: new Blob([file.text], { type: file.type ?? 'text/plain' }), truncated: file.truncated === true };
+  }
+  async revealReportFile(id: string, path: string): Promise<void> {
+    this.reportFileReveals.push([id, path]);
   }
   /** The rules the double knows (`tasks.rule`), and what was asked; any other id is not_found. */
   ruleDocs = new Map<string, { rule: RuleDocument['rule']; text: string }>();

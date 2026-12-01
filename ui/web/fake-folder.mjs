@@ -61,7 +61,12 @@ export function fakeDisk(tree = {}, options = {}) {
         const current = parent.children.get(node.name);
         if (!current || current.kind !== 'file') throw domError('NotFoundError', `${path} is gone`);
         const bytes = current.bytes;
-        return { size: bytes.byteLength, lastModified: current.time, arrayBuffer: async () => bytes.slice().buffer };
+        return {
+          size: bytes.byteLength,
+          lastModified: current.time,
+          arrayBuffer: async () => bytes.slice().buffer,
+          slice: (start, end) => ({ arrayBuffer: async () => bytes.slice(start, end).buffer }),
+        };
       },
       async createWritable() {
         check('create', path);

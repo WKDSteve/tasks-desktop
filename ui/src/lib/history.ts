@@ -48,6 +48,10 @@ export function placeRoute(place: Place): Route {
     ...((place.view === 'reports' || place.view === 'references') && place.rule !== undefined && place.rule !== ''
       ? { rule: place.rule }
       : {}),
+    // ...and the file of it shown in the reader (a file a reference names, or one of the folders beside it)
+    ...((place.view === 'reports' || place.view === 'references') && place.file !== undefined && place.file !== ''
+      ? { file: place.file }
+      : {}),
   };
 }
 
@@ -65,6 +69,8 @@ export function routePlace(route: Record<string, string>): Place | null {
     ...(route.report !== undefined ? { report: route.report } : {}),
     // a link to a document names its rule when the float is open; one without names none (the float is closed)
     ...(route.report !== undefined || route.rule !== undefined ? { rule: route.rule ?? '' } : {}),
+    // the same for the file shown in the reader
+    ...(route.report !== undefined || route.file !== undefined ? { file: route.file ?? '' } : {}),
   };
 }
 
@@ -95,11 +101,13 @@ export interface Place {
   report?: string;
   /** The rule open in its float over that document ('': none); missing: left as it is. */
   rule?: string;
+  /** The file of that document shown in the reader, relative to the vault ('': none); missing: left as it is. */
+  file?: string;
 }
 
 /** What a place keeps besides where it is: the filter, the plan, the order, the statistics. */
-type Kept = Required<Pick<Place, 'filter' | 'plan' | 'sort' | 'stats' | 'path' | 'report' | 'rule'>>;
-const KEPT = ['filter', 'plan', 'sort', 'stats', 'path', 'report', 'rule'] as const;
+type Kept = Required<Pick<Place, 'filter' | 'plan' | 'sort' | 'stats' | 'path' | 'report' | 'rule' | 'file'>>;
+const KEPT = ['filter', 'plan', 'sort', 'stats', 'path', 'report', 'rule', 'file'] as const;
 
 function keptOf(app: HistoryApp): Kept {
   return {
@@ -110,6 +118,7 @@ function keptOf(app: HistoryApp): Kept {
     path: app.pathChoice,
     report: app.reportChoice,
     rule: app.ruleChoice,
+    file: app.reportFileChoice,
   };
 }
 
@@ -148,6 +157,8 @@ export interface HistoryApp {
   reportChoice: string;
   /** The rule open in its float over it: kept the same way. */
   ruleChoice: string;
+  /** The file of it shown in the reader: kept the same way. */
+  reportFileChoice: string;
   sort: SortWord;
   setSort(word: SortWord): void;
   statsDim: StatDim;
@@ -197,6 +208,7 @@ function applyKept(app: HistoryApp, place: Place): void {
   if (place.path !== undefined && place.path !== app.pathChoice) app.pathChoice = place.path;
   if (place.report !== undefined && place.report !== app.reportChoice) app.reportChoice = place.report;
   if (place.rule !== undefined && place.rule !== app.ruleChoice) app.ruleChoice = place.rule;
+  if (place.file !== undefined && place.file !== app.reportFileChoice) app.reportFileChoice = place.file;
   if (place.sort !== undefined) {
     const word = parseSort(place.sort);
     if ((word !== 'default' || place.sort === 'default') && word !== app.sort) app.setSort(word);

@@ -1,6 +1,7 @@
 -- The tab "Documents" in the page against a hub with a vault and the real engine (the app `reports-hub` of .testing.lua:
 -- a copy of the fixture vault in a folder of the run with the files of tools/sheet-reports-vault.mjs: two reports of
--- lib.nvim in two months, one of cascade.nvim, a reference work, a data file beside the newest report), step by step:
+-- lib.nvim in two months, one of cascade.nvim, a reference work, files beside the newest report: CSV, JSON, a picture,
+-- a PDF and an HTML file for the file view), step by step:
 --   testing sheets step reports --headed
 -- The steps go by data attributes, not by words: the page speaks the language of the browser. The browser tests
 -- ui/e2e/reports.spec.ts check the same against the test hub of the e2e run, with axe; what only eyes show (the text
@@ -11,6 +12,9 @@ local SPIKE = A .. "/2026-11-17_reports-sheet-spike"
 local OLDER = A .. "/2026-10-30_reports-sheet-older"
 local STATUS = A .. "/ref/reports-sheet-status"
 local OTHER = "cascade.nvim/2026-11-02_reports-sheet-other"
+local FILES = A .. "/ROADMAP/reports/reports-sheet-spike-daten"
+-- the folder named like the newest report: the engine lists its files below the text
+local BESIDE = A .. "/ROADMAP/reports/2026-11-17_reports-sheet-spike-dateien"
 local function q(selector)
   return "document.querySelector('" .. selector .. "')"
 end
@@ -100,15 +104,42 @@ return {
       note = "the report before",
     },
 
-    -- the file beside it
+    -- the files beside it in the file view
     { click = '[data-report-reader] a[data-ref-kind="file"]', note = "the data file" },
     {
-      wait = "("
-        .. q("[data-report-file]")
-        .. "?.textContent ?? '').includes('reports-sheet-spike-daten/a.csv')",
-      timeout = 5000,
-      note = "named by its path",
+      wait = "[...document.querySelectorAll('[data-report-file=\"" .. FILES .. "/a.csv\"] th')].map((th) => th.textContent).join(',') === 'step,ms'",
+      timeout = 10000,
+      note = "the CSV as a table, read by the hub",
     },
+    { shot = "file-csv", note = "the CSV as a table" },
+    { click = '[data-report-file-open="' .. BESIDE .. '/m.json"]', note = "the JSON of the list of files" },
+    {
+      wait = q('[data-report-file="' .. BESIDE .. '/m.json"] .tok-key') .. "?.textContent === '\"step\"'",
+      timeout = 10000,
+      note = "coloured as runs: a key",
+    },
+    { shot = "file-json", note = "the JSON coloured" },
+    { click = '[data-report-file-open="' .. BESIDE .. '/p.svg"]', note = "the picture" },
+    {
+      wait = "(() => { const img = " .. q("[data-report-file] img") .. "; return !!img && img.complete && img.naturalWidth > 0 })()",
+      timeout = 10000,
+      note = "drawn as <img> from a blob: of the page",
+    },
+    { click = '[data-report-file-open="' .. BESIDE .. '/paper.pdf"]', note = "the PDF" },
+    {
+      wait = "(() => { const a = " .. q('[data-report-file] a[target="_blank"]') .. "; return !!a && a.href.startsWith('blob:') && a.rel.includes('noopener') })()",
+      timeout = 10000,
+      note = "only a link into a new tab",
+    },
+    { click = '[data-report-file-open="' .. BESIDE .. '/page.html"]', note = "the HTML file" },
+    {
+      wait = "(() => { const a = " .. q('[data-report-file] a[target="_blank"]') .. "; return !!a && a.href.startsWith('blob:') && "
+        .. q("[data-report-file] iframe, [data-report-file] script") .. " === null })()",
+      timeout = 10000,
+      note = "only a link into a new tab as well, nothing of it in the page",
+    },
+    { click = "[data-report-file-close]", note = "back to the text" },
+    { wait = text() .. ".includes('Reports sheet spike')", timeout = 10000 },
 
     -- the rule in its float (the engine got the rules-vault of the run: engine_vars of the hub)
     { click = '[data-report-reader] a[data-ref-kind="rule"]', note = "the rule RSH-01" },
@@ -163,5 +194,7 @@ return {
     "the report reads like the Markdown it is (headings, the table, code), at the width of a page",
     "a reference that is a link looks like a link and says what it leads to; the typo and the commit of other.nvim look like the text around them",
     "Back says where it goes; the float of the task lies over the list as anywhere else",
+    "the file view: the CSV reads as a table, the JSON in colours that tell key, string, number and literal apart, the"
+      .. " picture whole; the PDF and the HTML file say that they open in a new tab",
   },
 }

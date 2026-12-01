@@ -86,6 +86,7 @@ if (place !== null) state.openPlace(place.view, place.selectedId, place.filter, 
     ...(place.sort !== undefined ? { sort: place.sort } : {}),
     ...(place.report !== undefined ? { report: place.report } : {}),
     ...(place.rule !== undefined ? { rule: place.rule } : {}),
+    ...(place.file !== undefined ? { file: place.file } : {}),
   });
 // A view of the tab Learning plans that is planned but not built yet: the page shows where such a link lands.
 const missingLearn = place === null ? missingLearnView(window.location.hash) : null;

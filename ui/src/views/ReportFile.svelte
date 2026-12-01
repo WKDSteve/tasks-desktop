@@ -1,0 +1,130 @@
+<script lang="ts">
+  // A file of a report in the reader of the tab Documents: one of the folders beside it, or one its links lead to. The
+  // hub reads it (`GET report_file`: only a file the engine's report names, sealed, a text only its first 512 kB) and
+  // the file view of the kit shows it by its kind (`FileView`): a picture, CSV as a table, JSON, YAML, TOML, Lua and logs
+  // coloured as runs, markdown in the reader. A PDF and an HTML file open only in a new tab, as a `blob:` of this page:
+  // the PDF as it is, the HTML behind its own first line, a CSP that allows no script and no request, so it runs nothing
+  // in this page's origin. Other kinds show their name and "show in folder" where the page has a machine.
+  // The chunk of this view is loaded only when a file is shown (ReportsView).
+  import Blocks from 'appkit-ui/Blocks.svelte';
+  import FileView from 'appkit-ui/FileView.svelte';
+  import { fileKind, fileViewLabels } from 'appkit-ui/files';
+  import { highlight } from 'appkit-ui/highlight';
+  import { parseMarkdown } from 'appkit-ui/markdown';
+  import type { App } from '../lib/app.svelte';
+  import { translate, type Key } from '../lib/i18n';
+  import { isReportsKey, reportsText, type ReportsKey } from '../lib/reportsTexts';
+
+  let { app, report, path }: { app: App; report: string; path: string } = $props();
+  const t = (key: Key | ReportsKey, params: Record<string, string | number> = {}) =>
+    isReportsKey(key) ? reportsText(app.lang, key, params) : translate(app.lang, key, params);
+
+  const labels = $derived(fileViewLabels((key) => translate(app.lang, key as Key)));
+  const kind = $derived(fileKind(path));
+  const name = $derived(path.slice(path.lastIndexOf('/') + 1));
+
+  let text = $state<string | undefined>(undefined);
+  let truncated = $state(false);
+  let url = $state<string | undefined>(undefined);
+  let failed = $state<'missing' | 'too_large' | null>(null);
+
+  // Read again when the file changes; a `blob:` made for it goes with it.
+  $effect(() => {
+    const id = report;
+    const file = path;
+    const shape = fileKind(file).kind;
+    text = undefined;
+    truncated = false;
+    url = undefined;
+    failed = null;
+    if (shape === 'office' || shape === 'archive' || shape === 'other') return;
+    const abort = new AbortController();
+    let made: string | null = null;
+    const show = (blob: Blob): void => {
+      if (abort.signal.aborted) return;
+      made = URL.createObjectURL(blob);
+      url = made;
+    };
+    void (async () => {
+      const answer = await app.readReportFile(id, file, abort.signal);
+      if (abort.signal.aborted) return;
+      if (answer === null || answer === 'too_large') {
+        failed = answer === null ? 'missing' : 'too_large';
+        return;
+      }
+      if (shape === 'image') show(answer.blob);
+      else if (shape === 'pdf') show(new Blob([answer.blob], { type: 'application/pdf' }));
+      else if (shape === 'html') show(guardedHtml(await answer.blob.text()));
+      else {
+        const read = await answer.blob.text();
+        if (abort.signal.aborted) return;
+        text = read;
+        truncated = answer.truncated;
+      }
+    })();
+    return () => {
+      abort.abort();
+      if (made !== null) URL.revokeObjectURL(made);
+    };
+  });
+
+  /**
+   * An HTML file as a page that runs nothing: its own first line is a CSP without script, request or form, so the text
+   * after it (the file) is drawn with its inline styles only.
+   */
+  function guardedHtml(source: string): Blob {
+    const policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'";
+    return new Blob([`<!doctype html><meta http-equiv="Content-Security-Policy" content="${policy}">\n`, source], {
+      type: 'text/html',
+    });
+  }
+
+  const reveal = $derived(app.canRevealReportFile ? () => void app.revealReportFile(report, path).catch(() => undefined) : undefined);
+</script>
+
+<section class="report-file" aria-label={t('reports.file.title', { name })} data-report-file={path}>
+  <header class="head">
+    <h3 translate="no">{name}</h3>
+    <button type="button" data-report-file-close data-hint={t('reports.file.close.hint')} onclick={() => app.openReportFile('')}
+      >{t('reports.file.close')}</button
+    >
+  </header>
+  {#if failed !== null}
+    <p class="note" role="alert" data-report-file-failed={failed}>
+      {t(failed === 'too_large' ? 'reports.file.too_large' : 'reports.file.missing', { name })}
+    </p>
+  {:else if (kind.kind === 'image' || kind.kind === 'pdf' || kind.kind === 'html') && url === undefined}
+    <p class="note" role="status" data-report-file-loading>{labels.loading}</p>
+  {:else}
+    <FileView name={path} {text} {truncated} {url} onreveal={reveal} {labels}>
+      {#snippet markdown(source: string)}
+        <div class="text"><Blocks blocks={parseMarkdown(source)} headingBase={3} {highlight} /></div>
+      {/snippet}
+    </FileView>
+  {/if}
+</section>
+
+<style>
+  .report-file {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  h3 {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .note {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin: 0;
+  }
+</style>

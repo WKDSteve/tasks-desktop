@@ -4,12 +4,15 @@
   // table of its references (`tasks.reports`, `tasks.report`); the reader of the kit draws the text and makes the
   // references the engine names links to the routes of this page (lib/reportRefs.ts). A plain click opens the target
   // here (a task in its float, a finished task read only, another document in this reader with Back, a rule in its
-  // float, RuleFloat), a middle click in a new tab. The words are the chunk's (lib/reportsTexts.ts).
+  // float, RuleFloat, a file of it in the file view, ReportFile, loaded as a chunk of its own when a file is shown), a
+  // middle click in a new tab. A code block of the text is coloured by its language once the text has one (the
+  // highlighter of the kit, loaded then). The words are the chunk's (lib/reportsTexts.ts).
   import Blocks from 'appkit-ui/Blocks.svelte';
   import Info from 'appkit-ui/Info.svelte';
   import { parseMarkdown, type RefInline } from 'appkit-ui/markdown';
   import type { App } from '../lib/app.svelte';
   import RuleFloat from './RuleFloat.svelte';
+  import { hasFence, loadHighlight } from './highlightLoader';
   import type { ReportDocument, ReportEntry } from '../lib/contract';
   import { DOC_VIEWS } from '../lib/docViews';
   import { translate, type Key } from '../lib/i18n';
@@ -65,8 +68,10 @@
   let reading = $state<'idle' | 'loading' | 'failed'>('idle');
   // The documents read before in this reader, for Back.
   let trail = $state<string[]>([]);
-  // A file a reference named (the file view comes later): its path is shown.
-  let file = $state<string | null>(null);
+  // The file of the document shown in place of its text (`&file=` of the place), relative to the vault.
+  const file = $derived(app.reportFileChoice);
+  // The highlighter of the kit, loaded when a text has a code block.
+  let highlighter = $state(loadHighlight.loaded());
 
   const chosen = $derived(app.reportChoice);
   // a reference work is `<area>/ref/<name>`; the other view does not read it
@@ -80,7 +85,6 @@
       return;
     }
     reading = 'loading';
-    file = null;
     const abort = new AbortController();
     app
       .readReport(id, abort.signal)
@@ -96,6 +100,20 @@
       });
     return () => abort.abort();
   });
+
+  $effect(() => {
+    if (highlighter || !doc || !hasFence(doc.text)) return;
+    loadHighlight().then(
+      (module) => (highlighter = module),
+      () => undefined,
+    );
+  });
+
+  /** The files of the folders beside the document, relative to the vault (the engine names them relative to its folder). */
+  function besideFile(entry: ReportEntry, name: string): string {
+    const cut = entry.file.lastIndexOf('/');
+    return cut < 0 ? name : `${entry.file.slice(0, cut)}/${name}`;
+  }
 
   const table = $derived(doc ? refsOf(doc.refs, doc.report.id) : null);
   const blocks = $derived(doc && table ? parseMarkdown(doc.text, { refs: (raw) => table.refs(raw) }) : []);
@@ -121,7 +139,7 @@
     } else if (action.kind === 'rule') {
       app.openRule(action.id);
     } else {
-      file = action.path;
+      app.openReportFile(action.path);
     }
   }
 
@@ -200,17 +218,32 @@
         {#if trail.length > 0}
           <button type="button" class="back" data-report-back data-hint={t('reports.back.hint')} onclick={back}>{t('reports.back')}</button>
         {/if}
-        {#if file !== null}
-          <p class="file" role="status" data-report-file data-hint={t('reports.file.hint')}>{t('reports.file', { path: file })}</p>
+        {#if file !== ''}
+          {#await import('./ReportFile.svelte') then view}
+            <view.default {app} report={doc.report.id} path={file} />
+          {/await}
+        {:else}
+          <div class="text" data-report-text={doc.report.id}>
+            <Blocks {blocks} headingBase={2} {onref} highlight={highlighter?.highlight} />
+          </div>
+          {#if doc.text_truncated}<p class="note" data-report-truncated>{t('reports.truncated')}</p>{/if}
         {/if}
-        <div class="text" data-report-text={doc.report.id}>
-          <Blocks {blocks} headingBase={2} {onref} />
-        </div>
-        {#if doc.text_truncated}<p class="note" data-report-truncated>{t('reports.truncated')}</p>{/if}
         {#if doc.report.files.length > 0}
           <h3>{t('reports.files')}</h3>
           <ul class="files" data-report-files>
-            {#each doc.report.files as f (f)}<li><code translate="no">{markHidden(f)}</code></li>{/each}
+            {#each doc.report.files as f (f)}
+              {@const target = besideFile(doc.report, f)}
+              <li>
+                <button
+                  type="button"
+                  class="file"
+                  data-report-file-open={target}
+                  aria-current={target === file ? 'true' : undefined}
+                  data-hint={t('reports.files.hint')}
+                  onclick={() => app.openReportFile(target)}><code translate="no">{markHidden(f)}</code></button
+                >
+              </li>
+            {/each}
           </ul>
         {/if}
       {/if}
@@ -292,8 +325,7 @@
   }
   .meta,
   .none,
-  .note,
-  .file {
+  .note {
     color: var(--muted);
     font-size: 0.85rem;
     margin: 0;
@@ -308,5 +340,17 @@
   .files {
     list-style: disc;
     padding-left: 1.2rem;
+  }
+  button.file {
+    background: transparent;
+    border: 0;
+    padding: 0.1rem 0.2rem;
+    min-height: 1.5rem;
+    text-align: left;
+    color: var(--accent);
+  }
+  button.file:hover,
+  button.file[aria-current='true'] {
+    background: var(--surface-2);
   }
 </style>

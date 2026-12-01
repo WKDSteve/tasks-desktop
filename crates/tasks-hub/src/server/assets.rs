@@ -30,7 +30,7 @@ fn missing() -> Response {
 /// language. Strict: every byte that is not escaped is plain (letters, digits, `. _ - /`), every `%` is followed by two
 /// hex digits, the result is UTF-8, and no escape stands for `/`, `\` or a control character (a separator only as it is
 /// written). The path is judged afterwards like any other (`valid_asset_path`: no `..`, no root, no drive).
-fn decoded_file(raw: &str) -> Option<String> {
+pub(super) fn decoded_file(raw: &str) -> Option<String> {
     if raw.is_empty() || raw.len() > 3 * 512 {
         return None;
     }

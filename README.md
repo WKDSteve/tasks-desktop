@@ -497,16 +497,27 @@ commit `repo@sha` of a repository the vault names in `commit-links.json` (`{ "ve
 ["<repo>", ...] } }`, see the README of tasks.nvim) are links, everything else (a typo, a commit of another repository)
 stays text. A commit opens its page on GitHub in a new tab, in the web variant as well. A click opens an open task in its float, a finished one read only,
 another document in the reader (with **Back** to the one before), a rule in a float with its title, ruleset, severity
-and text (`&rule=<ID>` in the link; Escape or Back closes it) and names a file by its path; a middle click or
-Ctrl+click opens the link in a new tab. The engine finds the rules-vault by its setting `reports.rules_vault` or by
+and text (`&rule=<ID>` in the link; Escape or Back closes it) and a file in the file view in place of the text
+(`&file=<path>` in the link; *Back to the text* or Back closes it); a middle click or Ctrl+click opens the link in a new
+tab. The files of the folders beside a report are listed below it and open the same way. The file view shows a file by
+its kind (the module of appkit-ui): a CSV or TSV as a table with a switch to its raw text, JSON, YAML, TOML, INI, Lua
+and log lines coloured, other text plain with line numbers (only the first 512 kB, with a note), markdown in the reader,
+a picture. A PDF or an HTML file is only a link into a new tab: the PDF as it is, the HTML behind a first line of its
+own, a CSP that lets it run no script and fetch nothing. Office files and archives show their name and, in the page of
+the hub, *Show in folder*. A code block of a report or of a task's text (` ```json `, ` ```lua `, ...) is coloured the
+same way. The engine finds the rules-vault by its setting `reports.rules_vault` or by
 `RULES_VAULT`, which the hub passes on (Options > *Engine variables ...*). Both views are in the web variant too; there
-a rule id stays text (the browser has no rules-vault). The page reads them through three routes (a session needed, not
+a rule id stays text (the browser has no rules-vault). The page reads them through these routes (a session needed, not
 for a paired phone):
 
 - `GET /api/tasks/reports?area=&kind=report|reference`: the documents of the vault or of an area.
 - `GET /api/tasks/report?id=<area>/<name>` (a reference work: `<area>/ref/<name>`): one document with its text, its
   files and its references (`raw`, `kind`, `target`, a rule with its `ruleset`), as the engine reads them.
 - `GET /api/tasks/rule?id=<ID>`: one rule (`ABC-12`) with its title, ruleset, severity and text.
+- `GET /api/tasks/report_file?id=<report>&file=<path>`: a file the report names (one beside it, or one its links lead
+  to; the path relative to the vault), sealed; a text only its first 512 kB (`X-Truncated: 1`), an HTML file as plain
+  text. `POST /api/tasks/report_file_reveal` `{ "id", "file" }` shows its folder in the file manager (not in the web
+  variant). See `docs/SECURITY.md`.
 
 **Engine variables** (Options > *Behaviour* > *Engine variables ...*, only in the page of the hub: the web variant has no
 process environment, and a phone does not change the settings of the PC). The engine runs with a short list of variables
