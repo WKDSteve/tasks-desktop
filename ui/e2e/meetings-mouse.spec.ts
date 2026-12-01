@@ -168,6 +168,10 @@ test('meetings with the mouse: a picture in the month, overlap, the day, diamond
     await dragBy(page, moved.locator('[data-resize]'), 0, 30 * PX_PER_MIN);
     await answer;
     await expect.poll(() => readFileSync(fileA, 'utf8'), { timeout: WRITE_BUDGET }).toMatch(/duration: 1h30m/);
+    // The page holds every drag while a write is on its way (`app.locked`; the press over empty time is let go
+    // silently then), and that lasts past the answer and the file (the list is read again): the edge of a block is
+    // drawn only when it is over (`canMove` of TimeGrid). Red 2 of 8 times without this wait (CI 46644585715).
+    await expect(moved.locator('[data-resize]')).toBeAttached({ timeout: WRITE_BUDGET });
 
     // Over empty time, from 18:00 an hour and a half down: the form with that day, beginning and length.
     const col = grid.locator(`[data-col="${day(0)}"]`);
