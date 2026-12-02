@@ -180,17 +180,34 @@ describe('PathsView: setting the levels', () => {
     await vi.waitFor(() => expect(document.activeElement?.matches('[data-levels-open]')).toBe(true));
   });
 
-  it('sends the version the form was filled from: a path changed meanwhile is a conflict, not overwritten', async () => {
+  it('sends the version the form was filled from when it was typed in: a path changed meanwhile is a conflict, not overwritten, and the form says so', async () => {
     const { m, page } = await show();
     const form = await openForm(page);
+    type(field(form, 'level-threshold-0'), '25');
     // a reward granted while the form is open: the path is read again with a new version
     m.hub.pathDocs.set('lib/lua', doc(LEVEL1, 'e2'));
     page.querySelector<HTMLButtonElement>('[data-reward="1"] button')!.click();
     await vi.waitFor(() => expect(m.hub.pathCalls.length).toBeGreaterThan(1));
     await vi.waitFor(() => expect(m.app.saving).toBe(false));
     await settle();
+    expect(form.querySelector('[data-levels-stale]')).not.toBeNull();
+    expect(field(form, 'level-threshold-0').value).toBe('25');
     form.requestSubmit();
     await vi.waitFor(() => expect(sentOps(m).at(-1)).toMatchObject({ op: 'path_levels', if_match: 'e1' }));
+  });
+
+  it('moves a form that was not typed in to the version read: the next Save is not a conflict', async () => {
+    const { m, page } = await show();
+    const form = await openForm(page);
+    m.hub.pathDocs.set('lib/lua', doc(LEVEL1, 'e2'));
+    page.querySelector<HTMLButtonElement>('[data-reward="1"] button')!.click();
+    await vi.waitFor(() => expect(m.hub.pathCalls.length).toBeGreaterThan(1));
+    await vi.waitFor(() => expect(m.app.saving).toBe(false));
+    await settle();
+    expect(form.querySelector('[data-levels-stale]')).toBeNull();
+    type(field(form, 'level-threshold-0'), '25');
+    form.requestSubmit();
+    await vi.waitFor(() => expect(sentOps(m).at(-1)).toMatchObject({ op: 'path_levels', if_match: 'e2' }));
   });
 
   it('says a threshold that is no whole number and sends nothing', async () => {

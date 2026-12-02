@@ -39,17 +39,39 @@
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
   const w = (key: LevelWord, params: Record<string, string | number> = {}) => levelWord(app.lang, key, params);
 
-  // The form starts from the levels as the engine read them; it is not reset by a read of the path while it is open
-  // (the person's typing stays), only by opening it again.
+  // The form starts from the levels as the engine read them. The path is read again while it is open (a point ticked,
+  // a reward granted, another program wrote the file): a form the person has not touched moves to the new version; one
+  // they typed in stays as typed, and its Save stays on the version it was filled from (the engine refuses it as a
+  // conflict rather than overwrite the new levels), which the form says (`stale`).
   const start = untrack(() => levelRows(doc.levels));
   let rows = $state<LevelRow[]>(start.rows);
   let done = $state<DoneRow>(start.done);
+  const shape = (r: readonly LevelRow[], d: DoneRow): string => JSON.stringify([r, d]);
+  let before = shape(start.rows, start.done);
+  let stale = $state(false);
   let invalid = $state<number | null>(null);
   const badges = $derived(badgeFiles(doc.path.assets));
   const pathId = untrack(() => doc.path.id);
   // The version the form was filled from: sent with the levels, so a path changed meanwhile (a reward granted, another
   // program) is refused as a conflict instead of being overwritten with what the form still shows.
-  const etag = untrack(() => doc.path.etag);
+  let etag = untrack(() => doc.path.etag);
+  $effect(() => {
+    const read = doc.path;
+    const levels = doc.levels;
+    if (read.etag === untrack(() => etag)) return;
+    untrack(() => {
+      if (shape(rows, done) === before) {
+        const fresh = levelRows(levels);
+        rows = fresh.rows;
+        done = fresh.done;
+        before = shape(fresh.rows, fresh.done);
+        etag = read.etag;
+        stale = false;
+      } else {
+        stale = true;
+      }
+    });
+  });
 
   /** The choices of a row's badge: the pictures of the path, and the one written that is not among them. */
   const badgeChoices = (row: LevelRow): string[] => (row.badge && !badges.includes(row.badge) ? [row.badge, ...badges] : badges);
@@ -90,6 +112,7 @@
 
 <form class="levels-form" data-hint={w('hint.form')} aria-label={t('paths.levels.form')} data-levels-form onsubmit={(e) => void save(e)}>
   <p class="hint">{w('hint')}</p>
+  {#if stale}<p class="missing" role="alert" data-levels-stale>{w('stale')}</p>{/if}
   {#if rows.length === 0}
     <p class="none">{w('empty')}</p>
   {/if}
