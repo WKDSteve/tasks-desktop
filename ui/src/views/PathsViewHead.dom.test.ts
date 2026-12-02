@@ -253,6 +253,19 @@ describe('PathsView: setting the head of a path', () => {
     expect(field(form, 'path-head-tags').value).toBe('mine');
   });
 
+  it('does not let a list be edited that holds an entry with a comma, and still sends a change of the title', async () => {
+    const { m, page } = await show({ doc: doc({ areas: ['lib,x'], tags: ['a,b'], links: ['https://x.example/a,b'] }) });
+    const form = await openForm(page);
+    for (const id of ['path-head-areas', 'path-head-tags', 'path-head-links']) {
+      expect(field(form, id).disabled).toBe(true);
+      expect(field(form, id).title).not.toBe('');
+    }
+    expect(field(form, 'path-head-icon').disabled).toBe(false);
+    type(field(form, 'path-head-title'), 'Lua anders');
+    form.requestSubmit();
+    await vi.waitFor(() => expect(sentOps(m)).toEqual([{ op: 'path_set', id: 'lib/lua', patch: { title: 'Lua anders' }, if_match: 'e1' }]));
+  });
+
   it('does not show the tags field without the capability path_tags, and writes no tags then', async () => {
     const { m, page } = await show({ capabilities: ['paths', 'path', 'path_set'], doc: doc({ tags: undefined }) });
     const form = await openForm(page);

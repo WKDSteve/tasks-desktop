@@ -10,6 +10,7 @@
   import type { PathDocument } from '../lib/contract';
   import type { Op } from '../lib/api';
   import { headForm, headOp, PATH_STATUSES, type HeadForm } from '../lib/paths';
+  import { listEditable } from '../lib/fields';
   import { markHidden } from '../lib/text';
   import { headWord, type HeadWord } from './pathHeadWords';
 
@@ -60,6 +61,12 @@
   });
 
   onMount(() => document.getElementById('path-head-title')?.focus());
+
+  // A list the form shows comma separated cannot keep an entry that holds a comma (or blanks around it, or repeats
+  // another): such a field is shown but not editable, as in the detail of a task; it is changed in the file.
+  const areasPlain = $derived(listEditable(doc.path.areas));
+  const tagsPlain = $derived(listEditable(doc.path.tags));
+  const linksPlain = $derived(listEditable(doc.path.links));
 
   // The projects the path may belong to: the open ones, and the one it names when that is not among them.
   const projects = $derived(
@@ -135,12 +142,26 @@
   </span>
   <span class="field" data-hint={w('hint.areas')}>
     <label for="path-head-areas">{w('areas')} <small>({w('areas_hint')})</small></label>
-    <input spellcheck="false" id="path-head-areas" type="text" bind:value={form.areas} />
+    <input
+      spellcheck="false"
+      id="path-head-areas"
+      type="text"
+      bind:value={form.areas}
+      disabled={!areasPlain}
+      title={areasPlain ? undefined : t('field.list_plain')}
+    />
   </span>
   {#if app.can('path_tags')}
     <span class="field" data-hint={w('hint.tags')}>
       <label for="path-head-tags">{w('tags')} <small>({w('tags_hint')})</small></label>
-      <input spellcheck="false" id="path-head-tags" type="text" bind:value={form.tags} />
+      <input
+        spellcheck="false"
+        id="path-head-tags"
+        type="text"
+        bind:value={form.tags}
+        disabled={!tagsPlain}
+        title={tagsPlain ? undefined : t('field.list_plain')}
+      />
     </span>
   {/if}
   <span class="field" data-hint={w('hint.links')}>
@@ -151,6 +172,8 @@
       type="text"
       placeholder="https://"
       bind:value={form.links}
+      disabled={!linksPlain}
+      title={linksPlain ? undefined : t('field.list_plain')}
       aria-invalid={badLink !== false ? 'true' : undefined}
       aria-describedby={badLink !== false ? 'path-head-links-bad' : undefined}
     />
