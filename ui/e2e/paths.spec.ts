@@ -371,6 +371,68 @@ test('levels set in a form: written into ## Level with a badge, refused when the
   }
 });
 
+test('the head of a path set in a form: written into the frontmatter, a link that is none said, emptied fields removed', async ({ page }) => {
+  const slug = 'paths-e2e-h01';
+  const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'paths');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${slug}.md`);
+  const title = 'Path e2e h01';
+  writeFileSync(
+    file,
+    `---\ntitle: ${title}\nstatus: doing\nlinks: [https://example.org/a]\n---\n\n## Lernpunkte\n\n- [ ] Head e2e {#root}\n  - [ ] First e2e {#first}\n`,
+  );
+  try {
+    const problems = await pair(page, '/#view=paths');
+    await page.locator(`button[data-path="lib.nvim/${slug}"]`).click();
+    await expect(page.getByRole('list', { name: `Learning points of ${title}` })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Edit title, status, project and more …' }).click();
+    const form = page.getByRole('form', { name: 'Head of the path' });
+    await expect(form).toBeVisible();
+    await expect(form.locator('#path-head-title')).toHaveValue(title);
+    await expect(form.locator('#path-head-status')).toHaveValue('doing');
+    await expect(form.locator('#path-head-links')).toHaveValue('https://example.org/a');
+    await expectAccessible(page, 'the form of the head of a path');
+
+    // a link that is no web address: said, nothing sent
+    const before = readFileSync(file, 'utf8');
+    await form.locator('#path-head-links').fill('ftp://nope');
+    await form.getByRole('button', { name: 'Save head' }).click();
+    await expect(form.getByRole('alert')).toContainText('ftp://nope');
+    expect(readFileSync(file, 'utf8')).toBe(before);
+
+    // the change: only what changed is written
+    await form.locator('#path-head-title').fill('Path e2e h01 renamed');
+    await form.locator('#path-head-status').selectOption('parked');
+    await form.locator('#path-head-links').fill('https://example.org/a, https://example.org/b');
+    await form.locator('#path-head-icon').fill('🌙');
+    const answer = nextAnswer(page);
+    await form.getByRole('button', { name: 'Save head' }).click();
+    await answer;
+    // the keys the engine wrote, each line whole (the order of its keys is the engine's)
+    await expect.poll(() => readFileSync(file, 'utf8'), { timeout: WRITE_BUDGET }).toContain('title: Path e2e h01 renamed\nstatus: parked\n');
+    const written = readFileSync(file, 'utf8');
+    expect(written).toContain('\nlinks: [https://example.org/a, https://example.org/b]\n');
+    expect(written).toContain('\nicon: 🌙\n');
+    await expect(form).toHaveCount(0, { timeout: WRITE_BUDGET });
+    await expect(page.locator(`button[data-path="lib.nvim/${slug}"]`)).toContainText('Path e2e h01 renamed', { timeout: WRITE_BUDGET });
+
+    // emptied fields remove their keys
+    await page.getByRole('button', { name: 'Edit title, status, project and more …' }).click();
+    await expect(form).toBeVisible();
+    await form.locator('#path-head-links').fill('');
+    await form.locator('#path-head-icon').fill('');
+    const second = nextAnswer(page);
+    await form.getByRole('button', { name: 'Save head' }).click();
+    await second;
+    await expect.poll(() => readFileSync(file, 'utf8'), { timeout: WRITE_BUDGET }).not.toMatch(/links:|icon:/);
+    expect(problems).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    removeFile(file);
+  }
+});
+
 test.describe('the menu of a point with a mouse', () => {
   test.use({ hasTouch: false });
 

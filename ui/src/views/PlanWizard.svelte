@@ -284,6 +284,12 @@
       <input type="checkbox" bind:checked={form.hard} />
       <span>{t('plan.new.gate')}</span>
     </label>
+    {#if form.kind === 'project'}
+      <label class="check" data-hint={t('hint.form.plan.learning')}>
+        <input type="checkbox" bind:checked={form.learning} data-learning />
+        <span>{t('plan.new.learning')}</span>
+      </label>
+    {/if}
     <label data-hint={t('hint.form.plan.summary')}>
       <span>{t('plan.new.summary')}</span>
       <input spellcheck="true" type="text" bind:value={form.summary} maxlength="1000" aria-describedby="plan-summary-help" />

@@ -4816,6 +4816,51 @@ test('the plan wizard does not make a plan from a name the engine has not confir
   await expect(dialog).toHaveCount(0);
 });
 
+test('the project wizard makes a learning project from the learning template, and a plain project without it', async ({ page }) => {
+  await watchViolations(page);
+  await pair(page);
+  await showList(page);
+  // its name follows the kind ("Create a plan", "Create a project"): found by what it is labelled by
+  const dialog = page.locator('dialog[aria-labelledby="plan-title"]');
+  const files = join(state().vault, 'lib.nvim', 'ROADMAP', 'projects');
+  const learning = join(files, 'wizard-e2e-curriculum.md');
+  const plain = join(files, 'wizard-e2e-plain-project.md');
+  try {
+    await page.getByRole('menuitem', { name: 'Project', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Create a plan' }).click();
+    // the template is offered for a project only
+    await expect(dialog.getByRole('checkbox', { name: /Learning template/ })).toHaveCount(0);
+    await dialog.getByRole('radio', { name: 'Project' }).check();
+    const template = dialog.getByRole('checkbox', { name: /Learning template/ });
+    await expect(template).not.toBeChecked();
+    await dialog.getByLabel('Title', { exact: true }).fill('Wizard e2e plain project');
+    await dialog.getByLabel('Area of the plan file').selectOption('lib.nvim');
+    await expect(dialog.getByRole('status')).toHaveText('The project will be lib.nvim/wizard-e2e-plain-project');
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect.poll(() => existsSync(plain), { timeout: 15_000 }).toBe(true);
+    expect(readFileSync(plain, 'utf8')).not.toContain('## Lernpfade');
+    await expect(dialog).toBeHidden();
+
+    await page.getByRole('menuitem', { name: 'Project', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Create a plan' }).click();
+    await dialog.getByRole('radio', { name: 'Project' }).check();
+    await dialog.getByLabel('Title', { exact: true }).fill('Wizard e2e curriculum');
+    await dialog.getByLabel('Area of the plan file').selectOption('lib.nvim');
+    await dialog.getByRole('checkbox', { name: /Learning template/ }).check();
+    await expect(dialog.getByRole('status')).toHaveText('The project will be lib.nvim/wizard-e2e-curriculum');
+    await expectAccessible(page, 'the wizard of a learning project');
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect.poll(() => existsSync(learning), { timeout: 15_000 }).toBe(true);
+    const written = readFileSync(learning, 'utf8');
+    expect(written).toContain('## Lernpfade');
+    expect(written).toContain('## Takt');
+    expect(written).toContain('## Definition of done');
+  } finally {
+    removeFile(learning);
+    removeFile(plain);
+  }
+});
+
 test('a reminder set on a task comes back on the Today page when it is due', async ({ page }) => {
   await watchViolations(page);
   await pair(page);

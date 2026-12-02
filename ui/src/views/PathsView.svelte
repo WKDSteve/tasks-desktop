@@ -85,6 +85,7 @@
   let exercising = $state<string | null>(null);
   // The form of the levels of the open path (loaded when first opened; PathLevels.svelte).
   let editingLevels = $state(false);
+  let editingHead = $state(false);
   // What is typed into the open field (apart from `editing`, so that closing the field never leaves a binding on nothing).
   let draft = $state('');
   let root: HTMLElement | undefined = $state();
@@ -166,6 +167,7 @@
         folded = new Set();
         editing = null;
         editingLevels = false;
+        editingHead = false;
       }
       doc = answer;
       docProblem = false;
@@ -292,6 +294,7 @@
     conflict = false;
     editing = null;
     editingLevels = false;
+    editingHead = false;
     confirming = null;
     app.pathChoice = id;
   }
@@ -510,7 +513,12 @@
     await tick();
     root?.querySelector<HTMLElement>('[data-levels-open]')?.focus();
   }
-  /** The levels as the form holds them: true when the engine wrote them (the form closes then). */
+  async function closeHead(): Promise<void> {
+    editingHead = false;
+    await tick();
+    root?.querySelector<HTMLElement>('[data-head-open]')?.focus();
+  }
+  /** The levels (or the head) as the form holds them: true when the engine wrote them (the form closes then). */
   async function sendLevels(op: Parameters<App['write']>[0][number]): Promise<boolean> {
     const result = await send(op);
     return result !== null && result.results.every((r) => r.ok);
@@ -743,6 +751,23 @@
                 >
               </p>
             {/each}
+          {/if}
+          {#if app.can('path_set')}
+            {#if editingHead}
+              <section class="head-edit" aria-label={t('paths.head.form')}>
+                <h4>{t('paths.head.title')}</h4>
+                <Lazy
+                  {app}
+                  load={() => import('./PathHead.svelte')}
+                  extra={{ doc, busy, send: sendLevels, onclose: () => void closeHead() }}
+                  onfailed={() => (editingHead = false)}
+                />
+              </section>
+            {:else}
+              <p class="head-open">
+                <button type="button" data-head-open onclick={() => (editingHead = true)}>{t('paths.head.edit')}</button>
+              </p>
+            {/if}
           {/if}
           {#if game && app.can('path_levels')}
             {#if editingLevels}
@@ -1090,10 +1115,13 @@
     gap: 0.4rem;
   }
   .levels-open,
-  .levels-edit h4 {
+  .head-open,
+  .levels-edit h4,
+  .head-edit h4 {
     margin: 0;
   }
-  .levels-edit {
+  .levels-edit,
+  .head-edit {
     display: flex;
     flex-direction: column;
     gap: 0.4rem;

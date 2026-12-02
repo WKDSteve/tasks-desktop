@@ -2852,8 +2852,8 @@ export class App {
         inverses.push({ op: 'unpromote', container: inv.container, point: inv.point, id: inv.id, ...(inv.if_match ? { if_match: inv.if_match } : {}) });
         continue;
       }
-      // A plan or project file changed: its old values back, on the version the change left.
-      if (inv.op === 'plan_set' || inv.op === 'project_set') {
+      // A plan, project or path file changed: its old values back, on the version the change left.
+      if (inv.op === 'plan_set' || inv.op === 'project_set' || inv.op === 'path_set') {
         inverses.push({
           op: inv.op,
           id: inv.id,

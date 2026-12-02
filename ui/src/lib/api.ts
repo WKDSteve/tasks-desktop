@@ -132,9 +132,16 @@ export type Op =
       summary?: string;
       slug?: string;
       links?: string[];
+      /** `learning`: a curriculum of learning paths (`## Lernpfade` with the generated overview block of its paths). */
+      template?: 'learning';
     }
   /** The frontmatter of an open plan or project file; `null` removes a key (capabilities `plan_set`, `project_set`). */
   | { op: 'plan_set' | 'project_set'; id: string; patch: Record<string, unknown>; if_match?: string }
+  /**
+   * The head of an open learning path (capability `path_set`): `title`, `status`, `project`, `areas`, `links`, `icon`,
+   * `cover`, `tags`; `null` removes a key. The engine judges the change and answers an `inverse`.
+   */
+  | { op: 'path_set'; id: string; patch: Record<string, unknown>; if_match?: string }
   /** Finish a plan or a project by hand (capabilities `plan_close`, `project_close`); refused while something holds it open. */
   | { op: 'plan_close' | 'project_close'; id: string }
   /**

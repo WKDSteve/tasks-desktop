@@ -1,0 +1,192 @@
+// @vitest-environment jsdom
+// The head of a path set in the view (capability `path_set`): the form, loaded when opened, filled with the head the
+// engine read, sent as one `path_set` with only what changed on the version read and closed when written; a link that
+// is no web address said and not sent; the projects offered from the snapshot; none of it without the capability.
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { make, snapshot } from '../lib/appDouble';
+import type { PathDocument, PathEntry, PathProgress } from '../lib/contract';
+import PathsView from './PathsView.svelte';
+
+type Made = ReturnType<typeof make>;
+
+const progress = (p: Partial<PathProgress> = {}): PathProgress => ({ learned: 0, seen: 0, dropped: 0, open: 0, blocked: 0, total: 0, ...p });
+
+function entry(extra: Partial<PathEntry> = {}): PathEntry {
+  return {
+    id: 'lib/lua',
+    area: 'lib',
+    slug: 'lua',
+    title: 'Lua lernen',
+    status: 'doing',
+    areas: ['lib', 'tools'],
+    project: 'lib/curriculum',
+    links: ['https://www.lua.org'],
+    summary: '',
+    has_tree: true,
+    points: 2,
+    progress: progress({ open: 1, total: 1 }),
+    file: 'lib/ROADMAP/paths/lua.md',
+    etag: 'e1',
+    valid: true,
+    problems: [],
+    ...extra,
+  };
+}
+
+function doc(extra: Partial<PathEntry> = {}): PathDocument {
+  return {
+    kind: 'tasks.path',
+    rev: 'r',
+    digest: 'd',
+    path: entry(extra),
+    body: '',
+    body_truncated: false,
+    nodes: [
+      { index: 1, line: 10, depth: 0, children: 1, mark: '', derived: 'open', closed: false, label: 'Lua', key: 'lua', progress: progress({ open: 1, total: 1 }) },
+      { index: 2, line: 11, depth: 1, parent: 1, children: 0, mark: '[ ]', state: 'open', derived: 'open', closed: false, label: 'syntax', key: 'syntax', progress: progress({ open: 1, total: 1 }) },
+    ],
+    progress: progress({ open: 1, total: 1 }),
+    tree_problems: [],
+  } as unknown as PathDocument;
+}
+
+let mounted: ReturnType<typeof mount> | undefined;
+let made: Made | undefined;
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 4; i += 1) {
+    await tick();
+    await Promise.resolve();
+  }
+  flushSync();
+}
+
+async function show(opts: { capabilities?: string[] | null; doc?: PathDocument } = {}): Promise<{ m: Made; page: HTMLElement }> {
+  const m = make({ token: 't' });
+  made = m;
+  m.hub.capabilities = opts.capabilities === undefined ? null : opts.capabilities;
+  m.hub.doc = snapshot([], 'rev:1');
+  m.hub.pathsDoc = { kind: 'tasks.paths', rev: 'p1', digest: 'd', items: [entry()], incomplete: [] };
+  m.hub.pathDocs.set('lib/lua', opts.doc ?? doc());
+  await m.app.start(null);
+  const page = document.createElement('div');
+  document.body.append(page);
+  mounted = mount(PathsView, { target: page, props: { app: m.app } });
+  await settle();
+  await vi.waitFor(() => expect(page.querySelector('[data-point="syntax"]')).not.toBeNull());
+  return { m, page };
+}
+
+const sentOps = (m: Made) => m.hub.sent.flatMap((r) => r.ops);
+function type(input: HTMLInputElement, value: string): void {
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+function choose(select: HTMLSelectElement, value: string): void {
+  select.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+afterEach(() => {
+  if (mounted) void unmount(mounted);
+  mounted = undefined;
+  made?.app.stop();
+  made = undefined;
+  document.body.replaceChildren();
+});
+
+async function openForm(page: HTMLElement): Promise<HTMLFormElement> {
+  page.querySelector<HTMLButtonElement>('[data-head-open]')!.click();
+  await vi.waitFor(() => expect(page.querySelector('[data-head-form]')).not.toBeNull());
+  await settle();
+  return page.querySelector<HTMLFormElement>('[data-head-form]')!;
+}
+const field = (form: HTMLElement, id: string) => form.querySelector<HTMLInputElement>(`#${id}`)!;
+
+describe('PathsView: setting the head of a path', () => {
+  it('fills the form with the head read, sends only what changed as one path_set on the version read, and closes', async () => {
+    const { m, page } = await show();
+    const form = await openForm(page);
+    expect(field(form, 'path-head-title').value).toBe('Lua lernen');
+    expect(field(form, 'path-head-status').value).toBe('doing');
+    expect(field(form, 'path-head-areas').value).toBe('lib, tools');
+    expect(field(form, 'path-head-links').value).toBe('https://www.lua.org');
+    type(field(form, 'path-head-title'), 'Lua richtig lernen');
+    choose(form.querySelector<HTMLSelectElement>('#path-head-status')!, 'parked');
+    type(field(form, 'path-head-links'), '');
+    type(field(form, 'path-head-icon'), '🌙');
+    form.requestSubmit();
+    await vi.waitFor(() =>
+      expect(sentOps(m)).toEqual([
+        {
+          op: 'path_set',
+          id: 'lib/lua',
+          patch: { title: 'Lua richtig lernen', status: 'parked', links: null, icon: '🌙' },
+          if_match: 'e1',
+        },
+      ]),
+    );
+    await vi.waitFor(() => expect(page.querySelector('[data-head-form]')).toBeNull());
+    // the focus goes back to the button that opened the form, not to the page
+    await vi.waitFor(() => expect(document.activeElement?.matches('[data-head-open]')).toBe(true));
+  });
+
+  it('sends nothing for a form that was not changed, and says so', async () => {
+    const { m, page } = await show();
+    const form = await openForm(page);
+    form.requestSubmit();
+    await vi.waitFor(() => expect(form.querySelector('[data-head-unchanged]')).not.toBeNull());
+    expect(sentOps(m)).toEqual([]);
+  });
+
+  it('says a link that is no web address and sends nothing', async () => {
+    const { m, page } = await show();
+    const form = await openForm(page);
+    type(field(form, 'path-head-links'), 'ftp://x, https://ok.example');
+    form.requestSubmit();
+    await settle();
+    expect(sentOps(m)).toEqual([]);
+    expect(form.querySelector('[role="alert"]')?.textContent).toContain('ftp://x');
+    expect(field(form, 'path-head-links').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('offers the open projects of the snapshot, the one the path names too, and a project can be taken away', async () => {
+    const { m, page } = await show();
+    m.hub.doc = { ...snapshot([], 'rev:2'), projects: [{ id: 'lib/curriculum', title: 'Curriculum', status: 'doing' }, { id: 'lib/old', title: 'Old', status: 'done' }, { id: 'lib/new', title: 'New' }] } as never;
+    await m.app.refresh();
+    await settle();
+    const form = await openForm(page);
+    const select = form.querySelector<HTMLSelectElement>('#path-head-project')!;
+    expect([...select.options].map((o) => o.value)).toEqual(['', 'lib/curriculum', 'lib/new']);
+    expect(select.value).toBe('lib/curriculum');
+    choose(select, '');
+    form.requestSubmit();
+    await vi.waitFor(() => expect(sentOps(m)).toEqual([{ op: 'path_set', id: 'lib/lua', patch: { project: null }, if_match: 'e1' }]));
+  });
+
+  it('offers the pictures of the path as covers', async () => {
+    const d = doc();
+    d.path.assets = ['assets/cover.png', 'assets/badges/star.png', 'assets/notes.txt'];
+    const { m, page } = await show({ doc: d });
+    const form = await openForm(page);
+    const select = form.querySelector<HTMLSelectElement>('#path-head-cover')!;
+    expect([...select.options].map((o) => o.value)).toEqual(['', 'assets/cover.png']);
+    choose(select, 'assets/cover.png');
+    form.requestSubmit();
+    await vi.waitFor(() => expect(sentOps(m)).toEqual([{ op: 'path_set', id: 'lib/lua', patch: { cover: 'assets/cover.png' }, if_match: 'e1' }]));
+  });
+
+  it('gives the focus back to the button that opened the form on Cancel', async () => {
+    const { page } = await show();
+    const form = await openForm(page);
+    [...form.querySelectorAll('button')].find((b) => b.textContent === 'Abbrechen')!.click();
+    await vi.waitFor(() => expect(page.querySelector('[data-head-form]')).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement?.matches('[data-head-open]')).toBe(true));
+  });
+
+  it('offers nothing without the capability', async () => {
+    const { page } = await show({ capabilities: ['paths', 'path'] });
+    expect(page.querySelector('[data-head-open]')).toBeNull();
+  });
+});

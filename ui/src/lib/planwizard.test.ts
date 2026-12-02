@@ -14,6 +14,13 @@ import {
 const form = (extra: Partial<PlanForm> = {}): PlanForm => ({ ...emptyForm('lib.nvim'), title: 'A plan', ...extra });
 
 describe('planOp', () => {
+  it('a project made from the learning template names it, a project without it and a plan never do', () => {
+    expect(planOp(form({ kind: 'project', learning: true }))).toMatchObject({ op: 'project_new', template: 'learning' });
+    expect(planOp(form({ kind: 'project' }))).not.toHaveProperty('template');
+    // the plan form has no such field: whatever it held, the plan sends none
+    expect(planOp(form({ kind: 'plan', learning: true }))).not.toHaveProperty('template');
+  });
+
   it('sends only what was filled in', () => {
     expect(planOp(form())).toEqual({ op: 'plan_new', area: 'lib.nvim', title: 'A plan', areas: ['lib.nvim'] });
   });

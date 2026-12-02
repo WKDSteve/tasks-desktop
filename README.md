@@ -601,6 +601,12 @@ per level a threshold in XP or percent, a name, a badge (a picture of the path's
 reward for the whole path. The engine writes them into `## Level` as one change (`path_levels`, undone in the toast) and
 judges them; a refusal (thresholds that fall, a name too long) is said and the form stays open. **XP of the task …** in
 the menu of a promoted point sets the `xp:` of its task (`set`), which the point counts.
+**Edit title, status, project and more …** (capability `path_set`) opens the head of the path as a form: title, status (planning,
+doing, parked), project (the open projects), areas, links, icon and cover (a picture of the path's `assets/`). Only what
+changed is sent, as one `path_set` on the version read (a path changed meanwhile is a conflict, never overwritten); an
+emptied field removes its key, and the toast undoes it. The engine judges every rule (an unknown project, an icon that is
+none) and its reason is shown. The tags of a path are not offered: the engine does not hand them out in `tasks.paths`
+yet, and a field that cannot show what is there would overwrite it blind.
 
 The view **Learning plans › Competence map** (`#view=pathmap`, an engine with learning paths) draws the paths as a map: each
 path a box with its stage by colour, symbol and word (finished, in progress, waits for …, not started, paused), its
@@ -1071,7 +1077,7 @@ project the last plan takes with it is named. The plan view offers the same for 
 (*Finish the plan ...*), also for a plan that is in no project. A chosen plan and a project's page show the links
 of the file (drawn as links, changed in the field above them with `plan_set`/`project_set`) and the files of its
 folder, with the same buttons to attach as a task has; the first one makes the plain file a folder (capabilities
-`plan_links`, `plan_assets`, tasks.nvim `ec53a8f` on). The head of the page switches to another project. The plan wizard makes a project too (`project_new`), and a plan can be made in a project and one of
+`plan_links`, `plan_assets`, tasks.nvim `ec53a8f` on). The head of the page switches to another project. The plan wizard makes a project too (`project_new`; **Learning template** gives it the layout of a learning project: goal and competence level, a *Lernpfade* section with the generated overview of its paths, rhythm, definition of done), and a plan can be made in a project and one of
 its stages. The filter of the list has the field *Project*: the tasks of the project's plans and its own (the page
 reads which plan belongs to which project from the snapshot). A saved view groups by *Project* too (read only, like
 *Readiness*: a card is not dragged to another project; the group is named by the project's title, and a task stands in

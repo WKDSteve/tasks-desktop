@@ -535,7 +535,7 @@ pub(super) async fn search_route(
 /// the path below the task and its link, never the image. `project_new`, `plan_set` and `project_set` make a project file
 /// and change the frontmatter of an open plan or project file (the project level); the engine judges the relation.
 /// `plan_close` and `project_close` finish a plan or a project by hand; the engine refuses while something holds it open.
-pub(super) const OPS_ALLOWED: [&str; 48] = [
+pub(super) const OPS_ALLOWED: [&str; 49] = [
     "set",
     "new",
     "reorder",
@@ -594,6 +594,8 @@ pub(super) const OPS_ALLOWED: [&str; 48] = [
     "unpromote",
     "path_reward",
     "path_levels",
+    // the head of a learning path (capability `path_set`): title, status, project, areas, links, icon, cover, tags
+    "path_set",
     // no task changes: the engine writes down the figures of today in its series (`tasks.history`); not for devices
     "history_record",
 ];

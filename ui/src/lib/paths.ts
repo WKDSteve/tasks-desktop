@@ -7,7 +7,8 @@
 // enough, whether a parent is closed is the engine's.
 
 import type { Op } from './api';
-import type { LevelsSpec, PathLevel, PathNode, PathProgress } from './contract';
+import type { LevelsSpec, PathEntry, PathLevel, PathNode, PathProgress } from './contract';
+import { badLink, parseList } from './fields';
 
 /** The state of a learning point that has a mark of its own (a leaf). */
 export type PointState = NonNullable<PathNode['state']>;
@@ -372,4 +373,71 @@ export function levelsOp(id: string, etag: string | undefined, rows: readonly Le
  */
 export function taskXpOp(task: string, etag: string | undefined, xp: number | 'clear'): Op {
   return { op: 'set', id: task, patch: { xp: xp === 'clear' ? null : xp }, ...match(etag) };
+}
+
+// ── the head of a path, as a form (capability `path_set`) ──
+
+/** What the form of a path's head holds: the texts as typed (lists comma separated). */
+export interface HeadForm {
+  title: string;
+  status: PathStatus;
+  /** The id of the project the path belongs to, or empty. */
+  project: string;
+  areas: string;
+  links: string;
+  /** An emoji, a file below `assets/` or a word of the icon words, or empty. */
+  icon: string;
+  /** A picture below `assets/`, or empty. */
+  cover: string;
+}
+
+export type PathStatus = 'planning' | 'doing' | 'parked';
+/** The states a path is changed to by hand (a path is finished with `path_close`, not by a status). */
+export const PATH_STATUSES: readonly PathStatus[] = ['planning', 'doing', 'parked'];
+
+/** The head of path `entry` as the form starts from it (what the engine read). */
+export function headForm(entry: Pick<PathEntry, 'title' | 'status' | 'project' | 'areas' | 'links' | 'icon' | 'cover'>): HeadForm {
+  return {
+    title: entry.title,
+    status: entry.status === 'doing' || entry.status === 'parked' ? entry.status : 'planning',
+    project: entry.project ?? '',
+    areas: (entry.areas ?? []).join(', '),
+    links: (entry.links ?? []).join(', '),
+    icon: entry.icon?.value ?? '',
+    cover: entry.cover ?? '',
+  };
+}
+
+const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/**
+ * The `path_set` that turns the head `before` into what the form holds, on the version read: only the keys that changed
+ * are sent (none: `null`, nothing to write), an emptied field removes its key (`null`), a title cannot be removed. A
+ * link that is no web address is named, never sent (`{ badLink }`); every other rule (a project that does not exist, an
+ * icon that is none, a cover that is no picture of the path) is the engine's, which refuses with its reason.
+ */
+export function headOp(
+  id: string,
+  etag: string | undefined,
+  before: HeadForm,
+  form: HeadForm,
+): Op | { badLink: string } | null {
+  const patch: Record<string, unknown> = {};
+  const title = form.title.trim();
+  if (title !== '' && title !== before.title) patch['title'] = title;
+  if (form.status !== before.status) patch['status'] = form.status;
+  const project = form.project.trim();
+  if (project !== before.project) patch['project'] = project === '' ? null : project;
+  const areas = parseList(form.areas);
+  if (!sameList(areas, parseList(before.areas))) patch['areas'] = areas.length > 0 ? areas : null;
+  const links = parseList(form.links);
+  const badOne = badLink(links);
+  if (badOne !== null) return { badLink: badOne };
+  if (!sameList(links, parseList(before.links))) patch['links'] = links.length > 0 ? links : null;
+  const icon = form.icon.trim();
+  if (icon !== before.icon) patch['icon'] = icon === '' ? null : icon;
+  const cover = form.cover.trim();
+  if (cover !== before.cover) patch['cover'] = cover === '' ? null : cover;
+  if (Object.keys(patch).length === 0) return null;
+  return { op: 'path_set', id, patch, ...match(etag) };
 }

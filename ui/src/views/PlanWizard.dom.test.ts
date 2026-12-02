@@ -75,3 +75,28 @@ describe('plan wizard, the two ways to name the target', () => {
     expect(document.querySelector<HTMLInputElement>('#plan-target-title')?.value).toBe('A new target');
   });
 });
+
+describe('plan wizard, the learning template', () => {
+  it('offers the template for a project only, and keeps the choice while the form is open', async () => {
+    const m = make({ token: 't' });
+    made = m;
+    m.hub.capabilities = null;
+    await m.app.start(null);
+    m.app.stop();
+    const target = document.createElement('div');
+    document.body.append(target);
+    mounted = mount(PlanWizard, { target, props: { app: m.app } });
+    m.app.openPlanWizard('plan');
+    await settle();
+    expect(document.querySelector('[data-learning]')).toBeNull();
+    const kind = document.querySelector<HTMLInputElement>('input[name="plan-kind"][value="project"]')!;
+    kind.click();
+    await settle();
+    const box = document.querySelector<HTMLInputElement>('[data-learning]')!;
+    expect(box).not.toBeNull();
+    expect(box.checked).toBe(false);
+    box.click();
+    await settle();
+    expect(document.querySelector<HTMLInputElement>('[data-learning]')?.checked).toBe(true);
+  });
+});

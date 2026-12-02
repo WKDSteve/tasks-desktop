@@ -1587,6 +1587,8 @@ export const OPS_ALLOWED = [
   'unpromote',
   'path_reward',
   'path_levels',
+  // the head of a learning path (title, status, project, areas, links, icon, cover, tags)
+  'path_set',
   // the contacts: a person of a third party, a file of their own
   'contact_new',
   'contact_set',

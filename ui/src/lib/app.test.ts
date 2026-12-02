@@ -3494,6 +3494,44 @@ describe('writing', () => {
       ]);
     });
 
+    it('changes the head of a path through path_set and takes it back with its inverse, on the version it left', async () => {
+      const { app, hub } = await ready([], { capabilities: ['path_set'] });
+      hub.next_ops = {
+        kind: 'tasks.result',
+        ok: true,
+        dry_run: false,
+        results: [
+          {
+            n: 1,
+            op: 'path_set',
+            id: 'pub/lua',
+            ok: true,
+            outcome: 'changed',
+            changed_ids: ['pub/lua'],
+            etag_before: 'sha256:a',
+            etag_after: 'sha256:b',
+            inverse: { op: 'path_set', id: 'pub/lua', patch: { status: 'doing', title: 'Lua' }, if_match: 'sha256:b' },
+          },
+        ],
+      } as unknown as Result;
+      await app.write([{ op: 'path_set', id: 'pub/lua', patch: { status: 'parked', title: 'Lua 2' }, if_match: 'sha256:a' }]);
+      expect(app.toast?.undo).toEqual([{ op: 'path_set', id: 'pub/lua', patch: { status: 'doing', title: 'Lua' }, if_match: 'sha256:b' }]);
+      await app.undo();
+      expect(hub.sent[1]?.ops).toEqual([{ op: 'path_set', id: 'pub/lua', patch: { status: 'doing', title: 'Lua' }, if_match: 'sha256:b' }]);
+    });
+
+    it('makes a project from the learning template with project_new and template learning', async () => {
+      const { app, hub } = await ready([], { capabilities: ['plan_new', 'project_new'] });
+      hub.next_ops = {
+        kind: 'tasks.result',
+        ok: true,
+        dry_run: false,
+        results: [{ n: 1, op: 'project_new', id: 'pub/curriculum', ok: true, outcome: 'created', changed_ids: ['pub/curriculum'] }],
+      } as unknown as Result;
+      expect(await app.createPlan({ ...emptyForm('pub', 'project'), title: 'Curriculum', learning: true })).toBe('pub/curriculum');
+      expect(hub.sent[0]?.ops[0]).toMatchObject({ op: 'project_new', area: 'pub', title: 'Curriculum', template: 'learning' });
+    });
+
     it('takes back a learning point by the inverse of node_set (state, reason and note) and a promote by unpromote', async () => {
       const { app, hub } = await ready();
       const result = (inverse: Record<string, unknown>) =>

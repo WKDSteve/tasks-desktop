@@ -35,6 +35,8 @@ export interface PlanForm {
   summary: string;
   /** Web addresses of the plan (http/https), comma separated; sent only where the engine takes them (`plan_links`). */
   links: string;
+  /** A project only: made from the learning template (a curriculum of learning paths, `template: 'learning'`). */
+  learning: boolean;
   /** A plan only: the project it belongs to (an id), or empty. */
   project: string;
   /** A plan only: its stage in that project (one of the project's phases), or empty. */
@@ -55,6 +57,7 @@ export function emptyForm(area = '', kind: PlanKind = 'plan', project = ''): Pla
     hard: false,
     summary: '',
     links: '',
+    learning: false,
     project: kind === 'plan' ? project : '',
     phase: '',
   };
@@ -89,7 +92,7 @@ export function planOp(form: PlanForm, newTarget = ''): Op {
     ...(summary !== '' ? { summary } : {}),
     ...(links.length > 0 ? { links } : {}),
   };
-  if (form.kind === 'project') return { op: 'project_new', ...common };
+  if (form.kind === 'project') return { op: 'project_new', ...common, ...(form.learning ? { template: 'learning' as const } : {}) };
   return {
     op: 'plan_new',
     ...common,

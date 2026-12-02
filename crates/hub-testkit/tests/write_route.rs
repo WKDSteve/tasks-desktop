@@ -398,6 +398,9 @@ async fn a_plan_may_be_asked_for_and_an_unknown_operation_is_not() {
         r#"{"dry_run":true,"ops":[{"op":"plan_set","id":"alpha.nvim/p","patch":{"phase":null}}]}"#,
         r#"{"dry_run":true,"ops":[{"op":"project_set","id":"alpha.nvim/p","patch":{"status":"doing"}}]}"#,
         r#"{"dry_run":true,"ops":[{"op":"plan_close","id":"alpha.nvim/p"}]}"#,
+        // The head of a learning path, and a project made from the learning template.
+        r#"{"dry_run":true,"ops":[{"op":"path_set","id":"alpha.nvim/p","patch":{"status":"doing"}}]}"#,
+        r#"{"dry_run":true,"ops":[{"op":"project_new","area":"alpha.nvim","title":"A curriculum","template":"learning"}]}"#,
         r#"{"dry_run":true,"ops":[{"op":"project_close","id":"alpha.nvim/p"}]}"#,
     ] {
         let (status, doc) = post(&r, "/api/tasks/ops", body, JSON, true).await;

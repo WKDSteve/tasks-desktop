@@ -1,0 +1,83 @@
+// The head of a path as a form (lib/paths.ts, capability `path_set`): the engine's head turned into the form and back
+// into the one operation with only what changed. No rule of the engine is tested (or made) here: a project that does
+// not exist, an icon that is none and a cover that is no picture are the engine's to judge.
+import { describe, expect, it } from 'vitest';
+import { headForm, headOp, PATH_STATUSES } from './paths';
+
+const ENTRY = {
+  title: 'Lua lernen',
+  status: 'doing' as const,
+  project: 'lib/curriculum',
+  areas: ['lib', 'tools'],
+  links: ['https://www.lua.org'],
+  icon: { kind: 'emoji' as const, value: '🌙' },
+  cover: 'assets/cover.png',
+};
+
+describe('headForm', () => {
+  it('turns the head the engine read into the texts of the form', () => {
+    expect(headForm(ENTRY)).toEqual({
+      title: 'Lua lernen',
+      status: 'doing',
+      project: 'lib/curriculum',
+      areas: 'lib, tools',
+      links: 'https://www.lua.org',
+      icon: '🌙',
+      cover: 'assets/cover.png',
+    });
+  });
+
+  it('reads a path without a head field as empty, and a status that is none (or done) as planning', () => {
+    expect(headForm({ title: 'T', areas: [] })).toEqual({ title: 'T', status: 'planning', project: '', areas: '', links: '', icon: '', cover: '' });
+    expect(headForm({ title: 'T', areas: [], status: 'done' }).status).toBe('planning');
+  });
+
+  it('offers the three states a path is moved between by hand, not done', () => {
+    expect(PATH_STATUSES).toEqual(['planning', 'doing', 'parked']);
+  });
+});
+
+describe('headOp', () => {
+  const before = headForm(ENTRY);
+
+  it('sends nothing for a form that was not changed', () => {
+    expect(headOp('lib/lua', 'e1', before, { ...before })).toBeNull();
+    // the same list written with other blanks is no change
+    expect(headOp('lib/lua', 'e1', before, { ...before, areas: ' lib ,tools ' })).toBeNull();
+  });
+
+  it('sends only the keys that changed, on the version read', () => {
+    expect(headOp('lib/lua', 'e1', before, { ...before, title: '  Lua richtig  ', status: 'parked' })).toEqual({
+      op: 'path_set',
+      id: 'lib/lua',
+      patch: { title: 'Lua richtig', status: 'parked' },
+      if_match: 'e1',
+    });
+  });
+
+  it('removes a key whose field was emptied (null), also a list', () => {
+    expect(headOp('lib/lua', undefined, before, { ...before, project: '', links: '', areas: '', icon: ' ', cover: '' })).toEqual({
+      op: 'path_set',
+      id: 'lib/lua',
+      patch: { project: null, links: null, areas: null, icon: null, cover: null },
+    });
+  });
+
+  it('sends a list as a list, in the order typed', () => {
+    expect(headOp('lib/lua', 'e1', before, { ...before, areas: 'tools, lib, docs', links: 'https://a.example, https://b.example' })).toMatchObject({
+      patch: { areas: ['tools', 'lib', 'docs'], links: ['https://a.example', 'https://b.example'] },
+    });
+  });
+
+  it('sends a list written in another order (the order is the first area, the engine keeps it)', () => {
+    expect(headOp('lib/lua', 'e1', before, { ...before, areas: 'tools, lib' })).toMatchObject({ patch: { areas: ['tools', 'lib'] } });
+  });
+
+  it('never empties the title: a blank one is left as it was', () => {
+    expect(headOp('lib/lua', 'e1', before, { ...before, title: '   ' })).toBeNull();
+  });
+
+  it('names a link that is no web address and sends nothing', () => {
+    expect(headOp('lib/lua', 'e1', before, { ...before, links: 'https://ok.example, ftp://x' })).toEqual({ badLink: 'ftp://x' });
+  });
+});

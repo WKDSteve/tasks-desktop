@@ -1,0 +1,68 @@
+// The words of the form of a path's head (PathHead.svelte), in both languages. They are here and not in
+// `i18n-de`/`i18n-en` because only that form, which is loaded on demand, uses them (tools/check-bundle-size.py; the
+// start is at its budget). The words the path view itself shows (the button, the title of the form) stay in the tables.
+
+import type { Lang } from '../lib/i18n';
+
+const WORDS = {
+  de: {
+    'hint': 'Der Kopf der Pfad-Datei. Die Engine schreibt die Änderung und prüft sie (ein unbekanntes Projekt, ein Icon, das keins ist, werden mit Grund abgelehnt).',
+    'title': 'Titel',
+    'status': 'Stand',
+    'project': 'Projekt',
+    'no_project': '(keins)',
+    'areas': 'Bereiche',
+    'areas_hint': 'Komma getrennt',
+    'links': 'Links',
+    'links_hint': 'Webadressen, Komma getrennt',
+    'icon': 'Icon',
+    'icon_hint': 'Ein Emoji, eine Bilddatei unter assets/ oder ein Icon-Wort',
+    'cover': 'Titelbild',
+    'no_cover': '(keins)',
+    'no_pictures': 'Titelbilder sind Bilder im Ordner assets/ des Pfads; dort liegt noch keins.',
+    'save': 'Kopf speichern',
+    'cancel': 'Abbrechen',
+    'unchanged': 'Nichts geändert.',
+    'hint.title': 'Der Name des Pfads, wie er in der Liste steht. Die ID (der Dateiname) bleibt.',
+    'hint.status': 'Wo der Pfad als Ganzes steht: in Planung, läuft oder zurückgestellt. Erledigt wird ein Pfad, wenn alle Punkte zu sind.',
+    'hint.project': 'Das Projekt, zu dem der Pfad gehört; leer nimmt ihn aus dem Projekt.',
+    'hint.areas': 'Die Bereiche, die der Pfad berührt, Komma getrennt.',
+    'hint.links': 'Webadressen (http oder https), die oben am Pfad stehen, Komma getrennt.',
+    'hint.icon': 'Ein Emoji, eine Bilddatei unter assets/ des Pfads (assets/icon.png) oder ein Icon-Wort; leer entfernt es.',
+    'hint.cover': 'Ein Bild aus assets/ des Pfads, groß über dem Pfad; leer entfernt es.',
+  },
+  en: {
+    'hint': 'The head of the path file. The engine writes the change and checks it (an unknown project, an icon that is none, are refused with the reason).',
+    'title': 'Title',
+    'status': 'Status',
+    'project': 'Project',
+    'no_project': '(none)',
+    'areas': 'Areas',
+    'areas_hint': 'Comma separated',
+    'links': 'Links',
+    'links_hint': 'Web addresses, comma separated',
+    'icon': 'Icon',
+    'icon_hint': 'An emoji, an image file below assets/ or an icon word',
+    'cover': 'Cover',
+    'no_cover': '(none)',
+    'no_pictures': 'Covers are pictures in the folder assets/ of the path; there is none yet.',
+    'save': 'Save head',
+    'cancel': 'Cancel',
+    'unchanged': 'Nothing changed.',
+    'hint.title': 'The name of the path as the list shows it. The id (the file name) stays.',
+    'hint.status': 'Where the path stands as a whole: planning, doing or parked. A path is finished when every point is closed.',
+    'hint.project': 'The project the path belongs to; empty takes it out of the project.',
+    'hint.areas': 'The areas the path touches, comma separated.',
+    'hint.links': 'Web addresses (http or https) shown at the top of the path, comma separated.',
+    'hint.icon': 'An emoji, an image file below assets/ of the path (assets/icon.png) or an icon word; empty removes it.',
+    'hint.cover': 'A picture from assets/ of the path, shown large above the path; empty removes it.',
+  },
+} as const;
+
+export type HeadWord = keyof (typeof WORDS)['en'];
+
+/** A word of the form in the language of the page, `{name}` filled from `params`. */
+export function headWord(lang: Lang, key: HeadWord, params: Record<string, string | number> = {}): string {
+  const table: Record<HeadWord, string> = lang === 'de' ? WORDS.de : WORDS.en;
+  return table[key].replace(/\{(\w+)\}/g, (all, name: string) => (Object.hasOwn(params, name) ? String(params[name]) : all));
+}
