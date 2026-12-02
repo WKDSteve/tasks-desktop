@@ -311,7 +311,10 @@ mod tests {
 
     #[test]
     fn a_bundle_that_is_broken_leaves_nothing_behind() {
-        let folder = scratch("broken");
+        // The bundle folder sits in a folder of this test: `../out.txt` would land beside it, where no other
+        // program's `out.txt` can be (the temp dir itself is shared).
+        let parent = scratch("broken");
+        let folder = parent.join("bundle");
         for bytes in [
             packed(&[("../out.txt", b"x")]),
             packed(&[("a\\b.txt", b"x")]),
@@ -333,7 +336,7 @@ mod tests {
         assert!(unpack(&cut.finish().unwrap(), &folder).is_err());
         let left = fs::read_dir(&folder).map_or(0, Iterator::count);
         assert_eq!(left, 0, "nothing half-done stays");
-        assert!(!scratch("broken").with_file_name("out.txt").exists());
-        let _ = fs::remove_dir_all(&folder);
+        assert!(!parent.join("out.txt").exists(), "nothing lands beside it");
+        let _ = fs::remove_dir_all(&parent);
     }
 }
