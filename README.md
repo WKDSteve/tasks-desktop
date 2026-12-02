@@ -602,11 +602,11 @@ reward for the whole path. The engine writes them into `## Level` as one change 
 judges them; a refusal (thresholds that fall, a name too long) is said and the form stays open. **XP of the task …** in
 the menu of a promoted point sets the `xp:` of its task (`set`), which the point counts.
 **Edit title, status, project and more …** (capability `path_set`) opens the head of the path as a form: title, status (planning,
-doing, parked), project (the open projects), areas, links, icon and cover (a picture of the path's `assets/`). Only what
+doing, parked), project (the open projects), areas, tags (an engine with `path_tags`), links, icon and cover (a picture of the path's `assets/`). Only what
 changed is sent, as one `path_set` on the version read (a path changed meanwhile is a conflict, never overwritten); an
 emptied field removes its key, and the toast undoes it. The engine judges every rule (an unknown project, an icon that is
-none) and its reason is shown. The tags of a path are not offered: the engine does not hand them out in `tasks.paths`
-yet, and a field that cannot show what is there would overwrite it blind.
+none) and its reason is shown. Without `path_tags` the tags field is not offered: a field that cannot show what is there would
+overwrite it blind.
 
 The view **Learning plans › Competence map** (`#view=pathmap`, an engine with learning paths) draws the paths as a map: each
 path a box with its stage by colour, symbol and word (finished, in progress, waits for …, not started, paused), its

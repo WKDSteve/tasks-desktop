@@ -379,7 +379,7 @@ test('the head of a path set in a form: written into the frontmatter, a link tha
   const title = 'Path e2e h01';
   writeFileSync(
     file,
-    `---\ntitle: ${title}\nstatus: doing\nlinks: [https://example.org/a]\n---\n\n## Lernpunkte\n\n- [ ] Head e2e {#root}\n  - [ ] First e2e {#first}\n`,
+    `---\ntitle: ${title}\nstatus: doing\ntags: [rust]\nlinks: [https://example.org/a]\n---\n\n## Lernpunkte\n\n- [ ] Head e2e {#root}\n  - [ ] First e2e {#first}\n`,
   );
   try {
     const problems = await pair(page, '/#view=paths');
@@ -392,6 +392,8 @@ test('the head of a path set in a form: written into the frontmatter, a link tha
     await expect(form.locator('#path-head-title')).toHaveValue(title);
     await expect(form.locator('#path-head-status')).toHaveValue('doing');
     await expect(form.locator('#path-head-links')).toHaveValue('https://example.org/a');
+    // the tags the engine hands out (capability path_tags)
+    await expect(form.locator('#path-head-tags')).toHaveValue('rust');
     await expectAccessible(page, 'the form of the head of a path');
 
     // a link that is no web address: said, nothing sent
@@ -406,6 +408,7 @@ test('the head of a path set in a form: written into the frontmatter, a link tha
     await form.locator('#path-head-status').selectOption('parked');
     await form.locator('#path-head-links').fill('https://example.org/a, https://example.org/b');
     await form.locator('#path-head-icon').fill('🌙');
+    await form.locator('#path-head-tags').fill('rust, on-workstation');
     const answer = nextAnswer(page);
     await form.getByRole('button', { name: 'Save head' }).click();
     await answer;
@@ -414,6 +417,7 @@ test('the head of a path set in a form: written into the frontmatter, a link tha
     const written = readFileSync(file, 'utf8');
     expect(written).toContain('\nlinks: [https://example.org/a, https://example.org/b]\n');
     expect(written).toContain('\nicon: 🌙\n');
+    expect(written).toContain('\ntags: [rust, on-workstation]\n');
     await expect(form).toHaveCount(0, { timeout: WRITE_BUDGET });
     await expect(page.locator(`button[data-path="lib.nvim/${slug}"]`)).toContainText('Path e2e h01 renamed', { timeout: WRITE_BUDGET });
 
@@ -422,10 +426,11 @@ test('the head of a path set in a form: written into the frontmatter, a link tha
     await expect(form).toBeVisible();
     await form.locator('#path-head-links').fill('');
     await form.locator('#path-head-icon').fill('');
+    await form.locator('#path-head-tags').fill('');
     const second = nextAnswer(page);
     await form.getByRole('button', { name: 'Save head' }).click();
     await second;
-    await expect.poll(() => readFileSync(file, 'utf8'), { timeout: WRITE_BUDGET }).not.toMatch(/links:|icon:/);
+    await expect.poll(() => readFileSync(file, 'utf8'), { timeout: WRITE_BUDGET }).not.toMatch(/links:|icon:|tags:/);
     expect(problems).toEqual([]);
     expect(await violations(page)).toEqual([]);
   } finally {

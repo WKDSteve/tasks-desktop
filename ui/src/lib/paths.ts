@@ -384,6 +384,8 @@ export interface HeadForm {
   /** The id of the project the path belongs to, or empty. */
   project: string;
   areas: string;
+  /** The tags of the path (capability `path_tags`), comma separated; empty where the engine does not say them. */
+  tags: string;
   links: string;
   /** An emoji, a file below `assets/` or a word of the icon words, or empty. */
   icon: string;
@@ -396,12 +398,13 @@ export type PathStatus = 'planning' | 'doing' | 'parked';
 export const PATH_STATUSES: readonly PathStatus[] = ['planning', 'doing', 'parked'];
 
 /** The head of path `entry` as the form starts from it (what the engine read). */
-export function headForm(entry: Pick<PathEntry, 'title' | 'status' | 'project' | 'areas' | 'links' | 'icon' | 'cover'>): HeadForm {
+export function headForm(entry: Pick<PathEntry, 'title' | 'status' | 'project' | 'areas' | 'tags' | 'links' | 'icon' | 'cover'>): HeadForm {
   return {
     title: entry.title,
     status: entry.status === 'doing' || entry.status === 'parked' ? entry.status : 'planning',
     project: entry.project ?? '',
     areas: (entry.areas ?? []).join(', '),
+    tags: (entry.tags ?? []).join(', '),
     links: (entry.links ?? []).join(', '),
     icon: entry.icon?.value ?? '',
     cover: entry.cover ?? '',
@@ -432,6 +435,9 @@ export function headOp(
   if (project !== before.project) patch['project'] = project === '' ? null : project;
   const areas = parseList(form.areas);
   if (!sameList(areas, parseList(before.areas))) patch['areas'] = areas.length > 0 ? areas : null;
+  // an engine that does not say the tags leaves both sides empty, so nothing is sent for a field that is not shown
+  const tags = parseList(form.tags);
+  if (!sameList(tags, parseList(before.tags))) patch['tags'] = tags.length > 0 ? tags : null;
   const links = parseList(form.links);
   const had = parseList(before.links);
   // only what the person added is judged: a link the file already holds is the engine's to keep (it tolerates the faults

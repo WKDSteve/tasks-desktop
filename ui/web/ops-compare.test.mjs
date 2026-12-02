@@ -127,6 +127,7 @@ test('every kind of write answers and writes as nvim does on the same commit', {
     ['node_set on a parent (refused)', () => ops({ op: 'node_set', id: 'lib.nvim/lua-lernen', point: 'syntax', state: 'learned' })],
     // the head of a path (the form of the path view): a list, a text, an icon, a key removed again, a refused project
     ['path_set (title, status, areas, links, icon)', () => ops({ op: 'path_set', id: 'lib.nvim/lua-lernen', patch: { title: 'Lua richtig lernen', status: 'parked', areas: ['lib.nvim', 'nvim-config'], links: ['https://www.lua.org'], icon: '🌙' } })],
+    ['path_set (tags)', () => ops({ op: 'path_set', id: 'lib.nvim/lua-lernen', patch: { tags: ['on-workstation', 'rust'] } })],
     ['path_set (keys removed with null)', () => ops({ op: 'path_set', id: 'lib.nvim/lua-lernen', patch: { links: null, icon: null, areas: null } })],
     ['path_set with a project that does not exist (refused)', () => ops({ op: 'path_set', id: 'lib.nvim/lua-lernen', patch: { project: 'lib.nvim/no-such-project' } })],
     ['project_new from the learning template', () => ops({ op: 'project_new', area: 'lib.nvim', title: 'A compared curriculum', template: 'learning' })],

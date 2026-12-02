@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The head of a learning path as a form (capability `path_set`): title, status, project, areas, links, icon and
-  // cover. Loaded only when the person opens it (PathsView). The form sends only what changed, on the version it was
+  // The head of a learning path as a form (capability `path_set`): title, status, project, areas, tags (capability
+  // `path_tags`), links, icon and cover. Loaded only when the person opens it (PathsView). The form sends only what changed, on the version it was
   // filled from; the engine writes the frontmatter and judges every rule (a project that does not exist, an icon that
   // is none, a cover that is no picture of the path) and its reason is shown. The form says only a link that is no web
   // address.
@@ -137,6 +137,12 @@
     <label for="path-head-areas">{w('areas')} <small>({w('areas_hint')})</small></label>
     <input spellcheck="false" id="path-head-areas" type="text" bind:value={form.areas} />
   </span>
+  {#if app.can('path_tags')}
+    <span class="field" data-hint={w('hint.tags')}>
+      <label for="path-head-tags">{w('tags')} <small>({w('tags_hint')})</small></label>
+      <input spellcheck="false" id="path-head-tags" type="text" bind:value={form.tags} />
+    </span>
+  {/if}
   <span class="field" data-hint={w('hint.links')}>
     <label for="path-head-links">{w('links')} <small>({w('links_hint')})</small></label>
     <input

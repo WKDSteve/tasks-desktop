@@ -9,6 +9,7 @@ const ENTRY = {
   status: 'doing' as const,
   project: 'lib/curriculum',
   areas: ['lib', 'tools'],
+  tags: ['on-workstation', 'rust'] as [string, ...string[]],
   links: ['https://www.lua.org'],
   icon: { kind: 'emoji' as const, value: '🌙' },
   cover: 'assets/cover.png',
@@ -21,6 +22,7 @@ describe('headForm', () => {
       status: 'doing',
       project: 'lib/curriculum',
       areas: 'lib, tools',
+      tags: 'on-workstation, rust',
       links: 'https://www.lua.org',
       icon: '🌙',
       cover: 'assets/cover.png',
@@ -28,7 +30,7 @@ describe('headForm', () => {
   });
 
   it('reads a path without a head field as empty, and a status that is none (or done) as planning', () => {
-    expect(headForm({ title: 'T', areas: [] })).toEqual({ title: 'T', status: 'planning', project: '', areas: '', links: '', icon: '', cover: '' });
+    expect(headForm({ title: 'T', areas: [] })).toEqual({ title: 'T', status: 'planning', project: '', areas: '', tags: '', links: '', icon: '', cover: '' });
     expect(headForm({ title: 'T', areas: [], status: 'done' }).status).toBe('planning');
   });
 
@@ -56,10 +58,10 @@ describe('headOp', () => {
   });
 
   it('removes a key whose field was emptied (null), also a list', () => {
-    expect(headOp('lib/lua', undefined, before, { ...before, project: '', links: '', areas: '', icon: ' ', cover: '' })).toEqual({
+    expect(headOp('lib/lua', undefined, before, { ...before, project: '', links: '', areas: '', tags: '', icon: ' ', cover: '' })).toEqual({
       op: 'path_set',
       id: 'lib/lua',
-      patch: { project: null, links: null, areas: null, icon: null, cover: null },
+      patch: { project: null, links: null, areas: null, tags: null, icon: null, cover: null },
     });
   });
 
@@ -67,6 +69,16 @@ describe('headOp', () => {
     expect(headOp('lib/lua', 'e1', before, { ...before, areas: 'tools, lib, docs', links: 'https://a.example, https://b.example' })).toMatchObject({
       patch: { areas: ['tools', 'lib', 'docs'], links: ['https://a.example', 'https://b.example'] },
     });
+  });
+
+  it('sends the tags as a list, takes them away when emptied, and sends nothing for a form of an engine that says none', () => {
+    expect(headOp('lib/lua', 'e1', before, { ...before, tags: 'rust,  not-on-workstation ,' })).toMatchObject({ patch: { tags: ['rust', 'not-on-workstation'] } });
+    expect(headOp('lib/lua', 'e1', before, { ...before, tags: ' ' })).toMatchObject({ patch: { tags: null } });
+    // no `tags` read (no capability): both sides are empty, the key is not written
+    const none = headForm({ ...ENTRY, tags: undefined });
+    expect(none.tags).toBe('');
+    expect(headOp('lib/lua', 'e1', none, { ...none, title: 'Neu' })).toMatchObject({ patch: { title: 'Neu' } });
+    expect((headOp('lib/lua', 'e1', none, { ...none, title: 'Neu' }) as { patch: object }).patch).not.toHaveProperty('tags');
   });
 
   it('sends a list written in another order (the order is the first area, the engine keeps it)', () => {

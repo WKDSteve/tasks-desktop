@@ -20,6 +20,7 @@ function entry(extra: Partial<PathEntry> = {}): PathEntry {
     title: 'Lua lernen',
     status: 'doing',
     areas: ['lib', 'tools'],
+    tags: ['on-workstation'],
     project: 'lib/curriculum',
     links: ['https://www.lua.org'],
     summary: '',
@@ -112,6 +113,7 @@ describe('PathsView: setting the head of a path', () => {
     expect(field(form, 'path-head-status').value).toBe('doing');
     expect(field(form, 'path-head-areas').value).toBe('lib, tools');
     expect(field(form, 'path-head-links').value).toBe('https://www.lua.org');
+    expect(field(form, 'path-head-tags').value).toBe('on-workstation');
     type(field(form, 'path-head-title'), 'Lua richtig lernen');
     choose(form.querySelector<HTMLSelectElement>('#path-head-status')!, 'parked');
     type(field(form, 'path-head-links'), '');
@@ -226,6 +228,23 @@ describe('PathsView: setting the head of a path', () => {
     [...form.querySelectorAll('button')].find((b) => b.textContent === 'Abbrechen')!.click();
     await vi.waitFor(() => expect(page.querySelector('[data-head-form]')).toBeNull());
     await vi.waitFor(() => expect(document.activeElement?.matches('[data-head-open]')).toBe(true));
+  });
+
+  it('sends the tags as typed, and offers the field only to an engine with path_tags', async () => {
+    const { m, page } = await show();
+    const form = await openForm(page);
+    type(field(form, 'path-head-tags'), 'on-workstation, rust');
+    form.requestSubmit();
+    await vi.waitFor(() => expect(sentOps(m)).toEqual([{ op: 'path_set', id: 'lib/lua', patch: { tags: ['on-workstation', 'rust'] }, if_match: 'e1' }]));
+  });
+
+  it('does not show the tags field without the capability path_tags, and writes no tags then', async () => {
+    const { m, page } = await show({ capabilities: ['paths', 'path', 'path_set'], doc: doc({ tags: undefined }) });
+    const form = await openForm(page);
+    expect(form.querySelector('#path-head-tags')).toBeNull();
+    type(field(form, 'path-head-title'), 'Lua anders');
+    form.requestSubmit();
+    await vi.waitFor(() => expect(sentOps(m)).toEqual([{ op: 'path_set', id: 'lib/lua', patch: { title: 'Lua anders' }, if_match: 'e1' }]));
   });
 
   it('offers nothing without the capability', async () => {
