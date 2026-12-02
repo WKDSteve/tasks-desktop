@@ -238,6 +238,21 @@ describe('PathsView: setting the head of a path', () => {
     await vi.waitFor(() => expect(sentOps(m)).toEqual([{ op: 'path_set', id: 'lib/lua', patch: { tags: ['on-workstation', 'rust'] }, if_match: 'e1' }]));
   });
 
+  it('follows the tags written elsewhere while the form is open, unless the person typed in the field', async () => {
+    const { m, page } = await show();
+    const form = await openForm(page);
+    m.hub.pathDocs.set('lib/lua', doc({ tags: ['rust', 'lua'], etag: 'e2' }));
+    page.querySelector<HTMLButtonElement>('[data-point="syntax"] button.mark')!.click();
+    await vi.waitFor(() => expect(field(form, 'path-head-tags').value).toBe('rust, lua'));
+    // a field the person typed in keeps the typing when the file changes again
+    type(field(form, 'path-head-tags'), 'mine');
+    m.hub.pathDocs.set('lib/lua', doc({ tags: ['other'], etag: 'e3' }));
+    page.querySelector<HTMLButtonElement>('[data-point="syntax"] button.mark')!.click();
+    await vi.waitFor(() => expect(form.querySelector<HTMLInputElement>('#path-head-title')!.value).toBe('Lua lernen'));
+    await settle();
+    expect(field(form, 'path-head-tags').value).toBe('mine');
+  });
+
   it('does not show the tags field without the capability path_tags, and writes no tags then', async () => {
     const { m, page } = await show({ capabilities: ['paths', 'path', 'path_set'], doc: doc({ tags: undefined }) });
     const form = await openForm(page);
