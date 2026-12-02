@@ -167,14 +167,57 @@ describe('PathsView: setting the head of a path', () => {
 
   it('offers the pictures of the path as covers', async () => {
     const d = doc();
-    d.path.assets = ['assets/cover.png', 'assets/badges/star.png', 'assets/notes.txt'];
+    d.path.assets = ['assets/cover.png', 'assets/badges/star.png', 'assets/notes.txt', 'assets/img/sub.webp'];
     const { m, page } = await show({ doc: d });
     const form = await openForm(page);
     const select = form.querySelector<HTMLSelectElement>('#path-head-cover')!;
-    expect([...select.options].map((o) => o.value)).toEqual(['', 'assets/cover.png']);
+    // the pictures of the path, in its subfolders too; the badges are a place of their own
+    expect([...select.options].map((o) => o.value)).toEqual(['', 'assets/cover.png', 'assets/img/sub.webp']);
     choose(select, 'assets/cover.png');
     form.requestSubmit();
     await vi.waitFor(() => expect(sentOps(m)).toEqual([{ op: 'path_set', id: 'lib/lua', patch: { cover: 'assets/cover.png' }, if_match: 'e1' }]));
+  });
+
+  it('moves to the version read when the path changed meanwhile: an untouched field follows, a typed one stays, the next Save is not a conflict', async () => {
+    const { m, page } = await show();
+    const form = await openForm(page);
+    choose(form.querySelector<HTMLSelectElement>('#path-head-status')!, 'parked');
+    // the path is written elsewhere (a new version, another title) and read again while the form is open
+    m.hub.pathDocs.set('lib/lua', doc({ title: 'Renamed elsewhere', etag: 'e2' }));
+    page.querySelector<HTMLButtonElement>('[data-point="syntax"] button.mark')!.click();
+    await vi.waitFor(() => expect(field(form, 'path-head-title').value).toBe('Renamed elsewhere'));
+    expect(form.querySelector<HTMLSelectElement>('#path-head-status')!.value).toBe('parked');
+    form.requestSubmit();
+    await vi.waitFor(() =>
+      expect(sentOps(m).at(-1)).toEqual({ op: 'path_set', id: 'lib/lua', patch: { status: 'parked' }, if_match: 'e2' }),
+    );
+  });
+
+  it('says a blank title and sends nothing, with the focus on the field', async () => {
+    const { m, page } = await show();
+    const form = await openForm(page);
+    type(field(form, 'path-head-title'), '  ');
+    choose(form.querySelector<HTMLSelectElement>('#path-head-status')!, 'parked');
+    form.requestSubmit();
+    await settle();
+    expect(sentOps(m)).toEqual([]);
+    expect(form.querySelector('[role="alert"]')?.textContent).toBe('Ein Titel ist nötig.');
+    expect(field(form, 'path-head-title').getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement?.id).toBe('path-head-title');
+  });
+
+  it('puts the focus in the form when it opens', async () => {
+    const { page } = await show();
+    await openForm(page);
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('path-head-title'));
+  });
+
+  it('lets a bad link the file already holds stay: a change of the title is sent', async () => {
+    const { m, page } = await show({ doc: doc({ links: ['ftp://old'] }) });
+    const form = await openForm(page);
+    type(field(form, 'path-head-title'), 'Lua anders');
+    form.requestSubmit();
+    await vi.waitFor(() => expect(sentOps(m)).toEqual([{ op: 'path_set', id: 'lib/lua', patch: { title: 'Lua anders' }, if_match: 'e1' }]));
   });
 
   it('gives the focus back to the button that opened the form on Cancel', async () => {

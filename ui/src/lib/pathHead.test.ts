@@ -73,8 +73,19 @@ describe('headOp', () => {
     expect(headOp('lib/lua', 'e1', before, { ...before, areas: 'tools, lib' })).toMatchObject({ patch: { areas: ['tools', 'lib'] } });
   });
 
-  it('never empties the title: a blank one is left as it was', () => {
-    expect(headOp('lib/lua', 'e1', before, { ...before, title: '   ' })).toBeNull();
+  it('never empties the title: a blank one is said, with other changes too, and nothing is sent', () => {
+    expect(headOp('lib/lua', 'e1', before, { ...before, title: '   ' })).toEqual({ blankTitle: true });
+    expect(headOp('lib/lua', 'e1', before, { ...before, title: '', status: 'parked' })).toEqual({ blankTitle: true });
+  });
+
+  it('judges only the links the person added: a bad one the file holds does not stop another change', () => {
+    const had = { ...before, links: 'ftp://old, https://ok.example' };
+    expect(headOp('lib/lua', 'e1', had, { ...had, title: 'Renamed' })).toMatchObject({ patch: { title: 'Renamed' } });
+    // keeping it while adding another is fine, adding a bad one is not
+    expect(headOp('lib/lua', 'e1', had, { ...had, links: 'ftp://old, https://ok.example, https://new.example' })).toMatchObject({
+      patch: { links: ['ftp://old', 'https://ok.example', 'https://new.example'] },
+    });
+    expect(headOp('lib/lua', 'e1', had, { ...had, links: 'ftp://old, gopher://new' })).toEqual({ badLink: 'gopher://new' });
   });
 
   it('names a link that is no web address and sends nothing', () => {

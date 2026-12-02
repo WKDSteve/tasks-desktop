@@ -8,6 +8,7 @@ const WORDS = {
   de: {
     'hint': 'Der Kopf der Pfad-Datei. Die Engine schreibt die Änderung und prüft sie (ein unbekanntes Projekt, ein Icon, das keins ist, werden mit Grund abgelehnt).',
     'title': 'Titel',
+    'title_missing': 'Ein Titel ist nötig.',
     'status': 'Stand',
     'project': 'Projekt',
     'no_project': '(keins)',
@@ -34,6 +35,7 @@ const WORDS = {
   en: {
     'hint': 'The head of the path file. The engine writes the change and checks it (an unknown project, an icon that is none, are refused with the reason).',
     'title': 'Title',
+    'title_missing': 'A title is needed.',
     'status': 'Status',
     'project': 'Project',
     'no_project': '(none)',

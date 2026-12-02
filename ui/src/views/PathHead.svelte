@@ -4,7 +4,7 @@
   // filled from; the engine writes the frontmatter and judges every rule (a project that does not exist, an icon that
   // is none, a cover that is no picture of the path) and its reason is shown. The form says only a link that is no web
   // address.
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
   import type { PathDocument } from '../lib/contract';
@@ -32,14 +32,34 @@
 
   // The form starts from the head as the engine read it; it is not reset by a read of the path while it is open (the
   // person's typing stays), only by opening it again.
-  const before = untrack(() => headForm(doc.path));
-  let form = $state<HeadForm>({ ...before });
-  let badLink = $state<string | null>(null);
+  const start = untrack(() => headForm(doc.path));
+  let before = $state<HeadForm>(start);
+  let form = $state<HeadForm>({ ...start });
+  let badLink = $state(false as string | false);
+  let blankTitle = $state(false);
   let unchanged = $state(false);
   const pathId = untrack(() => doc.path.id);
   // The version the form was filled from: a path changed meanwhile (a point ticked, another program) is refused as a
   // conflict instead of being overwritten with what the form still shows.
-  const etag = untrack(() => doc.path.etag);
+  let etag = $state(untrack(() => doc.path.etag));
+
+  // The path is read again while the form is open (a point ticked, another program wrote the file, a write that was
+  // refused as a conflict): the form moves to the version read, so the next Save is on it and not refused again. A field
+  // the person has not touched takes the new value; a field they typed in stays as typed, and only such fields are sent.
+  $effect(() => {
+    const read = doc.path;
+    if (read.etag === untrack(() => etag)) return;
+    untrack(() => {
+      const fresh = headForm(read);
+      for (const key of Object.keys(fresh) as (keyof HeadForm)[]) {
+        if (form[key] === before[key]) (form as Record<keyof HeadForm, string>)[key] = fresh[key];
+      }
+      before = fresh;
+      etag = read.etag;
+    });
+  });
+
+  onMount(() => document.getElementById('path-head-title')?.focus());
 
   // The projects the path may belong to: the open ones, and the one it names when that is not among them.
   const projects = $derived(
@@ -52,7 +72,7 @@
   );
   // The pictures of the path a cover may be (its own folder), and the one named when it is not among them.
   const pictures = $derived(
-    (doc.path.assets ?? []).filter((f) => /^assets\/[^\s/]+\.(png|jpe?g|webp|svg)$/i.test(f) && !f.includes('..')).sort(),
+    (doc.path.assets ?? []).filter((f) => /^assets\/(?!badges\/)[^\s]+\.(png|jpe?g|webp|svg)$/i.test(f) && !f.includes('..')).sort(),
   );
   const coverChoices = $derived(before.cover !== '' && !pictures.includes(before.cover) ? [before.cover, ...pictures] : pictures);
   const fileName = (file: string): string => markHidden(file.startsWith('assets/') ? file.slice('assets/'.length) : file);
@@ -65,8 +85,15 @@
     }
     const op = headOp(pathId, etag, before, form);
     unchanged = false;
+    blankTitle = false;
+    badLink = false;
     if (op === null) {
       unchanged = true;
+      return;
+    }
+    if ('blankTitle' in op) {
+      blankTitle = true;
+      document.getElementById('path-head-title')?.focus();
       return;
     }
     if ('badLink' in op) {
@@ -74,7 +101,6 @@
       document.getElementById('path-head-links')?.focus();
       return;
     }
-    badLink = null;
     if (await send(op)) onclose();
   }
 </script>
@@ -83,7 +109,16 @@
   <p class="hint">{w('hint')}</p>
   <span class="field" data-hint={w('hint.title')}>
     <label for="path-head-title">{w('title')}</label>
-    <input spellcheck="true" id="path-head-title" type="text" aria-required="true" bind:value={form.title} />
+    <input
+      spellcheck="true"
+      id="path-head-title"
+      type="text"
+      aria-required="true"
+      bind:value={form.title}
+      aria-invalid={blankTitle ? 'true' : undefined}
+      aria-describedby={blankTitle ? 'path-head-title-bad' : undefined}
+    />
+    {#if blankTitle}<span id="path-head-title-bad" class="missing" role="alert">{w('title_missing')}</span>{/if}
   </span>
   <span class="field" data-hint={w('hint.status')}>
     <label for="path-head-status">{w('status')}</label>
@@ -110,10 +145,10 @@
       type="text"
       placeholder="https://"
       bind:value={form.links}
-      aria-invalid={badLink !== null ? 'true' : undefined}
-      aria-describedby={badLink !== null ? 'path-head-links-bad' : undefined}
+      aria-invalid={badLink !== false ? 'true' : undefined}
+      aria-describedby={badLink !== false ? 'path-head-links-bad' : undefined}
     />
-    {#if badLink !== null}<span id="path-head-links-bad" class="missing" role="alert">{t('field.links_invalid', { link: badLink })}</span>{/if}
+    {#if badLink !== false}<span id="path-head-links-bad" class="missing" role="alert">{t('field.links_invalid', { link: badLink })}</span>{/if}
   </span>
   <span class="field" data-hint={w('hint.icon')}>
     <label for="path-head-icon">{w('icon')} <small>({w('icon_hint')})</small></label>

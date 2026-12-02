@@ -412,8 +412,9 @@ const sameList = (a: readonly string[], b: readonly string[]): boolean => a.leng
 
 /**
  * The `path_set` that turns the head `before` into what the form holds, on the version read: only the keys that changed
- * are sent (none: `null`, nothing to write), an emptied field removes its key (`null`), a title cannot be removed. A
- * link that is no web address is named, never sent (`{ badLink }`); every other rule (a project that does not exist, an
+ * are sent (none: `null`, nothing to write), an emptied field removes its key (`null`), a title cannot be removed (a
+ * blank one is `{ blankTitle }`, said, never sent). A link the person added that is no web address is named, never sent
+ * (`{ badLink }`); every other rule (a project that does not exist, an
  * icon that is none, a cover that is no picture of the path) is the engine's, which refuses with its reason.
  */
 export function headOp(
@@ -421,19 +422,23 @@ export function headOp(
   etag: string | undefined,
   before: HeadForm,
   form: HeadForm,
-): Op | { badLink: string } | null {
+): Op | { badLink: string } | { blankTitle: true } | null {
   const patch: Record<string, unknown> = {};
   const title = form.title.trim();
-  if (title !== '' && title !== before.title) patch['title'] = title;
+  if (title === '') return { blankTitle: true };
+  if (title !== before.title) patch['title'] = title;
   if (form.status !== before.status) patch['status'] = form.status;
   const project = form.project.trim();
   if (project !== before.project) patch['project'] = project === '' ? null : project;
   const areas = parseList(form.areas);
   if (!sameList(areas, parseList(before.areas))) patch['areas'] = areas.length > 0 ? areas : null;
   const links = parseList(form.links);
-  const badOne = badLink(links);
+  const had = parseList(before.links);
+  // only what the person added is judged: a link the file already holds is the engine's to keep (it tolerates the faults
+  // a file had before), and it must not stop a change of the title
+  const badOne = badLink(links.filter((l) => !had.includes(l)));
   if (badOne !== null) return { badLink: badOne };
-  if (!sameList(links, parseList(before.links))) patch['links'] = links.length > 0 ? links : null;
+  if (!sameList(links, had)) patch['links'] = links.length > 0 ? links : null;
   const icon = form.icon.trim();
   if (icon !== before.icon) patch['icon'] = icon === '' ? null : icon;
   const cover = form.cover.trim();
