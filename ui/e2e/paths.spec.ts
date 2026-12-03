@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
+import { closeToast } from './toast';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
@@ -119,7 +120,8 @@ test('a learning path: fold by keyboard, tick by finger, seen with a reason, a n
     await expect(point('meta').locator('.note')).toHaveText('__index first', { timeout: WRITE_BUDGET });
     expect(readFileSync(file, 'utf8')).toContain('__index first');
 
-    // Promote: the engine makes the task, the page opens it.
+    // Promote: the engine makes the task, the page opens it. The message of the note lies over the choices at the right.
+    await closeToast(page);
     await point('cc').locator('[data-choice="point"] summary').tap();
     answer = nextAnswer(page);
     await point('cc').locator('[data-choice-id="promote"]').tap();
@@ -353,6 +355,7 @@ test('levels set in a form: written into ## Level with a badge, refused when the
     // the XP of the promoted task: xp: of the task, through set
     const t = tree.locator('li[data-point="t"]');
     await expect(t.locator('.xp-point')).toHaveText('10 XP, from the task');
+    await closeToast(page);
     await t.locator('[data-choice="point"] summary').click();
     await page.getByRole('button', { name: 'XP of the task …' }).click();
     const field = t.getByLabel(`XP of task lib.nvim/${taskSlug}`);
