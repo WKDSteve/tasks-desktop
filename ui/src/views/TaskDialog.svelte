@@ -91,8 +91,9 @@
       >
     </div>
     <Detail {app} />
-    <!-- The float is modal: the toast of a change made in it, with its Undo, stands inside it (App draws it otherwise). -->
-    {#if app.taskFloatOpen}<Toast {app} />{/if}
+    <!-- The float is modal: the toast of a change made in it, with its Undo, stands inside it (App draws it otherwise).
+         At the bottom left: the bottom right of the float holds the buttons of the task (Done), which it would cover. -->
+    {#if app.taskFloatOpen}<Toast {app} side="left" />{/if}
   {/if}
 </dialog>
 

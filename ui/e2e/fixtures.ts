@@ -131,16 +131,11 @@ export function watchMachineFaults(context: BrowserContext, faults: readonly str
   return seen;
 }
 
-
-/**
- * The contexts a test makes itself (another device, a browser profile of its own), kept whole and watched like the
- * context of the fixture: without this a change of the network interfaces in them failed the test with no retry.
- * `seen` and `check` cover every context `make` made.
- */
 /**
  * Messages at the bottom right stay until closed in the tests (the page lets them go after 5 s): a step that reads one
  * on a loaded runner, where an `expect` waits up to 15 s, must not find it gone. A test that wants the time sets
- * `tasks-desktop.toast-hide` itself (its own init script runs after this one); `toast-hide.spec.ts` does.
+ * `tasks-desktop.toast-hide` itself (its own init script runs after this one), or chooses it in Options as
+ * `view-menu.spec.ts` does.
  */
 export async function keepToasts(context: BrowserContext): Promise<void> {
   await context.addInitScript(() => {
@@ -152,6 +147,11 @@ export async function keepToasts(context: BrowserContext): Promise<void> {
   });
 }
 
+/**
+ * The contexts a test makes itself (another device, a browser profile of its own), kept whole and watched like the
+ * context of the fixture: without this a change of the network interfaces in them failed the test with no retry.
+ * `seen` and `check` cover every context `make` made.
+ */
 export function contextMaker(browser: Browser, faults: readonly string[] = MACHINE_FAULTS) {
   const made: { context: BrowserContext; check: () => void; seen: string[] }[] = [];
   return {

@@ -12,7 +12,7 @@ return {
   engine = "manual",
   steps = {
     {
-      ask = "ai-desktop runs; in tasks-desktop Options shows 'Show AI functions' ticked, and the detail of an open task"
+      ask = "ai-desktop runs; in tasks-desktop Options > Behaviour ... shows 'Show AI functions' ticked, and the detail of an open task"
         .. " has 'Hand to an agent ...' beside 'Open in Neovim', looking like it (no colour, no badge)?",
     },
     {
@@ -48,7 +48,7 @@ return {
         .. " the window the button is still there (installed) or gone (a build without installer)?",
     },
     {
-      ask = "Options > 'Show AI functions' off: no button in the detail, no entry in the context menu of a task, no"
+      ask = "Options > Behaviour ... > 'Show AI functions' off: no button in the detail, no entry in the context menu of a task, no"
         .. " 'Hand the task to an agent' in the palette (Ctrl+K)?",
     },
   },

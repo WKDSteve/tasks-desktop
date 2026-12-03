@@ -105,6 +105,17 @@ describe('the toast goes away by itself', () => {
     expect(m.app.toast).not.toBeNull();
   });
 
+  it('stands at the right, and at the left where it is asked to (the task float, whose right holds Done)', () => {
+    page();
+    expect(document.querySelector('.toast-place')?.classList.contains('right')).toBe(true);
+    const target = document.createElement('div');
+    document.body.append(target);
+    const left = mount(Toast, { target, props: { app: made!.app, side: 'left' } });
+    flushSync();
+    expect(target.querySelector('.toast-place')?.classList.contains('right')).toBe(false);
+    void unmount(left);
+  });
+
   it('takes the kept time, and the default for a value that is not a choice', () => {
     expect(page(new Map([['tasks-desktop.toast-hide', '10']])).app.toastHide).toBe(10);
     expect(parseToastHide('7')).toBe(TOAST_HIDE_DEFAULT);

@@ -708,7 +708,7 @@
                 },
               ]
             : []),
-          { kind: 'section', label: t('menu.sec.behaviour') },
+          { kind: 'section', label: t('menu.sec.more_settings') },
           {
             kind: 'action',
             label: t('menu.defaults'),
@@ -1145,9 +1145,9 @@
     extra={{ open: updateOpen, onclose: () => (updateOpen = false) }}
     onfailed={() => (updateOpen = false)}
   />
-  <!-- While the float of a task is open the toast is drawn inside it: the float is modal, and the Undo out here could not
-       be reached. -->
-  {#if !app.taskFloatOpen}<Toast {app} />{/if}
+  <!-- While the float of a task or the dialog Options is open the toast is drawn inside it: both are modal, and the
+       toast out here could not be reached nor be read out. -->
+  {#if !app.taskFloatOpen && optionsOpen === null}<Toast {app} />{/if}
 </div>
 
 <style>

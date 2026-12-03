@@ -8,6 +8,7 @@
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
   import { OPTION_SECTIONS, type OptionSection } from '../lib/optionSections';
+  import Toast from './Toast.svelte';
 
   let {
     app,
@@ -30,6 +31,25 @@
     }
     if (!open && dialog.open) dialog.close();
   });
+
+  /** A switch under way: a second click waits for the answer to the first (both would start from the old value). */
+  let switching = $state(false);
+
+  /**
+   * A switch whose change may be refused or fail (the hub, the browser, the words of a language): the box goes back to
+   * what the page holds at once, and shows the new state only when the page took it (the model draws it again).
+   */
+  function switchTo(e: Event, change: () => void | Promise<void>, held: boolean): void {
+    const box = e.currentTarget as HTMLInputElement;
+    box.checked = held;
+    if (switching) return;
+    switching = true;
+    void Promise.resolve()
+      .then(change)
+      .finally(() => {
+        switching = false;
+      });
+  }
 
   /** Arrow keys, Home and End move between the tabs (the tabs pattern of the ARIA practices). */
   function tabKey(e: KeyboardEvent): void {
@@ -89,11 +109,11 @@
           <fieldset>
             <legend>{t('lang.label')}</legend>
             <label class="check" data-hint={t('hint.item.lang.de')}>
-              <input type="radio" name="options-lang" checked={app.lang === 'de'} onchange={() => void app.setLang('de')} />
+              <input type="radio" name="options-lang" checked={app.lang === 'de'} onchange={(e) => switchTo(e, () => app.setLang('de'), app.lang === 'de')} />
               Deutsch
             </label>
             <label class="check" data-hint={t('hint.item.lang.en')}>
-              <input type="radio" name="options-lang" checked={app.lang === 'en'} onchange={() => void app.setLang('en')} />
+              <input type="radio" name="options-lang" checked={app.lang === 'en'} onchange={(e) => switchTo(e, () => app.setLang('en'), app.lang === 'en')} />
               English
             </label>
           </fieldset>
@@ -150,13 +170,13 @@
             </label>
             {#if app.autostart !== null}
               <label class="check" data-hint={t('hint.item.menu.autostart')}>
-                <input type="checkbox" checked={app.autostart} onchange={() => void app.toggleAutostart()} />
+                <input type="checkbox" checked={app.autostart} onchange={(e) => switchTo(e, () => app.toggleAutostart(), app.autostart === true)} />
                 {t('menu.autostart')}
               </label>
             {/if}
             {#if app.keepRunning !== null}
               <label class="check" data-hint={t('hint.item.menu.keep_running')}>
-                <input type="checkbox" checked={app.keepRunning} onchange={() => void app.toggleKeepRunning()} />
+                <input type="checkbox" checked={app.keepRunning} onchange={(e) => switchTo(e, () => app.toggleKeepRunning(), app.keepRunning === true)} />
                 {t('menu.keep_running')}
               </label>
             {/if}
@@ -196,9 +216,7 @@
                 checked={app.deskNotice}
                 onchange={(e) => {
                   const want = e.currentTarget.checked;
-                  // The browser may refuse: the box shows what the page took, not what was clicked.
-                  e.currentTarget.checked = app.deskNotice;
-                  void app.setDeskNotice(want);
+                  switchTo(e, () => app.setDeskNotice(want), app.deskNotice);
                 }}
               />
               {t('menu.desk_notice')}
@@ -211,6 +229,9 @@
     <div class="actions">
       <button type="button" class="primary" onclick={() => dialog?.close()}>{t('options.close')}</button>
     </div>
+    <!-- The dialog is modal: what a switch here says (the hub refused the start with the login, the browser the notices)
+         stands inside it, as in the float of a task (App draws the toast otherwise). -->
+    <Toast {app} />
   {/if}
 </dialog>
 

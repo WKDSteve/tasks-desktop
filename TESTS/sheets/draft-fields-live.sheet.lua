@@ -40,7 +40,7 @@ return {
         .. " local); <C-s> creates, q drops? Without ai-desktop, ai.nvim answers after its question?",
     },
     {
-      ask = "Options > 'Show AI functions' off: no 'Suggest fields ...' in the new-task form?",
+      ask = "Options > Behaviour ... > 'Show AI functions' off: no 'Suggest fields ...' in the new-task form?",
     },
   },
 }

@@ -7,7 +7,14 @@
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
 
-  let { app }: { app: App } = $props();
+  let {
+    app,
+    side = 'right',
+  }: {
+    app: App;
+    /** Where the toast stands: at the bottom right, or at the bottom left where the right holds controls (the task float). */
+    side?: 'right' | 'left';
+  } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) =>
     translate(app.lang, key, params);
   const message = $derived(
@@ -16,6 +23,7 @@
 
   let hovered = $state(false);
   let focused = $state(false);
+  let place: HTMLDivElement | undefined = $state();
 
   $effect(() => {
     const shown = app.toast;
@@ -29,16 +37,18 @@
   });
 
   $effect(() => {
-    // A new message is not held by a pointer that rested on the last one and left with it.
-    if (!app.toast) {
-      hovered = false;
-      focused = false;
-    }
+    const shown = app.toast;
+    // A message gone is held by nothing. A new one is held by the focus only if it is still in it: a button that went
+    // with the last message (Undo) takes the focus away without a focusout in every browser.
+    if (!shown) hovered = false;
+    focused = !!shown && !!place && place.contains(document.activeElement);
   });
 </script>
 
 <div
+  bind:this={place}
   class="toast-place"
+  class:right={side === 'right'}
   role="presentation"
   onpointerenter={() => (hovered = true)}
   onpointerleave={() => (hovered = false)}
@@ -55,12 +65,12 @@
 </div>
 
 <style>
-  /* The kit puts its toasts at the bottom left; this page wants them at the bottom right. The wrapper itself takes no
-     room: the toasts are fixed to the window. */
+  /* The kit puts its toasts at the bottom left; this page wants them at the bottom right (`side`). The wrapper itself
+     takes no room: the toasts are fixed to the window. */
   .toast-place {
     display: contents;
   }
-  .toast-place :global(.toasts.toasts) {
+  .toast-place.right :global(.toasts.toasts) {
     left: auto;
     right: 1rem;
   }

@@ -10718,7 +10718,6 @@ test('repo status: a tile has a row with its checkout, read again by the button;
   }
 });
 
-/** Switch a check of the menu Options (the menu closes on the choice). */
 /** The eight area colours of the kit (`--area-1` to `--area-8` in appkit-ui's tokens.css) for one scheme, as computed
  *  colours: the page takes them from the kit, not from colours of its own. */
 function kitAreaColours(scheme: 'light' | 'dark'): string[] {
