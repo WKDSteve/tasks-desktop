@@ -1176,11 +1176,13 @@ focus back. The numbers of the overview on the Today page (ready, doing, blocked
   entries without the weight of a task, several of them for different purposes (support cases, things learned, a scratch
   list): chosen above the entries, made with *New list* (also in the tab), renamed, and deleted once empty. Each list is
   a folder `_list-<name>/` of the vault, each entry a Markdown file in it, so Neovim and git see them as they are. Type a
-  line and press Enter: the entry comes at the top (the newest first). With an engine that keeps an order of its own
-  (capability `entry_order`, tasks.nvim `2680992` on) each entry has a grip at its start: drag it to another place, or
-  choose it and press the arrow keys up and down; the engine writes the place into the files (`rank:`), so the order
-  holds in every view and on every device, a new entry still comes at the top, and Undo puts it back; a `#word` of the line becomes a tag (`Ticket #sap
-  anlegen`). A vault without a list gets its first one ("Quick list") with the first entry. A picture pasted into the line
+  line and press Enter: the entry comes at the top (the newest first); a `#word` of the line becomes a tag (`Ticket #sap
+  anlegen`). With an engine that keeps an order of its own (capability `entry_order`, tasks.nvim `2680992` on) each
+  entry has a grip at its start: drag it to another place; or click it for the buttons *Up* and *Down*; or choose it
+  and press the arrow keys up and down (the grip keeps the focus and the new place is said). The engine writes the place
+  into the files (`rank:`), so the order holds in every view and on every device; a new entry still comes at the top,
+  and Undo puts a moved entry back. A step goes to the entry above or below as shown: under a filter it passes the
+  entries the filter hides, and the last entry of a page moves down only once *Show more* read the next page. A vault without a list gets its first one ("Quick list") with the first entry. A picture pasted into the line
   (Ctrl+V) becomes an entry with that picture. Tick an entry as done or open it again; open it to change its title, tags
   and text (Markdown: lists, tables, code, with the pictures of its folder drawn; a row of buttons above the text, and
   Ctrl+B, Ctrl+I, Ctrl+K in it, put the marks of bold, italic, a heading, the lists, a checklist, code, a block of code,

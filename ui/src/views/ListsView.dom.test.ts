@@ -6,7 +6,8 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
-import type { ChecklistEntry } from '../lib/contract';
+import type { ChecklistDocument, ChecklistEntry } from '../lib/contract';
+import type { ChecklistQuery } from '../lib/api';
 import ListsView from './ListsView.svelte';
 
 type Made = ReturnType<typeof make>;
@@ -217,6 +218,22 @@ describe('the tab Lists', () => {
       Object.defineProperty(event, 'dataTransfer', { value: null });
       target.dispatchEvent(event);
     };
+    // A drag that does not start at the row held by its grip (a title, a picture, a selected text) moves nothing.
+    drag('dragstart', b.querySelector<HTMLElement>('[data-entry-open]')!);
+    drag('dragover', a, 5);
+    drag('drop', a, 5);
+    await settle();
+    expect(sent(m)).toEqual([]);
+    // Held by the grip, the row is draggable; let go anywhere, it is not any more.
+    const grip = b.querySelector<HTMLElement>('[data-entry-grip]')!;
+    grip.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await settle();
+    expect(b.getAttribute('draggable')).toBe('true');
+    window.dispatchEvent(new Event('pointerup'));
+    await settle();
+    expect(b.getAttribute('draggable')).toBeNull();
+    grip.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await settle();
     drag('dragstart', b);
     drag('dragover', a, 5);
     await settle();
@@ -225,6 +242,39 @@ describe('the tab Lists', () => {
     await settle();
     expect(sent(m)).toEqual([{ op: 'entry_move', id: '_list-support/b', before: '_list-support/a', if_match: 'sha256:b' }]);
     expect(a.classList.contains('drop-before')).toBe(false);
+    // The list came again: the new place is said.
+    expect(root.querySelector('[data-lists-note]')?.textContent).toMatch(/Stelle \d von \d/);
+  });
+
+  it('a click on the grip shows Up and Down, for a pointer that does not drag; a second step waits for the first', async () => {
+    const { m, root } = await boot();
+    m.app.capabilities = [...(m.app.capabilities ?? []), 'entry_order'];
+    await settle();
+    const a = root.querySelector<HTMLElement>('[data-entry="_list-support/a"]')!;
+    const grip = a.querySelector<HTMLButtonElement>('[data-entry-grip]')!;
+    expect(grip.getAttribute('aria-expanded')).toBe('false');
+    grip.click();
+    await settle();
+    expect(grip.getAttribute('aria-expanded')).toBe('true');
+    // The list is read again slowly: the write is done, the new order and version are not there yet. A second step now
+    // would be reckoned on the old ones; it is refused with a word until the list came.
+    const read = m.hub.checklist.bind(m.hub);
+    let release: () => void = () => undefined;
+    m.hub.checklist = (query: ChecklistQuery) =>
+      new Promise<ChecklistDocument>((resolve, reject) => {
+        release = () => void read(query).then(resolve, reject);
+      });
+    a.querySelector<HTMLButtonElement>('[data-entry-down]')!.click();
+    await settle();
+    expect(m.app.saving).toBe(false);
+    a.querySelector<HTMLButtonElement>('[data-entry-down]')!.click();
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'entry_move', id: '_list-support/a', after: '_list-support/b', if_match: 'sha256:a' }]);
+    expect(m.app.toast?.kind).toBe('error');
+    m.hub.checklist = read;
+    release();
+    await settle();
+    expect(root.querySelector('[data-lists-note]')?.textContent).toMatch(/Stelle/);
   });
 
   it('has no grip where the engine keeps no order', async () => {

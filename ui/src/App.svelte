@@ -166,8 +166,9 @@
 
   function onKey(event: KeyboardEvent): void {
     if (alone) scrollByKey(event, document.querySelector('.solo .detail-body'));
-    // The palette is not a single-key shortcut: it opens with Ctrl or Cmd and K, also in a field and with the keys off.
-    if (app.phase === 'ready' && matches(keymap.palette, pressOf(event))) {
+    // The palette is not a single-key shortcut: it opens with Ctrl or Cmd and K, also in a field and with the keys off;
+    // not when the field took the key already (Ctrl+K puts a link into a Markdown text with its formatting row).
+    if (app.phase === 'ready' && !event.defaultPrevented && matches(keymap.palette, pressOf(event))) {
       event.preventDefault();
       // Only opens: a second press while it is open leaves it as it is (Escape closes).
       app.openPalette();

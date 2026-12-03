@@ -179,6 +179,13 @@ test('Lists: the text of an entry is formatted with the buttons above it and wit
   await expect(body).toHaveValue('- one\n- two');
   await body.press('Control+y');
   await expect(body).toHaveValue('- **one**\n- two');
+  // Ctrl+K puts a link in: the command palette (Ctrl+K elsewhere) stays shut.
+  await body.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
+  await body.press('Control+k');
+  await expect(body).toHaveValue('- **one**\n- two[](https://)');
+  await expect(page.getByRole('dialog', { name: 'Command palette' })).toHaveCount(0);
+  await body.press('Control+z');
+  await expect(body).toHaveValue('- **one**\n- two');
 
   // One tab stop: Tab from the field's label side reaches the row once, the arrows walk it.
   await bar.getByRole('button', { name: 'Bold (Ctrl+B)' }).focus();
@@ -220,6 +227,14 @@ test('Lists: an entry moves with the arrow keys of its grip and by dragging it, 
   const grip = (title: string) => page.locator('[data-entry]').filter({ hasText: title }).locator('[data-entry-grip]');
   await grip(a).focus();
   await page.keyboard.press('ArrowDown');
+  await expect(titles).toHaveText([b, a, c], { timeout: WRITE_BUDGET });
+  // The grip keeps the focus, the new place is said, and the next step goes on from there.
+  await expect(grip(a)).toBeFocused();
+  await expect(page.locator('[data-lists-note]')).toHaveText(`${a} is now at place 2 of 3.`);
+  await page.keyboard.press('ArrowDown');
+  await expect(titles).toHaveText([b, c, a], { timeout: WRITE_BUDGET });
+  await expect(grip(a)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
   await expect(titles).toHaveText([b, a, c], { timeout: WRITE_BUDGET });
 
   // Dragged by the grip onto the upper half of the first entry: it goes on top.

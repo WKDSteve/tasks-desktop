@@ -4,7 +4,7 @@
   // into the field becomes an entry with that picture. The filter (words, tag, days, state) is the engine's
   // (`tasks.checklist`); the page shows what comes back and exports it (Markdown, CSV, the printer, a PNG where the page
   // can draw one). An entry opens in place (`ChecklistItem`): its text, tags, attachments, the way to a task.
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Info from 'appkit-ui/Info.svelte';
   import type { App } from '../lib/app.svelte';
   import type { ChecklistDocument, Checklists } from '../lib/contract';
@@ -50,6 +50,8 @@
   let formInput: HTMLInputElement | undefined = $state();
   let note = $state('');
   /** The entry being dragged by its grip, and where it would land now. */
+  /** The type of the data of a dragged entry: no text another program or field would take as text. */
+  const ENTRY_DRAG = 'application/x-tasks-checklist-entry';
   let dragged = $state<string | null>(null);
   let dropAt = $state<{ id: string; place: 'before' | 'after' } | null>(null);
 
@@ -61,9 +63,36 @@
   /** The entries can be put in an order of one's own: the engine keeps it (`entry_order`), and the page may write. */
   const movable = $derived(canWrite && app.can('entry_order'));
 
+  /**
+   * A move sent and not yet seen in the list read again after it: another step waits for that (it would be reckoned on
+   * the old order and the old version). `focus`: the grip of the entry gets the focus back once the list is there.
+   */
+  let pendingMove: { id: string; focus: boolean } | null = null;
+
   /** Send a move the engine judges; the list is read again after it (the order is the engine's). */
-  function move(op: Op | null): void {
-    if (op !== null) void app.write([op]);
+  async function move(op: Op | null, focus: boolean): Promise<void> {
+    if (op === null || op.op !== 'entry_move') return;
+    if (pendingMove !== null) {
+      app.say('error', 'write.busy');
+      return;
+    }
+    if (app.refusesKeyWrite()) return;
+    pendingMove = { id: op.id, focus };
+    const result = await app.write([op]);
+    if (!result) pendingMove = null;
+  }
+
+  /** The list came again after a move: the place is said (a status message) and the grip has the focus again. */
+  async function settleMove(): Promise<void> {
+    const moved = pendingMove;
+    pendingMove = null;
+    if (!moved) return;
+    await tick();
+    const at = entries.findIndex((e) => e.id === moved.id);
+    const entry = entries[at];
+    if (!entry) return;
+    note = t('lists.moved', { title: markHidden(entry.title), n: at + 1, total: entries.length });
+    if (moved.focus) document.querySelector<HTMLElement>(`[data-entry="${CSS.escape(moved.id)}"] [data-entry-grip]`)?.focus();
   }
 
   /** The entry row under a drag event, and whether the drop lands before or after it (the upper or lower half). */
@@ -128,6 +157,7 @@
         entries = answer.items;
         nextOffset = answer.next_offset;
         shownQuery = query;
+        if (pendingMove !== null) void settleMove();
       })
       .catch(() => {
         if (!abort.signal.aborted) {
@@ -469,11 +499,18 @@
           <ul
             class="entries"
             ondragstart={(event) => {
-              const id = (event.target as Element | null)?.closest<HTMLElement>('[data-entry]')?.dataset.entry;
+              // Only the row itself, made draggable while its grip is held: a picture, a link or a selected text of
+              // an open entry is dragged as the browser drags it, not as a move of the entry.
+              const row = event.target as HTMLElement | null;
+              const id = row?.matches?.('li[data-entry][draggable="true"]') ? row.dataset.entry : undefined;
               if (!movable || !id) return;
               dragged = id;
-              event.dataTransfer?.setData('text/plain', id);
+              event.dataTransfer?.setData(ENTRY_DRAG, id);
               if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+            }}
+            ondragleave={(event) => {
+              // Out of the list: no line where nothing would land.
+              if (dragged !== null && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) dropAt = null;
             }}
             ondragover={(event) => {
               if (dragged === null) return;
@@ -484,7 +521,7 @@
               if (dragged === null) return;
               event.preventDefault();
               const at = dropPlace(event);
-              if (at) move(dropOp(entries, dragged, at.id, at.place));
+              if (at) void move(dropOp(entries, dragged, at.id, at.place), false);
               dragged = null;
               dropAt = null;
             }}
@@ -501,7 +538,7 @@
                 {canWrite}
                 ontoggle={() => (openEntry = openEntry === e.id ? null : e.id)}
                 {movable}
-                onstep={(delta) => move(stepOp(entries, e.id, delta))}
+                onstep={(delta) => void move(stepOp(entries, e.id, delta), true)}
                 drop={dropAt?.id === e.id ? dropAt.place : null}
               />
             {/each}

@@ -45,6 +45,21 @@
   } = $props();
   /** The grip is held: only then the row can be dragged (a drag from the fields would take the selection of a text). */
   let grabbed = $state(false);
+  // Let go anywhere (beside the grip, a right click, a cancelled touch): the row is not draggable any more.
+  $effect(() => {
+    if (!grabbed) return;
+    const release = (): void => {
+      grabbed = false;
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    return () => {
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+    };
+  });
+  /** The buttons Up and Down beside the grip are shown: a click on the grip, for a pointer that does not drag (WCAG 2.5.7). */
+  let stepping = $state(false);
   const t = (key: Key | ListsKey, params: Record<string, string | number> = {}) =>
     isListsKey(key) ? listsText(app.lang, key, params) : translate(app.lang, key, params);
 
@@ -171,8 +186,10 @@
         class="grip"
         aria-label={t('entry.move', { title: markHidden(entry.title) })}
         data-hint={t('entry.move.hint')}
+        aria-expanded={stepping}
+        aria-keyshortcuts="ArrowUp ArrowDown"
         onpointerdown={() => (grabbed = true)}
-        onpointerup={() => (grabbed = false)}
+        onclick={() => (stepping = !stepping)}
         onkeydown={(e) => {
           if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
           e.preventDefault();
@@ -180,6 +197,10 @@
         }}
         data-entry-grip><span aria-hidden="true">⠿</span></button
       >
+      {#if stepping}
+        <button type="button" class="step" onclick={() => onstep?.(-1)} data-entry-up>{t('entry.move.up')}</button>
+        <button type="button" class="step" onclick={() => onstep?.(1)} data-entry-down>{t('entry.move.down')}</button>
+      {/if}
     {/if}
     <input
       type="checkbox"
@@ -354,6 +375,16 @@
   @media (pointer: coarse) {
     .grip {
       min-inline-size: 44px;
+      min-block-size: 44px;
+    }
+  }
+  .step {
+    min-block-size: 24px;
+    padding: 0 0.45rem;
+    font-size: 0.85rem;
+  }
+  @media (pointer: coarse) {
+    .step {
       min-block-size: 44px;
     }
   }
