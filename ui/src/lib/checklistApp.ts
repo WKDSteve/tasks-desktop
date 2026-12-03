@@ -104,3 +104,36 @@ export function pastedName(file: File, at: Date): string {
   const ext = file.type === 'image/jpeg' ? 'jpg' : (file.type.split('/')[1] ?? 'png').replace(/[^a-z0-9]/g, '') || 'png';
   return `pasted-${at.getFullYear()}${two(at.getMonth() + 1)}${two(at.getDate())}-${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}.${ext}`;
 }
+
+/**
+ * The write that moves entry `id` one place up (-1) or down (+1) among the entries shown: before the one above it, or
+ * after the one below it. Null at the edge of what is shown, or for an id that is not shown. The order itself is the
+ * engine's (capability `entry_order`): the page names the neighbour, the engine finds the rank.
+ */
+export function stepOp(entries: readonly Pick<ChecklistEntry, 'id' | 'etag'>[], id: string, delta: -1 | 1): Op | null {
+  const at = entries.findIndex((e) => e.id === id);
+  const next = entries[at + delta];
+  const moved = entries[at];
+  if (at < 0 || !next || !moved) return null;
+  return delta < 0
+    ? { op: 'entry_move', id, before: next.id, if_match: moved.etag }
+    : { op: 'entry_move', id, after: next.id, if_match: moved.etag };
+}
+
+/** The write that puts entry `id` before or after entry `target` (a drop); null when nothing would change. */
+export function dropOp(
+  entries: readonly Pick<ChecklistEntry, 'id' | 'etag'>[],
+  id: string,
+  target: string,
+  place: 'before' | 'after',
+): Op | null {
+  const from = entries.findIndex((e) => e.id === id);
+  const to = entries.findIndex((e) => e.id === target);
+  const moved = entries[from];
+  if (from < 0 || to < 0 || id === target || !moved) return null;
+  // Already there: right before the entry below it, right after the entry above it.
+  if ((place === 'before' && to === from + 1) || (place === 'after' && to === from - 1)) return null;
+  return place === 'before'
+    ? { op: 'entry_move', id, before: target, if_match: moved.etag }
+    : { op: 'entry_move', id, after: target, if_match: moved.etag };
+}

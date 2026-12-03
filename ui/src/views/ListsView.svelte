@@ -14,12 +14,15 @@
     addOps,
     checklistAll,
     checklistQuery,
+    dropOp,
     filtering,
     NO_CHECKLIST_FILTER,
     pastedImage,
     pastedName,
+    stepOp,
     type ChecklistFilter,
   } from '../lib/checklistApp';
+  import type { Op } from '../lib/api';
   import { checklistCsv, checklistFileName, checklistMarkdown, checklistSheet, type ChecklistWords } from '../lib/checklistExport';
   import { csvSeparatorFor } from '../lib/export';
   import { markHidden } from '../lib/text';
@@ -46,12 +49,31 @@
   let formTitle = $state('');
   let formInput: HTMLInputElement | undefined = $state();
   let note = $state('');
+  /** The entry being dragged by its grip, and where it would land now. */
+  let dragged = $state<string | null>(null);
+  let dropAt = $state<{ id: string; place: 'before' | 'after' } | null>(null);
 
   const current = $derived(
     app.checklistOpen !== null && lists.some((l) => l.id === app.checklistOpen) ? app.checklistOpen : (lists[0]?.id ?? null),
   );
   const currentList = $derived(lists.find((l) => l.id === current) ?? null);
   const canWrite = $derived(!app.readOnly && !app.locked);
+  /** The entries can be put in an order of one's own: the engine keeps it (`entry_order`), and the page may write. */
+  const movable = $derived(canWrite && app.can('entry_order'));
+
+  /** Send a move the engine judges; the list is read again after it (the order is the engine's). */
+  function move(op: Op | null): void {
+    if (op !== null) void app.write([op]);
+  }
+
+  /** The entry row under a drag event, and whether the drop lands before or after it (the upper or lower half). */
+  function dropPlace(event: DragEvent): { id: string; place: 'before' | 'after' } | null {
+    const row = (event.target as Element | null)?.closest<HTMLElement>('[data-entry]');
+    const id = row?.dataset.entry;
+    if (!row || !id || id === dragged) return null;
+    const box = row.getBoundingClientRect();
+    return { id, place: event.clientY < box.top + box.height / 2 ? 'before' : 'after' };
+  }
 
   // The lists, read again when a write, a new snapshot or a change on disk of a list came.
   $effect(() => {
@@ -444,7 +466,33 @@
         {#if entries.length === 0}
           <p class="none" data-lists-empty>{t(doc.total === 0 ? 'lists.empty' : 'lists.empty_filtered')}</p>
         {:else}
-          <ul class="entries">
+          <ul
+            class="entries"
+            ondragstart={(event) => {
+              const id = (event.target as Element | null)?.closest<HTMLElement>('[data-entry]')?.dataset.entry;
+              if (!movable || !id) return;
+              dragged = id;
+              event.dataTransfer?.setData('text/plain', id);
+              if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+            }}
+            ondragover={(event) => {
+              if (dragged === null) return;
+              event.preventDefault();
+              dropAt = dropPlace(event);
+            }}
+            ondrop={(event) => {
+              if (dragged === null) return;
+              event.preventDefault();
+              const at = dropPlace(event);
+              if (at) move(dropOp(entries, dragged, at.id, at.place));
+              dragged = null;
+              dropAt = null;
+            }}
+            ondragend={() => {
+              dragged = null;
+              dropAt = null;
+            }}
+          >
             {#each entries as e (e.id)}
               <ChecklistItem
                 {app}
@@ -452,6 +500,9 @@
                 open={openEntry === e.id}
                 {canWrite}
                 ontoggle={() => (openEntry = openEntry === e.id ? null : e.id)}
+                {movable}
+                onstep={(delta) => move(stepOp(entries, e.id, delta))}
+                drop={dropAt?.id === e.id ? dropAt.place : null}
               />
             {/each}
           </ul>

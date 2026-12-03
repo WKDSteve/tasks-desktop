@@ -199,3 +199,42 @@ test('Lists: the text of an entry is formatted with the buttons above it and wit
     .toContain('- **one**\n- two');
   expect(problems).toEqual([]);
 });
+
+test('Lists: an entry moves with the arrow keys of its grip and by dragging it, the order is kept in the files', async ({ page }) => {
+  writeList();
+  const problems = await pair(page, '/#view=lists');
+  await page.locator('[data-lists-choose]').selectOption(LIST);
+  const line = page.locator('[data-lists-line]');
+  for (const title of ['E2e move one', 'E2e move two', 'E2e move three']) {
+    await line.fill(title);
+    await line.press('Enter');
+    await expect(page.locator('[data-entry] [data-entry-open]').filter({ hasText: title })).toHaveCount(1);
+  }
+  const titles = page.locator('[data-entry] [data-entry-open]');
+  await expect(titles).toHaveCount(3);
+  // The order as it comes is the engine's (newest first; entries of the same second by their name): taken as it is.
+  const [a, b, c] = (await titles.allTextContents()) as [string, string, string];
+  await expectAccessible(page, 'the entries with their grips');
+
+  // A step down with the keys: the engine puts it after the next one and keeps the order in the files (rank).
+  const grip = (title: string) => page.locator('[data-entry]').filter({ hasText: title }).locator('[data-entry-grip]');
+  await grip(a).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(titles).toHaveText([b, a, c], { timeout: WRITE_BUDGET });
+
+  // Dragged by the grip onto the upper half of the first entry: it goes on top.
+  const top = page.locator('[data-entry]').filter({ hasText: b });
+  await grip(c).dragTo(top, { targetPosition: { x: 20, y: 4 } });
+  await expect(titles).toHaveText([c, b, a], { timeout: WRITE_BUDGET });
+
+  // The order is the engine's: read again after a reload, it stays.
+  await page.reload();
+  await page.locator('[data-lists-choose]').selectOption(LIST);
+  await expect(titles).toHaveText([c, b, a]);
+  const ranks = onDisk()
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => readFileSync(join(state().vault, LIST, name), 'utf8'))
+    .filter((text) => /^rank: /m.test(text));
+  expect(ranks.length).toBeGreaterThan(0);
+  expect(problems).toEqual([]);
+});

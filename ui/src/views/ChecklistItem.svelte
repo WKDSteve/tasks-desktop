@@ -27,7 +27,24 @@
     open,
     canWrite,
     ontoggle,
-  }: { app: App; entry: ChecklistEntry; open: boolean; canWrite: boolean; ontoggle: () => void } = $props();
+    movable = false,
+    onstep,
+    drop = null,
+  }: {
+    app: App;
+    entry: ChecklistEntry;
+    open: boolean;
+    canWrite: boolean;
+    ontoggle: () => void;
+    /** The entry can be moved (the engine keeps an order, `entry_order`): a grip to drag it, its arrow keys a place. */
+    movable?: boolean;
+    /** A place up (-1) or down (+1), from the keys of the grip. */
+    onstep?: (delta: -1 | 1) => void;
+    /** A dragged entry would land right before or after this one: the line that shows where. */
+    drop?: 'before' | 'after' | null;
+  } = $props();
+  /** The grip is held: only then the row can be dragged (a drag from the fields would take the selection of a text). */
+  let grabbed = $state(false);
   const t = (key: Key | ListsKey, params: Record<string, string | number> = {}) =>
     isListsKey(key) ? listsText(app.lang, key, params) : translate(app.lang, key, params);
 
@@ -138,8 +155,32 @@
   }
 </script>
 
-<li class="entry" class:done={entry.done !== undefined} data-entry={entry.id}>
+<li
+  class="entry"
+  class:done={entry.done !== undefined}
+  class:drop-before={drop === 'before'}
+  class:drop-after={drop === 'after'}
+  data-entry={entry.id}
+  draggable={movable && grabbed ? 'true' : undefined}
+  ondragend={() => (grabbed = false)}
+>
   <div class="row">
+    {#if movable}
+      <button
+        type="button"
+        class="grip"
+        aria-label={t('entry.move', { title: markHidden(entry.title) })}
+        data-hint={t('entry.move.hint')}
+        onpointerdown={() => (grabbed = true)}
+        onpointerup={() => (grabbed = false)}
+        onkeydown={(e) => {
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          e.preventDefault();
+          onstep?.(e.key === 'ArrowUp' ? -1 : 1);
+        }}
+        data-entry-grip><span aria-hidden="true">⠿</span></button
+      >
+    {/if}
     <input
       type="checkbox"
       checked={entry.done !== undefined}
@@ -294,6 +335,33 @@
     flex-direction: column;
     gap: 0.15rem;
     font-size: 0.85rem;
+  }
+  .grip {
+    min-inline-size: 24px;
+    min-block-size: 24px;
+    padding: 0 0.2rem;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    color: var(--muted);
+    cursor: grab;
+    touch-action: none;
+  }
+  .grip:hover,
+  .grip:focus-visible {
+    border-color: var(--line);
+  }
+  @media (pointer: coarse) {
+    .grip {
+      min-inline-size: 44px;
+      min-block-size: 44px;
+    }
+  }
+  .drop-before {
+    box-shadow: inset 0 3px 0 var(--accent);
+  }
+  .drop-after {
+    box-shadow: inset 0 -3px 0 var(--accent);
   }
   .field span,
   .field > label {

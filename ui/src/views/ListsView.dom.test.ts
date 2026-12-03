@@ -189,6 +189,51 @@ describe('the tab Lists', () => {
     expect(sent(m)).toEqual([{ op: 'entry_set', id: '_list-support/a', if_match: 'sha256:a', body: '- **eins**\n- zwei' }]);
   });
 
+  it('moves an entry with the arrow keys of its grip: the engine is asked to put it after the next one', async () => {
+    const { m, root } = await boot();
+    m.app.capabilities = [...(m.app.capabilities ?? []), 'entry_order'];
+    await settle();
+    const grip = root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-grip]')!;
+    expect(grip).not.toBeNull();
+    grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'entry_move', id: '_list-support/a', after: '_list-support/b', if_match: 'sha256:a' }]);
+    // The first entry has nothing above it: no write.
+    grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+    await settle();
+    expect(sent(m)).toHaveLength(1);
+  });
+
+  it('moves an entry by a drop on the upper half of another one', async () => {
+    const { m, root } = await boot();
+    m.app.capabilities = [...(m.app.capabilities ?? []), 'entry_order'];
+    await settle();
+    const b = root.querySelector<HTMLElement>('[data-entry="_list-support/b"]')!;
+    const a = root.querySelector<HTMLElement>('[data-entry="_list-support/a"]')!;
+    a.getBoundingClientRect = () => ({ top: 0, height: 40, bottom: 40, left: 0, right: 100, width: 100, x: 0, y: 0, toJSON: () => ({}) });
+    const drag = (type: string, target: HTMLElement, clientY = 0) => {
+      const event = new Event(type, { bubbles: true, cancelable: true }) as DragEvent;
+      Object.defineProperty(event, 'clientY', { value: clientY });
+      Object.defineProperty(event, 'dataTransfer', { value: null });
+      target.dispatchEvent(event);
+    };
+    drag('dragstart', b);
+    drag('dragover', a, 5);
+    await settle();
+    expect(a.classList.contains('drop-before')).toBe(true);
+    drag('drop', a, 5);
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'entry_move', id: '_list-support/b', before: '_list-support/a', if_match: 'sha256:b' }]);
+    expect(a.classList.contains('drop-before')).toBe(false);
+  });
+
+  it('has no grip where the engine keeps no order', async () => {
+    const { m, root } = await boot();
+    m.app.capabilities = ['checklists'];
+    await settle();
+    expect(root.querySelector('[data-entry-grip]')).toBeNull();
+  });
+
   it('asks before an entry goes with its attachments', async () => {
     const { m, root } = await boot(undefined, [entry('a', { folder: true, assets: ['assets/notes.txt'] })]);
     root.querySelector<HTMLButtonElement>('[data-entry-open]')!.click();

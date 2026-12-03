@@ -1607,6 +1607,7 @@ export const OPS_ALLOWED = [
   'entry_add',
   'entry_set',
   'entry_delete',
+  'entry_move',
   'entry_promote',
   'history_record',
 ];

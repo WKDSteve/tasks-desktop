@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addOps, checklistQuery, filtering, firstListId, NO_CHECKLIST_FILTER, pastedImage, pastedName, tagsOfInput } from './checklistApp';
+import { addOps, checklistQuery, dropOp, filtering, firstListId, NO_CHECKLIST_FILTER, pastedImage, pastedName, stepOp, tagsOfInput } from './checklistApp';
 
 describe('the work of the tab Lists', () => {
   it('asks only for the parts of the filter that filter something', () => {
@@ -47,5 +47,33 @@ describe('the work of the tab Lists', () => {
     expect(pastedName(png, at)).toBe('pasted-20261125-090507.png');
     expect(pastedName(new File(['x'], 'image', { type: 'image/jpeg' }), at)).toBe('pasted-20261125-090507.jpg');
     expect(pastedName(new File(['x'], 'image', { type: 'image/svg+xml' }), at)).toBe('pasted-20261125-090507.svgxml');
+  });
+});
+
+describe('moving an entry (the order is the one of the engine, capability entry_order)', () => {
+  const shown = [
+    { id: 'l/a', etag: 'ea' },
+    { id: 'l/b', etag: 'eb' },
+    { id: 'l/c', etag: 'ec' },
+  ];
+
+  it('a step up goes before the entry above, a step down after the entry below, on the version shown', () => {
+    expect(stepOp(shown, 'l/b', -1)).toEqual({ op: 'entry_move', id: 'l/b', before: 'l/a', if_match: 'eb' });
+    expect(stepOp(shown, 'l/b', 1)).toEqual({ op: 'entry_move', id: 'l/b', after: 'l/c', if_match: 'eb' });
+  });
+
+  it('no step past the edge of what is shown, and none for an entry that is not shown', () => {
+    expect(stepOp(shown, 'l/a', -1)).toBeNull();
+    expect(stepOp(shown, 'l/c', 1)).toBeNull();
+    expect(stepOp(shown, 'l/x', 1)).toBeNull();
+  });
+
+  it('a drop names the entry it lands at, and nothing when the place would not change', () => {
+    expect(dropOp(shown, 'l/c', 'l/a', 'before')).toEqual({ op: 'entry_move', id: 'l/c', before: 'l/a', if_match: 'ec' });
+    expect(dropOp(shown, 'l/a', 'l/c', 'after')).toEqual({ op: 'entry_move', id: 'l/a', after: 'l/c', if_match: 'ea' });
+    expect(dropOp(shown, 'l/a', 'l/b', 'before')).toBeNull();
+    expect(dropOp(shown, 'l/b', 'l/a', 'after')).toBeNull();
+    expect(dropOp(shown, 'l/a', 'l/a', 'after')).toBeNull();
+    expect(dropOp(shown, 'l/a', 'l/x', 'after')).toBeNull();
   });
 });
