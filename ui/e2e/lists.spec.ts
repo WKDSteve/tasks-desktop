@@ -149,3 +149,53 @@ test('Lists: a picture pasted into the line is an entry with it, and the entry b
   expect(onDisk()).toEqual([]);
   expect(problems).toEqual([]);
 });
+
+test('Lists: the text of an entry is formatted with the buttons above it and with Ctrl+B, Ctrl+Z takes a step back, Save writes the Markdown', async ({
+  page,
+}) => {
+  writeList();
+  const problems = await pair(page, '/#view=lists');
+  await page.locator('[data-lists-choose]').selectOption(LIST);
+  const line = page.locator('[data-lists-line]');
+  await line.fill('E2e formatted');
+  await line.press('Enter');
+  const entry = page.locator('[data-entry]').filter({ hasText: 'E2e formatted' });
+  await entry.locator('[data-entry-open]').click();
+  const body = entry.locator('[data-entry-body]');
+  const bar = entry.getByRole('toolbar', { name: 'Format the text' });
+  await expect(bar).toBeVisible();
+  await expectAccessible(page, 'an entry with the formatting row');
+
+  await body.fill('one\ntwo');
+  await body.selectText();
+  await bar.getByRole('button', { name: 'List', exact: true }).click();
+  await expect(body).toHaveValue('- one\n- two');
+  // The field kept the focus and the change is selected: Ctrl+B makes the whole of it bold, Ctrl+Z takes that back.
+  await expect(body).toBeFocused();
+  await body.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(2, 5));
+  await body.press('Control+b');
+  await expect(body).toHaveValue('- **one**\n- two');
+  await body.press('Control+z');
+  await expect(body).toHaveValue('- one\n- two');
+  await body.press('Control+y');
+  await expect(body).toHaveValue('- **one**\n- two');
+
+  // One tab stop: Tab from the field's label side reaches the row once, the arrows walk it.
+  await bar.getByRole('button', { name: 'Bold (Ctrl+B)' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(bar.getByRole('button', { name: 'Italic (Ctrl+I)' })).toBeFocused();
+
+  await entry.locator('[data-entry-save]').click();
+  await expect
+    // The plain files of the entries; a temporary file of an atomic write comes and goes meanwhile.
+    .poll(
+      () =>
+        onDisk()
+          .filter((name) => name.endsWith('.md'))
+          .map((name) => readFileSync(join(state().vault, LIST, name), 'utf8'))
+          .join('\n'),
+      { timeout: WRITE_BUDGET },
+    )
+    .toContain('- **one**\n- two');
+  expect(problems).toEqual([]);
+});
