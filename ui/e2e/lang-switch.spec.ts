@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { setOption } from './options';
 import { STATE } from './global';
 import en from '../src/lib/i18n-en';
 
@@ -85,8 +86,7 @@ test('switching the language and starting again in it never shows a key, in the 
   await closeDialog(page, 'About tasks-desktop');
 
   try {
-    await page.getByRole('menuitem', { name: 'Options' }).click();
-    await page.getByRole('menuitemradio', { name: 'Deutsch' }).click();
+    await setOption(page, 'lang', 'Deutsch');
     await expect(bar).toHaveText(GERMAN);
     await expect(page.locator('button.row').first()).toBeVisible();
 
@@ -99,8 +99,9 @@ test('switching the language and starting again in it never shows a key, in the 
     await closeDialog(page, 'Über tasks-desktop');
   } finally {
     // Back to English for the tests after this one in the same profile, from whichever language a failure left.
-    await page.getByRole('menuitem', { name: /^(Optionen|Options)$/ }).click();
-    await page.getByRole('menuitemradio', { name: 'English' }).click();
+    // A dialog a failure left open is closed first.
+    if (await page.getByTestId('options-dialog').isVisible()) await page.keyboard.press('Escape');
+    await setOption(page, 'lang', 'English');
     await expect(bar).toHaveText(ENGLISH);
   }
   expect(await keysSeen(page)).toEqual([]);

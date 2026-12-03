@@ -137,11 +137,27 @@ export function watchMachineFaults(context: BrowserContext, faults: readonly str
  * context of the fixture: without this a change of the network interfaces in them failed the test with no retry.
  * `seen` and `check` cover every context `make` made.
  */
+/**
+ * Messages at the bottom right stay until closed in the tests (the page lets them go after 5 s): a step that reads one
+ * on a loaded runner, where an `expect` waits up to 15 s, must not find it gone. A test that wants the time sets
+ * `tasks-desktop.toast-hide` itself (its own init script runs after this one); `toast-hide.spec.ts` does.
+ */
+export async function keepToasts(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    try {
+      if (localStorage.getItem('tasks-desktop.toast-hide') === null) localStorage.setItem('tasks-desktop.toast-hide', '0');
+    } catch {
+      // no storage on this page (about:blank): nothing to keep
+    }
+  });
+}
+
 export function contextMaker(browser: Browser, faults: readonly string[] = MACHINE_FAULTS) {
   const made: { context: BrowserContext; check: () => void; seen: string[] }[] = [];
   return {
     make: async (options?: BrowserContextOptions): Promise<BrowserContext> => {
       const context = await browser.newContext(options);
+      await keepToasts(context);
       made.push({ context, check: guardPages(context, faults), seen: watchMachineFaults(context, faults) });
       return context;
     },
@@ -243,6 +259,7 @@ export const fixtures: Fixtures<E2eFixtures, object, PlaywrightTestArgs & Playwr
   // task moved between the groups", 14 of 30 red after one timeout).
   // The note of a fault of the machine is written here as well, before the close, for the same reason.
   context: async ({ context, machineFaults, vaultClean }, use, testInfo) => {
+    await keepToasts(context);
     const check = guardPages(context);
     const seen = watchMachineFaults(context);
     let lost: unknown;

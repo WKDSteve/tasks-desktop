@@ -39,6 +39,7 @@ const OPENERS: [string, (page: Page) => Promise<void>, 'same' | 'page' | ((page:
   ['Documentation', (p) => menu(p, 'Help', 'Releasing'), 'page'],
   ['Create a plan', (p) => menu(p, 'Project', 'Create a plan'), 'page'],
   ['Defaults', (p) => menu(p, 'Options', 'Defaults ...'), 'page'],
+  ['Options', (p) => menu(p, 'Options', 'Appearance ...'), 'page'],
 ];
 
 type Back = 'same' | 'page' | ((page: Page) => Locator);

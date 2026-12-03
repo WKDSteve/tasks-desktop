@@ -4,6 +4,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { menuTab, openExportMenu, submenu } from './menu';
+import { closeOptions, openOptions, toggleOption } from './options';
 
 // The tabs View, Plan and Review of the menu bar against the real hub and engine: only views, the daily ones and the submenu
 // More in View, the saved views under their own name, the export as a submenu, and the theme and the tiles in Options.
@@ -122,19 +123,37 @@ test('View: the export is a submenu that names the view it takes', async ({ page
   expect(csv.suggestedFilename()).toMatch(/^tasks-list-\d{4}-\d{2}-\d{2}\.csv$/);
 });
 
-test('Options: the theme and the display switches are there, the tiles only on Today', async ({ page }) => {
+test('Options: the kinds of options open a dialog on their tab, the tiles only on Today', async ({ page }) => {
   await pair(page, '/#view=list');
   await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
   const options = page.getByRole('menu', { name: 'Options' });
-  await expect(options.getByRole('menuitemradio', { name: 'Dark' })).toBeVisible();
-  await expect(options.getByRole('menuitemcheckbox', { name: /Zebra|zebra/ })).toBeVisible();
+  for (const name of ['Language ...', 'Appearance ...', 'Behaviour ...', 'Messages ...']) {
+    await expect(options.getByRole('menuitem', { name, exact: true })).toBeVisible();
+  }
+  // The switches themselves are in the dialog, not in the menu.
+  await expect(options.getByRole('menuitemradio', { name: 'Dark' })).toHaveCount(0);
   await expect(options.getByRole('group', { name: 'Overview “Today”' })).toHaveCount(0);
   await expect(options.getByRole('menuitem', { name: /Reset the order of the tiles/ })).toHaveCount(0);
-  await options.getByRole('menuitemradio', { name: 'Dark' }).click();
+  await options.getByRole('menuitem', { name: 'Appearance ...', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Options' });
+  await expect(dialog.getByRole('tab', { name: 'Appearance' })).toHaveAttribute('aria-selected', 'true');
+  await expect(dialog.getByRole('checkbox', { name: /Zebra|zebra/ })).toBeVisible();
+  await dialog.getByRole('radio', { name: 'Dark' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expectAccessible(page, 'the page in the dark theme');
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Light' }).click();
+  await expectAccessible(page, 'the dialog Options in the dark theme');
+  // The tabs are walked with the arrow keys, and each shows its own switches.
+  await dialog.getByRole('tab', { name: 'Appearance' }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(dialog.getByRole('tab', { name: 'Behaviour' })).toBeFocused();
+  await expect(dialog.getByRole('checkbox', { name: 'Keys', exact: true })).toBeVisible();
+  await page.keyboard.press('End');
+  await expect(dialog.getByRole('tab', { name: 'Messages' })).toBeFocused();
+  await expect(dialog.getByLabel('Messages at the bottom right go away')).toHaveValue('0');
+  await page.keyboard.press('Home');
+  await expect(dialog.getByRole('radio', { name: 'English' })).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await toggleOption(page, 'Light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
   await menuTab(page, 'View').click();
@@ -161,4 +180,34 @@ test('View: in a narrow window the submenu folds open inside the menu, in the li
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
   }
+});
+
+test('a message stands at the bottom right and goes away after the time chosen in Options > Messages', async ({ page }) => {
+  const problems = await pair(page, '/#view=list');
+  // The tests keep messages until closed (fixtures.ts); here the time of the page counts.
+  const dialog = await openOptions(page, 'messages');
+  const time = dialog.getByLabel('Messages at the bottom right go away');
+  await expect(time).toHaveValue('0');
+  await time.selectOption('3');
+  await closeOptions(page);
+  expect(await page.evaluate(() => localStorage.getItem('tasks-desktop.toast-hide'))).toBe('3');
+
+  await page.keyboard.press('c');
+  const capture = page.getByRole('dialog', { name: 'New task' });
+  await expect(capture).toBeVisible();
+  await capture.getByLabel('Title').fill(`Toast at the right e2e ${Date.now()}`);
+  await capture.locator('select').first().selectOption('lib.nvim');
+  await capture.getByRole('button', { name: 'Create', exact: true }).click();
+  const toast = page.locator('.toast');
+  await expect(toast).toBeVisible({ timeout: 15_000 });
+  const box = (await toast.boundingBox())!;
+  const width = page.viewportSize()!.width;
+  // At the right edge (1rem from it), not at the left.
+  expect(Math.abs(width - (box.x + box.width) - 16)).toBeLessThan(4);
+  expect(box.x).toBeGreaterThan(width / 3);
+  // Gone by itself: three seconds and a margin, not the next minute.
+  await expect(toast).toHaveCount(0, { timeout: 8_000 });
+
+  await page.evaluate(() => localStorage.setItem('tasks-desktop.toast-hide', '0'));
+  expect(problems).toEqual([]);
 });

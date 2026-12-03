@@ -67,6 +67,15 @@ export async function fakePicker(page: Page, files: Record<string, string>, name
  * page's own reload after a switch keeps the access it got.
  */
 export async function fakeFolders(page: Page, folders: Record<string, Record<string, string>>, first: string): Promise<void> {
+  // Messages at the bottom right stay until closed in the tests (the page lets them go after 5 s): a step that reads
+  // one on a loaded runner must not find it gone. A test that wants the time sets the key in its own init script.
+  await page.addInitScript(() => {
+    try {
+      if (localStorage.getItem('tasks-desktop.toast-hide') === null) localStorage.setItem('tasks-desktop.toast-hide', '0');
+    } catch {
+      // no storage here: nothing to keep
+    }
+  });
   await page.addInitScript(({ trees, firstName }: { trees: Record<string, Record<string, string>>; firstName: string }) => {
     const enc = new TextEncoder();
     const dec = new TextDecoder();

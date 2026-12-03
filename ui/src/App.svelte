@@ -42,6 +42,7 @@
   import HubNotice from './views/HubNotice.svelte';
   import Toast from './views/Toast.svelte';
   import Lazy from './views/Lazy.svelte';
+  import { OPTION_SECTIONS, type OptionSection } from './lib/optionSections';
   import { loader, preload } from './views/loader';
   import { loadAttachBar } from './views/attachLoader';
   import { loadMarkdown } from './views/markdownLoader';
@@ -59,6 +60,8 @@
   let installOpen = $state(false);
   let defaultsOpen = $state(false);
   let engineVarsOpen = $state(false);
+  /** The dialog Options is open on this tab; null: closed. */
+  let optionsOpen = $state<OptionSection | null>(null);
   // These dialogs are loaded when they are first opened (the main chunk has a budget) and kept from then on (`Lazy`).
   let updateOpen = $state(false);
   // A view of the menu is a link to its place: the browser's context menu (and Shift+click) opens it in a new tab, which
@@ -678,72 +681,13 @@
         label: t('menu.options'),
         hint: t('hint.ui.menu.options'),
         items: [
-          { kind: 'section', label: t('lang.label') },
-          {
-            kind: 'radio',
-            label: 'Deutsch',
-            hint: t('hint.item.lang.de'),
-            checked: app.lang === 'de',
-            onselect: () => void app.setLang('de'),
-          },
-          {
-            kind: 'radio',
-            label: 'English',
-            hint: t('hint.item.lang.en'),
-            checked: app.lang === 'en',
-            onselect: () => void app.setLang('en'),
-          },
-          // How the page looks: the colours and the switches that only change what is drawn (not what happens).
-          { kind: 'section', label: t('theme.label') },
-          ...(['auto', 'light', 'dark'] as const).map((value) => ({
-            kind: 'radio' as const,
-            label: t(`theme.${value}` as Key),
-            hint: t(`hint.item.theme.${value}` as Key),
-            checked: app.theme === value,
-            onselect: () => app.setTheme(value),
+          // The kinds of options: each opens the dialog Options on its tab (OptionsDialog.svelte).
+          ...OPTION_SECTIONS.map((id) => ({
+            kind: 'action' as const,
+            label: t(`menu.opt.${id}` as Key),
+            hint: t(`hint.item.menu.opt.${id}` as Key),
+            onselect: () => (optionsOpen = id),
           })),
-          {
-            kind: 'check',
-            label: t('menu.short_areas'),
-            hint: t('hint.item.menu.short_areas'),
-            checked: app.shortAreas,
-            onselect: () => app.setShortAreas(!app.shortAreas),
-          },
-          {
-            kind: 'check',
-            label: t('menu.area_counts'),
-            hint: t('hint.item.menu.area_counts'),
-            checked: app.areaCountsShown,
-            onselect: () => app.setAreaCounts(!app.areaCountsShown),
-          },
-          {
-            kind: 'check',
-            label: t('menu.area_split'),
-            hint: t('hint.item.menu.area_split'),
-            checked: app.areaSplit,
-            onselect: () => app.setAreaSplit(!app.areaSplit),
-          },
-          {
-            kind: 'check',
-            label: t('menu.zebra'),
-            hint: t('hint.item.menu.zebra'),
-            checked: app.zebra,
-            onselect: () => app.setZebra(!app.zebra),
-          },
-          {
-            kind: 'check',
-            label: t('menu.desk_notice'),
-            hint: t('hint.item.menu.desk_notice'),
-            checked: app.deskNotice,
-            onselect: () => void app.setDeskNotice(!app.deskNotice),
-          },
-          {
-            kind: 'check',
-            label: t('menu.bar_areas'),
-            hint: t('hint.item.menu.bar_areas'),
-            checked: app.barAreas,
-            onselect: () => app.setBarAreas(!app.barAreas),
-          },
           // The tiles of the overview Today: only where it is shown (they act on nothing else).
           ...(app.view === 'today'
             ? [
@@ -782,65 +726,6 @@
                   onselect: () => (engineVarsOpen = true),
                 },
               ]),
-          {
-            kind: 'check',
-            label: t('shortcuts.label'),
-            hint: t('hint.item.shortcuts.label'),
-            checked: app.shortcuts,
-            onselect: () => app.setShortcuts(!app.shortcuts),
-          },
-          {
-            kind: 'check',
-            label: t('menu.save_manual'),
-            hint: t('hint.item.menu.save_manual'),
-            checked: app.saveMode === 'manual',
-            onselect: () => app.setSaveMode(app.saveMode === 'manual' ? 'auto' : 'manual'),
-          },
-          ...(app.autostart === null
-            ? []
-            : [
-                {
-                  kind: 'check' as const,
-                  label: t('menu.autostart'),
-                  hint: t('hint.item.menu.autostart'),
-                  checked: app.autostart,
-                  onselect: () => void app.toggleAutostart(),
-                },
-              ]),
-          ...(app.keepRunning === null
-            ? []
-            : [
-                {
-                  kind: 'check' as const,
-                  label: t('menu.keep_running'),
-                  hint: t('hint.item.menu.keep_running'),
-                  checked: app.keepRunning,
-                  onselect: () => void app.toggleKeepRunning(),
-                },
-              ]),
-          // AI does not push itself forward: the switch is there only where a hub can say whether ai-desktop is found (not
-          // in the web variant); where it is not found, a greyed-out entry says why there is nothing to switch.
-          ...(app.aiDesktop === null
-            ? []
-            : app.aiFound
-              ? [
-                  {
-                    kind: 'check' as const,
-                    label: t('menu.ai_features'),
-                    hint: t('hint.item.menu.ai_features'),
-                    checked: app.aiFeatures,
-                    onselect: () => app.setAiWanted(!app.aiWanted),
-                  },
-                ]
-              : [
-                  {
-                    kind: 'action' as const,
-                    label: t('menu.ai_features_missing'),
-                    hint: t('hint.item.menu.ai_features_missing'),
-                    disabled: true,
-                    onselect: () => {},
-                  },
-                ]),
           { kind: 'section', label: t('menu.sec.export') },
           { kind: 'info', label: t('menu.export_where') },
           ...(fromDisk
@@ -1231,6 +1116,13 @@
     load={() => import('./views/IntentDialog.svelte')}
     extra={{ open: app.intentOpen, onclose: () => app.closeIntent() }}
     onfailed={() => app.closeIntent()}
+  />
+  <Lazy
+    {app}
+    when={optionsOpen !== null}
+    load={() => import('./views/OptionsDialog.svelte')}
+    extra={{ open: optionsOpen !== null, section: optionsOpen ?? 'lang', onclose: () => (optionsOpen = null) }}
+    onfailed={() => (optionsOpen = null)}
   />
   <Lazy
     {app}

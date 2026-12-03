@@ -10,6 +10,7 @@ import { expectAccessible } from '../e2e/a11y';
 import { HOSTILE } from '../e2e/hub';
 import { closeFloat, editOnDisk, openVault, vaultFiles, violations, watchPage, type Watch } from './page';
 import { chooseFromMenu } from '../e2e/menu';
+import { setOption } from '../e2e/options';
 
 test.use({ locale: 'en-US' });
 
@@ -449,8 +450,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
 test('the German page has no violations either, and the name of the app stays', async ({ page }) => {
   const seen = await start(page);
-  await page.getByRole('menuitem', { name: 'Options' }).click();
-  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click();
+  await setOption(page, 'lang', 'Deutsch');
   await expect(page.getByRole('menuitem', { name: 'Ansicht' })).toBeVisible();
   await expect(page.locator('.kit-brand')).toHaveAttribute('aria-label', 'Tasks');
   // The icons are in the file: the bar and the tab name a data: URL, and the policy lets it through.

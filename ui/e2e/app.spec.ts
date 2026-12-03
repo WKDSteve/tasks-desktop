@@ -11,6 +11,7 @@ import { STATE } from './global';
 import { ABNAHME_SLUG, HAND_KEYS_SLUG, HAND_SLUG, MIXED_SLUG, origin, pairingLink, pickedFolder, removeFile } from './hub';
 import { chooseFromMenu, openExportMenu } from './menu';
 import { logLines } from './lines';
+import { closeOptions, openOptions, optionSwitch, setOption, toggleOption } from './options';
 
 test.use({ locale: 'en-US' });
 
@@ -2214,8 +2215,7 @@ test('the page loads only the language it shows, and the other one when the pers
   const bar = page.getByRole('menubar').getByRole('menuitem');
   await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Documents', 'Learning plans', 'Options', 'Help']);
   expect(words).toEqual(['i18n-en']);
-  await page.getByRole('menuitem', { name: 'Options' }).click();
-  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click();
+  await toggleOption(page, 'Deutsch');
   await expect.poll(() => words).toEqual(['i18n-en', 'i18n-de']);
   // While German loads, the page stays English: never a key in place of a word.
   await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Documents', 'Learning plans', 'Options', 'Help']);
@@ -2228,15 +2228,13 @@ test('the page loads only the language it shows, and the other one when the pers
   await expect(bar).toHaveText(['Arbeit', 'Projekt', /^\W*Ansicht$/, 'Planen', 'Prüfen', 'Office', 'Listen', 'Dokumente', 'Lernpläne', 'Optionen', 'Hilfe']);
   expect(words).toEqual(['i18n-de']);
   // Back to English for the tests after this one in the same profile.
-  await page.getByRole('menuitem', { name: 'Optionen' }).click();
-  await page.getByRole('menuitemradio', { name: 'English' }).click();
+  await setOption(page, 'lang', 'English');
   await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Documents', 'Learning plans', 'Options', 'Help']);
 });
 
 test('the German page has no violations either', async ({ page }) => {
   await pair(page);
-  await page.getByRole('menuitem', { name: 'Options' }).click();
-  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click();
+  await toggleOption(page, 'Deutsch');
   await expect(page.getByRole('menuitem', { name: 'Ansicht' })).toBeVisible();
   // The name of the app is a name: it stays "Tasks" in German. The menus: the appearance is in the view,
   // the vaults in the project, and the language is in the options.
@@ -3145,13 +3143,15 @@ test('the menus are Tasks, Project, View, Options and Help, with sections and th
   await expect(project.getByRole('menuitem', { name: 'Read the vault again' })).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // Options holds the theme and the language; View holds none of them.
+  // Options holds the theme and the language, each kind on a tab of its dialog; View holds none of them.
   await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
   await expect(page.getByRole('menuitemradio', { name: 'Dark' })).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await expect(page.getByRole('menuitemradio', { name: 'Deutsch' })).toBeVisible();
-  await expect(page.getByRole('menuitemradio', { name: 'Dark' })).toBeVisible();
+  const options = await openOptions(page, 'lang');
+  await expect(options.getByRole('radio', { name: 'Deutsch' })).toBeVisible();
+  await options.getByRole('tab', { name: 'Appearance' }).click();
+  await expect(options.getByRole('radio', { name: 'Dark' })).toBeVisible();
+  await closeOptions(page);
 });
 
 test('the menu bar opens with the keyboard, switches views, language and theme', async ({ page }) => {
@@ -3200,15 +3200,14 @@ test('the menu bar opens with the keyboard, switches views, language and theme',
   await expect(page.getByRole('menuitem', { name: 'Help' })).toBeFocused();
 
   expect(await violations(page)).toEqual([]);
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'Dark' }).click();
+  await toggleOption(page, 'Dark');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-  // Keys can be switched off from the settings menu.
-  await page.getByRole('menuitem', { name: 'Options' }).click();
-  await page.getByRole('menuitemcheckbox', { name: 'Keys' }).click();
-  await page.getByRole('menuitem', { name: 'Options' }).click();
-  await expect(page.getByRole('menuitemcheckbox', { name: 'Keys' })).toHaveAttribute('aria-checked', 'false');
+  // Keys can be switched off in Options > Behaviour.
+  await toggleOption(page, 'Keys');
+  await expect(await optionSwitch(page, 'Keys')).not.toBeChecked();
+  expect(await violations(page)).toEqual([]);
+  await closeOptions(page);
   expect(await violations(page)).toEqual([]);
 });
 
@@ -8510,9 +8509,7 @@ test('with the option to save with a button, the fields of a task are held until
   await pair(page);
   await showList(page);
   // The option first: a capture writes at once in both modes, only the fields of the detail are held.
-  await page.getByRole('menuitem', { name: 'Options' }).click();
-  await page.getByRole('menuitemcheckbox', { name: 'Save fields with a button' }).click();
-  await page.keyboard.press('Escape');
+  await toggleOption(page, 'Save fields with a button');
   await page.keyboard.press('c');
   const capture = page.getByRole('dialog', { name: 'New task' });
   await capture.getByLabel('Title').fill('Saved with the button e2e');
@@ -8725,8 +8722,8 @@ test('in a narrow window the board and the inbox keep a few cards and rows in si
 test('the page served by the hub offers no shortcut: that is for the file of the web variant', async ({ page }) => {
   await pair(page);
   await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  // The menu is open (its languages show), and it has no entry for a shortcut.
-  await expect(page.getByRole('menuitemradio', { name: 'English', exact: true })).toBeVisible();
+  // The menu is open (its kinds of options show), and it has no entry for a shortcut.
+  await expect(page.getByRole('menuitem', { name: 'Language ...', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Create a shortcut ...', exact: true })).toHaveCount(0);
   expect(consoleProblems.get(page)).toEqual([]);
 });
@@ -8844,8 +8841,7 @@ test('the choice of the areas shows beside each how many tasks it keeps under th
   await check('lib.nvim');
 
   // Switched off in Options: the areas have no count, and it stays so after a reload.
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await page.getByRole('menuitemcheckbox', { name: 'Counts in the choice of the areas' }).click();
+  await toggleOption(page, 'Counts in the choice of the areas');
   await page.getByRole('button', { name: /^Areas/ }).click();
   await expect(areas.getByRole('checkbox', { name: /^lib\.nvim$/ })).toHaveCount(1);
   await expect(areas.getByRole('checkbox', { name: / \(\d+\)$/ })).toHaveCount(0);
@@ -8854,8 +8850,7 @@ test('the choice of the areas shows beside each how many tasks it keeps under th
   await page.getByRole('button', { name: /^Areas/ }).click();
   await expect(areas.getByRole('checkbox', { name: / \(\d+\)$/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await page.getByRole('menuitemcheckbox', { name: 'Counts in the choice of the areas' }).click();
+  await toggleOption(page, 'Counts in the choice of the areas');
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
@@ -9308,15 +9303,14 @@ test('the Options menu switches the start at login, and no test touches the regi
   });
   await pair(page);
   await showList(page);
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  const entry = page.getByRole('menuitemcheckbox', { name: 'Start the hub at login' });
-  await expect(entry).toHaveAttribute('aria-checked', 'false');
+  const entry = await optionSwitch(page, 'Start the hub at login');
+  await expect(entry).not.toBeChecked();
   await entry.click();
+  await closeOptions(page);
   await expect(page.getByRole('status').getByText('The hub now starts at login.')).toBeVisible();
   expect(posted).toEqual([{ on: true }]);
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await expect(page.getByRole('menuitemcheckbox', { name: 'Start the hub at login' })).toHaveAttribute('aria-checked', 'true');
-  await page.keyboard.press('Escape');
+  await expect(await optionSwitch(page, 'Start the hub at login')).toBeChecked();
+  await closeOptions(page);
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
@@ -9324,10 +9318,10 @@ test('without a login entry the Options menu has no such switch', async ({ page 
   await page.route('**/api/tasks/autostart', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"on":null}' }));
   await pair(page);
   await showList(page);
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await expect(page.getByRole('menuitemcheckbox', { name: 'Save with a button' }).or(page.getByRole('menuitemcheckbox').first())).toBeVisible();
-  await expect(page.getByRole('menuitemcheckbox', { name: 'Start the hub at login' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  const options = await openOptions(page, 'behaviour');
+  await expect(options.getByRole('checkbox', { name: 'Save fields with a button' })).toBeVisible();
+  await expect(options.getByRole('checkbox', { name: 'Start the hub at login' })).toHaveCount(0);
+  await closeOptions(page);
 });
 
 test('without ai-desktop the real hub offers no AI: the switch is greyed out with its reason, the task has no AI place', async ({ page }) => {
@@ -9335,10 +9329,10 @@ test('without ai-desktop the real hub offers no AI: the switch is greyed out wit
   await pair(page);
   await showList(page);
   expect(await (await asked).json()).toEqual({ installed: false, running: false, port: null });
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await expect(page.getByRole('menuitem', { name: 'Show AI functions (ai-desktop not found)' })).toBeDisabled();
-  await expect(page.getByRole('menuitemcheckbox', { name: 'Show AI functions', exact: true })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  const options = await openOptions(page, 'behaviour');
+  await expect(options.getByRole('checkbox', { name: 'Show AI functions (ai-desktop not found)' })).toBeDisabled();
+  await expect(options.getByRole('checkbox', { name: 'Show AI functions', exact: true })).toHaveCount(0);
+  await closeOptions(page);
   await open(page, 'lib.nvim/alpha');
   await expect(page.locator('aside.detail [data-testid="ai-actions"]')).toHaveCount(0);
   expect(consoleProblems.get(page)).toEqual([]);
@@ -9827,9 +9821,8 @@ test('the switch "Show AI functions" off: no AI place in the task, kept over a r
     await expect(place).toHaveCount(1);
     // The float of the task holds the page: the menu bar is reached after it is closed.
     await closeFloat(page);
-    await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-    await expect(page.getByRole('menuitemcheckbox', { name: 'Show AI functions', exact: true })).toHaveAttribute('aria-checked', 'true');
-    await page.keyboard.press('Escape');
+    await expect(await optionSwitch(page, 'Show AI functions')).toBeChecked();
+    await closeOptions(page);
     await toggleOption(page, 'Show AI functions');
     await open(page, 'lib.nvim/alpha');
     await expect(place).toHaveCount(0);
@@ -9839,9 +9832,8 @@ test('the switch "Show AI functions" off: no AI place in the task, kept over a r
     await open(page, 'lib.nvim/alpha');
     await expect(page.locator('aside.detail [data-testid="ai-actions"]')).toHaveCount(0);
     await closeFloat(page);
-    await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-    await expect(page.getByRole('menuitemcheckbox', { name: 'Show AI functions', exact: true })).toHaveAttribute('aria-checked', 'false');
-    await page.keyboard.press('Escape');
+    await expect(await optionSwitch(page, 'Show AI functions')).not.toBeChecked();
+    await closeOptions(page);
   } finally {
     await page.evaluate(() => localStorage.removeItem('tasks-desktop.ai'));
   }
@@ -9854,17 +9846,17 @@ test('the Options menu keeps the hub running in the background: the real route w
   await pair(page);
   await showList(page);
   try {
-    await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-    const entry = page.getByRole('menuitemcheckbox', { name: 'Keep the hub running in the background' });
-    await expect(entry).toHaveAttribute('aria-checked', 'false');
-    await expectAccessible(page, 'the Options menu with the switch to keep running');
+    const entry = await optionSwitch(page, 'Keep the hub running in the background');
+    await expect(entry).not.toBeChecked();
+    await expectAccessible(page, 'the Options dialog with the switch to keep running');
     await entry.click();
+    await closeOptions(page);
     await expect(page.getByRole('status').getByText('The hub now keeps running without a page.')).toBeVisible();
     expect(written()).toBe(true);
-    await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-    const again = page.getByRole('menuitemcheckbox', { name: 'Keep the hub running in the background' });
-    await expect(again).toHaveAttribute('aria-checked', 'true');
+    const again = await optionSwitch(page, 'Keep the hub running in the background');
+    await expect(again).toBeChecked();
     await again.click();
+    await closeOptions(page);
     await expect(page.getByRole('status').getByText('The hub now ends 10 minutes after the last page closed.')).toBeVisible();
     expect(written()).toBeUndefined();
   } finally {
@@ -10727,11 +10719,6 @@ test('repo status: a tile has a row with its checkout, read again by the button;
 });
 
 /** Switch a check of the menu Options (the menu closes on the choice). */
-async function toggleOption(page: Page, name: string): Promise<void> {
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await page.getByRole('menuitemcheckbox', { name, exact: true }).click();
-}
-
 /** The eight area colours of the kit (`--area-1` to `--area-8` in appkit-ui's tokens.css) for one scheme, as computed
  *  colours: the page takes them from the kit, not from colours of its own. */
 function kitAreaColours(scheme: 'light' | 'dark'): string[] {

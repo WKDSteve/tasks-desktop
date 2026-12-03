@@ -256,6 +256,18 @@ export type CaptureFill = {
   context?: string;
 };
 
+/** The choices for how long a message at the bottom of the page stays, in seconds; 0: until it is closed. */
+export const TOAST_HIDE_CHOICES = [0, 3, 5, 10, 20, 60] as const;
+/** A message goes away after this many seconds unless the person chose otherwise. */
+export const TOAST_HIDE_DEFAULT = 5;
+
+/** The kept choice of `toastHide`: one of `TOAST_HIDE_CHOICES`, else the default. */
+export function parseToastHide(text: string | null): number {
+  if (text === null || text.trim() === '') return TOAST_HIDE_DEFAULT;
+  const n = Number(text);
+  return (TOAST_HIDE_CHOICES as readonly number[]).includes(n) ? n : TOAST_HIDE_DEFAULT;
+}
+
 /** What the last write did, in one line; `undo` is the way back, when there is one. */
 export interface Toast {
   kind: 'ok' | 'error';
@@ -542,6 +554,8 @@ export class App {
   groupAreas = $state(false);
   /** Every second row of a list on a quieter ground. */
   zebra = $state(false);
+  /** Seconds after which a message at the bottom of the page goes away by itself; 0: it stays until closed. */
+  toastHide = $state(TOAST_HIDE_DEFAULT);
   /** A reminder that comes due is told by a system notice (popup and sound) while the page is open (`lib/deskNotice.ts`). */
   deskNotice = $state(false);
   /** What the browser allows for notices: `unsupported` where there is no way to show one. */
@@ -1031,6 +1045,7 @@ export class App {
     this.areaCountsShown = safe(() => env.prefs.getItem('tasks-desktop.area-counts')) !== 'off';
     this.areaSplit = safe(() => env.prefs.getItem('tasks-desktop.area-split')) !== 'off';
     this.zebra = safe(() => env.prefs.getItem('tasks-desktop.zebra')) === 'on';
+    this.toastHide = parseToastHide(safe(() => env.prefs.getItem('tasks-desktop.toast-hide')) ?? null);
     this.deskNoticePermission = env.notify?.permission() ?? 'unsupported';
     this.deskNotice = this.deskNoticePermission === 'granted' && safe(() => env.prefs.getItem('tasks-desktop.desk-notice')) === 'on';
     this.learningHidden = safe(() => env.prefs.getItem('tasks-desktop.hide-learning')) === 'on';
@@ -4633,6 +4648,12 @@ export class App {
   setGroupAreas(on: boolean): void {
     this.groupAreas = on;
     safe(() => this.env.prefs.setItem('tasks-desktop.group-areas', on ? 'on' : 'off'));
+  }
+
+  /** How long a message stays before it goes away by itself (`TOAST_HIDE_CHOICES`); 0 keeps it until closed. */
+  setToastHide(seconds: number): void {
+    this.toastHide = parseToastHide(String(seconds));
+    safe(() => this.env.prefs.setItem('tasks-desktop.toast-hide', String(this.toastHide)));
   }
 
   setZebra(on: boolean): void {

@@ -1,0 +1,299 @@
+<script lang="ts">
+  // "Options": the settings of the page, by kind, in one dialog with a tab per kind. The menu Options names the kinds;
+  // each opens this dialog on its tab. Every change counts at once (the same calls as the menu had); nothing here writes
+  // to the vault.
+  import Info from 'appkit-ui/Info.svelte';
+  import { closeOnBackdrop } from 'appkit-ui/backdrop';
+  import { TOAST_HIDE_CHOICES, type App } from '../lib/app.svelte';
+  import { floating } from '../lib/floating';
+  import { translate, type Key } from '../lib/i18n';
+  import { OPTION_SECTIONS, type OptionSection } from '../lib/optionSections';
+
+  let {
+    app,
+    open,
+    section = 'lang',
+    onclose,
+  }: { app: App; open: boolean; section?: OptionSection; onclose: () => void } = $props();
+  const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
+
+  let dialog: HTMLDialogElement | undefined = $state();
+  /** The tab shown; set from `section` each time the dialog opens. */
+  let shown = $state<OptionSection>('lang');
+  const tabs: Record<string, HTMLButtonElement | undefined> = Object.create(null);
+
+  $effect(() => {
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      shown = section;
+      dialog.showModal();
+    }
+    if (!open && dialog.open) dialog.close();
+  });
+
+  /** Arrow keys, Home and End move between the tabs (the tabs pattern of the ARIA practices). */
+  function tabKey(e: KeyboardEvent): void {
+    const at = OPTION_SECTIONS.indexOf(shown);
+    const last = OPTION_SECTIONS.length - 1;
+    const to =
+      e.key === 'ArrowRight' || e.key === 'ArrowDown'
+        ? (at + 1) % OPTION_SECTIONS.length
+        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+          ? (at + last) % OPTION_SECTIONS.length
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? last
+              : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    shown = OPTION_SECTIONS[to]!;
+    tabs[shown]?.focus();
+  }
+</script>
+
+<dialog
+  bind:this={dialog}
+  use:floating={{ kind: 'options', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
+  use:closeOnBackdrop
+  aria-labelledby="options-title"
+  onclose={() => onclose()}
+  data-testid="options-dialog"
+>
+  {#if open}
+    <div class="dialog-head">
+      <h2 id="options-title">{t('options.title')}</h2>
+      <Info hint={t('hint.dialog.options')} label={t('hint.about', { what: t('options.title') })} />
+    </div>
+
+    <div class="body">
+      <div class="tabs" role="tablist" aria-label={t('options.sections')} aria-orientation="vertical">
+        {#each OPTION_SECTIONS as id (id)}
+          <button
+            bind:this={tabs[id]}
+            type="button"
+            role="tab"
+            id="options-tab-{id}"
+            aria-selected={shown === id}
+            tabindex={shown === id ? 0 : -1}
+            onclick={() => (shown = id)}
+            onkeydown={tabKey}
+          >
+            {t(`options.sec.${id}` as Key)}
+          </button>
+        {/each}
+      </div>
+
+      <div class="panel" role="tabpanel" id="options-panel-{shown}" aria-labelledby="options-tab-{shown}">
+        {#if shown === 'lang'}
+          <fieldset>
+            <legend>{t('lang.label')}</legend>
+            <label class="check" data-hint={t('hint.item.lang.de')}>
+              <input type="radio" name="options-lang" checked={app.lang === 'de'} onchange={() => void app.setLang('de')} />
+              Deutsch
+            </label>
+            <label class="check" data-hint={t('hint.item.lang.en')}>
+              <input type="radio" name="options-lang" checked={app.lang === 'en'} onchange={() => void app.setLang('en')} />
+              English
+            </label>
+          </fieldset>
+        {:else if shown === 'look'}
+          <fieldset>
+            <legend>{t('options.theme')}</legend>
+            {#each ['auto', 'light', 'dark'] as const as value (value)}
+              <label class="check" data-hint={t(`hint.item.theme.${value}` as Key)}>
+                <input type="radio" name="options-theme" checked={app.theme === value} onchange={() => app.setTheme(value)} />
+                {t(`theme.${value}` as Key)}
+              </label>
+            {/each}
+          </fieldset>
+          <fieldset>
+            <legend>{t('options.areas')}</legend>
+            <label class="check" data-hint={t('hint.item.menu.short_areas')}>
+              <input type="checkbox" checked={app.shortAreas} onchange={(e) => app.setShortAreas(e.currentTarget.checked)} />
+              {t('menu.short_areas')}
+            </label>
+            <label class="check" data-hint={t('hint.item.menu.area_counts')}>
+              <input type="checkbox" checked={app.areaCountsShown} onchange={(e) => app.setAreaCounts(e.currentTarget.checked)} />
+              {t('menu.area_counts')}
+            </label>
+            <label class="check" data-hint={t('hint.item.menu.area_split')}>
+              <input type="checkbox" checked={app.areaSplit} onchange={(e) => app.setAreaSplit(e.currentTarget.checked)} />
+              {t('menu.area_split')}
+            </label>
+            <label class="check" data-hint={t('hint.item.menu.bar_areas')}>
+              <input type="checkbox" checked={app.barAreas} onchange={(e) => app.setBarAreas(e.currentTarget.checked)} />
+              {t('menu.bar_areas')}
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend>{t('options.lists')}</legend>
+            <label class="check" data-hint={t('hint.item.menu.zebra')}>
+              <input type="checkbox" checked={app.zebra} onchange={(e) => app.setZebra(e.currentTarget.checked)} />
+              {t('menu.zebra')}
+            </label>
+          </fieldset>
+        {:else if shown === 'behaviour'}
+          <fieldset>
+            <legend>{t('options.sec.behaviour')}</legend>
+            <label class="check" data-hint={t('hint.item.shortcuts.label')}>
+              <input type="checkbox" checked={app.shortcuts} onchange={(e) => app.setShortcuts(e.currentTarget.checked)} />
+              {t('shortcuts.label')}
+            </label>
+            <label class="check" data-hint={t('hint.item.menu.save_manual')}>
+              <input
+                type="checkbox"
+                checked={app.saveMode === 'manual'}
+                onchange={(e) => app.setSaveMode(e.currentTarget.checked ? 'manual' : 'auto')}
+              />
+              {t('menu.save_manual')}
+            </label>
+            {#if app.autostart !== null}
+              <label class="check" data-hint={t('hint.item.menu.autostart')}>
+                <input type="checkbox" checked={app.autostart} onchange={() => void app.toggleAutostart()} />
+                {t('menu.autostart')}
+              </label>
+            {/if}
+            {#if app.keepRunning !== null}
+              <label class="check" data-hint={t('hint.item.menu.keep_running')}>
+                <input type="checkbox" checked={app.keepRunning} onchange={() => void app.toggleKeepRunning()} />
+                {t('menu.keep_running')}
+              </label>
+            {/if}
+            <!-- AI does not push itself forward: only where a hub can say whether ai-desktop is found (not in the web
+                 variant); where it is not found, a greyed-out switch says why there is nothing to switch. -->
+            {#if app.aiDesktop !== null}
+              {#if app.aiFound}
+                <label class="check" data-hint={t('hint.item.menu.ai_features')}>
+                  <input type="checkbox" checked={app.aiFeatures} onchange={() => app.setAiWanted(!app.aiWanted)} />
+                  {t('menu.ai_features')}
+                </label>
+              {:else}
+                <label class="check" data-hint={t('hint.item.menu.ai_features_missing')}>
+                  <input type="checkbox" disabled checked={false} />
+                  {t('menu.ai_features_missing')}
+                </label>
+              {/if}
+            {/if}
+          </fieldset>
+        {:else}
+          <fieldset>
+            <legend>{t('options.sec.messages')}</legend>
+            <label for="options-toast-hide" data-hint={t('hint.form.options.toast_hide')}>{t('options.toast_hide')}</label>
+            <select
+              id="options-toast-hide"
+              data-hint={t('hint.form.options.toast_hide')}
+              value={String(app.toastHide)}
+              onchange={(e) => app.setToastHide(Number(e.currentTarget.value))}
+            >
+              {#each TOAST_HIDE_CHOICES as n (n)}
+                <option value={String(n)}>{n === 0 ? t('options.toast_hide.never') : t('options.toast_hide.after', { n })}</option>
+              {/each}
+            </select>
+            <label class="check" data-hint={t('hint.item.menu.desk_notice')}>
+              <input
+                type="checkbox"
+                checked={app.deskNotice}
+                onchange={(e) => {
+                  const want = e.currentTarget.checked;
+                  // The browser may refuse: the box shows what the page took, not what was clicked.
+                  e.currentTarget.checked = app.deskNotice;
+                  void app.setDeskNotice(want);
+                }}
+              />
+              {t('menu.desk_notice')}
+            </label>
+          </fieldset>
+        {/if}
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="primary" onclick={() => dialog?.close()}>{t('options.close')}</button>
+    </div>
+  {/if}
+</dialog>
+
+<style>
+  dialog {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem 1.25rem;
+    width: min(38rem, calc(100vw - 2rem));
+  }
+  dialog::backdrop {
+    background: var(--backdrop);
+  }
+  h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.1rem;
+  }
+  .body {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: flex-start;
+  }
+  .tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    flex: 0 0 auto;
+    padding-inline-start: 0.5rem;
+  }
+  .tabs button {
+    position: relative;
+    text-align: start;
+  }
+  /* The chosen tab has a bar at its start edge: a shape, not a colour alone (WCAG 1.4.1), drawn as a border so forced
+     colours keep it, and nothing that changes the size of the tab. */
+  .tabs button[aria-selected='true']::before {
+    content: '';
+    position: absolute;
+    inset-block: 0.2rem;
+    inset-inline-start: -0.45rem;
+    border-inline-start: 3px solid var(--accent);
+  }
+  .panel {
+    flex: 1 1 16rem;
+    min-width: 0;
+  }
+  fieldset {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin: 0 0 0.75rem;
+    padding: 0.5rem 0.75rem 0.75rem;
+    display: grid;
+    gap: 0.4rem;
+  }
+  legend {
+    font-weight: 600;
+    padding: 0 0.25rem;
+  }
+  .check {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 0.75rem;
+  }
+  button,
+  select {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.35rem 0.8rem;
+  }
+  button {
+    cursor: pointer;
+  }
+  .primary {
+    border-color: var(--accent);
+  }
+</style>

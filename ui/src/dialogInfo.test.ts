@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import about from './views/AboutDialog.svelte?raw';
 import capture from './views/Capture.svelte?raw';
 import defaults from './views/DefaultsDialog.svelte?raw';
+import options from './views/OptionsDialog.svelte?raw';
 import meeting from './views/MeetingForm.svelte?raw';
 import wizard from './views/PlanWizard.svelte?raw';
 import setup from './views/SetupCard.svelte?raw';
@@ -18,6 +19,7 @@ const HEADS: Record<string, { source: string; key: string }> = {
   MeetingForm: { source: meeting, key: 'meeting' },
   Capture: { source: capture, key: 'capture' },
   DefaultsDialog: { source: defaults, key: 'defaults' },
+  OptionsDialog: { source: options, key: 'options' },
 };
 
 describe('info button in the head of the dialogs and forms', () => {
