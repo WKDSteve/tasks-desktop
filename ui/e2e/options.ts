@@ -23,7 +23,8 @@ export async function openOptions(page: Page, tab: OptionsTab): Promise<Locator>
 /** Close the dialog Options with its button. */
 export async function closeOptions(page: Page): Promise<void> {
   const dialog = page.getByTestId('options-dialog');
-  await dialog.getByRole('button', { name: /^(Close|Schließen)$/ }).click();
+  // The button of the dialog, not the × of a toast that stands inside it (also named Close).
+  await dialog.locator('.actions').getByRole('button', { name: /^(Close|Schließen)$/ }).click();
   await expect(dialog).toBeHidden();
 }
 

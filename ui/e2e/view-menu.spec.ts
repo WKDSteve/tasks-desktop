@@ -182,30 +182,40 @@ test('View: in a narrow window the submenu folds open inside the menu, in the li
   }
 });
 
-test('a message stands at the bottom right and goes away after the time chosen in Options > Messages', async ({ page }) => {
+test('a message stands at the bottom right (in the float of a task at the left) and goes away after the time chosen in Options > Messages', async ({
+  page,
+}) => {
   const problems = await pair(page, '/#view=list');
-  // The tests keep messages until closed (fixtures.ts); here the time of the page counts.
-  const dialog = await openOptions(page, 'messages');
-  const time = dialog.getByLabel('Messages at the bottom right go away');
-  await expect(time).toHaveValue('0');
-  await time.selectOption('3');
-  await closeOptions(page);
-  expect(await page.evaluate(() => localStorage.getItem('tasks-desktop.toast-hide'))).toBe('3');
-
+  const width = page.viewportSize()!.width;
+  const toast = page.locator('.toast');
+  // The tests keep messages until closed (fixtures.ts): first the place, then the time of the page.
   await page.keyboard.press('c');
   const capture = page.getByRole('dialog', { name: 'New task' });
   await expect(capture).toBeVisible();
   await capture.getByLabel('Title').fill(`Toast at the right e2e ${Date.now()}`);
   await capture.locator('select').first().selectOption('lib.nvim');
   await capture.getByRole('button', { name: 'Create', exact: true }).click();
-  const toast = page.locator('.toast');
-  await expect(toast).toBeVisible({ timeout: 15_000 });
+  // The new task opens in its float: there the message stands at the bottom left, the right holds its buttons (Done).
+  const float = page.locator('dialog.peek[open]');
+  await expect(float).toBeVisible({ timeout: 15_000 });
+  await expect(float.locator('.toast')).toBeVisible();
+  const inFloat = (await float.locator('.toast').boundingBox())!;
+  expect(inFloat.x).toBeLessThan(width / 3);
+  await float.locator('button[data-close]').click();
+  await expect(float).toHaveCount(0);
+  // On the page it stands at the right edge (1rem from it).
+  await expect(toast).toBeVisible();
   const box = (await toast.boundingBox())!;
-  const width = page.viewportSize()!.width;
-  // At the right edge (1rem from it), not at the left.
   expect(Math.abs(width - (box.x + box.width) - 16)).toBeLessThan(4);
   expect(box.x).toBeGreaterThan(width / 3);
-  // Gone by itself: three seconds and a margin, not the next minute.
+
+  // Three seconds chosen: it goes away by itself (the dialog draws it inside while open, the page again after).
+  const dialog = await openOptions(page, 'messages');
+  const time = dialog.getByLabel('Messages at the bottom right go away');
+  await expect(time).toHaveValue('0');
+  await time.selectOption('3');
+  await closeOptions(page);
+  expect(await page.evaluate(() => localStorage.getItem('tasks-desktop.toast-hide'))).toBe('3');
   await expect(toast).toHaveCount(0, { timeout: 8_000 });
 
   await page.evaluate(() => localStorage.setItem('tasks-desktop.toast-hide', '0'));
