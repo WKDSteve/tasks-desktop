@@ -168,6 +168,27 @@ describe('the tab Lists', () => {
     expect(sent(m)).toEqual([{ op: 'entry_set', id: '_list-support/a', if_match: 'sha256:a', tags: ['sap', 'hiva'], body: 'Mit **Text**' }]);
   });
 
+  it('formats the text with the buttons above it and with Ctrl+B, and Save sends the Markdown', async () => {
+    const { m, root } = await boot();
+    root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-open]')!.click();
+    await settle();
+    const detail = root.querySelector('[data-entry="_list-support/a"] [data-entry-detail]')!;
+    const body = detail.querySelector<HTMLTextAreaElement>('[data-entry-body]')!;
+    expect(detail.querySelector('[role="toolbar"]')?.getAttribute('aria-label')).toBe('Text formatieren');
+    type(body, 'eins\nzwei');
+    body.setSelectionRange(0, body.value.length);
+    detail.querySelector<HTMLButtonElement>('[data-md-format="bullet"]')!.click();
+    await settle();
+    expect(body.value).toBe('- eins\n- zwei');
+    body.setSelectionRange(2, 6);
+    body.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true, cancelable: true }));
+    await settle();
+    expect(body.value).toBe('- **eins**\n- zwei');
+    detail.querySelector<HTMLFormElement>('form')!.requestSubmit();
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: '_list-support/a', if_match: 'sha256:a', body: '- **eins**\n- zwei' }]);
+  });
+
   it('asks before an entry goes with its attachments', async () => {
     const { m, root } = await boot(undefined, [entry('a', { folder: true, assets: ['assets/notes.txt'] })]);
     root.querySelector<HTMLButtonElement>('[data-entry-open]')!.click();

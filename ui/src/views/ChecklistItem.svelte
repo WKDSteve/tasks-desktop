@@ -5,6 +5,8 @@
   // (`if_match`); the rules (the tags, the text below the frontmatter, the move into a task) are the engine's.
   import { untrack } from 'svelte';
   import Blocks from 'appkit-ui/Blocks.svelte';
+  import MarkdownToolbar from 'appkit-ui/MarkdownToolbar.svelte';
+  import { MD_FORMATS, type MdFormat } from 'appkit-ui/markdownEdit';
   import { parseMarkdown } from 'appkit-ui/markdown';
   import type { App } from '../lib/app.svelte';
   import { AssetImages } from '../lib/assetImages.svelte';
@@ -34,6 +36,12 @@
   let text = $state('');
   let area = $state('');
   let asking = $state(false);
+  /** The text field, for the formatting buttons above it. */
+  let textField = $state<HTMLTextAreaElement>();
+  /** The words of the formatting buttons (appkit-ui/MarkdownToolbar), in the language of the page. */
+  const mdLabels = $derived(
+    Object.fromEntries([['toolbar', t('md.toolbar')], ...MD_FORMATS.map((f) => [f, t(`md.${f}` as ListsKey)])]) as Record<MdFormat | 'toolbar', string>,
+  );
   // The fields take the entry as it is each time it is opened, and when it is written anew (another device, a write of
   // this page) while nothing was typed into them: what was typed is kept, and Save sends it on the new version.
   let typed = false;
@@ -167,9 +175,13 @@
           <span>{t('entry.tags')}</span>
           <input bind:value={tags} oninput={touched} spellcheck="false" disabled={!canWrite} data-entry-tags />
         </label>
-        <label class="field wide" data-hint={t('entry.text.hint')}>
-          <span>{t('entry.text')}</span>
+        <div class="field wide">
+          <label for="entry-text-{entry.id}" data-hint={t('entry.text.hint')}>{t('entry.text')}</label>
+          <MarkdownToolbar target={textField} labels={mdLabels} disabled={!canWrite} />
           <textarea
+            id="entry-text-{entry.id}"
+            bind:this={textField}
+            data-hint={t('entry.text.hint')}
             bind:value={text}
             oninput={touched}
             rows="6"
@@ -179,7 +191,7 @@
             onpaste={pasteText}
             data-entry-body
           ></textarea>
-        </label>
+        </div>
         <p class="actions">
           <button type="submit" disabled={!canWrite || !changed} data-entry-save>{t('entry.save')}</button>
           <button type="button" onclick={ontoggle}>{t('entry.close')}</button>
@@ -283,7 +295,8 @@
     gap: 0.15rem;
     font-size: 0.85rem;
   }
-  .field span {
+  .field span,
+  .field > label {
     color: var(--muted);
   }
   .wide {
