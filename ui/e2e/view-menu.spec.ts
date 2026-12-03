@@ -189,9 +189,13 @@ test('a message stands at the bottom right (in the float of a task at the left) 
   const width = page.viewportSize()!.width;
   const toast = page.locator('.toast');
   // The tests keep messages until closed (fixtures.ts): first the place, then the time of the page.
-  await page.keyboard.press('c');
+  // The key waits for a page that is ready (its keys are bound once the list came): pressed again until the form is
+  // there, as in app.spec (on a loaded runner the first press came too early).
   const capture = page.getByRole('dialog', { name: 'New task' });
-  await expect(capture).toBeVisible();
+  await expect(async () => {
+    if (!(await capture.isVisible())) await page.keyboard.press('c');
+    await expect(capture).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
   await capture.getByLabel('Title').fill(`Toast at the right e2e ${Date.now()}`);
   await capture.locator('select').first().selectOption('lib.nvim');
   await capture.getByRole('button', { name: 'Create', exact: true }).click();
