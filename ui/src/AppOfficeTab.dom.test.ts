@@ -25,7 +25,9 @@ async function start(capabilities: string[] | null): Promise<ReturnType<typeof m
   made.hub.capabilities = capabilities;
   page = mount(App, { target: document.body, props: { app: made.app, code: null } });
   flushSync();
-  for (let i = 0; i < 20 && made.app.phase !== 'ready'; i += 1) await new Promise((r) => setTimeout(r, 5));
+  // Up to 2 s: with contacts the page reads more before it is ready, and a quick run beside other work is slow.
+  for (let i = 0; i < 400 && made.app.phase !== 'ready'; i += 1) await new Promise((r) => setTimeout(r, 5));
+  expect(made.app.phase).toBe('ready');
   await tick();
   flushSync();
   return made;
