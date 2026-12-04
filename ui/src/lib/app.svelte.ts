@@ -974,6 +974,8 @@ export class App {
   planning = $state(false);
   /** The task that is being finished, with what the engine says that does. */
   finishing = $state.raw<{ id: string; preview: DonePreview } | null>(null);
+  /** Finishing a task asks first (the dialog with the preview of the engine); off, it is written at once with Undo. */
+  confirmDone = $state(true);
   private opCount = 0;
   selectedId = $state<string | null>(null);
   /** The plan the plan view is narrowed to ('': every task); kept when the view is left. */
@@ -1089,6 +1091,7 @@ export class App {
     this.zebra = safe(() => env.prefs.getItem('tasks-desktop.zebra')) === 'on';
     this.density = parseDensity(safe(() => env.prefs.getItem('tasks-desktop.density')) ?? null);
     this.dateFormat = parseDateFormat(safe(() => env.prefs.getItem('tasks-desktop.date-format')) ?? null);
+    this.confirmDone = safe(() => env.prefs.getItem('tasks-desktop.confirm-done')) !== 'off';
     this.toastHide = parseToastHide(safe(() => env.prefs.getItem('tasks-desktop.toast-hide')) ?? null);
     this.toastErrorsStay = safe(() => env.prefs.getItem('tasks-desktop.toast-errors-stay')) !== 'off';
     this.deskNoticePermission = env.notify?.permission() ?? 'unsupported';
@@ -1176,6 +1179,7 @@ export class App {
     this.setZebra(false);
     this.setDensity('normal');
     this.setDateFormat('iso');
+    this.setConfirmDone(true);
     void this.setDeskNotice(false);
     this.setLearningHidden(false);
     this.setRowActions(DEFAULT_ROW_ACTIONS);
@@ -4461,6 +4465,12 @@ export class App {
         this.say('ok', 'done.already');
         return;
       }
+      // Without the question the finish is written at once with the engine's confirmation (the toast offers Undo);
+      // a preview without one is shown, so the dialog says why it cannot be finished.
+      if (!this.confirmDone && preview.confirm) {
+        await this.finishNow(id, preview.confirm);
+        return;
+      }
       this.finishing = { id, preview };
     } catch (error) {
       this.say('error', 'write.failed', { code: error instanceof ApiError ? error.code : 'offline' });
@@ -4476,15 +4486,13 @@ export class App {
     const finishing = this.finishing;
     if (!finishing?.preview.confirm) return;
     this.finishing = null;
+    await this.finishNow(finishing.id, finishing.preview.confirm, remind);
+  }
+
+  /** Write the finish the engine confirmed in its preview. */
+  private async finishNow(id: string, confirm: string, remind?: string): Promise<void> {
     await this.write(
-      [
-        {
-          op: 'done',
-          id: finishing.id,
-          confirm: finishing.preview.confirm,
-          ...(remind ? { remind } : {}),
-        },
-      ],
+      [{ op: 'done', id, confirm, ...(remind ? { remind } : {}) }],
       // The way back is to bring the task back (see `inverseOf`).
     );
   }
@@ -4727,6 +4735,12 @@ export class App {
   setZebra(on: boolean): void {
     this.zebra = on;
     safe(() => this.env.prefs.setItem('tasks-desktop.zebra', on ? 'on' : 'off'));
+  }
+
+  /** Whether finishing a task asks first; kept in this browser. */
+  setConfirmDone(on: boolean): void {
+    this.confirmDone = on;
+    safe(() => this.env.prefs.setItem('tasks-desktop.confirm-done', on ? 'on' : 'off'));
   }
 
   /** How a date of a task is shown; kept in this browser. */

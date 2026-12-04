@@ -1535,6 +1535,8 @@ const de: Record<PageKey, string> = {
   'messages.kind.ok': 'Erledigt',
   'messages.kind.error': 'Fehler',
   'messages.clear': 'Liste leeren',
+  'options.confirm_done': 'Vor dem Erledigen nachfragen',
+  'hint.item.options.confirm_done': 'An: Erledigen zeigt erst, was die Engine tut (wohin die Datei geht, was frei wird), und wartet auf dein OK. Aus: der Task wird sofort erledigt und die Meldung bietet Rückgängig; was die Engine ablehnt, wird weiter gesagt.',
   'options.close': 'Schließen',
   'menu.sec.more_settings': 'Weitere Einstellungen',
   'menu.opt.lang': 'Sprache ...',

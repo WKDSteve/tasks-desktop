@@ -1531,6 +1531,8 @@ const en = {
   'messages.kind.ok': 'Done',
   'messages.kind.error': 'Error',
   'messages.clear': 'Clear the list',
+  'options.confirm_done': 'Ask before finishing a task',
+  'hint.item.options.confirm_done': 'On: finishing a task first shows what the engine will do (where the file goes, what it frees) and waits for your OK. Off: the task is finished at once and the message offers Undo; what the engine refuses is still said.',
   'options.close': 'Close',
   'menu.sec.more_settings': 'More settings',
   'menu.opt.lang': 'Language ...',

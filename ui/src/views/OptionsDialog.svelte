@@ -192,6 +192,10 @@
               />
               {t('menu.save_manual')}
             </label>
+            <label class="check" data-hint={t('hint.item.options.confirm_done')}>
+              <input type="checkbox" checked={app.confirmDone} onchange={(e) => app.setConfirmDone(e.currentTarget.checked)} />
+              {t('options.confirm_done')}
+            </label>
             {#if app.autostart !== null}
               <label class="check" data-hint={t('hint.item.menu.autostart')}>
                 <input type="checkbox" checked={app.autostart} onchange={(e) => switchTo(e, () => app.toggleAutostart(), app.autostart === true)} />

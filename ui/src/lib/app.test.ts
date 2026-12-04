@@ -4062,6 +4062,22 @@ describe('writing', () => {
     expect(app.finishing).toBeNull();
   });
 
+  it('finishes at once with the token of the preview when the question is off, with Undo; without a token it asks', async () => {
+    const { app, hub, prefs } = await ready();
+    expect(app.confirmDone).toBe(true);
+    app.setConfirmDone(false);
+    expect(prefs.get('tasks-desktop.confirm-done')).toBe('off');
+    await app.startFinish('pub/a');
+    expect(app.finishing).toBeNull();
+    expect(hub.sent[0]?.ops).toEqual([{ op: 'done', id: 'pub/a', confirm: 'tok' }]);
+    expect(app.toast?.undo).toEqual([{ op: 'reopen', id: 'pub/a' }]);
+    // a preview the engine gives no token for is shown: the dialog says why it cannot be finished
+    hub.previews.set('pub/a', { confirm: undefined });
+    await app.startFinish('pub/a');
+    expect(app.finishing?.id).toBe('pub/a');
+    expect(hub.sent).toHaveLength(1);
+  });
+
   it('says when the routines a finish started are due, and offers no way back that would leave them started', async () => {
     const { app, hub } = await ready();
     app.setLang('en');

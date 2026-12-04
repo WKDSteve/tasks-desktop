@@ -44,6 +44,7 @@ const TAB_OF: Record<string, OptionsTab> = {
   'Zebra stripes in lists': 'lists',
   Keys: 'behaviour',
   'Save fields with a button': 'behaviour',
+  'Ask before finishing a task': 'behaviour',
   'Start the hub at login': 'behaviour',
   'Keep the hub running in the background': 'behaviour',
   'Show AI functions': 'behaviour',

@@ -3285,6 +3285,32 @@ test('a task is created, changed, taken back and finished through the engine', a
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
+test('without the question before finishing, Done finishes at once and the message takes it back', async ({ page }) => {
+  await watchViolations(page);
+  await pair(page);
+  await showList(page);
+  await toggleOption(page, 'Ask before finishing a task');
+  expect(await page.evaluate(() => localStorage.getItem('tasks-desktop.confirm-done'))).toBe('off');
+
+  await page.keyboard.press('c');
+  const capture = page.getByRole('dialog', { name: 'New task' });
+  await capture.getByLabel('Title').fill('Finished at once e2e f01');
+  await capture.locator('select').first().selectOption('lib.nvim');
+  await write(page, () => capture.getByRole('button', { name: 'Create' }).click());
+  const id = (await page.locator('aside.detail .id').innerText()).trim();
+
+  // The detail goes with the task: nothing is left for `write` to wait on; the row and the message say it.
+  await page.locator('aside.detail').getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Finish this task?' })).toHaveCount(0);
+  await expect(page.locator('button.row', { hasText: id })).toHaveCount(0);
+  await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('status').getByText('Undone.')).toBeVisible();
+  await expect(page.locator('button.row', { hasText: id })).toHaveCount(1);
+  expect(await violations(page)).toEqual([]);
+  expect(consoleProblems.get(page)).toEqual([]);
+});
+
 test('marked tasks are changed in one batch, with the keys and the button', async ({ page }) => {
   await watchViolations(page);
   await pair(page);
