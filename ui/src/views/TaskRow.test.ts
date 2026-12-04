@@ -53,3 +53,32 @@ describe('the icon of a row', () => {
     m.app.stop();
   });
 });
+
+describe('the dates of a row, as the person chose to see them', () => {
+  const late = { status: 'open', due: '2026-10-28', remind: '2026-10-29' } as Partial<TaskEntry>;
+  const withFormat = (format: 'iso' | 'dmy' | 'relative') => {
+    const app = make({ prefs: new Map([['tasks-desktop.date-format', format], ['tasks-desktop.lang', 'en']]) }).app;
+    app.today = '2026-10-30';
+    return app;
+  };
+
+  it('shows the date as written without the app, and in ISO', () => {
+    expect(row(late)).toContain('⚑ 2026-10-28');
+    expect(row(late, { app: withFormat('iso') })).toContain('⚑ 2026-10-28');
+  });
+
+  it('shows day, month and year, or the days from today; the words for a screen reader keep the date', () => {
+    const dmy = row(late, { app: withFormat('dmy') });
+    expect(dmy).toContain('⚑ 28.10.2026');
+    expect(dmy).toContain('⏰ 29.10.2026');
+    expect(dmy).toContain('2026-10-28');
+    const relative = row(late, { app: withFormat('relative') });
+    expect(relative).toContain('⚑ 2 days ago');
+    expect(relative).toContain('⏰ yesterday');
+  });
+
+  it('says the date of the order in the chosen form, with the date itself in its hint', () => {
+    const html = row({ created: '2026-10-27' } as Partial<TaskEntry>, { app: withFormat('relative'), stamp: { kind: 'created', date: '2026-10-27' } });
+    expect(html).toMatch(/data-stamp="created" data-hint="2026-10-27"[^>]*>[^<]*3 days ago/);
+  });
+});

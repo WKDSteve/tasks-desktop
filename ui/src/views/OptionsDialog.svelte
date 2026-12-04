@@ -5,6 +5,7 @@
   import Info from 'appkit-ui/Info.svelte';
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
   import { TOAST_HIDE_CHOICES, type App } from '../lib/app.svelte';
+  import { DATE_FORMATS, showDate } from '../lib/dateFormat';
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
   import { OPTION_SECTIONS, type OptionSection } from '../lib/optionSections';
@@ -32,6 +33,13 @@
       dialog.showModal();
     }
     if (!open && dialog.open) dialog.close();
+  });
+
+  /** The date the choices of the date format show: three days before today. */
+  const sample = $derived.by(() => {
+    const at = new Date(`${app.today}T00:00:00Z`);
+    at.setUTCDate(at.getUTCDate() - 3);
+    return Number.isNaN(at.getTime()) ? app.today : at.toISOString().slice(0, 10);
   });
 
   /** A switch under way: a second click waits for the answer to the first (both would start from the old value). */
@@ -147,6 +155,16 @@
               <input type="checkbox" checked={app.barAreas} onchange={(e) => app.setBarAreas(e.currentTarget.checked)} />
               {t('menu.bar_areas')}
             </label>
+          </fieldset>
+          <fieldset data-testid="options-date-format">
+            <legend>{t('options.date_format')}</legend>
+            <!-- Each choice shows a date three days back in its own form, so the choice can be seen before it is made. -->
+            {#each DATE_FORMATS as format (format)}
+              <label class="check" data-hint={t(`hint.item.date_format.${format}` as Key)}>
+                <input type="radio" name="options-date-format" checked={app.dateFormat === format} onchange={() => app.setDateFormat(format)} />
+                {t(`date_format.${format}` as Key)} ({showDate(sample, format, app.lang, app.today)})
+              </label>
+            {/each}
           </fieldset>
           <fieldset>
             <legend>{t('options.more')}</legend>

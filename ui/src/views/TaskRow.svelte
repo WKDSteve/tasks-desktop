@@ -83,6 +83,9 @@
     statusTags(lang, task.status, task.readiness?.state === 'unknown' ? undefined : task.readiness?.state),
   );
   const due = $derived(isDue(task.remind, today));
+  /** A date as the person chose to see dates (Options > Appearance); without the app as the vault writes it. The hints
+   * and the words for a screen reader keep the date as written. */
+  const shown = (date: string): string => (app ? app.showDate(date) : date);
   // A task that waits on purpose (parked) is not late.
   const overdue = $derived(task.status !== 'parked' && isOverdue(task.due, today));
 
@@ -131,10 +134,10 @@
     {#if drafted > 0}<span class="tag draft" data-hint={translate(lang, 'mark.draft', { n: drafted })}><span aria-hidden="true">✎ {drafted}</span><span class="sr-only">{translate(lang, 'mark.draft', { n: drafted })}</span></span>{/if}
     <ClaimTag {task} {lang} me={claimant} />
     {#if isLearning(task)}<span class="tag soft" data-learning data-hint={translate(lang, 'hint.learning')}>{translate(lang, 'mark.learning')}</span>{/if}
-    {#if overdue}<span class="tag overdue" data-hint={translate(lang, 'overdue.hint', { date: task.due ?? '' })}><span aria-hidden="true">⚑ {task.due}</span><span class="sr-only">{translate(lang, 'mark.overdue', { date: task.due ?? '' })}</span></span>{/if}
-    {#if due}<span class="tag due" data-hint={translate(lang, 'remind.due', { date: task.remind ?? '' })}><span aria-hidden="true">⏰ {task.remind}</span><span class="sr-only">{translate(lang, 'mark.due', { date: task.remind ?? '' })}</span></span>{/if}
+    {#if overdue}<span class="tag overdue" data-hint={translate(lang, 'overdue.hint', { date: task.due ?? '' })}><span aria-hidden="true">⚑ {shown(task.due ?? '')}</span><span class="sr-only">{translate(lang, 'mark.overdue', { date: task.due ?? '' })}</span></span>{/if}
+    {#if due}<span class="tag due" data-hint={translate(lang, 'remind.due', { date: task.remind ?? '' })}><span aria-hidden="true">⏰ {shown(task.remind ?? '')}</span><span class="sr-only">{translate(lang, 'mark.due', { date: task.remind ?? '' })}</span></span>{/if}
     <!-- The due date and the reminder are there already when they are late or due. -->
-    {#if stamp && !(stamp.kind === 'due' && overdue) && !(stamp.kind === 'remind' && due)}<span class="tag soft" data-stamp={stamp.kind}>{translate(lang, `sort.stamp.${stamp.kind}`, { date: stamp.date })}</span>{/if}
+    {#if stamp && !(stamp.kind === 'due' && overdue) && !(stamp.kind === 'remind' && due)}<span class="tag soft" data-stamp={stamp.kind} data-hint={shown(stamp.date) === stamp.date ? undefined : stamp.date}>{translate(lang, `sort.stamp.${stamp.kind}`, { date: shown(stamp.date) })}</span>{/if}
     <span class="tag" data-hint={tags.status.hint}>{tags.status.label}</span>
     {#if tags.state}<span class="tag soft" data-hint={tags.state.hint}>{tags.state.label}</span>{/if}
     <span class="tag soft" data-hint={hintOf(lang, 'hint', 'prio')}>{#if task.prio !== undefined}P{task.prio}{:else}<span aria-hidden="true">?</span><span class="sr-only">{translate(lang, 'mark.no_prio')}</span>{/if}</span>

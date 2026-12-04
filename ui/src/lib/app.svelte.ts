@@ -110,6 +110,7 @@ import { inboxOf, triageKey } from './inbox';
 import type { Finding } from './check';
 import { CheckState } from './state/check.svelte';
 import { changesOf, failedIdsOf, MATRIX_MAX, matrixIds, type Draft } from './estimate';
+import { parseDateFormat, showDate, type DateFormat } from './dateFormat';
 import { MatrixState } from './state/matrix.svelte';
 import { bumped, parseFrecency, type Frecency } from 'appkit-ui/palette';
 import { AboutState, type AboutDialog } from './state/about.svelte';
@@ -565,6 +566,8 @@ export class App {
   zebra = $state(false);
   /** How close the rows of the lists stand. */
   density = $state<Density>('normal');
+  /** How a date of a task is shown (`lib/dateFormat.ts`): only the text, never a field or a file. */
+  dateFormat = $state<DateFormat>('iso');
   /** Seconds after which a message at the bottom of the page goes away by itself; 0: it stays until closed. */
   toastHide = $state(TOAST_HIDE_DEFAULT);
   /** An error message stays until it is closed, whatever `toastHide` says; only the other messages go by themselves. */
@@ -1059,6 +1062,7 @@ export class App {
     this.areaSplit = safe(() => env.prefs.getItem('tasks-desktop.area-split')) !== 'off';
     this.zebra = safe(() => env.prefs.getItem('tasks-desktop.zebra')) === 'on';
     this.density = parseDensity(safe(() => env.prefs.getItem('tasks-desktop.density')) ?? null);
+    this.dateFormat = parseDateFormat(safe(() => env.prefs.getItem('tasks-desktop.date-format')) ?? null);
     this.toastHide = parseToastHide(safe(() => env.prefs.getItem('tasks-desktop.toast-hide')) ?? null);
     this.toastErrorsStay = safe(() => env.prefs.getItem('tasks-desktop.toast-errors-stay')) !== 'off';
     this.deskNoticePermission = env.notify?.permission() ?? 'unsupported';
@@ -1145,6 +1149,7 @@ export class App {
     this.setAreaSplit(true);
     this.setZebra(false);
     this.setDensity('normal');
+    this.setDateFormat('iso');
     void this.setDeskNotice(false);
     this.setLearningHidden(false);
     this.setRowActions(DEFAULT_ROW_ACTIONS);
@@ -4683,6 +4688,17 @@ export class App {
   setZebra(on: boolean): void {
     this.zebra = on;
     safe(() => this.env.prefs.setItem('tasks-desktop.zebra', on ? 'on' : 'off'));
+  }
+
+  /** How a date of a task is shown; kept in this browser. */
+  setDateFormat(format: DateFormat): void {
+    this.dateFormat = parseDateFormat(format);
+    safe(() => this.env.prefs.setItem('tasks-desktop.date-format', this.dateFormat));
+  }
+
+  /** `text` (a date of a task, as the vault writes it) as the person chose to see dates. */
+  showDate(text: string): string {
+    return showDate(text, this.dateFormat, this.lang, this.today);
   }
 
   /** How close the rows of the lists stand; kept in this browser. */

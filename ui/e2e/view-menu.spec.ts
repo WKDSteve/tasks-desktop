@@ -173,6 +173,10 @@ test('Options: the kinds of options open a dialog on their tab, the tiles only o
   await setOption(page, 'lists', 'Roomy');
   await expect.poll(async () => (await row.boundingBox())!.height).toBeGreaterThan(normal);
   await setOption(page, 'lists', 'Normal');
+  // The form of the dates (Options > Appearance): each choice shows an example, the choice is kept.
+  await setOption(page, 'look', /^Day, month, year \(\d{2}\.\d{2}\.\d{4}\)$/);
+  expect(await page.evaluate(() => localStorage.getItem('tasks-desktop.date-format'))).toBe('dmy');
+  await setOption(page, 'look', /^As the vault writes them \(\d{4}-\d{2}-\d{2}\)$/);
   await expect(page.locator('html')).not.toHaveAttribute('data-density', /./);
 
   await menuTab(page, 'View').click();

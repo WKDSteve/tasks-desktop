@@ -360,7 +360,7 @@
                   {/if}
                   {#if !card.valid}<span class="tag bad" data-hint={t('hint.invalid')}><span aria-hidden="true">!</span><span class="sr-only">{t('mark.invalid')}</span></span>{/if}
                   {#if card.status !== 'parked' && isOverdue(card.due, app.today)}
-                    <span class="tag overdue" data-hint={t('overdue.hint', { date: card.due ?? '' })}><span aria-hidden="true">⚑ {card.due}</span><span class="sr-only">{t('mark.overdue', { date: card.due ?? '' })}</span></span>
+                    <span class="tag overdue" data-hint={t('overdue.hint', { date: card.due ?? '' })}><span aria-hidden="true">⚑ {app.showDate(card.due ?? '')}</span><span class="sr-only">{t('mark.overdue', { date: card.due ?? '' })}</span></span>
                   {/if}
                   {#if app.crossAreas(card.id).length >= 2}
                     <span class="tag soft" data-hint={t('cross.mark', { n: app.crossAreas(card.id).length, areas: app.crossAreas(card.id).join(', ') })}><span aria-hidden="true">↔ {app.crossAreas(card.id).length}</span><span class="sr-only">{t('mark.cross', { n: app.crossAreas(card.id).length })}</span></span>
