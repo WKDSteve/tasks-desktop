@@ -5,8 +5,10 @@ import { expect, type Locator, type Page } from '@playwright/test';
 const ENTRIES = {
   lang: /^(Language|Sprache) \.\.\.$/,
   look: /^(Appearance|Darstellung) \.\.\.$/,
+  lists: /^(Lists|Listen) \.\.\.$/,
   behaviour: /^(Behaviour|Verhalten) \.\.\.$/,
   messages: /^(Messages|Meldungen) \.\.\.$/,
+  defaults: /^(Defaults|Standard-Einstellungen) \.\.\.$/,
 } as const;
 
 export type OptionsTab = keyof typeof ENTRIES;
@@ -39,7 +41,7 @@ const TAB_OF: Record<string, OptionsTab> = {
   'Counts in the choice of the areas': 'look',
   'Separate areas in lists': 'look',
   'Area filter in the top bar': 'look',
-  'Zebra stripes in lists': 'look',
+  'Zebra stripes in lists': 'lists',
   Keys: 'behaviour',
   'Save fields with a button': 'behaviour',
   'Start the hub at login': 'behaviour',

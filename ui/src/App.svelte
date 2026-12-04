@@ -58,7 +58,6 @@
   const fromDisk = location.protocol === 'file:';
   let shortcutOpen = $state(false);
   let installOpen = $state(false);
-  let defaultsOpen = $state(false);
   let engineVarsOpen = $state(false);
   /** The dialog Options is open on this tab; null: closed. */
   let optionsOpen = $state<OptionSection | null>(null);
@@ -709,17 +708,11 @@
                 },
               ]
             : []),
-          { kind: 'section', label: t('menu.sec.more_settings') },
-          {
-            kind: 'action',
-            label: t('menu.defaults'),
-            hint: t('hint.item.menu.defaults'),
-            onselect: () => (defaultsOpen = true),
-          },
           // only a hub that starts the engine itself has a list (not the web variant)
           ...(app.engineVars === null
             ? []
             : [
+                { kind: 'section' as const, label: t('menu.sec.more_settings') },
                 {
                   kind: 'action' as const,
                   label: t('menu.engine_vars'),
@@ -1124,13 +1117,6 @@
     load={() => import('./views/OptionsDialog.svelte')}
     extra={{ open: optionsOpen !== null, section: optionsOpen ?? 'lang', onclose: () => (optionsOpen = null) }}
     onfailed={() => (optionsOpen = null)}
-  />
-  <Lazy
-    {app}
-    when={defaultsOpen}
-    load={() => import('./views/DefaultsDialog.svelte')}
-    extra={{ open: defaultsOpen, onclose: () => (defaultsOpen = false) }}
-    onfailed={() => (defaultsOpen = false)}
   />
   <Lazy
     {app}

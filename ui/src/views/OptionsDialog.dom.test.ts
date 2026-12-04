@@ -5,6 +5,7 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make } from '../lib/appDouble';
+import { OPTION_SECTIONS, type OptionSection } from '../lib/optionSections';
 import OptionsDialog from './OptionsDialog.svelte';
 import Toast from './Toast.svelte';
 
@@ -37,7 +38,7 @@ async function settle(): Promise<void> {
   }
 }
 
-async function dialog(section: 'lang' | 'look' | 'behaviour' | 'messages'): Promise<{ m: Made; root: HTMLElement }> {
+async function dialog(section: OptionSection): Promise<{ m: Made; root: HTMLElement }> {
   const m = make({ token: 't', prefs: new Map([['tasks-desktop.lang', 'en']]) });
   made = m;
   await m.app.start(null);
@@ -53,6 +54,29 @@ const box = (root: HTMLElement, name: string): HTMLInputElement =>
   [...root.querySelectorAll<HTMLLabelElement>('label')].find((l) => l.textContent?.trim() === name)!.querySelector('input')!;
 
 describe('the dialog Options', () => {
+  it('has every switch and field in one tab only, the defaults included', async () => {
+    const { root } = await dialog('lang');
+    const seen = new Map<string, string>();
+    for (const id of OPTION_SECTIONS) {
+      root.querySelector<HTMLButtonElement>(`#options-tab-${id}`)!.click();
+      await settle();
+      const panel = root.querySelector('[role="tabpanel"]')!;
+      expect(panel.id).toBe(`options-panel-${id}`);
+      for (const input of panel.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')) {
+        // a field of its own: the text of its label, or its id where the label is apart (icons by category)
+        const name = input.id || input.closest('label')?.textContent?.trim() || '';
+        expect(name, `a field without a name in ${id}`).not.toBe('');
+        if (input.type === 'radio') continue;
+        expect(seen.get(name), `${name} in ${id}`).toBeUndefined();
+        seen.set(name, id);
+      }
+    }
+    expect(seen.get('Zebra stripes in lists')).toBe('lists');
+    expect(seen.get('Save fields with a button')).toBe('behaviour');
+    expect(seen.get('defaults-view')).toBe('defaults');
+    expect(seen.get('defaults-claim-name')).toBe('behaviour');
+  });
+
   it('opens on the tab it was asked for', async () => {
     const { root } = await dialog('behaviour');
     expect(root.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe('Behaviour');

@@ -5,6 +5,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { closeOptions, openOptions } from './options';
 
 // The icon of a task beside its title wherever the task stands as a card or a line: board, inbox, calendar, timeline
 // and a saved view, against the real hub and the real engine. The icon here is the one of the category `bug` (the
@@ -132,17 +133,11 @@ test('the icons of the categories are chosen in the defaults: another icon on th
     const icon = card.locator('[data-icon="category"]');
     await expect(icon).toHaveText(BUG);
 
-    const openDefaults = async () => {
-      await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Defaults ...' }).click();
-      const dialog = page.getByTestId('defaults-dialog');
-      await expect(dialog).toBeVisible();
-      return dialog;
-    };
+    const openDefaults = () => openOptions(page, 'lists');
     let dialog = await openDefaults();
     const section = dialog.getByRole('group', { name: 'Icons of the categories' });
     await section.scrollIntoViewIfNeeded();
-    await expectAccessible(page, 'the icons of the categories in the defaults dialog');
+    await expectAccessible(page, 'the icons of the categories in Options > Lists');
     const bug = section.getByLabel('bug', { exact: true });
     await expect(bug).toHaveValue(BUG);
     // not one character: said at the field, not taken
@@ -164,7 +159,7 @@ test('the icons of the categories are chosen in the defaults: another icon on th
     }
     await bug.fill('🪲');
     await expect(section.getByRole('alert')).toHaveCount(0);
-    await dialog.getByRole('button', { name: 'Close' }).click();
+    await closeOptions(page);
     await expect(icon).toHaveText('🪲');
 
     // kept in this browser: a reload shows the same
@@ -176,7 +171,7 @@ test('the icons of the categories are chosen in the defaults: another icon on th
     await dialog.getByRole('checkbox', { name: 'A task without an icon of its own shows the icon of its category' }).uncheck();
     await expect(dialog.getByLabel('bug', { exact: true })).toBeDisabled();
     await expectAccessible(page, 'the icons of the categories switched off');
-    await dialog.getByRole('button', { name: 'Close' }).click();
+    await closeOptions(page);
     await expect(card).toBeVisible();
     await expect(card.locator('[data-icon]')).toHaveCount(0);
     expect(JSON.parse((await page.evaluate(() => localStorage.getItem('tasks-desktop.category-icons'))) ?? '{}')).toEqual({ on: false, changed: { bug: '🪲' } });

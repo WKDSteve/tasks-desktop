@@ -5,7 +5,6 @@
 import { describe, expect, it } from 'vitest';
 import about from './views/AboutDialog.svelte?raw';
 import capture from './views/Capture.svelte?raw';
-import defaults from './views/DefaultsDialog.svelte?raw';
 import options from './views/OptionsDialog.svelte?raw';
 import meeting from './views/MeetingForm.svelte?raw';
 import wizard from './views/PlanWizard.svelte?raw';
@@ -18,7 +17,6 @@ const HEADS: Record<string, { source: string; key: string }> = {
   SetupCard: { source: setup, key: 'setup' },
   MeetingForm: { source: meeting, key: 'meeting' },
   Capture: { source: capture, key: 'capture' },
-  DefaultsDialog: { source: defaults, key: 'defaults' },
   OptionsDialog: { source: options, key: 'options' },
 };
 

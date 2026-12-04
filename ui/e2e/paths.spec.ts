@@ -6,6 +6,7 @@ import { closeToast } from './toast';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { closeOptions, openOptions } from './options';
 
 // The view of the learning paths (`PathsView`) against the real hub and the real engine: the tree with its folding by
 // keyboard, a point ticked by a finger, seen with its reason from the menu, a note, and a point promoted to a task the
@@ -268,13 +269,10 @@ test('XP and levels: a level reached is said once with its reward, granted on di
     await expect(page.locator('p.level')).toHaveText('Level 2 (Pro e2e)');
     await expect(page.getByText(/reached in Path e2e x01/)).toHaveCount(0);
 
-    // the switch of Options > Defaults hides XP, levels and rewards; the progress stays
-    const defaults = page.getByRole('dialog', { name: 'Defaults' });
-    await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Defaults ...' }).click();
-    await expect(defaults).toBeVisible();
+    // the switch of Options > Appearance hides XP, levels and rewards; the progress stays
+    const defaults = await openOptions(page, 'look');
     await defaults.getByRole('checkbox', { name: 'XP, levels and rewards in learning paths' }).uncheck();
-    await defaults.getByRole('button', { name: 'Close' }).click();
+    await closeOptions(page);
     await expect(page.locator('p.level')).toHaveCount(0);
     await expect(page.locator('[data-xp]')).toHaveCount(0);
     await expect(tree.locator('.xp-point')).toHaveCount(0);

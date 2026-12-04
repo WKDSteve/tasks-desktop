@@ -8245,12 +8245,10 @@ test('the actions of a row: only on the row under the pointer or with the focus,
   }
   await expect(selected).toHaveText(await idOf(0));
 
-  // More actions are a choice in Options > Defaults, each for itself.
-  const defaults = page.getByRole('dialog', { name: 'Defaults' });
+  // More actions are a choice in Options > Lists, each for itself.
+  const defaults = page.getByTestId('options-dialog');
   const openDefaults = async () => {
-    await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Defaults ...' }).click();
-    await expect(defaults).toBeVisible();
+    await openOptions(page, 'lists');
   };
   const actionsOf = defaults.getByRole('group', { name: 'Actions at the end of a row' });
   await openDefaults();
@@ -8258,8 +8256,7 @@ test('the actions of a row: only on the row under the pointer or with the focus,
   await actionsOf.getByRole('checkbox', { name: 'Set the status' }).check();
   await actionsOf.getByRole('checkbox', { name: 'Copy the id' }).check();
   await expectAccessible(page, 'the choice of the actions of a row');
-  await defaults.getByRole('button', { name: 'Close' }).click();
-  await expect(defaults).toHaveCount(0);
+  await closeOptions(page);
   await page.getByRole('searchbox', { name: /search/i }).first().fill('Rowact a001');
   const mine = page.locator('.rows .row-host', { hasText: 'Rowact a001' });
   await expect(hosts).toHaveCount(1);
@@ -8290,7 +8287,7 @@ test('the actions of a row: only on the row under the pointer or with the focus,
   await expect(hosts.nth(2)).toBeVisible();
   await openDefaults();
   await actionsOf.getByRole('checkbox', { name: 'Show them in every row, all the time' }).check();
-  await defaults.getByRole('button', { name: 'Close' }).click();
+  await closeOptions(page);
   await page.mouse.move(0, 0);
   expect((await drawn()).length).toBe((await hosts.count()) * 3);
   // Now the bar stands in the row, and the head keeps its place: the columns of both end at the same edge.
@@ -8469,25 +8466,23 @@ test('a learning task carries its mark in the list and on the board, the filter 
   expect(rows).toBeGreaterThan(0);
   expect(await page.locator('.rows .row-host [data-learning]').count()).toBe(rows);
 
-  // Hidden in the views and the overview is a switch of Options > Defaults, off as the page comes and kept in the browser.
-  const defaults = page.getByRole('dialog', { name: 'Defaults' });
+  // Hidden in the views and the overview is a switch of Options > Lists, off as the page comes and kept in the browser.
+  const defaults = page.getByTestId('options-dialog');
   const hide = defaults.getByRole('checkbox', { name: 'Hide learning tasks in the views and the overview' });
   const openDefaults = async () => {
-    await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Defaults ...' }).click();
-    await expect(defaults).toBeVisible();
+    await openOptions(page, 'lists');
   };
   await openDefaults();
   await expect(hide).not.toBeChecked();
   await hide.check();
-  await defaults.getByRole('button', { name: 'Close' }).click();
+  await closeOptions(page);
   // The list keeps them: its own filter says what it shows.
   await expect(page.locator('button.row', { hasText: 'Learnq l001' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('menubar')).toBeVisible();
   await openDefaults();
   await expect(hide).toBeChecked();
-  await defaults.getByRole('button', { name: 'Close' }).click();
+  await closeOptions(page);
   // The overview asks the engine for the next task without them (capability `next_not_category`): the hub passes the
   // category on and the engine takes it, so no next task there is a learning one and no note says so.
   const nextRead = page.waitForResponse(
@@ -8863,18 +8858,14 @@ test('Defaults: start view, order and filter are set in a dialog, hold after a r
   await page.getByRole('group', { name: 'Status' }).getByRole('checkbox', { name: /^open/ }).check();
   await page.keyboard.press('Escape');
 
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Defaults ...' }).click();
-  const dialog = page.getByTestId('defaults-dialog');
-  await expect(dialog).toBeVisible();
-  await expectAccessible(page, 'the defaults dialog');
+  const dialog = await openOptions(page, 'defaults');
+  await expectAccessible(page, 'the tab Defaults of the dialog Options');
   await dialog.getByLabel('Open on').selectOption('plan');
   await dialog.getByLabel('Order of the list').selectOption('roi');
   await expect(dialog.getByTestId('defaults-filter')).toHaveText('Default filter: none (every task).');
   await dialog.getByTestId('defaults-take-filter').click();
   await expect(dialog.getByTestId('defaults-filter')).toHaveText('Default filter: 1 choices.');
-  await dialog.getByRole('button', { name: 'Close' }).click();
-  await expect(dialog).toBeHidden();
+  await closeOptions(page);
   expect(JSON.parse((await prefsOf()).defaults ?? '{}')).toMatchObject({ startView: 'plan', sort: 'roi' });
 
   // Another filter is used; opened again (an address without a view: one that names a view is a choice of its own and
@@ -8890,8 +8881,7 @@ test('Defaults: start view, order and filter are set in a dialog, hold after a r
   expect((await prefsOf()).filter ?? '').not.toContain('"open"');
 
   // Back to the defaults: the default filter is the one shown again.
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Defaults ...' }).click();
+  await openOptions(page, 'defaults');
   await dialog.getByTestId('defaults-apply').click();
   expect((await prefsOf()).filter ?? '').toContain('"open"');
 
@@ -8900,7 +8890,7 @@ test('Defaults: start view, order and filter are set in a dialog, hold after a r
   await dialog.getByTestId('defaults-reset-yes').click();
   expect(JSON.parse((await prefsOf()).defaults ?? '{}')).toEqual({ startView: 'last', startWith: 'last', sort: 'default', filter: '' });
   expect((await prefsOf()).filter ?? '').not.toContain('"open"');
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await closeOptions(page);
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
@@ -8915,9 +8905,7 @@ test('Defaults: the layout of one view is reset in the dialog, the others stay, 
   await page.reload();
   await expect(page.getByRole('menubar')).toBeVisible();
 
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Defaults ...' }).click();
-  const dialog = page.getByTestId('defaults-dialog');
+  const dialog = await openOptions(page, 'defaults');
   const layout = dialog.getByRole('group', { name: 'Layout of the views' });
   await expect(layout.getByTestId('defaults-layout-list')).toHaveText('as it came');
   await expect(layout.getByRole('button', { name: 'Reset the layout of Plan' })).toBeVisible();
@@ -8927,7 +8915,7 @@ test('Defaults: the layout of one view is reset in the dialog, the others stay, 
   await layout.getByRole('button', { name: 'Reset the layout of Plan' }).click();
   await expect(layout.getByTestId('defaults-layout-plan')).toHaveText('as it came');
   await expect(layout.getByRole('button', { name: 'Reset the layout of Statistics' })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await closeOptions(page);
   expect(await page.evaluate(() => localStorage.getItem('tasks-desktop.plan-display'))).toBe('stages');
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('tasks-desktop.stats'))) ?? '{}')).toEqual(stats);
   await page.reload();
@@ -10394,13 +10382,11 @@ test('a claimed task carries a mark in the list, the board and the detail, and t
       writeFileSync(path, text);
     }
     await pair(page);
-    // the name of this browser for claims, set in the defaults
-    await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Defaults ...' }).click();
-    const dialog = page.getByTestId('defaults-dialog');
+    // the name of this browser for claims, set in Options > Behaviour
+    const dialog = await openOptions(page, 'behaviour');
     await dialog.getByLabel('My name for claims').fill('e2e-me@pc');
     await dialog.getByLabel('My name for claims').press('Tab');
-    await dialog.getByRole('button', { name: 'Close' }).click();
+    await closeOptions(page);
     expect(await page.evaluate(() => localStorage.getItem('tasks-desktop.claim-name'))).toBe('e2e-me@pc');
 
     await showList(page);

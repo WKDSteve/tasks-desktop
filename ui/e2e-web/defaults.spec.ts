@@ -5,17 +5,15 @@ import { expect, test } from '@playwright/test';
 import { expectAccessible } from '../e2e/a11y';
 import { openVault, pageUrl, vaultFiles, watchPage } from './page';
 import { menuTab, submenu } from '../e2e/menu';
+import { closeOptions, openOptions } from '../e2e/options';
 
 test('the defaults dialog of the web variant: a start view that holds when the page is opened again', async ({ page }) => {
   const seen = await watchPage(page);
   await openVault(page, vaultFiles());
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Defaults ...', exact: true }).click();
-  const dialog = page.getByTestId('defaults-dialog');
-  await expect(dialog).toBeVisible();
-  await expectAccessible(page, 'the defaults dialog of the web variant');
+  const dialog = await openOptions(page, 'defaults');
+  await expectAccessible(page, 'the tab Defaults of the web variant');
   await dialog.getByLabel('Open on').selectOption('stats');
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await closeOptions(page);
   // Kept for this vault (under the id of its folder, web/vault-switch.ts), not for every vault of the browser.
   const kept = await page.evaluate(() => {
     const keys = Object.keys(localStorage).filter((k) => k.startsWith('tasks-desktop.defaults'));
@@ -46,13 +44,11 @@ test('the icons of the categories in the web variant: chosen in the defaults, ke
   await page.getByRole('menuitemradio', { name: 'List', exact: true }).click();
   const icon = page.locator('button.row', { hasText: 'Webicons e2e c01' }).locator('[data-icon="category"]');
   await expect(icon).toHaveText('🐞');
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Defaults ...', exact: true }).click();
-  const dialog = page.getByTestId('defaults-dialog');
+  const dialog = await openOptions(page, 'lists');
   const section = dialog.getByRole('group', { name: 'Icons of the categories' });
   await section.getByLabel('bug', { exact: true }).fill('🪲');
   await expectAccessible(page, 'the icons of the categories in the web variant');
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await closeOptions(page);
   await expect(icon).toHaveText('🪲');
   // a preference of the person, not of the vault (web/vault-switch.ts)
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('tasks-desktop.category-icons')))).toEqual([

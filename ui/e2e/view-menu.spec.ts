@@ -127,7 +127,7 @@ test('Options: the kinds of options open a dialog on their tab, the tiles only o
   await pair(page, '/#view=list');
   await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
   const options = page.getByRole('menu', { name: 'Options' });
-  for (const name of ['Language ...', 'Appearance ...', 'Behaviour ...', 'Messages ...']) {
+  for (const name of ['Language ...', 'Appearance ...', 'Lists ...', 'Behaviour ...', 'Messages ...', 'Defaults ...']) {
     await expect(options.getByRole('menuitem', { name, exact: true })).toBeVisible();
   }
   // The switches themselves are in the dialog, not in the menu.
@@ -137,18 +137,25 @@ test('Options: the kinds of options open a dialog on their tab, the tiles only o
   await options.getByRole('menuitem', { name: 'Appearance ...', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Options' });
   await expect(dialog.getByRole('tab', { name: 'Appearance' })).toHaveAttribute('aria-selected', 'true');
-  await expect(dialog.getByRole('checkbox', { name: /Zebra|zebra/ })).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: 'Separate areas in lists' })).toBeVisible();
   await dialog.getByRole('radio', { name: 'Dark' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expectAccessible(page, 'the dialog Options in the dark theme');
   // The tabs are walked with the arrow keys, and each shows its own switches.
   await dialog.getByRole('tab', { name: 'Appearance' }).focus();
   await page.keyboard.press('ArrowDown');
+  await expect(dialog.getByRole('tab', { name: 'Lists' })).toBeFocused();
+  await expect(dialog.getByRole('checkbox', { name: 'Zebra stripes in lists' })).toBeVisible();
+  await page.keyboard.press('ArrowDown');
   await expect(dialog.getByRole('tab', { name: 'Behaviour' })).toBeFocused();
   await expect(dialog.getByRole('checkbox', { name: 'Keys', exact: true })).toBeVisible();
-  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowDown');
   await expect(dialog.getByRole('tab', { name: 'Messages' })).toBeFocused();
   await expect(dialog.getByLabel('Messages at the bottom right go away')).toHaveValue('0');
+  await page.keyboard.press('End');
+  await expect(dialog.getByRole('tab', { name: 'Defaults' })).toBeFocused();
+  await expect(dialog.getByLabel('Open on')).toBeVisible();
+  await expectAccessible(page, 'the tab Defaults of the dialog Options');
   await page.keyboard.press('Home');
   await expect(dialog.getByRole('radio', { name: 'English' })).toBeChecked();
   await page.keyboard.press('Escape');

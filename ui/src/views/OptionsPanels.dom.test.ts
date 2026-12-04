@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The setting "Icons of the categories" in the defaults dialog, in a DOM: one character in a field is the icon of the
+// The tabs Lists and Defaults of the dialog Options, in a DOM. The setting "Icons of the categories" (tab Lists): one character in a field is the icon of the
 // category at once, a text that is not one character is said at the field and not taken, empty is none, the switch
 // turns the last step of the icons off (and the fields with it), and the button puts the icons back as they came.
 import { flushSync, mount, tick, unmount } from 'svelte';
@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { make } from '../lib/appDouble';
 import { CATEGORY_ICONS } from '../lib/icons';
 import { translate } from '../lib/i18n';
-import DefaultsDialog from './DefaultsDialog.svelte';
+import OptionsDefaults from './OptionsDefaults.svelte';
+import OptionsLists from './OptionsLists.svelte';
 
 // jsdom has no modal dialog
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -41,7 +42,7 @@ async function dialog(): Promise<{ m: Made; root: HTMLElement }> {
   made = m;
   const root = document.createElement('div');
   document.body.append(root);
-  mounted = mount(DefaultsDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+  mounted = mount(OptionsLists, { target: root, props: { app: m.app } });
   await settle();
   return { m, root };
 }
@@ -58,7 +59,7 @@ async function type(input: HTMLInputElement, text: string): Promise<void> {
   await settle();
 }
 
-describe('the defaults dialog: icons of the categories', () => {
+describe('the tab Lists: icons of the categories', () => {
   it('offers a field per category with its label, the icons as they came, and the switch on', async () => {
     const { m, root } = await dialog();
     const section = root.querySelector('[data-testid="defaults-category-icons"]');
@@ -152,7 +153,7 @@ describe('the start view', () => {
     m.app.stop();
     const root = document.createElement('div');
     document.body.append(root);
-    mounted = mount(DefaultsDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+    mounted = mount(OptionsDefaults, { target: root, props: { app: m.app } });
     await settle();
     const views = offered(root);
     expect(views.indexOf('tree')).toBe(views.indexOf('plan') + 1);
@@ -166,7 +167,7 @@ describe('the start view', () => {
     m.app.stop();
     const root = document.createElement('div');
     document.body.append(root);
-    mounted = mount(DefaultsDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+    mounted = mount(OptionsDefaults, { target: root, props: { app: m.app } });
     await settle();
     expect(offered(root)).not.toContain('tree');
     expect(offered(root)).toContain('plan');
@@ -181,7 +182,7 @@ describe('the start view', () => {
       m.app.stop();
       const root = document.createElement('div');
       document.body.append(root);
-      mounted = mount(DefaultsDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+      mounted = mount(OptionsDefaults, { target: root, props: { app: m.app } });
       await settle();
       expect(offered(root).includes('statshistory'), String(history)).toBe(history);
       expect(offered(root)).toContain('statsareas');
@@ -204,7 +205,7 @@ describe('the start view kept as the project tree', () => {
     m.app.setDefaults({ startView: 'tree' });
     const root = document.createElement('div');
     document.body.append(root);
-    mounted = mount(DefaultsDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+    mounted = mount(OptionsDefaults, { target: root, props: { app: m.app } });
     await settle();
     expect(root.querySelector<HTMLSelectElement>('#defaults-view')?.value).toBe('tree');
   });

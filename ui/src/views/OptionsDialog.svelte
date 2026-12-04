@@ -8,6 +8,8 @@
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
   import { OPTION_SECTIONS, type OptionSection } from '../lib/optionSections';
+  import OptionsDefaults from './OptionsDefaults.svelte';
+  import OptionsLists from './OptionsLists.svelte';
   import Toast from './Toast.svelte';
 
   let {
@@ -147,12 +149,16 @@
             </label>
           </fieldset>
           <fieldset>
-            <legend>{t('options.lists')}</legend>
-            <label class="check" data-hint={t('hint.item.menu.zebra')}>
-              <input type="checkbox" checked={app.zebra} onchange={(e) => app.setZebra(e.currentTarget.checked)} />
-              {t('menu.zebra')}
+            <legend>{t('options.more')}</legend>
+            <label class="check" data-hint={t('hint.item.menu.gamification')}>
+              <input type="checkbox" data-pref="gamification" checked={app.gamification} onchange={(e) => app.setGamification(e.currentTarget.checked)} />
+              {t('menu.gamification')}
             </label>
           </fieldset>
+        {:else if shown === 'lists'}
+          <OptionsLists {app} />
+        {:else if shown === 'defaults'}
+          <OptionsDefaults {app} />
         {:else if shown === 'behaviour'}
           <fieldset>
             <legend>{t('options.sec.behaviour')}</legend>
@@ -195,6 +201,16 @@
                 </label>
               {/if}
             {/if}
+            <label for="defaults-claim-name" data-hint={t('hint.defaults.claim_name')}>{t('defaults.claim_name')}</label>
+            <input
+              spellcheck="false"
+              id="defaults-claim-name"
+              data-hint={t('hint.defaults.claim_name')}
+              type="text"
+              value={app.claimName}
+              placeholder={t('defaults.claim_name.none')}
+              onchange={(e) => app.setClaimName(e.currentTarget.value)}
+            />
           </fieldset>
         {:else}
           <fieldset>
@@ -281,7 +297,7 @@
     flex: 1 1 16rem;
     min-width: 0;
   }
-  fieldset {
+  .panel :global(fieldset) {
     border: 1px solid var(--border);
     border-radius: var(--radius);
     margin: 0 0 0.75rem;
@@ -289,14 +305,24 @@
     display: grid;
     gap: 0.4rem;
   }
-  legend {
+  .panel :global(legend) {
     font-weight: 600;
     padding: 0 0.25rem;
   }
-  .check {
+  .panel :global(.check) {
     display: flex;
     gap: 0.5rem;
     align-items: center;
+  }
+  .panel :global(.row) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .panel :global(.muted) {
+    color: var(--muted);
+    margin: 0 0 0.75rem;
   }
   .actions {
     display: flex;
@@ -304,17 +330,26 @@
     margin-top: 0.75rem;
   }
   button,
-  select {
+  select,
+  .panel :global(button),
+  .panel :global(select),
+  .panel :global(input[type='text']) {
     background: var(--surface-2);
     color: var(--text);
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 0.35rem 0.8rem;
   }
-  button {
+  button,
+  .panel :global(button) {
     cursor: pointer;
   }
-  .primary {
+  .primary,
+  .panel :global(.primary) {
     border-color: var(--accent);
+  }
+  .panel :global(button:disabled) {
+    opacity: 0.6;
+    cursor: default;
   }
 </style>
