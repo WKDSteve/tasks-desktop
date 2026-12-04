@@ -27,6 +27,9 @@ describe('showDate', () => {
     expect(showDate('2027-01-03', 'relative', 'en', TODAY)).toBe('in 30 days');
     expect(showDate('2027-04-04', 'relative', 'en', TODAY)).toBe('in 4 months');
     expect(showDate('2024-12-04', 'relative', 'en', TODAY)).toBe('2 years ago');
+    // close to a year is a year, not 11 or 12 months
+    expect(showDate('2027-11-04', 'relative', 'en', TODAY)).toBe('next year');
+    expect(showDate('2027-10-01', 'relative', 'en', TODAY)).toBe('in 10 months');
   });
 
   it('reads a kept choice, and anything else is ISO', () => {

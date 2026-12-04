@@ -35,11 +35,13 @@ export function showDate(text: string, format: DateFormat, lang: Lang, today: st
   const days = dayNumber(year, month, day) - dayNumber(now[1]!, now[2]!, now[3]!);
   const words = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
   const size = Math.abs(days);
+  const months = Math.round(days / 30);
+  // From 11 months on a date is said in years: 335 days are "next year", not "in 11 months".
   const relative =
     size < 45
       ? words.format(days, 'day')
-      : size < 365
-        ? words.format(Math.round(days / 30), 'month')
-        : words.format(Math.round(days / 365), 'year');
+      : Math.abs(months) < 11
+        ? words.format(months, 'month')
+        : words.format(Math.round(days / 365) || Math.sign(days), 'year');
   return relative + rest;
 }

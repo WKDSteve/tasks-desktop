@@ -1,6 +1,7 @@
 // The state of the page and what keeps it true: pairing, the held list, the
 // event stream and the detail of the selected task.
 
+import { untrack } from 'svelte';
 import type { EngineVars } from './engineVars';
 import { signOut } from 'appkit-ui/signout';
 import {
@@ -291,6 +292,20 @@ export interface LoggedMessage {
   at: number;
   kind: Toast['kind'];
   text: string;
+}
+
+/**
+ * Whether a finish has nothing beside the file that the toast could not take back (`inverseOf`): no plan or project
+ * it closes, no steps it ticks, no round of a routine it starts or ends. Only such a finish goes without the question.
+ */
+export function quietFinish(preview: DonePreview): boolean {
+  return (
+    !preview.closes_plan &&
+    !preview.closes_project &&
+    (preview.steps_ticked ?? 0) === 0 &&
+    !preview.ends_routine &&
+    !preview.next_round
+  );
 }
 
 /** How many messages the history keeps, the newest first. */
@@ -688,7 +703,8 @@ export class App {
   }
   set toast(next: Toast | null) {
     this.#toast = next;
-    if (next) this.messageLog = [{ at: Date.now(), kind: next.kind, text: next.text }, ...this.messageLog].slice(0, MESSAGE_LOG_SIZE);
+    // Untracked: an effect that says something must not come to depend on the history it writes.
+    if (next) this.messageLog = [{ at: Date.now(), kind: next.kind, text: next.text }, ...untrack(() => this.messageLog)].slice(0, MESSAGE_LOG_SIZE);
   }
   /**
    * The last messages, the newest first, for the dialog Recent messages: what went by unread can be read again. Their
@@ -976,6 +992,8 @@ export class App {
   finishing = $state.raw<{ id: string; preview: DonePreview } | null>(null);
   /** Finishing a task asks first (the dialog with the preview of the engine); off, it is written at once with Undo. */
   confirmDone = $state(true);
+  /** `startFinish` is on its way (the preview, and without the question the write). */
+  #finishPending = false;
   private opCount = 0;
   selectedId = $state<string | null>(null);
   /** The plan the plan view is narrowed to ('': every task); kept when the view is left. */
@@ -4458,22 +4476,29 @@ export class App {
   }
 
   async startFinish(id: string): Promise<void> {
-    if (this.refusedReadOnly() || this.saving || this.phase !== 'ready') return;
+    if (this.refusedReadOnly() || this.saving || this.phase !== 'ready' || this.#finishPending) return;
+    // From the preview to the answer of the write: a second press while the first is on its way does nothing (without
+    // the question it would write the finish twice).
+    this.#finishPending = true;
     try {
       const preview = await this.env.hub.donePreview(id);
       if (preview.already) {
         this.say('ok', 'done.already');
         return;
       }
-      // Without the question the finish is written at once with the engine's confirmation (the toast offers Undo);
-      // a preview without one is shown, so the dialog says why it cannot be finished.
-      if (!this.confirmDone && preview.confirm) {
+      // Without the question the finish is written at once with the engine's confirmation, but only where the toast
+      // can take all of it back: what closes a plan or a project, ticks steps or starts or ends a round of a routine
+      // has no way back (`inverseOf`), so the dialog says it first. A preview without a token is shown too: the
+      // dialog says why the task cannot be finished.
+      if (!this.confirmDone && preview.confirm && quietFinish(preview)) {
         await this.finishNow(id, preview.confirm);
         return;
       }
       this.finishing = { id, preview };
     } catch (error) {
       this.say('error', 'write.failed', { code: error instanceof ApiError ? error.code : 'offline' });
+    } finally {
+      this.#finishPending = false;
     }
   }
 

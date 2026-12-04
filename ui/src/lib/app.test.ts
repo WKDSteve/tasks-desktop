@@ -4078,6 +4078,45 @@ describe('writing', () => {
     expect(hub.sent).toHaveLength(1);
   });
 
+  it('asks all the same when the finish does more than the toast can take back', async () => {
+    const { app, hub } = await ready();
+    app.setConfirmDone(false);
+    for (const more of [
+      { closes_plan: 'pub/plan' },
+      { closes_project: 'pub/project' },
+      { steps_ticked: 2 },
+      { ends_routine: true },
+      { next_round: { due: '2027-01-05' } },
+    ]) {
+      app.cancelFinish();
+      hub.previews.set('pub/a', more as never);
+      await app.startFinish('pub/a');
+      expect(app.finishing?.id, JSON.stringify(more)).toBe('pub/a');
+    }
+    expect(hub.sent).toHaveLength(0);
+  });
+
+  it('writes the finish once when Done is pressed twice before the first answer', async () => {
+    const { app, hub } = await ready();
+    app.setConfirmDone(false);
+    // The preview of the second press comes back only after the first finish is written and answered.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const preview = hub.donePreview.bind(hub);
+    let calls = 0;
+    hub.donePreview = async (id: string) => {
+      calls += 1;
+      if (calls === 2) await gate;
+      return preview(id);
+    };
+    const first = app.startFinish('pub/a');
+    const second = app.startFinish('pub/a');
+    await first;
+    release();
+    await second;
+    expect(hub.sent).toHaveLength(1);
+  });
+
   it('says when the routines a finish started are due, and offers no way back that would leave them started', async () => {
     const { app, hub } = await ready();
     app.setLang('en');
