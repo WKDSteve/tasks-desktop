@@ -10,9 +10,10 @@
 # and no secret in this workflow, and a workflow that anybody else could trigger would have the maintainer's rights,
 # which is why it has no `pull_request` trigger and its `workflow_run` takes only CI runs of a push to main of this
 # repository (only the maintainer pushes there).
-# After a CI run the page moves only forward: the commit is published only when it is a descendant of the one tasks-web
-# was built from (its last commit names it), so a CI run that ends after a newer one does not put an older page back.
-# A tag and a start by hand publish what they name.
+# After a CI run the page moves only forward (tools/web-decide.mjs): a commit the published one already contains (its
+# last commit in tasks-web names it) is not published, so a CI run that ends after a newer one does not put an older
+# page back, and neither is a newer one that changes nothing of the page (ui/, engine.lock). A page built from a branch
+# by hand does not hold main back. A tag and a start by hand publish what they name.
 # The file is built from that commit, opened in Chrome from disk with the requests counted (ui/e2e-web), and only then
 # published; SHA256SUMS in tasks-web lists every page of that repository.
 
@@ -44,8 +45,8 @@ defaults:
     shell: C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -e -o pipefail {0}
 
 jobs:
-  # Which commit is built, and whether at all: after a CI run only its commit, only when the run was green and the
-  # commit is newer than the published page (a descendant of it, and not the same).
+  # Which commit is built, and whether at all: after a CI run only its commit, only when the run was green and
+  # tools/web-decide.mjs finds it newer than the published page and changing it.
   decide:
     if: >-
       ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push'
@@ -72,23 +73,11 @@ jobs:
             echo "go=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # The subject of the last commit of tasks-web names the commit it was built from (Publish to tasks-web);
+          # tools/web-decide.mjs says whether this one is newer and changes the page (a git error fails the step).
           last="$(git ls-remote https://github.com/WKDSteve/tasks-web HEAD | cut -f1)"
-          published=""
-          # The subject of the last commit of tasks-web names the commit it was built from (Publish to tasks-web).
-          if git fetch --quiet --depth=1 https://github.com/WKDSteve/tasks-web "$last"; then
-            published="$(git log -1 --format=%s FETCH_HEAD | sed -n 's/.*built from tasks-desktop@\([0-9a-f]*\).*/\1/p')"
-          fi
-          go=true
-          if [ -n "$published" ] && git cat-file -e "$published^{commit}" 2>/dev/null; then
-            if [ "$(git rev-parse "$published")" = "$sha" ]; then
-              echo "tasks-web is already built from $published"
-              go=false
-            elif ! git merge-base --is-ancestor "$published" "$sha"; then
-              echo "tasks-web is built from $published, which is not an ancestor of $sha: nothing older is published"
-              go=false
-            fi
-          fi
-          echo "go=$go" >> "$GITHUB_OUTPUT"
+          git fetch --quiet --depth=1 https://github.com/WKDSteve/tasks-web "$last"
+          node tools/web-decide.mjs --sha="$sha" --subject="$(git log -1 --format=%s FETCH_HEAD)" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: decide
@@ -152,7 +141,8 @@ jobs:
       # tasks-web holds nothing but the built pages and their sums. A page that did not change is not committed again.
       - name: Publish to tasks-web
         run: |
-          sha="$(git rev-parse --short HEAD)"
+          # The full id: tools/web-decide.mjs reads it back, and a short one may become ambiguous.
+          sha="$(git rev-parse HEAD)"
           publish="$RUNNER_TEMP/tasks-web"
           rm -rf "$publish"
           git clone --quiet https://github.com/WKDSteve/tasks-web "$publish"
