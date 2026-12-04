@@ -107,6 +107,7 @@ export function paletteActions(app: App): PaletteAction[] {
   add('rescan', t('menu.rescan'), () => app.focused());
   add('about', t('menu.about'), () => app.openAbout('info'));
   add('report', t('menu.report'), () => app.openAbout('report'));
+  add('messages', t('menu.messages'), () => app.openMessages(), t('hint.item.menu.messages'));
   add('marks.all', t('bulk.all'), () => {
     app.setView('list');
     app.markShown();

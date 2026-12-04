@@ -285,6 +285,17 @@ export interface Toast {
   undo?: Op[];
 }
 
+/** A message as the history of the messages keeps it: what it said and when, without its way back. */
+export interface LoggedMessage {
+  /** When it was shown (ms since the epoch). */
+  at: number;
+  kind: Toast['kind'];
+  text: string;
+}
+
+/** How many messages the history keeps, the newest first. */
+export const MESSAGE_LOG_SIZE = 20;
+
 export type Detail =
   | { state: 'none' }
   | { state: 'loading'; id: string }
@@ -670,7 +681,22 @@ export class App {
   writes = $state(0);
   /** The ids marked for a bulk change, in the order they were marked. */
   marks = $state.raw<string[]>([]);
-  toast = $state.raw<Toast | null>(null);
+  #toast = $state.raw<Toast | null>(null);
+  /** The message shown at the bottom right; every one that is shown is noted in `messageLog`. */
+  get toast(): Toast | null {
+    return this.#toast;
+  }
+  set toast(next: Toast | null) {
+    this.#toast = next;
+    if (next) this.messageLog = [{ at: Date.now(), kind: next.kind, text: next.text }, ...this.messageLog].slice(0, MESSAGE_LOG_SIZE);
+  }
+  /**
+   * The last messages, the newest first, for the dialog Recent messages: what went by unread can be read again. Their
+   * way back (Undo) stays with the toast alone: offered later, it could undo a state that has changed since.
+   */
+  messageLog = $state.raw<LoggedMessage[]>([]);
+  /** The dialog Recent messages is open. */
+  messagesOpen = $state(false);
   /** The capture dialog is open. */
   capturing = $state(false);
   /** The title the capture dialog opens with: a line of a task that becomes a task of its own. */
@@ -1579,6 +1605,19 @@ export class App {
 
   dismissToast(): void {
     this.toast = null;
+  }
+
+  openMessages(): void {
+    this.messagesOpen = true;
+  }
+
+  closeMessages(): void {
+    this.messagesOpen = false;
+  }
+
+  /** Empty the history of the messages (the one shown stays). */
+  clearMessages(): void {
+    this.messageLog = [];
   }
 
   openCapture(title = '', area?: string, fill: CaptureFill = {}): void {

@@ -5,6 +5,7 @@ import app from './App.svelte?raw';
 
 const ON_DEMAND = [
   'AboutDialog',
+  'MessagesDialog',
   'OptionsDialog',
   'InstallDialog',
   'ShortcutDialog',

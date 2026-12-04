@@ -33,6 +33,7 @@ const OPENERS: [string, (page: Page) => Promise<void>, 'same' | 'page' | ((page:
   ['New task', (p) => p.locator('body').press('c'), 'same'],
   ['Command palette', (p) => p.keyboard.press('Control+k'), 'same'],
   ['About tasks-desktop', (p) => menu(p, 'Help', 'About ...'), 'page'],
+  ['Recent messages', (p) => menu(p, 'Help', 'Recent messages ...'), 'page'],
   ['Vaults', (p) => menu(p, 'Project', 'Manage vaults ...'), 'page'],
   ['Paste an intent', (p) => menu(p, 'Work', 'Paste an intent ...'), 'page'],
   ['Check the vault', (p) => p.getByRole('button', { name: 'Check ...' }).click(), (p) => p.getByRole('button', { name: 'Check ...' })],
