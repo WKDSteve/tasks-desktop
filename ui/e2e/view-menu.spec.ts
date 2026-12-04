@@ -4,7 +4,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { menuTab, openExportMenu, submenu } from './menu';
-import { closeOptions, openOptions, toggleOption } from './options';
+import { closeOptions, openOptions, setOption, toggleOption } from './options';
 
 // The tabs View, Plan and Review of the menu bar against the real hub and engine: only views, the daily ones and the submenu
 // More in View, the saved views under their own name, the export as a submenu, and the theme and the tiles in Options.
@@ -163,6 +163,17 @@ test('Options: the kinds of options open a dialog on their tab, the tiles only o
   await expect(dialog).toBeHidden();
   await toggleOption(page, 'Light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  // The density of the rows (Options > Lists): compact is lower than normal and still a target of 24 px.
+  const row = page.locator('button.row').first();
+  const normal = (await row.boundingBox())!.height;
+  await setOption(page, 'lists', 'Compact');
+  await expect(page.locator('html')).toHaveAttribute('data-density', 'compact');
+  await expect.poll(async () => (await row.boundingBox())!.height).toBeLessThan(normal);
+  expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  await setOption(page, 'lists', 'Roomy');
+  await expect.poll(async () => (await row.boundingBox())!.height).toBeGreaterThan(normal);
+  await setOption(page, 'lists', 'Normal');
+  await expect(page.locator('html')).not.toHaveAttribute('data-density', /./);
 
   await menuTab(page, 'View').click();
   await page.getByRole('menuitemradio', { name: 'Today', exact: true }).click();

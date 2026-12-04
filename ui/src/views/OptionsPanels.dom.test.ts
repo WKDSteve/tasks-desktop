@@ -5,6 +5,7 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { make } from '../lib/appDouble';
+import { parseDensity } from '../lib/app.svelte';
 import { CATEGORY_ICONS } from '../lib/icons';
 import { translate } from '../lib/i18n';
 import OptionsDefaults from './OptionsDefaults.svelte';
@@ -208,5 +209,27 @@ describe('the start view kept as the project tree', () => {
     mounted = mount(OptionsDefaults, { target: root, props: { app: m.app } });
     await settle();
     expect(root.querySelector<HTMLSelectElement>('#defaults-view')?.value).toBe('tree');
+  });
+});
+
+describe('the tab Lists: density of the rows', () => {
+  it('offers three densities, normal as it comes, and keeps the one chosen', async () => {
+    const { m, root } = await dialog();
+    const radios = [...root.querySelectorAll<HTMLInputElement>('[data-testid="options-density"] input[type="radio"]')];
+    expect(radios).toHaveLength(3);
+    expect(m.app.density).toBe('normal');
+    expect(radios.map((r) => r.checked)).toEqual([false, true, false]);
+    radios[0]!.click();
+    await settle();
+    expect(m.app.density).toBe('compact');
+    expect(m.prefs.get('tasks-desktop.density')).toBe('compact');
+    m.app.resetToFactory();
+    expect(m.app.density).toBe('normal');
+  });
+
+  it('reads a kept density, and anything else is normal', () => {
+    expect(parseDensity('roomy')).toBe('roomy');
+    expect(parseDensity('huge')).toBe('normal');
+    expect(parseDensity(null)).toBe('normal');
   });
 });

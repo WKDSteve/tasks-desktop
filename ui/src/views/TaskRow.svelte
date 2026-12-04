@@ -211,7 +211,7 @@
     align-items: baseline;
     width: 100%;
     text-align: left;
-    padding: 0.4rem 0.6rem;
+    padding: var(--row-pad-y, 0.4rem) 0.6rem;
     background: none;
     border: 0;
     cursor: pointer;
@@ -219,7 +219,7 @@
   /* A row far off the screen is not laid out or painted. */
   .row {
     content-visibility: auto;
-    contain-intrinsic-size: auto 2.2rem;
+    contain-intrinsic-size: auto calc(1.4rem + 2 * var(--row-pad-y, 0.4rem));
   }
   /* Inside the box: the list clips what is outside it, and the ring would
      show on two sides only. */

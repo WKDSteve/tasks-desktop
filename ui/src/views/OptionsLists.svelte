@@ -1,7 +1,7 @@
 <script lang="ts">
   // The tab "Lists" of the dialog Options: how the rows of the lists look (stripes, learning tasks, the actions at the
   // end of a row, the icons of the categories). Every change counts at once and is kept in this browser.
-  import type { App } from '../lib/app.svelte';
+  import { DENSITIES, type App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
   import { ROW_ACTIONS, toggleRowAction } from '../lib/rowActions';
   import { categoryIconRows, categoryIconsOf, isOneGrapheme, ownIcon, withCategoryIcon } from '../lib/icons';
@@ -30,6 +30,16 @@
     }
   }
 </script>
+
+<fieldset data-testid="options-density">
+  <legend>{t('options.density')}</legend>
+  {#each DENSITIES as value (value)}
+    <label class="check" data-hint={t(`hint.item.density.${value}` as Key)}>
+      <input type="radio" name="options-density" checked={app.density === value} onchange={() => app.setDensity(value)} />
+      {t(`density.${value}` as Key)}
+    </label>
+  {/each}
+</fieldset>
 
 <fieldset>
   <legend>{t('options.rows')}</legend>

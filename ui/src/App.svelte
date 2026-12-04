@@ -118,6 +118,9 @@
     document.documentElement.lang = app.lang;
     if (app.theme === 'auto') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.dataset.theme = app.theme;
+    // How close the rows of the lists stand (`--row-pad-y` in app.css); normal is no attribute.
+    if (app.density === 'normal') document.documentElement.removeAttribute('data-density');
+    else document.documentElement.dataset.density = app.density;
   });
 
   function typing(target: EventTarget | null): boolean {

@@ -261,6 +261,15 @@ export const TOAST_HIDE_CHOICES = [0, 3, 5, 10, 20, 60] as const;
 /** A message goes away after this many seconds unless the person chose otherwise. */
 export const TOAST_HIDE_DEFAULT = 5;
 
+/** How close the rows of the lists stand (`--row-pad-y` of app.css, by `data-density` on the root). */
+export const DENSITIES = ['compact', 'normal', 'roomy'] as const;
+export type Density = (typeof DENSITIES)[number];
+
+/** The kept choice of `density`: one of `DENSITIES`, else normal. */
+export function parseDensity(text: string | null): Density {
+  return (DENSITIES as readonly (string | null)[]).includes(text) ? (text as Density) : 'normal';
+}
+
 /** The kept choice of `toastHide`: one of `TOAST_HIDE_CHOICES`, else the default. */
 export function parseToastHide(text: string | null): number {
   if (text === null || text.trim() === '') return TOAST_HIDE_DEFAULT;
@@ -554,6 +563,8 @@ export class App {
   groupAreas = $state(false);
   /** Every second row of a list on a quieter ground. */
   zebra = $state(false);
+  /** How close the rows of the lists stand. */
+  density = $state<Density>('normal');
   /** Seconds after which a message at the bottom of the page goes away by itself; 0: it stays until closed. */
   toastHide = $state(TOAST_HIDE_DEFAULT);
   /** An error message stays until it is closed, whatever `toastHide` says; only the other messages go by themselves. */
@@ -1047,6 +1058,7 @@ export class App {
     this.areaCountsShown = safe(() => env.prefs.getItem('tasks-desktop.area-counts')) !== 'off';
     this.areaSplit = safe(() => env.prefs.getItem('tasks-desktop.area-split')) !== 'off';
     this.zebra = safe(() => env.prefs.getItem('tasks-desktop.zebra')) === 'on';
+    this.density = parseDensity(safe(() => env.prefs.getItem('tasks-desktop.density')) ?? null);
     this.toastHide = parseToastHide(safe(() => env.prefs.getItem('tasks-desktop.toast-hide')) ?? null);
     this.toastErrorsStay = safe(() => env.prefs.getItem('tasks-desktop.toast-errors-stay')) !== 'off';
     this.deskNoticePermission = env.notify?.permission() ?? 'unsupported';
@@ -1132,6 +1144,7 @@ export class App {
     this.setAreaCounts(true);
     this.setAreaSplit(true);
     this.setZebra(false);
+    this.setDensity('normal');
     void this.setDeskNotice(false);
     this.setLearningHidden(false);
     this.setRowActions(DEFAULT_ROW_ACTIONS);
@@ -4670,6 +4683,12 @@ export class App {
   setZebra(on: boolean): void {
     this.zebra = on;
     safe(() => this.env.prefs.setItem('tasks-desktop.zebra', on ? 'on' : 'off'));
+  }
+
+  /** How close the rows of the lists stand; kept in this browser. */
+  setDensity(density: Density): void {
+    this.density = parseDensity(density);
+    safe(() => this.env.prefs.setItem('tasks-desktop.density', this.density));
   }
 
   /**

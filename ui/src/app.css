@@ -13,6 +13,18 @@
   height: 100%;
 }
 
+/* How close the rows of the lists stand (Options > Lists > Density). Compact keeps a row at least 24 px high (one line
+   of text and its padding): a row is a control. */
+:root {
+  --row-pad-y: 0.4rem;
+}
+:root[data-density='compact'] {
+  --row-pad-y: 0.15rem;
+}
+:root[data-density='roomy'] {
+  --row-pad-y: 0.75rem;
+}
+
 /* The head of a dialog or a form: the title and, at the same place in every one, the button that explains it. */
 .dialog-head {
   display: flex;
