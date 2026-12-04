@@ -4,15 +4,25 @@
 #   git clone https://github.com/WKDSteve/tasks-web   (git pull for a newer one)
 #   open file:///C:/repos/tasks-web/tasks.html        (a local file: no server, no hosting)
 #
-# Runs on a tag (v*) and by hand. Like ci.yml it runs on the maintainer's self-hosted Windows runner, whose git credentials
-# push to tasks-web (a public repository: reading it needs no login, only the push needs them): there is no deploy key and no secret in this workflow, and a workflow that anybody else could
-# trigger would have the maintainer's rights, which is why it has no `pull_request` trigger and no `workflow_run`.
-# The file is built from the tag, opened in Chrome from disk with the requests counted (ui/e2e-web), and only then
+# Runs after every green CI run of a push to main (like rolling.yml), on a tag (v*) and by hand: what lands on main is
+# in tasks-web without a start by hand. It runs on the maintainer's self-hosted Windows runner, whose git credentials
+# push to tasks-web (a public repository: reading it needs no login, only the push needs them): there is no deploy key
+# and no secret in this workflow, and a workflow that anybody else could trigger would have the maintainer's rights,
+# which is why it has no `pull_request` trigger and its `workflow_run` takes only CI runs of a push to main of this
+# repository (only the maintainer pushes there).
+# After a CI run the page moves only forward: the commit is published only when it is a descendant of the one tasks-web
+# was built from (its last commit names it), so a CI run that ends after a newer one does not put an older page back.
+# A tag and a start by hand publish what they name.
+# The file is built from that commit, opened in Chrome from disk with the requests counted (ui/e2e-web), and only then
 # published; SHA256SUMS in tasks-web lists every page of that repository.
 
 name: web
 
 on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
   push:
     tags: ["v*"]
   workflow_dispatch:
@@ -34,13 +44,62 @@ defaults:
     shell: C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -e -o pipefail {0}
 
 jobs:
+  # Which commit is built, and whether at all: after a CI run only its commit, only when the run was green and the
+  # commit is newer than the published page (a descendant of it, and not the same).
+  decide:
+    if: >-
+      ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository) }}
+    runs-on: [self-hosted, windows]
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.decide.outputs.go }}
+      sha: ${{ steps.decide.outputs.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          sha="$(git rev-parse HEAD)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" != workflow_run ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          last="$(git ls-remote https://github.com/WKDSteve/tasks-web HEAD | cut -f1)"
+          published=""
+          # The subject of the last commit of tasks-web names the commit it was built from (Publish to tasks-web).
+          if git fetch --quiet --depth=1 https://github.com/WKDSteve/tasks-web "$last"; then
+            published="$(git log -1 --format=%s FETCH_HEAD | sed -n 's/.*built from tasks-desktop@\([0-9a-f]*\).*/\1/p')"
+          fi
+          go=true
+          if [ -n "$published" ] && git cat-file -e "$published^{commit}" 2>/dev/null; then
+            if [ "$(git rev-parse "$published")" = "$sha" ]; then
+              echo "tasks-web is already built from $published"
+              go=false
+            elif ! git merge-base --is-ancestor "$published" "$sha"; then
+              echo "tasks-web is built from $published, which is not an ancestor of $sha: nothing older is published"
+              go=false
+            fi
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+
   publish:
+    needs: decide
+    if: ${{ needs.decide.outputs.go == 'true' }}
     runs-on: [self-hosted, windows]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           persist-credentials: false
+          ref: ${{ needs.decide.outputs.sha }}
       # The engine of the page is the pinned one: its sources go into the file.
       - name: Fetch the pinned engine (tasks.nvim) and lib.nvim
         run: |
@@ -63,7 +122,8 @@ jobs:
       - name: Build the page
         working-directory: ui
         # The build the page names (Options > Update the page, Help > Info): the ref, its commit and the day it was built.
-        run: WEB_BUILD="$GITHUB_REF_NAME@${GITHUB_SHA::7} $(date -u +%Y-%m-%d)" pnpm web:build
+        # GITHUB_SHA of a workflow_run is the tip of main when the run started, not the commit built: name HEAD.
+        run: WEB_BUILD="$GITHUB_REF_NAME@$(git rev-parse --short=7 HEAD) $(date -u +%Y-%m-%d)" pnpm web:build
       # The same project as in ci.yml (ui/e2e-web/): the built file itself, from disk, in Chrome. What is published is
       # what was tested. Both test steps run through tools/run-with-temp.mjs, as in ci.yml: a temp dir of their own, and
       # the step fails when a test left a folder of its own in it.
