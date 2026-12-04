@@ -1507,6 +1507,8 @@ const en = {
   'options.toast_hide': 'Messages at the bottom right go away',
   'options.toast_hide.never': 'Not by themselves (until closed)',
   'options.toast_hide.after': 'After {n} seconds',
+  'options.toast_errors_stay': 'Error messages stay until closed',
+  'hint.item.options.toast_errors_stay': 'On: a message that says something went wrong stays at the bottom right until you close it, so it is not missed; messages of success still go away after the time above. Off: every message goes after that time. Kept in this browser.',
   'options.close': 'Close',
   'menu.sec.more_settings': 'More settings',
   'menu.opt.lang': 'Language ...',

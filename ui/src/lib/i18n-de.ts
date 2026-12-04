@@ -1511,6 +1511,8 @@ const de: Record<PageKey, string> = {
   'options.toast_hide': 'Meldungen unten rechts verschwinden',
   'options.toast_hide.never': 'Nicht von selbst (bis zum Schließen)',
   'options.toast_hide.after': 'Nach {n} Sekunden',
+  'options.toast_errors_stay': 'Fehlermeldungen bleiben stehen, bis sie geschlossen werden',
+  'hint.item.options.toast_errors_stay': 'An: eine Meldung, dass etwas schiefging, bleibt unten rechts stehen, bis du sie schließt, damit sie nicht übersehen wird; Erfolgsmeldungen verschwinden weiter nach der Zeit darüber. Aus: jede Meldung verschwindet nach dieser Zeit. Bleibt in diesem Browser.',
   'options.close': 'Schließen',
   'menu.sec.more_settings': 'Weitere Einstellungen',
   'menu.opt.lang': 'Sprache ...',

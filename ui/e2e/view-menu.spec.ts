@@ -152,6 +152,7 @@ test('Options: the kinds of options open a dialog on their tab, the tiles only o
   await page.keyboard.press('ArrowDown');
   await expect(dialog.getByRole('tab', { name: 'Messages' })).toBeFocused();
   await expect(dialog.getByLabel('Messages at the bottom right go away')).toHaveValue('0');
+  await expect(dialog.getByRole('checkbox', { name: 'Error messages stay until closed' })).toBeChecked();
   await page.keyboard.press('End');
   await expect(dialog.getByRole('tab', { name: 'Defaults' })).toBeFocused();
   await expect(dialog.getByLabel('Open on')).toBeVisible();

@@ -556,6 +556,8 @@ export class App {
   zebra = $state(false);
   /** Seconds after which a message at the bottom of the page goes away by itself; 0: it stays until closed. */
   toastHide = $state(TOAST_HIDE_DEFAULT);
+  /** An error message stays until it is closed, whatever `toastHide` says; only the other messages go by themselves. */
+  toastErrorsStay = $state(true);
   /** A reminder that comes due is told by a system notice (popup and sound) while the page is open (`lib/deskNotice.ts`). */
   deskNotice = $state(false);
   /** What the browser allows for notices: `unsupported` where there is no way to show one. */
@@ -1046,6 +1048,7 @@ export class App {
     this.areaSplit = safe(() => env.prefs.getItem('tasks-desktop.area-split')) !== 'off';
     this.zebra = safe(() => env.prefs.getItem('tasks-desktop.zebra')) === 'on';
     this.toastHide = parseToastHide(safe(() => env.prefs.getItem('tasks-desktop.toast-hide')) ?? null);
+    this.toastErrorsStay = safe(() => env.prefs.getItem('tasks-desktop.toast-errors-stay')) !== 'off';
     this.deskNoticePermission = env.notify?.permission() ?? 'unsupported';
     this.deskNotice = this.deskNoticePermission === 'granted' && safe(() => env.prefs.getItem('tasks-desktop.desk-notice')) === 'on';
     this.learningHidden = safe(() => env.prefs.getItem('tasks-desktop.hide-learning')) === 'on';
@@ -1136,6 +1139,8 @@ export class App {
     this.setBarAreas(false);
     this.setSaveMode('auto');
     this.setCategoryIcons(DEFAULT_CATEGORY_ICON_PREFS);
+    this.setToastHide(TOAST_HIDE_DEFAULT);
+    this.setToastErrorsStay(true);
     for (const view of LAYOUT_VIEWS) this.resetLayout(view);
     this.applyDefaults();
   }
@@ -4654,6 +4659,12 @@ export class App {
   setToastHide(seconds: number): void {
     this.toastHide = parseToastHide(String(seconds));
     safe(() => this.env.prefs.setItem('tasks-desktop.toast-hide', String(this.toastHide)));
+  }
+
+  /** Whether an error message stays until it is closed (on as the page comes). */
+  setToastErrorsStay(on: boolean): void {
+    this.toastErrorsStay = on;
+    safe(() => this.env.prefs.setItem('tasks-desktop.toast-errors-stay', on ? 'on' : 'off'));
   }
 
   setZebra(on: boolean): void {

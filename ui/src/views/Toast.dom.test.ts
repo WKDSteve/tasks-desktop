@@ -35,6 +35,37 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+describe('an error message stays until closed', () => {
+  it('stays while the switch is on (as the page comes), a success still goes', () => {
+    const m = page();
+    expect(m.app.toastErrorsStay).toBe(true);
+    m.app.say('error', 'write.failed', { code: 'x' });
+    flushSync();
+    vi.advanceTimersByTime(120_000);
+    flushSync();
+    expect(m.app.toast?.kind).toBe('error');
+    m.app.say('ok', 'write.saved');
+    flushSync();
+    vi.advanceTimersByTime(TOAST_HIDE_DEFAULT * 1000 + 100);
+    flushSync();
+    expect(m.app.toast).toBeNull();
+  });
+
+  it('goes after the time like any other once the switch is off, and the choice is kept', () => {
+    const m = page();
+    m.app.say('error', 'write.failed', { code: 'x' });
+    flushSync();
+    m.app.setToastErrorsStay(false);
+    flushSync();
+    expect(m.prefs.get('tasks-desktop.toast-errors-stay')).toBe('off');
+    vi.advanceTimersByTime(TOAST_HIDE_DEFAULT * 1000 + 100);
+    flushSync();
+    expect(m.app.toast).toBeNull();
+    m.app.setToastErrorsStay(true);
+    expect(m.prefs.get('tasks-desktop.toast-errors-stay')).toBe('on');
+  });
+});
+
 describe('the toast goes away by itself', () => {
   it('after 5 seconds by default', () => {
     const m = page();
@@ -52,7 +83,7 @@ describe('the toast goes away by itself', () => {
   });
 
   it('a newer message has a time of its own', () => {
-    const m = page();
+    const m = page(new Map([['tasks-desktop.toast-errors-stay', 'off']]));
     m.app.say('ok', 'write.saved');
     flushSync();
     vi.advanceTimersByTime(4000);

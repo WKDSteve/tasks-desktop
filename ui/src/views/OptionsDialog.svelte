@@ -226,6 +226,10 @@
                 <option value={String(n)}>{n === 0 ? t('options.toast_hide.never') : t('options.toast_hide.after', { n })}</option>
               {/each}
             </select>
+            <label class="check" data-hint={t('hint.item.options.toast_errors_stay')}>
+              <input type="checkbox" checked={app.toastErrorsStay} onchange={(e) => app.setToastErrorsStay(e.currentTarget.checked)} />
+              {t('options.toast_errors_stay')}
+            </label>
             <label class="check" data-hint={t('hint.item.menu.desk_notice')}>
               <input
                 type="checkbox"

@@ -1,7 +1,7 @@
 <script lang="ts">
   // What a write did, in one line, and the way back when there is one. The toast and its regions are the kit's; the
   // page puts it at the bottom right and keeps its timer: after `app.toastHide` seconds it goes away by itself (0: it
-  // stays until closed). While the pointer is on it or the focus is in it, it waits (WCAG 2.2.1): the time starts again
+  // stays until closed); an error stays until closed while `app.toastErrorsStay` is on. While the pointer is on it or the focus is in it, it waits (WCAG 2.2.1): the time starts again
   // once both have left.
   import KitToast from 'appkit-ui/Toast.svelte';
   import type { App } from '../lib/app.svelte';
@@ -29,6 +29,7 @@
     const shown = app.toast;
     const seconds = app.toastHide;
     if (!shown || seconds <= 0 || hovered || focused) return;
+    if (shown.kind === 'error' && app.toastErrorsStay) return;
     const timer = setTimeout(() => {
       // Only the toast this timer was for: a newer one has a time of its own.
       if (app.toast === shown) app.dismissToast();
