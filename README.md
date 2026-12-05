@@ -331,13 +331,13 @@ The PC gets everything as before. Its level decides what it may write (`MOB-03`)
 |---|---|
 | `read` | read the list and the tasks |
 | `create` | also create a task and answer an open question |
-| `change` | also add a photo or a voice note to a task (`upload`), set a status and finish a task; **a newly paired phone starts here** |
+| `change` | also add a photo or a voice note to a task (`upload`), set a status or a reminder and finish a task; **a newly paired phone starts here** |
 | `trigger` | also ask this hub to run the test sheets of a task on the PC (`testing_start`, see "The test sheets of a task, from the phone" below), each time with the phone's confirmation of that very request; only the PC raises a phone to it |
 
 Of the operations of `ops` a phone sends only `new`, `answer` (create), `set` and `done` (change), and of each only the
-fields the phone page sends: `new` an area, a title and a text; `set` only the status (with `if_match`); `answer` the
+fields the phone page sends: `new` an area, a title and a text; `set` only the status and the reminder (`remind`, `remind_at`; with `if_match`); `answer` the
 question and the option; `done` its confirmation. Any other operation (moving, ordering, plans, views, an image from
-the clipboard of the PC, ...) and any other field (a title, a plan or a reminder through `set`, `force` that breaks a
+the clipboard of the PC, ...) and any other field (a title, a plan or the addresses of a reminder (`remind_to`) through `set`, `force` that breaks a
 claim, `by` that acts for someone else, ...) answers it `403 not_for_devices`, at any level.
 Below `trigger`, nothing a phone may do starts something on the PC.
 

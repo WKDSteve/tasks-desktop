@@ -1567,7 +1567,7 @@ async fn an_operation_of_a_phone_holds_only_the_fields_the_phone_page_sends() {
     let id = "alpha.nvim/t1";
     let status_only = json!({ "status": "doing" });
     let refused_ops = [
-        // `set` sets the status, nothing else.
+        // `set` sets the status and the reminder, nothing else.
         json!({ "op": "set", "id": id, "patch": { "title": "renamed" } }),
         json!({ "op": "set", "id": id, "patch": { "status": "doing", "title": "renamed" } }),
         json!({ "op": "set", "id": id, "patch": { "order": 1 } }),
@@ -1577,7 +1577,8 @@ async fn an_operation_of_a_phone_holds_only_the_fields_the_phone_page_sends() {
         json!({ "op": "set", "id": id, "patch": { "after": "alpha.nvim/t2" } }),
         json!({ "op": "set", "id": id, "patch": { "blocked_by": ["alpha.nvim/t2"] } }),
         json!({ "op": "set", "id": id, "patch": { "actor": "someone" } }),
-        json!({ "op": "set", "id": id, "patch": { "remind": "2026-01-01" } }),
+        json!({ "op": "set", "id": id, "patch": { "remind_to": ["someone@example.com"] } }),
+        json!({ "op": "set", "id": id, "patch": { "remind": "2026-01-01", "title": "renamed" } }),
         json!({ "op": "set", "id": id, "patch": { "due": "2026-01-01" } }),
         json!({ "op": "set", "id": id, "patch": {} }),
         json!({ "op": "set", "id": id, "patch": "doing" }),
@@ -1603,6 +1604,8 @@ async fn an_operation_of_a_phone_holds_only_the_fields_the_phone_page_sends() {
     // What the phone page sends gets through, with its `if_match` and a text.
     for op in [
         json!({ "op": "set", "id": id, "patch": status_only, "if_match": "e1" }),
+        json!({ "op": "set", "id": id, "patch": { "remind": "2026-01-01", "remind_at": "09:00" }, "if_match": "e1" }),
+        json!({ "op": "set", "id": id, "patch": { "remind": null, "remind_at": null }, "if_match": "e1" }),
         json!({ "op": "new", "area": "alpha.nvim", "title": "N", "body": "b" }),
         json!({ "op": "answer", "id": id, "question": 1, "option": 1, "if_match": "e1" }),
     ] {

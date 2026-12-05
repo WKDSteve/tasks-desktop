@@ -3003,8 +3003,9 @@ pub(super) fn device_op_fields(op: &str) -> &'static [&'static str] {
 /// The frontmatter fields of a contact a device may write (what the form of tasks-mobile has).
 const DEVICE_CONTACT_FIELDS: [&str; 6] = ["org", "role", "emails", "phones", "tz", "tags"];
 
-/// What a device may set through `set`: the status, nothing else.
-pub(super) const DEVICE_PATCH_FIELDS: [&str; 1] = ["status"];
+/// What a device may set through `set`: the status and the reminder (day and time of day; the engine checks the values,
+/// a time without a day is refused there). Not the addresses a reminder is mailed to (`remind_to`), nothing else.
+pub(super) const DEVICE_PATCH_FIELDS: [&str; 3] = ["status", "remind", "remind_at"];
 
 /// Whether one operation of a device holds only the fields released for it (`device_op_fields`, `DEVICE_PATCH_FIELDS`).
 pub(super) fn device_op_shape(op: &serde_json::Value) -> bool {

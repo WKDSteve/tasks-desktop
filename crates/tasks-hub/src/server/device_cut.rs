@@ -50,6 +50,7 @@ const TASK_FIELDS: &[&str] = &[
     "created",
     "updated",
     "remind",
+    "remind_at",
     "due",
     "start",
     "repeat",
@@ -237,7 +238,15 @@ pub(crate) fn snapshot(classes: &AreaPolicy, doc: &Value) -> Value {
             .map(|r| {
                 Value::Object(copy(
                     r,
-                    &["id", "area", "title", "remind", "etag", "done_in"],
+                    &[
+                        "id",
+                        "area",
+                        "title",
+                        "remind",
+                        "remind_at",
+                        "etag",
+                        "done_in",
+                    ],
                 ))
             })
             .collect();
@@ -1331,7 +1340,8 @@ mod tests {
             ],
             "area_groups": [{ "name": "g", "members": ["open", "secret"], "open": 2, "by_status": {} }],
             "reminders": [
-                { "id": "open/r", "area": "open", "title": "R", "remind": "2026-11-12" },
+                { "id": "open/r", "area": "open", "title": "R", "remind": "2026-11-12", "remind_at": "08:30",
+                  "remind_to": ["boss@example.com"] },
                 { "id": "secret/r", "area": "secret", "title": "Hidden reminder", "remind": "2026-11-12" },
             ],
             "unlisted": [{ "id": "secret/u", "status": "done", "code": "done-in-roadmap" }],
@@ -1345,7 +1355,8 @@ mod tests {
                 { "id": "open/a", "area": "open", "slug": "a", "title": "A", "status": "open",
                   "blocked_by": ["secret/a", "open/b"], "after": [], "refs": ["secret/a"],
                   "file": "E:/vault/open/ROADMAP/tasks/a.md", "problems": [{ "code": "x", "msg": "secret/a" }],
-                  "plan": "open/p-mixed", "tags": [], "category": [] },
+                  "plan": "open/p-mixed", "tags": [], "category": [],
+                  "remind": "2026-11-13", "remind_at": "09:15", "remind_to": ["boss@example.com"] },
                 { "id": "secret/a", "area": "secret", "slug": "a", "title": "Hidden title", "status": "doing" },
                 { "id": "nameless/a", "area": "nameless", "slug": "a", "title": "Unclassified title", "status": "open" },
             ],
@@ -1377,6 +1388,12 @@ mod tests {
         );
         assert_eq!(cut["plans"][0]["id"], "open/p-open");
         assert_eq!(cut["reminders"].as_array().unwrap().len(), 1);
+        // The time of day of a reminder reaches the phone (it sets it there); the addresses it is mailed to do not.
+        assert_eq!(cut["reminders"][0]["remind_at"], "08:30");
+        assert_eq!(cut["tasks"][0]["remind"], "2026-11-13");
+        assert_eq!(cut["tasks"][0]["remind_at"], "09:15");
+        assert!(cut["reminders"][0].get("remind_to").is_none());
+        assert!(cut["tasks"][0].get("remind_to").is_none());
         assert_eq!(cut["kind"], "tasks.snapshot");
         // Not the vault's `rev`: one of its own, over what the phone is given; no `digest`.
         let rev = cut["rev"].as_str().unwrap();
