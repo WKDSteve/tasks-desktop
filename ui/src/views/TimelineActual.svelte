@@ -246,6 +246,14 @@
     align-items: center;
     gap: 0.35rem;
   }
+  select {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 0.25rem 0.6rem;
+    cursor: pointer;
+  }
   .note {
     color: var(--muted);
     margin: 0;

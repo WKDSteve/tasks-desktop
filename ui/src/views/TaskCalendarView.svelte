@@ -362,6 +362,16 @@
     gap: 0.6rem;
     min-width: 0;
   }
+  button:not(.chip),
+  select,
+  input[type='date'] {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 0.25rem 0.6rem;
+    cursor: pointer;
+  }
   .intro .head {
     display: flex;
     align-items: center;

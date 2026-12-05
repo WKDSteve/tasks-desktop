@@ -32,10 +32,10 @@ test('Office: sections, the views with their links, the dot, and nothing of it l
   await menuTab(page, 'Office').click();
   const menu = page.getByRole('menu', { name: /^Office/ });
   for (const group of ['Dates', 'Remind', 'People', 'Create']) await expect(menu.getByRole('group', { name: group })).toBeVisible();
-  await expect(menu.getByRole('menuitemradio')).toHaveText(['Meetings', 'Calendar', 'Timeline', 'Reminders', 'Contacts']);
+  await expect(menu.getByRole('menuitemradio')).toHaveText(['Meetings', 'Calendar', 'Task calendar', 'Timeline', 'Reminders', 'Contacts']);
   await expect(menu.getByRole('menuitemradio', { name: 'Timeline' })).toHaveAttribute('href', /#view=timeline/);
   await expect(menu.getByRole('menuitem', { name: 'New meeting ...' })).toBeVisible();
-  await menu.getByRole('menuitemradio', { name: 'Calendar' }).click();
+  await menu.getByRole('menuitemradio', { name: 'Calendar', exact: true }).click();
   await expect(page).toHaveURL(/#view=calendar/);
   await expect(menuTab(page, 'Office')).toHaveAccessibleName('Office, current: Calendar');
   await expect(menuTab(page, 'View')).toHaveAccessibleName('View');
@@ -43,7 +43,7 @@ test('Office: sections, the views with their links, the dot, and nothing of it l
   await menuTab(page, 'View').click();
   const view = page.getByRole('menu', { name: /^View/ });
   await expect(view.getByRole('menuitem', { name: /^Time/ })).toHaveCount(0);
-  await expect(view.getByRole('menuitemradio', { name: 'Calendar' })).toHaveCount(0);
+  await expect(view.getByRole('menuitemradio', { name: 'Calendar', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await menuTab(page, 'Project').click();
   await expect(page.getByRole('menu', { name: /^Project/ }).getByRole('menuitem', { name: 'New meeting ...' })).toHaveCount(0);
