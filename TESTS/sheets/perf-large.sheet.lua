@@ -189,7 +189,7 @@ local function travel(speed)
       if (play.dataset.playing === 'true') play.click();
       return n / ((performance.now() - t) / 1000);
     })()]==],
-    name = "ui - time travel at " .. speed .. "x (frames a second, more is better)",
+    name = "ui - time travel frames per second at " .. speed .. "x",
     unit = "fps",
     max = 1000,
     timeout = HANG,
