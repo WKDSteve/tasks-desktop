@@ -105,7 +105,16 @@
     if (!got.ok) {
       busy = false;
       phase = 'form';
-      problem = { key: got.code === 'refused' ? 'time.fetch.refused' : got.code === 'timeout' ? 'time.fetch.timeout' : 'time.fetch.bad', detail: got.message };
+      // the answers a supplier gives in words of their own (casedesk-web: refused, busy, unavailable); the rest with its
+      // message
+      const known: Record<string, Key> = {
+        refused: 'time.fetch.refused',
+        timeout: 'time.fetch.timeout',
+        busy: 'time.fetch.busy',
+        unavailable: 'time.fetch.unavailable',
+      };
+      const key = Object.hasOwn(known, got.code) ? known[got.code]! : 'time.fetch.bad';
+      problem = { key, detail: key === 'time.fetch.bad' ? got.message : '' };
       return;
     }
     doc = got.doc;

@@ -254,6 +254,8 @@ const de: Record<PageKey, string> = {
   'time.fetch.waiting': 'Warte auf {name}: dort wird gefragt, ob die Einträge übergeben werden.',
   'time.fetch.refused': '{name} hat die Einträge nicht übergeben.',
   'time.fetch.timeout': '{name} hat nicht geantwortet.',
+  'time.fetch.busy': '{name} wartet noch auf eine andere Antwort: danach noch einmal versuchen.',
+  'time.fetch.unavailable': '{name} hat keinen Worklog offen: dort zuerst den Ordner wählen.',
   'time.fetch.bad': 'Was {name} geschickt hat, wird nicht angenommen',
   'time.fetch.close': 'Schließen',
   'time.sum.minutes': '{type}: {hours} h',

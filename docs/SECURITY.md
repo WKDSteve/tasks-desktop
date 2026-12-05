@@ -279,7 +279,7 @@ and none twice, at most 2000 entries over at most 62 days and 240 KB. Before the
 again and asks the engine for a dry run; the question shows every entry (with its note, when one is sent) and the dry
 run: what would be added, replaced and removed, and which entries stay because they were changed here by hand. A
 document that would change nothing is answered without a question. The area has to be one of the vault (the engine
-makes none).
+makes none): one it does not have is answered with the code `unknown_area` and words that say how to make it.
 
 **Suppliers of calendar entries (`ui/src/web/suppliers.ts`).** The other way round, the calendar asks on the same
 channel who supplies calendar entries, and only a page that answers gets a button (*Fetch calendar entries ...

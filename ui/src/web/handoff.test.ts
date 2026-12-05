@@ -237,6 +237,13 @@ describe('startHandoff', () => {
     await refused.handle(msg({ type: 'ops', op: TIME }));
     expect(refused.asked).toEqual([]);
     expect(refused.sent.at(-1)).toMatchObject({ ok: false, error: { code: 'invalid_argument', message: 'entries[1]: bad' } });
+    // an area the vault does not have is said in words the other page can show as they are
+    const noArea = harness({ ops: async () => ({ ok: false, results: [{ ok: false, error: { code: 'invalid_argument', message: 'unknown area: Zeit' } }] }) });
+    await noArea.handle(msg({ type: 'ops', op: TIME }));
+    expect(noArea.sent.at(-1)).toMatchObject({
+      ok: false,
+      error: { code: 'unknown_area', message: 'the vault tricentis-vault has no area Zeit: a folder Zeit/ROADMAP/ in it makes one (nothing makes it by itself)' },
+    });
   });
 
   it('refuses to write into a vault opened read-only, and passes on what the engine refused', async () => {

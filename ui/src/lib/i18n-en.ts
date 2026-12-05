@@ -253,6 +253,8 @@ const en = {
   'time.fetch.waiting': 'Waiting for {name}: it asks there whether to hand the entries over.',
   'time.fetch.refused': '{name} did not hand the entries over.',
   'time.fetch.timeout': '{name} did not answer.',
+  'time.fetch.busy': '{name} is waiting for another answer: try again when it is given.',
+  'time.fetch.unavailable': '{name} has no work log open: choose its folder there first.',
   'time.fetch.bad': 'What {name} sent is not taken',
   'time.fetch.close': 'Close',
   'time.sum.minutes': '{type}: {hours} h',

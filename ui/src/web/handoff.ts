@@ -388,8 +388,17 @@ export function startHandoff(deps: HandoffDeps): (data: unknown) => Promise<void
   async function change(id: string, from: string, request: Extract<Request, { type: 'ops' }>): Promise<void> {
     if (deps.readOnly) return fail(id, 'read_only', 'this page opened the vault read-only');
     const op = request.op as unknown as Record<string, unknown>;
-    const failed = (first: OpsResult['results'][number] | undefined) =>
-      reply(id, { type: 'answer', ok: false, error: { code: first?.error?.code ?? 'failed', message: first?.error?.message ?? 'not written' } });
+    const failed = (first: OpsResult['results'][number] | undefined) => {
+      const message = first?.error?.message ?? 'not written';
+      // an area is a folder of the vault and nothing makes one by itself (the engine neither): said so the other page
+      // can show it as it is
+      const area = /^unknown area: (.+)$/.exec(message)?.[1];
+      if (area !== undefined && AREA.test(area)) {
+        const words = `the vault ${deps.vault} has no area ${area}: a folder ${area}/ROADMAP/ in it makes one (nothing makes it by itself)`;
+        return reply(id, { type: 'answer', ok: false, error: { code: 'unknown_area', message: words } });
+      }
+      return reply(id, { type: 'answer', ok: false, error: { code: first?.error?.code ?? 'failed', message } });
+    };
     const words = describe(request.op, request.remind, deps.words);
     if (request.op.op === 'time_import') {
       // the engine's dry run first: the question shows what the import would add, replace and remove, and which entries

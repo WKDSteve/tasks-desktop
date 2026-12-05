@@ -159,6 +159,26 @@ describe('fetching calendar entries from another page', () => {
     expect(dialog.querySelector('[data-time-fetch-run]')).toBeNull();
   });
 
+  it('names what the supplier answered in words of its own: no work log open, busy', async () => {
+    for (const [code, word] of [
+      ['unavailable', /work log|Worklog/],
+      ['busy', /another answer|andere Antwort/],
+    ] as const) {
+      const d = double([CASEDESK], { ok: false, code, message: 'no worklog folder chosen' });
+      const { root } = await show(d.suppliers);
+      await until(() => root.querySelector('[data-time-fetch-open]') !== null);
+      root.querySelector<HTMLButtonElement>('[data-time-fetch-open]')!.click();
+      await settle();
+      const dialog = root.querySelector<HTMLDialogElement>('[data-time-fetch]')!;
+      dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await until(() => dialog.querySelector('[data-time-fetch-problem]') !== null);
+      const text = dialog.querySelector('[data-time-fetch-problem]')!.textContent ?? '';
+      expect(text).toMatch(word);
+      expect(text).not.toContain('no worklog folder chosen');
+      afterEachCleanup();
+    }
+  });
+
   it('refuses a free span longer than the hand-over takes before it asks', async () => {
     const d = double([CASEDESK]);
     const { root } = await show(d.suppliers);
