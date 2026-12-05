@@ -472,6 +472,19 @@ const RESULT_FIELDS: &[&str] = &[
 /// `tasks.result` (of `ops`, of an upload) for a phone: each entry with its own fields, the ids it names only of
 /// released areas, the plans and projects it closed only when the phone may know them (`released_plans`), an error as
 /// its code alone.
+/// Whether the undo of a write may go to a phone: a `set` only when its patch holds nothing but the fields a phone may
+/// set itself (`DEVICE_PATCH_FIELDS`); any other operation as the engine gives it.
+fn undo_for_a_phone(inverse: &Value) -> bool {
+    if inverse["op"].as_str() != Some("set") {
+        return true;
+    }
+    inverse["patch"].as_object().is_some_and(|patch| {
+        patch
+            .keys()
+            .all(|k| super::routes::DEVICE_PATCH_FIELDS.contains(&k.as_str()))
+    })
+}
+
 pub(crate) fn result(classes: &AreaPolicy, doc: &Value, released_plans: &[String]) -> Value {
     let mut out = copy(doc, HEAD_FIELDS);
     for field in ["client_op_id", "dry_run", "ok"] {
@@ -520,10 +533,14 @@ pub(crate) fn result(classes: &AreaPolicy, doc: &Value, released_plans: &[String
                     .collect();
                 e.insert("routines_started".to_owned(), Value::Array(kept));
             }
-            // Undoing a change of the phone's own task: the operation as the engine gives it, for a released task.
+            // Undoing a change of the phone's own task: the operation as the engine gives it, for a released task. A `set`
+            // whose undo puts back a field the phone may not write is not given at all: the engine couples fields (taking
+            // away `remind` also takes `remind_to`, the addresses a reminder is mailed to), and the phone would be shown
+            // them and could not send the undo anyway (`device_op_shape`).
             if entry["inverse"]["id"]
                 .as_str()
                 .is_some_and(|id| released_id(classes, id))
+                && undo_for_a_phone(&entry["inverse"])
             {
                 e.insert("inverse".to_owned(), entry["inverse"].clone());
             }
@@ -1516,6 +1533,27 @@ mod tests {
             json!([{ "id": "open/r", "due": "2027-01-05", "after": "pub/p#k1" }])
         );
         assert!(!cut.to_string().contains("secret"), "{cut}");
+    }
+
+    #[test]
+    fn the_undo_of_a_reminder_taken_away_on_the_phone_names_no_address() {
+        let c = classes();
+        // The engine couples the fields: taking away `remind` also takes `remind_to`, so the undo would put back the
+        // addresses the phone is never shown.
+        let doc = json!({ "kind": "tasks.result", "ok": true, "results": [
+            { "n": 1, "op": "set", "id": "open/r", "ok": true,
+              "inverse": { "op": "set", "id": "open/r", "if_match": "e2",
+                "patch": { "remind": "2026-12-10", "remind_at": "08:30", "remind_to": ["boss@example.com"] } } },
+            { "n": 2, "op": "set", "id": "open/s", "ok": true,
+              "inverse": { "op": "set", "id": "open/s", "if_match": "e3", "patch": { "remind": "2026-12-11", "status": "open" } } }] });
+        let cut = result(&c, &doc, &[]);
+        assert!(!cut.to_string().contains('@'), "{cut}");
+        assert!(cut["results"][0].get("inverse").is_none(), "{cut}");
+        // An undo the phone may send itself stays.
+        assert_eq!(
+            cut["results"][1]["inverse"]["patch"]["remind"],
+            "2026-12-11"
+        );
     }
 
     #[test]
