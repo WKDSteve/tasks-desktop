@@ -103,18 +103,26 @@
   }
 
   let media: MediaQueryList | null = null;
+  let scheme: MediaQueryList | null = null;
   const onMotion = (): void => act(setReduced(player, media?.matches ?? false));
+  const onScheme = (): void => {
+    colors = null;
+    draw();
+  };
   onMount(() => {
     media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     if (media) {
       act(setReduced(player, media.matches));
       media.addEventListener('change', onMotion);
     }
+    scheme = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    scheme?.addEventListener('change', onScheme);
   });
   onDestroy(() => {
     if (raf !== 0 && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
     raf = 0;
     media?.removeEventListener('change', onMotion);
+    scheme?.removeEventListener('change', onScheme);
     series.stop();
   });
 
@@ -155,6 +163,16 @@
   // ── the lanes, drawn on a canvas (a few thousand thin bars per frame) ───────────────────────────────────────────
   let canvas = $state<HTMLCanvasElement | null>(null);
   const laneBox = $derived(Math.max(40, Math.min(240, lanes.length * 4)));
+  type Colors = Record<'open' | 'fresh' | 'done', string>;
+  let colors: Colors | null = null;
+  function colorsOf(c: HTMLCanvasElement): Colors {
+    const style = getComputedStyle(c);
+    return {
+      open: style.getPropertyValue('--accent').trim(),
+      fresh: style.getPropertyValue('--ok').trim(),
+      done: style.getPropertyValue('--muted').trim(),
+    };
+  }
   function draw(): void {
     const c = canvas;
     if (!c || typeof c.getContext !== 'function') return;
@@ -169,12 +187,8 @@
     }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const style = getComputedStyle(c);
-    const colors = {
-      open: style.getPropertyValue('--accent').trim(),
-      fresh: style.getPropertyValue('--ok').trim(),
-      done: style.getPropertyValue('--muted').trim(),
-    };
+    // The colours of the tokens, read once per theme: a style read in every frame costs a big page a frame or two.
+    colors ??= colorsOf(c);
     const n = lanes.length;
     if (n === 0 || span === 0) return;
     const row = h / n;
@@ -184,7 +198,7 @@
       const look = laneAt(lanes[i]!, player.pos, player.width);
       if (!look) continue;
       ctx.globalAlpha = look.kind === 'done' ? look.alpha * 0.5 : look.alpha;
-      ctx.fillStyle = colors[look.kind];
+      ctx.fillStyle = colors![look.kind];
       ctx.fillRect(x(look.x0), i * row + (row - thick) / 2, Math.max(1, x(look.x1) - x(look.x0)), thick);
     }
     ctx.globalAlpha = 1;
@@ -195,7 +209,10 @@
     void stageWidth;
     void laneBox;
     void app.theme;
-    untrack(draw);
+    untrack(() => {
+      colors = null;
+      draw();
+    });
   });
 
   // ── the keys: Space plays or holds, the arrows step, Home and End go to the first day and today ─────────────────
