@@ -309,7 +309,9 @@ A lost phone: revoke it here (and, with a tunnel over Tailscale, remove it from 
 A paired phone reaches only what the phone page asks (fail closed, appkit's `MOB-02`): the list (`snapshot`,
 `areas`, `next`), a task (`task`), what finishing it sets off (`done_preview`), the writes (`ops`), its photos and
 voice notes (`upload`), its own level (`device`: what it may do now, so the page offers only that) and the learning
-paths (`paths`, `path`, cut to what is a path's own; a point is ticked with `node_set`), the next learning steps and
+paths (`paths`, `path`, cut to what is a path's own, with its stage and what it builds on: `requires`, `waiting_on`,
+`requires_cycles`, `done_projects` and its project name a path or project only of a released area, any other stays
+without its id; a point is ticked with `node_set`), the next learning steps and
 the series of the learning figures for its page Lernen (`learn_next`, `learn_history`, asked of the engine for the
 released areas alone and cut) and the meetings (`meetings`,
 `meeting`, cut by the class of their area; a line of the minutes is written with `meeting_capture`). Everything else, the choice of vault among it, answers a phone `403 not_for_devices`.
@@ -475,7 +477,7 @@ status says "saved" and offers Undo, the label of a link names the person, and w
 contact (the conflict center) is the data the person typed.
 
 **Learning paths through the hub.** The engine's learning paths (`<area>/ROADMAP/paths/<slug>.md`) are routes of
-the hub (a session needed, not for a paired phone yet), asked fresh each time (the state the hub holds answers by is
+the hub (a session needed; a paired phone gets them cut, see above), asked fresh each time (the state the hub holds answers by is
 over the tasks, not the paths):
 
 - `GET /api/tasks/paths?area=&include_done=1`: the open learning paths with their progress (learned, seen, dropped,

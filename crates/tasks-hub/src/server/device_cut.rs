@@ -611,11 +611,26 @@ pub(crate) fn phone_export(
 }
 
 /// The fields of a path entry a phone is given: what is of this path alone. Left out: the other areas it names
-/// (`areas`), the plan or task it serves (`target`, `project`), its file and its folder (`file`, `folder`, `assets`,
-/// `cover`), and the faults of its file as text (`problems`).
+/// (`areas`), the task it serves (`target`), its file and its folder (`file`, `folder`, `assets`, `cover`), and the
+/// faults of its file as text (`problems`). Its project, `requires` and `waiting_on` are cut by `requirements`.
 const PATH_FIELDS: &[&str] = &[
-    "id", "area", "slug", "title", "status", "summary", "has_tree", "points", "progress", "links",
-    "created", "updated", "etag", "valid", "xp",
+    "id",
+    "area",
+    "slug",
+    "title",
+    "status",
+    "summary",
+    "has_tree",
+    "points",
+    "progress",
+    "links",
+    "created",
+    "updated",
+    "etag",
+    "valid",
+    "xp",
+    "stage",
+    "requires_gate",
 ];
 
 /// The fields of a learning point a phone is given. Left out: the line of the file and an image of the folder (the
@@ -683,7 +698,52 @@ pub(crate) fn path_entry(classes: &AreaPolicy, entry: &Value) -> Option<Value> {
             Value::Object(copy(&entry["level"], REACHED_FIELDS)),
         );
     }
+    requirements(classes, entry, &mut out);
     Some(Value::Object(out))
+}
+
+/// What a path builds on, for a phone. The project only when it is of a released area. A requirement keeps its id only
+/// when it is a path or project of a released area; any other keeps `kind`, `gate` and `met` without the id (its text
+/// may name another area or vault), one of an area not released also says `hidden`. A hard requirement it waits on
+/// keeps its id (and the project it comes `via`) only when released, else it is `{ "hidden": true }`: dropped, a
+/// waiting path would look free.
+fn requirements(classes: &AreaPolicy, entry: &Value, out: &mut Map<String, Value>) {
+    let shown = |v: &Value| v.as_str().is_some_and(|id| released_id(classes, id));
+    if shown(&entry["project"]) {
+        out.insert("project".to_owned(), entry["project"].clone());
+    }
+    if let Some(list) = entry["requires"].as_array() {
+        let cut = list
+            .iter()
+            .map(|r| {
+                let mut one = copy(r, &["kind", "gate", "met"]);
+                let named = matches!(r["kind"].as_str(), Some("path" | "project"));
+                if named && shown(&r["id"]) {
+                    one.insert("id".to_owned(), r["id"].clone());
+                } else if named {
+                    one.insert("hidden".to_owned(), Value::Bool(true));
+                }
+                Value::Object(one)
+            })
+            .collect();
+        out.insert("requires".to_owned(), Value::Array(cut));
+    }
+    if let Some(list) = entry["waiting_on"].as_array() {
+        let cut = list
+            .iter()
+            .map(|w| {
+                if !shown(&w["id"]) {
+                    return serde_json::json!({ "hidden": true });
+                }
+                let mut one = copy(w, &["id"]);
+                if shown(&w["via"]) {
+                    one.insert("via".to_owned(), w["via"].clone());
+                }
+                Value::Object(one)
+            })
+            .collect();
+        out.insert("waiting_on".to_owned(), Value::Array(cut));
+    }
 }
 
 /// `tasks.paths` for a phone: the paths of released areas. Which areas could not be read is told only as `partial`
@@ -697,6 +757,31 @@ pub(crate) fn paths(classes: &AreaPolicy, doc: &Value) -> Value {
         .filter_map(|entry| path_entry(classes, entry))
         .collect();
     out.insert("items".to_owned(), Value::Array(items));
+    if let Some(cycles) = doc["requires_cycles"].as_array() {
+        let cut = cycles
+            .iter()
+            .filter(|cycle| {
+                cycle.as_array().is_some_and(|ids| {
+                    ids.iter()
+                        .all(|id| id.as_str().is_some_and(|id| released_id(classes, id)))
+                })
+            })
+            .cloned()
+            .collect();
+        out.insert("requires_cycles".to_owned(), Value::Array(cut));
+    }
+    if let Some(done) = doc["done_projects"].as_array() {
+        let cut = done
+            .iter()
+            .filter(|p| {
+                p["id"]
+                    .as_str()
+                    .is_some_and(|id| released_id(classes, id) && p["area"].as_str() == area_of(id))
+            })
+            .map(|p| Value::Object(copy(p, &["id", "area", "title"])))
+            .collect();
+        out.insert("done_projects".to_owned(), Value::Array(cut));
+    }
     let partial = doc["incomplete"]
         .as_array()
         .is_some_and(|list| !list.is_empty());
@@ -1678,6 +1763,61 @@ mod tests {
         assert_eq!(cut["partial"], true);
         assert!(!cut.to_string().contains("secret"), "{cut}");
         assert!(cut.get("rev").is_none());
+    }
+
+    #[test]
+    fn what_a_path_builds_on_reaches_a_phone_only_with_ids_of_released_areas() {
+        let c = classes();
+        let mut lua = path_doc("open/lua")["path"].clone();
+        lua["stage"] = json!("waiting");
+        lua["requires_gate"] = json!("hard");
+        lua["project"] = json!("secret/proj");
+        lua["requires"] = json!([
+            { "id": "pub/rust", "gate": "hard", "kind": "path", "met": false },
+            { "id": "secret/c", "gate": "hard", "kind": "project", "met": false },
+            { "id": "secret/nope", "gate": "soft", "kind": "unknown", "met": false },
+            { "id": "other:secret/x", "gate": "soft", "kind": "foreign", "met": false },
+        ]);
+        lua["waiting_on"] = json!([
+            { "id": "pub/rust" },
+            { "id": "secret/c" },
+            { "id": "open/p", "via": "secret/proj" },
+        ]);
+        let mut rust = path_doc("pub/rust")["path"].clone();
+        rust["project"] = json!("open/p");
+        let doc = json!({
+            "kind": "tasks.paths", "rev": "r", "items": [lua, rust], "incomplete": [],
+            "requires_cycles": [["open/lua", "pub/rust"], ["open/lua", "secret/c"]],
+            "done_projects": [
+                { "id": "open/done", "area": "open", "title": "Fertig", "file": "E:/v/p.md" },
+                { "id": "secret/done", "area": "secret", "title": "Geheim" },
+            ],
+        });
+        let cut = paths(&c, &doc);
+        let first = &cut["items"][0];
+        assert_eq!(first["stage"], "waiting");
+        assert_eq!(first["requires_gate"], "hard");
+        assert!(first.get("project").is_none(), "{first}");
+        assert_eq!(
+            first["requires"],
+            json!([
+                { "id": "pub/rust", "gate": "hard", "kind": "path", "met": false },
+                { "hidden": true, "gate": "hard", "kind": "project", "met": false },
+                { "gate": "soft", "kind": "unknown", "met": false },
+                { "gate": "soft", "kind": "foreign", "met": false },
+            ])
+        );
+        assert_eq!(
+            first["waiting_on"],
+            json!([{ "id": "pub/rust" }, { "hidden": true }, { "id": "open/p" }])
+        );
+        assert_eq!(cut["items"][1]["project"], "open/p");
+        assert_eq!(cut["requires_cycles"], json!([["open/lua", "pub/rust"]]));
+        assert_eq!(
+            cut["done_projects"],
+            json!([{ "id": "open/done", "area": "open", "title": "Fertig" }])
+        );
+        assert!(!cut.to_string().contains("secret"), "{cut}");
     }
 
     fn meeting_doc(id: &str) -> Value {
