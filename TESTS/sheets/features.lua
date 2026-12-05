@@ -34,6 +34,11 @@ return {
     docs = "README.md",
   },
   {
+    id = "tasks.time-travel",
+    title = "The time travel of the timeline actual: a player that plays the history of the filter (made, finished, open) from the first day of a period to today, held at today, with steps, a scrubber, Play and Hold and the keys",
+    docs = "README.md",
+  },
+  {
     id = "tasks.phone-login-busy",
     title = "The phone page against a hub with too many logins (429): said as such, not as offline, not the pairing screen, and back by itself after the minute of the guard",
     docs = "README.md",

@@ -14,6 +14,7 @@
   import { translate, type Key } from '../lib/i18n';
   import { markHidden } from '../lib/text';
   import { clip, DAY_WIDTH, DAYS_BEFORE, daysBetween, rangeOf, ticksOf, type TimelineGrouping, type TimelineZoom } from '../lib/timeline';
+  import TimeTravel from './TimeTravel.svelte';
   import { ACTUAL_SPANS, ACTUAL_STARTS, actualBars, actualRows, type ActualBar, type ActualSpan, type ActualStart } from '../lib/timelineActual';
 
   let { app, zoom, grouping }: { app: App; zoom: TimelineZoom; grouping: TimelineGrouping } = $props();
@@ -145,6 +146,8 @@
     {#if ignoredText !== ''}<span data-ignored> · {t('daily.ignored', { parts: ignoredText })}</span>{/if}
   </p>
   {#if !startKnown}<p class="note" data-timeline-actual-no-started>{t('timeline.actual.started')}</p>{/if}
+
+  <TimeTravel {app} {bars} />
 
   {#if bars.length === 0}
     <p class="note">{t('timeline.actual.none')}</p>

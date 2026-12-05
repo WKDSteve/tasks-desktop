@@ -161,6 +161,41 @@ local function start(name, re, field)
   }
 end
 
+-- The time travel of the timeline "actual" (concept D8: about 60 frames a second): played from its first day in mode
+-- smooth at `speed`, the frames the page drew in two seconds, divided by two. The page counts its own frames.
+local function travel(speed)
+  return {
+    measure = [==[(async () => {
+      const travel = document.querySelector('[data-timetravel]');
+      const speed = travel.querySelector('[data-timetravel-speed]');
+      speed.value = ']==]
+      .. speed
+      .. [==[';
+      speed.dispatchEvent(new Event('change', { bubbles: true }));
+      travel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 600));
+      const play = travel.querySelector('[data-timetravel-play]');
+      play.click();
+      let n = 0;
+      const t = performance.now();
+      await new Promise((done) => {
+        const frame = () => {
+          n += 1;
+          if (performance.now() - t < 2000) requestAnimationFrame(frame);
+          else done();
+        };
+        requestAnimationFrame(frame);
+      });
+      if (play.dataset.playing === 'true') play.click();
+      return n / ((performance.now() - t) / 1000);
+    })()]==],
+    name = "ui - time travel at " .. speed .. "x (frames a second, more is better)",
+    unit = "fps",
+    max = 1000,
+    timeout = HANG,
+  }
+end
+
 local CAPTURE = 'dialog[aria-labelledby="capture-title"]'
 local BOARD = "dialog.board"
 
@@ -467,6 +502,23 @@ local sheet = {
       max = HANG,
     },
     { press = "Escape", note = "the float of the new task closed" },
+    -- the time travel in the timeline "actual": how smoothly it plays over all the tasks of the vault
+    {
+      expect = "(() => { location.hash = '#view=timeline'; return true; })()",
+      note = "the timeline, by its link in the same page",
+    },
+    { wait = "document.querySelector('[data-timeline-mode]') !== null", timeout = 30000 },
+    {
+      expect = "(() => { const el = document.querySelector('[data-timeline-mode]'); el.value = 'actual'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()",
+      note = "the mode actual",
+    },
+    {
+      wait = "document.querySelector('[data-timetravel-date]') !== null && Number(document.querySelector('[data-timetravel-lanes]')?.dataset.timetravelLanes) > 0",
+      timeout = HANG,
+      note = "the player and its lanes are there",
+    },
+    travel("1"),
+    travel("8"),
   },
 }
 
