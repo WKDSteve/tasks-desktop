@@ -1,9 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { describe as words, HANDOFF_SCHEMA, judge, startHandoff, type HandoffDeps, type Question } from './handoff';
+import {
+  describe as words,
+  describeReport,
+  HANDOFF_SCHEMA,
+  judge,
+  judgeBlocks,
+  MAX_HANDOFF_DAYS,
+  MAX_HANDOFF_ENTRIES,
+  startHandoff,
+  type HandoffDeps,
+  type Question,
+} from './handoff';
 
 const msg = (body: Record<string, unknown>) => ({ schema: HANDOFF_SCHEMA, to: 'tasks-web', from: 'casedesk-web', id: 'r1', ...body });
 const NEW = { op: 'new', area: 'SAP-Support', title: 'Antwort senden', fields: { kind: 'task', tags: ['sap-1268054', 'p3'], actor: 'pair' }, body: '## Kontext\n\nx\n' };
 const t = (key: string, params: Record<string, string> = {}) => `${key}${JSON.stringify(params)}`;
+const BLOCK = { date: '2026-12-01', start: '09:00', end: '10:15', type: 'work', title: 'Case 100001', tags: ['sap-100001'], key: 'pc1:2026-12-01:1', certainty: 'likely' };
+const DOC = { schema: 'time-blocks/1', source: 'casedesk', tz: 'Europe/Vienna', days: ['2026-12-01', '2026-12-02'], entries: [BLOCK] };
+const TIME = { op: 'time_import', area: 'Zeit', doc: DOC };
+const REPORT = {
+  source: 'casedesk',
+  added: 1,
+  replaced: 0,
+  removed: 0,
+  unchanged: 0,
+  kept: 1,
+  failed: 0,
+  conflicts: [{ id: 'Zeit/2026-12-01#2', key: 'k', why: 'edited' }],
+  days: [],
+};
 
 describe('judge', () => {
   it('takes the requests of the set, field by field', () => {
@@ -34,6 +59,68 @@ describe('judge', () => {
     expect(no({ type: 'read', what: 'case_tasks', tag: 'anything' })).toBe(false);
     expect(no({ type: 'read', what: 'snapshot' })).toBe(false);
     expect(judge(msg({ from: 'Bad Name', type: 'hello' })).ok).toBe(false);
+  });
+
+  it('takes a time_import of a time-blocks/1 document, field by field', () => {
+    expect(judge(msg({ type: 'ops', op: TIME }))).toMatchObject({ ok: true, request: { op: { op: 'time_import', area: 'Zeit' } } });
+    const dayLong = { date: '2026-12-02', all_day: true, type: 'absence', reason: 'vacation', key: 'pto:2026-12-02', note: 'a\nb' };
+    expect(judgeBlocks({ ...DOC, entries: [BLOCK, dayLong, { ...BLOCK, key: 'k2', end: '24:00', source: 'casedesk' }] })).not.toBeTypeOf('string');
+    expect(judgeBlocks({ ...DOC, entries: [], days: ['2026-12-01'] })).not.toBeTypeOf('string');
+  });
+
+  it('refuses a time_import that is not exactly a time-blocks/1 document', () => {
+    const bad = (doc: unknown) => judgeBlocks(doc);
+    const entry = (over: Record<string, unknown>) => bad({ ...DOC, entries: [{ ...BLOCK, ...over }] });
+    expect(bad({ ...DOC, schema: 'time-blocks/2' })).toBeTypeOf('string');
+    expect(bad({ ...DOC, extra: 1 })).toBeTypeOf('string');
+    expect(bad({ ...DOC, source: 'case desk' })).toBe('source');
+    expect(bad({ ...DOC, tz: 'not a zone' })).toBe('tz');
+    expect(bad({ ...DOC, days: ['2026-02-30'] })).toBe('days');
+    expect(bad({ ...DOC, entries: 'x' })).toBe('entries');
+    expect(bad({ schema: 'time-blocks/1', source: 'casedesk', entries: [] })).toBe('no entries and no days');
+    expect(entry({ sum: 'abc' })).toBe('entries[0]: unknown field');
+    expect(entry({ date: '2026-13-01' })).toBe('entries[0]: date');
+    expect(entry({ end: '09:00' })).toBe('entries[0]: the end is not after the start');
+    expect(entry({ start: '9:00' })).toBe('entries[0]: start and end');
+    expect(entry({ all_day: true })).toBe('entries[0]: a day-long entry has no start or end');
+    expect(entry({ type: 'meeting' })).toBe('entries[0]: type');
+    expect(entry({ reason: 'vacation' })).toBe('entries[0]: reason');
+    expect(entry({ title: 'two\nlines' })).toBe('entries[0]: title');
+    expect(entry({ title: 'a {b}' })).toBe('entries[0]: title');
+    expect(entry({ title: 'ends in #tag' })).toBe('entries[0]: title');
+    expect(entry({ tags: ['a b'] })).toBe('entries[0]: tags');
+    expect(entry({ note: 'bell\u0007' })).toBe('entries[0]: note');
+    expect(entry({ note: 'line\u2028sep' })).toBe('entries[0]: note');
+    expect(entry({ note: 'x'.repeat(2001) })).toBe('entries[0]: note');
+    expect(entry({ source: 'ics' })).toBe('entries[0]: source is not the source of the document');
+    expect(entry({ key: undefined })).toBe('entries[0]: key');
+    expect(entry({ key: 'with blank' })).toBe('entries[0]: key');
+    expect(entry({ certainty: 'sure' })).toBe('entries[0]: certainty');
+    expect(bad({ ...DOC, entries: [BLOCK, BLOCK] })).toBe('entries[1]: the key is given twice');
+    const many = Array.from({ length: MAX_HANDOFF_ENTRIES + 1 }, (_, i) => ({ ...BLOCK, key: `k${i}` }));
+    expect(bad({ ...DOC, entries: many })).toBe(`more than ${MAX_HANDOFF_ENTRIES} entries`);
+    expect(bad({ ...DOC, days: ['2026-01-01'], entries: [{ ...BLOCK, date: '2026-03-04' }] })).toBe(`more than ${MAX_HANDOFF_DAYS} days`);
+    const big = Array.from({ length: 130 }, (_, i) => ({ ...BLOCK, key: `n${i}`, note: 'x'.repeat(2000) }));
+    expect(bad({ ...DOC, entries: big })).toBe('too large');
+    expect(judge(msg({ type: 'ops', op: { ...TIME, extra: 1 } })).ok).toBe(false);
+    expect(judge(msg({ type: 'ops', op: { ...TIME, area: '../x' } })).ok).toBe(false);
+    expect(judge(msg({ type: 'ops', op: TIME, remind: '+1d' })).ok).toBe(false);
+  });
+
+  it('puts an import of calendar entries and its dry run in words', () => {
+    const d = words(TIME as never, undefined, t);
+    expect(d.title).toBe('handoff.time_import{"area":"Zeit"}');
+    expect(d.lines).toEqual(['handoff.time_source{"source":"casedesk","period":"2026-12-01 – 2026-12-02"}', 'handoff.time_counts{"entries":"1","days":"2"}']);
+    expect(d.body).toBe('2026-12-01 09:00–10:15 work: Case 100001 #sap-100001');
+    const noted = words({ ...TIME, doc: { ...DOC, entries: [{ ...BLOCK, note: 'n1\nn2' }] } } as never, undefined, t);
+    expect(noted.lines.at(-1)).toBe('handoff.time_notes{}');
+    expect(noted.body).toBe('2026-12-01 09:00–10:15 work: Case 100001 #sap-100001\n    n1\n    n2');
+    expect(describeReport(REPORT as never, t)).toEqual([
+      'handoff.time_preview{"added":"1","replaced":"0","removed":"0","unchanged":"0","kept":"1"}',
+      'handoff.time_conflicts{"entries":"Zeit/2026-12-01#2 (k)"}',
+    ]);
+    const known = { ...REPORT, conflicts: [{ id: 'Zeit/2026-12-01', key: BLOCK.key, why: 'edited' }] };
+    expect(describeReport(known as never, t, DOC as never)[1]).toBe('handoff.time_conflicts{"entries":"2026-12-01 09:00–10:15 Case 100001"}');
   });
 
   it('puts a change in words', () => {
@@ -105,6 +192,41 @@ describe('startHandoff', () => {
       { client_op_id: 'handoff-r2-remind', ops: [{ op: 'set', id: 'SAP-Support/antwort-senden', patch: { remind: '+5d' } }] },
     ]);
     expect(h.sent.at(-1)).toMatchObject({ id: 'r2', ok: true, data: { id: 'SAP-Support/antwort-senden' } });
+  });
+
+  it('imports calendar entries after a yes to the dry run, and asks nothing when nothing would change', async () => {
+    const calls: { dry_run?: boolean }[] = [];
+    let report: Record<string, unknown> = REPORT;
+    const h = harness({
+      answers: [false, true],
+      fresh: async () => {
+        calls.push({ client_op_id: 'fresh' } as never);
+      },
+      ops: async (request) => {
+        calls.push(request);
+        return { ok: true, results: [{ ok: true, report: report as never }] };
+      },
+    });
+    await h.handle(msg({ type: 'ops', op: TIME }));
+    expect(calls).toEqual([{ client_op_id: 'fresh' }, { client_op_id: 'handoff-r1-dry', dry_run: true, ops: [TIME] }]);
+    expect(h.asked[0]).toMatchObject({ kind: 'ops', change: { title: 'handoff.time_import{"area":"Zeit"}' } });
+    expect((h.asked[0] as Extract<Question, { kind: 'ops' }>).change.lines).toContain('handoff.time_conflicts{"entries":"Zeit/2026-12-01#2 (k)"}');
+    expect(h.sent.at(-1)).toMatchObject({ ok: false, error: { code: 'refused' } });
+    await h.handle(msg({ id: 'r2', type: 'ops', op: TIME }));
+    expect(calls.slice(2)).toEqual([
+      { client_op_id: 'fresh' },
+      { client_op_id: 'handoff-r2-dry', dry_run: true, ops: [TIME] },
+      { client_op_id: 'handoff-r2', ops: [TIME] },
+    ]);
+    expect(h.sent.at(-1)).toMatchObject({ id: 'r2', ok: true, data: { written: true, report: { added: 1 } } });
+    report = { ...REPORT, added: 0, kept: 0, unchanged: 1, conflicts: [] };
+    await h.handle(msg({ id: 'r3', type: 'ops', op: TIME }));
+    expect(h.asked).toHaveLength(2);
+    expect(h.sent.at(-1)).toMatchObject({ id: 'r3', ok: true, data: { written: false, report: { unchanged: 1 } } });
+    const refused = harness({ ops: async () => ({ ok: false, results: [{ ok: false, error: { code: 'invalid_argument', message: 'entries[1]: bad' } }] }) });
+    await refused.handle(msg({ type: 'ops', op: TIME }));
+    expect(refused.asked).toEqual([]);
+    expect(refused.sent.at(-1)).toMatchObject({ ok: false, error: { code: 'invalid_argument', message: 'entries[1]: bad' } });
   });
 
   it('refuses to write into a vault opened read-only, and passes on what the engine refused', async () => {

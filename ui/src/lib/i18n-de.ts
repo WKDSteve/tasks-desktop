@@ -3035,6 +3035,13 @@ const de: Record<PageKey, string> = {
   'handoff.entry_set': 'Neuer Text des Punkts {id}',
   'handoff.tags': 'Tags: {tags}',
   'handoff.remind': 'Erinnerung: {remind}',
+  'handoff.time_import': 'Kalendereinträge in {area}',
+  'handoff.time_source': 'Von {source}, {period}',
+  'handoff.time_counts': '{entries} Einträge an {days} Tagen',
+  'handoff.time_notes': 'Mit Notizen (im Text unten).',
+  'handoff.time_preview': 'Ergebnis: {added} neu, {replaced} ersetzt, {removed} entfernt, {unchanged} unverändert, {kept} von Hand geändert (bleiben)',
+  'handoff.time_conflicts': 'Hier von Hand geändert, sie bleiben, wie sie sind: {entries}',
+  'handoff.time_failed': 'An diesen Tagen nicht geschrieben: {days}',
 };
 
 export default de;

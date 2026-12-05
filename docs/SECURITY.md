@@ -273,6 +273,13 @@ matching open tasks), `checklists` and the open entries of one `checklist`. Anyt
 Nothing is read before the person allowed reading once in this page (until it is closed); nothing is written before the
 person said yes to that very change, shown in words with the text it writes. A vault opened read-only refuses every change.
 The change goes through the hub's `ops` like the page's own, with its locks and its check of the version read.
+The work time of casedesk comes as `time_import` of a `time-blocks/1` document into an area (`judgeBlocks`): only the
+fields the engine knows (no `sum`, so another page cannot mark an entry as changed by hand), a source, a key per entry
+and none twice, at most 2000 entries over at most 62 days and 240 KB. Before the question the page looks at the folder
+again and asks the engine for a dry run; the question shows every entry (with its note, when one is sent) and the dry
+run: what would be added, replaced and removed, and which entries stay because they were changed here by hand. A
+document that would change nothing is answered without a question. The area has to be one of the vault (the engine
+makes none).
 
 ## The interface
 

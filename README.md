@@ -464,7 +464,9 @@ changed by hand stays). The calendar shows them as the layer **Time** (a switch 
 and the day a lane at the left of each column beside the meetings (away and breaks dashed), the day-long ones in the bar
 above, the sums under the name of the day; in the month a chip of a day-long entry and the work of the day. *New entry*
 opens the form of an entry, *Import entries ...* the import of a file (casedesk writes one with
-`:Cases worklog blocks`). Not for a phone.
+`:Cases worklog blocks`). Not for a phone. In the page opened from disk, casedesk-web (its view of the work time)
+hands the entries in directly: the page asks with the entries and the dry run, and writes after a yes (`docs/SECURITY.md`,
+requests of another page); the area, `Zeit` for casedesk, has to exist as a folder of the vault.
 
 **Contacts through the hub.** A contact is a person of a third party, one file in `<area>/CONTACTS/` (capabilities `contacts`
 and `contact` of the engine). `GET /api/tasks/contacts?area=&limit=&offset=` lists them by name (one page of at most 100; the

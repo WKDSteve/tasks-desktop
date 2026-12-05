@@ -293,6 +293,9 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
         return doc;
       },
       ops: (request) => env.hub.ops(request as unknown as OpsRequest) as unknown as Promise<OpsResult>,
+      fresh: async () => {
+        await watcher?.check();
+      },
       ask: dialogAsk(document, words, name),
       words,
     });

@@ -3035,6 +3035,13 @@ const en = {
   'handoff.entry_set': 'New text of the entry {id}',
   'handoff.tags': 'Tags: {tags}',
   'handoff.remind': 'Reminder: {remind}',
+  'handoff.time_import': 'Calendar entries into {area}',
+  'handoff.time_source': 'From {source}, {period}',
+  'handoff.time_counts': '{entries} entries on {days} days',
+  'handoff.time_notes': 'With notes (the text below).',
+  'handoff.time_preview': 'Would be: {added} new, {replaced} replaced, {removed} removed, {unchanged} unchanged, {kept} changed by hand (kept)',
+  'handoff.time_conflicts': 'Changed here by hand, they stay as they are: {entries}',
+  'handoff.time_failed': 'Not written on these days: {days}',
 } as const;
 
 export default en;

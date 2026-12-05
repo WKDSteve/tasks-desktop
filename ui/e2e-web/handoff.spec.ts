@@ -3,10 +3,10 @@
 // The other page is a second tab of the same file: every page from disk shares the origin, as casedesk.html does.
 
 import { expect, test, type Page } from '@playwright/test';
-import { disk, fakePicker, pageUrl, vaultFiles, watchPage } from './page';
+import { disk, editOnDisk, fakePicker, pageUrl, vaultFiles, watchPage } from './page';
 
-async function openVault(page: Page): Promise<void> {
-  await fakePicker(page, vaultFiles());
+async function openVault(page: Page, extra: Record<string, string> = {}): Promise<void> {
+  await fakePicker(page, { ...vaultFiles(), ...extra });
   await page.goto(pageUrl());
   await page.getByRole('button', { name: /Choose folder|Ordner wählen/ }).click();
   await expect(page.getByText('Eta tests').first()).toBeVisible({ timeout: 30_000 });
@@ -83,4 +83,59 @@ test('another page reads after an allow and writes a task after a yes; a no writ
     ok: false,
     error: { code: 'invalid_argument' },
   });
+});
+
+test('another page hands in calendar entries: a dry run in the question, written after a yes, a hand edit kept', async ({ page, context }) => {
+  await watchPage(page);
+  // the area of the calendar entries is a folder of the vault like every area (the engine makes none)
+  await openVault(page, { 'Zeit/ROADMAP/README.md': '# Zeit\n' });
+  const other = await context.newPage();
+  await other.goto(pageUrl());
+  const day = 'Zeit/TIME/2026-12-01.md';
+  const block = (n: number, start: string, end: string, title: string) => ({
+    date: '2026-12-01',
+    start,
+    end,
+    type: 'work',
+    title,
+    tags: [`sap-10000${n}`],
+    key: `pc1:2026-12-01:${n}`,
+    certainty: 'likely',
+  });
+  const doc = (entries: Record<string, unknown>[]) => ({ schema: 'time-blocks/1', source: 'casedesk', tz: 'Europe/Vienna', days: ['2026-12-01'], entries });
+  const first = [block(1, '09:00', '10:15', 'Case 100001'), block(2, '10:30', '11:00', 'Case 100002')];
+
+  // the question shows the entries and the dry run; a yes writes the day file of the area
+  const written = ask(other, { type: 'ops', op: { op: 'time_import', area: 'Zeit', doc: doc(first) } });
+  const question = page.getByRole('dialog', { name: /casedesk-web/ });
+  await expect(question).toContainText(/Calendar entries into Zeit|Kalendereinträge in Zeit/);
+  await expect(question).toContainText('2026-12-01 09:00–10:15 work: Case 100001 #sap-100001');
+  await expect(question).toContainText(/2 (new|neu), 0 (replaced|ersetzt)/);
+  await question.getByRole('button', { name: /^(Write it|Schreiben)$/ }).click();
+  expect(await written).toMatchObject({ ok: true, data: { written: true, report: { added: 2 } } });
+  const text = (await disk(page))[day] ?? '';
+  expect(text).toContain('09:00-10:15 work: Case 100001 #sap-100001 {source=casedesk key=pc1:2026-12-01:1');
+  expect(text).toContain('10:30-11:00 work: Case 100002');
+
+  // the same entries again change nothing: answered without a question
+  expect(await ask(other, { type: 'ops', op: { op: 'time_import', area: 'Zeit', doc: doc(first) } })).toMatchObject({
+    ok: true,
+    data: { written: false, report: { unchanged: 2 } },
+  });
+
+  // an entry changed here by hand stays, and the question names it; a no writes nothing
+  await editOnDisk(page, day, text.replace('work: Case 100001 ', 'work: Case 100001 checked '));
+  await expect.poll(async () => (await disk(page))[day]).toContain('Case 100001 checked');
+  const before = await disk(page);
+  const second = [block(1, '09:00', '10:30', 'Case 100001'), block(2, '10:30', '11:15', 'Case 100002')];
+  const refused = ask(other, { type: 'ops', op: { op: 'time_import', area: 'Zeit', doc: doc(second) } });
+  await expect(question).toContainText(/1 (replaced|ersetzt)/);
+  await expect(question).toContainText(/(by hand|von Hand).*2026-12-01 09:00–10:30 Case 100001/);
+  await question.getByRole('button', { name: /^(No|Nein)$/ }).click();
+  expect(await refused).toMatchObject({ ok: false, error: { code: 'refused' } });
+  expect(await disk(page)).toEqual(before);
+
+  // a document that is not one is refused without a question, with the reason
+  const bad = await ask(other, { type: 'ops', op: { op: 'time_import', area: 'Zeit', doc: doc([{ ...first[0], sum: 'abc' }]) } });
+  expect(bad).toMatchObject({ ok: false, error: { code: 'invalid_argument', message: 'time_import: entries[0]: unknown field' } });
 });
