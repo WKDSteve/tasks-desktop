@@ -22,6 +22,7 @@ export const START_VIEWS: readonly View[] = [
   'meetings',
   'contacts',
   'calendar',
+  'taskcalendar',
   'timeline',
   'reminders',
   'stats',

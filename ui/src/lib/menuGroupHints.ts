@@ -4,7 +4,8 @@
 const HINTS = {
   en: {
     'nav.calendar': 'The open tasks on their days: a month or a week, with the bar from start to due. Drag a task onto a day to set its due date.',
-    'nav.timeline': 'The open tasks as bars from start to due, grouped by plan or area, with a line for today and the dependencies as arrows. Drag a bar or one of its ends to change the dates.',
+    'nav.taskcalendar': 'Every task, open and finished, on the day of a date of your choice (made, finished, due, start, changed, reminder): tiles per day, a density for the year, the filter of the list on.',
+    'nav.timeline': 'The open tasks as bars from start to due, grouped by plan or area, with a line for today and the dependencies as arrows. Drag a bar or one of its ends to change the dates. In the mode Actual: how long tasks took, made to finished, also the finished ones.',
     'nav.reminders': 'Every reminder, of open and of finished tasks, by day, with a mark on those that are due. Choose some and send them to an e-mail address.',
     'nav.stats': 'The whole vault at a glance: per area how many open tasks, by status, effort, kind, priority or readiness.',
     'nav.abnahme': 'The open live checks: a test sheet that waits for your judgement, one by hand, and the checks without a sheet. Look, tick the points.',
@@ -31,7 +32,8 @@ const HINTS = {
   },
   de: {
     'nav.calendar': 'Die offenen Tasks an ihren Tagen: ein Monat oder eine Woche, mit dem Balken von Start bis Fällig. Einen Task auf einen Tag ziehen setzt sein Fälligkeitsdatum.',
-    'nav.timeline': 'Die offenen Tasks als Balken von Start bis Fällig, gruppiert nach Plan oder Bereich, mit einer Linie für heute und den Abhängigkeiten als Pfeilen. Einen Balken oder eines seiner Enden ziehen ändert die Daten.',
+    'nav.taskcalendar': 'Alle Tasks, offene und erledigte, am Tag eines wählbaren Datums (angelegt, erledigt, fällig, Start, geändert, Erinnerung): Kacheln je Tag, eine Dichte fürs Jahr, mit dem Filter der Liste.',
+    'nav.timeline': 'Die offenen Tasks als Balken von Start bis Fällig, gruppiert nach Plan oder Bereich, mit einer Linie für heute und den Abhängigkeiten als Pfeilen. Einen Balken oder eines seiner Enden ziehen ändert die Daten. Im Modus Tatsächlich: wie lange Tasks gedauert haben, angelegt bis erledigt, auch die erledigten.',
     'nav.reminders': 'Alle Erinnerungen, von offenen und erledigten Tasks, nach Tag, mit einer Markierung an den fälligen. Einige auswählen und an eine E-Mail-Adresse schicken.',
     'nav.stats': 'Der ganze Vault auf einen Blick: je Bereich wie viele offene Tasks, nach Status, Aufwand, Art, Priorität oder Bereitschaft.',
     'nav.abnahme': 'Die offenen Live-Checks: ein Testblatt, das auf dein Urteil wartet, eines von Hand, und die Checks ohne Blatt. Ansehen, Punkte abhaken.',

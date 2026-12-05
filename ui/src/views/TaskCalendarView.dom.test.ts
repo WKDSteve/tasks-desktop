@@ -1,0 +1,180 @@
+// @vitest-environment jsdom
+// The task calendar in a DOM: open and finished tasks on their days by the date chosen, the filter of the list on both,
+// the year as a density, the keys over the days and the list of a day. The real engine is the browser tests'.
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FinishedQuery } from '../lib/api';
+import { make, snapshot } from '../lib/appDouble';
+import type { FinishedItem } from '../lib/contract';
+import { task } from '../lib/fixtures';
+import TaskCalendarView from './TaskCalendarView.svelte';
+
+type Made = ReturnType<typeof make>;
+let mounted: ReturnType<typeof mount> | undefined;
+let made: Made | undefined;
+
+const FINISHED: FinishedItem[] = [
+  { id: 'pub/fixed', area: 'pub', slug: 'fixed', title: 'Fixed bug', kind: 'bug', created: '2026-11-02', done: '2026-11-10', tags: [], file: 'pub/Backlog/TASKS/2026-11-10_fixed.md' },
+  { id: 'pub/built', area: 'pub', slug: 'built', title: 'Built feature', kind: 'feature', created: '2026-10-01', done: '2026-11-10', tags: [], file: 'pub/Backlog/TASKS/2026-11-10_built.md' },
+];
+
+function finishedFor(query: FinishedQuery) {
+  const items = FINISHED.filter((i) => (!query.since || i.done! >= query.since) && (!query.until || i.done! <= query.until));
+  return {
+    kind: 'tasks.finished',
+    total: items.length,
+    offset: 0,
+    limit: 100,
+    items,
+    undated: 0,
+    incomplete: [],
+    stats: { effort_days: 0, without_effort: 0, by_area: [], by_kind: [], by_prio: [], by_month: [], by_week: [] },
+  };
+}
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 6; i += 1) {
+    await tick();
+    await Promise.resolve();
+    flushSync();
+  }
+}
+
+async function show(): Promise<{ m: Made; root: HTMLElement }> {
+  const m = make({ token: 't', now: Date.now() });
+  made = m;
+  m.hub.capabilities = ['finished'];
+  m.hub.finishedDoc = finishedFor;
+  m.hub.doc = snapshot([
+    task('pub/due', { title: 'Due one', kind: 'task', due: '2026-11-20', created: '2026-11-02' }),
+    task('pub/bugopen', { title: 'Open bug', kind: 'bug', created: '2026-11-10' }),
+  ]);
+  await m.app.start(null);
+  const root = document.createElement('div');
+  document.body.append(root);
+  mounted = mount(TaskCalendarView, { target: root, props: { app: m.app } });
+  await settle();
+  return { m, root };
+}
+
+const cell = (root: HTMLElement, day: string): HTMLElement => root.querySelector<HTMLElement>(`td[data-day="${day}"]`)!;
+const idsOn = (root: HTMLElement, day: string): string[] => [...cell(root, day).querySelectorAll<HTMLElement>('[data-task]')].map((el) => el.dataset.task!);
+const press = (el: Element, key: string): boolean => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 10, 18, 12, 0, 0));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  if (mounted) void unmount(mounted);
+  mounted = undefined;
+  made?.app.stop();
+  made = undefined;
+  document.body.innerHTML = '';
+});
+
+describe('TaskCalendarView', () => {
+  it('shows the finished tasks on the day they were finished, as tiles of the month', async () => {
+    const { m, root } = await show();
+    expect(m.hub.finishedQueries.at(-1)).toMatchObject({ since: '2026-11-01', until: '2026-11-30', limit: 100, offset: 0 });
+    expect(idsOn(root, '2026-11-10')).toEqual(['pub/built', 'pub/fixed']);
+    expect(cell(root, '2026-11-10').getAttribute('aria-label')).toContain('2');
+    expect(root.querySelectorAll('[data-task][data-done]')).toHaveLength(2);
+  });
+
+  it('puts open and finished tasks on the day they were made, and keeps the choice', async () => {
+    const { m, root } = await show();
+    const select = root.querySelector<HTMLSelectElement>('[data-taskcal-field]')!;
+    select.value = 'created';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    // made in the month: asked from its first day on, with no end (a task is finished after it was made)
+    expect(m.hub.finishedQueries.at(-1)).toMatchObject({ since: '2026-11-01' });
+    expect(m.hub.finishedQueries.at(-1)?.until).toBeUndefined();
+    expect(idsOn(root, '2026-11-02')).toEqual(['pub/due', 'pub/fixed']);
+    expect(idsOn(root, '2026-11-10')).toEqual(['pub/bugopen']);
+    expect(m.app.taskCalendarPrefs.field).toBe('created');
+    expect(m.prefs.get('tasks-desktop.task-calendar')).toContain('"created"');
+  });
+
+  it('says that finished tasks carry no due date and shows the open ones', async () => {
+    const { root } = await show();
+    const select = root.querySelector<HTMLSelectElement>('[data-taskcal-field]')!;
+    select.value = 'due';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(idsOn(root, '2026-11-20')).toEqual(['pub/due']);
+    expect(root.querySelector('[data-taskcal-open-only]')).not.toBeNull();
+    expect(root.querySelectorAll('[data-task][data-done]')).toHaveLength(0);
+  });
+
+  it('narrows open and finished tasks by the filter of the list', async () => {
+    const { m, root } = await show();
+    m.app.filter = { ...m.app.filter, fields: { ...m.app.filter.fields, kind: ['bug'] } };
+    await settle();
+    expect(idsOn(root, '2026-11-10')).toEqual(['pub/fixed']);
+  });
+
+  it('draws the year as a density with a number per day', async () => {
+    const { m, root } = await show();
+    m.app.setTaskCalendarPrefs({ ...m.app.taskCalendarPrefs, span: 'year' });
+    await settle();
+    expect(m.hub.finishedQueries.at(-1)).toMatchObject({ since: '2026-01-01', until: '2026-12-31' });
+    const day = cell(root, '2026-11-10');
+    expect(day.textContent?.trim()).toBe('2');
+    expect(day.className).toContain('level-4');
+    expect(root.querySelectorAll('[data-taskcal-year] table')).toHaveLength(12);
+  });
+
+  it('goes over the days with the arrow keys and lists a day with Enter', async () => {
+    const { root } = await show();
+    const today = cell(root, '2026-11-18');
+    expect(today.tabIndex).toBe(0);
+    expect(root.querySelectorAll('td[tabindex="0"]')).toHaveLength(1);
+    press(today, 'ArrowUp');
+    await settle();
+    expect(cell(root, '2026-11-11').tabIndex).toBe(0);
+    press(cell(root, '2026-11-11'), 'ArrowLeft');
+    await settle();
+    expect(document.activeElement).toBe(cell(root, '2026-11-10'));
+    press(cell(root, '2026-11-10'), 'Enter');
+    await settle();
+    const side = root.querySelector<HTMLElement>('[data-taskcal-side]')!;
+    expect([...side.querySelectorAll<HTMLElement>('[data-task]')].map((el) => el.dataset.task)).toEqual(['pub/built', 'pub/fixed']);
+    // a task of the list is reachable with Tab; in the tile it is not (one stop for the grid)
+    expect(side.querySelector<HTMLElement>('[data-task]')!.tabIndex).toBe(0);
+    expect(cell(root, '2026-11-10').querySelector<HTMLElement>('[data-task]')!.tabIndex).toBe(-1);
+  });
+
+  it('opens a finished task read only and an open one in the detail', async () => {
+    const { m, root } = await show();
+    cell(root, '2026-11-10').querySelector<HTMLElement>('[data-task="pub/fixed"]')!.click();
+    expect(m.app.finishedPeek?.id).toBe('pub/fixed');
+    const select = root.querySelector<HTMLSelectElement>('[data-taskcal-field]')!;
+    select.value = 'due';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    cell(root, '2026-11-20').querySelector<HTMLElement>('[data-task="pub/due"]')!.click();
+    await settle();
+    expect(m.app.selectedId).toBe('pub/due');
+  });
+
+  it('lists a range of its own by day and steps it by its length', async () => {
+    const { m, root } = await show();
+    m.app.setTaskCalendarPrefs({ ...m.app.taskCalendarPrefs, span: 'range' });
+    await settle();
+    const from = root.querySelector<HTMLInputElement>('[data-taskcal-from]')!;
+    from.value = '2026-11-09';
+    from.dispatchEvent(new Event('change', { bubbles: true }));
+    const to = root.querySelector<HTMLInputElement>('[data-taskcal-to]')!;
+    to.value = '2026-11-11';
+    to.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect([...root.querySelectorAll<HTMLElement>('[data-daylist]')].map((el) => el.dataset.daylist)).toEqual(['2026-11-10']);
+    [...root.querySelectorAll<HTMLButtonElement>('.nav button')].at(-1)!.click();
+    await settle();
+    expect(m.hub.finishedQueries.at(-1)).toMatchObject({ since: '2026-11-12', until: '2026-11-14' });
+  });
+});

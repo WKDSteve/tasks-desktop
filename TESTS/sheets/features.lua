@@ -29,6 +29,11 @@ return {
     docs = "README.md",
   },
   {
+    id = "tasks.task-calendar",
+    title = "The task calendar (open and finished tasks on the day of the date chosen: made, finished, due, start, changed, reminder; tiles, a density for the year, a range of one's own) and the timeline actual (made to finished or today, with the plan above and the days)",
+    docs = "README.md",
+  },
+  {
     id = "tasks.phone-login-busy",
     title = "The phone page against a hub with too many logins (429): said as such, not as offline, not the pairing screen, and back by itself after the minute of the guard",
     docs = "README.md",

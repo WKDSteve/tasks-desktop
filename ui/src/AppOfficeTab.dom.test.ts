@@ -46,7 +46,7 @@ it('stands between View and the learning plans with its sections, and View has n
   expect([...document.querySelectorAll<HTMLButtonElement>('button.mb-trigger')].map((b) => b.dataset.for)).toEqual(['tasks', 'project', 'view', 'plan', 'check', 'office', 'learn', 'options', 'help']);
   const office = open('office');
   expect(trigger('office')!.textContent).toBe('Office');
-  expect(labels(office)).toEqual(['Meetings', 'Kalender', 'Zeitleiste', 'Erinnerungen', 'Neues Meeting ...']);
+  expect(labels(office)).toEqual(['Meetings', 'Kalender', 'Tasks-Kalender', 'Zeitleiste', 'Erinnerungen', 'Neues Meeting ...']);
   expect([...office.querySelectorAll('[role="group"]')].length).toBe(3);
   expect(office.textContent).toContain('Termine');
   expect(office.textContent).toContain('Erinnern');
@@ -73,7 +73,7 @@ it('carries the dot and the name of the view shown', async () => {
 
 it('leaves Meetings and the new meeting out without meetings in the engine, not greyed', async () => {
   await start([]);
-  expect(labels(open('office'))).toEqual(['Kalender', 'Zeitleiste', 'Erinnerungen']);
+  expect(labels(open('office'))).toEqual(['Kalender', 'Tasks-Kalender', 'Zeitleiste', 'Erinnerungen']);
 });
 
 it('greys the new meeting when the engine reads meetings but cannot make them', async () => {
@@ -85,7 +85,7 @@ it('greys the new meeting when the engine reads meetings but cannot make them', 
 it('offers the contacts under People and "New contact ..." under Create when the engine reads contacts, and neither without', async () => {
   await start(['meetings', 'meeting', 'meeting_ops', 'contacts', 'contact']);
   const office = open('office');
-  expect(labels(office)).toEqual(['Meetings', 'Kalender', 'Zeitleiste', 'Erinnerungen', 'Kontakte', 'Neues Meeting ...', 'Neuer Kontakt ...']);
+  expect(labels(office)).toEqual(['Meetings', 'Kalender', 'Tasks-Kalender', 'Zeitleiste', 'Erinnerungen', 'Kontakte', 'Neues Meeting ...', 'Neuer Kontakt ...']);
   expect(office.textContent).toContain('Leute');
   expect(office.querySelector<HTMLAnchorElement>('[href*="#view=contacts"]')).not.toBeNull();
   for (const item of office.querySelectorAll('.mb-item')) expect((item.getAttribute('data-hint') ?? item.getAttribute('title') ?? '').length, item.textContent ?? '').toBeGreaterThan(10);
@@ -97,6 +97,7 @@ it('offers the import and the export of contacts under Create, each with a hint,
   expect(labels(office)).toEqual([
     'Meetings',
     'Kalender',
+    'Tasks-Kalender',
     'Zeitleiste',
     'Erinnerungen',
     'Kontakte',

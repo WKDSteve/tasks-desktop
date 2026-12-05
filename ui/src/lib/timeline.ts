@@ -76,7 +76,7 @@ export interface Range {
  * The days that hold every bar and today, with some air around them, in whole weeks. Never more than `DAYS_BEFORE`
  * back and `DAYS_AFTER` forward of today: a bar beyond is cut at the edge (`clip`).
  */
-export function rangeOf(bars: readonly Bar[], today: string, zoom: TimelineZoom): Range {
+export function rangeOf(bars: readonly { from: string; to: string }[], today: string, zoom: TimelineZoom): Range {
   const least = addDays(today, -DAYS_BEFORE);
   const most = addDays(today, DAYS_AFTER);
   let lo = today;

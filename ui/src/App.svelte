@@ -948,6 +948,8 @@
                     ? t('nav.lists')
                   : app.view === 'calendar'
                     ? t('nav.calendar')
+                  : app.view === 'taskcalendar'
+                    ? t('nav.taskcalendar')
                   : app.view === 'timeline'
                     ? t('nav.timeline')
                   : app.view === 'reminders'
@@ -994,6 +996,8 @@
           <Lazy {app} load={() => import('./views/ListsView.svelte')} />
         {:else if app.view === 'calendar'}
           <Lazy {app} load={() => import('./views/CalendarView.svelte')} />
+        {:else if app.view === 'taskcalendar'}
+          <Lazy {app} load={() => import('./views/TaskCalendarView.svelte')} />
         {:else if app.view === 'timeline'}
           <Lazy {app} load={() => import('./views/TimelineView.svelte')} />
         {:else if app.view === 'reminders'}

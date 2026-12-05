@@ -9,14 +9,14 @@ const can = (caps: string[]) => (c: string) => caps.includes(c);
 describe('officeViews', () => {
   it('orders Dates before Remind, with the meetings first', () => {
     expect(officeMenu(can(['meetings', 'meeting']))).toEqual([
-      { section: 'dates', views: ['meetings', 'calendar', 'timeline'] },
+      { section: 'dates', views: ['meetings', 'calendar', 'taskcalendar', 'timeline'] },
       { section: 'remind', views: ['reminders'] },
     ]);
   });
 
   it('puts the contacts under People, after Remind, only when the engine reads them', () => {
     expect(officeMenu(can(['meetings', 'meeting', 'contacts', 'contact'])).map((s) => [s.section, s.views])).toEqual([
-      ['dates', ['meetings', 'calendar', 'timeline']],
+      ['dates', ['meetings', 'calendar', 'taskcalendar', 'timeline']],
       ['remind', ['reminders']],
       ['people', ['contacts']],
     ]);
@@ -27,7 +27,7 @@ describe('officeViews', () => {
   });
 
   it('leaves the meetings out, not greyed, when the engine cannot read them', () => {
-    expect(officeMenu(can([]))[0]).toEqual({ section: 'dates', views: ['calendar', 'timeline'] });
+    expect(officeMenu(can([]))[0]).toEqual({ section: 'dates', views: ['calendar', 'taskcalendar', 'timeline'] });
     expect(officeMenu(can(['meetings']))[0]?.views).not.toContain('meetings');
   });
 
@@ -38,7 +38,7 @@ describe('officeViews', () => {
   });
 
   it('owns the views that left the tab View', () => {
-    for (const id of ['meetings', 'calendar', 'timeline', 'reminders']) {
+    for (const id of ['meetings', 'calendar', 'taskcalendar', 'timeline', 'reminders']) {
       expect(isOfficeView(id)).toBe(true);
       expect(isMenuView(id)).toBe(false);
     }

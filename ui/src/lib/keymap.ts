@@ -6,7 +6,8 @@ import type { View } from './app.svelte';
 
 /**
  * `g h` is Today, `g l` the list, `g p` the plan, `g b` the board, `g i` the inbox, `g a` the acceptance, `g s` the
- * statistics, `g v` the saved views, `g r` the repo tiles.
+ * statistics, `g v` the saved views, `g r` the repo tiles, `g k`
+ * the task calendar.
  */
 export const keymap = withChord(defaultKeymap, {
   h: 'today',
@@ -18,6 +19,7 @@ export const keymap = withChord(defaultKeymap, {
   s: 'stats',
   v: 'views',
   r: 'repos',
+  k: 'taskcalendar',
 } satisfies Record<string, View>);
 
 /** The press of a key as the kit reads it. */

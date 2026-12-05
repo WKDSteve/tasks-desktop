@@ -200,6 +200,7 @@ import {
   type Shortcuts,
 } from './minutes';
 import { namedTitles, noticesDue, parseTold, stringifyTold, type NoticePermission, type Notifier } from './deskNotice';
+import { parseCalendarPrefs, type TaskCalendarPrefs } from './taskCalendar';
 import { reminderRows, type RemindersMail } from './reminders';
 import { DEFAULT_ROW_ACTIONS, parseRowActions, serializeRowActions, type RowActionPrefs } from './rowActions';
 import {
@@ -234,7 +235,7 @@ const RUN_HIDDEN_MS = 30_000;
 
 export type Phase = 'starting' | 'needs_pairing' | 'offline' | 'unavailable' | 'ready';
 export type Connection = 'live' | 'reconnecting' | 'offline';
-export type View = 'today' | 'list' | 'board' | 'plan' | 'inbox' | 'abnahme' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'timeline' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references';
+export type View = 'today' | 'list' | 'board' | 'plan' | 'inbox' | 'abnahme' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references';
 export type Theme = 'auto' | 'light' | 'dark';
 /** The blocks of the Today view that a person may hide. */
 export { ORDERED_TILES, TILES, type OrderedTile, type Tile } from './tiles-list';
@@ -680,6 +681,8 @@ export class App {
   showFinished = $state(false);
   /** The period and the step the view of the finished tasks was left on. */
   finishedPrefs = $state<FinishedPrefs>(parsePrefs(null));
+  /** What the task calendar shows (date field, period, finished tasks or not), kept between visits. */
+  taskCalendarPrefs = $state<TaskCalendarPrefs>(parseCalendarPrefs(null));
   /** What the engine says it can do; `null` until it has answered (then nothing is held back). */
   capabilities = $state.raw<string[] | null>(null);
   /** A write is under way: the controls wait. */
@@ -1157,6 +1160,7 @@ export class App {
     this.frecency = parseFrecency(safe(() => env.prefs.getItem('tasks-desktop.frecency')));
     this.conflictsState.mode = parseConflictMode(safe(() => env.prefs.getItem('tasks-desktop.conflict-mode')));
     this.finishedPrefs = parsePrefs(safe(() => env.prefs.getItem('tasks-desktop.finished')));
+    this.taskCalendarPrefs = parseCalendarPrefs(safe(() => env.prefs.getItem('tasks-desktop.task-calendar')));
     // The page opens on the view it was left on, or on the one the defaults name.
     this.view = startView(this.defaults, safe(() => env.prefs.getItem('tasks-desktop.view')) ?? null);
   }
@@ -1657,6 +1661,11 @@ export class App {
   }
 
   /** Remember the period and the step of the view of the finished tasks. */
+  setTaskCalendarPrefs(prefs: TaskCalendarPrefs): void {
+    this.taskCalendarPrefs = prefs;
+    safe(() => this.env.prefs.setItem('tasks-desktop.task-calendar', JSON.stringify(prefs)));
+  }
+
   setFinishedPrefs(prefs: FinishedPrefs): void {
     this.finishedPrefs = prefs;
     safe(() => this.env.prefs.setItem('tasks-desktop.finished', JSON.stringify(prefs)));

@@ -20,6 +20,7 @@ export const OFFICE_SECTIONS: readonly { section: OfficeSection; views: readonly
     views: [
       { id: 'meetings', needs: ['meetings', 'meeting'] },
       { id: 'calendar', needs: [] },
+      { id: 'taskcalendar', needs: [] },
       { id: 'timeline', needs: [] },
     ],
   },

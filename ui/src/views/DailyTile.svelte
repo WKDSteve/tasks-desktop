@@ -23,6 +23,7 @@
     periodTasks,
     shiftPeriod,
     type DailyPrefs,
+    ignoredPartKey,
     type IgnoredPart,
     type Metric,
     type Period,
@@ -145,33 +146,10 @@
 
   const counted = $derived(filtered ? app.shown : app.tasks);
   const values = $derived(metricValues(counted, finished, days, narrowed?.cut ?? false, madeKnown));
+  const partName = (part: IgnoredPart): string => t(ignoredPartKey(part) as Key);
   /** The parts of the filter not taken for the finished tasks, in words; only while a figure of them is shown. */
   const ignoredText = $derived(needsFinished ? forFinished.ignored.map(partName).join(', ') : '');
 
-  function partName(part: IgnoredPart): string {
-    switch (part.kind) {
-      case 'status':
-        return t('field.status');
-      case 'actor':
-        return t('field.actor');
-      case 'field':
-        return t(`filter.field.${part.key}` as Key);
-      case 'date':
-        return t(`filter.date.${part.key}` as Key);
-      case 'updated':
-        return t('filter.updated');
-      case 'reminder':
-        return t('filter.reminder');
-      case 'cross':
-        return t('filter.cross');
-      case 'quickWin':
-        return t('filter.quick_win.on');
-      case 'overdue':
-        return t('filter.overdue.on');
-      case 'claim':
-        return t('filter.claim');
-    }
-  }
   const shownMetrics = $derived(METRICS.filter((m) => prefs.metrics.includes(m)));
 
   const title = $derived(

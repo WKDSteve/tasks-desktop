@@ -40,6 +40,7 @@
   import Info from 'appkit-ui/Info.svelte';
   import { markHidden } from '../lib/text';
   import FilterNote from './FilterNote.svelte';
+  import TimelineActual from './TimelineActual.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -50,6 +51,8 @@
   /** Rows of the table under the picture at most (the picture itself shows every task with a date). */
   const TABLE_LIMIT = 300;
 
+  /** Planned (start to due, dragged) or actual (made to finished, read only: `TimelineActual`). */
+  let mode = $state<'planned' | 'actual'>('planned');
   let zoom = $state<TimelineZoom>('month');
   let grouping = $state<TimelineGrouping>('plan');
   let folded = $state<ReadonlySet<string>>(new Set());
@@ -479,7 +482,14 @@
       <Info hint={t('timeline.intro')} label={t('hint.about', { what: t('nav.timeline') })} />
     </div>
     <div class="tools">
-      <button type="button" onclick={toToday}>{t('timeline.today')}</button>
+      <label data-hint={t('hint.form.timeline.mode')}>
+        <span>{t('timeline.mode')}</span>
+        <select data-timeline-mode value={mode} onchange={(e) => (mode = e.currentTarget.value as 'planned' | 'actual')}>
+          <option value="planned">{t('timeline.mode.planned')}</option>
+          <option value="actual">{t('timeline.mode.actual')}</option>
+        </select>
+      </label>
+      {#if mode === 'planned'}<button type="button" onclick={toToday}>{t('timeline.today')}</button>{/if}
       <label data-hint={t('hint.form.timeline.zoom')}>
         <span>{t('timeline.zoom')}</span>
         <select data-timeline-zoom value={zoom} onchange={(e) => (zoom = e.currentTarget.value as TimelineZoom)}>
@@ -493,14 +503,17 @@
         </select>
       </label>
     </div>
-    <p class="help">{t('timeline.help')}</p>
-    {#if meetingsTotal > meetings.length}
+    <p class="help">{t(mode === 'planned' ? 'timeline.help' : 'timeline.actual.help')}</p>
+    {#if mode === 'planned' && meetingsTotal > meetings.length}
       <p class="note" data-meetings-cut>{t('meetings.cut', { n: meetings.length, total: meetingsTotal })}</p>
     {/if}
     <!-- Always in the page, so that a screen reader hears it fill. -->
     <p class="status" role="status" data-timeline-moving>{moving}</p>
   </header>
 
+  {#if mode === 'actual'}
+    <TimelineActual {app} {zoom} {grouping} />
+  {:else}
   {#if bars.length === 0}
     <p class="none">{t('timeline.none')}</p>
   {:else}
@@ -686,6 +699,7 @@
       </ul>
     {/if}
   </details>
+  {/if}
 </section>
 
 <style>

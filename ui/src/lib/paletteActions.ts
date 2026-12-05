@@ -53,6 +53,7 @@ export function paletteActions(app: App): PaletteAction[] {
   if (app.canMeetings) add('go.meetings', t('palette.go', { view: t('nav.meetings') }), () => app.setView('meetings'));
   if (app.canContacts) add('go.contacts', t('palette.go', { view: t('nav.contacts') }), () => app.setView('contacts'));
   add('go.calendar', t('palette.go', { view: t('nav.calendar') }), () => app.setView('calendar'));
+  add('go.taskcalendar', t('palette.go', { view: t('nav.taskcalendar') }), () => app.setView('taskcalendar'));
   add('go.timeline', t('palette.go', { view: t('nav.timeline') }), () => app.setView('timeline'));
   add('go.reminders', t('palette.go', { view: t('nav.reminders') }), () => app.setView('reminders'));
   // The views of the statistics (a section of the tab Check, statsViews.ts), each named with the family it belongs to.

@@ -227,6 +227,32 @@ export type IgnoredPart =
   | { kind: 'field'; key: FieldKey }
   | { kind: 'date'; key: DateKey };
 
+/** The language key that names a part of the filter not taken for the finished tasks. */
+export function ignoredPartKey(part: IgnoredPart): string {
+  switch (part.kind) {
+    case 'status':
+      return 'field.status';
+    case 'actor':
+      return 'field.actor';
+    case 'field':
+      return `filter.field.${part.key}`;
+    case 'date':
+      return `filter.date.${part.key}`;
+    case 'updated':
+      return 'filter.updated';
+    case 'reminder':
+      return 'filter.reminder';
+    case 'cross':
+      return 'filter.cross';
+    case 'quickWin':
+      return 'filter.quick_win.on';
+    case 'overdue':
+      return 'filter.overdue.on';
+    case 'claim':
+      return 'filter.claim';
+  }
+}
+
 /**
  * The filter of the list as it holds for the finished tasks: the areas, the text and the fields a finished entry
  * carries (kind, priority, effort, value, tags, plan, phase, and the ranges of the three ordered ones) as they are;
