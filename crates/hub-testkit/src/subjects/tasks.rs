@@ -80,7 +80,7 @@ fn start_phone_hub(
     })
 }
 
-const DATA_ROUTES: [&str; 41] = [
+const DATA_ROUTES: [&str; 42] = [
     "snapshot",
     "task",
     "next",
@@ -122,6 +122,7 @@ const DATA_ROUTES: [&str; 41] = [
     "competences",
     "time_entries",
     "task_tree",
+    "milestone",
 ];
 
 impl Subject for TasksWithPhonePage {

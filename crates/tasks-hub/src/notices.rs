@@ -1,5 +1,6 @@
 //! What the hub tells a paired phone by Web Push (tasks-mobile `docs/HUB.md` section 5): `decision` when a task starts
-//! to wait for the author's decision, and `remind` once a day, as one notice without an id (the phone opens *Today*),
+//! to wait for the author's decision, `milestone` when a milestone is reached (its `status` turns `done`, by the engine
+//! when its last member is finished or by hand), and `remind` once a day, as one notice without an id (the phone opens *Today*),
 //! from the hour of the settings on (`reminders.send_at`, 08:00 when unset) when the `remind:` day of a task of a
 //! released area has come. This module only says which notices a snapshot gives, once each. Whether one goes out (a
 //! subscriber, the class of the area of a decision) is the sender's (`server::push`).
@@ -9,8 +10,13 @@
 //! forgets nor repeats what was told for the other:
 //!
 //! ```json
-//! { "schema": 3, "vaults": { "E:\\vault": { "decision": ["a/x"], "reminded_on": "2026-11-12" } } }
+//! { "schema": 3, "vaults": { "E:\\vault": { "decision": ["a/x"], "milestone": ["a/m"], "reminded_on": "2026-11-12" } } }
 //! ```
+//!
+//! `milestone` is the set of milestones that were reached (`status: done`) at the last look, read from
+//! `tasks.milestones` (a milestone never moves to a Backlog): one in it now and not then is told, once per change into
+//! the status (reached, opened again by a member, reached again: told again). Its first look learns as the decisions'
+//! does, on its own (`forget_milestones`).
 //!
 //! `decision` is the set of tasks that waited for a decision at the last look; a task in it now and not then starts to
 //! wait (one notice per change into the status, also after it left it and came back). The first look at a vault (no
@@ -38,6 +44,7 @@ use serde_json::Value;
 /// The kinds of notices (the phone subscribes to them by these names).
 pub const DECISION: &str = "decision";
 pub const REMIND: &str = "remind";
+pub const MILESTONE: &str = "milestone";
 
 /// One notice: its kind, and for a decision the task and its area (for the class). The reminder of a day names none.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +74,9 @@ pub fn valid_time(text: &str) -> bool {
 struct VaultState {
     /// `None`: this vault was not looked at yet (or not while anybody listened).
     decision: Option<BTreeSet<String>>,
+    /// The milestones reached at the last look; `None`: not looked at yet (or not while anybody listened).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    milestone: Option<BTreeSet<String>>,
     /// The day the reminder notice of this vault went out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reminded_on: Option<String>,
@@ -190,6 +200,33 @@ impl Notices {
         })
     }
 
+    /// The milestones `doc` (a `tasks.milestones`) gives as reached for `vault`, each once per change into `done`. Whether
+    /// one may go out (the class of its area) is the sender's. Reads and writes the file: call it off the async workers.
+    pub fn observe_milestones(&self, vault: &str, doc: &Value) -> Vec<Notice> {
+        self.change(|state| {
+            let state = state.vaults.entry(vault.to_owned()).or_default();
+            let items = doc["items"].as_array().map_or(&[][..], Vec::as_slice);
+            let reached: BTreeSet<String> = items
+                .iter()
+                .filter(|m| m["status"] == "done")
+                .filter_map(|m| m["id"].as_str().map(str::to_owned))
+                .collect();
+            let mut notices = Vec::new();
+            if let Some(known) = &state.milestone {
+                for item in items {
+                    if item["id"]
+                        .as_str()
+                        .is_some_and(|id| reached.contains(id) && !known.contains(id))
+                    {
+                        notices.push(notice(MILESTONE, item));
+                    }
+                }
+            }
+            state.milestone = Some(reached);
+            notices
+        })
+    }
+
     /// Take back notices of `vault` that reached no phone: the next look tells them again.
     pub fn unsent(&self, vault: &str, notices: &[Notice]) {
         if notices.is_empty() {
@@ -200,9 +237,15 @@ impl Notices {
                 return;
             };
             for notice in notices {
-                if notice.kind == REMIND {
-                    state.reminded_on = None;
-                } else if let (Some(id), Some(known)) = (&notice.id, &mut state.decision) {
+                let known = match notice.kind {
+                    REMIND => {
+                        state.reminded_on = None;
+                        continue;
+                    }
+                    MILESTONE => &mut state.milestone,
+                    _ => &mut state.decision,
+                };
+                if let (Some(id), Some(known)) = (&notice.id, known) {
                     known.remove(id);
                 }
             }
@@ -215,6 +258,15 @@ impl Notices {
         self.change(|state| {
             if let Some(state) = state.vaults.get_mut(vault) {
                 state.decision = None;
+            }
+        });
+    }
+
+    /// Nobody listens for milestones now: the next look at `vault` learns again and tells nothing of the past.
+    pub fn forget_milestones(&self, vault: &str) {
+        self.change(|state| {
+            if let Some(state) = state.vaults.get_mut(vault) {
+                state.milestone = None;
             }
         });
     }
@@ -327,6 +379,63 @@ mod tests {
         assert!(n
             .observe("w", &snap(&[("a/x", "decision", None)]), None, &all)
             .is_empty());
+    }
+
+    fn milestones(items: &[(&str, &str)]) -> Value {
+        json!({ "kind": "tasks.milestones", "items": items.iter().map(|(id, status)| json!({
+            "id": id, "area": id.split('/').next().unwrap(), "status": status,
+        })).collect::<Vec<_>>() })
+    }
+
+    fn milestone(id: &str) -> (String, Option<String>) {
+        ("milestone".into(), Some(id.into()))
+    }
+
+    #[test]
+    fn a_milestone_that_is_reached_is_told_once_per_change_and_the_first_look_learns() {
+        let n = Notices::open(None);
+        let look = |doc: &Value| n.observe_milestones("v", doc);
+        // The first look learns what is reached already: nothing of the past is told.
+        assert!(look(&milestones(&[("a/m1", "done"), ("a/m2", "doing")])).is_empty());
+        let both = milestones(&[("a/m1", "done"), ("a/m2", "done")]);
+        let told = look(&both);
+        assert_eq!(kinds(&told), [milestone("a/m2")]);
+        assert_eq!(told[0].area, "a");
+        assert!(look(&both).is_empty());
+        // A member open again, the milestone back to doing, then reached again: told again.
+        look(&milestones(&[("a/m1", "done"), ("a/m2", "doing")]));
+        assert_eq!(kinds(&look(&both)), [milestone("a/m2")]);
+        // A notice that reached no phone is told again; the decisions are not touched by it.
+        look(&milestones(&[("a/m1", "done"), ("a/m2", "doing")]));
+        let again = look(&both);
+        n.unsent("v", &again);
+        assert_eq!(kinds(&look(&both)), [milestone("a/m2")]);
+        // Nobody listens for a while: the next look learns again.
+        n.forget_milestones("v");
+        assert!(look(&milestones(&[
+            ("a/m1", "done"),
+            ("a/m2", "done"),
+            ("a/m3", "done")
+        ]))
+        .is_empty());
+    }
+
+    #[test]
+    fn milestones_and_decisions_learn_apart() {
+        let n = Notices::open(None);
+        n.observe("v", &snap(&[("a/x", "decision", None)]), None, &all);
+        // The decisions were looked at, the milestones not yet: their first look still tells nothing.
+        assert!(n
+            .observe_milestones("v", &milestones(&[("a/m", "done")]))
+            .is_empty());
+        n.forget_milestones("v");
+        let told = n.observe(
+            "v",
+            &snap(&[("a/x", "decision", None), ("a/y", "decision", None)]),
+            None,
+            &all,
+        );
+        assert_eq!(kinds(&told), [decision("a/y")]);
     }
 
     #[test]

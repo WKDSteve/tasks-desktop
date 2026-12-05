@@ -561,3 +561,61 @@ async fn a_day_whose_reminders_are_private_tells_nothing() {
     assert_eq!(r.wait_for(1).await, 1, "{:?}", r.sent());
     assert_eq!(r.said(), [json!({ "kind": "remind", "id": null })]);
 }
+
+/// The milestones as the fake engine answers `tasks.milestones` from now on.
+fn milestones(r: &Rig, items: &[(&str, &str)]) {
+    let items: Vec<Value> = items
+        .iter()
+        .map(|(id, status)| json!({ "id": id, "area": id.split('/').next().unwrap(), "status": status }))
+        .collect();
+    std::fs::write(
+        r.vault.join(".fake-merge-milestones.json"),
+        json!({ "kind": "tasks.milestones", "items": items, "incomplete": [] }).to_string(),
+    )
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_milestone_that_is_reached_is_told_once_and_only_of_a_released_area() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("milestone", Class::Internal).await;
+    r.push
+        .subscribe(
+            "d1",
+            subscription("https://push.example.com/d1", &["milestone"]),
+        )
+        .unwrap();
+    // The first look learns: the milestone reached before is not told.
+    milestones(
+        &r,
+        &[
+            ("alpha.nvim/m0", "done"),
+            ("alpha.nvim/m1", "doing"),
+            ("beta.nvim/m2", "doing"),
+        ],
+    );
+    r.set_status("alpha.nvim/t1", "doing").await;
+    r.wait_for_status("alpha.nvim/t1", "doing").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(r.sent().is_empty(), "{:?}", r.said());
+    // Both reached in one look: only the one of the released area goes out (`beta.nvim` has no class).
+    milestones(
+        &r,
+        &[
+            ("alpha.nvim/m0", "done"),
+            ("alpha.nvim/m1", "done"),
+            ("beta.nvim/m2", "done"),
+        ],
+    );
+    r.set_status("alpha.nvim/t1", "open").await;
+    assert_eq!(r.wait_for(1).await, 1, "{:?}", r.sent());
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(
+        r.said(),
+        [json!({ "kind": "milestone", "id": "alpha.nvim/m1" })]
+    );
+    // Another change of the vault: it stays reached, nothing more is told.
+    r.set_status("alpha.nvim/t1", "doing").await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(r.sent().len(), 1, "{:?}", r.said());
+}

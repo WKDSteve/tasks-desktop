@@ -959,6 +959,61 @@ pub(crate) fn learn_history(classes: &AreaPolicy, doc: &Value) -> Value {
     Value::Object(out)
 }
 
+/// The fields of a milestone a phone is given. Left out: its member ids as written (`includes`: they may name other
+/// areas or vaults; its released members are in `members`), its file and folder, and the faults of its file as text.
+const MILESTONE_FIELDS: &[&str] = &[
+    "id", "area", "slug", "title", "status", "due", "reached", "close", "progress", "complete",
+    "overdue", "summary", "created", "updated", "etag", "valid",
+];
+
+/// `tasks.milestone` for a phone, or `None` when the milestone is not of a released area: the milestone field by
+/// field, its body, and its members. A member names itself only when it is a task, plan, project, path or meeting of a
+/// released area; any other is `{ "hidden": true }` with its state, so the count stays right and nothing is named.
+/// `## Verlauf` (its lines may name a member of another area) and the overlaps stay on the PC.
+pub(crate) fn milestone(classes: &AreaPolicy, doc: &Value) -> Option<Value> {
+    let entry = &doc["milestone"];
+    let id = entry["id"].as_str()?;
+    if !released_id(classes, id) || entry["area"].as_str() != area_of(id) {
+        return None;
+    }
+    let mut out = copy(
+        doc,
+        &[
+            "kind",
+            "schema",
+            "plugin",
+            "engine",
+            "generated_at",
+            "body",
+            "body_truncated",
+        ],
+    );
+    out.insert(
+        "milestone".to_owned(),
+        Value::Object(copy(entry, MILESTONE_FIELDS)),
+    );
+    let members: Vec<Value> = doc["members"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .map(|m| {
+            let named = matches!(
+                m["kind"].as_str(),
+                Some("task" | "plan" | "project" | "path" | "meeting")
+            ) && m["id"].as_str().is_some_and(|id| released_id(classes, id));
+            if named {
+                Value::Object(copy(m, &["id", "kind", "state", "title", "done", "total"]))
+            } else {
+                let mut hidden = copy(m, &["state"]);
+                hidden.insert("hidden".to_owned(), Value::Bool(true));
+                Value::Object(hidden)
+            }
+        })
+        .collect();
+    out.insert("members".to_owned(), Value::Array(members));
+    Some(Value::Object(out))
+}
+
 /// `tasks.path` for a phone, or `None` (the hub answers `not_found`) when the path is not of a released area.
 pub(crate) fn path(classes: &AreaPolicy, doc: &Value) -> Option<Value> {
     let entry = path_entry(classes, &doc["path"])?;

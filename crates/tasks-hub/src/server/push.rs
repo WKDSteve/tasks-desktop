@@ -8,7 +8,7 @@ use super::*;
 use appkit_hub::push::Push;
 use appkit_hub::DataClass;
 
-use crate::notices::{Notices, DECISION, REMIND};
+use crate::notices::{Notices, DECISION, MILESTONE, REMIND};
 
 /// What a hub needs to tell phones: the push (its key, the subscriptions, the way out) and what it told.
 #[derive(Clone)]
@@ -75,6 +75,8 @@ pub(super) const SEND_DEADLINE: Duration = Duration::from_secs(45);
 /// a parse of a large vault is not free): the decisions are forgotten, so a phone that subscribes later is not told
 /// the past. Otherwise a fresh snapshot, the notices it gives (parsed and kept off the async workers), and the ones
 /// that go out, side by side within one deadline. A notice that reached no phone is taken back, to be told again.
+/// The milestones the same way on their own: asked of the engine (`tasks.milestones`) only while a phone waits for
+/// `milestone`, else forgotten; an engine without them tells none.
 pub(super) async fn look(
     parts: &HubPush,
     engine: &dyn Engine,
@@ -82,15 +84,59 @@ pub(super) async fn look(
     classes: &Arc<AreaPolicy>,
     vault: &str,
 ) {
+    let mut found = milestones(parts, engine, vault).await;
     let wanted = parts.push.has_subscribers(DECISION) || parts.push.has_subscribers(REMIND);
-    if !wanted {
+    if wanted {
+        found.extend(tasks(parts, engine, store, classes, vault).await);
+    } else {
         let notices = Arc::clone(&parts.notices);
         let vault = vault.to_owned();
         let _ = tokio::task::spawn_blocking(move || notices.forget_decisions(&vault)).await;
-        return;
     }
+    send(parts, classes, vault, found).await;
+}
+
+/// The milestones reached since the last look, while a phone waits for them; else they are forgotten.
+async fn milestones(
+    parts: &HubPush,
+    engine: &dyn Engine,
+    vault: &str,
+) -> Vec<crate::notices::Notice> {
+    let notices = Arc::clone(&parts.notices);
+    let owned = vault.to_owned();
+    if !parts.push.has_subscribers(MILESTONE) {
+        let _ = tokio::task::spawn_blocking(move || notices.forget_milestones(&owned)).await;
+        return Vec::new();
+    }
+    let Ok(reply) = engine
+        .call(
+            crate::engine::Calls::Milestones,
+            Some(&serde_json::json!({})),
+        )
+        .await
+    else {
+        return Vec::new();
+    };
+    tokio::task::spawn_blocking(move || {
+        let doc = serde_json::from_str::<serde_json::Value>(&reply.text).ok()?;
+        (doc["kind"] == "tasks.milestones").then(|| notices.observe_milestones(&owned, &doc))
+    })
+    .await
+    .ok()
+    .flatten()
+    .unwrap_or_default()
+}
+
+/// The decisions and the reminder of a day a fresh snapshot gives.
+async fn tasks(
+    parts: &HubPush,
+    engine: &dyn Engine,
+    store: &SnapshotStore,
+    classes: &Arc<AreaPolicy>,
+    vault: &str,
+) -> Vec<crate::notices::Notice> {
     let Ok(cached) = store.current().await else {
-        return;
+        return Vec::new();
     };
     // The day and the time of day are the engine's (`hello.today`, `hello.time`: the person's, asked each time, the
     // snapshot is held across midnight); an engine that does not say them reminds of nothing.
@@ -102,7 +148,7 @@ pub(super) async fn look(
     let notices = Arc::clone(&parts.notices);
     let owned = vault.to_owned();
     let policy = Arc::clone(classes);
-    let found = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let doc = serde_json::from_slice::<serde_json::Value>(&cached.text).ok()?;
         let released = |area: &str| data_class(policy.shown(area)).released_for_device();
         let now = now
@@ -113,16 +159,24 @@ pub(super) async fn look(
     .await
     .ok()
     .flatten()
-    .unwrap_or_default();
+    .unwrap_or_default()
+}
 
+/// Send what a look found, side by side within one deadline; a notice that reached no phone is taken back.
+async fn send(
+    parts: &HubPush,
+    classes: &Arc<AreaPolicy>,
+    vault: &str,
+    found: Vec<crate::notices::Notice>,
+) {
     let mut sending = tokio::task::JoinSet::new();
     let mut pending = Vec::new();
     for notice in found {
         if !parts.push.has_subscribers(notice.kind) {
             continue;
         }
-        // A decision names its task, and only of a released area; the reminder of a day names none (its areas were
-        // weighed when it was found).
+        // A decision names its task and a milestone itself, and only of a released area; the reminder of a day names
+        // none (its areas were weighed when it was found).
         let item = match &notice.id {
             Some(id) => {
                 let class = data_class(classes.shown(&notice.area));

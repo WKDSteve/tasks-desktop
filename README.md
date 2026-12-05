@@ -313,8 +313,10 @@ paths (`paths`, `path`, cut to what is a path's own, with its stage and what it 
 `requires_cycles`, `done_projects` and its project name a path or project only of a released area, any other stays
 without its id; a point is ticked with `node_set`), the next learning steps and
 the series of the learning figures for its page Lernen (`learn_next`, `learn_history`, asked of the engine for the
-released areas alone and cut) and the meetings (`meetings`,
-`meeting`, cut by the class of their area; a line of the minutes is written with `meeting_capture`). Everything else, the choice of vault among it, answers a phone `403 not_for_devices`.
+released areas alone and cut), the meetings (`meetings`,
+`meeting`, cut by the class of their area; a line of the minutes is written with `meeting_capture`) and the milestone a
+notice names (`milestone`, its released members by name, any other as `hidden` with its state; its `## Verlauf` stays
+on the PC). Everything else, the choice of vault among it, answers a phone `403 not_for_devices`.
 
 The hub also cuts what these routes tell a phone (`MOB-02`, the hub cuts, never the phone): only the areas of the
 class `public` or `internal` in `areas.json`. A private area, or one without a class, is not there for a phone at
@@ -359,19 +361,23 @@ the page of the picture (`pair-qr.html` in the settings folder).
 **Notifications (Web Push).** A paired phone may ask to be told (the phone page offers it; the routes `/api/push/*`
 are released for phones at `read`, a session of the PC gets `403 device_required` there). The hub sends Web Push
 itself, through the push service of the phone's browser (no account anywhere): `decision` when a task starts to wait
-for your decision (once per change into the status, also after it left it and came back), and `remind` once a day,
+for your decision (once per change into the status, also after it left it and came back), `milestone` when a
+milestone is reached (its status turns `done`: the engine reached it when its last member was finished, or you set it;
+once per change into the status; the hub asks the engine's `tasks.milestones` for it while a phone is subscribed to
+`milestone`, an engine without milestones tells none), and `remind` once a day,
 one notice for all reminders (a tap opens *Today*), from 08:00 on when a task has a `remind:` day that has come (that
 day or earlier; an open task, or a finished one that keeps a reminder), until its day is moved or taken away. The hour
 is a setting of the hub, in `config.json`: `"reminders": { "send_at": "07:30" }` (`HH:MM`, 00:00 to 23:59; another
 value stops the start, said plainly); a hub that is off at that hour sends it when it is back the same day. Day and
 time are the engine's (`today` and `time` of its `hello`, the clock of this PC); an engine that does not say them
-reminds of nothing. A decision carries only its kind and the id of the task, a reminder only its kind; both only for
+reminds of nothing. A decision carries only its kind and the id of the task, a milestone its kind and its own id
+(`GET /api/tasks/milestone?id=` gives it to the phone, cut), a reminder only its kind; all only for
 an area of the class `public` or `internal`: for a private or unclassified area nothing goes out at all, and a day
 whose reminders are all of such areas sends none. The phone reads the rest over its paired way. The hub keeps its push key
 (`push-key.json`, secret), the subscriptions (`push.json`) and what it told (`notices.json`, per vault, so a restart
 or a change of vault tells nothing twice) in its settings folder; revoking a phone forgets its subscription. A notice
 no push service took (refused or unanswered for every phone) is told again on the next look. What waits for a
-decision while no phone is subscribed is not told later. If `notices.json` cannot be written, the hub says so on its
+decision or a milestone reached while no phone is subscribed is not told later. If `notices.json` cannot be written, the hub says so on its
 console and still sends; only after a restart might such a notice come twice. While a phone is subscribed, the hub
 looks at the vault every 5 minutes even when no page is open.
 

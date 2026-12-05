@@ -1055,16 +1055,30 @@ Two data routes, each behind a session (in the security matrix). The query is pl
 documents on to the PC as they are, asked each time (not held: a path changed by `node_set` must not come back as it
 was). A paired phone (`MOB-02`, released at `read`) gets them cut field by field (`device_cut::paths`,
 `device_cut::path`): only paths of a released area (`path` of another area is `404` before the engine is asked);
-without the other areas a path names (`areas`, `target`, `project`), its file and folder (`file`, `folder`, `assets`,
+without the other areas a path names (`areas`, `target`; its `project` only when released), its file and folder (`file`, `folder`, `assets`,
 `cover`, an icon or a badge that is a file, the image of a point), the line numbers and the faults of the file as text
 (`problems`, `tree_problems`; the list says only `partial`); a point's `link` only as `http://` or `https://`, the task a
-point was promoted to only when its area is released. The writes are `node_set`, `promote` and `unpromote` of `ops`; a
+point was promoted to only when its area is released. What a path builds on (`requires`, `waiting_on`,
+`requires_cycles`, `done_projects`) names a path or project only of a released area: another requirement keeps its
+`kind`, `gate` and `met` without its id (`hidden` when it is a path or project of an area not released), a wait on one
+is `{ "hidden": true }` (counted, unnamed), a cycle or a finished project with an id not released is left out. The writes are `node_set`, `promote` and `unpromote` of `ops`; a
 phone may only tick a point (`node_set` with `state`, `reason` and the `ack` of a point under `{safety}` it confirmed,
 and the `result` of an exercise point as text, which the engine writes as the `Ergebnis` of the point's block and
 nothing else of its note, at the level `change`; no note, no XP,
 `device_op_level`, `device_op_fields`), the others are refused to it. The page draws a label, a reason and a note as text, never as markup; it opens a link of a point
 only when it is `http://` or `https://`, in a new tab without a referrer (`rel="noopener noreferrer"`,
 `referrerpolicy="no-referrer"`).
+
+## Milestones (`GET /api/tasks/milestone`)
+
+One data route behind a session (in the security matrix), the id `<area>/<slug>` plain (`path_id`); anything else is
+`400` before the engine is asked. The PC gets the engine's `tasks.milestone` as it is. A paired phone (`MOB-02`,
+released at `read`: it opens the milestone its notice `milestone` names) gets it cut (`device_cut::milestone`): only a
+milestone of a released area (another is `404` before the engine is asked), its head field by field without the ids it
+names as written (`includes`), its file and folder and the faults of its file as text; a member by name only when it is
+a task, plan, project, path or meeting of a released area, any other `{ "hidden": true }` with its state; its
+`## Verlauf` and the overlaps (they may name members of other areas) stay on the PC. The notice `milestone` (Web Push)
+carries only its kind and the milestone's id, and goes out only for a released area (`server::push`).
 
 ## The learning tree of a task (`GET /api/tasks/task_tree`)
 

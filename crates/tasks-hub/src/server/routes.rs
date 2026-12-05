@@ -2948,6 +2948,8 @@ pub(super) fn guard_rules() -> GuardRules {
     .with_device_route(crate::IDENTITY.route("contacts"), Level::Read)
     .with_device_route(crate::IDENTITY.route("contact"), Level::Read)
     .with_device_route(crate::IDENTITY.route("path"), Level::Read)
+    // The milestone a notice `milestone` names, of a released area, cut (`device_cut::milestone`).
+    .with_device_route(crate::IDENTITY.route("milestone"), Level::Read)
     // The page Lernen of the phone: the next steps and the series of the released areas (`learn::read_for`).
     .with_device_route(crate::IDENTITY.route("learn_next"), Level::Read)
     .with_device_route(crate::IDENTITY.route("learn_history"), Level::Read)

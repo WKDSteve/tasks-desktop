@@ -92,7 +92,7 @@ pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of the contract `tasks-export/1` and `tasks-ops/1`: the table of this app. The seam
 /// reads the flags of each entry; it knows no call by name.
-static SPECS: [MethodSpec; 45] = [
+static SPECS: [MethodSpec; 47] = [
     MethodSpec::bare("hello", "tasks.hello"),
     MethodSpec::bare("snapshot", "tasks.snapshot"),
     MethodSpec::read("list", "tasks.list"),
@@ -161,6 +161,11 @@ static SPECS: [MethodSpec; 45] = [
     // The learning tree of an open task, the section `## Lernpunkte` of its file (capability `task_tree`): the tree in the
     // detail of a task. Never for a phone.
     MethodSpec::read("task_tree", "tasks.task_tree"),
+    // The milestones (capability `milestones`): the list with the progress of each, and one with its members. The hub
+    // reads the list to tell a phone that one was reached (`server::push`); a phone reads one, cut
+    // (`device_cut::milestone`).
+    MethodSpec::read("milestones", "tasks.milestones"),
+    MethodSpec::read("milestone", "tasks.milestone"),
 ];
 
 /// The calls of the tasks engine, by name.
@@ -213,9 +218,11 @@ impl Calls {
     pub const TimeEntries: Method = Method::new(&SPECS[42]);
     pub const CodePlaces: Method = Method::new(&SPECS[43]);
     pub const TaskTree: Method = Method::new(&SPECS[44]);
+    pub const Milestones: Method = Method::new(&SPECS[45]);
+    pub const Milestone: Method = Method::new(&SPECS[46]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 45] = [
+    pub const ALL: [Method; 47] = [
         Self::Hello,
         Self::Snapshot,
         Self::List,
@@ -261,6 +268,8 @@ impl Calls {
         Self::TimeEntries,
         Self::CodePlaces,
         Self::TaskTree,
+        Self::Milestones,
+        Self::Milestone,
     ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.
@@ -313,6 +322,6 @@ mod table_tests {
             assert_eq!(Calls::parse(m.as_str()), Some(m));
             assert!(m.reply_kind().starts_with("tasks."), "{}", m.as_str());
         }
-        assert_eq!(Calls::ALL.len(), 45);
+        assert_eq!(Calls::ALL.len(), 47);
     }
 }

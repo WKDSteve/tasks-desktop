@@ -2088,3 +2088,77 @@ async fn learn_history_of_a_phone_survives_an_area_the_held_list_still_names() {
     // asked once more, with the areas read anew
     assert!(lines[2].contains(r#""areas":["alpha.nvim"]"#), "{calls}");
 }
+
+/// A milestone reaches a phone cut (MOB-02): only one of a released area, its members by name only when released, its
+/// history and the ids as written stay on the PC.
+#[tokio::test]
+async fn a_milestone_is_given_to_a_phone_with_only_the_members_it_may_see() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("milestone").await;
+    let milestone = |id: &str, area: &str| {
+        json!({ "id": id, "area": area, "slug": "m1", "title": "Release", "status": "done", "due": "2026-12-01",
+                "reached": "2026-12-05", "close": "auto",
+                "includes": ["alpha.nvim/t1", "secret-area/t9", "other:alpha.nvim/x"],
+                "progress": { "members": 3, "members_done": 2, "done": 2, "total": 3 }, "complete": false,
+                "overdue": false, "summary": "Erst", "file": format!("E:/v/{area}/ROADMAP/milestones/m1.md"),
+                "valid": true, "problems": ["secret-area/t9 kaputt"], "etag": "e1" })
+    };
+    r.merge(
+        "milestone",
+        &json!({ "milestone": milestone("alpha.nvim/m1", "alpha.nvim"), "body": "Text", "body_truncated": false,
+                 "members": [
+                     { "id": "alpha.nvim/t1", "kind": "task", "state": "done", "title": "T1", "done": 1, "total": 1 },
+                     { "id": "secret-area/t9", "kind": "task", "state": "done", "title": "Geheim", "done": 1, "total": 1 },
+                     { "id": "other:alpha.nvim/x", "kind": "foreign", "done": 0, "total": 0 },
+                 ],
+                 "history": ["2026-12-05 reached", "2026-12-04 opened again: secret-area/t9"],
+                 "overlaps": [{ "id": "secret-area/t9", "via": "alpha.nvim/p" }] }),
+    );
+    let (_device, phone) = r.phone().await;
+    let (status, doc) = r
+        .send("GET", "/api/tasks/milestone?id=alpha.nvim/m1", &phone, "")
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["milestone"]["title"], "Release");
+    assert_eq!(doc["milestone"]["reached"], "2026-12-05");
+    assert_eq!(doc["milestone"]["progress"]["total"], 3);
+    assert_eq!(doc["body"], "Text");
+    assert_eq!(
+        doc["members"],
+        json!([
+            { "id": "alpha.nvim/t1", "kind": "task", "state": "done", "title": "T1", "done": 1, "total": 1 },
+            { "hidden": true, "state": "done" },
+            { "hidden": true },
+        ])
+    );
+    let text = doc.to_string();
+    for word in [
+        "secret-area",
+        "Geheim",
+        "E:/",
+        "other:",
+        "includes",
+        "history",
+    ] {
+        assert!(!text.contains(word), "{word}: {doc}");
+    }
+    // One of an area not released is not even asked of the engine.
+    let (status, doc) = r
+        .send("GET", "/api/tasks/milestone?id=secret-area/m9", &phone, "")
+        .await;
+    assert_eq!(
+        (status, doc["error"]["code"].clone()),
+        (404, json!("not_found")),
+        "{doc}"
+    );
+    let calls = std::fs::read_to_string(r._dir.join("vault").join(".fake-calls-milestone"))
+        .unwrap_or_default();
+    assert!(!calls.contains("secret-area"), "{calls}");
+    // The PC reads it whole.
+    let pc = r.pc().await;
+    let (status, doc) = r
+        .send("GET", "/api/tasks/milestone?id=alpha.nvim/m1", &pc, "")
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["history"][0], "2026-12-05 reached");
+}

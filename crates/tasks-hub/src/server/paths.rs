@@ -107,6 +107,38 @@ pub(super) async fn path(
     }
 }
 
+/// `GET /api/tasks/milestone?id=<area>/<slug>`: one milestone with its body and its members (`tasks.milestone`,
+/// capability `milestone`). A phone gets it cut (`device_cut::milestone`): the one its notice `milestone` names.
+pub(super) async fn milestone(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    let device = is_device(caller.as_deref());
+    let id = match path_id(query.as_deref()) {
+        Ok(id) => id,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_id", why),
+    };
+    let rt = st.rt();
+    // Not even asked for a milestone a phone may not see: the engine's answer would tell whether it is there.
+    if device && !device_cut::released_id(&rt.classes, &id) {
+        return not_found();
+    }
+    match ask_as(&st, device, Calls::Milestone, Some(&json!({ "id": id }))).await {
+        Ok(reply) if device => {
+            let cut = serde_json::from_str::<serde_json::Value>(&reply.text)
+                .ok()
+                .and_then(|doc| device_cut::milestone(&rt.classes, &doc));
+            match cut {
+                Some(doc) => json_response(StatusCode::OK, doc.to_string(), None),
+                None => not_found(),
+            }
+        }
+        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
+        Err(response) => response,
+    }
+}
+
 /// `GET /api/tasks/task_tree?id=<area>/<slug>`: the learning tree of an open task, its section `## Lernpunkte`
 /// (`tasks.task_tree`, capability `task_tree`): the points as `path` has them and the `etag` of the file for the writes
 /// of `ops`. Not for a paired phone: the route is not one of its routes, and a request that gets here as one is not
