@@ -2105,7 +2105,9 @@ async fn a_milestone_is_given_to_a_phone_with_only_the_members_it_may_see() {
     };
     r.merge(
         "milestone",
-        &json!({ "milestone": milestone("alpha.nvim/m1", "alpha.nvim"), "body": "Text", "body_truncated": false,
+        &json!({ "milestone": milestone("alpha.nvim/m1", "alpha.nvim"),
+                 "body": "Text\n\n## Verlauf\n\n- 2026-12-05 reached\n- 2026-12-04 opened again: secret-area/t9 is open\n\n### Alt\n\n- secret-area/t8\n\n## Danach\n\nMehr\n",
+                 "body_truncated": false,
                  "members": [
                      { "id": "alpha.nvim/t1", "kind": "task", "state": "done", "title": "T1", "done": 1, "total": 1 },
                      { "id": "secret-area/t9", "kind": "task", "state": "done", "title": "Geheim", "done": 1, "total": 1 },
@@ -2122,7 +2124,8 @@ async fn a_milestone_is_given_to_a_phone_with_only_the_members_it_may_see() {
     assert_eq!(doc["milestone"]["title"], "Release");
     assert_eq!(doc["milestone"]["reached"], "2026-12-05");
     assert_eq!(doc["milestone"]["progress"]["total"], 3);
-    assert_eq!(doc["body"], "Text");
+    // The section `## Verlauf` is the engine's, and its lines name members of any area: not on the phone.
+    assert_eq!(doc["body"], "Text\n\n## Danach\n\nMehr\n");
     assert_eq!(
         doc["members"],
         json!([

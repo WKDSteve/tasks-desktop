@@ -969,7 +969,8 @@ const MILESTONE_FIELDS: &[&str] = &[
 /// `tasks.milestone` for a phone, or `None` when the milestone is not of a released area: the milestone field by
 /// field, its body, and its members. A member names itself only when it is a task, plan, project, path or meeting of a
 /// released area; any other is `{ "hidden": true }` with its state, so the count stays right and nothing is named.
-/// `## Verlauf` (its lines may name a member of another area) and the overlaps stay on the PC.
+/// `## Verlauf` (its lines may name a member of another area: the engine writes `opened again: <id> is open` there) and
+/// the overlaps stay on the PC, the section also out of the body (`without_history`).
 pub(crate) fn milestone(classes: &AreaPolicy, doc: &Value) -> Option<Value> {
     let entry = &doc["milestone"];
     let id = entry["id"].as_str()?;
@@ -984,10 +985,12 @@ pub(crate) fn milestone(classes: &AreaPolicy, doc: &Value) -> Option<Value> {
             "plugin",
             "engine",
             "generated_at",
-            "body",
             "body_truncated",
         ],
     );
+    if let Some(body) = doc["body"].as_str() {
+        out.insert("body".to_owned(), json_str(&without_history(body)));
+    }
     out.insert(
         "milestone".to_owned(),
         Value::Object(copy(entry, MILESTONE_FIELDS)),
@@ -1012,6 +1015,33 @@ pub(crate) fn milestone(classes: &AreaPolicy, doc: &Value) -> Option<Value> {
         .collect();
     out.insert("members".to_owned(), Value::Array(members));
     Some(Value::Object(out))
+}
+
+/// The body of a milestone without its section `## Verlauf` (`## History`): from that heading to the next heading of
+/// the same or a higher level, or to the end. The engine writes the lines of that section, and they may name a member of
+/// any area.
+fn without_history(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut skipping = false;
+    for line in body.split_inclusive('\n') {
+        let head = line.trim_end();
+        if skipping {
+            let level = head.bytes().take_while(|&b| b == b'#').count();
+            if !(1..=2).contains(&level) || head.as_bytes().get(level) != Some(&b' ') {
+                continue;
+            }
+            skipping = false;
+        }
+        let title = head.strip_prefix("## ").map(str::trim);
+        if title
+            .is_some_and(|t| t.eq_ignore_ascii_case("verlauf") || t.eq_ignore_ascii_case("history"))
+        {
+            skipping = true;
+            continue;
+        }
+        out.push_str(line);
+    }
+    out
 }
 
 /// `tasks.path` for a phone, or `None` (the hub answers `not_found`) when the path is not of a released area.

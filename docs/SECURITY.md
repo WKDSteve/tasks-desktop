@@ -1104,8 +1104,10 @@ released at `read`: it opens the milestone its notice `milestone` names) gets it
 milestone of a released area (another is `404` before the engine is asked), its head field by field without the ids it
 names as written (`includes`), its file and folder and the faults of its file as text; a member by name only when it is
 a task, plan, project, path or meeting of a released area, any other `{ "hidden": true }` with its state; its
-`## Verlauf` and the overlaps (they may name members of other areas) stay on the PC. The notice `milestone` (Web Push)
-carries only its kind and the milestone's id, and goes out only for a released area (`server::push`).
+`## Verlauf` (the engine writes `opened again: <id> is open` there) and the overlaps (they may name members of other
+areas) stay on the PC: the field `history` is not passed, and the section is cut out of `body` too. The notice `milestone` (Web Push)
+carries only its kind and the milestone's id, and goes out only for a released area (`server::push`; the area is the
+first part of the id, never an `area` field beside it, as for a decision).
 
 ## The learning tree of a task (`GET /api/tasks/task_tree`)
 

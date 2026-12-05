@@ -295,11 +295,11 @@ impl Notices {
 
 fn notice(kind: &'static str, task: &Value) -> Notice {
     let id = task["id"].as_str().unwrap_or_default().to_owned();
-    // The area is the first part of the id when the entry does not name it.
-    let area = task["area"]
-        .as_str()
-        .map(str::to_owned)
-        .or_else(|| id.split_once('/').map(|(a, _)| a.to_owned()))
+    // The area whose class decides is the first part of the id, the one the phone sees, never an `area` field beside it
+    // (as `device_cut` judges an id). An id without one is of no area: never released.
+    let area = id
+        .split_once('/')
+        .map(|(a, _)| a.to_owned())
         .unwrap_or_default();
     Notice {
         kind,
@@ -418,6 +418,16 @@ mod tests {
             ("a/m3", "done")
         ]))
         .is_empty());
+    }
+
+    #[test]
+    fn the_area_of_a_notice_is_the_first_part_of_its_id_whatever_the_entry_says() {
+        let n = Notices::open(None);
+        n.observe_milestones("v", &json!({ "items": [] }));
+        let doc = json!({ "items": [{ "id": "secret/m", "area": "open", "status": "done" }] });
+        let told = n.observe_milestones("v", &doc);
+        assert_eq!(kinds(&told), [milestone("secret/m")]);
+        assert_eq!(told[0].area, "secret");
     }
 
     #[test]
