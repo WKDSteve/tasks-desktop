@@ -126,6 +126,9 @@ describe('TaskCalendarView', () => {
     expect(day.textContent?.trim()).toBe('2');
     expect(day.className).toContain('level-4');
     expect(root.querySelectorAll('[data-taskcal-year] table')).toHaveLength(12);
+    // each small month names its weekdays, and today is marked
+    expect([...root.querySelectorAll('[data-taskcal-year] table')].every((t) => t.querySelectorAll('thead th').length === 7)).toBe(true);
+    expect(cell(root, '2026-11-18').classList.contains('today')).toBe(true);
   });
 
   it('goes over the days with the arrow keys and lists a day with Enter', async () => {

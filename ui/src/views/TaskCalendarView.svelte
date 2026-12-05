@@ -94,6 +94,8 @@
   const dayFormat = $derived(new Intl.DateTimeFormat(app.lang, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }));
   const monthFormat = $derived(new Intl.DateTimeFormat(app.lang, { month: 'long', timeZone: 'UTC' }));
   const weekday = $derived(new Intl.DateTimeFormat(app.lang, { weekday: 'short', timeZone: 'UTC' }));
+  const narrowWeekday = $derived(new Intl.DateTimeFormat(app.lang, { weekday: 'narrow', timeZone: 'UTC' }));
+  const narrowWeekdays = $derived(['2024-01-01', '2024-01-02', '2024-01-03', '2024-01-04', '2024-01-05', '2024-01-06', '2024-01-07'].map((d) => narrowWeekday.format(parseDate(d)!)));
   const longDay = (day: string): string => dayFormat.format(parseDate(day) ?? new Date());
   const weekdays = $derived(['2024-01-01', '2024-01-02', '2024-01-03', '2024-01-04', '2024-01-05', '2024-01-06', '2024-01-07'].map((d) => weekday.format(parseDate(d)!)));
   const heading = $derived.by(() => {
@@ -295,6 +297,7 @@
             <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
             <table class="heat" role="grid" aria-label={monthFormat.format(parseDate(month.from)!)}>
               <caption>{monthFormat.format(parseDate(month.from)!)}</caption>
+              <thead><tr>{#each narrowWeekdays as name, i (i)}<th scope="col" abbr={weekdays[i]}>{name}</th>{/each}</tr></thead>
               <tbody>
                 {#each gridOf(month) as week, w (w)}
                   <tr>
@@ -526,6 +529,15 @@
   .heat caption {
     text-align: start;
     font-weight: 600;
+  }
+  .heat th {
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .heat td.today {
+    outline: 2px solid var(--tertiary);
+    outline-offset: -2px;
   }
   .heat td {
     width: 1.4rem;
