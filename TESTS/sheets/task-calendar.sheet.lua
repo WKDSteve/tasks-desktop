@@ -106,7 +106,10 @@ return {
       expect = "document.querySelectorAll('[data-timeline-actual] [draggable=\"true\"]').length === 0",
       note = "nothing in the mode actual can be dragged",
     },
-    { expect = set("[data-timeline-actual-start]", "started"), note = "the bars from the day begun" },
+    {
+      expect = set("[data-timeline-actual-start]", "started"),
+      note = "the bars from the day begun",
+    },
     {
       wait = "document.querySelector('[data-actual=\"lib.nvim/shipped-bug\"]') !== null && document.querySelector('[data-actual=\"lib.nvim/old-done\"]') === null",
       timeout = 10000,
