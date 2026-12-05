@@ -440,6 +440,15 @@ export type List = Head & {
    * Absent on the last page.
    */
   next_offset?: number;
+  /**
+   * Only with the parameter `group_by` `area` (capability `list_query`): every matching task (not only this page) by area, in the order of the area names, with its count and its effort in days (`with_effort` of them have one).
+   */
+  groups?: {
+    area: string;
+    count: number;
+    days: number;
+    with_effort: number;
+  }[];
   incomplete: string[];
 };
 /**
@@ -817,7 +826,7 @@ export type Finished = Head & {
    */
   next_offset?: number;
   /**
-   * Finished files (of the area asked for) without a `YYYY-MM-DD_` in the name: they are in the figures only when no window is asked for.
+   * Finished files (of the area asked for) without a `YYYY-MM-DD_` in the name (with `window` `created`: without a valid `created:`): they are in the figures only when no window is asked for.
    */
   undated: number;
   stats: FinishedStats;
@@ -2182,6 +2191,10 @@ export interface TaskEntry {
    */
   start?: string;
   /**
+   * A calendar day, YYYY-MM-DD.
+   */
+  started?: string;
+  /**
    * Somebody works on the task (optional; capability `claims`): who, since when, until when (UTC). `expired` is the engine's judgement when the document was made; a reader that keeps it compares `until` with its own clock. An expired claim counts as free.
    */
   claim?: {
@@ -2363,9 +2376,11 @@ export interface NamedList {
     reminders?: true;
     overdue?: true;
     unestimated?: true;
+    missing?: string;
     stale_refs?: true;
     quick_win?: true;
     readiness?: "ready" | "waiting";
+    group_by?: "area";
   };
 }
 /**
@@ -2439,6 +2454,40 @@ export interface FinishedItem {
    * A calendar day, YYYY-MM-DD.
    */
   created?: string;
+  /**
+   * A calendar day, YYYY-MM-DD.
+   */
+  start?: string;
+  /**
+   * A calendar day, YYYY-MM-DD.
+   */
+  started?: string;
+  /**
+   * A calendar day, YYYY-MM-DD.
+   */
+  due?: string;
+  /**
+   * A calendar day, YYYY-MM-DD.
+   */
+  updated?: string;
+  /**
+   * A calendar day, YYYY-MM-DD.
+   */
+  remind?: string;
+  /**
+   * Who it is for, as an open task's `actor` (the written one, else derived); absent when nobody is. Capability `finished_dates`.
+   */
+  actor?: "cdx" | "me" | "pair";
+  /**
+   * The effective categories, as an open task's `category`; absent when there are none. Capability `finished_dates`.
+   *
+   * @minItems 1
+   */
+  category?: [Category, ...Category[]];
+  /**
+   * `severity:` of the file, absent when it has none. Capability `finished_dates`.
+   */
+  severity?: "low" | "medium" | "high" | "critical";
   kind?: Kind;
   prio?: number;
   effort?: Effort;
@@ -3841,6 +3890,15 @@ export interface TimeImportReport {
     error?: string;
     code?: string;
   }[];
+  /**
+   * With `ics` in place of `doc` (capability `time_import_ics`): what the engine made of the iCalendar text. `events` read, `entries` made of them (an event over midnight or over several days is one per day), `skipped` events left out; `messages` name an event left out or read in part (a repeat read only once) by its number, never its title.
+   */
+  ics?: {
+    events: number;
+    entries: number;
+    skipped: number;
+    messages: string[];
+  };
 }
 /**
  * Progress over leaves, counted apart: learned, seen, dropped, open (blocked ones counted as open and once more as blocked).
