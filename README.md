@@ -466,7 +466,10 @@ above, the sums under the name of the day; in the month a chip of a day-long ent
 opens the form of an entry, *Import entries ...* the import of a file (casedesk writes one with
 `:Cases worklog blocks`). Not for a phone. In the page opened from disk, casedesk-web (its view of the work time)
 hands the entries in directly: the page asks with the entries and the dry run, and writes after a yes (`docs/SECURITY.md`,
-requests of another page); the area, `Zeit` for casedesk, has to exist as a folder of the vault.
+requests of another page); the area, `Zeit` for casedesk, has to exist as a folder of the vault. The other way round,
+when such a page is open and answers the calendar's question, the bar of the layer offers *Fetch calendar entries ...
+(casedesk)*: a day, its week or a span of up to 62 days, summed up or exact, time away, breaks and notes only when ticked;
+the other page asks there first, and the entries are written after *Import* to the dry run.
 
 **Contacts through the hub.** A contact is a person of a third party, one file in `<area>/CONTACTS/` (capabilities `contacts`
 and `contact` of the engine). `GET /api/tasks/contacts?area=&limit=&offset=` lists them by name (one page of at most 100; the

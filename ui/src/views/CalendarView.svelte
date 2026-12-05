@@ -120,6 +120,14 @@
   const timeLayout = $derived(layoutEntries(timeDoc?.items ?? [], days, timeTypes));
   const timeSums = $derived((timeDoc?.sums ?? []).filter((x) => timeTypes === undefined || timeTypes.has(x.type)));
   const canNewTime = $derived(app.canEditTime && !app.locked);
+  // Another page from disk that supplies calendar entries (casedesk-web) gets its own button; none answered: no button.
+  // Asked when the layer is shown, and again when it is switched on.
+  $effect(() => {
+    if (!showTime || !app.canEditTime) return;
+    const abort = new AbortController();
+    void app.findTimeSuppliers(abort.signal);
+    return () => abort.abort();
+  });
   /** The minutes of work of a day, as the engine counted them (the month shows this one sum). */
   const workOf = (day: string): number => sumsOf(timeSums, day).find((x) => x.type === 'work')?.minutes ?? 0;
   const openTime = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e);
@@ -498,6 +506,11 @@
             {t('time.new')}
           </button>
           <button type="button" data-time-import-open onclick={() => app.openTimeImport()}>{t('time.import')}</button>
+          {#each app.timeSuppliers as supplier (supplier.from)}
+            <button type="button" data-time-fetch-open={supplier.from} onclick={() => app.openTimeFetch(supplier, mode === 'month' ? (chosen ?? app.today) : anchor)}>
+              {t('time.fetch', { name: supplier.name })}
+            </button>
+          {/each}
         {/if}
       </div>
     {/if}

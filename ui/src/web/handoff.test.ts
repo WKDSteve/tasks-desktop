@@ -246,5 +246,9 @@ describe('startHandoff', () => {
     const before = h.sent.length;
     await h.handle({ schema: HANDOFF_SCHEMA, to: 'casedesk-web', id: 'z', type: 'answer' });
     expect(h.sent.length).toBe(before);
+    // the answers of a supplier to this page's own questions (web/suppliers.ts) are no requests either
+    await h.handle(msg({ type: 'here', supplies: 'time-entries', name: 'casedesk' }));
+    await h.handle(msg({ type: 'answer', ok: true, data: {} }));
+    expect(h.sent.length).toBe(before);
   });
 });

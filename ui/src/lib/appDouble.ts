@@ -1097,6 +1097,7 @@ export function make(
     notify?: Env['notify'];
     chooseFolder?: () => void;
     folderVaults?: Env['folderVaults'];
+    timeSuppliers?: Env['timeSuppliers'];
     fetchFn?: typeof fetch;
     sleep?: (ms: number) => Promise<void>;
   } = {},
@@ -1148,6 +1149,7 @@ export function make(
     ...(overrides.notify ? { notify: overrides.notify } : {}),
     ...(overrides.chooseFolder ? { chooseFolder: overrides.chooseFolder } : {}),
     ...(overrides.folderVaults ? { folderVaults: overrides.folderVaults } : {}),
+    ...(overrides.timeSuppliers ? { timeSuppliers: overrides.timeSuppliers } : {}),
     out: {
       save: (name, text, type) => {
         files.push({ name, text, type });

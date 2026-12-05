@@ -3,7 +3,7 @@
 // The other page is a second tab of the same file: every page from disk shares the origin, as casedesk.html does.
 
 import { expect, test, type Page } from '@playwright/test';
-import { disk, editOnDisk, fakePicker, pageUrl, vaultFiles, watchPage } from './page';
+import { disk, editOnDisk, fakePicker, pageUrl, vaultFiles, violations, watchPage } from './page';
 
 async function openVault(page: Page, extra: Record<string, string> = {}): Promise<void> {
   await fakePicker(page, { ...vaultFiles(), ...extra });
@@ -138,4 +138,72 @@ test('another page hands in calendar entries: a dry run in the question, written
   // a document that is not one is refused without a question, with the reason
   const bad = await ask(other, { type: 'ops', op: { op: 'time_import', area: 'Zeit', doc: doc([{ ...first[0], sum: 'abc' }]) } });
   expect(bad).toMatchObject({ ok: false, error: { code: 'invalid_argument', message: 'time_import: entries[0]: unknown field' } });
+});
+
+test('the calendar fetches entries from a supplier in another tab: a button only after its answer, its read, the dry run, the import', async ({ page, context }) => {
+  const seen = await watchPage(page);
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  await openVault(page, { 'Zeit/ROADMAP/README.md': '# Zeit\n' });
+  const calendar = async () => {
+    await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
+    await page.getByRole('menuitemradio', { name: /^(Calendar|Kalender)$/ }).or(page.getByRole('menuitem', { name: /^(Calendar|Kalender)$/ })).first().click();
+    await expect(page.locator('[data-calendar-time]')).toBeVisible({ timeout: 30_000 });
+  };
+  // no supplier: no button
+  await calendar();
+  await expect(page.locator('[data-time-import-open]')).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(page.locator('[data-time-fetch-open]')).toHaveCount(0);
+
+  // casedesk-web in another tab answers the question and hands over what it is asked for (it asks its own person first,
+  // which this stand-in leaves out); it keeps the read it got
+  const other = await context.newPage();
+  await other.goto(pageUrl());
+  await other.evaluate((day) => {
+    const channel = new BroadcastChannel('tasks-web.handoff');
+    const w = window as unknown as { reads: unknown[] };
+    w.reads = [];
+    channel.addEventListener('message', (ev) => {
+      const m = ev.data as Record<string, unknown>;
+      const back = { schema: 'tasks-handoff/1', from: 'casedesk-web', to: 'tasks-web', id: m['id'] };
+      if (m['type'] === 'hello' && m['want'] === 'time-entries') {
+        channel.postMessage({ ...back, type: 'here', supplies: 'time-entries', name: 'casedesk', since: null, options: { modes: ['merged', 'exact'], away: true, breaks: true, notes: true } });
+      }
+      if (m['type'] === 'read' && m['what'] === 'time-entries' && m['to'] === 'casedesk-web') {
+        w.reads.push(m);
+        const entries = [
+          { date: day, start: '09:00', end: '10:15', type: 'work', title: 'Case 100003', tags: ['sap-100003'], key: `pc1:${day}:1`, certainty: 'likely', ...(m['notes'] ? { note: 'called back' } : {}) },
+        ];
+        channel.postMessage({ ...back, type: 'answer', ok: true, data: { doc: { schema: 'time-blocks/1', source: 'casedesk', tz: 'Europe/Vienna', days: [day], entries } } });
+      }
+    });
+  }, today);
+
+  // the layer is asked again when it is switched on: now the supplier answers
+  await page.bringToFront();
+  await page.locator('[data-calendar-time]').uncheck();
+  await page.locator('[data-calendar-time]').check();
+  const open = page.locator('[data-time-fetch-open="casedesk-web"]');
+  await expect(open).toContainText('casedesk');
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: /casedesk/ });
+  await expect(dialog).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await dialog.locator('[data-time-fetch-notes]').check();
+  await dialog.locator('[data-time-fetch-area]').selectOption('Zeit');
+  await dialog.locator('[data-time-fetch-ask]').click();
+  await expect(dialog.locator('[data-time-fetch-summary]')).toContainText(/1 (new|neu)/);
+  expect(await other.evaluate(() => (window as unknown as { reads: unknown[] }).reads)).toEqual([
+    expect.objectContaining({ since: today, until: today, mode: 'merged', away: false, breaks: false, notes: true }),
+  ]);
+  // nothing written before Import
+  expect(Object.keys(await disk(page)).filter((p) => p.startsWith('Zeit/TIME/'))).toEqual([]);
+  await dialog.locator('[data-time-fetch-run]').click();
+  await expect(dialog.locator('[data-time-fetch-done]')).toBeVisible({ timeout: 15_000 });
+  const file = (await disk(page))[`Zeit/TIME/${today}.md`] ?? '';
+  expect(file).toContain('09:00-10:15 work: Case 100003 #sap-100003 {source=casedesk');
+  expect(file).toContain('called back');
+  expect(await violations(page)).toEqual([]);
+  expect(seen.errors).toEqual([]);
 });

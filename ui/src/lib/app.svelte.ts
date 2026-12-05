@@ -3,6 +3,7 @@
 
 import { untrack } from 'svelte';
 import type { EngineVars } from './engineVars';
+import type { Fetched, TimeQuery, TimeSupplier, TimeSuppliers } from '../web/suppliers';
 import { signOut } from 'appkit-ui/signout';
 import {
   MOVE_MAX,
@@ -351,6 +352,11 @@ export interface Env {
    * the browser for the folder inside the click when it dropped the access, and loads the page again with it. Left out
    * where the hub manages the vaults.
    */
+  /**
+   * The other pages from disk that supply calendar entries (web/suppliers.ts, the channel of the hand-over). Left out
+   * where there is no such channel (the hub serves the page from its own origin).
+   */
+  timeSuppliers?: TimeSuppliers;
   folderVaults?: {
     list(): Promise<FolderVault[]>;
     select(id: string): Promise<'switched' | 'same' | 'denied' | 'gone' | 'busy'>;
@@ -2208,6 +2214,36 @@ export class App {
 
   closeTimeImport(): void {
     this.timeImportOpen = false;
+  }
+
+  /** The pages that answered the last question for suppliers of calendar entries (none: no button). */
+  timeSuppliers = $state<TimeSupplier[]>([]);
+  /** The fetch from a supplier while its dialog is open, and the day the calendar showed. */
+  timeFetch = $state<{ supplier: TimeSupplier; day: string } | null>(null);
+
+  /** Ask the other pages who supplies calendar entries (only where a channel and a writable engine are). */
+  async findTimeSuppliers(signal?: AbortSignal): Promise<void> {
+    if (!this.env.timeSuppliers || !this.canEditTime) {
+      this.timeSuppliers = [];
+      return;
+    }
+    const found = await this.env.timeSuppliers.find(signal);
+    if (!signal?.aborted) this.timeSuppliers = found;
+  }
+
+  openTimeFetch(supplier: TimeSupplier, day: string): void {
+    if (this.phase !== 'ready' || !this.canEditTime) return;
+    this.timeFetch = { supplier, day };
+  }
+
+  closeTimeFetch(): void {
+    this.timeFetch = null;
+  }
+
+  /** Read the entries of `query` from a supplier (it asks its person first); checked like a file, or why there are none. */
+  fetchTime(supplier: TimeSupplier, query: TimeQuery, signal?: AbortSignal): Promise<Fetched> {
+    if (!this.env.timeSuppliers) return Promise.resolve({ ok: false, code: 'unavailable', message: '' });
+    return this.env.timeSuppliers.fetch(supplier, query, signal);
   }
 
   /**

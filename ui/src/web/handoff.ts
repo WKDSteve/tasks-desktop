@@ -210,6 +210,8 @@ function judgeOp(v: unknown): Op | string {
 /** Whether a message is a request this page takes, field by field; anything else is refused with a reason. */
 export function judge(data: unknown): Judged {
   if (!isObj(data) || data['schema'] !== HANDOFF_SCHEMA || data['to'] !== 'tasks-web') return { ok: false, id: null, reason: 'not for this page' };
+  // an answer to a question of this page (web/suppliers.ts takes it there): no request, and never answered back
+  if (data['type'] === 'here' || data['type'] === 'answer') return { ok: false, id: null, reason: 'a reply' };
   const id = str(data['id'], 100) ? data['id'] : null;
   if (id === null) return { ok: false, id: null, reason: 'no id' };
   const from = data['from'];

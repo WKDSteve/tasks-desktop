@@ -281,6 +281,26 @@ run: what would be added, replaced and removed, and which entries stay because t
 document that would change nothing is answered without a question. The area has to be one of the vault (the engine
 makes none).
 
+**Suppliers of calendar entries (`ui/src/web/suppliers.ts`).** The other way round, the calendar asks on the same
+channel who supplies calendar entries, and only a page that answers gets a button (*Fetch calendar entries ...
+(<name>)*); a page that answers later than 0.8 s is not shown. The messages, all with `schema: 'tasks-handoff/1'`:
+
+1. The calendar asks: `{ from: 'tasks-web', to: '*', id, type: 'hello', want: 'time-entries' }`.
+2. A supplier answers: `{ from: '<page>', to: 'tasks-web', id, type: 'here', supplies: 'time-entries', name, since,
+   options: { modes: ['merged', 'exact'], away, breaks, notes } }` (`since` the first day it has, or null; `modes` and
+   the three flags what it offers).
+3. The calendar reads, after the person chose the days (one day, its week, or a span of at most 62 days), the fineness
+   and what comes along (each off at first): `{ from: 'tasks-web', to: '<page>', id, type: 'read', what: 'time-entries',
+   since, until, mode, away, breaks, notes }`.
+4. The supplier asks its own person and answers `{ type: 'answer', ok: true, data: { doc } }` with a `time-blocks/1`
+   document, or `{ ok: false, error: { code: 'refused' } }`.
+
+An answer is taken only with an id the calendar asked with, and a read only from the page it was sent to. The document
+is checked like the one of `time_import` above and, beyond that, holds only what was asked: no day outside the span, no
+time away, no break and no note unless asked. It goes to the engine as a dry run first, shown in the dialog, and is
+written only after *Import*. These answers are never answered back (`judge` leaves `here` and `answer` alone). The page
+opened read-only, and the hub's page (another origin), ask nothing.
+
 ## The interface
 
 The page and its files are embedded in the binary (`build.rs`) into a table

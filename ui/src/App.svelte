@@ -1067,6 +1067,7 @@
     <Lazy {app} when={app.contactsIo !== null} load={() => import('./views/ContactsIoDialog.svelte')} onfailed={() => app.closeContactsIo()} />
     <Lazy {app} when={app.timeDraft !== null} load={() => import('./views/TimeEntryDialog.svelte')} onfailed={() => app.closeTimeEntry()} />
     <Lazy {app} when={app.timeImportOpen} load={() => import('./views/TimeImportDialog.svelte')} onfailed={() => app.closeTimeImport()} />
+    <Lazy {app} when={app.timeFetch !== null} load={() => import('./views/TimeFetchDialog.svelte')} onfailed={() => app.closeTimeFetch()} />
     <Lazy {app} when={app.contactOpen !== null} load={() => import('./views/ContactPage.svelte')} onfailed={() => app.closeContact()} />
     <DoneDialog {app} />
     <PrioDialog {app} />

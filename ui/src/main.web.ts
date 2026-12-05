@@ -35,6 +35,7 @@ import { FolderVaults, forgetVaultPrefs, takeSwitch, vaultOpened, vaultPrefs } f
 import type { WebHub } from './web/hub';
 import WebEntry from './web/WebEntry.svelte';
 import { dialogAsk, HANDOFF_CHANNEL, startHandoff, type OpsResult } from './web/handoff';
+import { timeSuppliers } from './web/suppliers';
 import { watchFolder, type Watcher } from 'appkit-web/watch';
 
 /** Where the vault lies in the engine's file system. */
@@ -208,6 +209,9 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
   }
 
   const fetchFn = web.fetch;
+  // casedesk-web and this page talk on one channel of the origin (web/handoff.ts, web/suppliers.ts); a page from disk
+  // opened read-only has no writable engine and fetches nothing.
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(HANDOFF_CHANNEL) : null;
   const env: Env = {
     hub: new Hub(fetchFn),
     // The list of this folder, in IndexedDB, while its areas are released.
@@ -226,6 +230,16 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
     chooseFolder: toEntry,
     // The folders used before, of which this is one: a click in the menu reads another. A folder read through an input
     // is not remembered, and there is no list to switch in.
+    ...(channel === null || readOnly
+      ? {}
+      : {
+          timeSuppliers: timeSuppliers({
+            channel,
+            newId: () => `tw-${crypto.randomUUID()}`,
+            setTimer: (fn, ms) => window.setTimeout(fn, ms),
+            clearTimer: (timer) => window.clearTimeout(timer as number),
+          }),
+        }),
     ...(readOnly
       ? {}
       : {
@@ -279,10 +293,10 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
   followTaskRoute(state, window);
   // casedesk-web, another page from disk in this browser, hands in follow-up tasks of a case and entries of a checklist
   // (web/handoff.ts): read only after the person allowed it, written only after a yes to the change itself.
-  if (typeof BroadcastChannel === 'function') {
+  if (channel !== null) {
     const words = (key: string, params?: Record<string, string>) => translate(state.lang, key as Key, params ?? {});
     startHandoff({
-      channel: new BroadcastChannel(HANDOFF_CHANNEL),
+      channel,
       vault: name,
       readOnly,
       call: async (method, params) => {
