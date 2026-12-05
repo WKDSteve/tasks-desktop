@@ -19,13 +19,19 @@ const FINISHED: FinishedItem[] = [
   { id: 'pub/built', area: 'pub', slug: 'built', title: 'Built feature', kind: 'feature', created: '2026-10-20', done: '2026-11-10', tags: [], file: 'pub/Backlog/TASKS/2026-11-10_built.md' },
 ];
 
-function finishedFor(query: FinishedQuery) {
+/** The same finished tasks as an engine with `finished_dates` and `started` sends them. */
+const DATED: FinishedItem[] = [
+  { ...FINISHED[0]!, started: '2026-11-03', start: '2026-11-02', due: '2026-11-04' },
+  { ...FINISHED[1]!, due: '2026-11-30' },
+];
+
+function finishedFor(query: FinishedQuery, all: readonly FinishedItem[] = FINISHED) {
   return {
     kind: 'tasks.finished',
-    total: FINISHED.length,
+    total: all.length,
     offset: 0,
     limit: 100,
-    items: FINISHED.filter((i) => (!query.area || i.area === query.area)),
+    items: all.filter((i) => (!query.area || i.area === query.area)),
     undated: 0,
     incomplete: [],
     stats: { effort_days: 0, without_effort: 0, by_area: [], by_kind: [], by_prio: [], by_month: [], by_week: [] },
@@ -40,13 +46,13 @@ async function settle(): Promise<void> {
   }
 }
 
-async function showActual(): Promise<{ m: Made; root: HTMLElement }> {
+async function showActual(dated = false): Promise<{ m: Made; root: HTMLElement }> {
   const m = make({ token: 't', now: Date.now() });
   made = m;
-  m.hub.capabilities = ['finished'];
-  m.hub.finishedDoc = finishedFor;
+  m.hub.capabilities = dated ? ['finished', 'finished_dates', 'started'] : ['finished'];
+  m.hub.finishedDoc = (query: FinishedQuery) => finishedFor(query, dated ? DATED : FINISHED);
   m.hub.doc = snapshot([
-    task('pub/late', { title: 'Late one', kind: 'task', created: '2026-11-08', start: '2026-11-10', due: '2026-11-12', etag: 'e1' }),
+    task('pub/late', { title: 'Late one', kind: 'task', created: '2026-11-08', start: '2026-11-10', due: '2026-11-12', etag: 'e1', ...(dated ? { started: '2026-11-11' } : {}) }),
     task('pub/nodate', { title: 'No date', kind: 'task', etag: 'e1' }),
   ]);
   await m.app.start(null);
@@ -94,9 +100,31 @@ describe('TimelineView, actual', () => {
     // the one without the day it was made is counted, nothing in the picture can be dragged
     expect(root.querySelector('[data-timeline-actual-status]')?.textContent).toContain('1 Tasks ohne');
     expect(root.querySelectorAll('[draggable="true"], .grip')).toHaveLength(0);
+    // an engine without the day begun: no choice of the beginning, and the note says why
+    expect(root.querySelector('[data-timeline-actual-start]')).toBeNull();
+    expect(root.querySelector('[data-timeline-actual-no-started]')).not.toBeNull();
     // the table says the same in words
     const row = root.querySelector<HTMLElement>('[data-actual-row="pub/built"]')!;
     expect([...row.querySelectorAll('td')].map((c) => c.textContent)).toEqual(['2026-10-20', '2026-11-10', '21', '']);
+  });
+
+  it('begins the bars on the day begun by choice, and draws the plan above a finished task (started, finished_dates)', async () => {
+    const { root } = await showActual(true);
+    expect(root.querySelector('[data-timeline-actual-no-started]')).toBeNull();
+    // by the day made all three, the plan above the finished one that has one, late: finished after its due day
+    expect(names(root)).toEqual(['pub/built', 'pub/fixed', 'pub/late']);
+    expect(root.querySelector('[data-actual-plan="pub/fixed"]')).not.toBeNull();
+    expect(root.querySelector('[data-actual-bar="pub/fixed"]')?.classList.contains('late')).toBe(true);
+    expect(root.querySelector('[data-actual-bar="pub/built"]')?.classList.contains('late')).toBe(false);
+    const start = root.querySelector<HTMLSelectElement>('[data-timeline-actual-start]')!;
+    start.value = 'started';
+    start.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    // by the day begun: the one never begun is counted, not drawn
+    expect(names(root)).toEqual(['pub/fixed', 'pub/late']);
+    expect(root.querySelector('[data-actual="pub/fixed"]')?.getAttribute('aria-label')).toContain('begonnen');
+    expect(root.querySelector('[data-actual-days="pub/fixed"]')?.textContent).toBe('3 T');
+    expect(root.querySelector('[data-timeline-actual-unstarted]')?.textContent).toContain('1 Tasks');
   });
 
   it('keeps to the span chosen and to the filter of the list', async () => {

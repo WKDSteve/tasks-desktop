@@ -4,6 +4,7 @@ import { task } from './fixtures';
 import {
   daysBetween,
   daysIn,
+  askKey,
   finishedWindow,
   gridOf,
   heatLevel,
@@ -87,6 +88,21 @@ describe('itemsByDay', () => {
     expect([...byDue.days.keys()]).toEqual(['2026-11-04']);
     expect(byDue.undated).toBe(1);
   });
+  it('with the dates of the finished tasks (finished_dates) puts them on start, due, changed and reminder too', () => {
+    const old = done('a/old', { done: '2026-11-20', start: '2026-11-02', due: '2026-11-06', updated: '2026-11-21T10:00:00Z', remind: '2026-11-25' });
+    const bare = done('a/bare', { done: '2026-11-20' });
+    for (const [field, day] of [['start', '2026-11-02'], ['due', '2026-11-06'], ['updated', '2026-11-21'], ['remind', '2026-11-25']] as const) {
+      const { days, undated } = itemsByDay([], [old, bare], field, period, true);
+      expect([...days.keys()], field).toEqual([day]);
+      expect(days.get(day)!.map((e) => [e.id, e.done]), field).toEqual([['a/old', true]]);
+      // the finished one without the date is counted, as an open one is
+      expect(undated, field).toBe(1);
+    }
+    // without the capability a finished task without the date is not counted as undated
+    const without = itemsByDay([], [bare], 'due', period, false);
+    expect(without.days.size).toBe(0);
+    expect(without.undated).toBe(0);
+  });
   it('leaves out what lies outside the period', () => {
     const { days } = itemsByDay([open('a/one', { start: '2026-10-31' }), open('a/two', { start: '2026-12-01' })], [], 'start', period);
     expect(days.size).toBe(0);
@@ -99,6 +115,23 @@ describe('finishedWindow', () => {
     expect(finishedWindow('done', period)).toEqual({ since: '2026-11-01', until: '2026-11-30' });
     expect(finishedWindow('created', period)).toEqual({ since: '2026-11-01' });
     expect(finishedWindow('due', period)).toBeNull();
+  });
+  it('asks for the tasks made in the period when the engine looks at the day made (finished_window)', () => {
+    const period = { from: '2026-11-01', to: '2026-11-30' };
+    expect(finishedWindow('created', period, { window: true })).toEqual({ since: '2026-11-01', until: '2026-11-30', window: 'created' });
+    expect(finishedWindow('done', period, { window: true, dated: true })).toEqual({ since: '2026-11-01', until: '2026-11-30' });
+  });
+  it('asks for every finished task (newest first) for a date the engine has no window for (finished_dates)', () => {
+    const period = { from: '2026-11-01', to: '2026-11-30' };
+    for (const field of ['due', 'start', 'updated', 'remind'] as const) {
+      expect(finishedWindow(field, period, { dated: true }), field).toEqual({});
+    }
+    // the same question for every period: one key, so a step to the next period reads nothing again
+    const next = { from: '2026-12-01', to: '2026-12-31' };
+    expect(askKey(finishedWindow('due', period, { dated: true }), 'a')).toBe(askKey(finishedWindow('due', next, { dated: true }), 'a'));
+    expect(askKey(finishedWindow('done', period), 'a')).not.toBe(askKey(finishedWindow('done', next), 'a'));
+    expect(askKey(finishedWindow('due', period, { dated: true }), 'a')).not.toBe(askKey(finishedWindow('due', period, { dated: true }), 'b'));
+    expect(askKey(null, 'a')).toBe('');
   });
 });
 

@@ -1005,20 +1005,23 @@ pub(super) async fn enums(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
     }
 }
 
-/// `GET /api/tasks/finished?area=&plan=&since=&until=&limit=&offset=&ci=`: the finished tasks of the Backlogs, newest
-/// first, and what all that match add up to. A read; the counting is the engine's. The days are checked by the engine.
+/// `GET /api/tasks/finished?area=&plan=&since=&until=&window=&limit=&offset=&ci=`: the finished tasks of the Backlogs,
+/// newest first, and what all that match add up to. A read; the counting is the engine's. The days and the `window`
+/// (`done` or `created`: which day `since`..`until` look at, capability `finished_window`) are checked by the engine.
 /// `ci` is the CI states joined by dots (`pending.red`: a query value is plain text, `parse_query` takes no comma),
 /// handed on as a list; the engine checks the words.
 pub(super) async fn finished(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
     let params = match parse_query(
         query.as_deref(),
-        &["area", "plan", "since", "until", "limit", "offset", "ci"],
+        &[
+            "area", "plan", "since", "until", "window", "limit", "offset", "ci",
+        ],
     ) {
         Ok(p) => p,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
     };
     let mut request = serde_json::Map::new();
-    for key in ["area", "plan", "since", "until"] {
+    for key in ["area", "plan", "since", "until", "window"] {
         if let Some(value) = params.get(key) {
             request.insert(key.to_owned(), json!(value));
         }

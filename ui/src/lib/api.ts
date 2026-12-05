@@ -73,6 +73,8 @@ export interface FinishedQuery {
   plan?: string;
   since?: string;
   until?: string;
+  /** Which day `since`..`until` look at: `done` (the engine's default) or `created` (capability `finished_window`). */
+  window?: 'done' | 'created';
   limit?: number;
   offset?: number;
   /** The CI states of the commits to keep; `none` for a task without one. */

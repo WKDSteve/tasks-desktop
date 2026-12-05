@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The timeline "actual" (a mode of the timeline, not a view of its own): a bar per task from the day it was made to
-  // the day it was finished, or to today while it is open, with the number of days at its end; above it, thin, its plan
-  // from start to due where the open task has one, so that a delay shows (`lib/timelineActual.ts`). The finished tasks
+  // The timeline "actual" (a mode of the timeline, not a view of its own): a bar per task from the day it was made (or,
+  // by choice, begun) to the day it was finished, or to today while it is open, with the number of days at its end;
+  // above it, thin, its plan from start to due where the task has one, so that a delay shows (`lib/timelineActual.ts`). The finished tasks
   // come from the engine (`tasks.finished`, the year up to today), the open ones are the list's; the filter of the list
   // holds for both as far as a finished entry carries its fields. Nothing is dragged: the past is not moved. The arrow
   // keys go over the rows, Enter opens a task; the table under the picture says the same in words.
@@ -14,7 +14,7 @@
   import { translate, type Key } from '../lib/i18n';
   import { markHidden } from '../lib/text';
   import { clip, DAY_WIDTH, DAYS_BEFORE, daysBetween, rangeOf, ticksOf, type TimelineGrouping, type TimelineZoom } from '../lib/timeline';
-  import { ACTUAL_SPANS, actualBars, actualRows, type ActualBar, type ActualSpan } from '../lib/timelineActual';
+  import { ACTUAL_SPANS, ACTUAL_STARTS, actualBars, actualRows, type ActualBar, type ActualSpan, type ActualStart } from '../lib/timelineActual';
 
   let { app, zoom, grouping }: { app: App; zoom: TimelineZoom; grouping: TimelineGrouping } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -25,6 +25,11 @@
   const TABLE_LIMIT = 500;
 
   let span = $state<ActualSpan>('both');
+  let chosenStart = $state<ActualStart>('created');
+  // The day begun is the engine's (`started`); without it the bars begin on the day made.
+  const startKnown = $derived(app.can('started'));
+  const start = $derived<ActualStart>(startKnown ? chosenStart : 'created');
+  const dated = $derived(app.can('finished_dates'));
 
   // The finished tasks of the year up to today (the timeline reaches a year back).
   let read = $state<FinishedRead | null>(null);
@@ -49,8 +54,8 @@
     });
     return () => abort.abort();
   });
-  const narrowed = $derived(filterFinished(read?.items ?? [], app.filter));
-  const placed = $derived(actualBars(app.shown, narrowed.items, span, app.today));
+  const narrowed = $derived(filterFinished(read?.items ?? [], app.filter, dated));
+  const placed = $derived(actualBars(app.shown, narrowed.items, span, app.today, start));
   const bars = $derived(placed.bars);
   const rows = $derived(actualRows(bars, grouping, t('timeline.no_plan')));
   const ignoredText = $derived(
@@ -76,9 +81,10 @@
   }
 
   const describe = (bar: ActualBar): string => {
+    const begun = start === 'started' ? '_started' : '';
     const base = bar.done
-      ? t('timeline.actual.bar_done', { title: bar.title, from: say(bar.from), to: say(bar.to), n: bar.days })
-      : t('timeline.actual.bar_open', { title: bar.title, from: say(bar.from), n: bar.days });
+      ? t(`timeline.actual.bar_done${begun}` as Key, { title: bar.title, from: say(bar.from), to: say(bar.to), n: bar.days })
+      : t(`timeline.actual.bar_open${begun}` as Key, { title: bar.title, from: say(bar.from), n: bar.days });
     const plan = bar.planned ? ` ${t('timeline.actual.planned', { from: say(bar.planned.from), to: say(bar.planned.to) })}` : '';
     return `${base}${plan}${bar.late ? ` ${t('timeline.actual.late')}` : ''}`;
   };
@@ -122,14 +128,23 @@
         {#each ACTUAL_SPANS as s (s)}<option value={s}>{t(`timeline.actual.span.${s}` as Key)}</option>{/each}
       </select>
     </label>
+    {#if startKnown}
+      <label data-hint={t('hint.form.timeline.actual_start')}>
+        <span>{t('timeline.actual.start')}</span>
+        <select value={chosenStart} onchange={(e) => (chosenStart = e.currentTarget.value as ActualStart)} data-timeline-actual-start>
+          {#each ACTUAL_STARTS as s (s)}<option value={s}>{t(`timeline.actual.start.${s}` as Key)}</option>{/each}
+        </select>
+      </label>
+    {/if}
   </div>
   <p class="note" aria-live="polite" data-timeline-actual-status>
     {t('timeline.actual.count', { n: bars.length })}{#if loading}<span> · {t('taskcal.loading')}</span>{/if}
     {#if read && read.items.length < read.total}<span> · {t('taskcal.cut', { n: read.items.length, total: read.total })}</span>{/if}
     {#if placed.missing > 0}<span> · {t('timeline.actual.missing', { n: placed.missing })}</span>{/if}
+    {#if placed.unstarted > 0}<span data-timeline-actual-unstarted> · {t('timeline.actual.unstarted', { n: placed.unstarted })}</span>{/if}
     {#if ignoredText !== ''}<span data-ignored> · {t('daily.ignored', { parts: ignoredText })}</span>{/if}
   </p>
-  <p class="note">{t('timeline.actual.started')}</p>
+  {#if !startKnown}<p class="note" data-timeline-actual-no-started>{t('timeline.actual.started')}</p>{/if}
 
   {#if bars.length === 0}
     <p class="note">{t('timeline.actual.none')}</p>
@@ -207,7 +222,7 @@
       <thead>
         <tr>
           <th scope="col">{t('timeline.col.task')}</th>
-          <th scope="col">{t('taskcal.field.created')}</th>
+          <th scope="col">{t(start === 'started' ? 'timeline.actual.start.started' : 'taskcal.field.created')}</th>
           <th scope="col">{t('taskcal.field.done')}</th>
           <th scope="col">{t('timeline.actual.col.days')}</th>
           <th scope="col">{t('timeline.actual.col.planned')}</th>

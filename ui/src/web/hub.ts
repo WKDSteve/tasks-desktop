@@ -937,10 +937,11 @@ export function createWebHub(deps: HubDeps): WebHub {
         return typeof id === 'string' ? passOn('done_preview', { id }) : id;
       }
       case 'finished': {
-        const q = parseQuery(query, ['area', 'plan', 'since', 'until', 'limit', 'offset', 'ci']);
+        const q = parseQuery(query, ['area', 'plan', 'since', 'until', 'window', 'limit', 'offset', 'ci']);
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);
         const params: Record<string, unknown> = {};
-        for (const key of ['area', 'plan', 'since', 'until']) {
+        // `window` (`done` or `created`, capability `finished_window`) is checked by the engine.
+        for (const key of ['area', 'plan', 'since', 'until', 'window']) {
           const v = q.get(key);
           if (v !== undefined) params[key] = v;
         }

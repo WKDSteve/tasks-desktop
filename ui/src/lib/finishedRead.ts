@@ -43,9 +43,16 @@ export async function readFinished(
   return { items, total };
 }
 
-/** The entries read, narrowed by the list's filter as it holds for finished tasks, and the parts it could not take. */
-export function filterFinished(items: readonly FinishedItem[], filter: Filter): { items: FinishedItem[]; ignored: IgnoredPart[] } {
-  const forFinished = finishedFilter(filter);
+/**
+ * The entries read, narrowed by the list's filter as it holds for finished tasks, and the parts it could not take;
+ * `dated` is the capability `finished_dates` (who it is for, category, severity and the dates hold then too).
+ */
+export function filterFinished(
+  items: readonly FinishedItem[],
+  filter: Filter,
+  dated = false,
+): { items: FinishedItem[]; ignored: IgnoredPart[] } {
+  const forFinished = finishedFilter(filter, dated);
   if (!narrows(forFinished.filter)) return { items: [...items], ignored: forFinished.ignored };
   const doc = {
     kind: 'tasks.finished',

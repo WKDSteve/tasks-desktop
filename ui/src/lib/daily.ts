@@ -221,6 +221,9 @@ export function metricValues(
 /** The fields of the filter a finished task carries (an entry of `tasks.finished`); the others it has no word for. */
 const FINISHED_FIELDS: ReadonlySet<FieldKey> = new Set<FieldKey>(['kind', 'prio', 'effort', 'value', 'tag', 'plan', 'phase']);
 
+/** With the capability `finished_dates` a finished entry carries its category and its severity too. */
+const FINISHED_FIELDS_DATED: ReadonlySet<FieldKey> = new Set<FieldKey>([...FINISHED_FIELDS, 'category', 'severity']);
+
 /** A part of the filter that the finished tasks cannot be judged by: what the tile names as not taken for them. */
 export type IgnoredPart =
   | { kind: 'status' | 'actor' | 'updated' | 'reminder' | 'cross' | 'quickWin' | 'overdue' | 'claim' }
@@ -256,26 +259,32 @@ export function ignoredPartKey(part: IgnoredPart): string {
 /**
  * The filter of the list as it holds for the finished tasks: the areas, the text and the fields a finished entry
  * carries (kind, priority, effort, value, tags, plan, phase, and the ranges of the three ordered ones) as they are;
- * what it has no word for (its status is done, who did it, its dates, its project, the readiness, a reminder, whether
- * it connects areas, a quick win of the open ones, a claim: a finished task has none) is left out and named in `ignored`.
+ * what it has no word for (its status is done, its project, the readiness, whether it connects areas, a quick win of
+ * the open ones, a claim: a finished task has none) is left out and named in `ignored`. Who it is for, its category,
+ * its severity, its dates and its reminder a finished entry carries only with the capability `finished_dates`
+ * (`dated`); without it they are left out and named too.
  */
-export function finishedFilter(filter: Filter): { filter: Filter; ignored: IgnoredPart[] } {
+export function finishedFilter(filter: Filter, dated = false): { filter: Filter; ignored: IgnoredPart[] } {
   const ignored: IgnoredPart[] = [];
   if (filter.statuses.length > 0) ignored.push({ kind: 'status' });
-  if (filter.actors.length > 0) ignored.push({ kind: 'actor' });
+  if (filter.actors.length > 0 && !dated) ignored.push({ kind: 'actor' });
+  const carried = dated ? FINISHED_FIELDS_DATED : FINISHED_FIELDS;
   const fields: Filter['fields'] = {};
   for (const key of FIELD_KEYS) {
     const chosen = filter.fields[key];
     if (!chosen || chosen.length === 0) continue;
-    if (FINISHED_FIELDS.has(key)) fields[key] = chosen;
+    if (carried.has(key)) fields[key] = chosen;
     else ignored.push({ kind: 'field', key });
   }
+  const dates: Filter['dates'] = {};
   for (const key of DATE_KEYS) {
     const span = filter.dates[key];
-    if (span && (span.from || span.to)) ignored.push({ kind: 'date', key });
+    if (!span || (!span.from && !span.to)) continue;
+    if (dated) dates[key] = span;
+    else ignored.push({ kind: 'date', key });
   }
-  if (filter.updated !== '') ignored.push({ kind: 'updated' });
-  if (filter.reminder !== '') ignored.push({ kind: 'reminder' });
+  if (filter.updated !== '' && !dated) ignored.push({ kind: 'updated' });
+  if (filter.reminder !== '' && !dated) ignored.push({ kind: 'reminder' });
   if (filter.cross) ignored.push({ kind: 'cross' });
   if (filter.quickWin) ignored.push({ kind: 'quickWin' });
   if (filter.overdue) ignored.push({ kind: 'overdue' });
@@ -284,12 +293,12 @@ export function finishedFilter(filter: Filter): { filter: Filter; ignored: Ignor
     filter: {
       ...filter,
       statuses: [],
-      actors: [],
+      actors: dated ? filter.actors : [],
       fields,
-      matchAll: filter.matchAll.filter((k) => k === 'tag'),
-      dates: {},
-      updated: '',
-      reminder: '',
+      matchAll: filter.matchAll.filter((k) => k === 'tag' || (dated && k === 'category')),
+      dates,
+      updated: dated ? filter.updated : '',
+      reminder: dated ? filter.reminder : '',
       cross: false,
       quickWin: false,
       overdue: false,
@@ -313,9 +322,17 @@ function asTask(item: FinishedItem): TaskEntry {
     effort_days: item.effort_days,
     value: item.value,
     tags: item.tags,
-    category: [],
+    category: item.category ?? [],
     plan: item.plan,
     phase: item.phase,
+    // capability `finished_dates`: absent without it (and then not asked for, `finishedFilter`)
+    actor: item.actor,
+    severity: item.severity,
+    created: item.created,
+    start: item.start,
+    due: item.due,
+    updated: item.updated,
+    remind: item.remind,
   } as unknown as TaskEntry;
 }
 

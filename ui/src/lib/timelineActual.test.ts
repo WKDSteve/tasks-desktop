@@ -59,6 +59,47 @@ describe('actualBars', () => {
   });
 });
 
+describe('actualBars from the day begun (started)', () => {
+  it('begins a bar on the day begun, and counts the tasks never begun instead of drawing them', () => {
+    const { bars, missing, unstarted } = actualBars(
+      [open('a/doing', { created: '2026-11-01', started: '2026-11-10' }), open('a/waiting', { created: '2026-11-02' })],
+      [done('a/done', { created: '2026-10-01', started: '2026-10-20', done: '2026-10-25' }), done('a/old', { created: '2026-10-01', done: '2026-10-05' })],
+      'both',
+      TODAY,
+      'started',
+    );
+    expect(bars.map((b) => [b.id, b.from, b.to, b.days])).toEqual([
+      ['a/doing', '2026-11-10', TODAY, 8],
+      ['a/done', '2026-10-20', '2026-10-25', 5],
+    ]);
+    expect([missing, unstarted]).toEqual([0, 2]);
+    // by the day made the same tasks all have a bar, from the day made
+    const made = actualBars(
+      [open('a/doing', { created: '2026-11-01', started: '2026-11-10' })],
+      [done('a/done', { created: '2026-10-01', started: '2026-10-20', done: '2026-10-25' })],
+      'both',
+      TODAY,
+    );
+    expect(made.bars.map((b) => b.from)).toEqual(['2026-11-01', '2026-10-01']);
+    expect(made.unstarted).toBe(0);
+  });
+  it('draws the plan above a finished task too, late when it was finished after its due day', () => {
+    const { bars } = actualBars(
+      [],
+      [
+        done('a/late', { created: '2026-10-01', done: '2026-10-25', start: '2026-10-05', due: '2026-10-20' }),
+        done('a/kept', { created: '2026-10-01', done: '2026-10-15', due: '2026-10-20' }),
+      ],
+      'finished',
+      TODAY,
+    );
+    expect(bars.map((b) => [b.id, b.planned, b.late])).toEqual([
+      ['a/late', { from: '2026-10-05', to: '2026-10-20' }, true],
+      ['a/kept', { from: '2026-10-20', to: '2026-10-20' }, false],
+    ]);
+  });
+});
+
 describe('actualRows', () => {
   it('groups by plan (without a plan last) or by area, the earlier made first', () => {
     const { bars } = actualBars(

@@ -403,6 +403,19 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             doc["undated"] = json!(0);
             doc["incomplete"] = json!([]);
         }
+        "finished" => {
+            // An empty page that names what it was asked (`asked`), so a test sees what reached the engine.
+            doc["digest"] = json!("sha256:00000000000000af");
+            doc["items"] = json!([]);
+            doc["total"] = json!(0);
+            doc["offset"] = params.get("offset").cloned().unwrap_or(json!(0));
+            doc["limit"] = params.get("limit").cloned().unwrap_or(json!(100));
+            doc["undated"] = json!(0);
+            doc["stats"] = json!({ "effort_days": 0, "without_effort": 0, "by_area": [], "by_kind": [],
+                                   "by_prio": [], "by_month": [], "by_week": [] });
+            doc["incomplete"] = json!([]);
+            doc["asked"] = json!(params);
+        }
         "waits" => {
             doc["rev"] = json!("rev:aaaaaa");
             doc["digest"] = json!("sha256:00000000000000aa");

@@ -15,6 +15,20 @@ export const SPANS: readonly Span[] = ['day', 'week', 'month', 'year', 'range'];
 /** The fields a finished task carries in `tasks.finished`; the others only open tasks have (or the engine leaves out). */
 export const FINISHED_FIELDS: ReadonlySet<DateField> = new Set<DateField>(['created', 'done']);
 
+/** With the capability `finished_dates` a finished task carries every date of the calendar. */
+export const FINISHED_FIELDS_DATED: ReadonlySet<DateField> = new Set<DateField>(DATE_FIELDS);
+
+/** The fields a finished task carries, with (`dated`) or without the capability `finished_dates`. */
+export function finishedFields(dated: boolean): ReadonlySet<DateField> {
+  return dated ? FINISHED_FIELDS_DATED : FINISHED_FIELDS;
+}
+
+/** What the engine can tell of the finished tasks: their dates (`finished_dates`), the window by the day made (`finished_window`). */
+export interface FinishedCaps {
+  dated?: boolean;
+  window?: boolean;
+}
+
 /** The longest range of one's own, in days: a longer one is cut there (a year and a bit). */
 export const MAX_RANGE_DAYS = 400;
 
@@ -135,11 +149,25 @@ export function openDay(task: TaskEntry, field: DateField): string | undefined {
   }
 }
 
-/** The day a finished task stands on for `field`: only what `tasks.finished` carries (`created`, `done`). */
+/**
+ * The day a finished task stands on for `field`: what `tasks.finished` carries (`created`, `done`; with the capability
+ * `finished_dates` also `start`, `due`, `updated`, `remind`, absent without it).
+ */
 export function finishedDay(item: FinishedItem, field: DateField): string | undefined {
-  if (field === 'created') return dayOf(item.created);
-  if (field === 'done') return dayOf(item.done);
-  return undefined;
+  switch (field) {
+    case 'created':
+      return dayOf(item.created);
+    case 'done':
+      return dayOf(item.done);
+    case 'updated':
+      return dayOf(item.updated);
+    case 'due':
+      return dayOf(item.due);
+    case 'start':
+      return dayOf(item.start);
+    case 'remind':
+      return dayOf(item.remind);
+  }
 }
 
 /**
@@ -151,6 +179,7 @@ export function itemsByDay(
   finished: readonly FinishedItem[],
   field: DateField,
   period: Period,
+  dated = false,
 ): { days: Map<string, CalendarItem[]>; undated: number } {
   const days = new Map<string, CalendarItem[]>();
   let missing = 0;
@@ -167,7 +196,7 @@ export function itemsByDay(
   }
   for (const item of finished) {
     const day = finishedDay(item, field);
-    if (day === undefined) missing += FINISHED_FIELDS.has(field) ? 1 : 0;
+    if (day === undefined) missing += finishedFields(dated).has(field) ? 1 : 0;
     else put({ id: item.id, title: item.title, done: true, day, item });
   }
   const prio = (e: CalendarItem): number => (e.done ? e.item.prio : e.task.prio) ?? 9;
@@ -177,13 +206,34 @@ export function itemsByDay(
   return { days, undated: missing };
 }
 
-/** The question for `tasks.finished` that holds every finished task of `period` by `field`, or null when it carries no such date. */
-export function finishedWindow(field: DateField, period: Period): { since: string; until?: string } | null {
-  // `done`: the engine's window is that day. `created`: a task is finished on or after the day it was made, so the
-  // tasks made in the period are among those finished from its first day on (no end).
+/** A question for `tasks.finished` (the days and which day they look at). */
+export interface FinishedAsk {
+  since?: string;
+  until?: string;
+  window?: 'created';
+}
+
+/**
+ * The question for `tasks.finished` that holds every finished task of `period` by `field`, or null when they carry no
+ * such date (`caps`: what the engine can tell).
+ */
+export function finishedWindow(field: DateField, period: Period, caps: FinishedCaps = {}): FinishedAsk | null {
+  // `done`: the engine's window is that day.
   if (field === 'done') return { since: period.from, until: period.to };
-  if (field === 'created') return { since: period.from };
-  return null;
+  if (field === 'created') {
+    // The engine looks at the day made (`finished_window`): exactly the tasks made in the period. Without it: a task is
+    // finished on or after the day it was made, so those made in the period are among the ones finished from its first
+    // day on (no end).
+    return caps.window ? { since: period.from, until: period.to, window: 'created' } : { since: period.from };
+  }
+  // Start, due, changed, reminder: the engine has no window for them; every finished task is asked, newest first, as far
+  // as the pages go (the view says when it read only the newest).
+  return caps.dated ? {} : null;
+}
+
+/** A key of a question: the same key, the same answer (a step to the next period need not read again). */
+export function askKey(ask: FinishedAsk | null, area: string | undefined): string {
+  return ask === null ? '' : JSON.stringify([ask.since ?? '', ask.until ?? '', ask.window ?? '', area ?? '']);
 }
 
 /** The level of a day in the year's density (0 none, 1..4 by share of the busiest day of the year). */

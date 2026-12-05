@@ -40,9 +40,11 @@ async function pair(page: Page, path: string): Promise<string[]> {
 }
 
 test.beforeEach(() => {
-  const front = (title: string, status: string) => ['---', `title: ${title}`, `status: ${status}`, 'kind: bug', 'prio: 2', `created: ${today()}`, `updated: ${today()}`, '---', '', 'Body.', ''].join('\n');
+  const front = (title: string, status: string, more: string[] = []) =>
+    ['---', `title: ${title}`, `status: ${status}`, 'kind: bug', 'prio: 2', `created: ${today()}`, `updated: ${today()}`, ...more, '---', '', 'Body.', ''].join('\n');
   writeFileSync(openFile(), front(OPEN, 'open'));
-  writeFileSync(doneFile(), front(DONE, 'done'));
+  // The finished one carries a due day and the day it was begun (`finished_dates`, `started` of the engine).
+  writeFileSync(doneFile(), front(DONE, 'done', [`due: ${today()}`, `started: ${today()}`]));
 });
 
 test.afterEach(() => {
@@ -66,6 +68,12 @@ test('task calendar: open and finished tasks on their days by the date chosen, t
   await expect(day.locator('[data-task]', { hasText: OPEN })).toBeVisible();
   await expect(day.locator('[data-task][data-done]', { hasText: DONE })).toBeVisible();
   await expectAccessible(page, 'the task calendar, a month');
+
+  // By "due": the finished one stands on its due day too (the engine sends the dates of finished tasks).
+  await region.locator('[data-taskcal-field]').selectOption('due');
+  await expect(day.locator('[data-task][data-done]', { hasText: DONE })).toBeVisible();
+  await expect(region.locator('[data-taskcal-open-only]')).toHaveCount(0);
+  await region.locator('[data-taskcal-field]').selectOption('created');
 
   // The keys: the grid is one stop, Enter lists the day beside it, and Tab reaches its tasks.
   await day.focus();
@@ -101,6 +109,13 @@ test('timeline actual: a finished task from made to finished and an open one to 
   await expect(actual.locator('[data-actual]', { hasText: DONE })).toHaveAttribute('aria-label', new RegExp(`${DONE}: made .*, finished .*, 0 days`));
   await expect(actual.locator('[draggable="true"]')).toHaveCount(0);
   await expectAccessible(page, 'the timeline, actual');
+  // From the day begun: the finished one was begun today, the open one never was (counted, not drawn).
+  await actual.locator('[data-timeline-actual-start]').selectOption('started');
+  await expect(actual.locator('[data-actual]', { hasText: DONE })).toHaveAttribute('aria-label', new RegExp(`${DONE}: begun .*, finished .*, 0 days`));
+  await expect(actual.locator('[data-actual]', { hasText: OPEN })).toHaveCount(0);
+  await expect(actual.locator('[data-timeline-actual-unstarted]')).toBeVisible();
+  await expectAccessible(page, 'the timeline, actual from the day begun');
+  await actual.locator('[data-timeline-actual-start]').selectOption('created');
   await actual.locator('[data-actual]', { hasText: OPEN }).click();
   await expect(page.locator('aside.detail').getByLabel('Title', { exact: true })).toHaveValue(OPEN);
   expect(problems).toEqual([]);

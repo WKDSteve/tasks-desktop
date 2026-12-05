@@ -339,6 +339,33 @@ async fn activity_passes_the_area_the_days_and_the_resolution_on() {
     assert_eq!(doc["rows"].as_array().map(Vec::len), Some(2), "{doc}");
 }
 
+/// The task calendar asks the finished tasks made in a period (`window=created`, capability `finished_window`): the
+/// word reaches the engine as it is, beside the days and the CI states; the engine checks it.
+#[tokio::test]
+async fn finished_passes_the_window_the_days_and_the_ci_states_on() {
+    let h = hub(Some(fake_engine()), ready()).await;
+    let r = get(
+        &h,
+        "/api/tasks/finished?area=alpha.nvim&since=2026-03-01&until=2026-03-31&window=created&ci=pending.red&limit=100&offset=0",
+        &[],
+    )
+    .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc: Value = serde_json::from_str(&r.body).unwrap();
+    assert_eq!(doc["kind"], "tasks.finished", "{doc}");
+    let asked = &doc["asked"];
+    assert_eq!(asked["window"], "created", "{doc}");
+    assert_eq!(asked["area"], "alpha.nvim", "{doc}");
+    assert_eq!(asked["since"], "2026-03-01", "{doc}");
+    assert_eq!(asked["until"], "2026-03-31", "{doc}");
+    assert_eq!(asked["ci"], serde_json::json!(["pending", "red"]), "{doc}");
+    assert_eq!(asked["limit"], 100, "{doc}");
+    // Without the word the engine takes its default (`done`): nothing is put in its place.
+    let r = get(&h, "/api/tasks/finished?since=2026-03-01", &[]).await;
+    let doc: Value = serde_json::from_str(&r.body).unwrap();
+    assert!(doc["asked"].get("window").is_none(), "{doc}");
+}
+
 #[tokio::test]
 async fn order_passes_the_sort_and_the_area_and_nothing_else() {
     let h = hub(Some(fake_engine()), ready()).await;

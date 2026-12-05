@@ -12,8 +12,8 @@ function today(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-const front = (title: string, status: string): string =>
-  ['---', `title: ${title}`, `status: ${status}`, 'kind: bug', 'prio: 2', `created: ${today()}`, `updated: ${today()}`, '---', '', 'Body.', ''].join('\n');
+const front = (title: string, status: string, more: string[] = []): string =>
+  ['---', `title: ${title}`, `status: ${status}`, 'kind: bug', 'prio: 2', `created: ${today()}`, `updated: ${today()}`, ...more, '---', '', 'Body.', ''].join('\n');
 
 async function open(page: Page, view: RegExp): Promise<void> {
   await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
@@ -25,7 +25,7 @@ test('the task calendar and the timeline actual show open and finished tasks in 
   await openVault(page, {
     ...vaultFiles(),
     'lib.nvim/ROADMAP/tasks/web-taskcal-open.md': front('Web taskcal open one', 'open'),
-    [`lib.nvim/Backlog/TASKS/${today()}_web-taskcal-done.md`]: front('Web taskcal finished one', 'done'),
+    [`lib.nvim/Backlog/TASKS/${today()}_web-taskcal-done.md`]: front('Web taskcal finished one', 'done', [`due: ${today()}`, `started: ${today()}`]),
   });
   await open(page, /^(Task calendar|Tasks-Kalender)$/);
   const field = page.locator('[data-taskcal-field]');
@@ -34,11 +34,18 @@ test('the task calendar and the timeline actual show open and finished tasks in 
   await field.selectOption('created');
   await expect(day.locator('[data-task]', { hasText: 'Web taskcal open one' })).toBeVisible({ timeout: 30_000 });
   await expect(day.locator('[data-task][data-done]', { hasText: 'Web taskcal finished one' })).toBeVisible({ timeout: 30_000 });
+  // the due day of a finished task too (the engine in the page sends the dates of finished tasks)
+  await field.selectOption('due');
+  await expect(day.locator('[data-task][data-done]', { hasText: 'Web taskcal finished one' })).toBeVisible({ timeout: 30_000 });
 
   await open(page, /^(Timeline|Zeitleiste)$/);
   await page.locator('[data-timeline-mode]').selectOption('actual');
   await expect(page.locator('[data-actual]', { hasText: 'Web taskcal finished one' })).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('[data-actual]', { hasText: 'Web taskcal open one' })).toBeVisible();
+  // from the day begun: the finished one only (the open one was never begun)
+  await page.locator('[data-timeline-actual-start]').selectOption('started');
+  await expect(page.locator('[data-actual]', { hasText: 'Web taskcal finished one' })).toBeVisible();
+  await expect(page.locator('[data-actual]', { hasText: 'Web taskcal open one' })).toHaveCount(0);
 
   expect(await violations(page)).toEqual([]);
   expect(seen.errors).toEqual([]);

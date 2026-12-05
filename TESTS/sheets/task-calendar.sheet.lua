@@ -1,9 +1,9 @@
 -- The task calendar and the timeline "actual" in the page, against a hub with the synthetic vault of the run and the
 -- real engine (the app `levels-hub` of .testing.lua; the fixture has three finished tasks around the turn of 2025/26,
--- all made on 2026-01-01), step by step:
+-- all made on 2026-01-01; lib.nvim/shipped-bug is due on 2025-12-31 and was begun on 2025-12-28), step by step:
 --   testing sheets step task-calendar --headed
--- A range of one's own by the day finished, the same by the day made, the year as a density, then the timeline in the
--- mode actual. The steps go by the data attributes of the views, not by their words: the page speaks the language of
+-- A range of one's own by the day finished, the same by the day due and made, the year as a density, then the timeline
+-- in the mode actual, from the day made and from the day begun. The steps go by the data attributes of the views, not by their words: the page speaks the language of
 -- the browser. The same in a DOM is ui/src/views/TaskCalendarView.dom.test.ts and TimelineActual.dom.test.ts, the
 -- real hub with axe ui/e2e/task-calendar.spec.ts. A finger, a screen reader and the real vault stay in the hand run.
 
@@ -64,6 +64,16 @@ return {
       expect = listed("2025-12-30") .. " === 'lib.nvim/shipped-bug'",
       note = "and the one finished on 30 December on its day",
     },
+    { expect = set("[data-taskcal-field]", "due"), note = "by the day due" },
+    {
+      wait = listed("2025-12-31") .. ".split('|').includes('lib.nvim/shipped-bug')",
+      timeout = 15000,
+      note = "a finished task stands on its due day too (the engine sends the dates of finished tasks)",
+    },
+    {
+      expect = "document.querySelector('[data-taskcal-open-only]') === null",
+      note = "and the bar no longer says that only open tasks are shown",
+    },
     { expect = set("[data-taskcal-field]", "created"), note = "by the day made" },
     {
       wait = listed("2026-01-01")
@@ -95,6 +105,20 @@ return {
     {
       expect = "document.querySelectorAll('[data-timeline-actual] [draggable=\"true\"]').length === 0",
       note = "nothing in the mode actual can be dragged",
+    },
+    { expect = set("[data-timeline-actual-start]", "started"), note = "the bars from the day begun" },
+    {
+      wait = "document.querySelector('[data-actual=\"lib.nvim/shipped-bug\"]') !== null && document.querySelector('[data-actual=\"lib.nvim/old-done\"]') === null",
+      timeout = 10000,
+      note = "the one begun is a bar, the one never begun is not",
+    },
+    {
+      expect = "document.querySelector('[data-actual-days=\"lib.nvim/shipped-bug\"]').textContent.trim().startsWith('2')",
+      note = "begun on 28 December, finished on the 30th: two days",
+    },
+    {
+      expect = "document.querySelector('[data-timeline-actual-unstarted]') !== null",
+      note = "the bar counts the tasks without the day begun",
     },
   },
 }

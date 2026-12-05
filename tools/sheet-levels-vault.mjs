@@ -2,12 +2,13 @@
 // The vault of the test sheet TESTS/sheets/path-levels.sheet.lua (`prepare` of the app `levels-hub` in .testing.lua):
 // a copy of the synthetic fixture vault (e2e/fixture/vault) in the folder of the run, plus a learning path with a
 // badge below its assets/badges/, one point already learned (60 XP) and one point promoted to a task with `xp: 10`;
-// and the plain path of TESTS/sheets/learning-paths.sheet.lua (five open leaves).
+// and the plain path of TESTS/sheets/learning-paths.sheet.lua (five open leaves). The finished task
+// lib.nvim/shipped-bug carries a due day and the day it was begun (TESTS/sheets/task-calendar.sheet.lua).
 // Nothing of a real vault is read or written.
 //
 //   node tools/sheet-levels-vault.mjs <folder of the run>
 
-import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,6 +23,10 @@ export const POINTS_SLUG = 'points-sheet';
 export function prepare(run) {
   const vault = join(run, 'vault');
   cpSync(join(repo, 'e2e', 'fixture', 'vault'), vault, { recursive: true });
+  // The dates of a finished task the engine sends (`finished_dates`, `started`): due on the last day of 2025, begun
+  // on 28 December, finished on the 30th. Only in this copy: the fixture itself is shared by the browser tests.
+  const shipped = join(vault, AREA, 'Backlog', 'TASKS', '2025-12-30_shipped-bug.md');
+  writeFileSync(shipped, readFileSync(shipped, 'utf8').replace('created: 2026-01-01\n', 'created: 2026-01-01\ndue: 2025-12-31\nstarted: 2025-12-28\n'));
   const roadmap = join(vault, AREA, 'ROADMAP');
   const dir = join(roadmap, 'paths', PATH_SLUG);
   mkdirSync(join(dir, 'assets', 'badges'), { recursive: true });

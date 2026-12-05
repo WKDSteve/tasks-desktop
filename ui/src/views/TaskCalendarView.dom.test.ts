@@ -18,8 +18,16 @@ const FINISHED: FinishedItem[] = [
   { id: 'pub/built', area: 'pub', slug: 'built', title: 'Built feature', kind: 'feature', created: '2026-10-01', done: '2026-11-10', tags: [], file: 'pub/Backlog/TASKS/2026-11-10_built.md' },
 ];
 
-function finishedFor(query: FinishedQuery) {
-  const items = FINISHED.filter((i) => (!query.since || i.done! >= query.since) && (!query.until || i.done! <= query.until));
+/** The same finished tasks as an engine with `finished_dates` and `started` sends them. */
+const DATED: FinishedItem[] = [
+  { ...FINISHED[0]!, due: '2026-11-20', start: '2026-11-03', actor: 'me', severity: 'high' },
+  { ...FINISHED[1]!, actor: 'cdx' },
+];
+
+function finishedFor(query: FinishedQuery, all: readonly FinishedItem[] = FINISHED) {
+  // the engine's window: the day finished, or the day made (`window: created`)
+  const dayOf = (i: FinishedItem): string => (query.window === 'created' ? i.created! : i.done!);
+  const items = all.filter((i) => (!query.since || dayOf(i) >= query.since) && (!query.until || dayOf(i) <= query.until));
   return {
     kind: 'tasks.finished',
     total: items.length,
@@ -40,11 +48,11 @@ async function settle(): Promise<void> {
   }
 }
 
-async function show(): Promise<{ m: Made; root: HTMLElement }> {
+async function show(dated = false): Promise<{ m: Made; root: HTMLElement }> {
   const m = make({ token: 't', now: Date.now() });
   made = m;
-  m.hub.capabilities = ['finished'];
-  m.hub.finishedDoc = finishedFor;
+  m.hub.capabilities = dated ? ['finished', 'finished_dates', 'finished_window', 'started'] : ['finished'];
+  m.hub.finishedDoc = (query: FinishedQuery) => finishedFor(query, dated ? DATED : FINISHED);
   m.hub.doc = snapshot([
     task('pub/due', { title: 'Due one', kind: 'task', due: '2026-11-20', created: '2026-11-02' }),
     task('pub/bugopen', { title: 'Open bug', kind: 'bug', created: '2026-11-10' }),
@@ -108,6 +116,48 @@ describe('TaskCalendarView', () => {
     expect(idsOn(root, '2026-11-20')).toEqual(['pub/due']);
     expect(root.querySelector('[data-taskcal-open-only]')).not.toBeNull();
     expect(root.querySelectorAll('[data-task][data-done]')).toHaveLength(0);
+  });
+
+  it('asks for the tasks made in the month when the engine looks at the day made (finished_window)', async () => {
+    const { m, root } = await show(true);
+    const select = root.querySelector<HTMLSelectElement>('[data-taskcal-field]')!;
+    select.value = 'created';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(m.hub.finishedQueries.at(-1)).toMatchObject({ since: '2026-11-01', until: '2026-11-30', window: 'created' });
+    expect(idsOn(root, '2026-11-02')).toEqual(['pub/due', 'pub/fixed']);
+  });
+
+  it('puts finished tasks on their due day too (finished_dates), and a step reads nothing again', async () => {
+    const { m, root } = await show(true);
+    const select = root.querySelector<HTMLSelectElement>('[data-taskcal-field]')!;
+    select.value = 'due';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    // no window for the due day: every finished task, newest first
+    const asked = m.hub.finishedQueries.at(-1)!;
+    expect(asked.since).toBeUndefined();
+    expect(asked.until).toBeUndefined();
+    expect(idsOn(root, '2026-11-20')).toEqual(['pub/due', 'pub/fixed']);
+    expect(root.querySelector('[data-taskcal-open-only]')).toBeNull();
+    // the finished one without a due day is counted as such, beside the open one without
+    expect(root.querySelector('[data-taskcal-status]')?.textContent).toContain('2 Tasks ohne');
+    const before = m.hub.finishedQueries.length;
+    [...root.querySelectorAll<HTMLButtonElement>('.nav button')].at(-1)!.click();
+    await settle();
+    expect(m.hub.finishedQueries.length).toBe(before);
+  });
+
+  it('narrows the finished tasks by who they are for and their severity (finished_dates)', async () => {
+    const { m, root } = await show(true);
+    m.app.filter = { ...m.app.filter, actors: ['me'] };
+    await settle();
+    expect(root.querySelectorAll('[data-task][data-done]')).toHaveLength(1);
+    expect(idsOn(root, '2026-11-10')).toEqual(['pub/fixed']);
+    m.app.filter = { ...m.app.filter, actors: [], fields: { ...m.app.filter.fields, severity: ['high'] } };
+    await settle();
+    expect(idsOn(root, '2026-11-10')).toEqual(['pub/fixed']);
+    expect(root.querySelector('[data-ignored]')).toBeNull();
   });
 
   it('narrows open and finished tasks by the filter of the list', async () => {

@@ -107,7 +107,8 @@
   // The filter of the list: one area (or area group) is asked of the engine, which keeps the read short; the rest is
   // applied to what was read.
   const filtered = $derived(narrows(app.filter));
-  const forFinished = $derived(finishedFilter(app.matchFilter(app.filter)));
+  // With `finished_dates` a finished entry carries who it is for, its category, severity and dates: those parts hold too.
+  const forFinished = $derived(finishedFilter(app.matchFilter(app.filter), app.can('finished_dates')));
   const area = $derived(filtered ? app.finishedArea : undefined);
   let answer = $state<{ since: string; until: string; area: string | undefined; full: boolean; doc: Finished } | null>(null);
   const read = $derived(

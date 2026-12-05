@@ -103,6 +103,36 @@ describe('the filter of the list on the tile', () => {
     expect(narrowFinished(doc(items), forFinished).doc.items).toHaveLength(items.length);
   });
 
+  it('with the dates of the finished tasks (finished_dates) keeps who it is for, category, severity and the dates', () => {
+    const filter: Filter = {
+      ...freshFilter(),
+      actors: ['me'],
+      fields: { category: ['learning'], severity: ['high'] },
+      dates: { due: { from: '2026-11-01', to: '2026-11-30' } },
+      reminder: 'set',
+    };
+    const dated = [
+      item('testing.nvim/a', { actor: 'me', category: ['learning'], severity: 'high', due: '2026-11-10', remind: '2026-12-01' }),
+      item('testing.nvim/b', { actor: 'cdx', category: ['learning'], severity: 'high', due: '2026-11-10', remind: '2026-12-01' }),
+      item('testing.nvim/c', { actor: 'me', category: ['learning'], severity: 'high', due: '2026-10-10', remind: '2026-12-01' }),
+      item('testing.nvim/d', { actor: 'me', category: ['learning'], severity: 'high', due: '2026-11-10' }),
+      item('testing.nvim/e', { actor: 'me', severity: 'high', due: '2026-11-10', remind: '2026-12-01' }),
+    ];
+    const withDates = finishedFilter(filter, true);
+    expect(withDates.ignored).toEqual([]);
+    expect(narrowFinished(doc(dated), withDates.filter).doc.items.map((i) => i.id)).toEqual(['testing.nvim/a']);
+    // without the capability the same parts are named and not taken: every entry stays
+    const without = finishedFilter(filter, false);
+    expect(without.ignored).toEqual([
+      { kind: 'actor' },
+      { kind: 'field', key: 'category' },
+      { kind: 'field', key: 'severity' },
+      { kind: 'date', key: 'due' },
+      { kind: 'reminder' },
+    ]);
+    expect(narrowFinished(doc(dated), without.filter).doc.items).toHaveLength(dated.length);
+  });
+
   it('says at least when more were finished than were read', () => {
     const { doc: narrowed, cut } = narrowFinished(doc(items, 700), finishedFilter({ ...freshFilter(), areas: ['lib.nvim'] }).filter);
     expect(cut).toBe(true);

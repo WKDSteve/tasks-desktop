@@ -6,7 +6,7 @@
   // a finished entry carries its fields (the rest is named). Week and month are tiles per day, the year a density per
   // day with its number, a day and a range of one's own a list by day. A click on a day lists its tasks beside the grid.
   import type { App } from '../lib/app.svelte';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Info from 'appkit-ui/Info.svelte';
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import { ignoredPartKey } from '../lib/daily';
@@ -16,9 +16,10 @@
   import { markHidden } from '../lib/text';
   import {
     DATE_FIELDS,
-    FINISHED_FIELDS,
     SPANS,
+    askKey,
     daysIn,
+    finishedFields,
     finishedWindow,
     gridOf,
     heatLevel,
@@ -51,15 +52,21 @@
   let custom = $state<Period>({ from: '', to: '' });
   const period = $derived(periodOf(span, anchor, custom));
 
-  // The finished tasks of the period, read page by page; none for a field they do not carry.
-  const asked = $derived(prefs.finished ? finishedWindow(field, period) : null);
+  // The finished tasks of the period, read page by page; none for a field they do not carry. What the engine can tell
+  // of them: their dates (`finished_dates`) and the window by the day made (`finished_window`).
+  const dated = $derived(app.can('finished_dates'));
+  const carried = $derived(finishedFields(dated));
+  const asked = $derived(prefs.finished ? finishedWindow(field, period, { dated, window: app.can('finished_window') }) : null);
+  // Read again only when the question changes: a field without a window asks the same for every period.
+  const askedKey = $derived(askKey(asked, app.finishedArea));
   let read = $state<FinishedRead | null>(null);
   let loading = $state(false);
   $effect(() => {
     void app.writes;
     void app.snapshot?.rev;
-    const w = asked;
-    const area = app.finishedArea;
+    void askedKey;
+    const w = untrack(() => asked);
+    const area = untrack(() => app.finishedArea);
     if (w === null) {
       read = null;
       loading = false;
@@ -74,14 +81,14 @@
     });
     return () => abort.abort();
   });
-  const narrowed = $derived(filterFinished(read?.items ?? [], app.filter));
+  const narrowed = $derived(filterFinished(read?.items ?? [], app.filter, dated));
   const finished = $derived(narrowed.items);
   const cut = $derived(read !== null && read.items.length < read.total);
   const ignoredText = $derived(
     asked !== null && narrows(app.filter) ? narrowed.ignored.map((p) => t(ignoredPartKey(p) as Key)).join(', ') : '',
   );
 
-  const placed = $derived(itemsByDay(app.shown, finished, field, period));
+  const placed = $derived(itemsByDay(app.shown, finished, field, period, dated));
   const total = $derived([...placed.days.values()].reduce((n, list) => n + list.length, 0));
   const most = $derived(Math.max(0, ...[...placed.days.values()].map((l) => l.length)));
   const itemsOf = (day: string): CalendarItem[] => placed.days.get(day) ?? [];
@@ -271,8 +278,8 @@
     </div>
     <p class="status" aria-live="polite" data-taskcal-status>
       {t('taskcal.total', { n: total })}{#if loading}<span> · {t('taskcal.loading')}</span>{/if}
-      {#if prefs.finished && !FINISHED_FIELDS.has(field)}<span data-taskcal-open-only> · {t('taskcal.open_only', { field: t(`taskcal.field.${field}` as Key) })}</span>{/if}
-      {#if cut && read}<span data-taskcal-cut> · {t('taskcal.cut', { n: read.items.length, total: read.total })}</span>{/if}
+      {#if prefs.finished && !carried.has(field)}<span data-taskcal-open-only> · {t('taskcal.open_only', { field: t(`taskcal.field.${field}` as Key) })}</span>{/if}
+      {#if cut && read}<span data-taskcal-cut> · {t(asked?.since === undefined ? 'taskcal.cut_all' : 'taskcal.cut', { n: read.items.length, total: read.total })}</span>{/if}
       {#if placed.undated > 0}<span> · {t('taskcal.undated', { n: placed.undated })}</span>{/if}
       {#if ignoredText !== ''}<span data-ignored> · {t('daily.ignored', { parts: ignoredText })}</span>{/if}
     </p>
