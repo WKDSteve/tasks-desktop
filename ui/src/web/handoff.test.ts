@@ -69,6 +69,13 @@ describe('judge', () => {
     // what the engine takes as well: a break without a title, a note with the line ends of Windows
     expect(judgeBlocks({ ...DOC, entries: [{ ...BLOCK, type: 'break', title: '' }] })).not.toBeTypeOf('string');
     expect(judgeBlocks({ ...DOC, entries: [{ ...BLOCK, note: 'first\r\nsecond' }] })).not.toBeTypeOf('string');
+    // a JSON null is a field not given, as for the engine; it is left out of what goes on
+    expect(judgeBlocks({ ...DOC, tz: null, entries: [{ ...BLOCK, note: null, reason: null }] })).toEqual({
+      schema: 'time-blocks/1',
+      source: 'casedesk',
+      days: DOC.days,
+      entries: [BLOCK],
+    });
   });
 
   it('refuses a time_import that is not exactly a time-blocks/1 document', () => {

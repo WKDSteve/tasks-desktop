@@ -101,6 +101,9 @@ function dayNumber(v: unknown): number | null {
 }
 const minutes = (v: string) => (v === '24:00' ? 1440 : Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5)));
 
+/** A copy of an object without its fields that are null. */
+const given = (o: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null));
+
 function judgeBlock(e: unknown, source: string): string | null {
   if (!isObj(e) || !only(e, BLOCK_FIELDS)) return 'unknown field';
   if (dayNumber(e['date']) === null) return 'date';
@@ -135,8 +138,12 @@ function judgeBlock(e: unknown, source: string): string | null {
  * entry and none twice, at most `MAX_HANDOFF_ENTRIES` entries over at most `MAX_HANDOFF_DAYS` days. The engine checks
  * every entry again when it writes.
  */
-export function judgeBlocks(doc: unknown): BlocksDoc | string {
-  if (!isObj(doc) || doc['schema'] !== BLOCKS_SCHEMA) return 'not a time-blocks/1 document';
+export function judgeBlocks(value: unknown): BlocksDoc | string {
+  if (!isObj(value)) return 'not a time-blocks/1 document';
+  // a JSON null is a field not given, as for the engine; what goes on leaves it out
+  const doc = given(value);
+  if (Array.isArray(doc['entries'])) doc['entries'] = doc['entries'].map((e: unknown) => (isObj(e) ? given(e) : e));
+  if (doc['schema'] !== BLOCKS_SCHEMA) return 'not a time-blocks/1 document';
   if (!only(doc, ['schema', 'source', 'tz', 'days', 'entries'])) return 'unknown field of the document';
   const source = doc['source'];
   if (!(typeof source === 'string' && SOURCE.test(source))) return 'source';
