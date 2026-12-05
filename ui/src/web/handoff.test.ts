@@ -66,6 +66,9 @@ describe('judge', () => {
     const dayLong = { date: '2026-12-02', all_day: true, type: 'absence', reason: 'vacation', key: 'pto:2026-12-02', note: 'a\nb' };
     expect(judgeBlocks({ ...DOC, entries: [BLOCK, dayLong, { ...BLOCK, key: 'k2', end: '24:00', source: 'casedesk' }] })).not.toBeTypeOf('string');
     expect(judgeBlocks({ ...DOC, entries: [], days: ['2026-12-01'] })).not.toBeTypeOf('string');
+    // what the engine takes as well: a break without a title, a note with the line ends of Windows
+    expect(judgeBlocks({ ...DOC, entries: [{ ...BLOCK, type: 'break', title: '' }] })).not.toBeTypeOf('string');
+    expect(judgeBlocks({ ...DOC, entries: [{ ...BLOCK, note: 'first\r\nsecond' }] })).not.toBeTypeOf('string');
   });
 
   it('refuses a time_import that is not exactly a time-blocks/1 document', () => {

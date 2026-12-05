@@ -115,11 +115,13 @@ function judgeBlock(e: unknown, source: string): string | null {
   }
   if (!(TIME_TYPES as readonly string[]).includes(e['type'] as string)) return 'type';
   if (e['reason'] !== undefined && !(e['type'] === 'absence' && (TIME_REASONS as readonly string[]).includes(e['reason'] as string))) return 'reason';
-  if (e['title'] !== undefined && !(line(e['title'], 300) && !/[{}]/.test(e['title']) && !/(^|\s)#[A-Za-z0-9_.-]+$/.test(e['title'].trim())))
+  // an empty title is none (a break, time away); the engine trims it
+  if (e['title'] !== undefined && e['title'] !== '' && !(line(e['title'], 300) && !/[{}]/.test(e['title']) && !/(^|\s)#[A-Za-z0-9_.-]+$/.test(e['title'].trim())))
     return 'title';
   if (e['tags'] !== undefined && !(Array.isArray(e['tags']) && e['tags'].length <= 20 && e['tags'].every((t) => typeof t === 'string' && BLOCK_TAG.test(t))))
     return 'tags';
-  if (e['note'] !== undefined && !(typeof e['note'] === 'string' && e['note'].length <= 2000 && !/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/.test(e['note'])))
+  // line ends of Windows are taken (the engine makes them plain)
+  if (e['note'] !== undefined && !(typeof e['note'] === 'string' && e['note'].length <= 2000 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029]/.test(e['note'])))
     return 'note';
   if (e['source'] !== undefined && e['source'] !== source) return 'source is not the source of the document';
   if (!(typeof e['key'] === 'string' && BLOCK_KEY.test(e['key']))) return 'key';
