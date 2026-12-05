@@ -102,6 +102,19 @@ test('the two timing sheets are the same from the line of the steps on, and name
   assert.equal(large.slice(large.indexOf(marker)), small.slice(small.indexOf(marker)));
   assert.match(small, /local APP = "perf-hub-small"/);
   assert.match(large, /local APP = "perf-hub-large"/);
+  // The names of the measures, as the sheet loader takes them (letters, digits, blanks and `_ . ( ) -`, at most 60):
+  // the written ones and those the helpers make (`start("...")` → "start - ...", `travel("8")` → its pattern with 8).
+  const taken = /^[A-Za-z0-9 _.()-]{1,60}$/;
+  const names = [
+    ...[...small.matchAll(/name = "([^"]*)",/g)].map((m) => m[1]),
+    ...[...small.matchAll(/^\s*start\("([^"]*)"/gm)].map((m) => `start - ${m[1]}`),
+    ...[...small.matchAll(/^\s*api\(\s*"([^"]*)"/gm)].map((m) => m[1]),
+  ];
+  const travel = /name = "([^"]*)" \.\. speed \.\. "([^"]*)",/.exec(small);
+  assert.ok(travel, 'the name of the time travel measure');
+  for (const [, speed] of small.matchAll(/^\s*travel\("([^"]*)"\)/gm)) names.push(`${travel[1]}${speed}${travel[2]}`);
+  assert.ok(names.length > 20, `found the names: ${names.length}`);
+  for (const name of names) assert.match(name, taken, `a name the loader takes: ${name}`);
   const testing = readFileSync(join(repo, '.testing.lua'), 'utf8');
   assert.match(testing, /\["perf-hub-small"\][\s\S]*?"tools\/sheet-perf-vault\.mjs", "\$\{temp\}", "small"/);
   assert.match(testing, /\["perf-hub-large"\][\s\S]*?"tools\/sheet-perf-vault\.mjs", "\$\{temp\}", "large"/);
