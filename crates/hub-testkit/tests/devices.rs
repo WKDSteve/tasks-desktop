@@ -728,6 +728,38 @@ async fn a_phone_pages_the_contacts_after_the_cut_not_over_all_areas() {
     assert_eq!(ids(&last), ["gamma.nvim/z004"], "{last}");
     assert_eq!(last["partial"], json!(false), "{last}");
     assert_eq!(last.get("next_offset"), None, "{last}");
+    // A page is at most 100 (as the engine's), and an offset past what the walk can hold is answered without asking
+    // the engine at all, instead of walking every page of it for each such question.
+    let (status, doc) = r
+        .send("GET", "/api/tasks/contacts?limit=1000000", &phone, "")
+        .await;
+    assert_eq!(
+        (status, doc["error"]["code"].clone()),
+        (400, json!("bad_query")),
+        "{doc}"
+    );
+    let calls = || {
+        std::fs::read_to_string(r._dir.join("vault").join(".fake-calls-contacts"))
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
+    let before = calls();
+    let (status, doc) = r
+        .send(
+            "GET",
+            "/api/tasks/contacts?limit=100&offset=5000",
+            &phone,
+            "",
+        )
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["items"], json!([]), "{doc}");
+    assert_eq!(
+        calls(),
+        before,
+        "an offset past the walk asks the engine nothing"
+    );
     // The PC still gets the engine's page as it is.
     let pc = r.pc().await;
     let (_, doc) = r

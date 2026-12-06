@@ -98,6 +98,14 @@ async fn device_contacts(st: &Arc<Shared>, request: &serde_json::Value) -> Respo
     .unwrap_or(usize::MAX);
     let offset = usize::try_from(request["offset"].as_u64().unwrap_or(0)).unwrap_or(usize::MAX);
     let want = offset.saturating_add(limit);
+    // The walk never holds more than DEVICE_WALK pages of the engine: an offset past them is an empty page, answered
+    // without asking (else each such question would walk all of them).
+    let most =
+        usize::try_from(u64::from(DEVICE_WALK) * crate::engine::LIST_PAGE).unwrap_or(usize::MAX);
+    if offset >= most {
+        let page = json!({ "kind": "tasks.contacts", "items": [], "partial": true });
+        return json_response(StatusCode::OK, page.to_string(), None);
+    }
     let mut ask = serde_json::Map::new();
     if let Some(area) = request.get("area") {
         ask.insert("area".to_owned(), area.clone());
