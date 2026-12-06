@@ -20,7 +20,7 @@
   import { joinLink } from '../lib/meetingLink';
   import type { ContactEntry } from '../lib/contract';
   import { fillFromContact, nameOptions } from '../lib/participantContacts';
-  import { formSpan, MAX_NOTIFY, MAX_PARTICIPANTS, NOTIFY_PRESETS, whenText, type MeetingForm, type MeetingPreview } from '../lib/meetings';
+  import { formSpan, meetingFormChanged, MAX_NOTIFY, MAX_PARTICIPANTS, NOTIFY_PRESETS, whenText, type MeetingForm, type MeetingPreview } from '../lib/meetings';
   import { addDays } from '../lib/calendar';
   import type { MeetingEntry } from '../lib/contract';
   import { conflictsWith } from '../lib/timeGrid';
@@ -39,8 +39,11 @@
   // A send that found something missing: the fields say it (formErrors.ts).
   let attempted = $state(false);
   let formEl: HTMLFormElement | undefined = $state();
-  const isDirty = (): boolean => (form?.title.trim() ?? '') !== '' || files.length > 0;
+  const isDirty = (): boolean =>
+    (form !== null && opened !== null && meetingFormChanged(form, opened)) || files.length > 0 || ownNotify.trim() !== '';
   let form = $state<MeetingForm | null>(null);
+  /** The form as it was opened, to know what was touched. */
+  let opened: MeetingForm | null = null;
   let answer = $state<{ key: string; value: MeetingPreview } | null>(null);
   const formKey = $derived(JSON.stringify(form));
   const preview = $derived<MeetingPreview | null>(answer && answer.key === formKey ? answer.value : null);
@@ -75,6 +78,7 @@
     if (!dialog) return;
     if (app.meetingDraft !== null && !dialog.open) {
       form = { repeat: '', repeatUntil: '', except: [], ...($state.snapshot(app.meetingDraft) as MeetingForm) };
+      opened = $state.snapshot(form) as MeetingForm;
       answer = null;
       files = [];
       screenshot = false;

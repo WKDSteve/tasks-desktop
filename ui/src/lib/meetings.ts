@@ -52,6 +52,16 @@ export interface MeetingForm {
   overlapOk?: boolean;
 }
 
+/**
+ * Whether closing the form would lose something: a field differs from the form as it was opened (a form opened with
+ * values, from the quick line or a day of the calendar, counts only once something is changed). A participant row
+ * counts once it has a name or an address; an empty row just added loses nothing.
+ */
+export function meetingFormChanged(form: MeetingForm, opened: MeetingForm): boolean {
+  const kept = (f: MeetingForm) => ({ ...f, participants: f.participants.filter((p) => p.name.trim() !== '' || p.email.trim() !== '') });
+  return JSON.stringify(kept(form)) !== JSON.stringify(kept(opened));
+}
+
 /** The notifications offered as chips (concept 4.7); any other is typed. */
 export const NOTIFY_PRESETS = ['-15m', '-1h', '-1d@18:00', '-0d@08:00'] as const;
 

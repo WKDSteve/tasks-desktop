@@ -124,19 +124,15 @@ return {
     },
     { press = "Escape", note = "Escape" },
     {
-      wait = "document.querySelector('"
-        .. FORM
-        .. "') === null || document.querySelector('"
-        .. FORM
-        .. " .leave-ask') !== null",
+      wait = "document.querySelector('" .. FORM .. " .leave-ask') !== null",
       timeout = 5000,
-      note = "the form closes, or asks first",
+      note = "a participant was entered: the form asks first",
     },
     {
       expect = "(document.querySelector('"
         .. FORM
         .. " .leave-ask button:first-of-type')?.click(), true)",
-      note = "Discard, when it asks",
+      note = "Discard",
     },
     {
       wait = "document.querySelector('" .. FORM .. "') === null",
