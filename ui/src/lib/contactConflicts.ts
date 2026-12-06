@@ -7,7 +7,30 @@
 import type { Op } from './api';
 import type { App } from './app.svelte';
 import { formatValue, type Conflict, type Difference } from './conflicts';
+import { contactsText, type ContactsKey } from './contactsTexts';
 import type { ContactEntry } from './contract';
+import type { Lang } from './i18n';
+
+/** The keys a change of a contact can hold (`contactSetOp`), by the word of the form that edits them. */
+const CONTACT_KEYS: Record<string, ContactsKey> = {
+  name: 'contactform.name',
+  area: 'contact.area',
+  org: 'contact.org',
+  role: 'contact.role',
+  tz: 'contact.tz',
+  emails: 'contact.mail',
+  phones: 'contact.phone',
+  tags: 'contact.tags',
+};
+
+/**
+ * A key of a refused change of a contact as the person knows it (the field's name, never a value); a key this version
+ * does not know is shown as it is.
+ */
+export function contactKeyLabel(lang: Lang, key: string): string {
+  const hit = Object.hasOwn(CONTACT_KEYS, key) ? CONTACT_KEYS[key] : undefined;
+  return hit ? contactsText(lang, hit) : key;
+}
 
 /**
  * For a refused change of a contact: each key that was wanted, what was wanted and what the contact has now (`-` while

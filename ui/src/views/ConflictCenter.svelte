@@ -6,7 +6,7 @@
   import type { ConflictItem } from 'appkit-ui/conflicts';
   import type { App } from '../lib/app.svelte';
   import { alreadyDone, differences, retryOp } from '../lib/conflicts';
-  import { contactDifferences, contactDoneAlready, contactRetryOp } from '../lib/contactConflicts';
+  import { contactDifferences, contactDoneAlready, contactKeyLabel, contactRetryOp } from '../lib/contactConflicts';
   import { labelOf, translate, type Key } from '../lib/i18n';
 
   let { app }: { app: App } = $props();
@@ -23,7 +23,6 @@
       tags: 'field.tags',
       remind: 'remind.field',
     };
-    // The keys of a contact that are not a task's (organisation, role, ...) are shown as they are.
     const hit = known[key];
     return hit ? t(hit) : key;
   }
@@ -47,7 +46,7 @@
           title: contact?.name ?? conflict.id,
           id: conflict.id,
           notes,
-          rows: contact && !same ? contactDifferences(conflict, contact).map((d) => ({ key: d.key, label: keyLabel(d.key), wanted: d.wanted, now: d.now })) : [],
+          rows: contact && !same ? contactDifferences(conflict, contact).map((d) => ({ key: d.key, label: contactKeyLabel(app.lang, d.key), wanted: d.wanted, now: d.now })) : [],
           actions: [
             ...(contactRetryOp(conflict, contact ?? undefined) !== null && !same
               ? [{ name: 'retry', label: t('conflicts.retry'), primary: true, disabled: app.saving }]
