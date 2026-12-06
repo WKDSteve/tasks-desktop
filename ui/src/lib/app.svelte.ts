@@ -6054,13 +6054,13 @@ export class App {
         // An engine that is not there says nothing about what it can do.
         this.capabilities = hello.engine.capabilities;
         // A board left open by an older engine would offer what it refuses.
-        if (this.view === 'board' && !this.can('reorder')) this.view = 'today';
-        if (this.view === 'done' && !this.can('finished')) this.view = 'today';
-        if (this.view === 'views' && !this.can('views')) this.view = 'today';
+        if (this.view === 'board' && !this.can('reorder')) this.#fallBack('today');
+        if (this.view === 'done' && !this.can('finished')) this.#fallBack('today');
+        if (this.view === 'views' && !this.can('views')) this.#fallBack('today');
         // The project tree as the start view (kept, or of the defaults) where this engine knows no projects.
-        if (this.view === 'tree' && !this.can('projects')) this.view = 'today';
+        if (this.view === 'tree' && !this.can('projects')) this.#fallBack('today');
         // The history of the statistics where this engine keeps no series: the overview of the same family.
-        if (this.view === 'statshistory' && !this.can('history')) this.view = 'stats';
+        if (this.view === 'statshistory' && !this.can('history')) this.#fallBack('stats');
         break;
       } catch {
         this.connection = 'offline';
@@ -6903,6 +6903,27 @@ export class App {
     } catch {
       // The old one stays.
     }
+  }
+
+  /** The start view fell back after hello; the history takes it in the entry of the place (`takeFallBack`). */
+  #fellBack = false;
+
+  /**
+   * The start view this engine cannot show is left for `view`: the place the history recorded is replaced, not followed
+   * by a second entry (Back would come to the view that falls back again, and nothing would happen). The view shown is
+   * the one remembered, as `setView` remembers the view it went to instead of the one asked for.
+   */
+  #fallBack(view: View): void {
+    this.view = view;
+    this.#fellBack = true;
+    safe(() => this.env.prefs.setItem('tasks-desktop.view', view));
+  }
+
+  /** Whether the view changed by a fall back of the start since the last call (history.ts asks at each record). */
+  takeFallBack(): boolean {
+    const fell = this.#fellBack;
+    this.#fellBack = false;
+    return fell;
   }
 
   setView(view: View): void {

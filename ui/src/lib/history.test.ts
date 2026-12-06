@@ -162,6 +162,32 @@ describe('installAppHistory', () => {
     expect(app.view).toBe('list');
   });
 
+  it('replaces the place the start fell back from instead of adding one: Back then leaves the page', () => {
+    const t = tab();
+    const app = fakeApp([]);
+    let fell = false;
+    app.takeFallBack = () => {
+      const was = fell;
+      fell = false;
+      return was;
+    };
+    const h = installAppHistory(app, t);
+    // The page starts on the project tree (a link, or the view kept); the engine then has no projects.
+    app.view = 'tree';
+    h.sync();
+    app.view = 'today';
+    fell = true;
+    h.sync();
+    expect(places(t)).toEqual([{ view: 'today', selectedId: null }]);
+    // The next place the person goes to is a step of its own again.
+    app.view = 'list';
+    h.sync();
+    expect(places(t)).toEqual([
+      { view: 'today', selectedId: null },
+      { view: 'list', selectedId: null },
+    ]);
+  });
+
   it('opens the view alone when the task of the entry is gone, in the same entry', () => {
     const t = tab();
     const app = fakeApp(['a/1']);

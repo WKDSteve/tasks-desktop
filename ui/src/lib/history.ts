@@ -166,6 +166,8 @@ export interface HistoryApp {
   setStats(dim: StatDim, sort: StatSort): void;
   tasks: readonly { id: string }[];
   setView(view: View): void;
+  /** Whether the view changed by a fall back of the start (a view this engine cannot show) since the last call. */
+  takeFallBack?(): boolean;
   select(id: string | null): void;
   peek(id: string): void;
   closePeek(): void;
@@ -261,6 +263,8 @@ export function installAppHistory(
   });
   return {
     sync() {
+      // A view the start fell back from is no place the person went to: its entry takes the view shown instead.
+      const fellBack = app.takeFallBack?.() ?? false;
       const now: Place = {
         view: app.view,
         selectedId: app.selectedId,
@@ -295,7 +299,7 @@ export function installAppHistory(
         now.selectedId === null &&
         last.view === now.view &&
         !app.tasks.some((t) => t.id === last?.selectedId);
-      nav.record(now, vanished ? { replace: true } : undefined);
+      nav.record(now, vanished || fellBack ? { replace: true } : undefined);
       last = now;
     },
     stop: () => {

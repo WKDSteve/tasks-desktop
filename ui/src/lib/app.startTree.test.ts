@@ -22,4 +22,19 @@ describe('the project tree as the start view', () => {
     const m = await started([]);
     expect(m.app.view).toBe('today');
   });
+
+  // The fall back is no step of the person: the history replaces the place (history.ts), and the view remembered is the
+  // one shown, as setView remembers it (the next start does not fall back again).
+  it('tells the history once, and remembers today', async () => {
+    const m = await started([]);
+    expect(m.prefs.get('tasks-desktop.view')).toBe('today');
+    expect(m.app.takeFallBack()).toBe(true);
+    expect(m.app.takeFallBack()).toBe(false);
+  });
+
+  it('tells nothing where the engine knows projects', async () => {
+    const m = await started(['projects']);
+    expect(m.app.takeFallBack()).toBe(false);
+    expect(m.prefs.get('tasks-desktop.view')).toBe('tree');
+  });
 });
