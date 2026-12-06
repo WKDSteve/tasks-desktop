@@ -35,6 +35,8 @@
   const preview = $derived<ContactPreview | null>(answer && answer.key === formKey ? answer.value : null);
   const isNew = $derived(form !== null && form.id === undefined);
   const dirty = $derived(form !== null && opened !== null && isDirty(form, opened));
+  /** The text differs from the one read: saving writes it, even when the dry run of the fields says nothing changed. */
+  const textChanged = $derived(form?.body !== undefined && bodyWas !== null && form.body.trim() !== bodyWas.trim());
   const zones = $derived(Intl.supportedValuesOf('timeZone'));
   const tooMany = $derived(form !== null && (splitList(form.emails).length > MAX_LIST || splitList(form.phones).length > MAX_LIST));
 
@@ -211,7 +213,7 @@
       {/if}
 
       <p class="preview" role="status" aria-live="polite">
-        {#if preview?.kind === 'ok' && preview.changed}
+        {#if preview?.kind === 'ok' && (preview.changed || textChanged)}
           {t('contactform.will', { id: preview.id })}
         {:else if preview?.kind === 'ok'}
           <span class="muted">{t('contactform.unchanged')}</span>

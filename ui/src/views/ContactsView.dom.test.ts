@@ -285,6 +285,10 @@ describe('the form of a contact', () => {
     const text = root.querySelector<HTMLTextAreaElement>('[data-contact-body]')!;
     expect(text.value).toBe(body.trim());
     type(text, `${body.trim()}\n- 2026-12-06: called back`);
+    // only the text changed: the dry run of the fields says nothing, the form still says it will save
+    await new Promise((r) => setTimeout(r, 400));
+    await settle();
+    expect(root.querySelector('.preview')!.textContent).toContain('pub/rick');
     // a changed text is a changed form: Esc asks
     const esc = new Event('cancel', { cancelable: true });
     root.querySelector<HTMLDialogElement>('dialog')!.dispatchEvent(esc);
