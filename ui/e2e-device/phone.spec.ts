@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { expect, test, type CDPSession, type Page, type Response } from '@playwright/test';
 import { STATE } from '../e2e/global';
-import { origin, pairingLink, port } from '../e2e/hub';
+import { origin, pairingLink, port, removeFile } from '../e2e/hub';
 import {
   assertChromeInFront,
   chromeTab,
@@ -367,6 +367,12 @@ test('the competence map: drawn with its arrows, a requirement not released as a
       'docmap-desktop/device-map-secret-d001',
     ]),
   ];
+  // What the hub gives the phone, not only what the page draws: the path not released is in no answer either.
+  const bodies: Promise<string>[] = [];
+  const onResponse = (r: Response): void => {
+    if (r.url().includes('/api/')) bodies.push(r.text().catch(() => ''));
+  };
+  page.on('response', onResponse);
   try {
     await page.getByRole('button', { name: 'Learn', exact: true }).click();
     await page.getByTestId('learn-pathmap').click();
@@ -384,19 +390,31 @@ test('the competence map: drawn with its arrows, a requirement not released as a
     const html = await page.content();
     expect(html).not.toContain('SECRET');
     expect(html).not.toContain('device-map-secret');
+    const answers = (await Promise.all(bodies)).join('\n');
+    // the answers were read at all: the paths of the map are in them
+    expect(answers).toContain('lib.nvim/device-map-next-d001');
+    expect(answers).not.toContain('SECRET');
+    expect(answers).not.toContain('device-map-secret');
+    expect(answers).not.toContain('docmap-desktop');
     // The page itself never scrolls sideways on the phone.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await axeClean();
 
     // A finger on the box of next opens the path; back returns to the map.
+    // The box itself into view (a wide map scrolls inside its canvas, so the canvas alone may leave it outside).
     await canvas.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await next.scrollIntoViewIfNeeded();
     const box = (await next.boundingBox())!;
+    const width = await page.evaluate(() => window.innerWidth);
+    expect(box.x + box.width / 2, 'the middle of the box is on the screen').toBeLessThan(width);
     await tap(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page.getByTestId('path-title')).toContainText('Map next d001');
     await page.getByRole('button', { name: '← Competence map' }).click();
     await expect(next).toBeVisible();
   } finally {
-    for (const f of files) rmSync(f, { force: true });
+    page.off('response', onResponse);
+    // removeFile, not rmSync: the watcher or the engine may hold a file a moment (EPERM would hide the real failure)
+    for (const f of files) removeFile(f);
   }
 });
 
@@ -433,8 +451,8 @@ test('a milestone opened as from its notice: the congratulation with its title a
     await page.getByRole('button', { name: '← Today' }).click();
     await expect(page.getByTestId('milestone-cheer')).toHaveCount(0);
   } finally {
-    rmSync(file, { force: true });
-    rmSync(path, { force: true });
+    removeFile(file);
+    removeFile(path);
   }
 });
 
