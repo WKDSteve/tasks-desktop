@@ -4,7 +4,8 @@
   // address or a number in the words), so the rules are not written a second time here. Esc and a click beside the
   // dialog do not throw a changed form away unasked: the dialog asks first. A change is made on the version the form
   // was opened on; a change by someone else in between ends in the conflict center, not in an overwrite. The words are
-  // the chunk's (lib/contactsTexts.ts).
+  // the chunk's (lib/contactsTexts.ts). The text of an existing contact (its notes too) is in the form where the engine
+  // changes it by operation (`contact_text`) and sent it whole; otherwise it is changed in the file.
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
   import type { App } from '../lib/app.svelte';
   import { isDirty, MAX_LIST, splitList, type ContactForm, type ContactPreview } from '../lib/contacts';
@@ -25,6 +26,8 @@
   let opened = $state<ContactForm | null>(null);
   /** The contact being changed, as the engine has it now (the form's keys are judged against it). */
   let before = $state<ContactEntry | null>(null);
+  /** The text of the contact being changed as it was read; `null` while it is not read, or not changed here. */
+  let bodyWas = $state<string | null>(null);
   let answer = $state<{ key: string; value: ContactPreview } | null>(null);
   let asking = $state(false);
   let busy = $state(false);
@@ -47,6 +50,7 @@
       form = { ...($state.snapshot(app.contactDraft) as ContactForm) };
       opened = { ...form };
       before = null;
+      bodyWas = null;
       answer = null;
       asking = false;
       dialog.showModal();
@@ -54,19 +58,44 @@
     if (app.contactDraft === null && dialog.open) dialog.close();
   });
 
-  // A contact to change is read once: the form's keys are judged against what the engine has now.
+  // A contact to change is read once: the form's keys are judged against what the engine has now, and its text is put
+  // into the form (where the engine changes it, and only when it sent it whole: a cut text would be written short).
   $effect(() => {
     const id = app.contactDraft?.id;
     if (id === undefined) return;
     const abort = new AbortController();
+    const withText = app.can('contact_text');
     app
       .readContact(id, abort.signal)
       .then((doc) => {
-        if (!abort.signal.aborted) before = doc.contact;
+        if (abort.signal.aborted) return;
+        before = doc.contact;
+        if (withText && !doc.body_truncated && form !== null && opened !== null && form.body === undefined) {
+          const body = doc.body.trim();
+          bodyWas = body;
+          form.body = body;
+          opened = { ...opened, body };
+        }
       })
       .catch(() => {});
     return () => abort.abort();
   });
+
+  /**
+   * The fields were written, the text was not (the file moved on, or the engine refused it): the form keeps what was
+   * typed and goes on from the contact as it is now, so that saving again writes the text and nothing else.
+   */
+  async function readAgain(id: string): Promise<void> {
+    try {
+      const doc = await app.readContact(id);
+      if (form === null || form.id !== id) return;
+      before = doc.contact;
+      bodyWas = doc.body.trim();
+      form.etag = doc.contact.etag;
+    } catch {
+      // the form stays as it is; saving again is refused with its reason
+    }
+  }
 
   // The dry run follows the form, a moment after the last key; an answer for an older form is dropped.
   $effect(() => {
@@ -102,7 +131,9 @@
     if (busy || app.saving || form === null || !canSave) return;
     busy = true;
     try {
-      await saveContact(app, $state.snapshot(form) as ContactForm, before);
+      const sent = $state.snapshot(form) as ContactForm;
+      const saved = await saveContact(app, sent, before, bodyWas);
+      if (saved === 'text_failed' && sent.id !== undefined) await readAgain(sent.id);
     } finally {
       busy = false;
     }
@@ -171,6 +202,11 @@
         <label data-hint={t('contactform.notes.hint')}>
           <span>{t('contactform.notes')}</span>
           <textarea spellcheck="true" bind:value={form.notes} rows="4" maxlength="20000" data-contact-notes></textarea>
+        </label>
+      {:else if form.body !== undefined}
+        <label data-hint={t('contactform.text.hint')}>
+          <span>{t('contactform.text')}</span>
+          <textarea spellcheck="true" bind:value={form.body} rows="8" maxlength="100000" data-contact-body></textarea>
         </label>
       {/if}
 

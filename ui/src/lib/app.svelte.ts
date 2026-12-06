@@ -77,6 +77,12 @@ import { expandAreas, isAreaGroup, NO_AREA, type AreaGroupInfo } from './areaGro
 import type { AssetAnswer, AssetOwner, ReportFileAnswer, FinishedQuery, LearnEvidenceQuery, LearnHistoryQuery, LearnNextQuery, LearnNotesQuery, Op } from './api';
 import { adoptOps, followUpOp, runAnswer, type Answer, type AnswerKind } from './agentAnswer';
 
+/** The way back of a write followed by that of the earlier write it completes (`undoAfter`): one Undo, the later first. */
+function joinUndo(own: Op[] | undefined, after: Op[] | undefined): Op[] | undefined {
+  if (after === undefined || after.length === 0) return own;
+  return [...(own ?? []), ...after];
+}
+
 /** The note an inverse of `node_set` carries (capability `node_note`), as a part of the operation; none: `{}`. */
 function noteOf(inv: object): { note?: string } {
   const note = (inv as { note?: unknown }).note;
@@ -2703,6 +2709,11 @@ export class App {
        * went through and the engine named none. The engine judges it like any other write.
        */
       undoWith?: Op[];
+      /**
+       * The way back of an earlier write this one completes (`undoOf` of its answer): put on the toast after this
+       * write's own, so one Undo takes both back, the later first.
+       */
+      undoAfter?: Op[];
     } = {},
   ): Promise<Result | null> {
     // Every way to change a task ends here (keys, palette, menus, drops): refused with the reason, nothing is sent.
@@ -2732,7 +2743,7 @@ export class App {
       } else if (failed) {
         const code = failed.error?.code ?? 'failed';
         // What went through before the failure can still be taken back.
-        const undo = opts.undoable === false ? undefined : this.inverseOf(result);
+        const undo = opts.undoable === false ? undefined : joinUndo(this.inverseOf(result), opts.undoAfter);
         if (code === 'conflict') this.say('error', 'write.conflict', {}, undo);
         else if (code === 'not_found') this.say('error', 'write.not_found', {}, undo);
         else if (code === 'exists') this.say('error', 'write.exists', {}, undo);
@@ -2740,7 +2751,7 @@ export class App {
           this.say('error', 'write.invalid', { message: failed.error?.message ?? code }, undo);
         } else this.say('error', 'write.failed', { code }, undo);
       } else {
-        const undo = opts.undoable === false ? undefined : (this.inverseOf(result) ?? opts.undoWith);
+        const undo = opts.undoable === false ? undefined : joinUndo(this.inverseOf(result) ?? opts.undoWith, opts.undoAfter);
         // A reorder numbers the neighbours where the spot needs it: more than one file is told.
         const files = result.results.reduce((n, r) => n + (r.writes ?? 0), 0);
         // A finish (`done`, a point of a path, a path) that started routines waiting for it says when they are due.
@@ -2822,6 +2833,11 @@ export class App {
   private async readAfter(ops: readonly Op[]): Promise<void> {
     await this.refresh();
     if (ops.some((op) => op.op === 'view_save' || op.op === 'view_delete')) await this.readViews();
+  }
+
+  /** The operations that take back what `result` did, for a write that completes it (`undoAfter`). */
+  undoOf(result: Result): Op[] | undefined {
+    return this.inverseOf(result);
   }
 
   /** The operations that take back what `result` did (only when every entry has one). */

@@ -147,7 +147,8 @@
       <h3>{t('contact.text')}</h3>
       <p class="text" data-contact-text>{c.summary}</p>
     {/if}
-    {#if canWrite}<p class="muted small">{t('contact.notes_file')}</p>{/if}
+    <!-- the form changes the text where the engine has the operation and sent the text whole -->
+    {#if canWrite && (!app.can('contact_text') || doc.body_truncated)}<p class="muted small" data-contact-notes-file>{t('contact.notes_file')}</p>{/if}
 
     {#if doc.history !== undefined}
       <h3>{t('contact.history')}</h3>

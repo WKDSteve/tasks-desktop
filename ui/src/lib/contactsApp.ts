@@ -7,7 +7,7 @@
 import type { App } from './app.svelte';
 import { ApiError } from './api';
 import { CONFLICT_CODES } from './conflicts';
-import { contactNewOp, contactSetOp, type ContactForm, type ContactPreview } from './contacts';
+import { contactBodyOp, contactNewOp, contactSetOp, type ContactForm, type ContactPreview } from './contacts';
 import type { ContactEntry } from './contract';
 
 /** The pages (100 contacts each) the list of the contacts reads at most. */
@@ -47,23 +47,49 @@ export async function previewContact(app: App, form: ContactForm, before: Contac
 }
 
 /**
- * Make the contact of the form, or change `before` into it. True when it was written (or there was nothing to write);
- * a refusal is told, a conflict also waits in the conflict center. The form and the page close: a dialog on top would
- * cover the toast with its way back (Undo), and the list below shows the contact.
+ * Make the contact of the form, or change `before` into it, and its text when the form holds one (`body`, read as
+ * `bodyWas`). True when it was written (or there was nothing to write); a refusal is told, a conflict of the fields also
+ * waits in the conflict center. The form and the page close: a dialog on top would cover the toast with its way back
+ * (Undo), and the list below shows the contact.
+ *
+ * The fields and the text are two writes: the engine checks the version (`if_match`) of each operation against the
+ * file, and the first changes it. The text goes on the version the fields left (`etag_after`), and one Undo takes both
+ * back. `'text_failed'`: the fields were written, the text was not (the form keeps it, with the reason told).
  */
-export async function saveContact(app: App, form: ContactForm, before: ContactEntry | null): Promise<boolean> {
+export async function saveContact(
+  app: App,
+  form: ContactForm,
+  before: ContactEntry | null,
+  bodyWas: string | null = null,
+): Promise<boolean | 'text_failed'> {
   if (app.phase !== 'ready' || !app.canMakeContacts) return false;
   const op = before === null ? contactNewOp(form, app.lang) : contactSetOp(form, before);
+  const text = before !== null && bodyWas !== null ? contactBodyOp(form, bodyWas, form.etag) : null;
   if (op === null) {
+    if (text === null) {
+      app.closeContactForm();
+      return true;
+    }
+    // only the text changed
+    const result = await app.write([text]);
+    if (result?.results[0]?.ok !== true) return false;
     app.closeContactForm();
+    app.closeContact();
     return true;
   }
-  const result = await app.write([op]);
+  const result = await app.write([op], text === null ? {} : { onAnswer: (answer) => answer.results[0]?.ok === true });
   const entry = result?.results[0];
   // A change the file moved on from is kept in the conflict center (with what was typed): the dialogs close for it too,
-  // or they would cover the toast and the button of the center. Any other refusal leaves the form open, with its reason.
+  // or they would cover the toast and the button of the center. Any other refusal leaves the form open, with its reason,
+  // and so does a conflict when the form holds a changed text: the center keeps the fields, not the text.
   const refusedForGood = entry?.error?.code !== undefined && CONFLICT_CODES.includes(entry.error.code);
-  if (!entry?.ok && !refusedForGood) return false;
+  if (!entry?.ok && (!refusedForGood || text !== null)) return false;
+  if (entry?.ok && text !== null) {
+    const onVersion = entry.etag_after ? contactBodyOp(form, bodyWas ?? '', entry.etag_after) : null;
+    const undoAfter = result ? app.undoOf(result) : undefined;
+    const second = onVersion ? await app.write([onVersion], undoAfter ? { undoAfter } : {}) : null;
+    if (second?.results[0]?.ok !== true) return 'text_failed';
+  }
   app.closeContactForm();
   app.closeContact();
   return entry?.ok === true;

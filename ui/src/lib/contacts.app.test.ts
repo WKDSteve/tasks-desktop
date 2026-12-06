@@ -112,6 +112,68 @@ describe('a refused change of a contact', () => {
   });
 });
 
+describe('the text of an existing contact (capability contact_text)', () => {
+  const ok = (op: string, after: string, inverse: Record<string, unknown>): Result =>
+    ({
+      kind: 'tasks.result',
+      ok: true,
+      dry_run: false,
+      results: [{ n: 1, op, ok: true, outcome: 'changed', id: 'pub/rick', changed_ids: ['pub/rick'], etag_after: after, inverse }],
+    }) as unknown as Result;
+  const WAS = 'Old text\n\n## Notizen\n\n- old note';
+  const NOW = 'Old text\n\n## Notizen\n\n- new note';
+  const setInverse = { op: 'contact_set', id: 'pub/rick', patch: { role: 'Support' }, if_match: 'sha256:fields' };
+  const bodyInverse = { op: 'set_body', id: 'pub/rick', body: WAS, if_match: 'sha256:text' };
+
+  it('writes the fields on the version of the form, then the text on the version they left, with one way back', async () => {
+    const m = await boot(['contacts', 'contact', 'contact_text']);
+    m.app.openContactDraft(formOfContact(RICK));
+    m.hub.ops_queue = [ok('contact_set', 'sha256:fields', setInverse), ok('set_body', 'sha256:text', bodyInverse)];
+    const form = { ...formOfContact(RICK), role: 'Lead', body: `\n${NOW}\n` };
+    expect(await saveContact(m.app, form, RICK, WAS)).toBe(true);
+    expect(m.hub.sent.map((r) => r.ops)).toEqual([
+      [{ op: 'contact_set', id: 'pub/rick', patch: { role: 'Lead' }, if_match: 'sha256:old' }],
+      [{ op: 'set_body', id: 'pub/rick', body: NOW, if_match: 'sha256:fields' }],
+    ]);
+    expect(m.app.contactDraft).toBeNull();
+    // one Undo: the text first, then the fields, each on the version its write left
+    expect(m.app.toast?.undo).toEqual([bodyInverse, setInverse]);
+  });
+
+  it('writes only the text when only the text changed, and nothing for the same text with other blanks', async () => {
+    const m = await boot(['contacts', 'contact', 'contact_text']);
+    m.app.openContactDraft(formOfContact(RICK));
+    m.hub.ops_queue = [ok('set_body', 'sha256:text', bodyInverse)];
+    expect(await saveContact(m.app, { ...formOfContact(RICK), body: NOW }, RICK, WAS)).toBe(true);
+    expect(m.hub.sent.map((r) => r.ops)).toEqual([[{ op: 'set_body', id: 'pub/rick', body: NOW, if_match: 'sha256:old' }]]);
+    expect(m.app.toast?.undo).toEqual([bodyInverse]);
+    m.app.openContactDraft(formOfContact(RICK));
+    expect(await saveContact(m.app, { ...formOfContact(RICK), body: `  ${WAS}\n` }, RICK, WAS)).toBe(true);
+    expect(m.hub.sent).toHaveLength(1);
+  });
+
+  it('keeps the form with the text when the text is refused after the fields were written', async () => {
+    const m = await boot(['contacts', 'contact', 'contact_text']);
+    m.app.openContactDraft(formOfContact(RICK));
+    const refusedText = { kind: 'tasks.result', ok: false, dry_run: false, results: [{ n: 1, op: 'set_body', ok: false, error: { code: 'conflict', message: 'moved on' } }] } as unknown as Result;
+    m.hub.ops_queue = [ok('contact_set', 'sha256:fields', setInverse), refusedText];
+    expect(await saveContact(m.app, { ...formOfContact(RICK), role: 'Lead', body: NOW }, RICK, WAS)).toBe('text_failed');
+    expect(m.app.contactDraft).not.toBeNull();
+    // the fields written can still be taken back
+    expect(m.app.toast?.undo).toEqual([setInverse]);
+  });
+
+  it('keeps the form with the text when the fields are refused as a conflict', async () => {
+    const m = await boot(['contacts', 'contact', 'contact_text']);
+    m.app.openContactDraft(formOfContact(RICK));
+    m.hub.next_ops = refused('conflict');
+    expect(await saveContact(m.app, { ...formOfContact(RICK), role: 'Lead', body: NOW }, RICK, WAS)).toBe(false);
+    expect(m.hub.sent).toHaveLength(1);
+    expect(m.app.contactDraft).not.toBeNull();
+    expect(m.app.conflicts).toHaveLength(1);
+  });
+});
+
 describe('the contacts in the state', () => {
   it('are offered with the two capabilities and not without', async () => {
     const on = await boot();

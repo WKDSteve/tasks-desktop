@@ -184,6 +184,52 @@ test('Contacts: a change writes only what changed, Undo brings the old value bac
   expect(problems).toEqual([]);
 });
 
+test('Contacts: the form changes the notes and a field together; after a reload the note is there, one Undo takes both back', async ({ page }) => {
+  write('e2e-notes', 'E2e Notes Contact');
+  try {
+    const problems = await pair(page, '/#view=contacts');
+    await page.locator('[data-contact="lib.nvim/e2e-notes"]').click();
+    const view = page.getByRole('dialog', { name: 'E2e Notes Contact' });
+    await expect(view.locator('[data-contact-notes]')).toContainText('Likes tea.');
+    // the engine changes the text: no word about the file
+    await expect(view.locator('[data-contact-notes-file]')).toHaveCount(0);
+    await view.locator('[data-contact-edit]').click();
+    const form = page.getByRole('dialog', { name: 'Change the contact' });
+    const text = form.locator('[data-contact-body]');
+    await expect(text).toHaveValue(/Likes tea\./);
+    await text.fill('Knows the old setup.\n\n## Notes\nLikes green tea.');
+    await form.locator('[data-contact-role]').fill('Lead');
+    await expectAccessible(page);
+    await form.locator('[data-contact-save]').click();
+    await expect(form).toBeHidden();
+    const file = (): string => readFileSync(join(dir(), 'e2e-notes.md'), 'utf8');
+    await expect.poll(file).toContain('Likes green tea.');
+    expect(file()).toContain('role: Lead');
+    expect(file()).toContain(MAIL);
+
+    await page.reload();
+    await expect(page.getByRole('menubar')).toBeVisible();
+    await page.locator('[data-contact="lib.nvim/e2e-notes"]').click();
+    const again = page.getByRole('dialog', { name: 'E2e Notes Contact' });
+    await expect(again.locator('[data-contact-notes]')).toContainText('Likes green tea.');
+
+    // one Undo takes the text and the field back (a reload has no toast: change again, then undo)
+    await again.locator('[data-contact-edit]').click();
+    await expect(form.locator('[data-contact-body]')).toHaveValue(/Likes green tea\./);
+    await form.locator('[data-contact-body]').fill('Knows the old setup.\n\n## Notes\nLikes coffee.');
+    await form.locator('[data-contact-role]').fill('Boss');
+    await form.locator('[data-contact-save]').click();
+    await expect.poll(file).toContain('Likes coffee.');
+    expect(await statusText(page)).not.toContain('example.org');
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(file).toContain('Likes green tea.');
+    expect(file()).toContain('role: Lead');
+    expect(problems).toEqual([]);
+  } finally {
+    removeFile(join(dir(), 'e2e-notes.md'));
+  }
+});
+
 test('Contacts: a change of a contact that moved on waits in the conflict center and is tried again on the new version', async ({ page }) => {
   write('e2e-conflict', 'E2e Conflict');
   await pair(page, '/#view=contacts');

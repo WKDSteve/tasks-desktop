@@ -24,8 +24,13 @@ export interface ContactForm {
   phones: string;
   tz: string;
   tags: string;
-  /** Only for a new contact (the engine changes the text of an existing one in the file): its notes section. */
+  /** Only for a new contact: its notes section. */
   notes: string;
+  /**
+   * The text of an existing contact below its frontmatter, its notes section too, while the engine changes it by
+   * operation (capability `contact_text`) and has sent it whole; absent otherwise (the text is changed in the file).
+   */
+  body?: string;
 }
 
 /** The most entries a mail or phone list takes (`contacts.MAX_LIST` of the engine). */
@@ -132,6 +137,16 @@ export function contactSetOp(form: ContactForm, before: ContactEntry): Op | null
   }
   if (Object.keys(patch).length === 0) return null;
   return { op: 'contact_set', id: before.id, patch, ...(form.etag ? { if_match: form.etag } : {}) };
+}
+
+/**
+ * The operation that writes the text of the form (`set_body`) of an existing contact whose text was `was` when the form
+ * read it, on the version `etag`. The engine trims the text at both ends, so only another text is a change. `null`:
+ * the form holds no text, or the same.
+ */
+export function contactBodyOp(form: ContactForm, was: string, etag: string | undefined): Op | null {
+  if (form.id === undefined || form.body === undefined || form.body.trim() === was.trim()) return null;
+  return { op: 'set_body', id: form.id, body: form.body.trim(), ...(etag ? { if_match: etag } : {}) };
 }
 
 /** Whether the form differs from the one it was opened with (what Esc must not throw away unasked). */

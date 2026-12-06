@@ -273,6 +273,52 @@ describe('the form of a contact', () => {
     expect(m.app.toast?.undo).toEqual([{ op: 'contact_set', id: 'pub/rick', patch: { role: 'Before' }, if_match: 'c-after' }]);
   });
 
+  it('shows and saves the text and the notes of a contact where the engine changes them, else says to use the file', async () => {
+    const body = '\nWorks on the hub.\n\n## Notizen\n\n- 2026-12-01: met at the fair\n';
+    const m = await boot([RICK], ['contacts', 'contact', 'contact_text']);
+    m.hub.contactBodies.set('pub/rick', { body, notes: '- 2026-12-01: met at the fair' });
+    m.app.openContact('pub/rick');
+    const page = await show(ContactPage, m);
+    expect(page.querySelector('[data-contact-notes-file]')).toBeNull();
+    m.app.openContactDraft(formOfContact(RICK));
+    const root = await show(ContactForm, m);
+    const text = root.querySelector<HTMLTextAreaElement>('[data-contact-body]')!;
+    expect(text.value).toBe(body.trim());
+    type(text, `${body.trim()}\n- 2026-12-06: called back`);
+    // a changed text is a changed form: Esc asks
+    const esc = new Event('cancel', { cancelable: true });
+    root.querySelector<HTMLDialogElement>('dialog')!.dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
+    root.querySelector<HTMLFormElement>('form')!.requestSubmit();
+    await settle();
+    expect(m.hub.sent.at(-1)?.ops).toEqual([
+      { op: 'set_body', id: 'pub/rick', body: `${body.trim()}\n- 2026-12-06: called back`, if_match: 'sha256:rick' },
+    ]);
+    expect(m.app.contactDraft).toBeNull();
+  });
+
+  it('has no text field and keeps the word about the file for an engine without contact_text', async () => {
+    const m = await boot([RICK]);
+    m.hub.contactBodies.set('pub/rick', { body: 'Text', notes: '' });
+    m.app.openContact('pub/rick');
+    const page = await show(ContactPage, m);
+    expect(page.querySelector('[data-contact-notes-file]')).not.toBeNull();
+    m.app.openContactDraft(formOfContact(RICK));
+    const root = await show(ContactForm, m);
+    expect(root.querySelector('[data-contact-body]')).toBeNull();
+  });
+
+  it('has no text field for a text the engine sent cut: it would be written short', async () => {
+    const m = await boot([RICK], ['contacts', 'contact', 'contact_text']);
+    m.hub.contactBodies.set('pub/rick', { body: 'Text, cut', body_truncated: true, notes: '' });
+    m.app.openContact('pub/rick');
+    const page = await show(ContactPage, m);
+    expect(page.querySelector('[data-contact-notes-file]')).not.toBeNull();
+    m.app.openContactDraft(formOfContact(RICK));
+    const root = await show(ContactForm, m);
+    expect(root.querySelector('[data-contact-body]')).toBeNull();
+  });
+
   it('does not throw a changed form away on Esc, and asks; an untouched form closes at once', async () => {
     const m = await boot([]);
     m.app.openContactForm({ area: 'pub' });
