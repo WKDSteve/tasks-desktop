@@ -3042,13 +3042,15 @@ pub(super) fn device_op_shape(op: &serde_json::Value) -> bool {
             });
     }
     if name == "contact_new" {
-        return map
-            .get("fields")
-            .and_then(serde_json::Value::as_object)
-            .is_none_or(|f| {
+        // No fields at all is a contact with a name only; fields that are not an object are refused here, not
+        // left to the engine.
+        return match map.get("fields") {
+            None => true,
+            Some(f) => f.as_object().is_some_and(|f| {
                 f.keys()
                     .all(|k| DEVICE_CONTACT_FIELDS.contains(&k.as_str()))
-            });
+            }),
+        };
     }
     if name == "meeting_capture" {
         return map

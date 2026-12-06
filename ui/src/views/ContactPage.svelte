@@ -91,7 +91,7 @@
       <div class="problems" role="status" data-contact-problems>
         <strong>{t('contact.problems')}</strong>
         <ul>
-          {#each c.problems as p (p.code + p.msg)}<li>{p.msg}</li>{/each}
+          {#each c.problems as p, i (i)}<li>{p.msg}</li>{/each}
         </ul>
       </div>
     {/if}
@@ -102,7 +102,7 @@
       {#if c.emails.length > 0}
         <dt>{t('contact.mail')}</dt>
         <dd data-contact-mails>
-          {#each c.emails as email (email)}
+          {#each c.emails as email, i (i)}
             {@const href = mailHref(email)}
             {#if href}
               <a {href} aria-label={t('contact.write_to', { name: c.name })} data-contact-mail>{email}</a>
@@ -115,7 +115,7 @@
       {#if c.phones.length > 0}
         <dt>{t('contact.phone')}</dt>
         <dd data-contact-phones>
-          {#each c.phones as phone (phone)}
+          {#each c.phones as phone, i (i)}
             {@const href = telHref(phone)}
             {#if href}
               <a {href} aria-label={t('contact.call', { name: c.name })} data-contact-phone>{phone}</a>

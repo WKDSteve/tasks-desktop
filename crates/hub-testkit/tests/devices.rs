@@ -402,6 +402,10 @@ async fn ops_takes_from_a_phone_only_what_the_phone_page_sends_at_its_level() {
         json!({ "op": "contact_new", "area": "gamma.nvim", "name": "Rick", "fields": { "file": "x" } }),
         json!({ "op": "contact_new", "area": "gamma.nvim", "name": "Rick", "body": "text" }),
         json!({ "op": "contact_new", "area": "gamma.nvim", "name": "Rick", "slug": "x" }),
+        // fields that are not an object (the hub judges the shape, not only the engine)
+        json!({ "op": "contact_new", "area": "gamma.nvim", "name": "Rick", "fields": "org=x" }),
+        json!({ "op": "contact_new", "area": "gamma.nvim", "name": "Rick", "fields": ["org"] }),
+        json!({ "op": "contact_new", "area": "gamma.nvim", "name": "Rick", "fields": null }),
         json!({ "op": "contact_set", "id": "gamma.nvim/rick", "patch": { "type": "x" } }),
         json!({ "op": "contact_set", "id": "gamma.nvim/rick", "patch": {} }),
         // a phone does not delete a contact: it has no button for it

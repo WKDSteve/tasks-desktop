@@ -166,6 +166,18 @@ describe('the page of a contact', () => {
     expect(phone.getAttribute('aria-label')).not.toContain('2345678');
   });
 
+  it('shows a file edited by hand with the same address, number and problem twice', async () => {
+    const twice = { code: 'email', msg: 'an email address is invalid' };
+    const m = await boot([
+      contact('pub/twin', { name: 'Twin', emails: [MAIL, MAIL], phones: [PHONE, PHONE], valid: false, problems: [twice, twice] } as Partial<ContactEntry>),
+    ]);
+    m.app.openContact('pub/twin');
+    const root = await show(ContactPage, m);
+    expect(root.querySelectorAll('[data-contact-mail]')).toHaveLength(2);
+    expect(root.querySelectorAll('[data-contact-phone]')).toHaveLength(2);
+    expect(root.querySelectorAll('[data-contact-problems] li')).toHaveLength(2);
+  });
+
   it('shows the meetings that name the person, the latest first, and opens one', async () => {
     const m = await boot([RICK], ['contacts', 'contact', 'meetings', 'meeting']);
     m.hub.contactBodies.set('pub/rick', {
