@@ -1,0 +1,119 @@
+# The Rust tests of tasks-desktop on macOS, with the real engine.
+#
+# Decided 2026-12-06 (Stefan, through the plan ALL/macos-bein-der-flotte of the tasks-vault): tasks-desktop gets macOS for
+# its hub tests only, no macOS build and no macOS release. The hub follows a folder task that moves to another area
+# (crates/hub-testkit/tests/real_events.rs) through the file events of the system; macOS reports a rename through FSEvents,
+# differently from Windows (job rust of ci.yml). This job runs `cargo test --workspace --locked` with
+# TASKS_DESKTOP_REQUIRE_ENGINE=1 on a hosted Mac, so that needs no device.
+#
+# Its own workflow, not a job of ci.yml: the rolling build reads the green runs of ci.yml only, so a red Mac does not hold
+# back the Windows build. It runs on pushes to main that change what the Rust tests read (the paths of `rust` in
+# .github/ci-plan.txt), on branches ci/macos-* (to show it green before it lands), and by hand. The engine (tasks.nvim and
+# lib.nvim at the commits of engine.lock) is only read; Neovim is the macOS build of tools/nvim.lock, checked by its
+# SHA256 before anything of it is used. Actions are pinned by commit, the comment names the tag.
+
+name: macos
+
+on:
+  push:
+    branches: [main, "ci/macos-*"]
+    paths:
+      - "crates/**"
+      - "scripts/**"
+      - "assets/**"
+      - "e2e/**"
+      - "ui/**"
+      - "tools/**"
+      - ".github/workflows/macos.yml"
+      - "engine.lock"
+      - "mobile.lock"
+      - "Cargo.toml"
+      - "Cargo.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # A missing engine is a failure here, not a skipped test.
+  TASKS_DESKTOP_REQUIRE_ENGINE: "1"
+  # The phone page must be embedded (crates/tasks-hub/build.rs).
+  TASKS_HUB_REQUIRE_MOBILE: "1"
+  TASKS_ENGINE_DIR: ${{ github.workspace }}/engine/tasks.nvim
+  LIB_NVIM_DIR: ${{ github.workspace }}/engine/lib.nvim
+  NODE_VERSION: "26"
+  PNPM_VERSION: "10.29.2"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  rust:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Fetch the pinned engine (tasks.nvim) and lib.nvim
+        run: |
+          commit="$(sed -n 's/^commit *= *//p' engine.lock)"
+          lib_commit="$(sed -n 's/^lib_commit *= *//p' engine.lock)"
+          rm -rf engine
+          mkdir engine
+          git clone --quiet https://github.com/WKDSteve/tasks.nvim engine/tasks.nvim
+          git -C engine/tasks.nvim checkout --quiet "$commit"
+          git clone --quiet https://github.com/WKDSteve/lib.nvim engine/lib.nvim
+          git -C engine/lib.nvim checkout --quiet "$lib_commit"
+      # The macOS build of tools/nvim.lock; a checksum that does not match stops the job before it is unpacked.
+      - name: Neovim of tools/nvim.lock (macOS arm64)
+        run: |
+          url="$(sed -n 's/^macos_arm64_url *= *//p' tools/nvim.lock)"
+          sum="$(sed -n 's/^macos_arm64_sha256 *= *//p' tools/nvim.lock)"
+          test -n "$url" && test -n "$sum"
+          dir="$RUNNER_TEMP/nvim"
+          mkdir -p "$dir"
+          curl --fail --silent --show-error --location --output "$dir/nvim.tar.gz" "$url"
+          echo "$sum  $dir/nvim.tar.gz" | shasum -a 256 --check
+          tar -xzf "$dir/nvim.tar.gz" -C "$dir"
+          bin="$(dirname "$(find "$dir" -path '*/bin/nvim' -type f | head -n1)")"
+          test -x "$bin/nvim"
+          echo "$bin" >> "$GITHUB_PATH"
+      - run: nvim --version | head -n1 && cargo --version && pnpm --version
+      # The interface and the phone page are part of the binary (build.rs embeds both): built first.
+      - name: Build the interface
+        working-directory: ui
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Build the phone page
+        run: python3 tools/build-mobile.py
+      # A temp dir of this job, empty at the start; the count after the tests sees only what they left.
+      - name: Temp dir of this job
+        run: |
+          dir="$RUNNER_TEMP/job-temp-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir "$dir"
+          { echo "TMPDIR=$dir"; echo "TEMP=$dir"; echo "TMP=$dir"; echo "JOB_TEMP=$dir"; } >> "$GITHUB_ENV"
+      # As in the job rust of ci.yml: the tests of hub-testkit one at a time, the rest four at a time.
+      - id: test_workspace
+        run: cargo test --workspace --locked --no-fail-fast --exclude hub-testkit
+        env:
+          RUST_TEST_THREADS: "4"
+      - id: test_testkit
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --no-fail-fast -p hub-testkit -- --test-threads=1
+      - name: The tests left nothing in the temp dir
+        if: ${{ !cancelled() && steps.test_workspace.outcome == 'success' && steps.test_testkit.outcome == 'success' }}
+        run: node tools/check-temp-leftovers.mjs --dir "$JOB_TEMP" --strict --allow nvim --allow nvim.0
