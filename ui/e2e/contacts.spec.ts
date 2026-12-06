@@ -199,7 +199,7 @@ test('Contacts: the form changes the notes and a field together; after a reload 
     await expect(text).toHaveValue(/Likes tea\./);
     await text.fill('Knows the old setup.\n\n## Notes\nLikes green tea.');
     await form.locator('[data-contact-role]').fill('Lead');
-    await expectAccessible(page);
+    await expectAccessible(page, 'the form of a contact with its text');
     await form.locator('[data-contact-save]').click();
     await expect(form).toBeHidden();
     const file = (): string => readFileSync(join(dir(), 'e2e-notes.md'), 'utf8');
