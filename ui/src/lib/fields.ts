@@ -302,26 +302,27 @@ export interface BodySections {
 
 const SECTION_DEFS = {
   de: [
-    ['context', '## Kontext', '<!-- Warum, woher kam das. -->'],
-    ['acceptance', '## Akzeptanz', '<!-- was am Ende wahr sein muss, als Checkliste -->'],
-    ['notes', '## Notizen', '<!-- Entscheidungen, Sackgassen, Verweise. -->'],
+    ['context', '## Kontext'],
+    ['acceptance', '## Akzeptanz'],
+    ['notes', '## Notizen'],
   ],
   en: [
-    ['context', '## Context', '<!-- Why, where this came from. -->'],
-    ['acceptance', '## Acceptance', '<!-- what must be true at the end, as a checklist -->'],
-    ['notes', '## Notes', '<!-- Decisions, dead ends, references. -->'],
+    ['context', '## Context'],
+    ['acceptance', '## Acceptance'],
+    ['notes', '## Notes'],
   ],
 } as const;
 
 /**
  * The body of a new task from the three sections, as `:Tasks new` writes it (`mutate.body_sections` of tasks.nvim: the
- * same headings and the same hint comment for an empty section; a line of the acceptance without a checkbox becomes
- * `- [ ] line`). Empty when nothing was typed: the engine then writes the sections of its template itself.
+ * same headings; beside text an empty section is its bare heading, no template comment, which `check` would warn about
+ * as `empty-template-body`; a line of the acceptance without a checkbox becomes `- [ ] line`). Empty when nothing was
+ * typed: the engine then writes the sections of its template itself.
  */
 export function bodyFromSections(sections: BodySections, lang: 'de' | 'en'): string {
   if ([sections.context, sections.acceptance, sections.notes].every((text) => text.trim() === '')) return '';
   const out: string[] = [];
-  for (const [key, heading, hint] of SECTION_DEFS[lang]) {
+  for (const [key, heading] of SECTION_DEFS[lang]) {
     let text = sections[key].trim().replace(/\r\n?/g, '\n');
     if (text !== '' && key === 'acceptance') {
       text = text
@@ -329,7 +330,8 @@ export function bodyFromSections(sections: BodySections, lang: 'de' | 'en'): str
         .map((line) => (line.trim() === '' || /^\s*[-*]\s/.test(line) ? line : `- [ ] ${line.trim()}`))
         .join('\n');
     }
-    out.push(heading, '', text !== '' ? text : hint, '');
+    out.push(heading, '');
+    if (text !== '') out.push(text, '');
   }
   return out.join('\n');
 }

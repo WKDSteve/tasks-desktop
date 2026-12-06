@@ -204,31 +204,9 @@ describe('the body of a new task from its sections', () => {
     expect(bodyFromSections({ context: ' ', acceptance: '', notes: '\n' }, 'de')).toBe('');
   });
 
-  it('keeps the hint of an empty section and gives a plain acceptance line a checkbox', () => {
+  it('gives a plain acceptance line a checkbox', () => {
     const body = bodyFromSections({ context: 'Why', acceptance: 'works\n- [x] kept\n\nlast', notes: '' }, 'en');
-    expect(body).toBe(
-      [
-        '## Context',
-        '',
-        'Why',
-        '',
-        '## Acceptance',
-        '',
-        '- [ ] works',
-        '- [x] kept',
-        '',
-        '- [ ] last',
-        '',
-        '## Notes',
-        '',
-        '<!-- Decisions, dead ends, references. -->',
-        '',
-      ].join('\n'),
-    );
-  });
-
-  it('uses the German headings', () => {
-    expect(bodyFromSections({ context: '', acceptance: '', notes: 'n' }, 'de')).toContain('## Notizen\n\nn');
+    expect(body).toBe(['## Context', '', 'Why', '', '## Acceptance', '', '- [ ] works', '- [x] kept', '', '- [ ] last', '', '## Notes', ''].join('\n'));
   });
 });
 
@@ -250,8 +228,9 @@ describe('web links', () => {
 
 describe('the sections of a new task, pinned against tasks.nvim', () => {
   // The same two samples and strings are in `TESTS/tasks_form_spec.lua` of tasks.nvim (`mutate.body_sections`): the
-  // headings and hint comments are kept in two places, this is what makes one side name the other when it drifts.
-  it('write the English headings and hint as the engine does', () => {
+  // headings are kept in two places, this is what makes one side name the other when it drifts. Beside text an empty
+  // section is its bare heading, no template comment (`check` would warn `empty-template-body`).
+  it('write the English headings as the engine does', () => {
     expect(bodyFromSections({ context: 'Why', acceptance: 'works\n- [x] kept', notes: '' }, 'en')).toBe(
       [
         '## Context',
@@ -265,22 +244,16 @@ describe('the sections of a new task, pinned against tasks.nvim', () => {
         '',
         '## Notes',
         '',
-        '<!-- Decisions, dead ends, references. -->',
-        '',
       ].join('\n'),
     );
   });
 
-  it('write the German headings and hints as the engine does', () => {
+  it('write the German headings as the engine does', () => {
     expect(bodyFromSections({ context: '', acceptance: '', notes: 'n' }, 'de')).toBe(
       [
         '## Kontext',
         '',
-        '<!-- Warum, woher kam das. -->',
-        '',
         '## Akzeptanz',
-        '',
-        '<!-- was am Ende wahr sein muss, als Checkliste -->',
         '',
         '## Notizen',
         '',
