@@ -883,7 +883,7 @@ export class FakeHub {
   contactBodies = new Map<string, Partial<ContactDocument>>();
   /** What `contacts_export` was asked and what it answers (the text of the file and how many contacts it holds). */
   exportQueries: ContactsExportQuery[] = [];
-  exportAnswer: { text: string; count: number } = { text: 'BEGIN:VCARD\r\nEND:VCARD\r\n', count: 1 };
+  exportAnswer: { text: string; count: number; skipped?: string[] } = { text: 'BEGIN:VCARD\r\nEND:VCARD\r\n', count: 1 };
   async contactsExport(query: ContactsExportQuery): Promise<ContactsExport> {
     this.exportQueries.push({ ...query });
     return { kind: 'tasks.contacts_export', format: query.format, incomplete: [], ...this.exportAnswer } as unknown as ContactsExport;

@@ -78,6 +78,8 @@ const EN = {
   'io.export.saved': 'Saved {n} contacts as {name}.',
   'io.export.empty': 'No contact fits the filter: nothing saved.',
   'io.export.blocked': 'The browser did not save the file.',
+  'io.export.skipped': '{n} contacts are not valid (a broken address, number or zone) and are not in the file:',
+  'io.export.skipped.open': 'Opens the contact, to mend it.',
 } as const;
 
 type ContactsIoKey = keyof typeof EN;
@@ -156,6 +158,8 @@ const DE: Record<ContactsIoKey, string> = {
   'io.export.saved': '{n} Kontakte als {name} gespeichert.',
   'io.export.empty': 'Kein Kontakt passt zum Filter: nichts gespeichert.',
   'io.export.blocked': 'Der Browser hat die Datei nicht gespeichert.',
+  'io.export.skipped': '{n} Kontakte sind ungültig (kaputte Adresse, Nummer oder Zone) und fehlen in der Datei:',
+  'io.export.skipped.open': 'Öffnet den Kontakt, um ihn zu reparieren.',
 };
 
 export type { ContactsIoKey };

@@ -74,6 +74,8 @@
   let contacts = $state<ContactEntry[]>([]);
   let exporting = $state(false);
   let exported = $state<{ key: ContactsIoKey; params: Record<string, string | number> } | null>(null);
+  // The contacts the engine left out of the file as not valid, by id (a backup must not be silently short of them).
+  let skipped = $state<string[]>([]);
   const choices = $derived(contactChoices(contacts));
 
   $effect(() => {
@@ -163,8 +165,10 @@
     if (exporting) return;
     exporting = true;
     exported = null;
+    skipped = [];
     try {
       const outcome = await runExport(app, $state.snapshot(form) as ExportForm, localDay(new Date()), document);
+      skipped = outcome.skipped;
       exported =
         outcome.kind === 'saved'
           ? { key: 'io.export.saved', params: { n: outcome.count, name: outcome.name } }
@@ -340,6 +344,18 @@
           <p class="muted">{t('io.export.saving')}</p>
         {:else if exported}
           <p class={exported.key === 'io.export.saved' ? '' : 'bad'} data-io-exported>{t(exported.key, exported.params)}</p>
+          {#if skipped.length > 0}
+            <div class="bad" data-io-skipped>
+              <p>{t('io.export.skipped', { n: skipped.length })}</p>
+              <ul>
+                {#each skipped as id, i (i)}
+                  <li>
+                    <button type="button" class="link" data-hint={t('io.export.skipped.open')} data-io-skipped-id={id} onclick={() => { app.closeContactsIo(); app.openContact(id); }}>{id}</button>
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
         {/if}
       </div>
       <div class="actions">
@@ -429,6 +445,20 @@
   }
   .bad {
     color: var(--bad);
+  }
+  [data-io-skipped] ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  [data-io-skipped] .link {
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--accent);
+    cursor: pointer;
+    text-align: start;
+    overflow-wrap: anywhere;
   }
   .report {
     max-height: 16rem;

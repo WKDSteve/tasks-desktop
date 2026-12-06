@@ -171,8 +171,15 @@ export function exportMime(format: 'vcf' | 'csv'): string {
   return format === 'vcf' ? 'text/vcard;charset=utf-8' : 'text/csv;charset=utf-8';
 }
 
-/** The outcome of an export: how many contacts went into the file, or that the browser did not save it. */
-export type ExportOutcome = { kind: 'saved'; count: number; name: string } | { kind: 'empty' } | { kind: 'blocked' };
+/**
+ * The outcome of an export: how many contacts went into the file, or that the browser did not save it. `skipped`: the
+ * ids of the contacts in scope the engine left out because they are not valid (capability `contacts_export_skipped`;
+ * an older engine names none). Ids only, never an address or a number.
+ */
+export type ExportOutcome =
+  | { kind: 'saved'; count: number; name: string; skipped: string[] }
+  | { kind: 'empty'; skipped: string[] }
+  | { kind: 'blocked'; skipped: string[] };
 
 /**
  * Ask the engine for the file text and hand it to the person as a download. An export of no contact saves nothing.
@@ -180,8 +187,9 @@ export type ExportOutcome = { kind: 'saved'; count: number; name: string } | { k
  */
 export async function runExport(app: App, form: ExportForm, day: string, doc: Document, signal?: AbortSignal): Promise<ExportOutcome> {
   const answer = await app.env.hub.contactsExport(exportQuery(form), signal);
-  if (answer.count === 0) return { kind: 'empty' };
+  const skipped = Array.isArray(answer.skipped) ? answer.skipped.filter((id): id is string => typeof id === 'string') : [];
+  if (answer.count === 0) return { kind: 'empty', skipped };
   const name = exportFileName(form, day, app.lang === 'de' ? 'de' : 'en');
   const saved = saveBlob(doc, name, new Blob([answer.text], { type: exportMime(form.format) }));
-  return saved ? { kind: 'saved', count: answer.count, name } : { kind: 'blocked' };
+  return saved ? { kind: 'saved', count: answer.count, name, skipped } : { kind: 'blocked', skipped };
 }

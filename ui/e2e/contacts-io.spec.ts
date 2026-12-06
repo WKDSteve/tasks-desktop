@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
@@ -11,8 +11,8 @@ import { removeFile } from './hub';
 // (tasks.nvim/TESTS/fixtures/contacts): the menu entry opens the dialog, a picked vCard is a trial run first (nothing
 // written), its report names what would be made and never an address or a number, the import makes the files only on
 // confirm, a second import of the same file reports duplicates by the holder and makes nothing; the export of the
-// area as a CSV saves a file whose phone cells are text for a spreadsheet. The contacts are made in an area of their own
-// test and removed afterwards.
+// area as a CSV saves a file whose phone cells are text for a spreadsheet, and names the contact the engine left out as
+// not valid by its id (never its address). The contacts are made in an area of their own test and removed afterwards.
 
 test.use({ locale: 'en-US' });
 test.describe.configure({ mode: 'serial' });
@@ -32,8 +32,12 @@ function made(): string[] {
   return readdirSync(dir()).filter((f) => /j(o|oe)rg-m|anna-a-very/i.test(f));
 }
 
+/** A contact the engine does not take into an export: its address is broken (as in tasks.nvim's contacts io spec). */
+const BROKEN = 'e2e-io-broken-mail';
+
 test.afterEach(() => {
   for (const f of made()) removeFile(join(dir(), f));
+  removeFile(join(dir(), `${BROKEN}.md`));
 });
 
 async function pair(page: Page, path: string): Promise<string[]> {
@@ -98,6 +102,9 @@ test('Contacts: the export of an area as CSV saves a file, a phone that starts w
   await expect(importing.locator('[data-io-summary]')).toContainText('Imported');
   await importing.locator('[data-io-close]').click();
 
+  mkdirSync(dir(), { recursive: true });
+  writeFileSync(join(dir(), `${BROKEN}.md`), '---\nname: E2e Broken Mail\nemails: [broken@@example]\n---\n\nBroken.\n');
+
   await page.locator('[data-contacts-export]').click();
   const dialog = page.getByRole('dialog', { name: 'Export contacts' });
   await dialog.locator('[data-io-format="csv"]').check();
@@ -110,6 +117,11 @@ test('Contacts: the export of an area as CSV saves a file, a phone that starts w
   expect(text).toContain('name;org;role;emails;phones;tz;tags;notes\r\n');
   expect(text).toContain("'+43 660 1234567");
   await expect(dialog.locator('[data-io-exported]')).toContainText('Saved');
+  expect(text).not.toContain('E2e Broken Mail');
+  // the contact left out is named by its id, as a way to it; its address is not
+  await expect(dialog.locator(`[data-io-skipped-id="lib.nvim/${BROKEN}"]`)).toBeVisible();
+  await expectAccessible(page, 'the export naming a contact left out');
   expect(await dialog.locator('[data-io-status]').textContent()).not.toContain('example.org');
+  expect(await dialog.locator('[data-io-status]').textContent()).not.toContain('broken@@');
   expect(problems).toEqual([]);
 });

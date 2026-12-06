@@ -222,6 +222,48 @@ describe('the export of contacts', () => {
     expect(root.querySelector('[data-io-exported]')!.textContent).toMatch(/3/);
   });
 
+  // The engine leaves contacts that are not valid out of the file and names them (`skipped`, capability
+  // `contacts_export_skipped`): the dialog says how many and which, by id, each a way to the contact; never an address.
+  it('names the contacts left out as not valid, by id, each opening the contact', async () => {
+    const m = await boot([...ALL_CAPS, 'contacts_export_skipped']);
+    m.hub.exportAnswer = { text: 'BEGIN:VCARD\r\nEND:VCARD\r\n', count: 1, skipped: ['pub/broken-mail', 'pub/bad-zone'] };
+    const root = await show(m, 'export');
+    root.querySelector<HTMLButtonElement>('[data-io-save]')!.click();
+    await settle();
+    const hint = root.querySelector<HTMLElement>('[data-io-skipped]');
+    expect(hint?.textContent).toMatch(/2/);
+    expect([...root.querySelectorAll<HTMLElement>('[data-io-skipped-id]')].map((b) => b.textContent)).toEqual(['pub/broken-mail', 'pub/bad-zone']);
+    root.querySelector<HTMLButtonElement>('[data-io-skipped-id="pub/bad-zone"]')!.click();
+    await settle();
+    expect(m.app.contactsIo).toBeNull();
+    expect(m.app.contactOpen).toBe('pub/bad-zone');
+  });
+
+  it('says nothing of left-out contacts when there are none, or the engine is older and names none', async () => {
+    for (const skipped of [[], undefined]) {
+      const m = await boot();
+      m.hub.exportAnswer = { text: 'BEGIN:VCARD\r\nEND:VCARD\r\n', count: 1, ...(skipped ? { skipped } : {}) };
+      const root = await show(m, 'export');
+      root.querySelector<HTMLButtonElement>('[data-io-save]')!.click();
+      await settle();
+      expect(root.querySelector('[data-io-exported]')).not.toBeNull();
+      expect(root.querySelector('[data-io-skipped]')).toBeNull();
+      for (const x of mounted) void unmount(x);
+      mounted = [];
+      m.app.stop();
+    }
+  });
+
+  it('names the contacts left out also when none was valid and nothing was saved', async () => {
+    const m = await boot([...ALL_CAPS, 'contacts_export_skipped']);
+    m.hub.exportAnswer = { text: '', count: 0, skipped: ['pub/only-one'] };
+    const root = await show(m, 'export');
+    root.querySelector<HTMLButtonElement>('[data-io-save]')!.click();
+    await settle();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(root.querySelector('[data-io-skipped-id="pub/only-one"]')).not.toBeNull();
+  });
+
   it('saves nothing when no contact fits', async () => {
     const m = await boot();
     m.hub.exportAnswer = { text: '', count: 0 };
