@@ -25,9 +25,15 @@ const DATED: FinishedItem[] = [
 ];
 
 function finishedFor(query: FinishedQuery, all: readonly FinishedItem[] = FINISHED) {
-  // the engine's window: the day finished, or the day made (`window: created`)
-  const dayOf = (i: FinishedItem): string => (query.window === 'created' ? i.created! : i.done!);
-  const items = all.filter((i) => (!query.since || dayOf(i) >= query.since) && (!query.until || dayOf(i) <= query.until));
+  // the engine's window: the day finished, or that day of the file (`window: created`, `due`, ...); a task without it is
+  // in no window
+  const dayOf = (i: FinishedItem): string | undefined => (query.window && query.window !== 'done' ? i[query.window] : i.done) ?? undefined;
+  const windowed = query.since !== undefined || query.until !== undefined;
+  const items = all.filter((i) => {
+    const day = dayOf(i);
+    if (day === undefined) return !windowed;
+    return (!query.since || day >= query.since) && (!query.until || day <= query.until);
+  });
   return {
     kind: 'tasks.finished',
     total: items.length,
@@ -48,10 +54,11 @@ async function settle(): Promise<void> {
   }
 }
 
-async function show(dated = false): Promise<{ m: Made; root: HTMLElement }> {
+async function show(dated = false, windowDates = false): Promise<{ m: Made; root: HTMLElement }> {
   const m = make({ token: 't', now: Date.now() });
   made = m;
   m.hub.capabilities = dated ? ['finished', 'finished_dates', 'finished_window', 'started'] : ['finished'];
+  if (windowDates) m.hub.capabilities.push('finished_window_dates');
   m.hub.finishedDoc = (query: FinishedQuery) => finishedFor(query, dated ? DATED : FINISHED);
   m.hub.doc = snapshot([
     task('pub/due', { title: 'Due one', kind: 'task', due: '2026-11-20', created: '2026-11-02' }),
@@ -146,6 +153,22 @@ describe('TaskCalendarView', () => {
     [...root.querySelectorAll<HTMLButtonElement>('.nav button')].at(-1)!.click();
     await settle();
     expect(m.hub.finishedQueries.length).toBe(before);
+  });
+
+  it('asks for exactly the month by due day when the engine looks at that day (finished_window_dates)', async () => {
+    const { m, root } = await show(true, true);
+    const select = root.querySelector<HTMLSelectElement>('[data-taskcal-field]')!;
+    select.value = 'due';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(m.hub.finishedQueries.at(-1)).toMatchObject({ since: '2026-11-01', until: '2026-11-30', window: 'due' });
+    expect(idsOn(root, '2026-11-20')).toEqual(['pub/due', 'pub/fixed']);
+    // only the newest were read is never said: the engine was asked for the month
+    expect(root.querySelector('[data-taskcal-cut]')).toBeNull();
+    // a step to the next month asks again, for that month
+    [...root.querySelectorAll<HTMLButtonElement>('.nav button')].at(-1)!.click();
+    await settle();
+    expect(m.hub.finishedQueries.at(-1)).toMatchObject({ since: '2026-12-01', until: '2026-12-31', window: 'due' });
   });
 
   it('narrows the finished tasks by who they are for and their severity (finished_dates)', async () => {

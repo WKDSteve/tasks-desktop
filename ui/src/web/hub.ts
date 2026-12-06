@@ -940,7 +940,8 @@ export function createWebHub(deps: HubDeps): WebHub {
         const q = parseQuery(query, ['area', 'plan', 'since', 'until', 'window', 'limit', 'offset', 'ci']);
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);
         const params: Record<string, unknown> = {};
-        // `window` (`done` or `created`, capability `finished_window`) is checked by the engine.
+        // `window` (`done`, `created` or another day of the file; capabilities `finished_window` and `finished_window_dates`)
+        // is checked by the engine.
         for (const key of ['area', 'plan', 'since', 'until', 'window']) {
           const v = q.get(key);
           if (v !== undefined) params[key] = v;

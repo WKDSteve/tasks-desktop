@@ -53,11 +53,16 @@
   const period = $derived(periodOf(span, anchor, custom));
 
   // The finished tasks of the period, read page by page; none for a field they do not carry. What the engine can tell
-  // of them: their dates (`finished_dates`) and the window by the day made (`finished_window`).
+  // of them: their dates (`finished_dates`), the window by the day made (`finished_window`) and by start, due, changed
+  // and reminder (`finished_window_dates`).
   const dated = $derived(app.can('finished_dates'));
   const carried = $derived(finishedFields(dated));
-  const asked = $derived(prefs.finished ? finishedWindow(field, period, { dated, window: app.can('finished_window') }) : null);
-  // Read again only when the question changes: a field without a window asks the same for every period.
+  const asked = $derived(
+    prefs.finished
+      ? finishedWindow(field, period, { dated, window: app.can('finished_window'), dates: app.can('finished_window_dates') })
+      : null,
+  );
+  // Read again only when the question changes: a field without a window (an older engine) asks the same for every period.
   const askedKey = $derived(askKey(asked, app.finishedArea));
   let read = $state<FinishedRead | null>(null);
   let loading = $state(false);

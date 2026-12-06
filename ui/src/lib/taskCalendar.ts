@@ -23,10 +23,14 @@ export function finishedFields(dated: boolean): ReadonlySet<DateField> {
   return dated ? FINISHED_FIELDS_DATED : FINISHED_FIELDS;
 }
 
-/** What the engine can tell of the finished tasks: their dates (`finished_dates`), the window by the day made (`finished_window`). */
+/**
+ * What the engine can tell of the finished tasks: their dates (`finished_dates`), the window by the day made
+ * (`finished_window`), the window by start, due, changed and reminder (`finished_window_dates`).
+ */
 export interface FinishedCaps {
   dated?: boolean;
   window?: boolean;
+  dates?: boolean;
 }
 
 /** The longest range of one's own, in days: a longer one is cut there (a year and a bit). */
@@ -210,7 +214,7 @@ export function itemsByDay(
 export interface FinishedAsk {
   since?: string;
   until?: string;
-  window?: 'created';
+  window?: Exclude<DateField, 'done'>;
 }
 
 /**
@@ -226,9 +230,11 @@ export function finishedWindow(field: DateField, period: Period, caps: FinishedC
     // day on (no end).
     return caps.window ? { since: period.from, until: period.to, window: 'created' } : { since: period.from };
   }
-  // Start, due, changed, reminder: the engine has no window for them; every finished task is asked, newest first, as far
-  // as the pages go (the view says when it read only the newest).
-  return caps.dated ? {} : null;
+  // Start, due, changed, reminder: the engine looks at that day (`finished_window_dates`), exactly the tasks of the
+  // period. An older engine has no window for them: every finished task is asked, newest first, as far as the pages go
+  // (the view says when it read only the newest).
+  if (!caps.dated) return null;
+  return caps.dates ? { since: period.from, until: period.to, window: field } : {};
 }
 
 /** A key of a question: the same key, the same answer (a step to the next period need not read again). */

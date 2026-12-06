@@ -133,6 +133,21 @@ describe('finishedWindow', () => {
     expect(askKey(finishedWindow('due', period, { dated: true }), 'a')).not.toBe(askKey(finishedWindow('due', period, { dated: true }), 'b'));
     expect(askKey(null, 'a')).toBe('');
   });
+  it('asks for exactly the period by start, due, changed and reminder when the engine looks at that day (finished_window_dates)', () => {
+    const period = { from: '2026-11-01', to: '2026-11-30' };
+    for (const field of ['due', 'start', 'updated', 'remind'] as const) {
+      expect(finishedWindow(field, period, { dated: true, dates: true }), field).toEqual({ since: '2026-11-01', until: '2026-11-30', window: field });
+    }
+    // a step to the next period is a new question now
+    const next = { from: '2026-12-01', to: '2026-12-31' };
+    expect(askKey(finishedWindow('due', period, { dated: true, dates: true }), 'a')).not.toBe(
+      askKey(finishedWindow('due', next, { dated: true, dates: true }), 'a'),
+    );
+    // the window alone, without the dates on the entries, asks nothing: the calendar could not place them
+    expect(finishedWindow('due', period, { dates: true })).toBeNull();
+    // done and created stay as they were
+    expect(finishedWindow('done', period, { dated: true, dates: true })).toEqual({ since: '2026-11-01', until: '2026-11-30' });
+  });
 });
 
 describe('heatLevel and prefs', () => {

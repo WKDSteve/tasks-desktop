@@ -1007,7 +1007,8 @@ pub(super) async fn enums(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
 
 /// `GET /api/tasks/finished?area=&plan=&since=&until=&window=&limit=&offset=&ci=`: the finished tasks of the Backlogs,
 /// newest first, and what all that match add up to. A read; the counting is the engine's. The days and the `window`
-/// (`done` or `created`: which day `since`..`until` look at, capability `finished_window`) are checked by the engine.
+/// (`done`, `created` or another day of the file: which day `since`..`until` look at, capabilities `finished_window` and
+/// `finished_window_dates`) are checked by the engine.
 /// `ci` is the CI states joined by dots (`pending.red`: a query value is plain text, `parse_query` takes no comma),
 /// handed on as a list; the engine checks the words.
 pub(super) async fn finished(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
