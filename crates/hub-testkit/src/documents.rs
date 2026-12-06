@@ -34,6 +34,7 @@
 //! * `.fake-areas-extra`: lines `<area>`, areas the engine knows besides `alpha.nvim`, `beta.nvim` and `secret-area`
 //!   (`areas` lists them); `learn_history` refuses an `areas` naming one it does not know with `not_found`;
 //! * `.fake-meetings`: lines `<id>`, the meetings of the vault: `meeting` answers one of them, `not_found` for others;
+//! * `.fake-meeting-refused`: every `meeting` is refused with `invalid_argument`, its message naming a file of the vault;
 //! * `.fake-attach-dirs`: written by an `ops` request that carries `attach_dirs` (the folders the hub
 //!   named), as JSON: what reached the engine;
 //! * `.fake-upload`: written by an `ops` request that carries `upload_dir`: the name of the asset, and the bytes of the
@@ -481,6 +482,16 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             doc["kind"] = json!(call.dialect.error_kind);
             doc["code"] = json!("not_found");
             doc["message"] = json!("unknown area");
+            doc["retryable"] = json!(false);
+        }
+        // `.fake-meeting-refused`: every `meeting` is refused with `invalid_argument` and a message naming a file of the
+        // vault (wording a phone must never see).
+        "meeting" if vault.join(".fake-meeting-refused").exists() => {
+            doc["kind"] = json!(call.dialect.error_kind);
+            doc["code"] = json!("invalid_argument");
+            doc["message"] = json!(
+                "broken front matter in C:/private/vault/alpha.nvim/ROADMAP/meetings/standup.md"
+            );
             doc["retryable"] = json!(false);
         }
         // `.fake-meetings`: lines `<id>`, the meetings of the vault. With the file, `meeting` answers one of them as that

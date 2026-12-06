@@ -1036,6 +1036,46 @@ async fn a_phone_uploads_to_a_task_and_only_a_photo_or_voice_note_to_a_meeting()
     }
 }
 
+/// A photo for an id that is no open task asks the engine whether it is a meeting; a refusal of that question (other than
+/// `not_found`) reaches the phone by its code alone, never with the engine's wording (which may name a file of the vault).
+#[tokio::test]
+async fn a_refused_meeting_question_reaches_the_phone_without_its_wording() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("meeting-refused").await;
+    let vault = r._dir.join("vault");
+    std::fs::write(vault.join(".fake-not-tasks"), "alpha.nvim/standup\n").unwrap();
+    std::fs::write(vault.join(".fake-meeting-refused"), "").unwrap();
+    let (_, phone) = r.phone().await;
+    let auth = format!("Bearer {phone}");
+    let origin = r.origin();
+    let reply = hub_testkit::patient::request(
+        r.server.addr().port(),
+        "POST",
+        "/api/tasks/upload?id=alpha.nvim/standup&kind=image",
+        &[
+            ("Authorization", auth.as_str()),
+            ("Origin", origin.as_str()),
+            ("Content-Type", "application/octet-stream"),
+            ("X-Upload-Name", "photo.jpg"),
+        ],
+        hub_testkit::media::body_for("photo.jpg"),
+    )
+    .await
+    .unwrap();
+    let doc: Value = serde_json::from_str(&reply.body).unwrap_or(Value::Null);
+    assert_eq!(
+        doc["error"]["code"],
+        json!("invalid_argument"),
+        "{} {doc}",
+        reply.status
+    );
+    assert!(
+        !reply.body.contains("private") && !reply.body.contains("front matter"),
+        "the engine's wording reached the phone: {}",
+        reply.body
+    );
+}
+
 /// A photo of a meeting is on its way, and meanwhile the meeting is gone (its id now names a plan): the hub asks again
 /// right before the real `attach`, and nothing is attached.
 #[tokio::test]
