@@ -6554,10 +6554,11 @@ test('a task is made with its sections: the file holds them as written, and the 
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${id.split('/')[1]}.md`);
   const text = readFileSync(file, 'utf8');
   // The three sections as `:Tasks new` writes them: the typed ones as typed (an acceptance line gets its checkbox),
-  // the empty one keeps its hint.
+  // beside text the empty one is its bare heading, no template comment (`check` would warn `empty-template-body`).
   expect(text).toContain('\n## Context\n\nThe first line of the note.\n\n- one\n- two\n');
   expect(text).toContain('\n## Acceptance\n\n- [ ] it works\n');
-  expect(text).toContain('\n## Notes\n\n<!--');
+  expect(text).toMatch(/\n## Notes\n\s*$/);
+  expect(text).not.toContain('<!--');
   expect(text).not.toContain('## Kontext');
   await expect(page.locator('aside.detail .prose, aside.detail pre.body')).toContainText('The first line of the note.');
   await expect(page.locator('aside.detail').getByText('Task from a note').first()).toBeVisible();
