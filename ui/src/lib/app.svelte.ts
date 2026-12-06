@@ -2432,31 +2432,53 @@ export class App {
     this.reportFileChoice = path;
   }
 
+  /** The look-up of a finished task under way (`openFinishedTask`); a later one, or the person going on, ends it. */
+  #finishedLookup = 0;
+
   /**
    * Show the finished task `id` read only (`FinishedDialog`): the engine reads open tasks only, so its entry is looked
-   * up in the finished tasks of its area, page by page (at most `pages`). Told when it is not there.
+   * up in the finished tasks of its area, page by page (at most `pages`, the newest first). Told when it is not there,
+   * and told apart when it is not among the pages read (an area with more finished tasks than that).
+   *
+   * A second call (a second click) or another place the person went to meanwhile ends the look-up: nothing opens
+   * over where the person is now, and a click opens the float at most once.
    */
   async openFinishedTask(id: string, pages = 20): Promise<void> {
     const area = id.split('/')[0];
     if (!area) return;
+    const run = ++this.#finishedLookup;
+    const view = this.view;
+    const selected = this.selectedId;
+    const abort = new AbortController();
+    const left = (): boolean => {
+      const gone = this.stopped || run !== this.#finishedLookup || this.view !== view || this.selectedId !== selected;
+      if (gone) abort.abort();
+      return gone;
+    };
+    const limit = 100;
     let offset = 0;
     for (let page = 0; page < pages; page += 1) {
       let doc: Finished;
       try {
-        doc = await this.env.hub.finished({ area, limit: 100, offset });
+        doc = await this.env.hub.finished({ area, limit, offset }, abort.signal);
       } catch {
-        this.say('error', 'peek.missing', { id });
+        if (!left()) this.say('error', 'peek.missing', { id });
         return;
       }
+      if (left()) return;
       const item = doc.items.find((it) => it.id === id);
       if (item) {
         this.finishedPeek = item;
         return;
       }
-      if (doc.next_offset === undefined) break;
+      if (doc.next_offset === undefined) {
+        this.say('error', 'peek.missing', { id });
+        return;
+      }
       offset = doc.next_offset;
     }
-    this.say('error', 'peek.missing', { id });
+    // More pages than were read: not found among them, which is not "gone".
+    this.say('error', 'peek.notAmongNewest', { id, n: pages * limit });
   }
   get canMakeContacts(): boolean {
     return this.canContacts && !this.readOnly;

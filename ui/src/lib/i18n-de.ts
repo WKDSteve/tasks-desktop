@@ -2479,6 +2479,7 @@ const de: Record<PageKey, string> = {
   'peek.detach_failed':
     'Der Browser hat kein neues Fenster geöffnet (Popup blockiert?). Popups für diese Seite erlauben und noch einmal versuchen.',
   'peek.missing': 'Der Task {id} ist nicht in der Liste (erledigt, verschoben oder gelöscht).',
+  'peek.notAmongNewest': 'Der Task {id} ist nicht unter den neuesten {n} erledigten Tasks seiner Area: älter oder nicht mehr da.',
   'float.move': 'Fenster verschieben oder Größe ändern',
   'hint.float.move':
     'Ziehen verschiebt das Fenster. Die Pfeiltasten verschieben es, Umschalt mit den Pfeiltasten ändert seine Größe; Pos1 oder ein Doppelklick setzt es zurück. Der Griff unten rechts ändert die Größe mit der Maus. Ort und Größe bleiben gespeichert.',

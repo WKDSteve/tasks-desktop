@@ -2474,6 +2474,7 @@ const en = {
     'Opens this task in a new window of its own, beside this one (the same page, at this task); the float here closes.',
   'peek.detach_failed': 'The browser opened no new window (a blocked popup?). Allow popups for this page and try again.',
   'peek.missing': 'The task {id} is not in the list (finished, moved or deleted).',
+  'peek.notAmongNewest': 'The task {id} is not among the newest {n} finished tasks of its area: it may be older, or gone.',
   'float.move': 'Move or resize the window',
   'hint.float.move':
     'Drag to move the window. The arrow keys move it, Shift with the arrow keys changes its size; Home or a double click puts it back. The grip in the lower right corner changes the size with the mouse. Place and size are kept.',

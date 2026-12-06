@@ -809,6 +809,71 @@ describe('App', () => {
     app.stop();
   });
 
+  // openFinishedTask pages through the finished tasks one question at a time: a second click, or another place the
+  // person went to meanwhile, ends it (nothing opens over where the person is now, a click opens it at most once).
+  describe('the look-up of a finished task', () => {
+    const page = (offset: number, ids: string[], more: boolean) => ({
+      kind: 'tasks.finished',
+      items: ids.map((id) => ({ id, title: id })),
+      total: 9999,
+      ...(more ? { next_offset: offset + ids.length } : {}),
+      incomplete: [],
+    });
+
+    it('opens the float once for two clicks, and asks no more for the first', async () => {
+      const { app, hub } = make({ token: 't' });
+      hub.doc = snapshot([task('pub/a')], 'rev:1');
+      await app.start(null);
+      const gates: (() => void)[] = [];
+      hub.finishedDoc = (query: { offset?: number }) =>
+        new Promise((resolve) => gates.push(() => resolve((query.offset ?? 0) === 0 ? page(0, ['pub/x'], true) : page(1, ['pub/done'], false))));
+      const first = app.openFinishedTask('pub/done');
+      const second = app.openFinishedTask('pub/done');
+      await vi.waitFor(() => expect(gates.length).toBe(2));
+      gates[0]!();
+      gates[1]!();
+      await vi.waitFor(() => expect(gates.length).toBe(3));
+      gates[2]!();
+      await Promise.all([first, second]);
+      // the first look-up ended after its first page: three questions in all, not four
+      expect(hub.finishedQueries.length).toBe(3);
+      expect(app.finishedPeek?.id).toBe('pub/done');
+      app.stop();
+    });
+
+    it('opens nothing once the person went to another view meanwhile', async () => {
+      const { app, hub } = make({ token: 't' });
+      hub.doc = snapshot([task('pub/a')], 'rev:1');
+      await app.start(null);
+      let release = (): void => undefined;
+      hub.finishedDoc = () => new Promise((resolve) => (release = () => resolve(page(0, ['pub/done'], false))));
+      const looking = app.openFinishedTask('pub/done');
+      await vi.waitFor(() => expect(hub.finishedQueries.length).toBe(1));
+      app.setView(app.view === 'list' ? 'today' : 'list');
+      release();
+      await looking;
+      expect(app.finishedPeek).toBeNull();
+      expect(app.toast?.kind).not.toBe('error');
+      app.stop();
+    });
+
+    it('tells a task past the pages read apart from one that is gone', async () => {
+      const { app, hub } = make({ token: 't' });
+      hub.doc = snapshot([task('pub/a')], 'rev:1');
+      await app.start(null);
+      hub.finishedDoc = (query: { offset?: number }) => page(query.offset ?? 0, [`pub/n${query.offset ?? 0}`], true);
+      await app.openFinishedTask('pub/old', 3);
+      expect(hub.finishedQueries.length).toBe(3);
+      expect(app.toast?.kind).toBe('error');
+      expect(app.toast?.text).toContain('300');
+      hub.finishedDoc = () => page(0, ['pub/x'], false);
+      await app.openFinishedTask('pub/gone', 3);
+      expect(app.toast?.text).toContain('pub/gone');
+      expect(app.toast?.text).not.toContain('300');
+      app.stop();
+    });
+  });
+
   it('detaches a task into a window of its own at its route, and closes the float here', async () => {
     const opened: string[] = [];
     const { app, hub } = make({ token: 't', openWindow: (route) => (opened.push(route), true) });
