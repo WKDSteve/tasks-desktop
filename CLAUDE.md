@@ -27,7 +27,7 @@ testing sheets run --all                # test sheets (TESTS/sheets, .testing.lu
 ```
 
 `.testing.lua` hat einen `ci`-Abschnitt (nur Process-Steps, keine Lua-Specs): Profile `fast` (fmt, Wächter), `quick` (+ svelte-check, vitest), `full` (+ ui build, clippy, cargo test). Ein Commit prüfen, im Worktree des Commits, mit gesetztem `CARGO_TARGET_DIR` auf das `target` des Haupt-Checkouts:
-`nvim -n -i NONE --headless -u NONE -l $REPOS_DIR/testing.nvim/scripts/testing.lua ci commit <sha> --profile=quick --no-wsl` (es gibt kein `scripts/test.sh`). `--quick` selbst geht hier noch nicht: testing.nvim verlangt dafür einen Suite-Step (Task `tasks-desktop/testing-nvim-ci-commit-quick-ohne-suite-step-nur`). Browser-Tests, Web-Engine-Vergleich und die Handy-Seite laufen nicht darin, nur in der CI.
+`nvim -n -i NONE --headless -u NONE -l $REPOS_DIR/testing.nvim/scripts/testing.lua ci commit <sha> --profile=quick --no-wsl` (es gibt kein `scripts/test.sh`). `--quick` geht auch (seit testing.nvim@d0ff1b0), wählt hier aber nichts aus: ohne Suite-Step läuft jeder Step des gewählten Profils (ohne `--profile` das Default-Profil `full`, also mit clippy und cargo test). Was von `--quick` bleibt: die eigene Spur in der Warteschlange, das Wort `quick` im Urteil, kein Beweis für den Push. Der billige Lauf je Commit ist darum `ci commit <sha> --quick --profile=quick --no-wsl` (oder wie oben nur `--profile=quick`). Browser-Tests, Web-Engine-Vergleich und die Handy-Seite laufen nicht darin, nur in der CI.
 
 Die Web-Variante (eigene CI `web.yml`), bei jedem Sprung von `engine.lock` und jeder Änderung an `ui/src/web`:
 
