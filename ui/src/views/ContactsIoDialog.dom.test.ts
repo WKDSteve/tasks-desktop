@@ -166,6 +166,30 @@ describe('the import of contacts', () => {
     expect(m.hub.sent).toHaveLength(0);
   });
 
+  it('takes the file picked last when the reading of an earlier one ends after it', async () => {
+    const m = await boot();
+    m.hub.ops_queue = [report(true), report(true)];
+    const root = await show(m, 'import');
+    const input = root.querySelector<HTMLInputElement>('[data-io-file]')!;
+    const held = (name: string, text: string) => {
+      const bytes = new TextEncoder().encode(text);
+      const { promise, resolve } = Promise.withResolvers<ArrayBuffer>();
+      const file = { name, size: bytes.length, arrayBuffer: () => promise };
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return () => resolve(bytes.buffer as ArrayBuffer);
+    };
+    const first = held('first.csv', 'name\nErste Datei\n');
+    const second = held('second.csv', 'name\nZweite Datei\n');
+    second();
+    await settle();
+    first();
+    await settle();
+    const texts = m.hub.sent.map((s) => (s.ops[0] as unknown as { text: string }).text);
+    expect(texts.at(-1)).toContain('Zweite Datei');
+    expect(texts.some((t) => t.includes('Erste Datei'))).toBe(false);
+  });
+
   it('asks again with the delimiter of a CSV the person chose', async () => {
     const m = await boot();
     m.hub.ops_queue = [report(true), report(true)];

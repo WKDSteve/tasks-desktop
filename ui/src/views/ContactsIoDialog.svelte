@@ -51,6 +51,8 @@
   /** The file read: its text and format, or why it cannot be imported. */
   let picked = $state<{ text: string; as: 'vcf' | 'csv' } | null>(null);
   let fileProblem = $state<ContactsIoKey | null>(null);
+  /** Counts the files picked: only the reading of the last one may set `picked` (an earlier, slower one ends late). */
+  let pickSeq = 0;
   /** The last answer of the engine and the input it holds for (a trial run, or the import itself). */
   let answer = $state<{ key: string; value: ImportAnswer } | null>(null);
   let trying = $state(false);
@@ -79,6 +81,7 @@
     if (kind !== null && !dialog.open) {
       area = app.contactArea;
       delimiter = 'auto';
+      pickSeq += 1;
       picked = null;
       fileProblem = null;
       answer = null;
@@ -132,11 +135,13 @@
 
   async function pick(event: Event): Promise<void> {
     const file = (event.currentTarget as HTMLInputElement).files?.[0];
+    const seq = ++pickSeq;
     picked = null;
     fileProblem = null;
     answer = null;
     if (!file) return;
     const read = await readPicked(file);
+    if (seq !== pickSeq) return;
     if (read.kind === 'ok') picked = { text: read.text, as: read.as };
     else fileProblem = `io.import.${read.kind}` as ContactsIoKey;
   }
