@@ -106,6 +106,30 @@ test('Reports: a report read with the references the engine names; a click opens
   expect(problems).toEqual([]);
 });
 
+// Reading another report is no step of the browser's history (the place keeps it): Back of the browser to a place that
+// names an earlier report changes the report under the reader, and its own Back follows (no Back to the report shown).
+test('Reports: after Back of the browser the Back of the reader goes to the report before, not to an old place', async ({ page }) => {
+  write();
+  const problems = await pair(page, `/#view=reports&report=lib.nvim/${SPIKE}`);
+  const reader = page.locator('[data-report-reader]');
+  await expect(reader.locator('[data-report-text]')).toContainText('The task');
+  // a place of its own: the task in its float over the report, then closed
+  await reader.locator('a[data-ref-kind="task"]').click();
+  const float = page.getByRole('dialog', { name: 'Task' });
+  await expect(float).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(float).toBeHidden();
+  // the older report in the reader: its Back would go to the spike
+  await reader.locator('a[data-ref-kind="report"]').first().click();
+  await expect(reader.locator('[data-report-text]')).toContainText('The older text of e2e rep');
+  await expect(reader.locator('[data-report-back]')).toBeVisible();
+  // Back of the browser comes to a place that names the spike: no Back to the report shown
+  await page.goBack();
+  await expect(reader.locator('[data-report-text]')).toContainText('The task');
+  await expect(reader.locator('[data-report-back]')).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
 test('Reports: a middle click on a reference opens a new tab at its route; this page stays', async ({ page, context }) => {
   write();
   await pair(page, `/#view=reports&report=lib.nvim/${SPIKE}`);

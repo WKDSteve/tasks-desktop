@@ -279,6 +279,33 @@ describe('the tab Documents', () => {
     expect(root.querySelector('[data-report-back]')).toBeNull();
   });
 
+  // Reading another document is no step of the browser's history: Back of the browser to a place that names an earlier
+  // document changes the document under the reader. Its Back then goes to the document before that one, not to an old
+  // place of its trail.
+  it('follows Back of the browser: its own Back goes to the document before the one the place now names', async () => {
+    const m = await boot();
+    m.hub.reportDocs.set(OTHER.id, { text: '# Runbook\n\nRun it.\n', refs: [] });
+    m.app.openReport(SPIKE.id);
+    const root = await show(m, 'reports');
+    click(ref(root, '#view=reports&report=pub/2026-10-30_analyse'));
+    await settle();
+    expect(m.app.reportChoice).toBe(OLDER.id);
+    // the browser goes back to a place that names the first document (history.ts sets what the place keeps)
+    m.app.reportChoice = SPIKE.id;
+    await settle();
+    expect(root.querySelector('[data-report-text]')?.textContent).toContain('Spike');
+    // nothing was read before it: no Back (it would have gone to the very document shown)
+    expect(root.querySelector('[data-report-back]')).toBeNull();
+    // the reader goes on from there, and its Back comes back here
+    click(ref(root, '#view=reports&report=pub/2026-10-30_analyse'));
+    await settle();
+    m.app.reportChoice = OTHER.id;
+    await settle();
+    // a document the trail does not know (a link, Forward): the trail no longer says how the person came here
+    expect(root.querySelector('[data-report-text]')?.textContent).toContain('Run it');
+    expect(root.querySelector('[data-report-back]')).toBeNull();
+  });
+
   it('leaves a click with a modifier to the browser (a new tab), and the place stays', async () => {
     const m = await boot();
     m.app.openReport(SPIKE.id);

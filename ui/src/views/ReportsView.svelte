@@ -7,6 +7,7 @@
   // float, RuleFloat, a file of it in the file view, ReportFile, loaded as a chunk of its own when a file is shown), a
   // middle click in a new tab. A code block of the text is coloured by its language once the text has one (the
   // highlighter of the kit, loaded then). The words are the chunk's (lib/reportsTexts.ts).
+  import { untrack } from 'svelte';
   import Blocks from 'appkit-ui/Blocks.svelte';
   import Info from 'appkit-ui/Info.svelte';
   import { parseMarkdown, type RefInline } from 'appkit-ui/markdown';
@@ -68,6 +69,11 @@
   let reading = $state<'idle' | 'loading' | 'failed'>('idle');
   // The documents read before in this reader, for Back.
   let trail = $state<string[]>([]);
+  // The document this reader went to itself (a reference followed, Back). Reading another document is no step of the
+  // browser's history (the place keeps it, history.ts): Back or Forward of the browser, or a link, changes the place's
+  // document under the reader. The trail then follows: cut before that document where it was read before (its Back
+  // goes to the one before it), else emptied (it no longer says how the person came here).
+  let own: string | null = null;
   // The file of the document shown in place of its text (`&file=` of the place), relative to the vault.
   const file = $derived(app.reportFileChoice);
   // The highlighter of the kit, loaded when a text has a code block.
@@ -76,6 +82,16 @@
   const chosen = $derived(app.reportChoice);
   // a reference work is `<area>/ref/<name>`; the other view does not read it
   const ofThisView = $derived(chosen !== '' && /^[^/]+\/ref\//.test(chosen) === (view === 'references'));
+
+  $effect(() => {
+    const id = chosen;
+    untrack(() => {
+      if (id === own) return;
+      own = id;
+      const at = trail.lastIndexOf(id);
+      trail = at >= 0 ? trail.slice(0, at) : [];
+    });
+  });
 
   $effect(() => {
     const id = chosen;
@@ -120,6 +136,7 @@
 
   function choose(id: string): void {
     if (doc && doc.report.id !== id) trail = [...trail, doc.report.id];
+    own = id;
     app.openReport(id);
   }
 
@@ -127,6 +144,7 @@
     const previous = trail.at(-1);
     if (previous === undefined) return;
     trail = trail.slice(0, -1);
+    own = previous;
     app.openReport(previous);
   }
 
