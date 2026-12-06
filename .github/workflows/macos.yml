@@ -129,6 +129,8 @@ jobs:
           --skip the_timer_does_not_scan_for_nobody
           --skip what_tools_leave_behind_does_not_wake_the_scan
           --skip a_write_answers_before_the_scan_and_the_next_read_waits_for_it
+      # `nvim.<user>` is what the real Neovim of the engine tests makes itself on a Unix system (`nvim` and `nvim.0` on
+      # Windows, job rust of ci.yml); every other name a test left fails the step.
       - name: The tests left nothing in the temp dir
         if: ${{ !cancelled() && steps.test_workspace.outcome == 'success' && steps.test_testkit.outcome == 'success' }}
-        run: node tools/check-temp-leftovers.mjs --dir "$JOB_TEMP" --strict --allow nvim --allow nvim.0
+        run: node tools/check-temp-leftovers.mjs --dir "$JOB_TEMP" --strict --allow "nvim.$USER"
