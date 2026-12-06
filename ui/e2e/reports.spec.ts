@@ -24,6 +24,7 @@ const RULES = '2026-11-18_e2e-rep-rules';
 /** The rule of the run's rules-vault (`RULES_VAULT` of the test hub) the report names. */
 const rule = (): string => join(rulesVault(state().vault), 'rulesets', 'e2e', '_rules', 'RPT', 'RPT-01.md');
 const OLDER = '2026-10-30_e2e-rep-older';
+const THIRD = '2026-10-31_e2e-rep-third';
 const STATUS = 'e2e-rep-status';
 
 function write(): void {
@@ -48,6 +49,7 @@ test.afterEach(() => {
   removeFile(rule());
   removeFile(join(reports(), `${SPIKE}.md`));
   removeFile(join(reports(), `${OLDER}.md`));
+  removeFile(join(reports(), `${THIRD}.md`));
   removeFile(join(references(), `${STATUS}.md`));
 });
 
@@ -110,20 +112,18 @@ test('Reports: a report read with the references the engine names; a click opens
 // names an earlier report changes the report under the reader, and its own Back follows (no Back to the report shown).
 test('Reports: after Back of the browser the Back of the reader goes to the report before, not to an old place', async ({ page }) => {
   write();
+  writeFileSync(join(reports(), `${THIRD}.md`), `# E2e rep third\n\nThe third text, see [the older one](${OLDER}.md).\n`);
   const problems = await pair(page, `/#view=reports&report=lib.nvim/${SPIKE}`);
   const reader = page.locator('[data-report-reader]');
   await expect(reader.locator('[data-report-text]')).toContainText('The task');
-  // a place of its own: the task in its float over the report, then closed
-  await reader.locator('a[data-ref-kind="task"]').click();
-  const float = page.getByRole('dialog', { name: 'Task' });
-  await expect(float).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(float).toBeHidden();
-  // the older report in the reader: its Back would go to the spike
+  // a second entry of the history in the same view: the address names the third report
+  await page.evaluate((id) => (location.hash = `#view=reports&report=lib.nvim/${id}`), THIRD);
+  await expect(reader.locator('[data-report-text]')).toContainText('The third text');
+  // the older report in the reader: its Back would go to the third one
   await reader.locator('a[data-ref-kind="report"]').first().click();
   await expect(reader.locator('[data-report-text]')).toContainText('The older text of e2e rep');
   await expect(reader.locator('[data-report-back]')).toBeVisible();
-  // Back of the browser comes to a place that names the spike: no Back to the report shown
+  // Back of the browser comes to the place that names the spike: nothing was read before it in the reader
   await page.goBack();
   await expect(reader.locator('[data-report-text]')).toContainText('The task');
   await expect(reader.locator('[data-report-back]')).toHaveCount(0);
