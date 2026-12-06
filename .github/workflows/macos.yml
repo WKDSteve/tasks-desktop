@@ -1,7 +1,7 @@
 # The Rust tests of tasks-desktop on macOS, with the real engine.
 #
-# Decided 2026-12-06 (Stefan, through the plan ALL/macos-bein-der-flotte of the tasks-vault): tasks-desktop gets macOS for
-# its hub tests only, no macOS build and no macOS release. The hub follows a folder task that moves to another area
+# Decided 2026-12-06 by the maintainer (task tasks-desktop/macos-job-fuer-hub-tests of the tasks-vault): the hub tests run
+# on a hosted Mac; the macOS archive itself comes from rolling.yml and release.yml. The hub follows a folder task that moves to another area
 # (crates/hub-testkit/tests/real_events.rs) through the file events of the system; macOS reports a rename through FSEvents,
 # differently from Windows (job rust of ci.yml). This job runs `cargo test --workspace --locked` with
 # TASKS_DESKTOP_REQUIRE_ENGINE=1 on a hosted Mac, so that needs no device.
