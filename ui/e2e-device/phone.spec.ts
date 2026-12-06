@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { STATE } from '../e2e/global';
 import { origin, pairingLink, port } from '../e2e/hub';
@@ -33,6 +34,7 @@ const device = findDevice(process.env);
 let phone: Phone | null = null;
 let page: Page;
 let network: CDPSession | null = null;
+let touch: CDPSession | null = null;
 
 /** Deletes everything the page of this origin keeps on the phone (key, copy, queue, worker). */
 async function clearOrigin(p: Phone): Promise<void> {
@@ -94,6 +96,25 @@ function taskFile(slug: string): string {
   return join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${slug}.md`);
 }
 
+/**
+ * Leaves the field so the on-screen keyboard goes, as a person does before tapping a button under it. While it is up,
+ * Chrome shifts the visible part of the page and Playwright's click (in layout coordinates) lands beside the button
+ * (on the phone of the suite in two of three runs).
+ */
+async function keyboardAway(): Promise<void> {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const v = window.visualViewport;
+          return !v || (v.offsetTop === 0 && Math.abs(v.height - window.innerHeight) < 1);
+        }),
+      { message: 'the on-screen keyboard did not go', timeout: 10_000 },
+    )
+    .toBe(true);
+}
+
 async function create(title: string): Promise<void> {
   await page.getByRole('button', { name: 'New', exact: true }).click();
   await page.getByLabel('Title').fill(title);
@@ -151,6 +172,7 @@ test('pairs through a pairing link', async () => {
 test('signs in by itself after a restart, without pairing again', async () => {
   await page.close();
   network = null;
+  touch = null;
   page = await openPage(phone!, `${origin()}/m/`);
   await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live', { timeout: 15_000 });
   await expect(page.getByRole('heading', { name: 'Connect to the PC' })).toHaveCount(0);
@@ -287,12 +309,132 @@ test('an exercise point: its task as a sheet, its result typed without a zoom an
     const field = sheet.getByTestId('exercise-result');
     expect(parseFloat(await field.evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
     await field.fill('total 0 d001');
+    await keyboardAway();
     await sheet.getByRole('button', { name: 'Save with the result as learned' }).click();
     await expect(point).toHaveAttribute('data-state', 'learned');
     await expect.poll(() => readFileSync(file, 'utf8')).toContain('> **Ergebnis:** total 0 d001');
     expect(readFileSync(file, 'utf8')).toMatch(/- \[x\] Üben: Ordner d001/);
   } finally {
     rmSync(file, { force: true });
+  }
+});
+
+/** A learning path of the vault of the run, with what it builds on (`requires`). */
+function writePath(area: string, slug: string, title: string, requires: string[] = []): string {
+  const file = join(state().vault, area, 'ROADMAP', 'paths', `${slug}.md`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    [
+      '---',
+      `title: ${title}`,
+      'status: doing',
+      ...(requires.length ? [`requires: [${requires.join(', ')}]`] : []),
+      '---',
+      '',
+      '## Lernpunkte',
+      '',
+      '- [ ] Stage {#s}',
+      `  - [ ] Point of ${title} {#p}`,
+      '',
+    ].join('\n'),
+  );
+  return file;
+}
+
+/** A tap of a finger at a point of the page (CDP touch events, as Chrome on the phone gets them from the screen). */
+async function tap(x: number, y: number): Promise<void> {
+  // The session stays open, as the one of `reachable`: on the phone the page was gone for Playwright right after a
+  // detach.
+  touch ??= await page.context().newCDPSession(page);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0 }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
+async function axeClean(): Promise<void> {
+  const scan = await new AxeBuilder({ page }).analyze();
+  expect(scan.violations).toEqual([]);
+}
+
+test('the competence map: drawn with its arrows, a requirement not released as a neutral box, a tap opens a path', async () => {
+  // docmap-desktop has no class in areas.json: not released to a phone, so its path is a box without title or id.
+  // Short titles: a box shows about 17 characters of a title and cuts the rest.
+  const files = [
+    writePath('docmap-desktop', 'device-map-secret-d001', 'Map SECRET d001'),
+    writePath('lib.nvim', 'device-map-base-d001', 'Map base d001'),
+    writePath('lib.nvim', 'device-map-next-d001', 'Map next d001', [
+      'lib.nvim/device-map-base-d001',
+      'docmap-desktop/device-map-secret-d001',
+    ]),
+  ];
+  try {
+    await page.getByRole('button', { name: 'Learn', exact: true }).click();
+    await page.getByTestId('learn-pathmap').click();
+    await expect(page.getByRole('heading', { name: 'Competence map' })).toBeVisible();
+    const canvas = page.getByTestId('pathmap-canvas');
+    const base = canvas.locator('[data-box="p:lib.nvim/device-map-base-d001"]');
+    const next = canvas.locator('[data-box="p:lib.nvim/device-map-next-d001"]');
+    await expect(base).toContainText('Map base d001', { timeout: 15_000 });
+    await expect(next).toContainText('Map next d001');
+    // One arrow from base, one from the neutral box; both end at next.
+    await expect(canvas.locator('[data-edge*="device-map-next-d001"]')).toHaveCount(2);
+    const hidden = canvas.locator('[data-kind="hidden"]');
+    await expect(hidden).toHaveCount(1);
+    await expect(hidden.locator('.title')).toHaveText('?');
+    const html = await page.content();
+    expect(html).not.toContain('SECRET');
+    expect(html).not.toContain('device-map-secret');
+    // The page itself never scrolls sideways on the phone.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await axeClean();
+
+    // A finger on the box of next opens the path; back returns to the map.
+    await canvas.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const box = (await next.boundingBox())!;
+    await tap(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByTestId('path-title')).toContainText('Map next d001');
+    await page.getByRole('button', { name: '← Competence map' }).click();
+    await expect(next).toBeVisible();
+  } finally {
+    for (const f of files) rmSync(f, { force: true });
+  }
+});
+
+test('a milestone opened as from its notice: the congratulation with its title and parts', async () => {
+  const path = writePath('lib.nvim', 'device-milestone-part-d001', 'Device milestone part d001');
+  const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'milestones', 'device-milestone-d001.md');
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    [
+      '---',
+      'title: Device milestone d001',
+      // Reached, as one whose notice was tapped: the page cheers only for a milestone with `reached`. By hand
+      // (`close: manual`), so the engine keeps it reached although its part is open.
+      'status: done',
+      'reached: 2026-12-06',
+      'close: manual',
+      'includes: [lib.nvim/device-milestone-part-d001]',
+      '---',
+      '',
+      'Reached on the phone.',
+      '',
+    ].join('\n'),
+  );
+  try {
+    // What the service worker opens for a tapped notice (public/sw.js of tasks-mobile).
+    await page.goto(`${origin()}/m/?milestone=${encodeURIComponent('lib.nvim/device-milestone-d001')}`);
+    await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live', { timeout: 15_000 });
+    await expect(page.getByTestId('milestone-cheer').getByRole('heading')).toBeVisible();
+    await expect(page.getByTestId('milestone-title')).toHaveText('Device milestone d001');
+    await expect(page.getByTestId('milestone-members')).toContainText('Device milestone part d001');
+    expect(new URL(page.url()).search).toBe('');
+    await axeClean();
+    await page.getByRole('button', { name: '← Today' }).click();
+    await expect(page.getByTestId('milestone-cheer')).toHaveCount(0);
+  } finally {
+    rmSync(file, { force: true });
+    rmSync(path, { force: true });
   }
 });
 
