@@ -7,7 +7,7 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import { formOfContact } from '../lib/contacts';
-import type { ContactEntry } from '../lib/contract';
+import type { ContactEntry, Result } from '../lib/contract';
 import ContactForm from './ContactForm.svelte';
 import ContactPage from './ContactPage.svelte';
 import ContactsView from './ContactsView.svelte';
@@ -295,6 +295,40 @@ describe('the form of a contact', () => {
       { op: 'set_body', id: 'pub/rick', body: `${body.trim()}\n- 2026-12-06: called back`, if_match: 'sha256:rick' },
     ]);
     expect(m.app.contactDraft).toBeNull();
+  });
+
+  it('keeps the typed text when the fields were written and the text was not, and then writes only the text', async () => {
+    const m = await boot([RICK], ['contacts', 'contact', 'contact_text']);
+    m.hub.contactBodies.set('pub/rick', { body: 'Old', notes: '' });
+    m.app.openContactDraft(formOfContact(RICK));
+    const root = await show(ContactForm, m);
+    const text = root.querySelector<HTMLTextAreaElement>('[data-contact-body]')!;
+    type(text, 'New text');
+    type(root.querySelector<HTMLInputElement>('[data-contact-role]')!, 'Lead');
+    const fieldsOk = {
+      kind: 'tasks.result',
+      ok: true,
+      dry_run: false,
+      results: [{ n: 1, op: 'contact_set', ok: true, outcome: 'changed', id: 'pub/rick', etag_after: 'sha256:fields' }],
+    } as unknown as Result;
+    const textRefused = {
+      kind: 'tasks.result',
+      ok: false,
+      dry_run: false,
+      results: [{ n: 1, op: 'set_body', ok: false, error: { code: 'conflict', message: 'moved on' } }],
+    } as unknown as Result;
+    m.hub.ops_queue = [fieldsOk, textRefused];
+    // what the engine has after the fields were written (and somebody else's text)
+    m.hub.contactItems = [{ ...RICK, role: 'Lead', etag: 'sha256:other' } as ContactEntry];
+    m.hub.contactBodies.set('pub/rick', { body: 'Other', notes: '' });
+    root.querySelector<HTMLFormElement>('form')!.requestSubmit();
+    await settle();
+    expect(m.app.contactDraft).not.toBeNull();
+    expect(root.querySelector<HTMLTextAreaElement>('[data-contact-body]')!.value).toBe('New text');
+    const sent = m.hub.sent.length;
+    root.querySelector<HTMLFormElement>('form')!.requestSubmit();
+    await settle();
+    expect(m.hub.sent.slice(sent).map((r) => r.ops)).toEqual([[{ op: 'set_body', id: 'pub/rick', body: 'New text', if_match: 'sha256:other' }]]);
   });
 
   it('has no text field and keeps the word about the file for an engine without contact_text', async () => {
