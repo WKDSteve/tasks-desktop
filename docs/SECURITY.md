@@ -864,7 +864,11 @@ areas. A phone does `contact_new` (level `create`) and `contact_set` (level `cha
 (`org`, `role`, `emails`, `phones`, `tz`, `tags`; `device_op_shape`); `contact_delete` is not for devices. Why the data
 gate on writes: the engine's result and its inverse for Undo carry the old addresses and numbers. No message of the
 hub or the page names an address or a number (the engine's errors do not; the cut empties an error's message anyway).
-Tested in the guard matrix (`devices.rs`, `a_phone_reads_the_contacts_of_released_areas_and_writes_them_only_where_their_data_is_released`).
+A phone's list is paged after the cut: the hub reads the engine's pages in its order and cuts them, `offset` and `limit`
+count what the phone may see, `next_offset` leads to its next page and `partial` says there is more; no `total`, and
+nothing that tells how many contacts a private area holds.
+Tested in the guard matrix (`devices.rs`, `a_phone_reads_the_contacts_of_released_areas_and_writes_them_only_where_their_data_is_released`,
+`a_phone_pages_the_contacts_after_the_cut_not_over_all_areas`).
 
 ## Calendar entries (`GET /api/tasks/time_entries`, `ops` `time_*`)
 

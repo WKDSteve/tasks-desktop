@@ -70,17 +70,83 @@ pub(super) async fn contacts(
     {
         return not_found();
     }
+    // A phone gets the contacts of the released areas, cut (`device_cut::contacts`, MOB-02), paged after the cut.
+    if device {
+        return device_contacts(&st, &request).await;
+    }
     match ask_as(&st, device, Calls::Contacts, Some(&request)).await {
-        // A phone gets the contacts of the released areas, cut (`device_cut::contacts`, MOB-02).
-        Ok(reply) if device => {
-            let doc = serde_json::from_str::<serde_json::Value>(&reply.text).unwrap_or_default();
-            let cut =
-                device_cut::contacts(&st.rt().classes, &doc, super::meetings::release_of(&st));
-            json_response(StatusCode::OK, cut.to_string(), None)
-        }
         Ok(reply) => json_response(StatusCode::OK, reply.text, None),
         Err(response) => response,
     }
+}
+
+/// The most pages of the engine (100 contacts each) one question of a phone walks through.
+const DEVICE_WALK: u32 = 50;
+
+/// The contacts of a phone, one page of what it may see: the engine's pages are read in its order (by name, over all
+/// areas) and cut, and `offset`/`limit` of the question count the contacts after the cut. Paging the engine's list and
+/// cutting each page would leave a phone with a near-empty page when many contacts of private areas come first in the
+/// name, and no way to the rest. `next_offset` is the offset of the next page after the cut, `partial` says that
+/// there is more (or that the engine could not read some files, or the walk stopped at `DEVICE_WALK`): neither tells
+/// how many contacts a private area holds.
+async fn device_contacts(st: &Arc<Shared>, request: &serde_json::Value) -> Response {
+    let limit = usize::try_from(
+        request["limit"]
+            .as_u64()
+            .unwrap_or(crate::engine::LIST_PAGE),
+    )
+    .unwrap_or(usize::MAX);
+    let offset = usize::try_from(request["offset"].as_u64().unwrap_or(0)).unwrap_or(usize::MAX);
+    let want = offset.saturating_add(limit);
+    let mut ask = serde_json::Map::new();
+    if let Some(area) = request.get("area") {
+        ask.insert("area".to_owned(), area.clone());
+    }
+    ask.insert("limit".to_owned(), json!(crate::engine::LIST_PAGE));
+    let release = super::meetings::release_of(st);
+    let mut head: Option<serde_json::Value> = None;
+    let mut kept: Vec<serde_json::Value> = Vec::new();
+    let mut incomplete = false;
+    let mut walked_out = false;
+    let mut from: u64 = 0;
+    for page in 0..=DEVICE_WALK {
+        if page == DEVICE_WALK {
+            walked_out = true;
+            break;
+        }
+        ask.insert("offset".to_owned(), json!(from));
+        let question = serde_json::Value::Object(ask.clone());
+        let reply = match ask_as(st, true, Calls::Contacts, Some(&question)).await {
+            Ok(reply) => reply,
+            Err(response) => return response,
+        };
+        let doc = serde_json::from_str::<serde_json::Value>(&reply.text).unwrap_or_default();
+        incomplete |= doc["incomplete"]
+            .as_array()
+            .is_some_and(|list| !list.is_empty());
+        let mut cut = device_cut::contacts(&st.rt().classes, &doc, release);
+        if let Some(items) = cut.get_mut("items").map(serde_json::Value::take) {
+            kept.extend(items.as_array().cloned().unwrap_or_default());
+        }
+        head.get_or_insert(cut);
+        // Enough for this page and one more contact to know that a next page is there.
+        if kept.len() > want {
+            break;
+        }
+        match doc["next_offset"].as_u64() {
+            Some(next) if next > from => from = next,
+            _ => break,
+        }
+    }
+    let more = kept.len() > want;
+    let page: Vec<serde_json::Value> = kept.into_iter().skip(offset).take(limit).collect();
+    let mut out = head.unwrap_or_else(|| json!({}));
+    out["items"] = serde_json::Value::Array(page);
+    out["partial"] = json!(more || incomplete || walked_out);
+    if more {
+        out["next_offset"] = json!(want);
+    }
+    json_response(StatusCode::OK, out.to_string(), None)
 }
 
 /// The id of a contact from the query (`id=<area>/<slug>`, the namespace of the tasks); `Err`: why it is refused.

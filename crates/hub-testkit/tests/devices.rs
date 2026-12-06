@@ -666,6 +666,77 @@ async fn a_phone_reads_the_contacts_of_released_areas_and_writes_them_only_where
     assert_eq!(status, 404, "{doc}");
 }
 
+/// A phone pages the contacts after the cut, not the engine's list over all areas: 150 contacts of a private area that
+/// come first by name leave the first page of a phone with the 5 of a public area, and `next_offset` leads to the rest;
+/// neither the page nor `partial` tells how many the private area holds.
+#[tokio::test]
+async fn a_phone_pages_the_contacts_after_the_cut_not_over_all_areas() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let entry = |area: &str, slug: String| {
+        json!({ "id": format!("{area}/{slug}"), "area": area, "slug": slug, "name": slug, "emails": [], "phones": [],
+                "tags": [], "summary": "", "file": format!("E:/v/{area}/CONTACTS/{slug}.md"), "etag": "e1",
+                "valid": true, "problems": [] })
+    };
+    // by name: the private ones first (a...), then the public ones (z...)
+    let mut all: Vec<serde_json::Value> = (0..150)
+        .map(|i| entry("secret-area", format!("a{i:03}")))
+        .collect();
+    all.extend((0..5).map(|i| entry("gamma.nvim", format!("z{i:03}"))));
+    let r = Rig::new("contacts-paged").await;
+    r.merge("contacts", &json!({ "paged_items": all, "incomplete": [] }));
+    let (_device, phone) = r.phone().await;
+    let ids = |doc: &serde_json::Value| -> Vec<String> {
+        doc["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (status, doc) = r
+        .send("GET", "/api/tasks/contacts?limit=100", &phone, "")
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(
+        ids(&doc),
+        (0..5)
+            .map(|i| format!("gamma.nvim/z{i:03}"))
+            .collect::<Vec<_>>(),
+        "{doc}"
+    );
+    assert_eq!(doc["partial"], json!(false), "{doc}");
+    for word in ["secret-area", "\"total\"", "150", "155", "next_offset"] {
+        assert!(!doc.to_string().contains(word), "{word} in {doc}");
+    }
+    // A smaller page: the first two after the cut, then the next by `next_offset`, then the last one.
+    let (_, first) = r
+        .send("GET", "/api/tasks/contacts?limit=2", &phone, "")
+        .await;
+    assert_eq!(
+        ids(&first),
+        ["gamma.nvim/z000", "gamma.nvim/z001"],
+        "{first}"
+    );
+    assert_eq!(
+        (first["partial"].clone(), first["next_offset"].clone()),
+        (json!(true), json!(2)),
+        "{first}"
+    );
+    let (_, last) = r
+        .send("GET", "/api/tasks/contacts?limit=2&offset=4", &phone, "")
+        .await;
+    assert_eq!(ids(&last), ["gamma.nvim/z004"], "{last}");
+    assert_eq!(last["partial"], json!(false), "{last}");
+    assert_eq!(last.get("next_offset"), None, "{last}");
+    // The PC still gets the engine's page as it is.
+    let pc = r.pc().await;
+    let (_, doc) = r
+        .send("GET", "/api/tasks/contacts?limit=100", &pc, "")
+        .await;
+    assert_eq!(doc["items"].as_array().unwrap().len(), 100, "{doc}");
+    assert_eq!(doc["next_offset"], json!(100), "{doc}");
+}
+
 #[tokio::test]
 async fn a_tailnet_name_needs_devices_and_a_plain_name() {
     let start = |devices: Option<PathBuf>, name: &str| {

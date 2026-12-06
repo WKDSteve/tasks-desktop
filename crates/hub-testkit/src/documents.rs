@@ -22,7 +22,7 @@
 //!   `finished`) is in, which then says `status: done` and `finished: true` (without it: `not_found`);
 //! * `agent_answer`: one section `## Prüfung` whose text is the `output` it was given, and a follow-up when the output
 //!   says `follow-up`; an output `broken` is refused (`invalid_argument`);
-//! * `.fake-calls-areas`, `.fake-calls-next`: every `areas` and `next` question is counted, one line each with what it
+//! * `.fake-calls-areas`, `.fake-calls-next`, `.fake-calls-contacts`: every `areas`, `next` and `contacts` question is counted, one line each with what it
 //!   was asked (only in a vault with `.fake-n`);
 //! * `.fake-check-ms`, `.fake-check-done`, `.fake-check-fail`: a `check` takes that long, leaves a
 //!   note when it ran to its end, or fails;
@@ -94,7 +94,7 @@ fn tasks_before(call: &Call<'_>) {
     // tools/check-temp-leftovers.mjs finds nothing there.
     if matches!(
         call.method,
-        "areas" | "next" | "learn_next" | "learn_history"
+        "areas" | "next" | "learn_next" | "learn_history" | "contacts"
     ) && state(base).is_some()
         && let Ok(mut calls) = std::fs::OpenOptions::new()
             .create(true)
@@ -706,6 +706,24 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
                                 entry[k] = v.clone();
                             }
                         }
+                    }
+                }
+                // `paged_items`: the whole list, answered a page at a time by `offset` and `limit` (100 without one),
+                // with `next_offset` while there is more, as the engine pages `contacts`.
+                "paged_items" => {
+                    let all = value.as_array().cloned().unwrap_or_default();
+                    let offset = params.get("offset").and_then(Value::as_u64).unwrap_or(0);
+                    let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(100);
+                    let from = usize::try_from(offset).unwrap_or(usize::MAX).min(all.len());
+                    let to = from
+                        .saturating_add(usize::try_from(limit).unwrap_or(usize::MAX))
+                        .min(all.len());
+                    doc["items"] = Value::Array(all[from..to].to_vec());
+                    doc["total"] = json!(all.len());
+                    doc["offset"] = json!(offset);
+                    doc["limit"] = json!(limit);
+                    if to < all.len() {
+                        doc["next_offset"] = json!(to);
                     }
                 }
                 "by_area" => {
