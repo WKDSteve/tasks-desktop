@@ -222,8 +222,10 @@ test('Contacts: the form changes the notes and a field together; after a reload 
     await expect.poll(file).toContain('Likes coffee.');
     expect(await statusText(page)).not.toContain('example.org');
     await page.getByRole('button', { name: 'Undo' }).click();
+    // the way back is one batch (the text, then the fields): the page says it went through, and the file has both
+    await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
     await expect.poll(file).toContain('Likes green tea.');
-    expect(file()).toContain('role: Lead');
+    await expect.poll(file).toContain('role: Lead');
     expect(problems).toEqual([]);
   } finally {
     removeFile(join(dir(), 'e2e-notes.md'));
