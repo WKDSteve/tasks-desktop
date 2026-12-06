@@ -27,9 +27,13 @@ async function settle(): Promise<void> {
   }
 }
 
+// The boxes of the series, the preparation task and `overlap: ok` are offered with these: an unset box the browser
+// binds to `false` is no change (the real browser did, e2e dialog-focus "New meeting").
+const CAPS = ['meetings', 'meeting', 'meeting_ops', 'meeting_series', 'meeting_prep', 'meeting_overlap_ok'];
+
 async function open(): Promise<HTMLElement> {
   made = make({ token: 't', now: new Date('2026-11-24T10:00:00').getTime() });
-  made.hub.capabilities = ['meetings', 'meeting', 'meeting_ops'];
+  made.hub.capabilities = CAPS;
   made.hub.doc = snapshot([]);
   await made.app.start(null);
   made.app.openMeetingForm({ date: '2026-11-25', time: '09:00' });
@@ -107,6 +111,12 @@ describe('meetingFormChanged', () => {
     expect(meetingFormChanged({ ...base, participants: [{ name: '', email: '', role: '' }] }, base)).toBe(false);
     expect(meetingFormChanged({ ...base, participants: [{ name: '', email: 'a@example.org', role: '' }] }, base)).toBe(true);
     expect(meetingFormChanged({ ...base, participants: [{ name: 'Ann', email: '', role: '' }] }, base)).toBe(true);
+  });
+
+  it('takes an unset box or series field as its empty value (a bound box writes false back)', () => {
+    const unset = { ...base, prep: undefined, overlapOk: undefined, repeat: undefined, repeatUntil: undefined, except: undefined };
+    expect(meetingFormChanged({ ...base, prep: false, overlapOk: false, repeat: '', repeatUntil: '', except: [] }, unset)).toBe(false);
+    expect(meetingFormChanged({ ...base, prep: true }, unset)).toBe(true);
   });
 
   it('counts the place, the tasks and the tags', () => {

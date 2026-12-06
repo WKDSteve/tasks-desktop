@@ -55,11 +55,23 @@ export interface MeetingForm {
 /**
  * Whether closing the form would lose something: a field differs from the form as it was opened (a form opened with
  * values, from the quick line or a day of the calendar, counts only once something is changed). A participant row
- * counts once it has a name or an address; an empty row just added loses nothing.
+ * counts once it has a name or an address; an empty row just added loses nothing. A box or a field of the series that
+ * is not set counts as its empty value: the browser binds an unset box to `false` as soon as it is drawn.
  */
 export function meetingFormChanged(form: MeetingForm, opened: MeetingForm): boolean {
-  const kept = (f: MeetingForm) => ({ ...f, participants: f.participants.filter((p) => p.name.trim() !== '' || p.email.trim() !== '') });
-  return JSON.stringify(kept(form)) !== JSON.stringify(kept(opened));
+  const kept = (f: MeetingForm) => ({
+    ...f,
+    participants: f.participants.filter((p) => p.name.trim() !== '' || p.email.trim() !== ''),
+    repeat: f.repeat ?? '',
+    repeatUntil: f.repeatUntil ?? '',
+    except: f.except ?? [],
+    prep: f.prep ?? false,
+    overlapOk: f.overlapOk ?? false,
+  });
+  const a: Record<string, unknown> = kept(form);
+  const b: Record<string, unknown> = kept(opened);
+  // field by field: a box bound late adds its key at the end, the order of the keys says nothing
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
 }
 
 /** The notifications offered as chips (concept 4.7); any other is typed. */
