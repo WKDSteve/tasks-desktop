@@ -1011,7 +1011,12 @@ pub(super) async fn enums(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
 /// `finished_window_dates`) are checked by the engine.
 /// `ci` is the CI states joined by dots (`pending.red`: a query value is plain text, `parse_query` takes no comma),
 /// handed on as a list; the engine checks the words.
-pub(super) async fn finished(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+/// A paired phone gets the finished tasks of the released areas only, cut (`device_finished`).
+pub(super) async fn finished(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    RawQuery(query): RawQuery,
+) -> Response {
     let params = match parse_query(
         query.as_deref(),
         &[
@@ -1043,11 +1048,110 @@ pub(super) async fn finished(State(st): State<Arc<Shared>>, RawQuery(query): Raw
             request.insert(key.to_owned(), json!(n));
         }
     }
+    if is_device(caller.as_deref()) {
+        return device_finished(&st, request).await;
+    }
     let request = serde_json::Value::Object(request);
     match ask(&st, Calls::Finished, Some(&request)).await {
         Ok(reply) => json_response(StatusCode::OK, reply.text, None),
         Err(response) => response,
     }
+}
+
+/// The most pages of the engine (100 finished tasks each) one question of a phone walks through.
+const DEVICE_FINISHED_WALK: u64 = 50;
+
+/// `finished` for a phone (MOB-02, fail closed): the finished tasks of the released areas, cut field by field
+/// (`device_cut::finished_entry`). The engine's pages are over every area, so they are read in its order (newest first)
+/// and cut, and `offset`/`limit` of the question, `total` and `next_offset` count what is left after the cut: none of
+/// them tells how many tasks an area holds that the phone may not see. `stats`, `undated` and the `digest` are of the
+/// whole vault and left out. An area asked that is not released is not there; `plan` and `ci` are not for a phone (a
+/// plan of a private area would be told by its count). A walk that stops at `DEVICE_FINISHED_WALK` says `partial`.
+async fn device_finished(
+    st: &Shared,
+    mut request: serde_json::Map<String, serde_json::Value>,
+) -> Response {
+    let classes = st.rt().classes.clone();
+    if request.contains_key("plan") || request.contains_key("ci") {
+        return error_body(
+            StatusCode::FORBIDDEN,
+            "not_for_devices",
+            "plan and ci are not released for devices",
+        );
+    }
+    if request.get("area").is_some_and(|area| {
+        !area
+            .as_str()
+            .is_some_and(|a| device_cut::released(&classes, a))
+    }) {
+        return not_found();
+    }
+    let page_of = |key: &str, default: u64| {
+        request
+            .get(key)
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(default)
+    };
+    let limit = page_of("limit", crate::engine::LIST_PAGE);
+    if limit == 0 || limit > crate::engine::LIST_PAGE {
+        return error_body(StatusCode::BAD_REQUEST, "bad_query", "limit is 1 to 100");
+    }
+    let offset = page_of("offset", 0);
+    request.insert("limit".to_owned(), json!(crate::engine::LIST_PAGE));
+    let mut head: Option<serde_json::Map<String, serde_json::Value>> = None;
+    let mut kept: Vec<serde_json::Value> = Vec::new();
+    let mut walked_out = true;
+    let mut from: u64 = 0;
+    for _ in 0..DEVICE_FINISHED_WALK {
+        request.insert("offset".to_owned(), json!(from));
+        let question = serde_json::Value::Object(request.clone());
+        let reply = match ask_as(st, true, Calls::Finished, Some(&question)).await {
+            Ok(reply) => reply,
+            Err(response) => return response,
+        };
+        let Ok(doc) = serde_json::from_str::<serde_json::Value>(&reply.text) else {
+            return engine_failed();
+        };
+        if doc["kind"] != "tasks.finished" {
+            return engine_failed();
+        }
+        head.get_or_insert_with(|| device_cut::finished_head(&classes, &doc));
+        kept.extend(
+            doc["items"]
+                .as_array()
+                .map_or(&[][..], Vec::as_slice)
+                .iter()
+                .filter_map(|task| device_cut::finished_entry(&classes, task)),
+        );
+        match doc["next_offset"].as_u64() {
+            Some(next) if next > from => from = next,
+            _ => {
+                walked_out = false;
+                break;
+            }
+        }
+    }
+    let total = kept.len() as u64;
+    let page: Vec<serde_json::Value> = kept
+        .into_iter()
+        .skip(usize::try_from(offset).unwrap_or(usize::MAX))
+        .take(usize::try_from(limit).unwrap_or(usize::MAX))
+        .collect();
+    let mut out = head.unwrap_or_default();
+    let end = offset.saturating_add(page.len() as u64);
+    out.insert("total".to_owned(), json!(total));
+    out.insert("offset".to_owned(), json!(offset));
+    out.insert("limit".to_owned(), json!(limit));
+    out.insert("items".to_owned(), serde_json::Value::Array(page));
+    if end < total {
+        out.insert("next_offset".to_owned(), json!(end));
+    }
+    out.insert("partial".to_owned(), json!(walked_out));
+    json_response(
+        StatusCode::OK,
+        serde_json::Value::Object(out).to_string(),
+        None,
+    )
 }
 
 /// `GET /api/tasks/activity?area=&since=&until=&by=`: the tasks created and finished per day or week of a window, from
@@ -2934,6 +3038,9 @@ pub(super) fn guard_rules() -> GuardRules {
     .with_device_route(crate::IDENTITY.route("next"), Level::Read)
     .with_device_route(crate::IDENTITY.route("task"), Level::Read)
     .with_device_route(crate::IDENTITY.route("done_preview"), Level::Read)
+    // The finished tasks of the released areas, cut and counted after the cut, for the task calendar of the phone
+    // (`device_finished`).
+    .with_device_route(crate::IDENTITY.route("finished"), Level::Read)
     // The places in code of a task of a released area, read only, never with `open` (`server/code_places.rs`).
     .with_device_route(crate::IDENTITY.route("code"), Level::Read)
     // What this device may do now, so the phone page offers only that (the hub still judges every request).

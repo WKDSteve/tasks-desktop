@@ -131,6 +131,61 @@ pub(crate) fn task_entry(classes: &AreaPolicy, task: &Value) -> Option<Value> {
     Some(Value::Object(out))
 }
 
+/// The fields of a finished task (`tasks.finished`) a phone is given; each holds only something of this task. Left out:
+/// its file (`file`), its plan (a plan of a private area would tell of it, as with `task_entry`), its commits, its CI
+/// state, its learning point (`point` names a path) and why it ended so (`outcome_reason`, free text).
+const FINISHED_FIELDS: &[&str] = &[
+    "id",
+    "area",
+    "slug",
+    "title",
+    "done",
+    "created",
+    "start",
+    "started",
+    "due",
+    "updated",
+    "remind",
+    "actor",
+    "category",
+    "severity",
+    "kind",
+    "prio",
+    "effort",
+    "effort_days",
+    "value",
+    "tags",
+    "phase",
+    "outcome",
+    "xp",
+];
+
+/// A finished task for a phone, or `None` when its area is not released.
+pub(crate) fn finished_entry(classes: &AreaPolicy, task: &Value) -> Option<Value> {
+    let id = task["id"].as_str()?;
+    let area = task["area"].as_str()?;
+    if area_of(id) != Some(area) || !released(classes, area) {
+        return None;
+    }
+    Some(Value::Object(copy(task, FINISHED_FIELDS)))
+}
+
+/// The head of `tasks.finished` for a phone: who wrote it and when, the areas it could not read that are released. Not
+/// its `digest` (of the whole vault), `total`, `undated` or `stats` (they count every area): the route counts again
+/// over what it gives.
+pub(crate) fn finished_head(classes: &AreaPolicy, doc: &Value) -> Map<String, Value> {
+    let mut out = copy(doc, HEAD_FIELDS);
+    let incomplete: Vec<Value> = doc["incomplete"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter(|a| a.as_str().is_some_and(|a| released(classes, a)))
+        .cloned()
+        .collect();
+    out.insert("incomplete".to_owned(), Value::Array(incomplete));
+    out
+}
+
 /// Is this plan (or project) one a phone may know: its own area (the area of its id, where its file is) and every area
 /// it holds released (what is made of several areas has the class of the highest of them).
 fn released_plan(classes: &AreaPolicy, plan: &Value) -> bool {

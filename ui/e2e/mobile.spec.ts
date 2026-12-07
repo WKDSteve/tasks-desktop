@@ -476,31 +476,49 @@ test('a paired phone signs in by itself on the next start, until the PC revokes 
   }
 });
 
-test('the task calendar of the phone page lists the open tasks and says why the finished ones are missing', async ({ page }) => {
+test('the task calendar of the phone page lists the open tasks and the finished ones of the shown areas', async ({ page }) => {
   const problems = watchConsole(page);
   const refused: string[] = [];
   page.on('response', (r) => {
-    if (r.status() === 403) refused.push(new URL(r.url()).pathname);
+    if (r.status() >= 400) refused.push(`${r.status()} ${new URL(r.url()).pathname}`);
   });
-  const { config } = state();
-  await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
-  await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
-  await page.getByRole('button', { name: 'List', exact: true }).click();
-  await page.getByTestId('open-calendar').click();
-  await expect(page.getByRole('heading', { name: 'Task calendar' })).toBeVisible();
-  // The hub does not give a phone `tasks.finished` yet (not_for_devices): the calendar says so instead of failing. The
-  // browser logs each refusal of that route (403) to the console; nothing else may (task
-  // hub-api-tasks-finished-fuer-geraete-freigeben-mit releases the route, then the allowance goes).
-  await expect(page.getByTestId('cal-no-finished')).toBeVisible();
-  await expect(page.getByTestId('cal-finished-failed')).toHaveCount(0);
-  await page.getByLabel('Period', { exact: true }).selectOption({ label: 'Month' });
-  await expect(page.getByTestId('cal-period')).toBeVisible();
-  for (const id of await page.locator('[data-testid="cal-days"] li[data-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-id') ?? ''))) {
-    expect(['lib.nvim', 'cascade.nvim', 'ALL', 'migrate.nvim', 'nvim-config']).toContain(id.split('/')[0]);
+  const { vault, config } = state();
+  // A task of the vault finished today, due today: the calendar (by due day, this week) lists it as finished. The hub
+  // gives a phone `tasks.finished` of the released areas, cut (task hub-api-tasks-finished-fuer-geraete-freigeben-mit).
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const slug = `phone-cal-finished-${Date.now()}`;
+  const dir = join(vault, 'lib.nvim', 'Backlog', 'TASKS');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${today}_${slug}.md`);
+  writeFileSync(file, `---
+title: Phone calendar finished
+status: done
+created: ${today}
+due: ${today}
+updated: ${today}
+---
+
+A task of the tests.
+`);
+  try {
+    await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
+    await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
+    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await page.getByTestId('open-calendar').click();
+    await expect(page.getByRole('heading', { name: 'Task calendar' })).toBeVisible();
+    await expect(page.locator(`[data-testid="cal-days"] li[data-id="lib.nvim/${slug}"]`)).toHaveAttribute('data-done', 'true');
+    await expect(page.getByTestId('cal-no-finished')).toHaveCount(0);
+    await expect(page.getByTestId('cal-finished-failed')).toHaveCount(0);
+    await page.getByLabel('Period', { exact: true }).selectOption({ label: 'Month' });
+    await expect(page.getByTestId('cal-period')).toBeVisible();
+    await expect(page.locator(`[data-testid="cal-days"] li[data-id="lib.nvim/${slug}"]`)).toHaveCount(1);
+    for (const id of await page.locator('[data-testid="cal-days"] li[data-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-id') ?? ''))) {
+      expect(['lib.nvim', 'cascade.nvim', 'ALL', 'migrate.nvim', 'nvim-config']).toContain(id.split('/')[0]);
+    }
+    expect(refused).toEqual([]);
+    expect(problems).toEqual([]);
+  } finally {
+    removeFile(file);
   }
-  expect(refused.length).toBeGreaterThan(0);
-  expect(refused.every((path) => path === '/api/tasks/finished')).toBe(true);
-  const forbidden = problems.filter((p) => p.includes('status of 403'));
-  expect(forbidden.length).toBeLessThanOrEqual(refused.length);
-  expect(problems.filter((p) => !p.includes('status of 403'))).toEqual([]);
 });

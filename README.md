@@ -306,7 +306,8 @@ tasks-hub devices level <id> read|create|change|trigger
 A lost phone: revoke it here (and, with a tunnel over Tailscale, remove it from the tailnet).
 
 A paired phone reaches only what the phone page asks (fail closed, appkit's `MOB-02`): the list (`snapshot`,
-`areas`, `next`), a task (`task`), what finishing it sets off (`done_preview`), the writes (`ops`), its photos and
+`areas`, `next`), a task (`task`), what finishing it sets off (`done_preview`), the finished tasks of the released
+areas for its task calendar (`finished`, cut and counted after the cut), the writes (`ops`), its photos and
 voice notes (`upload`), its own level (`device`: what it may do now, so the page offers only that) and the learning
 paths (`paths`, `path`, cut to what is a path's own, with its stage and what it builds on: `requires`, `waiting_on`,
 `requires_cycles`, `done_projects` and its project name a path or project only of a released area, any other stays

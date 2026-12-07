@@ -309,6 +309,7 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         "/api/tasks/task?id=alpha.nvim/t1",
         "/api/tasks/done_preview?id=alpha.nvim/t1",
         "/api/tasks/device",
+        "/api/tasks/finished",
     ] {
         let (status, doc) = r.send("GET", path, &phone, "").await;
         assert_eq!(status, 200, "{path}: {doc}");
@@ -329,7 +330,6 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         ("GET", "/api/tasks/about"),
         ("GET", "/api/tasks/events"),
         ("GET", "/api/tasks/search?q=a"),
-        ("GET", "/api/tasks/finished"),
         ("GET", "/api/tasks/history"),
         ("GET", "/api/tasks/activity"),
         ("GET", "/api/tasks/reports"),
@@ -1174,6 +1174,161 @@ async fn a_phone_upload_whose_task_is_gone_during_the_transfer_attaches_nothing(
 
 /// The second wall: a route that is not released for devices refuses a phone in its handler too, so that releasing it
 /// at the guard later does not hand the phone what it may not see. The guard of this hub lets the phone through.
+/// The finished tasks reach a phone for its task calendar (tasks-mobile `taskCalendar.ts`), cut (MOB-02): only those of
+/// released areas, each with the fields of `FINISHED_FIELDS`, paged and counted after the cut. 150 finished tasks of a
+/// private area that are newer than the 5 of a public one leave the phone with the 5, `total` 5, and nothing that tells
+/// of the 150 or of the area: no `stats`, no `undated`, no `digest` of the whole vault.
+#[tokio::test]
+async fn a_phone_reads_the_finished_tasks_of_released_areas_counted_after_the_cut() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let entry = |area: &str, slug: String, done: &str| {
+        json!({ "id": format!("{area}/{slug}"), "area": area, "slug": slug, "title": format!("T {slug}"),
+                "done": done, "created": "2026-11-01", "due": "2026-11-20", "prio": 2, "tags": ["x"],
+                "plan": "secret-area/plan", "phase": "a", "commits": ["repo@abcdef1"], "ci": "green",
+                "outcome": "seen", "outcome_reason": "see secret-area/notes", "point": "secret-area/path#k",
+                "done_in": "secret-area/x", "file": format!("E:/v/{area}/Backlog/TASKS/{done}_{slug}.md") })
+    };
+    // newest first: the private ones, then one without a class, then the public ones
+    let mut all: Vec<Value> = (0..150)
+        .map(|i| entry("secret-area", format!("s{i:03}"), "2026-12-01"))
+        .collect();
+    all.push(entry("beta.nvim", "loose".to_owned(), "2026-11-30"));
+    all.extend((0..5).map(|i| entry("gamma.nvim", format!("g{i:03}"), "2026-11-29")));
+    let r = Rig::new("finished").await;
+    r.merge(
+        "finished",
+        &json!({ "paged_items": all, "incomplete": ["secret-area", "gamma.nvim"] }),
+    );
+    let (_device, phone) = r.phone().await;
+    let ids = |doc: &Value| -> Vec<String> {
+        doc["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (status, doc) = r
+        .send(
+            "GET",
+            "/api/tasks/finished?since=2026-11-01&until=2026-12-31&limit=100&offset=0",
+            &phone,
+            "",
+        )
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["kind"], json!("tasks.finished"), "{doc}");
+    assert_eq!(
+        ids(&doc),
+        (0..5)
+            .map(|i| format!("gamma.nvim/g{i:03}"))
+            .collect::<Vec<_>>(),
+        "{doc}"
+    );
+    assert_eq!(doc["total"], json!(5), "{doc}");
+    assert_eq!(doc["incomplete"], json!(["gamma.nvim"]), "{doc}");
+    assert_eq!(doc["partial"], json!(false), "{doc}");
+    let first = &doc["items"][0];
+    for (field, value) in [
+        ("title", json!("T g000")),
+        ("done", json!("2026-11-29")),
+        ("created", json!("2026-11-01")),
+        ("due", json!("2026-11-20")),
+        ("prio", json!(2)),
+        ("outcome", json!("seen")),
+    ] {
+        assert_eq!(first[field], value, "{field}: {first}");
+    }
+    for field in [
+        "file",
+        "plan",
+        "commits",
+        "ci",
+        "outcome_reason",
+        "point",
+        "done_in",
+    ] {
+        assert_eq!(first.get(field), None, "{field} in {first}");
+    }
+    for word in [
+        "secret-area",
+        "beta.nvim",
+        "150",
+        "156",
+        "next_offset",
+        "stats",
+        "undated",
+        "digest",
+        "asked",
+        "Backlog",
+    ] {
+        assert!(!doc.to_string().contains(word), "{word} in {doc}");
+    }
+    // A smaller page: the first two after the cut, then the next by `next_offset`, then the last one.
+    let (_, page) = r
+        .send("GET", "/api/tasks/finished?limit=2", &phone, "")
+        .await;
+    assert_eq!(ids(&page), ["gamma.nvim/g000", "gamma.nvim/g001"], "{page}");
+    assert_eq!(
+        (page["total"].clone(), page["next_offset"].clone()),
+        (json!(5), json!(2)),
+        "{page}"
+    );
+    let (_, last) = r
+        .send("GET", "/api/tasks/finished?limit=2&offset=4", &phone, "")
+        .await;
+    assert_eq!(ids(&last), ["gamma.nvim/g004"], "{last}");
+    assert_eq!(last.get("next_offset"), None, "{last}");
+    // An area that is not released is not there, without asking the engine; a plan or the CI states are not for a
+    // phone (the count of a plan of a private area would tell of it), nor a page larger than the engine's.
+    let calls = || {
+        std::fs::read_to_string(r._dir.join("vault").join(".fake-calls-finished"))
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
+    let before = calls();
+    for area in ["secret-area", "beta.nvim"] {
+        let (status, doc) = r
+            .send(
+                "GET",
+                &format!("/api/tasks/finished?area={area}"),
+                &phone,
+                "",
+            )
+            .await;
+        assert_eq!(status, 404, "{area}: {doc}");
+    }
+    for (path, code) in [
+        (
+            "/api/tasks/finished?plan=gamma.nvim/p",
+            (403, "not_for_devices"),
+        ),
+        ("/api/tasks/finished?ci=green", (403, "not_for_devices")),
+        ("/api/tasks/finished?limit=101", (400, "bad_query")),
+    ] {
+        let (status, doc) = r.send("GET", path, &phone, "").await;
+        assert_eq!(
+            (status, doc["error"]["code"].clone()),
+            (code.0, json!(code.1)),
+            "{path}: {doc}"
+        );
+    }
+    assert_eq!(
+        calls(),
+        before,
+        "a refused question asks the engine nothing"
+    );
+    // The PC still gets the engine's page as it is.
+    let pc = r.pc().await;
+    let (_, doc) = r
+        .send("GET", "/api/tasks/finished?limit=100", &pc, "")
+        .await;
+    assert_eq!(doc["items"].as_array().unwrap().len(), 100, "{doc}");
+    assert_eq!(doc["total"], json!(156), "{doc}");
+    assert!(doc["items"][0]["file"].is_string(), "{doc}");
+}
+
 #[tokio::test]
 async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
     let _one = ONE_AT_A_TIME.lock().await;

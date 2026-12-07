@@ -870,6 +870,20 @@ nothing that tells how many contacts a private area holds.
 Tested in the guard matrix (`devices.rs`, `a_phone_reads_the_contacts_of_released_areas_and_writes_them_only_where_their_data_is_released`,
 `a_phone_pages_the_contacts_after_the_cut_not_over_all_areas`).
 
+## Finished tasks for a phone (`GET /api/tasks/finished`)
+
+A data route behind a session (security matrix, `subjects/tasks.rs`), released for a paired phone at `read` for the
+task calendar of the phone page (tasks-mobile `taskCalendar.ts`, decided 2026-12-07). The PC gets the engine's document
+as it is. A phone gets it cut (`device_cut::finished_entry`, `MOB-02`, fail closed): only tasks of a `public` or
+`internal` area, each with the fields of `FINISHED_FIELDS` (id, title, the days, prio, kind, effort, tags, actor,
+category, severity, phase, outcome, xp); never the file, the plan (a plan of a private area would tell of it), the
+commits, the CI state, the learning point or `outcome_reason`. The engine pages over every area, so the hub reads its
+pages in order (at most 50 of 100) and cuts them; `offset`, `limit`, `total` and `next_offset` count what the phone may
+see, `partial` says the walk stopped early. Left out: `stats`, `undated` and `digest` (of the whole vault); `incomplete`
+names only released areas. An `area` that is not released is `404` before the engine is asked; `plan` and `ci` are
+`403 not_for_devices` (the count of a plan of a private area would tell of it).
+Tested in the guard matrix (`devices.rs`, `a_phone_reads_the_finished_tasks_of_released_areas_counted_after_the_cut`).
+
 ## Calendar entries (`GET /api/tasks/time_entries`, `ops` `time_*`)
 
 One data route behind a session (in the security matrix, `crates/hub-testkit/src/subjects/tasks.rs`). It is not released

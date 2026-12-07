@@ -22,8 +22,8 @@
 //!   `finished`) is in, which then says `status: done` and `finished: true` (without it: `not_found`);
 //! * `agent_answer`: one section `## Prüfung` whose text is the `output` it was given, and a follow-up when the output
 //!   says `follow-up`; an output `broken` is refused (`invalid_argument`);
-//! * `.fake-calls-areas`, `.fake-calls-next`, `.fake-calls-contacts`: every `areas`, `next` and `contacts` question is counted, one line each with what it
-//!   was asked (only in a vault with `.fake-n`);
+//! * `.fake-calls-areas`, `.fake-calls-next`, `.fake-calls-contacts`, `.fake-calls-finished`: every `areas`, `next`,
+//!   `contacts` and `finished` question is counted, one line each with what it was asked (only in a vault with `.fake-n`);
 //! * `.fake-check-ms`, `.fake-check-done`, `.fake-check-fail`: a `check` takes that long, leaves a
 //!   note when it ran to its end, or fails;
 //! * `.fake-ops-conflict`: every operation of `ops` is refused with `conflict` (the file changed
@@ -95,7 +95,7 @@ fn tasks_before(call: &Call<'_>) {
     // tools/check-temp-leftovers.mjs finds nothing there.
     if matches!(
         call.method,
-        "areas" | "next" | "learn_next" | "learn_history" | "contacts"
+        "areas" | "next" | "learn_next" | "learn_history" | "contacts" | "finished"
     ) && state(base).is_some()
         && let Ok(mut calls) = std::fs::OpenOptions::new()
             .create(true)
