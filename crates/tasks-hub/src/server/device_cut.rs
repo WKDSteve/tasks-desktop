@@ -472,17 +472,16 @@ const RESULT_FIELDS: &[&str] = &[
 /// `tasks.result` (of `ops`, of an upload) for a phone: each entry with its own fields, the ids it names only of
 /// released areas, the plans and projects it closed only when the phone may know them (`released_plans`), an error as
 /// its code alone.
-/// Whether the undo of a write may go to a phone: a `set` only when its patch holds nothing but the fields a phone may
-/// set itself (`DEVICE_PATCH_FIELDS`); any other operation as the engine gives it.
+/// Whether the undo of a write may go to a phone: only an operation the phone may send itself, with only the fields it
+/// may send (`device_op_level`, `device_op_shape`). Anything else carries what the phone is not given: the old body of a
+/// meeting behind the undo of `meeting_capture` (`set_body`, with its participants and their addresses), the addresses
+/// a reminder is mailed to behind a `set`, the note of a learning point behind a `node_set`. The phone could not send
+/// such an undo anyway.
 fn undo_for_a_phone(inverse: &Value) -> bool {
-    if inverse["op"].as_str() != Some("set") {
-        return true;
-    }
-    inverse["patch"].as_object().is_some_and(|patch| {
-        patch
-            .keys()
-            .all(|k| super::routes::DEVICE_PATCH_FIELDS.contains(&k.as_str()))
-    })
+    inverse["op"]
+        .as_str()
+        .is_some_and(|op| super::routes::device_op_level(op).is_some())
+        && super::routes::device_op_shape(inverse)
 }
 
 pub(crate) fn result(classes: &AreaPolicy, doc: &Value, released_plans: &[String]) -> Value {
@@ -1724,6 +1723,35 @@ mod tests {
             cut["results"][1]["inverse"]["patch"]["remind"],
             "2026-12-11"
         );
+    }
+
+    #[test]
+    fn the_undo_a_phone_is_given_is_only_an_operation_it_may_send_itself() {
+        let c = classes();
+        // The undo of a line of the minutes is the old body of the meeting (`set_body`), with its participants and their
+        // addresses, which the phone's cut of a meeting never holds.
+        let doc = json!({ "kind": "tasks.result", "ok": true, "results": [
+            { "n": 1, "op": "meeting_capture", "id": "open/m", "ok": true,
+              "inverse": { "op": "set_body", "id": "open/m", "if_match": "e1",
+                "body": "## Teilnehmer\n\n- [ ] Rick <rick@example.org>\n" } },
+            // A result of an exercise point gives back the note of the point, which the phone cannot write.
+            { "n": 2, "op": "node_set", "id": "open/p", "ok": true,
+              "inverse": { "op": "node_set", "id": "open/p", "point": "k1", "state": "open", "note": "old note", "if_match": "e2" } },
+            // An undo the phone may send itself stays, as the engine gives it.
+            { "n": 3, "op": "meeting_attend", "id": "open/m", "ok": true,
+              "inverse": { "op": "meeting_attend", "id": "open/m", "n": 1, "present": false, "if_match": "e3" } },
+            { "n": 4, "op": "answer", "id": "open/a", "ok": true,
+              "inverse": { "op": "answer", "id": "open/a", "question": "q1", "option": 2, "if_match": "e4" } },
+            { "n": 5, "op": "node_set", "id": "open/p", "ok": true,
+              "inverse": { "op": "node_set", "id": "open/p", "point": "k1", "state": "open", "if_match": "e5" } }] });
+        let cut = result(&c, &doc, &[]);
+        assert!(!cut.to_string().contains('@'), "{cut}");
+        assert!(!cut.to_string().contains("old note"), "{cut}");
+        assert!(cut["results"][0].get("inverse").is_none(), "{cut}");
+        assert!(cut["results"][1].get("inverse").is_none(), "{cut}");
+        assert_eq!(cut["results"][2]["inverse"]["op"], "meeting_attend");
+        assert_eq!(cut["results"][3]["inverse"]["option"], 2);
+        assert_eq!(cut["results"][4]["inverse"]["state"], "open");
     }
 
     #[test]
