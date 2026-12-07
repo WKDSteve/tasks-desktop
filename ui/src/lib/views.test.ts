@@ -99,7 +99,7 @@ describe('selectParts', () => {
 
 describe('isViewField', () => {
   it('takes the fields a saved view is grouped by, not the others the engine groups by (outcome of the finished)', () => {
-    for (const f of ['status', 'prio', 'tags', 'area', 'state', 'cross']) expect(isViewField(f), f).toBe(true);
+    for (const f of ['status', 'prio', 'tags', 'touches', 'area', 'state', 'cross']) expect(isViewField(f), f).toBe(true);
     for (const f of ['outcome', '', 'Status', 'meetings']) expect(isViewField(f), f).toBe(false);
   });
 });

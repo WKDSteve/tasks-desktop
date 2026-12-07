@@ -31,6 +31,7 @@ const VIEW_FIELDS: Record<GroupField, true> = {
   tags: true,
   plan: true,
   phase: true,
+  touches: true,
   project: true,
   area: true,
   state: true,
