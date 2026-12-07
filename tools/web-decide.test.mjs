@@ -37,6 +37,7 @@ before(() => {
   commit("docs", "README.md", "readme");
   commit("rust", "crates/x.rs", "fn main() {}");
   commit("engine", "engine.lock", "commit = abc");
+  commit("logo", "assets/icons/tasks-web/tasks-web-small.svg", "<svg/>");
   git("checkout", "--quiet", "-b", "side", ids.base);
   commit("side", "ui/b.ts", "side");
   git("checkout", "--quiet", "main");
@@ -49,15 +50,21 @@ test("publishes a newer commit that changes the page or the engine pin", () => {
   assert.equal(decide(repo, ids.engine, built("rust")).go, true);
 });
 
+test("publishes a newer commit that changes only what the page bundles from outside ui: the help, the logos", () => {
+  assert.equal(decide(repo, ids.docs, built("page")).go, true);
+  assert.equal(decide(repo, ids.logo, built("engine")).go, true);
+});
+
 test("does not publish the same commit, or one the published commit already has", () => {
   assert.equal(decide(repo, ids.page, built("page")).go, false);
   assert.equal(decide(repo, ids.base, built("page", 7)).go, false);
 });
 
 test("does not publish a newer commit that changes nothing of the page", () => {
-  const { go, why } = decide(repo, ids.rust, built("page"));
+  // Only crates/ changed since the published page.
+  const { go, why } = decide(repo, ids.rust, built("docs"));
   assert.equal(go, false);
-  assert.match(why, /nothing of ui, engine.lock changed/);
+  assert.match(why, /nothing of ui, engine.lock, README.md, docs, assets\/icons changed/);
 });
 
 test("publishes when the page came from a branch off the line, or from a commit not known here", () => {

@@ -6,15 +6,19 @@
 // Prints `go=true` or `go=false` (for $GITHUB_OUTPUT) and, on stderr, why. The subject names the commit the published
 // page was built from ("tasks.html, built from tasks-desktop@<sha> (main)"). Not published:
 // - the same commit, or one the published commit already contains (a CI run that ends after a newer one);
-// - a commit with nothing changed for the page since the published one (`ui/`, `engine.lock`): the page would only
-//   differ in its build name, and every such push would add a file of megabytes to tasks-web.
+// - a commit with nothing changed for the page since the published one (`ui/`, `engine.lock`, and what the page
+//   bundles from outside `ui/`: the help `README.md` and `docs/*.md`, the logos in `assets/icons/`): the page would
+//   only differ in its build name, and every such push would add a file of megabytes to tasks-web.
 // Published: everything else, also when the published commit is unknown or not on the line of this commit (built by
 // hand from a branch): the page is never stuck behind it. A git failure ends with exit 1 (the run is red, not quiet).
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-/** The paths whose change makes a new page. */
-export const PAGE_PATHS = ["ui", "engine.lock"];
+/**
+ * The paths whose change makes a new page: the page itself, the engine it bundles, and what it bundles from outside
+ * `ui/` (the help: `ui/src/lib/docTexts.ts` and `ui/vite.config.ts`; the logos: `ui/src/lib/logo.ts`).
+ */
+export const PAGE_PATHS = ["ui", "engine.lock", "README.md", "docs", "assets/icons"];
 
 function git(repo, args) {
   const run = spawnSync("git", args, { cwd: repo, encoding: "utf8" });
