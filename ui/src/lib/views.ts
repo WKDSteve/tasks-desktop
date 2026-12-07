@@ -38,6 +38,9 @@ const VIEW_FIELDS: Record<GroupField, true> = {
   cross: true,
 };
 
+/** Every field a view can be grouped by (each has its words `views.field.<field>`). */
+export const VIEW_FIELD_NAMES = Object.keys(VIEW_FIELDS) as GroupField[];
+
 /** Whether a view can be grouped by `field`. */
 export function isViewField(field: string): field is GroupField {
   return Object.hasOwn(VIEW_FIELDS, field);

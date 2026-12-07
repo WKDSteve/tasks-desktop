@@ -1009,6 +1009,7 @@ const de: Record<PageKey, string> = {
   'views.field.tags': 'Tags',
   'views.field.plan': 'Plan',
   'views.field.phase': 'Phase',
+  'views.field.touches': 'Spielt hinein in',
   'views.field.project': 'Projekt',
   'views.field.area': 'Bereich',
   'views.field.state': 'Bereitschaft',

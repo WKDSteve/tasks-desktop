@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import type { View } from './contract';
 import { emptyFilter, type Filter } from './filter';
-import { cleanTitle, emptySelect, filterOfSelect, formOf, isViewField, selectOfFilter, selectParts, TITLE_MAX, toggledGroup } from './views';
+import de from './i18n-de';
+import en from './i18n-en';
+import { cleanTitle, emptySelect, filterOfSelect, formOf, isViewField, selectOfFilter, selectParts, TITLE_MAX, toggledGroup, VIEW_FIELD_NAMES } from './views';
 
 const filter = (extra: Partial<Filter> = {}): Filter => ({ ...emptyFilter, ...extra });
 
 describe('the saved views', () => {
+  it('name every field a view is grouped by in both languages (a field new in the contract brings its words)', () => {
+    const words: Record<string, string | undefined> = { ...en };
+    const worte: Record<string, string | undefined> = { ...de };
+    for (const field of VIEW_FIELD_NAMES) {
+      expect(words[`views.field.${field}`], `en ${field}`).toBeTruthy();
+      expect(worte[`views.field.${field}`], `de ${field}`).toBeTruthy();
+    }
+  });
+
   it('take a title as one line, trimmed and cut where the engine stops', () => {
     expect(cleanTitle('  Mine \n of today ')).toBe('Mine of today');
     expect(cleanTitle(' \n\t ')).toBeNull();

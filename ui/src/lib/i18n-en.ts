@@ -1008,6 +1008,7 @@ const en = {
   'views.field.tags': 'Tags',
   'views.field.plan': 'Plan',
   'views.field.phase': 'Phase',
+  'views.field.touches': 'Plays into',
   'views.field.project': 'Project',
   'views.field.area': 'Area',
   'views.field.state': 'Readiness',
