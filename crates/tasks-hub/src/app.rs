@@ -1020,10 +1020,16 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
     // On the heap: the future of `serve` is polled on the main thread, whose stack (1 MB on Windows) a debug build
     // already fills; what waits here must not add to it.
     Box::pin(wait_until_over(&running, &dir, &env)).await;
-    // Only this hub's files: a next hub that a `start` brought up while this one ends has written its own.
-    registry::remove_own(&dir, &record.instance);
+    forget_own(&dir, &record.instance, &control.to_hex());
     running.shutdown().await;
     Ok(())
+}
+
+/// Take away the files of the hub that ends: its record and its control secret, nothing of a next hub. A next hub that
+/// a `start` brought up while this one ends writes its secret before its record; while `hub.json` still names this
+/// hub, only a secret that is still this hub's own goes.
+fn forget_own(dir: &Path, instance: &str, secret_hex: &str) {
+    registry::remove_own_with_secret(dir, instance, Some(secret_hex));
 }
 
 /// Ask the running hub for a pairing code and return the link for it.
@@ -1658,6 +1664,35 @@ mod vault_tests {
     use hub_testkit::scratch::Scratch;
 
     use super::*;
+
+    #[test]
+    fn the_ending_hub_leaves_the_secret_a_next_hub_wrote_before_its_record() {
+        let base = Scratch::new("forget-own");
+        let dir = base.join("app");
+        std::fs::create_dir_all(&dir).unwrap();
+        let record = HubRecord {
+            app: APP_NAME.to_owned(),
+            port: 1,
+            pid: 1,
+            version: "test".to_owned(),
+            instance: "ending".to_owned(),
+        };
+        registry::write_secret(&dir, "aa11").unwrap();
+        registry::write_record(&dir, &record).unwrap();
+        // The next hub has written its secret; its record is not there yet.
+        registry::write_secret(&dir, "bb22").unwrap();
+        forget_own(&dir, "ending", "aa11");
+        assert_eq!(registry::read_record(&dir).unwrap(), None);
+        assert_eq!(
+            registry::read_secret(&dir).unwrap().as_deref(),
+            Some("bb22")
+        );
+        // Without a next hub, the own secret goes with the record.
+        registry::write_secret(&dir, "aa11").unwrap();
+        registry::write_record(&dir, &record).unwrap();
+        forget_own(&dir, "ending", "aa11");
+        assert_eq!(registry::read_secret(&dir).unwrap(), None);
+    }
 
     /// The vaults of a config folder of its own. The last one is the folder all of it lives in: keep it until the test
     /// ends, it is removed when it drops.
