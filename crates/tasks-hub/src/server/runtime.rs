@@ -68,6 +68,9 @@ pub(super) struct VaultRuntime {
     /// A change of the finished tasks (the Backlogs), which the snapshot does not hold: the count of them, for the event
     /// streams (`event: finished`).
     pub(super) finished: broadcast::Sender<u64>,
+    /// Every signal of a change of the finished tasks, counted at once (the event above waits for a quiet time): what
+    /// the hub holds of the finished tasks is held for one value of it (`device_finished`).
+    pub(super) finished_seen: Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl Runtime for VaultRuntime {
@@ -184,6 +187,7 @@ pub(super) fn build_runtime(
         jobs.push(search::spawn_indexer(Arc::clone(index), &store));
     }
     let (finished, _) = broadcast::channel(16);
+    let finished_seen = Arc::new(std::sync::atomic::AtomicU64::new(0));
     // The watcher only says "look again"; the refresher does the looking.
     let (mut hints, mut watcher) = (None, None);
     if let Some(vault) = vault {
@@ -192,6 +196,7 @@ pub(super) fn build_runtime(
         jobs.push(fswatch::spawn_finished(
             backlog_rx,
             finished.clone(),
+            Arc::clone(&finished_seen),
             refresh.debounce,
             refresh.max_wait,
         ));
@@ -285,6 +290,7 @@ pub(super) fn build_runtime(
         _hints: hints,
         _watcher: watcher,
         finished,
+        finished_seen,
     }
 }
 

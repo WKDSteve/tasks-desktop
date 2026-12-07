@@ -17,6 +17,8 @@
 //! counts when it is a folder, too.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use std::time::Duration;
 
@@ -327,17 +329,25 @@ fn shared_filter(relative: &Path, entry: &dyn Fn() -> Entry) -> bool {
 pub fn spawn_finished(
     mut signals: UnboundedReceiver<()>,
     events: broadcast::Sender<u64>,
+    seen: Arc<AtomicU64>,
     debounce: Duration,
     max_wait: Duration,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut count = 0_u64;
         while signals.recv().await.is_some() {
+            // Every signal at once, not after the quiet time: what is held of the finished tasks is not believed past it.
+            seen.fetch_add(1, Ordering::Relaxed);
             let started = tokio::time::Instant::now();
             loop {
                 let wake = (tokio::time::Instant::now() + debounce).min(started + max_wait);
                 tokio::select! {
-                    more = signals.recv() => if more.is_none() { break },
+                    more = signals.recv() => {
+                        if more.is_none() {
+                            break;
+                        }
+                        seen.fetch_add(1, Ordering::Relaxed);
+                    }
                     () = tokio::time::sleep_until(wake) => break,
                 }
             }
@@ -848,9 +858,11 @@ mod tests {
     async fn a_burst_of_signals_is_one_event_with_a_growing_count() {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         let (events, mut heard) = broadcast::channel(8);
+        let seen = Arc::new(AtomicU64::new(0));
         let job = spawn_finished(
             rx,
             events,
+            Arc::clone(&seen),
             Duration::from_millis(300),
             Duration::from_secs(2),
         );
@@ -858,6 +870,8 @@ mod tests {
             tx.send(()).unwrap();
         }
         assert_eq!(heard.recv().await.unwrap(), 1);
+        // Each signal is seen, not only each event.
+        assert_eq!(seen.load(Ordering::Relaxed), 5);
         tx.send(()).unwrap();
         assert_eq!(heard.recv().await.unwrap(), 2);
         // Nothing more than one event per burst.

@@ -708,8 +708,10 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
             .and_then(|v| v.as_object().cloned())
     {
+        let merge_later = merge.get("paged_items_later").cloned();
         for (key, value) in merge {
             match key.as_str() {
+                "paged_items_later" => {}
                 "each_result" => {
                     if let Some(entries) = doc["results"].as_array_mut() {
                         for entry in entries {
@@ -720,9 +722,29 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
                     }
                 }
                 // `paged_items`: the whole list, answered a page at a time by `offset` and `limit` (100 without one),
-                // with `next_offset` while there is more, as the engine pages `contacts`.
+                // with `next_offset` while there is more, as the engine pages `contacts`. A `finished` asked with
+                // `area` pages the entries of that area only, as the engine does. `paged_items_later`
+                // (`{ "call": n, "items": [...] }`): from the n-th question of the method on (counted in
+                // `.fake-calls-<method>`), that list is paged instead (the list changed between two pages).
                 "paged_items" => {
-                    let all = value.as_array().cloned().unwrap_or_default();
+                    let asked =
+                        std::fs::read_to_string(vault.join(format!(".fake-calls-{}", call.method)))
+                            .map_or(0, |t| t.lines().count());
+                    let later = merge_later.as_ref().filter(|l| {
+                        l["call"]
+                            .as_u64()
+                            .is_some_and(|n| usize::try_from(n).is_ok_and(|n| asked >= n))
+                    });
+                    let mut all = later
+                        .map_or(&value, |l| &l["items"])
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default();
+                    if call.method == "finished"
+                        && let Some(area) = params.get("area").and_then(Value::as_str)
+                    {
+                        all.retain(|entry| entry["area"].as_str() == Some(area));
+                    }
                     let offset = params.get("offset").and_then(Value::as_u64).unwrap_or(0);
                     let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(100);
                     let from = usize::try_from(offset).unwrap_or(usize::MAX).min(all.len());

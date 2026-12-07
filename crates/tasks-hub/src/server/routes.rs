@@ -1058,15 +1058,121 @@ pub(super) async fn finished(
     }
 }
 
-/// The most pages of the engine (100 finished tasks each) one question of a phone walks through.
-const DEVICE_FINISHED_WALK: u64 = 50;
+/// The most pages of the engine (100 finished tasks each) one question of a phone reads, over all its released areas.
+const DEVICE_FINISHED_WALK: u64 = 120;
+/// How often a walk begins anew when the finished tasks of an area moved under it, before the phone is told to ask
+/// again (`busy`).
+const DEVICE_FINISHED_TRIES: u32 = 3;
+
+/// What a phone is given of the finished tasks of one question, before its page is cut out: the head, every task that
+/// matches (cut, newest first) and whether the walk stopped at `DEVICE_FINISHED_WALK`.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct DeviceFinished {
+    head: serde_json::Map<String, serde_json::Value>,
+    items: Vec<serde_json::Value>,
+    partial: bool,
+}
+
+/// The order of the engine's pages: the day it was finished, newest first (a task without one last), then the id.
+fn finished_order(a: &serde_json::Value, b: &serde_json::Value) -> std::cmp::Ordering {
+    let day = |t: &serde_json::Value| t["done"].as_str().unwrap_or("").to_owned();
+    let id = |t: &serde_json::Value| t["id"].as_str().unwrap_or("").to_owned();
+    day(b).cmp(&day(a)).then_with(|| id(a).cmp(&id(b)))
+}
+
+/// Read the finished tasks of `areas` (all released) for one question, area by area with `area` (no question and no
+/// count of the walk depends on an area the phone may not see), and merge them in the engine's order. A page after the
+/// first of an area asks one task back (`offset` one less) and must start with the last one read, and say the same
+/// `total`: otherwise a task was finished or opened again between the pages, and the walk is `None` (begin anew).
+// The error is the answer to send, as everywhere in this file: a response is large, and rare.
+#[allow(clippy::result_large_err)]
+async fn walk_finished(
+    st: &Shared,
+    classes: &AreaPolicy,
+    request: &serde_json::Map<String, serde_json::Value>,
+    areas: &[String],
+) -> Result<Option<DeviceFinished>, Response> {
+    let mut budget = DEVICE_FINISHED_WALK;
+    let mut head: Option<serde_json::Map<String, serde_json::Value>> = None;
+    let mut incomplete: Vec<serde_json::Value> = Vec::new();
+    let mut kept: Vec<serde_json::Value> = Vec::new();
+    let mut partial = false;
+    'areas: for area in areas {
+        let mut question = request.clone();
+        question.insert("area".to_owned(), json!(area));
+        question.insert("limit".to_owned(), json!(crate::engine::LIST_PAGE));
+        let mut from: u64 = 0;
+        let mut last: Option<String> = None;
+        let mut total: Option<u64> = None;
+        loop {
+            if budget == 0 {
+                partial = true;
+                break 'areas;
+            }
+            budget -= 1;
+            let asked = if last.is_some() { from - 1 } else { from };
+            question.insert("offset".to_owned(), json!(asked));
+            let params = serde_json::Value::Object(question.clone());
+            let reply = ask_as(st, true, Calls::Finished, Some(&params)).await?;
+            let Ok(doc) = serde_json::from_str::<serde_json::Value>(&reply.text) else {
+                return Err(engine_failed());
+            };
+            if doc["kind"] != "tasks.finished" {
+                return Err(engine_failed());
+            }
+            let mut items = doc["items"].as_array().map_or(&[][..], Vec::as_slice);
+            if let Some(last) = &last {
+                let joined = items.first().and_then(|t| t["id"].as_str()) == Some(last.as_str());
+                if !joined || doc["total"].as_u64() != total {
+                    return Ok(None);
+                }
+                items = &items[1..];
+            } else {
+                total = doc["total"].as_u64();
+            }
+            let cut = device_cut::finished_head(classes, &doc);
+            for gap in cut["incomplete"].as_array().map_or(&[][..], Vec::as_slice) {
+                if !incomplete.contains(gap) {
+                    incomplete.push(gap.clone());
+                }
+            }
+            head.get_or_insert(cut);
+            kept.extend(
+                items
+                    .iter()
+                    .filter_map(|task| device_cut::finished_entry(classes, task)),
+            );
+            if let Some(id) = items.last().and_then(|t| t["id"].as_str()) {
+                last = Some(id.to_owned());
+            }
+            match doc["next_offset"].as_u64() {
+                Some(next) if next > asked && last.is_some() => from = next,
+                _ => break,
+            }
+        }
+    }
+    kept.sort_by(finished_order);
+    let mut head = head.unwrap_or_default();
+    head.insert("kind".to_owned(), json!("tasks.finished"));
+    head.insert(
+        "incomplete".to_owned(),
+        serde_json::Value::Array(incomplete),
+    );
+    Ok(Some(DeviceFinished {
+        head,
+        items: kept,
+        partial,
+    }))
+}
 
 /// `finished` for a phone (MOB-02, fail closed): the finished tasks of the released areas, cut field by field
-/// (`device_cut::finished_entry`). The engine's pages are over every area, so they are read in its order (newest first)
-/// and cut, and `offset`/`limit` of the question, `total` and `next_offset` count what is left after the cut: none of
-/// them tells how many tasks an area holds that the phone may not see. `stats`, `undated` and the `digest` are of the
-/// whole vault and left out. An area asked that is not released is not there; `plan` and `ci` are not for a phone (a
-/// plan of a private area would be told by its count). A walk that stops at `DEVICE_FINISHED_WALK` says `partial`.
+/// (`device_cut::finished_entry`). The engine is asked area by area, only for the released ones (`walk_finished`), and
+/// `offset`/`limit` of the question, `total` and `next_offset` count what is left after the cut: none of them, nor the
+/// number of questions to the engine, tells how many tasks an area holds that the phone may not see. `stats`,
+/// `undated` and the `digest` are left out. An area asked that is not released is not there; `plan` and `ci` are not
+/// for a phone (a plan of a private area would be told by its count). A walk that stops at `DEVICE_FINISHED_WALK`
+/// says `partial`. What a question was given is held for the state of the vault and of the finished tasks
+/// (`finished_seen`), so the next pages of the same question ask the engine nothing.
 async fn device_finished(
     st: &Shared,
     mut request: serde_json::Map<String, serde_json::Value>,
@@ -1097,47 +1203,24 @@ async fn device_finished(
         return error_body(StatusCode::BAD_REQUEST, "bad_query", "limit is 1 to 100");
     }
     let offset = page_of("offset", 0);
-    request.insert("limit".to_owned(), json!(crate::engine::LIST_PAGE));
-    let mut head: Option<serde_json::Map<String, serde_json::Value>> = None;
-    let mut kept: Vec<serde_json::Value> = Vec::new();
-    let mut walked_out = true;
-    let mut from: u64 = 0;
-    for _ in 0..DEVICE_FINISHED_WALK {
-        request.insert("offset".to_owned(), json!(from));
-        let question = serde_json::Value::Object(request.clone());
-        let reply = match ask_as(st, true, Calls::Finished, Some(&question)).await {
-            Ok(reply) => reply,
-            Err(response) => return response,
-        };
-        let Ok(doc) = serde_json::from_str::<serde_json::Value>(&reply.text) else {
-            return engine_failed();
-        };
-        if doc["kind"] != "tasks.finished" {
-            return engine_failed();
-        }
-        head.get_or_insert_with(|| device_cut::finished_head(&classes, &doc));
-        kept.extend(
-            doc["items"]
-                .as_array()
-                .map_or(&[][..], Vec::as_slice)
-                .iter()
-                .filter_map(|task| device_cut::finished_entry(&classes, task)),
-        );
-        match doc["next_offset"].as_u64() {
-            Some(next) if next > from => from = next,
-            _ => {
-                walked_out = false;
-                break;
-            }
-        }
-    }
-    let total = kept.len() as u64;
-    let page: Vec<serde_json::Value> = kept
+    request.remove("limit");
+    request.remove("offset");
+    let areas = match request.remove("area") {
+        Some(area) => vec![area.as_str().unwrap_or_default().to_owned()],
+        None => device_areas(st).await,
+    };
+    let held = match held_finished(st, &classes, &request, &areas).await {
+        Ok(held) => held,
+        Err(response) => return response,
+    };
+    let total = held.items.len() as u64;
+    let page: Vec<serde_json::Value> = held
+        .items
         .into_iter()
         .skip(usize::try_from(offset).unwrap_or(usize::MAX))
         .take(usize::try_from(limit).unwrap_or(usize::MAX))
         .collect();
-    let mut out = head.unwrap_or_default();
+    let mut out = held.head;
     let end = offset.saturating_add(page.len() as u64);
     out.insert("total".to_owned(), json!(total));
     out.insert("offset".to_owned(), json!(offset));
@@ -1146,12 +1229,71 @@ async fn device_finished(
     if end < total {
         out.insert("next_offset".to_owned(), json!(end));
     }
-    out.insert("partial".to_owned(), json!(walked_out));
+    out.insert("partial".to_owned(), json!(held.partial));
     json_response(
         StatusCode::OK,
         serde_json::Value::Object(out).to_string(),
         None,
     )
+}
+
+/// The finished tasks of one question of a phone (`request` without `limit` and `offset`), from what the hub holds or
+/// read anew: held in `Details` under the question, the areas and the count of changes of the finished tasks
+/// (`finished_seen`), for the state of the snapshot, as `ask_held` holds an answer. A walk that met a change between
+/// its pages begins anew, `DEVICE_FINISHED_TRIES` times, then the phone is told to ask again.
+// The error is the answer to send, as everywhere in this file: a response is large, and rare.
+#[allow(clippy::result_large_err)]
+async fn held_finished(
+    st: &Shared,
+    classes: &AreaPolicy,
+    request: &serde_json::Map<String, serde_json::Value>,
+    areas: &[String],
+) -> Result<DeviceFinished, Response> {
+    let rt = st.rt();
+    let seen = rt.finished_seen.load(std::sync::atomic::Ordering::Relaxed);
+    let key = format!(
+        "finished {seen} {} {}",
+        serde_json::Value::Object(request.clone()),
+        json!(areas)
+    );
+    let rev = rt.store.latest().and_then(|c| c.rev.clone());
+    let epoch = rt.details.lock().map_or(0, |d| d.epoch);
+    if let Some(rev) = &rev {
+        let hit = rt
+            .details
+            .lock()
+            .ok()
+            .and_then(|mut d| d.get_within(rev, &key, DETAILS_TTL));
+        if let Some(held) = hit.and_then(|doc| serde_json::from_slice(&doc).ok()) {
+            return Ok(held);
+        }
+    }
+    for _ in 0..DEVICE_FINISHED_TRIES {
+        let Some(read) = walk_finished(st, classes, request, areas).await? else {
+            continue;
+        };
+        if let Some(rev) = &rev {
+            let now = rt.store.latest().and_then(|c| c.rev.clone());
+            let unchanged = rt.finished_seen.load(std::sync::atomic::Ordering::Relaxed) == seen;
+            let table = rt
+                .details
+                .lock()
+                .ok()
+                .filter(|_| unchanged && now.as_ref() == Some(rev));
+            if let (Some(mut details), Ok(doc)) = (table, serde_json::to_vec(&read)) {
+                details.put_since(epoch, rev, &key, Bytes::from(doc));
+            }
+        }
+        return Ok(read);
+    }
+    let mut busy = error_body(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "busy",
+        "the finished tasks changed while they were read, try again",
+    );
+    busy.headers_mut()
+        .insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+    Err(busy)
 }
 
 /// `GET /api/tasks/activity?area=&since=&until=&by=`: the tasks created and finished per day or week of a window, from

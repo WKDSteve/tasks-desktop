@@ -13,7 +13,10 @@ use tasks_hub::classes::{AreaPolicy, Class, Entry};
 use tasks_hub::client;
 use tasks_hub::config::Env;
 use tasks_hub::engine::{CliEngine, CliEngineConfig, Engine};
-use tasks_hub::server::{start_with, Extras, HubStatus, Limits, RunningServer, ServerConfig};
+use tasks_hub::server::{
+    start_with, Extras, HubStatus, Limits, RunningServer, ServerConfig, WatchConfig,
+};
+use tasks_hub::store::RefreshOptions;
 
 /// The public key of a test device: the base point of P-256 (private key 1), uncompressed. The hub needs a point on the
 /// curve to pair; this test never signs a login.
@@ -48,18 +51,23 @@ impl Rig {
     }
 
     async fn with_tailnet(name: &str, tailnet: Option<&str>) -> Self {
-        Self::build(name, tailnet, Vec::new(), None).await
+        Self::build(name, tailnet, Vec::new(), None, false).await
     }
 
     /// A hub whose guard lets a device through to `routes`: what answers it there is the handler's own refusal.
     async fn past_the_guard(name: &str, routes: Vec<&'static str>) -> Self {
-        Self::build(name, None, routes, None).await
+        Self::build(name, None, routes, None, false).await
     }
 
     /// A hub whose settings release the people of an `internal` meeting for a phone (`meetings.internal_people`).
     async fn with_internal_people(name: &str) -> Self {
         let files = tasks_hub::meetings::MeetingFiles::none(false).with_internal_people(true);
-        Self::build(name, None, Vec::new(), Some(Arc::new(files))).await
+        Self::build(name, None, Vec::new(), Some(Arc::new(files)), false).await
+    }
+
+    /// A hub that watches its vault: a change of the finished tasks (a Backlog) is seen.
+    async fn watched(name: &str) -> Self {
+        Self::build(name, None, Vec::new(), None, true).await
     }
 
     async fn build(
@@ -67,6 +75,7 @@ impl Rig {
         tailnet: Option<&str>,
         past_the_guard: Vec<&'static str>,
         meetings: Option<Arc<tasks_hub::meetings::MeetingFiles>>,
+        watched: bool,
     ) -> Self {
         let dir = Scratch::new(&format!("devices-{name}"));
         let vault = dir.join("vault");
@@ -114,7 +123,14 @@ beta.nvim/loose
                 policy: Arc::new(policy()),
                 usage: None,
                 ui: tasks_hub::ui::UiFiles::none(),
-                watch: None,
+                watch: watched.then(|| WatchConfig {
+                    vault: vault.clone(),
+                    refresh: RefreshOptions {
+                        debounce: Duration::from_millis(100),
+                        max_wait: Duration::from_secs(1),
+                        interval: Duration::from_secs(300),
+                    },
+                }),
             },
             Extras {
                 upload_dir: Some(dir.join("uploads")),
@@ -200,6 +216,21 @@ beta.nvim/loose
         let reply = client::request(self.server.addr().port(), method, path, &headers, body)
             .await
             .unwrap();
+        (
+            reply.status,
+            serde_json::from_str(&reply.body).unwrap_or(Value::Null),
+        )
+    }
+
+    /// A GET that may take long: the fake engine starts a process for every question, where the hub's own engine is
+    /// a host that stays.
+    async fn get_patiently(&self, path: &str, token: &str) -> (u16, Value) {
+        let auth = format!("Bearer {token}");
+        let headers = [("Authorization", auth.as_str())];
+        let reply =
+            hub_testkit::patient::request(self.server.addr().port(), "GET", path, &headers, "")
+                .await
+                .unwrap();
         (
             reply.status,
             serde_json::from_str(&reply.body).unwrap_or(Value::Null),
@@ -1228,6 +1259,7 @@ async fn a_phone_reads_the_finished_tasks_of_released_areas_counted_after_the_cu
     all.push(entry("beta.nvim", "loose".to_owned(), "2026-11-30"));
     all.extend((0..5).map(|i| entry("gamma.nvim", format!("g{i:03}"), "2026-11-29")));
     let r = Rig::new("finished").await;
+    r.areas_extra(&["gamma.nvim"]);
     r.merge(
         "finished",
         &json!({ "paged_items": all, "incomplete": ["secret-area", "gamma.nvim"] }),
@@ -1360,6 +1392,218 @@ async fn a_phone_reads_the_finished_tasks_of_released_areas_counted_after_the_cu
     assert_eq!(doc["items"].as_array().unwrap().len(), 100, "{doc}");
     assert_eq!(doc["total"], json!(156), "{doc}");
     assert!(doc["items"][0]["file"].is_string(), "{doc}");
+}
+
+/// A finished task for the tests of `/api/tasks/finished`: `n` makes the id, `done` the day it was finished.
+fn finished_task(area: &str, n: usize, done: &str) -> Value {
+    json!({ "id": format!("{area}/f{n:05}"), "area": area, "slug": format!("f{n:05}"),
+            "title": format!("F {n:05}"), "done": done })
+}
+
+/// The ids of a page of `finished`.
+fn finished_ids(doc: &Value) -> Vec<String> {
+    doc["items"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .map(|e| e["id"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+/// Every page of a phone's question, followed by `next_offset`: the ids in order, and the first page.
+async fn finished_pages(r: &Rig, phone: &str, question: &str) -> (Vec<String>, Value) {
+    let (status, first) = r
+        .send("GET", &format!("/api/tasks/finished?{question}"), phone, "")
+        .await;
+    assert_eq!(status, 200, "{first}");
+    let mut ids = finished_ids(&first);
+    let mut next = first["next_offset"].as_u64();
+    while let Some(offset) = next {
+        let (status, page) = r
+            .send(
+                "GET",
+                &format!("/api/tasks/finished?{question}&offset={offset}"),
+                phone,
+                "",
+            )
+            .await;
+        assert_eq!(status, 200, "{page}");
+        ids.extend(finished_ids(&page));
+        next = page["next_offset"].as_u64();
+    }
+    (ids, first)
+}
+
+/// MOB-02: the hub asks the engine for the finished tasks of the released areas only. Two vaults with the same released
+/// tasks, one of them with 6000 finished tasks in a private area: the phone gets the same answer (`partial` too) from
+/// the same number of engine questions, and nothing of the private area reaches the engine's questions.
+#[tokio::test]
+async fn the_finished_tasks_of_a_private_area_change_nothing_a_phone_can_see() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let released: Vec<Value> = (0..120)
+        .map(|n| finished_task("gamma.nvim", n, "2026-11-20"))
+        .chain((0..30).map(|n| finished_task("alpha.nvim", n, "2026-11-25")))
+        .collect();
+    let mut answers = Vec::new();
+    for private in [0_usize, 6000] {
+        let r = Rig::new(&format!("finished-private-{private}")).await;
+        r.areas_extra(&["gamma.nvim"]);
+        let mut all: Vec<Value> = (0..private)
+            .map(|n| finished_task("secret-area", n, "2026-12-01"))
+            .collect();
+        all.extend(released.iter().cloned());
+        r.merge("finished", &json!({ "paged_items": all }));
+        let (_device, phone) = r.phone().await;
+        let (ids, first) = finished_pages(&r, &phone, "limit=100").await;
+        let asked = std::fs::read_to_string(r._dir.join("vault").join(".fake-calls-finished"))
+            .unwrap_or_default();
+        assert!(!asked.contains("secret-area"), "{asked}");
+        assert!(
+            asked.lines().all(|line| line.contains("\"area\"")),
+            "a question over every area: {asked}"
+        );
+        answers.push((
+            ids,
+            first["total"].clone(),
+            first["partial"].clone(),
+            first["incomplete"].clone(),
+            r.finished_calls(),
+        ));
+    }
+    assert_eq!(answers[0], answers[1]);
+    let (ids, total, partial, _, _) = &answers[0];
+    assert_eq!((total, partial), (&json!(150), &json!(false)));
+    // The newest first over both areas, as the engine orders them.
+    assert_eq!(ids[0], "alpha.nvim/f00000");
+    assert_eq!(ids[30], "gamma.nvim/f00000");
+    assert_eq!(ids.len(), 150);
+}
+
+/// 5100 finished tasks of a released area, asked without a window: the phone is given all of them, none is cut off
+/// silently.
+#[tokio::test]
+async fn a_phone_is_given_every_finished_task_of_a_large_released_area() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("finished-large").await;
+    r.areas_extra(&["gamma.nvim"]);
+    let all: Vec<Value> = (0..5100)
+        .map(|n| finished_task("gamma.nvim", n, "2026-11-20"))
+        .collect();
+    r.merge("finished", &json!({ "paged_items": all }));
+    let (_device, phone) = r.phone().await;
+    let started = std::time::Instant::now();
+    let (status, doc) = r
+        .get_patiently("/api/tasks/finished?limit=100&offset=5000", &phone)
+        .await;
+    eprintln!("5100 finished tasks read in {:?}", started.elapsed());
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(
+        (doc["total"].clone(), doc["partial"].clone()),
+        (json!(5100), json!(false))
+    );
+    let ids = finished_ids(&doc);
+    assert_eq!(ids.first().map(String::as_str), Some("gamma.nvim/f05000"));
+    assert_eq!(ids.last().map(String::as_str), Some("gamma.nvim/f05099"));
+}
+
+/// A task finished between two pages of the engine moves the list: the walk sees it (the next page does not start
+/// with the last task read) and begins anew, so the phone gets every task once and `total` counts them once.
+#[tokio::test]
+async fn a_task_finished_between_two_engine_pages_is_counted_once() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("finished-race").await;
+    r.areas_extra(&["gamma.nvim"]);
+    let before: Vec<Value> = (0..150)
+        .map(|n| finished_task("gamma.nvim", n, "2026-11-20"))
+        .collect();
+    let mut after = vec![finished_task("gamma.nvim", 99_999, "2026-12-02")];
+    after.extend(before.iter().cloned());
+    // The engine is asked for `alpha.nvim` first (none), then for the pages of `gamma.nvim`: from its second page on
+    // (the third question), the newly finished task is the first of the list.
+    r.merge(
+        "finished",
+        &json!({ "paged_items": before, "paged_items_later": { "call": 3, "items": after } }),
+    );
+    let (_device, phone) = r.phone().await;
+    let (ids, first) = finished_pages(&r, &phone, "limit=100").await;
+    let mut once = ids.clone();
+    once.sort();
+    once.dedup();
+    assert_eq!(once.len(), ids.len(), "a task twice: {ids:?}");
+    assert_eq!(ids.len(), 151, "{ids:?}");
+    assert_eq!(ids[0], "gamma.nvim/f99999");
+    assert_eq!(first["total"], json!(151), "{first}");
+    // The walk met the change and began anew: two pages of `gamma.nvim` after the first try.
+    let asked = std::fs::read_to_string(r._dir.join("vault").join(".fake-calls-finished"))
+        .unwrap_or_default();
+    assert_eq!(
+        asked
+            .lines()
+            .filter(|l| l.contains("gamma.nvim") && l.contains("\"offset\":0"))
+            .count(),
+        2,
+        "{asked}"
+    );
+}
+
+/// The next pages of the same question are cut from what the hub holds: they ask the engine nothing. A change of the
+/// finished tasks (a file in a Backlog) makes the hub read them again.
+#[tokio::test]
+async fn the_pages_of_one_question_are_read_once_until_the_finished_tasks_change() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::watched("finished-held").await;
+    r.areas_extra(&["gamma.nvim"]);
+    let all: Vec<Value> = (0..250)
+        .map(|n| finished_task("gamma.nvim", n, "2026-11-20"))
+        .collect();
+    r.merge("finished", &json!({ "paged_items": all }));
+    let (_device, phone) = r.phone().await;
+    // The hub holds a state of the vault first (the snapshot); before that it keeps nothing.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let read_once = loop {
+        let _ = r
+            .send("GET", "/api/tasks/finished?limit=50", &phone, "")
+            .await;
+        let before = r.finished_calls();
+        let (_, page) = r
+            .send("GET", "/api/tasks/finished?limit=50&offset=50", &phone, "")
+            .await;
+        assert_eq!(
+            finished_ids(&page).first().map(String::as_str),
+            Some("gamma.nvim/f00050")
+        );
+        if r.finished_calls() == before {
+            break true;
+        }
+        if std::time::Instant::now() > deadline {
+            break false;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    assert!(read_once, "every page asked the engine again");
+    let held = r.finished_calls();
+    let backlog = r
+        ._dir
+        .join("vault")
+        .join("gamma.nvim")
+        .join("Backlog")
+        .join("TASKS");
+    std::fs::create_dir_all(&backlog).unwrap();
+    std::fs::write(backlog.join("2026-12-03_new.md"), "---\ntitle: new\n---\n").unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let _ = r
+            .send("GET", "/api/tasks/finished?limit=50&offset=100", &phone, "")
+            .await;
+        if r.finished_calls() > held {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "a change of a Backlog left the held finished tasks in place"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 #[tokio::test]
@@ -2039,6 +2283,23 @@ fn tells_secret(doc: &Value) -> Option<&'static str> {
 
 impl Rig {
     /// Put `merge` into the answers of `method` of the fake engine.
+    /// Areas the engine knows besides `alpha.nvim`, `beta.nvim` and `secret-area` (`areas` lists them).
+    fn areas_extra(&self, areas: &[&str]) {
+        std::fs::write(
+            self._dir.join("vault").join(".fake-areas-extra"),
+            areas.join("\n"),
+        )
+        .unwrap();
+    }
+
+    /// How many `finished` questions reached the engine.
+    fn finished_calls(&self) -> usize {
+        std::fs::read_to_string(self._dir.join("vault").join(".fake-calls-finished"))
+            .unwrap_or_default()
+            .lines()
+            .count()
+    }
+
     fn merge(&self, method: &str, merge: &Value) {
         std::fs::write(
             self._dir

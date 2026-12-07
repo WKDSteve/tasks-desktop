@@ -877,12 +877,20 @@ task calendar of the phone page (tasks-mobile `taskCalendar.ts`, decided 2026-12
 as it is. A phone gets it cut (`device_cut::finished_entry`, `MOB-02`, fail closed): only tasks of a `public` or
 `internal` area, each with the fields of `FINISHED_FIELDS` (id, title, the days, prio, kind, effort, tags, actor,
 category, severity, phase, outcome, xp); never the file, the plan (a plan of a private area would tell of it), the
-commits, the CI state, the learning point or `outcome_reason`. The engine pages over every area, so the hub reads its
-pages in order (at most 50 of 100) and cuts them; `offset`, `limit`, `total` and `next_offset` count what the phone may
-see, `partial` says the walk stopped early. Left out: `stats`, `undated` and `digest` (of the whole vault); `incomplete`
-names only released areas. An `area` that is not released is `404` before the engine is asked; `plan` and `ci` are
-`403 not_for_devices` (the count of a plan of a private area would tell of it).
-Tested in the guard matrix (`devices.rs`, `a_phone_reads_the_finished_tasks_of_released_areas_counted_after_the_cut`).
+commits, the CI state, the learning point or `outcome_reason`. The hub asks the engine area by area, with `area`, and
+only for the released areas the hub knows (`device_areas`); it merges the pages in the engine's order (the day it was
+finished, newest first, then the id), at most 120 pages of 100 over all of them. Neither the answer (`partial` too) nor
+the number of questions to the engine depends on an area the phone may not see. `offset`, `limit`, `total` and
+`next_offset` count what the phone may see, `partial` says the walk stopped at those 120 pages. A page after the first
+of an area asks one task back and must begin with the last one read and say the same `total`; otherwise a task was
+finished or opened again between the pages, and the walk begins anew (three times, then `503 busy`, try again). What a
+question was given is held for the state of the vault and of the finished tasks (every change of a Backlog the watcher
+sees), at most `DETAILS_TTL`, so the next pages of the same question ask the engine nothing. Left out: `stats`,
+`undated` and `digest`; `incomplete` names only released areas. An `area` that is not released is `404` before the
+engine is asked; `plan` and `ci` are `403 not_for_devices` (the count of a plan of a private area would tell of it).
+Tested in `devices.rs` (`a_phone_reads_the_finished_tasks_of_released_areas_counted_after_the_cut`,
+`the_finished_tasks_of_a_private_area_change_nothing_a_phone_can_see`, `a_task_finished_between_two_engine_pages_is_counted_once`,
+`the_pages_of_one_question_are_read_once_until_the_finished_tasks_change`).
 
 ## Calendar entries (`GET /api/tasks/time_entries`, `ops` `time_*`)
 
