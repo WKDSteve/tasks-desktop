@@ -52,6 +52,23 @@
   function switchTo(e: Event, change: () => void | Promise<void>, held: boolean): void {
     const box = e.currentTarget as HTMLInputElement;
     box.checked = held;
+    run(change);
+  }
+
+  /**
+   * The same for a choice of radios: the browser unticked the one the page holds when the other was clicked, so the
+   * whole group goes back to what the page holds (`held`, the value of its radio), not only the clicked one.
+   */
+  function chooseTo(e: Event, change: () => void | Promise<void>, held: string): void {
+    const box = e.currentTarget as HTMLInputElement;
+    const group = box.closest('fieldset')?.querySelectorAll<HTMLInputElement>('input[type="radio"]') ?? [box];
+    for (const radio of group) {
+      if (radio.name === box.name) radio.checked = radio.value === held;
+    }
+    run(change);
+  }
+
+  function run(change: () => void | Promise<void>): void {
     if (switching) return;
     switching = true;
     void Promise.resolve()
@@ -119,11 +136,11 @@
           <fieldset>
             <legend>{t('lang.label')}</legend>
             <label class="check" data-hint={t('hint.item.lang.de')}>
-              <input type="radio" name="options-lang" checked={app.lang === 'de'} onchange={(e) => switchTo(e, () => app.setLang('de'), app.lang === 'de')} />
+              <input type="radio" name="options-lang" value="de" checked={app.lang === 'de'} onchange={(e) => chooseTo(e, () => app.setLang('de'), app.lang)} />
               Deutsch
             </label>
             <label class="check" data-hint={t('hint.item.lang.en')}>
-              <input type="radio" name="options-lang" checked={app.lang === 'en'} onchange={(e) => switchTo(e, () => app.setLang('en'), app.lang === 'en')} />
+              <input type="radio" name="options-lang" value="en" checked={app.lang === 'en'} onchange={(e) => chooseTo(e, () => app.setLang('en'), app.lang)} />
               English
             </label>
           </fieldset>

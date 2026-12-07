@@ -96,6 +96,20 @@ describe('the dialog Options', () => {
     expect(m.app.toast?.kind).toBe('error');
   });
 
+  it('a language switch that fails leaves the language of the page ticked, not none', async () => {
+    const { m, root } = await dialog('lang');
+    // The words of the other language could not be had: the page stays in its language.
+    m.app.setLang = async () => m.app.say('error', 'lang.failed');
+    const en = box(root, 'English');
+    const de = box(root, 'Deutsch');
+    expect(en.checked).toBe(true);
+    de.click();
+    await settle();
+    expect(m.app.lang).toBe('en');
+    expect(de.checked).toBe(false);
+    expect(en.checked).toBe(true);
+  });
+
   it('a start with the login the hub takes shows the box on', async () => {
     const { m, root } = await dialog('behaviour');
     const login = box(root, 'Start the hub at login');
