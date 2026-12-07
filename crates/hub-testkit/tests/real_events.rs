@@ -654,6 +654,72 @@ async fn a_claim_written_beside_the_hub_reaches_the_stream_through_the_watcher()
 }
 
 #[tokio::test]
+async fn a_claim_in_the_shared_git_folder_of_a_linked_worktree_reaches_the_stream_through_the_watcher(
+) {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    // tasks.nvim keeps the claims in the git folder all worktrees of a clone share (`claims.dir`). When the vault is a
+    // linked worktree, that folder lies outside it: a claim made in another worktree of the clone is written there,
+    // and only a watcher of that folder tells the hub in time (the periodic scan comes after 45 s, the wait is 10 s).
+    // The layout is the one `git worktree add` makes; the engine and the hub read it without a git process.
+    let main = Scratch::new("real-events-shared-claim-main");
+    let common = main.join(".git");
+    let own = common.join("worktrees").join("vault");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(common.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::fs::write(own.join("HEAD"), "ref: refs/heads/vault\n").unwrap();
+    std::fs::write(own.join("commondir"), "../..\n").unwrap();
+    let link = own.clone();
+    let Some(mut r) = rig("shared-claim", move |vault| {
+        std::fs::write(vault.join(".git"), format!("gitdir: {}\n", link.display())).unwrap();
+        std::fs::write(
+            link.join("gitdir"),
+            format!("{}\n", vault.join(".git").display()),
+        )
+        .unwrap();
+    })
+    .await
+    else {
+        return;
+    };
+    let id = "lib.nvim/alpha";
+    let before = r.get("/api/tasks/snapshot", &[]).await;
+    let before_etag = before.header("etag").expect("an ETag").to_owned();
+
+    let engine = r.engine_read().await;
+    let folder = common.join(".claims").join("lib.nvim");
+    std::fs::create_dir_all(&folder).unwrap();
+    let started = Instant::now();
+    std::fs::write(
+        folder.join("alpha.json"),
+        "{\n  \"by\": \"another-worktree\",\n  \"note\": null,\n  \"since\": \"2026-01-01T00:00:00Z\",\n  \"until\": \"2099-01-01T00:00:00Z\"\n}\n",
+    )
+    .unwrap();
+
+    let (change, during) = r
+        .change_under_load(None, Duration::from_secs(10))
+        .await
+        .expect("an event for the claim in the shared git folder");
+    let took = started.elapsed();
+    assert_eq!(change["cause"], "fs", "{change}");
+    let limit = r.bound(engine, during).await;
+    assert!(took < limit, "took {took:?}, bound {limit:?}");
+
+    // The snapshot is a new one, and its entry of the task carries the claim the engine read from the shared folder.
+    let after = r
+        .get("/api/tasks/snapshot", &[("If-None-Match", &before_etag)])
+        .await;
+    assert_eq!(after.status, 200, "{:?}", after.status);
+    let doc: Value = serde_json::from_str(&after.body).expect("a snapshot");
+    let task = doc["tasks"]
+        .as_array()
+        .expect("tasks")
+        .iter()
+        .find(|t| t["id"] == id)
+        .expect("the claimed task");
+    assert_eq!(task["claim"]["by"], "another-worktree", "{task}");
+}
+
+#[tokio::test]
 async fn a_change_only_in_the_backlog_reaches_the_stream_as_its_own_event() {
     let _one_at_a_time = ONE_AT_A_TIME.lock().await;
     // `tasks set <id> ci=green` on a finished task (or a CI watcher that sets it) writes only in the Backlog. The

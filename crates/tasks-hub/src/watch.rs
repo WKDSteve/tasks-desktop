@@ -5,8 +5,12 @@
 //! `plans`, `Backlog/FEATURES` and `Backlog/TASKS`) plus the vault root, which the dashboard does
 //! not see: a new area appears there; and `ROADMAP/views`, the saved views, which the engine counts
 //! in the `rev` of the vault (a view changed by a pull reaches the page by the next event); and
-//! `.claims/<area>/<slug>.json`, the claims, which the engine counts in the `rev` too (a claim set
-//! by Neovim or the CLI reaches the page by the next event, not by the periodic scan).
+//! the claims, which the engine counts in the `rev` too (a claim set by Neovim or the CLI reaches the
+//! page by the next event, not by the periodic scan). The claims live in the git folder all
+//! worktrees of a clone share (tasks.nvim `claims.dir`): `<vault>/.git/.claims/<area>/<slug>.json`
+//! when the vault is the main checkout, inside the folder watched anyway; `<common>/.claims/...`
+//! when it is a linked worktree, watched by a second watcher of its own ([`common_git_dir`]); and
+//! `<vault>/.claims/...`, where an older engine kept them and a vault without git keeps them.
 //!
 //! A folder task is moved or renamed as a whole (`done`, `move_area`). The system then reports
 //! the folder and not the files in it, so an entry that sits directly in one of those folders
@@ -54,8 +58,67 @@ pub const AREA_GROUPS_FILE: &str = "area-groups.json";
 /// (tasks.nvim `commit_links.FILE`): a change changes the links of an open report.
 pub const COMMIT_LINKS_FILE: &str = "commit-links.json";
 
-/// The folder of the vault root that holds the engine's claims (tasks.nvim `claims.DIR`).
+/// The folder that holds the engine's claims (tasks.nvim `claims.DIR`): in the shared git folder, or in the vault root.
 pub const CLAIMS_DIR: &str = ".claims";
+
+/// The parts of a relative path, or None for a name that is not text.
+fn parts_of(relative: &Path) -> Option<Vec<&str>> {
+    relative
+        .components()
+        .map(|c| c.as_os_str().to_str())
+        .collect::<Option<Vec<&str>>>()
+}
+
+/// Is a change in a folder of claims worth a rescan? `rest` is the path below `.claims`: the folder itself, the folder of
+/// an area, or a claim (`<area>/<slug>.json`). The folders are made with the first claim and may be removed as a whole.
+fn claims_relevant(rest: &[&str], entry: impl FnOnce() -> Entry) -> bool {
+    match rest {
+        [] => entry() != Entry::File,
+        [area] => !area.starts_with('.') && !ignored_name(area) && entry() != Entry::File,
+        [_, name] => {
+            Path::new(name)
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+                && !name.starts_with('.')
+                && !ignored_name(name)
+        }
+        _ => false,
+    }
+}
+
+/// Is a change at this path, given relative to the shared git folder of a linked worktree, one of the claims? Nothing
+/// else of that folder matters (its objects, refs and index change with every git command).
+#[must_use]
+pub fn shared_claims_relevant(relative: &Path, entry: impl FnOnce() -> Entry) -> bool {
+    match parts_of(relative).as_deref() {
+        Some([CLAIMS_DIR, rest @ ..]) => claims_relevant(rest, entry),
+        _ => false,
+    }
+}
+
+/// The git folder all worktrees of the vault's clone share, read as the engine reads it (tasks.nvim `claims`,
+/// `common_git_dir`), without a git process: `<vault>/.git` when it is a folder; for a linked worktree (`.git` is a file
+/// `gitdir: <its folder>`) the folder its `commondir` names, or that folder itself when there is none (a submodule).
+/// None for a vault that is not the root of a checkout.
+#[must_use]
+pub fn common_git_dir(vault: &Path) -> Option<PathBuf> {
+    let dotgit = vault.join(".git");
+    let meta = std::fs::metadata(&dotgit).ok()?;
+    if meta.is_dir() {
+        return Some(dotgit);
+    }
+    let text = std::fs::read_to_string(&dotgit).ok()?;
+    let gitdir = text.trim().strip_prefix("gitdir:")?.trim();
+    if gitdir.is_empty() {
+        return None;
+    }
+    let gitdir = vault.join(gitdir);
+    let Ok(common) = std::fs::read_to_string(gitdir.join("commondir")) else {
+        return Some(gitdir);
+    };
+    let common = gitdir.join(common.trim());
+    Some(common.canonicalize().unwrap_or(common))
+}
 
 /// Is a change at this path, given relative to the vault, worth a rescan?
 ///
@@ -64,11 +127,7 @@ pub const CLAIMS_DIR: &str = ".claims";
 /// git repository makes hundreds of events under `.git`).
 #[must_use]
 pub fn relevant(relative: &Path, entry: impl FnOnce() -> Entry) -> bool {
-    let Some(parts) = relative
-        .components()
-        .map(|c| c.as_os_str().to_str())
-        .collect::<Option<Vec<&str>>>()
-    else {
+    let Some(parts) = parts_of(relative) else {
         // A name that is not text: the periodic scan will see what it is.
         return false;
     };
@@ -83,20 +142,11 @@ pub fn relevant(relative: &Path, entry: impl FnOnce() -> Entry) -> bool {
         [AREA_GROUPS_FILE] => true,
         // The repositories on GitHub (`commit-links.json`): the addresses of the commits of a report.
         [COMMIT_LINKS_FILE] => true,
-        // The claims of the engine (`<vault>/.claims/<area>/<slug>.json`, tasks.nvim `claims`): the one hidden
-        // folder that is read; a claim set or taken by Neovim or the CLI changes the `rev` of the snapshot. The
-        // folders are made with the first claim and may be removed as a whole.
-        [CLAIMS_DIR] => entry() != Entry::File,
-        [CLAIMS_DIR, area] => {
-            !area.starts_with('.') && !ignored_name(area) && entry() != Entry::File
-        }
-        [CLAIMS_DIR, _, name] => {
-            Path::new(name)
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("json"))
-                && !name.starts_with('.')
-                && !ignored_name(name)
-        }
+        // The claims of the engine (tasks.nvim `claims`): in the git folder of the vault when it is the main checkout
+        // (`.git/.claims/<area>/<slug>.json`), or in the vault root as an older engine and a vault without git keep
+        // them (`.claims/...`). The only hidden folders that are read; a claim set or taken by Neovim or the CLI
+        // changes the `rev` of the snapshot. Nothing else of `.git` matters.
+        [CLAIMS_DIR, rest @ ..] | [".git", CLAIMS_DIR, rest @ ..] => claims_relevant(rest, entry),
         [name] => !name.starts_with('.') && !ignored_name(name) && entry() != Entry::File,
         // The structure of an area: its two folders and the folders of the
         // tasks and plans. A folder only.
@@ -187,6 +237,8 @@ pub fn touches_backlog(event: &Event, bases: &[PathBuf]) -> bool {
 /// A running watcher; dropping it stops it.
 pub struct Watcher {
     _inner: notify::RecommendedWatcher,
+    /// The watcher of the shared git folder of a linked worktree (its claims), when the vault is one.
+    _claims: Option<notify::RecommendedWatcher>,
 }
 
 /// Watch the vault and send a hint for every change that matters, and a signal on `finished` for every change of the
@@ -208,6 +260,8 @@ pub fn start(
     if let Some(real) = root.canonicalize().ok().filter(|real| *real != root) {
         bases.push(real);
     }
+    let shared = common_git_dir(&root).filter(|common| !inside(common, &bases));
+    let hints_of_claims = hints.clone();
     let mut watcher = notify::recommended_watcher(move |result: notify::Result<Event>| {
         let (hint, backlog) = match result {
             Ok(event) => (hint_for(&event, &bases), touches_backlog(&event, &bases)),
@@ -221,7 +275,52 @@ pub fn start(
         }
     })?;
     watcher.watch(&root, notify::RecursiveMode::Recursive)?;
-    Ok(Watcher { _inner: watcher })
+    let claims = match shared {
+        Some(common) => Some(watch_shared_claims(&common, hints_of_claims)?),
+        None => None,
+    };
+    Ok(Watcher {
+        _inner: watcher,
+        _claims: claims,
+    })
+}
+
+/// Does this folder sit under one of the spellings of the vault root (then the watcher of the vault sees it)?
+fn inside(folder: &Path, bases: &[PathBuf]) -> bool {
+    let real = folder.canonicalize().ok();
+    bases
+        .iter()
+        .any(|base| folder.starts_with(base) || real.as_ref().is_some_and(|r| r.starts_with(base)))
+}
+
+/// Watch the shared git folder of a linked worktree for its claims (`<common>/.claims/...`). The folder of the claims
+/// itself may not be there yet (it is made with the first claim), so the git folder is watched, and only the claims
+/// pass the filter.
+fn watch_shared_claims(
+    common: &Path,
+    hints: UnboundedSender<Hint>,
+) -> notify::Result<notify::RecommendedWatcher> {
+    use notify::Watcher as _;
+    let mut bases = vec![common.to_path_buf()];
+    if let Some(real) = common.canonicalize().ok().filter(|real| real != common) {
+        bases.push(real);
+    }
+    let mut watcher = notify::recommended_watcher(move |result: notify::Result<Event>| {
+        let hint = match result {
+            Ok(event) => appkit_hub::fs_watch::hint_for(&event, &bases, shared_filter),
+            Err(_) => Some(Hint::Lost),
+        };
+        if let Some(hint) = hint {
+            let _ = hints.send(hint);
+        }
+    })?;
+    watcher.watch(common, notify::RecursiveMode::Recursive)?;
+    Ok(watcher)
+}
+
+/// [`shared_claims_relevant`] as the kit's filter.
+fn shared_filter(relative: &Path, entry: &dyn Fn() -> Entry) -> bool {
+    shared_claims_relevant(relative, entry)
 }
 
 /// Tell the streams that the finished tasks changed: once per burst of signals (a `git pull` of many files is one
@@ -429,6 +528,69 @@ mod tests {
         }
         assert!(!file(".claims"));
         assert!(!file(".claims/lib.nvim"));
+    }
+
+    #[test]
+    fn a_claim_in_the_git_folder_of_the_main_checkout_matters_and_nothing_else_of_it() {
+        // tasks.nvim keeps the claims in the git folder all worktrees share; for the main checkout that is
+        // `<vault>/.git`, inside the folder the hub watches.
+        assert!(file(".git/.claims/lib.nvim/alpha.json"));
+        assert!(gone(".git/.claims/lib.nvim/alpha.json"));
+        assert!(folder(".git/.claims"));
+        assert!(folder(".git/.claims/lib.nvim"));
+        for no in [
+            ".git/.claims/lib.nvim/alpha.json.tasks-tmp.123",
+            ".git/.claims/lib.nvim/deeper/alpha.json",
+            ".git/index.lock",
+            ".git/refs/heads/main",
+            "lib.nvim/.git/.claims/lib.nvim/alpha.json",
+        ] {
+            assert!(!file(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn of_the_shared_git_folder_of_a_linked_worktree_only_the_claims_matter() {
+        let yes = |p: &str| shared_claims_relevant(Path::new(p), || Entry::File);
+        let dir = |p: &str| shared_claims_relevant(Path::new(p), || Entry::Folder);
+        assert!(yes(".claims/lib.nvim/alpha.json"));
+        assert!(dir(".claims"));
+        assert!(dir(".claims/lib.nvim"));
+        for no in [
+            ".claims/lib.nvim/alpha.json.tasks-tmp.123",
+            "index.lock",
+            "objects/ab/cdef",
+            "worktrees/vault/HEAD",
+            "lib.nvim",
+        ] {
+            assert!(!yes(no) && !dir(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn the_shared_git_folder_is_found_as_the_engine_finds_it() {
+        use hub_testkit::scratch::Scratch;
+        let dir = Scratch::new("watch-common-git-dir");
+        let main = dir.join("main");
+        let vault = dir.join("vault");
+        std::fs::create_dir_all(main.join(".git").join("worktrees").join("vault")).unwrap();
+        std::fs::create_dir_all(&vault).unwrap();
+        // No git at all: the vault keeps its claims in its root.
+        assert_eq!(common_git_dir(&vault), None);
+        // The main checkout: its `.git` folder.
+        assert_eq!(common_git_dir(&main), Some(main.join(".git")));
+        // A linked worktree: `.git` names its folder, whose `commondir` leads back to the shared one.
+        let own = main.join(".git").join("worktrees").join("vault");
+        std::fs::write(vault.join(".git"), format!("gitdir: {}\n", own.display())).unwrap();
+        std::fs::write(own.join("commondir"), "../..\n").unwrap();
+        let shared = common_git_dir(&vault).expect("a shared git folder");
+        assert_eq!(
+            shared.canonicalize().unwrap(),
+            main.join(".git").canonicalize().unwrap()
+        );
+        // Without `commondir` (a submodule): its own git folder.
+        std::fs::remove_file(own.join("commondir")).unwrap();
+        assert_eq!(common_git_dir(&vault), Some(own));
     }
 
     #[test]
