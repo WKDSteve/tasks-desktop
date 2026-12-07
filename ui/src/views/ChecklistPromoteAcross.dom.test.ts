@@ -101,6 +101,14 @@ describe('an entry made a task of another vault', () => {
     expect(m.hub.promoteTargetsAsked).toBe(1);
   });
 
+  it('reads the other vaults again when a vault is added while the entry is open', async () => {
+    const { m } = await boot(OTHERS);
+    expect(m.hub.promoteTargetsAsked).toBe(1);
+    expect(await m.app.addVault('third', 'E:/third')).toBe(true);
+    await settle();
+    expect(m.hub.promoteTargetsAsked).toBe(2);
+  });
+
   it('sends the entry on the version shown with the vault and the area, and tells the task made', async () => {
     const { m, root } = await boot(OTHERS);
     m.hub.promoteAcrossAnswer = { done: true, task: 'tasks-desktop/eintrag-a', moved: 2, vault: 'tools' };

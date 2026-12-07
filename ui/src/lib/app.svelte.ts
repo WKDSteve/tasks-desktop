@@ -973,7 +973,10 @@ export class App {
    * while not read and where there are none (one vault, the web variant).
    */
   promoteTargets = $state.raw<PromoteTargets | null>(null);
-  /** The vault read when `promoteTargets` was read (`undefined`: never): another vault reads them anew. */
+  /**
+   * The vaults (the one read first) when `promoteTargets` was read (`undefined`: never): another vault read, or a vault
+   * added or removed, reads them anew.
+   */
   #promoteTargetsOf: string | undefined = undefined;
   /** The version of this program, for the hint of its mark. */
   appVersion = $state('');
@@ -5624,9 +5627,10 @@ export class App {
     }
   }
 
-  /** Read the other vaults and their areas once for the vault read now (an entry of a list is opened). */
+  /** Read the other vaults and their areas once for the vaults known now (an entry of a list is opened). */
   async loadPromoteTargets(): Promise<void> {
-    const key = this.vaultList?.active ?? '';
+    const list = this.vaultList;
+    const key = JSON.stringify([list?.active ?? '', ...(list?.vaults.map((v) => v.name) ?? [])]);
     if (this.#promoteTargetsOf === key) return;
     this.#promoteTargetsOf = key;
     this.promoteTargets = await this.env.hub.promoteTargets();
