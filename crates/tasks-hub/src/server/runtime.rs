@@ -22,6 +22,7 @@ pub(super) struct VaultRuntime {
     pub(super) agent: Option<Arc<dyn crate::agent::JobIntake>>,
     pub(super) first_start: Option<Arc<dyn crate::firststart::FirstStart>>,
     pub(super) all_vaults: Option<Arc<crate::allvaults::AllVaultsCheck>>,
+    pub(super) other_vaults: Option<Arc<dyn crate::crossvault::OtherVaults>>,
     pub(super) sheet_run: Option<Arc<crate::sheetrun::SheetRunJob>>,
     pub(super) testing: Option<Arc<crate::testing_link::TestingLink>>,
     /// How often the interface is used (counts per day), if kept.
@@ -99,6 +100,7 @@ pub(super) struct AppParts {
     pub(super) agent: Option<Arc<dyn crate::agent::JobIntake>>,
     pub(super) first_start: Option<Arc<dyn crate::firststart::FirstStart>>,
     pub(super) all_vaults: Option<Arc<crate::allvaults::AllVaultsCheck>>,
+    pub(super) other_vaults: Option<Arc<dyn crate::crossvault::OtherVaults>>,
     pub(super) sheet_run: Option<Arc<crate::sheetrun::SheetRunJob>>,
     pub(super) testing: Option<Arc<crate::testing_link::TestingLink>>,
     pub(super) usage: Option<Arc<UsageLog>>,
@@ -255,6 +257,7 @@ pub(super) fn build_runtime(
         agent: app.agent.clone(),
         first_start: app.first_start.clone(),
         all_vaults: app.all_vaults.clone(),
+        other_vaults: app.other_vaults.clone(),
         sheet_run: app.sheet_run.clone(),
         testing: app.testing.clone(),
         usage: app.usage.clone(),

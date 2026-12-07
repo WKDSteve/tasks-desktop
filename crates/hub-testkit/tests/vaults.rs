@@ -273,6 +273,7 @@ async fn rig(name: &str, with_admin: bool) -> Rig {
                 agent: None,
                 first_start: None,
                 all_vaults: None,
+                other_vaults: None,
                 sheet_run: None,
                 testing: None,
                 upload_dir: None,

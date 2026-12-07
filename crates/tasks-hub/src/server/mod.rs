@@ -63,6 +63,7 @@ mod check;
 mod checklists;
 mod code_places;
 mod contacts;
+mod crossvault;
 pub(crate) mod device_cut;
 mod events;
 mod history;
@@ -136,6 +137,9 @@ pub struct Extras {
     pub testing: Option<Arc<crate::testing_link::TestingLink>>,
     /// The check over all vaults; none: the route says this hub has none.
     pub all_vaults: Option<Arc<crate::allvaults::AllVaultsCheck>>,
+    /// The other vaults, for an entry of a checklist made a task of one of them; none: the routes say this hub has
+    /// none.
+    pub other_vaults: Option<Arc<dyn crate::crossvault::OtherVaults>>,
     /// The entry that starts the hub at login; none: the page offers no switch.
     pub login: Option<Arc<dyn crate::loginentry::LoginEntry>>,
     /// The order to stay of a hub in the background (`keep_running` of the settings); none: the page offers no switch.
@@ -202,6 +206,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         sheet_run,
         testing,
         all_vaults,
+        other_vaults,
         login,
         keep_running,
         engine_vars,
@@ -250,6 +255,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         sheet_run,
         testing,
         all_vaults,
+        other_vaults,
         login,
         keep_running,
         engine_vars,
@@ -470,6 +476,15 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             get(sheet_run_state)
                 .post(sheet_run_start)
                 .layer(DefaultBodyLimit::max(small)),
+        )
+        // An entry of a checklist made a task of another vault (`crate::crossvault`): the page of the PC only.
+        .route(
+            &r("promote_targets"),
+            get(self::crossvault::promote_targets),
+        )
+        .route(
+            &r("promote_across"),
+            post(self::crossvault::promote_across).layer(DefaultBodyLimit::max(small)),
         )
         .route(
             &r("check_all"),
@@ -735,6 +750,7 @@ mod tests {
                 sheet_run: None,
                 testing: None,
                 all_vaults: None,
+                other_vaults: None,
                 login: None,
                 keep_running: None,
                 engine_vars: None,

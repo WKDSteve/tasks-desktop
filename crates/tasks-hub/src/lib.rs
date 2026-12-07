@@ -14,6 +14,7 @@ pub mod background;
 pub mod bundle;
 pub mod classes;
 pub mod config;
+pub mod crossvault;
 pub mod discovery;
 pub mod docmap;
 pub mod editor;

@@ -353,6 +353,9 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         ),
         ("POST", "/api/tasks/meeting_parse"),
         ("POST", "/api/tasks/board"),
+        // an entry of a checklist made a task of another vault: no vault reaches a phone this way
+        ("GET", "/api/tasks/promote_targets"),
+        ("POST", "/api/tasks/promote_across"),
         ("GET", "/api/tasks/hello-not-a-route"),
     ] {
         let (status, doc) = r.send(method, path, &phone, r#"{"name":"main"}"#).await;

@@ -435,6 +435,24 @@ impl crate::allvaults::VaultEngines for ConfigVaults {
     }
 }
 
+impl crate::crossvault::OtherVaults for ConfigVaults {
+    fn others(&self) -> Vec<(String, String)> {
+        let list = self.list();
+        list.vaults
+            .into_iter()
+            .filter(|v| v.name != list.active)
+            .map(|v| (v.name, v.label))
+            .collect()
+    }
+
+    fn engine<'a>(
+        &'a self,
+        name: &'a str,
+    ) -> BoxFuture<'a, Result<Arc<dyn crate::engine::Engine>, String>> {
+        crate::allvaults::VaultEngines::engine(self, name)
+    }
+}
+
 /// The settings the engine of a new list of variables starts with: those the hub reads now (`reading`, as it holds
 /// them), with the new list. Not the file as it is on disk: a change made there by hand meanwhile (another folder of the
 /// active vault, another main vault or lib.nvim) is taken when a vault is chosen, not by the way of a list of variables.
@@ -884,6 +902,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
     let settings_gate = config_vaults.gate();
     let engine_vars_admin: Arc<dyn crate::enginevars::EngineVarsAdmin> =
         Arc::clone(&config_vaults) as Arc<dyn crate::enginevars::EngineVarsAdmin>;
+    let other_vaults = Arc::clone(&config_vaults) as Arc<dyn crate::crossvault::OtherVaults>;
     let vaults: Arc<dyn VaultAdmin<VaultTarget>> = config_vaults;
     let snapshot_root = env.path("REPOS_DIR");
     let upload_dir = dir.join("uploads");
@@ -940,6 +959,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         // A task handed to an agent goes to the job intake of the running ai-desktop.
         agent: Some(Arc::new(crate::agent::AiDesktop::new(env.clone()))),
         all_vaults: Some(Arc::clone(&all_vaults)),
+        other_vaults: Some(Arc::clone(&other_vaults)),
         sheet_run: Some(Arc::clone(&sheet_run)),
         testing: Some(Arc::clone(&testing)),
         repos: Some(Arc::clone(&repos)),

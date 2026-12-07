@@ -198,6 +198,7 @@ row two
             agent,
             first_start: None,
             all_vaults: None,
+            other_vaults: None,
             sheet_run: runs,
             testing: None,
             repos: None,
