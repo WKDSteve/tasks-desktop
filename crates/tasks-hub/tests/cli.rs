@@ -1410,3 +1410,54 @@ fn completions_print_a_script_for_each_shell_and_refuse_another() {
         .unwrap();
     assert_eq!(out.status.code(), Some(2), "{out:?}");
 }
+
+/// A hub that ends takes away only its own `hub.json` and `control.secret`. A next hub that came up while it ended (a
+/// `start` right after a `stop`) has written its own by then; before, the ending hub removed them and the next one ran
+/// on without them (`status`: not running).
+#[tokio::test]
+async fn a_hub_that_ends_leaves_the_files_of_a_next_hub() {
+    let config = temp_dir("handover");
+    let port = free_port();
+    let mut hub = start_hub(&config, port);
+    let secret = std::fs::read_to_string(config.join("control.secret"))
+        .unwrap()
+        .trim()
+        .to_owned();
+    // The next hub's files, written over those of the running one.
+    let mut record: Value =
+        serde_json::from_str(&std::fs::read_to_string(config.join("hub.json")).unwrap()).unwrap();
+    let next_instance = "5ucce55or0".repeat(3);
+    assert_ne!(record["instance"], next_instance.as_str());
+    record["instance"] = next_instance.clone().into();
+    std::fs::write(config.join("hub.json"), record.to_string()).unwrap();
+    std::fs::write(config.join("control.secret"), "5ecre7").unwrap();
+
+    // The running hub is asked to end through its control route, with the secret it knows.
+    let auth = format!("Bearer {secret}");
+    let reply = client::request(
+        port,
+        "POST",
+        appkit_hub::guard::CONTROL_STOP_PATH,
+        &[
+            ("Authorization", auth.as_str()),
+            ("Content-Type", "application/json"),
+        ],
+        "{}",
+    )
+    .await
+    .unwrap();
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while hub.child.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "the hub did not end");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    let left: Value =
+        serde_json::from_str(&std::fs::read_to_string(config.join("hub.json")).unwrap()).unwrap();
+    assert_eq!(left["instance"], next_instance.as_str());
+    assert_eq!(
+        std::fs::read_to_string(config.join("control.secret")).unwrap(),
+        "5ecre7"
+    );
+}
