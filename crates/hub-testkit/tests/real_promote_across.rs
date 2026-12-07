@@ -130,24 +130,14 @@ async fn entry_doc(engine: &dyn Engine) -> Value {
     serde_json::from_str::<Value>(&reply.text).unwrap()["items"][0].clone()
 }
 
-#[tokio::test]
-async fn the_entry_becomes_a_task_of_the_other_vault_with_its_files_and_stays_done_with_its_id() {
-    let dir = Scratch::new("real-across");
-    let source_vault = dir.join("source");
-    let target_vault = dir.join("target");
-    copy_dir(&fixture(), &source_vault);
-    copy_dir(&fixture(), &target_vault);
-    write_entry(&source_vault);
-    let Some(source) = engine(&source_vault, &dir.join("home-source")).await else {
-        return;
-    };
-    let Some(target) = engine(&target_vault, &dir.join("home-target")).await else {
-        return;
-    };
-    let entry = entry_doc(source.as_ref()).await;
-    assert_eq!(entry["id"], format!("_list-temp/{SLUG}"), "{entry}");
-    let etag = entry["etag"].as_str().unwrap().to_owned();
-
+/// A hub over `source` with `target` as the other vault, paired: the server (kept while it runs), its port, origin and
+/// the session to send with.
+async fn hub(
+    source: &Arc<dyn Engine>,
+    target: &Arc<dyn Engine>,
+    source_vault: &Path,
+    uploads: &Path,
+) -> (tasks_hub::server::RunningServer, u16, String, String) {
     let control = Secret::generate(TOKEN_BYTES).unwrap();
     let server = start_with(
         ServerConfig {
@@ -166,12 +156,12 @@ async fn the_entry_becomes_a_task_of_the_other_vault_with_its_files_and_stays_do
                 problem: None,
                 capabilities: Vec::new(),
             },
-            engine: Some(Arc::clone(&source)),
+            engine: Some(Arc::clone(source)),
             policy: Arc::new(AreaPolicy::default()),
             usage: None,
             ui: tasks_hub::ui::UiFiles::none(),
             watch: Some(tasks_hub::server::WatchConfig {
-                vault: source_vault.clone(),
+                vault: source_vault.to_path_buf(),
                 refresh: tasks_hub::store::RefreshOptions {
                     debounce: Duration::from_millis(100),
                     max_wait: Duration::from_secs(1),
@@ -180,8 +170,8 @@ async fn the_entry_becomes_a_task_of_the_other_vault_with_its_files_and_stays_do
             }),
         },
         Extras {
-            upload_dir: Some(dir.join("uploads")),
-            other_vaults: Some(Arc::new(Other(Arc::clone(&target)))),
+            upload_dir: Some(uploads.to_path_buf()),
+            other_vaults: Some(Arc::new(Other(Arc::clone(target)))),
             ..Extras::default()
         },
     )
@@ -220,6 +210,30 @@ async fn the_entry_becomes_a_task_of_the_other_vault_with_its_files_and_stays_do
         .unwrap()
         .to_owned();
     let session = format!("Bearer {token}");
+
+    (server, port, origin, session)
+}
+
+#[tokio::test]
+async fn the_entry_becomes_a_task_of_the_other_vault_with_its_files_and_stays_done_with_its_id() {
+    let dir = Scratch::new("real-across");
+    let source_vault = dir.join("source");
+    let target_vault = dir.join("target");
+    copy_dir(&fixture(), &source_vault);
+    copy_dir(&fixture(), &target_vault);
+    write_entry(&source_vault);
+    let Some(source) = engine(&source_vault, &dir.join("home-source")).await else {
+        return;
+    };
+    let Some(target) = engine(&target_vault, &dir.join("home-target")).await else {
+        return;
+    };
+    let entry = entry_doc(source.as_ref()).await;
+    assert_eq!(entry["id"], format!("_list-temp/{SLUG}"), "{entry}");
+    let etag = entry["etag"].as_str().unwrap().to_owned();
+
+    let (_server, port, origin, session) =
+        hub(&source, &target, &source_vault, &dir.join("uploads")).await;
 
     let targets = patient::request(
         port,
@@ -298,4 +312,67 @@ async fn the_entry_becomes_a_task_of_the_other_vault_with_its_files_and_stays_do
     );
     let left = std::fs::read_dir(dir.join("uploads")).map_or(0, Iterator::count);
     assert_eq!(left, 0, "no copy is left in the upload folder");
+}
+
+#[tokio::test]
+async fn a_task_made_before_a_later_step_failed_is_taken_back_by_the_engine_of_the_other_vault() {
+    let dir = Scratch::new("real-across-back");
+    let source_vault = dir.join("source");
+    let target_vault = dir.join("target");
+    copy_dir(&fixture(), &source_vault);
+    copy_dir(&fixture(), &target_vault);
+    write_entry(&source_vault);
+    let Some(source) = engine(&source_vault, &dir.join("home-source")).await else {
+        return;
+    };
+    let Some(target) = engine(&target_vault, &dir.join("home-target")).await else {
+        return;
+    };
+    let etag = entry_doc(source.as_ref()).await["etag"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // the upload folder cannot be made (a file lies where it would be): the first copy on its way fails after `new`
+    let uploads = dir.join("uploads");
+    std::fs::write(&uploads, b"in the way").unwrap();
+    let tasks = target_vault.join("lib.nvim").join("ROADMAP").join("tasks");
+    let before = std::fs::read_dir(&tasks).map_or(0, Iterator::count);
+    let (_server, port, origin, session) = hub(&source, &target, &source_vault, &uploads).await;
+
+    let body = json!({ "id": format!("_list-temp/{SLUG}"), "if_match": etag, "vault": "tools", "area": "lib.nvim" });
+    let reply = patient::request(
+        port,
+        "POST",
+        "/api/tasks/promote_across",
+        &[
+            ("Authorization", &session),
+            ("Origin", &origin),
+            ("Content-Type", "application/json"),
+        ],
+        &body.to_string(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(reply.status, 502, "{}", reply.body);
+    let doc: Value = serde_json::from_str(&reply.body).unwrap();
+    assert_eq!(doc["error"]["code"], "io", "{doc}");
+    assert!(
+        doc["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("taken back"),
+        "{doc}"
+    );
+
+    // the other vault: no task left behind; the entry: as it was, with its files
+    let after = std::fs::read_dir(&tasks).map_or(0, Iterator::count);
+    assert_eq!(after, before, "the task made was deleted again");
+    let entry = entry_doc(source.as_ref()).await;
+    assert_eq!(entry["etag"], etag.as_str(), "{entry}");
+    assert!(source_vault
+        .join("_list-temp")
+        .join(SLUG)
+        .join("assets")
+        .join("notes.txt")
+        .is_file());
 }

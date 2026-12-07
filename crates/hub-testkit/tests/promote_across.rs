@@ -82,12 +82,19 @@ impl Engine for Source {
     }
 }
 
-/// The engine of the other vault: `new` makes `MADE`, `attach` takes the file from the upload folder (its bytes are
-/// kept), `fail` the real operation that fails (`attach#2`: the second attach).
+/// The engine of the other vault: `new` makes `MADE` (version `v0`), `attach` takes the file from the upload folder (its
+/// bytes are kept; version `v<n>` after the n-th), `task_delete` takes it back; `fail` the real operations that fail,
+/// joined by `+` (`attach#2`: the second attach).
 struct Target {
     log: Log,
     files: Files,
     fail: Option<&'static str>,
+}
+
+impl Target {
+    fn fails(&self, step: &str) -> bool {
+        self.fail.is_some_and(|f| f.split('+').any(|s| s == step))
+    }
 }
 
 impl Engine for Target {
@@ -109,14 +116,20 @@ impl Engine for Target {
                         log.iter().filter(|(o, d)| !d && o["op"] == "attach").count()
                     };
                     let name = op["op"].as_str().unwrap_or_default();
-                    if !dry && name == "new" && self.fail == Some("new") {
+                    if !dry && name == "new" && self.fails("new") {
                         return failed("io");
+                    }
+                    if name == "task_delete" {
+                        if self.fails("task_delete") {
+                            return failed("conflict");
+                        }
+                        return result(json!({ "ok": true, "outcome": "deleted", "id": MADE }));
                     }
                     if dry && name == "new" && op["area"] != "tools" && op["area"] != "ALL" {
                         return failed("invalid_argument");
                     }
                     if name == "attach" {
-                        if self.fail == Some("attach#2") && attaches == 2 {
+                        if self.fails("attach#2") && attaches == 2 {
                             return failed("io");
                         }
                         let dir = PathBuf::from(request["upload_dir"].as_str().unwrap());
@@ -127,7 +140,7 @@ impl Engine for Target {
                             bytes,
                         ));
                     }
-                    result(json!({ "ok": true, "outcome": "created", "id": MADE }))
+                    result(json!({ "ok": true, "outcome": "created", "id": MADE, "etag_after": format!("v{attaches}") }))
                 }
                 _ => refuse_the_rest(),
             }
@@ -507,18 +520,32 @@ async fn when_the_task_cannot_be_made_nothing_is_written() {
     assert!(real(&r.source).is_empty(), "the entry is as it was");
 }
 
+/// The real `task_delete` the other vault was asked for, with the version it was asked on.
+fn taken_back(log: &Log) -> Vec<String> {
+    log.lock()
+        .unwrap()
+        .iter()
+        .filter(|(op, dry)| !dry && op["op"] == "task_delete")
+        .map(|(op, _)| {
+            assert_eq!(op["id"], MADE, "{op}");
+            op["if_match"].as_str().unwrap_or_default().to_owned()
+        })
+        .collect()
+}
+
 #[tokio::test]
-async fn when_a_file_cannot_be_attached_the_task_stands_and_the_entry_keeps_its_files() {
+async fn when_a_file_cannot_be_attached_the_task_is_taken_back_and_the_entry_keeps_its_files() {
     let _one = ONE_AT_A_TIME.lock().await;
     let r = rig("attach", None, Some("attach#2")).await;
     let (status, doc) = promote(&r, "tools", "tools", ETAG).await;
-    assert_eq!(status, 500, "{doc}");
-    assert_eq!(doc["error"]["code"], "partly_done");
-    assert_eq!(doc["error"]["step"], "attach");
-    assert_eq!(doc["error"]["task"], MADE);
-    assert_eq!(doc["error"]["vault"], "tools");
-    assert_eq!(doc["error"]["entry_gone"], false);
-    assert_eq!(real(&r.target), ["new", "attach", "attach"]);
+    assert_eq!(status, 502, "{doc}");
+    assert_eq!(doc["error"]["code"], "io");
+    assert_eq!(real(&r.target), ["new", "attach", "attach", "task_delete"]);
+    assert_eq!(
+        taken_back(&r.target),
+        ["v1"],
+        "on the version the first attach left"
+    );
     assert!(
         real(&r.source).is_empty(),
         "the entry and its files are as they were"
@@ -527,14 +554,49 @@ async fn when_a_file_cannot_be_attached_the_task_stands_and_the_entry_keeps_its_
 }
 
 #[tokio::test]
-async fn when_the_entry_cannot_be_deleted_the_task_stands_with_all_files_and_the_entry_too() {
+async fn when_a_file_cannot_be_copied_on_its_way_the_task_is_taken_back() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = rig("copy", None, None).await;
+    // the upload folder cannot be made: a file lies where it would be
+    std::fs::write(&r.uploads, b"in the way").unwrap();
+    let (status, doc) = promote(&r, "tools", "tools", ETAG).await;
+    assert_eq!(status, 502, "{doc}");
+    assert_eq!(doc["error"]["code"], "io");
+    assert_eq!(real(&r.target), ["new", "task_delete"]);
+    assert_eq!(taken_back(&r.target), ["v0"], "on the version new named");
+    assert!(real(&r.source).is_empty());
+}
+
+#[tokio::test]
+async fn when_the_task_cannot_be_taken_back_it_stands_and_the_route_says_so() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = rig("stands", None, Some("attach#2+task_delete")).await;
+    let (status, doc) = promote(&r, "tools", "tools", ETAG).await;
+    assert_eq!(status, 500, "{doc}");
+    assert_eq!(doc["error"]["code"], "partly_done");
+    assert_eq!(doc["error"]["step"], "attach");
+    assert_eq!(doc["error"]["task"], MADE);
+    assert_eq!(doc["error"]["vault"], "tools");
+    assert_eq!(doc["error"]["entry_gone"], false);
+    let message = doc["error"]["message"].as_str().unwrap();
+    assert!(message.contains("taking the task back failed"), "{message}");
+    assert_eq!(real(&r.target), ["new", "attach", "attach", "task_delete"]);
+    assert!(real(&r.source).is_empty());
+}
+
+#[tokio::test]
+async fn when_the_entry_cannot_be_deleted_the_task_is_taken_back_and_the_entry_stays() {
     let _one = ONE_AT_A_TIME.lock().await;
     let r = rig("delete", Some("entry_delete"), None).await;
     let (status, doc) = promote(&r, "tools", "tools", ETAG).await;
-    assert_eq!(status, 500, "{doc}");
-    assert_eq!(doc["error"]["step"], "entry_delete");
-    assert_eq!(doc["error"]["entry_gone"], false);
-    assert_eq!(real(&r.target), ["new", "attach", "attach"]);
+    assert_eq!(status, 502, "{doc}");
+    assert_eq!(doc["error"]["code"], "io");
+    assert_eq!(real(&r.target), ["new", "attach", "attach", "task_delete"]);
+    assert_eq!(
+        taken_back(&r.target),
+        ["v2"],
+        "on the version the last attach left"
+    );
     assert_eq!(real(&r.source), ["entry_delete"]);
 }
 
@@ -547,7 +609,11 @@ async fn when_the_entry_cannot_be_made_again_the_route_says_it_is_gone_and_the_t
     assert_eq!(doc["error"]["step"], "entry_add");
     assert_eq!(doc["error"]["entry_gone"], true);
     assert_eq!(doc["error"]["task"], MADE);
-    assert_eq!(real(&r.target), ["new", "attach", "attach"]);
+    assert_eq!(
+        real(&r.target),
+        ["new", "attach", "attach"],
+        "the task holds the entry now: it is not taken back"
+    );
     assert_eq!(real(&r.source), ["entry_delete", "entry_add"]);
 }
 

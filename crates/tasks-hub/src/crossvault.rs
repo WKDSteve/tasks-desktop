@@ -15,10 +15,13 @@
 //!    its text followed by the id of the task in the other vault (`<vault>:<area>/<slug>`, the form the engine reads as
 //!    an id of another vault).
 //!
-//! The engine has no write that takes a task back, and a request of several writes is not all-or-nothing. A step that
-//! fails after 3 therefore leaves what was done standing and says so ([`Failure::Partly`]): the task in the target with
-//! the attachments that were attached, the entry as it was (or, should 5 fail between its two writes, gone while the
-//! task holds all of it). Nothing is ever lost: the attachments leave the entry only after the target has them.
+//! A request of several writes is not all-or-nothing. When 4 or the delete of 5 fails, the task made in 3 is taken back
+//! through the target's engine (`task_delete` on the version the last write left), and nothing stands
+//! ([`Failure::Nothing`], the code of the step that failed). Only when that fails too (an engine without `task_delete`,
+//! a refusal) does the task stand, and the failure says so ([`Failure::Partly`]), the entry as it was. Should 5 fail
+//! between its two writes, the entry is gone while the task holds all of it: that task stays (taking it back would lose
+//! the entry), and the failure says the entry is gone. Nothing is ever lost: the attachments leave the entry only after
+//! the target has them.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -273,6 +276,41 @@ fn upload_name() -> String {
     )
 }
 
+/// `step` failed (`code`, `message`) after the task `task` was made: the task is taken back through the target's engine
+/// (`task_delete` on `version`, the version the last write left). Taken back, nothing stands and the failure is the
+/// step's own ([`Failure::Nothing`]); else (no version known, an engine without `task_delete`, a refusal) the task
+/// stands and the failure says so ([`Failure::Partly`]), the entry as it was.
+async fn take_back(
+    target: &dyn Engine,
+    task: &str,
+    version: Option<&str>,
+    step: &'static str,
+    code: &str,
+    message: String,
+) -> Failure {
+    let why = match version {
+        Some(version) => {
+            let op = json!({ "op": "task_delete", "id": task, "if_match": version });
+            match write(target, op, false, None).await {
+                Ok(_) => {
+                    return nothing(
+                        code,
+                        format!("{message} (the task made in the other vault was taken back)"),
+                    )
+                }
+                Err((_, why)) => why,
+            }
+        }
+        None => "the engine named no version of the task".to_owned(),
+    };
+    Failure::Partly {
+        task: task.to_owned(),
+        step,
+        message: format!("{message}; taking the task back failed: {why}"),
+        entry_gone: false,
+    }
+}
+
 /// The text of the entry as it stays: its own, then the id of its task in the other vault.
 #[must_use]
 pub fn text_with_link(text: &str, vault: &str, task: &str) -> String {
@@ -330,12 +368,8 @@ pub async fn promote(
     let Some(task) = made["id"].as_str().map(str::to_owned) else {
         return Err(nothing("protocol", "the engine named no task it made"));
     };
-    let partly = |step: &'static str, message: String, entry_gone: bool| Failure::Partly {
-        task: task.clone(),
-        step,
-        message,
-        entry_gone,
-    };
+    // the version of the task as the last write left it: what `task_delete` takes it back on
+    let mut version = made["etag_after"].as_str().map(str::to_owned);
     // 4: the attachments, one by one, each through a copy of its own in the upload folder
     for file in &files {
         let upload = upload_name();
@@ -344,11 +378,10 @@ pub async fn promote(
             std::fs::create_dir_all(upload_dir).and_then(|()| std::fs::copy(&file.path, &copy));
         if let Err(e) = copied {
             let _ = std::fs::remove_file(&copy);
-            return Err(partly(
-                "attach",
-                format!("the attachment {} could not be copied: {e}", file.name),
-                false,
-            ));
+            let message = format!("the attachment {} could not be copied: {e}", file.name);
+            return Err(
+                take_back(target, &task, version.as_deref(), "attach", "io", message).await,
+            );
         }
         let mut op = json!({ "op": "attach", "id": task, "from": "upload", "upload": upload, "name": file.name, "exact": true });
         if let Some(kind) = file.kind {
@@ -356,14 +389,37 @@ pub async fn promote(
         }
         let attached = write(target, op, false, Some(upload_dir)).await;
         let _ = std::fs::remove_file(&copy);
-        if let Err((_, message)) = attached {
-            return Err(partly("attach", message, false));
+        match attached {
+            Ok(entry) => {
+                if let Some(after) = entry["etag_after"].as_str() {
+                    version = Some(after.to_owned());
+                }
+            }
+            Err((code, message)) => {
+                return Err(
+                    take_back(target, &task, version.as_deref(), "attach", &code, message).await,
+                );
+            }
         }
     }
     // 5: the entry: gone with its attachments, made again under its id, done, with the id of the task
-    write(source, delete, false, None)
-        .await
-        .map_err(|(_, message)| partly("entry_delete", message, false))?;
+    if let Err((code, message)) = write(source, delete, false, None).await {
+        return Err(take_back(
+            target,
+            &task,
+            version.as_deref(),
+            "entry_delete",
+            &code,
+            message,
+        )
+        .await);
+    }
+    let partly = |step: &'static str, message: String, entry_gone: bool| Failure::Partly {
+        task: task.clone(),
+        step,
+        message,
+        entry_gone,
+    };
     let mut keep = json!({ "done": today });
     if let Some(created) = entry["created"].as_str().filter(|c| !c.is_empty()) {
         keep["created"] = json!(created);

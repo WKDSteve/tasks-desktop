@@ -469,6 +469,36 @@ async fn ops_takes_from_a_phone_only_what_the_phone_page_sends_at_its_level() {
     assert_eq!(status, 200, "{doc}");
 }
 
+/// `task_delete` of the engine takes back a task the hub's own promotion across vaults made (`crossvault.rs`): it never
+/// goes through `ops`, not from a phone at any level, not in a dry run, and not from the PC either (the door lets
+/// through only the operations it names).
+#[tokio::test]
+async fn task_delete_never_goes_through_ops_from_a_phone_or_the_pc() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("task-delete").await;
+    let (device, phone) = r.phone().await;
+    let delete = json!({ "op": "task_delete", "id": "alpha.nvim/t1", "if_match": "sha256:0" });
+    for level in ["read", "create", "change", "trigger"] {
+        r.set_level(&device, level).await;
+        let (status, doc) = r.op(&phone, &delete).await;
+        assert!(status == 400 || status == 403, "{level}: {status} {doc}");
+        assert_ne!(
+            doc["kind"], "tasks.result",
+            "{level}: the engine was not asked: {doc}"
+        );
+        let dry = json!({ "dry_run": true, "ops": [delete] }).to_string();
+        let (status, doc) = r.send("POST", "/api/tasks/ops", &phone, &dry).await;
+        assert!(
+            status == 400 || status == 403,
+            "{level} dry: {status} {doc}"
+        );
+    }
+    let pc = r.pc().await;
+    let (status, doc) = r.op(&pc, &delete).await;
+    assert_eq!(status, 400, "{doc}");
+    assert_ne!(doc["kind"], "tasks.result", "{doc}");
+}
+
 /// The contacts reach a phone cut (MOB-02, decided 2026-11-24): those of released areas; the mail addresses, numbers and
 /// text only where the people are released (`public`, or `internal` with `meetings.internal_people`), never those of a
 /// private or unclassified area. A phone writes a contact only there, at `create` (new) or `change` (set), never deletes one, and
