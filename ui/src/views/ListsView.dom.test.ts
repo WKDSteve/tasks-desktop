@@ -277,6 +277,26 @@ describe('the tab Lists', () => {
     expect(root.querySelector('[data-lists-note]')?.textContent).toMatch(/Stelle/);
   });
 
+  it('a move the engine refuses says no place, and the next step is sent', async () => {
+    const { m, root } = await boot();
+    m.app.capabilities = [...(m.app.capabilities ?? []), 'entry_order'];
+    await settle();
+    m.hub.next_ops = {
+      kind: 'tasks.result',
+      ok: false,
+      dry_run: false,
+      results: [{ n: 1, op: 'entry_move', id: '_list-support/a', ok: false, error: { code: 'conflict', message: 'changed' } }],
+    } as never;
+    const grip = () => root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-grip]')!;
+    grip().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    await settle();
+    expect(m.app.toast?.kind).toBe('error');
+    expect(root.querySelector('[data-lists-note]')?.textContent ?? '').not.toMatch(/Stelle/);
+    grip().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    await settle();
+    expect(sent(m).filter((op) => op.op === 'entry_move')).toHaveLength(2);
+  });
+
   it('has no grip where the engine keeps no order', async () => {
     const { m, root } = await boot();
     m.app.capabilities = ['checklists'];

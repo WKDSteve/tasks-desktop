@@ -78,7 +78,14 @@
     }
     if (app.refusesKeyWrite()) return;
     pendingMove = { id: op.id, focus };
-    const result = await app.write([op]);
+    // A move the engine refused moved nothing: no place is said, and the next step is not held back. The answer is
+    // told before the list is read again (`onAnswer`), so the read after it finds nothing pending.
+    const result = await app.write([op], {
+      onAnswer: (answer) => {
+        if (answer.results.some((r) => !r.ok)) pendingMove = null;
+        return false;
+      },
+    });
     if (!result) pendingMove = null;
   }
 
