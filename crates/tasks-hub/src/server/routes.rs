@@ -113,7 +113,7 @@ pub(super) async fn task(
         Ok(text) if device => {
             let cut = serde_json::from_str::<serde_json::Value>(&text)
                 .ok()
-                .and_then(|doc| device_cut::task(&rt.classes, &doc));
+                .and_then(|doc| device_cut::task(&rt.classes, &doc, &device_plans(&st)));
             match cut {
                 Some(doc) => json_response(StatusCode::OK, doc.to_string(), None),
                 None => not_found(),

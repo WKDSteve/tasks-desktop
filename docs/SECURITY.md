@@ -892,6 +892,17 @@ Tested in `devices.rs` (`a_phone_reads_the_finished_tasks_of_released_areas_coun
 `the_finished_tasks_of_a_private_area_change_nothing_a_phone_can_see`, `a_task_finished_between_two_engine_pages_is_counted_once`,
 `the_pages_of_one_question_are_read_once_until_the_finished_tasks_change`).
 
+## Plays into (`touches`) for a phone
+
+A paired phone gets `touches` (capability `touches`) in the cut of the snapshot and of a task (`device_cut::task_entry`,
+`device_cut::touched`, `MOB-02`, fail closed), only with what it is given itself: at a task the plans it plays into that
+are among the plans and projects the phone is given (`released_plans`: its own area and every area it holds released);
+at such a plan the plans it plays into (the same rule) and `touched_by` with the plans of that rule and the tasks of
+released areas. `touched_by.open` is counted again over those (the open tasks of released areas that name the plan, and
+the members of the plans that stay), never the engine's count, which holds the tasks of every area. A list left empty
+leaves its field out, as the engine does; a plan played into only from what the phone may not see has no `touched_by`.
+Tested in `device_cut.rs` (`touches_reach_a_phone_with_only_the_plans_and_tasks_it_is_given`).
+
 ## Calendar entries (`GET /api/tasks/time_entries`, `ops` `time_*`)
 
 One data route behind a session (in the security matrix, `crates/hub-testkit/src/subjects/tasks.rs`). It is not released

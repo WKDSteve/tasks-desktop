@@ -104,8 +104,9 @@ fn ids(classes: &AreaPolicy, list: &Value) -> Value {
     )
 }
 
-/// A task entry for a phone, or `None` when its area is not released.
-pub(crate) fn task_entry(classes: &AreaPolicy, task: &Value) -> Option<Value> {
+/// A task entry for a phone, or `None` when its area is not released. `plans`: the ids of the plans and projects the
+/// phone is given (`released_plans`); a plan the task plays into (`touches`) stays only when it is one of them.
+pub(crate) fn task_entry(classes: &AreaPolicy, task: &Value, plans: &[String]) -> Option<Value> {
     let id = task["id"].as_str()?;
     let area = task["area"].as_str().or_else(|| area_of(id))?;
     if !released(classes, area) || !released_id(classes, id) {
@@ -128,7 +129,30 @@ pub(crate) fn task_entry(classes: &AreaPolicy, task: &Value) -> Option<Value> {
     // The plan and the project of a task are not in `TASK_FIELDS`: a task of a released area may belong to a plan of a
     // private one, whose name would tell of it. A phone sees the plans of the snapshot (`plans`), not which task is in
     // which.
+    // The plans it plays into (`touches`, never a membership): only those the phone is given, the field gone when none
+    // is left.
+    keep_touches(&mut out, task.get("touches"), |plan| {
+        plans.iter().any(|known| known == plan)
+    });
     Some(Value::Object(out))
+}
+
+/// Put into `out` the `touches` of `list` (plan ids) that `known` lets through, each once in its order; none at all
+/// leaves the field out (the engine writes it only when it names some).
+fn keep_touches(out: &mut Map<String, Value>, list: Option<&Value>, known: impl Fn(&str) -> bool) {
+    out.remove("touches");
+    let mut kept: Vec<Value> = Vec::new();
+    for plan in list
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+    {
+        if plan.as_str().is_some_and(&known) && !kept.contains(plan) {
+            kept.push(plan.clone());
+        }
+    }
+    if !kept.is_empty() {
+        out.insert("touches".to_owned(), Value::Array(kept));
+    }
 }
 
 /// The fields of a finished task (`tasks.finished`) a phone is given; each holds only something of this task. Left out:
@@ -255,11 +279,12 @@ const PLAN_FIELDS: &[&str] = &[
 /// be read stay on the PC.
 pub(crate) fn snapshot(classes: &AreaPolicy, doc: &Value) -> Value {
     let mut out = copy(doc, HEAD_FIELDS);
+    let given = released_plans(classes, doc);
     let tasks: Vec<Value> = doc["tasks"]
         .as_array()
         .map_or(&[][..], Vec::as_slice)
         .iter()
-        .filter_map(|t| task_entry(classes, t))
+        .filter_map(|t| task_entry(classes, t, &given))
         .collect();
     let areas: Vec<Value> = doc["areas"]
         .as_array()
@@ -322,10 +347,9 @@ pub(crate) fn snapshot(classes: &AreaPolicy, doc: &Value) -> Value {
         out.insert("area_groups".to_owned(), Value::Array(kept));
     }
     let projects = plan_ids(classes, &doc["projects"]);
-    out.insert(
-        "plans".to_owned(),
-        Value::Array(plans(classes, &doc["plans"], &projects)),
-    );
+    let mut kept_plans = plans(classes, &doc["plans"], &projects);
+    touched(classes, doc, &given, &mut kept_plans);
+    out.insert("plans".to_owned(), Value::Array(kept_plans));
     // A project names no project; its `project` field, if any, is dropped as one not given.
     out.insert(
         "projects".to_owned(),
@@ -337,6 +361,74 @@ pub(crate) fn snapshot(classes: &AreaPolicy, doc: &Value) -> Value {
     let rev = device_rev(&Value::Object(out.clone()));
     out.insert("rev".to_owned(), Value::from(rev));
     Value::Object(out)
+}
+
+/// The `touches` and `touched_by` of the plans a phone is given (capability `touches`), from what it is given only: a
+/// plan it plays into and a plan that plays into it stay when the phone is given that plan (`given`), a task that plays
+/// into it when the task is of a released area. `open` is counted again over those (the open tasks of the snapshot of a
+/// released area that name the plan, and the members of the plans that stay), never the engine's count, which holds
+/// the tasks of every area. Nothing left: the field is left out, as the engine leaves it out.
+fn touched(classes: &AreaPolicy, doc: &Value, given: &[String], kept: &mut [Value]) {
+    let is_given = |plan: &str| given.iter().any(|known| known == plan);
+    let source: Map<String, Value> = doc["plans"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter_map(|p| Some((p["id"].as_str()?.to_owned(), p.clone())))
+        .collect();
+    let open_tasks: Vec<&Value> = doc["tasks"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter(|t| {
+            t["id"]
+                .as_str()
+                .is_some_and(|id| released_id(classes, id) && t["area"].as_str() == area_of(id))
+        })
+        .collect();
+    for plan in kept.iter_mut() {
+        let Some(id) = plan["id"].as_str().map(str::to_owned) else {
+            continue;
+        };
+        let Some(from) = source.get(&id) else {
+            continue;
+        };
+        let Some(map) = plan.as_object_mut() else {
+            continue;
+        };
+        keep_touches(map, from.get("touches"), |p| is_given(p));
+        map.remove("touched_by");
+        let by = &from["touched_by"];
+        let list = |key: &str, keep: &dyn Fn(&str) -> bool| -> Vec<String> {
+            by[key]
+                .as_array()
+                .map_or(&[][..], Vec::as_slice)
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|x| keep(x))
+                .map(str::to_owned)
+                .collect()
+        };
+        let plans_in = list("plans", &|p| is_given(p));
+        let tasks_in = list("tasks", &|t| released_id(classes, t));
+        if plans_in.is_empty() && tasks_in.is_empty() {
+            continue;
+        }
+        let open = open_tasks
+            .iter()
+            .filter(|t| {
+                let id = t["id"].as_str().unwrap_or_default();
+                tasks_in.iter().any(|x| x == id)
+                    || t["plan"]
+                        .as_str()
+                        .is_some_and(|p| plans_in.iter().any(|x| x == p))
+            })
+            .count();
+        map.insert(
+            "touched_by".to_owned(),
+            serde_json::json!({ "plans": plans_in, "tasks": tasks_in, "open": open }),
+        );
+    }
 }
 
 /// A brief of a task (`tasks.next`) for a phone, or `None`.
@@ -402,9 +494,10 @@ pub(crate) fn set_picks(cut: &mut Value, mut picks: Vec<Value>) {
     map.insert("alternatives".to_owned(), Value::Array(picks));
 }
 
-/// `tasks.task` for a phone, or `None` (the hub answers `not_found`) when the task is not of a released area.
-pub(crate) fn task(classes: &AreaPolicy, doc: &Value) -> Option<Value> {
-    let entry = task_entry(classes, &doc["task"])?;
+/// `tasks.task` for a phone, or `None` (the hub answers `not_found`) when the task is not of a released area. `plans`:
+/// the plans and projects the phone is given (`released_plans`), for `touches`.
+pub(crate) fn task(classes: &AreaPolicy, doc: &Value, plans: &[String]) -> Option<Value> {
+    let entry = task_entry(classes, &doc["task"], plans)?;
     let mut out = copy(
         doc,
         &[
@@ -1569,6 +1662,85 @@ mod tests {
         assert!(cut["tasks"][0].get("file").is_none());
     }
 
+    /// `touches` reaches a phone (capability `touches`): at a task the plans it plays into that the phone is given, at a
+    /// plan the plans it plays into and who plays into it, all of it cut to what the phone is given; `open` counted
+    /// again over that, never the engine's count with the tasks of a private area in it.
+    #[test]
+    fn touches_reach_a_phone_with_only_the_plans_and_tasks_it_is_given() {
+        let doc = json!({
+            "kind": "tasks.snapshot", "schema": 1,
+            "areas": [{ "name": "open" }, { "name": "pub" }, { "name": "secret" }],
+            "plans": [
+                { "id": "open/p-a", "title": "A", "areas": ["open"], "phase_order": [], "valid": true,
+                  "touches": ["open/p-b", "secret/p-hidden", "open/p-mixed"],
+                  "touched_by": { "plans": ["open/p-b", "secret/p-hidden"],
+                                  "tasks": ["open/t1", "secret/t9", "pub/t2"], "open": 7 } },
+                { "id": "open/p-b", "title": "B", "areas": ["open"], "phase_order": [], "valid": true,
+                  "touches": ["open/p-a"] },
+                { "id": "open/p-mixed", "title": "Mixed", "areas": ["open", "secret"], "phase_order": [],
+                  "valid": true },
+                { "id": "open/p-c", "title": "C", "areas": ["open"], "phase_order": [], "valid": true,
+                  "touched_by": { "plans": ["secret/p-hidden"], "tasks": ["secret/t9"], "open": 3 } },
+            ],
+            "projects": [],
+            "tasks": [
+                { "id": "open/t1", "area": "open", "slug": "t1", "title": "T1", "status": "open",
+                  "touches": ["open/p-a", "secret/p-hidden", "open/p-mixed", "open/p-a"] },
+                { "id": "pub/t2", "area": "pub", "slug": "t2", "title": "T2", "status": "open",
+                  "touches": ["open/p-a"] },
+                { "id": "open/t3", "area": "open", "slug": "t3", "title": "T3", "status": "open",
+                  "plan": "open/p-b" },
+                { "id": "open/t4", "area": "open", "slug": "t4", "title": "T4", "status": "open",
+                  "touches": ["secret/p-hidden"] },
+                { "id": "secret/t9", "area": "secret", "slug": "t9", "title": "T9", "status": "open",
+                  "touches": ["open/p-a"] },
+            ],
+        });
+        let cut = snapshot(&classes(), &doc);
+        let text = cut.to_string();
+        for word in ["secret", "p-hidden", "p-mixed", "\"open\":7"] {
+            assert!(!text.contains(word), "{word} in {text}");
+        }
+        let task = |id: &str| {
+            cut["tasks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["id"] == id)
+                .cloned()
+                .unwrap()
+        };
+        assert_eq!(task("open/t1")["touches"], json!(["open/p-a"]));
+        assert_eq!(task("pub/t2")["touches"], json!(["open/p-a"]));
+        // Nothing left that the phone is given: no field, as the engine writes none.
+        assert_eq!(task("open/t4").get("touches"), None);
+        let plan = |id: &str| {
+            cut["plans"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["id"] == id)
+                .cloned()
+                .unwrap()
+        };
+        let a = plan("open/p-a");
+        assert_eq!(a["touches"], json!(["open/p-b"]));
+        // t1 and t2 name it, t3 is a member of p-b, which plays into it: three open tasks the phone sees.
+        assert_eq!(
+            a["touched_by"],
+            json!({ "plans": ["open/p-b"], "tasks": ["open/t1", "pub/t2"], "open": 3 })
+        );
+        assert_eq!(plan("open/p-b")["touches"], json!(["open/p-a"]));
+        assert_eq!(plan("open/p-b").get("touched_by"), None);
+        // Played into only from what the phone may not see: nothing of it.
+        assert_eq!(plan("open/p-c").get("touched_by"), None);
+        // The document of one task: the same cut, with the plans the phone is given.
+        let task_doc = json!({ "kind": "tasks.task", "task": doc["tasks"][0].clone() });
+        let given = vec!["open/p-a".to_owned(), "open/p-b".to_owned()];
+        let one = super::task(&classes(), &task_doc, &given).unwrap();
+        assert_eq!(one["task"]["touches"], json!(["open/p-a"]));
+    }
+
     #[test]
     fn a_snapshot_keeps_only_released_areas_and_no_word_of_the_others() {
         let doc = json!({
@@ -1663,10 +1835,10 @@ mod tests {
         );
 
         let task_doc = json!({ "kind": "tasks.task", "task": { "id": "secret/a", "area": "secret" }, "body": "x" });
-        assert!(task(&c, &task_doc).is_none());
+        assert!(task(&c, &task_doc, &[]).is_none());
         let task_doc = json!({ "kind": "tasks.task", "task": { "id": "open/a", "area": "open",
             "blocked_by": ["secret/z"], "file": "E:/x" }, "body": "text", "steps": [] });
-        let cut = task(&c, &task_doc).unwrap();
+        let cut = task(&c, &task_doc, &[]).unwrap();
         assert_eq!(cut["body"], "text");
         assert_eq!(cut["task"]["blocked_by"], json!([]));
         assert!(cut["task"].get("file").is_none());
@@ -1731,11 +1903,11 @@ mod tests {
             json!({ "id": "open/r", "area": "open", "title": "R", "repeat": "1w,4w,12w", "repeat_step": 2,
                 "repeat_after": after })
         };
-        let cut = task_entry(&c, &entry("pub/p#k1")).unwrap();
+        let cut = task_entry(&c, &entry("pub/p#k1"), &[]).unwrap();
         assert_eq!(cut["repeat"], "1w,4w,12w");
         assert_eq!(cut["repeat_step"], 2);
         assert_eq!(cut["repeat_after"], "pub/p#k1");
-        let cut = task_entry(&c, &entry("secret/p#k1")).unwrap();
+        let cut = task_entry(&c, &entry("secret/p#k1"), &[]).unwrap();
         assert!(cut.get("repeat_after").is_none(), "{cut}");
         assert_eq!(cut["repeat_step"], 2);
 
