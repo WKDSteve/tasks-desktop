@@ -275,10 +275,9 @@ pub fn start(
         }
     })?;
     watcher.watch(&root, notify::RecursiveMode::Recursive)?;
-    let claims = match shared {
-        Some(common) => Some(watch_shared_claims(&common, hints_of_claims)?),
-        None => None,
-    };
+    // The claims of the shared git folder are an addition: a folder that cannot be watched (a worktree whose folder in
+    // the main checkout is gone) leaves them to the periodic scan, never the vault unwatched.
+    let claims = shared.and_then(|common| watch_shared_claims(&common, hints_of_claims).ok());
     Ok(Watcher {
         _inner: watcher,
         _claims: claims,
@@ -565,6 +564,26 @@ mod tests {
         ] {
             assert!(!yes(no) && !dir(no), "{no}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_vault_whose_git_folder_is_gone_is_still_watched() {
+        use hub_testkit::scratch::Scratch;
+        // A linked worktree whose folder in the main checkout was removed (`git worktree prune` elsewhere): its claims
+        // cannot be watched, the vault still is.
+        let dir = Scratch::new("watch-gone-git-dir");
+        let vault = dir.join("vault");
+        std::fs::create_dir_all(&vault).unwrap();
+        std::fs::write(
+            vault.join(".git"),
+            format!(
+                "gitdir: {}\n",
+                dir.join("gone").join("worktrees").join("vault").display()
+            ),
+        )
+        .unwrap();
+        let (hints, _rx) = tokio::sync::mpsc::unbounded_channel();
+        assert!(start(&vault, hints, None).is_ok());
     }
 
     #[test]
