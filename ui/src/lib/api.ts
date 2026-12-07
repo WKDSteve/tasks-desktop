@@ -250,6 +250,19 @@ export type Op =
   /** The entry made a task of `area`, with its title, text, tags and attachments; the entry is gone (no inverse). */
   | { op: 'entry_promote'; id: string; area: string; if_match?: string; lang?: 'de' | 'en' };
 
+/** The other vaults of the hub and their areas (`promote_targets`); a vault that cannot be read has `error`, no areas. */
+export interface PromoteTargets {
+  vaults: { name: string; label: string; areas?: string[]; error?: string }[];
+}
+
+/**
+ * What came of an entry made a task of another vault: the task made (`done`), or the task made and a later step
+ * failed (`step`; `entryGone`: the entry could not be made again, the task holds all of it).
+ */
+export type PromoteAcross =
+  | { done: true; task: string; moved: number; vault: string }
+  | { done: false; task: string; vault: string; step: string; entryGone: boolean; message: string };
+
 /** The vaults the hub can read, and the one it reads. A folder is shown by its last part only. */
 export interface VaultList {
   active: string;
@@ -674,6 +687,57 @@ export class Hub extends HubClient<Snapshot> {
 
   checkAll(): Promise<CheckAll> {
     return this.json<CheckAll>('/api/tasks/check_all');
+  }
+
+  /**
+   * The other vaults of the hub with their areas, for "Make it a task" of an entry of a list; null where the hub has
+   * none to offer (one vault, the web variant, a refusal): the choice then holds the areas of this vault alone.
+   */
+  async promoteTargets(): Promise<PromoteTargets | null> {
+    try {
+      const doc = await this.json<PromoteTargets>('/api/tasks/promote_targets');
+      return Array.isArray(doc.vaults) && doc.vaults.length > 0 ? doc : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The entry `id` (on the version `if_match`) made a task of `area` in the other vault `vault`; the entry stays, done,
+   * with the id of the task. A refusal that wrote nothing is an `ApiError`; a task made before a later step failed is
+   * the answer with `done: false` (what was done stands, see `crossvault.rs` of the hub).
+   */
+  async promoteAcross(request: { id: string; if_match: string; vault: string; area: string }): Promise<PromoteAcross> {
+    const response = await this.request('/api/tasks/promote_across', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    });
+    const doc = (await response.json().catch(() => null)) as {
+      task?: unknown;
+      moved?: unknown;
+      vault?: unknown;
+      error?: { code?: unknown; message?: unknown; task?: unknown; vault?: unknown; step?: unknown; entry_gone?: unknown };
+    } | null;
+    if (response.ok && typeof doc?.task === 'string') {
+      return { done: true, task: doc.task, moved: typeof doc.moved === 'number' ? doc.moved : 0, vault: request.vault };
+    }
+    const error = doc?.error;
+    if (error?.code === 'partly_done' && typeof error.task === 'string') {
+      return {
+        done: false,
+        task: error.task,
+        vault: request.vault,
+        step: typeof error.step === 'string' ? error.step : '',
+        entryGone: error.entry_gone === true,
+        message: typeof error.message === 'string' ? error.message : '',
+      };
+    }
+    throw new ApiError(
+      response.status,
+      typeof error?.code === 'string' ? error.code : 'http_error',
+      typeof error?.message === 'string' ? error.message : `HTTP ${response.status}`,
+    );
   }
 
   /** Whether the hub starts at login; null where there is no such thing to switch (this system, the web variant). */

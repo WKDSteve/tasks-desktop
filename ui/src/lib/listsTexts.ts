@@ -110,8 +110,16 @@ const EN = {
   'entry.promote': 'Make a task',
   'entry.promote.area': 'Area of the task',
   'entry.promote.go': 'Make it a task',
-  'entry.promote.hint': 'A task of the area with the title, text, tags and attachments of this entry; the entry is gone.',
+  'entry.promote.hint':
+    'A task of the area with the title, text, tags and attachments of this entry. In this vault the entry is gone; in another vault it stays here, done, with the id of the task.',
+  'entry.promote.here': 'This vault',
+  'entry.promote.unreadable': '{label} (cannot be read)',
   'entry.promoted': 'The entry is the task {id} now.',
+  'entry.promoted_across': 'The task {vault}:{id} was made with {moved} attachments; the entry stays here, done, with its id.',
+  'entry.promote.partly':
+    'The task {vault}:{id} was made, then a step failed ({step}: {message}). The entry is as it was: look at the task before you try again.',
+  'entry.promote.gone':
+    'The task {vault}:{id} holds the entry with its attachments, but the entry could not be written again here ({message}).',
   'entry.delete': 'Delete',
   'entry.delete_ask': 'Delete "{title}" with its attachments? That cannot be undone here.',
   'entry.delete_yes': 'Delete with the attachments',
@@ -226,8 +234,16 @@ const DE: Record<ListsKey, string> = {
   'entry.promote': 'Zur Task machen',
   'entry.promote.area': 'Bereich der Task',
   'entry.promote.go': 'Zur Task machen',
-  'entry.promote.hint': 'Eine Task des Bereichs mit Titel, Text, Tags und Anhängen dieses Eintrags; der Eintrag verschwindet.',
+  'entry.promote.hint':
+    'Eine Task des Bereichs mit Titel, Text, Tags und Anhängen dieses Eintrags. Im selben Vault verschwindet der Eintrag; in einem anderen Vault bleibt er hier, erledigt, mit der ID der Task.',
+  'entry.promote.here': 'Dieser Vault',
+  'entry.promote.unreadable': '{label} (nicht lesbar)',
   'entry.promoted': 'Der Eintrag ist jetzt die Task {id}.',
+  'entry.promoted_across': 'Die Task {vault}:{id} ist angelegt, mit {moved} Anhängen; der Eintrag bleibt hier, erledigt, mit ihrer ID.',
+  'entry.promote.partly':
+    'Die Task {vault}:{id} ist angelegt, dann scheiterte ein Schritt ({step}: {message}). Der Eintrag ist unverändert: erst die Task ansehen, dann erneut versuchen.',
+  'entry.promote.gone':
+    'Die Task {vault}:{id} hält den Eintrag samt Anhängen, aber der Eintrag ließ sich hier nicht neu schreiben ({message}).',
   'entry.delete': 'Löschen',
   'entry.delete_ask': '„{title}“ mit den Anhängen löschen? Das lässt sich hier nicht rückgängig machen.',
   'entry.delete_yes': 'Mit den Anhängen löschen',

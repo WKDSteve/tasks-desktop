@@ -8,6 +8,7 @@
   import MarkdownToolbar from 'appkit-ui/MarkdownToolbar.svelte';
   import { MD_FORMATS, type MdFormat } from 'appkit-ui/markdownEdit';
   import { parseMarkdown } from 'appkit-ui/markdown';
+  import { ApiError } from '../lib/api';
   import type { App } from '../lib/app.svelte';
   import { AssetImages } from '../lib/assetImages.svelte';
   import { kindOfFile } from '../lib/capture';
@@ -102,6 +103,24 @@
   $effect(() => {
     if (area === '' && areas.length > 0) area = areas[0] ?? '';
   });
+  // The areas of the other vaults of the hub (none in the web variant), read once when an entry is opened to be written.
+  $effect(() => {
+    if (open && canWrite) void app.loadPromoteTargets();
+  });
+  const others = $derived(app.promoteTargets?.vaults ?? []);
+  const hereLabel = $derived(
+    app.vaultList?.vaults.find((v) => v.name === app.vaultList?.active)?.label ?? t('entry.promote.here'),
+  );
+  /**
+   * The vault and area of a choice of another vault: its value is `/<n>/<area>` (n: its place among the others). An
+   * area of this vault never starts with `/` (an id is `<area>/<slug>`), so its value stays the name alone.
+   */
+  function across(value: string): { vault: string; area: string } | null {
+    if (!value.startsWith('/')) return null;
+    const [, n = '', ...rest] = value.split('/');
+    const vault = others[Number(n)];
+    return vault ? { vault: vault.name, area: rest.join('/') } : null;
+  }
 
   // The pictures below `assets/` of an entry in its folder form, while it is open.
   let images = $state<AssetImages | null>(null);
@@ -156,7 +175,27 @@
 
   async function promote(): Promise<void> {
     if (area === '') return;
-    await app.write([{ op: 'entry_promote', id: entry.id, area, if_match: entry.etag, lang: app.lang }], { undoable: false });
+    const to = across(area);
+    if (to === null) {
+      await app.write([{ op: 'entry_promote', id: entry.id, area, if_match: entry.etag, lang: app.lang }], { undoable: false });
+      return;
+    }
+    const came = await app.promoteAcross(entry.id, entry.etag, to.vault, to.area);
+    if (came === null) return;
+    if (came instanceof ApiError) {
+      const text =
+        came.status === 409
+          ? t('write.conflict')
+          : came.status === 400 || came.status === 422
+            ? t('write.invalid', { message: came.message })
+            : t('write.failed', { code: came.code });
+      app.toast = { kind: 'error', text };
+    } else if (came.done) {
+      app.toast = { kind: 'ok', text: t('entry.promoted_across', { vault: came.vault, id: came.task, moved: came.moved }) };
+    } else {
+      const words = { vault: came.vault, id: came.task, step: came.step, message: came.message };
+      app.toast = { kind: 'error', text: t(came.entryGone ? 'entry.promote.gone' : 'entry.promote.partly', words) };
+    }
   }
 
   function remove(): void {
@@ -284,7 +323,22 @@
           <label class="field" data-hint={t('entry.promote.hint')}>
             <span>{t('entry.promote.area')}</span>
             <select bind:value={area} data-entry-area>
-              {#each areas as a (a)}<option value={a}>{a}</option>{/each}
+              {#if others.length === 0}
+                {#each areas as a (a)}<option value={a}>{a}</option>{/each}
+              {:else}
+                <optgroup label={hereLabel} data-vault="">
+                  {#each areas as a (a)}<option value={a}>{a}</option>{/each}
+                </optgroup>
+                {#each others as v, n (v.name)}
+                  <optgroup
+                    label={v.areas ? v.label : t('entry.promote.unreadable', { label: v.label })}
+                    disabled={!v.areas}
+                    data-vault={v.name}
+                  >
+                    {#each v.areas ?? [] as a (a)}<option value={`/${n}/${a}`}>{a}</option>{/each}
+                  </optgroup>
+                {/each}
+              {/if}
             </select>
           </label>
           <button type="button" disabled={area === ''} onclick={() => void promote()} data-entry-promote>{t('entry.promote.go')}</button>

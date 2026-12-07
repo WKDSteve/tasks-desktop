@@ -150,6 +150,64 @@ test('Lists: a picture pasted into the line is an entry with it, and the entry b
   expect(problems).toEqual([]);
 });
 
+/** A POST of the page's session to a route of the hub (the list of vaults); the status of the answer. */
+async function hubPost(page: Page, path: string, body: unknown): Promise<number> {
+  return page.evaluate(
+    async ({ path, body, token }) =>
+      (
+        await fetch(path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify(body),
+        })
+      ).status,
+    { path, body, token: state().token },
+  );
+}
+
+test('Lists: an entry is made a task of another vault with its file, and stays here done with the id of the task', async ({ page }) => {
+  writeList();
+  const slug = '20260101-080000-e2e-across';
+  const folder = join(state().vault, LIST, slug);
+  mkdirSync(join(folder, 'assets'), { recursive: true });
+  writeFileSync(join(folder, `${slug}.md`), '---\ntitle: E2e across vaults\ncreated: 2026-01-01T08:00:00Z\n---\n\nThe text.\n');
+  writeFileSync(join(folder, 'assets', 'notes.txt'), 'the notes');
+  // a second vault with one area, known to the hub by a name only this test uses
+  const name = `across${Date.now().toString(36)}`;
+  const second = join(state().vault, '..', `vault-${name}`);
+  const area = join(second, 'solo.nvim', 'ROADMAP', 'tasks');
+  mkdirSync(area, { recursive: true });
+  writeFileSync(join(area, 'solo.md'), '---\ntitle: Solo\nstatus: open\ncreated: 2026-01-01\nupdated: 2026-01-01\n---\n\nSolo.\n');
+  const problems = await pair(page, '/#view=lists');
+  expect(await hubPost(page, '/api/vaults/add', { name, path: second, confirm: true })).toBe(200);
+  try {
+    await page.locator('[data-lists-choose]').selectOption(LIST);
+    const entry = page.locator('[data-entry]').filter({ hasText: 'E2e across vaults' });
+    await entry.locator('[data-entry-open]').click();
+    const choice = entry.locator(`[data-entry-area] optgroup[data-vault="${name}"] option`, { hasText: 'solo.nvim' });
+    await expect(choice).toHaveCount(1);
+    await entry.locator('[data-entry-area]').selectOption((await choice.getAttribute('value')) as string);
+    await expectAccessible(page, 'the choice of an area of another vault');
+    await entry.locator('[data-entry-promote]').click();
+    await expect(page.locator('.toast')).toContainText(`${name}:solo.nvim/e2e-across-vaults`, { timeout: WRITE_BUDGET });
+
+    // the task in the other vault, with the file
+    const task = join(second, 'solo.nvim', 'ROADMAP', 'tasks', 'e2e-across-vaults');
+    expect(readFileSync(join(task, 'e2e-across-vaults.md'), 'utf8')).toMatch(/title: E2e across vaults[\s\S]*The text\./);
+    expect(readFileSync(join(task, 'assets', 'notes.txt'), 'utf8')).toBe('the notes');
+    // the entry here: done, the id of the task in its text, without its files
+    expect(existsSync(folder)).toBe(false);
+    const kept = readFileSync(join(state().vault, LIST, `${slug}.md`), 'utf8');
+    expect(kept).toMatch(/^done: \d{4}-\d{2}-\d{2}$/m);
+    expect(kept).toContain(`→ \`${name}:solo.nvim/e2e-across-vaults\``);
+    await expect(entry).toHaveClass(/done/);
+    expect(problems).toEqual([]);
+  } finally {
+    await hubPost(page, '/api/vaults/remove', { name });
+    removeFile(second);
+  }
+});
+
 test('Lists: the text of an entry is formatted with the buttons above it and with Ctrl+B, Ctrl+Z takes a step back, Save writes the Markdown', async ({
   page,
 }) => {

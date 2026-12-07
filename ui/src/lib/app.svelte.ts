@@ -32,7 +32,7 @@ import {
 import { addOps, type AddTarget } from './picker';
 import { connectOp, edgeOp, parseGraphOrder, phaseOp, type DepEdge, type EdgeAction, type EdgeKind, type GraphOrder } from './depGraph';
 import { COLUMNS, columnsOf, isColumn, neighbourColumn, placeNear, stepInGroup, type Column, type Move } from './board';
-import { ApiError, type ActivityQuery, type AgentKind, type AgentTab, type AiDesktop, type BoardRequest, type BoardSaved, type CheckAll, type SheetRunState, type Hub, type HubArea, type HubAreas, type SearchResult, type VaultList } from './api';
+import { ApiError, type ActivityQuery, type AgentKind, type AgentTab, type AiDesktop, type BoardRequest, type BoardSaved, type CheckAll, type PromoteAcross, type PromoteTargets, type SheetRunState, type Hub, type HubArea, type HubAreas, type SearchResult, type VaultList } from './api';
 import { cacheableClass, cacheableList, type CachedList, type ListStore } from './cache';
 import type {
   Activity,
@@ -968,6 +968,13 @@ export class App {
   sheetRun = $state.raw<SheetRunState | null>(null);
   /** The check over all vaults, as the hub last told it. */
   checkAll = $state.raw<CheckAll | null>(null);
+  /**
+   * The other vaults of the hub with their areas, for "Make it a task" of an entry of a list (`promote_targets`); null
+   * while not read and where there are none (one vault, the web variant).
+   */
+  promoteTargets = $state.raw<PromoteTargets | null>(null);
+  /** The vault read when `promoteTargets` was read (`undefined`: never): another vault reads them anew. */
+  #promoteTargetsOf: string | undefined = undefined;
   /** The version of this program, for the hint of its mark. */
   appVersion = $state('');
   /** Whether the hub starts at login; null: nothing to switch here. */
@@ -5614,6 +5621,37 @@ export class App {
       }
     } catch {
       this.say('error', 'vaults.check_failed');
+    }
+  }
+
+  /** Read the other vaults and their areas once for the vault read now (an entry of a list is opened). */
+  async loadPromoteTargets(): Promise<void> {
+    const key = this.vaultList?.active ?? '';
+    if (this.#promoteTargetsOf === key) return;
+    this.#promoteTargetsOf = key;
+    this.promoteTargets = await this.env.hub.promoteTargets();
+  }
+
+  /**
+   * Make the entry `id` (version `etag`) a task of `area` in the other vault `vault`. Like `write`, nothing is sent while
+   * the page reads only or another write is on its way (null then); a refusal comes back as its `ApiError`. The list is
+   * read again afterwards whatever came of it: the entry may have changed from the step that failed on.
+   */
+  async promoteAcross(id: string, etag: string, vault: string, area: string): Promise<PromoteAcross | ApiError | null> {
+    if (this.readOnly) {
+      this.say('error', 'write.read_only');
+      return null;
+    }
+    if (this.saving || this.phase !== 'ready') return null;
+    this.saving = true;
+    try {
+      return await this.env.hub.promoteAcross({ id, if_match: etag, vault, area });
+    } catch (error) {
+      return error instanceof ApiError ? error : new ApiError(0, 'offline', String(error));
+    } finally {
+      this.saving = false;
+      this.writes += 1;
+      await this.refresh();
     }
   }
 

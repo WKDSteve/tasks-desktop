@@ -136,3 +136,32 @@ describe('the images of a container', () => {
     ]);
   });
 });
+
+describe('an entry made a task of another vault', () => {
+  const answering = (status: number, doc: unknown) =>
+    (async () => new Response(JSON.stringify(doc), { status, headers: { 'Content-Type': 'application/json' } })) as typeof fetch;
+  const request = { id: '_list-l/e', if_match: 'e-1', vault: 'tools', area: 'ALL' };
+
+  it('reads the task made, and the task made before a later step failed with that step', async () => {
+    const ok = await new Hub(answering(200, { task: 'ALL/e', moved: 2, vault: 'tools' })).promoteAcross(request);
+    expect(ok).toEqual({ done: true, task: 'ALL/e', moved: 2, vault: 'tools' });
+    const partly = await new Hub(
+      answering(500, { error: { code: 'partly_done', message: 'disk full', task: 'ALL/e', vault: 'tools', step: 'entry_add', entry_gone: true } }),
+    ).promoteAcross(request);
+    expect(partly).toEqual({ done: false, task: 'ALL/e', vault: 'tools', step: 'entry_add', entryGone: true, message: 'disk full' });
+  });
+
+  it('throws a refusal that wrote nothing with its status and code', async () => {
+    const refused = new Hub(answering(409, { error: { code: 'conflict', message: 'changed' } })).promoteAcross(request);
+    await expect(refused).rejects.toMatchObject({ status: 409, code: 'conflict', message: 'changed' });
+    const broken = new Hub(answering(500, { error: { code: 'boom' } })).promoteAcross(request);
+    await expect(broken).rejects.toMatchObject({ status: 500, code: 'boom' });
+  });
+
+  it('has no other vaults where the hub has no such route (the web variant) or names none', async () => {
+    expect(await new Hub(answering(404, { error: { code: 'not_found' } })).promoteTargets()).toBeNull();
+    expect(await new Hub(answering(200, { vaults: [] })).promoteTargets()).toBeNull();
+    const doc = { vaults: [{ name: 'tools', label: 't', areas: ['ALL'] }] };
+    expect(await new Hub(answering(200, doc)).promoteTargets()).toEqual(doc);
+  });
+});

@@ -4,7 +4,7 @@
 
 import type { EngineVars } from './engineVars';
 import type { IntentAnswer } from './intent';
-import { ApiError, type ActivityQuery, type AssetAnswer, type CodePlacesAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type SetupInfo, type SetupStep, type VaultList } from './api';
+import { ApiError, type ActivityQuery, type AssetAnswer, type CodePlacesAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type PromoteAcross, type PromoteTargets, type SetupInfo, type SetupStep, type VaultList } from './api';
 import { App, type Env } from './app.svelte';
 import type { CachedList, ListStore } from './cache';
 import type {
@@ -119,6 +119,21 @@ export class FakeHub {
   };
   declineInstall = async (): Promise<void> => {
     this.setupCalls.push('decline');
+  };
+  /** The other vaults with their areas (`promote_targets`); null: none (one vault, the web variant). */
+  promoteTargetsDoc: PromoteTargets | null = null;
+  promoteTargetsAsked = 0;
+  promoteTargets = async (): Promise<PromoteTargets | null> => {
+    this.promoteTargetsAsked += 1;
+    return this.promoteTargetsDoc;
+  };
+  /** An entry made a task of another vault: what was asked, and what the hub answers (an `ApiError` is thrown). */
+  promoteAcrossCalls: { id: string; if_match: string; vault: string; area: string }[] = [];
+  promoteAcrossAnswer: PromoteAcross | ApiError = { done: true, task: 'tools/made-task', moved: 0, vault: 'tools' };
+  promoteAcross = async (request: { id: string; if_match: string; vault: string; area: string }): Promise<PromoteAcross> => {
+    this.promoteAcrossCalls.push(request);
+    if (this.promoteAcrossAnswer instanceof ApiError) throw this.promoteAcrossAnswer;
+    return this.promoteAcrossAnswer;
   };
   autostartOn: boolean | null = false;
   autostart = async (): Promise<boolean | null> => this.autostartOn;
