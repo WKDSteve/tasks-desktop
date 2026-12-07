@@ -31,6 +31,7 @@
   import ItemCover from './ItemCover.svelte';
   import ItemIcon from './ItemIcon.svelte';
   import { allButtonFold, foldOf, withAll, withFold } from '../lib/fold';
+  import { contributions } from '../lib/touches';
 
   let { app }: { app: App } = $props();
   /** What the choice of the plan is for the context menu: the plan, opened as a view. */
@@ -123,6 +124,18 @@
   );
   const daysText = (days: number): string =>
     t(days === 1 ? 'plan.day' : 'plan.days', { days: formatNumber(app.lang, days) });
+
+  // What the chosen plan plays into and what plays into it (capability `touches`): never a membership, so neither is
+  // in the stages or the progress. The contributions are the open tasks the engine's `touched_by` names.
+  const touching = $derived(app.can('touches') && chosen !== undefined ? chosen : undefined);
+  const contributed = $derived(contributions(touching, app.tasks));
+  const planTitle = (id: string): string => plans.find((p) => p.id === id)?.title ?? id;
+  /** Show another plan of the chips; one that is not open any more (not in the snapshot) is not offered. */
+  function showPlan(id: string): void {
+    app.planChoice = id;
+    app.projectChoice = '';
+  }
+  let contributionsEl: HTMLElement | undefined = $state();
 
   const narrowed = $derived(warningsOf(snapshot?.plan, app.tasks, planId === '' ? null : planId));
   const warnings = $derived(narrowed.warnings);
@@ -257,6 +270,34 @@
             >{/each}
           <Info hint={t('hint.phases')} label={t('hint.about', { what: t('plan.phases') })} />
         </p>
+      {/if}
+      {#if touching && (touching.touches || touching.touched_by)}
+        <div class="touches" data-touches>
+          {#if touching.touches}
+            <p class="phases" data-touches-out>
+              <span class="label">{t('plan.touches')}</span>
+              {#each touching.touches as id (id)}
+                <button type="button" class="chip link-chip" data-plan={id} disabled={!plans.some((p) => p.id === id)}
+                  aria-label={t('plan.touches.open', { plan: planTitle(id) })} onclick={() => showPlan(id)}>{markHidden(planTitle(id))}</button>
+              {/each}
+            </p>
+          {/if}
+          {#if touching.touched_by}
+            <p class="phases" data-touches-in>
+              <span class="label">{t('plan.touched_by')}</span>
+              {#each touching.touched_by.plans as id (id)}
+                <button type="button" class="chip link-chip" data-plan={id} disabled={!plans.some((p) => p.id === id)}
+                  aria-label={t('plan.touches.open', { plan: planTitle(id) })} onclick={() => showPlan(id)}>{markHidden(planTitle(id))}</button>
+              {/each}
+              <button type="button" class="chip link-chip" data-touched-open={touching.touched_by.open} disabled={contributed.length === 0}
+                onclick={() => {
+                  contributionsEl?.scrollIntoView({ block: 'nearest' });
+                  contributionsEl?.focus();
+                }}>{t('plan.touched_open', { n: touching.touched_by.open })}</button>
+            </p>
+          {/if}
+          <Info hint={t('hint.plan.touches')} label={t('hint.about', { what: t('plan.touched_by') })} />
+        </div>
       {/if}
       {#if planId !== ''}
         <PlanFiles {app} kind="plan" id={planId} />
@@ -404,6 +445,23 @@
       {/each}
     </section>
     {/if}
+    {#if contributed.length > 0}
+      <!-- Under the stages, never in them: what plays into the plan from outside (`touched_by`). -->
+      <section class="card" data-contributions tabindex="-1" bind:this={contributionsEl} aria-labelledby="plan-contributions">
+        <div class="headline">
+          <h2 class="eyebrow" id="plan-contributions">{t('plan.contributions')} ({contributed.length})</h2>
+          <Info hint={t('hint.plan.contributions')} label={t('hint.about', { what: t('plan.contributions') })} />
+        </div>
+        <ul class="plain stage-list">
+          {#each contributed as task (task.id)}
+            <li data-id={task.id}>
+              <button type="button" class="link" use:contextTarget={taskTarget(task)} onclick={() => open(task.id)}>{markHidden(task.title)}</button>
+              {#if task.plan}<span class="tag soft">{markHidden(planTitle(task.plan))}</span>{/if}
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
   {/if}
 </div>
 
@@ -536,6 +594,20 @@
   }
   .chip.soft {
     color: var(--muted);
+  }
+  .touches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 1rem;
+  }
+  .link-chip {
+    color: var(--text);
+    min-height: 1.6rem;
+    cursor: pointer;
+  }
+  .link-chip:disabled {
+    cursor: default;
   }
   .plan-select,
   .project-select {

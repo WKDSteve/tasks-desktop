@@ -53,16 +53,23 @@ export function onlyMarked(rows: readonly ExportRow[], marks: ReadonlySet<string
 
 /**
  * The tasks without the id of a plan or a project that may not leave: a task of a public area can stand in a plan or
- * a project kept in a private one, whose id names that area. The field goes, the task stays.
+ * a project kept in a private one, or play into such a plan (`touches`), whose id names that area. The field goes (of
+ * `touches` only the plans that may not leave, the key when none is left), the task stays.
  */
 export function withoutPlansOf(rows: readonly ExportRow[], allowed: (id: string) => boolean): ExportRow[] {
   return rows.map((r) => {
     const planGoes = r.task.plan !== undefined && !allowed(r.task.plan);
     const projectGoes = r.task.project !== undefined && !allowed(r.task.project);
-    if (!planGoes && !projectGoes) return r;
+    const touches = r.task.touches?.filter((id) => allowed(id));
+    const touchesGo = touches !== undefined && touches.length !== r.task.touches?.length;
+    if (!planGoes && !projectGoes && !touchesGo) return r;
     const task = { ...r.task };
     if (planGoes) delete task.plan;
     if (projectGoes) delete task.project;
+    if (touchesGo) {
+      if (touches.length > 0) task.touches = touches as [string, ...string[]];
+      else delete task.touches;
+    }
     return { ...r, task };
   });
 }

@@ -21,6 +21,8 @@
   import { loadAttachBar } from './attachLoader';
   import Lazy from './Lazy.svelte';
   import PickField from './PickField.svelte';
+  import MultiSelect from 'appkit-ui/MultiSelect.svelte';
+  import { touchesOf, touchesToWrite, touchOptions } from '../lib/touches';
   import { phaseOptions, planOptions, projectOptions } from '../lib/picker';
   import {
     badLink,
@@ -868,6 +870,26 @@
           onaction={() => changeText('project', shown.project, '')}
         />
       {/if}
+      <!-- The other plans the task plays into (capability `touches`): several, never a membership. Each change writes the
+           whole list (`set`); none chosen takes the key out. -->
+      {#if app.can('touches')}
+        <!-- Not disabled while a write is on its way: that would take the focus from the box just ticked and close the
+             choice. A tick then is refused with the toast `write.busy` (the boxes show what the engine wrote). -->
+        <fieldset class="cats touches" data-field="touches" disabled={app.readOnly}>
+          <MultiSelect
+            label={t('field.touches')}
+            hint={hintOf(app.lang, 'hint.field', 'touches')}
+            options={touchOptions(plans, shown)}
+            selected={touchesOf(shown)}
+            onchange={(next) => {
+              if (!app.refusesKeyWrite()) void app.editField(shown.id, 'touches', touchesToWrite(next));
+            }}
+            clearLabel={t('kit.select.clear', { label: t('field.touches') })}
+            resetLabel={t('touches.reset')}
+            searchLabel={t('touches.search')}
+          />
+        </fieldset>
+      {/if}
       <label class="line" data-hint={hintOf(app.lang, 'hint.field', 'tags')}>
         <span>{t('field.tags')} <small>({t('field.tags_hint')})</small></span>
         <input spellcheck="false"
@@ -1012,6 +1034,10 @@
       {#if task.plan}
         <dt data-hint={hintOf(app.lang, 'hint.field', 'plan')}>{t('prop.plan')}</dt>
         <dd>{task.plan}{task.phase ? ` · ${task.phase}` : ''}</dd>
+      {/if}
+      {#if app.can('touches') && task.touches}
+        <dt data-hint={hintOf(app.lang, 'hint.field', 'touches')}>{t('field.touches')}</dt>
+        <dd data-field="touches">{task.touches.map((id) => plans.find((p) => p.id === id)?.title ?? id).join(', ')}</dd>
       {/if}
       <dt>{t('prop.updated')}</dt>
       <dd>{show(task.updated)}</dd>

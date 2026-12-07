@@ -98,3 +98,16 @@ describe('the reason a parked task waits for', () => {
     expect(fieldValues(task('a/z', { status: 'open', waits_for: 'mac' }), 'waits_for')).toEqual([]);
   });
 });
+
+describe('the plans a task plays into', () => {
+  it('are several values, as the tags, and none for a task that plays into none', () => {
+    expect(fieldValues(task('a/x', { touches: ['p/a', 'p/b'] } as never), 'touches')).toEqual(['p/a', 'p/b']);
+    expect(fieldValues(task('a/y'), 'touches')).toEqual([NONE]);
+  });
+
+  it('narrow the list to the tasks that play into any one of the chosen plans', () => {
+    const tasks = [task('a/x', { touches: ['p/a'] } as never), task('a/y', { touches: ['p/b'] } as never), task('a/z')];
+    const filter = { ...emptyFilter, fields: { touches: ['p/a'] } };
+    expect(applyFilter(tasks, filter).map((t) => t.id)).toEqual(['a/x']);
+  });
+});

@@ -3652,7 +3652,7 @@ export class App {
       this.view === 'views'
         ? []
         : activeFilters(this.filter)
-            .filter((item) => (item.kind === 'area' ? this.mayRememberArea(item.value) : item.kind === 'plan' ? this.mayRememberArea(areaOfId(item.value)) : true))
+            .filter((item) => (item.kind === 'area' ? this.mayRememberArea(item.value) : item.kind === 'plan' || item.kind === 'touches' ? this.mayRememberArea(areaOfId(item.value)) : true))
             .map((item) => chipLabel(this.lang, this.filter, item, { short: this.shortAreas, all: this.allAreaNames }));
     // The words of the search may name what is held back (an id, a word of a title): they are printed only when no task
     // of an area that may not leave has them; else the page says that a search narrows the list, not what it is.

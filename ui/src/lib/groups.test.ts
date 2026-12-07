@@ -211,8 +211,30 @@ describe('a derived field another document holds', () => {
   });
 });
 
+describe('a drop of a list written by `set` (touches: `multi`, one `set` of the whole list)', () => {
+  const TOUCHES = field('touches', ['p/a', 'p/b', 'p/c'], { mode: 'set', multi: true });
+  const two = task('a/one', { touches: ['p/a', 'p/b'] } as unknown as Partial<TaskEntry>);
+  const set = (touches: string[] | null) => ({
+    kind: 'ops',
+    ops: [{ op: 'set', id: 'a/one', patch: { touches }, if_match: 'sha256:a/one' }],
+  });
+  it('writes the whole list: the plan of the group left goes, the plan of the group entered comes', () => {
+    expect(dropOps(two, TOUCHES, 'p/a', 'p/c')).toEqual(set(['p/b', 'p/c']));
+    // onto a plan it plays into already: the one left goes, nothing is doubled
+    expect(dropOps(two, TOUCHES, 'p/a', 'p/b')).toEqual(set(['p/b']));
+  });
+  it('takes only the plan of the group left out on a drop onto none, and the key once the list is empty', () => {
+    expect(dropOps(two, TOUCHES, 'p/a', NONE)).toEqual(set(['p/b']));
+    expect(dropOps(task('a/one', { touches: ['p/a'] } as unknown as Partial<TaskEntry>), TOUCHES, 'p/a', NONE)).toEqual(set(null));
+  });
+  it('keeps the group it leaves with Ctrl', () => {
+    expect(keepsGroup(TOUCHES, true)).toBe(true);
+    expect(dropOps(two, TOUCHES, 'p/a', 'p/c', true)).toEqual(set(['p/a', 'p/b', 'p/c']));
+  });
+});
+
 describe('a drop with Ctrl', () => {
-  it('keeps the group it leaves only for a list of tags; any other field moves', () => {
+  it('keeps the group it leaves only for a list (tags, touches); any other field moves', () => {
     expect(keepsGroup(TAGS, true)).toBe(true);
     expect(keepsGroup(TAGS, false)).toBe(false);
     expect(keepsGroup(STATUS, true)).toBe(false);

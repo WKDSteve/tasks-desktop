@@ -64,6 +64,17 @@ describe('the rows of a view, for the export', () => {
     );
     expect(own.map((r) => r.task.project)).toEqual([undefined, 'open/x']);
     expect(Object.hasOwn(own[0]!.task, 'project')).toBe(false);
+    // The plans a task plays into (`touches`): only those that may leave stay, the key goes when none does.
+    const touches = withoutPlansOf(
+      [
+        { task: task('a/6', { touches: ['secret/p', 'open/p'] } as never) },
+        { task: task('a/7', { touches: ['secret/p'] } as never) },
+        { task: task('a/8', { touches: ['open/q'] } as never) },
+      ],
+      (id) => id.startsWith('open/'),
+    );
+    expect(touches.map((r) => r.task.touches)).toEqual([['open/p'], undefined, ['open/q']]);
+    expect(Object.hasOwn(touches[1]!.task, 'touches')).toBe(false);
   });
 
   it('only the marked ones when some are marked, all when none are', () => {

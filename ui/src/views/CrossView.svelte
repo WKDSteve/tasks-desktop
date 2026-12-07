@@ -12,6 +12,7 @@
   import AreaNet from './AreaNet.svelte';
   import SizeToggle from './SizeToggle.svelte';
   import { sizeable } from '../lib/sizeable';
+  import { planLinks } from '../lib/touches';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -121,6 +122,17 @@
   function open(id: string): void {
     app.reveal(id);
   }
+  // The connections of the plans (capability `touches`): which plans others play into, from the engine's `touched_by`.
+  let mode = $state<'areas' | 'plans'>('areas');
+  const byPlans = $derived(app.can('touches') && mode === 'plans');
+  const links = $derived(byPlans ? planLinks(app.snapshot?.plans ?? []) : []);
+  const planTitle = (id: string): string => app.snapshot?.plans.find((p) => p.id === id)?.title ?? id;
+  function openPlan(id: string): void {
+    app.planChoice = id;
+    app.projectChoice = '';
+    app.setView('plan');
+  }
+
   /** The list, narrowed to the tasks that connect the areas (the chosen ones, or any). */
   function showInList(): void {
     app.filter = { ...app.filter, cross: true };
@@ -134,6 +146,15 @@
       <h2 class="eyebrow">{t('nav.cross')}</h2>
       <Info hint={t('hint.cross')} label={t('hint.about', { what: t('nav.cross') })} />
     </div>
+    {#if app.can('touches')}
+      <div class="modes" role="group" aria-label={t('cross.mode')}>
+        <span class="label" aria-hidden="true">{t('cross.mode')}</span>
+        {#each ['areas', 'plans'] as const as m (m)}
+          <button type="button" aria-pressed={mode === m} data-mode={m} onclick={() => (mode = m)}>{t(`cross.mode.${m}`)}</button>
+        {/each}
+      </div>
+    {/if}
+    {#if !byPlans}
     <div class="bar">
       <MultiSelect
         label={t('nav.areas')}
@@ -149,7 +170,8 @@
         >{t('cross.show_list')}</button
       >
     </div>
-    {#if pairs.length > 0}
+    {/if}
+    {#if !byPlans && pairs.length > 0}
       <p class="muted" role="status">
         {linkCount === 1
           ? t('cross.summary_one', { areas: areasWithLinks.size })
@@ -158,7 +180,31 @@
     {/if}
   </section>
 
-  {#if pending}
+  {#if byPlans}
+    <section class="card" data-cross-plans aria-labelledby="cross-plans-title">
+      <h3 id="cross-plans-title" class="eyebrow">{t('cross.plans.label')}</h3>
+      {#if links.length === 0}
+        <p class="muted">{t('cross.plans.none')}</p>
+      {:else}
+        <ul class="plain plan-links">
+          {#each links as link (link.id)}
+            <li data-plan={link.id}>
+              <button type="button" class="linkish" onclick={() => openPlan(link.id)}>{markHidden(link.title)}</button>
+              <span class="muted">{t('cross.plans.open', { n: link.open })}</span>
+              {#if link.plans.length > 0}
+                <span class="from">{t('cross.plans.from_plans')}:
+                  {#each link.plans as id (id)}<button type="button" class="linkish" data-from-plan={id} onclick={() => openPlan(id)}>{markHidden(planTitle(id))}</button>{' '}{/each}</span>
+              {/if}
+              {#if link.tasks.length > 0}
+                <span class="from">{t('cross.plans.from_tasks')}:
+                  {#each link.tasks as id (id)}<button type="button" class="linkish" data-from-task={id} onclick={() => open(id)}>{markHidden(titles.get(id) ?? id)}</button>{' '}{/each}</span>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  {:else if pending}
     <p class="muted" role="status">{t('state.loading')}</p>
   {:else if pairs.length === 0}
     <p class="muted">{app.matchAreas.length > 0 ? t('cross.none_chosen') : t('cross.none')}</p>
@@ -509,5 +555,43 @@
   .linkish:disabled {
     color: var(--muted);
     cursor: default;
+  }
+  .modes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+  }
+  .modes .label {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  /* as the other switches (the display of the plan page): the pressed one by its border, so the text keeps the
+     contrast of the page in both themes */
+  .modes button {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.25rem 0.6rem;
+    cursor: pointer;
+  }
+  .modes button[aria-pressed='true'] {
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .plan-links {
+    display: grid;
+    gap: 0.4rem;
+  }
+  .plan-links li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem 0.8rem;
+  }
+  .from .linkish {
+    margin-right: 0.4rem;
   }
 </style>

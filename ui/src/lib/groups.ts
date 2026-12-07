@@ -43,9 +43,17 @@ export function groupsOf<T extends TaskEntry>(items: readonly T[], grouping: Gro
   return kitGroupsOf(items, grouping, (task, g) => valuesOf(task, g, derived));
 }
 
-/** Whether a drop with `copy` (the Ctrl key) keeps the group it leaves: only a list of tags can; any other field moves. */
+/**
+ * Whether a field is a list a task stands in several groups of, written as one `set` of the whole list: the tags
+ * (`mode: 'tags'`) and a list field of the file (`multi`, `touches`).
+ */
+function isList(grouping: Grouping): boolean {
+  return grouping.mode === 'tags' || (grouping.mode === 'set' && grouping.multi === true);
+}
+
+/** Whether a drop with `copy` (the Ctrl key) keeps the group it leaves: only a list can; any other field moves. */
 export function keepsGroup(grouping: Grouping, copy: boolean): boolean {
-  return copy && grouping.mode === 'tags';
+  return copy && isList(grouping);
 }
 
 /** What a drop comes to. */
@@ -62,12 +70,13 @@ function written(grouping: Grouping, value: string): string | number {
 
 /**
  * The drop of `task` from the group `from` onto the group `to` (`NONE` is the group of those that have none). `copy`
- * (the Ctrl key) keeps the group it leaves: only for a list of tags, where a task can be in both.
+ * (the Ctrl key) keeps the group it leaves: only for a list, where a task can be in both.
  *
  * - a field of the file (`set`): one `set` of the field, with the version of the file the card showed (`if_match`); the
  *   group of none takes the key out (`null`), except for a field the file must have (`status`);
- * - the list of tags: one `set` of the whole list - the tag of the group left goes, the tag of the group entered comes
- *   (a tag the task has already is not doubled); with `copy` nothing goes;
+ * - a list (the tags, a `multi` field such as `touches`): one `set` of the whole list - the value of the group left
+ *   goes, the value of the group entered comes (one the task has already is not doubled); with `copy` nothing goes;
+ *   an empty list takes the key out;
  * - the area: not written here (`move_area`);
  * - a field the engine does not write (no `mode`): refused.
  */
@@ -80,12 +89,13 @@ export function dropOps(task: TaskEntry, grouping: Grouping, from: string, to: s
   }
   if (to !== NONE && !grouping.values.includes(to)) return { kind: 'refused', reason: 'unknown' };
   const guard = task.etag ? { if_match: task.etag } : {};
-  if (grouping.mode === 'tags') {
-    const has = task.tags ?? [];
-    const next = has.filter((tag) => copy || tag !== from);
+  if (isList(grouping)) {
+    const has = valuesOf(task, grouping);
+    const next = has.filter((value) => copy || value !== from);
     if (to !== NONE && !next.includes(to)) next.push(to);
-    if (next.length === has.length && next.every((tag, i) => tag === has[i])) return { kind: 'refused', reason: 'same' };
-    return { kind: 'ops', ops: [{ op: 'set', id: task.id, patch: { tags: next.length > 0 ? next : null }, ...guard }] };
+    if (next.length === has.length && next.every((value, i) => value === has[i])) return { kind: 'refused', reason: 'same' };
+    const patch = { [grouping.field]: next.length > 0 ? next : null };
+    return { kind: 'ops', ops: [{ op: 'set', id: task.id, patch, ...guard }] };
   }
   if (to === NONE) {
     if (grouping.field === 'status') return { kind: 'refused', reason: 'required' };
