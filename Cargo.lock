@@ -46,7 +46,7 @@ dependencies = [
 [[package]]
 name = "appkit-check-start"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.97.1#1a71d234140813716c265bd9ff90ce56ce74be47"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.99.0#921f792fe83a6a49fc08007baaa59f4ed6a82e3e"
 dependencies = [
  "serde",
  "serde_json",
@@ -56,7 +56,7 @@ dependencies = [
 [[package]]
 name = "appkit-core"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.97.1#1a71d234140813716c265bd9ff90ce56ce74be47"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.99.0#921f792fe83a6a49fc08007baaa59f4ed6a82e3e"
 dependencies = [
  "appkit-check-start",
  "getrandom 0.4.3",
@@ -70,7 +70,7 @@ dependencies = [
 [[package]]
 name = "appkit-hub"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.97.1#1a71d234140813716c265bd9ff90ce56ce74be47"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.99.0#921f792fe83a6a49fc08007baaa59f4ed6a82e3e"
 dependencies = [
  "aes-gcm",
  "appkit-core",
@@ -94,7 +94,7 @@ dependencies = [
 [[package]]
 name = "appkit-mobile"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.97.1#1a71d234140813716c265bd9ff90ce56ce74be47"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.99.0#921f792fe83a6a49fc08007baaa59f4ed6a82e3e"
 dependencies = [
  "getrandom 0.4.3",
  "p256",
@@ -108,7 +108,7 @@ dependencies = [
 [[package]]
 name = "appkit-scratch"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.97.1#1a71d234140813716c265bd9ff90ce56ce74be47"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.99.0#921f792fe83a6a49fc08007baaa59f4ed6a82e3e"
 dependencies = [
  "tempfile",
 ]
@@ -116,7 +116,7 @@ dependencies = [
 [[package]]
 name = "appkit-testkit"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.97.1#1a71d234140813716c265bd9ff90ce56ce74be47"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.99.0#921f792fe83a6a49fc08007baaa59f4ed6a82e3e"
 dependencies = [
  "appkit-core",
  "appkit-hub",
