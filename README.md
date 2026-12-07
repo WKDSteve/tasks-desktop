@@ -40,7 +40,7 @@ own: the app is the hub program and your browser. The newest green `main` is the
 
 ## Use
 
-`install` (every way: the install line, `scripts\build-install.ps1`, a double click that installs) makes the program a
+`install` (every way: the downloaded program, `scripts\build-install.ps1`, a double click that installs) makes the program a
 command named after the app, `tasks-desktop`, in every new terminal (PowerShell, cmd, Git Bash): a starter in
 `%LOCALAPPDATA%\appkit-family\bin`, which goes on the PATH of your user once; `uninstall` takes it away. It is the same
 program as `tasks-hub` below, so every command works under both names.
@@ -166,19 +166,23 @@ There are two channels, and both carry an install script that installs exactly t
 - **The rolling build** (the pre-release `latest`) is the newest green commit of `main`, rebuilt
   after every CI run, for the same three systems: for trying what is new, not for anything that matters.
 
-The scripts need no administrator rights and install for one user, so they also work where a signed
-Setup is not allowed or SmartScreen stops a downloaded program. Run them in your own terminal (not
-elevated, not from inside a program that sandboxes AppData). The repository is public: the download
-needs no GitHub login and no token:
+**Windows:** for one user, without administrator rights, in your own terminal (not elevated, not from inside a
+program that sandboxes AppData). Download, check, install; nothing runs a script from the internet. The repository is
+public: the download needs no GitHub login and no token.
 
-```
-# the rolling build (Windows)
-irm https://github.com/WKDSteve/tasks-desktop/releases/download/latest/install.ps1 | iex
+1. Download the program and `SHA256SUMS` in the browser: on the
+   [rolling build](https://github.com/WKDSteve/tasks-desktop/releases/tag/latest) `tasks-hub-windows-x86_64.exe`,
+   in a [release](https://github.com/WKDSteve/tasks-desktop/releases) `tasks-hub-<version>-x86_64-pc-windows-msvc.zip`
+   (the browser marks both as coming from the internet, so Windows checks them as any download).
+2. Check it in a PowerShell session in the download folder (`$f` is the file you downloaded; a wrong or missing
+   checksum says WRONG):
 
-# a release: the same with the tag in place of latest, e.g. .../releases/download/v0.1.0/install.ps1
-```
+   ```powershell
+   $f = 'tasks-hub-windows-x86_64.exe'; if ((Get-Content .\SHA256SUMS) -match "^$((Get-FileHash .\$f).Hash)\s+\*?$f$") { 'checksum ok' } else { 'checksum WRONG: delete the file' }
+   ```
 
-Type the line into the PowerShell session as it is. Wrapped in a new `powershell -ExecutionPolicy Bypass -c "..."`, Microsoft Defender reports the command line as a trojan (`Trojan:Win32/Commando.B!ml`) and nothing is installed.
+3. Install it from there: `& .\tasks-hub-windows-x86_64.exe install` (a release: unpack the zip in the Explorer,
+   then `& .\tasks-hub.exe install`); `install --shortcut` adds a link on the desktop.
 
 On **Linux and macOS**, for the current user, without root:
 
@@ -197,22 +201,15 @@ been started on a real Mac. Like the Windows program, these carry their engine (
 and `lib.nvim`): no Neovim and no checkouts are needed, and what you set by hand (`TASKS_ENGINE_DIR`, `LIB_NVIM_DIR`, the
 settings file) still goes first.
 
-On Windows they download the program of that build, check it against its `SHA256SUMS` (a wrong or missing
-checksum installs nothing), and hand over to `tasks-hub install`, which replaces the program in one
-step and brings a running hub back. It ends with the whole call that starts it (`start it: "...\bin\tasks-hub.exe"
-start --open`) and says whether that folder is on `PATH` (install does not add it there; the Start menu entry starts it too). The installation that is there is found and replaced, never a
-second one beside it: the script of `latest` run again updates to the newest rolling build, the
-script of a release run again repairs that release (to update, take the script of the newer
-release, or pass `-Version`/`-Rolling`). A pipe into `iex` takes no arguments; to pass them, run the
-downloaded text as a script block in a PowerShell session:
-`& ([scriptblock]::Create((irm https://github.com/WKDSteve/tasks-desktop/releases/download/latest/install.ps1))) -InstallArgs '--shortcut'`
-adds a link (the Options menu of the page registers the hub with your login, if you want that). The other options are `-Version vX.Y.Z` / `-Rolling` for
-another channel and `-File FILE` for a file you already have, with `-Sums FILE` or `-Sha256 HEX`. Through
-`powershell -File` an array arrives as one string, so a saved `install.ps1` takes one `-InstallArgs`
-value there; in a PowerShell session a list is fine. The install scripts are the ones of appkit's
-[release-kit](https://github.com/WKDSteve/appkit/tree/main/release-kit), stamped for this app and
-the channel when they are attached; `scripts/test-install.*` try the script of the pinned kit
-against the hub in the CI of every commit and in the build of every release.
+`tasks-hub install` copies the program to its place in one step and brings a running hub back. It ends with the whole
+call that starts it (`start it: "...\bin\tasks-hub.exe" start --open`) and says whether that folder is on `PATH`
+(install does not add it there; the Start menu entry starts it too). The installation that is there is found and
+replaced, never a second one beside it: to update, download the newer program and install it the same way. The Options
+menu of the page registers the hub with your login, if you want that. With the GitHub CLI, check the attestation of
+the file too: `gh attestation verify <file> -R WKDSteve/tasks-desktop`. Every build also carries the install scripts of
+appkit's [release-kit](https://github.com/WKDSteve/appkit/tree/main/release-kit), stamped for this app and the
+channel: on Windows they are for build machines (`scripts/test-install.*` try the script of the pinned kit against the
+hub in the CI of every commit and in the build of every release), not the way a person installs.
 
 **Or build this checkout and install it** (Windows; Rust, Node and the toolchain of [Build](#build)):
 the same steps as the rolling build, then `tasks-hub install` of the program built here. Nothing is downloaded but the packages
