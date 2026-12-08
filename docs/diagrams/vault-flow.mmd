@@ -1,0 +1,8 @@
+flowchart TD
+  %% Who reads, writes and commits the vault
+  page[Browser page] -->|HTTP| hub[tasks-hub]
+  term[Terminal] -->|tasks CLI| eng[tasks.nvim]
+  hub -->|call, ops| eng
+  eng -->|read, write| vault[(Vault)]
+  vault -.->|watcher| hub
+  vault -->|commit, push| remote[(Git remote)]

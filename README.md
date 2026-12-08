@@ -28,7 +28,8 @@ own: the app is the hub program and your browser. The newest green `main` is the
 
 - **The engine is the only writer.** The hub never parses or formats
   frontmatter; it talks to tasks.nvim through the versioned documents
-  `tasks-export/1` (read) and `tasks-ops/1` (write).
+  `tasks-export/1` (read) and `tasks-ops/1` (write). Who reads, writes and
+  commits the vault: [docs/diagrams/vault-flow.mmd](docs/diagrams/vault-flow.mmd).
 - **Loopback only, token always.** Host and Origin are checked, there is no
   data endpoint without a session. See [docs/SECURITY.md](docs/SECURITY.md).
 - **No console window, nothing left behind.** Every program the hub starts is a child bound to it, a program of

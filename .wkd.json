@@ -1,0 +1,11 @@
+{
+  "$schema": "https://wkdsteve.github.io/wkd/schema/wkd-profile.v1.json",
+  "version": 1,
+  "diagrams": [
+    {
+      "file": "docs/diagrams/vault-flow.mmd",
+      "title": "Who reads, writes and commits the vault",
+      "alt": "The page asks the hub over HTTP, the hub asks the tasks.nvim engine (call, ops), and the tasks CLI in a terminal runs the same engine: it alone reads and writes the vault's Markdown files. A watcher tells the hub when the vault changed. The hub never commits: tasks commit and tasks push commit the vault and push it to its Git remote."
+    }
+  ]
+}
