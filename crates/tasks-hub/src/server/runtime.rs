@@ -449,10 +449,13 @@ impl Details {
         }
         self.bytes += doc.len();
         let entry = (std::time::Instant::now(), doc);
-        match self.docs.insert(id.to_owned(), entry) {
-            Some((_, old)) => self.bytes -= old.len(),
-            None => self.order.push_back(id.to_owned()),
+        if let Some((_, old)) = self.docs.insert(id.to_owned(), entry) {
+            self.bytes -= old.len();
+            // The answer just written is the newest: it must not keep the place of the one it replaces, or it would
+            // be the first pushed out below.
+            self.order.retain(|held| held != id);
         }
+        self.order.push_back(id.to_owned());
         // The oldest go first, until both the number and the bytes are within their bounds (the newest, at most
         // `DETAILS_ONE_MAX`, always fits).
         while self.order.len() > DETAILS_KEPT || self.bytes > DETAILS_BYTES {
@@ -530,6 +533,33 @@ mod tests {
         assert_eq!(details.bytes, quarter + 2);
         details.forget();
         assert_eq!(details.bytes, 0);
+    }
+
+    /// A new answer for an entry already held moves it to the end of the order: when the budget is short, the one
+    /// just written is not the first to go.
+    #[test]
+    fn an_entry_written_anew_is_not_the_first_to_go() {
+        let mut details = Details::default();
+        details.put("rev:1", "a", sized(1));
+        for id in ["b", "c", "d"] {
+            details.put("rev:1", id, sized(DETAILS_ONE_MAX));
+        }
+        details.put("rev:1", "e", sized(DETAILS_ONE_MAX - 1));
+        assert_eq!(details.bytes, DETAILS_BYTES);
+        details.put("rev:1", "a", sized(DETAILS_ONE_MAX));
+        assert_eq!(
+            details.get_within("rev:1", "a", DETAILS_TTL),
+            Some(sized(DETAILS_ONE_MAX))
+        );
+        assert_eq!(details.get_within("rev:1", "b", DETAILS_TTL), None);
+        for id in ["c", "d", "e"] {
+            assert!(
+                details.get_within("rev:1", id, DETAILS_TTL).is_some(),
+                "{id} kept"
+            );
+        }
+        assert_eq!(details.order, ["c", "d", "e", "a"]);
+        assert_eq!(details.bytes, 3 * DETAILS_ONE_MAX + DETAILS_ONE_MAX - 1);
     }
 
     /// One answer larger than `DETAILS_ONE_MAX` is not held at all, and the one held before for the same entry goes
