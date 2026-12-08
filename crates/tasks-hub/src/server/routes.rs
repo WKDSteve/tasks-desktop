@@ -1179,8 +1179,15 @@ fn held_page(
 /// first, then the entry that stands for it, so the first pages are the last to be pushed out. Only the pieces from
 /// the front that fit in `DETAILS_BYTES` together (with room for that entry) are held; a page past them reads the walk
 /// anew.
-fn hold_walk(details: &mut Details, epoch: u64, rev: &str, key: &str, read: &DeviceFinished) {
-    let (mut starts, pieces) = finished_pieces(&read.items);
+/// The pieces (`finished_pieces`) are cut before, outside the lock of the table.
+fn hold_walk(
+    details: &mut Details,
+    epoch: u64,
+    rev: &str,
+    key: &str,
+    read: &DeviceFinished,
+    (mut starts, pieces): (Vec<usize>, Vec<Bytes>),
+) {
     // Room for the entry that stands for the walk, which is put last.
     let mut room = DETAILS_BYTES - FINISHED_PIECE;
     let kept = pieces
@@ -1416,6 +1423,8 @@ async fn held_finished(
             continue;
         };
         if let Some(rev) = &rev {
+            // Megabytes for a large vault: cut before the table is locked, which every task document waits for.
+            let pieces = finished_pieces(&read.items);
             let now = rt.store.latest().and_then(|c| c.rev.clone());
             let unchanged = rt.finished_seen.load(std::sync::atomic::Ordering::Relaxed) == seen;
             let table = rt
@@ -1424,7 +1433,7 @@ async fn held_finished(
                 .ok()
                 .filter(|_| unchanged && now.as_ref() == Some(rev));
             if let Some(mut details) = table {
-                hold_walk(&mut details, epoch, rev, &key, &read);
+                hold_walk(&mut details, epoch, rev, &key, &read, pieces);
             }
         }
         let total = read.items.len();
@@ -3806,7 +3815,14 @@ mod held_walk_rules {
         assert!(pieces.iter().all(|p| p.len() <= FINISHED_PIECE));
         let mut details = Details::default();
         let epoch = details.epoch;
-        hold_walk(&mut details, epoch, "rev:1", "q", &read);
+        hold_walk(
+            &mut details,
+            epoch,
+            "rev:1",
+            "q",
+            &read,
+            finished_pieces(&read.items),
+        );
         let across = starts[1] - 1;
         let page = held_page(&mut details, "rev:1", "q", across, 3).unwrap();
         assert_eq!(
@@ -3834,7 +3850,15 @@ mod held_walk_rules {
         let mut details = Details::default();
         let asked = details.epoch;
         details.forget();
-        hold_walk(&mut details, asked, "rev:1", "q", &walk(10, 10));
+        let read = walk(10, 10);
+        hold_walk(
+            &mut details,
+            asked,
+            "rev:1",
+            "q",
+            &read,
+            finished_pieces(&read.items),
+        );
         assert!(held_page(&mut details, "rev:1", "q", 0, 10).is_none());
         assert_eq!(details.bytes, 0);
     }
