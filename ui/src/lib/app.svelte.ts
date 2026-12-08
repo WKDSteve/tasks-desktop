@@ -978,6 +978,8 @@ export class App {
    * added or removed, reads them anew.
    */
   #promoteTargetsOf: string | undefined = undefined;
+  /** The number of the last read of `promoteTargets`: an answer of an older read is dropped. */
+  #promoteTargetsRead = 0;
   /** The version of this program, for the hint of its mark. */
   appVersion = $state('');
   /** Whether the hub starts at login; null: nothing to switch here. */
@@ -5633,7 +5635,17 @@ export class App {
     const key = JSON.stringify([list?.active ?? '', ...(list?.vaults.map((v) => v.name) ?? [])]);
     if (this.#promoteTargetsOf === key) return;
     this.#promoteTargetsOf = key;
-    this.promoteTargets = await this.env.hub.promoteTargets();
+    const read = ++this.#promoteTargetsRead;
+    let doc: PromoteTargets | null;
+    try {
+      doc = await this.env.hub.promoteTargets();
+    } catch {
+      // not read: the next entry opened asks again (an older read of the same vaults keeps what it showed)
+      if (read === this.#promoteTargetsRead) this.#promoteTargetsOf = undefined;
+      return;
+    }
+    if (read !== this.#promoteTargetsRead) return;
+    this.promoteTargets = doc;
   }
 
   /**

@@ -164,4 +164,9 @@ describe('an entry made a task of another vault', () => {
     const doc = { vaults: [{ name: 'tools', label: 't', areas: ['ALL'] }] };
     expect(await new Hub(answering(200, doc)).promoteTargets()).toEqual(doc);
   });
+
+  it('throws a read of the other vaults that failed, so that it is asked again', async () => {
+    await expect(new Hub(answering(503, { error: { code: 'starting' } })).promoteTargets()).rejects.toMatchObject({ status: 503 });
+    await expect(new Hub(answering(500, { error: { code: 'boom' } })).promoteTargets()).rejects.toMatchObject({ status: 500 });
+  });
 });

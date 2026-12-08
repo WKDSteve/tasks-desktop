@@ -123,9 +123,23 @@ export class FakeHub {
   /** The other vaults with their areas (`promote_targets`); null: none (one vault, the web variant). */
   promoteTargetsDoc: PromoteTargets | null = null;
   promoteTargetsAsked = 0;
+  /** The reads of `promote_targets` that fail, one each, before the next answers. */
+  promoteTargetsFailures = 0;
+  /** Held reads: each waits for its own `release`, then answers `promoteTargetsDoc` as it was when it was asked. */
+  promoteTargetsHeld: { release: () => void }[] | null = null;
   promoteTargets = async (): Promise<PromoteTargets | null> => {
     this.promoteTargetsAsked += 1;
-    return this.promoteTargetsDoc;
+    const doc = this.promoteTargetsDoc;
+    if (this.promoteTargetsHeld) {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      this.promoteTargetsHeld.push({ release: resolve });
+      await promise;
+    }
+    if (this.promoteTargetsFailures > 0) {
+      this.promoteTargetsFailures -= 1;
+      throw new Error('the hub cannot be reached');
+    }
+    return doc;
   };
   /** An entry made a task of another vault: what was asked, and what the hub answers (an `ApiError` is thrown). */
   promoteAcrossCalls: { id: string; if_match: string; vault: string; area: string }[] = [];

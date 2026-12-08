@@ -691,15 +691,18 @@ export class Hub extends HubClient<Snapshot> {
 
   /**
    * The other vaults of the hub with their areas, for "Make it a task" of an entry of a list; null where the hub has
-   * none to offer (one vault, the web variant, a refusal): the choice then holds the areas of this vault alone.
+   * none to offer (one vault, the web variant, a refusal): the choice then holds the areas of this vault alone. A read
+   * that failed (the hub out of reach or restarting, a fault of its own) throws: it is no answer, and asked again.
    */
   async promoteTargets(): Promise<PromoteTargets | null> {
+    let doc: PromoteTargets;
     try {
-      const doc = await this.json<PromoteTargets>('/api/tasks/promote_targets');
-      return Array.isArray(doc.vaults) && doc.vaults.length > 0 ? doc : null;
-    } catch {
-      return null;
+      doc = await this.json<PromoteTargets>('/api/tasks/promote_targets');
+    } catch (e) {
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) return null;
+      throw e;
     }
+    return Array.isArray(doc.vaults) && doc.vaults.length > 0 ? doc : null;
   }
 
   /**

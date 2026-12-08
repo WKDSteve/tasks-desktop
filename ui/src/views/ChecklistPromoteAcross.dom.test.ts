@@ -116,6 +116,41 @@ describe('an entry made a task of another vault', () => {
     expect(m.hub.promoteTargetsAsked).toBe(2);
   });
 
+  it('asks for the other vaults again at the next entry opened when a read failed', async () => {
+    const m = make({ token: 't', now: new Date('2026-11-25T10:00:00').getTime() });
+    m.hub.promoteTargetsFailures = 1;
+    const { root } = await bootWith(m, OTHERS);
+    expect(m.hub.promoteTargetsAsked).toBe(1);
+    expect(root.querySelectorAll('[data-entry-area] optgroup')).toHaveLength(0);
+    // the entry shut and opened again: read anew, and the other vaults are offered
+    open(root);
+    await settle();
+    open(root);
+    await settle();
+    expect(m.hub.promoteTargetsAsked).toBe(2);
+    const groups = [...root.querySelectorAll<HTMLOptGroupElement>('[data-entry-area] optgroup')];
+    expect(groups.map((g) => g.dataset.vault)).toEqual(['', 'tools', 'gone']);
+  });
+
+  it('drops the answer of an older read that comes after the one of a newer', async () => {
+    const m = make({ token: 't', now: new Date('2026-11-25T10:00:00').getTime() });
+    const held: { release: () => void }[] = [];
+    m.hub.promoteTargetsHeld = held;
+    await bootWith(m, OTHERS);
+    expect(held).toHaveLength(1);
+    const newer = { vaults: [{ name: 'third', label: 'third-vault', areas: ['ALL'] }] };
+    m.hub.promoteTargetsDoc = newer;
+    expect(await m.app.addVault('third', 'E:/third')).toBe(true);
+    await settle();
+    expect(held).toHaveLength(2);
+    held[1]!.release();
+    await settle();
+    expect(m.app.promoteTargets).toEqual(newer);
+    held[0]!.release();
+    await settle();
+    expect(m.app.promoteTargets).toEqual(newer);
+  });
+
   it('says that the delete of the entry stopped half way and the task holds all of it', async () => {
     const { m, root } = await boot(OTHERS);
     m.hub.promoteAcrossAnswer = {
