@@ -51,9 +51,11 @@ fn refuse_the_rest() -> Result<Reply, tasks_hub::engine::EngineError> {
 }
 
 /// The engine of the vault read now: one list with the entry, its writes logged, `fail` the real (not dry) operation
-/// that fails.
+/// that fails (`entry_delete#half`: the delete takes the entry's screenshot, then fails, as the engine's does when a
+/// later file of the entry is held by another program).
 struct Source {
     entry: Value,
+    vault: PathBuf,
     log: Log,
     fail: Option<&'static str>,
 }
@@ -73,6 +75,11 @@ impl Engine for Source {
                     self.log.lock().unwrap().push((op.clone(), dry));
                     if !dry && self.fail == op["op"].as_str() {
                         return failed("io");
+                    }
+                    if !dry && op["op"] == "entry_delete" && self.fail == Some("entry_delete#half")
+                    {
+                        std::fs::remove_file(shot(&self.vault)).unwrap();
+                        return failed("failed");
                     }
                     result(json!({ "ok": true, "outcome": "changed", "changed_ids": [ENTRY] }))
                 }
@@ -182,6 +189,16 @@ struct Rig {
     _dir: Scratch,
 }
 
+/// The screenshot of the entry in the vault `vault`.
+fn shot(vault: &Path) -> PathBuf {
+    vault
+        .join("_list-temp")
+        .join("20261203-130044-copy-paste")
+        .join("assets")
+        .join("screenshots")
+        .join("shot.png")
+}
+
 /// The entry in its folder form, with a screenshot and a plain file.
 fn entry_in(vault: &Path) -> Value {
     let folder = vault.join("_list-temp").join("20261203-130044-copy-paste");
@@ -234,6 +251,7 @@ async fn rig_with(
     let files = Arc::default();
     let source = Arc::new(Source {
         entry,
+        vault: vault.clone(),
         log: Arc::clone(&source_log),
         fail: source_fails,
     });
@@ -596,6 +614,34 @@ async fn when_the_entry_cannot_be_deleted_the_task_is_taken_back_and_the_entry_s
         taken_back(&r.target),
         ["v2"],
         "on the version the last attach left"
+    );
+    assert_eq!(real(&r.source), ["entry_delete"]);
+}
+
+#[tokio::test]
+async fn when_the_delete_of_the_entry_stops_half_way_the_task_with_the_only_copy_stays() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = rig("half", Some("entry_delete#half"), None).await;
+    let (status, doc) = promote(&r, "tools", "tools", ETAG).await;
+    assert_eq!(status, 500, "{doc}");
+    assert_eq!(doc["error"]["code"], "partly_done");
+    assert_eq!(doc["error"]["step"], "entry_delete");
+    assert_eq!(doc["error"]["task"], MADE);
+    assert_eq!(doc["error"]["entry_gone"], false);
+    let message = doc["error"]["message"].as_str().unwrap();
+    assert!(message.contains("lost some of its files"), "{message}");
+    assert_eq!(
+        real(&r.target),
+        ["new", "attach", "attach"],
+        "the task holds the only copy of the screenshot: it is not taken back"
+    );
+    assert!(
+        r.files
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(name, _, bytes)| name == "shot.png" && bytes == b"PNG-BYTES"),
+        "the other vault has the screenshot"
     );
     assert_eq!(real(&r.source), ["entry_delete"]);
 }

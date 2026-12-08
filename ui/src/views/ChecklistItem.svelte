@@ -194,7 +194,12 @@
       app.toast = { kind: 'ok', text: t('entry.promoted_across', { vault: came.vault, id: came.task, moved: came.moved }) };
     } else {
       const words = { vault: came.vault, id: came.task, step: came.step, message: came.message };
-      app.toast = { kind: 'error', text: t(came.entryGone ? 'entry.promote.gone' : 'entry.promote.partly', words) };
+      const key = came.entryGone
+        ? 'entry.promote.gone'
+        : came.step === 'entry_delete'
+          ? 'entry.promote.half'
+          : 'entry.promote.partly';
+      app.toast = { kind: 'error', text: t(key, words) };
     }
   }
 

@@ -44,7 +44,14 @@ async function settle(): Promise<void> {
 }
 
 async function boot(others: typeof OTHERS | null): Promise<{ m: Made; root: HTMLElement }> {
-  const m = make({ token: 't', now: new Date('2026-11-25T10:00:00').getTime() });
+  return bootWith(make({ token: 't', now: new Date('2026-11-25T10:00:00').getTime() }), others);
+}
+
+function open(root: HTMLElement): void {
+  root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-open]')!.click();
+}
+
+async function bootWith(m: Made, others: typeof OTHERS | null): Promise<{ m: Made; root: HTMLElement }> {
   made = m;
   m.hub.capabilities = ['checklists', 'checklist'];
   m.hub.checklistLists = [SUPPORT];
@@ -57,7 +64,7 @@ async function boot(others: typeof OTHERS | null): Promise<{ m: Made; root: HTML
   document.body.append(root);
   mounted.push(mount(ListsView, { target: root, props: { app: m.app } }));
   await settle();
-  root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-open]')!.click();
+  open(root);
   await settle();
   return { m, root };
 }
@@ -107,6 +114,24 @@ describe('an entry made a task of another vault', () => {
     expect(await m.app.addVault('third', 'E:/third')).toBe(true);
     await settle();
     expect(m.hub.promoteTargetsAsked).toBe(2);
+  });
+
+  it('says that the delete of the entry stopped half way and the task holds all of it', async () => {
+    const { m, root } = await boot(OTHERS);
+    m.hub.promoteAcrossAnswer = {
+      done: false,
+      task: 'ALL/eintrag-a',
+      vault: 'tools',
+      step: 'entry_delete',
+      entryGone: false,
+      message: 'cannot delete a file of _list-support/a',
+    };
+    choose(root, '/0/ALL');
+    await promote(root);
+    expect(m.app.toast?.kind).toBe('error');
+    expect(m.app.toast?.text).toContain('tools:ALL/eintrag-a');
+    expect(m.app.toast?.text).toContain('Dem Eintrag fehlen Dateien');
+    expect(m.app.toast?.text).not.toContain('unverändert');
   });
 
   it('sends the entry on the version shown with the vault and the area, and tells the task made', async () => {

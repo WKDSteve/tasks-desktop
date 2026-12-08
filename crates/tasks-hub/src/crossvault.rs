@@ -18,7 +18,10 @@
 //! A request of several writes is not all-or-nothing. When 4 or the delete of 5 fails, the task made in 3 is taken back
 //! through the target's engine (`task_delete` on the version the last write left), and nothing stands
 //! ([`Failure::Nothing`], the code of the step that failed). Only when that fails too (an engine without `task_delete`,
-//! a refusal) does the task stand, and the failure says so ([`Failure::Partly`]), the entry as it was. Should 5 fail
+//! a refusal) does the task stand, and the failure says so ([`Failure::Partly`]), the entry as it was. The engine deletes
+//! an entry file by file, its text last, and stops at the first that fails: after a failed delete the task is taken back
+//! only when the entry still has its text and every attachment on disk; else the task (the only copy of what the entry
+//! lost) stands, [`Failure::Partly`] with the step `entry_delete`. Should 5 fail
 //! between its two writes, the entry is gone while the task holds all of it: that task stays (taking it back would lose
 //! the entry), and the failure says the entry is gone. Nothing is ever lost: the attachments leave the entry only after
 //! the target has them.
@@ -266,6 +269,15 @@ fn attachments(root: &Path, entry: &Value) -> Result<Vec<Attachment>, Failure> {
     Ok(out)
 }
 
+/// Whether the entry still has its text and every attachment on disk, after a delete of it failed (nothing of it was
+/// deleted: taking its task back loses nothing).
+fn untouched(root: &Path, entry: &Value, files: &[Attachment]) -> bool {
+    let text = entry["file"].as_str().unwrap_or_default();
+    crate::meetings::plain_relative(text)
+        && root.join(text).is_file()
+        && files.iter().all(|f| f.path.is_file())
+}
+
 /// A name in the upload folder no other upload has.
 fn upload_name() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -404,6 +416,18 @@ pub async fn promote(
     }
     // 5: the entry: gone with its attachments, made again under its id, done, with the id of the task
     if let Err((code, message)) = write(source, delete, false, None).await {
+        // The engine deletes an entry's files one by one, its text last, and stops at the first that fails: the entry
+        // may have lost files the task now holds the only copy of. Taken back only when the entry still has them all.
+        if !untouched(source_root, &entry, &files) {
+            return Err(Failure::Partly {
+                task,
+                step: "entry_delete",
+                message: format!(
+                    "{message}; the entry lost some of its files on the way, the task holds them all and stays"
+                ),
+                entry_gone: false,
+            });
+        }
         return Err(take_back(
             target,
             &task,
