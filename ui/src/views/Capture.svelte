@@ -15,6 +15,8 @@
   import { badLink, badTag, bodyFromSections, parseList, parseTags, scaffoldRows, severityApplies, splitOther } from '../lib/fields';
   import { hintOf, labelOf, translate, type Key } from '../lib/i18n';
   import PickField from './PickField.svelte';
+  import MultiSelect from 'appkit-ui/MultiSelect.svelte';
+  import { touchOptions } from '../lib/touches';
   import { phaseOptions, planOptions, projectOptions } from '../lib/picker';
   import type { TaskDraft } from '../lib/suggestFields';
 
@@ -29,7 +31,7 @@
   // A send that found something missing: the fields say it (formErrors.ts).
   let attempted = $state(false);
   let formEl: HTMLFormElement | undefined = $state();
-  const isDirty = (): boolean => files.length > 0 || [title, context, acceptance, notes, summary, tags, other, refs, links].some((v) => v.trim() !== '');
+  const isDirty = (): boolean => files.length > 0 || touches.length > 0 || [title, context, acceptance, notes, summary, tags, other, refs, links].some((v) => v.trim() !== '');
   let title = $state('');
   let area = $state('');
   let prio = $state('');
@@ -47,6 +49,8 @@
   let status = $state('');
   let after = $state('');
   let plan = $state('');
+  // The other plans the task plays into (capability `touches`), as `new` takes them: a list of plan ids.
+  let touches = $state<string[]>([]);
   let phase = $state('');
   let project = $state('');
   let due = $state('');
@@ -124,6 +128,8 @@
       status = '';
       after = '';
       plan = app.captureFill.plan ?? '';
+      touches = [];
+      untrack(() => (app.captureTouchesProblem = ''));
       phase = app.captureFill.phase ?? '';
       project = app.captureFill.project ?? '';
       // A plan or project given from outside is shown, with the other fields it stands among (and so are the refs
@@ -256,6 +262,7 @@
       const afterList = parseList(after);
       if (afterList.length > 0) fields['after'] = afterList;
       if (plan.trim() !== '') fields['plan'] = plan.trim();
+      if (touches.length > 0 && app.can('touches')) fields['touches'] = [...touches];
       if (phase.trim() !== '') fields['phase'] = phase.trim();
       if (project !== '') fields['project'] = project;
       if (due !== '') fields['due'] = due;
@@ -286,6 +293,11 @@
         return;
       }
       const created = await app.createTask(names, title.trim(), fields, body);
+      // The engine refused the plans it plays into: said at that field, which takes the focus.
+      if (!created && app.captureTouchesProblem !== '') {
+        await tick();
+        formEl?.querySelector<HTMLElement>('fieldset[data-field="touches"] button')?.focus();
+      }
       // After the task is made: a plain task becomes the folder of its assets.
       if (created) await app.attachAll(created, files, attach);
       if (created && split.tags.length > 0) app.tell('ok', 'capture.other_to_tags', { words: split.tags.join(', ') });
@@ -493,6 +505,29 @@
         onpick={(v) => (phase = v)}
         onaction={() => (phase = '')}
       />
+      <!-- The other plans the task plays into (capability `touches`): several, never a membership; as in the detail. -->
+      {#if app.can('touches')}
+        <fieldset
+          class="cats touches"
+          data-field="touches"
+          aria-describedby={app.captureTouchesProblem !== '' ? 'capture-touches-error' : undefined}
+        >
+          <MultiSelect
+            label={t('field.touches')}
+            hint={hintOf(app.lang, 'hint.field', 'touches')}
+            options={touchOptions(plans, { plan, touches })}
+            selected={touches}
+            onchange={(next) => {
+              touches = next;
+              app.captureTouchesProblem = '';
+            }}
+            clearLabel={t('kit.select.clear', { label: t('field.touches') })}
+            resetLabel={t('touches.reset')}
+            searchLabel={t('touches.search')}
+          />
+          <FieldError id="capture-touches-error" text={app.captureTouchesProblem} />
+        </fieldset>
+      {/if}
       {#if app.can('projects') || project !== ''}
         <PickField
           label={t('field.project')}

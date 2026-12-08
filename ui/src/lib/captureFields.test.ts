@@ -23,6 +23,7 @@ const FORM_FIELDS = [
   'status',
   'summary',
   'tags',
+  'touches',
   'value',
 ];
 

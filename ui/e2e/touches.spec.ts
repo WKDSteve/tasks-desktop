@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expectAccessible } from './a11y';
 import { expect, test } from './fixtures';
@@ -124,5 +124,60 @@ test('a saved view grouped by the plans a task plays into names them by title, a
     await expect.poll(touches, { timeout: 15_000 }).toEqual(['lib.nvim/touch-e2e-gb-t002', 'lib.nvim/touch-e2e-gc-t002']);
   } finally {
     for (const f of [viewFile, file, other, planA, planB, planC]) removeFile(f);
+  }
+});
+
+test('the capture dialog makes a task that plays into a plan, and says at the field when the engine refuses the plan', async ({ page }) => {
+  const { vault, token } = state();
+  const plans = join(vault, 'lib.nvim', 'ROADMAP', 'plans');
+  const tasks = join(vault, 'lib.nvim', 'ROADMAP', 'tasks');
+  const target = join(plans, 'touch-e2e-capture-t003.md');
+  const gone = join(plans, 'touch-e2e-gone-t003.md');
+  const made = join(tasks, 'touch-e2e-captured-t003.md');
+  writeFileSync(target, front('Touch e2e capture t003'));
+  writeFileSync(gone, front('Touch e2e gone t003'));
+  try {
+    await page.addInitScript((t) => sessionStorage.setItem('tasks-desktop.session', t), token);
+    await page.goto('/#view=list');
+    const dialog = page.getByRole('dialog', { name: 'New task' });
+    await expect(async () => {
+      if (!(await dialog.isVisible())) {
+        await page.locator('main').focus();
+        await page.keyboard.press('c');
+      }
+      await expect(dialog).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    await dialog.getByLabel('Title').fill('Touch e2e captured t003');
+    await dialog.locator('select').first().selectOption('lib.nvim');
+    await dialog.getByText('More fields', { exact: true }).click();
+    const field = dialog.locator('fieldset[data-field="touches"]');
+    await field.getByRole('button', { name: /Plays into/ }).first().click();
+    await field.getByRole('checkbox', { name: 'Touch e2e gone t003' }).click();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+
+    // The plan is gone before Create: the engine refuses, nothing is made, the dialog stays and says it at the field.
+    removeFile(gone);
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    const error = dialog.locator('#capture-touches-error');
+    await expect(error).toContainText('touch-e2e-gone-t003', { timeout: 15_000 });
+    await expect(field).toHaveAttribute('aria-describedby', 'capture-touches-error');
+    await expect(dialog).toBeVisible();
+    expect(existsSync(made)).toBe(false);
+    await expectAccessible(page, 'the capture dialog with a refused plan it plays into');
+
+    // Another choice clears the words; Create makes the task with the list.
+    await field.getByRole('button', { name: /Plays into/ }).first().click();
+    // The plan that is there first: taking the gone one out changes the choices, and the popup closes with it.
+    await field.getByRole('checkbox', { name: 'Touch e2e capture t003' }).click();
+    await field.getByRole('checkbox', { name: 'touch-e2e-gone-t003' }).click();
+    // The popup may be closed already (see above): a click beside it, not Escape, which would ask to leave the form.
+    await dialog.getByRole('heading', { name: 'New task' }).click();
+    await expect(error).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+    await expect.poll(() => (existsSync(made) ? readFileSync(made, 'utf8') : ''), { timeout: 15_000 }).toMatch(/^touches:.*lib\.nvim\/touch-e2e-capture-t003/m);
+  } finally {
+    for (const f of [made, gone, target]) removeFile(f);
   }
 });

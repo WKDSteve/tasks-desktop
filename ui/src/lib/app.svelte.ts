@@ -128,6 +128,7 @@ import { VaultsState } from './state/vaults.svelte';
 import { SetupState } from './state/setup.svelte';
 import { ViewsState } from './state/views.svelte';
 import { emptySelect, filterOfSelect, groupTitle, isViewField, type ViewForm } from './views';
+import { touchesRefusal } from './touches';
 import { viewMenuItems } from './viewMenu';
 import type { MenuItem } from 'appkit-ui/menu';
 import { cellDropOps, cellsOf, dropOps, groupsOf, NONE, type Cell, type Derived, type Drop, type Grouping } from './groups';
@@ -4438,6 +4439,12 @@ export class App {
    * The task made, or null: the id of the first one when several areas are named (one task with the same text in
    * each, in one write, as `:Tasks new` does with `Area: a, b`).
    */
+  /**
+   * What the engine said against the plans the task being captured plays into (`touches`), shown at that field of the
+   * form, which stays open; empty when it said nothing.
+   */
+  captureTouchesProblem = $state('');
+
   async createTask(
     areas: string | readonly string[],
     title: string,
@@ -4450,6 +4457,8 @@ export class App {
     // Another write is on its way (or the list is still read after it): `write` would send nothing. Refused and said,
     // and the form stays open with what was typed; closing it would drop the title without a word.
     if (this.refusedWhileSaving()) return null;
+    this.captureTouchesProblem = '';
+    let refusedTouches = false;
     const result = await this.write(
       names.map((area) => ({
         op: 'new' as const,
@@ -4459,8 +4468,20 @@ export class App {
         // A text replaces the sections of the template; none keeps them.
         ...(text !== '' ? { body: text } : {}),
       })),
-      { undoable: false },
+      {
+        undoable: false,
+        // A refusal of the plans it plays into is said at that field of the form, which stays open with what was
+        // typed (a toast would lie under the dialog's backdrop); only when no task was made.
+        onAnswer: (answer) => {
+          const words = answer.results.some((r) => r.ok) ? null : touchesRefusal(answer);
+          if (words === null) return false;
+          this.captureTouchesProblem = words;
+          refusedTouches = true;
+          return true;
+        },
+      },
     );
+    if (refusedTouches) return null;
     const created = result?.results.find((r) => r.ok && r.outcome === 'created')?.id;
     this.capturing = false;
     // The new task in its float over the list; `c` there captures the next one (App.svelte), so that one task after the

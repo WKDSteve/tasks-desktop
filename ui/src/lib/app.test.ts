@@ -4062,6 +4062,38 @@ describe('writing', () => {
     expect(app.capturing).toBe(false);
   });
 
+  it('keeps the capture open and names the refused plans at the field when the engine refuses touches', async () => {
+    const { app, hub } = await ready();
+    app.openCapture();
+    hub.next_ops = {
+      kind: 'tasks.result',
+      results: [
+        {
+          ok: false,
+          error: {
+            code: 'invalid_argument',
+            message: 'touches: no plan pub/gone',
+            details: { problems: [{ code: 'touches-unknown', key: 'touches', message: 'touches: no plan pub/gone' }] },
+          },
+        },
+      ],
+    } as unknown as Result;
+    expect(await app.createTask('pub', 'A new thing', { touches: ['pub/gone'] })).toBeNull();
+    expect(hub.sent[0]?.ops[0]).toMatchObject({ op: 'new', fields: { touches: ['pub/gone'] } });
+    expect(app.capturing).toBe(true);
+    expect(app.captureTouchesProblem).toBe('touches: no plan pub/gone');
+    // Not said a second time in a toast under the dialog's backdrop.
+    expect(app.toast).toBeNull();
+    // Another refusal is the toast's as before, and closes nothing new; the next try clears the field's words.
+    hub.next_ops = {
+      kind: 'tasks.result',
+      results: [{ ok: false, error: { code: 'invalid_argument', message: 'title is longer than 300 characters' } }],
+    } as unknown as Result;
+    await app.createTask('pub', 'A new thing');
+    expect(app.captureTouchesProblem).toBe('');
+    expect(app.toast?.kind).toBe('error');
+  });
+
   it('creates one task per area named, in one write, with the same fields and text', async () => {
     const { app, hub } = await ready();
     app.openCapture();

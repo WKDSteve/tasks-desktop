@@ -73,3 +73,25 @@ export function planLinks(plans: readonly Plan[]): PlanLink[] {
     }))
     .sort((a, b) => b.open - a.open || a.title.localeCompare(b.title));
 }
+
+/** The codes the engine refuses a `new` with when its `touches` are wrong (`edges.touches_problems`). */
+const TOUCHES_CODES = new Set(['touches-unknown', 'touches-own-plan', 'bad-touches']);
+
+/**
+ * What the engine said against the `touches` of a write it refused (`invalid_argument` with `details.problems` naming
+ * `touches`), as one line for the field; `null` when the refusal is about anything else (or nothing was refused).
+ */
+export function touchesRefusal(result: { results: readonly { ok: boolean; error?: { code?: string; details?: unknown } }[] }): string | null {
+  for (const entry of result.results) {
+    if (entry.ok || entry.error?.code !== 'invalid_argument') continue;
+    const details = entry.error.details;
+    const problems = details !== null && typeof details === 'object' && Object.hasOwn(details, 'problems') ? (details as { problems: unknown }).problems : null;
+    if (!Array.isArray(problems)) continue;
+    const words = problems
+      .filter((p): p is { code?: unknown; key?: unknown; message?: unknown } => p !== null && typeof p === 'object')
+      .filter((p) => p.key === 'touches' || (typeof p.code === 'string' && TOUCHES_CODES.has(p.code)))
+      .map((p) => (typeof p.message === 'string' && p.message !== '' ? p.message : String(p.code ?? '')));
+    if (words.length > 0) return words.join('; ');
+  }
+  return null;
+}
