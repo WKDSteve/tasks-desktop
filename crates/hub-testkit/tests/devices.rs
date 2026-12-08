@@ -1606,6 +1606,70 @@ async fn the_pages_of_one_question_are_read_once_until_the_finished_tasks_change
     }
 }
 
+/// A walk of the finished tasks larger than one entry of the hub's table may be (`DETAILS_ONE_MAX`, 4 MiB) is held
+/// too, in pieces: the next pages of the same question ask the engine nothing, and say the same `total`.
+#[tokio::test]
+async fn the_pages_of_a_walk_over_four_mib_are_read_once() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::watched("finished-held-large").await;
+    r.areas_extra(&["gamma.nvim"]);
+    let long = "x".repeat(20 * 1024);
+    let all: Vec<Value> = (0..250)
+        .map(|n| {
+            let mut task = finished_task("gamma.nvim", n, "2026-11-20");
+            task["title"] = json!(format!("F {n:05} {long}"));
+            task
+        })
+        .collect();
+    assert!(json!(all).to_string().len() > 4 * 1024 * 1024);
+    r.merge("finished", &json!({ "paged_items": all }));
+    let (_device, phone) = r.phone().await;
+    // The hub holds a state of the vault first (the snapshot); before that it keeps nothing.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let read_once = loop {
+        let (_, first) = r
+            .send("GET", "/api/tasks/finished?limit=2", &phone, "")
+            .await;
+        assert_eq!(first["total"], json!(250), "{}", first["total"]);
+        let before = r.finished_calls();
+        let mut pages = Vec::new();
+        // Pages of 2 (the test client takes at most 64 KiB of a reply), in two different pieces.
+        for offset in [100, 248] {
+            let (status, page) = r
+                .send(
+                    "GET",
+                    &format!("/api/tasks/finished?limit=2&offset={offset}"),
+                    &phone,
+                    "",
+                )
+                .await;
+            assert_eq!(status, 200);
+            assert_eq!(page["total"], json!(250));
+            pages.push(finished_ids(&page));
+        }
+        assert_eq!(
+            pages[0].first().map(String::as_str),
+            Some("gamma.nvim/f00100")
+        );
+        assert_eq!(pages[1].len(), 2);
+        assert_eq!(
+            pages[1].last().map(String::as_str),
+            Some("gamma.nvim/f00249")
+        );
+        if r.finished_calls() == before {
+            break true;
+        }
+        if std::time::Instant::now() > deadline {
+            break false;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    assert!(
+        read_once,
+        "every page of a large walk asked the engine again"
+    );
+}
+
 #[tokio::test]
 async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
     let _one = ONE_AT_A_TIME.lock().await;

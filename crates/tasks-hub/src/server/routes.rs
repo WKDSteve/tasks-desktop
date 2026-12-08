@@ -1066,11 +1066,147 @@ const DEVICE_FINISHED_TRIES: u32 = 3;
 
 /// What a phone is given of the finished tasks of one question, before its page is cut out: the head, every task that
 /// matches (cut, newest first) and whether the walk stopped at `DEVICE_FINISHED_WALK`.
-#[derive(serde::Serialize, serde::Deserialize)]
 struct DeviceFinished {
     head: serde_json::Map<String, serde_json::Value>,
     items: Vec<serde_json::Value>,
     partial: bool,
+}
+
+/// One page of a phone's finished tasks: the head, the tasks of the page, how many the whole walk holds, and `partial`.
+struct FinishedPage {
+    head: serde_json::Map<String, serde_json::Value>,
+    items: Vec<serde_json::Value>,
+    total: usize,
+    partial: bool,
+}
+
+/// The most bytes of one piece of a held walk. A walk of a large vault is megabytes, more than `DETAILS_ONE_MAX`: it is
+/// held in pieces, each one entry of `Details`, so a page needs only the pieces it covers.
+const FINISHED_PIECE: usize = 1024 * 1024;
+
+/// The entry of `Details` that stands for one held walk: the head, `partial`, the number of tasks, where each piece
+/// begins, and the number of the walk (the pieces are held under it, so pieces of two walks never mix).
+#[derive(serde::Serialize, serde::Deserialize)]
+struct HeldWalk {
+    head: serde_json::Map<String, serde_json::Value>,
+    partial: bool,
+    total: usize,
+    starts: Vec<usize>,
+    walk: u64,
+}
+
+/// Numbers the walks held, for the keys of their pieces.
+static FINISHED_WALKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The key of piece `n` of walk `walk` held under `key`.
+fn piece_key(key: &str, walk: u64, n: usize) -> String {
+    format!("{key} piece {walk} {n}")
+}
+
+/// Cut `items` into pieces of at most `FINISHED_PIECE` bytes each (one task larger than that is a piece of its own):
+/// where each begins, and each piece as the bytes of a JSON array.
+fn finished_pieces(items: &[serde_json::Value]) -> (Vec<usize>, Vec<Bytes>) {
+    let mut starts = Vec::new();
+    let mut pieces = Vec::new();
+    let mut piece: Vec<u8> = Vec::new();
+    for (n, item) in items.iter().enumerate() {
+        let one = serde_json::to_vec(item).unwrap_or_default();
+        if !piece.is_empty() && piece.len() + one.len() + 2 > FINISHED_PIECE {
+            piece.push(b']');
+            pieces.push(Bytes::from(std::mem::take(&mut piece)));
+        }
+        if piece.is_empty() {
+            starts.push(n);
+            piece.push(b'[');
+        } else {
+            piece.push(b',');
+        }
+        piece.extend_from_slice(&one);
+    }
+    if !piece.is_empty() {
+        piece.push(b']');
+        pieces.push(Bytes::from(piece));
+    }
+    (starts, pieces)
+}
+
+/// The page `offset`..`offset + limit` of a held walk, when the hub still holds every piece it covers.
+fn held_page(
+    details: &mut Details,
+    rev: &str,
+    key: &str,
+    offset: usize,
+    limit: usize,
+) -> Option<FinishedPage> {
+    let doc = details.get_within(rev, key, DETAILS_TTL)?;
+    let held: HeldWalk = serde_json::from_slice(&doc).ok()?;
+    let end = offset.saturating_add(limit).min(held.total);
+    let mut items = Vec::new();
+    if offset < end {
+        // The pieces that hold a task of the page: from the last one that begins at or before `offset`.
+        let first = held
+            .starts
+            .partition_point(|&s| s <= offset)
+            .checked_sub(1)?;
+        for n in first..held.starts.len() {
+            let begins = held.starts[n];
+            if begins >= end {
+                break;
+            }
+            let piece = details.get_within(rev, &piece_key(key, held.walk, n), DETAILS_TTL)?;
+            let tasks: Vec<serde_json::Value> = serde_json::from_slice(&piece).ok()?;
+            items.extend(
+                tasks
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(i, _)| (offset..end).contains(&(begins + i)))
+                    .map(|(_, task)| task),
+            );
+        }
+        if items.len() != end - offset {
+            return None;
+        }
+    }
+    Some(FinishedPage {
+        head: held.head,
+        items,
+        total: held.total,
+        partial: held.partial,
+    })
+}
+
+/// Hold a walk in `details` for `rev` (unless a write dropped the table since `epoch`): its pieces from the last to the
+/// first, then the entry that stands for it, so the first pages are the last to be pushed out. Only the pieces from
+/// the front that fit in `DETAILS_BYTES` together (with room for that entry) are held; a page past them reads the walk
+/// anew.
+fn hold_walk(details: &mut Details, epoch: u64, rev: &str, key: &str, read: &DeviceFinished) {
+    let (mut starts, pieces) = finished_pieces(&read.items);
+    // Room for the entry that stands for the walk, which is put last.
+    let mut room = DETAILS_BYTES - FINISHED_PIECE;
+    let kept = pieces
+        .iter()
+        .take_while(|piece| {
+            let fits = piece.len() <= room;
+            room = room.saturating_sub(piece.len());
+            fits
+        })
+        .count();
+    starts.truncate(kept);
+    let walk = FINISHED_WALKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let entry = HeldWalk {
+        head: read.head.clone(),
+        partial: read.partial,
+        total: read.items.len(),
+        starts,
+        walk,
+    };
+    let Ok(entry) = serde_json::to_vec(&entry) else {
+        return;
+    };
+    for (n, piece) in pieces.into_iter().take(kept).enumerate().rev() {
+        details.put_since(epoch, rev, &piece_key(key, walk, n), piece);
+    }
+    details.put_since(epoch, rev, key, Bytes::from(entry));
 }
 
 /// The order of the engine's pages: the day it was finished, newest first (a task without one last), then the id.
@@ -1209,17 +1345,21 @@ async fn device_finished(
         Some(area) => vec![area.as_str().unwrap_or_default().to_owned()],
         None => device_areas(st).await,
     };
-    let held = match held_finished(st, &classes, &request, &areas).await {
+    let held = match held_finished(
+        st,
+        &classes,
+        &request,
+        &areas,
+        usize::try_from(offset).unwrap_or(usize::MAX),
+        usize::try_from(limit).unwrap_or(usize::MAX),
+    )
+    .await
+    {
         Ok(held) => held,
         Err(response) => return response,
     };
-    let total = held.items.len() as u64;
-    let page: Vec<serde_json::Value> = held
-        .items
-        .into_iter()
-        .skip(usize::try_from(offset).unwrap_or(usize::MAX))
-        .take(usize::try_from(limit).unwrap_or(usize::MAX))
-        .collect();
+    let total = held.total as u64;
+    let page = held.items;
     let mut out = held.head;
     let end = offset.saturating_add(page.len() as u64);
     out.insert("total".to_owned(), json!(total));
@@ -1237,10 +1377,11 @@ async fn device_finished(
     )
 }
 
-/// The finished tasks of one question of a phone (`request` without `limit` and `offset`), from what the hub holds or
-/// read anew: held in `Details` under the question, the areas and the count of changes of the finished tasks
-/// (`finished_seen`), for the state of the snapshot, as `ask_held` holds an answer. A walk that met a change between
-/// its pages begins anew, `DEVICE_FINISHED_TRIES` times, then the phone is told to ask again.
+/// The page `offset`..`offset + limit` of the finished tasks of one question of a phone (`request` without `limit` and
+/// `offset`), from what the hub holds or read anew: the walk is held in `Details` under the question, the areas and the
+/// count of changes of the finished tasks (`finished_seen`), for the state of the snapshot, as `ask_held` holds an
+/// answer, in pieces (`hold_walk`), so a walk larger than `DETAILS_ONE_MAX` is held too. A walk that met a change
+/// between its pages begins anew, `DEVICE_FINISHED_TRIES` times, then the phone is told to ask again.
 // The error is the answer to send, as everywhere in this file: a response is large, and rare.
 #[allow(clippy::result_large_err)]
 async fn held_finished(
@@ -1248,7 +1389,9 @@ async fn held_finished(
     classes: &AreaPolicy,
     request: &serde_json::Map<String, serde_json::Value>,
     areas: &[String],
-) -> Result<DeviceFinished, Response> {
+    offset: usize,
+    limit: usize,
+) -> Result<FinishedPage, Response> {
     let rt = st.rt();
     let seen = rt.finished_seen.load(std::sync::atomic::Ordering::Relaxed);
     let key = format!(
@@ -1263,9 +1406,9 @@ async fn held_finished(
             .details
             .lock()
             .ok()
-            .and_then(|mut d| d.get_within(rev, &key, DETAILS_TTL));
-        if let Some(held) = hit.and_then(|doc| serde_json::from_slice(&doc).ok()) {
-            return Ok(held);
+            .and_then(|mut d| held_page(&mut d, rev, &key, offset, limit));
+        if let Some(page) = hit {
+            return Ok(page);
         }
     }
     for _ in 0..DEVICE_FINISHED_TRIES {
@@ -1280,11 +1423,17 @@ async fn held_finished(
                 .lock()
                 .ok()
                 .filter(|_| unchanged && now.as_ref() == Some(rev));
-            if let (Some(mut details), Ok(doc)) = (table, serde_json::to_vec(&read)) {
-                details.put_since(epoch, rev, &key, Bytes::from(doc));
+            if let Some(mut details) = table {
+                hold_walk(&mut details, epoch, rev, &key, &read);
             }
         }
-        return Ok(read);
+        let total = read.items.len();
+        return Ok(FinishedPage {
+            items: read.items.into_iter().skip(offset).take(limit).collect(),
+            head: read.head,
+            total,
+            partial: read.partial,
+        });
     }
     let mut busy = error_body(
         StatusCode::SERVICE_UNAVAILABLE,
@@ -3621,5 +3770,72 @@ mod handoff_summary_rules {
     fn the_reason_an_agent_run_left_is_cleaned_of_control_characters() {
         let why = handoff_summary(&json!({ "summary_error": "a\u{7}b\nc" }), JOB).unwrap_err();
         assert_eq!(why, "abc");
+    }
+}
+
+#[cfg(test)]
+mod held_walk_rules {
+    use super::*;
+    use serde_json::json;
+
+    fn walk(n: usize, size: usize) -> DeviceFinished {
+        let long = "x".repeat(size);
+        DeviceFinished {
+            head: serde_json::Map::new(),
+            items: (0..n)
+                .map(|i| json!({ "id": format!("a/f{i:05}"), "title": long }))
+                .collect(),
+            partial: false,
+        }
+    }
+
+    fn ids(page: &FinishedPage) -> Vec<String> {
+        page.items
+            .iter()
+            .map(|t| t["id"].as_str().unwrap_or_default().to_owned())
+            .collect()
+    }
+
+    /// A walk larger than one entry may be is held in pieces; a page that spans two pieces, the last page and a page
+    /// past the end are cut from them.
+    #[test]
+    fn a_large_walk_is_held_in_pieces_and_paged_across_them() {
+        let read = walk(300, 20 * 1024);
+        let (starts, pieces) = finished_pieces(&read.items);
+        assert!(pieces.len() > 1);
+        assert!(pieces.iter().all(|p| p.len() <= FINISHED_PIECE));
+        let mut details = Details::default();
+        let epoch = details.epoch;
+        hold_walk(&mut details, epoch, "rev:1", "q", &read);
+        let across = starts[1] - 1;
+        let page = held_page(&mut details, "rev:1", "q", across, 3).unwrap();
+        assert_eq!(
+            ids(&page),
+            (across..across + 3)
+                .map(|i| format!("a/f{i:05}"))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(page.total, 300);
+        let last = held_page(&mut details, "rev:1", "q", 295, 100).unwrap();
+        assert_eq!(ids(&last).len(), 5);
+        let past = held_page(&mut details, "rev:1", "q", 400, 100).unwrap();
+        assert!(past.items.is_empty());
+        assert_eq!(past.total, 300);
+        // A piece pushed out: the page is read anew, not given short.
+        let entry = details.get_within("rev:1", "q", DETAILS_TTL).unwrap();
+        let held: HeldWalk = serde_json::from_slice(&entry).unwrap();
+        details.drop_one(&piece_key("q", held.walk, 1));
+        assert!(held_page(&mut details, "rev:1", "q", across, 3).is_none());
+    }
+
+    /// A write since the question (`epoch`) holds nothing of the walk.
+    #[test]
+    fn a_walk_asked_before_a_write_is_not_held() {
+        let mut details = Details::default();
+        let asked = details.epoch;
+        details.forget();
+        hold_walk(&mut details, asked, "rev:1", "q", &walk(10, 10));
+        assert!(held_page(&mut details, "rev:1", "q", 0, 10).is_none());
+        assert_eq!(details.bytes, 0);
     }
 }

@@ -887,9 +887,15 @@ finished or opened again between the pages, and the walk begins anew (three time
 question was given is held for the state of the vault and of the finished tasks (every change of a Backlog the watcher
 sees), at most `DETAILS_TTL`, so the next pages of the same question ask the engine nothing. The table that holds them
 (`Details`, shared with the task documents) is bounded by bytes as well as by number: at most `DETAILS_BYTES` (16 MiB)
-for all entries, the oldest going first, and an answer over `DETAILS_ONE_MAX` (4 MiB) is not held at all (asked anew
-next time); tested in `runtime.rs` (`entries_over_the_byte_budget_push_out_the_oldest`,
-`an_entry_too_large_is_not_held`). Left out: `stats`,
+for all entries, the oldest going first (an entry written anew counts as the newest), and an answer over
+`DETAILS_ONE_MAX` (4 MiB) is not held at all (asked anew next time); tested in `runtime.rs`
+(`entries_over_the_byte_budget_push_out_the_oldest`, `an_entry_too_large_is_not_held`,
+`an_entry_written_anew_is_not_the_first_to_go`). The walk of a phone's question is held in pieces of at most
+`FINISHED_PIECE` (1 MiB, a size, not a further bound) of tasks, each one entry, under the number of the walk (pieces of
+two walks never mix), and one small entry for the walk that names where each piece begins: a walk over 4 MiB is held
+too, and a page needs only the pieces it covers. The pieces are put from the last to the first and only as far as they
+fit in `DETAILS_BYTES` from the front, so the first pages stay longest; a page whose piece is gone reads the walk anew
+(`routes.rs` `held_walk_rules`, `devices.rs` `the_pages_of_a_walk_over_four_mib_are_read_once`). Left out: `stats`,
 `undated` and `digest`; `incomplete` names only released areas. An `area` that is not released is `404` before the
 engine is asked; `plan` and `ci` are `403 not_for_devices` (the count of a plan of a private area would tell of it).
 Tested in `devices.rs` (`a_phone_reads_the_finished_tasks_of_released_areas_counted_after_the_cut`,
