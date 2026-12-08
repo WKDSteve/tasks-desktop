@@ -4436,15 +4436,15 @@ export class App {
   }
 
   /**
-   * The task made, or null: the id of the first one when several areas are named (one task with the same text in
-   * each, in one write, as `:Tasks new` does with `Area: a, b`).
-   */
-  /**
    * What the engine said against the plans the task being captured plays into (`touches`), shown at that field of the
    * form, which stays open; empty when it said nothing.
    */
   captureTouchesProblem = $state('');
 
+  /**
+   * The task made, or null: the id of the first one when several areas are named (one task with the same text in
+   * each, in one write, as `:Tasks new` does with `Area: a, b`).
+   */
   async createTask(
     areas: string | readonly string[],
     title: string,
