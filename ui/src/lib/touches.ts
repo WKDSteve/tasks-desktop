@@ -79,19 +79,25 @@ const TOUCHES_CODES = new Set(['touches-unknown', 'touches-own-plan', 'bad-touch
 
 /**
  * What the engine said against the `touches` of a write it refused (`invalid_argument` with `details.problems` naming
- * `touches`), as one line for the field; `null` when the refusal is about anything else (or nothing was refused).
+ * `touches`), as one line for the field, and what else it said in the same refusal (`others`, one line, empty when
+ * nothing): the engine names every problem of a task together (an `after` that names no task with a plan that does not
+ * exist), and none of them may go unsaid. `null` when the refusal is not about `touches` (or nothing was refused).
  */
-export function touchesRefusal(result: { results: readonly { ok: boolean; error?: { code?: string; details?: unknown } }[] }): string | null {
+export function touchesRefusal(result: {
+  results: readonly { ok: boolean; error?: { code?: string; details?: unknown } }[];
+}): { touches: string; others: string } | null {
   for (const entry of result.results) {
     if (entry.ok || entry.error?.code !== 'invalid_argument') continue;
     const details = entry.error.details;
     const problems = details !== null && typeof details === 'object' && Object.hasOwn(details, 'problems') ? (details as { problems: unknown }).problems : null;
     if (!Array.isArray(problems)) continue;
-    const words = problems
-      .filter((p): p is { code?: unknown; key?: unknown; message?: unknown } => p !== null && typeof p === 'object')
-      .filter((p) => p.key === 'touches' || (typeof p.code === 'string' && TOUCHES_CODES.has(p.code)))
-      .map((p) => (typeof p.message === 'string' && p.message !== '' ? p.message : String(p.code ?? '')));
-    if (words.length > 0) return words.join('; ');
+    const listed = problems.filter((p): p is { code?: unknown; key?: unknown; message?: unknown } => p !== null && typeof p === 'object');
+    const isTouches = (p: { code?: unknown; key?: unknown }) => p.key === 'touches' || (typeof p.code === 'string' && TOUCHES_CODES.has(p.code));
+    const said = (p: { code?: unknown; message?: unknown }) => (typeof p.message === 'string' && p.message !== '' ? p.message : String(p.code ?? ''));
+    const words = listed.filter(isTouches).map(said);
+    if (words.length > 0) {
+      return { touches: words.join('; '), others: listed.filter((p) => !isTouches(p)).map(said).join('; ') };
+    }
   }
   return null;
 }

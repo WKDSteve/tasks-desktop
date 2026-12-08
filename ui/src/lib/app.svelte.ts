@@ -4442,6 +4442,12 @@ export class App {
   captureTouchesProblem = $state('');
 
   /**
+   * What else the engine said in the same refusal as against `touches` (an `after` that names no task, say), shown in
+   * the form, which stays open; empty when it said nothing else.
+   */
+  captureOtherProblem = $state('');
+
+  /**
    * The task made, or null: the id of the first one when several areas are named (one task with the same text in
    * each, in one write, as `:Tasks new` does with `Area: a, b`).
    */
@@ -4458,6 +4464,7 @@ export class App {
     // and the form stays open with what was typed; closing it would drop the title without a word.
     if (this.refusedWhileSaving()) return null;
     this.captureTouchesProblem = '';
+    this.captureOtherProblem = '';
     let refusedTouches = false;
     const result = await this.write(
       names.map((area) => ({
@@ -4475,7 +4482,8 @@ export class App {
         onAnswer: (answer) => {
           const words = answer.results.some((r) => r.ok) ? null : touchesRefusal(answer);
           if (words === null) return false;
-          this.captureTouchesProblem = words;
+          this.captureTouchesProblem = words.touches;
+          this.captureOtherProblem = words.others;
           refusedTouches = true;
           return true;
         },

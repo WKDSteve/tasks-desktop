@@ -129,7 +129,10 @@
       after = '';
       plan = app.captureFill.plan ?? '';
       touches = [];
-      untrack(() => (app.captureTouchesProblem = ''));
+      untrack(() => {
+        app.captureTouchesProblem = '';
+        app.captureOtherProblem = '';
+      });
       phase = app.captureFill.phase ?? '';
       project = app.captureFill.project ?? '';
       // A plan or project given from outside is shown, with the other fields it stands among (and so are the refs
@@ -228,6 +231,7 @@
       return;
     }
     busy = true;
+    app.captureOtherProblem = '';
     try {
       const fields: Record<string, unknown> = {};
       if (prio !== '') fields['prio'] = Number(prio);
@@ -582,6 +586,8 @@
       {/await}
     {/if}
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+    <!-- what the engine said besides the plans it plays into (those are said at their field) -->
+    {#if app.captureOtherProblem !== ''}<p class="problem" role="alert" data-capture-other>{app.captureOtherProblem}</p>{/if}
     <div class="actions">
       <button type="button" onclick={() => app.closeCapture()}>{t('dialog.cancel')}</button>
       <button type="submit" class="primary" disabled={busy}

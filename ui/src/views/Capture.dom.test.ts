@@ -5,6 +5,7 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { make } from '../lib/appDouble';
+import type { Result } from '../lib/contract';
 import { translate, type Key } from '../lib/i18n';
 import Capture from './Capture.svelte';
 
@@ -131,5 +132,54 @@ describe('Create while another write is on its way', () => {
     expect(m.app.capturing).toBe(true);
     expect(title.value).toBe('Typed while the board saves');
     m.app.saving = false;
+  });
+});
+
+describe('A refusal of the plans the task plays into, with another problem', () => {
+  it('says both: the plans at their field, the other in the form', async () => {
+    const m = make({ token: 't' });
+    made = m;
+    await m.app.start(null);
+    m.app.stop();
+    const target = document.createElement('div');
+    document.body.append(target);
+    mounted = mount(Capture, { target, props: { app: m.app } });
+    m.app.openCapture();
+    await settle();
+    const title = document.querySelector<HTMLInputElement>('input[maxlength="300"]');
+    if (!title) throw new Error('no title field');
+    title.value = 'Plays into a plan that is gone';
+    title.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    // The engine names every problem of the task together (`edges.validate`).
+    m.hub.next_ops = {
+      kind: 'tasks.result',
+      results: [
+        {
+          ok: false,
+          error: {
+            code: 'invalid_argument',
+            message: 'after: no task pub/nope; touches: no plan pub/gone',
+            details: {
+              problems: [
+                { code: 'after-dangling', key: 'after', message: 'after: no task pub/nope' },
+                { code: 'touches-unknown', key: 'touches', message: 'touches: no plan pub/gone' },
+              ],
+            },
+          },
+        },
+      ],
+    } as unknown as Result;
+    document.querySelector('form')?.requestSubmit();
+    await vi.waitFor(() =>
+      expect(document.querySelector('dialog [data-capture-other]')?.textContent).toBe('after: no task pub/nope'),
+    );
+    expect(m.app.captureTouchesProblem).toBe('touches: no plan pub/gone');
+    expect(m.app.capturing).toBe(true);
+    expect(m.app.toast).toBeNull();
+    // The next try clears what the last one said.
+    m.hub.next_ops = null;
+    document.querySelector('form')?.requestSubmit();
+    await vi.waitFor(() => expect(document.querySelector('dialog [data-capture-other]')).toBeNull());
   });
 });
