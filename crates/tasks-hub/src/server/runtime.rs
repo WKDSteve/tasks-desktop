@@ -369,6 +369,11 @@ pub(super) fn spawn_area_look(
 
 /// The most task documents kept.
 pub(super) const DETAILS_KEPT: usize = 64;
+/// The most bytes all of them hold together: an entry can be large (the finished tasks a phone asked for, cut, over
+/// every released area of a large vault are megabytes), so the number alone does not bound the memory.
+pub(super) const DETAILS_BYTES: usize = 16 * 1024 * 1024;
+/// The largest one answer held: a larger one is answered, but asked anew the next time.
+pub(super) const DETAILS_ONE_MAX: usize = 4 * 1024 * 1024;
 /// How long one is believed even when no change was seen: the watcher is the
 /// way a change is noticed, and this bounds the harm of a notice that was lost.
 pub(super) const DETAILS_TTL: Duration = Duration::from_secs(30);
@@ -386,6 +391,8 @@ pub(super) struct Details {
     pub(super) rev: Option<String>,
     pub(super) docs: HashMap<String, (std::time::Instant, Bytes)>,
     pub(super) order: std::collections::VecDeque<String>,
+    /// The bytes of all documents in `docs` (bounded by `DETAILS_BYTES`).
+    pub(super) bytes: usize,
     /// Raised by every `forget`: an answer read before a write must not be kept after it. The scan after a write runs
     /// in the background, so the state (`rev`) can stay the same for a while after the write answered.
     pub(super) epoch: u64,
@@ -406,7 +413,8 @@ impl Details {
 
     /// Drop the answer `id`: it was found out of date although the state of the vault did not change.
     pub(super) fn drop_one(&mut self, id: &str) {
-        if self.docs.remove(id).is_some() {
+        if let Some((_, old)) = self.docs.remove(id) {
+            self.bytes -= old.len();
             self.order.retain(|held| held != id);
         }
     }
@@ -415,6 +423,7 @@ impl Details {
     pub(super) fn forget(&mut self) {
         self.docs.clear();
         self.order.clear();
+        self.bytes = 0;
         self.epoch += 1;
     }
 
@@ -431,14 +440,27 @@ impl Details {
             self.rev = Some(rev.to_owned());
             self.docs.clear();
             self.order.clear();
+            self.bytes = 0;
         }
+        if doc.len() > DETAILS_ONE_MAX {
+            // Not held; the one held before for `id` is not the answer of the state any more.
+            self.drop_one(id);
+            return;
+        }
+        self.bytes += doc.len();
         let entry = (std::time::Instant::now(), doc);
-        if self.docs.insert(id.to_owned(), entry).is_none() {
-            self.order.push_back(id.to_owned());
-            while self.order.len() > DETAILS_KEPT {
-                if let Some(old) = self.order.pop_front() {
-                    self.docs.remove(&old);
-                }
+        match self.docs.insert(id.to_owned(), entry) {
+            Some((_, old)) => self.bytes -= old.len(),
+            None => self.order.push_back(id.to_owned()),
+        }
+        // The oldest go first, until both the number and the bytes are within their bounds (the newest, at most
+        // `DETAILS_ONE_MAX`, always fits).
+        while self.order.len() > DETAILS_KEPT || self.bytes > DETAILS_BYTES {
+            let Some(old) = self.order.pop_front() else {
+                break;
+            };
+            if let Some((_, doc)) = self.docs.remove(&old) {
+                self.bytes -= doc.len();
             }
         }
     }
@@ -475,5 +497,58 @@ mod tests {
             details.get_within("rev:1", "a/x", DETAILS_TTL),
             Some(Bytes::from_static(b"after the write"))
         );
+    }
+
+    fn sized(n: usize) -> Bytes {
+        Bytes::from(vec![b'x'; n])
+    }
+
+    /// A phone's finished tasks of a large vault are megabytes per question: the table is bounded by its bytes, not
+    /// only by the number of entries, and the oldest go first.
+    #[test]
+    fn entries_over_the_byte_budget_push_out_the_oldest() {
+        let mut details = Details::default();
+        let quarter = DETAILS_BYTES / 4;
+        for id in ["a", "b", "c", "d"] {
+            details.put("rev:1", id, sized(quarter));
+        }
+        assert_eq!(details.bytes, DETAILS_BYTES);
+        // One more byte than the budget: the oldest goes, the rest stays.
+        details.put("rev:1", "e", sized(1));
+        assert_eq!(details.get_within("rev:1", "a", DETAILS_TTL), None);
+        for id in ["b", "c", "d", "e"] {
+            assert!(
+                details.get_within("rev:1", id, DETAILS_TTL).is_some(),
+                "{id} kept"
+            );
+        }
+        assert_eq!(details.bytes, 3 * quarter + 1);
+        // A new answer for a held entry counts its own size, not both.
+        details.put("rev:1", "b", sized(1));
+        assert_eq!(details.bytes, 2 * quarter + 2);
+        details.drop_one("c");
+        assert_eq!(details.bytes, quarter + 2);
+        details.forget();
+        assert_eq!(details.bytes, 0);
+    }
+
+    /// One answer larger than `DETAILS_ONE_MAX` is not held at all, and the one held before for the same entry goes
+    /// (it is no longer the answer of the state).
+    #[test]
+    fn an_entry_too_large_is_not_held() {
+        let mut details = Details::default();
+        details.put("rev:1", "small", sized(10));
+        details.put("rev:1", "big", sized(10));
+        details.put("rev:1", "big", sized(DETAILS_ONE_MAX + 1));
+        assert_eq!(details.get_within("rev:1", "big", DETAILS_TTL), None);
+        assert_eq!(
+            details.get_within("rev:1", "small", DETAILS_TTL),
+            Some(sized(10))
+        );
+        assert_eq!(details.bytes, 10);
+        assert_eq!(details.order.len(), 1);
+        // A new state empties the count with the table.
+        details.put("rev:2", "x", sized(5));
+        assert_eq!(details.bytes, 5);
     }
 }

@@ -885,7 +885,11 @@ the number of questions to the engine depends on an area the phone may not see. 
 of an area asks one task back and must begin with the last one read and say the same `total`; otherwise a task was
 finished or opened again between the pages, and the walk begins anew (three times, then `503 busy`, try again). What a
 question was given is held for the state of the vault and of the finished tasks (every change of a Backlog the watcher
-sees), at most `DETAILS_TTL`, so the next pages of the same question ask the engine nothing. Left out: `stats`,
+sees), at most `DETAILS_TTL`, so the next pages of the same question ask the engine nothing. The table that holds them
+(`Details`, shared with the task documents) is bounded by bytes as well as by number: at most `DETAILS_BYTES` (16 MiB)
+for all entries, the oldest going first, and an answer over `DETAILS_ONE_MAX` (4 MiB) is not held at all (asked anew
+next time); tested in `runtime.rs` (`entries_over_the_byte_budget_push_out_the_oldest`,
+`an_entry_too_large_is_not_held`). Left out: `stats`,
 `undated` and `digest`; `incomplete` names only released areas. An `area` that is not released is `404` before the
 engine is asked; `plan` and `ci` are `403 not_for_devices` (the count of a plan of a private area would tell of it).
 Tested in `devices.rs` (`a_phone_reads_the_finished_tasks_of_released_areas_counted_after_the_cut`,
