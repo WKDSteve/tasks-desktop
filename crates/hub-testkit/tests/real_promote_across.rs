@@ -376,3 +376,79 @@ async fn a_task_made_before_a_later_step_failed_is_taken_back_by_the_engine_of_t
         .join("notes.txt")
         .is_file());
 }
+
+/// The real engine deletes an entry file by file, its text last: with the text held open by another program (no share
+/// for delete, as an editor or a virus scanner holds it) the delete stops after the attachments are gone. The task in
+/// the other vault then holds the only copy of them, and it stays.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_delete_of_the_entry_that_stops_half_way_leaves_the_task_with_the_only_copy() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+
+    let dir = Scratch::new("real-across-half");
+    let source_vault = dir.join("source");
+    let target_vault = dir.join("target");
+    copy_dir(&fixture(), &source_vault);
+    copy_dir(&fixture(), &target_vault);
+    write_entry(&source_vault);
+    let Some(source) = engine(&source_vault, &dir.join("home-source")).await else {
+        return;
+    };
+    let Some(target) = engine(&target_vault, &dir.join("home-target")).await else {
+        return;
+    };
+    let etag = entry_doc(source.as_ref()).await["etag"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let folder = source_vault.join("_list-temp").join(SLUG);
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(folder.join(format!("{SLUG}.md")))
+        .unwrap();
+    let (_server, port, origin, session) =
+        hub(&source, &target, &source_vault, &dir.join("uploads")).await;
+
+    let body = json!({ "id": format!("_list-temp/{SLUG}"), "if_match": etag, "vault": "tools", "area": "lib.nvim" });
+    let reply = patient::request(
+        port,
+        "POST",
+        "/api/tasks/promote_across",
+        &[
+            ("Authorization", &session),
+            ("Origin", &origin),
+            ("Content-Type", "application/json"),
+        ],
+        &body.to_string(),
+    )
+    .await
+    .unwrap();
+    drop(held);
+    assert_eq!(reply.status, 500, "{}", reply.body);
+    let doc: Value = serde_json::from_str(&reply.body).unwrap();
+    assert_eq!(doc["error"]["code"], "partly_done", "{doc}");
+    assert_eq!(doc["error"]["step"], "entry_delete", "{doc}");
+    assert_eq!(doc["error"]["entry_gone"], false, "{doc}");
+    let task = doc["error"]["task"].as_str().unwrap().to_owned();
+
+    // the entry lost its files (the text stays); the task in the other vault has them all
+    assert!(folder.join(format!("{SLUG}.md")).is_file());
+    assert!(!folder.join("assets").join("notes.txt").exists(), "{doc}");
+    let slug = task.split_once('/').unwrap().1;
+    let kept = target_vault
+        .join("lib.nvim")
+        .join("ROADMAP")
+        .join("tasks")
+        .join(slug)
+        .join("assets");
+    assert_eq!(
+        std::fs::read(kept.join("screenshots").join("shot.png")).unwrap(),
+        PNG
+    );
+    assert_eq!(
+        std::fs::read_to_string(kept.join("notes.txt")).unwrap(),
+        "some notes"
+    );
+}
