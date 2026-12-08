@@ -893,9 +893,13 @@ for all entries, the oldest going first (an entry written anew counts as the new
 `an_entry_written_anew_is_not_the_first_to_go`). The walk of a phone's question is held in pieces of at most
 `FINISHED_PIECE` (1 MiB, a size, not a further bound) of tasks, each one entry, under the number of the walk (pieces of
 two walks never mix), and one small entry for the walk that names where each piece begins: a walk over 4 MiB is held
-too, and a page needs only the pieces it covers. The pieces are put from the last to the first and only as far as they
-fit in `DETAILS_BYTES` from the front, so the first pages stay longest; a page whose piece is gone reads the walk anew
-(`routes.rs` `held_walk_rules`, `devices.rs` `the_pages_of_a_walk_over_four_mib_are_read_once`). Left out: `stats`,
+too. The pieces and that entry are one group (`Details::put_group`): pushed out, replaced and dropped together, so no
+piece is left without its entry. A walk whose pieces do not fit in the table on their own (over `DETAILS_BYTES` or
+`DETAILS_KEPT` together, or a piece over `DETAILS_ONE_MAX`) is not held at all and pushes nothing else out; each page
+then reads it anew. A page is cut only from a walk of which every piece is still held, never from a part of it
+(`runtime.rs` `a_group_is_pushed_out_as_a_whole`, `a_group_put_anew_or_dropped_leaves_no_entry_behind`,
+`a_group_over_the_budget_is_not_held_and_pushes_nothing_out`; `routes.rs` `held_walk_rules`; `devices.rs`
+`the_pages_of_a_walk_over_four_mib_are_read_once`). Left out: `stats`,
 `undated` and `digest`; `incomplete` names only released areas. An `area` that is not released is `404` before the
 engine is asked; `plan` and `ci` are `403 not_for_devices` (the count of a plan of a private area would tell of it).
 Tested in `devices.rs` (`a_phone_reads_the_finished_tasks_of_released_areas_counted_after_the_cut`,

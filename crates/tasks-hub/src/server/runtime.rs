@@ -396,6 +396,11 @@ pub(super) struct Details {
     /// Raised by every `forget`: an answer read before a write must not be kept after it. The scan after a write runs
     /// in the background, so the state (`rev`) can stay the same for a while after the write answered.
     pub(super) epoch: u64,
+    /// The entries held together with one entry (`put_group`: the pieces of a phone's walk under the entry that stands
+    /// for it), by that entry: pushed out, replaced and dropped together, so no piece is left without its entry.
+    pub(super) groups: HashMap<String, Vec<String>>,
+    /// For every entry held in a group, the entry that stands for the group.
+    pub(super) member_of: HashMap<String, String>,
 }
 
 impl Details {
@@ -411,20 +416,78 @@ impl Details {
             .map(|(_, doc)| doc.clone())
     }
 
-    /// Drop the answer `id`: it was found out of date although the state of the vault did not change.
-    pub(super) fn drop_one(&mut self, id: &str) {
+    /// Take `id` out of the table, and nothing else.
+    fn remove_entry(&mut self, id: &str) {
         if let Some((_, old)) = self.docs.remove(id) {
             self.bytes -= old.len();
-            self.order.retain(|held| held != id);
         }
+        self.order.retain(|held| held != id);
+    }
+
+    /// Drop the answer `id`: it was found out of date although the state of the vault did not change. An entry of a
+    /// group takes the whole group with it.
+    pub(super) fn drop_one(&mut self, id: &str) {
+        let head = self
+            .member_of
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| id.to_owned());
+        for member in self.groups.remove(&head).unwrap_or_default() {
+            self.member_of.remove(&member);
+            self.remove_entry(&member);
+        }
+        self.remove_entry(&head);
+    }
+
+    /// Take one entry out without its group: an entry that ran out on its own (its time) while the rest is held.
+    #[cfg(test)]
+    pub(super) fn remove_piece_for_test(&mut self, id: &str) {
+        self.remove_entry(id);
+    }
+
+    fn clear(&mut self) {
+        self.docs.clear();
+        self.order.clear();
+        self.groups.clear();
+        self.member_of.clear();
+        self.bytes = 0;
     }
 
     /// Drop every document held: a write changed something the state of the vault may not show.
     pub(super) fn forget(&mut self) {
-        self.docs.clear();
-        self.order.clear();
-        self.bytes = 0;
+        self.clear();
         self.epoch += 1;
+    }
+
+    /// Begin the table anew for another state of the vault.
+    fn for_rev(&mut self, rev: &str) {
+        if self.rev.as_deref() != Some(rev) {
+            self.rev = Some(rev.to_owned());
+            self.clear();
+        }
+    }
+
+    /// Put `doc` as the newest entry (what was held for `id` before, with its group, goes first).
+    fn insert(&mut self, id: &str, doc: Bytes) {
+        self.drop_one(id);
+        self.bytes += doc.len();
+        self.docs
+            .insert(id.to_owned(), (std::time::Instant::now(), doc));
+        self.order.push_back(id.to_owned());
+    }
+
+    /// The oldest go first, a group as a whole, until both the number and the bytes are within their bounds. What was
+    /// put last fits (`put` and `put_group` check it before), so it is never what goes.
+    fn shrink(&mut self) {
+        while self.order.len() > DETAILS_KEPT || self.bytes > DETAILS_BYTES {
+            let Some(old) = self.order.front().cloned() else {
+                break;
+            };
+            self.drop_one(&old);
+            // Gone in any case, so the loop ends even if the groups were ever out of step.
+            self.member_of.remove(&old);
+            self.remove_entry(&old);
+        }
     }
 
     /// Keep `doc` for `rev`, unless a write dropped the table since the engine was asked (`epoch`, read before the
@@ -436,36 +499,51 @@ impl Details {
     }
 
     pub(super) fn put(&mut self, rev: &str, id: &str, doc: Bytes) {
-        if self.rev.as_deref() != Some(rev) {
-            self.rev = Some(rev.to_owned());
-            self.docs.clear();
-            self.order.clear();
-            self.bytes = 0;
-        }
+        self.for_rev(rev);
         if doc.len() > DETAILS_ONE_MAX {
             // Not held; the one held before for `id` is not the answer of the state any more.
             self.drop_one(id);
             return;
         }
-        self.bytes += doc.len();
-        let entry = (std::time::Instant::now(), doc);
-        if let Some((_, old)) = self.docs.insert(id.to_owned(), entry) {
-            self.bytes -= old.len();
-            // The answer just written is the newest: it must not keep the place of the one it replaces, or it would
-            // be the first pushed out below.
-            self.order.retain(|held| held != id);
+        // The answer just written is the newest: it does not keep the place of the one it replaces, or it would be
+        // the first pushed out.
+        self.insert(id, doc);
+        self.shrink();
+    }
+
+    /// Keep `head` under `id` together with `members` (id and document each) for `rev`, unless a write dropped the
+    /// table since `epoch`: held, replaced, pushed out and dropped as one. A group that would not fit on its own (more
+    /// than `DETAILS_BYTES` or `DETAILS_KEPT` together, or one entry over `DETAILS_ONE_MAX`) is not held at all, and
+    /// pushes nothing else out; what was held under `id` before goes in any case.
+    pub(super) fn put_group(
+        &mut self,
+        epoch: u64,
+        rev: &str,
+        id: &str,
+        head: Bytes,
+        members: Vec<(String, Bytes)>,
+    ) {
+        if self.epoch != epoch {
+            return;
         }
-        self.order.push_back(id.to_owned());
-        // The oldest go first, until both the number and the bytes are within their bounds (the newest, at most
-        // `DETAILS_ONE_MAX`, always fits).
-        while self.order.len() > DETAILS_KEPT || self.bytes > DETAILS_BYTES {
-            let Some(old) = self.order.pop_front() else {
-                break;
-            };
-            if let Some((_, doc)) = self.docs.remove(&old) {
-                self.bytes -= doc.len();
-            }
+        self.for_rev(rev);
+        self.drop_one(id);
+        let bytes = head.len() + members.iter().map(|(_, doc)| doc.len()).sum::<usize>();
+        let too_large = std::iter::once(&head)
+            .chain(members.iter().map(|(_, doc)| doc))
+            .any(|doc| doc.len() > DETAILS_ONE_MAX);
+        if too_large || bytes > DETAILS_BYTES || members.len() + 1 > DETAILS_KEPT {
+            return;
         }
+        let mut names = Vec::with_capacity(members.len());
+        for (member, doc) in members {
+            self.insert(&member, doc);
+            self.member_of.insert(member.clone(), id.to_owned());
+            names.push(member);
+        }
+        self.insert(id, head);
+        self.groups.insert(id.to_owned(), names);
+        self.shrink();
     }
 }
 
@@ -560,6 +638,83 @@ mod tests {
         }
         assert_eq!(details.order, ["c", "d", "e", "a"]);
         assert_eq!(details.bytes, 3 * DETAILS_ONE_MAX + DETAILS_ONE_MAX - 1);
+    }
+
+    fn group(n: usize, size: usize) -> Vec<(String, Bytes)> {
+        (0..n).map(|i| (format!("g {i}"), sized(size))).collect()
+    }
+
+    /// A group is pushed out as a whole: when one of its entries is the oldest, the others go with it, and no entry is
+    /// left without the one that stands for the group.
+    #[test]
+    fn a_group_is_pushed_out_as_a_whole() {
+        let mut details = Details::default();
+        let quarter = DETAILS_BYTES / 4;
+        // Half the budget: 10 bytes for the entry, the rest in two pieces.
+        details.put_group(0, "rev:1", "g", sized(10), group(2, quarter - 5));
+        for id in ["a", "b"] {
+            details.put("rev:1", id, sized(quarter));
+        }
+        assert!(details.get_within("rev:1", "g", DETAILS_TTL).is_some());
+        // One more: the oldest is a piece of the group; the group goes, every entry of it.
+        details.put("rev:1", "c", sized(quarter));
+        for id in ["g", "g 0", "g 1"] {
+            assert_eq!(details.get_within("rev:1", id, DETAILS_TTL), None, "{id}");
+        }
+        for id in ["a", "b", "c"] {
+            assert!(
+                details.get_within("rev:1", id, DETAILS_TTL).is_some(),
+                "{id}"
+            );
+        }
+        assert_eq!(details.bytes, 3 * quarter);
+        assert!(details.groups.is_empty() && details.member_of.is_empty());
+    }
+
+    /// A group put anew under the same entry replaces the old one with all its entries; dropping one entry of a group
+    /// drops all of it.
+    #[test]
+    fn a_group_put_anew_or_dropped_leaves_no_entry_behind() {
+        let mut details = Details::default();
+        details.put_group(0, "rev:1", "g", sized(10), group(3, 100));
+        details.put_group(
+            0,
+            "rev:1",
+            "g",
+            sized(10),
+            vec![("h 0".to_owned(), sized(100))],
+        );
+        for id in ["g 0", "g 1", "g 2"] {
+            assert_eq!(details.get_within("rev:1", id, DETAILS_TTL), None, "{id}");
+        }
+        assert_eq!(details.bytes, 110);
+        details.drop_one("h 0");
+        assert_eq!(details.get_within("rev:1", "g", DETAILS_TTL), None);
+        assert_eq!(details.bytes, 0);
+        assert!(
+            details.order.is_empty() && details.groups.is_empty() && details.member_of.is_empty()
+        );
+    }
+
+    /// A group that does not fit on its own is not held, and pushes nothing else out.
+    #[test]
+    fn a_group_over_the_budget_is_not_held_and_pushes_nothing_out() {
+        let mut details = Details::default();
+        details.put("rev:1", "a", sized(10));
+        details.put_group(0, "rev:1", "g", sized(10), group(5, DETAILS_ONE_MAX));
+        assert_eq!(details.get_within("rev:1", "g", DETAILS_TTL), None);
+        assert_eq!(details.get_within("rev:1", "g 0", DETAILS_TTL), None);
+        assert_eq!(
+            details.get_within("rev:1", "a", DETAILS_TTL),
+            Some(sized(10))
+        );
+        assert_eq!(details.bytes, 10);
+        // Too many entries, and one entry too large, are refused alike; a write since the question holds nothing.
+        details.put_group(0, "rev:1", "g", sized(1), group(DETAILS_KEPT, 1));
+        details.put_group(0, "rev:1", "g", sized(1), group(1, DETAILS_ONE_MAX + 1));
+        details.put_group(1, "rev:1", "g", sized(1), group(1, 1));
+        assert_eq!(details.get_within("rev:1", "g", DETAILS_TTL), None);
+        assert_eq!(details.order.len(), 1);
     }
 
     /// One answer larger than `DETAILS_ONE_MAX` is not held at all, and the one held before for the same entry goes

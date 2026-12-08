@@ -1140,6 +1140,11 @@ fn held_page(
 ) -> Option<FinishedPage> {
     let doc = details.get_within(rev, key, DETAILS_TTL)?;
     let held: HeldWalk = serde_json::from_slice(&doc).ok()?;
+    // Every piece of the walk, or the walk is not held: no page is made of a part of it.
+    let pieces: Option<Vec<Bytes>> = (0..held.starts.len())
+        .map(|n| details.get_within(rev, &piece_key(key, held.walk, n), DETAILS_TTL))
+        .collect();
+    let pieces = pieces?;
     let end = offset.saturating_add(limit).min(held.total);
     let mut items = Vec::new();
     if offset < end {
@@ -1148,13 +1153,11 @@ fn held_page(
             .starts
             .partition_point(|&s| s <= offset)
             .checked_sub(1)?;
-        for n in first..held.starts.len() {
-            let begins = held.starts[n];
+        for (&begins, piece) in held.starts.iter().zip(&pieces).skip(first) {
             if begins >= end {
                 break;
             }
-            let piece = details.get_within(rev, &piece_key(key, held.walk, n), DETAILS_TTL)?;
-            let tasks: Vec<serde_json::Value> = serde_json::from_slice(&piece).ok()?;
+            let tasks: Vec<serde_json::Value> = serde_json::from_slice(piece).ok()?;
             items.extend(
                 tasks
                     .into_iter()
@@ -1175,30 +1178,18 @@ fn held_page(
     })
 }
 
-/// Hold a walk in `details` for `rev` (unless a write dropped the table since `epoch`): its pieces from the last to the
-/// first, then the entry that stands for it, so the first pages are the last to be pushed out. Only the pieces from
-/// the front that fit in `DETAILS_BYTES` together (with room for that entry) are held; a page past them reads the walk
-/// anew.
-/// The pieces (`finished_pieces`) are cut before, outside the lock of the table.
+/// Hold a walk in `details` for `rev` (unless a write dropped the table since `epoch`): its pieces and the entry that
+/// stands for it, as one group (`Details::put_group`), so they are pushed out and replaced together. A walk that does
+/// not fit in the table on its own is not held (each page reads it anew) and pushes nothing else out. The pieces
+/// (`finished_pieces`) are cut before, outside the lock of the table.
 fn hold_walk(
     details: &mut Details,
     epoch: u64,
     rev: &str,
     key: &str,
     read: &DeviceFinished,
-    (mut starts, pieces): (Vec<usize>, Vec<Bytes>),
+    (starts, pieces): (Vec<usize>, Vec<Bytes>),
 ) {
-    // Room for the entry that stands for the walk, which is put last.
-    let mut room = DETAILS_BYTES - FINISHED_PIECE;
-    let kept = pieces
-        .iter()
-        .take_while(|piece| {
-            let fits = piece.len() <= room;
-            room = room.saturating_sub(piece.len());
-            fits
-        })
-        .count();
-    starts.truncate(kept);
     let walk = FINISHED_WALKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let entry = HeldWalk {
         head: read.head.clone(),
@@ -1210,10 +1201,12 @@ fn hold_walk(
     let Ok(entry) = serde_json::to_vec(&entry) else {
         return;
     };
-    for (n, piece) in pieces.into_iter().take(kept).enumerate().rev() {
-        details.put_since(epoch, rev, &piece_key(key, walk, n), piece);
-    }
-    details.put_since(epoch, rev, key, Bytes::from(entry));
+    let members = pieces
+        .into_iter()
+        .enumerate()
+        .map(|(n, piece)| (piece_key(key, walk, n), piece))
+        .collect();
+    details.put_group(epoch, rev, key, Bytes::from(entry), members);
 }
 
 /// The order of the engine's pages: the day it was finished, newest first (a task without one last), then the id.
@@ -3837,11 +3830,35 @@ mod held_walk_rules {
         let past = held_page(&mut details, "rev:1", "q", 400, 100).unwrap();
         assert!(past.items.is_empty());
         assert_eq!(past.total, 300);
-        // A piece pushed out: the page is read anew, not given short.
+        // A piece gone, even one the page does not need: the walk is not held, the page is read anew.
         let entry = details.get_within("rev:1", "q", DETAILS_TTL).unwrap();
         let held: HeldWalk = serde_json::from_slice(&entry).unwrap();
-        details.drop_one(&piece_key("q", held.walk, 1));
-        assert!(held_page(&mut details, "rev:1", "q", across, 3).is_none());
+        let last_piece = held.starts.len() - 1;
+        details.remove_piece_for_test(&piece_key("q", held.walk, last_piece));
+        assert!(held_page(&mut details, "rev:1", "q", 0, 3).is_none());
+    }
+
+    /// A walk larger than the whole table is not held, and what the table held before stays.
+    #[test]
+    fn a_walk_over_the_budget_is_not_held_and_pushes_nothing_out() {
+        let mut details = Details::default();
+        details.put("rev:1", "a/t", Bytes::from_static(b"a task document"));
+        let read = walk(900, 20 * 1024);
+        let epoch = details.epoch;
+        hold_walk(
+            &mut details,
+            epoch,
+            "rev:1",
+            "q",
+            &read,
+            finished_pieces(&read.items),
+        );
+        assert!(held_page(&mut details, "rev:1", "q", 0, 3).is_none());
+        assert_eq!(
+            details.get_within("rev:1", "a/t", DETAILS_TTL),
+            Some(Bytes::from_static(b"a task document"))
+        );
+        assert_eq!(details.order.len(), 1);
     }
 
     /// A write since the question (`epoch`) holds nothing of the walk.
