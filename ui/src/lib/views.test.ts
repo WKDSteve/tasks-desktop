@@ -3,7 +3,7 @@ import type { View } from './contract';
 import { emptyFilter, type Filter } from './filter';
 import de from './i18n-de';
 import en from './i18n-en';
-import { cleanTitle, emptySelect, filterOfSelect, formOf, isViewField, selectOfFilter, selectParts, TITLE_MAX, toggledGroup, VIEW_FIELD_NAMES } from './views';
+import { cleanTitle, emptySelect, filterOfSelect, formOf, groupTitle, isViewField, selectOfFilter, selectParts, TITLE_MAX, toggledGroup, VIEW_FIELD_NAMES } from './views';
 
 const filter = (extra: Partial<Filter> = {}): Filter => ({ ...emptyFilter, ...extra });
 
@@ -112,5 +112,24 @@ describe('isViewField', () => {
   it('takes the fields a saved view is grouped by, not the others the engine groups by (outcome of the finished)', () => {
     for (const f of ['status', 'prio', 'tags', 'touches', 'area', 'state', 'cross']) expect(isViewField(f), f).toBe(true);
     for (const f of ['outcome', '', 'Status', 'meetings']) expect(isViewField(f), f).toBe(false);
+  });
+});
+
+describe('groupTitle', () => {
+  const files = {
+    plans: [{ id: 'a/p', title: 'The plan' }],
+    projects: [{ id: 'a/x', title: 'The project' }],
+  };
+
+  it('names a group by plan, by the plans a task plays into and by project with the title of its file', () => {
+    expect(groupTitle('plan', 'a/p', files)).toBe('The plan');
+    expect(groupTitle('touches', 'a/p', files)).toBe('The plan');
+    expect(groupTitle('project', 'a/x', files)).toBe('The project');
+  });
+
+  it('leaves other fields, and an id the snapshot does not know, to their value', () => {
+    expect(groupTitle('tags', 'a/p', files)).toBeUndefined();
+    expect(groupTitle('touches', 'a/x', files)).toBeUndefined();
+    expect(groupTitle('plan', 'a/p', {})).toBeUndefined();
   });
 });

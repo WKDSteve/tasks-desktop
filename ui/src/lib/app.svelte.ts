@@ -127,7 +127,7 @@ import { ConflictsState } from './state/conflicts.svelte';
 import { VaultsState } from './state/vaults.svelte';
 import { SetupState } from './state/setup.svelte';
 import { ViewsState } from './state/views.svelte';
-import { emptySelect, filterOfSelect, isViewField, type ViewForm } from './views';
+import { emptySelect, filterOfSelect, groupTitle, isViewField, type ViewForm } from './views';
 import { viewMenuItems } from './viewMenu';
 import type { MenuItem } from 'appkit-ui/menu';
 import { cellDropOps, cellsOf, dropOps, groupsOf, NONE, type Cell, type Derived, type Drop, type Grouping } from './groups';
@@ -3493,12 +3493,12 @@ export class App {
         const rows = open.group_by2 === undefined ? undefined : fields.find((f) => f.field === open.group_by2);
         // As the view: a field it does not know, or a matrix without its second field, is a note and no tasks.
         if (!columns || (open.display === 'matrix' && !rows)) return { view, rows: [], ...plain };
-        // The group of no value is named; a group by plan or by project does not name one kept in an area that may not
-        // leave (its id names the area).
+        // The group of no value is named; a group by plan, by the plans a task plays into or by project does not name
+        // one kept in an area that may not leave (its id names the area).
         const named = (field: string) => (value: string) => {
           if (value === NONE) return t('views.none');
-          if ((field === 'plan' || field === 'project') && !this.mayRememberArea(areaOfId(value))) {
-            return t(field === 'plan' ? 'export.private_plan' : 'export.private_project');
+          if ((field === 'plan' || field === 'touches' || field === 'project') && !this.mayRememberArea(areaOfId(value))) {
+            return t(field === 'project' ? 'export.private_project' : 'export.private_plan');
           }
           return value;
         };
@@ -3507,8 +3507,8 @@ export class App {
           const name = named(field)(value);
           if (name !== value) return name;
           if (field === 'status' || field === 'actor' || field === 'state' || field === 'cross') return labelOf(this.lang, field, value);
-          if (field === 'project') return this.projects.find((p) => p.id === value)?.title ?? value;
-          return field === 'prio' ? `P${value}` : value;
+          if (field === 'prio') return `P${value}`;
+          return groupTitle(field, value, { plans: this.snapshot?.plans, projects: this.projects }) ?? value;
         };
         const second = rows?.field ?? columns.field;
         const tasks = this.tasksOfView(open);

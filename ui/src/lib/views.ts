@@ -41,6 +41,20 @@ const VIEW_FIELDS: Record<GroupField, true> = {
 /** Every field a view can be grouped by (each has its words `views.field.<field>`). */
 export const VIEW_FIELD_NAMES = Object.keys(VIEW_FIELDS) as GroupField[];
 
+/**
+ * The title of the plan or project a group of `field` stands for: a group by plan, by the plans a task plays into
+ * (`touches`) or by project is named by the title of its file; `undefined` for any other field, and for an id the
+ * snapshot does not know (the group then keeps the id).
+ */
+export function groupTitle(
+  field: string,
+  value: string,
+  files: { plans?: readonly { id: string; title: string }[]; projects?: readonly { id: string; title: string }[] },
+): string | undefined {
+  const list = field === 'plan' || field === 'touches' ? files.plans : field === 'project' ? files.projects : undefined;
+  return list?.find((f) => f.id === value)?.title;
+}
+
 /** Whether a view can be grouped by `field`. */
 export function isViewField(field: string): field is GroupField {
   return Object.hasOwn(VIEW_FIELDS, field);

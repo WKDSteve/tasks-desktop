@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expectAccessible } from './a11y';
 import { expect, test } from './fixtures';
@@ -68,5 +68,61 @@ test('a plan shows what plays into it, and the detail writes the plans a task pl
     await expectAccessible(page, 'the connections of the plans');
   } finally {
     for (const file of [direct, member, side, target]) removeFile(file);
+  }
+});
+
+test('a saved view grouped by the plans a task plays into names them by title, and a drag keeps the other plan', async ({ page }) => {
+  const { vault, token } = state();
+  const plans = join(vault, 'lib.nvim', 'ROADMAP', 'plans');
+  const views = join(vault, 'lib.nvim', 'ROADMAP', 'views');
+  const planA = join(plans, 'touch-e2e-ga-t002.md');
+  const planB = join(plans, 'touch-e2e-gb-t002.md');
+  const planC = join(plans, 'touch-e2e-gc-t002.md');
+  const file = join(vault, 'lib.nvim', 'ROADMAP', 'tasks', 'touch-e2e-moved-t002.md');
+  const other = join(vault, 'lib.nvim', 'ROADMAP', 'tasks', 'touch-e2e-other-t002.md');
+  const viewFile = join(views, 'touch-e2e-by-touches-t002.md');
+  writeFileSync(planA, front('Touch e2e ga t002'));
+  writeFileSync(planB, front('Touch e2e gb t002'));
+  writeFileSync(planC, front('Touch e2e gc t002'));
+  writeFileSync(
+    file,
+    '---\ntitle: Touch e2e moved t002\nstatus: open\ntouches: [lib.nvim/touch-e2e-ga-t002, lib.nvim/touch-e2e-gc-t002]\ncreated: 2026-12-08\nupdated: 2026-12-08\n---\n\nA task of the tests.\n',
+  );
+  // A group is drawn for a plan some task plays into: B gets one of its own.
+  writeFileSync(
+    other,
+    '---\ntitle: Touch e2e other t002\nstatus: open\ntouches: [lib.nvim/touch-e2e-gb-t002]\ncreated: 2026-12-08\nupdated: 2026-12-08\n---\n\nA task of the tests.\n',
+  );
+  mkdirSync(views, { recursive: true });
+  writeFileSync(viewFile, '---\ntitle: Touch e2e by touches t002\ndisplay: columns\ngroup_by: touches\n---\n');
+  try {
+    await page.addInitScript((t) => sessionStorage.setItem('tasks-desktop.session', t), token);
+    await page.goto('/#view=views');
+    const choose = page.getByRole('combobox', { name: 'Saved view', exact: true });
+    await expect(choose.locator('option', { hasText: 'Touch e2e by touches t002' })).toHaveCount(1, { timeout: 15_000 });
+    await choose.selectOption({ label: 'Touch e2e by touches t002' });
+    const open = page.getByRole('region', { name: 'Touch e2e by touches t002' });
+    const group = (slug: string) => open.locator(`section[data-group="lib.nvim/${slug}"]`);
+    const card = (slug: string) => group(slug).locator('[data-view-item="lib.nvim/touch-e2e-moved-t002"]');
+    // A group of the plans a task plays into is named by the plan's title, the task stands in both of its plans.
+    await expect(group('touch-e2e-ga-t002').locator('h3')).toContainText('Touch e2e ga t002', { timeout: 15_000 });
+    await expect(card('touch-e2e-ga-t002')).toBeVisible();
+    await expect(card('touch-e2e-gc-t002')).toBeVisible();
+    await expectAccessible(page, 'a view grouped by the plans a task plays into');
+
+    // A drag from one plan into another writes the whole list: the plan it leaves goes, the other one stays.
+    const target = group('touch-e2e-gb-t002');
+    await expect(target).toBeVisible();
+    const from = (await card('touch-e2e-ga-t002').boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2 - 30, from.y + from.height / 2 + 10, { steps: 4 });
+    const to = (await target.boundingBox())!;
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
+    await page.mouse.up();
+    const touches = () => (readFileSync(file, 'utf8').match(/^touches: \[(.*)\]$/m)?.[1] ?? '').split(', ').sort();
+    await expect.poll(touches, { timeout: 15_000 }).toEqual(['lib.nvim/touch-e2e-gb-t002', 'lib.nvim/touch-e2e-gc-t002']);
+  } finally {
+    for (const f of [viewFile, file, other, planA, planB, planC]) removeFile(f);
   }
 });

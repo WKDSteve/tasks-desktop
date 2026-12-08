@@ -6391,6 +6391,43 @@ describe('the saved views', () => {
     m.app.stop();
   });
 
+  it('name no plan of a private area as a group of a view grouped by touches', async () => {
+    const m = made();
+    // A task of a public area may play into a plan kept in a private one.
+    m.hub.doc = {
+      ...snapshot([
+        task('pub/a', { status: 'open', touches: ['priv/secret-plan', 'pub/open-plan'] }),
+        task('pub/b', { status: 'doing', touches: ['pub/open-plan'] }),
+      ]),
+      plans: [{ id: 'pub/open-plan', title: 'Open plan', areas: [], phase_order: [], valid: true, etag: 'sha256:plan' }],
+    } as Snapshot;
+    m.hub.areaList = [
+      { name: 'pub', data_class: 'public' },
+      { name: 'priv', data_class: 'private' },
+    ];
+    const fields = [
+      {
+        field: 'touches',
+        values: ['priv/secret-plan', 'pub/open-plan'],
+        truncated: false,
+        writable: true,
+        value_type: 'string',
+        mode: 'set',
+        multi: true,
+      },
+    ];
+    m.hub.groupings = async () => ({ kind: 'tasks.groupings', rev: m.hub.doc.rev, fields }) as unknown as Groupings;
+    m.hub.viewList = [view('pub/by-touches', { group_by: 'touches' })];
+    await opened(m, 'pub/by-touches');
+    const { rows, printRows } = m.app.exportRows();
+    const privatePlan = translate('de', 'export.private_plan');
+    expect(rows.map((r) => r.group).toSorted()).toEqual([privatePlan, 'pub/open-plan', 'pub/open-plan'].toSorted());
+    // For the printer, a plan the snapshot knows by its title.
+    expect(printRows.map((r) => r.group).toSorted()).toEqual([privatePlan, 'Open plan', 'Open plan'].toSorted());
+    for (const format of ['json', 'csv', 'markdown'] as const) expect(JSON.stringify(m.app.exportTasks(format))).not.toContain('secret');
+    m.app.stop();
+  });
+
   it('name no project of a private area as a group, and print a project by its title', async () => {
     const m = made();
     m.hub.doc = {
