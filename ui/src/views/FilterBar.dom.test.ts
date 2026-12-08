@@ -104,6 +104,65 @@ describe('FilterBar', () => {
     // No task has a severity: nothing to choose.
     expect(names).not.toContain('Severity');
   });
+
+  it('offers to hide the acceptance lists only while a task is one, off by default; the switch and the tag choices exclude each other', async () => {
+    const plain = await started();
+    const bare = show(FilterBar, plain);
+    // No task carries needs-live-test: nothing to hide, no switch.
+    expect(bare.querySelector('.filters input[data-hide-acceptance]')).toBeNull();
+    void unmount(mounted!);
+    mounted = undefined;
+    plain.app.stop();
+    document.body.replaceChildren();
+
+    const m = make({ token: 't' });
+    m.hub.doc = snapshot([
+      task('pub/a', { status: 'open', tags: ['needs-live-test', 'ui'] }),
+      task('pub/b', { status: 'open', tags: ['ui'] }),
+    ]);
+    await m.app.start(null);
+    m.app.setLang('en');
+    made = m;
+    const page = show(FilterBar, m);
+    const toggle = (): HTMLInputElement | null => page.querySelector<HTMLInputElement>('.filters input[data-hide-acceptance]');
+    expect(toggle()?.checked).toBe(false);
+    expect(toggle()?.closest('label')?.textContent?.trim()).toBe('Hide acceptance lists');
+
+    toggle()!.click();
+    await settle();
+    expect(m.app.filter.notTags).toEqual(['needs-live-test']);
+    const chips = [...page.querySelectorAll('ul.active li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
+    expect(chips[0]).toContain('without needs-live-test');
+    expect(page.querySelector('details.more summary')?.textContent).toBe('More filters (1)');
+
+    // Choosing the tag under "Tag" takes it out of the hidden ones: never chosen and hidden at once.
+    const trigger = [...page.querySelectorAll<HTMLButtonElement>('details.more .trigger')].find(
+      (b) => b.querySelector('.summary')?.textContent === 'Tag',
+    );
+    trigger!.click();
+    await settle();
+    const box = [...document.querySelectorAll<HTMLLabelElement>('.popup label')]
+      .find((l) => l.textContent?.includes('needs-live-test'))
+      ?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    box!.click();
+    await settle();
+    expect(m.app.filter.fields.tag).toEqual(['needs-live-test']);
+    expect(m.app.filter.notTags).toEqual([]);
+    expect(toggle()?.checked).toBe(false);
+
+    // And the switch takes it out of the chosen ones again.
+    toggle()!.click();
+    await settle();
+    expect(m.app.filter.notTags).toEqual(['needs-live-test']);
+    expect(m.app.filter.fields.tag).toBeUndefined();
+  });
+
+  it('offers "Without tag" in the fold with the tags the tasks have', async () => {
+    const m = await started();
+    const page = show(FilterBar, m);
+    const names = [...page.querySelectorAll('details.more .more-body .trigger .summary')].map((el) => el.textContent);
+    expect(names).toContain('Without tag');
+  });
 });
 
 describe('StatsFilter', () => {

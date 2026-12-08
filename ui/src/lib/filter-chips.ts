@@ -57,6 +57,8 @@ export function chipLabel(
       return t('filter.overdue.on');
     case 'claim':
       return `${t('filter.claim')}: ${t(`filter.claim.${item.value}` as Key)}`;
+    case 'notTag':
+      return t('filter.chip.not_tag', { tag: markHidden(item.value) });
     case 'range': {
       const key = item.value as RangeKey;
       const r = filter.ranges[key];
@@ -97,7 +99,8 @@ export function chipJoins(filter: Filter, afterQuery = false): ChipJoin[] {
   return items.map((item, i) => {
     const prev = items[i - 1];
     if (prev === undefined) return afterQuery ? 'and' : null;
-    if (group(prev) !== group(item)) return 'and';
+    // A task must lack every tag that is left out: they hold together, not one or the other.
+    if (group(prev) !== group(item) || item.kind === 'notTag') return 'and';
     return wantsAll(filter, item.kind as FieldKey) ? 'and' : 'or';
   });
 }

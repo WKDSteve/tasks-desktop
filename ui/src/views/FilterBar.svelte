@@ -10,6 +10,7 @@
   import type { App } from '../lib/app.svelte';
   import { CLAIM_CLASSES, isClaimClass } from '../lib/claims';
   import {
+    ACCEPTANCE_TAG,
     DATE_KEYS,
     FIELD_KEYS,
     NONE,
@@ -21,11 +22,15 @@
     extraCount,
     fieldOptions,
     isMultiKey,
+    leavesOut,
     narrows,
     wantsAll,
     withMatch,
     without,
     withSelected,
+    withTagLeftOut,
+    withTagsChosen,
+    withTagsLeftOut,
     type ActiveFilter,
     type Bound,
     type DateKey,
@@ -116,6 +121,23 @@
         })),
       })),
   );
+  // The tags to leave out: the tags the tasks have (not "not written"), and those left out that no task has any more.
+  const notTagOptions = $derived(
+    withSelected(
+      (baseChoices.find((f) => f.key === 'tag')?.options ?? []).filter((o) => o.value !== NONE),
+      app.filter.notTags,
+      (v) => ({ value: v, label: valueLabel('tag', v), suffix: '0' }),
+    ),
+  );
+  // The switch for the acceptance lists: offered while a task carries the tag, or while it is on.
+  const acceptanceOffered = $derived(
+    leavesOut(app.filter, ACCEPTANCE_TAG) || app.tasks.some((task) => task.tags.includes(ACCEPTANCE_TAG)),
+  );
+  /** The chosen values of a field; for the tags none of them stays left out. */
+  function chooseField(key: FieldKey, next: string[]): void {
+    app.filter =
+      key === 'tag' ? withTagsChosen(app.filter, next) : { ...app.filter, fields: { ...app.filter.fields, [key]: next } };
+  }
   const chipLabel = (item: ActiveFilter): string =>
     chipText(app.lang, app.filter, item, { short: app.shortAreas, all: app.allAreaNames });
   // Each chip names how it goes with the one before it: or within a field, and between fields.
@@ -206,6 +228,17 @@
     resetLabel={t('multi.reset')}
     searchLabel={t('multi.search')}
   />
+  {#if acceptanceOffered}
+    <label class="pick" data-hint={t('hint.filter.hide_acceptance')}>
+      <input
+        type="checkbox"
+        data-hide-acceptance
+        checked={leavesOut(app.filter, ACCEPTANCE_TAG)}
+        onchange={(e) => (app.filter = withTagLeftOut(app.filter, ACCEPTANCE_TAG, e.currentTarget.checked))}
+      />
+      <span>{t('filter.hide_acceptance')}</span>
+    </label>
+  {/if}
   {@render extras?.()}
 </div>
 <details class="more" open={moreOpen} ontoggle={(e) => (moreOpen = e.currentTarget.open)}>
@@ -217,7 +250,7 @@
         hint={hintOf(app.lang, 'hint.field', f.key) || t('hint.form.filter.field', { field: fieldLabel(f.key) })}
         options={f.options}
         selected={app.filter.fields[f.key] ?? []}
-        onchange={(next) => (app.filter = { ...app.filter, fields: { ...app.filter.fields, [f.key]: next } })}
+        onchange={(next) => chooseField(f.key, next)}
         note={isMultiKey(f.key) ? '' : t('multi.note.any_one')}
         match={isMultiKey(f.key)
           ? {
@@ -234,6 +267,18 @@
         searchLabel={t('multi.search')}
       />
     {/each}
+    {#if notTagOptions.length > 0}
+      <MultiSelect
+        label={t('filter.not_tag')}
+        hint={t('hint.filter.not_tag')}
+        options={notTagOptions}
+        selected={app.filter.notTags}
+        onchange={(next) => (app.filter = withTagsLeftOut(app.filter, next))}
+        clearLabel={t('kit.select.clear', { label: t('filter.not_tag') })}
+        resetLabel={t('multi.reset')}
+        searchLabel={t('multi.search')}
+      />
+    {/if}
     <label class="pick" data-hint={t('hint.overdue')}>
       <input
         type="checkbox"
@@ -471,6 +516,11 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 0.3rem 0.5rem;
+  }
+  /* The switch in the row is a plain box, as the ones in the fold. */
+  .filters input[type='checkbox'] {
+    padding: 0;
+    margin: 0;
   }
   .linkish {
     background: none;

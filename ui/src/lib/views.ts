@@ -181,7 +181,9 @@ export function selectOfFilter(filter: Filter, { projects = false }: { projects?
     filter.cross ||
     filter.quickWin ||
     filter.overdue ||
-    filter.claims.length > 0
+    filter.claims.length > 0 ||
+    // A view has no word for a tag left out (`ViewSelect` selects by tags, it does not exclude): the hint names it.
+    filter.notTags.length > 0
   ) {
     dropped = true;
   }

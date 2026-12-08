@@ -65,6 +65,8 @@ export interface Filter {
   fields: Partial<Record<FieldKey, string[]>>;
   /** The fields of `MULTI_KEYS` whose chosen values a task must all hold (else any one of them is enough). */
   matchAll: MultiKey[];
+  /** Tags a task must not carry: one of them is enough to leave it out. A tag is never chosen and left out at once. */
+  notTags: string[];
   updated: UpdatedWindow;
   reminder: ReminderChoice;
   /** Per ordered field: at least `min`, at most `max`; a task without the field is not in a range that is on. */
@@ -93,6 +95,7 @@ export const emptyFilter: Filter = {
   query: '',
   fields: {},
   matchAll: [],
+  notTags: [],
   updated: '',
   reminder: '',
   ranges: {},
@@ -105,7 +108,7 @@ export const emptyFilter: Filter = {
 
 /** A filter with nothing on, sharing no list or record with another (a state that is changed by copying, never in place). */
 export function freshFilter(): Filter {
-  return { ...emptyFilter, areas: [], statuses: [], actors: [], fields: {}, matchAll: [], ranges: {}, dates: {}, claims: [] };
+  return { ...emptyFilter, areas: [], statuses: [], actors: [], fields: {}, matchAll: [], notTags: [], ranges: {}, dates: {}, claims: [] };
 }
 
 /** Whether the chosen values of `key` must all be on a task. */
@@ -117,6 +120,42 @@ export function wantsAll(filter: Filter, key: FieldKey): boolean {
 export function withMatch(filter: Filter, key: MultiKey, value: 'any' | 'all'): Filter {
   const rest = filter.matchAll.filter((k) => k !== key);
   return { ...filter, matchAll: value === 'all' ? [...rest, key] : rest };
+}
+
+/** The tag of an acceptance list: a task that is only checked by hand (`needs-live-test`). */
+export const ACCEPTANCE_TAG = 'needs-live-test';
+
+/** Whether the filter leaves out the tasks with `tag`. */
+export const leavesOut = (filter: Filter, tag: string): boolean => filter.notTags.includes(tag);
+
+/**
+ * The filter with the tasks carrying `tag` left out (`on`) or let in again. Leaving a tag out takes it from the chosen
+ * tags: a tag is never chosen and left out at once.
+ */
+export function withTagLeftOut(filter: Filter, tag: string, on: boolean): Filter {
+  const rest = filter.notTags.filter((t) => t !== tag);
+  return on ? withTagsLeftOut(filter, [...rest, tag]) : { ...filter, notTags: rest };
+}
+
+/** The fields with these tags taken from the chosen ones (no list left behind when none stays). */
+function fieldsWithout(fields: Filter['fields'], tags: readonly string[]): Filter['fields'] {
+  const chosen = fields.tag;
+  if (!chosen?.some((t) => tags.includes(t))) return fields;
+  const { tag: _tag, ...rest } = fields;
+  const kept = chosen.filter((t) => !tags.includes(t));
+  return kept.length > 0 ? { ...rest, tag: kept } : rest;
+}
+
+/** The filter with these tags left out (the choice of "without tag"), none of them still among the chosen tags. */
+export function withTagsLeftOut(filter: Filter, tags: readonly string[]): Filter {
+  const notTags = [...new Set(tags)];
+  return { ...filter, fields: fieldsWithout(filter.fields, notTags), notTags };
+}
+
+/** The filter with these tags chosen, none of them still left out. */
+export function withTagsChosen(filter: Filter, tags: readonly string[]): Filter {
+  const notTags = filter.notTags.some((t) => tags.includes(t)) ? filter.notTags.filter((t) => !tags.includes(t)) : filter.notTags;
+  return { ...filter, fields: { ...filter.fields, tag: [...tags] }, notTags };
 }
 
 /** A task with no `actor` is chosen by this word. */
@@ -287,6 +326,7 @@ export function matches(
       if (!hit) return false;
     }
   }
+  if (filter.notTags.length > 0 && task.tags.some((t) => filter.notTags.includes(t))) return false;
   for (const key of RANGE_KEYS) {
     const range = filter.ranges[key];
     if (range && (range.min || range.max)) {
@@ -380,6 +420,7 @@ export type ActiveKind =
   | 'status'
   | 'actor'
   | FieldKey
+  | 'notTag'
   | 'updated'
   | 'reminder'
   | 'cross'
@@ -400,6 +441,7 @@ export function activeFilters(filter: Filter): ActiveFilter[] {
   for (const value of filter.statuses) out.push({ kind: 'status', value });
   for (const value of filter.actors) out.push({ kind: 'actor', value });
   for (const key of FIELD_KEYS) for (const value of filter.fields[key] ?? []) out.push({ kind: key, value });
+  for (const value of filter.notTags) out.push({ kind: 'notTag', value });
   for (const key of RANGE_KEYS) {
     const r = filter.ranges[key];
     if (r && (r.min || r.max)) out.push({ kind: 'range', value: key });
@@ -450,6 +492,8 @@ export function without(filter: Filter, item: ActiveFilter): Filter {
       return { ...filter, overdue: false };
     case 'claim':
       return { ...filter, claims: filter.claims.filter((v) => v !== item.value) };
+    case 'notTag':
+      return { ...filter, notTags: drop(filter.notTags) };
     case 'range':
       return { ...filter, ranges: { ...filter.ranges, [item.value]: undefined } };
     case 'date':
@@ -564,6 +608,9 @@ export function parseFilter(text: string | null): Filter {
     }
   }
   out.matchAll = [...new Set(strings(o.matchAll).filter(isMultiKey))];
+  // A tag both chosen and left out (a hand-made address) is left out: the safer reading hides it.
+  const notTags = [...new Set(strings(o.notTags).filter((t) => t !== '' && t !== NONE))];
+  if (notTags.length > 0) Object.assign(out, withTagsLeftOut(out, notTags));
   const bound = (v: unknown): Bound | undefined => {
     if (typeof v !== 'object' || v === null) return undefined;
     const b = v as Record<string, unknown>;
