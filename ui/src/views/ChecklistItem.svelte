@@ -96,14 +96,16 @@
   /** The version the fields stand on: the one opened, then the one each write of these fields made. */
   let base = '';
   /** What the fields hold on `base`, as the engine keeps it (the title and the text trimmed, the tags as words). */
-  let stored = { title: '', tags: '', text: '' };
+  let stored = $state.raw({ title: '', tags: '', text: '' });
   /** Versions this page wrote over: a read that is older than a write of the fields is not a change of someone else. */
   const passed = new Set<string>();
   /** saving: a write is on its way; saved: the last one went through; conflict: the entry changed elsewhere meanwhile. */
   let autosave = $state<'idle' | 'saving' | 'saved' | 'conflict' | 'failed'>('idle');
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** A pause is not over yet (`timer` runs): what was typed is not written. */
+  let waiting = $state(false);
   /** The writes of the fields under way, and whether a change came meanwhile that the next one takes. */
-  let running: Promise<void> | null = null;
+  let running = $state.raw<Promise<void> | null>(null);
   let again = false;
   /** The entry is being deleted or made a task: nothing more is written to it. */
   let gone = false;
@@ -158,12 +160,18 @@
   function schedule(): void {
     clearTimeout(timer);
     timer = setTimeout(() => void flush(), AUTOSAVE_MS);
+    waiting = true;
+  }
+
+  function stopTimer(): void {
+    clearTimeout(timer);
+    timer = undefined;
+    waiting = false;
   }
 
   /** Write what is not saved now (the pause is over, the focus left, the entry closes). */
   function flush(): Promise<void> {
-    clearTimeout(timer);
-    timer = undefined;
+    stopTimer();
     if (!editable || gone || autosave === 'conflict') return Promise.resolve();
     if (running) {
       again = true;
@@ -285,7 +293,7 @@
       return;
     }
     if (unsaved()) {
-      clearTimeout(timer);
+      stopTimer();
       autosave = 'conflict';
       return;
     }
@@ -303,6 +311,27 @@
     });
   });
 
+  // What is not saved yet is known to the page: it asks before it is closed or reloaded, and a switch of vault writes it
+  // first (`app.saveChecklists`). An empty title is no change that could be saved.
+  const pending = $derived(
+    waiting || running !== null || autosave === 'conflict' || autosave === 'failed' || changes() !== null,
+  );
+  $effect(() => {
+    const id = entry.id;
+    const now = pending;
+    untrack(() => {
+      if (now) app.checklistPending.add(id);
+      else app.checklistPending.delete(id);
+    });
+  });
+  $effect(() => {
+    const id = entry.id;
+    app.checklistFlush.set(id, flush);
+    return () => {
+      if (app.checklistFlush.get(id) === flush) app.checklistFlush.delete(id);
+    };
+  });
+
   // An entry that leaves the page (another list, a filter) writes what was typed into it. What cannot be written (a
   // conflict, a failure) is kept by the page and comes back when the entry is opened again.
   onDestroy(() => {
@@ -311,6 +340,8 @@
       if ((autosave === 'conflict' || autosave === 'failed') && unsaved()) {
         app.checklistDrafts.set(id, { title, tags, text, base, stored });
       }
+      // Its draft, if any, is what is not saved now; the entry itself is gone from the page.
+      app.checklistPending.delete(id);
     };
     if (autosave === 'conflict') keep();
     else void flush().then(keep);
@@ -322,7 +353,7 @@
     if (ops === null) return;
     lastUndo = null;
     if (running) await running;
-    clearTimeout(timer);
+    stopTimer();
     autosave = 'idle';
     running = (async () => {
       while (app.saving) await app.whenIdle();
@@ -487,7 +518,7 @@
 
   /** The delete waits for a write of the fields under way (it goes on the version that one made); what is typed goes. */
   async function erase(): Promise<void> {
-    clearTimeout(timer);
+    stopTimer();
     gone = true;
     await running;
     const result = await app.write([{ op: 'entry_delete', id: entry.id, if_match: base }], { undoable: files.length === 0 });

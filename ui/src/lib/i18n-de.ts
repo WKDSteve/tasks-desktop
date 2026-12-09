@@ -2308,6 +2308,7 @@ const de: Record<PageKey, string> = {
   'board.stage': 'Stufe {n}',
   'write.saved_many': 'Gespeichert ({n} Dateien geschrieben, die Reihenfolge ist dort neu nummeriert).',
   'write.renumbered': '{n} Dateien geschrieben, die Reihenfolge ist dort neu nummeriert.',
+  'vault.switch.unsaved': 'Ein Eintrag einer Liste hat Änderungen, die nicht gespeichert werden konnten (siehe Eintrag). Erst klären, dann den Vault wechseln.',
   'write.busy': 'Speichert noch - gleich noch einmal versuchen.',
   'plan.new.unknown': 'Die Engine hat nicht geantwortet; der Name steht noch nicht fest.',
   'plan.new.areas_hint': 'Keiner gewählt heißt: alle Bereiche.',

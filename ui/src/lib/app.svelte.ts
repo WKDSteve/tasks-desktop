@@ -2,6 +2,7 @@
 // event stream and the detail of the selected task.
 
 import { untrack } from 'svelte';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { EngineVars } from './engineVars';
 import type { CopyFormat, CopyPayload, CopyResult } from 'appkit-ui/copy';
 import { readCopyFormat } from './copyAs';
@@ -755,7 +756,28 @@ export class App {
    * What was typed into an entry of a checklist that could not be saved (a conflict, a failure) when the entry left the
    * page (another list, a filter): its fields come back with it at the next open. Kept for this page only.
    */
-  readonly checklistDrafts = new Map<string, ChecklistDraft>();
+  readonly checklistDrafts = new SvelteMap<string, ChecklistDraft>();
+  /**
+   * The open entries of a checklist with something not saved yet: a pause not over, a write on its way, a conflict or a
+   * failure. The page asks before it is closed or reloaded while there are some, and a switch of vault waits for them.
+   */
+  readonly checklistPending = new SvelteSet<string>();
+  /** The way each entry on the page writes what is typed into it at once (`flush`), by its id. */
+  readonly checklistFlush = new Map<string, () => Promise<void>>();
+
+  /** Something typed into an entry of a checklist is not saved (yet): the page asks before it is left. */
+  get hasChecklistUnsaved(): boolean {
+    return this.checklistPending.size > 0 || this.checklistDrafts.size > 0;
+  }
+
+  /**
+   * Write what is typed into the entries of a checklist at once and wait for it: true when nothing unsaved is left
+   * (what is in a conflict or failed stays, and the caller does not leave the page then).
+   */
+  async saveChecklists(): Promise<boolean> {
+    await Promise.all([...this.checklistFlush.values()].map((flush) => flush()));
+    return !this.hasChecklistUnsaved;
+  }
 
   async whenIdle(): Promise<void> {
     if (!this.saving) return;
@@ -7065,6 +7087,12 @@ export class App {
   /** Read another vault. What the page holds of the old one (the list, the cache) goes; the page loads again. */
   async selectVault(name: string): Promise<void> {
     if (this.vaultList?.active === name) return;
+    // The page loads again for the other vault: what was typed into an entry of a checklist is written first, and what
+    // cannot be (a conflict, a failure) keeps the page where it is.
+    if (!(await this.saveChecklists())) {
+      this.say('error', 'vault.switch.unsaved');
+      return;
+    }
     const done = await this.vaultsState.select(name, async () => {
       // The list that is cached belongs to the vault that was left.
       await this.env.cache.clear();

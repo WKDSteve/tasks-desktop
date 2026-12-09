@@ -833,7 +833,8 @@
   // Unsaved fields (the option to save them with a button): the browser asks before the page is closed or reloaded, and
   // only while there are some, so a page without them leaves without a question.
   $effect(() => {
-    if (app.hasDrafts) return warnBeforeUnload();
+    // Also what was typed into an entry of a checklist and is not saved yet (a pause not over, a write on its way).
+    if (app.hasDrafts || app.hasChecklistUnsaved) return warnBeforeUnload();
   });
   let docTexts = $state.raw<readonly DocEntry[]>([]);
   // The window of the kit reads the documents with its Markdown reader: it comes with the documents, when Help is first

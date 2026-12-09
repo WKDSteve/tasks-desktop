@@ -503,3 +503,52 @@ describe('an open entry saves itself', () => {
     expect(sent(m)[1]).toEqual({ op: 'entry_set', id: ID, if_match: 'sha256:v1', done: false });
   });
 });
+
+describe('what is not saved is known to the page', () => {
+  it('counts an entry as unsaved while its pause is not over and while its write is on its way', async () => {
+    const { m, root } = await boot();
+    expect(m.app.hasChecklistUnsaved).toBe(false);
+    type(field(root, 'body'), 'Noch in der Pause');
+    expect(m.app.hasChecklistUnsaved).toBe(true);
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdOps = held;
+    await pause();
+    expect(sent(m)).toHaveLength(1);
+    expect(m.app.hasChecklistUnsaved).toBe(true);
+    m.hub.holdOps = null;
+    release();
+    await settle();
+    expect(m.app.hasChecklistUnsaved).toBe(false);
+  });
+
+  it('does not count an empty title, which is never saved, as something to lose', async () => {
+    const { m, root } = await boot();
+    type(field(root, 'title'), '');
+    await pause();
+    expect(m.app.hasChecklistUnsaved).toBe(false);
+  });
+
+  it('writes what was typed before the page loads another vault', async () => {
+    const { m, root } = await boot();
+    await vi.waitFor(() => expect(m.app.vaultList).not.toBeNull());
+    type(field(root, 'body'), 'Vor dem Wechsel');
+    await m.app.selectVault('native');
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: ID, if_match: 'sha256:a', body: 'Vor dem Wechsel' }]);
+    expect(m.hub.vaultCalls).toEqual(['select native']);
+  });
+
+  it('keeps the page on its vault while an entry holds a conflict, and says why', async () => {
+    const { m, root } = await boot();
+    await vi.waitFor(() => expect(m.app.vaultList).not.toBeNull());
+    type(field(root, 'body'), 'Noch nicht gespeichert');
+    m.hub.checklistEntries.set(LIST, [entry('a', { etag: 'sha256:a2', text: 'Von anderswo' }), entry('b')]);
+    m.app.writes += 1;
+    await settle();
+    expect(root.querySelector('[data-entry-conflict]')).not.toBeNull();
+    await m.app.selectVault('native');
+    expect(m.hub.vaultCalls).toEqual([]);
+    expect(m.app.toast?.kind).toBe('error');
+    expect(m.app.toast?.text).toContain('Vault');
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Noch nicht gespeichert');
+  });
+});
