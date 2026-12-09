@@ -415,6 +415,10 @@
     onclick={() => app.peek(task.id)}
   >
     <span class="sr-only">{t(`calendar.kind.${m.kind}` as Key)}: </span>
+    {#if m.kind === 'due' && task.status !== 'parked' && isOverdue(task.due, app.today)}
+      <!-- Late is a sign and a word as well as a colour. -->
+      <span aria-hidden="true">⚑</span><span class="sr-only">{t('mark.overdue', { date: task.due ?? '' })}. </span>
+    {/if}
     <span aria-hidden="true">✓</span>
     <TaskIcon {app} {task} size={12} /><span class="chip-title">{markHidden(task.title)}</span>
   </button>

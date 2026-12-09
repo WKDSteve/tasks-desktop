@@ -209,6 +209,7 @@ import {
 } from './minutes';
 import { namedTitles, noticesDue, parseTold, stringifyTold, type NoticePermission, type Notifier } from './deskNotice';
 import { parseCalendarPrefs, type TaskCalendarPrefs } from './taskCalendar';
+import { DEFAULT_TIMELINE_PREFS, parseTimelinePrefs, type TimelinePrefs } from './timeline';
 import { reminderRows, type RemindersMail } from './reminders';
 import { DEFAULT_ROW_ACTIONS, parseRowActions, serializeRowActions, type RowActionPrefs } from './rowActions';
 import {
@@ -713,6 +714,8 @@ export class App {
   finishedPrefs = $state<FinishedPrefs>(parsePrefs(null));
   /** What the task calendar shows (date field, period, finished tasks or not), kept between visits. */
   taskCalendarPrefs = $state<TaskCalendarPrefs>(parseCalendarPrefs(null));
+  /** The zoom and the grouping of the timeline, remembered. */
+  timelinePrefs = $state<TimelinePrefs>({ ...DEFAULT_TIMELINE_PREFS });
   /** What the engine says it can do; `null` until it has answered (then nothing is held back). */
   capabilities = $state.raw<string[] | null>(null);
   /** A write is under way: the controls wait. */
@@ -1203,6 +1206,7 @@ export class App {
     this.frecency = parseFrecency(safe(() => env.prefs.getItem('tasks-desktop.frecency')));
     this.conflictsState.mode = parseConflictMode(safe(() => env.prefs.getItem('tasks-desktop.conflict-mode')));
     this.finishedPrefs = parsePrefs(safe(() => env.prefs.getItem('tasks-desktop.finished')));
+    this.timelinePrefs = parseTimelinePrefs(safe(() => env.prefs.getItem('tasks-desktop.timeline')));
     this.taskCalendarPrefs = parseCalendarPrefs(safe(() => env.prefs.getItem('tasks-desktop.task-calendar')));
     // The page opens on the view it was left on, or on the one the defaults name.
     this.view = startView(this.defaults, safe(() => env.prefs.getItem('tasks-desktop.view')) ?? null);
@@ -1704,6 +1708,12 @@ export class App {
 
   closeCapture(): void {
     this.capturing = false;
+  }
+
+  /** Remember the zoom and the grouping of the timeline. */
+  setTimelinePrefs(prefs: TimelinePrefs): void {
+    this.timelinePrefs = prefs;
+    safe(() => this.env.prefs.setItem('tasks-desktop.timeline', JSON.stringify(prefs)));
   }
 
   /** Remember the period and the step of the view of the finished tasks. */

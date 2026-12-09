@@ -6,6 +6,7 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import { addDays, addMonths } from '../lib/calendar';
+import type { TaskEntry } from '../lib/contract';
 import { task } from '../lib/fixtures';
 import CalendarView from './CalendarView.svelte';
 
@@ -24,12 +25,12 @@ async function settle(): Promise<void> {
 }
 
 /** The calendar on a vault with one task without a date and one due today. */
-async function show(overrides: Parameters<typeof make>[0] = {}): Promise<{ m: Made; root: HTMLElement; today: string }> {
+async function show(overrides: Parameters<typeof make>[0] = {}, more: (today: string) => TaskEntry[] = () => []): Promise<{ m: Made; root: HTMLElement; today: string }> {
   // The page counts its day from its own clock: here the system time the cases set (2026-11-18).
   const m = make({ token: 't', now: Date.now(), ...overrides });
   made = m;
   const today = m.app.today;
-  m.hub.doc = snapshot([task('pub/loose', { title: 'Loose one', etag: 'e1' }), task('pub/dated', { title: 'Dated one', due: today, etag: 'e1' })]);
+  m.hub.doc = snapshot([task('pub/loose', { title: 'Loose one', etag: 'e1' }), task('pub/dated', { title: 'Dated one', due: today, etag: 'e1' }), ...more(today)]);
   await m.app.start(null);
   const root = document.createElement('div');
   document.body.append(root);
@@ -173,5 +174,22 @@ describe('CalendarView, the keys', { timeout: 30_000 }, () => {
     await settle();
     expect(root.querySelector('[data-calendar-carry]')?.textContent?.trim()).toBe('');
     expect(sent(m)).toEqual([]);
+  });
+
+  it('says a late due date with a sign and in words, not by its colour alone; a day not yet passed and a parked task are not late', async () => {
+    const { root, today } = await show({}, (day) => [
+      task('pub/late', { title: 'Late one', due: addDays(day, -1), etag: 'e1' }),
+      task('pub/parked', { title: 'Parked one', status: 'parked', due: addDays(day, -1), etag: 'e1' }),
+    ]);
+    expect(today).toBe('2026-11-18');
+    const late = chipOf(root, 'pub/late');
+    expect(late.classList.contains('overdue')).toBe(true);
+    expect(late.textContent).toContain('⚑');
+    expect(late.querySelector('.sr-only')?.parentElement).toBe(late);
+    expect(late.textContent).toMatch(/überfällig|overdue/i);
+    for (const id of ['pub/dated', 'pub/parked']) {
+      expect(chipOf(root, id).textContent, id).not.toContain('⚑');
+      expect(chipOf(root, id).textContent, id).not.toMatch(/überfällig|overdue/i);
+    }
   });
 });

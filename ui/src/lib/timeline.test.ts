@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { task } from './fixtures';
 import {
   arrowPath,
+  DEFAULT_TIMELINE_PREFS,
+  edgeStep,
+  parseTimelinePrefs,
   barOf,
   barsOf,
   clip,
@@ -252,5 +255,32 @@ describe('the arrows', () => {
     expect(arrowPath(100, 15, 200, 45, 30)).toBe('M 100 15 H 108 V 45 H 200');
     expect(arrowPath(200, 15, 100, 45, 30)).toBe('M 200 15 H 208 V 30 H 92 V 45 H 100');
     expect(arrowPath(200, 45, 100, 15, 30)).toBe('M 200 45 H 208 V 30 H 92 V 15 H 100');
+  });
+});
+
+describe('edgeStep', () => {
+  it('scrolls nothing in the middle, faster towards an edge, and at most a step beyond it', () => {
+    expect(edgeStep(300, 100, 500)).toBe(0);
+    const near = edgeStep(120, 100, 500);
+    const nearer = edgeStep(105, 100, 500);
+    expect(near).toBeLessThan(0);
+    expect(nearer).toBeLessThan(near);
+    expect(edgeStep(-400, 100, 500)).toBe(edgeStep(100, 100, 500));
+    expect(edgeStep(480, 100, 500)).toBeGreaterThan(0);
+    expect(edgeStep(9999, 100, 500)).toBe(-edgeStep(0, 100, 500));
+  });
+  it('scrolls nothing when the picture is too narrow to have a middle', () => {
+    expect(edgeStep(10, 100, 100)).toBe(0);
+    expect(edgeStep(10, 120, 100)).toBe(0);
+  });
+});
+
+describe('parseTimelinePrefs', () => {
+  it('reads what was stored, field by field, and falls back to the default', () => {
+    expect(parseTimelinePrefs('{"zoom":"week","grouping":"area"}')).toEqual({ zoom: 'week', grouping: 'area' });
+    expect(parseTimelinePrefs('{"zoom":"decade","grouping":"area"}')).toEqual({ zoom: DEFAULT_TIMELINE_PREFS.zoom, grouping: 'area' });
+    expect(parseTimelinePrefs('{not json')).toEqual(DEFAULT_TIMELINE_PREFS);
+    expect(parseTimelinePrefs(null)).toEqual(DEFAULT_TIMELINE_PREFS);
+    expect(parseTimelinePrefs('42')).toEqual(DEFAULT_TIMELINE_PREFS);
   });
 });

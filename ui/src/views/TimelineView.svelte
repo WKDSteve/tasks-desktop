@@ -33,6 +33,7 @@
     TIMELINE_ZOOMS,
     type Bar,
     type BarPart,
+    edgeStep,
     type Names,
     type TimelineGrouping,
     type TimelineZoom,
@@ -53,8 +54,9 @@
 
   /** Planned (start to due, dragged) or actual (made to finished, read only: `TimelineActual`). */
   let mode = $state<'planned' | 'actual'>('planned');
-  let zoom = $state<TimelineZoom>('month');
-  let grouping = $state<TimelineGrouping>('plan');
+  // The zoom and the grouping are the person's choice and are remembered (as the choices of the other views).
+  const zoom = $derived(app.timelinePrefs.zoom);
+  const grouping = $derived(app.timelinePrefs.grouping);
   let folded = $state<ReadonlySet<string>>(new Set());
   let pageWidth = $state(1024);
   const labelWidth = $derived(pageWidth < 640 ? 130 : 240);
@@ -156,12 +158,17 @@
     return out;
   });
 
+  /** A bar that ends on a day that has passed (a mark of a start, and a parked task, are never late). */
+  const late = (bar: Bar): boolean => bar.kind !== 'start' && bar.task.status !== 'parked' && isOverdue(bar.task.due, app.today);
+
   function label(bar: Bar): string {
     const span = placed(bar);
     const title = bar.task.title;
-    if (bar.kind === 'due') return t('timeline.mark.due', { title, date: say(span.to) });
+    // Late is said in words as well as drawn: the name of the bar ends with it.
+    const said = late(bar) ? `. ${t('mark.overdue', { date: say(bar.task.due ?? '') })}` : '';
+    if (bar.kind === 'due') return t('timeline.mark.due', { title, date: say(span.to) }) + said;
     if (bar.kind === 'start') return t('timeline.mark.start', { title, date: say(span.from) });
-    return t('timeline.bar', { title, from: say(span.from), to: say(span.to) });
+    return t('timeline.bar', { title, from: say(span.from), to: say(span.to) }) + said;
   }
   const moving = $derived.by(() => {
     if (move === null) return '';
@@ -187,9 +194,22 @@
   // finger on the bar itself scrolls the page). The pointer is followed on the window from the moment it goes down:
   // let go anywhere (off the bar, off the picture, on another bar), the drag ends there, and a pointer that is lost
   // (the window loses the focus, the pointer is cancelled) gives it up. Nothing of a drag outlives its pointer.
-  let held: { pointer: number; x: number; dragged: boolean; on: Element; slack: number } | null = null;
+  let held: {
+    pointer: number;
+    x: number;
+    /** Where the pointer is now, and how far the picture was scrolled when it went down. */
+    lastX: number;
+    scroll0: number;
+    dragged: boolean;
+    on: Element;
+    slack: number;
+    /** The step that scrolls the picture while the pointer is at its edge (started with the drag). */
+    timer: ReturnType<typeof setInterval> | null;
+  } | null = null;
   /** How far a pointer goes before a press is a drag (a click that wobbles, a tap on a grip, is none), in pixels. */
   const SLACK = { mouse: 6, other: 12 } as const;
+  /** How often the picture scrolls while a bar is held at its edge, in milliseconds. */
+  const EDGE_EVERY_MS = 16;
   let clickEaten = false;
   function capture(on: Element, pointer: number): void {
     try {
@@ -199,11 +219,16 @@
     }
   }
   function onDown(event: PointerEvent, bar: Bar, part: BarPart, grab: boolean): void {
-    if (app.locked || event.button !== 0 || held !== null) return;
+    if (event.button !== 0 || held !== null) return;
     if (event.pointerType !== 'mouse' && !grab) return;
+    // A press while a write is on its way (or the page is read only) is refused with the word, not dropped silently.
+    if (app.refusesKeyWrite()) return;
     held = {
       pointer: event.pointerId,
       x: event.clientX,
+      lastX: event.clientX,
+      scroll0: scroller?.scrollLeft ?? 0,
+      timer: null,
       dragged: false,
       on: event.currentTarget as Element,
       slack: event.pointerType === 'mouse' ? SLACK.mouse : SLACK.other,
@@ -221,15 +246,37 @@
   }
   function onMove(event: PointerEvent): void {
     if (held === null || move === null || event.pointerId !== held.pointer) return;
-    const way = event.clientX - held.x;
+    held.lastX = event.clientX;
+    track();
+  }
+  /**
+   * The days the held bar is moved by: the way of the pointer plus the way the picture was scrolled meanwhile (at the
+   * edge it scrolls on its own), so a bar dragged to the edge goes on with the days that come into view.
+   */
+  function track(): void {
+    if (held === null || move === null) return;
+    const way = held.lastX - held.x;
     // Not a drag yet: in a narrow zoom half a day is a few pixels, less than a hand wobbles while it clicks.
     if (!held.dragged && Math.abs(way) < held.slack) return;
-    const days = Math.round(way / dayWidth);
+    const scrolled = scroller ? scroller.scrollLeft - held.scroll0 : 0;
+    const days = Math.round((way + scrolled) / dayWidth);
     if (days !== 0 && !held.dragged) {
       held.dragged = true;
       capture(held.on, held.pointer);
+      held.timer = setInterval(edgeTick, EDGE_EVERY_MS);
     }
     if (days !== move.days) move = { ...move, days };
+  }
+  /** Scroll the picture a step while the pointer of a drag is in the band at its left or right edge. */
+  function edgeTick(): void {
+    if (held === null || !scroller) return;
+    const box = scroller.getBoundingClientRect();
+    // The names are a sticky column over the days: the days begin where it ends.
+    const step = edgeStep(held.lastX, box.left + labelWidth, box.right);
+    if (step === 0) return;
+    const before = scroller.scrollLeft;
+    scroller.scrollLeft = before + step;
+    if (scroller.scrollLeft !== before) track();
   }
   function onUp(event: PointerEvent, cancelled = false): void {
     if (held === null || event.pointerId !== held.pointer) return;
@@ -248,6 +295,7 @@
     move = null;
   }
   function letGo(): void {
+    if (held?.timer) clearInterval(held.timer);
     held = null;
     follow(false);
   }
@@ -259,7 +307,10 @@
     change.call(window, 'blur', onLost);
   }
   // A view that goes away while a pointer is held leaves no listener behind.
-  $effect(() => () => follow(false));
+  $effect(() => () => {
+    follow(false);
+    if (held?.timer) clearInterval(held.timer);
+  });
   function open(id: string): void {
     if (clickEaten) {
       clickEaten = false;
@@ -316,8 +367,9 @@
       // Shift moves the part under the focus (the name stands for the whole bar); nothing is written before Shift is
       // let go, so that several days are one change.
       const days = sideways !== 0 ? sideways : week;
-      if (days === 0 || app.locked || held !== null) return;
+      if (days === 0 || held !== null) return;
       event.preventDefault();
+      if (app.refusesKeyWrite()) return;
       const part: BarPart = column === 'name' || !partsOf(bar).includes(column) ? 'body' : column;
       const before = move !== null && move.id === id && move.part === part && move.by === 'keys' ? move.days : 0;
       move = { id, part, days: before + days, by: 'keys', from: column };
@@ -422,7 +474,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="bar {bar.kind}"
-      class:overdue={bar.kind !== 'start' && task.status !== 'parked' && isOverdue(task.due, app.today)}
+      class:overdue={late(bar)}
       class:moving={movingId === task.id}
       class:cut-left={at.cutLeft}
       class:cut-right={at.cutRight}
@@ -470,6 +522,8 @@
           onpointerdown={(e) => onDown(e, bar, 'end', true)}
         ></button>
       {/if}
+      <!-- Late is a sign as well as a colour; its word is in the name of the bar. -->
+      {#if late(bar)}<span class="late" aria-hidden="true" data-late>⚑</span>{/if}
     </div>
   {/if}
 {/snippet}
@@ -492,13 +546,13 @@
       {#if mode === 'planned'}<button type="button" onclick={toToday}>{t('timeline.today')}</button>{/if}
       <label data-hint={t('hint.form.timeline.zoom')}>
         <span>{t('timeline.zoom')}</span>
-        <select data-timeline-zoom value={zoom} onchange={(e) => (zoom = e.currentTarget.value as TimelineZoom)}>
+        <select data-timeline-zoom value={zoom} onchange={(e) => app.setTimelinePrefs({ ...app.timelinePrefs, zoom: e.currentTarget.value as TimelineZoom })}>
           {#each TIMELINE_ZOOMS as z (z)}<option value={z}>{t(`timeline.zoom.${z}` as Key)}</option>{/each}
         </select>
       </label>
       <label data-hint={t('hint.form.timeline.group')}>
         <span>{t('timeline.group')}</span>
-        <select data-timeline-group value={grouping} onchange={(e) => (grouping = e.currentTarget.value as TimelineGrouping)}>
+        <select data-timeline-group value={grouping} onchange={(e) => app.setTimelinePrefs({ ...app.timelinePrefs, grouping: e.currentTarget.value as TimelineGrouping })}>
           {#each TIMELINE_GROUPINGS as g (g)}<option value={g}>{t(`timeline.group.${g}` as Key)}</option>{/each}
         </select>
       </label>
@@ -975,6 +1029,16 @@
   }
   .bar.overdue {
     border-color: var(--warn);
+  }
+  .late {
+    position: absolute;
+    left: 100%;
+    top: 50%;
+    translate: 2px -50%;
+    color: var(--warn);
+    font-size: 0.75rem;
+    line-height: 1;
+    pointer-events: none;
   }
   .bar.overdue .end {
     background: var(--warn);

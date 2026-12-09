@@ -3,11 +3,12 @@
 // writes once, when Shift is let go; Escape gives the move up. A group folds, an arrow joins a task to the one that
 // waits for it, and the fields of the table write a date. Dragging and the real engine are the browser tests'.
 import { flushSync, mount, tick, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import { addDays } from '../lib/calendar';
 import type { TaskEntry } from '../lib/contract';
 import { task } from '../lib/fixtures';
+import { translate } from '../lib/i18n';
 import TimelineView from './TimelineView.svelte';
 
 type Made = ReturnType<typeof make>;
@@ -52,6 +53,7 @@ const sent = (m: Made): string[] =>
   m.hub.sent.flatMap((r) => r.ops.map((op) => (op.op === 'set' ? `${op.id} ${JSON.stringify(op.patch)}` : op.op)));
 
 afterEach(() => {
+  vi.useRealTimers();
   if (mounted) void unmount(mounted);
   mounted = undefined;
   made?.app.stop();
@@ -325,6 +327,99 @@ describe('TimelineView', () => {
     await settle();
     expect(sent(m)).toEqual([]);
     expect(root.querySelector<HTMLInputElement>('[data-table-task="pub/first"] input')?.disabled).toBe(true);
+  });
+
+  it('scrolls the picture while a bar is held at its edge, and counts the way scrolled into the move', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const { m, root, today } = await show();
+    const scroller = root.querySelector<HTMLElement>('.scroll')!;
+    let left = 0;
+    Object.defineProperty(scroller, 'scrollLeft', { get: () => left, set: (v: number) => (left = v), configurable: true });
+    scroller.getBoundingClientRect = () => ({ left: 0, right: 600, top: 0, bottom: 300, width: 600, height: 300, x: 0, y: 0, toJSON: () => ({}) });
+    const pointer = (type: string, x: number, on: EventTarget): void => {
+      const init = { bubbles: true, cancelable: true, clientX: x, clientY: 10, button: 0 };
+      const event = typeof PointerEvent === 'function' ? new PointerEvent(type, { ...init, pointerId: 1, pointerType: 'mouse' }) : new MouseEvent(type, init);
+      if (!('pointerId' in event)) Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: 'mouse' } });
+      on.dispatchEvent(event);
+    };
+    const first = bar(root, 'pub/first');
+    pointer('pointerdown', 300, first);
+    pointer('pointermove', 330, document.body);
+    flushSync();
+    // In the middle nothing scrolls, however long it is held.
+    await vi.advanceTimersByTimeAsync(160);
+    expect(left).toBe(0);
+    expect(bar(root, 'pub/first').dataset.from).toBe(addDays(today, 2));
+    // At the right edge (the picture is 600 wide here) it scrolls on its own, and the bar follows the days that come.
+    pointer('pointermove', 590, document.body);
+    await vi.advanceTimersByTimeAsync(16 * 5);
+    flushSync();
+    expect(left).toBeGreaterThan(0);
+    const days = Math.round((590 - 300 + left) / 14);
+    expect(bar(root, 'pub/first').dataset.from).toBe(addDays(today, days));
+    expect(days).toBeGreaterThan(Math.round((590 - 300) / 14));
+    // Let go: it ends there and writes the days it was moved by; nothing scrolls any more.
+    pointer('pointerup', 590, document.body);
+    await settle();
+    const before = left;
+    await vi.advanceTimersByTimeAsync(160);
+    expect(left).toBe(before);
+    expect(sent(m)).toEqual([`pub/first {"start":"${addDays(today, days)}","due":"${addDays(today, days + 4)}"}`]);
+    // And back at the left edge, the other way.
+    pointer('pointerdown', 300, bar(root, 'pub/first'));
+    pointer('pointermove', 330, document.body);
+    pointer('pointermove', 245, document.body);
+    await vi.advanceTimersByTimeAsync(16 * 3);
+    expect(left).toBeLessThan(before);
+    pointer('pointercancel', 245, document.body);
+  });
+
+  it('refuses a press and Shift with an arrow while a write is on its way, with the word, not silently', async () => {
+    const { m, root } = await show();
+    (m.app as unknown as { saving: boolean }).saving = true;
+    const end = control(root, 'pub/first', 'end');
+    end.focus();
+    key(end, 'keydown', 'ArrowRight', { shiftKey: true });
+    key(end, 'keyup', 'Shift');
+    await settle();
+    expect(m.app.toast).toEqual({ kind: 'error', text: translate(m.app.lang, 'write.busy') });
+    expect(sent(m)).toEqual([]);
+    m.app.dismissToast();
+    const first = bar(root, 'pub/first');
+    const init = { bubbles: true, cancelable: true, clientX: 100, clientY: 10, button: 0 };
+    first.dispatchEvent(typeof PointerEvent === 'function' ? new PointerEvent('pointerdown', { ...init, pointerId: 1, pointerType: 'mouse' }) : new MouseEvent('pointerdown', init));
+    flushSync();
+    expect(m.app.toast).toEqual({ kind: 'error', text: translate(m.app.lang, 'write.busy') });
+    expect(first.classList.contains('moving')).toBe(false);
+  });
+
+  it('says a late bar in words and with a sign, not by its colour alone', async () => {
+    const { root } = await show({}, (today) => [
+      task('pub/late', { title: 'Late one', start: addDays(today, -9), due: addDays(today, -3), etag: 'e1' }),
+      task('pub/parked', { title: 'Parked one', status: 'parked', due: addDays(today, -3), etag: 'e1' }),
+    ]);
+    const late = bar(root, 'pub/late');
+    expect(late.querySelector('[data-late]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(late.querySelector('[data-column="body"]')?.getAttribute('aria-label')).toMatch(/überfällig|overdue/i);
+    // On time, and parked (waits on purpose), are not late.
+    expect(bar(root, 'pub/first').querySelector('[data-late]')).toBeNull();
+    expect(bar(root, 'pub/parked').querySelector('[data-late]')).toBeNull();
+    expect(bar(root, 'pub/first').querySelector('[data-column="body"]')?.getAttribute('aria-label')).not.toMatch(/überfällig|overdue/i);
+  });
+
+  it('remembers the zoom and the grouping over a restart', async () => {
+    const { m, root } = await show();
+    const zoom = root.querySelector<HTMLSelectElement>('select[data-timeline-zoom]')!;
+    zoom.value = 'week';
+    zoom.dispatchEvent(new Event('change', { bubbles: true }));
+    const group = root.querySelector<HTMLSelectElement>('select[data-timeline-group]')!;
+    group.value = 'area';
+    group.dispatchEvent(new Event('change', { bubbles: true }));
+    flushSync();
+    expect(m.prefs.get('tasks-desktop.timeline')).toBe('{"zoom":"week","grouping":"area"}');
+    const next = make({ token: 't', prefs: m.prefs });
+    expect(next.app.timelinePrefs).toEqual({ zoom: 'week', grouping: 'area' });
+    next.app.stop();
   });
 
   it('says so when no task has a date, and still offers the table', async () => {

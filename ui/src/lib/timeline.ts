@@ -15,6 +15,44 @@ export const DAY_WIDTH: Record<TimelineZoom, number> = { week: 40, month: 14, qu
 export type TimelineGrouping = 'plan' | 'area';
 export const TIMELINE_GROUPINGS: readonly TimelineGrouping[] = ['plan', 'area'];
 
+/** What the timeline remembers of the person's choice: the zoom and how the rows are grouped. */
+export interface TimelinePrefs {
+  zoom: TimelineZoom;
+  grouping: TimelineGrouping;
+}
+
+export const DEFAULT_TIMELINE_PREFS: TimelinePrefs = { zoom: 'month', grouping: 'plan' };
+
+/** Read what was stored; a missing, damaged or unknown value is the default for that field. */
+export function parseTimelinePrefs(raw: string | null): TimelinePrefs {
+  try {
+    const doc = JSON.parse(raw ?? 'null') as { zoom?: unknown; grouping?: unknown } | null;
+    const zoom = TIMELINE_ZOOMS.find((z) => z === doc?.zoom);
+    const grouping = TIMELINE_GROUPINGS.find((g) => g === doc?.grouping);
+    return { zoom: zoom ?? DEFAULT_TIMELINE_PREFS.zoom, grouping: grouping ?? DEFAULT_TIMELINE_PREFS.grouping };
+  } catch {
+    return { ...DEFAULT_TIMELINE_PREFS };
+  }
+}
+
+/** How wide the band at each side of the picture is where a dragged bar makes it scroll, in pixels. */
+export const EDGE_BAND = 48;
+/** The most pixels the picture scrolls in one step (every 16 ms) at the very edge or beyond it. */
+export const EDGE_MAX_STEP = 20;
+
+/**
+ * How far the picture scrolls in one step for a pointer at `x`, when the days are seen between `left` (the end of the
+ * names) and `right`: nothing in the middle, faster the nearer the edge, at most [`EDGE_MAX_STEP`] at the edge and
+ * beyond it. Negative: to the left.
+ */
+export function edgeStep(x: number, left: number, right: number): number {
+  const band = Math.min(EDGE_BAND, Math.max(0, (right - left) / 3));
+  if (band <= 0) return 0;
+  if (x < left + band) return -Math.ceil(EDGE_MAX_STEP * Math.min(1, (left + band - x) / band));
+  if (x > right - band) return Math.ceil(EDGE_MAX_STEP * Math.min(1, (x - (right - band)) / band));
+  return 0;
+}
+
 const DAY_MS = 86_400_000;
 /** How far back and forward of today the timeline reaches at most (a bar is cut there, not drawn for years). */
 export const DAYS_BEFORE = 366;
