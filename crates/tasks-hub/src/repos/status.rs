@@ -2,7 +2,7 @@
 //! commit (green, red, running, queued, waiting for approval), as terminal.nvim shows it (`:Terminal repos`,
 //! `docs/repos.md` there; the rules are the same, measured on the same runs).
 //!
-//! The hub asks `git status --porcelain=v1 -b` and `gh run list --event push` in the folder of the repo, through
+//! The hub asks `git status --porcelain=v1 -b` and `gh run list --event push` (of the checked-out branch) in the folder of the repo, through
 //! [`Tools`] (the real one starts them as children of the hub, `appkit_core::child`: no shell, a time limit, a limit
 //! for the output; the tests hand in a `git` and a `gh` that only answer). `gh` uses its own login; the hub reads no
 //! token. The questions are throttled per repo: `git` at most every few seconds, `gh` once a minute, also after a
@@ -71,6 +71,24 @@ const GIT_STATUS: [&str; 6] = [
 
 /// The step a job fails in when the runner refuses it (`Set up job` on a GitHub-hosted runner).
 const SETUP_STEPS: [&str; 2] = ["Set up runner", "Set up job"];
+
+/// What `gh run list` is asked with: the pushes, newest first, of the branch that is checked out (a red push to a side
+/// branch must not colour the repo; with no plain branch name, e.g. a detached head, all branches). One word with `=`,
+/// so a name can never be read as an option, and only a plain name ever gets here ([`plain_branch`]).
+fn list_args(branch: Option<&str>) -> Vec<String> {
+    let mut args: Vec<String> = ["run", "list", "--event", "push", "--limit", LIST_LIMIT]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    if let Some(branch) = branch.filter(|b| !b.starts_with('-')) {
+        args.push(format!("--branch={branch}"));
+    }
+    args.extend([
+        "--json".to_owned(),
+        "databaseId,status,conclusion,headSha,url".to_owned(),
+    ]);
+    args
+}
 
 /// The checkout of a repo.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -413,6 +431,8 @@ enum CiRow {
 struct Row {
     local: Option<(Instant, Result<Local, &'static str>)>,
     ci: Option<(Instant, CiRow)>,
+    /// The branch the CI answer is for (`None`: all branches, as for a detached head); another branch asks again.
+    ci_branch: Option<String>,
 }
 
 /// Why `gh` did not answer, from what it wrote: a word of a fixed set (its own text may name a folder).
@@ -519,23 +539,10 @@ impl Status {
         }
     }
 
-    async fn ci(&self, folder: &Path) -> CiRow {
-        let list = self
-            .ask(
-                Tool::Gh,
-                &[
-                    "run",
-                    "list",
-                    "--event",
-                    "push",
-                    "--limit",
-                    LIST_LIMIT,
-                    "--json",
-                    "databaseId,status,conclusion,headSha,url",
-                ],
-                folder,
-            )
-            .await;
+    async fn ci(&self, folder: &Path, branch: Option<&str>) -> CiRow {
+        let args = list_args(branch);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let list = self.ask(Tool::Gh, &args, folder).await;
         let said = match list {
             Ok(said) if said.code == Some(0) => said,
             Ok(said) => return CiRow::Unavailable(why_not(&said.stderr)),
@@ -683,12 +690,16 @@ impl Status {
         } else {
             self.ci_every
         };
+        // The CI is asked for the branch that is checked out now: another branch than the held answer's asks again.
+        let branch = local.as_ref().ok().and_then(|l| l.branch.clone());
         let ci = match &held.ci {
-            Some((at, ci)) if !due(Some(*at), ci_every) => (*at, ci.clone()),
+            Some((at, ci)) if !due(Some(*at), ci_every) && held.ci_branch == branch => {
+                (*at, ci.clone())
+            }
             // A folder that is no checkout has no CI to ask for.
             _ if local.is_err() => (now, CiRow::Unavailable("no_remote")),
             _ => {
-                let ci = self.ci(folder).await;
+                let ci = self.ci(folder, branch.as_deref()).await;
                 (Instant::now(), ci)
             }
         };
@@ -697,6 +708,7 @@ impl Status {
             Row {
                 local: Some((local_at, local.clone())),
                 ci: Some(ci.clone()),
+                ci_branch: branch,
             },
         );
         let local = match local {
@@ -905,6 +917,8 @@ mod tests {
         list: Mutex<Option<Result<Said, Silent>>>,
         jobs: Mutex<HashMap<String, String>>,
         asked: Mutex<Vec<String>>,
+        /// The whole argument list of each `gh run list`.
+        lists: Mutex<Vec<String>>,
     }
 
     fn ok(stdout: &str) -> Result<Said, Silent> {
@@ -941,6 +955,9 @@ mod tests {
                         .collect::<Vec<_>>()
                         .join(" ")
                 ));
+                if tool == Tool::Gh && args.get(1) == Some(&"list") {
+                    self.lists.lock().unwrap().push(args.join(" "));
+                }
                 // A real program takes its time: whoever else waits gets a turn meanwhile.
                 tokio::task::yield_now().await;
                 match (tool, args.get(1).copied()) {
@@ -1158,6 +1175,93 @@ mod tests {
         for name in ["GIT_DIR", "GIT_WORK_TREE", "GH_REPO", "GH_HOST"] {
             assert!(NOT_INHERITED.contains(&name), "{name}");
         }
+    }
+
+    #[tokio::test]
+    async fn the_ci_is_asked_for_the_checked_out_branch_and_again_when_it_changes() {
+        let fake = Arc::new(Fake::default());
+        *fake.git.lock().unwrap() = Some(ok("## feature/x...origin/feature/x\n"));
+        // No interval for git, a long one for gh: only a change of the branch may ask gh again.
+        let status = Status::new(Arc::clone(&fake) as Arc<dyn Tools>)
+            .with_intervals(Duration::ZERO, Duration::from_secs(7200));
+        let folder = Path::new(FOLDER.as_str());
+        status.look(folder, false).await;
+        status.look(folder, false).await;
+        assert_eq!(
+            fake.lists.lock().unwrap().len(),
+            1,
+            "same branch, held answer"
+        );
+        assert!(
+            fake.lists.lock().unwrap()[0].contains(" --branch=feature/x "),
+            "{:?}",
+            fake.lists
+        );
+        *fake.git.lock().unwrap() = Some(ok("## main...origin/main\n"));
+        status.look(folder, false).await;
+        let lists = fake.lists.lock().unwrap().clone();
+        assert_eq!(lists.len(), 2, "{lists:?}");
+        assert!(lists[1].contains(" --branch=main "), "{lists:?}");
+        // A detached head has no branch to ask for: all branches, as before.
+        *fake.git.lock().unwrap() = Some(ok("## HEAD (no branch)\n"));
+        status.look(folder, false).await;
+        let lists = fake.lists.lock().unwrap().clone();
+        assert_eq!(lists.len(), 3, "{lists:?}");
+        assert!(!lists[2].contains("--branch"), "{lists:?}");
+        // A name that looks like an option is never passed.
+        assert!(!list_args(Some("-x"))
+            .iter()
+            .any(|a| a.starts_with("--branch")));
+    }
+
+    /// `git status` as the hub asks it must not start the program a checkout's own config names as `core.fsmonitor`:
+    /// the folder of a tile may be a clone of somebody else's repository. A hook that leaves a mark shows it.
+    #[test]
+    fn git_status_as_asked_does_not_start_the_fsmonitor_of_the_checkout() {
+        use std::process::Command;
+        let dir = hub_testkit::scratch::Scratch::new("status-fsmonitor");
+        let run = |args: &[&str]| {
+            Command::new("git")
+                .args(args)
+                .current_dir(dir.path())
+                .output()
+        };
+        let Ok(init) = run(&["init", "-q"]) else {
+            println!("n/a  git is not installed");
+            return;
+        };
+        assert!(init.status.success());
+        let mark = dir.path().join("fsmonitor-ran");
+        let hook = dir.path().join("hook.sh");
+        // Forward slashes: the path is read by `sh`.
+        let slashed = |p: &Path| {
+            p.display()
+                .to_string()
+                .replace(std::path::MAIN_SEPARATOR, "/")
+        };
+        std::fs::write(
+            &hook,
+            format!("#!/bin/sh\necho ran > '{}'\nexit 1\n", slashed(&mark)),
+        )
+        .unwrap();
+        let hook_path = slashed(&hook);
+        assert!(
+            run(&["config", "core.fsmonitor", &format!("sh '{hook_path}'")])
+                .unwrap()
+                .status
+                .success()
+        );
+        // The control: git as it comes starts the hook (else this test would prove nothing here).
+        let _ = run(&["status", "--porcelain=v1", "-b"]);
+        if !mark.exists() {
+            println!("n/a  this git does not start a fsmonitor hook");
+            return;
+        }
+        std::fs::remove_file(&mark).unwrap();
+        // The hub's own arguments.
+        let said = run(&GIT_STATUS).unwrap();
+        assert!(said.status.success(), "{said:?}");
+        assert!(!mark.exists(), "the fsmonitor of the checkout was started");
     }
 
     #[tokio::test]

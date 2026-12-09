@@ -9,7 +9,7 @@
   import { SvelteMap } from 'svelte/reactivity';
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
-  import { byUrgency, CI_SIGN, inTurns, LOCAL_SIGN, type RepoStatus } from '../lib/repoStatus';
+  import { ASK_LIMIT_MS, byUrgency, CI_SIGN, inTurns, LOCAL_SIGN, withLimit, type RepoStatus } from '../lib/repoStatus';
   import Info from 'appkit-ui/Info.svelte';
   import { markHidden } from '../lib/text';
 
@@ -66,7 +66,7 @@
     await inTurns(asked, WIDTH, async (id) => {
       if (!alive) return;
       try {
-        states.set(id, await app.repoStatus(id, fresh));
+        states.set(id, await withLimit(app.repoStatus(id, fresh), ASK_LIMIT_MS));
       } catch {
         states.set(id, 'failed');
       }

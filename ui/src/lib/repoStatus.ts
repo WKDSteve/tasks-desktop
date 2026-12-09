@@ -115,6 +115,31 @@ export function byUrgency<T extends { name: string; status: RepoStatus | null }>
 }
 
 /**
+ * How long the page waits for the answer for one repo. The hub may take about 105 s at worst (15 s `git`, 15 s the list of
+ * runs, up to five lookups of failed runs of 15 s each) when `gh` hangs; a row says "no answer" after this and the next
+ * round asks again. 30 s is the two limits of one process on the way to the answer of a common repo, with a little
+ * air; the hub is not told to stop (it keeps its own limits).
+ */
+export const ASK_LIMIT_MS = 30_000;
+
+/** `promise`, or a rejection when it is not settled after `ms` (the timer is gone as soon as it settles). */
+export function withLimit<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('no answer in time')), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
+  });
+}
+
+/**
  * Run `task` for every item, `width` at a time (the hub starts a `git` and a `gh` for each repo: a page with thirty
  * tiles must not start sixty processes at once). Resolves when all are through; a task that fails stops nothing.
  */

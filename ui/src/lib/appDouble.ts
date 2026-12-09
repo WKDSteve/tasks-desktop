@@ -1004,8 +1004,11 @@ export class FakeHub {
   /** The state of the repos: what was asked (`<id>` or `<id> fresh`), and what the hub answers for an id (none: it fails). */
   statusAsked: string[] = [];
   statuses: Record<string, RepoStatus> = {};
+  /** Held until resolved: the answer for the ids in it never comes (a hub whose `gh` hangs). */
+  statusHang: Set<string> = new Set();
   async repoStatus(id: string, fresh: boolean): Promise<RepoStatus> {
     this.statusAsked.push(fresh ? `${id} fresh` : id);
+    if (this.statusHang.has(id)) await new Promise<never>(() => undefined);
     const status = this.statuses[id];
     if (!status) throw new ApiError(502, 'failed', 'no answer');
     return status;

@@ -799,8 +799,10 @@ arguments as a list, no shell, 15 s, at most 1 MiB of output, ended with everyth
 
 - `git -c core.fsmonitor=false status --porcelain=v1 -b --untracked-files=normal`: clean, changed files, commits ahead and behind. The
   `core.fsmonitor` of the checkout's own config is switched off: it names a program `git status` would start, and the
-  folder of a tile may be a clone of somebody else's repository;
-- `gh run list --event push --limit 10 --json ...`, and for at most five failed runs of the newest commit
+  folder of a tile may be a clone of somebody else's repository (a test starts a real `git` with a hook named as the
+  `core.fsmonitor` of its checkout and shows that the hub's arguments do not run it);
+- `gh run list --event push --limit 10 --branch=<checked-out branch> --json ...` (the branch only when `git` named a plain
+  one; a red push to a side branch does not colour the repo), and for at most five failed runs of the newest commit
   `gh run view <id> --json jobs`: a run refused by the runner guard (every failed job failed only in its setup step) is
   *waiting for approval*, not red.
 
@@ -808,7 +810,8 @@ arguments as a list, no shell, 15 s, at most 1 MiB of output, ended with everyth
 without what would point them at another repository (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GH_REPO`,
 `GH_HOST` and the like). **A tile is a checkout the person trusts:** `git status` still runs what a checkout's own
 config asks of it besides the file monitor (a `filter` of its `.gitattributes`, the config of its submodules), so a
-folder unpacked from an archive of unknown origin should not be made a tile. Both programs run with prompts switched off
+folder unpacked from an archive of unknown origin should not be made a tile (decided: this sentence is the whole warning;
+the view shows no hint per tile, as the person who adds a folder chose it). Both programs run with prompts switched off
 (`GIT_TERMINAL_PROMPT=0`, `GH_PROMPT_DISABLED=1`) and `git` without optional locks. The questions are throttled per repo
 in the hub, whatever the page asks: `git` at most every 5 s, `gh` at most once a minute (a `fresh` look asks `git`
 again, not sooner than 1 s after its last answer (it waits for the rest of that second), and `gh` only when its answer

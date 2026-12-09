@@ -6,7 +6,7 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make } from '../lib/appDouble';
 import type { HubRepos } from '../lib/repos';
-import type { RepoStatus } from '../lib/repoStatus';
+import { ASK_LIMIT_MS, type RepoStatus } from '../lib/repoStatus';
 import RepoStatusView from './RepoStatusView.svelte';
 
 type Made = ReturnType<typeof make>;
@@ -82,6 +82,31 @@ describe('RepoStatusView', () => {
     expect(row(root, 'bbbb0002').textContent).toContain('bbbbbbb');
     expect(row(root, 'aaaa0001').textContent).toContain('sauber');
     expect(row(root, 'dddd0004').textContent).toContain('nicht geantwortet');
+  });
+
+  it('gives up on a repo the hub does not answer for after its limit and says so, the others are shown', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const m = make({ token: 't' });
+    made = m;
+    (m.hub as unknown as { repos: () => Promise<HubRepos> }).repos = async () => TILES;
+    m.hub.statuses = { ...STATES };
+    m.hub.statusHang = new Set(['aaaa0001']);
+    await m.app.start(null);
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted = mount(RepoStatusView, { target: root, props: { app: m.app } });
+    flushSync();
+    await settle();
+    // Under way: the hung repo is still asked, the others are through.
+    expect(row(root, 'aaaa0001').textContent).toContain('Frage ab');
+    expect(row(root, 'bbbb0002').dataset.ci).toBe('red');
+    await vi.advanceTimersByTimeAsync(ASK_LIMIT_MS - 1);
+    await settle();
+    expect(row(root, 'aaaa0001').textContent).toContain('Frage ab');
+    await vi.advanceTimersByTimeAsync(2);
+    await settle();
+    expect(row(root, 'aaaa0001').textContent).toContain('nicht geantwortet');
+    expect(row(root, 'aaaa0001').textContent).not.toContain('Frage ab');
   });
 
   it('gives every state a sign and a word: a light is not a colour alone', async () => {
