@@ -800,6 +800,18 @@ export class App {
    * Write what is typed into the entries of a checklist at once and wait for it: true when nothing unsaved is left
    * (what is in a conflict or failed stays, and the caller does not leave the page then).
    */
+  /**
+   * Leaving the folder of the web variant must stay inside the click (the browser asks for a folder only there), so it
+   * cannot wait for the writes of the checklists: while something is not saved it is refused, the writes start, and the
+   * person tries again in a moment.
+   */
+  refusedWhileChecklistUnsaved(): boolean {
+    if (!this.hasChecklistUnsaved) return false;
+    void this.saveChecklists();
+    this.say('error', 'vault.switch.saving');
+    return true;
+  }
+
   async saveChecklists(): Promise<boolean> {
     await Promise.all([
       ...[...this.checklistFlush.values()].map((flush) => flush()),
@@ -7069,6 +7081,7 @@ export class App {
 
   /** Leave this folder for the way in, where another one is chosen. */
   chooseFolder(): void {
+    if (this.refusedWhileChecklistUnsaved()) return;
     this.env.chooseFolder?.();
   }
 
@@ -7095,7 +7108,7 @@ export class App {
     const vaults = this.env.folderVaults;
     if (!vaults || this.folderSwitching) return;
     if (this.folderVaultList?.find((v) => v.id === id)?.active) return;
-    if (this.refusedWhileSaving()) return;
+    if (this.refusedWhileSaving() || this.refusedWhileChecklistUnsaved()) return;
     this.folderSwitching = true;
     let result: Awaited<ReturnType<typeof vaults.select>>;
     try {

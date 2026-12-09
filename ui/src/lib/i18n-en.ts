@@ -2304,6 +2304,7 @@ const en = {
   'board.stage': 'Stage {n}',
   'write.saved_many': 'Saved ({n} files written, the order is renumbered there).',
   'write.renumbered': '{n} files written, the order is renumbered there.',
+  'vault.switch.saving': 'An entry of a list is not saved yet (see the entry): it is being saved now, or it waits for you. Try again in a moment.',
   'vault.switch.unsaved': 'An entry of a list has changes that could not be saved (see the entry). Settle them first, then switch the vault.',
   'write.busy': 'Still saving - try again in a moment.',
   'plan.new.unknown': 'The engine did not answer; the name is not known yet.',

@@ -120,8 +120,10 @@
   let maybe: { sentOn: string; values: { title: string; tags: string; text: string } } | null = null;
   /** The way back of the last pause written, offered beside "Saved" (one step per pause, no toast for each). */
   let lastUndo = $state<Op[] | null>(null);
-  /** The version the last Undo made: the fields take it when the list shows it, as their own, not as another's. */
-  let undoneTo: string | null = null;
+  /** Why the last write failed (the engine's code): a draft of an entry that is gone is not kept. */
+  let failedCode = '';
+  /** The entry left the page: what its writes meet is told by the page's toast, its notice is gone. */
+  let destroyed = false;
   /** The page's toast said the failure or conflict already (no answer came): the notice here is not said again. */
   let told = $state(false);
   /** Why the engine refused the last write (its message), shown with the failure. */
@@ -210,6 +212,7 @@
       autosave = 'saving';
       told = false;
       reason = '';
+      failedCode = '';
       // Checked again right before the write, in the same turn: another waiting write may have gone first.
       while (app.saving) await app.whenIdle();
       doneWanted = null;
@@ -220,9 +223,10 @@
       const values = change ? { ...change.now, title: change.patch.title ?? stored.title } : stored;
       // An answer says itself beside the fields: a success in the status line (with its Undo), a conflict or a failure
       // in the notice below them. No toast, so nothing is said twice, and no toast of another write is replaced at each
-      // pause. Only what came without an answer is told by the page's toast (`told`).
+      // pause. What came without an answer, and a failure of an entry that left the page, is told by the page's toast
+      // (`told`).
       const result = await app.write([{ op: 'entry_set', id, if_match: sentOn, ...change?.patch, ...(done === null ? {} : { done }), ...(favorite === null ? {} : { favorite }) }], {
-        onAnswer: () => true,
+        onAnswer: (r) => !destroyed || r.results.every((x) => x.ok),
       });
       const answer = result?.results[0];
       // The write after it read the list again: a version that shows what the fields stand on is no conflict.
@@ -250,7 +254,10 @@
         // No answer: it may have been written. The version that shows what was sent is then the fields' own.
         if (result === null && !app.lastWriteUnsent) maybe = { sentOn, values };
         // Without an answer the page's toast said what happened (no answer, refused as a whole, read only).
-        told = result === null && !app.lastWriteUnsent;
+        // An entry that left the page has no notice of its own: the page's toast says it (and an entry hung in again
+        // does not say it twice).
+        told = (result === null && !app.lastWriteUnsent) || destroyed;
+        failedCode = answer?.error?.code ?? '';
         reason = answer?.error?.code === 'conflict' ? '' : (answer?.error?.message ?? '');
         autosave = answer?.error?.code === 'conflict' ? 'conflict' : 'failed';
         return;
@@ -333,17 +340,6 @@
   /** A version of the open entry that came: taken, or a conflict with what was typed, or the fields' own. */
   function judge(etag: string): void {
     if (running) return;
-    // The version the Undo of a pause made: the fields take it (what was typed since went back with the pause).
-    if (undoneTo !== null && etag === undoneTo) {
-      undoneTo = null;
-      if (unsaved()) {
-        base = etag;
-        stored = theirsNow();
-        schedule();
-      } else adopt();
-      autosave = 'idle';
-      return;
-    }
     // The list shows the last write of the fields: their tick is the entry's now.
     if (etag === base) {
       doneSent = null;
@@ -415,8 +411,10 @@
   // conflict, a failure) is kept by the page and comes back when the entry is opened again.
   onDestroy(() => {
     const id = entry.id;
+    destroyed = true;
     const keep = (): void => {
-      if ((autosave === 'conflict' || autosave === 'failed') && unsaved()) {
+      // An entry deleted (here or elsewhere) or made a task keeps no draft: there is nothing to write it to.
+      if (!gone && failedCode !== 'not_found' && (autosave === 'conflict' || autosave === 'failed') && unsaved()) {
         app.checklistDrafts.set(id, { title, tags, text, base, stored });
       }
       // Its draft, if any, is what is not saved now; the entry itself is gone from the page, unless it was hung in again
@@ -449,14 +447,15 @@
     textField?.focus();
     if (running) await running;
     stopTimer();
-    // What was typed since the pause goes back with it: the fields stand where the pause began, and the version the Undo
-    // makes is theirs. Should the Undo not go through, what was typed comes back into the fields (and is saved again).
-    const typed = unsaved() ? { title, tags, text } : null;
-    if (typed) {
-      title = stored.title;
-      tags = stored.tags;
-      text = stored.text;
-    }
+    // The fields go back to where the pause began at once, what was typed since goes with it: the values of the Undo are
+    // theirs, and what is typed from now on goes on from them. Should the Undo not go through, the fields come back.
+    const before = { title, tags, text, stored };
+    const back = ops.find((op) => op.op === 'entry_set' && op.id === entry.id);
+    const to = back?.op === 'entry_set' ? back : undefined;
+    title = to?.title ?? stored.title;
+    tags = to?.tags?.join(' ') ?? stored.tags;
+    text = to?.body ?? stored.text;
+    stored = fields();
     autosave = 'idle';
     running = (async () => {
       while (app.saving) await app.whenIdle();
@@ -464,15 +463,18 @@
       const answer = result?.results[0];
       if (answer?.ok) {
         passed.add(base);
-        if (typeof answer.etag_after === 'string') undoneTo = answer.etag_after;
-      } else if (typed) {
-        title = typed.title;
-        tags = typed.tags;
-        text = typed.text;
+        if (typeof answer.etag_after === 'string') base = answer.etag_after;
+      } else {
+        title = before.title;
+        tags = before.tags;
+        text = before.text;
+        stored = before.stored;
       }
     })().finally(() => {
       running = null;
-      if (open) judge(entry.etag);
+      if (!open) return;
+      judge(entry.etag);
+      if (autosave !== 'conflict' && unsaved()) schedule();
     });
     await running;
   }

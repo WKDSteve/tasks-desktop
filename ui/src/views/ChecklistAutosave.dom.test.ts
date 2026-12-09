@@ -56,11 +56,19 @@ function engine(m: Made): void {
   m.hub.ops = async (request: OpsRequest): Promise<Result> => {
     const result = await answer(request);
     request.ops.forEach((op, i) => {
-      if (op.op !== 'entry_set') return;
+      if (op.op !== 'entry_set' && op.op !== 'entry_delete') return;
       const list = m.hub.checklistEntries.get(LIST) ?? [];
       const at = list.findIndex((e) => e.id === op.id);
-      const was = list[at]!;
       const results = result.results as unknown as Record<string, unknown>[];
+      if (at < 0) {
+        results[i] = { n: i + 1, op: op.op, id: op.id, ok: false, error: { code: 'not_found', message: 'no such entry' } };
+        return;
+      }
+      if (op.op === 'entry_delete') {
+        list.splice(at, 1);
+        return;
+      }
+      const was = list[at]!;
       if (op.if_match !== was.etag) {
         results[i] = { n: i + 1, op: op.op, id: op.id, ok: false, error: { code: 'conflict', message: 'changed meanwhile' } };
         return;
@@ -513,6 +521,48 @@ describe('an open entry saves itself', () => {
 });
 
 describe('what is not saved is known to the page', () => {
+  it('keeps no draft of an entry deleted elsewhere while something was typed into it, and says so', async () => {
+    const { m, root } = await boot();
+    await vi.waitFor(() => expect(m.app.vaultList).not.toBeNull());
+    type(field(root, 'body'), 'Ins Leere');
+    // another device deletes it: it leaves the page, its write meets no entry
+    m.hub.checklistEntries.set(LIST, [entry('b')]);
+    m.app.writes += 1;
+    await settle();
+    expect(root.querySelector(`[data-entry="${ID}"]`)).toBeNull();
+    expect(m.app.checklistDrafts.size).toBe(0);
+    expect(m.app.hasChecklistUnsaved).toBe(false);
+    expect(m.app.toast?.kind).toBe('error');
+    await m.app.selectVault('native');
+    expect(m.hub.vaultCalls).toEqual(['select native']);
+  });
+
+  it('keeps no draft of an entry deleted here after a failed write', async () => {
+    const { m, root } = await boot();
+    const answer = m.hub.ops.bind(m.hub);
+    let refuse = true;
+    m.hub.ops = async (request: OpsRequest): Promise<Result> => {
+      if (refuse && request.ops[0]?.op === 'entry_set') {
+        refuse = false;
+        return {
+          kind: 'tasks.result',
+          ok: false,
+          dry_run: false,
+          results: [{ n: 1, op: 'entry_set', id: ID, ok: false, error: { code: 'io', message: 'disk' } }],
+        } as unknown as Result;
+      }
+      return answer(request);
+    };
+    type(field(root, 'body'), 'Nicht gespeichert');
+    await pause();
+    expect(root.querySelector('[data-entry-failed]')).not.toBeNull();
+    field<HTMLButtonElement>(root, 'delete').click();
+    await settle();
+    expect(root.querySelector(`[data-entry="${ID}"]`)).toBeNull();
+    expect(m.app.checklistDrafts.size).toBe(0);
+    expect(m.app.hasChecklistUnsaved).toBe(false);
+  });
+
   it('counts an entry as unsaved while its pause is not over and while its write is on its way', async () => {
     const { m, root } = await boot();
     expect(m.app.hasChecklistUnsaved).toBe(false);
@@ -606,13 +656,15 @@ describe('Undo of a pause, and what is said once', () => {
     m.hub.holdSnapshot = held;
     field<HTMLButtonElement>(root, 'undo').click();
     await settle();
-    type(field(root, 'body'), 'Gleich danach');
+    // the fields stand where the pause began at once: typing on goes on from there, the pause stays taken back
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Alt');
+    type(field(root, 'body'), 'Alt und mehr');
     m.hub.holdSnapshot = null;
     release();
     await settle();
     expect(root.querySelector('[data-entry-conflict]')).toBeNull();
     await pause();
-    expect(sent(m).at(-1)).toEqual({ op: 'entry_set', id: ID, if_match: 'sha256:v2', body: 'Gleich danach' });
+    expect(sent(m).at(-1)).toEqual({ op: 'entry_set', id: ID, if_match: 'sha256:v2', body: 'Alt und mehr' });
     expect(root.querySelector('[data-entry-conflict]')).toBeNull();
   });
 

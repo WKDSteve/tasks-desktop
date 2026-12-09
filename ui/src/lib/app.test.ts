@@ -5118,6 +5118,34 @@ describe('writing', () => {
         expect(calls).toEqual(['list', 'select b']);
       });
 
+      it('does not leave the folder while an entry of a list holds something unsaved, and starts writing it', async () => {
+        const calls: string[] = [];
+        const folderVaults = {
+          list: async () => (calls.push('list'), listed('a')),
+          select: async (id: string) => (calls.push(`select ${id}`), 'switched' as const),
+        };
+        let chosen = 0;
+        const m = make({ token: 't', mode: 'web', folderVaults, chooseFolder: () => (chosen += 1) });
+        await m.app.loadFolderVaults();
+        let flushed = 0;
+        m.app.checklistPending.add('_list-x/a');
+        m.app.checklistFlush.set('_list-x/a', async () => {
+          flushed += 1;
+        });
+        // inside the click, without waiting: the browser asks for a folder only there
+        await m.app.selectFolderVault('b');
+        m.app.chooseFolder();
+        expect(calls).toEqual(['list']);
+        expect(chosen).toBe(0);
+        expect(flushed).toBe(2);
+        expect(m.app.toast?.text).toBe(translate(m.app.lang, 'vault.switch.saving'));
+        m.app.checklistPending.delete('_list-x/a');
+        await m.app.selectFolderVault('b');
+        m.app.chooseFolder();
+        expect(calls).toEqual(['list', 'select b']);
+        expect(chosen).toBe(1);
+      });
+
       for (const [answer, key] of [
         ['denied', 'web.vault.denied'],
         ['gone', 'web.vault.gone'],
