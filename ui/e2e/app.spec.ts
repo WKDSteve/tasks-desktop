@@ -8985,7 +8985,7 @@ test('the context menu copies a task, the marked ones it is opened on, and the t
   // One task: the right click on its row copies it alone.
   await first.click({ button: 'right' });
   await expect(menu.getByRole('menuitemradio', { name: 'P1' })).toBeVisible();
-  await menu.getByRole('menuitem', { name: 'Copy as Markdown' }).click();
+  await menu.getByRole('menuitem', { name: 'Copy as Markdown', exact: true }).click();
   await expect(page.getByText('1 tasks copied.')).toBeVisible();
   let got = await copied();
   expect(got).toHaveLength(1);
@@ -11231,7 +11231,7 @@ test('a number of Today is a target of the context menu: the tasks it counts are
   await doing.focus();
   await page.keyboard.press('Shift+F10');
   await expect(menu).toBeVisible();
-  await menu.getByRole('menuitem', { name: 'Copy as Markdown' }).focus();
+  await menu.getByRole('menuitem', { name: 'Copy as Markdown', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await copied()).length).toBe(2);
   got = await copied();
