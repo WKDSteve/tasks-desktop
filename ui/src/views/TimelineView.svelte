@@ -221,8 +221,9 @@
   function onDown(event: PointerEvent, bar: Bar, part: BarPart, grab: boolean): void {
     if (event.button !== 0 || held !== null) return;
     if (event.pointerType !== 'mouse' && !grab) return;
-    // A press while a write is on its way (or the page is read only) is refused with the word, not dropped silently.
-    if (app.refusesKeyWrite()) return;
+    // Read only: nothing is held (no grip is offered either), and a click that only opens a task says nothing. A press
+    // while a write is on its way is refused with the word, not dropped silently.
+    if (app.readOnly || app.refusesKeyWrite()) return;
     held = {
       pointer: event.pointerId,
       x: event.clientX,

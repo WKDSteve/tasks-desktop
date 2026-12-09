@@ -327,6 +327,12 @@ describe('TimelineView', () => {
     await settle();
     expect(sent(m)).toEqual([]);
     expect(root.querySelector<HTMLInputElement>('[data-table-task="pub/first"] input')?.disabled).toBe(true);
+    // A press on a bar (to click it open) says nothing in a vault that is read only.
+    m.app.dismissToast();
+    const init = { bubbles: true, cancelable: true, clientX: 100, clientY: 10, button: 0 };
+    bar(root, 'pub/first').dispatchEvent(typeof PointerEvent === 'function' ? new PointerEvent('pointerdown', { ...init, pointerId: 1, pointerType: 'mouse' }) : new MouseEvent('pointerdown', init));
+    flushSync();
+    expect(m.app.toast).toBeNull();
   });
 
   it('scrolls the picture while a bar is held at its edge, and counts the way scrolled into the move', async () => {
