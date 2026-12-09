@@ -195,6 +195,77 @@ describe('an open entry saves itself', () => {
     expect(sent(m)[1]).toEqual({ op: 'entry_set', id: ID, if_match: 'sha256:v1', body: 'Beim Schließen' });
   });
 
+  it('writes nothing when the focus steps from one field to the next, only when it leaves the form', async () => {
+    const { m, root } = await boot();
+    type(field(root, 'body'), 'Weiter');
+    field(root, 'body').dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: field(root, 'tags') }));
+    await settle();
+    expect(sent(m)).toEqual([]);
+    field(root, 'tags').dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }));
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: ID, if_match: 'sha256:a', body: 'Weiter' }]);
+  });
+
+  it('keeps what was typed when the entry is opened again while its write is on its way', async () => {
+    const { m, root } = await boot();
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdOps = held;
+    type(field(root, 'body'), 'X');
+    const toggle = () => root.querySelector<HTMLButtonElement>(`[data-entry="${ID}"] [data-entry-open]`)!.click();
+    toggle();
+    await settle();
+    toggle();
+    await settle();
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('X');
+    m.hub.holdOps = null;
+    release();
+    await settle();
+    await pause();
+    // the old text is never written back over what was typed
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: ID, if_match: 'sha256:a', body: 'X' }]);
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('X');
+  });
+
+  it('keeps what was typed and the conflict when the entry is closed and opened again', async () => {
+    const { m, root } = await boot();
+    type(field(root, 'body'), 'Meins');
+    m.hub.checklistEntries.set(LIST, [entry('a', { etag: 'sha256:a2', text: 'Von anderswo' }), entry('b')]);
+    m.app.writes += 1;
+    await settle();
+    expect(field(root, 'conflict')).not.toBeNull();
+    const toggle = () => root.querySelector<HTMLButtonElement>(`[data-entry="${ID}"] [data-entry-open]`)!.click();
+    toggle();
+    await settle();
+    toggle();
+    await settle();
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Meins');
+    expect(field(root, 'conflict')).not.toBeNull();
+    expect(sent(m)).toEqual([]);
+  });
+
+  it('sends two writes that waited for the same write of the page one after the other, none refused', async () => {
+    const { m, root } = await boot();
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdOps = held;
+    root.querySelector<HTMLInputElement>(`[data-entry="${LIST}/b"] [data-entry-done]`)!.click();
+    await settle();
+    // entry a: typed and closed, its write waits
+    type(field(root, 'body'), 'Von a');
+    root.querySelector<HTMLButtonElement>(`[data-entry="${ID}"] [data-entry-open]`)!.click();
+    await settle();
+    // entry b: opened, typed, its write waits too
+    root.querySelector<HTMLButtonElement>(`[data-entry="${LIST}/b"] [data-entry-open]`)!.click();
+    await settle();
+    type(root.querySelector<HTMLTextAreaElement>(`[data-entry="${LIST}/b"] [data-entry-body]`)!, 'Von b');
+    await pause();
+    m.hub.holdOps = null;
+    release();
+    await settle();
+    await settle();
+    expect(sent(m).map((op) => ('body' in op ? op.body : 'tick'))).toEqual(['tick', 'Von a', 'Von b']);
+    expect(root.querySelector('[data-entry-failed]')).toBeNull();
+  });
+
   it('keeps a blank typed at the end of the text when its own write comes back', async () => {
     const { root } = await boot();
     type(field(root, 'body'), 'Ein Wort ');
@@ -267,6 +338,18 @@ describe('an open entry saves itself', () => {
     field<HTMLButtonElement>(root, 'keep-mine').click();
     await settle();
     expect(sent(m)).toEqual([{ op: 'entry_set', id: ID, if_match: 'sha256:a2', body: 'Noch nicht gespeichert' }]);
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+  });
+
+  it('saves every field of mine over the other version, its title too', async () => {
+    const { m, root } = await boot();
+    type(field(root, 'body'), 'Mein Text');
+    m.hub.checklistEntries.set(LIST, [entry('a', { etag: 'sha256:a2', title: 'Fremder Titel', text: 'Von anderswo' }), entry('b')]);
+    m.app.writes += 1;
+    await settle();
+    field<HTMLButtonElement>(root, 'keep-mine').click();
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: ID, if_match: 'sha256:a2', title: 'Eintrag a', body: 'Mein Text' }]);
     expect(root.querySelector('[data-entry-conflict]')).toBeNull();
   });
 

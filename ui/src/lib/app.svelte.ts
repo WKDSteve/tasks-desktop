@@ -726,12 +726,14 @@ export class App {
   private settling: Promise<void> | null = null;
 
   /**
-   * Settles once no write is under way. A write that must not be lost (a field saved by itself) waits here instead of
-   * being refused: `write` sends nothing while another one is on its way. Called right before `write`, with nothing
-   * awaited between them, the write is sure to be sent (`saving` is set before `write` awaits anything).
+   * Settles once the write under way (if any) has ended. A write that must not be lost (a field saved by itself) waits
+   * here instead of being refused: `write` sends nothing while another one is on its way. Others may wait too, so the
+   * caller checks `saving` again right before `write`, in the same turn (`while (app.saving) await app.whenIdle()`):
+   * `saving` is set before `write` awaits anything. A write without `settling` (`promoteAcross`) is waited for in steps.
    */
   async whenIdle(): Promise<void> {
-    while (this.saving && this.settling) await this.settling;
+    if (!this.saving) return;
+    await (this.settling ?? new Promise<void>((resolve) => setTimeout(resolve, 50)));
   }
   /**
    * How many writes have ended. A control that shows a value the person chose

@@ -166,7 +166,8 @@
       const done = doneWanted;
       if (change === null && done === null) return;
       autosave = 'saving';
-      await app.whenIdle();
+      // Checked again right before the write, in the same turn: another waiting write may have gone first.
+      while (app.saving) await app.whenIdle();
       doneWanted = null;
       const sentOn = base;
       const result = await app.write([{ op: 'entry_set', id, if_match: sentOn, ...change?.patch, ...(done === null ? {} : { done }) }]);
@@ -195,13 +196,15 @@
     untrack(() => {
       if (closing) void flush();
       if (!open) return;
+      // Opened again while its writes are on their way, or with a conflict or a failure said: the fields keep what was
+      // typed (the list may not show the last write yet), and the chain goes on.
+      if (opening && (running !== null || autosave === 'conflict' || autosave === 'failed')) return;
       if (opening) {
         title = entry.title;
         tags = entry.tags.join(' ');
         text = entry.text;
         base = etag;
         stored = fields();
-        passed.clear();
         autosave = 'idle';
         asking = false;
         return;
@@ -239,6 +242,8 @@
   function keepMine(): void {
     passed.add(base);
     base = entry.etag;
+    // Compared with the version there is now: every field that differs from it is written, the title too.
+    stored = valuesOf(entry.title, entry.tags.join(' '), entry.text);
     autosave = 'idle';
     void flush();
   }
@@ -435,7 +440,10 @@
       {#if blocks.length > 0}
         <div class="prose" data-entry-text><Blocks {blocks} headingBase={3} images={imageSource} /></div>
       {/if}
-      <form class="edit" onsubmit={submit} onfocusout={() => void flush()}>
+      <form class="edit" onsubmit={submit} onfocusout={(e) => {
+          // Only when the focus leaves the form: a step from one field to the next (or to a button of the text) is no pause.
+          if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) void flush();
+        }}>
         <div class="field">
           <label class="field" data-hint={t('entry.title.hint')}>
             <span>{t('entry.title')}</span>
