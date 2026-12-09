@@ -12,6 +12,31 @@ export interface ParticipantRow {
   role: string;
 }
 
+/** The class of an area as the hub names it (`HubArea.data_class`); `undefined`: the hub told nothing about the area. */
+export type AreaClass = 'public' | 'internal' | 'private' | 'unclassified';
+
+const WIDTH: Record<'public' | 'internal' | 'private', number> = { public: 0, internal: 1, private: 2 };
+
+/**
+ * The contacts the participant field may suggest for a meeting of an area: those of an area of the same or a narrower
+ * class (a public meeting: public contacts only; an internal one: public and internal; a private one: all), as a private
+ * contact would go with name and role to the phone coupled with a public meeting. The class of an area is the hub's
+ * (`areas.json`), nothing is decided here beyond the order of the three. No class of the meeting's area (not read yet,
+ * unclassified): nothing is left out. A contact of an area with no class counts as private (fail closed, as the hub does).
+ */
+export function suggestable(
+  items: readonly ContactEntry[],
+  meetingArea: string,
+  classOf: (area: string) => AreaClass | undefined,
+): ContactEntry[] {
+  const meeting = classOf(meetingArea);
+  if (meeting === undefined || meeting === 'unclassified') return [...items];
+  return items.filter((c) => {
+    const own = classOf(c.area);
+    return WIDTH[own === undefined || own === 'unclassified' ? 'private' : own] <= WIDTH[meeting];
+  });
+}
+
 /** What the name field offers: the contact names, sorted, once each; the organisation tells two of a name apart. */
 export function nameOptions(items: readonly ContactEntry[]): { value: string; label: string }[] {
   const seen = new Set<string>();

@@ -5,6 +5,7 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
+import type { HubArea } from '../lib/api';
 import type { ContactEntry } from '../lib/contract';
 import MeetingForm from './MeetingForm.svelte';
 
@@ -38,14 +39,15 @@ async function settle(): Promise<void> {
   }
 }
 
-async function open(items: ContactEntry[], caps = ['meetings', 'meeting', 'meeting_ops', 'contacts'], lateMs = 0): Promise<HTMLElement> {
+async function open(items: ContactEntry[], caps = ['meetings', 'meeting', 'meeting_ops', 'contacts'], lateMs = 0, areas?: HubArea[]): Promise<HTMLElement> {
   made = make({ token: 't', now: new Date('2026-11-24T10:00:00').getTime() });
   made.hub.capabilities = caps;
   made.hub.contactItems = items;
+  if (areas) made.hub.areaList = areas;
   if (lateMs > 0) made.hub.holdContacts = new Promise((r) => setTimeout(r, lateMs));
   made.hub.doc = snapshot([]);
   await made.app.start(null);
-  made.app.openMeetingForm({ date: '2026-11-25' });
+  made.app.openMeetingForm({ date: '2026-11-25', ...(areas ? { area: areas[0]!.name } : {}) });
   const root = document.createElement('div');
   document.body.append(root);
   mounted = mount(MeetingForm, { target: root, props: { app: made.app } });
@@ -58,6 +60,10 @@ async function open(items: ContactEntry[], caps = ['meetings', 'meeting', 'meeti
     await vi.waitFor(() => expect(root.querySelectorAll('#meeting-contact-names option').length).toBeGreaterThan(0), { timeout: 5000 });
   }
   return root;
+}
+
+function openWith(items: ContactEntry[], areas: HubArea[]): Promise<HTMLElement> {
+  return open(items, undefined, 0, areas);
 }
 
 async function type(root: HTMLElement, value: string): Promise<HTMLInputElement[]> {
@@ -107,6 +113,18 @@ describe('the participant field and the contacts', () => {
     const again = await type(root, 'Rick Beispiel');
     expect(again[1]!.value).toBe('mine@example.org');
     expect(again[2]!.value).toBe('Support');
+  });
+
+  it('offers no contact of a narrower-class area to a public meeting, and fills nothing from one; a typed name stays', async () => {
+    const SECRET = contact('sec/sam', 'Sam Geheim', { emails: ['sam@example.org'], role: 'Chef' });
+    const root = await openWith([RICK, SECRET], [
+      { name: 'pub', data_class: 'public' },
+      { name: 'sec', data_class: 'private' },
+    ]);
+    const options = [...root.querySelectorAll('#meeting-contact-names option')].map((o) => (o as HTMLOptionElement).value);
+    expect(options).toEqual(['Rick Beispiel']);
+    const [name, email, role] = await type(root, 'Sam Geheim');
+    expect([name!.value, email!.value, role!.value]).toEqual(['Sam Geheim', '', '']);
   });
 
   it('reads and offers no contact without the capability', async () => {

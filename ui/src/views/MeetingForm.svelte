@@ -19,7 +19,7 @@
   import { translate, type Key } from '../lib/i18n';
   import { joinLink } from '../lib/meetingLink';
   import type { ContactEntry } from '../lib/contract';
-  import { fillFromContact, nameOptions } from '../lib/participantContacts';
+  import { fillFromContact, nameOptions, suggestable } from '../lib/participantContacts';
   import { formSpan, meetingFormChanged, MAX_NOTIFY, MAX_PARTICIPANTS, NOTIFY_PRESETS, whenText, type MeetingForm, type MeetingPreview } from '../lib/meetings';
   import { addDays } from '../lib/calendar';
   import type { MeetingEntry } from '../lib/contract';
@@ -56,7 +56,9 @@
   let service = $state<{ online: string; name: string | null } | null>(null);
   // The contacts the participant field suggests (read when the form opens; a vault without them suggests nothing).
   let contacts = $state<ContactEntry[]>([]);
-  const contactNames = $derived(nameOptions(contacts));
+  // Only the contacts of an area of the meeting's class or a narrower one are offered and filled in; a typed name stays.
+  const offered = $derived(suggestable(contacts, form?.area ?? '', (a) => app.hubAreas.find((h) => h.name === a)?.data_class));
+  const contactNames = $derived(nameOptions(offered));
 
   const areas = $derived(
     [...app.allAreaNames]
@@ -425,7 +427,7 @@
                     list="meeting-contact-names"
                     data-participant-name
                     onchange={() => {
-                      if (form) form.participants[i] = fillFromContact(form.participants[i]!, contacts);
+                      if (form) form.participants[i] = fillFromContact(form.participants[i]!, offered);
                     }}
                   />
                 </label>
