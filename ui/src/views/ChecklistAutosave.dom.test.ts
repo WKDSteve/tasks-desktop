@@ -262,8 +262,16 @@ describe('an open entry saves itself', () => {
     release();
     await settle();
     await settle();
-    expect(sent(m).map((op) => ('body' in op ? op.body : 'tick'))).toEqual(['tick', 'Von a', 'Von b']);
+    // b was opened on the version before the page's own tick: refused there, its write goes again on the tick's
+    const shown = sent(m).map((op) => op as { id: string; body?: string; if_match?: string });
+    expect(shown.map((op) => [op.id.slice(-1), op.body ?? 'tick', op.if_match])).toEqual([
+      ['b', 'tick', 'sha256:b'],
+      ['a', 'Von a', 'sha256:a'],
+      ['b', 'Von b', 'sha256:b'],
+      ['b', 'Von b', 'sha256:v1'],
+    ]);
     expect(root.querySelector('[data-entry-failed]')).toBeNull();
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
   });
 
   it('attaches a picture pasted into the text while its own write is on its way', async () => {
@@ -550,5 +558,165 @@ describe('what is not saved is known to the page', () => {
     expect(m.app.toast?.kind).toBe('error');
     expect(m.app.toast?.text).toContain('Vault');
     expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Noch nicht gespeichert');
+  });
+});
+
+describe('Undo of a pause, and what is said once', () => {
+  it('takes back what was typed since the pause with it, and the version the Undo makes is no conflict', async () => {
+    const { m, root } = await boot();
+    type(field(root, 'body'), 'Erste Pause');
+    await pause();
+    // typing again, the next pause not over yet, and Undo beside "Saved"
+    type(field(root, 'body'), 'Noch getippt');
+    field<HTMLButtonElement>(root, 'undo').click();
+    await settle();
+    expect(sent(m)[1]).toEqual({ op: 'entry_set', id: ID, body: 'Alt', if_match: 'sha256:v1' });
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Alt');
+    await pause();
+    expect(sent(m)).toHaveLength(2);
+    type(field(root, 'body'), 'Danach weiter');
+    await pause();
+    expect(sent(m)[2]).toEqual({ op: 'entry_set', id: ID, if_match: 'sha256:v2', body: 'Danach weiter' });
+  });
+
+  it('gives back what was typed when the Undo does not go through, and saves it on the version there is', async () => {
+    const { m, root } = await boot();
+    type(field(root, 'body'), 'Erste Pause');
+    await pause();
+    // an attachment made elsewhere changed the version, not the text: the Undo, on the old one, is refused
+    const list = m.hub.checklistEntries.get(LIST)!;
+    list[0] = { ...list[0]!, etag: 'sha256:zz' };
+    type(field(root, 'body'), 'Noch getippt');
+    field<HTMLButtonElement>(root, 'undo').click();
+    await settle();
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Noch getippt');
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+    await pause();
+    expect(sent(m).at(-1)).toEqual({ op: 'entry_set', id: ID, if_match: 'sha256:zz', body: 'Noch getippt' });
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+  });
+
+  it('takes the version of the Undo as its own when something was typed before the list showed it', async () => {
+    const { m, root } = await boot();
+    type(field(root, 'body'), 'Erste Pause');
+    await pause();
+    // the list read after the Undo waits: meanwhile the person types on
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdSnapshot = held;
+    field<HTMLButtonElement>(root, 'undo').click();
+    await settle();
+    type(field(root, 'body'), 'Gleich danach');
+    m.hub.holdSnapshot = null;
+    release();
+    await settle();
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+    await pause();
+    expect(sent(m).at(-1)).toEqual({ op: 'entry_set', id: ID, if_match: 'sha256:v2', body: 'Gleich danach' });
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+  });
+
+  it('keeps the focus in the entry when the Undo button goes', async () => {
+    const { root } = await boot();
+    type(field(root, 'body'), 'Erste Pause');
+    await pause();
+    const undo = field<HTMLButtonElement>(root, 'undo');
+    undo.focus();
+    undo.click();
+    await settle();
+    expect(root.querySelector('[data-entry-undo]')).toBeNull();
+    expect(document.activeElement).toBe(field(root, 'body'));
+  });
+
+  it('says a conflict the engine found once: in the entry, not in a toast too', async () => {
+    const { m, root } = await boot();
+    m.hub.checklistEntries.set(LIST, [entry('a', { etag: 'sha256:a3', text: 'Von anderswo' }), entry('b')]);
+    type(field(root, 'body'), 'Meins');
+    await pause();
+    expect(field(root, 'conflict').getAttribute('role')).toBe('alert');
+    expect(m.app.toast).toBeNull();
+  });
+
+  it('says a failure once, with the reason of the engine', async () => {
+    const { m, root } = await boot();
+    // refused, nothing written
+    m.hub.ops = async (): Promise<Result> =>
+      ({
+        kind: 'tasks.result',
+        ok: false,
+        dry_run: false,
+        results: [{ n: 1, op: 'entry_set', id: ID, ok: false, error: { code: 'invalid_argument', message: 'Text zu lang' } }],
+      }) as unknown as Result;
+    type(field(root, 'body'), 'Viel zu viel');
+    await pause();
+    expect(field(root, 'failed').getAttribute('role')).toBe('alert');
+    expect(field(root, 'failed').textContent).toContain('Text zu lang');
+    expect(m.app.toast).toBeNull();
+  });
+
+  it('does not say again what the toast of the page said when no answer came', async () => {
+    const { m, root } = await boot();
+    m.hub.ops = async (): Promise<Result> => {
+      throw new ApiError(500, 'engine_failed', 'no');
+    };
+    type(field(root, 'body'), 'Ohne Antwort');
+    await pause();
+    expect(m.app.toast?.kind).toBe('error');
+    expect(field(root, 'failed').getAttribute('role')).toBeNull();
+  });
+});
+
+describe('a picture attached while typing', () => {
+  /** The engine's `attach`: the entry gets its asset and `updated`, so its version changes, its text does not. */
+  function attachChangesVersion(m: Made): void {
+    const upload = m.hub.upload.bind(m.hub);
+    m.hub.upload = async (id: string, file: File, kind?: string): Promise<Result> => {
+      const list = m.hub.checklistEntries.get(LIST)!;
+      const at = list.findIndex((e) => e.id === id);
+      list[at] = { ...list[at]!, etag: `sha256:att${m.hub.uploads.length}`, folder: true, assets: [`assets/images/${file.name}`] } as ChecklistEntry;
+      return upload(id, file, kind);
+    };
+  }
+
+  function pastePicture(root: HTMLElement): ClipboardEvent {
+    const paste = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(paste, 'clipboardData', { value: { files: [new File(['png'], 'image.png', { type: 'image/png' })] } });
+    field(root, 'body').dispatchEvent(paste);
+    return paste;
+  }
+
+  it('is no conflict in a pause of typing: what was typed is written on the version the attachment made', async () => {
+    const { m, root } = await boot();
+    attachChangesVersion(m);
+    type(field(root, 'body'), 'Mit Bild');
+    pastePicture(root);
+    await settle();
+    expect(m.hub.uploads).toHaveLength(1);
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+    await pause();
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: ID, if_match: 'sha256:att0', body: 'Mit Bild' }]);
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+  });
+
+  it('is no conflict while its own write is on its way: the refused write goes again on the new version', async () => {
+    const { m, root } = await boot();
+    attachChangesVersion(m);
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdOps = held;
+    type(field(root, 'body'), 'Mit Bild');
+    await pause();
+    expect(m.app.saving).toBe(true);
+    pastePicture(root);
+    await settle();
+    expect(m.hub.uploads).toHaveLength(1);
+    m.hub.holdOps = null;
+    release();
+    await settle();
+    expect(sent(m)).toEqual([
+      { op: 'entry_set', id: ID, if_match: 'sha256:a', body: 'Mit Bild' },
+      { op: 'entry_set', id: ID, if_match: 'sha256:att0', body: 'Mit Bild' },
+    ]);
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+    expect(m.hub.checklistEntries.get(LIST)![0]!.text).toBe('Mit Bild');
   });
 });

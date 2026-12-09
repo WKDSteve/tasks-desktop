@@ -120,6 +120,12 @@
   let maybe: { sentOn: string; values: { title: string; tags: string; text: string } } | null = null;
   /** The way back of the last pause written, offered beside "Saved" (one step per pause, no toast for each). */
   let lastUndo = $state<Op[] | null>(null);
+  /** The version the last Undo made: the fields take it when the list shows it, as their own, not as another's. */
+  let undoneTo: string | null = null;
+  /** The page's toast said the failure or conflict already (no answer came): the notice here is not said again. */
+  let told = $state(false);
+  /** Why the engine refused the last write (its message), shown with the failure. */
+  let reason = $state('');
 
   const valuesOf = (t: string, g: string, x: string) => ({ title: t.trim(), tags: tagsOfInput(g).join(' '), text: x.trim() });
   const fields = () => valuesOf(title, tags, text);
@@ -186,8 +192,15 @@
     return running;
   }
 
+  /** Title, tags and text of the entry as the list shows it now. */
+  const theirsNow = () => valuesOf(entry.title, entry.tags.join(' '), entry.text);
+  const same = (a: typeof stored, b: typeof stored) => a.title === b.title && a.tags === b.tags && a.text === b.text;
+
   async function run(): Promise<void> {
     const id = entry.id;
+    // A refusal on a version that only differs from the fields' own by what they do not edit (an attachment made
+    // meanwhile, its `updated`) is tried once more on that version.
+    let retried = false;
     do {
       again = false;
       const change = changes();
@@ -195,6 +208,8 @@
       const favorite = favoriteWanted;
       if (change === null && done === null && favorite === null) return;
       autosave = 'saving';
+      told = false;
+      reason = '';
       // Checked again right before the write, in the same turn: another waiting write may have gone first.
       while (app.saving) await app.whenIdle();
       doneWanted = null;
@@ -203,12 +218,25 @@
       if (favorite !== null) favoriteSent = favorite;
       const sentOn = base;
       const values = change ? { ...change.now, title: change.patch.title ?? stored.title } : stored;
-      // A success says itself in the status line beside the fields (with its Undo): no toast, no second "Saved" for a
-      // screen reader, and no toast of another write replaced at each pause. A failure is told as any write's.
+      // An answer says itself beside the fields: a success in the status line (with its Undo), a conflict or a failure
+      // in the notice below them. No toast, so nothing is said twice, and no toast of another write is replaced at each
+      // pause. Only what came without an answer is told by the page's toast (`told`).
       const result = await app.write([{ op: 'entry_set', id, if_match: sentOn, ...change?.patch, ...(done === null ? {} : { done }), ...(favorite === null ? {} : { favorite }) }], {
-        onAnswer: (r) => r.results.every((x) => x.ok),
+        onAnswer: () => true,
       });
       const answer = result?.results[0];
+      // The write after it read the list again: a version that shows what the fields stand on is no conflict.
+      if (answer?.error?.code === 'conflict' && !retried && entry.etag !== sentOn && same(theirsNow(), stored)) {
+        retried = true;
+        base = entry.etag;
+        lastUndo = null;
+        doneWanted ??= done;
+        favoriteWanted ??= favorite;
+        doneSent = null;
+        favoriteSent = null;
+        again = true;
+        continue;
+      }
       if (answer?.ok) {
         passed.add(sentOn);
         if (typeof answer.etag_after === 'string') base = answer.etag_after;
@@ -221,6 +249,9 @@
         favoriteSent = null;
         // No answer: it may have been written. The version that shows what was sent is then the fields' own.
         if (result === null && !app.lastWriteUnsent) maybe = { sentOn, values };
+        // Without an answer the page's toast said what happened (no answer, refused as a whole, read only).
+        told = result === null && !app.lastWriteUnsent;
+        reason = answer?.error?.code === 'conflict' ? '' : (answer?.error?.message ?? '');
         autosave = answer?.error?.code === 'conflict' ? 'conflict' : 'failed';
         return;
       }
@@ -273,6 +304,17 @@
   /** A version of the open entry that came: taken, or a conflict with what was typed, or the fields' own. */
   function judge(etag: string): void {
     if (running) return;
+    // The version the Undo of a pause made: the fields take it (what was typed since went back with the pause).
+    if (undoneTo !== null && etag === undoneTo) {
+      undoneTo = null;
+      if (unsaved()) {
+        base = etag;
+        stored = theirsNow();
+        schedule();
+      } else adopt();
+      autosave = 'idle';
+      return;
+    }
     // The list shows the last write of the fields: their tick is the entry's now.
     if (etag === base) {
       doneSent = null;
@@ -293,7 +335,15 @@
       return;
     }
     if (unsaved()) {
+      // A version that shows what the fields stand on changed only what they do not edit (an attachment, its
+      // `updated`, a tick): what was typed goes on on top of it. The Undo of the last pause names the old version.
+      if (same(theirs, stored)) {
+        base = etag;
+        lastUndo = null;
+        return;
+      }
       stopTimer();
+      told = false;
       autosave = 'conflict';
       return;
     }
@@ -352,12 +402,31 @@
     const ops = lastUndo;
     if (ops === null) return;
     lastUndo = null;
+    // The button goes with "Saved": the focus stays in the entry, in its text, not on the page's body.
+    textField?.focus();
     if (running) await running;
     stopTimer();
+    // What was typed since the pause goes back with it: the fields stand where the pause began, and the version the Undo
+    // makes is theirs. Should the Undo not go through, what was typed comes back into the fields (and is saved again).
+    const typed = unsaved() ? { title, tags, text } : null;
+    if (typed) {
+      title = stored.title;
+      tags = stored.tags;
+      text = stored.text;
+    }
     autosave = 'idle';
     running = (async () => {
       while (app.saving) await app.whenIdle();
-      await app.write(ops, { undoable: false, saidAs: () => 'write.undone' });
+      const result = await app.write(ops, { undoable: false, saidAs: () => 'write.undone' });
+      const answer = result?.results[0];
+      if (answer?.ok) {
+        passed.add(base);
+        if (typeof answer.etag_after === 'string') undoneTo = answer.etag_after;
+      } else if (typed) {
+        title = typed.title;
+        tags = typed.tags;
+        text = typed.text;
+      }
     })().finally(() => {
       running = null;
       if (open) judge(entry.etag);
@@ -664,14 +733,14 @@
           {/if}
         </p>
         {#if autosave === 'conflict'}
-          <p class="actions" role="alert" data-entry-conflict>
+          <p class="actions" role={told ? undefined : 'alert'} data-entry-conflict>
             <span>{t('entry.autosave.conflict')}</span>
             <button type="button" onclick={keepMine} data-entry-keep-mine>{t('entry.autosave.mine')}</button>
             <button type="button" onclick={takeTheirs} data-entry-take-theirs>{t('entry.autosave.theirs')}</button>
           </p>
         {:else if autosave === 'failed'}
-          <p class="actions" role="alert" data-entry-failed>
-            <span>{t('entry.autosave.failed')}</span>
+          <p class="actions" role={told ? undefined : 'alert'} data-entry-failed>
+            <span>{t('entry.autosave.failed')}{reason === '' ? '' : ` (${reason})`}</span>
             <button type="button" onclick={() => void flush()} data-entry-retry>{t('entry.autosave.retry')}</button>
           </p>
         {/if}
