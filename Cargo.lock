@@ -46,7 +46,7 @@ dependencies = [
 [[package]]
 name = "appkit-check-start"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.106.0#34481d1690d839bca0912053068b61029c1e3c00"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.107.0#4d1a63623d3315f7b2632923f29776b322daddc6"
 dependencies = [
  "serde",
  "serde_json",
@@ -56,7 +56,7 @@ dependencies = [
 [[package]]
 name = "appkit-core"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.106.0#34481d1690d839bca0912053068b61029c1e3c00"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.107.0#4d1a63623d3315f7b2632923f29776b322daddc6"
 dependencies = [
  "appkit-check-start",
  "getrandom 0.4.3",
@@ -70,7 +70,7 @@ dependencies = [
 [[package]]
 name = "appkit-hub"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.106.0#34481d1690d839bca0912053068b61029c1e3c00"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.107.0#4d1a63623d3315f7b2632923f29776b322daddc6"
 dependencies = [
  "aes-gcm",
  "appkit-core",
@@ -94,7 +94,7 @@ dependencies = [
 [[package]]
 name = "appkit-mobile"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.106.0#34481d1690d839bca0912053068b61029c1e3c00"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.107.0#4d1a63623d3315f7b2632923f29776b322daddc6"
 dependencies = [
  "getrandom 0.4.3",
  "p256",
@@ -108,7 +108,7 @@ dependencies = [
 [[package]]
 name = "appkit-scratch"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.106.0#34481d1690d839bca0912053068b61029c1e3c00"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.107.0#4d1a63623d3315f7b2632923f29776b322daddc6"
 dependencies = [
  "tempfile",
 ]
@@ -116,7 +116,7 @@ dependencies = [
 [[package]]
 name = "appkit-testkit"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.106.0#34481d1690d839bca0912053068b61029c1e3c00"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.107.0#4d1a63623d3315f7b2632923f29776b322daddc6"
 dependencies = [
  "appkit-core",
  "appkit-hub",
