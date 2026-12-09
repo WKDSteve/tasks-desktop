@@ -878,11 +878,32 @@ export class App {
   async clip(text: string, as: CopyFormat): Promise<CopyResult> {
     if (as === 'raw') return (await this.env.out.copy(text)) ? 'copied' : 'failed';
     try {
-      const { copyPayload } = await import('appkit-ui/copy');
+      // Loaded ahead where a copy is offered (`preloadCopy`): a browser may refuse a write long after the click.
+      const { copyPayload } = this.copyKit ?? (await this.preloadCopy());
       return await this.env.out.copyAs(copyPayload(text, as));
     } catch {
       return 'failed';
     }
+  }
+
+  /** The kit's copy once it is loaded: a copy then needs no load between the click and the clipboard. */
+  private copyKit: typeof import('appkit-ui/copy') | null = null;
+  private copyKitLoad: Promise<typeof import('appkit-ui/copy')> | null = null;
+
+  /**
+   * Load the kit's copy ahead (it brings the Markdown parser): where a copy of a text is shown or a menu with the copies
+   * of an export opens. A browser such as Safari takes a write to the clipboard only close to the click, not after a
+   * part of the page was fetched first. A failed load is tried again at the next copy.
+   */
+  preloadCopy(): Promise<typeof import('appkit-ui/copy')> {
+    this.copyKitLoad ??= import('appkit-ui/copy').then(
+      (kit) => (this.copyKit = kit),
+      (error: unknown) => {
+        this.copyKitLoad = null;
+        throw error;
+      },
+    );
+    return this.copyKitLoad;
   }
 
   /** A text of the page (a task's body, a document) onto the clipboard in `as` (the choice kept), told in a toast. */
@@ -3683,9 +3704,8 @@ export class App {
     const file = EXPORT_FILES[format];
     const { ok, textOnly } =
       how === 'save' ? { ok: this.env.out.save(exportFileName(view, this.localDay(), format), text, file.type), textOnly: false } : await this.copyExport(text, format, as);
-    const done = how === 'save' ? 'saved' : 'copied';
+    const done = how === 'save' ? 'saved' : textOnly ? 'copied_text' : 'copied';
     if (!ok) this.say('error', how === 'save' ? 'export.failed' : 'export.copy_failed', { n: count });
-    else if (textOnly) this.tell('ok', 'copyas.text_only');
     else if (kept > 0) this.say('ok', `export.${done}_kept`, { n: count, m: kept });
     else this.say('ok', `export.${done}`, { n: count });
   }
@@ -3720,10 +3740,11 @@ export class App {
     }
     const text = rowsText(rows, format, csvSeparatorFor(this.env.preferredLanguages[0]), 'tasks');
     const { ok, textOnly } = await this.copyExport(text, format, as);
+    // Only the text went (a browser without rich text): said, and the tasks held back still are.
+    const done = textOnly ? 'copied_text' : 'copied';
     if (!ok) this.say('error', 'export.copy_failed', { n: count });
-    else if (textOnly) this.tell('ok', 'copyas.text_only');
-    else if (kept > 0) this.say('ok', 'export.copied_kept', { n: count, m: kept });
-    else this.say('ok', 'export.copied', { n: count });
+    else if (kept > 0) this.say('ok', `export.${done}_kept`, { n: count, m: kept });
+    else this.say('ok', `export.${done}`, { n: count });
   }
 
   /** Why an export (or a print) made nothing: the view shows no task, or every task shown is held back. */

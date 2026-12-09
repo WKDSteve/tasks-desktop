@@ -77,7 +77,7 @@ test("a task's text copies as rich text, with the links written out, or as it is
     await page.goto('about:blank');
     await page.goto(`/#task=lib.nvim/${SLUG}`);
     const group = page.locator('[data-copy-as="body"]');
-    const choice = group.getByRole('combobox', { name: 'as' });
+    const choice = group.getByRole('combobox', { name: 'Copy as', exact: true });
     // Rich text first, the default.
     await expect(choice).toHaveValue('html');
     await expect(choice.locator('option')).toHaveText(['Rich text', 'Links written out', 'Normal']);
@@ -131,7 +131,7 @@ test('a document of the tab Documents copies in the format chosen, the same choi
     await page.addInitScript(() => localStorage.setItem('tasks-desktop.copy-format', 'plain'));
     await open(page, `/#view=reports&report=lib.nvim/${REPORT}`);
     const group = page.locator('[data-copy-as="report"]');
-    await expect(group.getByRole('combobox', { name: 'as' })).toHaveValue('plain');
+    await expect(group.getByRole('combobox', { name: 'Copy as', exact: true })).toHaveValue('plain');
     await group.getByRole('button', { name: 'Copy text' }).click();
     await expect(page.getByText('Copied with the links written out.')).toBeVisible();
     const got = await copies();
@@ -139,7 +139,7 @@ test('a document of the tab Documents copies in the format chosen, the same choi
     expect(got[0]!.html).toBeNull();
     expect(got[0]!.text).toContain('# Copyfmt e2e report');
     expect(got[0]!.text).toContain('the guide (https://example.com/guide.htm)');
-    await group.getByRole('combobox', { name: 'as' }).selectOption('html');
+    await group.getByRole('combobox', { name: 'Copy as', exact: true }).selectOption('html');
     await group.getByRole('button', { name: 'Copy text' }).click();
     await expect(page.getByText('Copied as rich text.')).toBeVisible();
     expect((await copies())[1]!.html).toMatch(/<h1>Copyfmt e2e report<\/h1>/);

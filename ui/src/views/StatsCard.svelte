@@ -47,6 +47,10 @@
   const tablesOffered = $derived(open || !drawnTables);
 
   let menuOpen = $state(false);
+  // the copies as rich text and with the links written out need the kit: loaded as the menu opens
+  $effect(() => {
+    if (menuOpen) void app.preloadCopy().catch(() => undefined);
+  });
   let details: HTMLDetailsElement | undefined = $state();
   let summary: HTMLElement | undefined = $state();
 

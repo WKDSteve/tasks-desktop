@@ -95,6 +95,18 @@ describe('App.copyAs', () => {
   });
 });
 
+describe('the kit loaded ahead', () => {
+  it('once loaded, a copy writes in the same turn as the click: nothing is fetched between', async () => {
+    const { app, copiedAs } = await started();
+    await app.preloadCopy();
+    await app.preloadCopy();
+    void app.clip('[a](https://a.example)', 'plain');
+    // no await: the write was asked for before the first pause of the copy
+    expect(copiedAs).toEqual([{ text: 'a (https://a.example)', html: null }]);
+    app.stop();
+  });
+});
+
 describe('the Markdown copies of an export', () => {
   it('offers Markdown as it is first, then rich text and the links written out', () => {
     expect(MARKDOWN_COPIES.map((c) => c.as)).toEqual(['raw', 'html', 'plain']);
@@ -117,8 +129,27 @@ describe('the Markdown copies of an export', () => {
     // a browser without rich text is told: the Markdown went
     app.env.out.copyAs = async () => 'text';
     await app.exportView('markdown', 'copy', 'html');
-    expect(app.toast?.text).toBe(translate('en', 'copyas.text_only'));
+    expect(app.toast?.text).toBe(translate('en', 'export.copied_text', { n: 1 }));
     app.stop();
+  });
+
+  it('says the tasks held back also when only the text went', async () => {
+    const m = make({ token: 't' });
+    m.hub.doc = snapshot([task('pub/a'), task('priv/b')]);
+    m.hub.areaList = [
+      { name: 'pub', data_class: 'public' },
+      { name: 'priv', data_class: 'private' },
+    ];
+    await m.app.start(null);
+    m.app.setLang('en');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    m.app.setView('list');
+    m.app.env.out.copyAs = async () => 'text';
+    await m.app.exportView('markdown', 'copy', 'html');
+    expect(m.app.toast?.text).toBe(translate('en', 'export.copied_text_kept', { n: 1, m: 1 }));
+    await m.app.copyTasks(m.app.tasks, 'markdown', 'plain');
+    expect(m.app.toast?.text).toBe(translate('en', 'export.copied_text_kept', { n: 1, m: 1 }));
+    m.app.stop();
   });
 
   it('the context menu of a task copies it as rich text and with the links written out', async () => {

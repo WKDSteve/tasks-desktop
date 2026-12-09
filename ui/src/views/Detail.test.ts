@@ -370,3 +370,17 @@ describe('the test sheets of a task', () => {
     expect(detail(app)).not.toContain('Test sheets');
   });
 });
+
+describe('the copy of the body', () => {
+  const doc = (body: string) => ({ kind: 'tasks.task', task: task('pub/a'), body, body_truncated: false, steps: [], questions: [] }) as never;
+
+  it('is offered for a body with text, with the format beside it, and not for a body of blanks', () => {
+    const app = page(false);
+    app.detail = { state: 'ok', id: 'pub/a', doc: doc('\nSee [doc](https://example.com/d).\n') };
+    const out = detail(app);
+    expect(out).toContain('data-copy-as="body"');
+    expect(out).toMatch(/<select[^>]*aria-label="Copy as"/);
+    app.detail = { state: 'ok', id: 'pub/a', doc: doc(' \n\n  \n') };
+    expect(detail(app)).not.toContain('data-copy-as');
+  });
+});

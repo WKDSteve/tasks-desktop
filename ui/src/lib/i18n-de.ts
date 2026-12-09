@@ -3128,6 +3128,9 @@ const de: Record<PageKey, string> = {
   'copyas.export.plain': 'Markdown mit ausgeschriebenen Links',
   'hint.ui.copyas.button': 'Kopiert den Text im daneben gewählten Format.',
   'hint.ui.copyas.choice': 'Wie der Text in die Zwischenablage geht: Rich Text für Ticket, Mail oder Chat, Links ausgeschrieben für reine Textfelder, oder wie er ist. In diesem Browser gemerkt.',
+  'export.copied_text': '{n} Tasks als Text kopiert: dieser Browser legt keinen Rich Text in die Zwischenablage.',
+  'export.copied_text_kept': '{n} Tasks als Text kopiert (dieser Browser legt keinen Rich Text in die Zwischenablage); {m} aus privaten oder nicht eingestuften Bereichen bleiben in der App.',
+  'copyas.choice': 'Kopieren als',
 };
 
 export default de;

@@ -1237,7 +1237,7 @@
           <button type="button" class="switch" data-hint={t('hint.ui.detail.edit_body')} disabled={app.locked} onclick={editBody}>{t('detail.edit_body')}</button>
         {/if}
       </h3>
-      {#if body !== '' && !editing}
+      {#if body.trim() !== '' && !editing}
         <!-- The body as the file holds it (without the blank lines around it), in the format chosen (rich text, the links written out, as it is). -->
         <p class="copy-body"><CopyAs {app} name="body" text={() => body.trim()} /></p>
       {/if}

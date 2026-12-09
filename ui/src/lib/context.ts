@@ -61,7 +61,12 @@ export function createContextRegistry(app: App): ContextRegistry {
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
   /** The entries that copy `tasks` (read when chosen: the list may have changed since the menu opened). */
-  const copyEntries = (tasks: () => readonly TaskEntry[]): MenuItem[] => [
+  const copyEntries = (tasks: () => readonly TaskEntry[]): MenuItem[] => {
+    // the copies as rich text and with the links written out need the kit: loaded as the menu opens
+    void app.preloadCopy().catch(() => undefined);
+    return copyItems(tasks);
+  };
+  const copyItems = (tasks: () => readonly TaskEntry[]): MenuItem[] => [
     { kind: 'section', label: t('menu.sec.export') },
     ...COPY_FORMATS.map(
       ([format, name]): MenuItem => ({

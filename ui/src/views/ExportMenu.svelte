@@ -56,6 +56,10 @@
   // While it is open the popup follows its button: a change of the window's size, or a button that moved without a
   // scroll (a banner that comes above the view), places it again - the button's place is read once a frame.
   $effect(() => {
+    // the copies as rich text and with the links written out need the kit: loaded as the popup opens
+    if (open) void app.preloadCopy().catch(() => undefined);
+  });
+  $effect(() => {
     if (!open) {
       place = null;
       return;

@@ -10,6 +10,10 @@
   let { app, name, text }: { app: App; name: string; text: () => string } = $props();
   const t = (key: Key) => translate(app.lang, key);
   const id = $props.id();
+  // The kit is loaded once a copy is offered, so the click writes at once (App.preloadCopy).
+  $effect(() => {
+    void app.preloadCopy().catch(() => undefined);
+  });
 </script>
 
 <span class="copy-as" data-copy-as={name}>
@@ -17,6 +21,7 @@
   <label for="{id}-format">{t('copyas.as')}</label>
   <select
     id="{id}-format"
+    aria-label={t('copyas.choice')}
     data-copy-format
     data-hint={t('hint.ui.copyas.choice')}
     value={app.copyFormat}

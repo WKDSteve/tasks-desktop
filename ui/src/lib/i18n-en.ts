@@ -3128,6 +3128,9 @@ const en = {
   'copyas.export.plain': 'Markdown with links written out',
   'hint.ui.copyas.button': 'Copy the text in the format chosen beside it.',
   'hint.ui.copyas.choice': 'How the text goes to the clipboard: rich text for a ticket, a mail or a chat, the links written out for plain text fields, or as it is. Kept in this browser.',
+  'export.copied_text': '{n} tasks copied as text: this browser puts no rich text on the clipboard.',
+  'export.copied_text_kept': '{n} tasks copied as text (this browser puts no rich text on the clipboard); {m} of private or unclassified areas stay in the app.',
+  'copyas.choice': 'Copy as',
 } as const;
 
 export default en;
