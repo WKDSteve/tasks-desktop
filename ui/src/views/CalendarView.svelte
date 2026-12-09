@@ -29,7 +29,7 @@
   import { chordWatch } from '../lib/keymap';
   import Info from 'appkit-ui/Info.svelte';
   import { markHidden } from '../lib/text';
-  import FilterNote from './FilterNote.svelte';
+  import ViewFilter from './ViewFilter.svelte';
   import Lazy from './Lazy.svelte';
   import MeetingThumb from './MeetingThumb.svelte';
   import type { MeetingEntry, TimeEntries, TimeEntryItem } from '../lib/contract';
@@ -436,7 +436,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="calendar" aria-label={t('nav.calendar')} bind:this={root} onkeydown={onRootKey}>
-  <FilterNote {app} />
+  <ViewFilter {app} view="calendar" />
   <header class="intro">
     <div class="head">
       <h2>{t('calendar.title')}</h2>

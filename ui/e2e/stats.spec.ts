@@ -341,6 +341,38 @@ test('the filter bar of the list stands over the statistics: a status chosen the
   expect(problems).toEqual([]);
 });
 
+for (const view of ['plan', 'calendar', 'taskcalendar', 'timeline'] as const) {
+  test(`the ${view} view carries the folding filter bar of the list: folded at first, the search there narrows the view, and the state stays over a reload`, async ({
+    page,
+  }) => {
+    const problems = await pair(page, `/#view=${view}`);
+    const bar = page.getByRole('region', { name: 'Filter', exact: true });
+    const fold = bar.getByRole('button', { name: 'Filter', exact: true });
+    const counted = page.getByTestId(`${view}-filter-count`);
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await expect(bar.getByRole('searchbox')).toHaveCount(0);
+    await fold.click();
+    await expect(fold).toHaveAttribute('aria-expanded', 'true');
+    // A search nobody's title has: the count of the bar falls to none, and the strip of the folded bar is not there twice.
+    await bar.getByRole('searchbox').fill('zzqq-no-task-has-this');
+    await expect(counted).toContainText(/^0 of \d+ tasks/);
+    await expect(page.getByTestId('filter-note')).toHaveCount(0);
+    // The list has the same filter, and the view's bar is as it was left after a reload.
+    await page.goto('/#view=list');
+    await expect(page.getByRole('searchbox')).toHaveValue('zzqq-no-task-has-this');
+    await page.goto(`/#view=${view}`);
+    await page.reload();
+    await expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await expect(bar.getByRole('searchbox')).toHaveValue('zzqq-no-task-has-this');
+    await bar.getByRole('button', { name: 'Clear all filters' }).click();
+    await fold.click();
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('filter-note')).toHaveCount(0);
+    await page.evaluate(() => localStorage.removeItem('tasks-desktop.filter-open'));
+    expect(problems).toEqual([]);
+  });
+}
+
 test('the effort tile keeps its figure readable while the next one is asked: marked as waiting, with its contrast', async ({ page }) => {
   // The answer of the engine is held, the tile is looked at twice in two themes: more than a few steps.
   test.slow();

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import { task } from '../lib/fixtures';
 import FilterBar from './FilterBar.svelte';
-import StatsFilter from './StatsFilter.svelte';
+import ViewFilter from './ViewFilter.svelte';
 
 type Made = ReturnType<typeof make>;
 
@@ -33,7 +33,7 @@ async function started(prefs?: Map<string, string>, withRanks = false): Promise<
   return m;
 }
 
-function show(component: typeof FilterBar | typeof StatsFilter, m: Made, props: Record<string, unknown> = {}): HTMLElement {
+function show(component: typeof FilterBar | typeof ViewFilter, m: Made, props: Record<string, unknown> = {}): HTMLElement {
   const target = document.createElement('div');
   document.body.append(target);
   mounted = mount(component, { target, props: { app: m.app, ...props } });
@@ -165,10 +165,10 @@ describe('FilterBar', () => {
   });
 });
 
-describe('StatsFilter', () => {
+describe('ViewFilter', () => {
   it('shows the bar unfolded at first and says how many tasks are counted', async () => {
     const m = await started();
-    const page = show(StatsFilter, m);
+    const page = show(ViewFilter, m);
     const fold = page.querySelector<HTMLButtonElement>('button.fold');
     expect(fold?.getAttribute('aria-expanded')).toBe('true');
     expect(fold?.dataset['hint']).toBeTruthy();
@@ -185,7 +185,7 @@ describe('StatsFilter', () => {
   it('folded is one line and the strip that names what is on; the state is remembered and belongs to the layout', async () => {
     const m = await started();
     m.app.filter = { ...m.app.filter, statuses: ['doing'] };
-    const page = show(StatsFilter, m);
+    const page = show(ViewFilter, m);
     page.querySelector<HTMLButtonElement>('button.fold')!.click();
     await settle();
     expect(page.querySelector('button.fold')?.getAttribute('aria-expanded')).toBe('false');
@@ -239,5 +239,52 @@ describe('FilterBar, the places of the snippets of the view', () => {
     const m = await started();
     const page = show(FilterBar, m, { moreExtras: mark('more') });
     expect(page.querySelector('summary')?.textContent).not.toMatch(/\(\d+\)/);
+  });
+});
+
+describe('ViewFilter in the other views', () => {
+  it('comes folded in the plan, with the strip, and unfolds into the bar; the state is per view and remembered', async () => {
+    const m = await started();
+    m.app.filter = { ...m.app.filter, statuses: ['doing'] };
+    const page = show(ViewFilter, m, { view: 'plan' });
+    expect(page.querySelector('button.fold')?.getAttribute('aria-expanded')).toBe('false');
+    expect(page.querySelector('input[type="search"]')).toBeNull();
+    expect(page.querySelector('[data-testid="filter-note"]')).not.toBeNull();
+    expect(page.querySelector('[data-testid="plan-filter-count"]')?.textContent).toBe(
+      '1 of 3 tasks: the filter narrows the stages below and nothing else',
+    );
+    expect(m.app.layoutChanged('plan')).toBe(false);
+
+    page.querySelector<HTMLButtonElement>('button.fold')!.click();
+    await settle();
+    expect(page.querySelector('input[type="search"]')).not.toBeNull();
+    expect(page.querySelector('[data-testid="filter-note"]')).toBeNull();
+    expect(m.prefs.get('tasks-desktop.filter-open')).toBe('["plan"]');
+    expect(m.app.filterOpen('plan')).toBe(true);
+    // Another view has its own state, and the statistics keep theirs.
+    expect(m.app.filterOpen('timeline')).toBe(false);
+    expect(m.app.statsFilterOpen).toBe(true);
+    expect(m.app.layoutChanged('plan')).toBe(true);
+
+    const next = make({ token: 't', prefs: m.prefs });
+    expect(next.app.filterOpen('plan')).toBe(true);
+    expect(next.app.filterOpen('calendar')).toBe(false);
+    next.app.stop();
+
+    m.app.resetLayout('plan');
+    await settle();
+    expect(m.app.filterOpen('plan')).toBe(false);
+    expect(page.querySelector('input[type="search"]')).toBeNull();
+  });
+
+  it('names the count of a calendar or the timeline, and reads a damaged remembered state as folded', async () => {
+    const m = await started(new Map([['tasks-desktop.filter-open', '["timeline","nonsense",3]']]));
+    expect(m.app.filterOpen('timeline')).toBe(true);
+    expect(m.app.filterOpen('calendar')).toBe(false);
+    const page = show(ViewFilter, m, { view: 'timeline' });
+    expect(page.querySelector('[data-testid="timeline-filter-count"]')?.textContent).toBe('3 of 3 tasks shown');
+    const broken = make({ token: 't', prefs: new Map([['tasks-desktop.filter-open', '{not json']]) });
+    expect(broken.app.filterOpenViews).toEqual([]);
+    broken.app.stop();
   });
 });

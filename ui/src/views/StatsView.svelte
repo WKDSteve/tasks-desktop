@@ -39,7 +39,7 @@
   import { barsSvgOf } from '../lib/statsSvg';
   import FilterNote from './FilterNote.svelte';
   import StatsCard from './StatsCard.svelte';
-  import StatsFilter from './StatsFilter.svelte';
+  import ViewFilter from './ViewFilter.svelte';
   import StatsHistory from './StatsHistory.svelte';
   import StatsTiles from './StatsTiles.svelte';
 
@@ -199,7 +199,7 @@
 
 <div class="stats">
   {#if app.statsCard === null}
-    <StatsFilter {app} />
+    <ViewFilter {app} />
   {:else}
     <!-- A window of one card: what the filter keeps is named, the whole statistics are one press away. -->
     <div class="alone">

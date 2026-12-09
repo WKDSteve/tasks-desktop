@@ -32,7 +32,7 @@
     type Period,
     type Span,
   } from '../lib/taskCalendar';
-  import FilterNote from './FilterNote.svelte';
+  import ViewFilter from './ViewFilter.svelte';
   import TaskIcon from './TaskIcon.svelte';
 
   let { app }: { app: App } = $props();
@@ -241,7 +241,7 @@
 {/snippet}
 
 <section class="taskcal" aria-label={t('nav.taskcalendar')} bind:this={root}>
-  <FilterNote {app} />
+  <ViewFilter {app} view="taskcalendar" />
   <header class="intro">
     <div class="head">
       <h2>{t('taskcal.title')}</h2>

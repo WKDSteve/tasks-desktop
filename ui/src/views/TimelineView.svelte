@@ -39,7 +39,7 @@
   } from '../lib/timeline';
   import Info from 'appkit-ui/Info.svelte';
   import { markHidden } from '../lib/text';
-  import FilterNote from './FilterNote.svelte';
+  import ViewFilter from './ViewFilter.svelte';
   import TimelineActual from './TimelineActual.svelte';
 
   let { app }: { app: App } = $props();
@@ -475,7 +475,7 @@
 {/snippet}
 
 <section class="timeline" aria-label={t('nav.timeline')} bind:this={root}>
-  <FilterNote {app} />
+  <ViewFilter {app} view="timeline" />
   <header class="intro">
     <div class="head">
       <h2>{t('timeline.title')}</h2>

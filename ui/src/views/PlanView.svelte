@@ -12,7 +12,7 @@
   import { markHidden } from '../lib/text';
   import { statusTags } from '../lib/statusTags';
   import { narrows } from '../lib/filter';
-  import FilterNote from './FilterNote.svelte';
+  import ViewFilter from './ViewFilter.svelte';
   import MarksNote from './MarksNote.svelte';
   import { markGesture } from '../lib/markDom';
   import GraphPanel from './GraphPanel.svelte';
@@ -144,7 +144,7 @@
 </script>
 
 <div class="plan">
-  <FilterNote {app} plan />
+  <ViewFilter {app} view="plan" />
   <MarksNote {app} />
   {#if planProject}
     <nav class="trail" aria-label={t('project.trail')}>

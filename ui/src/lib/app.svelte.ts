@@ -251,6 +251,21 @@ import { TILES as TODAY_TILES, type OrderedTile, type Tile } from './tiles-list'
 
 /** The views whose layout can be put back as it came (Defaults ...). */
 export const LAYOUT_VIEWS = ['list', 'plan', 'stats', 'today'] as const;
+/** The views besides the statistics that carry the foldable filter bar of the list (`ViewFilter`). */
+export const FILTER_VIEWS = ['plan', 'calendar', 'taskcalendar', 'timeline'] as const;
+export type FilterView = (typeof FILTER_VIEWS)[number];
+
+/** The views whose filter bar was left unfolded, as stored; anything else in the value is dropped. */
+export function parseFilterViews(raw: string | null): FilterView[] {
+  if (raw === null) return [];
+  try {
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) ? FILTER_VIEWS.filter((name) => v.includes(name)) : [];
+  } catch {
+    return [];
+  }
+}
+
 export type LayoutView = (typeof LAYOUT_VIEWS)[number];
 
 /** What a new task is filled with when the capture form opens from a plan or a project (fields of the engine's `new`). */
@@ -635,6 +650,8 @@ export class App {
   statsTiles = $state.raw<TilePrefs>(defaultTilePrefs());
   /** Whether the filter bar of the statistics is unfolded. */
   statsFilterOpen = $state(true);
+  /** The views besides the statistics whose filter bar is unfolded (folded is how they come); remembered. */
+  filterOpenViews = $state.raw<FilterView[]>([]);
   /** The cards of the statistics that are folded to their head (lib/statsCards.ts). */
   statsFolded = $state.raw<StatsCard[]>([]);
   /** The page is a window of one card of the statistics (`#view=stats&card=...`): it shows that card alone. */
@@ -1156,6 +1173,7 @@ export class App {
     this.statsSort = stats.sort;
     this.statsTiles = parseTilePrefs(safe(() => env.prefs.getItem('tasks-desktop.stats-tiles')));
     this.statsFilterOpen = safe(() => env.prefs.getItem('tasks-desktop.stats-filter')) !== 'closed';
+    this.filterOpenViews = parseFilterViews(safe(() => env.prefs.getItem('tasks-desktop.filter-open')));
     this.statsFolded = parseCardFolds(safe(() => env.prefs.getItem('tasks-desktop.stats-folds')));
     this.statsHistory = parseHistoryPrefs(safe(() => env.prefs.getItem('tasks-desktop.stats-history')));
     this.saveMode = safe(() => env.prefs.getItem('tasks-desktop.save-mode')) === 'manual' ? 'manual' : 'auto';
@@ -1237,6 +1255,7 @@ export class App {
     this.setToastHide(TOAST_HIDE_DEFAULT);
     this.setToastErrorsStay(true);
     for (const view of LAYOUT_VIEWS) this.resetLayout(view);
+    for (const view of FILTER_VIEWS) this.setFilterOpen(view, false);
     this.applyDefaults();
   }
 
@@ -1262,7 +1281,8 @@ export class App {
           Object.keys(this.graphOrder).length > 0 ||
           this.compareSort.key !== sort.key ||
           this.compareSort.desc !== sort.desc ||
-          Object.keys(this.folds.plan).length > 0
+          Object.keys(this.folds.plan).length > 0 ||
+          this.filterOpen('plan')
         );
       }
       case 'stats': {
@@ -1295,6 +1315,7 @@ export class App {
         safe(() => this.env.prefs.setItem('tasks-desktop.graph-order', '{}'));
         this.setCompareSort(parseCompareSort(null));
         this.setFolds('plan', {});
+        this.setFilterOpen('plan', false);
         return;
       case 'stats': {
         const stats = parseStatsPrefs(null);
@@ -5459,6 +5480,21 @@ export class App {
   setStatsFilterOpen(open: boolean): void {
     this.statsFilterOpen = open;
     safe(() => this.env.prefs.setItem('tasks-desktop.stats-filter', open ? 'open' : 'closed'));
+  }
+
+  /** Is the filter bar of the view unfolded? The statistics open it unless the person folded it, the others fold it. */
+  filterOpen(view: FilterView | 'stats'): boolean {
+    return view === 'stats' ? this.statsFilterOpen : this.filterOpenViews.includes(view);
+  }
+
+  /** The filter bar of a view folded or unfolded, remembered per view. */
+  setFilterOpen(view: FilterView | 'stats', open: boolean): void {
+    if (view === 'stats') {
+      this.setStatsFilterOpen(open);
+      return;
+    }
+    this.filterOpenViews = open ? [...new Set([...this.filterOpenViews, view])] : this.filterOpenViews.filter((v) => v !== view);
+    safe(() => this.env.prefs.setItem('tasks-desktop.filter-open', JSON.stringify(this.filterOpenViews)));
   }
 
   /** A card of the statistics folded or unfolded, remembered. */
