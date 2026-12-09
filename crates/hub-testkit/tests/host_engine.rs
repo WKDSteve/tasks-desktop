@@ -147,17 +147,24 @@ async fn a_host_that_crashes_on_a_write_leaves_the_outcome_open() {
 }
 
 #[tokio::test]
-async fn a_question_that_hangs_kills_the_host_and_is_a_timeout() {
+async fn a_question_that_hangs_is_a_timeout_and_its_host_ends_at_the_overdue_limit() {
     let dir = vault("hang");
-    let host = CliEngine::with_host(config(&dir, Duration::from_millis(700)));
+    // appkit keeps a host whose question ran past its time (its late answer is read and thrown away) and ends it
+    // only at the overdue limit (15 minutes by default): set short here, well above the time of a question.
+    let host = CliEngine::with_host(config(&dir, Duration::from_millis(700)))
+        .with_overdue_limit(Duration::from_secs(3));
     host.call(Calls::Hello, None).await.unwrap();
     let first = pid(&dir);
 
     let hang = json!({ "fake": { "host_hang": 1 } });
     let err = host.call(Calls::Next, Some(&hang)).await.unwrap_err();
     assert!(matches!(err, EngineError::Timeout), "{err}");
-    assert!(wait_gone(first).await, "the hung host was killed");
-    // A write that times out is open, not failed.
+    assert!(
+        alive(first),
+        "the host is kept past the time of the question"
+    );
+    // A write behind the overdue question waits within its own time and is then a timeout: it was never sent, so
+    // its outcome is known (not `OutcomeUnknown`).
     let err = host
         .call(
             Calls::Ops,
@@ -165,9 +172,14 @@ async fn a_question_that_hangs_kills_the_host_and_is_a_timeout() {
         )
         .await
         .unwrap_err();
-    assert!(matches!(err, EngineError::OutcomeUnknown(_)), "{err}");
+    assert!(matches!(err, EngineError::Timeout), "{err}");
+    assert!(
+        wait_gone(first).await,
+        "the hung host was ended at the overdue limit"
+    );
 
     assert!(host.call(Calls::Hello, None).await.is_ok());
+    assert_eq!(starts(&dir), 2, "the next question starts a new host");
 }
 
 #[tokio::test]
