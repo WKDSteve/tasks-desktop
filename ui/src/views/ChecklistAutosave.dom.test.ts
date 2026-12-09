@@ -6,7 +6,7 @@
 // is not sent, the rest is. The double of the engine here applies `entry_set` and judges `if_match` as the engine does.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OpsRequest } from '../lib/api';
+import { ApiError, type OpsRequest } from '../lib/api';
 import { make, snapshot } from '../lib/appDouble';
 import { AUTOSAVE_MS } from '../lib/checklistApp';
 import type { ChecklistEntry, Result } from '../lib/contract';
@@ -391,13 +391,95 @@ describe('an open entry saves itself', () => {
     expect(sent(m)).toHaveLength(1);
   });
 
-  it('a pause is one step back: Undo on the toast takes back the last pause only', async () => {
+  it('a pause is one step back: Undo beside "Saved" takes back the last pause only, and no toast says it twice', async () => {
     const { m, root } = await boot();
     type(field(root, 'body'), 'Erste Pause');
     await pause();
     type(field(root, 'body'), 'Zweite Pause');
     await pause();
     expect(sent(m)).toHaveLength(2);
-    expect(m.app.toast?.undo).toEqual([{ op: 'entry_set', id: ID, body: 'Erste Pause', if_match: 'sha256:v2' }]);
+    // one "Saved" for a screen reader: the status line's; no toast of the page for each pause
+    expect(m.app.toast).toBeNull();
+    expect(status(root)).toBe('Gespeichert');
+    field<HTMLButtonElement>(root, 'undo').click();
+    await settle();
+    expect(sent(m)[2]).toEqual({ op: 'entry_set', id: ID, body: 'Erste Pause', if_match: 'sha256:v2' });
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Erste Pause');
+    expect(root.querySelector('[data-entry-undo]')).toBeNull();
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+  });
+
+  it('leaves the toast of another write standing while it saves', async () => {
+    const { m, root } = await boot();
+    m.app.toast = { kind: 'ok', text: 'Anderes', undo: [{ op: 'entry_set', id: `${LIST}/b`, done: false }] };
+    type(field(root, 'body'), 'Still');
+    await pause();
+    expect(sent(m)).toHaveLength(1);
+    expect(m.app.toast?.text).toBe('Anderes');
+  });
+
+  it('keeps what was typed in a conflict when the entry leaves the page, and brings it back with it', async () => {
+    const { m, root } = await boot();
+    type(field(root, 'body'), 'Nicht verlieren');
+    m.hub.checklistEntries.set(LIST, [entry('a', { etag: 'sha256:a2', text: 'Von anderswo' }), entry('b')]);
+    m.app.writes += 1;
+    await settle();
+    expect(field(root, 'conflict')).not.toBeNull();
+    // the view goes (another tab, another list): the entry leaves the page
+    for (const x of mounted) void unmount(x);
+    mounted = [];
+    await settle();
+    const again = document.createElement('div');
+    document.body.append(again);
+    mounted.push(mount(ListsView, { target: again, props: { app: m.app } }));
+    await settle();
+    again.querySelector<HTMLButtonElement>(`[data-entry="${ID}"] [data-entry-open]`)!.click();
+    await settle();
+    expect(field<HTMLTextAreaElement>(again, 'body').value).toBe('Nicht verlieren');
+    expect(field(again, 'conflict')).not.toBeNull();
+    expect(sent(m)).toEqual([]);
+    field<HTMLButtonElement>(again, 'keep-mine').click();
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: ID, if_match: 'sha256:a2', body: 'Nicht verlieren' }]);
+  });
+
+  it('takes its own version when the answer of its write did not come', async () => {
+    const { m, root } = await boot();
+    const engineOps = m.hub.ops.bind(m.hub);
+    let lose = true;
+    m.hub.ops = async (request) => {
+      const result = await engineOps(request);
+      if (!lose) return result;
+      lose = false;
+      // written by the engine, the answer lost on the way
+      throw new ApiError(502, 'outcome_unknown', 'no answer');
+    };
+    type(field(root, 'body'), 'Vielleicht');
+    await pause();
+    expect(sent(m)).toHaveLength(1);
+    expect(m.hub.checklistEntries.get(LIST)![0]!.etag).toBe('sha256:v1');
+    m.app.writes += 1;
+    await settle();
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+    expect(status(root)).toBe('Gespeichert');
+    type(field(root, 'body'), 'Vielleicht doch');
+    await pause();
+    expect(sent(m)[1]).toEqual({ op: 'entry_set', id: ID, if_match: 'sha256:v1', body: 'Vielleicht doch' });
+  });
+
+  it('a second click after the answer, before the list is read again, takes the tick back', async () => {
+    const { m, root } = await boot();
+    // the answer is in, the list is not read again yet
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdChecklist = held;
+    field<HTMLInputElement>(root, 'done').click();
+    await settle();
+    expect(sent(m)).toHaveLength(1);
+    field<HTMLInputElement>(root, 'done').click();
+    await settle();
+    m.hub.holdChecklist = null;
+    release();
+    await settle();
+    expect(sent(m)[1]).toEqual({ op: 'entry_set', id: ID, if_match: 'sha256:v1', done: false });
   });
 });

@@ -8,7 +8,7 @@
   import MarkdownToolbar from 'appkit-ui/MarkdownToolbar.svelte';
   import { MD_FORMATS, type MdFormat } from 'appkit-ui/markdownEdit';
   import { parseMarkdown } from 'appkit-ui/markdown';
-  import { ApiError } from '../lib/api';
+  import { ApiError, type Op } from '../lib/api';
   import type { App } from '../lib/app.svelte';
   import { AssetImages } from '../lib/assetImages.svelte';
   import { kindOfFile } from '../lib/capture';
@@ -98,6 +98,12 @@
   let gone = false;
   /** A tick asked for while the fields are open: it goes with the next write, on the same chain of versions. */
   let doneWanted: boolean | null = null;
+  /** The tick last sent, until the list shows the version that write made (`entry.done` is older until then). */
+  let doneSent: boolean | null = null;
+  /** A write whose outcome is not known (no answer): what it sent; a version that shows exactly that is the fields' own. */
+  let maybe: { sentOn: string; values: { title: string; tags: string; text: string } } | null = null;
+  /** The way back of the last pause written, offered beside "Saved" (one step per pause, no toast for each). */
+  let lastUndo = $state<Op[] | null>(null);
 
   const valuesOf = (t: string, g: string, x: string) => ({ title: t.trim(), tags: tagsOfInput(g).join(' '), text: x.trim() });
   const fields = () => valuesOf(title, tags, text);
@@ -169,15 +175,26 @@
       // Checked again right before the write, in the same turn: another waiting write may have gone first.
       while (app.saving) await app.whenIdle();
       doneWanted = null;
+      if (done !== null) doneSent = done;
       const sentOn = base;
-      const result = await app.write([{ op: 'entry_set', id, if_match: sentOn, ...change?.patch, ...(done === null ? {} : { done }) }]);
+      const values = change ? { ...change.now, title: change.patch.title ?? stored.title } : stored;
+      // A success says itself in the status line beside the fields (with its Undo): no toast, no second "Saved" for a
+      // screen reader, and no toast of another write replaced at each pause. A failure is told as any write's.
+      const result = await app.write([{ op: 'entry_set', id, if_match: sentOn, ...change?.patch, ...(done === null ? {} : { done }) }], {
+        onAnswer: (r) => r.results.every((x) => x.ok),
+      });
       const answer = result?.results[0];
       if (answer?.ok) {
         passed.add(sentOn);
         if (typeof answer.etag_after === 'string') base = answer.etag_after;
-        if (change) stored = { ...change.now, title: change.patch.title ?? stored.title };
+        stored = values;
+        maybe = null;
+        lastUndo = result ? (app.undoOf(result) ?? null) : null;
         autosave = 'saved';
       } else {
+        doneSent = null;
+        // No answer: it may have been written. The version that shows what was sent is then the fields' own.
+        if (result === null && !app.lastWriteUnsent) maybe = { sentOn, values };
         autosave = answer?.error?.code === 'conflict' ? 'conflict' : 'failed';
         return;
       }
@@ -199,6 +216,20 @@
       // Opened again while its writes are on their way, or with a conflict or a failure said: the fields keep what was
       // typed (the list may not show the last write yet), and the chain goes on.
       if (opening && (running !== null || autosave === 'conflict' || autosave === 'failed')) return;
+      // What could not be saved when the entry left the page comes back with it, the conflict judged anew.
+      const draft = opening ? app.checklistDrafts.get(entry.id) : undefined;
+      if (draft) {
+        app.checklistDrafts.delete(entry.id);
+        title = draft.title;
+        tags = draft.tags;
+        text = draft.text;
+        base = draft.base;
+        stored = draft.stored;
+        autosave = 'idle';
+        asking = false;
+        judge(etag);
+        return;
+      }
       if (opening) {
         title = entry.title;
         tags = entry.tags.join(' ');
@@ -215,7 +246,22 @@
 
   /** A version of the open entry that came: taken, or a conflict with what was typed, or the fields' own. */
   function judge(etag: string): void {
-    if (etag === base || running || passed.has(etag) || autosave === 'conflict') return;
+    if (running) return;
+    // The list shows the last write of the fields: their tick is the entry's now.
+    if (etag === base) doneSent = null;
+    if (etag === base || passed.has(etag) || autosave === 'conflict') return;
+    const theirs = valuesOf(entry.title, entry.tags.join(' '), entry.text);
+    if (maybe && theirs.title === maybe.values.title && theirs.tags === maybe.values.tags && theirs.text === maybe.values.text) {
+      // The write whose answer did not come went through: this version is the fields' own.
+      passed.add(maybe.sentOn);
+      base = etag;
+      stored = maybe.values;
+      maybe = null;
+      doneSent = null;
+      autosave = 'saved';
+      if (unsaved()) schedule();
+      return;
+    }
     if (unsaved()) {
       clearTimeout(timer);
       autosave = 'conflict';
@@ -235,8 +281,36 @@
     });
   });
 
-  // An entry that leaves the page (another list, a filter) writes what was typed into it.
-  onDestroy(() => void flush());
+  // An entry that leaves the page (another list, a filter) writes what was typed into it. What cannot be written (a
+  // conflict, a failure) is kept by the page and comes back when the entry is opened again.
+  onDestroy(() => {
+    const id = entry.id;
+    const keep = (): void => {
+      if ((autosave === 'conflict' || autosave === 'failed') && unsaved()) {
+        app.checklistDrafts.set(id, { title, tags, text, base, stored });
+      }
+    };
+    if (autosave === 'conflict') keep();
+    else void flush().then(keep);
+  });
+
+  /** "Undo" beside "Saved": the last pause written is taken back (the fields take the version that makes). */
+  async function undoPause(): Promise<void> {
+    const ops = lastUndo;
+    if (ops === null) return;
+    lastUndo = null;
+    if (running) await running;
+    clearTimeout(timer);
+    autosave = 'idle';
+    running = (async () => {
+      while (app.saving) await app.whenIdle();
+      await app.write(ops, { undoable: false, saidAs: () => 'write.undone' });
+    })().finally(() => {
+      running = null;
+      if (open) judge(entry.etag);
+    });
+    await running;
+  }
 
   /** The conflict: what was typed is written over the version there is now. */
   function keepMine(): void {
@@ -306,7 +380,10 @@
     // Open, the tick goes on the chain of the fields' writes (with what was typed, if anything): a write on `entry.etag`
     // there would meet a version the fields just made.
     if (open && editable && autosave !== 'conflict') {
-      doneWanted = !entry.done;
+      // Ticked as it will be once the writes on their way are read: a second click takes the first back.
+      const shown = doneSent ?? entry.done !== undefined;
+      const wanted = !(doneWanted ?? shown);
+      doneWanted = wanted === shown ? null : wanted;
       void flush();
       return;
     }
@@ -486,6 +563,9 @@
             <span class="autosave" role="status" data-entry-autosave
               >{autosave === 'saving' ? t('entry.autosave.saving') : autosave === 'saved' ? t('entry.autosave.saved') : ''}</span
             >
+            {#if autosave === 'saved' && lastUndo !== null}
+              <button type="button" disabled={!canWrite} onclick={() => void undoPause()} data-entry-undo>{t('entry.autosave.undo')}</button>
+            {/if}
           {/if}
         </p>
         {#if autosave === 'conflict'}

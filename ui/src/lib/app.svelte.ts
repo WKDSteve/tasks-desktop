@@ -304,6 +304,15 @@ export function parseToastHide(text: string | null): number {
   return (TOAST_HIDE_CHOICES as readonly number[]).includes(n) ? n : TOAST_HIDE_DEFAULT;
 }
 
+/** The fields of an entry of a checklist that were not saved, the version they stood on and what was saved there. */
+export interface ChecklistDraft {
+  title: string;
+  tags: string;
+  text: string;
+  base: string;
+  stored: { title: string; tags: string; text: string };
+}
+
 /** What the last write did, in one line; `undo` is the way back, when there is one. */
 export interface Toast {
   kind: 'ok' | 'error';
@@ -731,6 +740,12 @@ export class App {
    * caller checks `saving` again right before `write`, in the same turn (`while (app.saving) await app.whenIdle()`):
    * `saving` is set before `write` awaits anything. A write without `settling` (`promoteAcross`) is waited for in steps.
    */
+  /**
+   * What was typed into an entry of a checklist that could not be saved (a conflict, a failure) when the entry left the
+   * page (another list, a filter): its fields come back with it at the next open. Kept for this page only.
+   */
+  readonly checklistDrafts = new Map<string, ChecklistDraft>();
+
   async whenIdle(): Promise<void> {
     if (!this.saving) return;
     await (this.settling ?? new Promise<void>((resolve) => setTimeout(resolve, 50)));
