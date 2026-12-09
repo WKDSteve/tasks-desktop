@@ -6,7 +6,7 @@
 // is not sent, the rest is. The double of the engine here applies `entry_set` and judges `if_match` as the engine does.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, type OpsRequest } from '../lib/api';
+import { ApiError, type ChecklistQuery, type OpsRequest } from '../lib/api';
 import { make, snapshot } from '../lib/appDouble';
 import { AUTOSAVE_MS } from '../lib/checklistApp';
 import type { ChecklistEntry, Result } from '../lib/contract';
@@ -718,5 +718,86 @@ describe('a picture attached while typing', () => {
     ]);
     expect(root.querySelector('[data-entry-conflict]')).toBeNull();
     expect(m.hub.checklistEntries.get(LIST)![0]!.text).toBe('Mit Bild');
+  });
+});
+
+describe('an open entry the filter hides and shows again', () => {
+  /** The engine's filter of the state: `done` shows only what is ticked. */
+  function filterByState(m: Made): void {
+    const read = m.hub.checklist.bind(m.hub);
+    m.hub.checklist = async (query: ChecklistQuery) => {
+      const doc = await read(query);
+      return query.state === 'done' ? { ...doc, items: doc.items.filter((e) => e.done !== undefined) } : doc;
+    };
+  }
+
+  async function state(root: HTMLElement, value: string): Promise<void> {
+    const select = root.querySelector<HTMLSelectElement>('[data-lists-state]')!;
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    flushSync();
+    await settle();
+  }
+
+  it('shows what was typed and goes on from its write when it comes back while that write is on its way', async () => {
+    const { m, root } = await boot();
+    filterByState(m);
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdOps = held;
+    type(field(root, 'body'), 'Getippt');
+    await pause();
+    expect(sent(m)).toHaveLength(1);
+    await state(root, 'done');
+    expect(root.querySelector(`[data-entry="${ID}"]`)).toBeNull();
+    await state(root, 'all');
+    // open again, as it was: what was typed, not the list as it was read before the write
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Getippt');
+    type(field(root, 'body'), 'Getippt und mehr');
+    m.hub.holdOps = null;
+    release();
+    await settle();
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+    await pause();
+    expect(sent(m).at(-1)).toEqual({ op: 'entry_set', id: ID, if_match: 'sha256:v1', body: 'Getippt und mehr' });
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+    expect(m.app.hasChecklistUnsaved).toBe(false);
+  });
+
+  it('lets the vault change once the write of an entry the filter hid has gone through', async () => {
+    const { m, root } = await boot();
+    filterByState(m);
+    await vi.waitFor(() => expect(m.app.vaultList).not.toBeNull());
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdOps = held;
+    type(field(root, 'body'), 'Vor dem Wechsel');
+    await pause();
+    await state(root, 'done');
+    const switching = m.app.selectVault('native');
+    await settle();
+    expect(m.hub.vaultCalls).toEqual([]);
+    m.hub.holdOps = null;
+    release();
+    await switching;
+    expect(m.hub.vaultCalls).toEqual(['select native']);
+    expect(m.app.toast).toBeNull();
+  });
+
+  it('shows the conflict of its write when it comes back before that write was refused', async () => {
+    const { m, root } = await boot();
+    filterByState(m);
+    // changed on disk, not read yet: the write will be refused
+    m.hub.checklistEntries.set(LIST, [entry('a', { etag: 'sha256:a3', text: 'Von anderswo' }), entry('b')]);
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdOps = held;
+    type(field(root, 'body'), 'Meins');
+    await pause();
+    await state(root, 'done');
+    await state(root, 'all');
+    m.hub.holdOps = null;
+    release();
+    await settle();
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Meins');
+    expect(root.querySelector('[data-entry-conflict]')).not.toBeNull();
+    expect(m.app.hasChecklistUnsaved).toBe(true);
   });
 });

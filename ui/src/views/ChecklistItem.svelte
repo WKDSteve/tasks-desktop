@@ -9,7 +9,7 @@
   import { MD_FORMATS, type MdFormat } from 'appkit-ui/markdownEdit';
   import { parseMarkdown } from 'appkit-ui/markdown';
   import { ApiError, type Op } from '../lib/api';
-  import type { App } from '../lib/app.svelte';
+  import type { App, ChecklistHandover } from '../lib/app.svelte';
   import { AssetImages } from '../lib/assetImages.svelte';
   import { kindOfFile } from '../lib/capture';
   import { AUTOSAVE_MS, pastedImage, pastedName, tagsOfInput } from '../lib/checklistApp';
@@ -273,6 +273,35 @@
       // Opened again while its writes are on their way, or with a conflict or a failure said: the fields keep what was
       // typed (the list may not show the last write yet), and the chain goes on.
       if (opening && (running !== null || autosave === 'conflict' || autosave === 'failed')) return;
+      // Left the page and shown again while its writes were on their way: what was typed, and the chain goes on where
+      // those writes end (their version, a conflict or a failure they met).
+      const leaving = opening ? app.checklistLeaving.get(entry.id) : undefined;
+      if (leaving) {
+        title = leaving.title;
+        tags = leaving.tags;
+        text = leaving.text;
+        asking = false;
+        autosave = 'saving';
+        running = leaving.done
+          .then((end) => {
+            base = end.base;
+            stored = end.stored;
+            for (const one of end.passed) passed.add(one);
+            maybe = end.maybe;
+            told = end.told;
+            reason = end.reason;
+            autosave = end.autosave;
+            // Its draft is in these fields already.
+            app.checklistDrafts.delete(entry.id);
+          })
+          .finally(() => {
+            running = null;
+            if (!open) return;
+            judge(entry.etag);
+            if (autosave !== 'conflict' && autosave !== 'failed' && unsaved()) schedule();
+          });
+        return;
+      }
       // What could not be saved when the entry left the page comes back with it, the conflict judged anew.
       const draft = opening ? app.checklistDrafts.get(entry.id) : undefined;
       if (draft) {
@@ -390,11 +419,25 @@
       if ((autosave === 'conflict' || autosave === 'failed') && unsaved()) {
         app.checklistDrafts.set(id, { title, tags, text, base, stored });
       }
-      // Its draft, if any, is what is not saved now; the entry itself is gone from the page.
-      app.checklistPending.delete(id);
+      // Its draft, if any, is what is not saved now; the entry itself is gone from the page, unless it was hung in again
+      // meanwhile (then that one says what it holds).
+      if (!app.checklistFlush.has(id)) app.checklistPending.delete(id);
     };
-    if (autosave === 'conflict') keep();
-    else void flush().then(keep);
+    if (autosave === 'conflict') {
+      keep();
+      return;
+    }
+    // Shown again before its writes end (a filter hides it and shows it again), the entry takes over from here.
+    const typed = { title, tags, text };
+    const done = flush().then((): ChecklistHandover => {
+      keep();
+      return { base, stored, passed: [...passed], autosave, told, reason, maybe };
+    });
+    const leaving = { ...typed, done };
+    app.checklistLeaving.set(id, leaving);
+    void done.finally(() => {
+      if (app.checklistLeaving.get(id) === leaving) app.checklistLeaving.delete(id);
+    });
   });
 
   /** "Undo" beside "Saved": the last pause written is taken back (the fields take the version that makes). */

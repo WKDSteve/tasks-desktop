@@ -316,6 +316,27 @@ export interface ChecklistDraft {
   stored: { title: string; tags: string; text: string };
 }
 
+/** Where the writes of an entry that left the page ended: an entry hung in again goes on from there. */
+export interface ChecklistHandover {
+  base: string;
+  stored: { title: string; tags: string; text: string };
+  /** Versions its writes went over. */
+  passed: string[];
+  autosave: 'idle' | 'saving' | 'saved' | 'conflict' | 'failed';
+  told: boolean;
+  reason: string;
+  /** A write whose outcome is not known: what it sent. */
+  maybe: { sentOn: string; values: { title: string; tags: string; text: string } } | null;
+}
+
+/** An entry of a checklist that left the page while its writes were on their way: what was typed, and their end. */
+export interface ChecklistLeaving {
+  title: string;
+  tags: string;
+  text: string;
+  done: Promise<ChecklistHandover>;
+}
+
 /** What the last write did, in one line; `undo` is the way back, when there is one. */
 export interface Toast {
   kind: 'ok' | 'error';
@@ -764,6 +785,11 @@ export class App {
   readonly checklistPending = new SvelteSet<string>();
   /** The way each entry on the page writes what is typed into it at once (`flush`), by its id. */
   readonly checklistFlush = new Map<string, () => Promise<void>>();
+  /**
+   * The entries that left the page (a filter, a page of the list) while their writes were on their way, by id: shown
+   * again meanwhile, an entry takes what was typed from here and goes on where those writes end.
+   */
+  readonly checklistLeaving = new Map<string, ChecklistLeaving>();
 
   /** Something typed into an entry of a checklist is not saved (yet): the page asks before it is left. */
   get hasChecklistUnsaved(): boolean {
@@ -775,6 +801,11 @@ export class App {
    * (what is in a conflict or failed stays, and the caller does not leave the page then).
    */
   async saveChecklists(): Promise<boolean> {
+    await Promise.all([
+      ...[...this.checklistFlush.values()].map((flush) => flush()),
+      ...[...this.checklistLeaving.values()].map((leaving) => leaving.done),
+    ]);
+    // An entry hung in again while they were on their way goes on with what was typed into it since.
     await Promise.all([...this.checklistFlush.values()].map((flush) => flush()));
     return !this.hasChecklistUnsaved;
   }
