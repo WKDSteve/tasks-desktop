@@ -9,6 +9,7 @@
   // highlighter of the kit, loaded then). The words are the chunk's (lib/reportsTexts.ts).
   import { untrack } from 'svelte';
   import Blocks from 'appkit-ui/Blocks.svelte';
+  import CopyAs from './CopyAs.svelte';
   import Info from 'appkit-ui/Info.svelte';
   import { parseMarkdown, type RefInline } from 'appkit-ui/markdown';
   import type { App } from '../lib/app.svelte';
@@ -245,6 +246,8 @@
             <p class="none" role="alert" data-report-file-chunk-failed>{t('reports.file.chunk_failed')}</p>
           {/await}
         {:else if file === ''}
+          {@const source = doc.text}
+          <p class="copy-text"><CopyAs {app} name="report" text={() => source} /></p>
           <div class="text" data-report-text={doc.report.id}>
             <Blocks {blocks} headingBase={2} {onref} highlight={highlighter?.highlight} />
           </div>

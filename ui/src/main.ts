@@ -76,6 +76,8 @@ const env: Env = {
   out: {
     save: (name, text, type) => saveText(document, name, text, type),
     copy: (text) => copyText(navigator.clipboard, text),
+    // the kit's writer of a rich text, loaded with the copy (it comes with the Markdown parser)
+    copyAs: async (payload) => (await import('appkit-ui/copy')).writeCopy(navigator.clipboard, payload),
     print: (sheet) => printSheet(document, window, sheet),
   },
 };

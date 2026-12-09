@@ -9,6 +9,7 @@
   // cannot stop it, and the tab is no part of this page). Other kinds show their name and "show in folder" where the page has a machine.
   // The chunk of this view is loaded only when a file is shown (ReportsView).
   import Blocks from 'appkit-ui/Blocks.svelte';
+  import CopyAs from './CopyAs.svelte';
   import FileView from 'appkit-ui/FileView.svelte';
   import { fileKind, fileViewLabels } from 'appkit-ui/files';
   import { highlight } from 'appkit-ui/highlight';
@@ -124,6 +125,10 @@
 <section class="report-file" aria-label={t('reports.file.title', { name })} data-report-file={path}>
   <header class="head">
     <h3 translate="no">{name}</h3>
+    {#if failed === null && text !== undefined && (kind.kind === 'markdown' || kind.kind === 'text')}
+      {@const source = text}
+      <CopyAs {app} name="report-file" text={() => source} />
+    {/if}
     <button type="button" data-report-file-close data-hint={t('reports.file.close.hint')} onclick={() => app.openReportFile('')}
       >{t('reports.file.close')}</button
     >

@@ -5,6 +5,7 @@
   // place (`app.ruleChoice`, `&rule=<ID>`): Back closes it, a middle click opens a new tab with it open. A rule the
   // rules-vault does not have (a link that went stale) is said, not an error of the reader.
   import Blocks from 'appkit-ui/Blocks.svelte';
+  import CopyAs from './CopyAs.svelte';
   import { ApiError } from 'appkit-ui/client';
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
   import { parseMarkdown } from 'appkit-ui/markdown';
@@ -101,6 +102,10 @@
     {#if doc.text_truncated}<p class="muted">{t('rule.truncated')}</p>{/if}
   {/if}
   <div class="actions">
+    {#if doc && phase === 'idle'}
+      {@const source = ruleBody(doc.text, doc.rule.id)}
+      <CopyAs {app} name="rule" text={() => source} />
+    {/if}
     <button type="button" data-rule-close data-hint={t('rule.close.hint')} onclick={close}>{t('rule.close')}</button>
   </div>
 </dialog>

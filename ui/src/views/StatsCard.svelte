@@ -5,7 +5,9 @@
   // tables as CSV or Markdown, its drawing as SVG). A window of one card shows it unfolded, without either.
   import type { Snippet } from 'svelte';
   import { flushSync } from 'svelte';
+  import type { CopyFormat } from 'appkit-ui/copy';
   import type { App } from '../lib/app.svelte';
+  import { MARKDOWN_COPIES } from '../lib/copyAs';
   import { translate, type Key } from '../lib/i18n';
   import type { StatsCard } from '../lib/statsCards';
   import { CARD_FILES, cardFileName, cardText, type CardFormat, type CardTable } from '../lib/statsExport';
@@ -53,10 +55,10 @@
     summary?.focus();
   }
 
-  function put(format: CardFormat, how: 'save' | 'copy'): void {
+  function put(format: CardFormat, how: 'save' | 'copy', as: CopyFormat = 'raw'): void {
     close();
     const text = cardText(title, tables(), format, app.csvSeparator);
-    void app.putCardText(cardFileName(card, app.today, format), text, CARD_FILES[format].type, how);
+    void app.putCardText(cardFileName(card, app.today, format), text, CARD_FILES[format].type, how, as);
   }
 
   function saveSvg(): void {
@@ -138,6 +140,11 @@
             <button type="button" data-out="copy" onkeydown={onKey} onclick={() => put('markdown', 'copy')}
               >{t('export.copy', { format: 'Markdown' })}</button
             >
+            {#each MARKDOWN_COPIES.filter((c) => c.as !== 'raw') as copy (copy.as)}
+              <button type="button" data-out="copy-{copy.as}" onkeydown={onKey} onclick={() => put('markdown', 'copy', copy.as)}
+                >{t('export.copy', { format: t(copy.format) })}</button
+              >
+            {/each}
             {#if svg && open}
               <button type="button" data-out="svg" onkeydown={onKey} onclick={saveSvg}>{t('export.save', { format: 'SVG' })}</button>
             {/if}

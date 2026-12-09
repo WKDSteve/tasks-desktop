@@ -2,6 +2,7 @@
 // that are maps, a clock that stands still. `make` builds an `App` on them; the tests of the state (app.test.ts) and
 // the tests that mount a component in a DOM (`*.dom.test.ts`) share it, so both test the app as it is, not a copy.
 
+import type { CopyPayload } from 'appkit-ui/copy';
 import type { EngineVars } from './engineVars';
 import type { IntentAnswer } from './intent';
 import { ApiError, type ActivityQuery, type AssetAnswer, type CodePlacesAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type PromoteAcross, type PromoteTargets, type SetupInfo, type SetupStep, type VaultList } from './api';
@@ -1141,6 +1142,8 @@ export function make(
   let reloads = 0;
   const files: { name: string; text: string; type: string }[] = [];
   const copied: string[] = [];
+  /** What went to the clipboard as rich text or written out (`out.copyAs`). */
+  const copiedAs: CopyPayload[] = [];
   const printed: PrintSheet[] = [];
   const cache: ListStore = {
     load: async () => overrides.cached ?? null,
@@ -1191,6 +1194,10 @@ export function make(
         copied.push(text);
         return true;
       },
+      copyAs: async (payload) => {
+        copiedAs.push(payload);
+        return 'copied';
+      },
       print: (sheet) => {
         printed.push(sheet);
         return true;
@@ -1201,5 +1208,5 @@ export function make(
   // A clock that stands still stands on its day too: `today` is read from the machine's clock at the start, and a test
   // that says when it is must not depend on the day it runs (it went red after midnight).
   if (overrides.now !== undefined) app.today = localToday(new Date(overrides.now));
-  return { app, hub, saved, session, prefs, files, copied, printed, cleared: () => cleared, reloads: () => reloads };
+  return { app, hub, saved, session, prefs, files, copied, copiedAs, printed, cleared: () => cleared, reloads: () => reloads };
 }

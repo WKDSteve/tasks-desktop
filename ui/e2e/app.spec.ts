@@ -1738,7 +1738,8 @@ test('the popup of Export stays whole: in a list sized small and in a narrow win
   const popup = page.locator('details.export .popup');
   await openExport(page);
   let entries = await exportEntriesReachable(page);
-  expect(entries).toHaveLength(7);
+  // Save as CSV, JSON, Markdown; copy as CSV, JSON, Markdown, rich text, Markdown with links written out; print.
+  expect(entries).toHaveLength(9);
   expect(entries.filter((e) => !e.inside || !e.hit)).toEqual([]);
   // The entry works from there: a click saves.
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save as CSV ...' }).click()]);
@@ -1752,7 +1753,7 @@ test('the popup of Export stays whole: in a list sized small and in a narrow win
   await expect(page.locator('section.list')).not.toHaveCSS('overflow', 'auto');
   await openExport(page);
   entries = await exportEntriesReachable(page);
-  expect(entries).toHaveLength(7);
+  expect(entries).toHaveLength(9);
   expect(entries.filter((e) => !e.inside || !e.hit)).toEqual([]);
   await button.press('Escape');
   await expect(popup).toBeHidden();
@@ -1763,7 +1764,8 @@ test('the popup of Export stays whole: in a list sized small and in a narrow win
   const at = await page.evaluate(() => {
     const b = document.querySelector('.filters details.export summary')!.getBoundingClientRect();
     const p = document.querySelector('details.export[open] .popup')!.getBoundingClientRect();
-    return { right: Math.round(p.right - b.right), gap: Math.round(p.top - b.bottom) };
+    // `+ 0` makes a -0 of a fraction below the pixel 0 (`toEqual` tells them apart)
+    return { right: Math.round(p.right - b.right) + 0, gap: Math.round(p.top - b.bottom) + 0 };
   });
   expect(at).toEqual({ right: 0, gap: 4 });
   // A scroll of a block around the button (here the rows of the list, or whatever scrolls) closes the popup: it would
@@ -1785,7 +1787,7 @@ test('the popup of Export stays whole: in a list sized small and in a narrow win
   await page.setViewportSize({ width: 1280, height: 260 });
   await openExport(page);
   entries = await exportEntriesReachable(page);
-  expect(entries).toHaveLength(7);
+  expect(entries).toHaveLength(9);
   expect(entries.filter((e) => !e.inside || !e.hit)).toEqual([]);
   expect(consoleProblems.get(page)).toEqual([]);
 });

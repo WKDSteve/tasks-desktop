@@ -3,6 +3,8 @@
 
 import { untrack } from 'svelte';
 import type { EngineVars } from './engineVars';
+import type { CopyFormat, CopyPayload, CopyResult } from 'appkit-ui/copy';
+import { readCopyFormat } from './copyAs';
 import type { Fetched, TimeQuery, TimeSupplier, TimeSuppliers } from '../web/suppliers';
 import { signOut } from 'appkit-ui/signout';
 import {
@@ -427,6 +429,8 @@ export interface Env {
   out: {
     save(name: string, text: string, type: string): boolean;
     copy(text: string): Promise<boolean>;
+    /** A text with its rich text beside it (`appkit-ui/copy`): `copied`, `text` (only the text went) or `failed`. */
+    copyAs(payload: CopyPayload): Promise<CopyResult>;
     print(sheet: PrintSheet): boolean;
     /** The sheet as a picture; only where the policy of the page allows it to be drawn (the web variant). */
     png?: (sheet: PrintSheet, name: string) => Promise<'saved' | 'too_long' | 'failed'>;
@@ -435,6 +439,8 @@ export interface Env {
 
 /** Where the tab keeps its session (the open tabs hand it to a new one from here, main.ts). */
 export const TOKEN_KEY = 'tasks-desktop.session';
+/** Where this browser keeps how a text is copied (`App.copyFormat`). */
+const COPY_FORMAT_KEY = 'tasks-desktop.copy-format';
 /** A pairing code the hub turned away for too many attempts (429) is still good: it is traded again a few times. */
 export const EXCHANGE_RETRIES = 3;
 const EXCHANGE_RETRY_MS = 3000;
@@ -629,6 +635,11 @@ export class App {
   groupAreas = $state(false);
   /** Every second row of a list on a quieter ground. */
   zebra = $state(false);
+  /**
+   * How a text of the page (a task's body, a document) goes to the clipboard: rich text, the links written out, or as
+   * it is (`lib/copyAs.ts`). One choice for every copy of a text, kept in this browser.
+   */
+  copyFormat = $state<CopyFormat>('html');
   /** How close the rows of the lists stand. */
   density = $state<Density>('normal');
   /** How a date of a task is shown (`lib/dateFormat.ts`): only the text, never a field or a file. */
@@ -857,6 +868,39 @@ export class App {
   /** A text onto the clipboard (a command to paste into a terminal); false when the browser did not let it. */
   copyText(text: string): Promise<boolean> {
     return this.env.out.copy(text);
+  }
+
+  /**
+   * A Markdown text onto the clipboard in `as` (`appkit-ui/copy`, loaded then, as it brings the parser): rich text
+   * (HTML beside the Markdown), the links written out, or as it is. Says how it went, nothing is told. As it is needs
+   * neither the kit nor its parser: the plain way of every other copy.
+   */
+  async clip(text: string, as: CopyFormat): Promise<CopyResult> {
+    if (as === 'raw') return (await this.env.out.copy(text)) ? 'copied' : 'failed';
+    try {
+      const { copyPayload } = await import('appkit-ui/copy');
+      return await this.env.out.copyAs(copyPayload(text, as));
+    } catch {
+      return 'failed';
+    }
+  }
+
+  /** A text of the page (a task's body, a document) onto the clipboard in `as` (the choice kept), told in a toast. */
+  async copyAs(text: string, as: CopyFormat = this.copyFormat): Promise<CopyResult> {
+    const result = await this.clip(text, as);
+    if (result === 'failed') this.tell('error', 'copyas.failed');
+    else if (result === 'text') this.tell('ok', 'copyas.text_only');
+    else this.tell('ok', `copyas.done.${as}`);
+    return result;
+  }
+
+  /**
+   * An export onto the clipboard: Markdown in `as` (`CopyFormat`), CSV and JSON as they are. A rich text the browser
+   * would not take is said (only the Markdown went); `ok` is false when nothing went.
+   */
+  private async copyExport(text: string, format: string, as: CopyFormat): Promise<{ ok: boolean; textOnly: boolean }> {
+    const result = await this.clip(text, format === 'markdown' ? as : 'raw');
+    return { ok: result !== 'failed', textOnly: result === 'text' };
   }
 
   /** The image of a tile, read with the session. */
@@ -1181,6 +1225,7 @@ export class App {
     this.areaCountsShown = safe(() => env.prefs.getItem('tasks-desktop.area-counts')) !== 'off';
     this.areaSplit = safe(() => env.prefs.getItem('tasks-desktop.area-split')) !== 'off';
     this.zebra = safe(() => env.prefs.getItem('tasks-desktop.zebra')) === 'on';
+    this.copyFormat = readCopyFormat(safe(() => env.prefs.getItem(COPY_FORMAT_KEY)) ?? null);
     this.density = parseDensity(safe(() => env.prefs.getItem('tasks-desktop.density')) ?? null);
     this.dateFormat = parseDateFormat(safe(() => env.prefs.getItem('tasks-desktop.date-format')) ?? null);
     this.confirmDone = safe(() => env.prefs.getItem('tasks-desktop.confirm-done')) !== 'off';
@@ -1272,6 +1317,7 @@ export class App {
     this.setAreaCounts(true);
     this.setAreaSplit(true);
     this.setZebra(false);
+    this.setCopyFormat('html');
     this.setDensity('normal');
     this.setDateFormat('iso');
     this.setConfirmDone(true);
@@ -3499,14 +3545,16 @@ export class App {
   }
 
   /** Save or copy the tables of the view shown (lib/viewTablesOut.ts, loaded then). */
-  private async exportTables(own: ViewTables, format: ExportFormat, how: 'save' | 'copy'): Promise<void> {
+  private async exportTables(own: ViewTables, format: ExportFormat, how: 'save' | 'copy', as: CopyFormat): Promise<void> {
     const out = await import('./viewTablesOut');
     const tables = own.tables();
     const n = out.rowCount(tables);
     if (n === 0) return this.sayTables(own, 'error', 'empty');
     const text = out.tablesText(own, tables, format, this.localDay(), this.csvSeparator);
-    const ok = how === 'save' ? this.env.out.save(exportFileName(own.view, this.localDay(), format), text, EXPORT_FILES[format].type) : await this.env.out.copy(text);
+    const { ok, textOnly } =
+      how === 'save' ? { ok: this.env.out.save(exportFileName(own.view, this.localDay(), format), text, EXPORT_FILES[format].type), textOnly: false } : await this.copyExport(text, format, as);
     if (!ok) this.sayTables(own, 'error', how === 'save' ? 'save_failed' : 'copy_failed');
+    else if (textOnly) this.tell('ok', 'copyas.text_only');
     else this.sayTables(own, 'ok', how === 'save' ? 'saved' : 'copied', n);
   }
 
@@ -3624,18 +3672,20 @@ export class App {
    * Export what the view shows: as a file the browser saves (named by the view and the day) or onto the clipboard. An
    * export of nothing is not made and says so; the tasks of areas that may not leave the app are named by their number.
    */
-  async exportView(format: ExportFormat, how: 'save' | 'copy'): Promise<void> {
+  async exportView(format: ExportFormat, how: 'save' | 'copy', as: CopyFormat = 'raw'): Promise<void> {
     const own = this.ownTables;
-    if (own) return this.exportTables(own, format, how).catch(() => this.sayTables(own, 'error', how === 'save' ? 'save_failed' : 'copy_failed'));
+    if (own) return this.exportTables(own, format, how, as).catch(() => this.sayTables(own, 'error', how === 'save' ? 'save_failed' : 'copy_failed'));
     const { view, text, count, kept } = this.exportTasks(format);
     if (count === 0) {
       this.sayNothingExported(kept);
       return;
     }
     const file = EXPORT_FILES[format];
-    const ok = how === 'save' ? this.env.out.save(exportFileName(view, this.localDay(), format), text, file.type) : await this.env.out.copy(text);
+    const { ok, textOnly } =
+      how === 'save' ? { ok: this.env.out.save(exportFileName(view, this.localDay(), format), text, file.type), textOnly: false } : await this.copyExport(text, format, as);
     const done = how === 'save' ? 'saved' : 'copied';
     if (!ok) this.say('error', how === 'save' ? 'export.failed' : 'export.copy_failed', { n: count });
+    else if (textOnly) this.tell('ok', 'copyas.text_only');
     else if (kept > 0) this.say('ok', `export.${done}_kept`, { n: count, m: kept });
     else this.say('ok', `export.${done}`, { n: count });
   }
@@ -3657,7 +3707,7 @@ export class App {
    * tasks of a tile. The rules of the button Export hold: none of a private or unclassified area, no id of a plan kept in
    * one, an export of nothing is not made and says so.
    */
-  async copyTasks(tasks: readonly TaskEntry[], format: ExportFormat): Promise<void> {
+  async copyTasks(tasks: readonly TaskEntry[], format: ExportFormat, as: CopyFormat = 'raw'): Promise<void> {
     const { rows: out, kept } = mayLeave(
       tasks.map((task) => ({ task })),
       (task) => this.mayRememberArea(task.area),
@@ -3669,7 +3719,9 @@ export class App {
       return;
     }
     const text = rowsText(rows, format, csvSeparatorFor(this.env.preferredLanguages[0]), 'tasks');
-    if (!(await this.env.out.copy(text))) this.say('error', 'export.copy_failed', { n: count });
+    const { ok, textOnly } = await this.copyExport(text, format, as);
+    if (!ok) this.say('error', 'export.copy_failed', { n: count });
+    else if (textOnly) this.tell('ok', 'copyas.text_only');
     else if (kept > 0) this.say('ok', 'export.copied_kept', { n: count, m: kept });
     else this.say('ok', 'export.copied', { n: count });
   }
@@ -4957,6 +5009,11 @@ export class App {
     safe(() => this.env.prefs.setItem('tasks-desktop.zebra', on ? 'on' : 'off'));
   }
 
+  setCopyFormat(format: CopyFormat): void {
+    this.copyFormat = format;
+    safe(() => this.env.prefs.setItem(COPY_FORMAT_KEY, format));
+  }
+
   /** Whether finishing a task asks first; kept in this browser. */
   setConfirmDone(on: boolean): void {
     this.confirmDone = on;
@@ -5581,9 +5638,11 @@ export class App {
   }
 
   /** Save the text of an export of a card as a file, or copy it; told either way. */
-  async putCardText(name: string, text: string, type: string, how: 'save' | 'copy'): Promise<void> {
-    const ok = how === 'save' ? this.env.out.save(name, text, type) : await this.env.out.copy(text);
-    if (ok) this.say('ok', how === 'save' ? 'stats.card.saved' : 'stats.card.copied');
+  async putCardText(name: string, text: string, type: string, how: 'save' | 'copy', as: CopyFormat = 'raw'): Promise<void> {
+    // a card copies only its Markdown (the button names it), saved files are its CSV, Markdown or SVG
+    const { ok, textOnly } = how === 'save' ? { ok: this.env.out.save(name, text, type), textOnly: false } : await this.copyExport(text, 'markdown', as);
+    if (ok && textOnly) this.tell('ok', 'copyas.text_only');
+    else if (ok) this.say('ok', how === 'save' ? 'stats.card.saved' : 'stats.card.copied');
     else this.say('error', how === 'save' ? 'stats.card.save_failed' : 'stats.card.copy_failed');
   }
 

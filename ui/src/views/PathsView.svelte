@@ -22,6 +22,7 @@
   import { AssetImages } from '../lib/assetImages.svelte';
   import { shownIcon } from '../lib/icons';
   import { markHidden } from '../lib/text';
+  import CopyAs from './CopyAs.svelte';
   import { pathSafetyText, type PathSafetyKey } from '../lib/pathSafetyTexts';
   import { hasBlock, needsResult, type ExerciseAction } from '../lib/exercise';
   import { exerciseWord, type ExerciseWord } from './pathExerciseWords';
@@ -699,6 +700,8 @@
           {#if doc.path.summary}<p class="summary">{markHidden(doc.path.summary)}</p>{/if}
           {#if proseBlocks.length > 0}
             <div class="prose path-text" data-path-text><Blocks blocks={proseBlocks} headingBase={2} images={imageSource} /></div>
+            {@const source = prose.text}
+            <p class="copy-text"><CopyAs {app} name="path" text={() => source} /></p>
           {/if}
           {#if doc.body_truncated && !prose.cut}<p class="text-cut" role="note" data-path-text-cut>{t('paths.text_cut')}</p>{/if}
           <div class="progress" role="img" aria-label={t('paths.progress_of', { title }) + ': ' + progressText(progress)} data-progress>

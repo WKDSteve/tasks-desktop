@@ -26,7 +26,7 @@ function page(web: boolean, capabilities: string[] | null = null, more: Partial<
     now: () => 0,
     fetchFn: (async () => new Response('', { status: 503 })) as typeof fetch,
     sleep: async () => undefined,
-    out: { save: () => true, copy: async () => true, print: () => true },
+    out: { save: () => true, copy: async () => true, copyAs: async () => 'copied' as const, print: () => true },
     ...(web ? { mode: 'web' as const } : {}),
     ...more,
   };

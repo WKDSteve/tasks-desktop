@@ -3,6 +3,8 @@
   // clipboard. The same entries are in the View menu and the palette; this one is where the tasks are.
   import { flushSync } from 'svelte';
   import type { App } from '../lib/app.svelte';
+  import type { CopyFormat } from 'appkit-ui/copy';
+  import { MARKDOWN_COPIES } from '../lib/copyAs';
   import type { ExportFormat } from '../lib/export';
   import { translate, type Key } from '../lib/i18n';
 
@@ -77,10 +79,10 @@
   });
 
   /** Run one entry; the popup closes and the focus goes back to the button that opened it. */
-  function run(format: ExportFormat, how: 'save' | 'copy'): void {
+  function run(format: ExportFormat, how: 'save' | 'copy', as: CopyFormat = 'raw'): void {
     open = false;
     summary?.focus();
-    void app.exportView(format, how);
+    void app.exportView(format, how, as);
   }
 
   /**
@@ -138,6 +140,12 @@
     {#each FORMATS as [format, name] (format)}
       <button type="button" disabled={app.phase !== 'ready'} onkeydown={closeOnEscape} onclick={() => run(format, 'copy')}
         >{t('export.copy', { format: name })}</button
+      >
+    {/each}
+    <!-- Markdown also as rich text and with the links written out (lib/copyAs.ts); as it is stands above. -->
+    {#each MARKDOWN_COPIES.filter((c) => c.as !== 'raw') as copy (copy.as)}
+      <button type="button" disabled={app.phase !== 'ready'} data-copy-md={copy.as} onkeydown={closeOnEscape} onclick={() => run('markdown', 'copy', copy.as)}
+        >{t('export.copy', { format: t(copy.format) })}</button
       >
     {/each}
     <button type="button" disabled={app.phase !== 'ready'} onkeydown={closeOnEscape} onclick={print}>{t('export.print')}</button>

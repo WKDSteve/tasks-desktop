@@ -49,6 +49,7 @@
   import AssetImg from './AssetImg.svelte';
   import ImageViewer from './ImageViewer.svelte';
   import ItemIcon from './ItemIcon.svelte';
+  import CopyAs from './CopyAs.svelte';
 
   let { app }: { app: App } = $props();
   // The detail can stand twice at once (the float and the side): each has its own list of the reasons.
@@ -1236,6 +1237,10 @@
           <button type="button" class="switch" data-hint={t('hint.ui.detail.edit_body')} disabled={app.locked} onclick={editBody}>{t('detail.edit_body')}</button>
         {/if}
       </h3>
+      {#if body !== '' && !editing}
+        <!-- The body as the file holds it (without the blank lines around it), in the format chosen (rich text, the links written out, as it is). -->
+        <p class="copy-body"><CopyAs {app} name="body" text={() => body.trim()} /></p>
+      {/if}
       {#if hasHidden(body)}<p class="warn">{t('detail.invisible')}</p>{/if}
       <!-- The body is untrusted: it is read into a tree and drawn as
            elements; it never becomes an HTML string. -->

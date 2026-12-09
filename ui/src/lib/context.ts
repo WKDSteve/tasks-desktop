@@ -9,6 +9,7 @@ import type { App } from './app.svelte';
 import type { TaskEntry, ViewSelect } from './contract';
 import { tasksOf, type CountKey } from './counts';
 import type { ExportFormat } from './export';
+import { MARKDOWN_COPIES } from './copyAs';
 import { copyText } from './exportDom';
 import { translate, type Key } from './i18n';
 
@@ -68,6 +69,15 @@ export function createContextRegistry(app: App): ContextRegistry {
         label: t('export.copy', { format: name }),
         hint: t('hint.ctx.copy_tasks'),
         onselect: () => void app.copyTasks(tasks(), format),
+      }),
+    ),
+    // Markdown also as rich text and with the links written out (lib/copyAs.ts).
+    ...MARKDOWN_COPIES.filter((copy) => copy.as !== 'raw').map(
+      (copy): MenuItem => ({
+        kind: 'action',
+        label: t('export.copy', { format: t(copy.format) }),
+        hint: t('hint.ctx.copy_tasks'),
+        onselect: () => void app.copyTasks(tasks(), 'markdown', copy.as),
       }),
     ),
   ];

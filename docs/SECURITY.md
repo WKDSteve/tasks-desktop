@@ -322,7 +322,7 @@ trusted-types svelte-trusted-html
 
 and `Cross-Origin-Opener-Policy: same-origin` and a `Permissions-Policy` that
 turns off the device features and the reading of the clipboard; the page itself may write it
-(`clipboard-write=(self)`, used by the "copy" entries of the export, in a view, a menu or the palette, on a click). There is no `unsafe-inline` and
+(`clipboard-write=(self)`, used by the "copy" entries of the export, in a view, a menu or the palette, and by *Copy text*, on a click). A copy as rich text puts HTML on the clipboard beside the Markdown: it is built from the tree of the Markdown reader (`appkit-ui/copy`; the text's own HTML stays text, every text is escaped, a link keeps only an http, https or mailto address) and never goes into the page. There is no `unsafe-inline` and
 no `unsafe-eval`. A sink that takes a string as HTML or script
 (`innerHTML`, `insertAdjacentHTML`, `document.write`, `script.src`) throws
 unless Svelte's one policy made the value; the browser tests assert that.

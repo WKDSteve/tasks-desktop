@@ -329,14 +329,17 @@
         ['menu.copy_csv', 'csv', 'copy'],
         ['menu.copy_json', 'json', 'copy'],
         ['menu.copy_md', 'markdown', 'copy'],
+        ['menu.copy_md_html', 'markdown', 'copy', 'html'],
+        ['menu.copy_md_plain', 'markdown', 'copy', 'plain'],
       ] as const
     )
-      .map(([label, format, how]) => ({
+      .map((entry) => ({
         kind: 'action' as const,
-        label: tl(label),
-        hint: tl(`hint.item.${label}` as Key),
+        label: tl(entry[0]),
+        hint: tl(`hint.item.${entry[0]}` as Key),
         disabled: !ready || !app.exportable,
-        onselect: () => void app.exportView(format, how),
+        // Markdown goes to the clipboard as it is, as rich text, or with the links written out (lib/copyAs.ts).
+        onselect: () => void app.exportView(entry[1], entry[2], entry[3] ?? 'raw'),
       }))
       .concat({ kind: 'action' as const, label: tl('menu.print_view'), hint: tl('hint.item.menu.print_view'), disabled: !ready || !app.exportable, onselect: () => void app.printView() })
       .concat(app.canPng ? [{ kind: 'action' as const, label: tl('export.png'), hint: tl('hint.item.menu.png'), disabled: !ready || !app.exportable, onselect: () => void app.pngView() }] : []);
@@ -403,9 +406,9 @@
         { kind: 'section', label: groupHint(app.lang, 'save') },
         ...all.slice(0, 3),
         { kind: 'section', label: groupHint(app.lang, 'copy') },
-        ...all.slice(3, 6),
+        ...all.slice(3, 8),
         { kind: 'section', label: groupHint(app.lang, 'print') },
-        ...all.slice(6),
+        ...all.slice(8),
       ],
     };
   };
