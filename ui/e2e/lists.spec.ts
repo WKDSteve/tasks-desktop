@@ -354,3 +354,58 @@ test('Lists: an entry moves with the arrow keys of its grip and by dragging it, 
   expect(ranks.length).toBeGreaterThan(0);
   expect(problems).toEqual([]);
 });
+
+test('Lists: a favorite stays on top, several entries are pinned, ticked, moved into another list and deleted at once', async ({ page }) => {
+  writeList();
+  const other = join(state().vault, '_list-e2e-lists-other');
+  mkdirSync(other, { recursive: true });
+  writeFileSync(join(other, 'list.md'), '---\ntitle: E2e Lists other\ncreated: 2026-01-02T08:00:00Z\n---\n');
+  const problems = await pair(page, '/#view=lists');
+  await page.locator('[data-lists-choose]').selectOption(LIST);
+  const line = page.locator('[data-lists-line]');
+  for (const title of ['E2e fav one', 'E2e fav two', 'E2e fav three']) {
+    await line.fill(title);
+    await line.press('Enter');
+    await expect(page.locator('[data-entry] [data-entry-open]').filter({ hasText: title })).toHaveCount(1);
+  }
+  const titles = page.locator('[data-entry] [data-entry-open]');
+  const [a, b, c] = (await titles.allTextContents()) as [string, string, string];
+  const row = (title: string) => page.locator('[data-entry]').filter({ hasText: title });
+
+  // The star of the last one pins it on top, written into its file.
+  await row(c).locator('[data-entry-favorite]').click();
+  await expect(titles).toHaveText([c, a, b], { timeout: WRITE_BUDGET });
+  await expect(row(c).locator('[data-entry-favorite]')).toHaveAttribute('aria-pressed', 'true');
+  const pinned = onDisk().map((name) => readFileSync(join(state().vault, LIST, name), 'utf8'));
+  expect(pinned.filter((text) => /^favorite: true$/m.test(text))).toHaveLength(1);
+
+  // Choose the two others (a click, then Shift+click) and pin them: three favorites.
+  await page.locator('[data-lists-select]').click();
+  await row(a).locator('[data-entry-select]').click();
+  await row(b).locator('[data-entry-select]').click({ modifiers: ['Shift'] });
+  await expect(page.locator('[data-lists-selected]')).toHaveText('2 chosen');
+  await expectAccessible(page, 'the entries with the bar of the selection');
+  await page.locator('[data-bulk="pin"]').click();
+  await expect(page.locator('[data-entry-favorite][aria-pressed="true"]')).toHaveCount(3, { timeout: WRITE_BUDGET });
+
+  // Tick both, then move them into the other list: there they are, with their pin and their tick.
+  await page.locator('[data-bulk="done"]').click();
+  await expect(page.locator('[data-entry] [data-entry-done]:checked')).toHaveCount(2, { timeout: WRITE_BUDGET });
+  await page.locator('[data-bulk-to]').selectOption('_list-e2e-lists-other');
+  await page.locator('[data-bulk="relist"]').click();
+  await expect(titles).toHaveText([c], { timeout: WRITE_BUDGET });
+  const moved = readdirSync(other).filter((n) => n !== 'list.md');
+  expect(moved).toHaveLength(2);
+  for (const name of moved) {
+    const text = readFileSync(join(other, name), 'utf8');
+    expect(text).toMatch(/^favorite: true$/m);
+    expect(text).toMatch(/^done: /m);
+  }
+
+  // The last one: chosen and deleted; the list is empty.
+  await row(c).locator('[data-entry-select]').click();
+  await page.locator('[data-bulk="delete"]').click();
+  await expect(page.locator('[data-lists-empty]')).toBeVisible({ timeout: WRITE_BUDGET });
+  expect(onDisk()).toEqual([]);
+  expect(problems).toEqual([]);
+});

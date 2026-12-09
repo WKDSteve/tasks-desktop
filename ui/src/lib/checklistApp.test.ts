@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { addOps, checklistQuery, dropOp, filtering, firstListId, NO_CHECKLIST_FILTER, pastedImage, pastedName, stepOp, tagsOfInput } from './checklistApp';
+import {
+  addOps,
+  bulkOps,
+  checklistQuery,
+  dropOp,
+  filtering,
+  firstListId,
+  idsBetween,
+  NO_CHECKLIST_FILTER,
+  OPS_PER_REQUEST,
+  pastedImage,
+  pastedName,
+  stepOp,
+  tagsOfInput,
+} from './checklistApp';
 
 describe('the work of the tab Lists', () => {
   it('asks only for the parts of the filter that filter something', () => {
@@ -75,5 +89,89 @@ describe('moving an entry (the order is the one of the engine, capability entry_
     expect(dropOp(shown, 'l/b', 'l/a', 'after')).toBeNull();
     expect(dropOp(shown, 'l/a', 'l/a', 'after')).toBeNull();
     expect(dropOp(shown, 'l/a', 'l/x', 'after')).toBeNull();
+  });
+});
+
+describe('favorites stand on top (capability entry_favorite): a move stays inside its part', () => {
+  const shown = [
+    { id: 'l/f1', etag: 'e1', favorite: true as const },
+    { id: 'l/f2', etag: 'e2', favorite: true as const },
+    { id: 'l/a', etag: 'ea' },
+    { id: 'l/b', etag: 'eb' },
+  ];
+
+  it('no step across the edge between the favorites and the others', () => {
+    expect(stepOp(shown, 'l/f2', 1)).toBeNull();
+    expect(stepOp(shown, 'l/a', -1)).toBeNull();
+    expect(stepOp(shown, 'l/f2', -1)).toEqual({ op: 'entry_move', id: 'l/f2', before: 'l/f1', if_match: 'e2' });
+    expect(stepOp(shown, 'l/a', 1)).toEqual({ op: 'entry_move', id: 'l/a', after: 'l/b', if_match: 'ea' });
+  });
+
+  it('no drop onto an entry of the other part', () => {
+    expect(dropOp(shown, 'l/b', 'l/f1', 'before')).toBeNull();
+    expect(dropOp(shown, 'l/f1', 'l/b', 'after')).toBeNull();
+    expect(dropOp(shown, 'l/f2', 'l/f1', 'before')).toEqual({ op: 'entry_move', id: 'l/f2', before: 'l/f1', if_match: 'e2' });
+  });
+});
+
+describe('several entries at once (the selection of the tab Lists)', () => {
+  const shown = [
+    { id: 'l/a', etag: 'ea', favorite: true as const },
+    { id: 'l/b', etag: 'eb', done: '2026-12-01' },
+    { id: 'l/c', etag: 'ec' },
+  ];
+  const all = new Set(['l/c', 'l/a', 'l/b', 'l/gone']);
+
+  it('deletes the chosen ones in the order shown, on the version shown, and leaves out what is not shown', () => {
+    expect(bulkOps(shown, all, { kind: 'delete' })).toEqual([
+      [
+        { op: 'entry_delete', id: 'l/a', if_match: 'ea' },
+        { op: 'entry_delete', id: 'l/b', if_match: 'eb' },
+        { op: 'entry_delete', id: 'l/c', if_match: 'ec' },
+      ],
+    ]);
+  });
+
+  it('ticks, opens, pins and unpins only the entries that are not like that already', () => {
+    expect(bulkOps(shown, all, { kind: 'done', done: true })).toEqual([
+      [
+        { op: 'entry_set', id: 'l/a', done: true, if_match: 'ea' },
+        { op: 'entry_set', id: 'l/c', done: true, if_match: 'ec' },
+      ],
+    ]);
+    expect(bulkOps(shown, all, { kind: 'done', done: false })).toEqual([[{ op: 'entry_set', id: 'l/b', done: false, if_match: 'eb' }]]);
+    expect(bulkOps(shown, all, { kind: 'favorite', favorite: true })).toEqual([
+      [
+        { op: 'entry_set', id: 'l/b', favorite: true, if_match: 'eb' },
+        { op: 'entry_set', id: 'l/c', favorite: true, if_match: 'ec' },
+      ],
+    ]);
+    expect(bulkOps(shown, all, { kind: 'favorite', favorite: false })).toEqual([[{ op: 'entry_set', id: 'l/a', favorite: false, if_match: 'ea' }]]);
+    expect(bulkOps(shown, new Set(['l/b']), { kind: 'done', done: true })).toEqual([]);
+  });
+
+  it('moves the chosen ones into another list, none into the list they are in', () => {
+    expect(bulkOps(shown, new Set(['l/a', 'l/c']), { kind: 'relist', list: '_list-b' })).toEqual([
+      [
+        { op: 'entry_relist', id: 'l/a', list: '_list-b', if_match: 'ea' },
+        { op: 'entry_relist', id: 'l/c', list: '_list-b', if_match: 'ec' },
+      ],
+    ]);
+    expect(bulkOps(shown, all, { kind: 'relist', list: 'l' })).toEqual([]);
+  });
+
+  it('cuts many into requests of at most the engine limit each', () => {
+    const many = Array.from({ length: OPS_PER_REQUEST * 2 + 5 }, (_, i) => ({ id: `l/e${String(i).padStart(3, '0')}`, etag: `x${i}` }));
+    const requests = bulkOps(many, new Set(many.map((e) => e.id)), { kind: 'delete' });
+    expect(requests.map((r) => r.length)).toEqual([OPS_PER_REQUEST, OPS_PER_REQUEST, 5]);
+    expect(requests[2]?.[4]).toEqual({ op: 'entry_delete', id: 'l/e204', if_match: 'x204' });
+  });
+
+  it('Shift+click chooses the run between the last click and this one, in either direction', () => {
+    expect(idsBetween(shown, 'l/a', 'l/c')).toEqual(['l/a', 'l/b', 'l/c']);
+    expect(idsBetween(shown, 'l/c', 'l/b')).toEqual(['l/b', 'l/c']);
+    expect(idsBetween(shown, null, 'l/b')).toEqual(['l/b']);
+    expect(idsBetween(shown, 'l/gone', 'l/b')).toEqual(['l/b']);
+    expect(idsBetween(shown, 'l/a', 'l/gone')).toEqual([]);
   });
 });

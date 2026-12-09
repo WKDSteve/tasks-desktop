@@ -40,10 +40,14 @@ async function settle(): Promise<void> {
   }
 }
 
-async function boot(lists = [SUPPORT, AHA], entries: ChecklistEntry[] = [entry('a', { tags: ['sap'] }), entry('b', { done: '2026-11-21' })]): Promise<{ m: Made; root: HTMLElement }> {
+async function boot(
+  lists = [SUPPORT, AHA],
+  entries: ChecklistEntry[] = [entry('a', { tags: ['sap'] }), entry('b', { done: '2026-11-21' })],
+  capabilities = ['checklists', 'checklist'],
+): Promise<{ m: Made; root: HTMLElement }> {
   const m = make({ token: 't', now: new Date('2026-11-25T10:00:00').getTime() });
   made = m;
-  m.hub.capabilities = ['checklists', 'checklist'];
+  m.hub.capabilities = capabilities;
   m.hub.checklistLists = lists;
   m.hub.checklistEntries.set('_list-support', entries);
   m.hub.doc = snapshot([]);
@@ -413,4 +417,111 @@ describe('the tab Lists', () => {
     expect(m.app.outsideTick).toBe(1);
     expect(m.hub.checklistQueries.length).toBe(asked + 1);
   });
+
+  it('chooses several entries (Shift+click a run) and pins, ticks, moves and deletes them at once', async () => {
+    const entries = [entry('a'), entry('b', { done: '2026-11-21' }), entry('c', { favorite: true })];
+    const { m, root } = await boot([SUPPORT, AHA], entries, ['checklists', 'checklist', 'entry_order', 'entry_favorite', 'entry_relist']);
+    expect(root.querySelector('[data-lists-bulk]')).toBeNull();
+    expect(root.querySelector('[data-entry-select]')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-lists-select]')!.click();
+    await settle();
+    const boxes = () => [...root.querySelectorAll<HTMLInputElement>('[data-entry-select]')];
+    expect(boxes()).toHaveLength(3);
+    // the favorite stands where the engine put it (the double keeps the order it was given)
+    boxes()[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await settle();
+    boxes()[2]!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+    await settle();
+    expect(boxes().map((b) => b.checked)).toEqual([true, true, true]);
+    expect(root.querySelector('[data-lists-selected]')?.textContent).toBe('3 gewählt');
+
+    root.querySelector<HTMLButtonElement>('[data-bulk="pin"]')!.click();
+    await settle();
+    expect(sent(m)).toEqual([
+      { op: 'entry_set', id: '_list-support/a', favorite: true, if_match: 'sha256:a' },
+      { op: 'entry_set', id: '_list-support/b', favorite: true, if_match: 'sha256:b' },
+    ]);
+
+    m.hub.sent.length = 0;
+    root.querySelector<HTMLButtonElement>('[data-bulk="done"]')!.click();
+    await settle();
+    expect(sent(m)).toEqual([
+      { op: 'entry_set', id: '_list-support/a', done: true, if_match: 'sha256:a' },
+      { op: 'entry_set', id: '_list-support/c', done: true, if_match: 'sha256:c' },
+    ]);
+
+    // a click without Shift takes one out
+    m.hub.sent.length = 0;
+    boxes()[1]!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await settle();
+    expect(root.querySelector('[data-lists-selected]')?.textContent).toBe('2 gewählt');
+    expect(root.querySelector<HTMLSelectElement>('[data-bulk-to]')?.value).toBe('_list-aha');
+    root.querySelector<HTMLButtonElement>('[data-bulk="relist"]')!.click();
+    await settle();
+    expect(sent(m)).toEqual([
+      { op: 'entry_relist', id: '_list-support/a', list: '_list-aha', if_match: 'sha256:a' },
+      { op: 'entry_relist', id: '_list-support/c', list: '_list-aha', if_match: 'sha256:c' },
+    ]);
+    expect(root.querySelector('[data-lists-selected]')?.textContent).toBe('0 gewählt');
+
+    // a delete with an attachment among them asks first
+    m.hub.sent.length = 0;
+    m.hub.checklistEntries.set('_list-support', [entry('d'), entry('e', { folder: true, assets: ['assets/x.png'] })]);
+    m.app.writes += 1;
+    await settle();
+    root.querySelector<HTMLButtonElement>('[data-bulk-all]')!.click();
+    await settle();
+    root.querySelector<HTMLButtonElement>('[data-bulk="delete"]')!.click();
+    await settle();
+    expect(sent(m)).toEqual([]);
+    expect(root.querySelector('[data-bulk-ask]')?.textContent).toContain('2 Einträge löschen? 1 davon haben Anhänge');
+    root.querySelector<HTMLButtonElement>('[data-bulk-yes]')!.click();
+    await settle();
+    expect(sent(m)).toEqual([
+      { op: 'entry_delete', id: '_list-support/d', if_match: 'sha256:d' },
+      { op: 'entry_delete', id: '_list-support/e', if_match: 'sha256:e' },
+    ]);
+
+    root.querySelector<HTMLButtonElement>('[data-lists-select]')!.click();
+    await settle();
+    expect(root.querySelector('[data-lists-bulk]')).toBeNull();
+  });
+
+  it('pins an entry with its star, and offers neither star nor pin nor move to an engine without them', async () => {
+    const { m, root } = await boot([SUPPORT, AHA], [entry('a'), entry('b', { favorite: true })]);
+    expect(root.querySelector('[data-entry-favorite]')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-lists-select]')!.click();
+    await settle();
+    expect(root.querySelector('[data-bulk="pin"]')).toBeNull();
+    expect(root.querySelector('[data-bulk="relist"]')).toBeNull();
+    expect(root.querySelector('[data-bulk="delete"]')).not.toBeNull();
+    for (const x of mounted) void unmount(x);
+    mounted = [];
+    m.app.stop();
+    document.body.innerHTML = '';
+
+    const again = await boot([SUPPORT, AHA], [entry('a'), entry('b', { favorite: true })], ['checklists', 'checklist', 'entry_favorite']);
+    const stars = [...again.root.querySelectorAll<HTMLButtonElement>('[data-entry-favorite]')];
+    expect(stars.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    expect(again.root.querySelector('[data-entry="_list-support/b"]')?.classList.contains('favorite')).toBe(true);
+    stars[0]!.click();
+    await settle();
+    stars[1]!.click();
+    await settle();
+    expect(sent(again.m)).toEqual([
+      { op: 'entry_set', id: '_list-support/a', favorite: true, if_match: 'sha256:a' },
+      { op: 'entry_set', id: '_list-support/b', favorite: false, if_match: 'sha256:b' },
+    ]);
+  });
+
+  it('pins an open entry on the chain of its own writes (with what was typed)', async () => {
+    const { m, root } = await boot([SUPPORT, AHA], [entry('a')], ['checklists', 'checklist', 'entry_favorite']);
+    root.querySelector<HTMLButtonElement>('[data-entry-open]')!.click();
+    await settle();
+    type(root.querySelector<HTMLInputElement>('[data-entry-title]')!, 'Neuer Titel');
+    root.querySelector<HTMLButtonElement>('[data-entry-favorite]')!.click();
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: '_list-support/a', if_match: 'sha256:a', title: 'Neuer Titel', favorite: true }]);
+  });
 });
+

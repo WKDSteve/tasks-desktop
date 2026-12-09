@@ -108,6 +108,21 @@ test('the browser hub lets through the operations the Rust hub does, the learnin
   }
 });
 
+// An operation the page sends (the type `Op` of `src/lib/api.ts`) that the Rust hub does not let through fails only in
+// the app, against the real hub (so happened with `entry_relist`): every one of them is in the list of the Rust hub.
+test('every operation the page sends is one the Rust hub lets through', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const routes = readFileSync(resolve(here, '..', '..', 'crates', 'tasks-hub', 'src', 'server', 'routes.rs'), 'utf8');
+  const rust = new Set([...routes.match(/pub\(super\) const OPS_ALLOWED: \[&str; \d+\] = \[([\s\S]*?)\];/)[1].matchAll(/^\s*"([a-z_]+)",/gm)].map((m) => m[1]));
+  const api = readFileSync(resolve(here, '..', 'src', 'lib', 'api.ts'), 'utf8');
+  const sent = [...new Set([...api.matchAll(/\bop: '([a-z_]+)'/g)].map((m) => m[1]))];
+  assert.ok(sent.length > 40, `the operations of api.ts found (${sent.length})`);
+  assert.deepEqual(
+    sent.filter((op) => !rust.has(op)),
+    [],
+  );
+});
+
 test('the clipboard of the machine is out of reach: an attach is refused, not tried', async () => {
   const w = writer({ kind: 'done', text: RESULT() });
   const r = await w.post({ ops: [SET, { op: 'attach', id: 'a/b', from: 'clipboard' }] });

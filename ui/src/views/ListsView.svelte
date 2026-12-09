@@ -12,14 +12,18 @@
   import { isListsKey, listsText, type ListsKey } from '../lib/listsTexts';
   import {
     addOps,
+    bulkOps,
     checklistAll,
     checklistQuery,
     dropOp,
     filtering,
+    idsBetween,
     NO_CHECKLIST_FILTER,
+    OPS_PER_REQUEST,
     pastedImage,
     pastedName,
     stepOp,
+    type BulkAction,
     type ChecklistFilter,
   } from '../lib/checklistApp';
   import type { Op } from '../lib/api';
@@ -62,6 +66,87 @@
   const canWrite = $derived(!app.readOnly && !app.locked);
   /** The entries can be put in an order of one's own: the engine keeps it (`entry_order`), and the page may write. */
   const movable = $derived(canWrite && app.can('entry_order'));
+  /** The engine pins favorites on top (`entry_favorite`) and moves an entry into another list (`entry_relist`). */
+  const favorable = $derived(app.can('entry_favorite'));
+  const relistable = $derived(app.can('entry_relist'));
+
+  // ── choosing several entries ───────────────────────────────────────────
+  /** Entries are chosen for one step on all of them (the bar above the list), and which, in the order shown. */
+  let selecting = $state(false);
+  let selected = $state<string[]>([]);
+  const chosen = $derived(new Set(selected));
+  /** The entry clicked last: Shift+click chooses the run from it. */
+  let lastChosen: string | null = null;
+  /** A delete of chosen entries with attachments asks first (Undo does not bring those back). */
+  let bulkAsk = $state<{ n: number; withFiles: number } | null>(null);
+  let bulkTo = $state('');
+  let bulkBusy = $state(false);
+  const otherLists = $derived(lists.filter((l) => l.id !== current));
+  const bulkOff = $derived(!canWrite || bulkBusy || chosen.size === 0);
+
+  function pick(id: string, range: boolean): void {
+    const on = !chosen.has(id);
+    const set = new Set(selected);
+    for (const one of range ? idsBetween(entries, lastChosen, id) : [id]) {
+      if (on) set.add(one);
+      else set.delete(one);
+    }
+    selected = entries.map((e) => e.id).filter((one) => set.has(one));
+    lastChosen = id;
+  }
+
+  function endSelecting(): void {
+    selecting = false;
+    selected = [];
+    bulkAsk = null;
+    lastChosen = null;
+  }
+
+  // An entry that is not shown any more (deleted, moved away, filtered out) is not chosen any more.
+  $effect(() => {
+    const shown = new Set(entries.map((e) => e.id));
+    untrack(() => {
+      if (selected.some((one) => !shown.has(one))) selected = selected.filter((one) => shown.has(one));
+    });
+  });
+  // The list to move into: the first other list, until one is chosen.
+  $effect(() => {
+    const ids = otherLists.map((l) => l.id);
+    untrack(() => {
+      if (!ids.includes(bulkTo)) bulkTo = ids[0] ?? '';
+    });
+  });
+
+  /** Do `action` to every chosen entry, at most `OPS_PER_REQUEST` per request; one request can be undone in one step. */
+  async function bulk(action: BulkAction, confirmed = false): Promise<void> {
+    if (bulkOff) return;
+    note = '';
+    const withFiles = action.kind === 'delete' ? entries.filter((e) => chosen.has(e.id) && (e.assets ?? []).length > 0).length : 0;
+    if (withFiles > 0 && !confirmed) {
+      bulkAsk = { n: chosen.size, withFiles };
+      return;
+    }
+    bulkAsk = null;
+    const requests = bulkOps(entries, chosen, action);
+    if (requests.length === 0) {
+      note = t('lists.bulk.nothing');
+      return;
+    }
+    const total = requests.reduce((n, ops) => n + ops.length, 0);
+    let ok = 0;
+    bulkBusy = true;
+    try {
+      for (const ops of requests) {
+        const result = await app.write(ops, { undoable: withFiles === 0 && requests.length === 1 });
+        if (!result) break;
+        ok += result.results.filter((r) => r.ok).length;
+      }
+    } finally {
+      bulkBusy = false;
+    }
+    if (ok < total) note = t('lists.bulk.partly', { ok, n: total });
+    if (action.kind === 'delete' || action.kind === 'relist') selected = [];
+  }
 
   /**
    * A move sent and not yet seen in the list read again after it: another step waits for that (it would be reckoned on
@@ -211,6 +296,9 @@
     app.checklistOpen = id;
     openEntry = null;
     filter = { ...NO_CHECKLIST_FILTER };
+    selected = [];
+    lastChosen = null;
+    bulkAsk = null;
   }
 
   function openForm(kind: 'new' | 'rename'): void {
@@ -235,8 +323,6 @@
 
   /** The entries of the list shown that are ticked, when "Delete the done ones" asked about attachments first. */
   let clearing = $state<{ ids: string[]; withFiles: number } | null>(null);
-  /** The most operations in one request (the engine's limit). */
-  const OPS_PER_REQUEST = 100;
 
   /**
    * Delete every ticked entry of the list shown, all pages of them, in one step. When one of them has attachments the
@@ -392,6 +478,14 @@
         >
         <button
           type="button"
+          aria-pressed={selecting}
+          data-hint={t('lists.select.hint')}
+          disabled={!canWrite && !selecting}
+          onclick={() => (selecting ? endSelecting() : (selecting = true))}
+          data-lists-select>{t(selecting ? 'lists.select.end' : 'lists.select')}</button
+        >
+        <button
+          type="button"
           data-lists-clear-done
           data-hint={t('lists.clear_done.hint')}
           disabled={!canWrite || currentList.total - currentList.open === 0}
@@ -500,6 +594,44 @@
 
       {#if doc}
         <p class="note" data-lists-count>{t('lists.count', { n: doc.matching, total: doc.total })}</p>
+        {#if selecting && entries.length > 0}
+          <div class="bulk" role="group" aria-label={t('lists.select.bar')} data-lists-bulk>
+            <span role="status" data-lists-selected>{t('lists.select.count', { n: chosen.size })}</span>
+            <button type="button" onclick={() => (selected = entries.map((e) => e.id))} data-bulk-all>{t('lists.select.all')}</button>
+            <button type="button" disabled={chosen.size === 0} onclick={() => (selected = [])} data-bulk-none>{t('lists.select.none')}</button>
+            <button type="button" class="bad" disabled={bulkOff} onclick={() => void bulk({ kind: 'delete' })} data-bulk="delete"
+              >{t('lists.bulk.delete')}</button
+            >
+            <button type="button" disabled={bulkOff} onclick={() => void bulk({ kind: 'done', done: true })} data-bulk="done">{t('lists.bulk.done')}</button>
+            <button type="button" disabled={bulkOff} onclick={() => void bulk({ kind: 'done', done: false })} data-bulk="open">{t('lists.bulk.open')}</button>
+            {#if favorable}
+              <button type="button" disabled={bulkOff} onclick={() => void bulk({ kind: 'favorite', favorite: true })} data-bulk="pin"
+                >{t('lists.bulk.pin')}</button
+              >
+              <button type="button" disabled={bulkOff} onclick={() => void bulk({ kind: 'favorite', favorite: false })} data-bulk="unpin"
+                >{t('lists.bulk.unpin')}</button
+              >
+            {/if}
+            {#if relistable && otherLists.length > 0}
+              <label class="field">
+                <span>{t('lists.bulk.to')}</span>
+                <select bind:value={bulkTo} data-hint={t('lists.bulk.to.hint')} data-bulk-to>
+                  {#each otherLists as l (l.id)}<option value={l.id}>{markHidden(l.title)}</option>{/each}
+                </select>
+              </label>
+              <button type="button" disabled={bulkOff || bulkTo === ''} onclick={() => void bulk({ kind: 'relist', list: bulkTo })} data-bulk="relist"
+                >{t('lists.bulk.move')}</button
+              >
+            {/if}
+          </div>
+          {#if bulkAsk}
+            <p class="ask" role="alert" data-bulk-ask>
+              {t('lists.bulk.ask', { n: bulkAsk.n, m: bulkAsk.withFiles })}
+              <button type="button" class="bad" onclick={() => void bulk({ kind: 'delete' }, true)} data-bulk-yes>{t('lists.bulk.yes')}</button>
+              <button type="button" onclick={() => (bulkAsk = null)}>{t('lists.bulk.no')}</button>
+            </p>
+          {/if}
+        {/if}
         {#if entries.length === 0}
           <p class="none" data-lists-empty>{t(doc.total === 0 ? 'lists.empty' : 'lists.empty_filtered')}</p>
         {:else}
@@ -547,6 +679,10 @@
                 {movable}
                 onstep={(delta) => void move(stepOp(entries, e.id, delta), true)}
                 drop={dropAt?.id === e.id ? dropAt.place : null}
+                {selecting}
+                selected={chosen.has(e.id)}
+                onselect={(range) => pick(e.id, range)}
+                {favorable}
               />
             {/each}
           </ul>
@@ -600,7 +736,8 @@
   }
   .add,
   .listform,
-  .bar {
+  .bar,
+  .bulk {
     display: flex;
     flex-wrap: wrap;
     align-items: end;

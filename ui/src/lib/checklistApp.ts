@@ -108,24 +108,33 @@ export function pastedName(file: File, at: Date): string {
   return `pasted-${at.getFullYear()}${two(at.getMonth() + 1)}${two(at.getDate())}-${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}.${ext}`;
 }
 
+/** The part of a list an entry stands in: the favorites on top (`entry_favorite`) or the others below them. */
+function part(entry: Pick<ChecklistEntry, 'favorite'>): boolean {
+  return entry.favorite === true;
+}
+
 /**
  * The write that moves entry `id` one place up (-1) or down (+1) among the entries shown: before the one above it, or
- * after the one below it. Null at the edge of what is shown, or for an id that is not shown. The order itself is the
- * engine's (capability `entry_order`): the page names the neighbour, the engine finds the rank.
+ * after the one below it. Null at the edge of what is shown, at the edge of its part (a favorite stays among the
+ * favorites, the engine refuses a move across), or for an id that is not shown. The order itself is the engine's
+ * (capability `entry_order`): the page names the neighbour, the engine finds the rank.
  */
-export function stepOp(entries: readonly Pick<ChecklistEntry, 'id' | 'etag'>[], id: string, delta: -1 | 1): Op | null {
+export function stepOp(entries: readonly Pick<ChecklistEntry, 'id' | 'etag' | 'favorite'>[], id: string, delta: -1 | 1): Op | null {
   const at = entries.findIndex((e) => e.id === id);
   const next = entries[at + delta];
   const moved = entries[at];
-  if (at < 0 || !next || !moved) return null;
+  if (at < 0 || !next || !moved || part(next) !== part(moved)) return null;
   return delta < 0
     ? { op: 'entry_move', id, before: next.id, if_match: moved.etag }
     : { op: 'entry_move', id, after: next.id, if_match: moved.etag };
 }
 
-/** The write that puts entry `id` before or after entry `target` (a drop); null when nothing would change. */
+/**
+ * The write that puts entry `id` before or after entry `target` (a drop); null when nothing would change or `target`
+ * stands in the other part (the favorites and the others).
+ */
 export function dropOp(
-  entries: readonly Pick<ChecklistEntry, 'id' | 'etag'>[],
+  entries: readonly Pick<ChecklistEntry, 'id' | 'etag' | 'favorite'>[],
   id: string,
   target: string,
   place: 'before' | 'after',
@@ -133,10 +142,62 @@ export function dropOp(
   const from = entries.findIndex((e) => e.id === id);
   const to = entries.findIndex((e) => e.id === target);
   const moved = entries[from];
-  if (from < 0 || to < 0 || id === target || !moved) return null;
+  const other = entries[to];
+  if (from < 0 || to < 0 || id === target || !moved || !other || part(other) !== part(moved)) return null;
   // Already there: right before the entry below it, right after the entry above it.
   if ((place === 'before' && to === from + 1) || (place === 'after' && to === from - 1)) return null;
   return place === 'before'
     ? { op: 'entry_move', id, before: target, if_match: moved.etag }
     : { op: 'entry_move', id, after: target, if_match: moved.etag };
+}
+
+/** What can be done to the entries chosen at once (the selection of the tab Lists). */
+export type BulkAction =
+  | { kind: 'delete' }
+  | { kind: 'done'; done: boolean }
+  | { kind: 'favorite'; favorite: boolean }
+  | { kind: 'relist'; list: string };
+
+/** The most operations in one request (the engine's limit). */
+export const OPS_PER_REQUEST = 100;
+
+/**
+ * The requests that do `action` to the entries `ids` (in the order of `entries`, ids not shown left out), at most
+ * `OPS_PER_REQUEST` operations each. An entry that is already as asked (ticked, a favorite, in that list) gets no
+ * operation. Each goes on the version shown (`if_match`): an entry changed elsewhere meanwhile is refused, not
+ * overwritten.
+ */
+export function bulkOps(
+  entries: readonly Pick<ChecklistEntry, 'id' | 'etag' | 'done' | 'favorite'>[],
+  ids: ReadonlySet<string>,
+  action: BulkAction,
+): Op[][] {
+  const ops: Op[] = [];
+  for (const e of entries) {
+    if (!ids.has(e.id)) continue;
+    if (action.kind === 'delete') ops.push({ op: 'entry_delete', id: e.id, if_match: e.etag });
+    else if (action.kind === 'done') {
+      if ((e.done !== undefined) !== action.done) ops.push({ op: 'entry_set', id: e.id, done: action.done, if_match: e.etag });
+    } else if (action.kind === 'favorite') {
+      if (part(e) !== action.favorite) ops.push({ op: 'entry_set', id: e.id, favorite: action.favorite, if_match: e.etag });
+    } else if (!e.id.startsWith(`${action.list}/`)) {
+      ops.push({ op: 'entry_relist', id: e.id, list: action.list, if_match: e.etag });
+    }
+  }
+  const out: Op[][] = [];
+  for (let at = 0; at < ops.length; at += OPS_PER_REQUEST) out.push(ops.slice(at, at + OPS_PER_REQUEST));
+  return out;
+}
+
+/**
+ * The ids from `from` to `to` (both included) in the order of `entries`, for a click with Shift that chooses a run of
+ * entries; only `to` when `from` is not shown.
+ */
+export function idsBetween(entries: readonly Pick<ChecklistEntry, 'id'>[], from: string | null, to: string): string[] {
+  const a = from === null ? -1 : entries.findIndex((e) => e.id === from);
+  const b = entries.findIndex((e) => e.id === to);
+  if (b < 0) return [];
+  if (a < 0) return [to];
+  const [lo, hi] = a < b ? [a, b] : [b, a];
+  return entries.slice(lo, hi + 1).map((e) => e.id);
 }

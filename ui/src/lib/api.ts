@@ -241,12 +241,15 @@ export type Op =
   | { op: 'checklist_new'; title: string; id?: string; fields?: { created?: string } }
   | { op: 'checklist_set'; id: string; title: string; if_match?: string }
   | { op: 'checklist_delete'; id: string }
-  | { op: 'entry_add'; list?: string; id?: string; title: string; tags?: string[]; body?: string; fields?: { created?: string; done?: string; rank?: number } }
-  | { op: 'entry_set'; id: string; title?: string; done?: boolean; done_on?: string; tags?: string[]; body?: string; if_match?: string }
+  | { op: 'entry_add'; list?: string; id?: string; title: string; tags?: string[]; body?: string; fields?: { created?: string; done?: string; rank?: number; favorite?: boolean } }
+  /** `favorite` pins the entry on top of its list and takes it back (capability `entry_favorite`). */
+  | { op: 'entry_set'; id: string; title?: string; done?: boolean; done_on?: string; tags?: string[]; body?: string; favorite?: boolean; if_match?: string }
   | { op: 'entry_delete'; id: string; if_match?: string }
   /** The entry right before or right after another entry of its list (capability `entry_order`); the engine sets the rank. */
   | { op: 'entry_move'; id: string; before: string; after?: never; if_match?: string }
   | { op: 'entry_move'; id: string; after: string; before?: never; if_match?: string }
+  /** The entry with its attachments into another list (capability `entry_relist`); `fields.rank` is the way back's. */
+  | { op: 'entry_relist'; id: string; list: string; fields?: { rank?: number }; if_match?: string }
   /** The entry made a task of `area`, with its title, text, tags and attachments; the entry is gone (no inverse). */
   | { op: 'entry_promote'; id: string; area: string; if_match?: string; lang?: 'de' | 'en' };
 

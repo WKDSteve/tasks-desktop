@@ -32,6 +32,10 @@
     movable = false,
     onstep,
     drop = null,
+    selecting = false,
+    selected = false,
+    onselect,
+    favorable = false,
   }: {
     app: App;
     entry: ChecklistEntry;
@@ -44,6 +48,13 @@
     onstep?: (delta: -1 | 1) => void;
     /** A dragged entry would land right before or after this one: the line that shows where. */
     drop?: 'before' | 'after' | null;
+    /** The list chooses entries for one step on all of them: a box to choose this one. */
+    selecting?: boolean;
+    selected?: boolean;
+    /** The box was clicked; `range` with Shift (a run of entries up to this one). */
+    onselect?: (range: boolean) => void;
+    /** The engine pins favorites on top of the list (`entry_favorite`): a star to pin this one. */
+    favorable?: boolean;
   } = $props();
   /** The grip is held: only then the row can be dragged (a drag from the fields would take the selection of a text). */
   let grabbed = $state(false);
@@ -100,6 +111,9 @@
   let doneWanted: boolean | null = null;
   /** The tick last sent, until the list shows the version that write made (`entry.done` is older until then). */
   let doneSent: boolean | null = null;
+  /** The pin asked for while the fields are open, and the one last sent: the same way as the tick. */
+  let favoriteWanted: boolean | null = null;
+  let favoriteSent: boolean | null = null;
   /** A write whose outcome is not known (no answer): what it sent; a version that shows exactly that is the fields' own. */
   let maybe: { sentOn: string; values: { title: string; tags: string; text: string } } | null = null;
   /** The way back of the last pause written, offered beside "Saved" (one step per pause, no toast for each). */
@@ -155,7 +169,7 @@
       again = true;
       return running;
     }
-    if (changes() === null && doneWanted === null) return Promise.resolve();
+    if (changes() === null && doneWanted === null && favoriteWanted === null) return Promise.resolve();
     running = run().finally(() => {
       running = null;
       // A version read while the writes were on their way was not judged then.
@@ -170,17 +184,20 @@
       again = false;
       const change = changes();
       const done = doneWanted;
-      if (change === null && done === null) return;
+      const favorite = favoriteWanted;
+      if (change === null && done === null && favorite === null) return;
       autosave = 'saving';
       // Checked again right before the write, in the same turn: another waiting write may have gone first.
       while (app.saving) await app.whenIdle();
       doneWanted = null;
+      favoriteWanted = null;
       if (done !== null) doneSent = done;
+      if (favorite !== null) favoriteSent = favorite;
       const sentOn = base;
       const values = change ? { ...change.now, title: change.patch.title ?? stored.title } : stored;
       // A success says itself in the status line beside the fields (with its Undo): no toast, no second "Saved" for a
       // screen reader, and no toast of another write replaced at each pause. A failure is told as any write's.
-      const result = await app.write([{ op: 'entry_set', id, if_match: sentOn, ...change?.patch, ...(done === null ? {} : { done }) }], {
+      const result = await app.write([{ op: 'entry_set', id, if_match: sentOn, ...change?.patch, ...(done === null ? {} : { done }), ...(favorite === null ? {} : { favorite }) }], {
         onAnswer: (r) => r.results.every((x) => x.ok),
       });
       const answer = result?.results[0];
@@ -193,6 +210,7 @@
         autosave = 'saved';
       } else {
         doneSent = null;
+        favoriteSent = null;
         // No answer: it may have been written. The version that shows what was sent is then the fields' own.
         if (result === null && !app.lastWriteUnsent) maybe = { sentOn, values };
         autosave = answer?.error?.code === 'conflict' ? 'conflict' : 'failed';
@@ -248,7 +266,10 @@
   function judge(etag: string): void {
     if (running) return;
     // The list shows the last write of the fields: their tick is the entry's now.
-    if (etag === base) doneSent = null;
+    if (etag === base) {
+      doneSent = null;
+      favoriteSent = null;
+    }
     if (etag === base || passed.has(etag) || autosave === 'conflict') return;
     const theirs = valuesOf(entry.title, entry.tags.join(' '), entry.text);
     if (maybe && theirs.title === maybe.values.title && theirs.tags === maybe.values.tags && theirs.text === maybe.values.text) {
@@ -258,6 +279,7 @@
       stored = maybe.values;
       maybe = null;
       doneSent = null;
+      favoriteSent = null;
       autosave = 'saved';
       if (unsaved()) schedule();
       return;
@@ -390,6 +412,18 @@
     void app.write([{ op: 'entry_set', id: entry.id, done: !entry.done, if_match: entry.etag }]);
   }
 
+  /** The star: pinned on top of the list or back among the others; open, on the chain of the fields' writes. */
+  function toggleFavorite(): void {
+    if (open && editable && autosave !== 'conflict') {
+      const shown = favoriteSent ?? entry.favorite === true;
+      const wanted = !(favoriteWanted ?? shown);
+      favoriteWanted = wanted === shown ? null : wanted;
+      void flush();
+      return;
+    }
+    void app.write([{ op: 'entry_set', id: entry.id, favorite: entry.favorite !== true, if_match: entry.etag }]);
+  }
+
   /** Enter in a field: written at once. */
   function submit(event: SubmitEvent): void {
     event.preventDefault();
@@ -464,6 +498,8 @@
 <li
   class="entry"
   class:done={entry.done !== undefined}
+  class:favorite={entry.favorite === true}
+  class:selected={selecting && selected}
   class:drop-before={drop === 'before'}
   class:drop-after={drop === 'after'}
   data-entry={entry.id}
@@ -471,6 +507,20 @@
   ondragend={() => (grabbed = false)}
 >
   <div class="row">
+    {#if selecting}
+      <input
+        type="checkbox"
+        class="choose"
+        checked={selected}
+        data-hint={t('lists.select.hint')}
+        aria-label={t('lists.select.entry', { title: markHidden(entry.title) })}
+        onclick={(e) => {
+          e.preventDefault();
+          onselect?.(e.shiftKey);
+        }}
+        data-entry-select
+      />
+    {/if}
     {#if movable}
       <button
         type="button"
@@ -502,6 +552,18 @@
       onchange={toggleDone}
       data-entry-done
     />
+    {#if favorable}
+      <button
+        type="button"
+        class="star"
+        aria-pressed={entry.favorite === true}
+        aria-label={t('entry.favorite', { title: markHidden(entry.title) })}
+        data-hint={t('entry.favorite.hint')}
+        disabled={!canWrite}
+        onclick={toggleFavorite}
+        data-entry-favorite><span aria-hidden="true">{entry.favorite === true ? '★' : '☆'}</span></button
+      >
+    {/if}
     <button
       type="button"
       class="title"
@@ -667,6 +729,40 @@
   .done .title {
     text-decoration: line-through;
     color: var(--muted);
+  }
+  /* A favorite stands on top of the list: a bar at its start says so beside the filled star. */
+  .favorite {
+    border-inline-start: 3px solid var(--warn);
+  }
+  .selected {
+    background: var(--surface-2);
+    border-color: var(--accent);
+  }
+  .star {
+    min-inline-size: 24px;
+    min-block-size: 24px;
+    padding: 0 0.2rem;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .star[aria-pressed='true'] {
+    color: var(--warn);
+  }
+  .star:hover,
+  .star:focus-visible {
+    border-color: var(--line);
+  }
+  @media (pointer: coarse) {
+    .star,
+    .choose {
+      min-inline-size: 44px;
+      min-block-size: 44px;
+    }
   }
   .tag,
   .files,
