@@ -266,6 +266,26 @@ describe('an open entry saves itself', () => {
     expect(root.querySelector('[data-entry-failed]')).toBeNull();
   });
 
+  it('attaches a picture pasted into the text while its own write is on its way', async () => {
+    const { m, root } = await boot();
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdOps = held;
+    type(field(root, 'body'), 'Mit Bild');
+    await pause();
+    expect(m.app.saving).toBe(true);
+    const paste = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(paste, 'clipboardData', { value: { files: [new File(['png'], 'image.png', { type: 'image/png' })] } });
+    field(root, 'body').dispatchEvent(paste);
+    await settle();
+    // not refused because a pause is being written: the picture is attached, the text stays as it is
+    expect(paste.defaultPrevented).toBe(true);
+    expect(m.hub.uploads).toHaveLength(1);
+    expect(m.hub.uploads[0]).toMatchObject({ id: ID, kind: 'image' });
+    m.hub.holdOps = null;
+    release();
+    await settle();
+  });
+
   it('keeps a blank typed at the end of the text when its own write comes back', async () => {
     const { root } = await boot();
     type(field(root, 'body'), 'Ein Wort ');

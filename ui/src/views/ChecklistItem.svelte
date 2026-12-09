@@ -399,7 +399,9 @@
   /** A picture pasted into the text: an attachment of the entry (the text stays as it is). */
   function pasteText(event: ClipboardEvent): void {
     const image = pastedImage(event.clipboardData);
-    if (image === null || !canWrite) return;
+    // `editable`, not `canWrite`: a pause of typing being written must not drop the picture (the upload does not wait
+    // for writes, and the text of the entry, which its version is made of, stays as it is).
+    if (image === null || !editable) return;
     event.preventDefault();
     void app.attachFile(entry.id, new File([image], pastedName(image, new Date()), { type: image.type }), kindOfFile(image));
   }
