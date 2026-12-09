@@ -80,6 +80,9 @@ export function addOps(list: string | null, title: string, firstTitle: string, l
   return { ops, list: target };
 }
 
+/** How long after the last change of an open entry's fields they are written by themselves (a pause in typing). */
+export const AUTOSAVE_MS = 800;
+
 /** The tags typed into the field of an entry: words apart by blanks or commas, a leading `#` dropped, each once. */
 export function tagsOfInput(text: string): string[] {
   const out: string[] = [];

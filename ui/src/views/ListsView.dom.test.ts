@@ -169,7 +169,7 @@ describe('the tab Lists', () => {
     expect(sent(m)).toEqual([{ op: 'entry_set', id: '_list-support/a', if_match: 'sha256:a', tags: ['sap', 'hiva'], body: 'Mit **Text**' }]);
   });
 
-  it('formats the text with the buttons above it and with Ctrl+B, and Save sends the Markdown', async () => {
+  it('formats the text with the buttons above it and with Ctrl+B, and Enter sends the Markdown at once', async () => {
     const { m, root } = await boot();
     root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-open]')!.click();
     await settle();
@@ -336,9 +336,11 @@ describe('the tab Lists', () => {
     m.app.writes += 1;
     await settle();
     expect(root.querySelector<HTMLTextAreaElement>('[data-entry-body]')!.value).toBe('Noch nicht gespeichert');
+    // not written over the other version unasked (ChecklistAutosave.dom.test.ts has the choice)
+    expect(root.querySelector('[data-entry-conflict]')?.getAttribute('role')).toBe('alert');
     root.querySelector<HTMLFormElement>('[data-entry-detail] form')!.requestSubmit();
     await settle();
-    expect(sent(m)).toEqual([{ op: 'entry_set', id: '_list-support/a', if_match: 'sha256:a2', body: 'Noch nicht gespeichert' }]);
+    expect(sent(m)).toEqual([]);
   });
 
   it('reads the next page once, and drops one that comes after the filter changed', async () => {

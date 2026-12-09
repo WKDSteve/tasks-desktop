@@ -3,7 +3,7 @@
   // pictures of its folder), its tags, its attachments (the ways of a task's: a file, a picture, also pasted, a board, a
   // recording), the way to a task of an area, and the delete. What changes goes through `ops` on the version shown
   // (`if_match`); the rules (the tags, the text below the frontmatter, the move into a task) are the engine's.
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import Blocks from 'appkit-ui/Blocks.svelte';
   import MarkdownToolbar from 'appkit-ui/MarkdownToolbar.svelte';
   import { MD_FORMATS, type MdFormat } from 'appkit-ui/markdownEdit';
@@ -12,7 +12,7 @@
   import type { App } from '../lib/app.svelte';
   import { AssetImages } from '../lib/assetImages.svelte';
   import { kindOfFile } from '../lib/capture';
-  import { pastedImage, pastedName, tagsOfInput } from '../lib/checklistApp';
+  import { AUTOSAVE_MS, pastedImage, pastedName, tagsOfInput } from '../lib/checklistApp';
   import { dayOf } from '../lib/checklistExport';
   import type { ChecklistEntry } from '../lib/contract';
   import { translate, type Key } from '../lib/i18n';
@@ -21,6 +21,7 @@
   import { markHidden } from '../lib/text';
   import AssetImg from './AssetImg.svelte';
   import AttachBar from './AttachBar.svelte';
+  import FieldError from 'appkit-ui/FieldError.svelte';
 
   let {
     app,
@@ -75,30 +76,182 @@
   const mdLabels = $derived(
     Object.fromEntries([['toolbar', t('md.toolbar')], ...MD_FORMATS.map((f) => [f, t(`md.${f}` as ListsKey)])]) as Record<MdFormat | 'toolbar', string>,
   );
-  // The fields take the entry as it is each time it is opened, and when it is written anew (another device, a write of
-  // this page) while nothing was typed into them: what was typed is kept, and Save sends it on the new version.
-  let typed = false;
+  // ── saved by itself ─────────────────────────────────────────────────────
+  // Title, tags and text are written a moment after the last change (`AUTOSAVE_MS`), when the focus leaves the form,
+  // when the entry is closed and when it leaves the page. One write at a time: each goes on the version the one before
+  // it made (`etag_after`), what is typed meanwhile goes into the next, and a write of the page under way is waited for
+  // (`app.whenIdle`), never dropped. A pause is one write and so one step of Undo.
+
+  /** The version the fields stand on: the one opened, then the one each write of these fields made. */
+  let base = '';
+  /** What the fields hold on `base`, as the engine keeps it (the title and the text trimmed, the tags as words). */
+  let stored = { title: '', tags: '', text: '' };
+  /** Versions this page wrote over: a read that is older than a write of the fields is not a change of someone else. */
+  const passed = new Set<string>();
+  /** saving: a write is on its way; saved: the last one went through; conflict: the entry changed elsewhere meanwhile. */
+  let autosave = $state<'idle' | 'saving' | 'saved' | 'conflict' | 'failed'>('idle');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The writes of the fields under way, and whether a change came meanwhile that the next one takes. */
+  let running: Promise<void> | null = null;
+  let again = false;
+  /** The entry is being deleted or made a task: nothing more is written to it. */
+  let gone = false;
+  /** A tick asked for while the fields are open: it goes with the next write, on the same chain of versions. */
+  let doneWanted: boolean | null = null;
+
+  const valuesOf = (t: string, g: string, x: string) => ({ title: t.trim(), tags: tagsOfInput(g).join(' '), text: x.trim() });
+  const fields = () => valuesOf(title, tags, text);
+  const titleMissing = $derived(open && title.trim() === '');
+  /**
+   * The fields take keys while a write of the page is under way (`canWrite` is false then): their own writes wait their
+   * turn. Only a vault shown read only shuts them.
+   */
+  const editable = $derived(!app.readOnly);
+
+  /** What of the fields differs from `stored` (an empty title is not sent: the old one stays). */
+  function changes(): { patch: { title?: string; tags?: string[]; body?: string }; now: typeof stored } | null {
+    const now = fields();
+    const patch: { title?: string; tags?: string[]; body?: string } = {};
+    if (now.title !== stored.title && now.title !== '') patch.title = now.title;
+    if (now.tags !== stored.tags) patch.tags = tagsOfInput(tags);
+    if (now.text !== stored.text) patch.body = text;
+    return Object.keys(patch).length > 0 ? { patch, now } : null;
+  }
+
+  /** Something was typed that is not saved: the fields differ from `stored`, the empty title too. */
+  function unsaved(): boolean {
+    const now = fields();
+    return now.title !== stored.title || now.tags !== stored.tags || now.text !== stored.text;
+  }
+
+  /** The fields as the entry is now; a field whose value is the same keeps what it shows (a blank typed at its end). */
+  function adopt(): void {
+    const theirs = valuesOf(entry.title, entry.tags.join(' '), entry.text);
+    const now = fields();
+    if (now.title !== theirs.title) title = entry.title;
+    if (now.tags !== theirs.tags) tags = entry.tags.join(' ');
+    if (now.text !== theirs.text) text = entry.text;
+    base = entry.etag;
+    stored = theirs;
+  }
+
+  function schedule(): void {
+    clearTimeout(timer);
+    timer = setTimeout(() => void flush(), AUTOSAVE_MS);
+  }
+
+  /** Write what is not saved now (the pause is over, the focus left, the entry closes). */
+  function flush(): Promise<void> {
+    clearTimeout(timer);
+    timer = undefined;
+    if (!editable || gone || autosave === 'conflict') return Promise.resolve();
+    if (running) {
+      again = true;
+      return running;
+    }
+    if (changes() === null && doneWanted === null) return Promise.resolve();
+    running = run().finally(() => {
+      running = null;
+      // A version read while the writes were on their way was not judged then.
+      if (open) judge(entry.etag);
+    });
+    return running;
+  }
+
+  async function run(): Promise<void> {
+    const id = entry.id;
+    do {
+      again = false;
+      const change = changes();
+      const done = doneWanted;
+      if (change === null && done === null) return;
+      autosave = 'saving';
+      await app.whenIdle();
+      doneWanted = null;
+      const sentOn = base;
+      const result = await app.write([{ op: 'entry_set', id, if_match: sentOn, ...change?.patch, ...(done === null ? {} : { done }) }]);
+      const answer = result?.results[0];
+      if (answer?.ok) {
+        passed.add(sentOn);
+        if (typeof answer.etag_after === 'string') base = answer.etag_after;
+        if (change) stored = { ...change.now, title: change.patch.title ?? stored.title };
+        autosave = 'saved';
+      } else {
+        autosave = answer?.error?.code === 'conflict' ? 'conflict' : 'failed';
+        return;
+      }
+    } while (again);
+  }
+
+  // The fields take the entry each time it is opened. A new version of it (another device, a tick, Undo) is taken when
+  // nothing unsaved is in them; with something typed the fields stay as they are and the conflict is said, nothing is
+  // written over it unasked. The version a write of the fields made is theirs already.
   let wasOpen = false;
   $effect(() => {
-    void entry.etag;
+    const etag = entry.etag;
     const opening = open && !wasOpen;
+    const closing = !open && wasOpen;
     wasOpen = open;
-    if (!open) return;
     untrack(() => {
-      if (opening) typed = false;
-      if (typed) return;
-      title = entry.title;
-      tags = entry.tags.join(' ');
-      text = entry.text;
-      asking = false;
+      if (closing) void flush();
+      if (!open) return;
+      if (opening) {
+        title = entry.title;
+        tags = entry.tags.join(' ');
+        text = entry.text;
+        base = etag;
+        stored = fields();
+        passed.clear();
+        autosave = 'idle';
+        asking = false;
+        return;
+      }
+      judge(etag);
     });
   });
-  const touched = (): void => {
-    typed = true;
-  };
-  const changed = $derived(
-    title.trim() !== entry.title || tagsOfInput(tags).join(' ') !== entry.tags.join(' ') || text.trim() !== entry.text,
-  );
+
+  /** A version of the open entry that came: taken, or a conflict with what was typed, or the fields' own. */
+  function judge(etag: string): void {
+    if (etag === base || running || passed.has(etag) || autosave === 'conflict') return;
+    if (unsaved()) {
+      clearTimeout(timer);
+      autosave = 'conflict';
+      return;
+    }
+    adopt();
+    autosave = 'idle';
+  }
+
+  // A change of a field: written a moment after the last one.
+  $effect(() => {
+    const now = fields();
+    if (!open || !editable) return;
+    untrack(() => {
+      if (autosave === 'conflict') return;
+      if (now.title !== stored.title || now.tags !== stored.tags || now.text !== stored.text) schedule();
+    });
+  });
+
+  // An entry that leaves the page (another list, a filter) writes what was typed into it.
+  onDestroy(() => void flush());
+
+  /** The conflict: what was typed is written over the version there is now. */
+  function keepMine(): void {
+    passed.add(base);
+    base = entry.etag;
+    autosave = 'idle';
+    void flush();
+  }
+
+  /** The conflict: the fields take the version there is now, what was typed goes. */
+  function takeTheirs(): void {
+    title = entry.title;
+    tags = entry.tags.join(' ');
+    text = entry.text;
+    base = entry.etag;
+    stored = fields();
+    autosave = 'idle';
+  }
   const areas = $derived(app.allAreaNames.toSorted());
   $effect(() => {
     if (area === '' && areas.length > 0) area = areas[0] ?? '';
@@ -145,24 +298,20 @@
   const files = $derived(entry.assets ?? []);
 
   function toggleDone(): void {
+    // Open, the tick goes on the chain of the fields' writes (with what was typed, if anything): a write on `entry.etag`
+    // there would meet a version the fields just made.
+    if (open && editable && autosave !== 'conflict') {
+      doneWanted = !entry.done;
+      void flush();
+      return;
+    }
     void app.write([{ op: 'entry_set', id: entry.id, done: !entry.done, if_match: entry.etag }]);
   }
 
-  function save(event: SubmitEvent): void {
+  /** Enter in a field: written at once. */
+  function submit(event: SubmitEvent): void {
     event.preventDefault();
-    if (!changed) return;
-    typed = false;
-    const next = tagsOfInput(tags);
-    void app.write([
-      {
-        op: 'entry_set',
-        id: entry.id,
-        if_match: entry.etag,
-        ...(title.trim() !== entry.title ? { title: title.trim() } : {}),
-        ...(next.join(' ') !== entry.tags.join(' ') ? { tags: next } : {}),
-        ...(text.trim() !== entry.text ? { body: text } : {}),
-      },
-    ]);
+    void flush();
   }
 
   /** A picture pasted into the text: an attachment of the entry (the text stays as it is). */
@@ -175,12 +324,17 @@
 
   async function promote(): Promise<void> {
     if (area === '') return;
+    // What was typed goes into the task: written first, the task is made of the version that write left.
+    await flush();
+    if (autosave === 'conflict' || autosave === 'failed') return;
     const to = across(area);
     if (to === null) {
-      await app.write([{ op: 'entry_promote', id: entry.id, area, if_match: entry.etag, lang: app.lang }], { undoable: false });
+      gone = true;
+      const result = await app.write([{ op: 'entry_promote', id: entry.id, area, if_match: base, lang: app.lang }], { undoable: false });
+      if (!result?.results[0]?.ok) gone = false;
       return;
     }
-    const came = await app.promoteAcross(entry.id, entry.etag, to.vault, to.area);
+    const came = await app.promoteAcross(entry.id, base, to.vault, to.area);
     if (came === null) return;
     if (came instanceof ApiError) {
       const text =
@@ -210,7 +364,16 @@
       return;
     }
     asking = false;
-    void app.write([{ op: 'entry_delete', id: entry.id, if_match: entry.etag }], { undoable: files.length === 0 });
+    void erase();
+  }
+
+  /** The delete waits for a write of the fields under way (it goes on the version that one made); what is typed goes. */
+  async function erase(): Promise<void> {
+    clearTimeout(timer);
+    gone = true;
+    await running;
+    const result = await app.write([{ op: 'entry_delete', id: entry.id, if_match: base }], { undoable: files.length === 0 });
+    if (!result?.results[0]?.ok) gone = false;
   }
 </script>
 
@@ -272,36 +435,63 @@
       {#if blocks.length > 0}
         <div class="prose" data-entry-text><Blocks {blocks} headingBase={3} images={imageSource} /></div>
       {/if}
-      <form class="edit" onsubmit={save}>
-        <label class="field" data-hint={t('entry.title.hint')}>
-          <span>{t('entry.title')}</span>
-          <input bind:value={title} oninput={touched} maxlength="300" required spellcheck="true" disabled={!canWrite} data-entry-title />
-        </label>
+      <form class="edit" onsubmit={submit} onfocusout={() => void flush()}>
+        <div class="field">
+          <label class="field" data-hint={t('entry.title.hint')}>
+            <span>{t('entry.title')}</span>
+            <input
+              bind:value={title}
+              maxlength="300"
+              required
+              spellcheck="true"
+              disabled={!editable}
+              aria-invalid={titleMissing ? 'true' : undefined}
+              aria-describedby={titleMissing ? `entry-title-error-${entry.id}` : undefined}
+              data-entry-title
+            />
+          </label>
+          <FieldError id="entry-title-error-{entry.id}" text={titleMissing ? t('entry.title.empty') : null} />
+        </div>
         <label class="field" data-hint={t('entry.tags.hint')}>
           <span>{t('entry.tags')}</span>
-          <input bind:value={tags} oninput={touched} spellcheck="false" disabled={!canWrite} data-entry-tags />
+          <input bind:value={tags} spellcheck="false" disabled={!editable} data-entry-tags />
         </label>
         <div class="field wide">
           <label for="entry-text-{entry.id}" data-hint={t('entry.text.hint')}>{t('entry.text')}</label>
-          <MarkdownToolbar target={textField} labels={mdLabels} disabled={!canWrite} />
+          <MarkdownToolbar target={textField} labels={mdLabels} disabled={!editable} />
           <textarea
             id="entry-text-{entry.id}"
             bind:this={textField}
             data-hint={t('entry.text.hint')}
             bind:value={text}
-            oninput={touched}
             rows="6"
             maxlength="20000"
             spellcheck="true"
-            disabled={!canWrite}
+            disabled={!editable}
             onpaste={pasteText}
             data-entry-body
           ></textarea>
         </div>
         <p class="actions">
-          <button type="submit" disabled={!canWrite || !changed} data-entry-save>{t('entry.save')}</button>
           <button type="button" onclick={ontoggle}>{t('entry.close')}</button>
+          {#if editable}
+            <span class="autosave" role="status" data-entry-autosave
+              >{autosave === 'saving' ? t('entry.autosave.saving') : autosave === 'saved' ? t('entry.autosave.saved') : ''}</span
+            >
+          {/if}
         </p>
+        {#if autosave === 'conflict'}
+          <p class="actions" role="alert" data-entry-conflict>
+            <span>{t('entry.autosave.conflict')}</span>
+            <button type="button" onclick={keepMine} data-entry-keep-mine>{t('entry.autosave.mine')}</button>
+            <button type="button" onclick={takeTheirs} data-entry-take-theirs>{t('entry.autosave.theirs')}</button>
+          </p>
+        {:else if autosave === 'failed'}
+          <p class="actions" role="alert" data-entry-failed>
+            <span>{t('entry.autosave.failed')}</span>
+            <button type="button" onclick={() => void flush()} data-entry-retry>{t('entry.autosave.retry')}</button>
+          </p>
+        {/if}
       </form>
 
       <section class="files-of" aria-label={t('entry.files')}>
@@ -320,10 +510,11 @@
             {/each}
           </ul>
         {/if}
-        {#if canWrite}<AttachBar {app} id={entry.id} owner="checklist" />{/if}
+        {#if editable}<AttachBar {app} id={entry.id} owner="checklist" />{/if}
       </section>
 
-      {#if canWrite}
+      <!-- Shown while a write is under way too (the buttons wait, disabled): it comes and goes with each pause of typing. -->
+      {#if editable}
         <div class="actions" role="group" aria-label={t('entry.promote')}>
           <label class="field" data-hint={t('entry.promote.hint')}>
             <span>{t('entry.promote.area')}</span>
@@ -346,13 +537,13 @@
               {/if}
             </select>
           </label>
-          <button type="button" disabled={area === ''} onclick={() => void promote()} data-entry-promote>{t('entry.promote.go')}</button>
+          <button type="button" disabled={!canWrite || area === ''} onclick={() => void promote()} data-entry-promote>{t('entry.promote.go')}</button>
           {#if asking}
             <span role="alert">{t('entry.delete_ask', { title: markHidden(entry.title) })}</span>
-            <button type="button" class="bad" onclick={remove} data-entry-delete-yes>{t('entry.delete_yes')}</button>
+            <button type="button" class="bad" disabled={!canWrite} onclick={remove} data-entry-delete-yes>{t('entry.delete_yes')}</button>
             <button type="button" onclick={() => (asking = false)}>{t('entry.delete_no')}</button>
           {:else}
-            <button type="button" class="bad" onclick={remove} data-entry-delete>{t('entry.delete')}</button>
+            <button type="button" class="bad" disabled={!canWrite} onclick={remove} data-entry-delete>{t('entry.delete')}</button>
           {/if}
         </div>
       {/if}
@@ -470,6 +661,11 @@
     align-items: end;
     gap: 0.4rem;
     margin: 0;
+  }
+  .autosave {
+    color: var(--muted);
+    font-size: 0.85rem;
+    align-self: center;
   }
   .files-of h3 {
     font-size: 0.9rem;

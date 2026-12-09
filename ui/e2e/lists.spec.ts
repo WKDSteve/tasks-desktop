@@ -208,7 +208,7 @@ test('Lists: an entry is made a task of another vault with its file, and stays h
   }
 });
 
-test('Lists: the text of an entry is formatted with the buttons above it and with Ctrl+B, Ctrl+Z takes a step back, Save writes the Markdown', async ({
+test('Lists: the text of an entry is formatted with the buttons above it and with Ctrl+B, Ctrl+Z takes a step back, the Markdown saves itself', async ({
   page,
 }) => {
   writeList();
@@ -250,7 +250,8 @@ test('Lists: the text of an entry is formatted with the buttons above it and wit
   await page.keyboard.press('ArrowRight');
   await expect(bar.getByRole('button', { name: 'Italic (Ctrl+I)' })).toBeFocused();
 
-  await entry.locator('[data-entry-save]').click();
+  // No Save button: the text is written by itself a moment after the last key.
+  await expect(entry.locator('[data-entry-save]')).toHaveCount(0);
   await expect
     // The plain files of the entries; a temporary file of an atomic write comes and goes meanwhile.
     .poll(
@@ -262,6 +263,48 @@ test('Lists: the text of an entry is formatted with the buttons above it and wit
       { timeout: WRITE_BUDGET },
     )
     .toContain('- **one**\n- two');
+  expect(problems).toEqual([]);
+});
+
+test('Lists: an open entry saves its title, tags and text by itself, and they are there after a reload', async ({ page }) => {
+  writeList();
+  const problems = await pair(page, '/#view=lists');
+  await page.locator('[data-lists-choose]').selectOption(LIST);
+  const line = page.locator('[data-lists-line]');
+  await line.fill('E2e autosave r000');
+  await line.press('Enter');
+  const entry = page.locator('[data-entry]').filter({ hasText: 'E2e autosave r000' });
+  await entry.locator('[data-entry-open]').click();
+  const status = entry.locator('[data-entry-autosave]');
+  await expect(status).toHaveAttribute('role', 'status');
+
+  // Typed key by key: one write after the pause, none per key.
+  const writes: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/tasks/ops') writes.push(r.postData() ?? '');
+  });
+  await entry.locator('[data-entry-body]').pressSequentially('Typed and kept', { delay: 20 });
+  await expect(status).toHaveText('Saved', { timeout: WRITE_BUDGET });
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toContain('Typed and kept');
+  await expectAccessible(page, 'an entry that saved itself');
+
+  // Tags and title, then the focus leaves the form: written at once.
+  await entry.locator('[data-entry-tags]').fill('e2esaved');
+  await entry.locator('[data-entry-title]').fill('E2e autosave r001');
+  await line.focus();
+  await expect(page.locator('[data-entry] [data-entry-open]').filter({ hasText: 'E2e autosave r001' })).toHaveCount(1, {
+    timeout: WRITE_BUDGET,
+  });
+  await expect(page.locator('[data-entry-tag="e2esaved"]')).toHaveCount(1, { timeout: WRITE_BUDGET });
+
+  await page.reload();
+  await expect(page.getByRole('menubar')).toBeVisible();
+  await page.locator('[data-lists-choose]').selectOption(LIST);
+  const again = page.locator('[data-entry]').filter({ hasText: 'E2e autosave r001' });
+  await again.locator('[data-entry-open]').click();
+  await expect(again.locator('[data-entry-body]')).toHaveValue('Typed and kept');
+  await expect(again.locator('[data-entry-tags]')).toHaveValue('e2esaved');
   expect(problems).toEqual([]);
 });
 

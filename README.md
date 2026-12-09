@@ -1213,7 +1213,10 @@ focus back. The numbers of the overview on the Today page (ready, doing, blocked
   (Ctrl+V) becomes an entry with that picture. Tick an entry as done or open it again; open it to change its title, tags
   and text (Markdown: lists, tables, code, with the pictures of its folder drawn; a row of buttons above the text, and
   Ctrl+B, Ctrl+I, Ctrl+K in it, put the marks of bold, italic, a heading, the lists, a checklist, code, a block of code,
-  a link or a quote around what is selected, and Ctrl+Z takes such a step back), to attach a file, a picture (also
+  a link or a quote around what is selected, and Ctrl+Z takes such a step back; title, tags and text are saved by
+  themselves a moment after you stop typing, when the focus leaves the form and when the entry is closed, with
+  *Saving …* and *Saved* beside *Close*, one pause one step of Undo; an empty title is not saved, the rest is; changed
+  elsewhere meanwhile, what you typed stays and you choose to save it over the other version or take that one), to attach a file, a picture (also
   pasted), a video, a board of the drawing surface or a recording (a file, or recorded with the microphone), to make it
   a task of an area (the task gets its title, text, tags and attachments; the entry is gone) or to delete it (an entry
   without attachments comes back with Undo; one with attachments asks first). *Delete the done ones* clears every

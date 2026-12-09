@@ -1,0 +1,320 @@
+// @vitest-environment jsdom
+// An open entry of a list saves its title, tags and text by itself: a moment after the last change (one write for a
+// pause), at once when the focus leaves the form or the entry is closed. One write at a time, each on the version the
+// one before made (`etag_after`); what is typed meanwhile goes into the next; a write of the page under way is waited
+// for, nothing is lost. A version from elsewhere over something typed is a conflict the person settles; an empty title
+// is not sent, the rest is. The double of the engine here applies `entry_set` and judges `if_match` as the engine does.
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OpsRequest } from '../lib/api';
+import { make, snapshot } from '../lib/appDouble';
+import { AUTOSAVE_MS } from '../lib/checklistApp';
+import type { ChecklistEntry, Result } from '../lib/contract';
+import ListsView from './ListsView.svelte';
+
+type Made = ReturnType<typeof make>;
+
+const LIST = '_list-support';
+const ID = `${LIST}/a`;
+const SUPPORT = { id: LIST, title: 'Support', created: '2026-11-01T08:00:00Z', total: 2, open: 2, etag: 'sha256:l1' };
+
+function entry(slug: string, more: Partial<ChecklistEntry> = {}): ChecklistEntry {
+  return {
+    id: `${LIST}/${slug}`,
+    slug,
+    title: `Eintrag ${slug}`,
+    created: '2026-11-20T09:00:00Z',
+    tags: ['sap'],
+    text: 'Alt',
+    file: `${LIST}/${slug}.md`,
+    etag: `sha256:${slug}`,
+    ...more,
+  } as ChecklistEntry;
+}
+
+let mounted: ReturnType<typeof mount>[] = [];
+let made: Made | undefined;
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 8; i += 1) {
+    await tick();
+    await new Promise((r) => setTimeout(r, 0));
+    flushSync();
+  }
+}
+
+/** The pause after the last key is over. */
+async function pause(): Promise<void> {
+  vi.advanceTimersByTime(AUTOSAVE_MS);
+  await settle();
+}
+
+/** The engine's `entry_set`: refused on another version than the one there is, else applied with a new one. */
+function engine(m: Made): void {
+  const answer = m.hub.ops.bind(m.hub);
+  let n = 0;
+  m.hub.ops = async (request: OpsRequest): Promise<Result> => {
+    const result = await answer(request);
+    request.ops.forEach((op, i) => {
+      if (op.op !== 'entry_set') return;
+      const list = m.hub.checklistEntries.get(LIST) ?? [];
+      const at = list.findIndex((e) => e.id === op.id);
+      const was = list[at]!;
+      const results = result.results as unknown as Record<string, unknown>[];
+      if (op.if_match !== was.etag) {
+        results[i] = { n: i + 1, op: op.op, id: op.id, ok: false, error: { code: 'conflict', message: 'changed meanwhile' } };
+        return;
+      }
+      n += 1;
+      const etag = `sha256:v${n}`;
+      const next = { ...was, etag } as ChecklistEntry;
+      if (op.title !== undefined) next.title = op.title;
+      if (op.tags !== undefined) next.tags = op.tags;
+      if (op.body !== undefined) next.text = op.body.trim();
+      if (op.done !== undefined) next.done = op.done ? '2026-11-25' : undefined;
+      list[at] = next;
+      results[i] = { ...results[i], etag_after: etag, inverse: { op: 'entry_set', id: op.id, body: was.text, if_match: etag } };
+    });
+    return result;
+  };
+}
+
+async function boot(): Promise<{ m: Made; root: HTMLElement }> {
+  const m = make({ token: 't', now: new Date('2026-11-25T10:00:00').getTime() });
+  made = m;
+  m.hub.capabilities = ['checklists', 'checklist'];
+  m.hub.checklistLists = [SUPPORT];
+  m.hub.checklistEntries.set(LIST, [entry('a'), entry('b')]);
+  m.hub.doc = snapshot([]);
+  engine(m);
+  await m.app.start(null);
+  const root = document.createElement('div');
+  document.body.append(root);
+  mounted.push(mount(ListsView, { target: root, props: { app: m.app } }));
+  await settle();
+  root.querySelector<HTMLButtonElement>(`[data-entry="${ID}"] [data-entry-open]`)!.click();
+  await settle();
+  return { m, root };
+}
+
+const sent = (m: Made) => m.hub.sent.flatMap((r) => r.ops);
+const field = <T extends HTMLElement>(root: HTMLElement, name: string) => root.querySelector<T>(`[data-entry="${ID}"] [data-entry-${name}]`)!;
+const status = (root: HTMLElement) => field(root, 'autosave').textContent;
+
+function type(input: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  flushSync();
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+});
+
+afterEach(() => {
+  for (const x of mounted) void unmount(x);
+  mounted = [];
+  made?.app.stop();
+  made = undefined;
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+});
+
+describe('an open entry saves itself', () => {
+  it('has no Save button: a pause after typing is one write of what changed, on the version shown', async () => {
+    const { m, root } = await boot();
+    expect(root.querySelector('[data-entry-save]')).toBeNull();
+    type(field(root, 'body'), 'N');
+    type(field(root, 'body'), 'Neu');
+    type(field(root, 'tags'), 'sap hiva');
+    await settle();
+    expect(sent(m)).toEqual([]);
+    await pause();
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: ID, if_match: 'sha256:a', tags: ['sap', 'hiva'], body: 'Neu' }]);
+    expect(status(root)).toBe('Gespeichert');
+    expect(field(root, 'autosave').getAttribute('role')).toBe('status');
+    // nothing more to write: another pause sends nothing
+    await pause();
+    expect(sent(m)).toHaveLength(1);
+  });
+
+  it('chains the versions and takes what was typed while a write was on its way into the next one', async () => {
+    const { m, root } = await boot();
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdOps = held;
+    type(field(root, 'body'), 'Eins');
+    await pause();
+    expect(sent(m)).toHaveLength(1);
+    expect(status(root)).toBe('Speichert …');
+    type(field(root, 'body'), 'Eins zwei');
+    await pause();
+    // one write at a time: the second waits for the answer of the first
+    expect(sent(m)).toHaveLength(1);
+    m.hub.holdOps = null;
+    release();
+    await settle();
+    expect(sent(m)).toEqual([
+      { op: 'entry_set', id: ID, if_match: 'sha256:a', body: 'Eins' },
+      { op: 'entry_set', id: ID, if_match: 'sha256:v1', body: 'Eins zwei' },
+    ]);
+    expect(m.hub.checklistEntries.get(LIST)![0]!.text).toBe('Eins zwei');
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Eins zwei');
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+  });
+
+  it('waits for another write of the page instead of losing what was typed', async () => {
+    const { m, root } = await boot();
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdOps = held;
+    // a tick of the other entry is on its way
+    root.querySelector<HTMLInputElement>(`[data-entry="${LIST}/b"] [data-entry-done]`)!.click();
+    await settle();
+    expect(m.app.saving).toBe(true);
+    type(field(root, 'body'), 'Nicht verloren');
+    await pause();
+    expect(sent(m).map((op) => ('id' in op ? op.id : ''))).toEqual([`${LIST}/b`]);
+    m.hub.holdOps = null;
+    release();
+    await settle();
+    expect(sent(m)).toEqual([
+      { op: 'entry_set', id: `${LIST}/b`, done: true, if_match: 'sha256:b' },
+      { op: 'entry_set', id: ID, if_match: 'sha256:a', body: 'Nicht verloren' },
+    ]);
+  });
+
+  it('writes at once when the focus leaves the form, and when the entry is closed', async () => {
+    const { m, root } = await boot();
+    type(field(root, 'title'), 'Neuer Titel');
+    field(root, 'title').dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: ID, if_match: 'sha256:a', title: 'Neuer Titel' }]);
+    type(field(root, 'body'), 'Beim Schließen');
+    root.querySelector<HTMLButtonElement>(`[data-entry="${ID}"] [data-entry-open]`)!.click();
+    await settle();
+    expect(root.querySelector(`[data-entry="${ID}"] [data-entry-detail]`)).toBeNull();
+    expect(sent(m)[1]).toEqual({ op: 'entry_set', id: ID, if_match: 'sha256:v1', body: 'Beim Schließen' });
+  });
+
+  it('keeps a blank typed at the end of the text when its own write comes back', async () => {
+    const { root } = await boot();
+    type(field(root, 'body'), 'Ein Wort ');
+    await pause();
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Ein Wort ');
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+  });
+
+  it('does not send an empty title and says so at the field; the rest is saved', async () => {
+    const { m, root } = await boot();
+    type(field(root, 'title'), '  ');
+    type(field(root, 'body'), 'Text bleibt');
+    await pause();
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: ID, if_match: 'sha256:a', body: 'Text bleibt' }]);
+    const title = field<HTMLInputElement>(root, 'title');
+    expect(title.getAttribute('aria-invalid')).toBe('true');
+    const error = document.getElementById(title.getAttribute('aria-describedby')!);
+    expect(error?.textContent).toContain('Gib einen Titel an');
+    type(title, 'Wieder da');
+    await pause();
+    expect(sent(m)[1]).toEqual({ op: 'entry_set', id: ID, if_match: 'sha256:v1', title: 'Wieder da' });
+    expect(title.getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('takes a version from elsewhere when nothing unsaved is in the fields', async () => {
+    const { m, root } = await boot();
+    m.hub.checklistEntries.set(LIST, [entry('a', { etag: 'sha256:a2', text: 'Von anderswo' }), entry('b')]);
+    m.app.writes += 1;
+    await settle();
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Von anderswo');
+    type(field(root, 'body'), 'Darauf weiter');
+    await pause();
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: ID, if_match: 'sha256:a2', body: 'Darauf weiter' }]);
+  });
+
+  it('takes a version from elsewhere that came while its own write was still on its way', async () => {
+    const { m, root } = await boot();
+    // the write is applied, its answer waits for the list read after it
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdSnapshot = held;
+    type(field(root, 'body'), 'Eins');
+    await pause();
+    expect(sent(m)).toHaveLength(1);
+    expect(m.hub.checklistEntries.get(LIST)![0]!.etag).toBe('sha256:v1');
+    // another device writes on top of it, and the page reads that before the answer of its own write is in
+    m.hub.checklistEntries.set(LIST, [entry('a', { etag: 'sha256:x', text: 'Fremd' }), entry('b')]);
+    m.app.outsideTick += 1;
+    await settle();
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Eins');
+    m.hub.holdSnapshot = null;
+    release();
+    await settle();
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Fremd');
+    type(field(root, 'body'), 'Fremd und mehr');
+    await pause();
+    expect(sent(m)[1]).toEqual({ op: 'entry_set', id: ID, if_match: 'sha256:x', body: 'Fremd und mehr' });
+  });
+
+  it('keeps what was typed over a version from elsewhere and lets the person choose', async () => {
+    const { m, root } = await boot();
+    type(field(root, 'body'), 'Noch nicht gespeichert');
+    m.hub.checklistEntries.set(LIST, [entry('a', { etag: 'sha256:a2', text: 'Von anderswo' }), entry('b')]);
+    m.app.writes += 1;
+    await settle();
+    await pause();
+    // nothing is written over the other version unasked
+    expect(sent(m)).toEqual([]);
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Noch nicht gespeichert');
+    expect(field(root, 'conflict').getAttribute('role')).toBe('alert');
+    field<HTMLButtonElement>(root, 'keep-mine').click();
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: ID, if_match: 'sha256:a2', body: 'Noch nicht gespeichert' }]);
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+  });
+
+  it('takes the other version when the person chooses it', async () => {
+    const { m, root } = await boot();
+    type(field(root, 'body'), 'Verworfen');
+    m.hub.checklistEntries.set(LIST, [entry('a', { etag: 'sha256:a2', text: 'Von anderswo' }), entry('b')]);
+    m.app.writes += 1;
+    await settle();
+    field<HTMLButtonElement>(root, 'take-theirs').click();
+    await settle();
+    await pause();
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Von anderswo');
+    expect(sent(m)).toEqual([]);
+    expect(root.querySelector('[data-entry-conflict]')).toBeNull();
+  });
+
+  it('says a conflict the engine found and writes nothing more until the person chooses', async () => {
+    const { m, root } = await boot();
+    // changed on disk, not read yet: the engine refuses the version the fields stand on
+    m.hub.checklistEntries.set(LIST, [entry('a', { etag: 'sha256:a3', text: 'Von anderswo' }), entry('b')]);
+    type(field(root, 'body'), 'Meins');
+    await pause();
+    expect(sent(m)).toHaveLength(1);
+    expect(field(root, 'conflict')).not.toBeNull();
+    type(field(root, 'body'), 'Meins noch mehr');
+    await pause();
+    expect(sent(m)).toHaveLength(1);
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Meins noch mehr');
+  });
+
+  it('puts a tick of the open entry on the chain of its writes, with what was typed', async () => {
+    const { m, root } = await boot();
+    type(field(root, 'body'), 'Und erledigt');
+    field<HTMLInputElement>(root, 'done').click();
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: ID, if_match: 'sha256:a', body: 'Und erledigt', done: true }]);
+    await pause();
+    expect(sent(m)).toHaveLength(1);
+  });
+
+  it('a pause is one step back: Undo on the toast takes back the last pause only', async () => {
+    const { m, root } = await boot();
+    type(field(root, 'body'), 'Erste Pause');
+    await pause();
+    type(field(root, 'body'), 'Zweite Pause');
+    await pause();
+    expect(sent(m)).toHaveLength(2);
+    expect(m.app.toast?.undo).toEqual([{ op: 'entry_set', id: ID, body: 'Erste Pause', if_match: 'sha256:v2' }]);
+  });
+});

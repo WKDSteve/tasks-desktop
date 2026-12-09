@@ -724,6 +724,15 @@ export class App {
   answering = $state(false);
   /** Settles when the write under way has ended, its re-read included. */
   private settling: Promise<void> | null = null;
+
+  /**
+   * Settles once no write is under way. A write that must not be lost (a field saved by itself) waits here instead of
+   * being refused: `write` sends nothing while another one is on its way. Called right before `write`, with nothing
+   * awaited between them, the write is sure to be sent (`saving` is set before `write` awaits anything).
+   */
+  async whenIdle(): Promise<void> {
+    while (this.saving && this.settling) await this.settling;
+  }
   /**
    * How many writes have ended. A control that shows a value the person chose
    * is drawn again from the model after each one: a change that was not made
@@ -2943,6 +2952,20 @@ export class App {
       }
       const inv = entry.inverse;
       if (!inv) return undefined;
+      // An entry of a checklist changed: its old title, tick, tags and text, on the version the change left.
+      if (inv.op === 'entry_set') {
+        inverses.push({
+          op: 'entry_set',
+          id: inv.id,
+          ...(typeof inv.title === 'string' ? { title: inv.title } : {}),
+          ...(typeof inv.done === 'boolean' ? { done: inv.done } : {}),
+          ...(typeof inv.done_on === 'string' ? { done_on: inv.done_on } : {}),
+          ...(Array.isArray(inv.tags) ? { tags: inv.tags } : {}),
+          ...(typeof inv.body === 'string' ? { body: inv.body } : {}),
+          ...(inv.if_match ? { if_match: inv.if_match } : {}),
+        });
+        continue;
+      }
       if (inv.op === 'reorder') {
         inverses.push({
           op: 'reorder',
