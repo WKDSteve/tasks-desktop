@@ -52,7 +52,7 @@ const web = defineConfig({
   },
   build: {
     outDir: 'dist-web',
-    target: 'es2022',
+    target: 'baseline-widely-available',
     assetsInlineLimit: (file) => file.endsWith('.svg'),
     modulePreload: false,
     cssCodeSplit: false,
@@ -75,7 +75,7 @@ const hub = defineConfig({
   define: { __DOC_INDEX__: docIndex },
   build: {
     outDir: 'dist',
-    target: 'es2022',
+    target: 'baseline-widely-available',
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },
     sourcemap: false,
