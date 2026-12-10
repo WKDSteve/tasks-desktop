@@ -318,6 +318,12 @@
   /** The word of an export entry: the view's own where it gives tables instead of tasks (`ViewTables.label`). */
   const tl = (key: Key): string => exportWord(app, key, t);
 
+  /**
+   * Load the kit of the copies as rich text and with the links written out where a menu offers them, so the click on
+   * an entry writes at once (App.preloadCopy: a browser such as Safari takes a write only close to the click).
+   */
+  const preloadCopy = (): void => void app.preloadCopy().catch(() => undefined);
+
   /** The entries of the menu that export what the view shows: a file for each format, then the clipboard. */
   const exportItems = (ready: boolean) =>
     // Only where the view shows tasks: an export from Today or the inbox would take the list, which is not shown there.
@@ -376,6 +382,8 @@
         label,
         hint,
         current: isMenuView(app.view, groups) ? shownLabel(app.view) : null,
+        // its submenu Export copies as rich text and with the links written out: the kit is loaded as the tab opens
+        onopen: preloadCopy,
         items: [
           ...entries.map((entry): MenuItem => {
             if (entry.kind === 'section') return { kind: 'section', label: t(`menu.sec.view_${entry.group}` as Key) };
@@ -516,7 +524,10 @@
         id: 'project',
         label: t('menu.project'),
         hint: t('hint.ui.menu.project'),
-        onopen: () => vaultMenuOpened(app),
+        onopen: () => {
+          vaultMenuOpened(app);
+          preloadCopy();
+        },
         items: [
           ...vaultMenuItems(app),
           {
