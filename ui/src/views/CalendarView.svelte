@@ -453,7 +453,7 @@
         <button type="button" onclick={() => go(1)}>{t('calendar.next')} ›</button>
       </div>
       <h3 class="when" aria-live="polite" data-calendar-heading>{heading}</h3>
-      <label class="mode" data-hint={t('hint.form.calendar.mode')}>
+      <label class="mode push" data-hint={t('hint.form.calendar.mode')}>
         <span>{t('calendar.mode')}</span>
         <select value={mode} onchange={(e) => setMode(e.currentTarget.value as CalendarMode)}>
           {#each CALENDAR_MODES as m (m)}<option value={m}>{t(`calendar.mode.${m}` as Key)}</option>{/each}
@@ -462,7 +462,7 @@
     </div>
     {#if app.canMeetings}
       <div class="bar filters" role="group" aria-label={t('calendar.meetings')}>
-        <label class="mode" data-hint={t('hint.form.calendar.meetings')}>
+        <label class="mode layer" data-hint={t('hint.form.calendar.meetings')}>
           <input type="checkbox" bind:checked={showMeetings} data-calendar-meetings />
           <span>{t('calendar.meetings')}</span>
         </label>
@@ -494,7 +494,7 @@
     {/if}
     {#if app.canTimeEntries}
       <div class="bar filters" role="group" aria-label={t('time.layer')}>
-        <label class="mode" data-hint={t('hint.form.calendar.time')}>
+        <label class="mode layer" data-hint={t('hint.form.calendar.time')}>
           <input type="checkbox" bind:checked={showTime} data-calendar-time />
           <span>{t('time.layer')}</span>
         </label>
@@ -697,7 +697,14 @@
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    margin-left: auto;
+  }
+  /* Only the choice of the view stands at the end of its row; the rows of the layers read from the start. */
+  .push {
+    margin-inline-start: auto;
+  }
+  /* The box of a layer (Meetings, Time) as wide in each row: the choices after it start at the same place. */
+  .layer {
+    min-inline-size: 8rem;
   }
   button,
   select {

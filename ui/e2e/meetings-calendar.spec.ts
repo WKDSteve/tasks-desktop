@@ -129,3 +129,26 @@ test('a meeting moved in the hour grid comes back with Undo on the toast: its be
     if (existsSync(file)) removeFile(file);
   }
 });
+
+test('the bar of the calendar: the rows of the layers read from the start, their choices one under the other', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const problems = await pair(page, '/#view=calendar');
+  const box = async (selector: string) => {
+    const b = await page.locator(selector).boundingBox();
+    if (!b) throw new Error(`no box of ${selector}`);
+    return b;
+  };
+  const meetings = await box('label:has([data-calendar-meetings])');
+  const time = await box('label:has([data-calendar-time])');
+  const place = await box('[data-calendar-place]');
+  const type = await box('[data-calendar-time-type]');
+  const show = await box('section.calendar .bar:not(.filters) select');
+  // The boxes of the layers stand at the start, one under the other.
+  expect(Math.abs(meetings.x - time.x)).toBeLessThan(2);
+  // The first choice of each row follows its box closely, and the two rows' choices start at about the same place.
+  expect(place.x - (meetings.x + meetings.width)).toBeLessThan(120);
+  expect(Math.abs(place.x - type.x)).toBeLessThan(24);
+  // Only the choice of the view stands at the end of its row.
+  expect(show.x + show.width).toBeGreaterThan(1300);
+  expect(problems).toEqual([]);
+});
