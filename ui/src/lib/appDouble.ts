@@ -17,7 +17,7 @@ import type {
   ContactDocument,
   ContactsExport,
   ContactEntry,
-  Contacts, ReportDocument, ReportEntry, Reports, RuleDocument, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, TimeEntries, TimeEntryItem, TimeSum, View, Views } from './contract';
+  Contacts, ReportDocument, ReportEntry, Reports, RuleDocument, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, TimeEntries, TimeEntryItem, TimeStats, TimeStatsPeriod, TimeSum, View, Views } from './contract';
 import { task } from './fixtures';
 import type { PrintSheet } from './export';
 import type { RemindersMail } from './reminders';
@@ -697,6 +697,41 @@ export class FakeHub {
       problems: [],
       incomplete: [],
     } as unknown as TimeEntries;
+  }
+  /**
+   * The figures `timeStats` answers, as the engine counted them: the rows of the days by date (`days`), and the rest of
+   * the answer (months, totals, problems); a window gets a row for each of its days, empty where none is set.
+   */
+  statsDays = new Map<string, Partial<TimeStatsPeriod>>();
+  statsRest: Partial<TimeStats> = {};
+  statsQueries: Array<{ since: string; until: string }> = [];
+  statsError: ApiError | null = null;
+  async timeStats(query: { since: string; until: string }): Promise<TimeStats> {
+    this.statsQueries.push({ ...query });
+    if (this.statsError) throw this.statsError;
+    const days: TimeStatsPeriod[] = [];
+    for (let day = query.since; day <= query.until; day = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) {
+      days.push({ period: day, from: day, to: day, dates: 1, work: 0, by_type: [], all_day: [], ...this.statsDays.get(day) });
+    }
+    return {
+      kind: 'tasks.time_stats',
+      schema: 1,
+      since: query.since,
+      until: query.until,
+      types: ['work', 'break', 'away', 'absence', 'travel', 'note'],
+      reasons: ['vacation', 'sick', 'holiday', 'comp_time'],
+      zones: [],
+      totals: [],
+      days,
+      weeks: [],
+      months: [],
+      years: [],
+      tags: [],
+      weekdays: [],
+      quarters: [],
+      problems: [],
+      ...this.statsRest,
+    } as unknown as TimeStats;
   }
   async meetings(query: { task?: string; area?: string; since?: string; until?: string; limit?: number; offset?: number }): Promise<Meetings> {
     this.meetingQueries.push({ ...query });

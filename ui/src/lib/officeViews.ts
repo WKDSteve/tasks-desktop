@@ -22,6 +22,7 @@ export const OFFICE_SECTIONS: readonly { section: OfficeSection; views: readonly
       { id: 'calendar', needs: [] },
       { id: 'taskcalendar', needs: [] },
       { id: 'timeline', needs: [] },
+      { id: 'worktime', needs: ['time_entries', 'time_stats'] },
     ],
   },
   { section: 'remind', views: [{ id: 'reminders', needs: [] }] },

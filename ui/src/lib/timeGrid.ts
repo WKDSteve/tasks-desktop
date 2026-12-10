@@ -245,6 +245,18 @@ export function createRange(from: number, to: number): { start: number; length: 
   return { start, length: end - start };
 }
 
+/**
+ * The quarter hours a click or a drag over empty time of the day plan makes (Worktime): both ends snapped outwards to a
+ * quarter hour, at least one, in one day. A click (`from` = `to`) is the quarter hour it falls in.
+ */
+export function quarterRange(from: number, to: number): { start: number; end: number } {
+  const a = Math.min(from, to);
+  const b = Math.max(from, to);
+  const start = Math.min(DAY_MIN - SNAP_MIN, Math.max(0, Math.floor(a / SNAP_MIN) * SNAP_MIN));
+  const end = Math.min(DAY_MIN, Math.max(start + SNAP_MIN, Math.ceil(b / SNAP_MIN) * SNAP_MIN));
+  return { start, end };
+}
+
 /** The minutes of the day of the wall time `at` (`YYYY-MM-DDTHH:MM`) and its day. */
 export function nowOnGrid(at: string): { day: string; minutes: number } {
   return { day: at.slice(0, 10), minutes: Number(at.slice(11, 13)) * 60 + Number(at.slice(14, 16)) };

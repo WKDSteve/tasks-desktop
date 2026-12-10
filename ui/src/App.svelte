@@ -967,6 +967,8 @@
                     ? t('nav.taskcalendar')
                   : app.view === 'timeline'
                     ? t('nav.timeline')
+                  : app.view === 'worktime'
+                    ? t('nav.worktime')
                   : app.view === 'reminders'
                     ? t('nav.reminders')
                   : isStatsView(app.view)
@@ -1015,6 +1017,8 @@
           <Lazy {app} load={() => import('./views/TaskCalendarView.svelte')} />
         {:else if app.view === 'timeline'}
           <Lazy {app} load={() => import('./views/TimelineView.svelte')} />
+        {:else if app.view === 'worktime'}
+          <Lazy {app} load={() => import('./views/WorktimeView.svelte')} />
         {:else if app.view === 'reminders'}
           <Lazy {app} load={() => import('./views/RemindersView.svelte')} />
         {:else if isStatsView(app.view)}

@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkOpsRequest, parseQuery, timeEntriesParams } from '../src/web/hub.ts';
+import { checkOpsRequest, parseQuery, timeEntriesParams, timeStatsQuery } from '../src/web/hub.ts';
 
 /** The answer of the web hub to a query string, as the hub would give it. */
 function judge(query) {
@@ -34,6 +34,18 @@ test('the query of time_entries is judged as the hub judges it', () => {
   assert.equal(judge(`since=2026-12-01&until=2026-12-01&tag=${'a'.repeat(61)}`), 'tag holds letters, digits, _ . - only');
   assert.equal(judge('since=2026-12-01&until=2026-12-01&area=..'), 'area is not a name');
   assert.equal(typeof judge('since=2026-12-01&until=2026-12-01&limit=5'), 'string', 'an unknown key');
+});
+
+test('the query of time_stats is a window and an area, judged as the hub judges it', () => {
+  assert.deepEqual(timeStatsQuery('since=2026-01-01&until=2026-12-31&area=Zeit'), { since: '2026-01-01', until: '2026-12-31', area: 'Zeit' });
+  assert.deepEqual(timeStatsQuery('until=2026-12-31&since=2026-12-01'), { since: '2026-12-01', until: '2026-12-31' });
+  assert.equal(timeStatsQuery('since=2026-12-01'), 'since and until are needed, days YYYY-MM-DD');
+  assert.equal(timeStatsQuery('since=2025-01-01&until=2026-12-01'), 'a window holds 400 days at most');
+  assert.equal(timeStatsQuery('since=2026-12-01&until=2026-12-01&area=../x'), 'area is not a name');
+  assert.equal(timeStatsQuery('since=2026-12-01&until=2026-12-01&area=..'), 'area is not a name');
+  // the filters of the entries are no keys of the figures
+  assert.equal(timeStatsQuery('since=2026-12-01&until=2026-12-01&type=work'), 'unknown query parameter');
+  assert.equal(timeStatsQuery('since=2026-12-01%26type%3Dwork&until=2026-12-01'), 'a query value is not plain text');
 });
 
 test('the time operations pass the shape check of ops', () => {

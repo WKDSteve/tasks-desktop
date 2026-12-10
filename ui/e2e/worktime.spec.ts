@@ -1,0 +1,111 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './fixtures';
+import { expectAccessible, violations, watchViolations } from './a11y';
+import { STATE } from './global';
+import { removeFile } from './hub';
+
+// The view Worktime of the tab Office against the real hub and the real engine: a day file of calendar entries gives
+// the hours of the day in the month (the engine's `time_stats`), a day opens its plan in quarter hours, a click there
+// makes an entry of a quarter hour through the form (the test reads the day file the engine wrote), a drag the quarter
+// hours it covers, and the year is a heatmap. The case numbers and titles are invented.
+
+test.use({ locale: 'en-US' });
+test.describe.configure({ mode: 'serial' });
+
+const state = (): { token: string; vault: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; vault: string };
+
+/** How long a write may take to be answered (the engine's 5 s for a call, and a call it may wait behind). */
+const WRITE_BUDGET = 15_000;
+/** The height of a minute in the hour grid (24 px a half hour). */
+const PX_PER_MIN = 24 / 30;
+
+/** Today on the wall of this machine, `YYYY-MM-DD`. */
+function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const dayFile = (): string => join(state().vault, 'lib.nvim', 'TIME', `${today()}.md`);
+
+async function pair(page: Page, path: string): Promise<string[]> {
+  const problems: string[] = [];
+  page.on('console', (m) => {
+    if ((m.type() === 'error' || m.type() === 'warning') && !isMachineFault(m.text())) problems.push(`${m.type()}: ${m.text()}`);
+  });
+  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+  await watchViolations(page);
+  await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
+  await page.goto(path);
+  await expect(page.getByRole('menubar')).toBeVisible();
+  return problems;
+}
+
+test.afterEach(() => {
+  if (existsSync(dayFile())) removeFile(dayFile());
+});
+
+test('worktime: the hours of a day in the month, a click in its plan makes a quarter hour, a drag a span, the year a heatmap', async ({ page }) => {
+  mkdirSync(dirname(dayFile()), { recursive: true });
+  writeFileSync(dayFile(), ['---', `date: ${today()}`, '---', '', '- 09:00-10:15 work: SAP 300003 #sap-300003', ''].join('\n'));
+  const problems = await pair(page, '/#view=worktime');
+
+  // the month: the engine's hours of the day on its tile
+  const tile = page.locator(`td[data-day="${today()}"]`);
+  await expect(tile.locator('.hours')).toHaveText('1:15', { timeout: WRITE_BUDGET });
+  await expect(tile).toHaveAttribute('aria-label', /1:15 h work/);
+  await expectAccessible(page, 'the month of Worktime');
+
+  // the plan of the day: the entry in the hour grid of one day
+  await tile.click();
+  const plan = page.locator(`[data-worktime-plan="${today()}"]`);
+  const entry = plan.locator(`.entry[data-time-entry="lib.nvim/${today()}#1"]`);
+  await expect(entry).toBeVisible();
+  await entry.scrollIntoViewIfNeeded();
+  const col = plan.locator(`[data-col="${today()}"]`);
+  const at = async (minutes: number): Promise<{ x: number; y: number }> => {
+    // the top of the entry is 09:00; the right part of the column is empty time (the entries stand in a lane on the left)
+    const e = (await entry.boundingBox())!;
+    const c = (await col.boundingBox())!;
+    return { x: c.x + c.width * 0.8, y: e.y + (minutes - 9 * 60) * PX_PER_MIN + 2 };
+  };
+
+  // a click at 11:05: the quarter hour 11:00-11:15, written through the form
+  const click = await at(11 * 60 + 5);
+  await page.mouse.click(click.x, click.y);
+  const form = page.getByRole('dialog', { name: 'Calendar entry' });
+  await expect(form).toBeVisible();
+  await expect(form.locator('[data-time-start]')).toHaveValue('11:00');
+  await expect(form.locator('[data-time-end]')).toHaveValue('11:15');
+  await form.locator('[data-time-area]').selectOption('lib.nvim');
+  await form.locator('[data-time-title]').fill('SAP 300003 call');
+  await form.locator('[data-time-save]').click();
+  await expect(form).toBeHidden({ timeout: WRITE_BUDGET });
+  await expect.poll(() => readFileSync(dayFile(), 'utf8'), { timeout: WRITE_BUDGET }).toContain('- 11:00-11:15 work: SAP 300003 call');
+  // the tile reads the figures again
+  await expect(tile.locator('.hours')).toHaveText('1:30', { timeout: WRITE_BUDGET });
+  await expectAccessible(page, 'the plan of a day in Worktime');
+
+  // a drag from 13:10 to 14:20: the quarter hours 13:00-14:30, the form only (cancelled)
+  const from = await at(13 * 60 + 10);
+  const to = await at(14 * 60 + 20);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(form).toBeVisible();
+  await expect(form.locator('[data-time-start]')).toHaveValue('13:00');
+  await expect(form.locator('[data-time-end]')).toHaveValue('14:30');
+  await form.locator('[data-time-cancel]').click();
+  await expect(form).toBeHidden();
+
+  // the year: a heatmap of the days, today among the darkest
+  await page.locator('[data-worktime-span]').selectOption('year');
+  await expect(page.locator('[data-worktime-year] table.heat')).toHaveCount(12);
+  await expect(page.locator(`[data-worktime-year] td[data-day="${today()}"]`)).toHaveClass(/level-4/);
+  await expectAccessible(page, 'the year of Worktime');
+
+  expect(await violations(page)).toEqual([]);
+  expect(problems).toEqual([]);
+});

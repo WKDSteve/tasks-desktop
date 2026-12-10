@@ -32,7 +32,7 @@ test('Office: sections, the views with their links, the dot, and nothing of it l
   await menuTab(page, 'Office').click();
   const menu = page.getByRole('menu', { name: /^Office/ });
   for (const group of ['Dates', 'Remind', 'People', 'Create']) await expect(menu.getByRole('group', { name: group })).toBeVisible();
-  await expect(menu.getByRole('menuitemradio')).toHaveText(['Meetings', 'Calendar', 'Task calendar', 'Timeline', 'Reminders', 'Contacts']);
+  await expect(menu.getByRole('menuitemradio')).toHaveText(['Meetings', 'Calendar', 'Task calendar', 'Timeline', 'Worktime', 'Reminders', 'Contacts']);
   await expect(menu.getByRole('menuitemradio', { name: 'Timeline' })).toHaveAttribute('href', /#view=timeline/);
   await expect(menu.getByRole('menuitem', { name: 'New meeting ...' })).toBeVisible();
   await menu.getByRole('menuitemradio', { name: 'Calendar', exact: true }).click();

@@ -92,7 +92,7 @@ pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of the contract `tasks-export/1` and `tasks-ops/1`: the table of this app. The seam
 /// reads the flags of each entry; it knows no call by name.
-static SPECS: [MethodSpec; 47] = [
+static SPECS: [MethodSpec; 48] = [
     MethodSpec::bare("hello", "tasks.hello"),
     MethodSpec::bare("snapshot", "tasks.snapshot"),
     MethodSpec::read("list", "tasks.list"),
@@ -166,6 +166,9 @@ static SPECS: [MethodSpec; 47] = [
     // (`device_cut::milestone`).
     MethodSpec::read("milestones", "tasks.milestones"),
     MethodSpec::read("milestone", "tasks.milestone"),
+    // The figures of the calendar entries over a window of days (capability `time_stats`): the sums per day, week,
+    // month and year, per tag, weekday and quarter hour, as the engine counts them. The view Worktime of the tab Office.
+    MethodSpec::read("time_stats", "tasks.time_stats"),
 ];
 
 /// The calls of the tasks engine, by name.
@@ -220,9 +223,10 @@ impl Calls {
     pub const TaskTree: Method = Method::new(&SPECS[44]);
     pub const Milestones: Method = Method::new(&SPECS[45]);
     pub const Milestone: Method = Method::new(&SPECS[46]);
+    pub const TimeStats: Method = Method::new(&SPECS[47]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 47] = [
+    pub const ALL: [Method; 48] = [
         Self::Hello,
         Self::Snapshot,
         Self::List,
@@ -270,6 +274,7 @@ impl Calls {
         Self::TaskTree,
         Self::Milestones,
         Self::Milestone,
+        Self::TimeStats,
     ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.

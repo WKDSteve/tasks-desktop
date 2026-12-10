@@ -613,6 +613,15 @@ export function timeEntriesParams(q: Map<string, string>): Record<string, unknow
   return params;
 }
 
+/**
+ * The question of `time_stats` from its query string (`stats_request` of the hub), or why it is refused: the window of
+ * `time_entries` and an area, no filter of the entries.
+ */
+export function timeStatsQuery(query: string): Record<string, unknown> | string {
+  const q = parseQuery(query, ['since', 'until', 'area']);
+  return typeof q === 'string' ? q : timeEntriesParams(q);
+}
+
 /** A query of plain pairs, or the reason it is not (`parse_query` of appkit-hub). */
 export function parseQuery(query: string, allowed: readonly string[]): Map<string, string> | string {
   const out = new Map<string, string>();
@@ -824,6 +833,11 @@ export function createWebHub(deps: HubDeps): WebHub {
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);
         const params = timeEntriesParams(q);
         return typeof params === 'string' ? errorBody(400, 'bad_query', params) : passOn('time_entries', params);
+      }
+      case 'time_stats': {
+        // The figures of the calendar entries of a window (`GET /api/tasks/time_stats`), judged as the hub judges it.
+        const params = timeStatsQuery(query);
+        return typeof params === 'string' ? errorBody(400, 'bad_query', params) : passOn('time_stats', params);
       }
       case 'meeting': {
         const q = parseQuery(query, ['id']);

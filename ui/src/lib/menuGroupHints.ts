@@ -4,6 +4,7 @@
 const HINTS = {
   en: {
     'nav.calendar': 'The open tasks on their days: a month or a week, with the bar from start to due. Drag a task onto a day to set its due date.',
+    'nav.worktime': 'The hours of your calendar entries per day, week, month and year, the year as a heatmap; a day opens its plan in quarter hours, where a click or a drag makes an entry.',
     'nav.taskcalendar': 'Every task, open and finished, on the day of a date of your choice (made, finished, due, start, changed, reminder): tiles per day, a density for the year, the filter of the list on.',
     'nav.timeline': 'The open tasks as bars from start to due, grouped by plan or area, with a line for today and the dependencies as arrows. Drag a bar or one of its ends to change the dates. In the mode Actual: how long tasks took, made to finished, also the finished ones.',
     'nav.reminders': 'Every reminder, of open and of finished tasks, by day, with a mark on those that are due. Choose some and send them to an e-mail address.',
@@ -32,6 +33,7 @@ const HINTS = {
   },
   de: {
     'nav.calendar': 'Die offenen Tasks an ihren Tagen: ein Monat oder eine Woche, mit dem Balken von Start bis Fällig. Einen Task auf einen Tag ziehen setzt sein Fälligkeitsdatum.',
+    'nav.worktime': 'Die Stunden deiner Kalendereinträge je Tag, Woche, Monat und Jahr, das Jahr als Heatmap; ein Tag öffnet seinen Plan in Viertelstunden, dort legt ein Klick oder Ziehen einen Eintrag an.',
     'nav.taskcalendar': 'Alle Tasks, offene und erledigte, am Tag eines wählbaren Datums (angelegt, erledigt, fällig, Start, geändert, Erinnerung): Kacheln je Tag, eine Dichte fürs Jahr, mit dem Filter der Liste.',
     'nav.timeline': 'Die offenen Tasks als Balken von Start bis Fällig, gruppiert nach Plan oder Bereich, mit einer Linie für heute und den Abhängigkeiten als Pfeilen. Einen Balken oder eines seiner Enden ziehen ändert die Daten. Im Modus Tatsächlich: wie lange Tasks gedauert haben, angelegt bis erledigt, auch die erledigten.',
     'nav.reminders': 'Alle Erinnerungen, von offenen und erledigten Tasks, nach Tag, mit einer Markierung an den fälligen. Einige auswählen und an eine E-Mail-Adresse schicken.',

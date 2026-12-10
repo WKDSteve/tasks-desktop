@@ -4,12 +4,14 @@
   // meetings and the tasks with a date are in the bar above. A drag moves a meeting (`meeting_set` on the version the
   // grid showed), the lower edge changes its length, a drag over empty time opens the form with that time; the keys do
   // the same without a pointer. The page lays out and writes; whether a time is valid is the engine's word. It is
-  // loaded when the week or the day is first shown (the main chunk has a budget).
+  // loaded when the week or the day is first shown (the main chunk has a budget). As the day plan of Worktime
+  // (`makes="time"`) empty time makes a calendar entry instead: a click the quarter hour, a drag the quarter hours it
+  // covers, both in the form of the entry.
   import { tick } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { parseDate, type Mark } from '../lib/calendar';
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
-  import { formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout } from '../lib/timeEntries';
+  import { emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout } from '../lib/timeEntries';
   import { translate, type Key } from '../lib/i18n';
   import { joinLink } from '../lib/meetingLink';
   import { wallTime } from '../lib/meetings';
@@ -25,6 +27,7 @@
     movePatch,
     nowOnGrid,
     placeSign,
+    quarterRange,
     SLOT_MIN,
     SNAP_MIN,
     VISIBLE_FROM,
@@ -43,6 +46,7 @@
     marks,
     time = { allDay: new Map(), timed: new Map() },
     timeSums = [],
+    makes = 'meeting',
   }: {
     app: App;
     days: string[];
@@ -51,6 +55,8 @@
     /** The calendar entries that are no meetings, laid out (`layoutEntries`); none: the layer is off. */
     time?: TimeLayout;
     timeSums?: TimeSum[];
+    /** What a click or a drag over empty time makes: a meeting (the calendar) or a calendar entry (the day plan). */
+    makes?: 'meeting' | 'time';
   } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
@@ -203,8 +209,9 @@
   function minutesAt(event: PointerEvent | MouseEvent, col: HTMLElement): number {
     return (event.clientY - col.getBoundingClientRect().top) / PX_PER_MIN;
   }
+  const canSketch = $derived(makes === 'time' ? app.canEditTime : app.canMakeMeetings);
   function sketchDown(event: PointerEvent, day: string): void {
-    if (!app.canMakeMeetings || app.locked || event.button !== 0 || event.target !== event.currentTarget) return;
+    if (!canSketch || app.locked || event.button !== 0 || event.target !== event.currentTarget) return;
     const col = event.currentTarget as HTMLElement;
     col.setPointerCapture?.(event.pointerId);
     origin = { x: event.clientX, y: event.clientY };
@@ -218,16 +225,32 @@
   function sketchUp(event: PointerEvent): void {
     const s = sketch;
     sketch = null;
-    if (s === null || event.type === 'pointercancel' || Math.abs(event.clientY - origin.y) < DRAG_PX) return;
+    if (s === null || event.type === 'pointercancel') return;
+    const click = Math.abs(event.clientY - origin.y) < DRAG_PX;
+    if (makes === 'time') {
+      // a click is the quarter hour it falls in, a drag the quarter hours it covers; the end of the day is 00:00 in
+      // the field of the form (`formOf`)
+      const q = click ? quarterRange(s.from, s.from) : quarterRange(s.from, s.to);
+      const end = q.end === DAY_MIN ? '00:00' : hhmm(q.end);
+      app.openTimeEntry(emptyForm(app.timeArea, s.day, hhmm(q.start), end));
+      return;
+    }
+    if (click) return;
     const r = createRange(s.from, s.to);
     app.openMeetingForm({ date: s.day, time: hhmm(r.start), duration: durationText(r.length) });
   }
   function sketchDouble(event: MouseEvent, day: string): void {
-    if (!app.canMakeMeetings || app.locked || event.target !== event.currentTarget) return;
+    // in the day plan the click of the double click made its entry already
+    if (makes === 'time' || !canSketch || app.locked || event.target !== event.currentTarget) return;
     const r = createRange(minutesAt(event, event.currentTarget as HTMLElement), minutesAt(event, event.currentTarget as HTMLElement) + 60);
     app.openMeetingForm({ date: day, time: hhmm(r.start), duration: '1h' });
   }
-  const sketched = $derived(sketch === null ? null : createRange(sketch.from, sketch.to));
+  const sketched = $derived.by(() => {
+    if (sketch === null) return null;
+    if (makes === 'meeting') return createRange(sketch.from, sketch.to);
+    const q = quarterRange(sketch.from, sketch.to);
+    return { start: q.start, length: q.end - q.start };
+  });
 
   function label(b: Block): string {
     const place = b.meeting.location ?? '';

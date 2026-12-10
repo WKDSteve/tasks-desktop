@@ -121,9 +121,91 @@ pub(super) async fn time_entries(
     }
 }
 
+/// The keys of the query of `time_stats`.
+const STATS_QUERY: [&str; 3] = ["since", "until", "area"];
+
+/// The question of `time_stats` from its query: a window named on both ends (at most 400 days, as `time_entries`) and
+/// an area; `Err`: why it is refused.
+pub(super) fn stats_request(query: Option<&str>) -> Result<serde_json::Value, &'static str> {
+    let params = parse_query(query, &STATS_QUERY)?;
+    // The window is judged as the one of `time_entries`; only the keys differ. The values are plain text cut at `&`
+    // (`parse_query` decodes nothing), so none brings a key of its own into the query made here.
+    let mut window = String::new();
+    for key in ["since", "until", "area"] {
+        if let Some(value) = params.get(key) {
+            if !window.is_empty() {
+                window.push('&');
+            }
+            window.push_str(key);
+            window.push('=');
+            window.push_str(value);
+        }
+    }
+    time_request(Some(&window))
+}
+
+/// `GET /api/tasks/time_stats?since=&until=&area=`: the figures of the calendar entries of the window
+/// (`tasks.time_stats`), held for the state of the vault like `time_entries`. Not for a paired phone.
+pub(super) async fn time_stats(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    if is_device(caller.as_deref()) {
+        return not_for_devices();
+    }
+    let request = match stats_request(query.as_deref()) {
+        Ok(r) => r,
+        Err(why) => return bad_query(why),
+    };
+    match ask_held(
+        &st,
+        false,
+        &format!("time_stats {request}"),
+        Calls::TimeStats,
+        Some(&request),
+    )
+    .await
+    {
+        Ok(text) => json_response(StatusCode::OK, text, None),
+        Err(response) => response,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_query_of_time_stats_is_a_window_and_an_area_or_is_refused() {
+        assert_eq!(
+            stats_request(Some("since=2026-01-01&until=2026-12-31&area=Zeit")),
+            Ok(json!({ "since": "2026-01-01", "until": "2026-12-31", "area": "Zeit" }))
+        );
+        assert_eq!(
+            stats_request(Some("until=2026-12-31&since=2026-12-01")),
+            Ok(json!({ "since": "2026-12-01", "until": "2026-12-31" }))
+        );
+        assert_eq!(
+            stats_request(Some("since=2026-12-01")),
+            Err("since and until are needed, days YYYY-MM-DD")
+        );
+        assert_eq!(
+            stats_request(Some("since=2025-01-01&until=2026-12-01")),
+            Err("a window holds 400 days at most")
+        );
+        assert_eq!(
+            stats_request(Some("since=2026-12-01&until=2026-12-01&area=../x")),
+            Err("area is not a name")
+        );
+        // the filters of the entries are no keys of the figures
+        assert!(stats_request(Some("since=2026-12-01&until=2026-12-01&type=work")).is_err());
+        // a value that would smuggle a key of its own in is refused before a query is made of it
+        assert_eq!(
+            stats_request(Some("since=2026-12-01%26type%3Dwork&until=2026-12-01")),
+            Err("a query value is not plain text")
+        );
+    }
 
     #[test]
     fn the_query_of_time_entries_becomes_the_engine_s_question_or_is_refused() {

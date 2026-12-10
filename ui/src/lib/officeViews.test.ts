@@ -37,6 +37,14 @@ describe('officeViews', () => {
     expect(none.every((s) => s.views.every((v) => !can([])(v.needs[0]!)))).toBe(true);
   });
 
+  it('offers Worktime under Dates only when the engine reads and sums the calendar entries', () => {
+    expect(officeMenu(can(['time_entries', 'time_stats']))[0]?.views).toEqual(['calendar', 'taskcalendar', 'timeline', 'worktime']);
+    expect(officeMenu(can(['time_entries']))[0]?.views).not.toContain('worktime');
+    expect(officeMenu(can(['time_stats']))[0]?.views).not.toContain('worktime');
+    expect(isOfficeView('worktime')).toBe(true);
+    expect(isMenuView('worktime')).toBe(false);
+  });
+
   it('owns the views that left the tab View', () => {
     for (const id of ['meetings', 'calendar', 'taskcalendar', 'timeline', 'reminders']) {
       expect(isOfficeView(id)).toBe(true);

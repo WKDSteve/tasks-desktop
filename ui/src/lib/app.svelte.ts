@@ -69,6 +69,7 @@ import type {
   TaskDocument,
   TaskEntry,
   TimeEntries,
+  TimeStats,
   TimeEntryItem,
   TimeImportReport,
   View as SavedView,
@@ -212,6 +213,7 @@ import {
 } from './minutes';
 import { namedTitles, noticesDue, parseTold, stringifyTold, type NoticePermission, type Notifier } from './deskNotice';
 import { parseCalendarPrefs, type TaskCalendarPrefs } from './taskCalendar';
+import { worktimeSpan, type WorktimeSpan } from './worktime';
 import { DEFAULT_TIMELINE_PREFS, parseTimelinePrefs, type TimelinePrefs } from './timeline';
 import { reminderRows, type RemindersMail } from './reminders';
 import { DEFAULT_ROW_ACTIONS, parseRowActions, serializeRowActions, type RowActionPrefs } from './rowActions';
@@ -247,7 +249,7 @@ const RUN_HIDDEN_MS = 30_000;
 
 export type Phase = 'starting' | 'needs_pairing' | 'offline' | 'unavailable' | 'ready';
 export type Connection = 'live' | 'reconnecting' | 'offline';
-export type View = 'today' | 'list' | 'board' | 'plan' | 'inbox' | 'abnahme' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references';
+export type View = 'today' | 'list' | 'board' | 'plan' | 'inbox' | 'abnahme' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'worktime' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references';
 export type Theme = 'auto' | 'light' | 'dark';
 /** The blocks of the Today view that a person may hide. */
 export { ORDERED_TILES, TILES, type OrderedTile, type Tile } from './tiles-list';
@@ -758,6 +760,8 @@ export class App {
   finishedPrefs = $state<FinishedPrefs>(parsePrefs(null));
   /** What the task calendar shows (date field, period, finished tasks or not), kept between visits. */
   taskCalendarPrefs = $state<TaskCalendarPrefs>(parseCalendarPrefs(null));
+  /** What Worktime shows at once (a week, a month, a year), kept between visits. */
+  worktimeSpan = $state<WorktimeSpan>(worktimeSpan(null));
   /** The zoom and the grouping of the timeline, remembered. */
   timelinePrefs = $state<TimelinePrefs>({ ...DEFAULT_TIMELINE_PREFS });
   /** What the engine says it can do; `null` until it has answered (then nothing is held back). */
@@ -1367,6 +1371,7 @@ export class App {
     this.finishedPrefs = parsePrefs(safe(() => env.prefs.getItem('tasks-desktop.finished')));
     this.timelinePrefs = parseTimelinePrefs(safe(() => env.prefs.getItem('tasks-desktop.timeline')));
     this.taskCalendarPrefs = parseCalendarPrefs(safe(() => env.prefs.getItem('tasks-desktop.task-calendar')));
+    this.worktimeSpan = worktimeSpan(safe(() => env.prefs.getItem('tasks-desktop.worktime')) ?? null);
     // The page opens on the view it was left on, or on the one the defaults name.
     this.view = startView(this.defaults, safe(() => env.prefs.getItem('tasks-desktop.view')) ?? null);
   }
@@ -1880,6 +1885,11 @@ export class App {
   setTaskCalendarPrefs(prefs: TaskCalendarPrefs): void {
     this.taskCalendarPrefs = prefs;
     safe(() => this.env.prefs.setItem('tasks-desktop.task-calendar', JSON.stringify(prefs)));
+  }
+
+  setWorktimeSpan(span: WorktimeSpan): void {
+    this.worktimeSpan = span;
+    safe(() => this.env.prefs.setItem('tasks-desktop.worktime', span));
   }
 
   setFinishedPrefs(prefs: FinishedPrefs): void {
@@ -2404,6 +2414,16 @@ export class App {
   /** The entries of a window of days, with the engine's sums. */
   timeEntriesIn(since: string, until: string, signal?: AbortSignal): Promise<TimeEntries> {
     return this.env.hub.timeEntries({ since, until }, signal);
+  }
+
+  /** The engine sums the entries: the view Worktime. */
+  get canTimeStats(): boolean {
+    return this.canTimeEntries && this.can('time_stats');
+  }
+
+  /** The figures of the entries of a window of days (`tasks.time_stats`). */
+  timeStatsIn(since: string, until: string, signal?: AbortSignal): Promise<TimeStats> {
+    return this.env.hub.timeStats({ since, until }, signal);
   }
 
   /** Open the form of an entry: `entry` to change it, else a new one from `form`. */

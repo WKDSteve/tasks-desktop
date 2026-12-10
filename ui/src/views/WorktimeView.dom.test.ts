@@ -1,0 +1,244 @@
+// @vitest-environment jsdom
+// The view Worktime in a DOM: the hours of work per day as the engine sums them (`time_stats`), the absences marked,
+// the window asked for each span, the keys over the days, the table, the plan of a day (the hour grid of one day, where
+// a click makes a quarter hour and a drag the quarter hours it covers, in the form of the entry), and nothing of it
+// without the capability. Every name is invented.
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { afterEach, describe, expect, it } from 'vitest';
+import { make, snapshot } from '../lib/appDouble';
+import type { TimeEntryItem, TimeStatsPeriod } from '../lib/contract';
+import WorktimeView from './WorktimeView.svelte';
+
+type Made = ReturnType<typeof make>;
+
+/** Friday 2026-11-20, 10:00 on the wall of this machine. */
+const NOW = new Date('2026-11-20T10:00:00').getTime();
+const TODAY = '2026-11-20';
+const CAPS = ['time_entries', 'time_ops', 'time_stats'];
+
+const DAYS: Array<[string, Partial<TimeStatsPeriod>]> = [
+  ['2026-11-19', { work: 480, by_type: [{ type: 'work', minutes: 480, days: 0, count: 3 }] }],
+  [TODAY, { work: 135, by_type: [{ type: 'work', minutes: 135, days: 0, count: 2 }, { type: 'break', minutes: 30, days: 0, count: 1 }] }],
+  ['2026-11-23', { work: 0, by_type: [{ type: 'absence', reason: 'vacation', minutes: 0, days: 1, count: 1 }], all_day: [{ id: 'Zeit/2026-11-23#1', area: 'Zeit', type: 'absence', reason: 'vacation', title: '' }] }],
+];
+
+const ITEM: TimeEntryItem = {
+  id: `Zeit/${TODAY}#1`,
+  day: `Zeit/${TODAY}`,
+  area: 'Zeit',
+  date: TODAY,
+  all_day: false,
+  start: '09:00',
+  end: '10:15',
+  minutes: 75,
+  type: 'work',
+  title: 'Case 1',
+  tags: [],
+  edited: false,
+  etag: 'sha256:0123456789abcdef',
+} as TimeEntryItem;
+
+let mounted: ReturnType<typeof mount> | undefined;
+let made: Made | undefined;
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 4; i += 1) {
+    await tick();
+    flushSync();
+    await new Promise((r) => setTimeout(r, 0));
+  }
+}
+async function until(ok: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !ok(); i += 1) await settle();
+  expect(ok()).toBe(true);
+}
+
+async function show(caps: string[] = CAPS, prefs = new Map<string, string>()): Promise<{ m: Made; root: HTMLElement }> {
+  const m = make({ token: 't', now: NOW, prefs });
+  made = m;
+  m.hub.capabilities = caps;
+  m.hub.statsDays = new Map(DAYS);
+  m.hub.statsRest = { totals: [{ type: 'work', minutes: 615, days: 0, count: 5 }, { type: 'absence', reason: 'vacation', minutes: 0, days: 1, count: 1 }] };
+  m.hub.timeItems = [ITEM];
+  m.hub.timeSums = [{ date: TODAY, type: 'work', minutes: 75, days: 0, count: 1 }];
+  m.hub.doc = snapshot([]);
+  await m.app.start(null);
+  const root = document.createElement('div');
+  document.body.append(root);
+  mounted = mount(WorktimeView, { target: root, props: { app: m.app } });
+  await settle();
+  return { m, root };
+}
+
+const press = (el: Element, key: string): boolean =>
+  el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+const cell = (root: HTMLElement, day: string): HTMLElement => root.querySelector<HTMLElement>(`td[data-day="${day}"]`)!;
+
+afterEach(() => {
+  if (mounted) void unmount(mounted);
+  mounted = undefined;
+  made?.app.stop();
+  made = undefined;
+  document.body.replaceChildren();
+});
+
+describe('Worktime: the month', () => {
+  it('asks the engine for the month and shows its hours of work per day, the absence marked', async () => {
+    const { m, root } = await show();
+    expect(m.hub.statsQueries.at(-1)).toEqual({ since: '2026-11-01', until: '2026-11-30' });
+    expect(cell(root, TODAY).querySelector('.hours')?.textContent).toBe('2:15');
+    expect(cell(root, TODAY).getAttribute('aria-label')).toContain('2:15 h Arbeit');
+    // the most work of the month is the darkest, a day without none
+    expect(cell(root, '2026-11-19').classList.contains('level-4')).toBe(true);
+    expect(cell(root, TODAY).classList.contains('level-2')).toBe(true);
+    expect(cell(root, '2026-11-21').classList.contains('level-0')).toBe(true);
+    const away = cell(root, '2026-11-23');
+    expect(away.classList.contains('away')).toBe(true);
+    expect(away.getAttribute('aria-label')).toContain('Urlaub');
+    expect(away.getAttribute('aria-label')).toContain('keine Arbeit');
+    expect(root.querySelector('[data-worktime-status]')?.textContent).toContain('Arbeit: 10:15 h');
+    expect(root.querySelector('[data-worktime-absent]')?.textContent).toContain('an 1 Tagen abwesend');
+  });
+
+  it('steps the month and asks again; the span week and year ask their windows, kept for the next visit', async () => {
+    const prefs = new Map<string, string>();
+    const { m, root } = await show(CAPS, prefs);
+    [...root.querySelectorAll<HTMLButtonElement>('.nav button')].at(-1)!.click();
+    await settle();
+    expect(m.hub.statsQueries.at(-1)).toEqual({ since: '2026-12-01', until: '2026-12-31' });
+    const span = root.querySelector<HTMLSelectElement>('[data-worktime-span]')!;
+    span.value = 'week';
+    span.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(m.hub.statsQueries.at(-1)).toEqual({ since: '2026-11-30', until: '2026-12-06' });
+    span.value = 'year';
+    span.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(m.hub.statsQueries.at(-1)).toEqual({ since: '2026-01-01', until: '2026-12-31' });
+    expect(root.querySelectorAll('[data-worktime-year] table.heat')).toHaveLength(12);
+    expect(prefs.get('tasks-desktop.worktime')).toBe('year');
+  });
+
+  it('opens the year when it was left on the year', async () => {
+    const { m, root } = await show(CAPS, new Map([['tasks-desktop.worktime', 'year']]));
+    expect(m.hub.statsQueries.at(-1)).toEqual({ since: '2026-01-01', until: '2026-12-31' });
+    expect(root.querySelector('[data-worktime-year]')).not.toBeNull();
+    expect(cell(root, '2026-11-19').classList.contains('level-4')).toBe(true);
+  });
+
+  it('holds the same figures as a table', async () => {
+    const { root } = await show();
+    const row = root.querySelector(`[data-worktime-row="${TODAY}"]`)!;
+    expect(row.querySelectorAll('td')[0]?.textContent).toBe('2:15');
+    expect(row.querySelectorAll('td')[1]?.textContent).toContain('0:30');
+    expect(root.querySelector('[data-worktime-row="2026-11-23"] td:last-child')?.textContent).toContain('Urlaub');
+  });
+
+  it('walks the days with the arrow keys and opens the plan of a day with Enter', async () => {
+    const { root } = await show();
+    const today = cell(root, TODAY);
+    expect(today.tabIndex).toBe(0);
+    press(today, 'ArrowLeft');
+    await settle();
+    expect(document.activeElement).toBe(cell(root, '2026-11-19'));
+    expect(cell(root, '2026-11-19').tabIndex).toBe(0);
+    press(cell(root, '2026-11-19'), 'ArrowDown');
+    await settle();
+    expect(document.activeElement).toBe(cell(root, '2026-11-26'));
+    press(cell(root, '2026-11-26'), 'Enter');
+    await until(() => root.querySelector('[data-worktime-plan="2026-11-26"] [data-timegrid="day"]') !== null);
+  });
+});
+
+describe('Worktime: the plan of a day', () => {
+  async function plan(): Promise<{ m: Made; root: HTMLElement; col: HTMLElement }> {
+    const shown = await show();
+    cell(shown.root, TODAY).click();
+    await until(() => shown.root.querySelector(`[data-worktime-plan="${TODAY}"] [data-col="${TODAY}"]`) !== null);
+    await until(() => shown.root.querySelector(`[data-time-entry="Zeit/${TODAY}#1"]`) !== null);
+    return { ...shown, col: shown.root.querySelector<HTMLElement>(`[data-col="${TODAY}"]`)! };
+  }
+  /** A pointer at a minute of the day (the column starts at 0 in jsdom; 24 px a half hour). */
+  const at = (minutes: number): number => (minutes * 24) / 30;
+  function pointer(col: HTMLElement, kind: string, minutes: number): void {
+    col.dispatchEvent(new MouseEvent(kind, { bubbles: true, button: 0, clientY: at(minutes) }));
+  }
+
+  it('shows the entries of the day and its sums by type', async () => {
+    const { m, root } = await plan();
+    expect(m.hub.timeQueries.at(-1)).toEqual({ since: TODAY, until: TODAY });
+    expect(root.querySelector(`[data-time-sums="${TODAY}"]`)?.textContent).toContain('1:15');
+  });
+
+  it('makes the quarter hour a click falls in', async () => {
+    const { m, col } = await plan();
+    pointer(col, 'pointerdown', 14 * 60 + 20);
+    pointer(col, 'pointerup', 14 * 60 + 20);
+    expect(m.app.timeDraft?.entry).toBeNull();
+    expect(m.app.timeDraft?.form).toMatchObject({ date: TODAY, start: '14:15', end: '14:30', type: 'work', allDay: false });
+  });
+
+  it('makes the quarter hours a drag covers, upwards too', async () => {
+    const { m, col } = await plan();
+    pointer(col, 'pointerdown', 16 * 60 + 50);
+    pointer(col, 'pointermove', 15 * 60 + 5);
+    pointer(col, 'pointerup', 15 * 60 + 5);
+    expect(m.app.timeDraft?.form).toMatchObject({ date: TODAY, start: '15:00', end: '17:00' });
+  });
+
+  it('ends a drag to the end of the day at 00:00 of the field', async () => {
+    const { m, col } = await plan();
+    pointer(col, 'pointerdown', 23 * 60);
+    pointer(col, 'pointermove', 24 * 60 + 30);
+    pointer(col, 'pointerup', 24 * 60 + 30);
+    expect(m.app.timeDraft?.form).toMatchObject({ start: '23:00', end: '00:00' });
+  });
+
+  it('opens an entry on a click on it, and closes the plan', async () => {
+    const { m, root } = await plan();
+    root.querySelector<HTMLElement>(`.entry[data-time-entry="Zeit/${TODAY}#1"]`)!.click();
+    expect(m.app.timeDraft?.entry?.id).toBe(`Zeit/${TODAY}#1`);
+    root.querySelector<HTMLButtonElement>('[data-worktime-plan-close]')!.click();
+    await settle();
+    expect(root.querySelector('[data-worktime-plan]')).toBeNull();
+  });
+
+  it('offers a new entry for the chosen day', async () => {
+    const { m, root } = await plan();
+    root.querySelector<HTMLButtonElement>('[data-worktime-new]')!.click();
+    expect(m.app.timeDraft?.entry).toBeNull();
+    expect(m.app.timeDraft?.form.date).toBe(TODAY);
+  });
+});
+
+describe('Worktime: without the engine', () => {
+  it('says so and asks nothing without time_stats', async () => {
+    const { m, root } = await show(['time_entries', 'time_ops']);
+    expect(root.querySelector('[data-worktime-unsupported]')).not.toBeNull();
+    expect(m.hub.statsQueries).toHaveLength(0);
+  });
+
+  it('makes nothing in the plan without time_ops', async () => {
+    const { m, root } = await show(['time_entries', 'time_stats']);
+    expect(root.querySelector('[data-worktime-new]')).toBeNull();
+    cell(root, TODAY).click();
+    await until(() => root.querySelector(`[data-col="${TODAY}"]`) !== null);
+    const col = root.querySelector<HTMLElement>(`[data-col="${TODAY}"]`)!;
+    col.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientY: 100 }));
+    col.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0, clientY: 100 }));
+    expect(m.app.timeDraft).toBeNull();
+  });
+
+  it('says when the figures could not be read', async () => {
+    const m = make({ token: 't', now: NOW });
+    made = m;
+    m.hub.capabilities = CAPS;
+    m.hub.statsError = new (await import('../lib/api')).ApiError(500, 'internal', 'down');
+    m.hub.doc = snapshot([]);
+    await m.app.start(null);
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted = mount(WorktimeView, { target: root, props: { app: m.app } });
+    await until(() => root.querySelector('[data-worktime-failed]') !== null);
+  });
+});

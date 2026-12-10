@@ -9,6 +9,7 @@ import {
   conflictCount,
   conflictsWith,
   createRange,
+  quarterRange,
   dragged,
   durationMinutes,
   durationText,
@@ -215,5 +216,21 @@ describe('the filter and the signs', () => {
   });
   it('reads the minute of the day from a wall time', () => {
     expect(nowOnGrid('2026-11-24T09:05')).toEqual({ day: '2026-11-24', minutes: 545 });
+  });
+});
+
+describe('quarterRange', () => {
+  it('makes the quarter hour a click falls in', () => {
+    expect(quarterRange(14 * 60 + 20, 14 * 60 + 20)).toEqual({ start: 14 * 60 + 15, end: 14 * 60 + 30 });
+    expect(quarterRange(9 * 60, 9 * 60)).toEqual({ start: 9 * 60, end: 9 * 60 + 15 });
+  });
+  it('snaps a drag outwards to the quarter hours it covers, in either direction', () => {
+    expect(quarterRange(16 * 60 + 50, 15 * 60 + 5)).toEqual({ start: 15 * 60, end: 17 * 60 });
+    expect(quarterRange(10 * 60, 10 * 60 + 45)).toEqual({ start: 10 * 60, end: 10 * 60 + 45 });
+  });
+  it('stays in the day', () => {
+    expect(quarterRange(-30, -10)).toEqual({ start: 0, end: 15 });
+    expect(quarterRange(23 * 60 + 55, 23 * 60 + 55)).toEqual({ start: 23 * 60 + 45, end: 24 * 60 });
+    expect(quarterRange(23 * 60, 25 * 60)).toEqual({ start: 23 * 60, end: 24 * 60 });
   });
 });

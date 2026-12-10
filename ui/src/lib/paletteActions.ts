@@ -55,6 +55,7 @@ export function paletteActions(app: App): PaletteAction[] {
   add('go.calendar', t('palette.go', { view: t('nav.calendar') }), () => app.setView('calendar'));
   add('go.taskcalendar', t('palette.go', { view: t('nav.taskcalendar') }), () => app.setView('taskcalendar'));
   add('go.timeline', t('palette.go', { view: t('nav.timeline') }), () => app.setView('timeline'));
+  if (app.canTimeStats) add('go.worktime', t('palette.go', { view: t('nav.worktime') }), () => app.setView('worktime'));
   add('go.reminders', t('palette.go', { view: t('nav.reminders') }), () => app.setView('reminders'));
   // The views of the statistics (a section of the tab Check, statsViews.ts), each named with the family it belongs to.
   add('go.stats', t('palette.go', { view: t('stats.heading', { view: t('nav.stats') }) }), () => app.setView('stats'));

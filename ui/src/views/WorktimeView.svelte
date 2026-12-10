@@ -1,0 +1,497 @@
+<script lang="ts">
+  // The view Worktime of the tab Office: the hours of the calendar entries that are no meetings per day of a week, a
+  // month or a year, as the engine sums them (`tasks.time_stats`); the year is a heatmap of the days, a table holds the
+  // same figures as text. A day opens its plan: the hour grid of that one day (`TimeGrid` with `makes="time"`), where a
+  // click makes a quarter hour and a drag the quarter hours it covers, both in the form of the entry (which writes,
+  // changes, removes, and offers Undo). The page adds nothing up (WEB-13): every number is the engine's; only the shade
+  // of a day is its share of the most work of a day in the window.
+  import { tick } from 'svelte';
+  import type { App } from '../lib/app.svelte';
+  import type { TimeEntries, TimeStats, TimeStatsPeriod, TimeStatsSum } from '../lib/contract';
+  import { dayAfterKey, parseDate } from '../lib/calendar';
+  import { gridOf, heatLevel, monthsOf, periodOf, stepPeriod } from '../lib/taskCalendar';
+  import { emptyForm, hoursText, layoutEntries, typeKey } from '../lib/timeEntries';
+  import { WORKTIME_SPANS, type WorktimeSpan } from '../lib/worktime';
+  import { translate, type Key } from '../lib/i18n';
+  import Info from 'appkit-ui/Info.svelte';
+  import Lazy from './Lazy.svelte';
+
+  let { app }: { app: App } = $props();
+  const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
+
+  const span = $derived(app.worktimeSpan);
+  const setSpan = (next: WorktimeSpan): void => app.setWorktimeSpan(next);
+  // Any day of the period shown; until a step is taken it is today (which moves on with the page).
+  let picked = $state<string | null>(null);
+  const anchor = $derived(picked ?? app.today);
+  const period = $derived(periodOf(span, anchor));
+
+  // The figures of the period, read again after every write and every change of the vault.
+  let stats = $state<TimeStats | null>(null);
+  let loading = $state(false);
+  let failed = $state(false);
+  $effect(() => {
+    void app.writes;
+    void app.snapshot?.rev;
+    const { from, to } = period;
+    if (!app.canTimeStats) {
+      stats = null;
+      return;
+    }
+    const abort = new AbortController();
+    loading = true;
+    app
+      .timeStatsIn(from, to, abort.signal)
+      .then((read) => {
+        if (abort.signal.aborted) return;
+        stats = read;
+        failed = false;
+        loading = false;
+      })
+      .catch(() => {
+        if (abort.signal.aborted) return;
+        stats = null;
+        failed = true;
+        loading = false;
+      });
+    return () => abort.abort();
+  });
+
+  const dayRows = $derived(new Map((stats?.days ?? []).map((d) => [d.period, d])));
+  const workOf = (day: string): number => dayRows.get(day)?.work ?? 0;
+  const most = $derived(Math.max(0, ...(stats?.days ?? []).map((d) => d.work)));
+  const workTotal = $derived((stats?.totals ?? []).filter((x) => x.type === 'work').reduce((n, x) => n + x.minutes, 0));
+  const absentDays = $derived((stats?.totals ?? []).filter((x) => x.type === 'absence').reduce((n, x) => n + x.days, 0));
+
+  /** The absences of a day (day-long ones first, then timed ones by their reason), each named once. */
+  function absencesOf(day: string): string[] {
+    const row = dayRows.get(day);
+    if (!row) return [];
+    const reasons = [
+      ...(row.all_day ?? []).filter((e) => e.type === 'absence').map((e) => e.reason ?? ''),
+      ...row.by_type.filter((x) => x.type === 'absence').map((x) => x.reason ?? ''),
+    ];
+    return [...new Set(reasons)].map((r) => (r === '' ? t('time.type.absence') : t(`time.reason.${r}` as Key)));
+  }
+
+  const dayFormat = $derived(new Intl.DateTimeFormat(app.lang, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }));
+  const monthFormat = $derived(new Intl.DateTimeFormat(app.lang, { month: 'long', timeZone: 'UTC' }));
+  const weekday = $derived(new Intl.DateTimeFormat(app.lang, { weekday: 'short', timeZone: 'UTC' }));
+  const narrowWeekday = $derived(new Intl.DateTimeFormat(app.lang, { weekday: 'narrow', timeZone: 'UTC' }));
+  const MONDAYS = ['2024-01-01', '2024-01-02', '2024-01-03', '2024-01-04', '2024-01-05', '2024-01-06', '2024-01-07'];
+  const weekdays = $derived(MONDAYS.map((d) => weekday.format(parseDate(d)!)));
+  const narrowWeekdays = $derived(MONDAYS.map((d) => narrowWeekday.format(parseDate(d)!)));
+  const longDay = (day: string): string => dayFormat.format(parseDate(day) ?? new Date());
+  const heading = $derived.by(() => {
+    if (span === 'year') return period.from.slice(0, 4);
+    if (span === 'month') return `${monthFormat.format(parseDate(period.from)!)} ${period.from.slice(0, 4)}`;
+    return `${longDay(period.from)} – ${longDay(period.to)}`;
+  });
+
+  /** What a day says to a screen reader and in its tip: the date, the hours of work, the absences. */
+  function dayLabel(day: string): string {
+    const work = workOf(day);
+    const text = work > 0 ? t('worktime.day', { date: longDay(day), hours: hoursText(work) }) : t('worktime.day_none', { date: longDay(day) });
+    const away = absencesOf(day);
+    return away.length > 0 ? `${text}, ${away.join(', ')}` : text;
+  }
+
+  // The day whose plan is open, and the day the keys stand on.
+  let chosen = $state<string | null>(null);
+  let cursor = $state<string | null>(null);
+  const focusDay = $derived(
+    cursor !== null && cursor >= period.from && cursor <= period.to ? cursor : app.today >= period.from && app.today <= period.to ? app.today : period.from,
+  );
+
+  function go(direction: 1 | -1): void {
+    picked = stepPeriod(span, anchor, direction).anchor;
+  }
+  function toToday(): void {
+    picked = null;
+    cursor = app.today;
+  }
+  async function chooseDay(day: string): Promise<void> {
+    chosen = day;
+    cursor = day;
+    await tick();
+    root?.querySelector<HTMLElement>('[data-worktime-plan]')?.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  let root: HTMLElement | undefined = $state();
+  /** Arrow keys over the days, Home and End to the ends of the week, Enter or Space open the plan of the day. */
+  async function onGridKey(event: KeyboardEvent): Promise<void> {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+    const day = (event.target as HTMLElement).dataset.day;
+    if (day === undefined) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      await chooseDay(day);
+      return;
+    }
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+    const next = dayAfterKey('month', day, event.key);
+    if (next === null || next < period.from || next > period.to) return;
+    event.preventDefault();
+    cursor = next;
+    await tick();
+    const cell = root?.querySelector<HTMLElement>(`[data-day="${next}"]`);
+    cell?.focus();
+    cell?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+
+  // The plan of the chosen day: its entries, read like the calendar's layer "time".
+  let planDoc = $state<TimeEntries | null>(null);
+  $effect(() => {
+    void app.writes;
+    void app.snapshot?.rev;
+    const day = chosen;
+    if (day === null || !app.canTimeEntries) {
+      planDoc = null;
+      return;
+    }
+    const abort = new AbortController();
+    app
+      .timeEntriesIn(day, day, abort.signal)
+      .then((read) => {
+        if (!abort.signal.aborted) planDoc = read;
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) planDoc = null;
+      });
+    return () => abort.abort();
+  });
+  const planDays = $derived(chosen === null ? [] : [chosen]);
+  const planLayout = $derived(layoutEntries(planDoc?.items ?? [], planDays));
+  const canNew = $derived(app.canEditTime && !app.locked);
+  const newEntry = (): void => app.openTimeEntry(emptyForm(app.timeArea, chosen ?? (app.today >= period.from && app.today <= period.to ? app.today : period.from)));
+
+  // The table: the days of a week or a month, the months of a year.
+  const tableRows = $derived<TimeStatsPeriod[]>(span === 'year' ? (stats?.months ?? []) : (stats?.days ?? []));
+  const rowName = (row: TimeStatsPeriod): string =>
+    span === 'year' ? monthFormat.format(parseDate(row.from) ?? new Date()) : longDay(row.period);
+  const typeName = (x: TimeStatsSum): string => {
+    const name = t(typeKey(x.type) as Key);
+    return x.reason ? `${name} (${t(`time.reason.${x.reason}` as Key)})` : name;
+  };
+  const otherText = (row: TimeStatsPeriod): string =>
+    row.by_type
+      .filter((x) => x.type !== 'work' && (x.minutes > 0 || x.days > 0))
+      .map((x) => (x.minutes > 0 ? t('time.sum.minutes', { type: typeName(x), hours: hoursText(x.minutes) }) : t('time.sum.days', { type: typeName(x), n: x.days })))
+      .join(' · ');
+</script>
+
+{#snippet tile(day: string | null)}
+  {#if day === null}
+    <td class="off" aria-hidden="true"></td>
+  {:else}
+    {@const work = workOf(day)}
+    {@const away = absencesOf(day).length > 0}
+    <td
+      role="gridcell"
+      tabindex={day === focusDay ? 0 : -1}
+      class="level-{heatLevel(work, most)}"
+      class:today={day === app.today}
+      class:chosen={day === chosen}
+      class:away
+      data-day={day}
+      data-work={work}
+      aria-label={dayLabel(day)}
+      aria-selected={day === chosen}
+      title={dayLabel(day)}
+      onclick={() => void chooseDay(day)}
+    >
+      <span class="num" aria-hidden="true">{Number(day.slice(8))}</span>
+      {#if work > 0}<span class="hours" aria-hidden="true">{hoursText(work)}</span>{/if}
+      {#if away}<span class="sign" aria-hidden="true">◌</span>{/if}
+    </td>
+  {/if}
+{/snippet}
+
+<section class="worktime" aria-label={t('nav.worktime')} bind:this={root}>
+  <header class="intro">
+    <div class="head">
+      <h2>{t('nav.worktime')}</h2>
+      <Info hint={t('worktime.intro')} label={t('hint.about', { what: t('nav.worktime') })} />
+    </div>
+    {#if app.canTimeStats}
+      <div class="bar">
+        <div class="nav" role="group" aria-label={heading}>
+          <button type="button" onclick={() => go(-1)}>‹ {t('calendar.prev')}</button>
+          <button type="button" onclick={toToday}>{t('calendar.today')}</button>
+          <button type="button" onclick={() => go(1)}>{t('calendar.next')} ›</button>
+        </div>
+        <h3 class="when" aria-live="polite" data-worktime-heading>{heading}</h3>
+        <label data-hint={t('hint.form.worktime.span')}>
+          <span>{t('taskcal.span')}</span>
+          <select value={span} onchange={(e) => setSpan(e.currentTarget.value as WorktimeSpan)} data-worktime-span>
+            {#each WORKTIME_SPANS as s (s)}<option value={s}>{t(`taskcal.span.${s}` as Key)}</option>{/each}
+          </select>
+        </label>
+        {#if canNew}
+          <button type="button" class="push" onclick={newEntry} data-worktime-new>{t('time.new')}</button>
+        {/if}
+      </div>
+      <p class="status" aria-live="polite" data-worktime-status>
+        {t('worktime.total', { hours: hoursText(workTotal) })}{#if absentDays > 0}<span data-worktime-absent> · {t('worktime.absent', { n: absentDays })}</span>{/if}
+        {#if loading}<span> · {t('worktime.loading')}</span>{/if}
+        {#if failed}<span data-worktime-failed> · {t('worktime.failed')}</span>{/if}
+        {#if (stats?.problems.length ?? 0) > 0}<span data-worktime-problems> · {t('worktime.problems', { n: stats?.problems.length ?? 0 })}</span>{/if}
+      </p>
+    {/if}
+  </header>
+
+  {#if !app.canTimeStats}
+    <p class="none" data-worktime-unsupported>{t('worktime.unsupported')}</p>
+  {:else}
+    {#if span === 'year'}
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div class="year" role="group" aria-label={heading} onkeydown={(e) => void onGridKey(e)} data-worktime-year>
+        {#each monthsOf(period.from.slice(0, 4)) as month (month.from)}
+          <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
+          <table class="heat" role="grid" aria-label={monthFormat.format(parseDate(month.from)!)}>
+            <caption>{monthFormat.format(parseDate(month.from)!)}</caption>
+            <thead><tr>{#each narrowWeekdays as name, i (i)}<th scope="col" abbr={weekdays[i]}>{name}</th>{/each}</tr></thead>
+            <tbody>
+              {#each gridOf(month) as week, w (w)}
+                <tr>{#each week as day, i (day ?? `off-${w}-${i}`)}{@render tile(day)}{/each}</tr>
+              {/each}
+            </tbody>
+          </table>
+        {/each}
+      </div>
+    {:else}
+      <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
+      <table class="tiles" class:week={span === 'week'} role="grid" aria-label={heading} onkeydown={(e) => void onGridKey(e)} data-worktime-grid>
+        <thead><tr>{#each weekdays as name, i (i)}<th scope="col">{name}</th>{/each}</tr></thead>
+        <tbody>
+          {#each gridOf(period) as week, w (w)}
+            <tr>{#each week as day, i (day ?? `off-${w}-${i}`)}{@render tile(day)}{/each}</tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+    <p class="legend" aria-hidden="true">
+      {t('worktime.legend')}
+      {#each [1, 2, 3, 4] as level (level)}<span class="swatch level-{level}"></span>{/each}
+      <span class="sign">◌</span> {t('time.type.absence')}
+    </p>
+
+    <details class="table" data-worktime-table>
+      <summary>{t('worktime.table')}</summary>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{t('worktime.col.period')}</th>
+            <th scope="col">{t('worktime.col.work')}</th>
+            <th scope="col">{t('worktime.col.other')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each tableRows as row (row.period)}
+            <tr data-worktime-row={row.period}>
+              <th scope="row">{rowName(row)}</th>
+              <td>{hoursText(row.work)}</td>
+              <td>{otherText(row)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </details>
+
+    {#if chosen !== null}
+      <section class="plan" aria-label={t('worktime.plan', { date: longDay(chosen) })} data-worktime-plan={chosen}>
+        <div class="planhead">
+          <h3>{t('worktime.plan', { date: longDay(chosen) })}</h3>
+          {#if canNew}<p class="hint">{t('worktime.plan.hint')}</p>{/if}
+          <button type="button" class="push" onclick={() => (chosen = null)} data-worktime-plan-close>{t('worktime.plan.close')}</button>
+        </div>
+        <Lazy
+          {app}
+          load={() => import('./TimeGrid.svelte')}
+          extra={{ days: planDays, meetings: [], marks: new Map(), time: planLayout, timeSums: planDoc?.sums ?? [], makes: 'time' as const }}
+        />
+      </section>
+    {/if}
+  {/if}
+</section>
+
+<style>
+  .worktime {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.6rem 0.8rem;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .head h2 {
+    margin: 0;
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.8rem;
+  }
+  .bar label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .when {
+    margin: 0;
+    min-inline-size: 12rem;
+  }
+  .push {
+    margin-inline-start: auto;
+  }
+  .status,
+  .none,
+  .legend,
+  .hint {
+    margin: 0;
+    color: var(--muted);
+  }
+  .tiles {
+    inline-size: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 3px;
+  }
+  .tiles th {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .tiles td {
+    block-size: 4rem;
+    vertical-align: top;
+    padding: 0.25rem 0.35rem;
+    border-radius: 4px;
+    background: var(--surface-2);
+    cursor: pointer;
+    position: relative;
+  }
+  .tiles.week td {
+    block-size: 6rem;
+  }
+  .tiles td .hours {
+    display: block;
+    font-size: 1.05rem;
+    font-weight: 600;
+    margin-block-start: 0.2rem;
+  }
+  .tiles td .num {
+    font-size: 0.8rem;
+  }
+  .tiles td .sign {
+    position: absolute;
+    inset-block-start: 0.2rem;
+    inset-inline-end: 0.3rem;
+  }
+  td.off {
+    background: transparent;
+    cursor: default;
+  }
+  td.today {
+    outline: 2px solid var(--tertiary);
+    outline-offset: -2px;
+  }
+  td.chosen {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  td.away {
+    background-image: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--muted) 30%, transparent) 4px 6px);
+  }
+  .year {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.8rem;
+  }
+  .heat {
+    border-collapse: separate;
+    border-spacing: 2px;
+  }
+  .heat caption {
+    text-align: start;
+    font-weight: 600;
+  }
+  .heat th {
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .heat td {
+    inline-size: 1.4rem;
+    block-size: 1.4rem;
+    padding: 0;
+    text-align: center;
+    font-size: 0.6rem;
+    border-radius: 3px;
+    background: var(--surface-2);
+    cursor: pointer;
+    position: relative;
+  }
+  .heat td .num,
+  .heat td .hours {
+    display: none;
+  }
+  .heat td .sign {
+    font-size: 0.7rem;
+  }
+  td.level-1,
+  .swatch.level-1 {
+    background-color: color-mix(in srgb, var(--accent) 25%, var(--surface));
+  }
+  td.level-2,
+  .swatch.level-2 {
+    background-color: color-mix(in srgb, var(--accent) 50%, var(--surface));
+  }
+  td.level-3,
+  .swatch.level-3 {
+    background-color: color-mix(in srgb, var(--accent) 75%, var(--surface));
+    color: var(--accent-text);
+  }
+  td.level-4,
+  .swatch.level-4 {
+    background-color: var(--accent);
+    color: var(--accent-text);
+  }
+  .swatch {
+    display: inline-block;
+    inline-size: 0.9rem;
+    block-size: 0.9rem;
+    border-radius: 3px;
+    margin-inline-start: 0.2rem;
+    vertical-align: middle;
+  }
+  .table table {
+    border-collapse: collapse;
+    margin-block-start: 0.4rem;
+  }
+  .table th,
+  .table td {
+    text-align: start;
+    padding: 0.2rem 0.6rem;
+    border-block-end: 1px solid var(--border);
+  }
+  .plan {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    border-block-start: 1px solid var(--border);
+    padding-block-start: 0.6rem;
+  }
+  .planhead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 0.8rem;
+  }
+  .planhead h3 {
+    margin: 0;
+  }
+</style>
