@@ -335,6 +335,8 @@ export interface ChecklistLeaving {
   tags: string;
   text: string;
   done: Promise<ChecklistHandover>;
+  /** An entry shown again and opened took it over: that one judges what the writes met (a conflict says itself there). */
+  taken?: boolean;
 }
 
 /** What the last write did, in one line; `undo` is the way back, when there is one. */

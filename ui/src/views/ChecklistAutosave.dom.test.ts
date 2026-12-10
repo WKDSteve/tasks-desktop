@@ -697,6 +697,40 @@ describe('Undo of a pause, and what is said once', () => {
     expect(m.app.toast).toBeNull();
   });
 
+  it('says a conflict met by an entry that went into the part "Done" closed: in a toast, as no entry there judges it', async () => {
+    const { m, root } = await boot();
+    // b is done: the part "Done" stands below the list, opened
+    m.hub.checklistEntries.set(LIST, [entry('a'), entry('b', { done: '2026-11-24' })]);
+    m.app.outsideTick += 1;
+    await settle();
+    const part = root.querySelector<HTMLDetailsElement>('[data-lists-done]')!;
+    part.open = true;
+    part.dispatchEvent(new Event('toggle'));
+    await settle();
+    // typed into a and closed: its write is on its way
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdOps = held;
+    type(field(root, 'body'), 'Meins');
+    root.querySelector<HTMLButtonElement>(`[data-entry="${ID}"] [data-entry-open]`)!.click();
+    await settle();
+    // another device changed its text and ticked it: a goes into the part, closed there
+    m.hub.checklistEntries.set(LIST, [
+      entry('a', { etag: 'sha256:a3', text: 'Von anderswo', done: '2026-11-25' }),
+      entry('b', { done: '2026-11-24' }),
+    ]);
+    m.app.outsideTick += 1;
+    await settle();
+    expect(part.querySelector(`[data-entry="${ID}"]`)).not.toBeNull();
+    expect(part.querySelector(`[data-entry="${ID}"] [data-entry-body]`)).toBeNull();
+    m.hub.holdOps = null;
+    release();
+    await settle();
+    await settle();
+    // refused on the old version: said by the page, the typed text kept for when it is opened again
+    expect(m.app.toast?.text ?? '').toContain('inzwischen geändert');
+    expect(m.app.checklistDrafts.get(ID)?.text).toBe('Meins');
+  });
+
   it('says a failure once, with the reason of the engine', async () => {
     const { m, root } = await boot();
     // refused, nothing written

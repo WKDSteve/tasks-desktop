@@ -263,16 +263,18 @@
     ])
       .then(([answer, done]) => {
         if (abort.signal.aborted || mine !== generation) return;
+        // The open entry or a chosen one went from the list into the part "Done" (ticked, here or elsewhere): the part
+        // opens, so the entry stays in sight (open, and what is being typed into it goes on being saved there) and stays
+        // chosen for the next step on the chosen ones. Only on that move: a part folded by hand stays folded.
+        const wasInList = new Set(entries.map((e) => e.id));
+        const came = (done?.items ?? []).some((e) => wasInList.has(e.id) && (e.id === openEntry || chosen.has(e.id)));
         doc = answer;
         entries = answer.items;
         nextOffset = answer.next_offset;
         doneEntries = done?.items ?? [];
         doneNext = done?.next_offset;
         doneMatching = done?.matching ?? 0;
-        // The open entry or a chosen one went into the part "Done" (ticked, here or elsewhere): the part opens, so the
-        // entry stays in sight (open, and what is being typed into it goes on being saved there) and stays chosen for
-        // the next step on the chosen ones.
-        if (!doneOpen && doneEntries.some((e) => e.id === openEntry || chosen.has(e.id))) doneOpen = true;
+        if (came) doneOpen = true;
         shownQuery = query;
         shownSplit = split;
         if (pendingMove !== null) void settleMove();
@@ -301,6 +303,8 @@
   let shownQuery = $state<ChecklistFilter | null>(null);
   /** The entries shown were read as the open ones of "all", with the done ones in their part below. */
   let shownSplit = $state(false);
+  /** The entries shown were narrowed by words, a tag or days (the state aside). */
+  const narrowed = $derived(shownQuery !== null && filtering({ ...shownQuery, state: 'all' }));
   let loadingMore = $state(false);
 
   /** The next page of what is shown. An answer that comes after the list or the filter changed is dropped. */
@@ -685,7 +689,8 @@
           <p class="none" data-lists-empty>{t(doc.total === 0 ? 'lists.empty' : 'lists.empty_filtered')}</p>
         {:else}
           {#if entries.length === 0}
-            <p class="none" data-lists-all-done>{t('lists.all_done')}</p>
+            <!-- No open entry: all are done, or (with words, a tag or days) none of the open ones matches. -->
+            <p class="none" data-lists-all-done>{t(narrowed ? 'lists.empty_filtered' : 'lists.all_done')}</p>
           {:else}
           <ul
             class="entries"

@@ -358,6 +358,16 @@ test('Lists: the text of an open entry dragged larger at its corner makes the ti
   const body = entry.locator('[data-entry-body]');
   await expect(body).toBeVisible();
 
+  // A long line of code in the text (drawn above the fields once saved) scrolls in itself: the tile stays as wide as
+  // the list.
+  await body.fill(['```', 'x'.repeat(400), '```'].join('\n'));
+  await expect(entry.locator('[data-entry-autosave]')).toHaveText('Saved', { timeout: WRITE_BUDGET });
+  await expect(entry.locator('[data-entry-text] pre')).toBeVisible();
+  const list = await page.locator('ul.entries').first().boundingBox();
+  const narrow = await entry.boundingBox();
+  if (!list || !narrow) throw new Error('no box of the list');
+  expect(narrow.x + narrow.width).toBeLessThanOrEqual(list.x + list.width + 1);
+
   // The browser's own grip at the bottom right corner of the field, dragged past the width of the list and down.
   const before = await body.boundingBox();
   if (!before) throw new Error('the text field has no box');

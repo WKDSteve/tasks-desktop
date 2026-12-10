@@ -9,7 +9,7 @@
   import { MD_FORMATS, type MdFormat } from 'appkit-ui/markdownEdit';
   import { parseMarkdown } from 'appkit-ui/markdown';
   import { ApiError, type Op } from '../lib/api';
-  import type { App, ChecklistHandover } from '../lib/app.svelte';
+  import type { App, ChecklistHandover, ChecklistLeaving } from '../lib/app.svelte';
   import { AssetImages } from '../lib/assetImages.svelte';
   import { kindOfFile } from '../lib/capture';
   import { AUTOSAVE_MS, pastedImage, pastedName, tagsOfInput } from '../lib/checklistApp';
@@ -286,6 +286,7 @@
       // those writes end (their version, a conflict or a failure they met).
       const leaving = opening ? app.checklistLeaving.get(entry.id) : undefined;
       if (leaving) {
+        leaving.taken = true;
         title = leaving.title;
         tags = leaving.tags;
         text = leaving.text;
@@ -439,15 +440,17 @@
     // Shown again before its writes end (a filter hides it and shows it again), the entry takes over from here.
     const typed = { title, tags, text };
     const done = flush().then((): ChecklistHandover => {
-      // A conflict met on the way out: said here unless the entry is shown again (that one judges it anew).
-      if (autosave === 'conflict' && !told && !app.checklistFlush.has(id)) {
+      // A conflict met on the way out: said here unless the entry was shown again and opened (that one judges it anew;
+      // one shown again but closed does not look at it until it is opened).
+      if (autosave === 'conflict' && !told && !leaving.taken) {
         app.say('error', 'write.conflict');
         told = true;
       }
       keep();
       return { base, stored, passed: [...passed], autosave, told, reason, maybe };
     });
-    const leaving = { ...typed, done };
+    // Read by the continuation above only once the writes ended, after it is set here.
+    const leaving: ChecklistLeaving = { ...typed, done };
     app.checklistLeaving.set(id, leaving);
     void done.finally(() => {
       if (app.checklistLeaving.get(id) === leaving) app.checklistLeaving.delete(id);
@@ -890,6 +893,8 @@
     text-align: start;
     cursor: pointer;
     flex: 1 1 12rem;
+    /* A long word (an address) wraps: the tile follows a text field dragged wider, not the length of a title. */
+    overflow-wrap: anywhere;
   }
   .done .title {
     text-decoration: line-through;
@@ -939,6 +944,12 @@
     border: 1px solid var(--border);
     border-radius: 999px;
     padding: 0 0.4rem;
+  }
+  /* The text as it reads takes the width of the tile and adds none of its own: a long line of code or a wide table
+     scrolls in itself (as the blocks draw it), only the text field dragged wider makes the tile wider. */
+  .prose {
+    inline-size: 0;
+    min-inline-size: 100%;
   }
   .detail {
     display: flex;

@@ -135,6 +135,36 @@ describe('the tab Lists', () => {
     expect(root.querySelector('[data-lists-selected]')?.textContent).toBe('1 gewählt');
   });
 
+  it('opens the part "Done" for the open entry that went into it once: folded by hand it stays folded', async () => {
+    const { m, root } = await boot(undefined, TWO_OPEN());
+    root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-open]')!.click();
+    await settle();
+    m.hub.checklistEntries.set('_list-support', [entry('a', { tags: ['sap'], done: '2026-11-25' }), entry('b')]);
+    m.app.writes += 1;
+    await settle();
+    const part = root.querySelector<HTMLDetailsElement>('[data-lists-done]')!;
+    expect(part.open).toBe(true);
+    expect(part.querySelector('[data-entry="_list-support/a"] [data-entry-detail]')).not.toBeNull();
+    part.open = false;
+    part.dispatchEvent(new Event('toggle'));
+    await settle();
+    // the next read (a write, a change on disk) leaves it folded
+    m.app.writes += 1;
+    await settle();
+    expect(root.querySelector<HTMLDetailsElement>('[data-lists-done]')?.open).toBe(false);
+  });
+
+  it('says that no open entry matches under a filter of words, a tag or days, and that all is done without one', async () => {
+    const { root } = await boot(undefined, [entry('c', { done: '2026-11-22' })]);
+    expect(root.querySelector('[data-lists-all-done]')?.textContent).toBe('Alles erledigt.');
+    const since = root.querySelector<HTMLInputElement>('[data-lists-since]')!;
+    since.value = '2026-11-01';
+    since.dispatchEvent(new Event('input', { bubbles: true }));
+    since.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(root.querySelector('[data-lists-all-done]')?.textContent).toBe('Kein Eintrag passt zum Filter.');
+  });
+
   it('shows the done ones in the list, with no part of their own, when the filter shows only done or only open ones', async () => {
     const { m, root } = await boot();
     const state = root.querySelector<HTMLSelectElement>('[data-lists-state]')!;
