@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ContactEntry } from './contract';
-import { fillFromContact, nameOptions, suggestable, type AreaClass } from './participantContacts';
+import { fillFromContact, nameOptions, suggestable, withoutUnsuggestable, type AreaClass } from './participantContacts';
 
 function contact(id: string, name: string, extra: Partial<ContactEntry> = {}): ContactEntry {
   return { id, area: 'lib', slug: id.split('/')[1]!, name, emails: [], phones: [], tags: [], summary: '', file: `${id}.md`, valid: true, problems: [], ...extra } as ContactEntry;
@@ -65,8 +65,31 @@ describe('suggestable', () => {
   it('offers a private meeting every contact, an area with no class counting as private', () => {
     expect(suggestable(all, 'sec', classOf)).toEqual(all);
   });
-  it('leaves nothing out when the class of the meeting area is not known', () => {
-    expect(suggestable(all, 'new', classOf)).toEqual(all);
-    expect(suggestable(all, 'open', classOf)).toEqual(all);
+  it('offers a meeting whose area has no class (not read yet, unclassified) the public contacts only', () => {
+    expect(suggestable(all, 'new', classOf)).toEqual([P]);
+    expect(suggestable(all, 'open', classOf)).toEqual([P]);
+  });
+});
+
+describe('withoutUnsuggestable', () => {
+  const classes: Record<string, AreaClass> = { pub: 'public', sec: 'private' };
+  const classOf = (a: string): AreaClass | undefined => classes[a];
+  const P = contact('pub/p', 'Pat Public', { area: 'pub', emails: ['pat@example.org'] });
+  const S = contact('sec/s', 'Sam Secret', { area: 'sec', emails: ['sam@example.org'] });
+  const row = (name: string, email = '') => ({ name, email, role: '' });
+
+  it('takes out the rows that name a contact the meeting may not be offered, by name or by address', () => {
+    const rows = [row('Pat Public'), row('sam secret'), row('', 'SAM@example.org'), row('Somebody Else')];
+    const out = withoutUnsuggestable(rows, [P, S], 'pub', classOf);
+    expect(out.rows.map((r) => r.name)).toEqual(['Pat Public', 'Somebody Else']);
+    expect(out.removed).toEqual(['sam secret', 'SAM@example.org']);
+  });
+  it('keeps everything and the same array when the class is as wide as the contacts, or nothing matches', () => {
+    const rows = [row('Sam Secret'), row('Nobody')];
+    expect(withoutUnsuggestable(rows, [P, S], 'sec', classOf).rows).toBe(rows);
+    expect(withoutUnsuggestable(rows, [], 'pub', classOf).removed).toEqual([]);
+  });
+  it('treats an area without a class as public: the private contacts go', () => {
+    expect(withoutUnsuggestable([row('Sam Secret')], [P, S], 'new', classOf).removed).toEqual(['Sam Secret']);
   });
 });

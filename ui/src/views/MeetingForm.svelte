@@ -1,6 +1,6 @@
 <script lang="ts">
   import FieldError from 'appkit-ui/FieldError.svelte';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { focusFirstInvalid } from 'appkit-ui/formErrors';
   import { leaveGuard } from 'appkit-ui/leaveGuard';
   import LeaveAsk from 'appkit-ui/LeaveAsk.svelte';
@@ -19,7 +19,7 @@
   import { translate, type Key } from '../lib/i18n';
   import { joinLink } from '../lib/meetingLink';
   import type { ContactEntry } from '../lib/contract';
-  import { fillFromContact, nameOptions, suggestable } from '../lib/participantContacts';
+  import { fillFromContact, nameOptions, suggestable, withoutUnsuggestable } from '../lib/participantContacts';
   import { formSpan, meetingFormChanged, MAX_NOTIFY, MAX_PARTICIPANTS, NOTIFY_PRESETS, whenText, type MeetingForm, type MeetingPreview } from '../lib/meetings';
   import { addDays } from '../lib/calendar';
   import type { MeetingEntry } from '../lib/contract';
@@ -56,9 +56,28 @@
   let service = $state<{ online: string; name: string | null } | null>(null);
   // The contacts the participant field suggests (read when the form opens; a vault without them suggests nothing).
   let contacts = $state<ContactEntry[]>([]);
+  // The class of the area is the hub's, asked each time (the file may change while the form is open).
+  const classOfArea = (a: string) => app.hubAreas.find((h) => h.name === a)?.data_class;
   // Only the contacts of an area of the meeting's class or a narrower one are offered and filled in; a typed name stays.
-  const offered = $derived(suggestable(contacts, form?.area ?? '', (a) => app.hubAreas.find((h) => h.name === a)?.data_class));
+  const offered = $derived(suggestable(contacts, form?.area ?? '', classOfArea));
   const contactNames = $derived(nameOptions(offered));
+  // The names taken out of the participant rows when the area changed to a narrower class; said until the next change.
+  let droppedNames = $state<string[]>([]);
+  // It runs when the area, the contacts or the classes change, never while a row is typed (the rows are not tracked): a
+  // typed name stays, as the suggestions are what the class limits.
+  $effect(() => {
+    if (form === null) return;
+    const area = form.area;
+    const items = contacts;
+    void app.hubAreas.map((h) => h.data_class);
+    untrack(() => {
+      if (form === null) return;
+      const kept = withoutUnsuggestable(form.participants, items, area, classOfArea);
+      if (kept.removed.length === 0) return;
+      form.participants = [...kept.rows];
+      droppedNames = kept.removed;
+    });
+  });
 
   const areas = $derived(
     [...app.allAreaNames]
@@ -451,6 +470,9 @@
             <datalist id="meeting-contact-names">
               {#each contactNames as option (option.value)}<option value={option.value}>{option.label}</option>{/each}
             </datalist>
+            {#if droppedNames.length > 0}
+              <p class="dropped" role="status" data-participants-dropped>{t('meeting.participant.dropped', { names: droppedNames.join(', ') })}</p>
+            {/if}
             <button type="button" onclick={addParticipant} disabled={form.participants.length >= MAX_PARTICIPANTS}>{t('meeting.participant.add')}</button>
           </fieldset>
 
@@ -595,6 +617,11 @@
   .row > label.check {
     flex: 0 0 auto;
     margin-bottom: 1rem;
+  }
+  .dropped {
+    margin: 0.3rem 0;
+    color: var(--muted);
+    font-size: 0.85rem;
   }
   .person {
     display: grid;

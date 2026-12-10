@@ -242,6 +242,42 @@ describe('FilterBar, the places of the snippets of the view', () => {
   });
 });
 
+describe('ViewFilter: the words for a screen reader', () => {
+  it('points aria-controls only at a body that exists, folded or unfolded', async () => {
+    const m = await started();
+    const page = show(ViewFilter, m);
+    const fold = page.querySelector<HTMLButtonElement>('button.fold')!;
+    // Unfolded: the body is there and is what the button controls.
+    const id = fold.getAttribute('aria-controls');
+    expect(id).toBe('stats-filter-body');
+    expect(page.querySelector(`#${id}`)).not.toBeNull();
+    fold.click();
+    await settle();
+    // Folded: there is no body, so nothing is controlled (a dangling id says nothing true).
+    expect(fold.hasAttribute('aria-controls')).toBe(false);
+    expect(page.querySelector('#stats-filter-body')).toBeNull();
+  });
+
+  it('names the region after its view, in the words of the page, and keeps the visible word in the button', async () => {
+    const m = await started();
+    const labels = new Map<string, string>();
+    for (const view of ['stats', 'plan', 'calendar', 'taskcalendar', 'timeline']) {
+      const page = show(ViewFilter, m, view === 'stats' ? {} : { view });
+      labels.set(view, page.querySelector('section.filter')!.getAttribute('aria-label') ?? '');
+      expect(page.querySelector('button.fold')?.textContent).toContain('Filter');
+      void unmount(mounted!);
+      mounted = undefined;
+      page.remove();
+    }
+    expect([...labels.values()].every((l) => l !== '' && l !== 'Filter')).toBe(true);
+    expect(new Set(labels.values()).size).toBe(5);
+    expect(labels.get('timeline')).toBe('Filter of the timeline');
+    m.app.setLang('de');
+    const page = show(ViewFilter, m, { view: 'plan' });
+    expect(page.querySelector('section.filter')?.getAttribute('aria-label')).toBe('Filter des Plans');
+  });
+});
+
 describe('ViewFilter in the other views', () => {
   it('comes folded in the plan, with the strip, and unfolds into the bar; the state is per view and remembered', async () => {
     const m = await started();

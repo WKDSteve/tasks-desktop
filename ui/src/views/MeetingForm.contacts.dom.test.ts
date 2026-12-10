@@ -127,6 +127,48 @@ describe('the participant field and the contacts', () => {
     expect([name!.value, email!.value, role!.value]).toEqual(['Sam Geheim', '', '']);
   });
 
+  it('offers a meeting of an area with no class the public contacts only (fail closed)', async () => {
+    const SECRET = contact('sec/sam', 'Sam Geheim', { emails: ['sam@example.org'], role: 'Chef' });
+    const root = await openWith([RICK, SECRET], [
+      { name: 'unk', data_class: 'unclassified' },
+      { name: 'pub', data_class: 'public' },
+      { name: 'sec', data_class: 'private' },
+    ]);
+    const options = [...root.querySelectorAll('#meeting-contact-names option')].map((o) => (o as HTMLOptionElement).value);
+    expect(options).toEqual(['Rick Beispiel']);
+    const [name, email, role] = await type(root, 'Sam Geheim');
+    expect([name!.value, email!.value, role!.value]).toEqual(['Sam Geheim', '', '']);
+  });
+
+  it('takes a private contact out of the participants when the area changes to a narrower class, and says so', async () => {
+    const SECRET = contact('sec/sam', 'Sam Geheim', { emails: ['sam@example.org'], role: 'Chef' });
+    const areas: HubArea[] = [
+      { name: 'sec', data_class: 'private' },
+      { name: 'pub', data_class: 'public' },
+    ];
+    const root = await openWith([RICK, SECRET], areas);
+    // the first area (sec) is private: Sam is offered and filled
+    const [, email] = await type(root, 'Sam Geheim');
+    expect(email!.value).toBe('sam@example.org');
+    expect(root.querySelector('[data-participants-dropped]')).toBeNull();
+    const select = root.querySelector<HTMLSelectElement>('select[required]')!;
+    select.value = 'pub';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(root.querySelectorAll('.person')).toHaveLength(0);
+    expect(root.querySelector('[data-participants-dropped]')?.textContent).toContain('Sam Geheim');
+  });
+
+  it('does not take a typed name out while it is typed, only when the area changes', async () => {
+    const SECRET = contact('sec/sam', 'Sam Geheim', { emails: ['sam@example.org'] });
+    const root = await openWith([RICK, SECRET], [
+      { name: 'pub', data_class: 'public' },
+      { name: 'sec', data_class: 'private' },
+    ]);
+    await type(root, 'Sam Geheim');
+    expect(root.querySelectorAll('.person')).toHaveLength(1);
+  });
+
   it('reads and offers no contact without the capability', async () => {
     const root = await open([RICK], ['meetings', 'meeting', 'meeting_ops']);
     expect(root.querySelectorAll('#meeting-contact-names option')).toHaveLength(0);

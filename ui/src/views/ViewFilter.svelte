@@ -16,13 +16,13 @@
   const countKey: Key = $derived(view === 'stats' ? 'stats.filter.count' : view === 'plan' ? 'view.filter.count.plan' : 'view.filter.count');
 </script>
 
-<section class="filter" aria-label={t('stats.filter')}>
+<section class="filter" aria-label={t(`view.filter.label.${view}`)}>
   <div class="head">
     <button
       type="button"
       class="fold"
       aria-expanded={open}
-      aria-controls="{view}-filter-body"
+      aria-controls={open ? `${view}-filter-body` : undefined}
       data-hint={t(view === 'stats' ? 'hint.stats.filter' : 'hint.view.filter')}
       onclick={() => app.setFilterOpen(view, !open)}
       ><span class="chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>{t('stats.filter')}</button

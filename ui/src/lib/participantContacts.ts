@@ -17,12 +17,18 @@ export type AreaClass = 'public' | 'internal' | 'private' | 'unclassified';
 
 const WIDTH: Record<'public' | 'internal' | 'private', number> = { public: 0, internal: 1, private: 2 };
 
+/** The width of a class, an area with none (not read yet, unclassified) counting as private: the widest, as the hub does. */
+function contactWidth(c: AreaClass | undefined): number {
+  return WIDTH[c === undefined || c === 'unclassified' ? 'private' : c];
+}
+
 /**
  * The contacts the participant field may suggest for a meeting of an area: those of an area of the same or a narrower
  * class (a public meeting: public contacts only; an internal one: public and internal; a private one: all), as a private
  * contact would go with name and role to the phone coupled with a public meeting. The class of an area is the hub's
- * (`areas.json`), nothing is decided here beyond the order of the three. No class of the meeting's area (not read yet,
- * unclassified): nothing is left out. A contact of an area with no class counts as private (fail closed, as the hub does).
+ * (`areas.json`), nothing is decided here beyond the order of the three. Fail closed on both sides: a meeting whose
+ * area has no class (not read yet, unclassified) counts as public, so it is offered the public contacts only, and a
+ * contact of an area with no class counts as private.
  */
 export function suggestable(
   items: readonly ContactEntry[],
@@ -30,11 +36,36 @@ export function suggestable(
   classOf: (area: string) => AreaClass | undefined,
 ): ContactEntry[] {
   const meeting = classOf(meetingArea);
-  if (meeting === undefined || meeting === 'unclassified') return [...items];
-  return items.filter((c) => {
-    const own = classOf(c.area);
-    return WIDTH[own === undefined || own === 'unclassified' ? 'private' : own] <= WIDTH[meeting];
-  });
+  const limit = meeting === undefined || meeting === 'unclassified' ? WIDTH.public : WIDTH[meeting];
+  return items.filter((c) => contactWidth(classOf(c.area)) <= limit);
+}
+
+/**
+ * The participant rows once the meeting's area (and so what may be suggested) is what it is now: a row that names a
+ * contact the area may not be offered (by its name, or by an address of that contact) is taken out, as it would have
+ * gone to the phone with the meeting; a row that names a contact that is offered, or none, stays. The rows are the
+ * same array when nothing goes; `removed` holds the names of the rows that went, as typed.
+ */
+export function withoutUnsuggestable(
+  rows: readonly ParticipantRow[],
+  items: readonly ContactEntry[],
+  meetingArea: string,
+  classOf: (area: string) => AreaClass | undefined,
+): { rows: readonly ParticipantRow[]; removed: string[] } {
+  const allowed = new Set(suggestable(items, meetingArea, classOf).map((c) => c.id));
+  const known = items.filter((c) => c.valid);
+  const names = (c: ContactEntry): string => c.name.trim().toLowerCase();
+  const kept: ParticipantRow[] = [];
+  const removed: string[] = [];
+  for (const row of rows) {
+    const name = row.name.trim().toLowerCase();
+    const mail = row.email.trim().toLowerCase();
+    const named = known.filter((c) => (name !== '' && names(c) === name) || (mail !== '' && c.emails.some((e) => e.toLowerCase() === mail)));
+    // a name that an allowed contact has too is that one's: nothing to take out
+    if (named.length > 0 && !named.some((c) => allowed.has(c.id))) removed.push(row.name.trim() || row.email.trim());
+    else kept.push(row);
+  }
+  return removed.length === 0 ? { rows, removed } : { rows: kept, removed };
 }
 
 /** What the name field offers: the contact names, sorted, once each; the organisation tells two of a name apart. */
