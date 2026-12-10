@@ -280,7 +280,7 @@ test('the filter bar of the list stands over the statistics: a status chosen the
 }) => {
   const problems = await pair(page, '/#view=stats');
   await expect(page.getByRole('table', { name: 'The numbers per area' })).toBeVisible();
-  const bar = page.getByRole('region', { name: 'Filter', exact: true });
+  const bar = page.getByRole('region', { name: 'Filter of the statistics', exact: true });
   const counted = page.getByTestId('stats-filter-count');
   const open = page.locator('button.figure[data-figure="open"] .n');
   // Unfolded at first: the search, the quick filters and "More filters", and what only the list needs is not there.
@@ -341,12 +341,20 @@ test('the filter bar of the list stands over the statistics: a status chosen the
   expect(problems).toEqual([]);
 });
 
+// What each view calls the region of its filter bar (the button in it keeps the visible word "Filter").
+const FILTER_REGION = {
+  plan: 'Filter of the plan',
+  calendar: 'Filter of the calendar',
+  taskcalendar: 'Filter of the task calendar',
+  timeline: 'Filter of the timeline',
+} as const;
+
 for (const view of ['plan', 'calendar', 'taskcalendar', 'timeline'] as const) {
   test(`the ${view} view carries the folding filter bar of the list: folded at first, the search there narrows the view, and the state stays over a reload`, async ({
     page,
   }) => {
     const problems = await pair(page, `/#view=${view}`);
-    const bar = page.getByRole('region', { name: 'Filter', exact: true });
+    const bar = page.getByRole('region', { name: FILTER_REGION[view], exact: true });
     const fold = bar.getByRole('button', { name: 'Filter', exact: true });
     const counted = page.getByTestId(`${view}-filter-count`);
     await expect(fold).toHaveAttribute('aria-expanded', 'false');
