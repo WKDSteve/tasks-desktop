@@ -26,6 +26,8 @@ function entry(slug: string, more: Partial<ChecklistEntry> = {}): ChecklistEntry
   } as ChecklistEntry;
 }
 
+/** Two open entries: the ones a move goes between (a done one is in the part "Done", not among them). */
+const TWO_OPEN = (): ChecklistEntry[] => [entry('a', { tags: ['sap'] }), entry('b')];
 const SUPPORT = { id: '_list-support', title: 'Support', created: '2026-11-01T08:00:00Z', total: 2, open: 1, etag: 'sha256:l1' };
 const AHA = { id: '_list-aha', title: 'Aha', created: '2026-11-02T08:00:00Z', total: 0, open: 0, etag: 'sha256:l2' };
 
@@ -61,6 +63,14 @@ async function boot(
 
 const sent = (m: Made) => m.hub.sent.flatMap((r) => r.ops);
 
+/** Unfold the part "Done" below the list, as a click on its summary does. */
+async function openDone(root: HTMLElement): Promise<void> {
+  const part = root.querySelector<HTMLDetailsElement>('[data-lists-done]')!;
+  part.open = true;
+  part.dispatchEvent(new Event('toggle'));
+  await settle();
+}
+
 function type(input: HTMLInputElement | HTMLTextAreaElement, value: string): void {
   input.value = value;
   input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -76,16 +86,86 @@ afterEach(() => {
 });
 
 describe('the tab Lists', () => {
-  it('shows the first list with its entries, their tags and which are done', async () => {
+  it('shows the first list with its open entries and their tags, the done ones in a folded part "Done" below it', async () => {
     const { m, root } = await boot();
     const choose = root.querySelector<HTMLSelectElement>('[data-lists-choose]');
     expect(choose?.value).toBe('_list-support');
     expect([...(choose?.options ?? [])].map((o) => o.textContent)).toEqual(['Support (1 offen)', 'Aha (0 offen)']);
     const rows = [...root.querySelectorAll('[data-entry]')];
-    expect(rows.map((r) => r.getAttribute('data-entry'))).toEqual(['_list-support/a', '_list-support/b']);
+    expect(rows.map((r) => r.getAttribute('data-entry'))).toEqual(['_list-support/a']);
     expect(rows[0]?.querySelector('[data-entry-tag]')?.textContent).toBe('#sap');
-    expect(rows[1]?.querySelector<HTMLInputElement>('[data-entry-done]')?.checked).toBe(true);
-    expect(m.hub.checklistQueries.at(-1)).toEqual({ id: '_list-support' });
+    // The engine is asked for the open ones and the done ones, each on its own.
+    expect(m.hub.checklistQueries.slice(-2)).toEqual([
+      { id: '_list-support', state: 'open' },
+      { id: '_list-support', state: 'done' },
+    ]);
+    expect(root.querySelector('[data-lists-count]')?.textContent).toBe('2 von 2 Einträgen');
+    const part = root.querySelector<HTMLDetailsElement>('[data-lists-done]')!;
+    expect(part.open).toBe(false);
+    expect(part.querySelector('summary')?.textContent).toBe('Erledigt (1)');
+    expect(part.querySelector('[data-entry]')).toBeNull();
+
+    await openDone(root);
+    const done = [...part.querySelectorAll('[data-entry]')];
+    expect(done.map((r) => r.getAttribute('data-entry'))).toEqual(['_list-support/b']);
+    expect(done[0]?.querySelector<HTMLInputElement>('[data-entry-done]')?.checked).toBe(true);
+    // No grip in the part: the order of done entries is not set here.
+    expect(done[0]?.querySelector('[data-entry-grip]')).toBeNull();
+
+    // Folded again: its entries are gone from the page.
+    part.open = false;
+    part.dispatchEvent(new Event('toggle'));
+    await settle();
+    expect(part.querySelector('[data-entry]')).toBeNull();
+  });
+
+  it('opens the part "Done" when a chosen entry went into it, so it stays chosen', async () => {
+    const { m, root } = await boot(undefined, TWO_OPEN());
+    root.querySelector<HTMLButtonElement>('[data-lists-select]')!.click();
+    await settle();
+    root.querySelector<HTMLInputElement>('[data-entry="_list-support/a"] [data-entry-select]')!.click();
+    await settle();
+    expect(root.querySelector('[data-lists-selected]')?.textContent).toBe('1 gewählt');
+    // ticked (here or on another device): the list read again has it among the done ones
+    m.hub.checklistEntries.set('_list-support', [entry('a', { tags: ['sap'], done: '2026-11-25' }), entry('b')]);
+    m.app.writes += 1;
+    await settle();
+    expect(root.querySelector<HTMLDetailsElement>('[data-lists-done]')?.open).toBe(true);
+    expect(root.querySelector('[data-lists-done] [data-entry="_list-support/a"]')).not.toBeNull();
+    expect(root.querySelector('[data-lists-selected]')?.textContent).toBe('1 gewählt');
+  });
+
+  it('shows the done ones in the list, with no part of their own, when the filter shows only done or only open ones', async () => {
+    const { m, root } = await boot();
+    const state = root.querySelector<HTMLSelectElement>('[data-lists-state]')!;
+    state.value = 'done';
+    state.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(m.hub.checklistQueries.at(-1)).toEqual({ id: '_list-support', state: 'done' });
+    expect([...root.querySelectorAll('[data-entry]')].map((r) => r.getAttribute('data-entry'))).toEqual(['_list-support/b']);
+    expect(root.querySelector('[data-lists-done]')).toBeNull();
+    state.value = 'open';
+    state.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect([...root.querySelectorAll('[data-entry]')].map((r) => r.getAttribute('data-entry'))).toEqual(['_list-support/a']);
+    expect(root.querySelector('[data-lists-done]')).toBeNull();
+  });
+
+  it('says that all is done when no entry is open, and reads the next page of the part "Done" on its own button', async () => {
+    const { m, root } = await boot(undefined, [entry('c', { done: '2026-11-22' }), entry('d', { done: '2026-11-23' })]);
+    m.hub.checklistPageSize = 1;
+    m.app.outsideTick += 1;
+    await settle();
+    expect(root.querySelector('[data-lists-all-done]')?.textContent).toBe('Alles erledigt.');
+    expect(root.querySelector('[data-lists-empty]')).toBeNull();
+    await openDone(root);
+    const part = root.querySelector('[data-lists-done]')!;
+    expect([...part.querySelectorAll('[data-entry]')].map((r) => r.getAttribute('data-entry'))).toEqual(['_list-support/c']);
+    root.querySelector<HTMLButtonElement>('[data-lists-done-more]')!.click();
+    await settle();
+    expect(m.hub.checklistQueries.at(-1)).toEqual({ id: '_list-support', state: 'done', offset: 1 });
+    expect([...part.querySelectorAll('[data-entry]')].map((r) => r.getAttribute('data-entry'))).toEqual(['_list-support/c', '_list-support/d']);
+    expect(root.querySelector('[data-lists-done-more]')).toBeNull();
   });
 
   it('sends the typed line to the list shown, as typed (the engine makes the #words tags)', async () => {
@@ -195,7 +275,7 @@ describe('the tab Lists', () => {
   });
 
   it('moves an entry with the arrow keys of its grip: the engine is asked to put it after the next one', async () => {
-    const { m, root } = await boot();
+    const { m, root } = await boot(undefined, TWO_OPEN());
     m.app.capabilities = [...(m.app.capabilities ?? []), 'entry_order'];
     await settle();
     const grip = root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-grip]')!;
@@ -210,7 +290,7 @@ describe('the tab Lists', () => {
   });
 
   it('moves an entry by a drop on the upper half of another one', async () => {
-    const { m, root } = await boot();
+    const { m, root } = await boot(undefined, TWO_OPEN());
     m.app.capabilities = [...(m.app.capabilities ?? []), 'entry_order'];
     await settle();
     const b = root.querySelector<HTMLElement>('[data-entry="_list-support/b"]')!;
@@ -251,7 +331,7 @@ describe('the tab Lists', () => {
   });
 
   it('a click on the grip shows Up and Down, for a pointer that does not drag; a second step waits for the first', async () => {
-    const { m, root } = await boot();
+    const { m, root } = await boot(undefined, TWO_OPEN());
     m.app.capabilities = [...(m.app.capabilities ?? []), 'entry_order'];
     await settle();
     const a = root.querySelector<HTMLElement>('[data-entry="_list-support/a"]')!;
@@ -263,10 +343,12 @@ describe('the tab Lists', () => {
     // The list is read again slowly: the write is done, the new order and version are not there yet. A second step now
     // would be reckoned on the old ones; it is refused with a word until the list came.
     const read = m.hub.checklist.bind(m.hub);
-    let release: () => void = () => undefined;
+    // Both questions of the read (the open entries and the done ones) wait.
+    const held: (() => void)[] = [];
+    const release = () => held.splice(0).forEach((go) => go());
     m.hub.checklist = (query: ChecklistQuery) =>
       new Promise<ChecklistDocument>((resolve, reject) => {
-        release = () => void read(query).then(resolve, reject);
+        held.push(() => void read(query).then(resolve, reject));
       });
     a.querySelector<HTMLButtonElement>('[data-entry-down]')!.click();
     await settle();
@@ -282,7 +364,7 @@ describe('the tab Lists', () => {
   });
 
   it('a move the engine refuses says no place, and the next step is sent', async () => {
-    const { m, root } = await boot();
+    const { m, root } = await boot(undefined, TWO_OPEN());
     m.app.capabilities = [...(m.app.capabilities ?? []), 'entry_order'];
     await settle();
     m.hub.next_ops = {
@@ -382,7 +464,10 @@ describe('the tab Lists', () => {
     expect(m.hub.checklistQueries.length).toBe(asked);
     await new Promise((r) => setTimeout(r, 300));
     await settle();
-    expect(m.hub.checklistQueries.slice(asked)).toEqual([{ id: '_list-support', q: 'sap' }]);
+    expect(m.hub.checklistQueries.slice(asked)).toEqual([
+      { id: '_list-support', q: 'sap', state: 'open' },
+      { id: '_list-support', q: 'sap', state: 'done' },
+    ]);
   });
 
   it('deletes the done entries in one step, and asks first when one of them has attachments', async () => {
@@ -390,11 +475,8 @@ describe('the tab Lists', () => {
     root.querySelector<HTMLButtonElement>('[data-lists-clear-done]')!.click();
     await settle();
     expect(m.hub.checklistQueries).toContainEqual(expect.objectContaining({ id: '_list-support', state: 'done' }));
-    // the double answers every entry: both go (the engine's filter would give only b)
-    expect(sent(m)).toEqual([
-      { op: 'entry_delete', id: '_list-support/a' },
-      { op: 'entry_delete', id: '_list-support/b' },
-    ]);
+    // the double filters by state as the engine does: only the done one goes
+    expect(sent(m)).toEqual([{ op: 'entry_delete', id: '_list-support/b' }]);
 
     m.hub.sent.length = 0;
     m.hub.checklistEntries.set('_list-support', [entry('c', { done: '2026-11-21', folder: true, assets: ['assets/x.png'] })]);
@@ -415,7 +497,8 @@ describe('the tab Lists', () => {
     (m.app as unknown as { onMessage(message: { event: string; data: string }): void }).onMessage({ event: 'finished', data: '{}' });
     await settle();
     expect(m.app.outsideTick).toBe(1);
-    expect(m.hub.checklistQueries.length).toBe(asked + 1);
+    // The open entries and the done ones, once each.
+    expect(m.hub.checklistQueries.length).toBe(asked + 2);
   });
 
   it('chooses several entries (Shift+click a run) and pins, ticks, moves and deletes them at once', async () => {
@@ -426,8 +509,11 @@ describe('the tab Lists', () => {
     root.querySelector<HTMLButtonElement>('[data-lists-select]')!.click();
     await settle();
     const boxes = () => [...root.querySelectorAll<HTMLInputElement>('[data-entry-select]')];
+    // the done one is in its folded part: a choice reaches it once the part is open
+    expect(boxes()).toHaveLength(2);
+    await openDone(root);
     expect(boxes()).toHaveLength(3);
-    // the favorite stands where the engine put it (the double keeps the order it was given)
+    // the open ones as the engine put them (the double keeps the order it was given), then the done one: a, c, b
     boxes()[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     await settle();
     boxes()[2]!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
@@ -450,6 +536,17 @@ describe('the tab Lists', () => {
       { op: 'entry_set', id: '_list-support/c', done: true, if_match: 'sha256:c' },
     ]);
 
+    // the part "Done" folded: its entry is not chosen any more (a step on the chosen ones reaches no hidden entry)
+    const part = root.querySelector<HTMLDetailsElement>('[data-lists-done]')!;
+    part.open = false;
+    part.dispatchEvent(new Event('toggle'));
+    await settle();
+    expect(root.querySelector('[data-lists-selected]')?.textContent).toBe('2 gewählt');
+    await openDone(root);
+    boxes()[2]!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await settle();
+    expect(root.querySelector('[data-lists-selected]')?.textContent).toBe('3 gewählt');
+
     // a click without Shift takes one out
     m.hub.sent.length = 0;
     boxes()[1]!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
@@ -460,7 +557,7 @@ describe('the tab Lists', () => {
     await settle();
     expect(sent(m)).toEqual([
       { op: 'entry_relist', id: '_list-support/a', list: '_list-aha', if_match: 'sha256:a' },
-      { op: 'entry_relist', id: '_list-support/c', list: '_list-aha', if_match: 'sha256:c' },
+      { op: 'entry_relist', id: '_list-support/b', list: '_list-aha', if_match: 'sha256:b' },
     ]);
     expect(root.querySelector('[data-lists-selected]')?.textContent).toBe('0 gewählt');
 

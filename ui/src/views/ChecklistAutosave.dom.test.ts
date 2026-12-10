@@ -270,7 +270,15 @@ describe('an open entry saves itself', () => {
     release();
     await settle();
     await settle();
-    // b was opened on the version before the page's own tick: refused there, its write goes again on the tick's
+    // The tick took b into the part "Done" below the list: the part opened by itself, b is open there with what was
+    // typed, and its new place writes it after its pause.
+    expect(root.querySelector<HTMLDetailsElement>('[data-lists-done]')?.open).toBe(true);
+    expect(root.querySelector<HTMLTextAreaElement>(`[data-lists-done] [data-entry="${LIST}/b"] [data-entry-body]`)?.value).toBe('Von b');
+    await pause();
+    await settle();
+    // b was opened on the version before the page's own tick: refused there, its write goes again on the tick's (no
+    // conflict is said for it)
+    expect(m.app.toast?.text ?? '').not.toContain('inzwischen geändert');
     const shown = sent(m).map((op) => op as { id: string; body?: string; if_match?: string });
     expect(shown.map((op) => [op.id.slice(-1), op.body ?? 'tick', op.if_match])).toEqual([
       ['b', 'tick', 'sha256:b'],

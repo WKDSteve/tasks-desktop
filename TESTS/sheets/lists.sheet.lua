@@ -72,9 +72,18 @@ return {
     },
     { click = "[data-entry]:first-child [data-entry-done]", note = "the newest one ticked" },
     {
-      wait = "document.querySelector('[data-entry]:first-child').classList.contains('done')",
+      wait = "document.querySelector('[data-lists-done] summary') !== null && "
+        .. TITLES
+        .. " === 'Sheet first line'",
       timeout = 15000,
+      note = "the ticked one went into the folded part Done below the list",
     },
+    { click = "[data-lists-done] summary", note = "the part Done opened" },
+    {
+      wait = "document.querySelector('[data-lists-done] [data-entry].done') !== null",
+      timeout = 5000,
+    },
+    { shot = "done-part" },
     {
       expect = "(() => { const s = document.querySelector('[data-lists-state]'); s.value = 'open';"
         .. " s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()",

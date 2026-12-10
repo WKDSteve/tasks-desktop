@@ -822,10 +822,12 @@ export class FakeHub {
     const list = this.checklistLists.find((l) => l.id === query.id);
     if (!list) throw new ApiError(404, 'not_found', 'no such list');
     const all = this.checklistEntries.get(query.id) ?? [];
+    // The state of the filter as the engine reads it (an entry is done when it carries the day it was ticked).
+    const matched = query.state === undefined ? all : all.filter((e) => (e.done !== undefined) === (query.state === 'done'));
     const offset = query.offset ?? 0;
     const size = this.checklistPageSize ?? 100;
-    const items = all.slice(offset, offset + size);
-    const next = offset + size < all.length ? offset + size : undefined;
+    const items = matched.slice(offset, offset + size);
+    const next = offset + size < matched.length ? offset + size : undefined;
     const counts = new Map<string, number>();
     for (const e of all) for (const tag of e.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
     return {
@@ -833,7 +835,7 @@ export class FakeHub {
       list: { id: list.id, title: list.title, created: list.created, etag: list.etag },
       state: query.state ?? 'all',
       total: all.length,
-      matching: all.length,
+      matching: matched.length,
       offset,
       limit: size,
       ...(next === undefined ? {} : { next_offset: next }),

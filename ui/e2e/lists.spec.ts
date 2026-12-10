@@ -91,8 +91,12 @@ test('Lists: a line with a #tag, the filter, a tick and the export', async ({ pa
   await expect(page.locator('[data-entry]')).toHaveCount(2);
 
   const second = page.locator('[data-entry]').filter({ hasText: 'E2e second' });
-  await second.locator('[data-entry-done]').check();
-  await expect(second).toHaveClass(/done/);
+  await second.locator('[data-entry-done]').click();
+  // Ticked, it goes into the part "Done" below the list (folded): open it to see it there.
+  await page.locator('[data-lists-done] summary').click();
+  await expect(page.locator('[data-lists-done]').locator('[data-entry]').filter({ hasText: 'E2e second' })).toHaveClass(/done/, {
+    timeout: WRITE_BUDGET,
+  });
   await page.locator('[data-lists-state]').selectOption('open');
   await expect(page.locator('[data-entry] [data-entry-open]')).toHaveText(['E2e first']);
 
@@ -305,6 +309,40 @@ test('Lists: an open entry saves its title, tags and text by itself, and they ar
   await again.locator('[data-entry-open]').click();
   await expect(again.locator('[data-entry-body]')).toHaveValue('Typed and kept');
   await expect(again.locator('[data-entry-tags]')).toHaveValue('e2esaved');
+  expect(problems).toEqual([]);
+});
+
+test('Lists: a ticked entry goes into the folded part "Done" below the list, which opens and folds again', async ({ page }) => {
+  writeList();
+  const problems = await pair(page, '/#view=lists');
+  await page.locator('[data-lists-choose]').selectOption(LIST);
+  const line = page.locator('[data-lists-line]');
+  for (const title of ['E2e donepart r000', 'E2e donepart r001']) {
+    await line.fill(title);
+    await line.press('Enter');
+    await expect(page.locator('[data-entry]').filter({ hasText: title })).toHaveCount(1);
+  }
+  const part = page.locator('[data-lists-done]');
+  await expect(part).toHaveCount(0);
+
+  // The box goes with its entry into the part: a click, not `check()` (that looks for the box once more after it).
+  await page.locator('[data-entry]').filter({ hasText: 'E2e donepart r000' }).locator('[data-entry-done]').click();
+  await expect(part.locator('summary')).toHaveText('Done (1)', { timeout: WRITE_BUDGET });
+  // Folded: the open one is the list, the done one is not drawn.
+  await expect(page.locator('[data-entry]')).toHaveCount(1);
+  await expect(page.locator('[data-entry]')).toContainText('E2e donepart r001');
+
+  await part.locator('summary').click();
+  const done = part.locator('[data-entry]');
+  await expect(done).toHaveCount(1);
+  await expect(done).toContainText('E2e donepart r000');
+  await expect(done.locator('[data-entry-done]')).toBeChecked();
+  await expectAccessible(page, 'the part Done opened');
+
+  // Opened again (unticked) it goes back into the list; the part is gone with its last entry.
+  await done.locator('[data-entry-done]').click();
+  await expect(part).toHaveCount(0, { timeout: WRITE_BUDGET });
+  await expect(page.locator('[data-entry]')).toHaveCount(2);
   expect(problems).toEqual([]);
 });
 

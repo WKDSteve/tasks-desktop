@@ -226,7 +226,9 @@
       // pause. What came without an answer, and a failure of an entry that left the page, is told by the page's toast
       // (`told`).
       const result = await app.write([{ op: 'entry_set', id, if_match: sentOn, ...change?.patch, ...(done === null ? {} : { done }), ...(favorite === null ? {} : { favorite }) }], {
-        onAnswer: (r) => !destroyed || r.results.every((x) => x.ok),
+        // An entry that left the page says a conflict only when no entry shown again takes it over (`onDestroy`): one
+        // that does judges it on the version it shows.
+        onAnswer: (r) => !destroyed || r.results.every((x) => x.ok || x.error?.code === 'conflict'),
       });
       const answer = result?.results[0];
       // The write after it read the list again: a version that shows what the fields stand on is no conflict.
@@ -256,7 +258,7 @@
         // Without an answer the page's toast said what happened (no answer, refused as a whole, read only).
         // An entry that left the page has no notice of its own: the page's toast says it (and an entry hung in again
         // does not say it twice).
-        told = (result === null && !app.lastWriteUnsent) || destroyed;
+        told = (result === null && !app.lastWriteUnsent) || (destroyed && answer?.error?.code !== 'conflict');
         failedCode = answer?.error?.code ?? '';
         reason = answer?.error?.code === 'conflict' ? '' : (answer?.error?.message ?? '');
         autosave = answer?.error?.code === 'conflict' ? 'conflict' : 'failed';
@@ -298,6 +300,15 @@
             told = end.told;
             reason = end.reason;
             autosave = end.autosave;
+            // A conflict the entry met while it was not on the page, on a version the list has passed since (a tick
+            // made it go to the part "Done"): when the entry shows what the fields stand on, it is none, and the
+            // typing goes on on top of that version.
+            if (autosave === 'conflict' && entry.etag !== base && same(theirsNow(), stored)) {
+              base = entry.etag;
+              lastUndo = null;
+              told = false;
+              autosave = 'idle';
+            }
             // Its draft is in these fields already.
             app.checklistDrafts.delete(entry.id);
           })
@@ -428,6 +439,11 @@
     // Shown again before its writes end (a filter hides it and shows it again), the entry takes over from here.
     const typed = { title, tags, text };
     const done = flush().then((): ChecklistHandover => {
+      // A conflict met on the way out: said here unless the entry is shown again (that one judges it anew).
+      if (autosave === 'conflict' && !told && !app.checklistFlush.has(id)) {
+        app.say('error', 'write.conflict');
+        told = true;
+      }
       keep();
       return { base, stored, passed: [...passed], autosave, told, reason, maybe };
     });

@@ -43,6 +43,14 @@
   /** The entries shown: the first page of the filter, and the pages "Show more" read after it. */
   let entries = $state<ChecklistDocument['items']>([]);
   let nextOffset = $state<number | undefined>(undefined);
+  /**
+   * The filter shows all: the open entries are the list, the done ones a part of their own below it ("Done", folded
+   * until it is opened), each read from the engine with its own state and pages.
+   */
+  let doneEntries = $state<ChecklistDocument['items']>([]);
+  let doneNext = $state<number | undefined>(undefined);
+  let doneMatching = $state(0);
+  let doneOpen = $state(false);
   let filter = $state<ChecklistFilter>({ ...NO_CHECKLIST_FILTER });
   /** The words of the search as they are asked: a pause in typing, not every key, reads the list again. */
   let asked = $state('');
@@ -81,17 +89,19 @@
   let bulkAsk = $state<{ n: number; withFiles: number } | null>(null);
   let bulkTo = $state('');
   let bulkBusy = $state(false);
+  /** The entries on the page in the order shown: the list, then the part "Done" while it is open. */
+  const shownEntries = $derived(doneOpen ? [...entries, ...doneEntries] : entries);
   const otherLists = $derived(lists.filter((l) => l.id !== current));
   const bulkOff = $derived(!canWrite || bulkBusy || chosen.size === 0);
 
   function pick(id: string, range: boolean): void {
     const on = !chosen.has(id);
     const set = new Set(selected);
-    for (const one of range ? idsBetween(entries, lastChosen, id) : [id]) {
+    for (const one of range ? idsBetween(shownEntries, lastChosen, id) : [id]) {
       if (on) set.add(one);
       else set.delete(one);
     }
-    selected = entries.map((e) => e.id).filter((one) => set.has(one));
+    selected = shownEntries.map((e) => e.id).filter((one) => set.has(one));
     lastChosen = id;
   }
 
@@ -102,9 +112,9 @@
     lastChosen = null;
   }
 
-  // An entry that is not shown any more (deleted, moved away, filtered out) is not chosen any more.
+  // An entry that is not shown any more (deleted, moved away, filtered out, its part folded) is not chosen any more.
   $effect(() => {
-    const shown = new Set(entries.map((e) => e.id));
+    const shown = new Set(shownEntries.map((e) => e.id));
     untrack(() => {
       if (selected.some((one) => !shown.has(one))) selected = selected.filter((one) => shown.has(one));
     });
@@ -121,13 +131,13 @@
   async function bulk(action: BulkAction, confirmed = false): Promise<void> {
     if (bulkOff) return;
     note = '';
-    const withFiles = action.kind === 'delete' ? entries.filter((e) => chosen.has(e.id) && (e.assets ?? []).length > 0).length : 0;
+    const withFiles = action.kind === 'delete' ? shownEntries.filter((e) => chosen.has(e.id) && (e.assets ?? []).length > 0).length : 0;
     if (withFiles > 0 && !confirmed) {
       bulkAsk = { n: chosen.size, withFiles };
       return;
     }
     bulkAsk = null;
-    const requests = bulkOps(entries, chosen, action);
+    const requests = bulkOps(shownEntries, chosen, action);
     if (requests.length === 0) {
       note = t('lists.bulk.nothing');
       return;
@@ -231,30 +241,48 @@
     void app.outsideTick;
     const id = current;
     const { tag, since, until, state } = filter;
-    const query: ChecklistFilter = { q: asked, tag, since, until, state };
+    // All: the open ones are the list, the done ones their part below it (two questions, each with its own pages).
+    const split = state === 'all';
+    const query: ChecklistFilter = { q: asked, tag, since, until, state: split ? 'open' : state };
     const mine = ++generation;
     loadingMore = false;
     if (id === null) {
       doc = null;
       entries = [];
       nextOffset = undefined;
+      doneEntries = [];
+      doneNext = undefined;
+      doneMatching = 0;
       return;
     }
     const abort = new AbortController();
-    app.env.hub
-      .checklist(checklistQuery(id, query), abort.signal)
-      .then((answer) => {
+    const hub = app.env.hub;
+    Promise.all([
+      hub.checklist(checklistQuery(id, query), abort.signal),
+      split ? hub.checklist(checklistQuery(id, { ...query, state: 'done' }), abort.signal) : Promise.resolve(null),
+    ])
+      .then(([answer, done]) => {
         if (abort.signal.aborted || mine !== generation) return;
         doc = answer;
         entries = answer.items;
         nextOffset = answer.next_offset;
+        doneEntries = done?.items ?? [];
+        doneNext = done?.next_offset;
+        doneMatching = done?.matching ?? 0;
+        // The open entry or a chosen one went into the part "Done" (ticked, here or elsewhere): the part opens, so the
+        // entry stays in sight (open, and what is being typed into it goes on being saved there) and stays chosen for
+        // the next step on the chosen ones.
+        if (!doneOpen && doneEntries.some((e) => e.id === openEntry || chosen.has(e.id))) doneOpen = true;
         shownQuery = query;
+        shownSplit = split;
         if (pendingMove !== null) void settleMove();
       })
       .catch(() => {
         if (!abort.signal.aborted) {
           doc = null;
           entries = [];
+          doneEntries = [];
+          doneMatching = 0;
         }
       });
     return () => abort.abort();
@@ -271,6 +299,8 @@
 
   /** The query the entries shown were read with: "Show more" reads the next page of that one, not of the filter now. */
   let shownQuery = $state<ChecklistFilter | null>(null);
+  /** The entries shown were read as the open ones of "all", with the done ones in their part below. */
+  let shownSplit = $state(false);
   let loadingMore = $state(false);
 
   /** The next page of what is shown. An answer that comes after the list or the filter changed is dropped. */
@@ -285,6 +315,25 @@
       const seen = new Set(entries.map((e) => e.id));
       entries = [...entries, ...answer.items.filter((e) => !seen.has(e.id))];
       nextOffset = answer.next_offset;
+    } catch {
+      if (mine === generation) note = t('lists.failed');
+    } finally {
+      if (mine === generation) loadingMore = false;
+    }
+  }
+
+  /** The next page of the part "Done", read with the same query as the list. */
+  async function moreDone(): Promise<void> {
+    if (current === null || doneNext === undefined || shownQuery === null || !shownSplit || loadingMore) return;
+    const mine = generation;
+    const id = current;
+    loadingMore = true;
+    try {
+      const answer = await app.env.hub.checklist(checklistQuery(id, { ...shownQuery, state: 'done' }, { offset: doneNext }));
+      if (mine !== generation) return;
+      const seen = new Set(doneEntries.map((e) => e.id));
+      doneEntries = [...doneEntries, ...answer.items.filter((e) => !seen.has(e.id))];
+      doneNext = answer.next_offset;
     } catch {
       if (mine === generation) note = t('lists.failed');
     } finally {
@@ -593,11 +642,11 @@
       </div>
 
       {#if doc}
-        <p class="note" data-lists-count>{t('lists.count', { n: doc.matching, total: doc.total })}</p>
-        {#if selecting && entries.length > 0}
+        <p class="note" data-lists-count>{t('lists.count', { n: doc.matching + doneMatching, total: doc.total })}</p>
+        {#if selecting && entries.length + doneEntries.length > 0}
           <div class="bulk" role="group" aria-label={t('lists.select.bar')} data-lists-bulk>
             <span role="status" data-lists-selected>{t('lists.select.count', { n: chosen.size })}</span>
-            <button type="button" onclick={() => (selected = entries.map((e) => e.id))} data-bulk-all>{t('lists.select.all')}</button>
+            <button type="button" onclick={() => (selected = shownEntries.map((e) => e.id))} data-bulk-all>{t('lists.select.all')}</button>
             <button type="button" disabled={chosen.size === 0} onclick={() => (selected = [])} data-bulk-none>{t('lists.select.none')}</button>
             <button type="button" class="bad" disabled={bulkOff} onclick={() => void bulk({ kind: 'delete' })} data-bulk="delete"
               >{t('lists.bulk.delete')}</button
@@ -632,9 +681,12 @@
             </p>
           {/if}
         {/if}
-        {#if entries.length === 0}
+        {#if entries.length === 0 && doneMatching === 0}
           <p class="none" data-lists-empty>{t(doc.total === 0 ? 'lists.empty' : 'lists.empty_filtered')}</p>
         {:else}
+          {#if entries.length === 0}
+            <p class="none" data-lists-all-done>{t('lists.all_done')}</p>
+          {:else}
           <ul
             class="entries"
             ondragstart={(event) => {
@@ -688,6 +740,33 @@
           </ul>
           {#if nextOffset !== undefined}
             <button type="button" disabled={loadingMore} onclick={() => void more()} data-lists-more>{t('lists.more')}</button>
+          {/if}
+          {/if}
+          {#if shownSplit && doneMatching > 0}
+            <!-- The done entries, gathered below the list: folded until opened, their entries drawn only when open. -->
+            <details class="done-part" bind:open={doneOpen} data-lists-done>
+              <summary data-lists-done-toggle>{t('lists.done_part', { n: doneMatching })}</summary>
+              {#if doneOpen}
+                <ul class="entries" aria-label={t('lists.done_part.list')}>
+                  {#each doneEntries as e (e.id)}
+                    <ChecklistItem
+                      {app}
+                      entry={e}
+                      open={openEntry === e.id}
+                      {canWrite}
+                      ontoggle={() => (openEntry = openEntry === e.id ? null : e.id)}
+                      {selecting}
+                      selected={chosen.has(e.id)}
+                      onselect={(range) => pick(e.id, range)}
+                      {favorable}
+                    />
+                  {/each}
+                </ul>
+                {#if doneNext !== undefined}
+                  <button type="button" disabled={loadingMore} onclick={() => void moreDone()} data-lists-done-more>{t('lists.more')}</button>
+                {/if}
+              {/if}
+            </details>
           {/if}
         {/if}
       {/if}
@@ -774,6 +853,19 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
+  }
+  .done-part {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    border-block-start: 1px solid var(--border);
+    padding-block-start: 0.4rem;
+  }
+  .done-part summary {
+    cursor: pointer;
+    color: var(--muted);
+    min-block-size: 24px;
+    inline-size: fit-content;
   }
   .ask {
     display: flex;

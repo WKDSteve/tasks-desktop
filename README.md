@@ -1210,7 +1210,11 @@ focus back. The numbers of the overview on the Today page (ready, doing, blocked
   into the files (`rank:`), so the order holds in every view and on every device; a new entry still comes at the top,
   and Undo puts a moved entry back. A step goes to the entry above or below as shown: under a filter it passes the
   entries the filter hides, and the last entry of a page moves down only once *Show more* read the next page. A vault without a list gets its first one ("Quick list") with the first entry. A picture pasted into the line
-  (Ctrl+V) becomes an entry with that picture. Tick an entry as done or open it again; open it to change its title, tags
+  (Ctrl+V) becomes an entry with that picture. Tick an entry as done or open it again. A ticked entry goes into the part
+  *Done (n)* below the list, folded until you open it (its entries are read on their own, with their own *Show more*);
+  it opens by itself when the entry you are working in, or one you have chosen, goes there, so nothing you typed or
+  chose drops out of sight. The filter *Show: Open* or *Done* shows only those, in the list itself. Open an entry to
+  change its title, tags
   and text (Markdown: lists, tables, code, with the pictures of its folder drawn; a row of buttons above the text, and
   Ctrl+B, Ctrl+I, Ctrl+K in it, put the marks of bold, italic, a heading, the lists, a checklist, code, a block of code,
   a link or a quote around what is selected, and Ctrl+Z takes such a step back; title, tags and text are saved by
