@@ -335,6 +335,15 @@
     gap: 0.6rem;
     padding: 0.6rem 0.8rem;
   }
+  button,
+  select {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 0.25rem 0.6rem;
+    cursor: pointer;
+  }
   .head {
     display: flex;
     align-items: center;
@@ -489,13 +498,13 @@
   .table td {
     text-align: start;
     padding: 0.2rem 0.6rem;
-    border-block-end: 1px solid var(--border);
+    border-block-end: 1px solid var(--line);
   }
   .plan {
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
-    border-block-start: 1px solid var(--border);
+    border-block-start: 1px solid var(--line);
     padding-block-start: 0.6rem;
   }
   .planhead {
