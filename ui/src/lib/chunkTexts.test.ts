@@ -7,8 +7,9 @@ import { rewardTexts } from './rewardTexts';
 import { competenceTexts } from './competenceTexts';
 import { evidenceTexts } from './evidenceTexts';
 import { learnScopeTexts } from './learnScopeTexts';
+import { worktimeTexts } from './worktimeTexts';
 
-const ALL: Record<string, ChunkTexts<string>> = { badges: badgeTexts, rewards: rewardTexts, competences: competenceTexts, evidence: evidenceTexts, learnScope: learnScopeTexts };
+const ALL: Record<string, ChunkTexts<string>> = { badges: badgeTexts, rewards: rewardTexts, competences: competenceTexts, evidence: evidenceTexts, learnScope: learnScopeTexts, worktime: worktimeTexts };
 
 describe('chunkTexts', () => {
   it('fills placeholders and falls back to the words of the page', () => {

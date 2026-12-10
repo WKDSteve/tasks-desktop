@@ -12,12 +12,13 @@
   import { gridOf, heatLevel, monthsOf, periodOf, stepPeriod } from '../lib/taskCalendar';
   import { emptyForm, hoursText, layoutEntries, typeKey } from '../lib/timeEntries';
   import { WORKTIME_SPANS, type WorktimeSpan } from '../lib/worktime';
-  import { translate, type Key } from '../lib/i18n';
+  import { type Key } from '../lib/i18n';
+  import { worktimeTexts, type WorktimeKey } from '../lib/worktimeTexts';
   import Info from 'appkit-ui/Info.svelte';
   import Lazy from './Lazy.svelte';
 
   let { app }: { app: App } = $props();
-  const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
+  const t = (key: WorktimeKey | Key, params: Record<string, string | number> = {}) => worktimeTexts.t(app.lang, key, params);
 
   const span = $derived(app.worktimeSpan);
   const setSpan = (next: WorktimeSpan): void => app.setWorktimeSpan(next);

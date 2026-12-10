@@ -34,6 +34,11 @@ return {
     docs = "README.md",
   },
   {
+    id = "tasks.worktime",
+    title = "Worktime: the hours of work per day of a week, a month and the year (a heatmap) as the engine sums them, absences marked, and the plan of a day in quarter hours, where a click or a drag makes an entry",
+    docs = "README.md",
+  },
+  {
     id = "tasks.time-travel",
     title = "The time travel of the timeline actual: a player that plays the history of the filter (made, finished, open) from the first day of a period to today, held at today, with steps, a scrubber, Play and Hold and the keys",
     docs = "README.md",

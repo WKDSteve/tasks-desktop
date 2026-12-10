@@ -3,7 +3,8 @@
 // a copy of the synthetic fixture vault (e2e/fixture/vault) in the folder of the run, plus a learning path with a
 // badge below its assets/badges/, one point already learned (60 XP) and one point promoted to a task with `xp: 10`;
 // and the plain path of TESTS/sheets/learning-paths.sheet.lua (five open leaves). The finished task
-// lib.nvim/shipped-bug carries a due day and the day it was begun (TESTS/sheets/task-calendar.sheet.lua).
+// lib.nvim/shipped-bug carries a due day and the day it was begun (TESTS/sheets/task-calendar.sheet.lua); two day
+// files of calendar entries in the year of the run (TESTS/sheets/worktime.sheet.lua).
 // Nothing of a real vault is read or written.
 //
 //   node tools/sheet-levels-vault.mjs <folder of the run>
@@ -76,6 +77,19 @@ export function prepare(run) {
   writeFileSync(
     join(roadmap, 'tasks', `${TASK_SLUG}.md`),
     ['---', 'title: Levels sheet task', 'status: open', 'xp: 10', '---', '', 'Promoted from a point.', ''].join('\n'),
+  );
+  // The calendar entries of TESTS/sheets/worktime.sheet.lua, in the year of the run (the view opens on this year):
+  // 5 January 7:30 h of work, 6 January a day of vacation.
+  const year = new Date().getFullYear();
+  const time = join(vault, AREA, 'TIME');
+  mkdirSync(time, { recursive: true });
+  writeFileSync(
+    join(time, `${year}-01-05.md`),
+    ['---', `date: ${year}-01-05`, '---', '', '- 09:00-12:30 work: Sheet case 1', '- 13:00-17:00 work: Sheet case 2', ''].join('\n'),
+  );
+  writeFileSync(
+    join(time, `${year}-01-06.md`),
+    ['---', `date: ${year}-01-06`, '---', '', '- all-day absence/vacation: Sheet holiday', ''].join('\n'),
   );
   return vault;
 }
