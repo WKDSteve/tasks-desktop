@@ -849,7 +849,11 @@
 </li>
 
 <style>
+  /* As wide as the list, and wider with a text field dragged wider at its corner: the field stays in its tile. */
   .entry {
+    inline-size: fit-content;
+    min-inline-size: 100%;
+    box-sizing: border-box;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 0.3rem 0.5rem;

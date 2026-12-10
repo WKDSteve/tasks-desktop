@@ -308,6 +308,38 @@ test('Lists: an open entry saves its title, tags and text by itself, and they ar
   expect(problems).toEqual([]);
 });
 
+test('Lists: the text of an open entry dragged larger at its corner makes the tile larger with it', async ({ page }) => {
+  writeList();
+  const problems = await pair(page, '/#view=lists');
+  await page.locator('[data-lists-choose]').selectOption(LIST);
+  const line = page.locator('[data-lists-line]');
+  await line.fill('E2e resized r000');
+  await line.press('Enter');
+  const entry = page.locator('[data-entry]').filter({ hasText: 'E2e resized r000' });
+  await entry.locator('[data-entry-open]').click();
+  const body = entry.locator('[data-entry-body]');
+  await expect(body).toBeVisible();
+
+  // The browser's own grip at the bottom right corner of the field, dragged past the width of the list and down.
+  const before = await body.boundingBox();
+  if (!before) throw new Error('the text field has no box');
+  await page.mouse.move(before.x + before.width - 3, before.y + before.height - 3);
+  await page.mouse.down();
+  await page.mouse.move(before.x + before.width + 300, before.y + before.height + 200, { steps: 8 });
+  await page.mouse.up();
+
+  const field = await body.boundingBox();
+  const tile = await entry.boundingBox();
+  if (!field || !tile) throw new Error('no box after the drag');
+  expect(field.width).toBeGreaterThan(before.width + 200);
+  expect(field.height).toBeGreaterThan(before.height + 100);
+  // The tile holds the field on every side.
+  expect(tile.x + tile.width).toBeGreaterThanOrEqual(field.x + field.width);
+  expect(tile.y + tile.height).toBeGreaterThanOrEqual(field.y + field.height);
+  expect(field.x).toBeGreaterThanOrEqual(tile.x);
+  expect(problems).toEqual([]);
+});
+
 test('Lists: an entry moves with the arrow keys of its grip and by dragging it, the order is kept in the files', async ({ page }) => {
   writeList();
   const problems = await pair(page, '/#view=lists');
