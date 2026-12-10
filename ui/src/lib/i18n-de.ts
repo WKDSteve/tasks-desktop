@@ -169,7 +169,7 @@ const de: Record<PageKey, string> = {
   'nav.worktime': 'Arbeitszeit',
   'worktime.intro': 'Die Stunden deiner Kalendereinträge, die keine Termine sind, wie die Engine sie summiert: je Tag einer Woche oder eines Monats, das Jahr als Heatmap (je dunkler, desto mehr Arbeit an dem Tag; ein schraffierter Tag hat eine Abwesenheit). Ein Tag öffnet seinen Plan in Viertelstunden: ein Klick dort legt einen Eintrag einer Viertelstunde an, Ziehen einen über die Viertelstunden, die es überstreicht. Die Einträge gehen in die zuletzt genutzte Area, sonst in eine Area Zeit oder Time.',
   'worktime.total': 'Arbeit: {hours} h',
-  'worktime.absent': 'an {n} Tagen abwesend',
+  'worktime.absent': 'Tage abwesend: {n}',
   'worktime.loading': 'lese die Zahlen …',
   'worktime.failed': 'die Zahlen ließen sich nicht lesen',
   'worktime.problems': '{n} Tagesdateien mit Zeilen, die die Engine nicht lesen konnte',

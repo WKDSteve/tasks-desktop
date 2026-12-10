@@ -168,7 +168,7 @@ const en = {
   'nav.worktime': 'Worktime',
   'worktime.intro': 'The hours of your calendar entries that are no appointments, as the engine sums them: per day of a week or a month, the year as a heatmap (the darker, the more work that day; a hatched day has an absence). A day opens its plan in quarter hours: a click there makes an entry of a quarter hour, a drag one over the quarter hours it covers. The entries go to the area you used last, else to an area Zeit or Time.',
   'worktime.total': 'Work: {hours} h',
-  'worktime.absent': 'absent on {n} days',
+  'worktime.absent': 'days absent: {n}',
   'worktime.loading': 'reading the figures …',
   'worktime.failed': 'the figures could not be read',
   'worktime.problems': '{n} day files with lines the engine could not read',

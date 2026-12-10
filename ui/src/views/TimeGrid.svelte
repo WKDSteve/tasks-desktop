@@ -229,7 +229,8 @@
     const click = Math.abs(event.clientY - origin.y) < DRAG_PX;
     if (makes === 'time') {
       // a click is the quarter hour it falls in, a drag the quarter hours it covers; the end of the day is 00:00 in
-      // the field of the form (`formOf`)
+      // the field of the form (`formOf`); a move sideways only (a swipe) makes nothing
+      if (click && Math.abs(event.clientX - origin.x) >= DRAG_PX) return;
       const q = click ? quarterRange(s.from, s.from) : quarterRange(s.from, s.to);
       const end = q.end === DAY_MIN ? '00:00' : hhmm(q.end);
       app.openTimeEntry(emptyForm(app.timeArea, s.day, hhmm(q.start), end));

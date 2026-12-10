@@ -706,8 +706,11 @@ export class FakeHub {
   statsRest: Partial<TimeStats> = {};
   statsQueries: Array<{ since: string; until: string }> = [];
   statsError: ApiError | null = null;
+  /** Holds the answer of `timeStats` back until it is settled (figures on their way). */
+  holdStats: Promise<void> | null = null;
   async timeStats(query: { since: string; until: string }): Promise<TimeStats> {
     this.statsQueries.push({ ...query });
+    if (this.holdStats) await this.holdStats;
     if (this.statsError) throw this.statsError;
     const days: TimeStatsPeriod[] = [];
     for (let day = query.since; day <= query.until; day = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)) {

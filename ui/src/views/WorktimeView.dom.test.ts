@@ -97,7 +97,7 @@ describe('Worktime: the month', () => {
     expect(away.getAttribute('aria-label')).toContain('Urlaub');
     expect(away.getAttribute('aria-label')).toContain('keine Arbeit');
     expect(root.querySelector('[data-worktime-status]')?.textContent).toContain('Arbeit: 10:15 h');
-    expect(root.querySelector('[data-worktime-absent]')?.textContent).toContain('an 1 Tagen abwesend');
+    expect(root.querySelector('[data-worktime-absent]')?.textContent).toBe('· Tage abwesend: 1');
   });
 
   it('steps the month and asks again; the span week and year ask their windows, kept for the next visit', async () => {
@@ -124,6 +124,71 @@ describe('Worktime: the month', () => {
     expect(m.hub.statsQueries.at(-1)).toEqual({ since: '2026-01-01', until: '2026-12-31' });
     expect(root.querySelector('[data-worktime-year]')).not.toBeNull();
     expect(cell(root, '2026-11-19').classList.contains('level-4')).toBe(true);
+  });
+
+  it('counts the days with an absence once each, timed ones too, and a day file with bad lines once', async () => {
+    const m = make({ token: 't', now: NOW });
+    made = m;
+    m.hub.capabilities = CAPS;
+    m.hub.statsDays = new Map<string, Partial<TimeStatsPeriod>>([
+      ['2026-11-23', { by_type: [{ type: 'absence', reason: 'vacation', minutes: 0, days: 1, count: 1 }, { type: 'absence', reason: 'holiday', minutes: 0, days: 1, count: 1 }], all_day: [{ id: 'Zeit/2026-11-23#1', area: 'Zeit', type: 'absence', reason: 'vacation', title: '' }, { id: 'Zeit/2026-11-23#2', area: 'Zeit', type: 'absence', reason: 'holiday', title: '' }] }],
+      ['2026-11-24', { by_type: [{ type: 'absence', reason: 'sick', minutes: 240, days: 0, count: 1 }] }],
+    ]);
+    m.hub.statsRest = {
+      // the same vacation in two areas: two day-long entries on one day
+      totals: [{ type: 'absence', reason: 'vacation', minutes: 0, days: 2, count: 2 }, { type: 'absence', reason: 'holiday', minutes: 0, days: 1, count: 1 }, { type: 'absence', reason: 'sick', minutes: 240, days: 0, count: 1 }],
+      problems: [
+        { id: 'Zeit/2026-11-02', message: 'line 3' },
+        { id: 'Zeit/2026-11-02', message: 'line 4' },
+        { id: 'Zeit/2026-11-05', message: 'line 1' },
+      ],
+    } as never;
+    m.hub.doc = snapshot([]);
+    await m.app.start(null);
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted = mount(WorktimeView, { target: root, props: { app: m.app } });
+    await settle();
+    expect(root.querySelector('[data-worktime-absent]')?.textContent).toBe('· Tage abwesend: 2');
+    expect(root.querySelector('[data-worktime-problems]')?.textContent).toContain('2 Tagesdateien');
+  });
+
+  it('shows no figures of the month before while the next one is on its way', async () => {
+    const { m, root } = await show();
+    expect(root.querySelector('[data-worktime-status]')?.textContent).toContain('10:15');
+    let release = (): void => undefined;
+    m.hub.holdStats = new Promise<void>((r) => (release = r));
+    [...root.querySelectorAll<HTMLButtonElement>('.nav button')].at(-1)!.click();
+    await settle();
+    expect(root.querySelector('[data-worktime-heading]')?.textContent).toContain('Dezember');
+    expect(root.querySelector('[data-worktime-status]')?.textContent).not.toContain('10:15');
+    expect(root.querySelectorAll('[data-worktime-row]')).toHaveLength(0);
+    m.hub.holdStats = null;
+    release();
+    await until(() => root.querySelectorAll('[data-worktime-row]').length === 31);
+  });
+
+  it('holds Home and End inside the period, and an arrow beyond it steps to the next period', async () => {
+    const { m, root } = await show();
+    [...root.querySelectorAll<HTMLButtonElement>('.nav button')].at(-1)!.click();
+    await settle();
+    // December 2026 begins on a Tuesday: Home on the 3rd is the 1st, not a Monday of November
+    cell(root, '2026-12-03').focus();
+    press(cell(root, '2026-12-03'), 'Home');
+    await settle();
+    expect(document.activeElement).toBe(cell(root, '2026-12-01'));
+    press(cell(root, '2026-12-01'), 'ArrowLeft');
+    await until(() => document.activeElement === cell(root, '2026-11-30'));
+    expect(m.hub.statsQueries.at(-1)).toEqual({ since: '2026-11-01', until: '2026-11-30' });
+  });
+
+  it('closes the plan of a day when the period steps on', async () => {
+    const { root } = await show();
+    cell(root, TODAY).click();
+    await until(() => root.querySelector('[data-worktime-plan]') !== null);
+    [...root.querySelectorAll<HTMLButtonElement>('.nav button')].at(-1)!.click();
+    await settle();
+    expect(root.querySelector('[data-worktime-plan]')).toBeNull();
   });
 
   it('holds the same figures as a table', async () => {
@@ -192,6 +257,13 @@ describe('Worktime: the plan of a day', () => {
     pointer(col, 'pointermove', 24 * 60 + 30);
     pointer(col, 'pointerup', 24 * 60 + 30);
     expect(m.app.timeDraft?.form).toMatchObject({ start: '23:00', end: '00:00' });
+  });
+
+  it('makes nothing of a move sideways only', async () => {
+    const { m, col } = await plan();
+    col.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 10, clientY: at(14 * 60) }));
+    col.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0, clientX: 90, clientY: at(14 * 60) }));
+    expect(m.app.timeDraft).toBeNull();
   });
 
   it('opens an entry on a click on it, and closes the plan', async () => {

@@ -27,7 +27,9 @@
   const period = $derived(periodOf(span, anchor));
 
   // The figures of the period, read again after every write and every change of the vault.
-  let stats = $state<TimeStats | null>(null);
+  let read = $state<TimeStats | null>(null);
+  // The figures shown are those of the period shown: while the next period is on its way, the old ones are not.
+  const stats = $derived(read !== null && read.since === period.from && read.until === period.to ? read : null);
   let loading = $state(false);
   let failed = $state(false);
   $effect(() => {
@@ -35,22 +37,22 @@
     void app.snapshot?.rev;
     const { from, to } = period;
     if (!app.canTimeStats) {
-      stats = null;
+      read = null;
       return;
     }
     const abort = new AbortController();
     loading = true;
     app
       .timeStatsIn(from, to, abort.signal)
-      .then((read) => {
+      .then((answer) => {
         if (abort.signal.aborted) return;
-        stats = read;
+        read = answer;
         failed = false;
         loading = false;
       })
       .catch(() => {
         if (abort.signal.aborted) return;
-        stats = null;
+        read = null;
         failed = true;
         loading = false;
       });
@@ -61,7 +63,10 @@
   const workOf = (day: string): number => dayRows.get(day)?.work ?? 0;
   const most = $derived(Math.max(0, ...(stats?.days ?? []).map((d) => d.work)));
   const workTotal = $derived((stats?.totals ?? []).filter((x) => x.type === 'work').reduce((n, x) => n + x.minutes, 0));
-  const absentDays = $derived((stats?.totals ?? []).filter((x) => x.type === 'absence').reduce((n, x) => n + x.days, 0));
+  // the days of the window the engine shows an absence on (day-long or timed), each day once
+  const absentDays = $derived((stats?.days ?? []).filter((d) => absencesOf(d.period).length > 0).length);
+  // the engine names a day file once per line it could not read
+  const problemFiles = $derived(new Set((stats?.problems ?? []).map((p) => p.id)).size);
 
   /** The absences of a day (day-long ones first, then timed ones by their reason), each named once. */
   function absencesOf(day: string): string[] {
@@ -97,7 +102,9 @@
   }
 
   // The day whose plan is open, and the day the keys stand on.
-  let chosen = $state<string | null>(null);
+  let picks = $state<string | null>(null);
+  // a day of another period (a step, another span) closes its plan
+  const chosen = $derived(picks !== null && picks >= period.from && picks <= period.to ? picks : null);
   let cursor = $state<string | null>(null);
   const focusDay = $derived(
     cursor !== null && cursor >= period.from && cursor <= period.to ? cursor : app.today >= period.from && app.today <= period.to ? app.today : period.from,
@@ -111,14 +118,17 @@
     cursor = app.today;
   }
   async function chooseDay(day: string): Promise<void> {
-    chosen = day;
+    picks = day;
     cursor = day;
     await tick();
     root?.querySelector<HTMLElement>('[data-worktime-plan]')?.scrollIntoView?.({ block: 'nearest' });
   }
 
   let root: HTMLElement | undefined = $state();
-  /** Arrow keys over the days, Home and End to the ends of the week, Enter or Space open the plan of the day. */
+  /**
+   * Arrow keys over the days (beyond the period: into the next one), Home and End to the ends of the week (inside the
+   * period), Enter or Space open the plan of the day.
+   */
   async function onGridKey(event: KeyboardEvent): Promise<void> {
     if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
     const day = (event.target as HTMLElement).dataset.day;
@@ -129,9 +139,12 @@
       return;
     }
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
-    const next = dayAfterKey('month', day, event.key);
-    if (next === null || next < period.from || next > period.to) return;
+    let next = dayAfterKey('month', day, event.key);
+    if (next === null) return;
     event.preventDefault();
+    if (event.key === 'Home' && next < period.from) next = period.from;
+    else if (event.key === 'End' && next > period.to) next = period.to;
+    else if (next < period.from || next > period.to) picked = next;
     cursor = next;
     await tick();
     const cell = root?.querySelector<HTMLElement>(`[data-day="${next}"]`);
@@ -235,7 +248,7 @@
         {t('worktime.total', { hours: hoursText(workTotal) })}{#if absentDays > 0}<span data-worktime-absent> · {t('worktime.absent', { n: absentDays })}</span>{/if}
         {#if loading}<span> · {t('worktime.loading')}</span>{/if}
         {#if failed}<span data-worktime-failed> · {t('worktime.failed')}</span>{/if}
-        {#if (stats?.problems.length ?? 0) > 0}<span data-worktime-problems> · {t('worktime.problems', { n: stats?.problems.length ?? 0 })}</span>{/if}
+        {#if problemFiles > 0}<span data-worktime-problems> · {t('worktime.problems', { n: problemFiles })}</span>{/if}
       </p>
     {/if}
   </header>
@@ -303,7 +316,7 @@
         <div class="planhead">
           <h3>{t('worktime.plan', { date: longDay(chosen) })}</h3>
           {#if canNew}<p class="hint">{t('worktime.plan.hint')}</p>{/if}
-          <button type="button" class="push" onclick={() => (chosen = null)} data-worktime-plan-close>{t('worktime.plan.close')}</button>
+          <button type="button" class="push" onclick={() => (picks = null)} data-worktime-plan-close>{t('worktime.plan.close')}</button>
         </div>
         <Lazy
           {app}
