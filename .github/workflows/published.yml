@@ -48,14 +48,41 @@ jobs:
           if (-not $refused) { throw 'a wrong checksum did not stop the install' }
           if (Test-Path (Join-Path $env:LOCALAPPDATA 'tasks-desktop\bin\tasks-hub.exe')) { throw 'the program was installed all the same' }
 
-      - name: Install from latest, serve, answer, uninstall
+      - name: Install from latest, Start menu, command, serve, uninstall
         run: |
           $ErrorActionPreference = 'Stop'
+          # What the install leaves on the system, found by what it points at (no name is assumed): the link in the
+          # Start menu, the starter of the command on the PATH of the user, and no login entry (the person turns
+          # that on). The hub has no window of its own: its link opens the page in the browser.
+          $programs = [Environment]::GetFolderPath('Programs')
+          $shell = New-Object -ComObject WScript.Shell
+          function Get-UserPath { [Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ } | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') } }
+          function Get-Links([string] $Target) { @(Get-ChildItem -Path $programs -Filter '*.lnk' -Recurse | Where-Object { $shell.CreateShortcut($_.FullName).TargetPath -eq $Target }) }
+          function Get-RunValues {
+            $run = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue
+            if (-not $run) { return @() }
+            @($run.PSObject.Properties | Where-Object { $_.Name -notlike 'PS*' -and "$($_.Value)" -like '*tasks-hub*' })
+          }
+          $pathBefore = @(Get-UserPath)
+
           & ([scriptblock]::Create((Invoke-RestMethod -Uri "$env:BASE/install.ps1"))) -AllowElevated
           $hub = Join-Path $env:LOCALAPPDATA 'tasks-desktop\bin\tasks-hub.exe'
           if (-not (Test-Path $hub)) { throw "no program at $hub" }
           & $hub --version
           if ($LASTEXITCODE -ne 0) { throw "--version failed ($LASTEXITCODE)" }
+
+          $links = Get-Links $hub
+          if ($links.Count -ne 1) { throw "expected one Start menu link to $hub, found $($links.Count) in $programs" }
+          Write-Host "Start menu: $($links[0].FullName) -> $hub $($shell.CreateShortcut($links[0].FullName).Arguments)"
+          $added = @(Get-UserPath | Where-Object { $pathBefore -notcontains $_ })
+          $starter = $added | ForEach-Object { Join-Path $_ 'tasks-desktop.cmd' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $starter) { throw "no new folder on the PATH of the user holds tasks-desktop.cmd (new: $($added -join ', '))" }
+          & $starter --version
+          if ($LASTEXITCODE -ne 0) { throw "the command tasks-desktop failed ($LASTEXITCODE)" }
+          Write-Host "command: $starter"
+          $run = Get-RunValues
+          if ($run.Count) { throw "the install set a login entry: $($run.Name -join ', ')" }
+
           $server = Start-Process -FilePath $hub -ArgumentList 'serve', '--port', '17999' -PassThru -NoNewWindow
           try {
             $answer = $null
@@ -69,6 +96,13 @@ jobs:
           } finally {
             if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force }
           }
+
           Invoke-WebRequest -UseBasicParsing -Uri "$env:BASE/uninstall.ps1" -OutFile (Join-Path $env:RUNNER_TEMP 'uninstall.ps1')
           & (Join-Path $env:RUNNER_TEMP 'uninstall.ps1') -AllowElevated
           if (Test-Path $hub) { throw "the uninstall left $hub" }
+          if ((Get-Links $hub).Count) { throw 'the uninstall left the Start menu link' }
+          if (Test-Path $starter) { throw "the uninstall left $starter" }
+          $left = @(Get-UserPath | Where-Object { $added -contains $_ })
+          if ($left.Count) { throw "the uninstall left on the PATH of the user: $($left -join ', ')" }
+          if ((Get-RunValues).Count) { throw 'the uninstall left a login entry' }
+          Write-Host 'installed, Start menu link, command on the PATH, no autostart, answered, uninstalled without a trace'
