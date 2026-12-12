@@ -35,6 +35,7 @@ describe('judge', () => {
     expect(judge(msg({ type: 'hello' }))).toMatchObject({ ok: true, request: { type: 'hello' } });
     expect(judge(msg({ type: 'read', what: 'case_tasks', tag: 'sap-1268054' }))).toMatchObject({ ok: true });
     expect(judge(msg({ type: 'read', what: 'checklist', list: '_list-support' }))).toMatchObject({ ok: true });
+    expect(judge(msg({ type: 'read', what: 'task', task: 'SAP-Support/a' }))).toMatchObject({ ok: true, request: { what: 'task', id: 'SAP-Support/a' } });
     expect(judge(msg({ type: 'ops', op: NEW, remind: '+5d' }))).toMatchObject({ ok: true, request: { remind: '+5d' } });
     expect(judge(msg({ type: 'ops', op: { op: 'append_note', id: 'SAP-Support/antwort-senden', text: 'Datei im Fall', if_match: 'e1' } }))).toMatchObject({ ok: true });
     expect(judge(msg({ type: 'ops', op: { op: 'entry_add', list: '_list-support', title: 'Ticket', tags: ['sap-1'], body: 'a\n' } }))).toMatchObject({ ok: true });
@@ -58,6 +59,9 @@ describe('judge', () => {
     expect(no({ type: 'ops', op: { op: 'append_note', id: 'A/b', text: 'a' }, remind: '+1d' })).toBe(false);
     expect(no({ type: 'read', what: 'case_tasks', tag: 'anything' })).toBe(false);
     expect(no({ type: 'read', what: 'snapshot' })).toBe(false);
+    expect(no({ type: 'read', what: 'task' })).toBe(false);
+    expect(no({ type: 'read', what: 'task', task: '../x' })).toBe(false);
+    expect(no({ type: 'read', what: 'task', task: 'SAP-Support' })).toBe(false);
     expect(judge(msg({ from: 'Bad Name', type: 'hello' })).ok).toBe(false);
   });
 
@@ -150,10 +154,13 @@ function harness(over: Partial<HandoffDeps> & { answers?: boolean[] } = {}) {
     channel: { postMessage: (m) => sent.push(m as Record<string, unknown>), addEventListener: () => {} },
     vault: 'tricentis-vault',
     readOnly: false,
-    call: async (method) => {
+    call: async (method, params) => {
       if (method === 'snapshot')
         return { tasks: [{ id: 'SAP-Support/a', title: 'A', status: 'open', area: 'SAP-Support', etag: 'e', tags: ['sap-1268054'], summary: 'secret' }, { id: 'X/b', tags: ['other'] }] };
       if (method === 'checklists') return { items: [{ id: '_list-support', title: 'Support', open: 2, total: 3, etag: 'x' }] };
+      if (method === 'task' && params['id'] === 'SAP-Support/a')
+        return { task: { id: 'SAP-Support/a', title: 'A', status: 'open', area: 'SAP-Support', etag: 'e', tags: ['sap-1268054'], summary: 'secret' }, body: '## Kontext\n\nLog lesen.\n', body_truncated: false, steps: [] };
+      if (method === 'task') return { task: { id: 'X/b', title: 'B', tags: ['other'] }, body: 'private' };
       return { items: [{ id: '_list-support/e', title: 'E', text: 'body', etag: 'e1', tags: [], file: 'f' }] };
     },
     ops: async (request) => {
@@ -189,6 +196,22 @@ describe('startHandoff', () => {
     await h.handle(msg({ id: 'r3', type: 'read', what: 'checklist', list: '_list-support' }));
     expect(h.sent.at(-1)).toMatchObject({ id: 'r3', data: { entries: [{ id: '_list-support/e', text: 'body', etag: 'e1' }] } });
     expect(h.asked.map((q) => q.kind)).toEqual(['read', 'read']);
+  });
+
+  it('hands out one task with its text, only a task of a case', async () => {
+    const h = harness();
+    await h.handle(msg({ type: 'read', what: 'task', task: 'SAP-Support/a' }));
+    expect(h.sent.at(-1)).toMatchObject({
+      id: 'r1',
+      ok: true,
+      data: { task: { id: 'SAP-Support/a', title: 'A', status: 'open', etag: 'e', tags: ['sap-1268054'], body: '## Kontext\n\nLog lesen.\n', body_truncated: false } },
+    });
+    expect(JSON.stringify(h.sent.at(-1))).not.toContain('secret');
+    await h.handle(msg({ id: 'r2', type: 'read', what: 'task', task: 'X/b' }));
+    expect(h.sent.at(-1)).toMatchObject({ id: 'r2', ok: false, error: { code: 'forbidden' } });
+    expect(JSON.stringify(h.sent.at(-1))).not.toContain('private');
+    // asked once, as every read
+    expect(h.asked.map((q) => q.kind)).toEqual(['read']);
   });
 
   it('writes a change only after a yes, then sets the reminder of a new task', async () => {

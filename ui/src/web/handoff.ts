@@ -57,6 +57,7 @@ export interface BlocksDoc {
 export type Request =
   | { type: 'hello' }
   | { type: 'read'; what: 'case_tasks'; tag: string }
+  | { type: 'read'; what: 'task'; id: string }
   | { type: 'read'; what: 'checklists' }
   | { type: 'read'; what: 'checklist'; list: string }
   | { type: 'ops'; op: Op; remind?: string };
@@ -234,6 +235,10 @@ export function judge(data: unknown): Judged {
         const tag = data['tag'];
         return typeof tag === 'string' && CASE_TAG.test(tag) ? { ok: true, id, from, request: { type: 'read', what: 'case_tasks', tag } } : no('no case tag');
       }
+      if (data['what'] === 'task') {
+        const task = data['task'];
+        return typeof task === 'string' && TASK_ID.test(task) ? { ok: true, id, from, request: { type: 'read', what: 'task', id: task } } : no('no task');
+      }
       if (data['what'] === 'checklists') return { ok: true, id, from, request: { type: 'read', what: 'checklists' } };
       if (data['what'] === 'checklist') {
         const list = data['list'];
@@ -374,6 +379,15 @@ export function startHandoff(deps: HandoffDeps): (data: unknown) => Promise<void
         .filter((t) => Array.isArray(t['tags']) && t['tags'].includes(request.tag))
         .map((t) => ({ id: t['id'], title: t['title'], status: t['status'], area: t['area'], etag: t['etag'], tags: t['tags'] }));
       return reply(id, { type: 'answer', ok: true, data: { tasks } });
+    }
+    if (request.what === 'task') {
+      // one task with its text, and only one of a case: what `case_tasks` lists, read in full
+      const doc = await deps.call('task', { id: request.id });
+      const t = isObj(doc['task']) ? doc['task'] : {};
+      const tags = Array.isArray(t['tags']) ? t['tags'] : [];
+      if (!tags.some((g) => typeof g === 'string' && CASE_TAG.test(g))) return fail(id, 'forbidden', 'only a task of a case is handed out');
+      const task = { id: t['id'], title: t['title'], status: t['status'], area: t['area'], etag: t['etag'], tags, body: typeof doc['body'] === 'string' ? doc['body'] : '', body_truncated: doc['body_truncated'] === true };
+      return reply(id, { type: 'answer', ok: true, data: { task } });
     }
     if (request.what === 'checklists') {
       const doc = await deps.call('checklists', {});

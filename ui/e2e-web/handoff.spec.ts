@@ -77,6 +77,12 @@ test('another page reads after an allow and writes a task after a yes; a no writ
   expect(file).toContain('Folgearbeit zum Fall `sap-1268054`.');
   const found = await ask(other, { type: 'read', what: 'case_tasks', tag: 'sap-1268054' });
   expect(found).toMatchObject({ ok: true, data: { tasks: [{ id: 'lib.nvim/antwort-zum-workaround-senden' }] } });
+  // the task of the case with its text, as the engine reads it
+  const one = await ask(other, { type: 'read', what: 'task', task: 'lib.nvim/antwort-zum-workaround-senden' });
+  expect(one).toMatchObject({ ok: true, data: { task: { id: 'lib.nvim/antwort-zum-workaround-senden', title: 'Antwort zum Workaround senden', tags: ['sap-1268054', 'antwort-senden'], body_truncated: false } } });
+  const task = (one['data'] as { task: { body: string; etag: unknown } }).task;
+  expect(task.body).toContain('Folgearbeit zum Fall `sap-1268054`.');
+  expect(typeof task.etag).toBe('string');
 
   // a request outside the set is refused without a question
   expect(await ask(other, { type: 'ops', op: { op: 'done', id: 'lib.nvim/antwort-zum-workaround-senden' } })).toMatchObject({

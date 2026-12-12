@@ -269,7 +269,8 @@ and asks which open tasks carry the tag of its case. A message says nothing abou
 post on the channel), so the page takes only a fixed set and checks it field by field (`judge`): the operations `new`
 (kind `task`, fields `tags` and `actor` only), `append_note`, `entry_add`, `entry_set` (the text only) and a
 reminder after `new`; the reads `case_tasks` (by a case tag, only id, title, status, area, version and tags of the
-matching open tasks), `checklists` and the open entries of one `checklist`. Anything else is refused with its reason.
+matching open tasks), `task` (one task by its id with its text, refused unless it carries a case tag), `checklists`
+and the open entries of one `checklist`. Anything else is refused with its reason.
 Nothing is read before the person allowed reading once in this page (until it is closed); nothing is written before the
 person said yes to that very change, shown in words with the text it writes. A vault opened read-only refuses every change.
 The change goes through the hub's `ops` like the page's own, with its locks and its check of the version read.
