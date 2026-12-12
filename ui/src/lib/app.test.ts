@@ -3617,6 +3617,83 @@ describe('writing', () => {
       expect(app.toast?.undo).toEqual([{ op: 'unpromote', container: 'lib/lua', point: 'cc', id: 'lib/c-compiler', if_match: 'e3' }]);
     });
 
+    it('takes back what is done to a checklist by the engine inverse: a delete, a move, a relist, a pin, a rename', async () => {
+      const { app, hub } = await ready();
+      const result = (op: string, inverse: Record<string, unknown>) =>
+        ({
+          kind: 'tasks.result',
+          ok: true,
+          dry_run: false,
+          results: [{ n: 1, op, id: '_list-a/x', ok: true, outcome: 'changed', changed_ids: [], inverse }],
+        }) as unknown as Result;
+      // a deleted entry comes back under its id, with its tags, text, day, state, place and pin
+      hub.next_ops = result('entry_delete', {
+        op: 'entry_add',
+        id: '_list-a/x',
+        title: 'Milk',
+        tags: ['shop'],
+        body: 'two',
+        fields: { created: '2026-12-01T08:00:00Z', done: '2026-12-02', rank: 3, favorite: true },
+      });
+      await app.write([{ op: 'entry_delete', id: '_list-a/x', if_match: 'e1' }]);
+      const back = [
+        {
+          op: 'entry_add',
+          id: '_list-a/x',
+          title: 'Milk',
+          tags: ['shop'],
+          body: 'two',
+          fields: { created: '2026-12-01T08:00:00Z', done: '2026-12-02', rank: 3, favorite: true },
+        },
+      ];
+      expect(app.toast?.undo).toEqual(back);
+      await app.undo();
+      expect(hub.sent.at(-1)?.ops).toEqual(back);
+
+      // an open entry without tags, text, rank or pin: only what it had
+      hub.next_ops = result('entry_delete', {
+        op: 'entry_add',
+        id: '_list-a/y',
+        title: 'Bread',
+        fields: { created: '2026-12-01T08:00:00Z', favorite: false },
+      });
+      await app.write([{ op: 'entry_delete', id: '_list-a/y', if_match: 'e1' }]);
+      expect(app.toast?.undo).toEqual([{ op: 'entry_add', id: '_list-a/y', title: 'Bread', fields: { created: '2026-12-01T08:00:00Z' } }]);
+
+      // a move goes back to where it stood, on the version it left
+      hub.next_ops = result('entry_move', { op: 'entry_move', id: '_list-a/x', after: '_list-a/w', if_match: 'e2' });
+      await app.write([{ op: 'entry_move', id: '_list-a/x', before: '_list-a/w', if_match: 'e1' }]);
+      expect(app.toast?.undo).toEqual([{ op: 'entry_move', id: '_list-a/x', after: '_list-a/w', if_match: 'e2' }]);
+      hub.next_ops = result('entry_move', { op: 'entry_move', id: '_list-a/x', before: '_list-a/v', if_match: 'e3' });
+      await app.write([{ op: 'entry_move', id: '_list-a/x', after: '_list-a/v', if_match: 'e2' }]);
+      expect(app.toast?.undo).toEqual([{ op: 'entry_move', id: '_list-a/x', before: '_list-a/v', if_match: 'e3' }]);
+      await app.undo();
+      expect(hub.sent.at(-1)?.ops).toEqual([{ op: 'entry_move', id: '_list-a/x', before: '_list-a/v', if_match: 'e3' }]);
+
+      // into another list and back, with the rank it had
+      hub.next_ops = result('entry_relist', { op: 'entry_relist', id: '_list-b/x', list: '_list-a', fields: { rank: 2 }, if_match: 'e4' });
+      await app.write([{ op: 'entry_relist', id: '_list-a/x', list: '_list-b' }]);
+      expect(app.toast?.undo).toEqual([{ op: 'entry_relist', id: '_list-b/x', list: '_list-a', fields: { rank: 2 }, if_match: 'e4' }]);
+
+      // a pin taken back: the old `favorite` goes with the other fields
+      hub.next_ops = result('entry_set', { op: 'entry_set', id: '_list-a/x', title: 'Milk', tags: [], body: '', favorite: false, if_match: 'e5' });
+      await app.write([{ op: 'entry_set', id: '_list-a/x', favorite: true, if_match: 'e4' }]);
+      expect(app.toast?.undo).toEqual([{ op: 'entry_set', id: '_list-a/x', title: 'Milk', tags: [], body: '', favorite: false, if_match: 'e5' }]);
+
+      // a list renamed, an empty list deleted
+      hub.next_ops = result('checklist_set', { op: 'checklist_set', id: '_list-a', title: 'Old', if_match: 'l2' });
+      await app.write([{ op: 'checklist_set', id: '_list-a', title: 'New', if_match: 'l1' }]);
+      expect(app.toast?.undo).toEqual([{ op: 'checklist_set', id: '_list-a', title: 'Old', if_match: 'l2' }]);
+      hub.next_ops = result('checklist_delete', { op: 'checklist_new', id: '_list-a', title: 'Old', fields: { created: '2026-11-30' } });
+      await app.write([{ op: 'checklist_delete', id: '_list-a' }]);
+      expect(app.toast?.undo).toEqual([{ op: 'checklist_new', id: '_list-a', title: 'Old', fields: { created: '2026-11-30' } }]);
+
+      // making an entry or a list has no way back (as a new task)
+      hub.next_ops = result('entry_add', { op: 'entry_delete', id: '_list-a/z', if_match: 'e9' });
+      await app.write([{ op: 'entry_add', list: '_list-a', title: 'New' }]);
+      expect(app.toast?.undo).toBeUndefined();
+    });
+
     it('takes back the XP of a point (the XP it had, or none) and a reward granted, by the engine inverse', async () => {
       const { app, hub } = await ready();
       const result = (inverse: Record<string, unknown>) =>

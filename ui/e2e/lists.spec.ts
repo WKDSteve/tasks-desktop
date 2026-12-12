@@ -489,3 +489,60 @@ test('Lists: a favorite stays on top, several entries are pinned, ticked, moved 
   expect(onDisk()).toEqual([]);
   expect(problems).toEqual([]);
 });
+
+test('Lists: Undo puts a moved entry back (keys and drag) and brings a deleted one back with its title, tags, text and place', async ({
+  page,
+}) => {
+  writeList();
+  const problems = await pair(page, '/#view=lists');
+  await page.locator('[data-lists-choose]').selectOption(LIST);
+  const line = page.locator('[data-lists-line]');
+  for (const title of ['E2e undo one #e2eundo', 'E2e undo two', 'E2e undo three']) {
+    await line.fill(title);
+    await line.press('Enter');
+    await expect(page.locator('[data-entry] [data-entry-open]').filter({ hasText: title.replace(' #e2eundo', '') })).toHaveCount(1);
+  }
+  const titles = page.locator('[data-entry] [data-entry-open]');
+  await expect(titles).toHaveCount(3);
+  const [a, b, c] = (await titles.allTextContents()) as [string, string, string];
+  const row = (title: string) => page.locator('[data-entry]').filter({ hasText: title });
+  const grip = (title: string) => row(title).locator('[data-entry-grip]');
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+
+  // A step down with the keys, taken back: the old order.
+  await grip(a).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(titles).toHaveText([b, a, c], { timeout: WRITE_BUDGET });
+  await undo.click();
+  await expect(titles).toHaveText([a, b, c], { timeout: WRITE_BUDGET });
+
+  // Dragged on top, taken back.
+  await grip(c).dragTo(row(a), { targetPosition: { x: 20, y: 4 } });
+  await expect(titles).toHaveText([c, a, b], { timeout: WRITE_BUDGET });
+  await undo.click();
+  await expect(titles).toHaveText([a, b, c], { timeout: WRITE_BUDGET });
+
+  // The entry with the tag gets a text, then it is deleted and comes back as it was, in its place.
+  const tagged = (await titles.allTextContents()).find((t) => t.startsWith('E2e undo one')) as string;
+  const order = await titles.allTextContents();
+  const entry = row(tagged);
+  await entry.locator('[data-entry-open]').click();
+  await entry.locator('[data-entry-body]').fill('A text to keep');
+  await expect(entry.locator('[data-entry-autosave]')).toHaveText('Saved', { timeout: WRITE_BUDGET });
+  // the lines of each file, sorted: the engine may write the fields of the frontmatter in another order
+  const files = (): Record<string, string[]> =>
+    Object.fromEntries(onDisk().filter((n) => n.endsWith('.md')).map((n) => [n, readFileSync(join(state().vault, LIST, n), 'utf8').split('\n').toSorted()]));
+  const before = files();
+  await entry.locator('[data-entry-delete]').click();
+  await expect(titles).toHaveCount(2, { timeout: WRITE_BUDGET });
+  await undo.click();
+  await expect(titles).toHaveText(order, { timeout: WRITE_BUDGET });
+  await expect(row(tagged).locator('[data-entry-tag="e2eundo"]')).toHaveCount(1);
+  // the entry may still be the open one (the same id): opened only when it is not
+  const open = row(tagged).locator('[data-entry-open]');
+  if ((await open.getAttribute('aria-expanded')) !== 'true') await open.click();
+  await expect(row(tagged).locator('[data-entry-body]')).toHaveValue('A text to keep');
+  // made again by the engine from its inverse: the same files, the same fields (day, rank, tags) and text
+  expect(files()).toEqual(before);
+  expect(problems).toEqual([]);
+});

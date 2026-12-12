@@ -3133,10 +3133,72 @@ export class App {
           ...(typeof inv.done_on === 'string' ? { done_on: inv.done_on } : {}),
           ...(Array.isArray(inv.tags) ? { tags: inv.tags } : {}),
           ...(typeof inv.body === 'string' ? { body: inv.body } : {}),
+          // a pin on top of the list taken back (capability `entry_favorite`)
+          ...(typeof inv.favorite === 'boolean' ? { favorite: inv.favorite } : {}),
           ...(inv.if_match ? { if_match: inv.if_match } : {}),
         });
         continue;
       }
+      // A deleted entry (one without attachments: the engine gives no inverse for one with) made again under its id,
+      // with its title, tags, text, time, state, place and pin.
+      if (inv.op === 'entry_add') {
+        if (typeof inv.title !== 'string') return undefined;
+        const fields = (inv.fields ?? {}) as Record<string, unknown>;
+        inverses.push({
+          op: 'entry_add',
+          id: inv.id,
+          title: inv.title,
+          ...(Array.isArray(inv.tags) && inv.tags.length > 0 ? { tags: inv.tags } : {}),
+          ...(typeof inv.body === 'string' && inv.body !== '' ? { body: inv.body } : {}),
+          fields: {
+            ...(typeof fields['created'] === 'string' ? { created: fields['created'] } : {}),
+            ...(typeof fields['done'] === 'string' && fields['done'] !== '' ? { done: fields['done'] } : {}),
+            ...(typeof fields['rank'] === 'number' ? { rank: fields['rank'] } : {}),
+            ...(fields['favorite'] === true ? { favorite: true } : {}),
+          },
+        });
+        continue;
+      }
+      // A moved entry back to where it stood in the list's own order, on the version the move left.
+      if (inv.op === 'entry_move') {
+        const ifMatch = inv.if_match ? { if_match: inv.if_match } : {};
+        if (typeof inv.after === 'string') inverses.push({ op: 'entry_move', id: inv.id, after: inv.after, ...ifMatch });
+        else if (typeof inv.before === 'string') inverses.push({ op: 'entry_move', id: inv.id, before: inv.before, ...ifMatch });
+        else return undefined;
+        continue;
+      }
+      // An entry moved into another list back into the one it came from, with the rank it had there.
+      if (inv.op === 'entry_relist') {
+        if (typeof inv.list !== 'string') return undefined;
+        const rank = (inv.fields as { rank?: unknown } | undefined)?.rank;
+        inverses.push({
+          op: 'entry_relist',
+          id: inv.id,
+          list: inv.list,
+          ...(typeof rank === 'number' ? { fields: { rank } } : {}),
+          ...(inv.if_match ? { if_match: inv.if_match } : {}),
+        });
+        continue;
+      }
+      // A checklist renamed: its old title; an empty one deleted: made again under its id with its day.
+      if (inv.op === 'checklist_set') {
+        if (typeof inv.title !== 'string') return undefined;
+        inverses.push({ op: 'checklist_set', id: inv.id, title: inv.title, ...(inv.if_match ? { if_match: inv.if_match } : {}) });
+        continue;
+      }
+      if (inv.op === 'checklist_new') {
+        if (typeof inv.title !== 'string') return undefined;
+        const created = (inv.fields as { created?: unknown } | undefined)?.created;
+        inverses.push({
+          op: 'checklist_new',
+          id: inv.id,
+          title: inv.title,
+          ...(typeof created === 'string' ? { fields: { created } } : {}),
+        });
+        continue;
+      }
+      // Deliberately none for `entry_delete` and `checklist_delete`, the inverses of making an entry or a list: a new
+      // task has no way back either, and the delete is one step away (and asks for an entry with attachments).
       if (inv.op === 'reorder') {
         inverses.push({
           op: 'reorder',
