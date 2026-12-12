@@ -24,6 +24,11 @@ return {
     docs = "README.md",
   },
   {
+    id = "tasks.attach-screenshot",
+    title = "Image > Take a screenshot in the detail of a task: the shared screen becomes a PNG in assets/screenshots/ of the task, and its link is filled in",
+    docs = "README.md",
+  },
+  {
     id = "tasks.meetings-make",
     title = "A meeting from a quick line of the palette: nothing written before Create, its cover, a recording, a document; a meeting that is over opens on its result, is ticked and done",
     docs = "README.md",
