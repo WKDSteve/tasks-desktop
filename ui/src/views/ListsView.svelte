@@ -55,6 +55,12 @@
   /** The words of the search as they are asked: a pause in typing, not every key, reads the list again. */
   let asked = $state('');
   let openEntry = $state<string | null>(null);
+  /**
+   * The open entry, once the filter no longer lets it through (a tag deleted, a word of the search typed away while it
+   * saves itself): kept in sight at its place, with what its own writes made, until it is closed. `done`: in the part
+   * "Done".
+   */
+  let kept = $state<{ entry: ChecklistDocument['items'][number]; at: number; done: boolean } | null>(null);
   let line = $state('');
   let adding = $state(false);
   let form = $state<'new' | 'rename' | null>(null);
@@ -90,7 +96,13 @@
   let bulkTo = $state('');
   let bulkBusy = $state(false);
   /** The entries on the page in the order shown: the list, then the part "Done" while it is open. */
-  const shownEntries = $derived(doneOpen ? [...entries, ...doneEntries] : entries);
+  /** The entries of the list and of the part "Done" as drawn: with the open entry kept outside the filter at its place. */
+  const keeping = $derived(kept !== null && kept.entry.id === openEntry ? kept : null);
+  const withKept = (list: typeof entries, done: boolean) =>
+    keeping && keeping.done === done && !list.some((e) => e.id === keeping.entry.id) ? list.toSpliced(Math.min(keeping.at, list.length), 0, keeping.entry) : list;
+  const listEntries = $derived(withKept(entries, false));
+  const doneListEntries = $derived(withKept(doneEntries, true));
+  const shownEntries = $derived(doneOpen ? [...listEntries, ...doneListEntries] : listEntries);
   const otherLists = $derived(lists.filter((l) => l.id !== current));
   const bulkOff = $derived(!canWrite || bulkBusy || chosen.size === 0);
 
@@ -184,6 +196,26 @@
     if (!result) pendingMove = null;
   }
 
+  const sameQuestion = (a: ChecklistFilter, b: ChecklistFilter) =>
+    a.q.trim() === b.q.trim() && a.tag === b.tag && a.since === b.since && a.until === b.until && a.state === b.state;
+
+  /** A write of an entry kept outside the filter: it shows the version that write made (title, tags, text). */
+  type Saved = { on: string; etag: string; title: string; tags: string[]; text: string };
+  /**
+   * The last write of the open entry: an entry kept outside the filter after it (the list read again) shows it, laid
+   * only over the version that write stood on (a newer one from elsewhere is not covered by an older write).
+   */
+  let lastSaved: { id: string; saved: Saved } | null = null;
+  function withSaved(entry: ChecklistDocument['items'][number]): ChecklistDocument['items'][number] {
+    if (lastSaved?.id !== entry.id || lastSaved.saved.on !== entry.etag) return entry;
+    const { etag, title, tags, text } = lastSaved.saved;
+    return { ...entry, etag, title, tags, text };
+  }
+  function keepSaved(id: string, saved: Saved): void {
+    lastSaved = { id, saved };
+    if (kept?.entry.id === id) kept = { ...kept, entry: withSaved(kept.entry) };
+  }
+
   /** The list came again after a move: the place is said (a status message) and the grip has the focus again. */
   async function settleMove(): Promise<void> {
     const moved = pendingMove;
@@ -268,6 +300,26 @@
         // chosen for the next step on the chosen ones. Only on that move: a part folded by hand stays folded.
         const wasInList = new Set(entries.map((e) => e.id));
         const came = (done?.items ?? []).some((e) => wasInList.has(e.id) && (e.id === openEntry || chosen.has(e.id)));
+        // The open entry the filter no longer lets through stays in sight, at its place, until it is closed: only when
+        // the same question was read again (a filter changed by hand hides it, as it says) and the list lost no entry
+        // (one deleted or moved away, here or elsewhere, goes).
+        const doneNow = done?.items ?? [];
+        const stays = openEntry !== null && (answer.items.some((e) => e.id === openEntry) || doneNow.some((e) => e.id === openEntry));
+        const again =
+          doc !== null &&
+          doc.list.id === answer.list.id &&
+          answer.total >= doc.total &&
+          shownQuery !== null &&
+          shownSplit === split &&
+          sameQuestion(shownQuery, query);
+        if (openEntry === null || stays || !again) kept = null;
+        else if (keeping === null) {
+          const inList = listEntries.findIndex((e) => e.id === openEntry);
+          const inDone = doneListEntries.findIndex((e) => e.id === openEntry);
+          const at = inList >= 0 ? inList : inDone;
+          const was = inList >= 0 ? listEntries[inList] : doneListEntries[inDone];
+          kept = was ? { entry: withSaved(was), at, done: inList < 0 } : null;
+        }
         doc = answer;
         entries = answer.items;
         nextOffset = answer.next_offset;
@@ -685,10 +737,10 @@
             </p>
           {/if}
         {/if}
-        {#if entries.length === 0 && doneMatching === 0}
+        {#if listEntries.length === 0 && doneMatching === 0 && doneListEntries.length === 0}
           <p class="none" data-lists-empty>{t(doc.total === 0 ? 'lists.empty' : 'lists.empty_filtered')}</p>
         {:else}
-          {#if entries.length === 0}
+          {#if listEntries.length === 0}
             <!-- No open entry: all are done, or (with words, a tag or days) none of the open ones matches. -->
             <p class="none" data-lists-all-done>{t(narrowed ? 'lists.empty_filtered' : 'lists.all_done')}</p>
           {:else}
@@ -726,14 +778,17 @@
               dropAt = null;
             }}
           >
-            {#each entries as e (e.id)}
+            {#each listEntries as e (e.id)}
+              {@const outside = keeping?.entry.id === e.id}
               <ChecklistItem
                 {app}
                 entry={e}
                 open={openEntry === e.id}
                 {canWrite}
                 ontoggle={() => (openEntry = openEntry === e.id ? null : e.id)}
-                {movable}
+                movable={movable && !outside}
+                {outside}
+                onsaved={(saved) => keepSaved(e.id, saved)}
                 onstep={(delta) => void move(stepOp(entries, e.id, delta), true)}
                 drop={dropAt?.id === e.id ? dropAt.place : null}
                 {selecting}
@@ -747,19 +802,21 @@
             <button type="button" disabled={loadingMore} onclick={() => void more()} data-lists-more>{t('lists.more')}</button>
           {/if}
           {/if}
-          {#if shownSplit && doneMatching > 0}
+          {#if shownSplit && (doneMatching > 0 || doneListEntries.length > 0)}
             <!-- The done entries, gathered below the list: folded until opened, their entries drawn only when open. -->
             <details class="done-part" bind:open={doneOpen} data-lists-done>
               <summary data-lists-done-toggle>{t('lists.done_part', { n: doneMatching })}</summary>
               {#if doneOpen}
                 <ul class="entries" aria-label={t('lists.done_part.list')}>
-                  {#each doneEntries as e (e.id)}
+                  {#each doneListEntries as e (e.id)}
                     <ChecklistItem
                       {app}
                       entry={e}
                       open={openEntry === e.id}
                       {canWrite}
                       ontoggle={() => (openEntry = openEntry === e.id ? null : e.id)}
+                      outside={keeping?.entry.id === e.id}
+                      onsaved={(saved) => keepSaved(e.id, saved)}
                       {selecting}
                       selected={chosen.has(e.id)}
                       onselect={(range) => pick(e.id, range)}

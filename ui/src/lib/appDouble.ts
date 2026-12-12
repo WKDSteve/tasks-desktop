@@ -861,7 +861,14 @@ export class FakeHub {
     if (!list) throw new ApiError(404, 'not_found', 'no such list');
     const all = this.checklistEntries.get(query.id) ?? [];
     // The state of the filter as the engine reads it (an entry is done when it carries the day it was ticked).
-    const matched = query.state === undefined ? all : all.filter((e) => (e.done !== undefined) === (query.state === 'done'));
+    // The tag and the words as the engine reads them: the tag one of the entry's, every word in the title, text or tags.
+    const words = (query.q ?? '').toLowerCase().split(/\s+/).filter((w) => w !== '');
+    const matched = all.filter(
+      (e) =>
+        (query.state === undefined || (e.done !== undefined) === (query.state === 'done')) &&
+        (query.tag === undefined || e.tags.includes(query.tag)) &&
+        words.every((w) => `${e.title}\n${e.text ?? ''}\n${e.tags.join(' ')}`.toLowerCase().includes(w)),
+    );
     const offset = query.offset ?? 0;
     const size = this.checklistPageSize ?? 100;
     const items = matched.slice(offset, offset + size);

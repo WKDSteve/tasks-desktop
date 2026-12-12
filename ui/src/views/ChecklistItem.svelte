@@ -36,6 +36,8 @@
     selected = false,
     onselect,
     favorable = false,
+    outside = false,
+    onsaved,
   }: {
     app: App;
     entry: ChecklistEntry;
@@ -55,6 +57,10 @@
     onselect?: (range: boolean) => void;
     /** The engine pins favorites on top of the list (`entry_favorite`): a star to pin this one. */
     favorable?: boolean;
+    /** Open, it no longer matches the filter of the list: kept in sight until it is closed, with a mark that says so. */
+    outside?: boolean;
+    /** A write of the fields went through: the version it stood on (`on`) and the one it made, with what it wrote. */
+    onsaved?: (saved: { on: string; etag: string; title: string; tags: string[]; text: string }) => void;
   } = $props();
   /** The grip is held: only then the row can be dragged (a drag from the fields would take the selection of a text). */
   let grabbed = $state(false);
@@ -250,6 +256,9 @@
         maybe = null;
         lastUndo = result ? (app.undoOf(result) ?? null) : null;
         autosave = 'saved';
+        if (typeof answer.etag_after === 'string') {
+          onsaved?.({ on: sentOn, etag: answer.etag_after, title: values.title, tags: values.tags === '' ? [] : values.tags.split(' '), text: values.text });
+        }
       } else {
         doneSent = null;
         favoriteSent = null;
@@ -737,6 +746,7 @@
       data-entry-open>{markHidden(entry.title)}</button
     >
     {#each entry.tags as tag (tag)}<span class="tag" data-entry-tag={tag}>#{markHidden(tag)}</span>{/each}
+    {#if outside && open}<span class="outside" role="status" data-entry-outside>{t('entry.outside')}</span>{/if}
     {#if files.length > 0}<span class="files" data-entry-files>📎 {t('lists.attachments', { n: files.length })}</span>{/if}
     <span class="day">{dayOf(entry.created)}{entry.done ? ` · ${t('entry.done_on', { day: entry.done })}` : ''}</span>
   </div>
@@ -939,6 +949,10 @@
   .day {
     font-size: 0.8rem;
     color: var(--muted);
+  }
+  .outside {
+    font-size: 0.8rem;
+    color: var(--warn);
   }
   .tag {
     border: 1px solid var(--border);
