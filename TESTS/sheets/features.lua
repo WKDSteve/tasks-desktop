@@ -29,6 +29,11 @@ return {
     docs = "README.md",
   },
   {
+    id = "tasks.copy-formats",
+    title = "Copy text of a task as rich text (HTML beside the Markdown) or as it is, into the real clipboard",
+    docs = "README.md",
+  },
+  {
     id = "tasks.meetings-make",
     title = "A meeting from a quick line of the palette: nothing written before Create, its cover, a recording, a document; a meeting that is over opens on its result, is ticked and done",
     docs = "README.md",
