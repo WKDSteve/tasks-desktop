@@ -6,14 +6,13 @@
   // stands, then the answer the engine took apart, as a proposal: nothing is written until "Adopt", and the follow-up
   // task a review proposes is made only on its own click.
   import type { App } from '../lib/app.svelte';
-  import { translate, type Key } from '../lib/i18n';
+  import { type Key } from '../lib/i18n';
+  import { answerTexts, type AnswerKey } from '../lib/answerTexts';
   import { markHidden } from '../lib/text';
 
   let { app }: { app: App } = $props();
-  const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
-
-  // The words of the hand-over's title stand here, not in the language files: the start of the page does not carry them.
-  const handoffTitle = $derived(app.lang === 'de' ? 'Zusammenfassung der Übergabe' : 'Summary of the hand-over');
+  // The words the start of the page does not carry (the hand-over's title) come from lib/answerTexts.ts.
+  const t = (key: Key | AnswerKey, params: Record<string, string | number> = {}) => answerTexts.t(app.lang, key, params);
 
   let dialog: HTMLDialogElement | undefined = $state();
   const view = $derived(app.answer);
@@ -37,7 +36,7 @@
   onclose={() => app.closeAnswer()}
 >
   {#if view}
-    <h2 id="answer-title">{view.kind === 'handoff' ? handoffTitle : t(view.kind === 'review-done' ? 'answer.title.review' : 'answer.title.decision')}</h2>
+    <h2 id="answer-title">{t(view.kind === 'handoff' ? 'answer.title.handoff' : view.kind === 'review-done' ? 'answer.title.review' : 'answer.title.decision')}</h2>
     <p class="what">{markHidden(view.title)} <code translate="no">{view.id}</code></p>
     {#if view.phase === 'waiting'}
       <p class="status" role="status">

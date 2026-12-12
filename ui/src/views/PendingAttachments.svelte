@@ -4,7 +4,8 @@
   // open: the thing does not exist yet. `App.attachAll` sends them after it was made, one by one, each through the
   // hub's upload to the engine (`attach`), which makes a plain file the folder of its assets.
   import type { App } from '../lib/app.svelte';
-  import { translate, type Key } from '../lib/i18n';
+  import { type Key } from '../lib/i18n';
+  import { pendingAttachmentsTexts, type PendingKey } from '../lib/pendingAttachmentsTexts';
 
   let {
     app,
@@ -12,15 +13,8 @@
     screenshot = $bindable(false),
   }: { app: App; files?: File[]; screenshot?: boolean } = $props();
 
-  const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
-  // The words of this part stand here, not in the language files: the start of the page does not carry them.
-  const de = $derived(app.lang === 'de');
-  const words = $derived({
-    pending: de ? 'Nach dem Anlegen anhängen' : 'Attach once it is made',
-    files: de ? 'Dateien von diesem Rechner' : 'Files from this computer',
-    list: de ? 'Anzuhängende Dateien' : 'Files to attach',
-  });
-  const removeLabel = (name: string) => (de ? `${name} nicht anhängen` : `Do not attach ${name}`);
+  // The words of this part come from lib/pendingAttachmentsTexts.ts: the start of the page does not carry them.
+  const t = (key: Key | PendingKey, params: Record<string, string | number> = {}) => pendingAttachmentsTexts.t(app.lang, key, params);
 
   function picked(input: HTMLInputElement): void {
     const chosen = [...(input.files ?? [])];
@@ -33,19 +27,19 @@
 
 {#if app.canAttach}
   <fieldset class="pending">
-    <legend>{words.pending}</legend>
+    <legend>{t('pending.legend')}</legend>
     <label class="file" data-hint={t('hint.form.task.files')}>
-      <span>{words.files}</span>
+      <span>{t('pending.files')}</span>
       <input type="file" multiple onchange={(e) => picked(e.currentTarget)} />
     </label>
     {#if files.length > 0}
-      <ul aria-label={words.list}>
+      <ul aria-label={t('pending.list')}>
         {#each files as file, i (`${file.name}-${file.size}-${i}`)}
           <li>
             <span class="name">{file.name}</span>
             <button
               type="button"
-              aria-label={removeLabel(file.name)}
+              aria-label={t('pending.remove', { name: file.name })}
               onclick={() => (files = files.filter((_, j) => j !== i))}>×</button
             >
           </li>
