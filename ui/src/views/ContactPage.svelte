@@ -70,7 +70,7 @@
   bind:this={dialog}
   class="contact-page"
   use:floating={{ kind: 'contact-page', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
-  use:closeOnBackdrop={{ closeable: () => true }}
+  use:closeOnBackdrop
   aria-labelledby="contact-page-title"
   onclose={() => app.closeContact()}
 >

@@ -268,7 +268,7 @@
   bind:this={dialog}
   class="meeting-page"
   use:floating={{ kind: 'meeting-page', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
-  use:closeOnBackdrop={{ closeable: () => true }}
+  use:closeOnBackdrop
   aria-labelledby="meeting-page-title"
   onclose={() => app.closeMeeting()}
 >

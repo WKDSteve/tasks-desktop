@@ -93,6 +93,32 @@ test('the agenda takes the chosen proposals of the open tasks and their question
   }
 });
 
+test('the page of a meeting closes on Escape and on its backdrop, the way of the browser (closedby)', async ({ page }) => {
+  const today = '2026-11-11';
+  await page.clock.setFixedTime(new Date(`${today}T10:00:00Z`));
+  const dir = join(state().vault, 'lib.nvim', 'MEETINGS');
+  mkdirSync(dir, { recursive: true });
+  const meetingFile = join(dir, 'ext-e2e-m02.md');
+  writeFileSync(meetingFile, `---\ntitle: Ext e2e m02\nstatus: planned\ndate: ${addDays(today, 2)}\ntime: "11:00"\nduration: 30m\n---\n`);
+  try {
+    const problems = await pair(page, '/#view=calendar');
+    const chip = page.locator('.chip[data-meeting="lib.nvim/ext-e2e-m02"]');
+    const dialog = page.locator('dialog.meeting-page');
+    await chip.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute('closedby', 'any');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await chip.click();
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(4, 4);
+    await expect(dialog).toBeHidden();
+    expect(problems).toEqual([]);
+  } finally {
+    if (existsSync(meetingFile)) removeFile(meetingFile);
+  }
+});
+
 test.describe('a meeting of another zone', () => {
   // the browser in Vienna: the expected times come from the same reckoning as the page (zones.ts), so the test holds
   // on every day of the year, summer time or not

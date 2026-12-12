@@ -90,6 +90,14 @@ test('Contacts: the list shows what a person is, searches, filters and opens the
   await expect(dialog.locator('[data-contact-phone]')).toHaveAttribute('href', 'tel:+43' + '15550199');
   await expect(dialog.locator('[data-contact-notes]')).toHaveText('Likes tea.');
   await expectAccessible(page, 'the page of a contact');
+  // Nothing to lose on it: the browser closes it on its backdrop by itself (closedby), Escape too.
+  await expect(dialog).toHaveAttribute('closedby', 'any');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await rick.click();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(4, 4);
+  await expect(dialog).toBeHidden();
   expect(problems).toEqual([]);
 });
 
