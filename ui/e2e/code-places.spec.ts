@@ -72,3 +72,26 @@ test('Betrifft: the places of a task by repo with GitHub, a new place written th
     removeFile(commitLinks());
   }
 });
+
+test('Betrifft at the width of a phone: a long path wraps, the page does not scroll sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  mkdirSync(join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks'), { recursive: true });
+  writeFileSync(commitLinks(), '{ "version": 1, "github": { "octo-e2e": ["lib.nvim"] } }\n');
+  const long = 'lua/a-rather-long-folder-name-of-the-repo/and-a-second-long-folder-name/with-a-long-file-name-too.lua';
+  writeFileSync(taskFile(), `---\ntitle: E2e code places task\nstatus: open\ncode: [${long}#M.read]\n---\n\nThe places.\n`);
+  try {
+    const problems = await pair(page, '/#view=list');
+    await page.getByRole('button', { name: new RegExp(String.raw`^lib\.nvim/${SLUG} `) }).click();
+    const place = page.locator(`[data-code-places] [data-code-place="${long}#M.read"]`);
+    await expect(place.locator('[data-code-file]')).toBeVisible();
+    await expect(place.locator('code')).toHaveText(`${long}#M.read`);
+    const sideways = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
+    expect(sideways).toBeLessThanOrEqual(0);
+    const box = await page.locator('[data-code-places]').boundingBox();
+    expect(box && box.x + box.width).toBeLessThanOrEqual(375);
+    expect(problems).toEqual([]);
+  } finally {
+    removeFile(taskFile());
+    removeFile(commitLinks());
+  }
+});

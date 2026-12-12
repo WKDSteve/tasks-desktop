@@ -63,4 +63,23 @@ describe('the addresses on GitHub', () => {
       expect(fileHref(bad), bad).toBeNull();
     }
   });
+
+  it('a dot segment, also written with %2e, and a repository named .. are refused: the link stays in its repository', () => {
+    for (const bad of [
+      'https://github.com/o/r/blob/HEAD/%2e%2e/%2e%2e/%2e%2e/%2e%2e/evil/repo',
+      'https://github.com/o/r/blob/HEAD/a/.%2E/b',
+      'https://github.com/o/r/blob/HEAD/a/%2e./b',
+      'https://github.com/o/r/blob/HEAD/a/%2E',
+      'https://github.com/o/r/blob/HEAD/a/./b',
+      'https://github.com/o/..',
+    ]) {
+      expect(fileHref(bad), bad).toBeNull();
+    }
+    expect(repoHref('https://github.com/o/..')).toBeNull();
+    expect(repoHref('https://github.com/o/.')).toBeNull();
+    // a dot in a name is no segment
+    expect(repoHref('https://github.com/o/.github')).toBe('https://github.com/o/.github');
+    expect(repoHref('https://github.com/o/a..b')).toBe('https://github.com/o/a..b');
+    expect(fileHref('https://github.com/o/r/blob/HEAD/.github/a..b.yml')).toBe('https://github.com/o/r/blob/HEAD/.github/a..b.yml');
+  });
 });
