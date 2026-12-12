@@ -60,11 +60,10 @@ export function withTile(prefs: TilePrefs, id: TileId, shown: boolean): TilePref
 
 /**
  * The choice after the person ticked `shown` among the tiles there are now. A tile that is not there now (its number
- * is missing today) keeps what was chosen for it. An empty choice is "as it came": a view without a tile shows
- * nothing, and the reset of the choice empties it.
+ * is missing today) keeps what was chosen for it. An empty choice is no tile: the reset of the choice gives the tiles
+ * as they come (`defaults` of the MultiSelect, StatsTiles.svelte), not an empty one.
  */
 export function withShown(prefs: TilePrefs, available: readonly TileId[], shown: readonly string[]): TilePrefs {
-  if (shown.length === 0) return defaultTilePrefs();
   let next = prefs;
   for (const id of available) next = withTile(next, id, shown.includes(id));
   return next;

@@ -10,7 +10,7 @@
   import type { TaskEntry } from '../lib/contract';
   import { formatNumber, translate, type Key } from '../lib/i18n';
   import { cutOf, figureFilter, filterFor, STAT_DIMS, statsOf, type Figure, type StatDim, type StatFigures } from '../lib/stats';
-  import { dimOf, dimTile, numberTile, shownTiles, withShown, withTile, type NumberTile, type TileId } from '../lib/statsTiles';
+  import { DEFAULT_TILES, dimOf, dimTile, numberTile, shownTiles, withShown, withTile, type NumberTile, type TileId } from '../lib/statsTiles';
   import { bucketClass, bucketLabel, bucketName, dimHint } from '../lib/statsWords';
   import { contextTarget } from 'appkit-ui/contextmenu';
   import { figureTarget } from '../lib/context';
@@ -61,6 +61,8 @@
     ...STAT_DIMS.map(dimTile),
   ]);
   const shown = $derived(shownTiles(app.statsTiles, available));
+  // The tiles as they come, of the ones there are now: the reset, the x and Delete of the choice put them back.
+  const delivered = $derived(available.filter((id) => DEFAULT_TILES.includes(id)));
   const hidden = $derived(available.length - shown.length);
   const isShown = (id: TileId): boolean => shown.includes(id);
   /** The name of a tile: the number's, or "By <field>" (an effort is a number and a field). */
@@ -167,6 +169,7 @@
           note={t('stats.tiles.note')}
           options={available.map((id) => ({ value: id, label: tileLabel(id) }))}
           selected={shown}
+          defaults={delivered}
           onchange={(next) => app.setStatsTiles(withShown(app.statsTiles, available, next))}
           clearLabel={t('stats.tiles.reset')}
           resetLabel={t('stats.tiles.reset')}

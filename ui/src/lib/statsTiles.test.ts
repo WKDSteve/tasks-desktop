@@ -63,11 +63,11 @@ describe('the tiles of the statistics', () => {
     expect(shownTiles(all, available)).toEqual(available);
   });
 
-  it('the choice sets what is ticked, and an empty choice is the tiles as they came', () => {
+  it('the choice sets what is ticked, and an empty choice is no tile, not the tiles as they came', () => {
     const picked: TileId[] = ['n:open', 'd:tag'];
     const prefs = withShown(defaultTilePrefs(), ALL_TILES, picked);
     expect(shownTiles(prefs)).toEqual(picked);
-    expect(isDefaultTiles(withShown(prefs, ALL_TILES, []))).toBe(true);
+    expect(shownTiles(withShown(prefs, ALL_TILES, []))).toEqual([]);
     expect(isDefaultTiles(withShown(prefs, ALL_TILES, DEFAULT_TILES))).toBe(true);
   });
 

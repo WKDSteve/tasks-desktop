@@ -5,7 +5,7 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import { task } from '../lib/fixtures';
-import { withTile } from '../lib/statsTiles';
+import { ALL_TILES, isDefaultTiles, withShown, withTile } from '../lib/statsTiles';
 import StatsView from './StatsView.svelte';
 
 type Made = ReturnType<typeof make>;
@@ -85,6 +85,36 @@ describe('StatsView, the effort of the tasks the filter keeps', () => {
     await settle();
     await vi.waitFor(() => expect(m.hub.estimates.length).toBe(1));
     await vi.waitFor(() => expect(target.querySelector('[data-figure="effort"]')).not.toBeNull());
+  });
+});
+
+describe('StatsView, the choice of the tiles', () => {
+  it('the last tick taken away leaves no tile; the x gives the tiles as they come', async () => {
+    const m = make({ token: 't' });
+    made = m;
+    m.hub.doc = snapshot([task('pub/alpha', { status: 'open' })]);
+    await m.app.start(null);
+    m.app.setStatsTiles(withShown(m.app.statsTiles, ALL_TILES, ['n:open']));
+    const target = document.createElement('div');
+    document.body.append(target);
+    m.app.setView('stats');
+    mounted = mount(StatsView, { target, props: { app: m.app } });
+    flushSync();
+    await settle();
+    expect([...target.querySelectorAll('[data-tile]')].map((el) => el.getAttribute('data-tile'))).toEqual(['n:open']);
+    target.querySelector<HTMLButtonElement>('.pick button.trigger')!.click();
+    await settle();
+    const open = [...target.querySelectorAll<HTMLInputElement>('.pick .popup input[type="checkbox"]')].find((box) => box.checked)!;
+    open.click();
+    await settle();
+    expect(target.querySelectorAll('[data-tile]')).toHaveLength(0);
+    expect(isDefaultTiles(m.app.statsTiles)).toBe(false);
+    target.querySelector<HTMLButtonElement>('.pick button.clear')!.click();
+    await settle();
+    // The tiles there are now are back as they come (a number the engine did not give keeps what was chosen for it).
+    const drawn = [...target.querySelectorAll('[data-tile]')].map((el) => el.getAttribute('data-tile'));
+    expect(drawn).toEqual(expect.arrayContaining(['n:open', 'n:ready', 'd:status', 'd:kind']));
+    expect(drawn).not.toContain('d:tag');
   });
 });
 
