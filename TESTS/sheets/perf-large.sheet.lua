@@ -81,7 +81,7 @@ local HELPERS = [==[(() => {
     if (kind === 'url') return c.toDataURL('image/jpeg', 0.85);
     return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.95));
   };
-  // A write that must have changed a file: one that changed nothing would be timed without the scan after it.
+  // A write that must have changed a file: one that changed nothing would time no write of the engine at all.
   const changed = (d) => {
     if (!d.results.some((e) => (e.changed_ids ?? []).length > 0)) throw new Error('nothing changed: ' + JSON.stringify(d.results));
     return d;
@@ -266,7 +266,8 @@ local sheet = {
       max = START,
     },
 
-    -- the hub alone, from the page: what the engine and the scan after a write cost
+    -- the hub alone, from the page: how long a write takes until the hub answers (the engine writes; since 2b4ef69c
+    -- the scan runs behind the answer, so the names say "hub answer", no longer "engine and scan", from 2026-12-12 on)
     api(
       "api - write without a change (engine only)",
       "const t = performance.now(); const d = await p.op([{ op: 'set', id: '"
@@ -276,17 +277,17 @@ local sheet = {
         .. "return performance.now() - t;"
     ),
     api(
-      "api - status change (engine and scan)",
+      "api - status change (hub answer)",
       "return p.timed(async () => p.changed(await p.op([{ op: 'set', id: '"
         .. OTHER
         .. "', patch: { status: p.flip() } }])));"
     ),
     api(
-      "api - new task (engine and scan)",
+      "api - new task (hub answer)",
       "return p.timed(async () => p.changed(await p.op([{ op: 'new', area: 'perf-00', title: 'Perf new ' + Date.now() }])));"
     ),
     api(
-      "api - task done (engine and scan)",
+      "api - task done (hub answer)",
       "const made = await p.op([{ op: 'new', area: 'perf-00', title: 'Perf done ' + Date.now() }]); "
         .. "const id = made.results[0].id; "
         .. "const preview = await p.req('/api/tasks/done_preview?id=' + id); "
@@ -296,7 +297,7 @@ local sheet = {
     -- after TARGET in turn, so every run writes), and to another area (`move_area`: the file is renamed and every place
     -- that names the old id is written; a new task each run, so nothing names it and the vault does not fill up).
     api(
-      "api - task reordered (engine and scan)",
+      "api - task reordered (hub answer)",
       "window.__before = !window.__before; const where = window.__before ? { before: '"
         .. TARGET
         .. "' } : { after: '"
@@ -307,7 +308,7 @@ local sheet = {
         .. "', ...where }])));"
     ),
     api(
-      "api - task moved to another area (engine and scan)",
+      "api - task moved to another area (hub answer)",
       "const made = await p.op([{ op: 'new', area: 'perf-00', title: 'Perf move ' + Date.now() }]); "
         .. "const id = made.results[0].id; "
         .. "return p.timed(async () => p.changed(await p.op([{ op: 'move_area', id, to_area: 'perf-01' }])));",
