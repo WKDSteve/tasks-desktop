@@ -29,6 +29,8 @@
   import type { Op } from '../lib/api';
   import { checklistCsv, checklistFileName, checklistMarkdown, checklistSheet, type ChecklistWords } from '../lib/checklistExport';
   import { csvSeparatorFor } from '../lib/export';
+  import { MARKDOWN_COPIES } from '../lib/copyAs';
+  import type { CopyFormat } from 'appkit-ui/copy';
   import { markHidden } from '../lib/text';
   import ChecklistItem from './ChecklistItem.svelte';
 
@@ -520,7 +522,11 @@
     };
   }
 
-  async function exportAs(kind: 'markdown' | 'csv' | 'print' | 'png'): Promise<void> {
+  /**
+   * The entries the filter shows, saved as a file, printed, as a picture, or onto the clipboard (`how` 'copy': the
+   * Markdown in `as`, as the other exports copy it, `lib/copyAs.ts`; CSV as it is).
+   */
+  async function exportAs(kind: 'markdown' | 'csv' | 'print' | 'png', how: 'save' | 'copy' = 'save', as: CopyFormat = 'raw'): Promise<void> {
     if (current === null || currentList === null) return;
     note = '';
     try {
@@ -536,6 +542,16 @@
           kind === 'markdown'
             ? checklistMarkdown(currentList.title, items, w)
             : checklistCsv(items, w, csvSeparatorFor(app.env.preferredLanguages[0]));
+        if (how === 'copy') {
+          const result = await app.clip(text, kind === 'markdown' ? as : 'raw');
+          note =
+            result === 'copied'
+              ? t('lists.export.copied', { n: items.length })
+              : result === 'text'
+                ? t('lists.export.copied_text', { n: items.length })
+                : t('lists.export.copy_failed');
+          return;
+        }
         const saved = app.env.out.save(
           checklistFileName(current, day, kind === 'markdown' ? 'md' : 'csv'),
           text,
@@ -604,11 +620,17 @@
           disabled={!canWrite || currentList.total > 0}
           onclick={() => void deleteList()}>{t('lists.delete')}</button
         >
-        <details class="export" data-lists-export>
+        <details class="export" data-lists-export ontoggle={(e) => e.currentTarget.open && void app.preloadCopy().catch(() => undefined)}>
           <summary data-hint={t('lists.export.hint')}>{t('lists.export')}</summary>
           <div class="menu" role="group" aria-label={t('lists.export')}>
             <button type="button" data-export="markdown" onclick={() => void exportAs('markdown')}>{t('lists.export.markdown')}</button>
             <button type="button" data-export="csv" onclick={() => void exportAs('csv')}>{t('lists.export.csv')}</button>
+            {#each MARKDOWN_COPIES as copy (copy.as)}
+              <button type="button" data-export="copy-{copy.as}" onclick={() => void exportAs('markdown', 'copy', copy.as)}
+                >{t('export.copy', { format: t(copy.format) })}</button
+              >
+            {/each}
+            <button type="button" data-export="copy-csv" onclick={() => void exportAs('csv', 'copy')}>{t('export.copy', { format: 'CSV' })}</button>
             <button type="button" data-export="print" onclick={() => void exportAs('print')}>{t('lists.export.print')}</button>
             {#if app.canPng}
               <button type="button" data-export="png" onclick={() => void exportAs('png')}>{t('lists.export.png')}</button>

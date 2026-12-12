@@ -4,7 +4,7 @@
 // export as Markdown, an entry opened and changed, the delete of an entry with attachments asked first. The engine's
 // reading (the #tags, the filter itself) is the browser tests'.
 import { flushSync, mount, tick, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import type { ChecklistDocument, ChecklistEntry } from '../lib/contract';
 import type { ChecklistQuery } from '../lib/api';
@@ -268,6 +268,31 @@ describe('the tab Lists', () => {
     expect(m.files[0]?.text).toContain('## Eintrag a');
     expect(m.files[0]?.text).toContain('## ~~Eintrag b~~');
     expect(root.querySelector('[data-lists-note]')?.textContent).toBe('2 Einträge gespeichert.');
+  });
+
+  it('copies what the filter shows as Markdown, as rich text, with the links written out and as CSV', async () => {
+    const { m, root } = await boot();
+    const exportMenu = root.querySelector<HTMLDetailsElement>('[data-lists-export]')!;
+    exportMenu.open = true;
+    exportMenu.dispatchEvent(new Event('toggle'));
+    root.querySelector<HTMLButtonElement>('[data-export="copy-raw"]')!.click();
+    await settle();
+    expect(m.copied).toHaveLength(1);
+    expect(m.copied[0]).toContain('# Support');
+    expect(m.copied[0]).toContain('## Eintrag a');
+    expect(root.querySelector('[data-lists-note]')?.textContent).toBe('2 Einträge kopiert.');
+    root.querySelector<HTMLButtonElement>('[data-export="copy-html"]')!.click();
+    await vi.waitFor(() => expect(m.copiedAs).toHaveLength(1));
+    expect(m.copiedAs[0]?.text).toContain('## Eintrag a');
+    expect(m.copiedAs[0]?.html).toContain('<h2');
+    root.querySelector<HTMLButtonElement>('[data-export="copy-plain"]')!.click();
+    await vi.waitFor(() => expect(m.copiedAs).toHaveLength(2));
+    expect(m.copiedAs[1]?.html).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-export="copy-csv"]')!.click();
+    await vi.waitFor(() => expect(m.copied).toHaveLength(2));
+    expect(m.copied[1]).toContain('Eintrag a');
+    expect(m.copied[1]).not.toContain('# Support');
+    expect(m.files).toEqual([]);
   });
 
   it('opens an entry and sends what changed of it', async () => {
