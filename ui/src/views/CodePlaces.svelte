@@ -72,7 +72,6 @@
     };
   });
 
-
   async function open(place: string): Promise<void> {
     try {
       await app.env.hub.openCodePlace(task.id, place);

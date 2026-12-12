@@ -302,7 +302,8 @@
         const came = (done?.items ?? []).some((e) => wasInList.has(e.id) && (e.id === openEntry || chosen.has(e.id)));
         // The open entry the filter no longer lets through stays in sight, at its place, until it is closed: only when
         // the same question was read again (a filter changed by hand hides it, as it says) and the list lost no entry
-        // (one deleted or moved away, here or elsewhere, goes).
+        // (one deleted or moved away, here or elsewhere, goes). Counted, not by id: when one is added elsewhere as the open
+        // one goes, it stays in sight until it is closed (its next write is refused and says so).
         const doneNow = done?.items ?? [];
         const stays = openEntry !== null && (answer.items.some((e) => e.id === openEntry) || doneNow.some((e) => e.id === openEntry));
         const again =
