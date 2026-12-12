@@ -143,6 +143,8 @@
    * turn. Only a vault shown read only shuts them.
    */
   const editable = $derived(!app.readOnly);
+  /** The fields take input: not while the page switches to another vault (it loads again; what is typed would be lost). */
+  const typing = $derived(editable && !app.switchingVault);
 
   /** What of the fields differs from `stored` (an empty title is not sent: the old one stays). */
   function changes(): { patch: { title?: string; tags?: string[]; body?: string }; now: typeof stored } | null {
@@ -192,11 +194,20 @@
       return running;
     }
     if (changes() === null && doneWanted === null && favoriteWanted === null) return Promise.resolve();
-    running = run().finally(() => {
-      running = null;
-      // A version read while the writes were on their way was not judged then.
-      if (open) judge(entry.etag);
-    });
+    // A write that throws (not one the engine refused: `app.write` answers those) ends failed, with what was typed kept
+    // in the fields; the chain, a handover and the switch of vault waiting for it go on.
+    running = run()
+      .catch(() => {
+        failedCode = '';
+        reason = '';
+        told = false;
+        autosave = 'failed';
+      })
+      .finally(() => {
+        running = null;
+        // A version read while the writes were on their way was not judged then.
+        if (open) judge(entry.etag);
+      });
     return running;
   }
 
@@ -322,6 +333,12 @@
             // Its draft is in these fields already.
             app.checklistDrafts.delete(entry.id);
           })
+          // The handover refused (its writes threw): failed, with what was typed in the fields, not left on "Saving".
+          .catch(() => {
+            told = false;
+            reason = '';
+            autosave = 'failed';
+          })
           .finally(() => {
             running = null;
             if (!open) return;
@@ -400,7 +417,7 @@
   // A change of a field: written a moment after the last one.
   $effect(() => {
     const now = fields();
-    if (!open || !editable) return;
+    if (!open || !typing) return;
     untrack(() => {
       if (autosave === 'conflict') return;
       if (now.title !== stored.title || now.tags !== stored.tags || now.text !== stored.text) schedule();
@@ -461,9 +478,11 @@
     // Read by the continuation above only once the writes ended, after it is set here.
     const leaving: ChecklistLeaving = { ...typed, done };
     app.checklistLeaving.set(id, leaving);
-    void done.finally(() => {
-      if (app.checklistLeaving.get(id) === leaving) app.checklistLeaving.delete(id);
-    });
+    void done
+      .finally(() => {
+        if (app.checklistLeaving.get(id) === leaving) app.checklistLeaving.delete(id);
+      })
+      .catch(() => undefined);
   });
 
   /** "Undo" beside "Saved": the last pause written is taken back (the fields take the version that makes). */
@@ -767,7 +786,7 @@
               maxlength="300"
               required
               spellcheck="true"
-              disabled={!editable}
+              disabled={!typing}
               aria-invalid={titleMissing ? 'true' : undefined}
               aria-describedby={titleMissing ? `entry-title-error-${entry.id}` : undefined}
               data-entry-title
@@ -777,11 +796,11 @@
         </div>
         <label class="field" data-hint={t('entry.tags.hint')}>
           <span>{t('entry.tags')}</span>
-          <input bind:value={tags} spellcheck="false" disabled={!editable} data-entry-tags />
+          <input bind:value={tags} spellcheck="false" disabled={!typing} data-entry-tags />
         </label>
         <div class="field wide">
           <label for="entry-text-{entry.id}" data-hint={t('entry.text.hint')}>{t('entry.text')}</label>
-          <MarkdownToolbar target={textField} labels={mdLabels} disabled={!editable} />
+          <MarkdownToolbar target={textField} labels={mdLabels} disabled={!typing} />
           <textarea
             id="entry-text-{entry.id}"
             bind:this={textField}
@@ -790,7 +809,7 @@
             rows="6"
             maxlength="20000"
             spellcheck="true"
-            disabled={!editable}
+            disabled={!typing}
             onpaste={pasteText}
             data-entry-body
           ></textarea>

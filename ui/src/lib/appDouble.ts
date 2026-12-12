@@ -1045,8 +1045,11 @@ export class FakeHub {
     this.codeOpened.push(`${id} ${place}`);
     if (this.vaultError) throw this.vaultError;
   }
+  /** While set, a switch of vault is not answered yet (the page waits for the hub). */
+  holdSelect: Promise<void> | null = null;
   async selectVault(name: string): Promise<void> {
     this.vaultCalls.push(`select ${name}`);
+    if (this.holdSelect) await this.holdSelect;
     if (this.vaultError) throw this.vaultError;
   }
   /** The state of the repos: what was asked (`<id>` or `<id> fresh`), and what the hub answers for an id (none: it fails). */

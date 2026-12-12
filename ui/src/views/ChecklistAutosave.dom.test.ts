@@ -894,4 +894,69 @@ describe('an open entry the filter hides and shows again', () => {
     expect(root.querySelector('[data-entry-conflict]')).not.toBeNull();
     expect(m.app.hasChecklistUnsaved).toBe(true);
   });
+
+  it('ends failed, with what was typed, when the writes it hands over throw; the switch of vault does not throw', async () => {
+    const { m, root } = await boot();
+    filterByState(m);
+    await vi.waitFor(() => expect(m.app.vaultList).not.toBeNull());
+    // Not a refusal of the engine (`app.write` answers those): the write itself throws.
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const write = vi.spyOn(m.app, 'write').mockImplementation(async () => {
+      await held;
+      throw new Error('broken');
+    });
+    type(field(root, 'body'), 'Getippt');
+    await pause();
+    expect(write).toHaveBeenCalledTimes(1);
+    await state(root, 'done');
+    await state(root, 'all');
+    release();
+    await settle();
+    expect(field<HTMLTextAreaElement>(root, 'body').value).toBe('Getippt');
+    expect(field(root, 'failed')).not.toBeNull();
+    expect(status(root)).not.toMatch(/Speichert|Saving/);
+    expect(m.app.hasChecklistUnsaved).toBe(true);
+    // what waits for the writes is told the truth, nothing throws
+    await expect(m.app.saveChecklists()).resolves.toBe(false);
+    // the hub writes again: the switch writes what was typed first, then goes
+    write.mockRestore();
+    await m.app.selectVault('native');
+    expect(sent(m).at(-1)).toEqual({ op: 'entry_set', id: ID, if_match: 'sha256:a', body: 'Getippt' });
+    expect(m.hub.vaultCalls).toEqual(['select native']);
+  });
+});
+
+describe('the switch of vault', () => {
+  it('takes no more input into an entry once what was typed is saved and the hub switches', async () => {
+    const { m, root } = await boot();
+    await vi.waitFor(() => expect(m.app.vaultList).not.toBeNull());
+    type(field(root, 'body'), 'Vor dem Wechsel');
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    m.hub.holdSelect = held;
+    const switching = m.app.selectVault('native');
+    await settle();
+    // written first, then the hub is asked; meanwhile the fields take no input
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: ID, if_match: 'sha256:a', body: 'Vor dem Wechsel' }]);
+    expect(m.hub.vaultCalls).toEqual(['select native']);
+    expect(field<HTMLTextAreaElement>(root, 'body').disabled).toBe(true);
+    expect(field<HTMLInputElement>(root, 'tags').disabled).toBe(true);
+    expect(field<HTMLInputElement>(root, 'title').disabled).toBe(true);
+    // a change that gets in anyway (not by a key: the field is disabled) starts no write of its own
+    type(field(root, 'body'), 'Danach');
+    await pause();
+    expect(sent(m)).toHaveLength(1);
+    release();
+    await switching;
+    expect(m.reloads()).toBe(1);
+  });
+
+  it('gives the fields back when the hub does not switch', async () => {
+    const { m, root } = await boot();
+    await vi.waitFor(() => expect(m.app.vaultList).not.toBeNull());
+    m.hub.vaultError = new ApiError(500, 'broken', 'the hub errs');
+    await m.app.selectVault('native');
+    await settle();
+    expect(m.reloads()).toBe(0);
+    expect(field<HTMLTextAreaElement>(root, 'body').disabled).toBe(false);
+  });
 });

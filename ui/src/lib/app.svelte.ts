@@ -819,14 +819,22 @@ export class App {
   }
 
   async saveChecklists(): Promise<boolean> {
-    await Promise.all([
+    // Settled, not all: a write that throws (a handover refused) leaves its entry failed, the others still go through,
+    // and what is not saved is counted below.
+    await Promise.allSettled([
       ...[...this.checklistFlush.values()].map((flush) => flush()),
       ...[...this.checklistLeaving.values()].map((leaving) => leaving.done),
     ]);
     // An entry hung in again while they were on their way goes on with what was typed into it since.
-    await Promise.all([...this.checklistFlush.values()].map((flush) => flush()));
+    await Promise.allSettled([...this.checklistFlush.values()].map((flush) => flush()));
     return !this.hasChecklistUnsaved;
   }
+
+  /**
+   * The page is switching to another vault and loads again: what was typed is written (`saveChecklists`), and from
+   * then on an entry takes no more input (it would stand only in a timer when the page loads again).
+   */
+  switchingVault = $state(false);
 
   async whenIdle(): Promise<void> {
     if (!this.saving) return;
@@ -7221,13 +7229,20 @@ export class App {
       this.say('error', 'vault.switch.unsaved');
       return;
     }
-    const done = await this.vaultsState.select(name, async () => {
-      // The list that is cached belongs to the vault that was left.
-      await this.env.cache.clear();
-      // The areas, tags and plans of a filter are those of the vault that was left; the empty one is the new vault's.
-      this.#hubVault = name;
-      this.filter = freshFilter();
-    });
+    this.switchingVault = true;
+    let done = false;
+    try {
+      done = await this.vaultsState.select(name, async () => {
+        // The list that is cached belongs to the vault that was left.
+        await this.env.cache.clear();
+        // The areas, tags and plans of a filter are those of the vault that was left; the empty one is the new vault's.
+        this.#hubVault = name;
+        this.filter = freshFilter();
+      });
+    } finally {
+      // Not switched: the entries take input again. Switched: the page loads again, they stay as they are.
+      if (!done) this.switchingVault = false;
+    }
     if (done) (this.env.reload ?? (() => undefined))();
   }
 
