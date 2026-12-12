@@ -5,6 +5,7 @@
 // without it; a point without a block says so. The texts are the plan's and are never put in as HTML.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../lib/api';
 import { make, snapshot } from '../lib/appDouble';
 import type { PathDocument, PathNode, PathProgress, Result } from '../lib/contract';
 import { task } from '../lib/fixtures';
@@ -200,5 +201,103 @@ describe('task float of a learning point', () => {
     await vi.waitFor(() => expect(page.querySelector('dialog[data-exercise]')).toBeNull());
     await settle();
     expect(point(page, 'ls').contains(document.activeElement)).toBe(true);
+  });
+  it('keeps the float and what is typed when reading the path again fails', async () => {
+    const { m, page } = await show();
+    const float = await openFloat(page, 'ls');
+    type(float, 'total 12');
+    // Every read of the path from now on fails (a write and the change it causes each read it again).
+    for (let i = 0; i < 4; i += 1) {
+      const refused = Promise.reject(new ApiError(503, 'busy', 'the engine is busy'));
+      refused.catch(() => undefined);
+      m.hub.pathGates.push(refused);
+    }
+    const asked = m.hub.pathCalls.length;
+    m.app.writes += 1;
+    await vi.waitFor(() => expect(m.hub.pathCalls.length).toBeGreaterThan(asked));
+    await settle();
+    const still = page.querySelector<HTMLDialogElement>('dialog[data-exercise]');
+    expect(still).not.toBeNull();
+    expect(still!.querySelector('textarea')!.value).toBe('total 12');
+    expect(page.querySelector('[data-path-reread-failed]')).not.toBeNull();
+  });
+
+  it('a point without a key whose name moves to a new point above closes the float with a hint and writes nothing', async () => {
+    const { m, page } = await show();
+    const keyless = (): PathDocument => {
+      const d = doc();
+      return { ...d, nodes: [node(1, { label: 'Üben: ls', note: BLOCK }), ...d.nodes.slice(1)] } as PathDocument;
+    };
+    m.hub.pathDocs.set('all/cli', keyless());
+    m.app.writes += 1;
+    await vi.waitFor(() => expect(page.querySelector('[data-point="#1"]')).not.toBeNull());
+    const float = await openFloat(page, '#1');
+    type(float, 'total 12');
+    const grown = keyless();
+    grown.path = { ...grown.path, etag: 'e2' };
+    grown.nodes = [node(1, { label: 'Üben: ls', note: '**Aufgabe:** Ein anderer Punkt.\n**Nachweis:** Zeig es.\n**Ergebnis:**' }), ...grown.nodes.map((n) => ({ ...n, index: n.index + 1, line: n.line + 1 }))];
+    m.hub.pathDocs.set('all/cli', grown);
+    m.app.writes += 1;
+    await vi.waitFor(() => expect(page.querySelector('[data-point="#2"]')).not.toBeNull());
+    await settle();
+    const open = page.querySelector<HTMLElement>('dialog[data-exercise]');
+    if (open) button(open, 'data-exercise-learned').click();
+    await settle();
+    expect(sentOps(m)).toEqual([]);
+    expect(open).toBeNull();
+    expect(m.app.toast?.kind).toBe('error');
+  });
+  describe('two points without a key under the same label', () => {
+    const OTHER = '**Aufgabe:** Ein anderer Punkt.\n**Nachweis:** Zeig es.\n**Ergebnis:**';
+    const twins = (): PathDocument => {
+      const d = doc();
+      return {
+        ...d,
+        nodes: [node(1, { label: 'Üben: ls', note: OTHER }), node(2, { label: 'Üben: ls', note: BLOCK }), ...d.nodes.slice(1).map((n) => ({ ...n, index: n.index + 1, line: n.line + 1 }))],
+      } as PathDocument;
+    };
+    async function floatOnSecond(m: Made, page: HTMLElement): Promise<HTMLElement> {
+      m.hub.pathDocs.set('all/cli', twins());
+      m.app.writes += 1;
+      await vi.waitFor(() => expect(page.querySelector('[data-point="#2"]')).not.toBeNull());
+      const float = await openFloat(page, '#2');
+      type(float, 'total 12');
+      return float;
+    }
+    async function readAgain(m: Made, page: HTMLElement, nodes: PathNode[], shows: string): Promise<void> {
+      const d = twins();
+      m.hub.pathDocs.set('all/cli', { ...d, path: { ...d.path, etag: 'e2' }, nodes } as PathDocument);
+      m.app.writes += 1;
+      await vi.waitFor(() => expect(page.querySelector(`[data-point="${shows}"]`)).not.toBeNull());
+      await settle();
+    }
+
+    it('the one above goes and one comes below: the float closes with a hint and writes nothing', async () => {
+      const { m, page } = await show();
+      await floatOnSecond(m, page);
+      const d = twins();
+      // The second point is now the first of its label; the name it had ("the second Üben: ls") is the new one at the end.
+      const nodes = [{ ...d.nodes[1]!, index: 1, line: 11 }, ...d.nodes.slice(2).map((n) => ({ ...n, index: n.index - 1, line: n.line - 1 })), node(5, { label: 'Üben: ls', note: OTHER })];
+      await readAgain(m, page, nodes, '#5');
+      const open = page.querySelector<HTMLElement>('dialog[data-exercise]');
+      if (open) button(open, 'data-exercise-learned').click();
+      await settle();
+      expect(sentOps(m)).toEqual([]);
+      expect(open).toBeNull();
+      expect(m.app.toast?.kind).toBe('error');
+    });
+
+    it('one more comes at the end: the float stays with what is typed and writes into its own point', async () => {
+      const { m, page } = await show();
+      await floatOnSecond(m, page);
+      const d = twins();
+      await readAgain(m, page, [...d.nodes, node(6, { label: 'Üben: ls', note: OTHER })], '#6');
+      const open = page.querySelector<HTMLElement>('dialog[data-exercise]');
+      expect(open).not.toBeNull();
+      expect(open!.querySelector('textarea')!.value).toBe('total 12');
+      button(open!, 'data-exercise-learned').click();
+      await vi.waitFor(() => expect(sentOps(m)).toHaveLength(1));
+      expect(sentOps(m)[0]).toMatchObject({ op: 'node_set', point: '#2', state: 'learned', result: 'total 12', if_match: 'e2' });
+    });
   });
 });

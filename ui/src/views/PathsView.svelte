@@ -170,13 +170,16 @@
         editingLevels = false;
         editingHead = false;
       }
+      keepExercise(doc, answer);
       doc = answer;
       docProblem = false;
       keepEditing(answer);
       sayLevel(answer);
     } catch {
       if (mine !== askedPath) return;
-      doc = null;
+      // A failed read again of the path on screen (busy, a time limit) keeps the tree and the float with what is typed
+      // in it; it is said above the tree. Only a path that was never read shows the failure in its place.
+      if (doc?.path.id !== id) doc = null;
       docProblem = true;
     } finally {
       if (mine === askedPath) reading = false;
@@ -230,6 +233,39 @@
             : node.promoted === undefined);
     if (fits) return;
     editing = null;
+    app.tell('error', 'paths.conflict');
+  }
+
+  /**
+   * The task float after the path was read again. A point without a key is followed by its name from `pointIds`:
+   * `label:<n>:<label>`, the n-th point without a key under that label. That name still stands for the same point only
+   * while the points of that label up to it are the same ones: each with the same parent and the same points before
+   * and after it (by their names). When one of them came, went or moved, the name may now stand for another point, so
+   * the float closes and says so instead of writing into the wrong one; a point of the label that comes later in the
+   * path (not right after it) changes nothing.
+   */
+  function keepExercise(before: PathDocument | null, read: PathDocument): void {
+    const id = exercising;
+    const named = id === null ? null : /^label:(\d+):(.*)$/s.exec(id);
+    if (named === null || before === null || before.path.id !== read.path.id) return;
+    const upTo = Number(named[1]) + 1;
+    const label = named[2]!;
+    const places = (nodes: readonly PathNode[]): string[] => {
+      const names = pointIds(nodes);
+      const name = (node: PathNode | undefined) => (node === undefined ? '' : (names.get(node.index) ?? ''));
+      return nodes
+        .flatMap((node, at) =>
+          (node.key === undefined || node.key === '') && node.label.trim() === label
+            ? [[name(nodes.find((n) => n.index === node.parent)), name(nodes[at - 1]), name(nodes[at + 1])].join('\u0000')]
+            : [],
+        )
+        .slice(0, upTo);
+    };
+    const was = places(before.nodes);
+    const is = places(read.nodes);
+    if (is.length === upTo && is.every((place, at) => place === was[at])) return;
+    exercising = null;
+    exerciseOpener = null;
     app.tell('error', 'paths.conflict');
   }
 
@@ -689,6 +725,9 @@
         {:else if !doc || doc.path.id !== chosen}
           <p class="none" role="status">{chosen === '' ? t('paths.choose') : t('paths.reading')}</p>
         {:else}
+          {#if docProblem}
+            <p class="none" role="alert" data-path-reread-failed>{t('paths.path_failed')} <button type="button" onclick={() => void readPath(chosen)}>{t('paths.retry')}</button></p>
+          {/if}
           {@const progress = doc.progress}
           {@const title = markHidden(doc.path.title)}
           <h3>{title}</h3>
