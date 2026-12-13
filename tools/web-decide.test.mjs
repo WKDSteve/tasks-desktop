@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { decide } from "./web-decide.mjs";
+import { decide, newestGreen } from "./web-decide.mjs";
 
 let repo;
 const ids = {};
@@ -75,4 +75,23 @@ test("publishes when the page came from a branch off the line, or from a commit 
 
 test("a commit that is not there is an error, not a quiet stop", () => {
   assert.throws(() => decide(repo, "0".repeat(40), built("page")), /no commit/);
+});
+
+test("builds the newest green commit that has the run's commit, whichever waiting run is left", () => {
+  // The web run of "page" waited and was replaced by that of the older "base" (its CI ended later): base's run
+  // builds the newest green state, in any order of the list, and passes over red, unknown and side commits.
+  const greens = [ids.base, ids.side, "f".repeat(40), ids.page, ids.docs];
+  assert.equal(newestGreen(repo, ids.base, greens), ids.docs);
+  assert.equal(newestGreen(repo, ids.base, [...greens].reverse()), ids.docs);
+  assert.equal(decide(repo, newestGreen(repo, ids.base, greens), built("base")).go, true);
+  // Nothing green ahead of it: the run's own commit.
+  assert.equal(newestGreen(repo, ids.logo, greens), ids.logo);
+  assert.equal(newestGreen(repo, ids.page, []), ids.page);
+});
+
+test("the CLI prints the commit it decided on", () => {
+  const run = spawnSync(process.execPath, [join(import.meta.dirname, "web-decide.mjs"), `--repo=${repo}`, `--sha=${ids.base}`,
+    `--green=${ids.page},${ids.docs}`, `--subject=${built("base")}`], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, `sha=${ids.docs}\ngo=true\n`);
 });

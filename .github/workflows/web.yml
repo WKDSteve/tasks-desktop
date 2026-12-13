@@ -46,8 +46,8 @@ defaults:
     shell: C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -e -o pipefail {0}
 
 jobs:
-  # Which commit is built, and whether at all: after a CI run only its commit, only when the run was green and
-  # tools/web-decide.mjs finds it newer than the published page and changing it.
+  # Which commit is built, and whether at all: after a green CI run the newest green commit of main that has the run's
+  # commit, when tools/web-decide.mjs finds it newer than the published page and changing it.
   decide:
     if: >-
       ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push'
@@ -55,30 +55,54 @@ jobs:
       && github.event.workflow_run.head_repository.full_name == github.repository) }}
     runs-on: [self-hosted, windows]
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read        # the CI runs of main: which commits are green
     outputs:
       go: ${{ steps.decide.outputs.go }}
       sha: ${{ steps.decide.outputs.sha }}
     steps:
+      # After a CI run: main (the green commits ahead of the run's own are on it), else the commit of the tag or the start.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           persist-credentials: false
           fetch-depth: 0
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.sha }}
+      # The subject of the last commit of tasks-web names the commit it was built from (Publish to tasks-web). Read in a
+      # step of its own: a git error fails it (an assignment keeps the exit code of its $(...); an argument would not).
+      - id: published
+        if: ${{ github.event_name == 'workflow_run' }}
+        run: |
+          last="$(git ls-remote https://github.com/WKDSteve/tasks-web HEAD | cut -f1)"
+          git fetch --quiet --depth=1 https://github.com/WKDSteve/tasks-web "$last"
+          subject="$(git log -1 --format=%s FETCH_HEAD)"
+          echo "subject=$subject" >> "$GITHUB_OUTPUT"
+      # The commits of main whose CI run is green. A concurrency group holds one waiting run, and a run that starts
+      # waiting replaces it (GitHub's docs on `concurrency`, `queue: single`): when the CI run of an older commit ends
+      # after that of a newer one, the newer one's web run is cancelled while it waits. The run that is left builds
+      # the newest green commit that has its own (tools/web-decide.mjs), as rolling.yml does, so no newer page waits
+      # for the next push.
+      - id: green
+        if: ${{ github.event_name == 'workflow_run' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          green="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=100" --jq '.workflow_runs[].head_sha' | tr '\n' ',')"
+          echo "commits=$green" >> "$GITHUB_OUTPUT"
       - id: decide
         env:
           EVENT: ${{ github.event_name }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          SUBJECT: ${{ steps.published.outputs.subject }}
+          GREEN: ${{ steps.green.outputs.commits }}
         run: |
-          sha="$(git rev-parse HEAD)"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
           if [ "$EVENT" != workflow_run ]; then
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
             echo "go=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # The subject of the last commit of tasks-web names the commit it was built from (Publish to tasks-web);
-          # tools/web-decide.mjs says whether this one is newer and changes the page (a git error fails the step).
-          last="$(git ls-remote https://github.com/WKDSteve/tasks-web HEAD | cut -f1)"
-          git fetch --quiet --depth=1 https://github.com/WKDSteve/tasks-web "$last"
-          node tools/web-decide.mjs --sha="$sha" --subject="$(git log -1 --format=%s FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+          # Whether the newest green commit that has this run's commit is newer than the page and changes it (sha=, go=).
+          node tools/web-decide.mjs --sha="$RUN_SHA" --green="$GREEN" --main=HEAD --subject="$SUBJECT" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: decide

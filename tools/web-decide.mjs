@@ -1,10 +1,17 @@
 #!/usr/bin/env node
 // Whether web.yml publishes a commit to tasks-web after a CI run (the job `decide`):
 //
-//   node tools/web-decide.mjs --sha=<commit> --subject=<subject of the last commit of tasks-web> [--repo=<dir>]
+//   node tools/web-decide.mjs --sha=<commit> --subject=<subject of the last commit of tasks-web>
+//                             [--green=<ids>] [--main=<ref>] [--repo=<dir>]
 //
-// Prints `go=true` or `go=false` (for $GITHUB_OUTPUT) and, on stderr, why. The subject names the commit the published
-// page was built from ("tasks.html, built from tasks-desktop@<sha> (main)"). Not published:
+// Prints `sha=<the commit to build>` and `go=true` or `go=false` (for $GITHUB_OUTPUT) and, on stderr, why.
+// `--green` lists the commits of main whose CI run is green (comma separated, any order): the commit decided on is the
+// newest of them that has `--sha` and is on `--main` (the tip of main, default HEAD; `newestGreen`), not `--sha`
+// itself. A concurrency group of GitHub holds one waiting run, and a run that starts waiting replaces the one that
+// waited: when the CI run of an older commit ends after that of a newer one, the waiting web run of the newer one is
+// cancelled. The run that is left builds the newest green state all the same (as rolling.yml does), so no newer page
+// waits for the next push. The subject names the commit the published page was built from ("tasks.html, built from
+// tasks-desktop@<sha> (main)"). Not published:
 // - the same commit, or one the published commit already contains (a CI run that ends after a newer one);
 // - a commit with nothing changed for the page since the published one (`ui/`, `engine.lock`, and what the page
 //   bundles from outside `ui/`: the help `README.md` and `docs/*.md`, the logos in `assets/icons/`): the page would
@@ -42,6 +49,23 @@ export function publishedCommit(repo, subject) {
   return run.code === 0 ? run.out : null;
 }
 
+/**
+ * The newest of `greens` (commits whose CI run is green, any order) on the line of `sha`: the one furthest ahead that
+ * has `sha` and that `line` (the tip of main) has; `sha` itself when none does. A green commit that is not here, or
+ * not on `line` (a branch), is passed over.
+ */
+export function newestGreen(repo, sha, greens, line = "HEAD") {
+  const head = git(repo, ["rev-parse", "--verify", `${sha}^{commit}`]);
+  if (head.code !== 0) throw new Error(`no commit ${sha}: ${head.err}`);
+  let target = head.out;
+  for (const green of greens) {
+    const known = git(repo, ["rev-parse", "--verify", "--quiet", `${green}^{commit}`]);
+    if (known.code !== 0 || known.out === target) continue;
+    if (isAncestor(repo, target, known.out) && isAncestor(repo, known.out, line)) target = known.out;
+  }
+  return target;
+}
+
 /** { go, why } for the commit `sha` against the page named by `subject`. */
 export function decide(repo, sha, subject) {
   const head = git(repo, ["rev-parse", "--verify", `${sha}^{commit}`]);
@@ -65,8 +89,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }),
   );
   try {
-    const { go, why } = decide(args.repo || process.cwd(), args.sha || "HEAD", args.subject ?? "");
+    const repo = args.repo || process.cwd();
+    const greens = (args.green ?? "").split(/[\s,]+/).filter(Boolean);
+    const sha = newestGreen(repo, args.sha || "HEAD", greens, args.main || "HEAD");
+    const { go, why } = decide(repo, sha, args.subject ?? "");
     console.error(why);
+    console.log(`sha=${sha}`);
     console.log(`go=${go}`);
   } catch (error) {
     console.error(String(error instanceof Error ? error.message : error));
