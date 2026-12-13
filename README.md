@@ -1284,6 +1284,8 @@ that fails, the state file) to that without a real hub. CI runs these steps, and
 which the wrapper waits out), and the step fails when a `tasks-desktop-*`, `tasks-web-*` or `hub-testkit-*` is left in it.
 That count is not strict, because Chrome, Playwright and Node keep caches of their own in the temp dir.
 
+Debug and test builds carry line tables only (`[profile.dev] debug = "line-tables-only"`): backtraces keep file and line, but a debugger shows no local variables. For that, build once with `CARGO_PROFILE_DEV_DEBUG=full`.
+
 ## Settings
 
 `config.json` in the config folder (`%APPDATA%\tasks-desktop` on Windows, or
