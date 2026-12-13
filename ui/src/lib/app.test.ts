@@ -4261,12 +4261,21 @@ describe('writing', () => {
       { steps_ticked: 2 },
       { ends_routine: true },
       { next_round: { due: '2027-01-05' } },
+      { starts_routines: [{ id: 'pub/weekly', after: 'pub/a' }] },
     ]) {
       app.cancelFinish();
       hub.previews.set('pub/a', more as never);
       await app.startFinish('pub/a');
       expect(app.finishing?.id, JSON.stringify(more)).toBe('pub/a');
     }
+    expect(hub.sent).toHaveLength(0);
+  });
+
+  it('asks every time when the engine cannot name the routines a finish starts (no done_preview_routines)', async () => {
+    const { app, hub } = await ready([], { capabilities: ['reorder', 'plan_new', 'eff_prio', 'estimate', 'plan_for', 'check'] });
+    app.setConfirmDone(false);
+    await app.startFinish('pub/a');
+    expect(app.finishing?.id).toBe('pub/a');
     expect(hub.sent).toHaveLength(0);
   });
 

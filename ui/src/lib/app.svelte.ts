@@ -358,10 +358,15 @@ export interface LoggedMessage {
 
 /**
  * Whether a finish has nothing beside the file that the toast could not take back (`inverseOf`): no plan or project
- * it closes, no steps it ticks, no round of a routine it starts or ends. Only such a finish goes without the question.
+ * it closes, no steps it ticks, no round of a routine it starts or ends, no routine waiting for it (`repeat_after`) that
+ * it starts. Only such a finish goes without the question. `routinesKnown`: the engine names the routines it starts
+ * (`starts_routines`, capability `done_preview_routines`); an engine without it may start one unseen, so every finish
+ * asks there.
  */
-export function quietFinish(preview: DonePreview): boolean {
+export function quietFinish(preview: DonePreview, { routinesKnown }: { routinesKnown: boolean }): boolean {
   return (
+    routinesKnown &&
+    (preview.starts_routines?.length ?? 0) === 0 &&
     !preview.closes_plan &&
     !preview.closes_project &&
     (preview.steps_ticked ?? 0) === 0 &&
@@ -4913,9 +4918,10 @@ export class App {
       }
       // Without the question the finish is written at once with the engine's confirmation, but only where the toast
       // can take all of it back: what closes a plan or a project, ticks steps or starts or ends a round of a routine
-      // has no way back (`inverseOf`), so the dialog says it first. A preview without a token is shown too: the
-      // dialog says why the task cannot be finished.
-      if (!this.confirmDone && preview.confirm && quietFinish(preview)) {
+      // has no way back (`inverseOf`), so the dialog says it first; so does a finish that starts a routine waiting for
+      // it, and every finish of an engine that cannot say so. A preview without a token is shown too: the dialog says
+      // why the task cannot be finished.
+      if (!this.confirmDone && preview.confirm && quietFinish(preview, { routinesKnown: this.can('done_preview_routines') })) {
         await this.finishNow(id, preview.confirm);
         return;
       }
