@@ -272,6 +272,8 @@
   // The entries of the list shown through the filter, read again after a write or a change on disk. The words of the
   // search are read as `asked` only (a pause in typing), never as `filter.q`: each key would read the list again.
   let generation = 0;
+  /** The pages of "Done" read after the first to find an entry just ticked, at most. */
+  const SEEK_PAGES = 4;
   $effect(() => {
     void app.writes;
     void app.snapshot?.rev;
@@ -323,14 +325,15 @@
           sameQuestion(shownQuery, query);
         const missing = () => left.some((e) => !doneItems.some((d) => d.id === e));
         try {
-          while (ticked && doneNow !== undefined && missing()) {
-            const page = await hub.checklist(checklistQuery(id, { ...query, state: 'done' }, { offset: doneNow }), abort.signal);
+          // A few pages at most in one go: a list with many done entries is not read whole for it (its button reads on).
+          for (let page = 0; ticked && doneNow !== undefined && missing() && page < SEEK_PAGES; page += 1) {
+            const next = await hub.checklist(checklistQuery(id, { ...query, state: 'done' }, { offset: doneNow }), abort.signal);
             if (abort.signal.aborted || mine !== generation) return;
             const seen = new Set(doneItems.map((e) => e.id));
-            const fresh = page.items.filter((e) => !seen.has(e.id));
+            const fresh = next.items.filter((e) => !seen.has(e.id));
             doneItems = [...doneItems, ...fresh.filter((e) => !inList.has(e.id))];
             twice += fresh.filter((e) => inList.has(e.id)).length;
-            doneNow = page.next_offset;
+            doneNow = next.next_offset;
           }
         } catch {
           if (abort.signal.aborted || mine !== generation) return;

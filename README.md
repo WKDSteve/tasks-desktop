@@ -1213,7 +1213,7 @@ focus back. The numbers of the overview on the Today page (ready, doing, blocked
   (Ctrl+V) becomes an entry with that picture. Tick an entry as done or open it again. A ticked entry goes into the part
   *Done (n)* below the list, folded until you open it (its entries are read on their own, with their own *Show more*);
   it opens by itself when the entry you are working in, or one you have chosen, goes there, so nothing you typed or
-  chose drops out of sight (when its place there is behind the first page, the pages up to it are read). An entry
+  chose drops out of sight (when its place there is behind the first page, up to four more pages are read to find it; past that, *Show more* of the part reads on). An entry
   ticked or opened again while the list is read is shown once, in the list. The filter *Show: Open* or *Done* shows only those, in the list itself. Open an entry to
   change its title, tags
   and text (Markdown: lists, tables, code, with the pictures of its folder drawn; a row of buttons above the text, and

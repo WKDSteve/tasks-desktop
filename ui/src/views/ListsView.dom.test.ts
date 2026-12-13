@@ -207,6 +207,27 @@ describe('the tab Lists', () => {
     });
   }
 
+  it('reads at most four pages of "Done" after the first for an entry just ticked: the button reads on', async () => {
+    const done = Array.from({ length: 7 }, (_, i) => entry(`d${i}`, { done: '2026-11-21' }));
+    const { m, root } = await boot(undefined, [entry('a'), ...done]);
+    m.hub.checklistPageSize = 1;
+    m.app.outsideTick += 1;
+    await settle();
+    root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-open]')!.click();
+    await settle();
+    // ticked elsewhere: the engine puts it last among the done ones, seven pages behind the first
+    m.hub.checklistEntries.set('_list-support', [...done, entry('a', { done: '2026-11-25' })]);
+    const asked = m.hub.checklistQueries.length;
+    m.app.writes += 1;
+    await settle();
+    // the two questions, then four more pages of "Done", not all seven
+    expect(m.hub.checklistQueries.slice(asked).map((q) => q.offset ?? 0)).toEqual([0, 0, 1, 2, 3, 4]);
+    // not found within them: the part reads on with its own button
+    await openDone(root);
+    expect(root.querySelectorAll('[data-lists-done] [data-entry]')).toHaveLength(5);
+    expect(root.querySelector('[data-lists-done-more]')).not.toBeNull();
+  });
+
   it('shows the bar of the chosen ones only when there is something to choose: done ones only while their part is open', async () => {
     const { root } = await boot(undefined, [entry('c', { done: '2026-11-22' })]);
     root.querySelector<HTMLButtonElement>('[data-lists-select]')!.click();
