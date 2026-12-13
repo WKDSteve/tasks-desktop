@@ -419,7 +419,11 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: pnpm
         run: npm install --global "pnpm@${PNPM_VERSION}"
+      # v1: a cache that matches its key exactly is never saved again, so the deps of the profile
+      # release-test (Cargo.toml) need a new key once (run 49083888641: "Cache up-to-date").
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: v1-rust
       # The pins must exist: a typo in engine.lock fails here, not later.
       - name: Fetch the pinned engine (tasks.nvim) and lib.nvim
         id: engine
