@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
@@ -9,7 +9,8 @@ import { chooseFromMenu } from './menu';
 
 // The switch "Hide acceptance lists" of the filter bar against the real hub and engine: the tasks tagged
 // needs-live-test go and come back, the chip names what is hidden, the address keeps it, and a saved view made from
-// the filter says that it cannot keep it. The tasks are this file's own (titles no other test searches for).
+// the filter keeps it (select.no_tags, capability view_no_tags). The tasks are this file's own (titles no other test
+// searches for).
 
 test.use({ locale: 'en-US' });
 
@@ -71,7 +72,18 @@ test('the switch hides the acceptance lists and shows them again, named by a chi
   await expect(page.locator('button.row .title')).toHaveCount(2);
 });
 
-test('a saved view made from a filter that hides a tag says that it leaves that part out', async ({ page }) => {
+/** The file of the saved view titled `title` in `area` of the test vault, or null when there is none. */
+function viewFile(area: string, title: string): string | null {
+  const dir = join(state().vault, area, 'ROADMAP', 'views');
+  if (!existsSync(dir)) return null;
+  for (const name of readdirSync(dir)) {
+    const text = readFileSync(join(dir, name), 'utf8');
+    if (text.includes(`title: ${title}\n`) || text.includes(`title: "${title}"`)) return join(dir, name);
+  }
+  return null;
+}
+
+test('a saved view made from a filter that hides a tag keeps it: the form names it, the view leaves those tasks out', async ({ page }) => {
   await pair(page);
   await page.getByRole('checkbox', { name: 'Hide acceptance lists' }).check();
   await expect(page.locator('button.row .title')).toHaveCount(1);
@@ -80,7 +92,19 @@ test('a saved view made from a filter that hides a tag says that it leaves that 
   await expect(make).toBeEnabled();
   await make.click();
   const form = page.getByRole('form', { name: 'New view' });
-  await expect(form.getByText(/Part of the filter cannot be kept in a view \(.*hidden tags/)).toBeVisible();
+  // The engine reads the tags left out: the form names them as part of the selection, and nothing is said lost.
+  await expect(form.getByText('Without tag needs-live-test')).toBeVisible();
+  await expect(form.getByText(/Part of the filter cannot be kept in a view/)).toHaveCount(0);
   await expectAccessible(page, 'the form of a new view with a hidden tag');
-  await form.getByRole('button', { name: 'Cancel' }).click();
+  const name = `Accfilter view ${STAMP}`;
+  await form.getByLabel('Name').fill(name);
+  await form.getByLabel('Kept in area').selectOption('lib.nvim');
+  await form.getByLabel('Show as').selectOption({ label: 'List' });
+  await form.getByRole('button', { name: 'Create view' }).click();
+  // The file is the engine's, with the tags left out; the view shows the plain task and not the acceptance list.
+  await expect.poll(() => viewFile('lib.nvim', name), { timeout: 15_000 }).not.toBeNull();
+  expect(readFileSync(viewFile('lib.nvim', name)!, 'utf8')).toMatch(/sel_no_tags:.*needs-live-test/);
+  const open = page.getByRole('region', { name });
+  await expect(open.getByText(`${TITLE} plain`)).toBeVisible({ timeout: 15_000 });
+  await expect(open.getByText(`${TITLE} check`)).toHaveCount(0);
 });
