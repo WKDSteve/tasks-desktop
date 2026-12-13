@@ -2378,19 +2378,22 @@ test('a tile of the overview is dragged by its grip with the mouse onto another,
   await expect(page.getByText('Next task')).toBeVisible();
   const order = () => page.locator('section[data-tile]:has(button.grip)').evaluateAll((els) =>
     els.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((e) => (e as HTMLElement).dataset.tile));
-  const before = (await order()) as string[];
-  expect(before.length).toBeGreaterThan(1);
-  const after = [before[1], before[0], ...before.slice(2)];
+  const shown = (await order()) as string[];
+  expect(shown.length).toBeGreaterThan(1);
+  // Only the two tiles dragged are compared: a test of another worker can make a tile appear meanwhile in the shared
+  // vault (a task parked: the tile "parked", CI run 48196761692), which changes the whole order but not theirs.
+  const [first, second] = shown as [string, string];
+  const two = async () => ((await order()) as string[]).filter((tile) => tile === first || tile === second);
   // Down: the first tile onto the second puts it after the second.
-  await page.locator(`section[data-tile="${before[0]}"] button.grip`).dragTo(page.locator(`section[data-tile="${before[1]}"]`));
-  await expect.poll(order).toEqual(after);
+  await page.locator(`section[data-tile="${first}"] button.grip`).dragTo(page.locator(`section[data-tile="${second}"]`));
+  await expect.poll(two).toEqual([second, first]);
   read = nextRead();
   await page.reload();
   await read;
-  await expect.poll(order).toEqual(after);
+  await expect.poll(two).toEqual([second, first]);
   // Up: it goes back before the one it was dropped on.
-  await page.locator(`section[data-tile="${before[0]}"] button.grip`).dragTo(page.locator(`section[data-tile="${before[1]}"]`));
-  await expect.poll(order).toEqual(before);
+  await page.locator(`section[data-tile="${first}"] button.grip`).dragTo(page.locator(`section[data-tile="${second}"]`));
+  await expect.poll(two).toEqual([first, second]);
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
