@@ -154,6 +154,71 @@ describe('the tab Lists', () => {
     expect(root.querySelector<HTMLDetailsElement>('[data-lists-done]')?.open).toBe(false);
   });
 
+  it('shows an entry ticked between the two questions once, in the list, and counts it once', async () => {
+    const { m, root } = await boot(undefined, [entry('a'), entry('b', { done: '2026-11-21' })]);
+    // The question of the open ones is answered, then the entry is ticked elsewhere, then the done ones are asked.
+    const read = m.hub.checklist.bind(m.hub);
+    m.hub.checklist = (query: ChecklistQuery) => {
+      if (query.state === 'done') m.hub.checklistEntries.set('_list-support', [entry('a', { done: '2026-11-25' }), entry('b', { done: '2026-11-21' })]);
+      return read(query);
+    };
+    m.app.outsideTick += 1;
+    await settle();
+    m.hub.checklist = read;
+    await openDone(root);
+    expect([...root.querySelectorAll('[data-entry]')].map((r) => r.getAttribute('data-entry'))).toEqual(['_list-support/a', '_list-support/b']);
+    expect(root.querySelector('[data-lists-done] summary')?.textContent).toBe('Erledigt (1)');
+    expect(root.querySelector('[data-lists-count]')?.textContent).toBe('2 von 2 Einträgen');
+  });
+
+  for (const how of ['open', 'chosen'] as const) {
+    it(`keeps the ${how} entry in sight when it is ticked and its place in "Done" is behind the first page`, async () => {
+      const { m, root } = await boot(undefined, [entry('a'), entry('c', { done: '2026-11-21' }), entry('d', { done: '2026-11-22' })]);
+      m.hub.checklistPageSize = 1;
+      m.app.outsideTick += 1;
+      await settle();
+      if (how === 'open') root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-open]')!.click();
+      else {
+        root.querySelector<HTMLButtonElement>('[data-lists-select]')!.click();
+        await settle();
+        root.querySelector<HTMLInputElement>('[data-entry="_list-support/a"] [data-entry-select]')!.click();
+      }
+      await settle();
+      // ticked elsewhere: the engine puts it third among the done ones, two pages behind the first
+      m.hub.checklistEntries.set('_list-support', [entry('c', { done: '2026-11-21' }), entry('d', { done: '2026-11-22' }), entry('a', { done: '2026-11-25' })]);
+      m.app.writes += 1;
+      await settle();
+      const part = root.querySelector<HTMLDetailsElement>('[data-lists-done]')!;
+      expect(part.open).toBe(true);
+      expect([...part.querySelectorAll('[data-entry]')].map((r) => r.getAttribute('data-entry'))).toEqual([
+        '_list-support/c',
+        '_list-support/d',
+        '_list-support/a',
+      ]);
+      if (how === 'open') expect(part.querySelector('[data-entry="_list-support/a"] [data-entry-detail]')).not.toBeNull();
+      else expect(root.querySelector('[data-lists-selected]')?.textContent).toBe('1 gewählt');
+      // shown once: not kept in the list as well
+      expect(root.querySelectorAll('[data-entry="_list-support/a"]')).toHaveLength(1);
+      // a write that ticks nothing reads only the first page again (no search behind it)
+      const asked = m.hub.checklistQueries.length;
+      m.app.writes += 1;
+      await settle();
+      expect(m.hub.checklistQueries.length).toBe(asked + 2);
+    });
+  }
+
+  it('shows the bar of the chosen ones only when there is something to choose: done ones only while their part is open', async () => {
+    const { root } = await boot(undefined, [entry('c', { done: '2026-11-22' })]);
+    root.querySelector<HTMLButtonElement>('[data-lists-select]')!.click();
+    await settle();
+    expect(root.querySelector('[data-lists-bulk]')).toBeNull();
+    await openDone(root);
+    expect(root.querySelector('[data-lists-bulk]')).not.toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-bulk-all]')!.click();
+    await settle();
+    expect(root.querySelector('[data-lists-selected]')?.textContent).toBe('1 gewählt');
+  });
+
   it('says that no open entry matches under a filter of words, a tag or days, and that all is done without one', async () => {
     const { root } = await boot(undefined, [entry('c', { done: '2026-11-22' })]);
     expect(root.querySelector('[data-lists-all-done]')?.textContent).toBe('Alles erledigt.');

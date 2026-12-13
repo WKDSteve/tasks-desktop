@@ -298,19 +298,53 @@
       hub.checklist(checklistQuery(id, query), abort.signal),
       split ? hub.checklist(checklistQuery(id, { ...query, state: 'done' }), abort.signal) : Promise.resolve(null),
     ])
-      .then(([answer, done]) => {
+      .then(async ([answer, done]) => {
         if (abort.signal.aborted || mine !== generation) return;
+        // The two questions are not one answer: an entry ticked or opened again between them is in both. The list has
+        // it, as its own question says: it is taken out of the part "Done" and out of the part's count.
+        const inList = new Set(answer.items.map((e) => e.id));
+        let doneItems = (done?.items ?? []).filter((e) => !inList.has(e.id));
+        let doneNow = done?.next_offset;
+        let twice = (done?.items.length ?? 0) - doneItems.length;
+        const wasInList = new Set(entries.map((e) => e.id));
+        // The open entry or a chosen one left the list of the same question, and the list lost no entry (ticked, here or
+        // elsewhere): when its place in "Done" is behind the first page, the next pages are read until it is there, so
+        // it stays in sight. Only when fewer open ones match than before: a page of the list read by "Show more" is not
+        // in the answer, its entries did not leave.
+        const left = [...wasInList].filter((e) => (e === openEntry || chosen.has(e)) && !inList.has(e));
+        const ticked =
+          done !== null &&
+          doc !== null &&
+          doc.list.id === answer.list.id &&
+          answer.total >= doc.total &&
+          answer.matching < doc.matching &&
+          shownSplit &&
+          shownQuery !== null &&
+          sameQuestion(shownQuery, query);
+        const missing = () => left.some((e) => !doneItems.some((d) => d.id === e));
+        try {
+          while (ticked && doneNow !== undefined && missing()) {
+            const page = await hub.checklist(checklistQuery(id, { ...query, state: 'done' }, { offset: doneNow }), abort.signal);
+            if (abort.signal.aborted || mine !== generation) return;
+            const seen = new Set(doneItems.map((e) => e.id));
+            const fresh = page.items.filter((e) => !seen.has(e.id));
+            doneItems = [...doneItems, ...fresh.filter((e) => !inList.has(e.id))];
+            twice += fresh.filter((e) => inList.has(e.id)).length;
+            doneNow = page.next_offset;
+          }
+        } catch {
+          if (abort.signal.aborted || mine !== generation) return;
+          // The pages after the first could not be read: the part shows what came, its button reads on.
+        }
         // The open entry or a chosen one went from the list into the part "Done" (ticked, here or elsewhere): the part
         // opens, so the entry stays in sight (open, and what is being typed into it goes on being saved there) and stays
         // chosen for the next step on the chosen ones. Only on that move: a part folded by hand stays folded.
-        const wasInList = new Set(entries.map((e) => e.id));
-        const came = (done?.items ?? []).some((e) => wasInList.has(e.id) && (e.id === openEntry || chosen.has(e.id)));
+        const came = doneItems.some((e) => wasInList.has(e.id) && (e.id === openEntry || chosen.has(e.id)));
         // The open entry the filter no longer lets through stays in sight, at its place, until it is closed: only when
         // the same question was read again (a filter changed by hand hides it, as it says) and the list lost no entry
         // (one deleted or moved away, here or elsewhere, goes). Counted, not by id: when one is added elsewhere as the open
         // one goes, it stays in sight until it is closed (its next write is refused and says so).
-        const doneNow = done?.items ?? [];
-        const stays = openEntry !== null && (answer.items.some((e) => e.id === openEntry) || doneNow.some((e) => e.id === openEntry));
+        const stays = openEntry !== null && (inList.has(openEntry) || doneItems.some((e) => e.id === openEntry));
         const again =
           doc !== null &&
           doc.list.id === answer.list.id &&
@@ -320,18 +354,18 @@
           sameQuestion(shownQuery, query);
         if (openEntry === null || stays || !again) kept = null;
         else if (keeping === null) {
-          const inList = listEntries.findIndex((e) => e.id === openEntry);
+          const inListAt = listEntries.findIndex((e) => e.id === openEntry);
           const inDone = doneListEntries.findIndex((e) => e.id === openEntry);
-          const at = inList >= 0 ? inList : inDone;
-          const was = inList >= 0 ? listEntries[inList] : doneListEntries[inDone];
-          kept = was ? { entry: withSaved(was), at, done: inList < 0 } : null;
+          const at = inListAt >= 0 ? inListAt : inDone;
+          const was = inListAt >= 0 ? listEntries[inListAt] : doneListEntries[inDone];
+          kept = was ? { entry: withSaved(was), at, done: inListAt < 0 } : null;
         }
         doc = answer;
         entries = answer.items;
         nextOffset = answer.next_offset;
-        doneEntries = done?.items ?? [];
-        doneNext = done?.next_offset;
-        doneMatching = done?.matching ?? 0;
+        doneEntries = doneItems;
+        doneNext = doneNow;
+        doneMatching = Math.max(0, (done?.matching ?? 0) - twice);
         if (came) doneOpen = true;
         shownQuery = query;
         shownSplit = split;
@@ -394,7 +428,11 @@
       const answer = await app.env.hub.checklist(checklistQuery(id, { ...shownQuery, state: 'done' }, { offset: doneNext }));
       if (mine !== generation) return;
       const seen = new Set(doneEntries.map((e) => e.id));
-      doneEntries = [...doneEntries, ...answer.items.filter((e) => !seen.has(e.id))];
+      const fresh = answer.items.filter((e) => !seen.has(e.id));
+      // One that is in the list as well (opened again since the list was read) stays there only.
+      const open = new Set(entries.map((e) => e.id));
+      doneEntries = [...doneEntries, ...fresh.filter((e) => !open.has(e.id))];
+      doneMatching = Math.max(0, doneMatching - fresh.filter((e) => open.has(e.id)).length);
       doneNext = answer.next_offset;
     } catch {
       if (mine === generation) note = t('lists.failed');
@@ -725,7 +763,8 @@
 
       {#if doc}
         <p class="note" data-lists-count>{t('lists.count', { n: doc.matching + doneMatching, total: doc.total })}</p>
-        {#if selecting && entries.length + doneEntries.length > 0}
+        <!-- The bar only when there is something to choose: an entry of the list, or of the part "Done" while it is open. -->
+        {#if selecting && shownEntries.length > 0}
           <div class="bulk" role="group" aria-label={t('lists.select.bar')} data-lists-bulk>
             <span role="status" data-lists-selected>{t('lists.select.count', { n: chosen.size })}</span>
             <button type="button" onclick={() => (selected = shownEntries.map((e) => e.id))} data-bulk-all>{t('lists.select.all')}</button>
