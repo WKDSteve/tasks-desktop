@@ -1950,6 +1950,13 @@ export type DonePreview = Head & {
     due: Date;
   };
   /**
+   * The routines that wait with their first round for this task, or for the learning point it was promoted from (`repeat_after`), sorted by id: `done` starts them (`routines_started` in its result), and an inverse does not take that back, so a reader that finishes without asking asks when the list is not empty. One that waits for a point starts only when that point counts as finished then. Capability `done_preview_routines`; empty when none waits.
+   */
+  starts_routines?: {
+    id: string;
+    after: string;
+  }[];
+  /**
    * Open tasks that wait on nothing but this one.
    */
   freed?: string[];
@@ -2779,7 +2786,7 @@ export interface View {
   updated?: string;
 }
 /**
- * Which tasks a view shows: every list narrows (an empty list does not), `query` is a word the title must hold.
+ * Which tasks a view shows: every list narrows (an empty list does not), `query` is a word the title must hold. `no_tags` (capability `view_no_tags`) leaves out every task that carries one of its tags, also one that carries a tag of `tags`: the exclusion wins, a tag in both lists means the view never shows a task with it.
  */
 export interface ViewSelect {
   areas: string[];
@@ -2787,6 +2794,7 @@ export interface ViewSelect {
   actors: string[];
   kinds: string[];
   tags: string[];
+  no_tags?: string[];
   plans: string[];
   projects?: string[];
   query?: string;
@@ -3645,6 +3653,10 @@ export interface LearnPoint {
    * @minItems 1
    */
   machine?: ["private" | "workstation" | "wsl", ...("private" | "workstation" | "wsl")[]];
+  /**
+   * The point is an exercise whose note names a `Nachweis` and has no `Ergebnis` yet: it is learned with a result (`node_result`), a `node_set` to `learned` without one is refused. A reader offers no plain tick for it but leads to where the result is written. Capability `learn_next_needs_result`; only when true.
+   */
+  needs_result?: true;
 }
 /**
  * What changed in a step: points learned, seen and dropped, XP earned and hours done (differences of the series, may be negative when a mark was taken back).
