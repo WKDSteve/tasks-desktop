@@ -175,8 +175,10 @@
   /**
    * A move sent and not yet seen in the list read again after it: another step waits for that (it would be reckoned on
    * the old order and the old version). `focus`: the grip of the entry gets the focus back once the list is there.
+   * `after`: the read of the entries begun last when the write was answered; only a read begun after it has the new
+   * order (one begun before, for a change on disk, can come back while the write is read again, with the old order).
    */
-  let pendingMove: { id: string; focus: boolean } | null = null;
+  let pendingMove: { id: string; focus: boolean; after: number | null } | null = null;
 
   /** Send a move the engine judges; the list is read again after it (the order is the engine's). */
   async function move(op: Op | null, focus: boolean): Promise<void> {
@@ -186,12 +188,13 @@
       return;
     }
     if (app.refusesKeyWrite()) return;
-    pendingMove = { id: op.id, focus };
+    pendingMove = { id: op.id, focus, after: null };
     // A move the engine refused moved nothing: no place is said, and the next step is not held back. The answer is
     // told before the list is read again (`onAnswer`), so the read after it finds nothing pending.
     const result = await app.write([op], {
       onAnswer: (answer) => {
         if (answer.results.some((r) => !r.ok)) pendingMove = null;
+        else if (pendingMove !== null) pendingMove.after = generation;
         return false;
       },
     });
@@ -332,7 +335,7 @@
         if (came) doneOpen = true;
         shownQuery = query;
         shownSplit = split;
-        if (pendingMove !== null) void settleMove();
+        if (pendingMove !== null && pendingMove.after !== null && mine > pendingMove.after) void settleMove();
       })
       .catch(() => {
         if (!abort.signal.aborted) {

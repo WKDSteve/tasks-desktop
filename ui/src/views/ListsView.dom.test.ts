@@ -418,6 +418,40 @@ describe('the tab Lists', () => {
     expect(root.querySelector('[data-lists-note]')?.textContent).toMatch(/Stelle/);
   });
 
+  it('a read begun before a move and answered after the write says no place of the old order', async () => {
+    const { m, root } = await boot(undefined, TWO_OPEN());
+    m.app.capabilities = [...(m.app.capabilities ?? []), 'entry_order'];
+    await settle();
+    // A change on disk reads the list again; that read (both of its questions) is held, with the order before the move.
+    const read = m.hub.checklist.bind(m.hub);
+    const held: (() => void)[] = [];
+    m.hub.checklist = (query: ChecklistQuery) =>
+      new Promise<ChecklistDocument>((resolve, reject) => {
+        held.push(() => void read(query).then(resolve, reject));
+      });
+    m.app.outsideTick += 1;
+    await settle();
+    expect(held.length).toBeGreaterThan(0);
+    m.hub.checklist = read;
+    // The write is answered, the reading after it (the snapshot) is held: the read from before comes back now.
+    let snapshotGo: () => void = () => undefined;
+    m.hub.holdSnapshot = new Promise((r) => (snapshotGo = r));
+    const grip = root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-grip]')!;
+    grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'entry_move', id: '_list-support/a', after: '_list-support/b', if_match: 'sha256:a' }]);
+    expect(m.app.answering).toBe(false);
+    held.splice(0).forEach((go) => go());
+    await settle();
+    expect(root.querySelector('[data-lists-note]')?.textContent ?? '').not.toMatch(/Stelle/);
+    // The list read after the write has the new order: its place is said.
+    m.hub.checklistEntries.set('_list-support', TWO_OPEN().toReversed());
+    m.hub.holdSnapshot = null;
+    snapshotGo();
+    await settle();
+    expect(root.querySelector('[data-lists-note]')?.textContent).toMatch(/Stelle 2 von 2/);
+  });
+
   it('a move the engine refuses says no place, and the next step is sent', async () => {
     const { m, root } = await boot(undefined, TWO_OPEN());
     m.app.capabilities = [...(m.app.capabilities ?? []), 'entry_order'];
