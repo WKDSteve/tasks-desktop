@@ -949,6 +949,8 @@ const LEARN_POINT_FIELDS: &[&str] = &[
     "xp",
     "safety",
     "machine",
+    // capability `learn_next_needs_result`: the point is learned with a result, the phone leads to its sheet
+    "needs_result",
 ];
 
 /// Was the engine's document read from every area it was asked for? Which one was not is told only as `partial`.
@@ -1621,6 +1623,26 @@ mod tests {
             ),
         ]))
         .unwrap()
+    }
+
+    /// A next point to learn reaches a phone with `needs_result` (an exercise learned with a result): the page offers
+    /// no plain tick for it but leads to its sheet. Only what the engine says is carried, nothing is added.
+    #[test]
+    fn a_next_point_tells_a_phone_that_it_needs_a_result() {
+        let doc = json!({
+            "kind": "tasks.learn_next", "schema": 1,
+            "items": [{ "path": "pub/p1", "area": "pub", "title": "P1", "stage": "doing", "points": [
+                { "index": 1, "key": "a", "label": "Exercise", "stage_index": 0, "stage_label": "S", "line": 4,
+                  "needs_result": true },
+                { "index": 2, "key": "b", "label": "Plain", "stage_index": 0, "stage_label": "S", "line": 6 }
+            ] }],
+            "incomplete": []
+        });
+        let cut = learn_next(&classes(), &doc);
+        let points = &cut["items"][0]["points"];
+        assert_eq!(points[0]["needs_result"], json!(true), "{cut}");
+        assert!(points[0].get("line").is_none(), "{cut}");
+        assert!(points[1].get("needs_result").is_none(), "{cut}");
     }
 
     /// The document of the places for a phone: the head without the vault, its digest and its rev, of each place only what
