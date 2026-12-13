@@ -13,6 +13,10 @@
 *.sh text eol=lf
 *.ps1 text eol=lf
 *.py text eol=lf
+# The copied golden block of testing.nvim and its checksum file are compared
+# byte for byte (abnahme.test.ts); a CRLF checkout breaks the comparison.
+*.SHA256 text eol=lf
+ui/src/lib/fixtures/*.source text eol=lf
 # Last, so it wins over the rules above: the fixture vault is byte exact,
 # every etag of the contract is a hash of these bytes.
 e2e/fixture/** -text
