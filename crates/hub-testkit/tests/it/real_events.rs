@@ -37,7 +37,7 @@ use tasks_hub::engine::{probe, Calls, CliEngine, Engine};
 use tasks_hub::server::{start, HubStatus, Limits, RunningServer, ServerConfig, WatchConfig};
 use tasks_hub::store::RefreshOptions;
 
-mod common;
+use crate::common;
 use common::Sse;
 
 /// The tests of this file run one after the other. Each starts a hub, a watcher and an engine of its own and measures

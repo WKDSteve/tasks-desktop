@@ -22,7 +22,7 @@ use tasks_hub::server::{
 };
 use tasks_hub::store::RefreshOptions;
 
-mod common;
+use crate::common;
 use common::Sse;
 
 /// The tests of this file run one after the other. Each starts a hub (and an engine, real or fake) of its own and waits

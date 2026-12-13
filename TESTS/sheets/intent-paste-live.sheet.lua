@@ -2,7 +2,7 @@
 -- permission of a browser for a folder after its restart, and the real REPOS_DIR of this machine. What a machine checks
 -- runs elsewhere: ui/e2e/intent.spec.ts and ui/e2e-web/intent.spec.ts (a pasted intent beside a hub and from disk),
 -- ui/web/engine.test.mjs (the golden examples against the engine), ui/web/entry.test.mjs and ui/src/lib/app.test.ts
--- (the vault menu of the web variant), crates/hub-testkit/tests/repos_route.rs (the suggestions).
+-- (the vault menu of the web variant), crates/hub-testkit/tests/it/repos_route.rs (the suggestions).
 --   testing sheets step intent-paste-live
 return {
   id = "tasks-desktop.intent-paste-live",

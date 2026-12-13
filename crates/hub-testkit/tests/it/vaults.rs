@@ -2,7 +2,7 @@
 //! must be confirmed, choosing a vault swaps what the hub reads (the snapshot,
 //! the streams that were open), and a vault that does not work changes nothing.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

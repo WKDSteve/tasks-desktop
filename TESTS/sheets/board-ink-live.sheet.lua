@@ -2,7 +2,7 @@
 -- tablet with its pressure and its eraser end, a real touchscreen with a palm and two fingers, the Tauri window, and
 -- how both themes look. What a machine checks runs elsewhere: ui/e2e/app.spec.ts ("the whiteboard of a meeting":
 -- synthetic pen and touch events, the board and its line saved, opened again and replaced on its version, axe),
--- ui/src/views/BoardEditor.dom.test.ts, ui/src/lib/ink.test.ts and crates/hub-testkit/tests/real_meetings.rs (the
+-- ui/src/views/BoardEditor.dom.test.ts, ui/src/lib/ink.test.ts and crates/hub-testkit/tests/it/real_meetings.rs (the
 -- route against the real engine). Only on a private machine: the installed app is not for the workstation.
 --   testing sheets step board-ink-live
 return {

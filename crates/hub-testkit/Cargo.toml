@@ -18,7 +18,7 @@ path = "src/lib.rs"
 name = "fake-nvim"
 path = "src/bin/fake-nvim.rs"
 
-# The Neovim of a sheet run that hangs, floods or answers (tests/sheet_run.rs).
+# The Neovim of a sheet run that hangs, floods or answers (tests/it/sheet_run.rs).
 [[bin]]
 name = "sheet-probe"
 path = "src/bin/sheet-probe.rs"
@@ -33,15 +33,15 @@ tokio = { version = "1", default-features = false, features = ["rt-multi-thread"
 tempfile = "3"
 
 [dev-dependencies]
-# The pairing of the tasks hub with another hub of the kit (tests/testing_link.rs): its routes and pairing link.
+# The pairing of the tasks hub with another hub of the kit (tests/it/testing_link.rs): its routes and pairing link.
 appkit-mobile.workspace = true
-# What the hub sent to a phone is read as a phone reads it (RFC 8291, tests/push.rs): the versions appkit-hub brings.
+# What the hub sent to a phone is read as a phone reads it (RFC 8291, tests/it/push.rs): the versions appkit-hub brings.
 p256 = { version = "0.14", default-features = false, features = ["ecdh", "std"] }
 hkdf = "0.13"
 sha2 = "0.11"
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
-# The cover of a meeting (tests/real_meetings.rs) and the zone its invitation is told in: the versions tasks-hub brings.
+# The cover of a meeting (tests/it/real_meetings.rs) and the zone its invitation is told in: the versions tasks-hub brings.
 image = { version = "0.25", default-features = false, features = ["png"] }
 jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
-# A gzip version of a page file is unpacked as a browser does (tests/ui_files.rs): the flate2 tasks-hub brings.
+# A gzip version of a page file is unpacked as a browser does (tests/it/ui_files.rs): the flate2 tasks-hub brings.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

@@ -2,7 +2,7 @@
 //! route sees it (concept 5.5).
 //!
 //! The order inside [`guard`] is the contract, and each step has a test in
-//! `hub-testkit/tests/security.rs`:
+//! `hub-testkit/tests/it/security.rs`:
 //!
 //! 1. `Host` is one of our three loopback names (DNS rebinding);
 //! 2. a declared body over the limit is refused unread;

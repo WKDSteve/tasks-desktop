@@ -14,7 +14,7 @@ touch crates/tasks-hub/src/ui.rs        # sonst bettet das Binary die alte Oberf
 cargo build --locked
 cargo fmt --check && cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked --exclude hub-testkit
-cargo test --locked -p hub-testkit -- --test-threads=1   # Hubs mit Engine und Zeitgrenzen: nacheinander (wie die CI)
+cargo test --locked -p hub-testkit -- --test-threads=1   # Hubs mit Engine und Zeitgrenzen: nacheinander (wie die CI); ein Programm `tests/it`, einzeln `--test it <modul>::`
 cd ui && pnpm e2e                        # echtes Binary, echte Engine, axe
 cd ui && pnpm e2e:device                 # Handy-Seite am echten Android-Handy (adb); ohne Handy übersprungen
 python tools/check-control-chars.py
@@ -25,6 +25,11 @@ python tools/check-bundle-size.py   # after pnpm build: the start (main chunk an
 python tools/check-lock-age.py --min-days 7   # after cargo update: no crate younger than 7 days (CI job rust); in a fresh worktree copy target/lock-age-cache.json of the main checkout first
 testing sheets run --all                # test sheets (TESTS/sheets, .testing.lua): the first start in the page against the example setup-hub, the levels form of a path against the same hub with a vault of the run (app levels-hub; the engine as the machine finds it), a folder of the run; Chrome; without the LIB_NVIM_DIR of the engine pin (testing.nvim needs a newer lib.nvim)
 ```
+
+Die Integrationstests von hub-testkit sind **ein** Programm (`crates/hub-testkit/tests/it/`, Module in `main.rs`,
+geteilte Helfer `use crate::common;`): eine neue Testdatei kommt dorthin und als `mod <name>;` in `main.rs`, nie direkt
+nach `tests/` (jede Datei dort wäre ein eigenes Programm, das die ganze Bibliothek neu linkt). Ein Test, der einen
+Zustand des ganzen Prozesses setzt (Variable, Arbeitsordner, Prioritätsklasse), bekommt ein eigenes Programm.
 
 `.testing.lua` hat einen `ci`-Abschnitt (nur Process-Steps, keine Lua-Specs): Profile `fast` (fmt, Wächter), `quick` (+ svelte-check, vitest), `full` (+ ui build, clippy, cargo test). Ein Commit prüfen, im Worktree des Commits, mit gesetztem `CARGO_TARGET_DIR` auf das `target` des Haupt-Checkouts:
 `nvim -n -i NONE --headless -u NONE -l $REPOS_DIR/testing.nvim/scripts/testing.lua ci commit <sha> --profile=quick --no-wsl` (es gibt kein `scripts/test.sh`). `--quick` geht auch (seit testing.nvim@d0ff1b0), wählt hier aber nichts aus: ohne Suite-Step läuft jeder Step des gewählten Profils (ohne `--profile` das Default-Profil `full`, also mit clippy und cargo test). Was von `--quick` bleibt: die eigene Spur in der Warteschlange, das Wort `quick` im Urteil, kein Beweis für den Push. Der billige Lauf je Commit ist darum `ci commit <sha> --quick --profile=quick --no-wsl` (oder wie oben nur `--profile=quick`). Browser-Tests, Web-Engine-Vergleich und die Handy-Seite laufen nicht darin, nur in der CI.

@@ -2,7 +2,7 @@
 -- what no test sees: a real Web Push on the phone and a real mail for an occurrence, the Tauri window, both themes.
 -- What a machine checks runs elsewhere: ui/e2e/meetings-series.spec.ts (occurrences marked in the calendar, the first
 -- entry makes the file, a move in the hour grid, a day skipped, the series edited, axe), ui/src/lib/series.test.ts,
--- ui/src/views/TaskMeetings.dom.svelte.test.ts and crates/hub-testkit/tests/real_series_schedule.rs (the scheduler
+-- ui/src/views/TaskMeetings.dom.svelte.test.ts and crates/hub-testkit/tests/it/real_series_schedule.rs (the scheduler
 -- plans every occurrence against the real engine). Only on a private machine: the installed app is not for the
 -- workstation.
 --   testing sheets step meetings-series-live

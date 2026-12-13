@@ -2,7 +2,7 @@
 -- a real meeting typed along, two real devices at once, a real webcam and microphone, the Tauri window and both
 -- themes. What a machine checks runs elsewhere: ui/e2e/app.spec.ts (minutes against the real engine: lines,
 -- shortcuts, a draft over a reload, a follow-up task from a line), ui/src/lib/minutes.test.ts, the DOM tests of
--- MeetingMinutes.svelte and MeetingReview.svelte, and the device matrix in crates/hub-testkit/tests/devices.rs. Only on
+-- MeetingMinutes.svelte and MeetingReview.svelte, and the device matrix in crates/hub-testkit/tests/it/devices.rs. Only on
 -- a private machine: the installed app is not for the workstation.
 --   testing sheets step meeting-minutes-live
 return {

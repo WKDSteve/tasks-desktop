@@ -2,7 +2,7 @@
 -- sees is the real phone with the real hub and vault, a link to GitHub opening the GitHub app or the browser, a real
 -- finger and TalkBack. What a machine checks runs elsewhere: e2e/code-places.spec.ts and src/lib/app.test.ts in
 -- tasks-mobile (the fake page in Chrome at phone size, axe, 44 px targets, the late read of another task), the cut for a
--- phone in crates/hub-testkit/tests/devices.rs (`a_phone_reads_the_places_in_code_of_a_released_area_without_open`) and
+-- phone in crates/hub-testkit/tests/it/devices.rs (`a_phone_reads_the_places_in_code_of_a_released_area_without_open`) and
 -- crates/tasks-hub/src/server/device_cut.rs. Only on a private machine.
 --   testing sheets step phone-code-places-live
 return {

@@ -2,7 +2,7 @@
 -- hub, 'Join' opening the Teams or Zoom app, a real finger, TalkBack and reading outside. What a machine checks runs
 -- elsewhere: ui/e2e/mobile.spec.ts (a path ticked and a minutes line written on a paired phone, Chrome at phone size,
 -- the real engine), paths.spec.ts and meetings.spec.ts in tasks-mobile, and the cut per field in
--- crates/hub-testkit/tests/devices.rs; the same on the real device follows as
+-- crates/hub-testkit/tests/it/devices.rs; the same on the real device follows as
 -- tasks-desktop/geraete-e2e-lernpfad-abhaken-und-meeting-mitschrift-am-echte. Only on a private machine.
 --   testing sheets step phone-paths-meetings-live
 return {

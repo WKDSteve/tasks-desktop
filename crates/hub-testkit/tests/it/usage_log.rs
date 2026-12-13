@@ -15,7 +15,7 @@ use tasks_hub::engine::{CliEngine, CliEngineConfig, Engine};
 use tasks_hub::server::{start, HubStatus, Limits, ServerConfig};
 use tasks_hub::usage::UsageLog;
 
-mod common;
+use crate::common;
 use common::Sse;
 
 #[tokio::test]

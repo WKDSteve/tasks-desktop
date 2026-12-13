@@ -1,5 +1,5 @@
 //! A stand-in for the Neovim of a sheet run (`nvim --headless ... -l <script> sheet-run <id> --vault=<dir>`), for
-//! `tests/sheet_run.rs`. What it does is chosen by the id of the task:
+//! `tests/it/sheet_run.rs`. What it does is chosen by the id of the task:
 //!
 //! - `probe/hang`: starts a process of its own (as a sheet does through testing.nvim) and does not end by itself
 //!   while a test waits (two minutes, so that a test that fails leaves nothing behind for good);

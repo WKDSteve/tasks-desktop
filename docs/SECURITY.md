@@ -8,8 +8,8 @@ The numbers (T1 to T10, "rule N") refer to the maintainer's design notes. The
 guard, the pairing, the sessions and the engine seam are those of
 [appkit](https://github.com/WKDSteve/appkit) (its `SECURITY.md` says what holds for every app);
 this page adds what is the tasks hub's own. The security matrix is written in
-`appkit-testkit` and run for this hub by `crates/hub-testkit/tests/security.rs`; other tests
-named here are in `crates/hub-testkit/tests/` unless another file is given.
+`appkit-testkit` and run for this hub by `crates/hub-testkit/tests/it/security.rs`; other tests
+named here are in `crates/hub-testkit/tests/it/` unless another file is given.
 
 ## What a request has to pass
 
@@ -55,7 +55,7 @@ itself and never reaches the router.
 | none | | the placeholder page, `GET /api/tasks/hello` (version, instance id, whether the engine is ready, a short problem code; no task, no area, no path) |
 | pairing code | 128 bits, one use, 60 s | `POST /auth/exchange` for a session token |
 | session token | 256 bits, in the memory of the hub only, at most 16 open | the data routes: `GET /api/tasks/snapshot`, `task?id=`, `next`, `areas`, `about`, `finished`, `waits`, `order`, `lists`, `groupings`, `views`, `links`, `sheet_snap?name=` (below), `events` (and the other reads of the engine), and `POST /api/tasks/rescan` |
-| sign-out | the bar shows **Sign out** in every view of the hub's page (not in the web variant): `POST /api/session/logout` ends the session, the token is dead and every open event stream of it ends at once (`events.rs` waits for `SessionEnd`); the page then asks for pairing, also when the hub does not answer | `crates/hub-testkit/tests/events.rs`; `ui/src/lib/app.test.ts`; `ui/e2e/signout.spec.ts` |
+| sign-out | the bar shows **Sign out** in every view of the hub's page (not in the web variant): `POST /api/session/logout` ends the session, the token is dead and every open event stream of it ends at once (`events.rs` waits for `SessionEnd`); the page then asks for pairing, also when the hub does not answer | `crates/hub-testkit/tests/it/events.rs`; `ui/src/lib/app.test.ts`; `ui/e2e/signout.spec.ts` |
 | control secret | 256 bits, in `control.secret` | `POST /api/control/pair`: mint a pairing code. Nothing else. |
 
 Comparisons are constant time and look at every stored entry. Secrets come
@@ -968,7 +968,7 @@ dry run of `attach` would still find a file, the answer is `403 not_for_devices`
 taken; when the dry run finds nothing, the phone gets the engine's refusal as before (`not_found`). The transfer may
 take minutes, so the hub asks again right before the real `attach`: a task finished or a meeting gone meanwhile (what
 the id names is no longer what was asked for) gives `404 not_found` and nothing is attached. Tested in the
-guard matrix (`crates/hub-testkit/tests/devices.rs`)
+guard matrix (`crates/hub-testkit/tests/it/devices.rs`)
 and against the real engine (`real_meetings.rs`).
 
 `meeting/ics` is a download (`Content-Disposition: attachment`, `text/calendar`, `nosniff`, a sandboxing CSP, not
@@ -1020,7 +1020,7 @@ Gaps, as of this change:
 
 * closed: no limit on the size (`upload.rs`, `upload`: the old text said "of any size"); no allow-list of types
   (anything was taken, `.exe` and `.html` included); a name with a control character or a `..` part was silently made
-  into another name instead of refused. Tested in `crates/hub-testkit/tests/write_route.rs` and `upload.rs`.
+  into another name instead of refused. Tested in `crates/hub-testkit/tests/it/write_route.rs` and `upload.rs`.
 * **Lücke**: the content is not checked against the ending (`upload.rs`, `receive`): a file named `a.png` that is no
   picture is taken. The hub never serves it as what its ending says (`asset` decides by the ending and the page draws
   it only as `<img>`; `meeting/thumb` decodes it with the `image` crate and writes its own PNG), so the harm is a file in
@@ -1081,7 +1081,7 @@ the addresses on GitHub, never a path of the machine), and the hub adds `open` t
 one repo tile of that name is on this device, its generated page is there and this is not the work machine. A paired
 phone reads the route at `read` (the phone page shows the places read only) for a task of a released area alone
 (`device_cut::released_id`, `404` without asking the engine otherwise, as `task`) and never gets `open`
-(`hub-testkit/tests/devices.rs`, `a_phone_reads_the_places_in_code_of_a_released_area_without_open`); a task entry carries
+(`hub-testkit/tests/it/devices.rs`, `a_phone_reads_the_places_in_code_of_a_released_area_without_open`); a task entry carries
 its `code` to a phone (`device_cut::TASK_FIELDS`), the places themselves name no path of the machine. The document reaches a phone
 cut (`device_cut::code_places`): the head without the vault, the id, and of each place only what the page shows.
 A released task may name a place in another repo; that place reaches the phone with it, with the repo's GitHub address
@@ -1094,12 +1094,12 @@ map, which it takes only in that form.
 and finds in the map (`found`): the folder is the repo tile of that name (two of one name: none), the page is its
 generated `index.html` (`appkit_hub::browser::open_index_html`: the fixed file name below the folder, no link out of
 it, the link built there; the node only as the fragment `#tab=tree&id=<node>`, at most 128 bytes, encoded). Not for a
-phone (`403 not_for_devices`, `hub-testkit/tests/devices.rs`), not on the work machine.
+phone (`403 not_for_devices`, `hub-testkit/tests/it/devices.rs`), not on the work machine.
 
 ## Files of a report (`GET /api/tasks/report_file`, `POST /api/tasks/report_file_reveal`)
 
 The file view of the tab Documents. A data route behind a session, not for a paired phone (the guard keeps it from a
-device, the handler refuses one again with `403 not_for_devices`, `hub-testkit/tests/devices.rs`). The query names the
+device, the handler refuses one again with `403 not_for_devices`, `hub-testkit/tests/it/devices.rs`). The query names the
 report (`id`, `valid_report_id`) and a path relative to the vault (`file`, percent-decoded strictly like the file of an
 asset, `decoded_file`, then plain parts: no `..`, `.`, empty part, root, drive, colon, backslash or control character);
 anything else is `400` before the engine is asked. Which files are a report's is the engine's to say: the hub reads the
@@ -1170,7 +1170,7 @@ A data route behind a session: the tree of the section `## Lernpunkte` of an ope
 `task_tree`), which the detail of a task shows. The query names a task id (`valid_task_id`, `400` otherwise, before the
 engine is asked); the document is passed on as the engine wrote it, asked each time, and carries the `etag` of the task
 file for the writes of `ops`. Not for a paired phone: the route is not one of its routes, and the handler refuses a
-device again with `403 not_for_devices` (`hub-testkit/tests/devices.rs`, `a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too`),
+device again with `403 not_for_devices` (`hub-testkit/tests/it/devices.rs`, `a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too`),
 because the phone page does not show the tree of a task. The page draws every label, reason and note as text, a link only
 as `http://` or `https://` in a new tab without a referrer, as in the view of the learning paths.
 
