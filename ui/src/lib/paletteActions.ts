@@ -86,7 +86,7 @@ export function paletteActions(app: App): PaletteAction[] {
           display: 'columns',
           group_by: field,
           collapsed: [],
-          select: selectOfFilter(app.filter, { projects: app.viewsState.selectsProjects }).select,
+          select: selectOfFilter(app.filter, { projects: app.viewsState.selectsProjects, noTags: app.viewsState.selectsNoTags }).select,
         }),
       );
     }

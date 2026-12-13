@@ -82,6 +82,11 @@ export class ViewsState {
     return this.groupingsShown?.fields.some((f) => f.field === 'project') ?? false;
   }
 
+  /** Whether a view can leave out tasks by tag (`select.no_tags`, capability `view_no_tags`). */
+  get selectsNoTags(): boolean {
+    return this.host.can('view_no_tags');
+  }
+
   choose(id: string): void {
     this.draft = null;
     this.openId = id;

@@ -977,6 +977,7 @@ const de: Record<PageKey, string> = {
   'views.sel.actors': 'Wer',
   'views.sel.kinds': 'Art',
   'views.sel.tags': 'Tags',
+  'views.sel.no_tags': 'Ohne Tag',
   'views.sel.plans': 'Pläne',
   'views.sel.projects': 'Projekte',
   'views.sel.query': 'Text',

@@ -70,7 +70,7 @@
   let makeProblem = $state('');
   let titleBox = $state<HTMLInputElement | null>(null);
 
-  const fromFilter = $derived(selectOfFilter(app.filter, { projects: app.viewsState.selectsProjects }));
+  const fromFilter = $derived(selectOfFilter(app.filter, { projects: app.viewsState.selectsProjects, noTags: app.viewsState.selectsNoTags }));
   /** The selection the new view will get: the one being tried, else the filter of the list, else none. */
   const chosenSelect = $derived(draftSelect ?? (fromList ? fromFilter.select : emptySelect()));
   const parts = $derived(selectParts(chosenSelect));
@@ -335,6 +335,7 @@
     add('actor', s.actors);
     add('kind', s.kinds);
     add('tags', s.tags);
+    if ((s.no_tags?.length ?? 0) > 0) parts.push(`${t('views.sel.no_tags')}: ${(s.no_tags ?? []).join(', ')}`);
     add('plan', s.plans);
     add('project', s.projects ?? []);
     if (s.query) parts.push(`"${s.query}"`);

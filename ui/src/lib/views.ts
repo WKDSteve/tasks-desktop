@@ -81,15 +81,15 @@ export function emptySelect(): ViewSelect {
   return { areas: [], statuses: [], actors: [], kinds: [], tags: [], plans: [] };
 }
 
-/** The lists of a selection, in the order the form shows them; the text search is the last. */
-export type SelectKey = 'areas' | 'statuses' | 'actors' | 'kinds' | 'tags' | 'plans' | 'projects' | 'query';
+/** The lists of a selection, in the order the form shows them (the tags left out after the tags); the text search is the last. */
+export type SelectKey = 'areas' | 'statuses' | 'actors' | 'kinds' | 'tags' | 'no_tags' | 'plans' | 'projects' | 'query';
 
 /**
  * What a selection holds, as the parts that narrow something: a list that is empty narrows nothing and is left out, a
  * text that is blank too. No part at all means every open task.
  */
 export function selectParts(select: ViewSelect): { key: SelectKey; values: string[] }[] {
-  const lists = ['areas', 'statuses', 'actors', 'kinds', 'tags', 'plans', 'projects'] as const;
+  const lists = ['areas', 'statuses', 'actors', 'kinds', 'tags', 'no_tags', 'plans', 'projects'] as const;
   const parts: { key: SelectKey; values: string[] }[] = [];
   for (const key of lists) {
     const values = select[key] ?? [];
@@ -121,8 +121,9 @@ export function formOf(view: View): ViewForm {
 
 /**
  * The selection of a view as a filter of the list, so the tasks it shows are found the way the list finds them (no second
- * rule): areas, statuses and actors as they are, kinds, tags, plans and projects as the fields of the filter, the words of
- * the query.
+ * rule): areas, statuses and actors as they are, kinds, tags, plans and projects as the fields of the filter, the tags
+ * left out (`no_tags`) as the tags the filter leaves out, the words of the query. A tag in both lists stays in both, as
+ * the engine reads them: the exclusion wins.
  */
 export function filterOfSelect(select: ViewSelect): Filter {
   const fields: Filter['fields'] = {};
@@ -137,16 +138,21 @@ export function filterOfSelect(select: ViewSelect): Filter {
     actors: [...select.actors],
     query: select.query ?? '',
     fields,
+    notTags: [...(select.no_tags ?? [])],
   };
 }
 
 /**
  * The part of a filter a view can keep. "Not written" (`none`) has no word in a view and is left out, as is what a view
  * does not hold (ranges, dates, reminders, the other fields): `dropped` says whether anything was. The projects only
- * when `projects` says the engine selects by them (`select.projects`, the field `project` of `tasks.groupings`); the
- * list is carried only when it narrows, so an engine without it never reads the word.
+ * when `projects` says the engine selects by them (`select.projects`, the field `project` of `tasks.groupings`), the
+ * tags left out only when `noTags` says it reads them (`select.no_tags`, capability `view_no_tags`); each list is carried
+ * only when it narrows, so an engine without it never reads the word.
  */
-export function selectOfFilter(filter: Filter, { projects = false }: { projects?: boolean } = {}): { select: ViewSelect; dropped: boolean } {
+export function selectOfFilter(
+  filter: Filter,
+  { projects = false, noTags = false }: { projects?: boolean; noTags?: boolean } = {},
+): { select: ViewSelect; dropped: boolean } {
   let dropped = false;
   const keep = (list: readonly string[] | undefined): string[] => {
     const out = (list ?? []).filter((v) => v !== 'none');
@@ -165,6 +171,10 @@ export function selectOfFilter(filter: Filter, { projects = false }: { projects?
     const chosen = keep(filter.fields.project);
     if (chosen.length > 0) select.projects = chosen;
   }
+  if (noTags) {
+    const left = keep(filter.notTags);
+    if (left.length > 0) select.no_tags = left;
+  }
   const query = filter.query.trim();
   if (query !== '') select.query = query;
   const kept = new Set(projects ? ['kind', 'tag', 'plan', 'project'] : ['kind', 'tag', 'plan']);
@@ -182,8 +192,8 @@ export function selectOfFilter(filter: Filter, { projects = false }: { projects?
     filter.quickWin ||
     filter.overdue ||
     filter.claims.length > 0 ||
-    // A view has no word for a tag left out (`ViewSelect` selects by tags, it does not exclude): the hint names it.
-    filter.notTags.length > 0
+    // An engine without `view_no_tags` has no word for a tag left out: the hint names it.
+    (!noTags && filter.notTags.length > 0)
   ) {
     dropped = true;
   }

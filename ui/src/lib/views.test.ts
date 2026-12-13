@@ -90,6 +90,37 @@ describe('the saved views', () => {
     expect(selectParts({ ...emptySelect(), projects: ['ALL/mobile'] })).toEqual([{ key: 'projects', values: ['ALL/mobile'] }]);
   });
 
+  it('a view holds the tags the filter leaves out only when the engine reads them (view_no_tags)', () => {
+    const withoutAcceptance = filter({ fields: { tag: ['ui'] }, notTags: ['needs-live-test'] });
+    // An engine without `select.no_tags`: the exclusion is left out, and said.
+    expect(selectOfFilter(withoutAcceptance)).toEqual({ select: { ...emptySelect(), tags: ['ui'] }, dropped: true });
+    // One with it: kept, and nothing is lost.
+    const kept = selectOfFilter(withoutAcceptance, { noTags: true });
+    expect(kept).toEqual({ select: { ...emptySelect(), tags: ['ui'], no_tags: ['needs-live-test'] }, dropped: false });
+    // Nothing left out: the word is not sent.
+    expect('no_tags' in selectOfFilter(filter(), { noTags: true }).select).toBe(false);
+    // And back: the view leaves out the same tags as the filter it was saved from.
+    const back = filterOfSelect(kept.select);
+    expect(back.notTags).toEqual(['needs-live-test']);
+    expect(back.fields).toEqual({ tag: ['ui'] });
+    expect(selectOfFilter(back, { noTags: true })).toEqual(kept);
+    expect(filterOfSelect(emptySelect()).notTags).toEqual([]);
+    // The form names it as part of the selection, after the tags.
+    expect(selectParts(kept.select)).toEqual([
+      { key: 'tags', values: ['ui'] },
+      { key: 'no_tags', values: ['needs-live-test'] },
+    ]);
+  });
+
+  it('name every part of a selection in both languages', () => {
+    const words: Record<string, string | undefined> = { ...en };
+    const worte: Record<string, string | undefined> = { ...de };
+    for (const key of ['areas', 'statuses', 'actors', 'kinds', 'tags', 'no_tags', 'plans', 'projects', 'query']) {
+      expect(words[`views.sel.${key}`], `en ${key}`).toBeTruthy();
+      expect(worte[`views.sel.${key}`], `de ${key}`).toBeTruthy();
+    }
+  });
+
   it('fold a group that is open and open one that is folded', () => {
     expect(toggledGroup(['a'], 'b')).toEqual(['a', 'b']);
     expect(toggledGroup(['a', 'b'], 'a')).toEqual(['b']);

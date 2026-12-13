@@ -976,6 +976,7 @@ const en = {
   'views.sel.actors': 'Who',
   'views.sel.kinds': 'Kind',
   'views.sel.tags': 'Tags',
+  'views.sel.no_tags': 'Without tag',
   'views.sel.plans': 'Plans',
   'views.sel.projects': 'Projects',
   'views.sel.query': 'Text',
