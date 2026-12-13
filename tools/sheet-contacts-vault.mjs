@@ -6,7 +6,8 @@
 //   - "Sheet Twin" twice (the same name, two addresses): a name that is two contacts fills nothing
 //   - "Sheet Same A" and "Sheet Same B" with the same address: a participant with that address is no contact, one that
 //     links to A is A's
-// Every address is of example.org. Nothing of a real vault is read or written.
+// Every address is of example.org. Nothing of a real vault is read or written. The config folder of the run (`cfg`,
+// TASKS_DESKTOP_CONFIG_DIR of the app) gets the data classes of the areas (`areas.json`).
 //
 //   node tools/sheet-contacts-vault.mjs <folder of the run>
 
@@ -67,6 +68,14 @@ export function prepare(run) {
   put('sheet-mail-new', meeting('Sheet mail new', '2026-02-10', 'Rick <sheet.rick@example.org>'));
   put('sheet-same-mail', meeting('Sheet same mail', '2026-02-11', 'Same <sheet.same@example.org>'));
   put('sheet-same-link', meeting('Sheet same link', '2026-02-12', `[Same](${AREA}/sheet-same-a) <sheet.same@example.org>`));
+
+  // The data classes of the areas of the fixture vault, as the hub of the browser tests has them (ui/e2e/hub.ts): a
+  // meeting of an area without a class is offered the public contacts only (225013f5). A new meeting takes the first
+  // area (ALL), the contacts of the sheet are of lib.nvim: both internal.
+  const config = join(run, 'cfg');
+  mkdirSync(config, { recursive: true });
+  const areas = { [AREA]: { class: 'internal' }, 'cascade.nvim': { class: 'public' }, ALL: { class: 'internal' }, 'nvim-config': { class: 'internal' } };
+  writeFileSync(join(config, 'areas.json'), JSON.stringify({ schema: 1, areas }));
   return vault;
 }
 
