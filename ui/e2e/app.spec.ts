@@ -11676,14 +11676,13 @@ test('the minutes of a meeting: every kind of entry, a line turned into a decisi
   const slug = 'minutes-e2e-m003';
   const id = `lib.nvim/${slug}`;
   const file = join(meetings, `${slug}.md`);
-  // On now, whatever the clock of the run says: the page opens on the tab "In the meeting".
-  const now = new Date();
-  const two = (n: number) => String(n).padStart(2, '0');
-  const day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-  const begins = new Date(Math.max(now.getTime() - 30 * 60_000, new Date(day + 'T00:00:00').getTime()));
+  // The page's clock, not the machine's: it starts before midnight inside the meeting (23:30 for 3 h), so the page opens
+  // on the tab "In the meeting" at any hour of the run, and it is put past midnight halfway through the lines (the day
+  // boundary inside the meeting). The engine stamps the lines with the machine's time (`- HH:MM`, any time matches).
+  await page.clock.install({ time: new Date('2026-11-20T23:58:00') });
   writeFileSync(
     file,
-    `---\ntitle: Minutes e2e m003\nstatus: planned\ndate: ${day}\ntime: "${two(begins.getHours())}:${two(begins.getMinutes())}"\nduration: 3h\ntasks: [lib.nvim/alpha]\n---\n\nA meeting of one browser test.\n`,
+    `---\ntitle: Minutes e2e m003\nstatus: planned\ndate: 2026-11-20\ntime: "23:30"\nduration: 3h\ntasks: [lib.nvim/alpha]\n---\n\nA meeting of one browser test.\n`,
   );
   const text = (): string => {
     const folder = join(meetings, slug, `${slug}.md`);
@@ -11721,7 +11720,11 @@ test('the minutes of a meeting: every kind of entry, a line turned into a decisi
     };
     await page.route(isRead, lateRead);
     const decision = meetingPage.getByRole('button', { name: '✓ Decision' });
-    for (const [typed, written] of lines) {
+    for (const [n, [typed, written]] of lines.entries()) {
+      if (n === 3) {
+        await page.clock.fastForward('03:00');
+        expect(await page.evaluate(() => new Date().getDate())).toBe(21);
+      }
       await field.fill(typed);
       // As a person does: Enter once the page takes a line (the kind buttons are disabled exactly while it refuses one),
       // and again if a read began in between and the line is still in the field. A line taken empties the field.
