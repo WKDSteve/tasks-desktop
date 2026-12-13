@@ -170,10 +170,11 @@
         editingLevels = false;
         editingHead = false;
       }
-      keepExercise(doc, answer);
+      const before = doc;
+      keepExercise(before, answer);
       doc = answer;
       docProblem = false;
-      keepEditing(answer);
+      keepEditing(before, answer);
       sayLevel(answer);
     } catch {
       if (mine !== askedPath) return;
@@ -215,15 +216,17 @@
 
   /**
    * The open field after the path was read again: it stays with what is typed while its point is there and can still
-   * take it; a point that went (or was promoted, or no longer has a mark of its own) closes it, and that is said.
+   * take it; a point that went (or was promoted, or no longer has a mark of its own, or whose name without a key may
+   * now stand for another point: `sameKeylessPoint`) closes it, and that is said.
    */
-  function keepEditing(read: PathDocument): void {
+  function keepEditing(before: PathDocument | null, read: PathDocument): void {
     if (!editing) return;
     const id = editing.id;
     const names = pointIds(read.nodes);
     const node = read.nodes.find((n) => names.get(n.index) === id);
     const fits =
       node !== undefined &&
+      sameKeylessPoint(id, before, read) &&
       (editing.kind === 'reason'
         ? isMarkable(node)
         : editing.kind === 'xp'
@@ -237,17 +240,16 @@
   }
 
   /**
-   * The task float after the path was read again. A point without a key is followed by its name from `pointIds`:
-   * `label:<n>:<label>`, the n-th point without a key under that label. That name still stands for the same point only
-   * while the points of that label up to it are the same ones: each with the same parent and the same points before
-   * and after it (by their names). When one of them came, went or moved, the name may now stand for another point, so
-   * the float closes and says so instead of writing into the wrong one; a point of the label that comes later in the
-   * path (not right after it) changes nothing.
+   * Whether the name `id` from `pointIds` still stands for the same point after the path was read again. A point
+   * without a key is named `label:<n>:<label>`, the n-th point without a key under that label. That name still stands
+   * for the same point only while the points of that label up to it are the same ones: each with the same parent and
+   * the same points before and after it (by their names). When one of them came, went or moved, the name may now stand
+   * for another point; a point of the label that comes later in the path (not right after it) changes nothing. A name
+   * by key, or a path read for the first time or another path, is always the same point here.
    */
-  function keepExercise(before: PathDocument | null, read: PathDocument): void {
-    const id = exercising;
-    const named = id === null ? null : /^label:(\d+):(.*)$/s.exec(id);
-    if (named === null || before === null || before.path.id !== read.path.id) return;
+  function sameKeylessPoint(id: string, before: PathDocument | null, read: PathDocument): boolean {
+    const named = /^label:(\d+):(.*)$/s.exec(id);
+    if (named === null || before === null || before.path.id !== read.path.id) return true;
     const upTo = Number(named[1]) + 1;
     const label = named[2]!;
     const places = (nodes: readonly PathNode[]): string[] => {
@@ -263,7 +265,16 @@
     };
     const was = places(before.nodes);
     const is = places(read.nodes);
-    if (is.length === upTo && is.every((place, at) => place === was[at])) return;
+    return is.length === upTo && is.every((place, at) => place === was[at]);
+  }
+
+  /**
+   * The task float after the path was read again: while its point keeps its name (`sameKeylessPoint`) it stays; when
+   * the name may now stand for another point, the float closes and says so instead of writing into the wrong one.
+   */
+  function keepExercise(before: PathDocument | null, read: PathDocument): void {
+    const id = exercising;
+    if (id === null || sameKeylessPoint(id, before, read)) return;
     exercising = null;
     exerciseOpener = null;
     app.tell('error', 'paths.conflict');

@@ -531,6 +531,36 @@ describe('PathsView', () => {
     expect(m.app.toast?.text).toContain('Der Pfad hat sich inzwischen geändert');
   });
 
+  it('the reason of a point without a key closes with a hint when a point of the same label comes above, and writes nothing', async () => {
+    // `meta` loses its key: its name is `label:0:Üben`, the first point without a key under that label.
+    const keyless = (etag: string, above: boolean): PathDocument => {
+      const base = doc(etag).nodes.map((n) => (n.key === 'meta' ? { ...n, key: undefined, label: 'Üben' } : n));
+      if (!above) return doc(etag, base);
+      const moved = base.map((n) => ({ ...n, index: n.index + 1, line: n.line + 1, ...(n.parent !== undefined ? { parent: n.parent + 1 } : {}) }));
+      return doc(etag, [node(1, { label: 'Üben' }), ...moved]);
+    };
+    const { m, page } = await show(keyless('e1', false));
+    const menu = point(page, '#3').querySelector<HTMLElement>('[data-choice="point"]')!;
+    menu.querySelector<HTMLElement>('summary')!.click();
+    await settle();
+    [...menu.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Angeschaut'))!.click();
+    await settle();
+    const input = point(page, '#3').querySelector<HTMLInputElement>('form.edit input')!;
+    input.value = 'nur Kap. 1';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    // Another program adds a point of the same label above everything: the name `label:0:Üben` is now that new point.
+    m.hub.pathDocs.set('lib/lua', keyless('e2', true));
+    m.app.writes += 1;
+    await vi.waitFor(() => expect(page.querySelector('[data-point="#4"]')).not.toBeNull());
+    await settle();
+    const open = page.querySelector<HTMLFormElement>('form.edit');
+    open?.requestSubmit();
+    await settle();
+    expect(sentOps(m)).toEqual([]);
+    expect(open).toBeNull();
+    expect(m.app.toast?.text).toContain('Der Pfad hat sich inzwischen geändert');
+  });
+
   it('closing the field (Escape, cancel, save) gives the focus back to the menu of its point', async () => {
     const { m, page } = await show();
     const openNote = async (): Promise<HTMLTextAreaElement> => {
