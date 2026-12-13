@@ -33,25 +33,61 @@ export function exactSteps(yaml, allCrates) {
     .filter((text) => /--exact\b/.test(text))
     .map((text) => {
       const id = text.match(/\bid: (\S+)/)?.[1] ?? "(no id)";
-      const only = [...text.matchAll(/(?:^|\s)-p (\S+)/g)].map((m) => m[1]);
-      const excluded = [...text.matchAll(/--exclude (\S+)/g)].map((m) => m[1]);
-      const crates = only.length > 0 ? only : allCrates.filter((c) => !excluded.includes(c));
+      const args = cargoTestArgs(text);
+      const only = valuesOf(args, "-p", "--package");
+      const excluded = valuesOf(args, null, "--exclude");
+      const crates = args === null ? [] : only.length > 0 ? only : allCrates.filter((c) => !excluded.includes(c));
       const names = [...text.matchAll(/--skip (\S+)/g)].map((m) => m[1]);
       return { id, crates, names };
     });
+}
+
+// The arguments of the `cargo test` call of a step, up to its ` -- ` (the rest goes to the test program); null when the
+// step has none. Only these name the crates: a `mkdir -p` elsewhere in the step is no crate.
+export function cargoTestArgs(text) {
+  const words = text.split(/\s+/);
+  const start = words.findIndex((w, i) => w === "cargo" && words[i + 1] === "test");
+  if (start < 0) return null;
+  const end = words.indexOf("--", start);
+  return words.slice(start + 2, end < 0 ? undefined : end);
+}
+
+// The values of an option in cargo's forms: `-p x`, `--package x`, `--package=x`.
+function valuesOf(args, short, long) {
+  const values = [];
+  for (const [i, arg] of (args ?? []).entries()) {
+    if ((arg === short || arg === long) && i + 1 < args.length) values.push(args[i + 1]);
+    else if (arg.startsWith(`${long}=`)) values.push(arg.slice(long.length + 1));
+  }
+  return values;
+}
+
+// Whether `text` has `fn <name>` as a test at the top level of the file: at the start of a line (rustfmt indents
+// everything inside a `mod { }`, whose tests have a longer path) and with a test attribute in the lines right above it.
+// A helper fn or a test of a nested module is no test that `--exact --skip <module>::<name>` reaches.
+export function hasTopLevelTest(text, name) {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  for (const [i, line] of lines.entries()) {
+    if (!new RegExp(`^(?:pub(?:\\([^)]*\\))? )?(?:async )?fn ${name}\\b`).test(line)) continue;
+    let j = i - 1;
+    while (j >= 0 && lines[j].trim() !== "" && !lines[j].startsWith("}")) {
+      if (/#\[(?:[\w:]+::)?test\b/.test(lines[j])) return true;
+      j -= 1;
+    }
+  }
+  return false;
 }
 
 // Where a skipped name finds its test; `files` maps a path below crates/ to its text. Null when no test has that path.
 export function testOf(name, crates, files) {
   const parts = name.split("::");
   if (parts.length > 2) return null;
-  const fn = new RegExp(`\\bfn ${parts.at(-1)}\\b`);
   const candidates = crates.flatMap((crate) =>
     parts.length === 2
       ? [`${crate}/tests/it/${parts[0]}.rs`]
       : Object.keys(files).filter((path) => new RegExp(`^${crate}/tests/[^/]+\\.rs$`).test(path)),
   );
-  return candidates.find((path) => files[path] !== undefined && fn.test(files[path])) ?? null;
+  return candidates.find((path) => files[path] !== undefined && hasTopLevelTest(files[path], parts.at(-1))) ?? null;
 }
 
 function testFiles(crates) {
@@ -88,14 +124,14 @@ test("macos: every skipped test names a test of the crates of its step by its fu
 });
 
 test("macos skips: a bare name does not find a test that became a module of tests/it", () => {
-  const files = { "a/tests/it/cli.rs": "fn install_works() {}", "a/tests/it/main.rs": "mod cli;" };
+  const files = { "a/tests/it/cli.rs": "#[test]\nfn install_works() {}", "a/tests/it/main.rs": "mod cli;" };
   assert.equal(testOf("install_works", ["a"], files), null);
   assert.equal(testOf("cli::install_works", ["a"], files), "a/tests/it/cli.rs");
   assert.equal(testOf("cli::install_works", ["b"], files), null);
 });
 
 test("macos skips: a bare name finds a test of a program of its own", () => {
-  const files = { "a/tests/cli.rs": "fn install_works() {}" };
+  const files = { "a/tests/cli.rs": "#[test]\nfn install_works() {}" };
   assert.equal(testOf("install_works", ["a"], files), "a/tests/cli.rs");
   assert.equal(testOf("cli::install_works", ["a"], files), null);
 });
@@ -120,4 +156,23 @@ test("macos skips: steps with --exact, their crates, and no names from comments"
     { id: "one", crates: ["a", "c"], names: ["x"] },
     { id: "two", crates: ["b"], names: ["m::y"] },
   ]);
+});
+
+test("macos skips: only a test at the top level of its file counts", () => {
+  const nested = "mod scan {\n    #[tokio::test]\n    async fn a_scan() {}\n}\n";
+  const helper = "fn a_scan() {}\n";
+  const top = "use x;\n\n/// What it holds.\n#[tokio::test(flavor = \"multi_thread\")]\nasync fn a_scan() {}\n";
+  assert.equal(testOf("events::a_scan", ["a"], { "a/tests/it/events.rs": nested }), null);
+  assert.equal(testOf("events::a_scan", ["a"], { "a/tests/it/events.rs": helper }), null);
+  assert.equal(testOf("events::a_scan", ["a"], { "a/tests/it/events.rs": top }), "a/tests/it/events.rs");
+});
+
+test("macos skips: the crates come from the cargo test call alone", () => {
+  const step = (run) => ["      - id: s", `        run: ${run}`].join("\n");
+  const crates = (run) => exactSteps(step(run), ["a", "b", "c"])[0].crates;
+  assert.deepEqual(crates('mkdir -p "$dir" && cargo test --workspace -- --exact --skip x'), ["a", "b", "c"]);
+  assert.deepEqual(crates("cargo test --package b -- --exact --skip x"), ["b"]);
+  assert.deepEqual(crates("cargo test --package=b --locked -- --exact --skip x"), ["b"]);
+  assert.deepEqual(crates("cargo test --workspace --exclude=a -- --exact --skip x -p c"), ["b", "c"]);
+  assert.deepEqual(crates("cargo nextest run -- --exact --skip x"), []);
 });
