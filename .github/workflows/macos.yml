@@ -124,11 +124,11 @@ jobs:
         run: >-
           cargo test --locked --no-fail-fast -p hub-testkit -- --test-threads=1
           --exact
-          --skip a_client_can_ask_for_a_scan
-          --skip the_timer_catches_what_the_watcher_did_not_see
-          --skip the_timer_does_not_scan_for_nobody
-          --skip what_tools_leave_behind_does_not_wake_the_scan
-          --skip a_write_answers_before_the_scan_and_the_next_read_waits_for_it
+          --skip events::a_client_can_ask_for_a_scan
+          --skip events::the_timer_catches_what_the_watcher_did_not_see
+          --skip events::the_timer_does_not_scan_for_nobody
+          --skip events::what_tools_leave_behind_does_not_wake_the_scan
+          --skip write_route::a_write_answers_before_the_scan_and_the_next_read_waits_for_it
       # `nvim.<user>` is what the real Neovim of the engine tests makes itself on a Unix system (`nvim` and `nvim.0` on
       # Windows, job rust of ci.yml); every other name a test left fails the step.
       - name: The tests left nothing in the temp dir
