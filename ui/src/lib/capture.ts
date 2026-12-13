@@ -169,6 +169,72 @@ export function playing(video: HTMLVideoElement, stream: MediaStream, timeout = 
   });
 }
 
+/** The frames a shared screen shows before its picture is taken (`settled`): the browser's picker is gone by then. */
+export const SETTLE_FRAMES = 3;
+/** The longest wait for those frames: a screen that does not change sends none, and the picture is taken anyway. */
+export const SETTLE_MAX_MS = 600;
+/** The wait of a browser without `requestVideoFrameCallback` (Baseline only newly: Firefox 132, 2024-10). */
+export const SETTLE_FALLBACK_MS = 300;
+
+/** What `settled` needs of a video: the frame callback is looked for, not assumed. */
+export interface SettleVideo {
+  requestVideoFrameCallback?: (callback: () => void) => number;
+  cancelVideoFrameCallback?: (handle: number) => void;
+}
+
+/**
+ * A shared screen has left the browser's picker behind: resolved after `frames` new frames of `video`, or after `max`
+ * ms when the screen sends none (nothing changes on it), or after `fallback` ms in a browser without
+ * `requestVideoFrameCallback`. The first frame of a stream from `getDisplayMedia` is made while Chrome still shows its
+ * dialog "Choose what to share": taken at once, the picture of the whole screen is that dialog.
+ */
+export function settled(
+  video: SettleVideo,
+  { frames = SETTLE_FRAMES, max = SETTLE_MAX_MS, fallback = SETTLE_FALLBACK_MS } = {},
+): Promise<void> {
+  return new Promise((resolve) => {
+    const ask = video.requestVideoFrameCallback;
+    if (typeof ask !== 'function') {
+      setTimeout(resolve, fallback);
+      return;
+    }
+    let seen = 0;
+    let handle = 0;
+    const timer = setTimeout(() => {
+      video.cancelVideoFrameCallback?.call(video, handle);
+      resolve();
+    }, max);
+    const next = (): void => {
+      seen += 1;
+      if (seen >= frames) {
+        clearTimeout(timer);
+        resolve();
+        return;
+      }
+      handle = ask.call(video, next);
+    };
+    handle = ask.call(video, next);
+  });
+}
+
+/** The parts `screenFrame` takes, replaceable in a test. */
+export interface ScreenSteps {
+  play: (video: HTMLVideoElement, stream: MediaStream) => Promise<void>;
+  settle: (video: HTMLVideoElement) => Promise<void>;
+  frame: (video: HTMLVideoElement) => Promise<Blob>;
+}
+
+/** One picture of a shared screen: `video` plays `stream`, waits until the picker is gone (`settled`), then the frame. */
+export async function screenFrame(
+  video: HTMLVideoElement,
+  stream: MediaStream,
+  steps: ScreenSteps = { play: playing, settle: (v) => settled(v), frame: frameOf },
+): Promise<Blob> {
+  await steps.play(video, stream);
+  await steps.settle(video);
+  return steps.frame(video);
+}
+
 /**
  * The camera, with the sound when `sound`. When the camera with the microphone is refused (the microphone is blocked
  * while the camera is allowed, or there is none), it is asked once more without sound: a video without sound is

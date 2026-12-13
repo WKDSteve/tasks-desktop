@@ -22,6 +22,7 @@
     openCamera,
     openMicrophone,
     playing,
+    screenFrame,
     stopStream,
     videoFormat,
     type AssetKind,
@@ -262,8 +263,7 @@
       shared = await (env.devices as MediaDevices).getDisplayMedia({ video: true, audio: false });
       if (mine !== session) return;
       const video = document.createElement('video');
-      await playing(video, shared);
-      const blob = await frameOf(video);
+      const blob = await screenFrame(video, shared);
       video.srcObject = null;
       // The detail shows another task by now, or is gone: the picture was meant for the one that asked.
       if (mine !== session) return;
