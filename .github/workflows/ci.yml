@@ -488,11 +488,12 @@ jobs:
         if: ${{ !cancelled() && steps.engine.outcome == 'success' && steps.ui_build.outcome == 'success' && steps.mobile.outcome == 'success' }}
         run: cargo test --locked --no-fail-fast -p hub-testkit -- --test-threads=1
       # The release build is a window program (no console window for the link, the login entry or a double click); a
-      # debug build stays a console program, so only a release test run proves the attribute.
+      # debug build stays a console program, so only a release test run proves the attribute. It hangs on
+      # debug_assertions, not on LTO: the profile release-test is `release` without LTO (Cargo.toml).
       - name: The release build is a window program
         id: window_program
         if: ${{ !cancelled() && steps.engine.outcome == 'success' && steps.ui_build.outcome == 'success' && steps.mobile.outcome == 'success' }}
-        run: cargo test --release --locked -p tasks-hub --test window_program
+        run: cargo test --profile release-test --locked -p tasks-hub --test window_program
       # No test leaves a folder in the temp dir of this job (a test makes its folder with `Scratch`, which removes it
       # also after a failure). Strict: whatever name a test gave its folder counts; `nvim` and `nvim.0` are what the real
       # Neovim of the engine tests makes itself. The browser tests (job browser) have their own check (run-with-temp.mjs).
