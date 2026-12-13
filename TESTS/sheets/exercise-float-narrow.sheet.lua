@@ -70,6 +70,18 @@ return {
     { scheme = "dark" },
     { expect = FITS, note = "the same in the dark theme" },
     { shot = "float-dark" },
+    -- The pointer still rests where the title was clicked, and the float may now lie under it: on the result field the
+    -- hint popup of its form opens, and the first Escape closes that popup, not the float (WCAG 1.4.13, appkit-ui
+    -- tooltip.ts). The pointer goes to the float's heading (no hint) and the popup is waited away before Escape.
+    {
+      hover = "#exercise-title",
+      note = "the pointer on the heading of the float, off the result field",
+    },
+    {
+      wait = "(() => { const t = document.querySelector('.hint-tip'); return t === null || t.hidden; })()",
+      timeout = 2000,
+      note = "no hint popup is open",
+    },
     { press = "Escape", note = "closed" },
     { wait = "document.querySelector('" .. FLOAT .. "') === null", timeout = 5000 },
   },

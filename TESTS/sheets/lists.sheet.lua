@@ -128,7 +128,13 @@ return {
       timeout = 15000,
       note = "the deleted entry is back, done, in the part Done (the engine made it again from its inverse)",
     },
-    { click = "[data-lists-done] summary", note = "the part Done opened" },
+    -- The part Done was open before the delete, and the page keeps that (doneOpen): it comes back open. A click on its
+    -- summary here would fold it, and the title below was seen only while the fold was still on its way (red in 1 of 15
+    -- runs, td-b1 2026-12-13).
+    {
+      expect = "document.querySelector('[data-lists-done]').open",
+      note = "the part Done came back open, as it was",
+    },
     {
       wait = "[...document.querySelectorAll('[data-lists-done] [data-entry] [data-entry-open]')].map((b) => b.textContent.trim()).join('|') === 'Sheet second line'",
       timeout = 5000,
