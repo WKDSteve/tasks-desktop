@@ -11841,13 +11841,13 @@ test('the whiteboard of a meeting: drawn with a pen, a finger ignored, saved as 
   const before = new Set(readdirSync(meetings));
   const slug = 'board-e2e-m004';
   const file = join(meetings, `${slug}.md`);
-  const now = new Date();
-  const two = (n: number) => String(n).padStart(2, '0');
-  const day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-  const begins = new Date(Math.max(now.getTime() - 30 * 60_000, new Date(day + 'T00:00:00').getTime()));
+  // The page's clock, not the machine's (as the minutes above): it stands inside the meeting (10:00, the meeting 09:30
+  // for 3 h), so the page opens on the tab "In the meeting" at any hour of the run. The engine stamps the line of the
+  // board with the machine's time (`- HH:MM`, any time matches).
+  await page.clock.install({ time: new Date('2026-11-20T10:00:00') });
   writeFileSync(
     file,
-    `---\ntitle: Board e2e m004\nstatus: planned\ndate: ${day}\ntime: "${two(begins.getHours())}:${two(begins.getMinutes())}"\nduration: 3h\ntasks: [lib.nvim/alpha]\n---\n\nA meeting of one browser test.\n`,
+    `---\ntitle: Board e2e m004\nstatus: planned\ndate: 2026-11-20\ntime: "09:30"\nduration: 3h\ntasks: [lib.nvim/alpha]\n---\n\nA meeting of one browser test.\n`,
   );
   const boards = join(meetings, slug, 'assets', 'boards');
   const text = (): string => {
