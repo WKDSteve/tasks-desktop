@@ -283,11 +283,12 @@ test('the filter bar of the list stands over the statistics: a status chosen the
   const bar = page.getByRole('region', { name: 'Filter of the statistics', exact: true });
   const counted = page.getByTestId('stats-filter-count');
   const open = page.locator('button.figure[data-figure="open"] .n');
-  // Unfolded at first: the search, the quick filters and "More filters", and what only the list needs is not there.
+  // Unfolded at first: the search, the quick filters, "More filters" and the saved filters (they hold in every tab),
+  // and what only the list needs (its order) is not there.
   await expect(bar.getByRole('searchbox')).toBeVisible();
   await expect(bar.locator('summary', { hasText: 'More filters' })).toBeVisible();
   await expect(bar.locator('select[data-sort]')).toHaveCount(0);
-  await expect(bar.locator('select[data-lists]')).toHaveCount(0);
+  await expect(bar.locator('select[data-lists]')).toHaveCount(1);
   const all = Number(await open.textContent());
   await expect(counted).toHaveText(`${all} of ${all} open tasks are counted`);
   await expectAccessible(page, 'statistics with the filter bar');
