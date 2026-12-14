@@ -3,6 +3,7 @@
 // waits is the engine's: the fixtures say it, the layout only draws it.
 import { describe, expect, it } from 'vitest';
 import type { PathEntry, Requires } from './contract';
+import { countSteps } from './countSteps';
 import { besideBox, chainOf, curve, dependentsOf, layoutPathMap, linkedBoxes, readingOrder, softOpen, stageOf, type MapProject } from './pathMap';
 
 function path(id: string, extra: Partial<PathEntry> = {}): PathEntry {
@@ -174,19 +175,53 @@ describe('layoutPathMap', () => {
     expect([map.boxW, map.boxH, map.boxes[0]!.w, map.boxes[0]!.h]).toEqual([160, 40, 160, 40]);
   });
 
-  it('lays 200 paths in a chain-rich vault in well under 50 ms', () => {
+  // The work is counted, not timed: a bound on the wall clock broke under full load of the machine. The layout sweeps
+  // every column over all units, so its work grows with the paths times the longest chain: linear while the chains
+  // stay short (a real vault), more where a chain grows with the vault. countSteps does not see a loop with an index;
+  // layoutPathMap has none over its data (its only counted loop is the two passes of the sweep), so a deterioration
+  // there would have to come with such a loop, which a review sees.
+  /** `n` paths: every one requires the first and the one three before it, so the longest chain is n/3 long. */
+  function chainRich(n: number): { paths: PathEntry[]; projects: MapProject[] } {
     const paths: PathEntry[] = [];
     const projects: MapProject[] = [];
     for (let p = 0; p < 10; p++) projects.push({ id: `g/proj${p}`, title: `Project ${p}`, ...(p > 0 ? { requires: [req(`g/proj${p - 1}`, { kind: 'project' })] } : {}) });
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < n; i++) {
       const requires = [i > 0 ? req(`g/p${(i * 7) % i}`) : null, i > 3 ? req(`g/p${i - 3}`, { gate: 'hard' }) : null].filter((r): r is Requires[number] => r !== null);
       paths.push(path(`g/p${i}`, { ...(i % 3 === 0 ? {} : { project: `g/proj${i % 10}` }), requires }));
     }
-    layoutPathMap({ paths, projects }); // warm
-    const start = performance.now();
-    const map = layoutPathMap({ paths, projects });
-    expect(performance.now() - start).toBeLessThan(50);
-    expect(map.boxes).toHaveLength(200);
+    return { paths, projects };
+  }
+  /** `n` paths in chains of ten, a project per twenty, the projects in chains of five. */
+  function shortChains(n: number): { paths: PathEntry[]; projects: MapProject[] } {
+    const paths: PathEntry[] = [];
+    const projects: MapProject[] = [];
+    for (let p = 0; p < n / 20; p++) projects.push({ id: `g/proj${p}`, title: `Project ${p}`, ...(p % 5 > 0 ? { requires: [req(`g/proj${p - 1}`, { kind: 'project' })] } : {}) });
+    for (let i = 0; i < n; i++) {
+      const requires = [i % 10 > 0 ? req(`g/p${i - 1}`) : null, i % 10 > 3 ? req(`g/p${i - 3}`, { gate: 'hard' }) : null].filter((r): r is Requires[number] => r !== null);
+      paths.push(path(`g/p${i}`, { ...(i % 3 === 0 ? {} : { project: `g/proj${Math.floor(i / 20)}` }), requires }));
+    }
+    return { paths, projects };
+  }
+  const steps = (input: { paths: PathEntry[]; projects: MapProject[] }) => {
+    const { value, steps } = countSteps(() => layoutPathMap(input));
+    expect(value.boxes).toHaveLength(input.paths.length);
+    return steps;
+  };
+
+  it('with short chains, twice the paths are at most a little more than twice the work', () => {
+    // Measured 2026-12-14: 313 282, 594 498, 1 166 987 steps for 200, 400, 800 paths (1.9 and 2.0 times); work that
+    // grows with the square would be 4 times.
+    const [s200, s400, s800] = [200, 400, 800].map((n) => steps(shortChains(n))) as [number, number, number];
+    expect(s400 / s200).toBeLessThan(2.5);
+    expect(s800 / s400).toBeLessThan(2.5);
+  });
+
+  it('lays 200 paths in a chain-rich vault with no more work than the paths times the longest chain', () => {
+    // Measured 2026-12-14: 195 707 and 669 511 steps for 200 and 400 paths (3.4 times: twice the paths, twice the
+    // chain). The bound holds today's square (4 times at most) and turns red on a cube (about 8 times).
+    const s200 = steps(chainRich(200));
+    const s400 = steps(chainRich(400));
+    expect(s400 / s200).toBeLessThan(4.5);
   });
 });
 
