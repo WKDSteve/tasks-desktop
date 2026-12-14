@@ -32,6 +32,19 @@ function text(a: Attr | undefined): string | undefined {
   return only?.type === 'Text' && more.length === 0 ? only.data : undefined;
 }
 
+/** A tag of a script or style block and what it holds; the attributes may hold a `>` (`generics="A extends B<C>"`). */
+const BLOCK = /(<(script|style)\b(?:[^>"']|"[^"]*"|'[^']*')*>)([\s\S]*?)(<\/\2>)/g;
+
+/** The markup alone: what the script and style blocks hold becomes blanks, line breaks stay, so every position and line
+ *  is where it was. The fields are in the markup; parsing the scripts (most of a large component) took most of the time
+ *  of this test, which ran into vitest's 5 s under full load of the machine. */
+export function markupOf(source: string): string {
+  return source.replace(BLOCK, (_all, open: string, _name: string, body: string, close: string) => open + body.replace(/[^\n]/g, ' ') + close);
+}
+
+/** Whether a component can hold a text field at all: an element `input` or `textarea`. */
+export const mayHoldFields = (source: string): boolean => /<(input|textarea)\b/.test(source);
+
 /** The text fields of one component that say nothing about spelling, as `line:element`. */
 export function fieldsWithoutSpellcheck(source: string): string[] {
   const out: string[] = [];
@@ -55,7 +68,7 @@ export function fieldsWithoutSpellcheck(source: string): string[] {
       walk(child);
     }
   }
-  walk((parse(source, { modern: true }) as unknown as { fragment: unknown }).fragment);
+  walk((parse(markupOf(source), { modern: true }) as unknown as { fragment: unknown }).fragment);
   return out;
 }
 
@@ -73,9 +86,24 @@ describe('every text field decides about spellcheck', () => {
     expect(fieldsWithoutSpellcheck(src)).toEqual(['1:input', '2:input', '3:textarea', '7:input']);
   });
 
+  it('reads the markup only: a script or style keeps its place and lines, its text is gone', () => {
+    const src = ['<script lang="ts" generics="T extends Record<string, unknown>">', '  const a = "<input />";', '</script>', '<input />', '<style>', '  input { color: red; }', '</style>'].join('\n');
+    const markup = markupOf(src);
+    expect(markup).toHaveLength(src.length);
+    expect(markup.split('\n')).toHaveLength(src.split('\n').length);
+    expect(markup).not.toContain('const a');
+    expect(markup).not.toContain('color');
+    expect(markup).toContain('generics="T extends Record<string, unknown>"');
+    expect(fieldsWithoutSpellcheck(src)).toEqual(['4:input']);
+    expect(mayHoldFields(src)).toBe(true);
+    expect(mayHoldFields('<div contenteditable="true"></div>')).toBe(false);
+  });
+
   it('in every component of the page', () => {
     expect(Object.keys(COMPONENTS).length).toBeGreaterThan(30);
-    const missing = Object.entries(COMPONENTS).flatMap(([file, source]) => fieldsWithoutSpellcheck(source).map((m) => `${file.slice(2)}:${m}`));
+    const missing = Object.entries(COMPONENTS)
+      .filter(([, source]) => mayHoldFields(source))
+      .flatMap(([file, source]) => fieldsWithoutSpellcheck(source).map((m) => `${file.slice(2)}:${m}`));
     expect(missing).toEqual([]);
   });
 });
