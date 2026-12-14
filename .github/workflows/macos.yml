@@ -107,26 +107,15 @@ jobs:
           mkdir "$dir"
           { echo "TMPDIR=$dir"; echo "TEMP=$dir"; echo "TMP=$dir"; echo "JOB_TEMP=$dir"; } >> "$GITHUB_ENV"
       # As in the job rust of ci.yml: the tests of hub-testkit two at a time, the rest four at a time.
-      # Known red on macOS only, red in both attempts of the first run (47714062818) and green on Windows; each is left
-      # out by its exact name until its bug task of the tasks-vault is fixed, then its name goes from SKIPS:
-      # - tasks-desktop/macos-tasks-hub-install-stoppt-den-laufenden-hub-nicht-the: the two install tests of cli.rs
-      # With --exact a name that is no full test name skips nothing, so each step first lists the tests of the same cargo
-      # call and tools/check-skips.mjs holds every name of SKIPS to that list; the --skips are made from the same SKIPS.
-      # SKIPS has one name a line and is read line by line (no word splitting, no globs: a doc test's name has spaces).
+      # Nothing is left out on macOS any more (the zombie of a stopped hub, appkit v0.107.2: tasks-desktop/macos-tasks-hub-
+      # install-stoppt-den-laufenden-hub-nicht-the; the late events of FSEvents: tasks-desktop/macos-watcher-meldet-
+      # fsevents-nachzuegler-als-fs). With the last skip went tools/check-skips.mjs, which held each name of SKIPS to
+      # the test list of its cargo call (with --exact a name that is no full test name skips nothing): a skip that comes
+      # back brings it back from the history (8d154673, its test demands it for every --exact of a workflow).
       - id: test_workspace
         env:
           RUST_TEST_THREADS: "4"
-          SKIPS: |
-            install_fails_and_says_what_it_did_when_the_hub_does_not_come_back
-            install_starts_a_hub_again_that_it_stopped_when_the_program_cannot_be_replaced
-        run: |
-          cargo=(cargo test --workspace --locked --no-fail-fast --exclude hub-testkit)
-          names=(); while IFS= read -r name; do if [ -n "$name" ]; then names+=("$name"); fi; done <<< "$SKIPS"
-          "${cargo[@]}" -- --list | node tools/check-skips.mjs "${names[@]}"
-          skips=(); for name in "${names[@]}"; do skips+=(--skip "$name"); done
-          "${cargo[@]}" -- --exact "${skips[@]}"
-      # None of hub-testkit is left out any more (the late events of FSEvents: tasks-desktop/macos-watcher-meldet-fsevents-
-      # nachzuegler-als-fs); a skip that comes back gets its SKIPS and the check of the step above.
+        run: cargo test --workspace --locked --no-fail-fast --exclude hub-testkit
       - id: test_testkit
         if: ${{ !cancelled() }}
         run: cargo test --locked --no-fail-fast -p hub-testkit -- --test-threads=2
