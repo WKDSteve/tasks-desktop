@@ -5,7 +5,7 @@
 
 import { addDays, parseDate } from './calendar';
 import type { MeetingEntry } from './contract';
-import { drawnEnd } from './timeEntries';
+import { drawnEnd, MIN_DRAWN } from './timeEntries';
 import { wallMinutes, zoneWall } from './zones';
 
 /** The minutes of a day the grid shows without scrolling: 07:00 to 20:00 (it scrolls over the whole day). */
@@ -69,7 +69,7 @@ export function spanOn(m: Pick<MeetingEntry, 'starts_at' | 'ends_at' | 'all_day'
 }
 
 /** Put overlapping blocks side by side (as drawn, see `MIN_DRAWN`): the column of each and the number of columns of its cluster. */
-export function layoutColumns(blocks: Block[]): Block[] {
+export function layoutColumns(blocks: Block[], least = MIN_DRAWN): Block[] {
   const sorted = blocks.toSorted((a, b) => a.start - b.start || b.end - a.end || a.meeting.id.localeCompare(b.meeting.id));
   let cluster: Block[] = [];
   let clusterEnd = -1;
@@ -82,7 +82,7 @@ export function layoutColumns(blocks: Block[]): Block[] {
   };
   // by the span drawn, not the time: a short block is drawn longer than it lasts (`MIN_DRAWN`)
   for (const block of sorted) {
-    const end = drawnEnd(block.start, block.end);
+    const end = drawnEnd(block.start, block.end, least);
     if (cluster.length > 0 && block.start >= clusterEnd) close();
     let col = columnEnds.findIndex((e) => e <= block.start);
     if (col < 0) {
@@ -134,7 +134,7 @@ export function conflictsWith(meetings: readonly MeetingEntry[], start: string, 
 }
 
 /** The timed blocks of `days`, by day, each day laid out. */
-export function blocksByDay(meetings: readonly MeetingEntry[], days: readonly string[]): Map<string, Block[]> {
+export function blocksByDay(meetings: readonly MeetingEntry[], days: readonly string[], least = MIN_DRAWN): Map<string, Block[]> {
   const out = new Map<string, Block[]>();
   for (const day of days) {
     const here: Block[] = [];
@@ -142,7 +142,7 @@ export function blocksByDay(meetings: readonly MeetingEntry[], days: readonly st
       const span = spanOn(meeting, day);
       if (span) here.push({ meeting, day, ...span, col: 0, cols: 1, conflict: false });
     }
-    out.set(day, layoutColumns(here));
+    out.set(day, layoutColumns(here, least));
   }
   return out;
 }

@@ -34,7 +34,7 @@
   import MeetingThumb from './MeetingThumb.svelte';
   import type { MeetingEntry, TimeEntries, TimeEntryItem } from '../lib/contract';
   import { emptyForm, formOf, hoursText, layoutEntries, sumsOf, TIME_TYPES, typeKey } from '../lib/timeEntries';
-  import { GRIDS, type GridName } from '../lib/gridStep';
+  import { GRIDS, minDrawnMinutes, type GridName } from '../lib/gridStep';
   import { calendarGrid, setCalendarGrid } from '../lib/calendarGrid.svelte';
   import { filterMeetings, meetingsByDay, NO_FILTER, placeSign, type MeetingFilter } from '../lib/timeGrid';
   import { seriesNote } from '../lib/series';
@@ -119,7 +119,7 @@
     return () => abort.abort();
   });
   const timeTypes = $derived(timeType === '' ? undefined : new Set([timeType]));
-  const timeLayout = $derived(layoutEntries(timeDoc?.items ?? [], days, timeTypes));
+  const timeLayout = $derived(layoutEntries(timeDoc?.items ?? [], days, timeTypes, minDrawnMinutes(calendarGrid(app))));
   const timeSums = $derived((timeDoc?.sums ?? []).filter((x) => timeTypes === undefined || timeTypes.has(x.type)));
   const canNewTime = $derived(app.canEditTime && !app.locked);
   // Another page from disk that supplies calendar entries (casedesk-web) gets its own button; none answered: no button.

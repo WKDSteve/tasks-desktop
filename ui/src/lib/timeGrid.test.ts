@@ -113,6 +113,23 @@ describe('layoutColumns', () => {
     // far enough apart to be drawn one below the other
     expect(place(at([['a', '13:00', '13:05'], ['b', '13:25', '13:30']]))).toEqual({ a: '0/1', b: '0/1' });
   });
+  it('puts blocks side by side by the line of text at the zoom of the grid', () => {
+    const at2 = (least: number, items: [string, string, string][]): Record<string, string> =>
+      Object.fromEntries(
+        layoutColumns(
+          items.map(([id, a, b]) => {
+            const m = meeting(id, `2026-11-24T${a}`, `2026-11-24T${b}`);
+            return { meeting: m, day: '2026-11-24', ...spanOn(m, '2026-11-24')!, col: 0, cols: 1, conflict: false };
+          }),
+          least,
+        ).map((b) => [b.meeting.id, `${b.col}/${b.cols}`]),
+      );
+    // the grid of a minute (6.25 minutes a line): 13:00 and 13:10 stand one below the other
+    expect(at2(6.25, [['a', '13:00', '13:05'], ['b', '13:10', '13:15']])).toEqual({ a: '0/1', b: '0/1' });
+    // whole days (50 minutes a line): 13:00 and 13:40 stand side by side
+    expect(at2(50, [['a', '13:00', '13:05'], ['b', '13:40', '13:45']])).toEqual({ a: '0/2', b: '1/2' });
+    expect(drawnEnd(600, 605, 6.25)).toBe(606.25);
+  });
   it('draws a short block one line high, but not past midnight', () => {
     expect(drawnEnd(600, 605)).toBe(600 + MIN_DRAWN);
     expect(drawnEnd(600, 660)).toBe(660);

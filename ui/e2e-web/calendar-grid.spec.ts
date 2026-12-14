@@ -27,17 +27,21 @@ async function week(page: Page): Promise<Locator> {
 }
 
 
-/** Drag over the empty time of today's column from `from` to `to` (minutes of the day). */
-async function sketch(page: Page, grid: Locator, from: number, to: number): Promise<void> {
+/** The pixels of a minute in each grid (the zoom: `gridStep.pxPerHour`). */
+const PX = { minute: 3.2, quarter: 0.8, half: 40 / 60, hour: 32 / 60, day: 0.4 } as const;
+
+/** Drag over the empty time of today's column from `from` to `to` (minutes of the day), at `px` pixels a minute. */
+async function sketch(page: Page, grid: Locator, from: number, to: number, px: number = PX.quarter): Promise<void> {
   const col = grid.locator(`[data-col="${day()}"]`);
-  await grid.locator('[data-meeting="lib.nvim/grid-g001"]').scrollIntoViewIfNeeded();
+  // the minute `from` in view first (the grid scrolls inside itself)
+  await grid.locator('.scroll').evaluate((el, y) => (el.scrollTop = y), Math.max(0, from * px - 100));
   const box = (await col.boundingBox())!;
   // the right part of the column: the meeting stands at 10:00, the drag goes beside nothing
   const x = box.x + box.width * 0.5;
-  await page.mouse.move(x, box.y + from * 0.8);
+  await page.mouse.move(x, box.y + from * px);
   await page.mouse.down();
-  await page.mouse.move(x, box.y + ((from + to) / 2) * 0.8, { steps: 4 });
-  await page.mouse.move(x, box.y + to * 0.8, { steps: 4 });
+  await page.mouse.move(x, box.y + ((from + to) / 2) * px, { steps: 4 });
+  await page.mouse.move(x, box.y + to * px, { steps: 4 });
   await page.mouse.up();
 }
 
@@ -56,8 +60,8 @@ test('a drag over empty time snaps to the grid chosen: an hour, a minute, and wh
 
   // an hour: 13:20 to 14:10 is 13:00 to 15:00
   await step.selectOption('hour');
-  await expect(grid.locator(`[data-col="${day()}"]`)).toHaveCSS('--row', '48px');
-  await sketch(page, grid, 13 * 60 + 20, 14 * 60 + 10);
+  await expect(grid.locator(`[data-col="${day()}"]`)).toHaveCSS('--row', '32px');
+  await sketch(page, grid, 13 * 60 + 20, 14 * 60 + 10, PX.hour);
   await expect(form).toBeVisible();
   await expect(form.locator('[data-meeting-time]')).toHaveValue('13:00');
   await expect(form.locator('input[placeholder="60m"]')).toHaveValue('2h');
@@ -65,7 +69,7 @@ test('a drag over empty time snaps to the grid chosen: an hour, a minute, and wh
 
   // a minute: the middle of 13:07 to that of 13:49 is 13:07 to 13:50
   await step.selectOption('minute');
-  await sketch(page, grid, 13 * 60 + 7.5, 13 * 60 + 49.5);
+  await sketch(page, grid, 13 * 60 + 7.5, 13 * 60 + 49.5, PX.minute);
   await expect(form.locator('[data-meeting-time]')).toHaveValue('13:07');
   await expect(form.locator('input[placeholder="60m"]')).toHaveValue('43m');
   await close();
@@ -73,7 +77,7 @@ test('a drag over empty time snaps to the grid chosen: an hour, a minute, and wh
   // whole days: the meeting lasts all day; a meeting in the grid offers no edge to pull
   await step.selectOption('day');
   await expect(grid.locator('.block[data-meeting="lib.nvim/grid-g001"] [data-resize]')).toHaveCount(0);
-  await sketch(page, grid, 13 * 60, 14 * 60);
+  await sketch(page, grid, 13 * 60, 14 * 60, PX.day);
   await expect(form.getByRole('checkbox', { name: /All day/ })).toBeChecked();
   expect(await violations(page)).toEqual([]);
   await close();
@@ -139,10 +143,10 @@ test('a meeting is made with a participant, moved by a key and dragged to the ne
   await page.keyboard.press('Shift+ArrowDown');
   await expect.poll(() => timeOf(page, FILE), { timeout: 15_000 }).toBe('10:15');
 
-  // dragged with the grid of an hour: 40 minutes down (32 px) is the next full hour
+  // dragged with the grid of an hour: 40 minutes down is the next full hour
   await page.locator('[data-calendar-step]').selectOption('hour');
-  await expect(grid.locator('.block[data-meeting="lib.nvim/grid-g001"]')).toHaveCSS('top', `${615 * 0.8}px`, { timeout: 15_000 });
-  await dragBy(page, open, 32);
+  await expect(grid.locator('.block[data-meeting="lib.nvim/grid-g001"]')).toHaveCSS('top', `${615 * PX.hour}px`, { timeout: 15_000 });
+  await dragBy(page, open, 40 * PX.hour);
   await expect.poll(() => timeOf(page, FILE), { timeout: 15_000 }).toBe('11:00');
 
   expect(await violations(page)).toEqual([]);

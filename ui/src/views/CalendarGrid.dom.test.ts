@@ -129,7 +129,7 @@ describe('the grid of the hour grid', () => {
     const { m, root } = await week();
     choose(root, 'hour');
     await settle();
-    expect(root.querySelector<HTMLElement>(`[data-col="${TODAY}"]`)!.style.getPropertyValue('--row')).toBe('48px');
+    expect(root.querySelector<HTMLElement>(`[data-col="${TODAY}"]`)!.style.getPropertyValue('--row')).toBe('32px');
     press(block(root, 'pub/free'), 'ArrowDown', { shiftKey: true });
     await settle();
     press(block(root, 'pub/free'), 'ArrowDown', { shiftKey: true, ctrlKey: true });
@@ -138,6 +138,22 @@ describe('the grid of the hour grid', () => {
       { date: TODAY, time: '15:00', duration: '1h', end: null },
       { date: TODAY, time: '14:00', duration: '2h', end: null },
     ]);
+  });
+
+  it('zooms with the grid: an hour of 192 px for a minute, of 32 px for an hour, a block at least one line high', async () => {
+    const { root } = await week();
+    const body = () => root.querySelector<HTMLElement>('[data-timegrid] .body')!.style.height;
+    const free = () => root.querySelector<HTMLElement>('.block[data-meeting="pub/free"]')!.style;
+    expect(body()).toBe(`${24 * 48}px`);
+    choose(root, 'minute');
+    await settle();
+    expect(body()).toBe(`${24 * 192}px`);
+    expect(free().top).toBe(`${14 * 192}px`);
+    expect(free().height).toBe('192px');
+    choose(root, 'hour');
+    await settle();
+    expect(body()).toBe(`${24 * 32}px`);
+    expect(free().top).toBe(`${14 * 32}px`);
   });
 
   it('moves a meeting by a minute with the grid of a minute', async () => {

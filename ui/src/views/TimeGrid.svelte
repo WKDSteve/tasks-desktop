@@ -12,7 +12,7 @@
   import { parseDate, type Mark } from '../lib/calendar';
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
   import { drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout } from '../lib/timeEntries';
-  import { lineOf, stepOf } from '../lib/gridStep';
+  import { lineOf, minDrawnMinutes, pxPerHour, stepOf } from '../lib/gridStep';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { translate, type Key } from '../lib/i18n';
   import { joinLink } from '../lib/meetingLink';
@@ -32,9 +32,9 @@
     leastLength,
     quarterRange,
     snap,
-    SLOT_MIN,
     SNAP_MIN,
     VISIBLE_FROM,
+    VISIBLE_TO,
     type Block,
     type DragKind,
   } from '../lib/timeGrid';
@@ -64,9 +64,10 @@
   } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
-  /** The height of a half hour, in pixels; a minute is a twelfth of it less. */
-  const SLOT_PX = 24;
-  const PX_PER_MIN = SLOT_PX / SLOT_MIN;
+  /** The pixels of a minute: the grid zooms with its step (`gridStep.pxPerHour`, 0.8 in the grid of a quarter hour). */
+  const PX_PER_MIN = $derived(pxPerHour(calendarGrid(app)) / 60);
+  /** The shortest span a block is drawn with at this zoom: one line of text. */
+  const least = $derived(minDrawnMinutes(calendarGrid(app)));
   const HOURS = Array.from({ length: 24 }, (_, h) => h);
   /** A drag shorter than this many pixels is a click. */
   const DRAG_PX = 5;
@@ -75,7 +76,7 @@
   /** The step of the grid chosen for the vault (`gridStep`); null: whole days, the time of a block stays. */
   const step = $derived(stepOf(calendarGrid(app)));
   const byDay = $derived(step === null);
-  const blocks = $derived(blocksByDay(meetings, days));
+  const blocks = $derived(blocksByDay(meetings, days, least));
   const allDay = $derived(allDayByDay(meetings, days));
   const canMove = $derived(app.can('meeting_ops') && !app.readOnly && !app.locked);
   const weekday = $derived(new Intl.DateTimeFormat(app.lang, { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' }));
@@ -122,10 +123,28 @@
   });
   const now = $derived(nowOnGrid(nowAt));
 
-  // The grid shows 07:00 to 20:00; the rest is a scroll away.
+  // The grid shows 07:00 on top (or the hour before now, when today is shown and now is outside 07:00 to 20:00); the rest
+  // is a scroll away. Another zoom keeps the minute on top where it was, and the line of now in view when it was.
   let scroller = $state<HTMLElement | null>(null);
+  let shownAt = 0;
   $effect(() => {
-    if (scroller) scroller.scrollTop = VISIBLE_FROM * PX_PER_MIN;
+    const el = scroller;
+    const px = PX_PER_MIN;
+    if (!el) return;
+    if (shownAt === 0) {
+      const today = days.includes(now.day) && (now.minutes < VISIBLE_FROM || now.minutes > VISIBLE_TO);
+      el.scrollTop = (today ? Math.max(0, now.minutes - 60) : VISIBLE_FROM) * px;
+    } else if (shownAt !== px) {
+      const from = el.scrollTop / shownAt;
+      const to = from + el.clientHeight / shownAt;
+      const nowSeen = days.includes(now.day) && now.minutes >= from && now.minutes <= to;
+      el.scrollTop = from * px;
+      // a deeper zoom shows fewer minutes: now stays in view, a third from the top
+      if (nowSeen && (now.minutes * px < el.scrollTop || now.minutes * px > el.scrollTop + el.clientHeight)) {
+        el.scrollTop = Math.max(0, now.minutes * px - el.clientHeight / 3);
+      }
+    }
+    shownAt = px;
   });
 
   /** A meeting on its way: where the drag would put it. */
@@ -343,7 +362,7 @@
   </div>
 
   <div class="scroll" bind:this={scroller}>
-    <div class="body" style:grid-template-columns={columns} style:height="{24 * 2 * SLOT_PX}px">
+    <div class="body" style:grid-template-columns={columns} style:height="{top(DAY_MIN)}px">
       <div class="hours" aria-hidden="true">
         {#each HOURS as h (h)}<span style:top="{top(h * 60)}px">{hhmm(h * 60)}</span>{/each}
       </div>
@@ -370,7 +389,7 @@
               class:faint={p.entry.type === 'away' || p.entry.type === 'break'}
               class:edited={p.entry.edited}
               style:top="{top(p.start)}px"
-              style:height="{top(drawnEnd(p.start, p.end) - p.start)}px"
+              style:height="{top(drawnEnd(p.start, p.end, least) - p.start)}px"
               style:left="calc(var(--lane) * {p.col / p.cols})"
               style:width="calc(var(--lane) / {p.cols} - 2px)"
               title={placedLabel(p)}
@@ -395,7 +414,7 @@
                 class:clipped={b.clipped}
                 class:dragging={drag?.id === b.meeting.id && drag.moved && drag.day !== day}
                 style:top="{top(at.start)}px"
-                style:height="{top(drawnEnd(at.start, at.end) - at.start)}px"
+                style:height="{top(drawnEnd(at.start, at.end, least) - at.start)}px"
                 style:left="calc({(b.col / b.cols) * 100}% + var(--lane, 0%) * {1 - b.col / b.cols} + 1px)"
                 style:width="calc({100 / b.cols}% - var(--lane, 0%) / {b.cols} - 3px)"
                 data-meeting={b.meeting.id}

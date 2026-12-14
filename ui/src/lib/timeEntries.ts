@@ -36,13 +36,14 @@ export interface TimeEntryInput {
 }
 
 /**
- * The shortest span a block of the hour grid is drawn with: one line of text (at 0.8 px a minute, 20 px). Blocks are put
- * side by side by the span they are drawn with, so that two short ones close to one another never cover each other.
+ * The shortest span a block of the hour grid is drawn with in the grid of a quarter hour: one line of text (at 0.8 px a
+ * minute, 20 px; another zoom gives `gridStep.minDrawnMinutes`). Blocks are put side by side by the span they are drawn
+ * with, so that two short ones close to one another never cover each other.
  */
 export const MIN_DRAWN = 25;
 
-/** The end a block of `start` to `end` is drawn to: at least `MIN_DRAWN` long, but not past the end of the day. */
-export const drawnEnd = (start: number, end: number): number => Math.max(end, Math.min(24 * 60, start + MIN_DRAWN));
+/** The end a block of `start` to `end` is drawn to: at least `least` minutes long, but not past the end of the day. */
+export const drawnEnd = (start: number, end: number, least = MIN_DRAWN): number => Math.max(end, Math.min(24 * 60, start + least));
 
 /** Minutes since midnight of `HH:MM` (`24:00` is 1440), or null. */
 export function minutesOf(text: string | undefined): number | null {
@@ -102,7 +103,7 @@ export interface TimeLayout {
  * many columns as it needs at most, each entry the first column free at its start. An entry of a type the filter leaves
  * out is not laid out (`types`: the types shown; none given: all).
  */
-export function layoutEntries(items: readonly TimeEntryItem[], days: readonly string[], types?: ReadonlySet<string>): TimeLayout {
+export function layoutEntries(items: readonly TimeEntryItem[], days: readonly string[], types?: ReadonlySet<string>, least = MIN_DRAWN): TimeLayout {
   const allDay = new Map<string, TimeEntryItem[]>();
   const timed = new Map<string, PlacedEntry[]>();
   const wanted = new Set(days);
@@ -136,12 +137,12 @@ export function layoutEntries(items: readonly TimeEntryItem[], days: readonly st
     // by the span drawn, not the time: a short entry is drawn longer than it lasts (`MIN_DRAWN`)
     for (const p of list) {
       if (group.length > 0 && p.start >= groupEnd) close();
-      const busy = new Set(group.filter((q) => drawnEnd(q.start, q.end) > p.start).map((q) => q.col));
+      const busy = new Set(group.filter((q) => drawnEnd(q.start, q.end, least) > p.start).map((q) => q.col));
       let col = 0;
       while (busy.has(col)) col += 1;
       p.col = col;
       group.push(p);
-      groupEnd = Math.max(groupEnd, drawnEnd(p.start, p.end));
+      groupEnd = Math.max(groupEnd, drawnEnd(p.start, p.end, least));
     }
     close();
     timed.set(day, list);

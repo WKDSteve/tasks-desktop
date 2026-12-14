@@ -11,6 +11,8 @@
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import { gridOf, heatLevel, monthsOf, periodOf, stepPeriod } from '../lib/taskCalendar';
   import { emptyForm, hoursText, layoutEntries, typeKey } from '../lib/timeEntries';
+  import { minDrawnMinutes } from '../lib/gridStep';
+  import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { WORKTIME_SPANS, type WorktimeSpan } from '../lib/worktime';
   import { type Key } from '../lib/i18n';
   import { worktimeTexts, type WorktimeKey } from '../lib/worktimeTexts';
@@ -175,7 +177,7 @@
     return () => abort.abort();
   });
   const planDays = $derived(chosen === null ? [] : [chosen]);
-  const planLayout = $derived(layoutEntries(planDoc?.items ?? [], planDays));
+  const planLayout = $derived(layoutEntries(planDoc?.items ?? [], planDays, undefined, minDrawnMinutes(calendarGrid(app))));
   const canNew = $derived(app.canEditTime && !app.locked);
   const newEntry = (): void => app.openTimeEntry(emptyForm(app.timeArea, chosen ?? (app.today >= period.from && app.today <= period.to ? app.today : period.from)));
 
