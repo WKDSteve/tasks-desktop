@@ -13,6 +13,11 @@ ignore = [
     # successor 0.17.1 came out on 2026-12-09 and is younger than the 7 days of tools/check-lock-age.py. On 2026-12-16:
     # `cargo update -p ecdsa`, drop this entry (task appkit/lift-ecdsa-to-0-17-1-and-drop-the-deny-exception).
     { crate = "ecdsa@0.17.0", reason = "yanked (RUSTSEC-2026-0486), successor 0.17.1 younger than 7 days; until 2026-12-16" },
+    # Until 2026-12-16 only, Stefan's decision of 2026-12-14 (it replaces "no further exception, wait" of the same day):
+    # RUSTSEC-2026-0675 is about P-521 prehash signing of ecdsa 0.17.0; the apps use only P-256 (p256 through appkit).
+    # The fix 0.17.1 came out on 2026-12-09, younger than the 7 days of tools/check-lock-age.py until 2026-12-16. The
+    # same entry stands in .cargo/audit.toml; both go with task appkit/lift-ecdsa-to-0-17-1-and-drop-the-deny-exception.
+    { id = "RUSTSEC-2026-0675", reason = "P-521 only, the apps use P-256; fix 0.17.1 younger than 7 days of lock-age; until 2026-12-16 (Stefan, 2026-12-14)" },
 ]
 
 [licenses]
