@@ -388,7 +388,7 @@
 
 {#snippet span(start: number, end: number)}
   {@const parts = spanParts(start, end, single)}
-  <span class="span" data-span>{parts.at} <DurationMark />{parts.length}</span>
+  <span class="span" data-span>{parts.at} <DurationMark {app} />{parts.length}</span>
 {/snippet}
 
 <div class="timegrid" class:day={single} bind:this={root} data-timegrid={single ? 'day' : 'week'}>

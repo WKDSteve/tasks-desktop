@@ -1073,6 +1073,33 @@ that the page asks no other host, in the app and in the web variant (Chrome, Fir
 the file from the chosen folder, part by part by its exact name, with the same checks and limits.
 
 
+## An SVG of one's own (the mark before the length in the calendar)
+
+Options › Appearance takes a mark of one's own before the length of a block in the hour grid: a few characters, or an
+SVG from a file of at most 8 kB, kept in this browser per vault (`lib/durationMark.svelte.ts`); nothing of it is
+written to the vault or sent to the hub. Such an SVG is shown **only as a CSS mask**: a `<span>` whose
+`mask-image` is a `blob:` address the page made itself (`img-src 'self' blob:`, set through the CSSOM, which
+`style-src 'self'` allows) over `background-color: currentColor`. Only the opacity of the picture counts, so a
+multi-coloured SVG is drawn in one colour, the colour of the text (the options say so).
+
+Why not an `<img>` like the images of an item: an `<img>` offers its address to the person ("Open image in new tab",
+a middle click, a drag into the address bar). Opened so, a `blob:` SVG is a **document of the page's origin**, and the
+policy of the page is **not** handed down to it: measured in Chrome on 2026-12-14, an SVG with an `onload` and an
+`<image href="http://127.0.0.1:9/...">` set a global in that tab and asked the other host, in the hub's page
+(`http://127.0.0.1:<port>`, policy as a header) and in the web variant (`file://`, policy as `<meta>`; there the
+address is `blob:null/...`, an opaque origin). A mask is no element of its own and offers no address: no picture, no
+link and no text of the page holds it (it stands only in the style of the span, seen in the developer tools). The
+probe specs of that measurement are kept with the task, not as a test: they test the browser, not the page.
+
+The file is taken only if its first element is an `<svg>` in the namespace of SVG (a look at the text: `DOMParser`
+is a sink of Trusted Types and the hub's policy allows only Svelte's policy) and the browser's reader of pictures loads
+it (an `Image` that never enters the page, at an address freed at once). The mask is shown only after the same check
+for its own address; until then, and when the picture does not load, the page's hourglass stands in its place. The
+address is made once per vault and freed when another SVG, another vault or no SVG takes its place. The browser tests
+(`ui/e2e/duration-mark.spec.ts` under the hub's policy, `ui/e2e-web/duration-mark.spec.ts` in the web variant) choose
+an SVG with a `<script>`, an `onload` and an image of another host and check that nothing of it runs, no request
+leaves, no picture or link holds a `blob:` address, the policy refuses nothing and axe finds nothing.
+
 ## Places in code of a task (`GET /api/tasks/code`, `POST /api/tasks/code_open`)
 
 A data route behind a session. The query names a task id (`valid_task_id`, `400` otherwise, before the engine is asked);

@@ -4,11 +4,12 @@
 // follow it, and the grid of whole days leaves the time of a meeting alone and offers no edge to pull. Dragging with a
 // pointer is the browser tests'.
 import { flushSync, mount, tick, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import type { MeetingEntry } from '../lib/contract';
 import { task } from '../lib/fixtures';
 import { calendarGrid } from '../lib/calendarGrid.svelte';
+import { maskSource } from '../lib/durationMark.svelte';
 import CalendarView from './CalendarView.svelte';
 
 type Made = ReturnType<typeof make>;
@@ -104,6 +105,13 @@ async function week(prefs?: Map<string, string>): Promise<{ m: Made; root: HTMLE
   return shown;
 }
 
+/** The text that follows `node` in its parent (comments and the anchors of Svelte count as nothing). */
+function textAfter(node: Node): string {
+  let text = '';
+  for (let n = node.nextSibling; n; n = n.nextSibling) if (n.nodeType !== Node.COMMENT_NODE) text += n.textContent ?? '';
+  return text;
+}
+
 function choose(root: HTMLElement, grid: string): void {
   const select = root.querySelector<HTMLSelectElement>('[data-calendar-step]')!;
   select.value = grid;
@@ -172,9 +180,7 @@ describe('the grid of the hour grid', () => {
     expect(mark).not.toBeNull();
     expect(mark.getAttribute('aria-hidden')).toBe('true');
     // the length stands right behind the mark, the dash of before is gone
-    let after = mark.nextSibling;
-    while (after && after.nodeType === Node.COMMENT_NODE) after = after.nextSibling;
-    expect(after?.textContent).toBe('1:00');
+    expect(textAfter(mark)).toBe('1:00');
     expect(span.textContent).not.toContain('–');
   });
 
@@ -248,5 +254,51 @@ describe('the row of whole days', () => {
     dbl(row);
     flushSync();
     expect(other.m.app.meetingDraft).toBeNull();
+  });
+});
+
+describe('a mark of one\'s own before the length (Stefan, 2026-12-14)', () => {
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" onload="window.__pwned=1"><script>window.__pwned=2</script><circle cx="8" cy="8" r="6"/></svg>';
+  const kept = (mark: object) => new Map([['tasks-desktop.duration-mark', JSON.stringify([['main', mark]])]]);
+  const markOf = (root: HTMLElement) => root.querySelector<HTMLElement>('.block[data-meeting="pub/free"] [data-span] [data-duration-mark]')!;
+  /** Nothing of the page holds the address of the mask as a picture or a link, nor as text. */
+  const noAddress = (root: HTMLElement) => {
+    expect(root.querySelectorAll('img, a[href^="blob:"], image, iframe, object, embed')).toHaveLength(0);
+    expect(root.textContent).not.toContain('blob:');
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it('characters, hidden, in place of the hourglass', async () => {
+    const { root } = await week(kept({ kind: 'char', char: '⏱' }));
+    const mark = markOf(root);
+    expect(mark.dataset.durationMark).toBe('char');
+    expect(mark.getAttribute('aria-hidden')).toBe('true');
+    expect(root.querySelector('.block[data-meeting="pub/free"] [data-span]')!.textContent).toBe('14:00 ⏱1:00');
+  });
+
+  it('an SVG as a mask once its picture loads: no element of its own, nothing of it runs', async () => {
+    vi.spyOn(maskSource, 'make').mockReturnValue('blob:test/mark');
+    vi.spyOn(maskSource, 'free').mockImplementation(() => undefined);
+    vi.spyOn(maskSource, 'check').mockResolvedValue(true);
+    const { root } = await week(kept({ kind: 'svg', svg: SVG }));
+    await until(() => markOf(root)?.dataset.durationMark === 'svg');
+    const mark = markOf(root);
+    expect(mark.localName).toBe('span');
+    expect(mark.getAttribute('aria-hidden')).toBe('true');
+    expect(mark.childNodes).toHaveLength(0);
+    expect(mark.style.getPropertyValue('mask-image')).toContain('blob:test/mark');
+    expect(maskSource.make).toHaveBeenCalledTimes(1); // one address for every block
+    noAddress(root);
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+  });
+
+  it('the hourglass while the picture does not load', async () => {
+    vi.spyOn(maskSource, 'make').mockReturnValue('blob:test/broken');
+    vi.spyOn(maskSource, 'free').mockImplementation(() => undefined);
+    vi.spyOn(maskSource, 'check').mockResolvedValue(false);
+    const { root } = await week(kept({ kind: 'svg', svg: SVG }));
+    await settle();
+    expect(markOf(root).dataset.durationMark).toBe('builtin');
+    noAddress(root);
   });
 });

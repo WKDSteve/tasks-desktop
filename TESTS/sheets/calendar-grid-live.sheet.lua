@@ -22,6 +22,11 @@ return {
         .. " week the beginning, the hourglass and the length; the hourglass has the colour of the text, light and dark?",
     },
     {
+      ask = "Options > Appearance, 'Mark before the length': Characters (e.g. a stopwatch) and then an SVG of your own"
+        .. " (a multi-coloured one): the blocks show it in the colour of the text, light and dark; a right click on the"
+        .. " mark offers no 'Open image in new tab' and the mark cannot be dragged; back to Hourglass, it is back?",
+    },
+    {
       ask = "A calendar entry made with 'End open', later its form with 'End now' and Save: the day file has the end of"
         .. " now, and the block while it ran had the dashed lower edge?",
     },

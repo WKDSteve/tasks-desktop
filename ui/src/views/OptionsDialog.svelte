@@ -10,6 +10,7 @@
   import { translate, type Key } from '../lib/i18n';
   import { OPTION_SECTIONS, type OptionSection } from '../lib/optionSections';
   import OptionsDefaults from './OptionsDefaults.svelte';
+  import OptionsDurationMark from './OptionsDurationMark.svelte';
   import OptionsLists from './OptionsLists.svelte';
   import Toast from './Toast.svelte';
 
@@ -183,6 +184,7 @@
               </label>
             {/each}
           </fieldset>
+          <OptionsDurationMark {app} />
           <fieldset>
             <legend>{t('options.more')}</legend>
             <label class="check" data-hint={t('hint.item.menu.gamification')}>
