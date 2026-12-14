@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endNow, lunchBreak, lunchMinutesOf, openEnd, runningAt, spanText } from './timeEnd';
+import { endNow, lunchBreak, lunchMinutesOf, openEnd, runningAt, spanParts } from './timeEnd';
 import { parseLunchMemory } from './lunchLength.svelte';
 
 describe('end open, end now and a running entry (way A)', () => {
@@ -31,9 +31,11 @@ describe('end open, end now and a running entry (way A)', () => {
 
 describe('the span of a block in the hour grid', () => {
   it('beginning, end and length; the end of the day is 00:00', () => {
-    expect(spanText(9 * 60, 10 * 60 + 30)).toBe('09:00–10:30 · 1:30');
-    expect(spanText(13 * 60, 13 * 60 + 5)).toBe('13:00–13:05 · 0:05');
-    expect(spanText(23 * 60, 24 * 60)).toBe('23:00–00:00 · 1:00');
+    expect(spanParts(9 * 60, 10 * 60 + 30, true)).toEqual({ at: '09:00→10:30', length: '1:30' });
+    expect(spanParts(13 * 60, 13 * 60 + 5, true)).toEqual({ at: '13:00→13:05', length: '0:05' });
+    expect(spanParts(23 * 60, 24 * 60, true)).toEqual({ at: '23:00→00:00', length: '1:00' });
+    // the week: the beginning and the length only
+    expect(spanParts(9 * 60 + 30, 10 * 60 + 15, false)).toEqual({ at: '09:30', length: '0:45' });
   });
 });
 

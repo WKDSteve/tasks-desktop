@@ -11,7 +11,8 @@
   import type { App } from '../lib/app.svelte';
   import { parseDate, type Mark } from '../lib/calendar';
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
-  import { runningAt, spanText } from '../lib/timeEnd';
+  import { runningAt, spanParts } from '../lib/timeEnd';
+  import DurationMark from './DurationMark.svelte';
   import { drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout } from '../lib/timeEntries';
   import { lineOf, minDrawnMinutes, pxPerHour, stepOf } from '../lib/gridStep';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
@@ -385,6 +386,11 @@
   const columns = $derived(`3rem repeat(${days.length}, minmax(0, 1fr))`);
 </script>
 
+{#snippet span(start: number, end: number)}
+  {@const parts = spanParts(start, end, single)}
+  <span class="span" data-span>{parts.at} <DurationMark />{parts.length}</span>
+{/snippet}
+
 <div class="timegrid" class:day={single} bind:this={root} data-timegrid={single ? 'day' : 'week'}>
   <div class="head" style:grid-template-columns={columns}>
     <span></span>
@@ -401,6 +407,7 @@
   <div class="allday" style:grid-template-columns={columns} role="group" aria-label={t('calendar.allday')}>
     <span class="rowname">{t('calendar.allday')}</span>
     {#each days as day (day)}
+      <!-- The double click is a shortcut only: the keyboard makes an all-day one through the form (New, 'All day'). -->
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <ul
         data-allday={day}
@@ -490,7 +497,7 @@
               ondblclick={(e) => e.stopPropagation()}
               onclick={() => openEntryOf(p.entry)}
             >
-              <span aria-hidden="true"><span class="span" data-span>{spanText(at.start, at.end)}</span> {p.entry.title || typeName(p.entry.type)}</span>
+              <span aria-hidden="true">{@render span(at.start, at.end)} {p.entry.title || typeName(p.entry.type)}</span>
               {#if canMoveTime && !byDay}
                 <span
                   class="edge"
@@ -534,7 +541,7 @@
                   onpointerup={(e) => void up(e, b)}
                   onpointercancel={(e) => void up(e, b)}
                 >
-                  <span class="time" aria-hidden="true">◷ <span data-span>{spanText(at.start, at.end)}</span>{#if b.meeting.series} ↻{/if}{#if b.conflict}<span class="warn" data-conflict> ⚠</span>{/if}</span>
+                  <span class="time" aria-hidden="true">◷ {@render span(at.start, at.end)}{#if b.meeting.series} ↻{/if}{#if b.conflict}<span class="warn" data-conflict> ⚠</span>{/if}</span>
                   <span class="title" aria-hidden="true"><MeetingThumb {app} meeting={b.meeting} size={14} /> {markHidden(b.meeting.title)}</span>
                   {#if single}
                     <span class="more" aria-hidden="true">

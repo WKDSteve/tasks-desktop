@@ -18,7 +18,8 @@ return {
     },
     {
       ask = "Two meetings five minutes apart (e.g. 10:00 and 10:05): they stand side by side, each readable, not one on"
-        .. " top of the other; a block shows its beginning, its end and its length?",
+        .. " top of the other; a block in the day shows 'beginning→end', an hourglass and its length (09:30→10:15 0:45), in the"
+        .. " week the beginning, the hourglass and the length; the hourglass has the colour of the text, light and dark?",
     },
     {
       ask = "A calendar entry made with 'End open', later its form with 'End now' and Save: the day file has the end of"

@@ -331,7 +331,7 @@ describe('Worktime: a new entry and a lunch break, first in the bar', () => {
     const { m, root } = await show();
     const button = lunchButton(root)!;
     expect(button.textContent?.trim()).toBe('Mittagspause (30 min)');
-    expect(button.dataset.hint).toContain('10:00–10:30');
+    expect(button.dataset.hint).toContain('10:00 bis 10:30');
     button.click();
     await until(() => m.hub.sent.length > 0);
     expect(m.hub.sent.at(-1)!.ops).toEqual([
@@ -345,7 +345,7 @@ describe('Worktime: a new entry and a lunch break, first in the bar', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     try {
       const { m, root } = await show(CAPS, new Map(), new Date(`${TODAY}T23:30:00`).getTime());
-      expect(lunchButton(root)!.dataset.hint).toContain('23:30–00:00');
+      expect(lunchButton(root)!.dataset.hint).toContain('23:30 bis 00:00');
       (m.app.env as { now: () => number }).now = () => new Date(`${TODAY}T23:31:00`).getTime();
       vi.advanceTimersByTime(60_000);
       await settle();
@@ -384,7 +384,7 @@ describe('Worktime: work from now', () => {
     const { m, root } = await show();
     const button = workButton(root)!;
     expect(button.textContent?.trim()).toBe('Arbeit ab jetzt');
-    expect(button.dataset.hint).toContain('10:00–10:15');
+    expect(button.dataset.hint).toContain('10:00 bis 10:15');
     button.click();
     await until(() => m.hub.sent.length > 0);
     expect(added(m)).toEqual({ op: 'time_add', area: m.app.timeArea, date: TODAY, entry: expect.objectContaining({ start: '10:00', end: '10:15', type: 'work' }) });
@@ -528,7 +528,7 @@ describe('Worktime: the length of the lunch break', () => {
     await settle();
     expect(lunchButton(root)!.textContent?.trim()).toBe('Mittagspause (45 min)');
     expect(lunchButton(root)!.dataset.hint).toContain('45 Minuten');
-    expect(lunchButton(root)!.dataset.hint).toContain('10:00–10:45');
+    expect(lunchButton(root)!.dataset.hint).toContain('10:00 bis 10:45');
     lunchButton(root)!.click();
     await until(() => m.hub.sent.length > 0);
     expect((m.hub.sent.at(-1)!.ops[0] as unknown as { entry: { start: string; end: string } }).entry).toEqual(
@@ -540,7 +540,7 @@ describe('Worktime: the length of the lunch break', () => {
   it('reads the length kept for the vault on the next start', async () => {
     const { root } = await show(CAPS, new Map([['tasks-desktop.lunch', JSON.stringify([['main', 60]])]]));
     expect(field(root).value).toBe('60');
-    expect(lunchButton(root)!.dataset.hint).toContain('10:00–11:00');
+    expect(lunchButton(root)!.dataset.hint).toContain('10:00 bis 11:00');
   });
 
   it('keeps the last good length for minutes out of bounds or no number, and shows it again when the field is left', async () => {
@@ -559,7 +559,7 @@ describe('Worktime: the length of the lunch break', () => {
   it('is offered only while the chosen length fits into the day', async () => {
     const prefs = new Map([['tasks-desktop.lunch', JSON.stringify([['main', 45]])]]);
     const late = await show(CAPS, prefs, new Date(`${TODAY}T23:15:00`).getTime());
-    expect(lunchButton(late.root)!.dataset.hint).toContain('23:15–00:00');
+    expect(lunchButton(late.root)!.dataset.hint).toContain('23:15 bis 00:00');
     if (mounted) void unmount(mounted);
     made?.app.stop();
     document.body.replaceChildren();

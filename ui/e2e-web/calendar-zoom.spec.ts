@@ -56,7 +56,7 @@ async function covering(g: Locator): Promise<string[]> {
 
 const HOUR = { minute: 192, quarter: 48, half: 40, hour: 32, day: 24 } as const;
 
-async function zoomWalk(page: Page, g: Locator): Promise<void> {
+async function zoomWalk(page: Page, g: Locator, span: string): Promise<void> {
   const step = page.locator('[data-calendar-step]');
   const scroll = g.locator('.scroll');
   for (const grid of ['minute', 'quarter', 'half', 'hour', 'day'] as const) {
@@ -65,7 +65,7 @@ async function zoomWalk(page: Page, g: Locator): Promise<void> {
     await expect.poll(async () => Math.round((await g.locator('.block[data-meeting="lib.nvim/zoom-z003"]').boundingBox())?.height ?? 0)).toBe(HOUR[grid]);
     await g.locator('[data-meeting="lib.nvim/zoom-z001"]').scrollIntoViewIfNeeded();
     expect(await covering(g), grid).toEqual([]);
-    await expect(g.locator('.block[data-meeting="lib.nvim/zoom-z003"] [data-span]')).toHaveText('09:00–10:00 · 1:00');
+    await expect(g.locator('.block[data-meeting="lib.nvim/zoom-z003"] [data-span]')).toHaveText(span);
   }
 
   // the minute on top stays where it was: 10:00 in the grid of a quarter hour, still 10:00 in that of a minute
@@ -91,7 +91,8 @@ test('the grid zooms: an hour as high as the grid says, close meetings side by s
   const seen = await watchPage(page);
   await page.setViewportSize({ width: 1400, height: 900 });
   const g = await grid(page, 'week');
-  await zoomWalk(page, g);
+  // the week: the beginning and the length behind the hourglass
+  await zoomWalk(page, g, '09:00 1:00');
   expect(await violations(page)).toEqual([]);
   expect(seen.errors).toEqual([]);
 });
@@ -100,7 +101,8 @@ test('and in the day, in a narrow window', async ({ page }) => {
   const seen = await watchPage(page);
   await page.setViewportSize({ width: 480, height: 800 });
   const g = await grid(page, 'day');
-  await zoomWalk(page, g);
+  // the day: the end too, after an arrow
+  await zoomWalk(page, g, '09:00→10:00 1:00');
   expect(await violations(page)).toEqual([]);
   expect(seen.errors).toEqual([]);
 });

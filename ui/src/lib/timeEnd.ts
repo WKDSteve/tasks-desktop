@@ -40,12 +40,14 @@ export function runningAt(entry: Pick<TimeEntryItem, 'date' | 'all_day' | 'start
 }
 
 /**
- * The span of a block in the hour grid, `09:00–10:30 · 1:30`: beginning, end and length in minutes of its day (Stefan's
- * wish of 2026-12-14: seen at a glance, not only in the tooltip). The end of the day is `00:00`, as the fields show it.
+ * The span of a block in the hour grid (Stefan's wish of 2026-12-14: seen at a glance, not only in the tooltip; his choice
+ * of the same day: the beginning, an arrow to the end, then the length behind an hourglass). `withEnd` is the day, where
+ * there is room: `09:30→10:15`; the week shows the beginning only: `09:30`. The end of the day is `00:00`, as the fields
+ * show it. `length` is the text behind the hourglass, `0:45`.
  */
-export function spanText(start: number, end: number): string {
+export function spanParts(start: number, end: number, withEnd: boolean): { at: string; length: string } {
   const to = end >= 24 * 60 ? 0 : end;
-  return `${clockOf(start)}–${clockOf(to)} · ${hoursText(end - start)}`;
+  return { at: withEnd ? `${clockOf(start)}→${clockOf(to)}` : clockOf(start), length: hoursText(end - start) };
 }
 
 /** The length of a lunch break, in minutes, until one is chosen (Stefan's wish of 2026-12-14: "30 minutes, right now"). */

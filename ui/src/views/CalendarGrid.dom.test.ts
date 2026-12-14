@@ -158,7 +158,24 @@ describe('the grid of the hour grid', () => {
 
   it('shows the end and the length of a block next to its beginning (Stefan, 2026-12-14)', async () => {
     const { root } = await week();
-    expect(root.querySelector('.block[data-meeting="pub/free"] [data-span]')?.textContent).toBe('14:00–15:00 · 1:00');
+    expect(root.querySelector('.block[data-meeting="pub/free"] [data-span]')?.textContent).toBe('14:00 1:00');
+  });
+
+  it('the week shows the beginning and the length, the day the end after an arrow; an hourglass, hidden, before the length', async () => {
+    const shown = await show([FREE]);
+    press(cell(shown.root, TODAY), 'd');
+    await until(() => shown.root.querySelector('[data-timegrid="day"]') !== null);
+    await settle();
+    const span = shown.root.querySelector('.block[data-meeting="pub/free"] [data-span]')!;
+    expect(span.textContent).toBe('14:00→15:00 1:00');
+    const mark = span.querySelector('svg[data-duration-mark="builtin"]')!;
+    expect(mark).not.toBeNull();
+    expect(mark.getAttribute('aria-hidden')).toBe('true');
+    // the length stands right behind the mark, the dash of before is gone
+    let after = mark.nextSibling;
+    while (after && after.nodeType === Node.COMMENT_NODE) after = after.nextSibling;
+    expect(after?.textContent).toBe('1:00');
+    expect(span.textContent).not.toContain('–');
   });
 
   it('moves a meeting by a minute with the grid of a minute', async () => {
