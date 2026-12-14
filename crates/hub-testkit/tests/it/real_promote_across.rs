@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
-use hub_testkit::engine_home::engine_env;
+use hub_testkit::engine_home::{engine_env, settle};
 use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
@@ -44,7 +44,7 @@ fn fixture() -> PathBuf {
 }
 
 /// The real engine over `vault`, or None when no engine is usable here (red when `TASKS_DESKTOP_REQUIRE_ENGINE` is set).
-async fn engine(vault: &Path, home: &Path) -> Option<Arc<dyn Engine>> {
+async fn engine(vault: &Path, home: &Path) -> Option<Arc<CliEngine>> {
     let env = Env::from_process();
     let file = FileConfig {
         vault: Some(vault.to_path_buf()),
@@ -133,8 +133,8 @@ async fn entry_doc(engine: &dyn Engine) -> Value {
 /// A hub over `source` with `target` as the other vault, paired: the server (kept while it runs), its port, origin and
 /// the session to send with.
 async fn hub(
-    source: &Arc<dyn Engine>,
-    target: &Arc<dyn Engine>,
+    source: &Arc<CliEngine>,
+    target: &Arc<CliEngine>,
     source_vault: &Path,
     uploads: &Path,
 ) -> (tasks_hub::server::RunningServer, u16, String, String) {
@@ -156,7 +156,7 @@ async fn hub(
                 problem: None,
                 capabilities: Vec::new(),
             },
-            engine: Some(Arc::clone(source)),
+            engine: Some(Arc::clone(source) as Arc<dyn Engine>),
             policy: Arc::new(AreaPolicy::default()),
             usage: None,
             ui: tasks_hub::ui::UiFiles::none(),
@@ -171,7 +171,7 @@ async fn hub(
         },
         Extras {
             upload_dir: Some(uploads.to_path_buf()),
-            other_vaults: Some(Arc::new(Other(Arc::clone(target)))),
+            other_vaults: Some(Arc::new(Other(Arc::clone(target) as Arc<dyn Engine>))),
             ..Extras::default()
         },
     )
@@ -232,7 +232,7 @@ async fn the_entry_becomes_a_task_of_the_other_vault_with_its_files_and_stays_do
     assert_eq!(entry["id"], format!("_list-temp/{SLUG}"), "{entry}");
     let etag = entry["etag"].as_str().unwrap().to_owned();
 
-    let (_server, port, origin, session) =
+    let (server, port, origin, session) =
         hub(&source, &target, &source_vault, &dir.join("uploads")).await;
 
     let targets = patient::request(
@@ -312,6 +312,9 @@ async fn the_entry_becomes_a_task_of_the_other_vault_with_its_files_and_stays_do
     );
     let left = std::fs::read_dir(dir.join("uploads")).map_or(0, Iterator::count);
     assert_eq!(left, 0, "no copy is left in the upload folder");
+    drop(server);
+    settle(&source).await;
+    settle(&target).await;
 }
 
 #[tokio::test]
@@ -337,7 +340,7 @@ async fn a_task_made_before_a_later_step_failed_is_taken_back_by_the_engine_of_t
     std::fs::write(&uploads, b"in the way").unwrap();
     let tasks = target_vault.join("lib.nvim").join("ROADMAP").join("tasks");
     let before = std::fs::read_dir(&tasks).map_or(0, Iterator::count);
-    let (_server, port, origin, session) = hub(&source, &target, &source_vault, &uploads).await;
+    let (server, port, origin, session) = hub(&source, &target, &source_vault, &uploads).await;
 
     let body = json!({ "id": format!("_list-temp/{SLUG}"), "if_match": etag, "vault": "tools", "area": "lib.nvim" });
     let reply = patient::request(
@@ -375,6 +378,9 @@ async fn a_task_made_before_a_later_step_failed_is_taken_back_by_the_engine_of_t
         .join("assets")
         .join("notes.txt")
         .is_file());
+    drop(server);
+    settle(&source).await;
+    settle(&target).await;
 }
 
 /// The real engine deletes an entry file by file, its text last: with the text held open by another program (no share
@@ -408,7 +414,7 @@ async fn a_delete_of_the_entry_that_stops_half_way_leaves_the_task_with_the_only
         .share_mode(FILE_SHARE_READ)
         .open(folder.join(format!("{SLUG}.md")))
         .unwrap();
-    let (_server, port, origin, session) =
+    let (server, port, origin, session) =
         hub(&source, &target, &source_vault, &dir.join("uploads")).await;
 
     let body = json!({ "id": format!("_list-temp/{SLUG}"), "if_match": etag, "vault": "tools", "area": "lib.nvim" });
@@ -451,4 +457,7 @@ async fn a_delete_of_the_entry_that_stops_half_way_leaves_the_task_with_the_only
         std::fs::read_to_string(kept.join("notes.txt")).unwrap(),
         "some notes"
     );
+    drop(server);
+    settle(&source).await;
+    settle(&target).await;
 }

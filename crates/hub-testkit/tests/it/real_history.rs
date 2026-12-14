@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
-use hub_testkit::engine_home::engine_env;
+use hub_testkit::engine_home::{engine_env, settle};
 use hub_testkit::scratch::Scratch;
 use tasks_hub::classes::AreaPolicy;
 use tasks_hub::config::{Env, FileConfig, TasksSettings};
@@ -69,7 +69,7 @@ async fn hub(
     capabilities: &[&str],
 ) -> Option<(
     tasks_hub::server::RunningServer,
-    Arc<dyn Engine>,
+    Arc<CliEngine>,
     PathBuf,
     Scratch,
     Scratch,
@@ -115,7 +115,7 @@ async fn hub(
         engine_env(&home),
     ));
     probe(&engine).await.expect("the engine answers hello");
-    let engine: Arc<dyn Engine> = Arc::new(engine);
+    let engine = Arc::new(engine);
     let server = start(ServerConfig {
         devices: None,
         addr: "127.0.0.1:0".parse().unwrap(),
@@ -132,7 +132,7 @@ async fn hub(
             problem: None,
             capabilities: capabilities.iter().map(|c| (*c).to_owned()).collect(),
         },
-        engine: Some(Arc::clone(&engine)),
+        engine: Some(Arc::clone(&engine) as Arc<dyn Engine>),
         policy: Arc::new(AreaPolicy::default()),
         usage: None,
         ui: tasks_hub::ui::UiFiles::none(),
@@ -175,7 +175,7 @@ async fn first_row(vault: &Path, within: Duration) -> Option<Duration> {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_vault_that_keeps_a_series_gets_its_row_from_the_hub() {
-    let Some((server, _engine, vault, _home, _dir)) = hub("kept", true, &["history"]).await else {
+    let Some((server, engine, vault, _home, _dir)) = hub("kept", true, &["history"]).await else {
         return;
     };
     assert!(rows(&vault).is_empty(), "no row before the hub ran");
@@ -190,6 +190,7 @@ async fn a_vault_that_keeps_a_series_gets_its_row_from_the_hub() {
         "a row names its day: {row}"
     );
     drop(server);
+    settle(&engine).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -198,7 +199,7 @@ async fn a_vault_without_a_series_and_an_engine_without_history_get_none() {
         ("no-series", false, &["history"][..]),
         ("no-capability", true, &[][..]),
     ] {
-        let Some((server, _engine, vault, _home, _dir)) = hub(name, series, capabilities).await
+        let Some((server, engine, vault, _home, _dir)) = hub(name, series, capabilities).await
         else {
             return;
         };
@@ -212,5 +213,6 @@ async fn a_vault_without_a_series_and_an_engine_without_history_get_none() {
             "{name}: the hub started a series by itself"
         );
         drop(server);
+        settle(&engine).await;
     }
 }

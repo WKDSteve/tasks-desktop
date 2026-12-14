@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
-use hub_testkit::engine_home::engine_env;
+use hub_testkit::engine_home::{engine_env, settle};
 use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::Value;
@@ -43,7 +43,7 @@ fn fixture() -> PathBuf {
 
 /// The real engine over a copy of the fixture vault, or None when no engine is usable here (red when
 /// `TASKS_DESKTOP_REQUIRE_ENGINE` is set).
-async fn engine(vault: &Path, home: &Scratch) -> Option<Arc<dyn Engine>> {
+async fn engine(vault: &Path, home: &Scratch) -> Option<Arc<CliEngine>> {
     let env = Env::from_process();
     let file = FileConfig {
         vault: Some(vault.to_path_buf()),
@@ -109,7 +109,7 @@ async fn a_second_upload_of_the_same_name_is_exists_and_the_task_keeps_one_asset
                 problem: None,
                 capabilities: Vec::new(),
             },
-            engine: Some(engine),
+            engine: Some(Arc::clone(&engine) as Arc<dyn Engine>),
             policy: Arc::new(AreaPolicy::default()),
             usage: None,
             ui: tasks_hub::ui::UiFiles::none(),
@@ -297,6 +297,7 @@ async fn a_second_upload_of_the_same_name_is_exists_and_the_task_keeps_one_asset
     }
     assert_eq!(assets(&vault).len(), 4, "{:?}", assets(&vault));
     server.shutdown().await;
+    settle(&engine).await;
 }
 
 #[tokio::test]

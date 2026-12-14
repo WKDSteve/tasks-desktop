@@ -7,10 +7,14 @@
 //! (lib.nvim's `mkdir_p` tries a second time only): the move answers `io` and the test is red by
 //! chance. Measured 2026-10-30 with lib.nvim 5a4444d: 24 processes that make the same chain at once,
 //! 183 of 360 makes failed. With a folder of its own per test there is no one to race with.
+//!
+//! [`settle`] ends the engine of a test: the test ends only when the engine's processes have.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use tasks_hub::config::Env;
+use tasks_hub::engine::CliEngine;
 
 /// The process environment with the folders Neovim's cache is found from moved into `home`: the
 /// temp folder (`TEMP`, `TMP`, `TMPDIR`: the cache on Windows) and, off Windows, `HOME` (the cache is
@@ -50,4 +54,43 @@ pub fn cache_of(home: &Path) -> PathBuf {
     } else {
         home.join(".cache").join("nvim")
     }
+}
+
+/// How long [`settle`] waits for the calls of an engine to end. Every call ends within its own limit (the engine ends
+/// a process that runs past it); this only keeps a test from waiting forever when that rule is broken.
+const SETTLE_WITHIN: Duration = Duration::from_secs(120);
+
+/// How many looks in a row must find the engine idle: a job of the hub that was stopped in the middle of its round
+/// may still hand the engine one more call while the first look is made.
+const IDLE_LOOKS: u32 = 3;
+
+/// The end of the real engine of a test: wait until no call of `engine` is in flight or waiting, then end its
+/// persistent host. Call it after the hub is dropped (so nothing asks any more) and before the folders of the test
+/// (vault, home) are removed.
+///
+/// A write runs to its end on a task of its own, also when its caller (the route, a job of the hub) is gone
+/// (`CliEngine`, "a write runs to its end"). A test that ends while one is running removes the vault and the home
+/// under that Neovim, which then writes on and makes the folder anew: the CI found such a folder left in the temp
+/// dir after green tests (`real-history-kept-*`, `real-boards-home-*`).
+///
+/// # Panics
+///
+/// When the engine is still busy after [`SETTLE_WITHIN`].
+pub async fn settle(engine: &CliEngine) {
+    let started = Instant::now();
+    let mut idle = 0;
+    while idle < IDLE_LOOKS {
+        if engine.queued() == 0 {
+            idle += 1;
+        } else {
+            idle = 0;
+            assert!(
+                started.elapsed() < SETTLE_WITHIN,
+                "the engine of the test still has {} calls after {SETTLE_WITHIN:?}",
+                engine.queued()
+            );
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    engine.stop_host().await;
 }

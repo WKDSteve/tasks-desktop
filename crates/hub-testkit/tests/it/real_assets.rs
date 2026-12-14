@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
-use hub_testkit::engine_home::engine_env;
+use hub_testkit::engine_home::{engine_env, settle};
 use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
@@ -41,7 +41,7 @@ fn fixture() -> PathBuf {
         .join("vault")
 }
 
-async fn engine(vault: &Path, home: &Scratch) -> Option<Arc<dyn Engine>> {
+async fn engine(vault: &Path, home: &Scratch) -> Option<Arc<CliEngine>> {
     let file = FileConfig {
         vault: Some(vault.to_path_buf()),
         app: TasksSettings {
@@ -286,7 +286,7 @@ async fn the_images_below_assets_of_a_container_are_handed_on_sealed_and_nothing
                 problem: None,
                 capabilities: Vec::new(),
             },
-            engine: Some(engine),
+            engine: Some(Arc::clone(&engine) as Arc<dyn Engine>),
             policy: Arc::new(policy()),
             usage: None,
             ui: tasks_hub::ui::UiFiles::none(),
@@ -448,4 +448,6 @@ async fn the_images_below_assets_of_a_container_are_handed_on_sealed_and_nothing
     } else {
         println!("n/a  this account may not make links");
     }
+    drop(server);
+    settle(&engine).await;
 }

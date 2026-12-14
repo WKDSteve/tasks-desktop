@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
-use hub_testkit::engine_home::engine_env;
+use hub_testkit::engine_home::{engine_env, settle};
 use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
@@ -43,7 +43,7 @@ fn fixture() -> PathBuf {
         .join("vault")
 }
 
-async fn engine(vault: &Path, home: &Scratch) -> Option<Arc<dyn Engine>> {
+async fn engine(vault: &Path, home: &Scratch) -> Option<Arc<CliEngine>> {
     let file = FileConfig {
         vault: Some(vault.to_path_buf()),
         app: TasksSettings {
@@ -261,7 +261,7 @@ async fn a_meeting_is_made_read_exported_and_previewed_through_the_hub() {
                 problem: None,
                 capabilities: Vec::new(),
             },
-            engine: Some(engine),
+            engine: Some(Arc::clone(&engine) as Arc<dyn Engine>),
             policy: Arc::new(policy()),
             usage: None,
             ui: tasks_hub::ui::UiFiles::none(),
@@ -561,6 +561,7 @@ b"}"#,
         "{task}"
     );
     drop(server);
+    settle(&engine).await;
 }
 
 /// The public key a paired phone names (any valid P-256 point; the tests of the guard take the same).
@@ -600,7 +601,7 @@ async fn a_paired_phone_puts_a_photo_and_a_voice_note_into_a_meeting_but_nothing
                 problem: None,
                 capabilities: Vec::new(),
             },
-            engine: Some(engine),
+            engine: Some(Arc::clone(&engine) as Arc<dyn Engine>),
             policy: Arc::new(policy()),
             usage: None,
             ui: tasks_hub::ui::UiFiles::none(),
@@ -829,6 +830,7 @@ async fn a_paired_phone_puts_a_photo_and_a_voice_note_into_a_meeting_but_nothing
     assert_eq!(status, 200, "{doc}");
     assert_eq!(doc["results"][0]["ok"], true, "{doc}");
     drop(server);
+    settle(&engine).await;
 }
 
 #[tokio::test]
@@ -860,7 +862,7 @@ async fn a_board_is_saved_replaced_on_its_version_and_read_back_through_the_hub(
                 problem: None,
                 capabilities: Vec::new(),
             },
-            engine: Some(engine),
+            engine: Some(Arc::clone(&engine) as Arc<dyn Engine>),
             policy: Arc::new(policy()),
             usage: None,
             ui: tasks_hub::ui::UiFiles::none(),
@@ -998,4 +1000,5 @@ async fn a_board_is_saved_replaced_on_its_version_and_read_back_through_the_hub(
         .unwrap_or_default();
     assert!(left.is_empty(), "{left:?}");
     drop(server);
+    settle(&engine).await;
 }

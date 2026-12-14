@@ -26,7 +26,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
-use hub_testkit::engine_home::{cache_of, engine_env};
+use hub_testkit::engine_home::{cache_of, engine_env, settle};
 use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::Value;
@@ -124,10 +124,10 @@ async fn session(addr: SocketAddr, control: &str) -> String {
 struct Rig {
     /// The engine the hub reads with. Called directly it is a writer beside the hub: the hub learns of the change
     /// only from the files, as it does when Neovim runs the engine.
-    engine: Arc<dyn Engine>,
+    engine: Arc<CliEngine>,
     /// An engine of its own for measuring how long a read takes now: the hub's engine runs one call at a time, and a
     /// read of the test through it would hold up the hub's own read of the change it measures.
-    meter: Arc<dyn Engine>,
+    meter: Arc<CliEngine>,
     server: RunningServer,
     vault: PathBuf,
     token: String,
@@ -184,10 +184,11 @@ async fn rig(name: &str, prepare: impl FnOnce(&Path)) -> Option<Rig> {
         engine_env(&home),
     ));
     probe(&engine).await.expect("the engine answers hello");
-    let engine: Arc<dyn Engine> = Arc::new(engine);
-    let meter: Arc<dyn Engine> = Arc::new(CliEngine::new(
-        tasks_hub::engine::cli_config_from_setup(&setup, engine_env(&home)),
-    ));
+    let engine = Arc::new(engine);
+    let meter = Arc::new(CliEngine::new(tasks_hub::engine::cli_config_from_setup(
+        &setup,
+        engine_env(&home),
+    )));
     let control = Secret::generate(TOKEN_BYTES).unwrap();
     let server = start(ServerConfig {
         devices: None,
@@ -205,7 +206,7 @@ async fn rig(name: &str, prepare: impl FnOnce(&Path)) -> Option<Rig> {
             problem: None,
             capabilities: Vec::new(),
         },
-        engine: Some(Arc::clone(&engine)),
+        engine: Some(Arc::clone(&engine) as Arc<dyn Engine>),
         policy: Arc::new(AreaPolicy::default()),
         usage: None,
         ui: tasks_hub::ui::UiFiles::none(),
@@ -235,6 +236,14 @@ async fn rig(name: &str, prepare: impl FnOnce(&Path)) -> Option<Rig> {
 }
 
 impl Rig {
+    /// The end of a test: the hub first (nothing asks the engines any more), then the last calls of both engines
+    /// (`engine_home::settle`), then the folders.
+    async fn end(self) {
+        drop(self.server);
+        settle(&self.engine).await;
+        settle(&self.meter).await;
+    }
+
     async fn get(&self, path: &str, headers: &[(&str, &str)]) -> patient::Reply {
         let auth = format!("Bearer {}", self.token);
         let mut all = vec![("Authorization", auth.as_str())];
@@ -424,6 +433,7 @@ async fn an_edit_of_a_task_file_reaches_the_stream_within_two_seconds() {
         .await;
     assert_eq!(after.status, 200, "{:?}", after.status);
     assert_ne!(after.header("etag"), Some(before_etag.as_str()));
+    r.end().await;
 }
 
 #[tokio::test]
@@ -477,6 +487,7 @@ async fn a_folder_task_moved_through_the_write_route_is_in_the_event_and_the_sna
         after < Duration::from_secs(1),
         "the event came {after:?} after the answer"
     );
+    r.end().await;
 }
 
 #[tokio::test]
@@ -521,6 +532,7 @@ async fn a_folder_task_moved_by_the_engine_beside_the_hub_reaches_the_stream_thr
         "the engine's checkpoints are not in the test's own cache {}",
         checkpoints.display()
     );
+    r.end().await;
 }
 
 #[tokio::test]
@@ -561,6 +573,7 @@ async fn a_folder_task_finished_by_the_engine_beside_the_hub_reaches_the_stream_
     assert!(took < limit, "took {took:?}, bound {limit:?}");
     let ids = r.ids().await;
     assert!(!ids.contains(&id), "the open id is gone: {ids:?}");
+    r.end().await;
 }
 
 #[tokio::test]
@@ -604,6 +617,7 @@ async fn a_folder_task_renamed_from_outside_reaches_the_stream_as_a_whole_within
     let ids = r.ids().await;
     assert!(ids.contains(&new), "{ids:?}");
     assert!(!ids.contains(&old), "the old id is gone: {ids:?}");
+    r.end().await;
 }
 
 #[tokio::test]
@@ -651,6 +665,7 @@ async fn a_claim_written_beside_the_hub_reaches_the_stream_through_the_watcher()
         .find(|t| t["id"] == id)
         .expect("the claimed task");
     assert_eq!(task["claim"]["by"], "someone-else", "{task}");
+    r.end().await;
 }
 
 #[tokio::test]
@@ -717,6 +732,7 @@ async fn a_claim_in_the_shared_git_folder_of_a_linked_worktree_reaches_the_strea
         .find(|t| t["id"] == id)
         .expect("the claimed task");
     assert_eq!(task["claim"]["by"], "another-worktree", "{task}");
+    r.end().await;
 }
 
 #[tokio::test]
@@ -773,4 +789,5 @@ async fn a_change_only_in_the_backlog_reaches_the_stream_as_its_own_event() {
         .get("/api/tasks/snapshot", &[("If-None-Match", &before_etag)])
         .await;
     assert_eq!(after.status, 304, "{:?}", after.status);
+    r.end().await;
 }

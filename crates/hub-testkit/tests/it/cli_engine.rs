@@ -349,6 +349,22 @@ async fn a_write_runs_to_its_end_when_the_caller_gives_up() {
     assert!(done.exists(), "the write was cut off with its caller");
 }
 
+/// What a test against the real engine does at its end (`engine_home::settle`): a write whose caller is gone (the hub
+/// was dropped) still runs, and the test's folders are removed only after it.
+#[tokio::test]
+async fn the_end_of_a_test_waits_for_a_write_whose_caller_is_gone() {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    let engine = CliEngine::new(config(Env::from_process()));
+    let (_done_dir, done) = marker("settle");
+    let request = json!({ "schema": 1, "ops": [], "fake": { "sleep_ms": 800, "marker": done } });
+    let call = engine.call(Calls::Ops, Some(&request));
+    let outcome = tokio::time::timeout(Duration::from_millis(100), call).await;
+    assert!(outcome.is_err(), "the call should still be waiting");
+    hub_testkit::engine_home::settle(&engine).await;
+    assert!(done.exists(), "settle returned while the write still ran");
+    assert_eq!(engine.queued(), 0);
+}
+
 #[tokio::test]
 async fn a_read_nobody_waits_for_is_never_started() {
     let _one_at_a_time = ONE_AT_A_TIME.lock().await;
