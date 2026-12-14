@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { freshFilter } from './filter';
+import { emptyFilter, FIELD_KEYS, filterText, freshFilter, type Filter } from './filter';
 import {
   MAX_LISTS,
   MAX_NAME,
   activeList,
   cleanName,
+  filterOfList,
   makeList,
   parseListMemory,
   serializeListMemory,
@@ -26,10 +27,12 @@ describe('names', () => {
 });
 
 describe('lists', () => {
-  it('keeps the filter and the order, never the search words', () => {
-    const list = makeList('Doing', { ...doing(), query: 'secret words' }, 'roi');
+  it('keeps the filter, the search words (trimmed) and the order', () => {
+    const list = makeList('Doing', { ...doing(), query: '  some words ' }, 'roi');
     expect(list.sort).toBe('roi');
-    expect(list.filter).not.toContain('secret');
+    expect(list.query).toBe('some words');
+    // The search words are kept beside the filter, not in it (the filter text stays the one of the page's memory).
+    expect(list.filter).not.toContain('some words');
     expect(JSON.parse(list.filter).statuses).toEqual(['doing']);
   });
 
@@ -58,7 +61,58 @@ describe('lists', () => {
     expect(activeList(lists, doing(), 'roi')?.name).toBe('Doing by return');
     expect(activeList(lists, doing(), 'default')?.name).toBe('Doing');
     expect(activeList(lists, freshFilter(), 'default')).toBeUndefined();
-    expect(activeList(lists, { ...doing(), query: 'x' }, 'default')?.name).toBe('Doing');
+    // The search words are part of the list: other words are another filter.
+    expect(activeList(lists, { ...doing(), query: 'x' }, 'default')).toBeUndefined();
+  });
+});
+
+/** A filter with every part on: each key of the filter carries a value the address writes. */
+function everything(): Filter {
+  return {
+    areas: ['lib', 'web'],
+    statuses: ['open', 'decision'],
+    actors: ['ai', 'none'],
+    query: 'board drag',
+    fields: Object.fromEntries(FIELD_KEYS.map((key) => [key, ['none']])),
+    matchAll: ['tag'],
+    notTags: ['needs-live-test'],
+    updated: '30',
+    reminder: 'due',
+    ranges: { prio: { min: { label: '1', n: 1 } }, effort: { max: { label: 'M', n: 3 } } },
+    dates: { due: { from: '2026-12-01', to: '2026-12-31' }, start: { from: '2026-11-01' } },
+    cross: true,
+    quickWin: true,
+    overdue: true,
+    claims: ['own', 'none'],
+  };
+}
+
+describe('a saved filter', () => {
+  it('sets the whole filter again, as the address writes it: nothing is dropped', () => {
+    const made = everything();
+    // The sample has every part on: a part added to the filter later must be added here (and kept by the list).
+    const written = JSON.parse(filterText(made)) as Record<string, unknown>;
+    expect(Object.keys(written).toSorted()).toEqual(Object.keys(emptyFilter).toSorted());
+    const kept = parseListMemory(serializeListMemory({ work: [makeList('All', made, 'roi')] })).work?.[0];
+    if (!kept) throw new Error('the list was not read back');
+    const loaded = filterOfList(kept, { ...freshFilter(), statuses: ['doing'], query: 'other words' });
+    expect(filterText(loaded)).toBe(filterText(made));
+    expect(activeList([kept], loaded, 'roi')?.name).toBe('All');
+  });
+
+  it('without search words clears the ones typed, and is only the one shown with none typed', () => {
+    const list = makeList('Doing', doing(), 'default');
+    expect(filterOfList(list, { ...freshFilter(), query: 'typed' }).query).toBe('');
+    expect(activeList([list], doing(), 'default')?.name).toBe('Doing');
+    expect(activeList([list], { ...doing(), query: 'typed' }, 'default')).toBeUndefined();
+  });
+
+  it('kept before lists held the search words leaves the ones typed as they are', () => {
+    const old = parseListMemory(JSON.stringify({ '': [{ name: 'Old', filter: '{"statuses":["doing"]}', sort: 'default' }] }))['']?.[0];
+    if (!old) throw new Error('the old list was not read back');
+    expect(old.query).toBeUndefined();
+    expect(filterOfList(old, { ...freshFilter(), query: 'typed' })).toEqual({ ...doing(), query: 'typed' });
+    expect(activeList([old], { ...doing(), query: 'typed' }, 'default')?.name).toBe('Old');
   });
 });
 

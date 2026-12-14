@@ -2,7 +2,8 @@
   // The filter bar: the search words, the quick filters (areas, status, who), the fold "More filters" with one choice
   // per further field, and the chips of what is on. It changes `app.filter`, the one filter of the page: the list and
   // the statistics show the same bar, and a change in one holds in the other. What only one view needs comes from that
-  // view: `extras` after the quick filters (the list: order, export, saved lists), `moreExtras` inside the fold.
+  // view: `extras` after the quick filters (the list: order, export), `moreExtras` inside the fold. The saved filters
+  // (SavedFilters: load, save, delete) close the row in every view that shows the bar.
   import { tick, type Snippet } from 'svelte';
   import ClearSelect from 'appkit-ui/ClearSelect.svelte';
   import MultiSelect from 'appkit-ui/MultiSelect.svelte';
@@ -42,6 +43,7 @@
   import { boundLabel, chipJoins, chipLabel as chipText, valueLabel as valueText } from '../lib/filter-chips';
   import { hintOf, labelOf, translate, type Key } from '../lib/i18n';
   import AreaFilter from './AreaFilter.svelte';
+  import SavedFilters from './SavedFilters.svelte';
 
   let {
     app,
@@ -240,6 +242,7 @@
     </label>
   {/if}
   {@render extras?.()}
+  <SavedFilters {app} />
 </div>
 <details class="more" open={moreOpen} ontoggle={(e) => (moreOpen = e.currentTarget.open)}>
   <summary bind:this={moreSummary} data-hint={t('hint.ui.list.more')}>{t('filter.more')}{extraOn > 0 ? ` (${extraOn})` : ''}</summary>

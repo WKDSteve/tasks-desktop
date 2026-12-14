@@ -7727,10 +7727,10 @@ test('a filter and an order are kept under a name, brought back from the list of
   await page.locator('select[data-sort]').selectOption('prio-effort');
   await expect.poll(() => rows.count()).toBeLessThan(all);
   const kept = await rows.count();
-  await page.getByText('Save as list ...').click();
-  await page.getByLabel('Name of the list').fill('E2E doing by prio');
+  await page.getByText('Save filter ...').click();
+  await page.getByLabel('Name of the filter').fill('E2E doing by prio');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('status').getByText('List E2E doing by prio saved.')).toBeVisible();
+  await expect(page.getByRole('status').getByText('Filter E2E doing by prio saved.')).toBeVisible();
   await expect(page.locator('select[data-lists]')).toHaveValue('mine:E2E doing by prio');
 
   // Everything is shown again, in the plan order; the list brings the filter and the order back.
@@ -7750,18 +7750,63 @@ test('a filter and an order are kept under a name, brought back from the list of
   await expect(page.locator('select[data-lists] option', { hasText: 'E2E doing by prio' })).toHaveCount(1);
   await page.locator('select[data-lists]').selectOption({ label: 'E2E doing by prio' });
   // A list has no way back: deleting asks first, the focus goes to the safe answer, and keeping it puts it back.
-  await page.getByRole('button', { name: 'Delete the list E2E doing by prio' }).click();
-  const ask = page.getByRole('group', { name: 'Delete the list E2E doing by prio' });
+  await page.getByRole('button', { name: 'Delete the filter E2E doing by prio' }).click();
+  const ask = page.getByRole('group', { name: 'Delete the filter E2E doing by prio' });
   await expect(ask).toContainText('there is no way back');
   await expect(ask.getByRole('button', { name: 'Keep it' })).toBeFocused();
   await ask.getByRole('button', { name: 'Keep it' }).click();
-  await expect(page.getByRole('button', { name: 'Delete the list E2E doing by prio' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Delete the filter E2E doing by prio' })).toBeFocused();
   await expect(page.locator('select[data-lists] option', { hasText: 'E2E doing by prio' })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Delete the list E2E doing by prio' }).click();
+  await page.getByRole('button', { name: 'Delete the filter E2E doing by prio' }).click();
   await ask.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.locator('select[data-lists]')).toBeFocused();
   await expect(page.locator('select[data-lists] option', { hasText: 'E2E doing by prio' })).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
+});
+
+test('a filter saved in the statistics, with its search words, is loaded on the board: the address carries the same filter', async ({ page }) => {
+  await watchViolations(page);
+  await pair(page);
+  await showList(page);
+  await page.keyboard.press('g');
+  await page.keyboard.press('s');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics: Overview');
+  const filterInAddress = () =>
+    page.evaluate(() => {
+      const part = location.hash.slice(1).split('&').find((p) => p.startsWith('filter='));
+      return part === undefined ? null : (JSON.parse(decodeURIComponent(part.slice(7))) as unknown);
+    });
+
+  // A filter in the bar of the statistics: a status and search words (the cards have a button Status of their own).
+  const bar = page.getByRole('region', { name: 'Filter of the statistics' });
+  await bar.getByRole('button', { name: /^Status(: [0-9]+)?$/ }).click();
+  await page.getByRole('checkbox', { name: 'open', exact: true }).check();
+  await page.keyboard.press('Escape');
+  await bar.getByRole('searchbox', { name: /search/i }).fill('a');
+  await expect.poll(filterInAddress).toEqual({ statuses: ['open'], query: 'a' });
+  const made = await filterInAddress();
+  await bar.getByText('Save filter ...').click();
+  await page.getByLabel('Name of the filter').fill('E2E stats to board r000');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('status').getByText('Filter E2E stats to board r000 saved.')).toBeVisible();
+
+  // Nothing on any more, then the board: its strip offers the saved filter, and loading it keeps the board.
+  await bar.getByRole('button', { name: 'Clear all filters' }).click();
+  await bar.getByRole('searchbox', { name: /search/i }).fill('');
+  await expect.poll(filterInAddress).toBeNull();
+  await chooseView(page, 'View', 'Board');
+  const load = page.getByTestId('filter-note-load').locator('select[data-lists]');
+  await load.selectOption({ label: 'E2E stats to board r000' });
+  await expect.poll(filterInAddress).toEqual(made);
+  await expect.poll(() => page.evaluate(() => location.hash)).toContain('view=board');
+  await expect(page.getByTestId('filter-note').locator('select[data-lists]')).toHaveValue('mine:E2E stats to board r000');
+  expect(await violations(page)).toEqual([]);
+
+  // Taken away again, in the bar of the list.
+  await showList(page);
+  await page.getByRole('button', { name: 'Delete the filter E2E stats to board r000' }).click();
+  await page.getByRole('group', { name: 'Delete the filter E2E stats to board r000' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.locator('select[data-lists] option', { hasText: 'E2E stats to board r000' })).toHaveCount(0);
 });
 
 test('the lists of the engine are offered next to the own ones and apply what the page can say, naming the rest', async ({ page }) => {
@@ -7792,7 +7837,7 @@ test('the lists of the engine are offered next to the own ones and apply what th
   expect(await page.locator('button.row').count()).toBeLessThanOrEqual(all);
   // It is the engine's list, not one of the page: nothing is chosen as a list of the page, and there is nothing to delete.
   await expect(lists).toHaveValue('');
-  await expect(page.getByRole('button', { name: /^Delete the list/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Delete the filter/ })).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
 });
 
@@ -7805,21 +7850,23 @@ test('the palette offers the lists, the page\'s own and the engine\'s, and a pic
   await page.getByRole('button', { name: /^Status(: [0-9]+)?$/ }).click();
   await page.getByRole('checkbox', { name: 'doing', exact: true }).check();
   await page.keyboard.press('Escape');
-  await page.getByText('Save as list ...').click();
-  await page.getByLabel('Name of the list').fill('E2E palette list');
+  await page.getByText('Save filter ...').click();
+  await page.getByLabel('Name of the filter').fill('E2E palette list');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('status').getByText('List E2E palette list saved.')).toBeVisible();
+  await expect(page.getByRole('status').getByText('Filter E2E palette list saved.')).toBeVisible();
   await chooseView(page, 'View', 'Today');
 
   await page.keyboard.press('Control+k');
   const palette = page.getByRole('dialog', { name: 'Command palette' });
   await expect(palette).toBeVisible();
   await page.keyboard.type('E2E palette');
-  await expect(palette.getByText('List: E2E palette list')).toBeVisible();
+  await expect(palette.getByText('Load filter: E2E palette list')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(palette).toHaveCount(0);
-  await expect(page.locator('button.row').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Status: doing', exact: true })).toBeVisible();
+  // A saved filter is loaded in the view that is open: Today stays, its strip names the filter and the saved one.
+  const note = page.getByTestId('filter-note');
+  await expect(note).toBeVisible();
+  await expect(note.locator('select[data-lists]')).toHaveValue('mine:E2E palette list');
 
   // The engine's list by its name.
   await chooseView(page, 'View', 'Today');
@@ -7832,7 +7879,7 @@ test('the palette offers the lists, the page\'s own and the engine\'s, and a pic
 
   // Taken away again.
   await page.locator('select[data-lists]').selectOption({ label: 'E2E palette list' });
-  await page.getByRole('button', { name: 'Delete the list E2E palette list' }).click();
+  await page.getByRole('button', { name: 'Delete the filter E2E palette list' }).click();
 });
 
 test.describe('a finger', () => {

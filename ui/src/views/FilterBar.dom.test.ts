@@ -212,11 +212,13 @@ describe('FilterBar, the places of the snippets of the view', () => {
   const mark = (name: string) =>
     createRawSnippet(() => ({ render: () => `<i data-slot="${name}"></i>` }));
 
-  it('puts extras last in .filters and moreExtras in .more-body between the ranges and the dates; moreOn counts in the title of the fold', async () => {
+  it('puts extras last in .filters before the saved filters, and moreExtras in .more-body between the ranges and the dates; moreOn counts in the title of the fold', async () => {
     const m = await started(undefined, true);
     const page = show(FilterBar, m, { extras: mark('extras'), moreExtras: mark('more'), moreOn: 2 });
     const filters = page.querySelector('.filters')!;
-    expect(filters.lastElementChild?.getAttribute('data-slot')).toBe('extras');
+    // The saved filters close the row in every view; what the view adds stands just before them.
+    expect(filters.lastElementChild?.hasAttribute('data-saved-filters')).toBe(true);
+    expect(filters.lastElementChild?.previousElementSibling?.getAttribute('data-slot')).toBe('extras');
     // The snippet of the fold is not in the strip, and the one of the strip is not in the fold.
     expect(filters.querySelector('[data-slot="more"]')).toBeNull();
     const body = page.querySelector('.more-body')!;
@@ -232,13 +234,13 @@ describe('FilterBar, the places of the snippets of the view', () => {
     expect(kids.slice(0, slot).some((el) => el.querySelector('[data-date]'))).toBe(false);
     expect(kids.slice(slot + 1).some((el) => el.querySelector('[data-range]'))).toBe(false);
     expect(slot).toBeGreaterThan(0);
-    expect(page.querySelector('summary')?.textContent).toBe('More filters (2)');
+    expect(page.querySelector('details.more summary')?.textContent).toBe('More filters (2)');
   });
 
   it('shows no count in the title of the fold when nothing in it is on', async () => {
     const m = await started();
     const page = show(FilterBar, m, { moreExtras: mark('more') });
-    expect(page.querySelector('summary')?.textContent).not.toMatch(/\(\d+\)/);
+    expect(page.querySelector('details.more summary')?.textContent).not.toMatch(/\(\d+\)/);
   });
 });
 

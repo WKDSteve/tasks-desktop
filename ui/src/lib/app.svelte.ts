@@ -175,6 +175,7 @@ import { createDrafts, runSplit, type DraftResult, type Split, type SplitOutcome
 import {
   activeList as activeListOf,
   cleanName,
+  filterOfList,
   makeList,
   parseListMemory,
   serializeListMemory,
@@ -1716,11 +1717,16 @@ export class App {
     return 'saved';
   }
 
-  /** Show what the list `name` names: its filter (the search words stay) and its order. */
+  /**
+   * Show what the list `name` names: its whole filter, its search words with it (a list kept before lists held them
+   * leaves the search words as they are), and its order.
+   */
   applyList(name: string): void {
     const list = this.lists.find((l) => l.name === name);
     if (!list) return;
-    this.filter = { ...parseFilter(list.filter), query: this.filter.query };
+    const before = this.filter.query;
+    this.filter = filterOfList(list, this.filter);
+    if (this.filter.query !== before) this.scheduleTextSearch(this.filter.query, 0);
     this.setSort(list.sort);
   }
 

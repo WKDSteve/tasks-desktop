@@ -6326,25 +6326,26 @@ describe('the order of the list', () => {
   describe('named lists', () => {
     const three = [task('pub/a', { status: 'open' }), task('pub/b', { status: 'doing' }), task('pub/c', { status: 'doing' })];
 
-    it('keeps the filter and the order under a name, shows them again later, and remembers them across a reload', async () => {
+    it('keeps the filter, its search words and the order under a name, shows them again later, and remembers them across a reload', async () => {
       const prefs = new Map<string, string>();
       const m = make({ token: 't', prefs });
       m.hub.doc = snapshot(three);
       m.hub.orders.set('roi', ['pub/c', 'pub/b', 'pub/a']);
       await m.app.start(null);
-      m.app.filter = { ...m.app.filter, statuses: ['doing'], query: 'not kept' };
+      m.app.filter = { ...m.app.filter, statuses: ['doing'], query: 'pub' };
       m.app.setSort('roi');
       expect(m.app.saveList('  Doing   by return ')).toBe('saved');
       expect(m.app.lists.map((l) => l.name)).toEqual(['Doing by return']);
       expect(m.app.shownList?.name).toBe('Doing by return');
-      // Another filter and the plan order, then the list brings both back (the words in the search box stay).
+      // Another filter, other search words and the plan order, then the list brings all of them back.
       m.app.filter = { ...m.app.filter, statuses: [], query: 'typed' };
       m.app.setSort('default');
       expect(m.app.shownList).toBeUndefined();
       m.app.applyList('Doing by return');
       expect(m.app.filter.statuses).toEqual(['doing']);
-      expect(m.app.filter.query).toBe('typed');
+      expect(m.app.filter.query).toBe('pub');
       expect(m.app.sort).toBe('roi');
+      expect(m.app.shownList?.name).toBe('Doing by return');
       m.app.stop();
       // A new page reads the memory.
       const again = make({ token: 't', prefs });
@@ -6438,7 +6439,7 @@ describe('the order of the list', () => {
   });
 
   describe('the lists in the palette', () => {
-    it('offers one entry for each list, the own ones and the ones of the engine, and applies them', async () => {
+    it('offers one entry for each list, the own ones and the ones of the engine, and applies them (a saved filter in the open view)', async () => {
       const m = make({ token: 't' });
       m.hub.capabilities = ['lists'];
       m.hub.doc = snapshot([task('pub/a', { status: 'open' }), task('pub/b', { status: 'doing' })]);
@@ -6458,9 +6459,11 @@ describe('the order of the list', () => {
       expect(own?.label).toBe(translate(m.app.lang, 'palette.list', { name: 'Mine' }));
       expect(engine?.label).toBe(translate(m.app.lang, 'palette.list_engine', { name: 'E1' }));
       expect(engine?.hint).toBe('E1 summary');
+      // A saved filter is loaded in the view that is open: the statistics stay the statistics.
+      m.app.setView('stats');
       await own?.run();
       expect(m.app.filter.statuses).toEqual(['open']);
-      expect(m.app.view).toBe('list');
+      expect(m.app.view).toBe('stats');
       m.app.setView('today');
       await engine?.run();
       expect(m.app.filter.statuses).toEqual(['doing']);

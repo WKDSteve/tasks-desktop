@@ -1,11 +1,13 @@
 <script lang="ts">
   // The filter of the list is on for every view (list, board, plan, inbox, overview): this strip says so, names what is
-  // on, and switches a single filter off or all of them. The filter itself is changed in the list.
+  // on, and switches a single filter off or all of them. The filter itself is changed in the list; a saved filter can
+  // be loaded here too (SavedFilters), also while nothing is on.
   import type { App } from '../lib/app.svelte';
   import { activeFilters, narrows, without, type ActiveFilter } from '../lib/filter';
   import { chipJoins, chipLabel } from '../lib/filter-chips';
   import { translate, type Key } from '../lib/i18n';
   import { tick } from 'svelte';
+  import Lazy from './Lazy.svelte';
 
   let { app, plan = false }: { app: App; plan?: boolean } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -20,6 +22,14 @@
       label: chipLabel(app.lang, app.filter, item, { short: app.shortAreas, all: app.allAreaNames }),
     }));
   });
+  // The choice is loaded once there is something in it: the strip is part of the start of the page (Today, the board),
+  // most sessions never load a filter there, and the start has a budget (tools/check-bundle-size.py).
+  const savedFilters = () => import('./SavedFilters.svelte');
+  /**
+   * Whether there is a saved filter of this browser to load (the choice then offers the lists of the engine beside it;
+   * those alone, which nearly every engine has, do not put a strip over every view).
+   */
+  const saved = $derived(app.lists.length > 0);
   let list: HTMLUListElement | undefined = $state();
   /** After a change the focus must not fall to the page: it goes to the next chip, else to the view's main area. */
   async function keepFocus(change: () => void, index: number): Promise<void> {
@@ -57,7 +67,10 @@
       <li><button type="button" class="linkish" onclick={() => void keepFocus(() => app.resetFilter(), 0)}>{t('filter.clear')}</button></li>
       <li><button type="button" class="linkish" onclick={() => void toList()}>{t('filter.note.change')}</button></li>
     </ul>
+    {#if saved}<div class="load"><Lazy {app} load={savedFilters} extra={{ loadOnly: true }} /></div>{/if}
   </div>
+{:else if saved}
+  <div class="note" data-testid="filter-note-load"><Lazy {app} load={savedFilters} extra={{ loadOnly: true }} /></div>
 {/if}
 
 <style>
@@ -99,6 +112,9 @@
     font-size: 0.85em;
     padding-right: 0.25rem;
     border-right: 1px solid var(--border);
+  }
+  .load {
+    margin-top: 0.35rem;
   }
   button.linkish {
     color: var(--accent);

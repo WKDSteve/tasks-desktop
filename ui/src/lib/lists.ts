@@ -1,6 +1,8 @@
-// Named lists: a name for a filter and an order, so that nobody sets the same filter twice ("small and worth it,
-// best return first"). They live in this browser only (the page's memory, like the filter itself) and belong to
-// the vault they were made in: the areas, tags and plans of a filter mean nothing in another one.
+// Named lists (saved filters): a name for a filter and an order, so that nobody sets the same filter twice ("small
+// and worth it, best return first"). A list holds the whole filter as the address of the page writes it, the search
+// words with it, and is loaded in any tab that has the filter bar. They live in this browser only (the page's memory,
+// like the filter itself) and belong to the vault they were made in: the areas, tags and plans of a filter mean
+// nothing in another one.
 
 import { parseFilter, serializeFilter, type Filter } from './filter';
 import { parseSort, type SortWord } from './sort';
@@ -15,6 +17,11 @@ export interface NamedList {
   /** The filter as `serializeFilter` writes it (without the search words, without a vault). */
   filter: string;
   sort: SortWord;
+  /**
+   * The search words, trimmed (`''`: none, and loading the list clears them). Missing in a list kept before lists
+   * held the whole filter: loading it leaves the search words as they are.
+   */
+  query?: string;
 }
 
 /** The memory of all vaults: the lists by the name of the vault (`''` for a hub with one vault and no name). */
@@ -53,7 +60,9 @@ export function parseListMemory(text: string | null): ListMemory {
       const o = item as Record<string, unknown>;
       const name = typeof o.name === 'string' ? cleanName(o.name) : null;
       if (name === null || typeof o.filter !== 'string' || lists.some((l) => same(l.name, name))) continue;
-      lists.push({ name, filter: serializeFilter(parseFilter(o.filter)), sort: parseSort(o.sort) });
+      const list: NamedList = { name, filter: serializeFilter(parseFilter(o.filter)), sort: parseSort(o.sort) };
+      if (typeof o.query === 'string') list.query = o.query.trim();
+      lists.push(list);
       if (lists.length >= MAX_LISTS) break;
     }
     if (lists.length > 0) out[vault] = lists;
@@ -74,9 +83,14 @@ function canonical(filter: Filter): string {
   return serializeFilter(parseFilter(serializeFilter(filter)));
 }
 
-/** A list for the filter and the order shown now. */
+/** A list for the filter (the search words with it) and the order shown now. */
 export function makeList(name: string, filter: Filter, sort: SortWord): NamedList {
-  return { name, filter: canonical(filter), sort };
+  return { name, filter: canonical(filter), sort, query: filter.query.trim() };
+}
+
+/** The filter a list sets: its own, with its search words (a list from before keeps the search words of `now`). */
+export function filterOfList(list: NamedList, now: Filter): Filter {
+  return { ...parseFilter(list.filter), query: list.query ?? now.query };
 }
 
 /** The lists with `list` in them: one of the same name (whatever the case) is replaced, else it is added. Null when full. */
@@ -93,5 +107,6 @@ export function withoutList(lists: readonly NamedList[], name: string): NamedLis
 /** The list that is exactly the filter and the order shown now, if there is one. */
 export function activeList(lists: readonly NamedList[], filter: Filter, sort: SortWord): NamedList | undefined {
   const now = canonical(filter);
-  return lists.find((l) => l.sort === sort && l.filter === now);
+  const query = filter.query.trim();
+  return lists.find((l) => l.sort === sort && l.filter === now && (l.query === undefined || l.query === query));
 }

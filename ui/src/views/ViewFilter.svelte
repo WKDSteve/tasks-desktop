@@ -4,7 +4,8 @@
   // unfolded, the others folded. It is the one filter of the page, so what is chosen here holds in the list and the
   // other way round. Folded, one line says how many tasks are counted, and the strip of the other views (FilterNote)
   // names what is on. What only the list needs (the order, the areas set apart, the finished tasks below the list,
-  // the saved lists, the export of the rows) is not here: the statistics count, they have no rows to order or export.
+  // the export of the rows) is not here: the statistics count, they have no rows to order or export. The saved filters
+  // are (they come with the bar): a filter saved in one view is loaded in any other.
   import type { App, FilterView } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
   import FilterBar from './FilterBar.svelte';

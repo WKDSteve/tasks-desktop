@@ -94,6 +94,11 @@ return {
     docs = "README.md",
   },
   {
+    id = "tasks.saved-filters",
+    title = "Saved filters: the whole filter of the bar (with the search words) kept under a name in one tab, loaded in another (the board's strip), the address carrying the same filter, deleted after asking",
+    docs = "README.md",
+  },
+  {
     id = "tasks.learn-views",
     title = "Badges, rewards, competence catalogue and evidence of all learning paths: earned and open badges, a reward granted and taken back, a field with its stage and paths, evidence by field",
     docs = "README.md",

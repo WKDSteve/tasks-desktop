@@ -40,22 +40,6 @@
   // The engine names the values (`hello.enums`); a word this version has no text for is shown as it is.
   const statuses = $derived(app.ranges.statuses);
 
-  // A name for the filter and the order shown now: kept in this browser, for the vault that is read.
-  // Deleting a list asks first: a list of the page has no way back (it lives in this browser, not in the vault).
-  let askDeleteList = $state(false);
-  let deleteButton = $state<HTMLButtonElement | null>(null);
-  let keepButton = $state<HTMLButtonElement | null>(null);
-  let listSelect = $state<HTMLSelectElement | null>(null);
-  let saveListOpen = $state(false);
-  let listName = $state('');
-  function keepList(): void {
-    if (listName.trim() === '') return;
-    if (app.saveList(listName) === 'saved') {
-      listName = '';
-      saveListOpen = false;
-    }
-  }
-
   const shown = $derived(app.listed);
 
   // A mark that the filter hides is not changed behind the person's back: in the list the marks follow what it shows
@@ -273,98 +257,6 @@
         onreset={() => app.setTileSize('list', null)}
       />
       <ExportMenu {app} />
-      <label class="pick lists" data-hint={t('hint.ui.list.lists')}>
-        <span>{t('lists.label')}</span>
-        <select
-          bind:this={listSelect}
-          data-lists
-          value={app.shownList ? `mine:${app.shownList.name}` : ''}
-          onchange={(e) => {
-            const value = e.currentTarget.value;
-            if (value.startsWith('mine:')) app.applyList(value.slice(5));
-            else if (value.startsWith('engine:')) {
-              app.applyEngineList(value.slice(7));
-              // The list of the engine is not kept as the chosen one: the choice goes back to what is shown.
-              e.currentTarget.value = app.shownList ? `mine:${app.shownList.name}` : '';
-            }
-          }}
-        >
-          <option value="">{t('lists.none')}</option>
-          {#if app.lists.length > 0}
-            <optgroup label={t('lists.mine')}>
-              {#each app.lists as list (list.name)}<option value={`mine:${list.name}`}>{list.name}</option>{/each}
-            </optgroup>
-          {/if}
-          {#if app.engineLists.length > 0}
-            <optgroup label={t('lists.engine')}>
-              {#each app.engineLists as list (list.name)}
-                <option value={`engine:${list.name}`} title={list.summary}>{list.name}</option>
-              {/each}
-            </optgroup>
-          {/if}
-        </select>
-      </label>
-      {#if app.shownList}
-        {@const shown = app.shownList}
-        {#if askDeleteList}
-          <span class="list-ask" role="group" aria-label={t('lists.delete', { name: shown.name })} data-list-ask>
-            <span role="alert">{t('lists.delete_ask', { name: shown.name })}</span>
-            <button
-              type="button"
-              class="list-delete"
-              data-list-delete-yes
-              onclick={() => {
-                askDeleteList = false;
-                app.deleteList(shown.name);
-                void tick().then(() => listSelect?.focus());
-              }}>{t('lists.delete_yes')}</button
-            >
-            <button
-              type="button"
-              bind:this={keepButton}
-              data-list-delete-no
-              onclick={() => {
-                askDeleteList = false;
-                void tick().then(() => deleteButton?.focus());
-              }}>{t('lists.delete_no')}</button
-            >
-          </span>
-        {:else}
-          <button
-            type="button"
-            class="list-delete"
-            bind:this={deleteButton}
-            aria-label={t('lists.delete', { name: shown.name })}
-            title={t('lists.delete', { name: shown.name })}
-            onclick={() => {
-              askDeleteList = true;
-              // The button is gone once the question is there: the focus goes to the safe answer.
-              void tick().then(() => keepButton?.focus());
-            }}>×</button
-          >
-        {/if}
-      {/if}
-      <details class="save-list" bind:open={saveListOpen}>
-        <summary data-hint={t('hint.ui.list.save')}>{t('lists.save')}</summary>
-        <!-- Not a form: a page of tasks has none (the tests of markup count them), and Enter does the same. -->
-        <div class="save-row" role="group" aria-label={t('lists.save')}>
-          <input spellcheck="true"
-            type="text"
-            aria-label={t('lists.name')}
-            data-hint={t('hint.form.list.name')}
-            placeholder={t('lists.name')}
-            maxlength="40"
-            bind:value={listName}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                keepList();
-              }
-            }}
-          />
-          <button type="button" disabled={listName.trim() === ''} onclick={keepList}>{t('lists.save_go')}</button>
-        </div>
-      </details>
     {/snippet}
     {#snippet moreExtras()}
       {#if app.can('finished')}
@@ -595,48 +487,6 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 0.25rem 0.4rem;
-  }
-  .list-ask {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-  }
-  .list-delete {
-    background: var(--surface-2);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 0.15rem 0.5rem;
-    cursor: pointer;
-  }
-  .save-list {
-    font-size: 0.85rem;
-    color: var(--muted);
-  }
-  .save-list summary {
-    cursor: pointer;
-  }
-  .save-row {
-    display: flex;
-    gap: 0.4rem;
-    align-items: center;
-    margin-top: 0.3rem;
-  }
-  .save-list input {
-    background: var(--surface-2);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 0.3rem 0.5rem;
-  }
-  .save-list button {
-    background: var(--surface-2);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 0.25rem 0.6rem;
-    cursor: pointer;
   }
   .count {
     margin: 0;
