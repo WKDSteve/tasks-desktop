@@ -8,7 +8,7 @@
   import { areaLabel } from '../lib/filter';
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
-  import { minutesOf, TIME_REASONS, TIME_TYPES, type TimeEntryForm } from '../lib/timeEntries';
+  import { endFollowingStart, minutesOf, TIME_REASONS, TIME_TYPES, type TimeEntryForm } from '../lib/timeEntries';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -99,7 +99,16 @@
           <div class="row">
             <label data-hint={t('hint.form.time.start')}>
               <span>{t('time.form.start')}</span>
-              <input type="time" bind:value={form.start} required data-time-start />
+              <input
+                type="time"
+                bind:value={() => form?.start ?? '', (v) => {
+                  if (!form) return;
+                  form.end = endFollowingStart(form.start, v, form.end, '00:00');
+                  form.start = v;
+                }}
+                required
+                data-time-start
+              />
             </label>
             <label data-hint={t('hint.form.time.end')}>
               <span>{t('time.form.end')}</span>

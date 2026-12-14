@@ -24,6 +24,7 @@
   import { addDays } from '../lib/calendar';
   import type { MeetingEntry } from '../lib/contract';
   import { conflictsWith } from '../lib/timeGrid';
+  import { endFollowingStart } from '../lib/timeEntries';
   import { localized } from '../lib/zones';
   import { exceptDays, REPEATS, repeatLabel, seriesWord, type SeriesWord } from '../lib/series';
   import { markHidden } from '../lib/text';
@@ -302,7 +303,15 @@
             <div class="row">
               <label data-hint={t('hint.form.meeting.time')}>
                 <span>{t('meeting.field.time')}</span>
-                <input type="time" bind:value={form.time} />
+                <input
+                  type="time"
+                  bind:value={() => form?.time ?? '', (v) => {
+                    if (!form) return;
+                    if (form.endMode === 'end') form.end = endFollowingStart(form.time, v, form.end, '23:59');
+                    form.time = v;
+                  }}
+                  data-meeting-time
+                />
               </label>
               <label data-hint={t('hint.form.meeting.end_mode')}>
                 <span>{t('meeting.field.end_mode')}</span>
@@ -314,7 +323,7 @@
               {#if form.endMode === 'end'}
                 <label data-hint={t('hint.form.meeting.end')}>
                   <span>{t('meeting.field.end')}</span>
-                  <input type="time" bind:value={form.end} />
+                  <input type="time" bind:value={form.end} data-meeting-end />
                 </label>
               {:else}
                 <label data-hint={t('hint.form.meeting.duration')}>

@@ -43,6 +43,30 @@ export function minutesOf(text: string | undefined): number | null {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
+/** `HH:MM` of minutes since midnight (0..1439). */
+const clockOf = (minutes: number): string => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+/**
+ * The end of a form when its beginning changes from `before` to `after`, as calendar programs do: the end moves along and
+ * the length stays. An end that was not after the old beginning (or no old beginning) keeps its place when it is still
+ * after the new one, else it becomes the new beginning and `fallback` minutes. The end never passes the end of the day:
+ * it stops there, written as `dayEnd` (`00:00` for a calendar entry, whose fields show its midnight so; `23:59` for a
+ * meeting). An empty end, or a beginning that is not a time yet (a field being typed), changes nothing. Only help with
+ * typing: the engine judges the times when the form is saved (WEB-13).
+ */
+export function endFollowingStart(before: string, after: string, end: string, dayEnd: '00:00' | '23:59', fallback = 60): string {
+  const from = minutesOf(after);
+  const to = minutesOf(end === '00:00' && dayEnd === '00:00' ? '24:00' : end);
+  if (from === null || to === null) return end;
+  const old = minutesOf(before);
+  let next: number;
+  if (old !== null && to > old) next = from + (to - old);
+  else if (to > from) return end;
+  else next = from + fallback;
+  if (next >= 1440) return dayEnd;
+  return clockOf(next);
+}
+
 /** `7:05` of a number of minutes. */
 export function hoursText(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));

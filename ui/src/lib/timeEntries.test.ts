@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TimeEntryItem } from './contract';
 import {
   emptyForm,
+  endFollowingStart,
   entryOf,
   formOf,
   hoursText,
@@ -41,6 +42,28 @@ describe('minutes and hours', () => {
     expect(minutesOf(undefined)).toBeNull();
     expect(hoursText(450)).toBe('7:30');
     expect(hoursText(5)).toBe('0:05');
+  });
+});
+
+describe('endFollowingStart', () => {
+  it('moves the end along with the beginning, the length kept', () => {
+    expect(endFollowingStart('09:00', '10:30', '10:00', '00:00')).toBe('11:30');
+    expect(endFollowingStart('09:00', '08:15', '10:00', '00:00')).toBe('09:15');
+  });
+  it('stops at the end of the day, written as the form writes it', () => {
+    expect(endFollowingStart('09:00', '23:30', '10:00', '00:00')).toBe('00:00');
+    expect(endFollowingStart('09:00', '23:30', '10:00', '23:59')).toBe('23:59');
+    // a calendar entry that ends at midnight keeps its length
+    expect(endFollowingStart('22:00', '21:00', '00:00', '00:00')).toBe('23:00');
+  });
+  it('puts an end that was not after the beginning after the new one', () => {
+    expect(endFollowingStart('11:00', '12:00', '10:00', '00:00')).toBe('13:00');
+    expect(endFollowingStart('', '08:00', '10:00', '00:00')).toBe('10:00');
+    expect(endFollowingStart('', '11:00', '10:00', '23:59', 30)).toBe('11:30');
+  });
+  it('changes nothing while the beginning is no time or the end is empty', () => {
+    expect(endFollowingStart('09:00', '', '10:00', '00:00')).toBe('10:00');
+    expect(endFollowingStart('09:00', '10:00', '', '23:59')).toBe('');
   });
 });
 
