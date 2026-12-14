@@ -50,7 +50,13 @@ function pair() {
 }
 
 const INIT = () => ({ wasm: new ArrayBuffer(0), bundle: bundle(), shim: SHIM });
-const mask = (text) => text.replace(/"generated_at":"[^"]*"/g, '"generated_at":"*"');
+// What the clock says: two calls a moment apart may stand on either side of a minute (`time` of hello, 23:06 and 23:07
+// in run 47714062698) or of midnight (`today`). The other comparisons with the engine mask the same (`engine.test.mjs`).
+const mask = (text) =>
+  text
+    .replace(/"generated_at":"[^"]*"/g, '"generated_at":"*"')
+    .replace(/"time":"\d\d:\d\d"/g, '"time":"*"')
+    .replace(/"today":"\d{4}-\d\d-\d\d"/g, '"today":"*"');
 
 let started;
 /** One client with a started engine and the fixture mounted: every test shares it (a VM starts in about a second). */
@@ -75,6 +81,17 @@ test('the worker answers a call over the mounted vault as the engine itself does
     assert.equal(mask(viaWorker.text), mask(here.text), method);
   }
   direct.close();
+});
+
+test('two answers of hello a minute or a day apart compare equal', async () => {
+  const client = await ready();
+  const { text } = await client.call('hello', null, { root: ROOT });
+  assert.match(text, /"time":"\d\d:\d\d"/);
+  assert.match(text, /"today":"\d{4}-\d\d-\d\d"/);
+  const minute = text.includes('"time":"00:00"') ? '00:01' : '00:00';
+  const later = text.replace(/"time":"\d\d:\d\d"/, `"time":"${minute}"`).replace(/"today":"\d{4}-\d\d-\d\d"/, '"today":"1999-12-31"');
+  assert.notEqual(later, text);
+  assert.equal(mask(later), mask(text));
 });
 
 test('a refusal of the engine is a result with a code, an unknown method too', async () => {
