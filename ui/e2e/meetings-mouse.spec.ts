@@ -51,6 +51,9 @@ function day(n: number): string {
 
 /** Press the mouse in the middle of `from`, move it by `dx`, `dy` in steps, let go. */
 async function dragBy(page: Page, from: Locator, dx: number, dy: number): Promise<void> {
+  // The grid scrolls to the hour of now: in the evening a block of the morning stands half above the edge of the
+  // scroller, and a press near its top lands outside it (red 8 of 8 at 21:00). Bring it wholly into view first.
+  await from.scrollIntoViewIfNeeded();
   const box = await from.boundingBox();
   if (!box) throw new Error('nothing to drag');
   const x = box.x + box.width / 2;
@@ -174,6 +177,8 @@ test('meetings with the mouse: a picture in the month, overlap, the day, diamond
     await expect(moved.locator('[data-resize]')).toBeAttached({ timeout: WRITE_BUDGET });
 
     // Over empty time, from 18:00 an hour and a half down: the form with that day, beginning and length.
+    // 17:00 on top of the scroller, whatever hour now is, so 18:00 to 19:30 is in view (measured after the scroll)
+    await grid.locator('.scroll').evaluate((el, top) => (el.scrollTop = top), 17 * 60 * PX_PER_MIN);
     const col = grid.locator(`[data-col="${day(0)}"]`);
     const box = await col.boundingBox();
     if (!box) throw new Error('no column of today');
