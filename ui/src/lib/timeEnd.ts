@@ -2,7 +2,7 @@
 // file; these only fill the form and mark a running entry. Apart from `timeEntries` so the start of the page stays small
 // (only the form and the hour grid, both loaded later, take them).
 import type { TimeEntryItem } from './contract';
-import { clockOf, minutesOf } from './timeEntries';
+import { clockOf, hoursText, minutesOf } from './timeEntries';
 
 /**
  * The end of an entry whose end is not known yet ("end open"): the beginning and one step of the grid (a quarter hour
@@ -34,4 +34,13 @@ export function runningAt(entry: Pick<TimeEntryItem, 'date' | 'all_day' | 'start
   const to = minutesOf(entry.end === '00:00' ? '24:00' : entry.end);
   const now = minutesOf(at.slice(11, 16));
   return from !== null && to !== null && now !== null && from <= now && now < to;
+}
+
+/**
+ * The span of a block in the hour grid, `09:00–10:30 · 1:30`: beginning, end and length in minutes of its day (Stefan's
+ * wish of 2026-12-14: seen at a glance, not only in the tooltip). The end of the day is `00:00`, as the fields show it.
+ */
+export function spanText(start: number, end: number): string {
+  const to = end >= 24 * 60 ? 0 : end;
+  return `${clockOf(start)}–${clockOf(to)} · ${hoursText(end - start)}`;
 }

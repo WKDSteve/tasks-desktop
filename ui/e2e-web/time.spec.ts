@@ -40,6 +40,8 @@ test('a day file of calendar entries stands in the lane of the week, and a chang
   await expect(work).toBeVisible({ timeout: 30_000 });
   await expect(grid.locator(`.entry[data-time-entry="lib.nvim/${today()}#2"]`)).toHaveClass(/faint/);
   await expect(grid.locator(`[data-time-sums="${today()}"]`)).toContainText('1:30');
+  // the end and the length stand next to the beginning, not only in the tooltip
+  await expect(work.locator('[data-span]')).toHaveText('09:00–10:30 · 1:30');
 
   await work.click();
   const form = page.locator('[data-time-dialog]');

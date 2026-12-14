@@ -11,7 +11,7 @@
   import type { App } from '../lib/app.svelte';
   import { parseDate, type Mark } from '../lib/calendar';
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
-  import { runningAt } from '../lib/timeEnd';
+  import { runningAt, spanText } from '../lib/timeEnd';
   import { drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout } from '../lib/timeEntries';
   import { lineOf, minDrawnMinutes, pxPerHour, stepOf } from '../lib/gridStep';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
@@ -404,7 +404,7 @@
               ondblclick={(e) => e.stopPropagation()}
               onclick={() => openEntry(p.entry)}
             >
-              <span aria-hidden="true">{hhmm(p.start)} {p.entry.title || typeName(p.entry.type)}</span>
+              <span aria-hidden="true"><span class="span" data-span>{spanText(p.start, p.end)}</span> {p.entry.title || typeName(p.entry.type)}</span>
             </button>
           {/each}
           {#each blocksOnDay(day) as b (b.meeting.id)}
@@ -437,7 +437,7 @@
                   onpointerup={(e) => void up(e, b)}
                   onpointercancel={(e) => void up(e, b)}
                 >
-                  <span class="time" aria-hidden="true">◷ {hhmm(at.start)}{#if b.meeting.series} ↻{/if}{#if b.conflict}<span class="warn" data-conflict> ⚠</span>{/if}</span>
+                  <span class="time" aria-hidden="true">◷ <span data-span>{spanText(at.start, at.end)}</span>{#if b.meeting.series} ↻{/if}{#if b.conflict}<span class="warn" data-conflict> ⚠</span>{/if}</span>
                   <span class="title" aria-hidden="true"><MeetingThumb {app} meeting={b.meeting} size={14} /> {markHidden(b.meeting.title)}</span>
                   {#if single}
                     <span class="more" aria-hidden="true">

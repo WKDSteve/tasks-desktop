@@ -65,6 +65,7 @@ async function zoomWalk(page: Page, g: Locator): Promise<void> {
     await expect.poll(async () => Math.round((await g.locator('.block[data-meeting="lib.nvim/zoom-z003"]').boundingBox())?.height ?? 0)).toBe(HOUR[grid]);
     await g.locator('[data-meeting="lib.nvim/zoom-z001"]').scrollIntoViewIfNeeded();
     expect(await covering(g), grid).toEqual([]);
+    await expect(g.locator('.block[data-meeting="lib.nvim/zoom-z003"] [data-span]')).toHaveText('09:00–10:00 · 1:00');
   }
 
   // the minute on top stays where it was: 10:00 in the grid of a quarter hour, still 10:00 in that of a minute

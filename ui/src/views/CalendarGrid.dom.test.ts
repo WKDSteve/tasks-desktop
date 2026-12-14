@@ -156,6 +156,11 @@ describe('the grid of the hour grid', () => {
     expect(free().top).toBe(`${14 * 32}px`);
   });
 
+  it('shows the end and the length of a block next to its beginning (Stefan, 2026-12-14)', async () => {
+    const { root } = await week();
+    expect(root.querySelector('.block[data-meeting="pub/free"] [data-span]')?.textContent).toBe('14:00–15:00 · 1:00');
+  });
+
   it('moves a meeting by a minute with the grid of a minute', async () => {
     const { m, root } = await week();
     choose(root, 'minute');
