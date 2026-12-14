@@ -25,8 +25,13 @@ export function parseLunchMemory(text: string | null): Map<string, number> {
   return out;
 }
 
-/** The memory of each app (the tests make many); a new Map on every change, so a reader sees it. */
+/** The memory of each app (the tests make many), a plain object. */
 const kept = new WeakMap<App, { memory: Map<string, number> }>();
+
+// What a reader depends on, made once with the module. Not a `$state` per app made on the first read: that read is often
+// in a `$derived` of a view, and Svelte does not track a state made in the run of the reaction that reads it
+// (`current_sources`), so that reader never saw a change (lib/prefsReactive.dom.svelte.test.ts).
+const seen = $state({ changes: 0 });
 
 function boxOf(app: App): { memory: Map<string, number> } {
   const known = kept.get(app);
@@ -37,13 +42,14 @@ function boxOf(app: App): { memory: Map<string, number> } {
   } catch {
     // storage that cannot be read: the default
   }
-  const box = $state({ memory: parseLunchMemory(text) });
+  const box = { memory: parseLunchMemory(text) };
   kept.set(app, box);
   return box;
 }
 
 /** The length of a lunch break in the vault the hub reads, in minutes. */
 export function lunchLength(app: App): number {
+  void seen.changes;
   return boxOf(app).memory.get(vaultKey(app.vaultList?.active)) ?? LUNCH_MINUTES;
 }
 
@@ -54,6 +60,7 @@ export function setLunchLength(app: App, minutes: number): void {
   const next = new Map(box.memory);
   next.set(vaultKey(app.vaultList?.active), minutes);
   box.memory = next;
+  seen.changes += 1;
   try {
     app.env.prefs.setItem(KEY, JSON.stringify([...next]));
   } catch {

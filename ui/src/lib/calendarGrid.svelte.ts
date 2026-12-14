@@ -7,8 +7,13 @@ import { vaultKey } from './lists';
 
 const KEY = 'tasks-desktop.grid';
 
-/** The memory of each app (the tests make many); a new Map on every change, so a reader sees it. */
+/** The memory of each app (the tests make many), a plain object. */
 const kept = new WeakMap<App, { memory: Map<string, GridName> }>();
+
+// What a reader depends on, made once with the module. Not a `$state` per app made on the first read: that read is often
+// in a `$derived` of a view, and Svelte does not track a state made in the run of the reaction that reads it
+// (`current_sources`), so that reader never saw a change (lib/prefsReactive.dom.svelte.test.ts).
+const seen = $state({ changes: 0 });
 
 function boxOf(app: App): { memory: Map<string, GridName> } {
   const known = kept.get(app);
@@ -19,13 +24,14 @@ function boxOf(app: App): { memory: Map<string, GridName> } {
   } catch {
     // storage that cannot be read: the default
   }
-  const box = $state({ memory: parseGridMemory(text) });
+  const box = { memory: parseGridMemory(text) };
   kept.set(app, box);
   return box;
 }
 
 /** The grid of the vault the hub reads: what a drag, a key and a new range snap to. */
 export function calendarGrid(app: App): GridName {
+  void seen.changes;
   return boxOf(app).memory.get(vaultKey(app.vaultList?.active)) ?? DEFAULT_GRID;
 }
 
@@ -35,6 +41,7 @@ export function setCalendarGrid(app: App, grid: GridName): void {
   const next = new Map(box.memory);
   next.set(vaultKey(app.vaultList?.active), grid);
   box.memory = next;
+  seen.changes += 1;
   try {
     app.env.prefs.setItem(KEY, serializeGridMemory(next));
   } catch {
