@@ -7,12 +7,12 @@
   // of a day is its share of the most work of a day in the window.
   import { tick } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import type { TimeEntries, TimeStats, TimeStatsPeriod, TimeStatsSum } from '../lib/contract';
+  import type { TimeEntries, TimeEntryItem, TimeStats, TimeStatsPeriod, TimeStatsSum } from '../lib/contract';
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import { gridOf, heatLevel, monthsOf, periodOf, stepPeriod } from '../lib/taskCalendar';
-  import { emptyForm, hoursText, layoutEntries, typeKey } from '../lib/timeEntries';
+  import { emptyForm, formOf, hoursText, layoutEntries, typeKey } from '../lib/timeEntries';
   import { minDrawnMinutes, stepOf } from '../lib/gridStep';
-  import { lunchBreak, openEnd } from '../lib/timeEnd';
+  import { endNow, lunchBreak, openEnd, runningAt } from '../lib/timeEnd';
   import { wallTime } from '../lib/zones';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { WORKTIME_SPANS, type WorktimeSpan } from '../lib/worktime';
@@ -211,6 +211,43 @@
     const span = workNow();
     if (span !== null && !app.locked) void app.saveTimeEntry(emptyForm(app.timeArea, span.date, span.start, span.end), null);
   };
+  // "End now" (Stefan's choice of 2026-12-14): offered while an entry of today runs; of several running at once the one
+  // begun last. It sets the end to the minute of now (`time_set` like the form, on the version read), with Undo.
+  let todayDoc = $state<TimeEntries | null>(null);
+  $effect(() => {
+    void app.writes;
+    void app.snapshot?.rev;
+    const day = app.today;
+    if (!canQuick) {
+      todayDoc = null;
+      return;
+    }
+    const abort = new AbortController();
+    app
+      .timeEntriesIn(day, day, abort.signal)
+      .then((read) => {
+        if (!abort.signal.aborted) todayDoc = read;
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) todayDoc = null;
+      });
+    return () => abort.abort();
+  });
+  const endingNow = (): { entry: TimeEntryItem; end: string } | null => {
+    if (!canQuick) return null;
+    const at = wallTime(app.nowMs());
+    const last = (todayDoc?.items ?? [])
+      .filter((e) => runningAt(e, at))
+      .toSorted((a, b) => (b.start ?? '').localeCompare(a.start ?? ''))[0];
+    const end = last?.start ? endNow(last.date, last.start, at) : null;
+    return last && end ? { entry: last, end } : null;
+  };
+  const ending = $derived((void minute, endingNow()));
+  const endingName = (e: TimeEntryItem): string => e.title || t(typeKey(e.type) as Key);
+  const takeEnd = (): void => {
+    const now = endingNow();
+    if (now !== null && !app.locked) void app.saveTimeEntry({ ...formOf(now.entry), end: now.end }, now.entry);
+  };
   const takeLunch = (): void => {
     const span = lunchNow();
     if (span !== null && !app.locked) void app.saveTimeEntry({ ...emptyForm(app.timeArea, span.date, span.start, span.end), type: 'break' }, null);
@@ -277,6 +314,15 @@
             {#if lunch !== null}
               <button type="button" onclick={takeLunch} disabled={app.locked} data-hint={t('worktime.lunch.hint', { start: lunch.start, end: lunch.end })} data-worktime-lunch
                 >{t('worktime.lunch')}</button
+              >
+            {/if}
+            {#if ending !== null}
+              <button
+                type="button"
+                onclick={takeEnd}
+                disabled={app.locked}
+                data-hint={t('worktime.end.hint', { what: endingName(ending.entry), start: ending.entry.start ?? '', end: ending.end })}
+                data-worktime-end>{t('worktime.end')}</button
               >
             {/if}
           </div>

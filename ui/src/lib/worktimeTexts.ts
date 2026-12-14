@@ -22,6 +22,8 @@ const EN = {
   'worktime.plan.close': 'Close the plan',
   'worktime.work': 'Work from now',
   'worktime.work.hint': 'Puts an entry of work into today, from now to one step of the grid: {start}–{end}. "End now" sets its end later; Undo in the message takes it back.',
+  'worktime.end': 'End now',
+  'worktime.end.hint': 'Ends “{what}” (running since {start}) now, at {end}; of several running, the one begun last. Undo in the message takes it back.',
   'worktime.lunch': 'Lunch break',
   'worktime.lunch.hint': 'Puts a break of 30 minutes into today, from now: {start}–{end}. Undo in the message takes it back.',
 };
@@ -46,6 +48,8 @@ const DE: typeof EN = {
   'worktime.plan.close': 'Tagesplan schließen',
   'worktime.work': 'Arbeit ab jetzt',
   'worktime.work.hint': 'Trägt heute ab jetzt Arbeit für einen Schritt des Rasters ein: {start}–{end}. „Ende jetzt“ setzt ihr Ende später; Rückgängig in der Meldung nimmt sie wieder weg.',
+  'worktime.end': 'Ende jetzt',
+  'worktime.end.hint': 'Beendet „{what}“ (läuft seit {start}) jetzt, um {end}; laufen mehrere, den zuletzt begonnenen. Rückgängig in der Meldung nimmt es zurück.',
   'worktime.lunch': 'Mittagspause',
   'worktime.lunch.hint': 'Trägt heute ab jetzt 30 Minuten Pause ein: {start}–{end}. Rückgängig in der Meldung nimmt sie wieder weg.',
 };

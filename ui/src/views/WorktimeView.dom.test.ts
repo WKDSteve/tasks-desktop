@@ -53,13 +53,13 @@ async function until(ok: () => boolean): Promise<void> {
   expect(ok()).toBe(true);
 }
 
-async function show(caps: string[] = CAPS, prefs = new Map<string, string>(), now = NOW): Promise<{ m: Made; root: HTMLElement }> {
+async function show(caps: string[] = CAPS, prefs = new Map<string, string>(), now = NOW, items: TimeEntryItem[] = [ITEM]): Promise<{ m: Made; root: HTMLElement }> {
   const m = make({ token: 't', now, prefs });
   made = m;
   m.hub.capabilities = caps;
   m.hub.statsDays = new Map(DAYS);
   m.hub.statsRest = { totals: [{ type: 'work', minutes: 615, days: 0, count: 5 }, { type: 'absence', reason: 'vacation', minutes: 0, days: 1, count: 1 }] };
-  m.hub.timeItems = [ITEM];
+  m.hub.timeItems = items;
   m.hub.timeSums = [{ date: TODAY, type: 'work', minutes: 75, days: 0, count: 1 }];
   m.hub.doc = snapshot([]);
   await m.app.start(null);
@@ -447,6 +447,66 @@ describe('Worktime: the quick buttons read now at the click', () => {
       root.querySelector<HTMLButtonElement>('[data-worktime-lunch]')!.click();
       await settle();
       expect(m.hub.sent).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('Worktime: end now', () => {
+  const endButton = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('[data-worktime-end]');
+  const LATER: TimeEntryItem = { ...ITEM, id: `Zeit/${TODAY}#2`, start: '09:30', end: '11:00', minutes: 90, title: 'Case 2', etag: 'sha256:fedcba9876543210' };
+
+  it('ends the entry running now at the minute of now, and the message takes it back', async () => {
+    const { m, root } = await show();
+    await until(() => endButton(root) !== null);
+    const button = endButton(root)!;
+    expect(button.textContent?.trim()).toBe('Ende jetzt');
+    expect(button.dataset.hint).toContain('Case 1');
+    expect(button.dataset.hint).toContain('10:00');
+    button.click();
+    await until(() => m.hub.sent.length > 0);
+    expect(m.hub.sent.at(-1)!.ops).toEqual([{ op: 'time_set', id: ITEM.id, patch: { start: '09:00', end: '10:00' }, if_match: ITEM.etag }]);
+    await until(() => m.app.toast?.undo !== undefined);
+    expect(m.app.toast?.undo?.map((op) => op.op)).toEqual(['time_set']);
+  });
+
+  it('ends the one begun last of several running at once, and names it', async () => {
+    const { m, root } = await show(CAPS, new Map(), NOW, [ITEM, LATER]);
+    await until(() => endButton(root) !== null);
+    expect(endButton(root)!.dataset.hint).toContain('Case 2');
+    endButton(root)!.click();
+    await until(() => m.hub.sent.length > 0);
+    expect(m.hub.sent.at(-1)!.ops).toEqual([{ op: 'time_set', id: LATER.id, patch: { start: '09:30', end: '10:00' }, if_match: LATER.etag }]);
+  });
+
+  it('names the type of an entry without a title', async () => {
+    const { root } = await show(CAPS, new Map(), NOW, [{ ...ITEM, title: '', type: 'travel' }]);
+    await until(() => endButton(root) !== null);
+    expect(endButton(root)!.dataset.hint).toMatch(/„(Reise|Fahrt|Unterwegs)[^“]*“/);
+  });
+
+  it('is not offered while nothing runs, nor without time_ops', async () => {
+    const { root } = await show(CAPS, new Map(), NOW, [{ ...ITEM, start: '08:00', end: '09:00' }]);
+    await settle();
+    expect(endButton(root)).toBeNull();
+    if (mounted) void unmount(mounted);
+    made?.app.stop();
+    document.body.replaceChildren();
+    const other = await show(['time_entries', 'time_stats']);
+    await settle();
+    expect(endButton(other.root)).toBeNull();
+  });
+
+  it('reads now at the click, not at the last tick', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const { m, root } = await show(CAPS, new Map(), new Date(`${TODAY}T10:00:30`).getTime());
+      await until(() => endButton(root) !== null);
+      (m.app.env as { now: () => number }).now = () => new Date(`${TODAY}T10:05:10`).getTime();
+      endButton(root)!.click();
+      await until(() => m.hub.sent.length > 0);
+      expect(m.hub.sent.at(-1)!.ops).toEqual([{ op: 'time_set', id: ITEM.id, patch: { start: '09:00', end: '10:05' }, if_match: ITEM.etag }]);
     } finally {
       vi.useRealTimers();
     }
