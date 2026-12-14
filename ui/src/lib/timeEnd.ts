@@ -27,7 +27,10 @@ export function endNow(date: string, start: string, at: string): string | null {
   return now !== null && now > from ? clockOf(now) : null;
 }
 
-/** An entry still running at the wall time `at`: on that day, begun and not yet ended (a range of "end open"). */
+/**
+ * An entry still running at the wall time `at`: on that day, begun and not yet ended. Every entry whose range holds now
+ * is running, not only one of "end open" (the file does not tell them apart, way A): on purpose, not a slip.
+ */
 export function runningAt(entry: Pick<TimeEntryItem, 'date' | 'all_day' | 'start' | 'end'>, at: string): boolean {
   if (entry.all_day || entry.date !== at.slice(0, 10)) return false;
   const from = minutesOf(entry.start);

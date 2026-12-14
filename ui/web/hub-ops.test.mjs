@@ -102,7 +102,8 @@ test('the browser hub lets through the operations the Rust hub does, the learnin
   const rust = [...block[1].matchAll(/^\s*"([a-z_]+)",/gm)].map((m) => m[1]);
   // the same list, none left out: the page offers what the engine can (`meeting_ops` too, since the web variant reads
   // the meetings), and an operation refused here fails only in the browser (so happened with the meetings until
-  // 2026-12-14: a move in the calendar of tasks-web said "unknown operation")
+  // 2026-12-14: a move in the calendar of tasks-web said "unknown operation"; the meetings were left out by 2e06ea51 as
+  // "the web variant has no meeting files yet", which no longer held; decided 2026-12-14: no exception, the same list)
   assert.deepEqual([...OPS_ALLOWED].sort(), [...rust].sort());
   for (const op of ['node_set', 'promote', 'unpromote', 'path_reward', 'path_levels', 'path_set', 'meeting_new', 'meeting_set', 'set_section']) {
     assert.equal(typeof checkOpsRequest(JSON.stringify({ ops: [{ op }] })), 'object', op);

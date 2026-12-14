@@ -3,7 +3,7 @@
 // its end is known is the beginning and one step of the grid, a plain range; "end now" later sets the end to the minute
 // of the click, offered only on the day of the entry once now is after its beginning. Every name is invented.
 import { flushSync, mount, tick, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import { setCalendarGrid } from '../lib/calendarGrid.svelte';
 import { task } from '../lib/fixtures';
@@ -32,6 +32,7 @@ async function settle(): Promise<void> {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   if (mounted) void unmount(mounted);
   mounted = undefined;
   made?.app.stop();
@@ -83,6 +84,17 @@ describe('end open and end now', () => {
     click(root, '[data-time-end-now]');
     expect(end(root)).toBe('10:37');
     expect(root.querySelector('[data-time-save]')?.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('end now comes once the beginning is reached while the form is open', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const root = await form('2026-11-24', '10:38');
+    expect(root.querySelector('[data-time-end-now]')).toBeNull();
+    const later = new Date('2026-11-24T10:40:00').getTime();
+    (made!.app.env as { now: () => number }).now = () => later;
+    vi.advanceTimersByTime(60_000);
+    await settle();
+    expect(root.querySelector('[data-time-end-now]')).not.toBeNull();
   });
 
   it('end now is not offered on another day nor before the beginning', async () => {

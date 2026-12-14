@@ -49,7 +49,13 @@
   // "End open": the beginning and a step of the grid, a plain range until "end now" sets the end (the engine stores a
   // range only). "End now" is offered on the day of the entry once now is after its beginning, and takes the minute of
   // the click.
-  const nowText = (): string => wallTime(app.nowMs());
+  // a minute passing while the form is open offers "end now" once the beginning is reached, as the line of now moves
+  let minute = $state(0);
+  $effect(() => {
+    const timer = setInterval(() => (minute += 1), 60_000);
+    return () => clearInterval(timer);
+  });
+  const nowText = (): string => (void minute, wallTime(app.nowMs()));
   const nowOffered = $derived(form !== null && !form.allDay && endNow(form.date, form.start, nowText()) !== null);
   function endOpen(): void {
     if (!form) return;
