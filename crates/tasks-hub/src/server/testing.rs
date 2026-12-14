@@ -92,6 +92,18 @@ fn link_failure(error: &LinkError) -> Response {
             "testing_answer_lost",
             "the testing hub did not answer in time",
         ),
+        // The two hubs do not speak a version both take: which side needs an update is told by its own code (the phone
+        // page says "update tasks-desktop" or "update testing-hub"), not as a hub that cannot be reached.
+        LinkError::AppTooOld => error_body(
+            StatusCode::BAD_GATEWAY,
+            "testing_app_too_old",
+            "the testing hub no longer takes this version of tasks-desktop: update tasks-desktop",
+        ),
+        LinkError::HubTooOld => error_body(
+            StatusCode::BAD_GATEWAY,
+            "testing_hub_too_old",
+            "the testing hub is older than this tasks-desktop understands: update testing-hub",
+        ),
         _ => error_body(
             StatusCode::SERVICE_UNAVAILABLE,
             "testing_unreachable",
@@ -438,6 +450,36 @@ mod tests {
                 appkit_mobile::link::NetError::AnswerLost
             ))),
             StatusCode::GATEWAY_TIMEOUT
+        );
+    }
+
+    /// The code of the answer, as a phone reads it.
+    async fn code_of(response: Response) -> (StatusCode, String) {
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .unwrap();
+        let doc: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        (status, doc["error"]["code"].as_str().unwrap().to_owned())
+    }
+
+    #[tokio::test]
+    async fn a_version_the_other_hub_does_not_take_says_which_side_needs_an_update() {
+        assert_eq!(
+            code_of(link_failure(&LinkError::AppTooOld)).await,
+            (StatusCode::BAD_GATEWAY, "testing_app_too_old".to_owned())
+        );
+        assert_eq!(
+            code_of(link_failure(&LinkError::HubTooOld)).await,
+            (StatusCode::BAD_GATEWAY, "testing_hub_too_old".to_owned())
+        );
+        // Anything else of the way there is still a hub that cannot be reached.
+        assert_eq!(
+            code_of(link_failure(&LinkError::BadReply)).await,
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "testing_unreachable".to_owned()
+            )
         );
     }
 }
