@@ -255,16 +255,38 @@ fn changed_at(path: &Path) -> Option<SystemTime> {
     modified.max(status)
 }
 
+/// When the entry at `path` was made (its birth time, `st_birthtime` on macOS), or when it last changed where the system
+/// does not keep that. `None`: nothing is there.
+fn made_at(path: &Path) -> Option<SystemTime> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    meta.created().ok().or_else(|| changed_at(path))
+}
+
 /// Did everything an event names change before `start` (the moment the watcher began)? Then the first snapshot, which is
 /// read after it, holds that change already. An event without a path (a lost one) or with a path where nothing is
 /// (removed: no time to look at) did not.
+///
+/// The creation of a file or folder is judged by when it was made, not by when it last changed: a folder made before the start
+/// changes its times with every file that comes into it later, and those files are events of their own (macOS run
+/// 49229621539: the late event of a folder's creation came after the files of the test and woke the scan).
 #[must_use]
 pub fn predates(event: &Event, start: SystemTime) -> bool {
+    use notify::event::CreateKind;
+    use notify::EventKind;
+    // A file or folder made, nothing else: a hard link (`CreateKind::Other`) is a new name of an entry made earlier.
+    let when = if matches!(
+        event.kind,
+        EventKind::Create(CreateKind::File | CreateKind::Folder)
+    ) {
+        made_at
+    } else {
+        changed_at
+    };
     !event.paths.is_empty()
         && event
             .paths
             .iter()
-            .all(|path| changed_at(path).is_some_and(|at| at < start))
+            .all(|path| when(path).is_some_and(|at| at < start))
 }
 
 /// FSEvents (macOS) also reports what changed just before its stream began: a vault made a moment before the hub
@@ -672,6 +694,43 @@ mod tests {
         // An old file written again is a change after the start.
         std::fs::write(&old, "y").unwrap();
         assert!(!predates(&at(&[&old]), start));
+    }
+
+    #[test]
+    fn a_folder_made_before_the_start_predates_it_though_files_came_into_it_after() {
+        use hub_testkit::scratch::Scratch;
+        use notify::event::{CreateKind, ModifyKind};
+        let dir = Scratch::new("watch-predates-folder");
+        let tasks = dir.join("tasks");
+        std::fs::create_dir(&tasks).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        let start = SystemTime::now();
+        std::thread::sleep(Duration::from_millis(50));
+        // A file written into the folder after the start changes the times of the folder (macOS run 49229621539: the
+        // late event of the folder's creation came after the test's files and woke the scan).
+        let new = tasks.join("x.md~");
+        std::fs::write(&new, "x").unwrap();
+        let event = |kind: EventKind, path: &Path| Event::new(kind).add_path(path.to_path_buf());
+        // Its creation is in the first snapshot: what came into it is an event of its own.
+        assert!(predates(
+            &event(EventKind::Create(CreateKind::Folder), &tasks),
+            start
+        ));
+        // A change of the folder itself is judged by when it changed.
+        assert!(!predates(
+            &event(EventKind::Modify(ModifyKind::Any), &tasks),
+            start
+        ));
+        // A new name of an old entry (a hard link) is judged by when it changed.
+        assert!(!predates(
+            &event(EventKind::Create(CreateKind::Other), &tasks),
+            start
+        ));
+        // A file made after the start was not there before it.
+        assert!(!predates(
+            &event(EventKind::Create(CreateKind::File), &new),
+            start
+        ));
     }
 
     #[test]
