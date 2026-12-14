@@ -48,16 +48,26 @@ export function spanText(start: number, end: number): string {
   return `${clockOf(start)}–${clockOf(to)} · ${hoursText(end - start)}`;
 }
 
-/** The length of a lunch break, in minutes (Stefan's wish of 2026-12-14: "30 minutes lunch break, right now"). */
+/** The length of a lunch break, in minutes, until one is chosen (Stefan's wish of 2026-12-14: "30 minutes, right now"). */
 export const LUNCH_MINUTES = 30;
+/** The lengths a lunch break may have (Stefan's choice of 2026-12-14: any number of minutes, not a list). */
+export const LUNCH_MIN = 1;
+export const LUNCH_MAX = 240;
+
+/** A length typed in: whole minutes within `LUNCH_MIN`..`LUNCH_MAX`, else null (the field keeps the last good one). */
+export function lunchMinutesOf(text: string): number | null {
+  if (!/^\s*\d+\s*$/.test(text)) return null;
+  const n = Number(text);
+  return n >= LUNCH_MIN && n <= LUNCH_MAX ? n : null;
+}
 
 /**
- * A lunch break from the wall time `at` (`YYYY-MM-DDTHH:MM`): today, from the minute of now for `LUNCH_MINUTES`. Null
- * when it would run past midnight (from 23:31 on): it is not offered rather than cut short, so it always lasts as long.
+ * A lunch break from the wall time `at` (`YYYY-MM-DDTHH:MM`): today, from the minute of now for `minutes`. Null when it
+ * would run past midnight: it is not offered rather than cut short, so it always lasts as long as chosen.
  */
-export function lunchBreak(at: string): { date: string; start: string; end: string } | null {
+export function lunchBreak(at: string, minutes = LUNCH_MINUTES): { date: string; start: string; end: string } | null {
   const from = minutesOf(at.slice(11, 16));
-  if (from === null || from + LUNCH_MINUTES > 24 * 60) return null;
-  const to = from + LUNCH_MINUTES;
+  if (from === null || from + minutes > 24 * 60) return null;
+  const to = from + minutes;
   return { date: at.slice(0, 10), start: clockOf(from), end: to === 24 * 60 ? '00:00' : clockOf(to) };
 }

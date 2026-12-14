@@ -24,8 +24,10 @@ const EN = {
   'worktime.work.hint': 'Puts an entry of work into today, from now to one step of the grid: {start}–{end}. "End now" sets its end later; Undo in the message takes it back.',
   'worktime.end': 'End now',
   'worktime.end.hint': 'Ends “{what}” (running since {start}) now, at {end}; of several running, the one begun last. Undo in the message takes it back.',
-  'worktime.lunch': 'Lunch break',
-  'worktime.lunch.hint': 'Puts a break of 30 minutes into today, from now: {start}–{end}. Undo in the message takes it back.',
+  'worktime.lunch': 'Lunch break ({n} min)',
+  'worktime.lunch.hint': 'Puts a break of {n} minutes into today, from now: {start}–{end}. Undo in the message takes it back.',
+  'worktime.lunch.length': 'Lunch break (min)',
+  'worktime.lunch.length.hint': 'How long "Lunch break" lasts, in whole minutes from {min} to {max}; kept for this vault. A break that would run past midnight is not offered.',
 };
 
 const DE: typeof EN = {
@@ -50,8 +52,10 @@ const DE: typeof EN = {
   'worktime.work.hint': 'Trägt heute ab jetzt Arbeit für einen Schritt des Rasters ein: {start}–{end}. „Ende jetzt“ setzt ihr Ende später; Rückgängig in der Meldung nimmt sie wieder weg.',
   'worktime.end': 'Ende jetzt',
   'worktime.end.hint': 'Beendet „{what}“ (läuft seit {start}) jetzt, um {end}; laufen mehrere, den zuletzt begonnenen. Rückgängig in der Meldung nimmt es zurück.',
-  'worktime.lunch': 'Mittagspause',
-  'worktime.lunch.hint': 'Trägt heute ab jetzt 30 Minuten Pause ein: {start}–{end}. Rückgängig in der Meldung nimmt sie wieder weg.',
+  'worktime.lunch': 'Mittagspause ({n} min)',
+  'worktime.lunch.hint': 'Trägt heute ab jetzt {n} Minuten Pause ein: {start}–{end}. Rückgängig in der Meldung nimmt sie wieder weg.',
+  'worktime.lunch.length': 'Mittagspause (min)',
+  'worktime.lunch.length.hint': 'Wie lange „Mittagspause“ dauert, in ganzen Minuten von {min} bis {max}; gilt für diesen Vault. Eine Pause, die über Mitternacht liefe, wird nicht angeboten.',
 };
 
 export type WorktimeKey = keyof typeof EN;

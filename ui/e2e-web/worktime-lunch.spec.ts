@@ -48,3 +48,30 @@ test('"Lunch break" writes 12:07-12:37 break today, first in the bar with "New e
   expect(await violations(page)).toEqual([]);
   expect(seen.errors).toEqual([]);
 });
+
+test('the minutes typed in set the length of "Lunch break", 12:07-12:52 for 45, kept for the folder', async ({ page }) => {
+  const seen = await watchPage(page);
+  const [y, m, d] = today().split('-').map(Number) as [number, number, number];
+  await page.clock.setFixedTime(new Date(y, m - 1, d, 12, 7));
+  await openVault(page, vaultFiles());
+  const worktime = async () => {
+    await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
+    await page.getByRole('menuitemradio', { name: /^(Worktime|Arbeitszeit)$/ }).click();
+  };
+  await worktime();
+  const length = page.locator('.worktime .bar [data-worktime-lunch-length]');
+  const lunch = page.locator('.worktime .bar [data-worktime-lunch]');
+  await expect(length).toHaveValue('30', { timeout: 30_000 });
+  await length.fill('45');
+  await expect(lunch).toHaveText(/\(45 min\)/);
+  expect(await violations(page)).toEqual([]);
+
+  await lunch.click();
+  await expect.poll(() => filesWith(page, '- 12:07-12:52 break'), { timeout: 30_000 }).toHaveLength(1);
+
+  await page.reload();
+  await page.getByRole('button', { name: /Choose folder|Ordner wählen/ }).click();
+  // the page opens again on Worktime (the view is in the address)
+  await expect(length).toHaveValue('45', { timeout: 30_000 });
+  expect(seen.errors).toEqual([]);
+});

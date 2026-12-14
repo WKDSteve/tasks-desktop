@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { endNow, lunchBreak, openEnd, runningAt, spanText } from './timeEnd';
+import { endNow, lunchBreak, lunchMinutesOf, openEnd, runningAt, spanText } from './timeEnd';
+import { parseLunchMemory } from './lunchLength.svelte';
 
 describe('end open, end now and a running entry (way A)', () => {
   it('end open: the beginning and a step, a quarter hour without one, at most midnight', () => {
@@ -45,5 +46,23 @@ describe('a lunch break from now', () => {
     expect(lunchBreak('2026-12-14T23:30')).toEqual({ date: '2026-12-14', start: '23:30', end: '00:00' });
     expect(lunchBreak('2026-12-14T23:31')).toBeNull();
     expect(lunchBreak('2026-12-14T23:59')).toBeNull();
+  });
+});
+
+describe('the length of a lunch break', () => {
+  it('follows the length chosen, midnight too', () => {
+    expect(lunchBreak('2026-12-14T12:07', 45)).toEqual({ date: '2026-12-14', start: '12:07', end: '12:52' });
+    expect(lunchBreak('2026-12-14T20:00', 240)).toEqual({ date: '2026-12-14', start: '20:00', end: '00:00' });
+    expect(lunchBreak('2026-12-14T20:01', 240)).toBeNull();
+  });
+  it('takes whole minutes from 1 to 240 only', () => {
+    expect(lunchMinutesOf('1')).toBe(1);
+    expect(lunchMinutesOf(' 240 ')).toBe(240);
+    for (const bad of ['0', '241', '12.5', '-5', '', 'abc', '1e2']) expect(lunchMinutesOf(bad)).toBeNull();
+  });
+  it('reads the lengths kept per vault back, dropping damaged pairs', () => {
+    expect([...parseLunchMemory(JSON.stringify([['main', 45], ['x', 0], ['y', 'a'], ['z', 12.5], 'bad']))]).toEqual([['main', 45]]);
+    expect(parseLunchMemory('{')).toEqual(new Map());
+    expect(parseLunchMemory(null)).toEqual(new Map());
   });
 });

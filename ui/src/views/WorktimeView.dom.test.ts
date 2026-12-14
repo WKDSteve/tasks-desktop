@@ -330,7 +330,7 @@ describe('Worktime: a new entry and a lunch break, first in the bar', () => {
   it('writes half an hour of break today from now, and the message takes it back', async () => {
     const { m, root } = await show();
     const button = lunchButton(root)!;
-    expect(button.textContent?.trim()).toBe('Mittagspause');
+    expect(button.textContent?.trim()).toBe('Mittagspause (30 min)');
     expect(button.dataset.hint).toContain('10:00–10:30');
     button.click();
     await until(() => m.hub.sent.length > 0);
@@ -510,5 +510,60 @@ describe('Worktime: end now', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('Worktime: the length of the lunch break', () => {
+  const lunchButton = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('[data-worktime-lunch]');
+  const field = (root: HTMLElement) => root.querySelector<HTMLInputElement>('[data-worktime-lunch-length]')!;
+  const type = (input: HTMLInputElement, value: string, event: 'input' | 'change') => {
+    input.value = value;
+    input.dispatchEvent(new Event(event, { bubbles: true }));
+  };
+
+  it('takes the minutes typed in, names them on the button, writes that long, and keeps them for the vault', async () => {
+    const { m, root } = await show();
+    expect(field(root).value).toBe('30');
+    type(field(root), '45', 'input');
+    await settle();
+    expect(lunchButton(root)!.textContent?.trim()).toBe('Mittagspause (45 min)');
+    expect(lunchButton(root)!.dataset.hint).toContain('45 Minuten');
+    expect(lunchButton(root)!.dataset.hint).toContain('10:00–10:45');
+    lunchButton(root)!.click();
+    await until(() => m.hub.sent.length > 0);
+    expect((m.hub.sent.at(-1)!.ops[0] as unknown as { entry: { start: string; end: string } }).entry).toEqual(
+      expect.objectContaining({ start: '10:00', end: '10:45', type: 'break' }),
+    );
+    expect(JSON.parse(m.prefs.get('tasks-desktop.lunch') ?? '[]')).toEqual([['main', 45]]);
+  });
+
+  it('reads the length kept for the vault on the next start', async () => {
+    const { root } = await show(CAPS, new Map([['tasks-desktop.lunch', JSON.stringify([['main', 60]])]]));
+    expect(field(root).value).toBe('60');
+    expect(lunchButton(root)!.dataset.hint).toContain('10:00–11:00');
+  });
+
+  it('keeps the last good length for minutes out of bounds or no number, and shows it again when the field is left', async () => {
+    const { m, root } = await show();
+    for (const bad of ['0', '241', '12.5', '', 'abc']) {
+      type(field(root), bad, 'input');
+      await settle();
+      expect(lunchButton(root)!.textContent?.trim()).toBe('Mittagspause (30 min)');
+    }
+    type(field(root), '999', 'change');
+    await settle();
+    expect(field(root).value).toBe('30');
+    expect(m.prefs.get('tasks-desktop.lunch')).toBeUndefined();
+  });
+
+  it('is offered only while the chosen length fits into the day', async () => {
+    const prefs = new Map([['tasks-desktop.lunch', JSON.stringify([['main', 45]])]]);
+    const late = await show(CAPS, prefs, new Date(`${TODAY}T23:15:00`).getTime());
+    expect(lunchButton(late.root)!.dataset.hint).toContain('23:15–00:00');
+    if (mounted) void unmount(mounted);
+    made?.app.stop();
+    document.body.replaceChildren();
+    const later = await show(CAPS, new Map(prefs), new Date(`${TODAY}T23:16:00`).getTime());
+    expect(lunchButton(later.root)).toBeNull();
   });
 });

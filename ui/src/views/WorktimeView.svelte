@@ -12,7 +12,8 @@
   import { gridOf, heatLevel, monthsOf, periodOf, stepPeriod } from '../lib/taskCalendar';
   import { emptyForm, formOf, hoursText, layoutEntries, typeKey } from '../lib/timeEntries';
   import { minDrawnMinutes, stepOf } from '../lib/gridStep';
-  import { endNow, lunchBreak, openEnd, runningAt } from '../lib/timeEnd';
+  import { endNow, LUNCH_MAX, LUNCH_MIN, lunchBreak, lunchMinutesOf, openEnd, runningAt } from '../lib/timeEnd';
+  import { lunchLength, setLunchLength } from '../lib/lunchLength.svelte';
   import { wallTime } from '../lib/zones';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { WORKTIME_SPANS, type WorktimeSpan } from '../lib/worktime';
@@ -194,7 +195,13 @@
     return () => clearInterval(timer);
   });
   // What a click writes is read at the click, never from the tick (it counts from the mount, not from the full minute).
-  const lunchNow = () => (canQuick && app.timeArea !== '' ? lunchBreak(wallTime(app.nowMs())) : null);
+  // its length is the one chosen for the vault (Stefan's choice of 2026-12-14: minutes typed in, 30 until then)
+  const lunchNow = () => (canQuick && app.timeArea !== '' ? lunchBreak(wallTime(app.nowMs()), lunchLength(app)) : null);
+  const typeLunch = (field: HTMLInputElement, done: boolean): void => {
+    const minutes = lunchMinutesOf(field.value);
+    if (minutes !== null) setLunchLength(app, minutes);
+    else if (done) field.value = String(lunchLength(app));
+  };
   const lunch = $derived((void minute, lunchNow()));
   // "Work from now" (Stefan's choice of 2026-12-14): an entry of work today from the minute of now for one step of the
   // grid (a quarter hour when it has none), its end left open (way A) and set later with "end now"; never past midnight
@@ -312,8 +319,8 @@
               >
             {/if}
             {#if lunch !== null}
-              <button type="button" onclick={takeLunch} disabled={app.locked} data-hint={t('worktime.lunch.hint', { start: lunch.start, end: lunch.end })} data-worktime-lunch
-                >{t('worktime.lunch')}</button
+              <button type="button" onclick={takeLunch} disabled={app.locked} data-hint={t('worktime.lunch.hint', { n: lunchLength(app), start: lunch.start, end: lunch.end })} data-worktime-lunch
+                >{t('worktime.lunch', { n: lunchLength(app) })}</button
               >
             {/if}
             {#if ending !== null}
@@ -339,6 +346,22 @@
             {#each WORKTIME_SPANS as s (s)}<option value={s}>{t(`taskcal.span.${s}` as Key)}</option>{/each}
           </select>
         </label>
+        {#if canQuick}
+          <label data-hint={t('worktime.lunch.length.hint', { min: LUNCH_MIN, max: LUNCH_MAX })}>
+            <span>{t('worktime.lunch.length')}</span>
+            <input
+              type="number"
+              inputmode="numeric"
+              min={LUNCH_MIN}
+              max={LUNCH_MAX}
+              step="1"
+              value={lunchLength(app)}
+              oninput={(e) => typeLunch(e.currentTarget, false)}
+              onchange={(e) => typeLunch(e.currentTarget, true)}
+              data-worktime-lunch-length
+            />
+          </label>
+        {/if}
       </div>
       <p class="status" aria-live="polite" data-worktime-status>
         {t('worktime.total', { hours: hoursText(workTotal) })}{#if absentDays > 0}<span data-worktime-absent> · {t('worktime.absent', { n: absentDays })}</span>{/if}
