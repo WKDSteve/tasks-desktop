@@ -106,7 +106,7 @@ jobs:
           dir="$RUNNER_TEMP/job-temp-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           mkdir "$dir"
           { echo "TMPDIR=$dir"; echo "TEMP=$dir"; echo "TMP=$dir"; echo "JOB_TEMP=$dir"; } >> "$GITHUB_ENV"
-      # As in the job rust of ci.yml: the tests of hub-testkit one at a time, the rest four at a time.
+      # As in the job rust of ci.yml: the tests of hub-testkit two at a time, the rest four at a time.
       # Known red on macOS only, red in both attempts of the first run (47714062818) and green on Windows; each is left
       # out by its exact name until its bug task of the tasks-vault is fixed, then its name goes from SKIPS:
       # - tasks-desktop/macos-tasks-hub-install-stoppt-den-laufenden-hub-nicht-the: the two install tests of cli.rs
@@ -129,7 +129,7 @@ jobs:
       # nachzuegler-als-fs); a skip that comes back gets its SKIPS and the check of the step above.
       - id: test_testkit
         if: ${{ !cancelled() }}
-        run: cargo test --locked --no-fail-fast -p hub-testkit -- --test-threads=1
+        run: cargo test --locked --no-fail-fast -p hub-testkit -- --test-threads=2
       # `nvim.<user>` is what the real Neovim of the engine tests makes itself on a Unix system (`nvim` and `nvim.0` on
       # Windows, job rust of ci.yml); every other name a test left fails the step.
       - name: The tests left nothing in the temp dir

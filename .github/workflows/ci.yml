@@ -478,8 +478,10 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # The tests of hub-testkit start hubs with a real or a fake engine and wait bounded times for answers and events;
       # side by side on a busy runner they took the time from each other and failed now and then (the timing family of
-      # tasks-desktop/write-route-tests-flackern-auf-dem-runner-the-hub-did-not-an, 2026-11-08). They run one at a time;
-      # everything else runs in parallel.
+      # tasks-desktop/write-route-tests-flackern-auf-dem-runner-the-hub-did-not-an, 2026-11-08). They run two at a time
+      # (the modules that cannot share hold their own ONE_AT_A_TIME): five runs each here and on macOS with no flake,
+      # 109 to 121 s instead of 165 s (49220292422 .. 49226849242, tasks-desktop/hub-testkit-in-der-ci-mit-2-test-threads-
+      # messen). Everything else runs in parallel.
       # Four tests at a time: the tests of tasks-hub/tests/cli.rs start a hub with the engine each, and twelve of them
       # at once on a busy runner did not come up within the 20 s `start` waits (run 43630294438, six tests; the same
       # family as the eleven Neovims of testing-desktop, 7622df3).
@@ -490,7 +492,7 @@ jobs:
           RUST_TEST_THREADS: "4"
       - id: test_testkit
         if: ${{ !cancelled() && steps.engine.outcome == 'success' && steps.ui_build.outcome == 'success' && steps.mobile.outcome == 'success' }}
-        run: cargo test --locked --no-fail-fast -p hub-testkit -- --test-threads=1
+        run: cargo test --locked --no-fail-fast -p hub-testkit -- --test-threads=2
       # The release build is a window program (no console window for the link, the login entry or a double click); a
       # debug build stays a console program, so only a release test run proves the attribute. It hangs on
       # debug_assertions, not on LTO: the profile release-test is `release` without LTO (Cargo.toml).

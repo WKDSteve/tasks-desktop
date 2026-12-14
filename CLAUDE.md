@@ -14,7 +14,7 @@ touch crates/tasks-hub/src/ui.rs        # sonst bettet das Binary die alte Oberf
 cargo build --locked
 cargo fmt --check && cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked --exclude hub-testkit
-cargo test --locked -p hub-testkit -- --test-threads=1   # Hubs mit Engine und Zeitgrenzen: nacheinander (wie die CI); ein Programm `tests/it`, einzeln `--test it <modul>::`
+cargo test --locked -p hub-testkit -- --test-threads=1   # Hubs mit Engine und Zeitgrenzen: lokal nacheinander (die CI fährt zwei zugleich, nur dort gemessen); ein Programm `tests/it`, einzeln `--test it <modul>::`
 cd ui && pnpm e2e                        # echtes Binary, echte Engine, axe
 cd ui && pnpm e2e:device                 # Handy-Seite am echten Android-Handy (adb); ohne Handy übersprungen
 python tools/check-control-chars.py

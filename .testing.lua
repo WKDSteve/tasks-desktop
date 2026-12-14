@@ -78,8 +78,9 @@ return {
         run = { "cargo", "test", "--workspace", "--locked", "--exclude", "hub-testkit" },
         timeout = "40m",
       },
-      -- the hubs with the fake engine and their limits of time, one after another as in the CI (job rust); without it a
-      -- change of the hub went out CLEAN while the CI was red (b47c6784, the call counts of detail_cache.rs)
+      -- the hubs with the fake engine and their limits of time, one after another (the CI runs two at a time, measured
+      -- on its hosted runners only, not on a busy desktop); without it a change of the hub went out CLEAN while the CI
+      -- was red (b47c6784, the call counts of detail_cache.rs)
       ["hub-testkit"] = {
         run = { "cargo", "test", "--locked", "-p", "hub-testkit", "--", "--test-threads=1" },
         timeout = "40m",
