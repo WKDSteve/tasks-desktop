@@ -508,115 +508,137 @@ test('the marks of rows, cards and stage lines are explained with one tab stop e
 });
 
 // The walk through every view in both languages and both themes (the part of the explanations task that asks for
-// it): no key of the dictionary shows as text, the page does not scroll sideways, axe finds no contrast problem.
+// it): no key of the dictionary shows as text, the page does not scroll sideways, axe finds no contrast problem. One
+// walk in three parts, each on a page of its own: the whole walk took 52-55 s alone and past the 90 s of a slow test
+// on a busy machine, step by step without a stop (two traces of 2026-12-14: no step over 2 s, axe about 40 s of it).
+type Part = 'the tab View' | 'the tabs Plan and Check' | 'the tab Office, a context menu and a matrix';
+const PARTS: readonly Part[] = ['the tab View', 'the tabs Plan and Check', 'the tab Office, a context menu and a matrix'];
+
+/** The page paired in `lang` and `theme`, and the check of what it shows now. */
+async function startIn(page: Page, lang: 'en' | 'de', theme: 'light' | 'dark'): Promise<(name: string) => Promise<void>> {
+  await page.addInitScript(
+    ([l, th]) => {
+      localStorage.setItem('tasks-desktop.lang', l!);
+      localStorage.setItem('tasks-desktop.theme', th!);
+    },
+    [lang, theme],
+  );
+  await pair(page);
+  /** No key of the dictionary as text, no sideways scroll, no finding of axe: on what the page shows now. */
+  const readsWell = async (name: string) => {
+    const bad = await page.evaluate(() => {
+      const text = document.body.innerText;
+      const keys = text.split(/\s+/).filter((w) => /^[a-z]+(\.[a-z0-9_-]+){1,}$/.test(w) && /^(today|plan|board|list|filter|hint|menu|check|graph|inbox|matrix|count|detail|nav|status|state|prop|vaults|views|remind|mark)\./.test(w));
+      return { keys, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    });
+    expect(bad.keys, `${lang} ${theme} ${name}: raw keys`).toEqual([]);
+    expect(bad.wide, `${lang} ${theme} ${name}: sideways scroll`).toBeLessThanOrEqual(1);
+    await expectAccessible(page, `${lang} ${theme} ${name}`);
+  };
+  // The memory was read: the menu has the words of the language, the page has the colours of the theme.
+  await expect(page.getByRole('menuitem', { name: lang === 'de' ? /^Ansicht(,|$)/ : /^View(,|$)/ })).toBeVisible();
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const lum = bg.match(/\d+/g)!.slice(0, 3).map(Number).reduce((x, y) => x + y, 0) / 3;
+  expect(theme === 'dark' ? lum < 100 : lum > 150, `${theme} background ${bg}`).toBe(true);
+  // The tab names the view shown once the page has drawn it (a click before that finds the tab drawn again).
+  await expect(page.getByRole('menubar').getByRole('menuitem').nth(2)).toHaveAccessibleName(/current: |aktuell: /);
+  return readsWell;
+}
+
+/** Every view of the tab at `idx` of the menu bar (View 2, Plan 3, Check 4) reads well. */
+async function walkTab(page: Page, idx: number, readsWell: (name: string) => Promise<void>): Promise<void> {
+  const tabMenu = page.getByRole('menubar').getByRole('menuitem').nth(idx);
+  await tabMenu.click();
+  // The views of the tab: the plain entries, then the views of each submenu (they are in the page while it is open).
+  const plain = await (async () => {
+    // The first click right after the start may find the bar drawn again: click until the menu is open.
+    await expect(async () => {
+      if ((await page.getByRole('menuitemradio').count()) === 0) await tabMenu.click();
+      await expect(page.getByRole('menuitemradio').first()).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 10000 });
+    const n = await page.getByRole('menuitemradio').count();
+    await page.keyboard.press('Escape');
+    return n;
+  })();
+  await tabMenu.click();
+  const parents = await page.locator('button.mb-parent:not([disabled])').count();
+  await page.keyboard.press('Escape');
+  const sizes: number[] = [];
+  for (let j = 0; j < parents; j++) {
+    await tabMenu.click();
+    await page.locator('button.mb-parent:not([disabled])').nth(j).click();
+    sizes.push(await page.locator('.mb-subpopup').getByRole('menuitemradio').count());
+    // The first Escape closes the submenu, the second the menu.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+  }
+  // View holds the daily views and More, Plan and Check their views plain; the export submenu has no view in it.
+  expect(plain).toBeGreaterThan(idx === 2 ? 3 : 2);
+  if (idx === 2) expect(sizes.filter((n) => n > 0).length).toBeGreaterThanOrEqual(1);
+  const visit = async (sub: number | null, i: number): Promise<void> => {
+    await tabMenu.click();
+    if (sub !== null) await page.locator('button.mb-parent:not([disabled])').nth(sub).click();
+    const radio = (sub === null ? page.getByRole('menuitemradio') : page.locator('.mb-subpopup').getByRole('menuitemradio')).nth(i);
+    const name = (await radio.textContent())?.trim() ?? String(i);
+    await radio.click();
+    await page.waitForTimeout(400);
+    await readsWell(name);
+  };
+  for (let i = 0; i < plain; i++) await visit(null, i);
+  for (let j = 0; j < sizes.length; j++) for (let i = 0; i < sizes[j]!; i++) await visit(j, i);
+}
+
 for (const lang of ['en', 'de'] as const) {
   for (const theme of ['light', 'dark'] as const) {
-    test(`every view reads well in ${lang} and ${theme}: no raw key, no sideways scroll, no violation`, async ({ page }) => {
-      test.slow();
-      await page.addInitScript(
-        ([l, th]) => {
-          localStorage.setItem('tasks-desktop.lang', l!);
-          localStorage.setItem('tasks-desktop.theme', th!);
-        },
-        [lang, theme],
-      );
-      await pair(page);
-      /** No key of the dictionary as text, no sideways scroll, no finding of axe: on what the page shows now. */
-      const readsWell = async (name: string) => {
-        const bad = await page.evaluate(() => {
-          const text = document.body.innerText;
-          const keys = text.split(/\s+/).filter((w) => /^[a-z]+(\.[a-z0-9_-]+){1,}$/.test(w) && /^(today|plan|board|list|filter|hint|menu|check|graph|inbox|matrix|count|detail|nav|status|state|prop|vaults|views|remind|mark)\./.test(w));
-          return { keys, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth };
-        });
-        expect(bad.keys, `${lang} ${theme} ${name}: raw keys`).toEqual([]);
-        expect(bad.wide, `${lang} ${theme} ${name}: sideways scroll`).toBeLessThanOrEqual(1);
-        await expectAccessible(page, `${lang} ${theme} ${name}`);
-      };
-      // The memory was read: the menu has the words of the language, the page has the colours of the theme.
-      await expect(page.getByRole('menuitem', { name: lang === 'de' ? /^Ansicht(,|$)/ : /^View(,|$)/ })).toBeVisible();
-      const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-      const lum = bg.match(/\d+/g)!.slice(0, 3).map(Number).reduce((x, y) => x + y, 0) / 3;
-      expect(theme === 'dark' ? lum < 100 : lum > 150, `${theme} background ${bg}`).toBe(true);
-      const viewMenu = page.getByRole('menubar').getByRole('menuitem').nth(2);
-      // The tab names the view shown once the page has drawn it (a click before that finds the tab drawn again).
-      await expect(viewMenu).toHaveAccessibleName(/current: |aktuell: /);
-      // The tabs View, Plan and Check: every view of each reads well.
-      for (const idx of [2, 3, 4]) {
-      const tabMenu = page.getByRole('menubar').getByRole('menuitem').nth(idx);
-      await tabMenu.click();
-      // The views of the tab: the plain entries, then the views of each submenu (they are in the page while it is open).
-      const plain = await (async () => {
-        // The first click right after the start may find the bar drawn again: click until the menu is open.
-        await expect(async () => {
-          if ((await page.getByRole('menuitemradio').count()) === 0) await tabMenu.click();
-          await expect(page.getByRole('menuitemradio').first()).toBeVisible({ timeout: 1000 });
-        }).toPass({ timeout: 10000 });
-        const n = await page.getByRole('menuitemradio').count();
-        await page.keyboard.press('Escape');
-        return n;
-      })();
-      await tabMenu.click();
-      const parents = await page.locator('button.mb-parent:not([disabled])').count();
-      await page.keyboard.press('Escape');
-      const sizes: number[] = [];
-      for (let j = 0; j < parents; j++) {
-        await tabMenu.click();
-        await page.locator('button.mb-parent:not([disabled])').nth(j).click();
-        sizes.push(await page.locator('.mb-subpopup').getByRole('menuitemradio').count());
-        // The first Escape closes the submenu, the second the menu.
-        await page.keyboard.press('Escape');
-        await page.keyboard.press('Escape');
-      }
-      // View holds the daily views and More, Plan and Check their views plain; the export submenu has no view in it.
-      expect(plain).toBeGreaterThan(idx === 2 ? 3 : 2);
-      if (idx === 2) expect(sizes.filter((n) => n > 0).length).toBeGreaterThanOrEqual(1);
-      const visit = async (sub: number | null, i: number): Promise<void> => {
-        await tabMenu.click();
-        if (sub !== null) await page.locator('button.mb-parent:not([disabled])').nth(sub).click();
-        const radio = (sub === null ? page.getByRole('menuitemradio') : page.locator('.mb-subpopup').getByRole('menuitemradio')).nth(i);
-        const name = (await radio.textContent())?.trim() ?? String(i);
-        await radio.click();
-        await page.waitForTimeout(400);
-        await readsWell(name);
-      };
-      for (let i = 0; i < plain; i++) await visit(null, i);
-      for (let j = 0; j < sizes.length; j++) for (let i = 0; i < sizes[j]!; i++) await visit(j, i);
-      }
-      // The tab Office: its views (meetings, calendar, timeline, reminders) read well too.
-      const officeTab = page.getByRole('menubar').getByRole('menuitem', { name: /^Office(,|$)/ });
-      await officeTab.click();
-      const offices = await page.getByRole('menuitemradio').count();
-      await page.keyboard.press('Escape');
-      expect(offices).toBeGreaterThanOrEqual(3);
-      for (let i = 0; i < offices; i++) {
+    for (const part of PARTS) {
+      test(`every view reads well in ${lang} and ${theme}, ${part}: no raw key, no sideways scroll, no violation`, async ({ page }) => {
+        test.slow();
+        const readsWell = await startIn(page, lang, theme);
+        if (part === 'the tab View') {
+          await walkTab(page, 2, readsWell);
+          return;
+        }
+        if (part === 'the tabs Plan and Check') {
+          await walkTab(page, 3, readsWell);
+          await walkTab(page, 4, readsWell);
+          return;
+        }
+        // The tab Office: its views (meetings, calendar, timeline, reminders) read well too.
+        const officeTab = page.getByRole('menubar').getByRole('menuitem', { name: /^Office(,|$)/ });
         await officeTab.click();
-        const radio = page.getByRole('menuitemradio').nth(i);
-        const name = (await radio.textContent())?.trim() ?? String(i);
-        await radio.click();
-        await page.waitForTimeout(400);
-        await readsWell(name);
-      }
+        const offices = await page.getByRole('menuitemradio').count();
+        await page.keyboard.press('Escape');
+        expect(offices).toBeGreaterThanOrEqual(3);
+        for (let i = 0; i < offices; i++) {
+          await officeTab.click();
+          const radio = page.getByRole('menuitemradio').nth(i);
+          const name = (await radio.textContent())?.trim() ?? String(i);
+          await radio.click();
+          await page.waitForTimeout(400);
+          await readsWell(name);
+        }
 
-      // The views beyond their tab: the context menu of a row, open, and a matrix (a view to try) with an open cell.
-      await viewMenu.click();
-      await page.getByRole('menuitemradio', { name: lang === 'de' ? 'Liste' : 'List', exact: true }).click();
-      const row = page.locator('button.row').first();
-      await expect(row).toBeVisible();
-      const menu = page.getByRole('menu', { name: lang === 'de' ? 'Kontextmenü' : 'Context menu' });
-      // The list may draw again (the engine's fields arrive) and take the focus from the row: ask again until it opens.
-      await expect(async () => {
-        await row.focus();
-        await page.keyboard.press('Shift+F10');
-        await expect(menu).toBeVisible({ timeout: 1500 });
-      }).toPass({ timeout: 10000 });
-      await readsWell('the context menu');
-      await menu.getByRole('menuitem', { name: 'Matrix', exact: true }).click();
-      const matrix = page.locator('section.open table');
-      await expect(matrix).toBeVisible();
-      await page.locator('section.open td button').first().click();
-      await expect(page.locator('section.cell')).toBeVisible();
-      await readsWell('a matrix with an open cell');
-    });
+        // The views beyond their tab: the context menu of a row, open, and a matrix (a view to try) with an open cell.
+        await page.getByRole('menubar').getByRole('menuitem').nth(2).click();
+        await page.getByRole('menuitemradio', { name: lang === 'de' ? 'Liste' : 'List', exact: true }).click();
+        const row = page.locator('button.row').first();
+        await expect(row).toBeVisible();
+        const menu = page.getByRole('menu', { name: lang === 'de' ? 'Kontextmenü' : 'Context menu' });
+        // The list may draw again (the engine's fields arrive) and take the focus from the row: ask again until it opens.
+        await expect(async () => {
+          await row.focus();
+          await page.keyboard.press('Shift+F10');
+          await expect(menu).toBeVisible({ timeout: 1500 });
+        }).toPass({ timeout: 10000 });
+        await readsWell('the context menu');
+        await menu.getByRole('menuitem', { name: 'Matrix', exact: true }).click();
+        const matrix = page.locator('section.open table');
+        await expect(matrix).toBeVisible();
+        await page.locator('section.open td button').first().click();
+        await expect(page.locator('section.cell')).toBeVisible();
+        await readsWell('a matrix with an open cell');
+      });
+    }
   }
 }
 
