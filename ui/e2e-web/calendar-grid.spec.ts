@@ -114,6 +114,10 @@ const timeOf = async (page: Page, file: string): Promise<string | undefined> => 
 
 test('a meeting is made with a participant, moved by a key and dragged to the next full hour', async ({ page }) => {
   const seen = await watchPage(page);
+  // noon of today: the meeting of 15:00 is still to come, so its page opens on its preparation with the participants
+  // (after 16:00 it would open on its result, without them)
+  const [y, m, d] = day().split('-').map(Number) as [number, number, number];
+  await page.clock.setFixedTime(new Date(y, m - 1, d, 12, 0));
   await page.setViewportSize({ width: 1400, height: 900 });
   await openVault(page, { ...vaultFiles(), [FILE]: MEETING });
   const grid = await week(page);
