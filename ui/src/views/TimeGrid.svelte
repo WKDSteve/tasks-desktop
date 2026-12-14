@@ -11,7 +11,9 @@
   import type { App } from '../lib/app.svelte';
   import { parseDate, type Mark } from '../lib/calendar';
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
-  import { emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout } from '../lib/timeEntries';
+  import { drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout } from '../lib/timeEntries';
+  import { lineOf, stepOf } from '../lib/gridStep';
+  import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { translate, type Key } from '../lib/i18n';
   import { joinLink } from '../lib/meetingLink';
   import { wallTime } from '../lib/meetings';
@@ -27,10 +29,11 @@
     movePatch,
     nowOnGrid,
     placeSign,
+    leastLength,
     quarterRange,
+    snap,
     SLOT_MIN,
     SNAP_MIN,
-    drawnEnd,
     VISIBLE_FROM,
     type Block,
     type DragKind,
@@ -69,6 +72,9 @@
   const DRAG_PX = 5;
 
   const single = $derived(days.length === 1);
+  /** The step of the grid chosen for the vault (`gridStep`); null: whole days, the time of a block stays. */
+  const step = $derived(stepOf(calendarGrid(app)));
+  const byDay = $derived(step === null);
   const blocks = $derived(blocksByDay(meetings, days));
   const allDay = $derived(allDayByDay(meetings, days));
   const canMove = $derived(app.can('meeting_ops') && !app.readOnly && !app.locked);
@@ -159,7 +165,8 @@
     const dy = event.clientY - origin.y;
     if (!drag.moved && Math.abs(dy) < DRAG_PX && Math.abs(event.clientX - origin.x) < DRAG_PX) return;
     const day = drag.kind === 'move' ? (columnAt(event.clientX, event.clientY) ?? b.day) : b.day;
-    const span = dragged(b, drag.kind, dy / PX_PER_MIN);
+    if (byDay && drag.kind === 'resize') return;
+    const span = byDay ? { start: b.start, end: b.end } : dragged(b, drag.kind, dy / PX_PER_MIN, step ?? SNAP_MIN);
     drag = { ...drag, day, ...span, moved: true };
   }
   async function up(event: PointerEvent, b: Block): Promise<void> {
@@ -186,7 +193,7 @@
   }
 
   let root = $state<HTMLElement | null>(null);
-  /** Shift with the arrows moves by a quarter hour or a day, Ctrl+Shift with up and down changes the length. */
+  /** Shift with the arrows moves by a step of the grid or a day, Ctrl+Shift with up and down changes the length. */
   function key(event: KeyboardEvent, b: Block): void {
     // A meeting over midnight is moved on its page: the block holds only the part of this day (`Block.clipped`).
     if (!canMove || b.clipped || !event.shiftKey || event.altKey || event.metaKey || app.saving) return;
@@ -194,16 +201,19 @@
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) return;
     event.preventDefault();
     if (event.repeat) return;
-    const vertical = k === 'ArrowUp' ? -SNAP_MIN : k === 'ArrowDown' ? SNAP_MIN : 0;
+    // the grid of whole days: up and down change nothing, the time of a meeting stays
+    const by = step ?? 0;
+    const vertical = k === 'ArrowUp' ? -by : k === 'ArrowDown' ? by : 0;
     if (event.ctrlKey) {
       if (vertical === 0) return;
-      const end = Math.min(DAY_MIN, Math.max(b.start + SNAP_MIN, b.end + vertical));
+      const end = Math.min(DAY_MIN, Math.max(b.start + leastLength(by), snap(b.end + vertical, by)));
       void put(b.meeting, b.day, b.start, end - b.start);
       return;
     }
-    const step = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0;
-    const span = dragged(b, 'move', vertical);
-    void put(b.meeting, step === 0 ? b.day : addDays(b.day, step), span.start, lengthOf(b));
+    const days = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0;
+    if (days === 0 && vertical === 0) return;
+    const span = vertical === 0 ? { start: b.start } : dragged(b, 'move', vertical, by);
+    void put(b.meeting, days === 0 ? b.day : addDays(b.day, days), span.start, lengthOf(b));
   }
 
   // Empty time: a drag over it makes a meeting (the form opens with that time), a double click one of an hour.
@@ -229,28 +239,41 @@
     if (s === null || event.type === 'pointercancel') return;
     const click = Math.abs(event.clientY - origin.y) < DRAG_PX;
     if (makes === 'time') {
-      // a click is the quarter hour it falls in, a drag the quarter hours it covers; the end of the day is 00:00 in
-      // the field of the form (`formOf`); a move sideways only (a swipe) makes nothing
+      // a click is the step of the grid it falls in, a drag the steps it covers; the end of the day is 00:00 in the
+      // field of the form (`formOf`); a move sideways only (a swipe) makes nothing; the grid of whole days: all day
       if (click && Math.abs(event.clientX - origin.x) >= DRAG_PX) return;
-      const q = click ? quarterRange(s.from, s.from) : quarterRange(s.from, s.to);
+      if (byDay) {
+        app.openTimeEntry({ ...emptyForm(app.timeArea, s.day), allDay: true });
+        return;
+      }
+      const q = click ? quarterRange(s.from, s.from, step ?? SNAP_MIN) : quarterRange(s.from, s.to, step ?? SNAP_MIN);
       const end = q.end === DAY_MIN ? '00:00' : hhmm(q.end);
       app.openTimeEntry(emptyForm(app.timeArea, s.day, hhmm(q.start), end));
       return;
     }
     if (click) return;
-    const r = createRange(s.from, s.to);
+    if (byDay) {
+      app.openMeetingForm({ date: s.day, allDay: true });
+      return;
+    }
+    const r = createRange(s.from, s.to, step ?? SNAP_MIN);
     app.openMeetingForm({ date: s.day, time: hhmm(r.start), duration: durationText(r.length) });
   }
   function sketchDouble(event: MouseEvent, day: string): void {
     // in the day plan the click of the double click made its entry already
     if (makes === 'time' || !canSketch || app.locked || event.target !== event.currentTarget) return;
+    if (byDay) {
+      app.openMeetingForm({ date: day, allDay: true });
+      return;
+    }
     const r = createRange(minutesAt(event, event.currentTarget as HTMLElement), minutesAt(event, event.currentTarget as HTMLElement) + 60);
     app.openMeetingForm({ date: day, time: hhmm(r.start), duration: '1h' });
   }
   const sketched = $derived.by(() => {
     if (sketch === null) return null;
-    if (makes === 'meeting') return createRange(sketch.from, sketch.to);
-    const q = quarterRange(sketch.from, sketch.to);
+    if (byDay) return { start: 0, length: DAY_MIN };
+    if (makes === 'meeting') return createRange(sketch.from, sketch.to, step ?? SNAP_MIN);
+    const q = quarterRange(sketch.from, sketch.to, step ?? SNAP_MIN);
     return { start: q.start, length: q.end - q.start };
   });
 
@@ -333,6 +356,7 @@
           aria-label={t('calendar.hours', { date: nameOf(day, true) })}
           data-col={day}
           style:--lane={laneOf(day)}
+          style:--row="{top(lineOf(calendarGrid(app)))}px"
           onpointerdown={(e) => sketchDown(e, day)}
           onpointermove={sketchMove}
           onpointerup={sketchUp}
@@ -403,7 +427,7 @@
                   {/if}
                 </button>
                 {#if link}<a class="join" href={link} target="_blank" rel="noopener noreferrer">{t('calendar.join')}</a>{/if}
-                {#if canMove && !b.clipped}
+                {#if canMove && !b.clipped && !byDay}
                   <span
                     class="edge"
                     role="presentation"
@@ -585,8 +609,9 @@
   .col {
     position: relative;
     border-left: 1px solid var(--line);
-    background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 23px, var(--line) 23px, var(--line) 24px);
-    background-size: 100% 48px;
+    /* a line at every step of the grid (`--row`, `gridStep.lineOf`) */
+    background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--row, 24px) - 1px), var(--line) calc(var(--row, 24px) - 1px), var(--line) var(--row, 24px));
+    background-size: 100% var(--row, 24px);
     touch-action: pan-y;
   }
   .col.today {

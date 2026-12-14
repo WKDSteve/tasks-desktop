@@ -5,7 +5,6 @@
 // the engine's word. Pure.
 
 import type { TimeEntryItem, TimeSum } from './contract';
-import { drawnEnd } from './timeGrid';
 
 /** The types the engine knows, in its order (`time_entries.TYPES`); the document names them too (`types`). */
 export const TIME_TYPES = ['work', 'break', 'away', 'absence', 'travel', 'note'] as const;
@@ -35,6 +34,15 @@ export interface TimeEntryInput {
   certainty?: string;
   sum?: string;
 }
+
+/**
+ * The shortest span a block of the hour grid is drawn with: one line of text (at 0.8 px a minute, 20 px). Blocks are put
+ * side by side by the span they are drawn with, so that two short ones close to one another never cover each other.
+ */
+export const MIN_DRAWN = 25;
+
+/** The end a block of `start` to `end` is drawn to: at least `MIN_DRAWN` long, but not past the end of the day. */
+export const drawnEnd = (start: number, end: number): number => Math.max(end, Math.min(24 * 60, start + MIN_DRAWN));
 
 /** Minutes since midnight of `HH:MM` (`24:00` is 1440), or null. */
 export function minutesOf(text: string | undefined): number | null {

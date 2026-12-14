@@ -2,6 +2,7 @@
 // makes of a meeting, what the filters keep. Whether a time is valid is the engine's word, not tested here.
 import { describe, expect, it } from 'vitest';
 import type { MeetingEntry } from './contract';
+import { drawnEnd, MIN_DRAWN } from './timeEntries';
 import {
   allDayByDay,
   allDayDays,
@@ -16,8 +17,6 @@ import {
   filterMeetings,
   hhmm,
   layoutColumns,
-  drawnEnd,
-  MIN_DRAWN,
   meetingsByDay,
   movePatch,
   NO_FILTER,
@@ -61,6 +60,29 @@ describe('spanOn', () => {
   });
   it('does not call a meeting that ends at midnight cut', () => {
     expect(spanOn(meeting('a', '2026-11-24T23:00', '2026-11-25T00:00'), '2026-11-24')).toEqual({ start: 1380, end: 1440, clipped: false });
+  });
+});
+
+describe('the step of the grid', () => {
+  const block = { start: 600, end: 660 };
+  it('snaps a drag to the step chosen', () => {
+    expect(dragged(block, 'move', 7, 1)).toEqual({ start: 607, end: 667 });
+    expect(dragged(block, 'move', 40, 60)).toEqual({ start: 660, end: 720 });
+    expect(dragged(block, 'move', 20, 60)).toEqual({ start: 600, end: 660 });
+    expect(dragged(block, 'resize', 50, 30)).toEqual({ start: 600, end: 720 });
+  });
+  it('keeps a length of a step of a fine grid, else a quarter hour', () => {
+    expect(dragged(block, 'resize', -59, 1)).toEqual({ start: 600, end: 601 });
+    expect(dragged(block, 'resize', -60, 60)).toEqual({ start: 600, end: 615 });
+  });
+  it('makes a new range of whole steps', () => {
+    expect(createRange(605, 700, 60)).toEqual({ start: 600, length: 120 });
+    expect(createRange(601, 603, 1)).toEqual({ start: 601, length: 30 });
+    expect(quarterRange(605, 605, 60)).toEqual({ start: 600, end: 660 });
+    expect(quarterRange(605, 640, 30)).toEqual({ start: 600, end: 660 });
+    // a click with the grid of a minute: a quarter hour from that minute
+    expect(quarterRange(605, 605, 1)).toEqual({ start: 605, end: 620 });
+    expect(quarterRange(605, 611, 1)).toEqual({ start: 605, end: 611 });
   });
 });
 

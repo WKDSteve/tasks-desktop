@@ -2256,7 +2256,7 @@ export class App {
   }
 
   /** Open the form of a new meeting, for the tasks named (the task of a detail is filled in). */
-  openMeetingForm(opts: { tasks?: string[]; area?: string; date?: string; time?: string; duration?: string } = {}): void {
+  openMeetingForm(opts: { tasks?: string[]; area?: string; date?: string; time?: string; duration?: string; allDay?: boolean } = {}): void {
     if (this.refusedReadOnly()) return;
     if (this.phase !== 'ready' || !this.canMakeMeetings) return;
     const tasks = opts.tasks ?? [];
@@ -2266,6 +2266,7 @@ export class App {
     if (opts.date !== undefined) form.date = opts.date;
     if (opts.time !== undefined) form.time = opts.time;
     if (opts.duration !== undefined) form.duration = opts.duration;
+    if (opts.allDay === true) form.allDay = true;
     this.meetingDraft = form;
   }
 

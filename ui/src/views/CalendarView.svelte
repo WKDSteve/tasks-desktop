@@ -34,6 +34,8 @@
   import MeetingThumb from './MeetingThumb.svelte';
   import type { MeetingEntry, TimeEntries, TimeEntryItem } from '../lib/contract';
   import { emptyForm, formOf, hoursText, layoutEntries, sumsOf, TIME_TYPES, typeKey } from '../lib/timeEntries';
+  import { GRIDS, type GridName } from '../lib/gridStep';
+  import { calendarGrid, setCalendarGrid } from '../lib/calendarGrid.svelte';
   import { filterMeetings, meetingsByDay, NO_FILTER, placeSign, type MeetingFilter } from '../lib/timeGrid';
   import { seriesNote } from '../lib/series';
   import { localized, originalTime } from '../lib/zones';
@@ -459,6 +461,14 @@
           {#each CALENDAR_MODES as m (m)}<option value={m}>{t(`calendar.mode.${m}` as Key)}</option>{/each}
         </select>
       </label>
+      {#if mode !== 'month'}
+        <label class="mode" data-hint={t('hint.form.calendar.step')}>
+          <span>{t('calendar.step')}</span>
+          <select value={calendarGrid(app)} onchange={(e) => setCalendarGrid(app, e.currentTarget.value as GridName)} data-calendar-step>
+            {#each GRIDS as g (g)}<option value={g}>{t(`calendar.step.${g}` as Key)}</option>{/each}
+          </select>
+        </label>
+      {/if}
     </div>
     {#if app.canMeetings}
       <div class="bar filters" role="group" aria-label={t('calendar.meetings')}>

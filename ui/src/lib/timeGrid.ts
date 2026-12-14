@@ -5,6 +5,7 @@
 
 import { addDays, parseDate } from './calendar';
 import type { MeetingEntry } from './contract';
+import { drawnEnd } from './timeEntries';
 import { wallMinutes, zoneWall } from './zones';
 
 /** The minutes of a day the grid shows without scrolling: 07:00 to 20:00 (it scrolls over the whole day). */
@@ -16,13 +17,6 @@ export const SNAP_MIN = 15;
 export const DAY_MIN = 24 * 60;
 /** The shortest meeting a drag makes. */
 export const MIN_LENGTH = 15;
-/**
- * The shortest span a block is drawn with: one line of text (at 0.8 px a minute, 20 px). Blocks are put side by side by
- * the span they are drawn with, so that two short meetings close to one another never cover each other.
- */
-export const MIN_DRAWN = 25;
-/** The end a block of `start` to `end` is drawn to: at least `MIN_DRAWN` long, but not past the end of the day. */
-export const drawnEnd = (start: number, end: number): number => Math.max(end, Math.min(DAY_MIN, start + MIN_DRAWN));
 /** A meeting without an end is drawn this long. */
 export const DEFAULT_LENGTH = 30;
 
@@ -217,20 +211,24 @@ export function durationText(minutes: number): string {
 /** `HH:MM` on a 24-hour clock: the form field of a meeting takes and the grid axis shows exactly this, in every language. */
 export const hhmm = (minutes: number): string => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
-/** The minute snapped to a quarter hour. */
-export const snap = (minutes: number): number => Math.round(minutes / SNAP_MIN) * SNAP_MIN;
+/** The minute snapped to the step of the grid (`gridStep.stepOf`; a quarter hour by default). */
+export const snap = (minutes: number, step = SNAP_MIN): number => Math.round(minutes / step) * step;
+
+/** The shortest length a drag or a key leaves a block: a quarter hour, or the step of a finer grid. */
+export const leastLength = (step = SNAP_MIN): number => Math.min(MIN_LENGTH, step);
 
 /** A drag of a block: the whole block moves, or one of its edges. */
 export type DragKind = 'move' | 'resize';
 
 /**
  * Where a block stands after a drag of `delta` minutes: moved (both edges), or its end changed. A move stays in its day
- * (the drag to another column changes `day` by whole days, see `shiftedDay`), a length is at least a quarter.
+ * (the drag to another column changes `day` by whole days, see `shiftedDay`), snapped to `step`, a length is at least
+ * `leastLength`.
  */
-export function dragged(block: Pick<Block, 'start' | 'end'>, kind: DragKind, delta: number): { start: number; end: number } {
-  if (kind === 'resize') return { start: block.start, end: Math.min(DAY_MIN, Math.max(block.start + MIN_LENGTH, snap(block.end + delta))) };
+export function dragged(block: Pick<Block, 'start' | 'end'>, kind: DragKind, delta: number, step = SNAP_MIN): { start: number; end: number } {
+  if (kind === 'resize') return { start: block.start, end: Math.min(DAY_MIN, Math.max(block.start + leastLength(step), snap(block.end + delta, step))) };
   const length = block.end - block.start;
-  const start = Math.min(DAY_MIN - length, Math.max(0, snap(block.start + delta)));
+  const start = Math.min(DAY_MIN - length, Math.max(0, snap(block.start + delta, step)));
   return { start, end: start + length };
 }
 
@@ -245,24 +243,27 @@ export function movePatch(day: string, start: number, length: number, tz?: strin
   return { date: at.slice(0, 10), time: at.slice(11, 16), duration: durationText(length), end: null };
 }
 
-/** The range a drag over empty time makes: both ends snapped, at least a half hour, in one day. */
-export function createRange(from: number, to: number): { start: number; length: number } {
+/** The range a drag over empty time makes: both ends snapped to `step`, at least a half hour (or a step), in one day. */
+export function createRange(from: number, to: number, step = SNAP_MIN): { start: number; length: number } {
   const a = Math.min(from, to);
   const b = Math.max(from, to);
-  const start = Math.min(DAY_MIN - SLOT_MIN, Math.max(0, Math.floor(a / SNAP_MIN) * SNAP_MIN));
-  const end = Math.min(DAY_MIN, Math.max(start + SLOT_MIN, Math.ceil(b / SNAP_MIN) * SNAP_MIN));
+  const least = Math.max(SLOT_MIN, step);
+  const start = Math.min(DAY_MIN - least, Math.max(0, Math.floor(a / step) * step));
+  const end = Math.min(DAY_MIN, Math.max(start + least, Math.ceil(b / step) * step));
   return { start, length: end - start };
 }
 
 /**
- * The quarter hours a click or a drag over empty time of the day plan makes (Worktime): both ends snapped outwards to a
- * quarter hour, at least one, in one day. A click (`from` = `to`) is the quarter hour it falls in.
+ * The steps of the grid a click or a drag over empty time of the day plan makes (Worktime): both ends snapped outwards to
+ * `step` (a quarter hour by default), at least one step, in one day. A click (`from` = `to`) is the step it falls in;
+ * with the grid of a minute, a quarter hour from that minute (a minute is no entry one means).
  */
-export function quarterRange(from: number, to: number): { start: number; end: number } {
+export function quarterRange(from: number, to: number, step = SNAP_MIN): { start: number; end: number } {
   const a = Math.min(from, to);
   const b = Math.max(from, to);
-  const start = Math.min(DAY_MIN - SNAP_MIN, Math.max(0, Math.floor(a / SNAP_MIN) * SNAP_MIN));
-  const end = Math.min(DAY_MIN, Math.max(start + SNAP_MIN, Math.ceil(b / SNAP_MIN) * SNAP_MIN));
+  const least = Math.max(step, a === b ? MIN_LENGTH : step);
+  const start = Math.min(DAY_MIN - least, Math.max(0, Math.floor(a / step) * step));
+  const end = Math.min(DAY_MIN, Math.max(start + least, Math.ceil(b / step) * step));
   return { start, end };
 }
 

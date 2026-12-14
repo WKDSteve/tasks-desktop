@@ -1,0 +1,40 @@
+// What the hour grid of the calendar and of the day plan is cut into (Stefan's wish of 2026-12-14): the step a drag, a
+// key and a new range snap to, and the lines drawn; one choice per vault, kept in the preferences of the page. Pure; the
+// choice itself is kept by `calendarGrid.svelte.ts`. Neither is in the start of the page: only the calendar and the hour
+// grid load them.
+
+/** The grids to choose from, finest first; `quarter` is the one of before. */
+export const GRIDS = ['minute', 'quarter', 'half', 'hour', 'day'] as const;
+export type GridName = (typeof GRIDS)[number];
+export const DEFAULT_GRID: GridName = 'quarter';
+
+/** The minutes a drag, a key and a new range snap to; null for `day`: the time stays, only the day changes. */
+export function stepOf(grid: GridName): number | null {
+  return grid === 'minute' ? 1 : grid === 'quarter' ? 15 : grid === 'half' ? 30 : grid === 'hour' ? 60 : null;
+}
+
+/** The minutes between two lines of the grid: the step, but at least a quarter hour (a line a minute is no line). */
+export function lineOf(grid: GridName): number {
+  const step = stepOf(grid);
+  return step === null ? 60 : Math.max(15, step);
+}
+
+const isGrid = (x: unknown): x is GridName => typeof x === 'string' && (GRIDS as readonly string[]).includes(x);
+
+/** The grid of each vault, read back (a list of `[vault, grid]`); damaged pairs go, the rest stays. */
+export function parseGridMemory(text: string | null): Map<string, GridName> {
+  const out = new Map<string, GridName>();
+  let raw: unknown;
+  try {
+    raw = text ? JSON.parse(text) : null;
+  } catch {
+    return out;
+  }
+  if (!Array.isArray(raw)) return out;
+  for (const pair of raw) {
+    if (Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string' && isGrid(pair[1])) out.set(pair[0], pair[1]);
+  }
+  return out;
+}
+
+export const serializeGridMemory = (memory: ReadonlyMap<string, GridName>): string => JSON.stringify([...memory]);
