@@ -183,9 +183,6 @@ pub(super) fn build_runtime(
     let folder = vault.clone();
     let mut jobs = Vec::new();
     let late_status = Arc::new(LateStatus::default());
-    if let Some(index) = &search {
-        jobs.push(search::spawn_indexer(Arc::clone(index), &store));
-    }
     let (finished, _) = broadcast::channel(16);
     let finished_seen = Arc::new(std::sync::atomic::AtomicU64::new(0));
     // The watcher only says "look again"; the refresher does the looking.
@@ -209,6 +206,11 @@ pub(super) fn build_runtime(
         }
         jobs.push(store::spawn_refresher(Arc::clone(&store), rx, refresh));
         hints = Some(tx);
+    }
+    // The indexer reads the first snapshot: only once the watcher runs, so that what changed before it is in that
+    // snapshot (the watcher of macOS leaves out what it reports from before its start, `watch::predates`).
+    if let Some(index) = &search {
+        jobs.push(search::spawn_indexer(Arc::clone(index), &store));
     }
     // The notices of this vault, for the phones: only with an engine to read it.
     if let (Some(push), Some(folder), Some(engine)) = (&app.push, &folder, &engine) {

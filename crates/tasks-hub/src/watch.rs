@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use notify::Event;
 use tokio::sync::broadcast;
@@ -236,6 +236,43 @@ pub fn touches_backlog(event: &Event, bases: &[PathBuf]) -> bool {
     appkit_hub::fs_watch::hint_for(event, bases, backlog_filter).is_some()
 }
 
+/// When the entry at `path` last changed, as far as its times say: the later of its content (`mtime`) and, on Unix, its
+/// status (`ctime`: a write, a rename, a change of rights; no program can set it back, as `cp -p` or a sync tool sets
+/// the `mtime`). `None`: nothing is there.
+fn changed_at(path: &Path) -> Option<SystemTime> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    let modified = meta.modified().ok();
+    #[cfg(unix)]
+    let status = {
+        use std::os::unix::fs::MetadataExt as _;
+        u64::try_from(meta.ctime())
+            .ok()
+            .zip(u32::try_from(meta.ctime_nsec()).ok())
+            .map(|(secs, nanos)| SystemTime::UNIX_EPOCH + Duration::new(secs, nanos))
+    };
+    #[cfg(not(unix))]
+    let status: Option<SystemTime> = None;
+    modified.max(status)
+}
+
+/// Did everything an event names change before `start` (the moment the watcher began)? Then the first snapshot, which is
+/// read after it, holds that change already. An event without a path (a lost one) or with a path where nothing is
+/// (removed: no time to look at) did not.
+#[must_use]
+pub fn predates(event: &Event, start: SystemTime) -> bool {
+    !event.paths.is_empty()
+        && event
+            .paths
+            .iter()
+            .all(|path| changed_at(path).is_some_and(|at| at < start))
+}
+
+/// FSEvents (macOS) also reports what changed just before its stream began: a vault made a moment before the hub
+/// starts its watcher comes in as changes after the start, and woke a scan the first snapshot did not need (macOS run
+/// of tasks-desktop: a scan of cause `fs` where only the timer or a rescan request was to scan). Windows and inotify
+/// report from the start on only; there the times are not looked at.
+const DROP_EVENTS_BEFORE_START: bool = cfg!(target_os = "macos");
+
 /// A running watcher; dropping it stops it.
 pub struct Watcher {
     _inner: notify::RecommendedWatcher,
@@ -264,9 +301,21 @@ pub fn start(
     }
     let shared = common_git_dir(&root).filter(|common| !inside(common, &bases));
     let hints_of_claims = hints.clone();
+    // Taken before the watcher begins: what changed before it is in the first snapshot (`build_runtime` reads that
+    // only after this returns).
+    let begun = SystemTime::now();
     let mut watcher = notify::recommended_watcher(move |result: notify::Result<Event>| {
         let (hint, backlog) = match result {
-            Ok(event) => (hint_for(&event, &bases), touches_backlog(&event, &bases)),
+            Ok(event) => {
+                let seen = (hint_for(&event, &bases), touches_backlog(&event, &bases));
+                // Only what would wake something is looked at: one `lstat` per path, not for the events of `.git`.
+                let wakes = seen.0.is_some() || seen.1;
+                if wakes && DROP_EVENTS_BEFORE_START && predates(&event, begun) {
+                    (None, false)
+                } else {
+                    seen
+                }
+            }
             Err(_) => (Some(Hint::Lost), true),
         };
         if let Some(hint) = hint {
@@ -594,6 +643,35 @@ mod tests {
         .unwrap();
         let (hints, _rx) = tokio::sync::mpsc::unbounded_channel();
         assert!(start(&vault, hints, None).is_ok());
+    }
+
+    #[test]
+    fn only_what_changed_before_the_start_predates_it() {
+        use hub_testkit::scratch::Scratch;
+        let dir = Scratch::new("watch-predates");
+        let old = dir.join("old.md");
+        std::fs::write(&old, "x").unwrap();
+        // The clock of the file system may run in steps (NTFS); a margin either side of the start.
+        std::thread::sleep(Duration::from_millis(50));
+        let start = SystemTime::now();
+        std::thread::sleep(Duration::from_millis(50));
+        let new = dir.join("new.md");
+        std::fs::write(&new, "x").unwrap();
+        let at = |paths: &[&Path]| {
+            paths.iter().fold(Event::new(EventKind::Any), |e, p| {
+                e.add_path(p.to_path_buf())
+            })
+        };
+        assert!(predates(&at(&[&old]), start));
+        assert!(!predates(&at(&[&new]), start));
+        // All of it, or it is a change after the start.
+        assert!(!predates(&at(&[&old, &new]), start));
+        // Removed: there is no time to look at. A lost event names no path.
+        assert!(!predates(&at(&[&dir.join("gone.md")]), start));
+        assert!(!predates(&at(&[]), start));
+        // An old file written again is a change after the start.
+        std::fs::write(&old, "y").unwrap();
+        assert!(!predates(&at(&[&old]), start));
     }
 
     #[test]

@@ -110,7 +110,6 @@ jobs:
       # Known red on macOS only, red in both attempts of the first run (47714062818) and green on Windows; each is left
       # out by its exact name until its bug task of the tasks-vault is fixed, then its name goes from SKIPS:
       # - tasks-desktop/macos-tasks-hub-install-stoppt-den-laufenden-hub-nicht-the: the two install tests of cli.rs
-      # - tasks-desktop/macos-watcher-meldet-fsevents-nachzuegler-als-fs: four tests of events.rs, one of write_route.rs
       # With --exact a name that is no full test name skips nothing, so each step first lists the tests of the same cargo
       # call and tools/check-skips.mjs holds every name of SKIPS to that list; the --skips are made from the same SKIPS.
       - id: test_workspace
@@ -124,20 +123,11 @@ jobs:
           "${cargo[@]}" -- --list | node tools/check-skips.mjs $SKIPS
           skips=(); for name in $SKIPS; do skips+=(--skip "$name"); done
           "${cargo[@]}" -- --exact "${skips[@]}"
+      # None of hub-testkit is left out any more (the late events of FSEvents: tasks-desktop/macos-watcher-meldet-fsevents-
+      # nachzuegler-als-fs); a skip that comes back gets its SKIPS and the check of the step above.
       - id: test_testkit
         if: ${{ !cancelled() }}
-        env:
-          SKIPS: >-
-            events::a_client_can_ask_for_a_scan
-            events::the_timer_catches_what_the_watcher_did_not_see
-            events::the_timer_does_not_scan_for_nobody
-            events::what_tools_leave_behind_does_not_wake_the_scan
-            write_route::a_write_answers_before_the_scan_and_the_next_read_waits_for_it
-        run: |
-          cargo=(cargo test --locked --no-fail-fast -p hub-testkit)
-          "${cargo[@]}" -- --list | node tools/check-skips.mjs $SKIPS
-          skips=(); for name in $SKIPS; do skips+=(--skip "$name"); done
-          "${cargo[@]}" -- --test-threads=1 --exact "${skips[@]}"
+        run: cargo test --locked --no-fail-fast -p hub-testkit -- --test-threads=1
       # `nvim.<user>` is what the real Neovim of the engine tests makes itself on a Unix system (`nvim` and `nvim.0` on
       # Windows, job rust of ci.yml); every other name a test left fails the step.
       - name: The tests left nothing in the temp dir
