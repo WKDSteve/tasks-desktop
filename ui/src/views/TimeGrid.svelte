@@ -242,6 +242,73 @@
   function minutesAt(event: PointerEvent | MouseEvent, col: HTMLElement): number {
     return (event.clientY - col.getBoundingClientRect().top) / PX_PER_MIN;
   }
+  // Calendar entries move like meetings (Stefan's wish of 2026-12-14): the body moves (to another day of the week too),
+  // the lower edge changes the length, Shift with the arrows moves by a step of the grid or a day, Ctrl+Shift with up and
+  // down changes the length. Each goes through the write of the form (`time_set` on the version read; another day is
+  // `time_add` and `time_remove`), whose inverse is the Undo of the toast; a refusal is said and the entry stays.
+  const canMoveTime = $derived(app.canEditTime && !app.locked);
+  let entryDrag = $state<{ id: string; kind: DragKind; day: string; start: number; end: number; moved: boolean } | null>(null);
+  function placedEntry(p: PlacedEntry): { start: number; end: number } {
+    const d = entryDrag;
+    return d !== null && d.moved && d.id === p.entry.id && d.day === p.entry.date ? { start: d.start, end: d.end } : { start: p.start, end: p.end };
+  }
+  function entryDown(event: PointerEvent, p: PlacedEntry, kind: DragKind): void {
+    event.stopPropagation();
+    if (!canMoveTime || event.button !== 0 || app.saving || (byDay && kind === 'resize')) return;
+    origin = { x: event.clientX, y: event.clientY };
+    entryDrag = { id: p.entry.id, kind, day: p.entry.date, start: p.start, end: p.end, moved: false };
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+  }
+  function entryMove(event: PointerEvent, p: PlacedEntry): void {
+    if (entryDrag === null || entryDrag.id !== p.entry.id) return;
+    const dy = event.clientY - origin.y;
+    if (!entryDrag.moved && Math.abs(dy) < DRAG_PX && Math.abs(event.clientX - origin.x) < DRAG_PX) return;
+    const day = entryDrag.kind === 'move' ? (columnAt(event.clientX, event.clientY) ?? p.entry.date) : p.entry.date;
+    const span = byDay ? { start: p.start, end: p.end } : dragged(p, entryDrag.kind, dy / PX_PER_MIN, step ?? SNAP_MIN);
+    entryDrag = { ...entryDrag, day, ...span, moved: true };
+  }
+  async function entryUp(event: PointerEvent, p: PlacedEntry): Promise<void> {
+    const now = entryDrag;
+    entryDrag = null;
+    if (now === null || now.id !== p.entry.id || !now.moved) return;
+    suppressClick = true;
+    setTimeout(() => (suppressClick = false), 0);
+    if (event.type === 'pointercancel') return;
+    if (now.day === p.entry.date && now.start === p.start && now.end === p.end) return;
+    await putEntry(p.entry, now.day, now.start, now.end);
+  }
+  async function putEntry(e: TimeEntryItem, day: string, start: number, end: number): Promise<void> {
+    const form = { ...formOf(e), date: day, start: hhmm(start), end: end >= DAY_MIN ? '00:00' : hhmm(end) };
+    const ok = await app.saveTimeEntry(form, e);
+    // the same day keeps the id; another day gives the entry a new one, and the focus stays on the grid
+    if (ok && day === e.date) {
+      await tick();
+      root?.querySelector<HTMLElement>(`.entry[data-time-entry="${CSS.escape(e.id)}"]`)?.focus();
+    }
+  }
+  function entryKey(event: KeyboardEvent, p: PlacedEntry): void {
+    if (!canMoveTime || !event.shiftKey || event.altKey || event.metaKey || app.saving) return;
+    const k = event.key;
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    const by = step ?? 0;
+    const vertical = k === 'ArrowUp' ? -by : k === 'ArrowDown' ? by : 0;
+    if (event.ctrlKey) {
+      if (vertical === 0) return;
+      const end = Math.min(DAY_MIN, Math.max(p.start + leastLength(by), snap(p.end + vertical, by)));
+      void putEntry(p.entry, p.entry.date, p.start, end);
+      return;
+    }
+    const days = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0;
+    if (days === 0 && vertical === 0) return;
+    const span = vertical === 0 ? { start: p.start, end: p.end } : dragged(p, 'move', vertical, by);
+    void putEntry(p.entry, days === 0 ? p.entry.date : addDays(p.entry.date, days), span.start, span.end);
+  }
+  const openEntryOf = (e: TimeEntryItem): void => {
+    if (!suppressClick) openEntry(e);
+  };
+
   const canSketch = $derived(makes === 'time' ? app.canEditTime : app.canMakeMeetings);
   function sketchDown(event: PointerEvent, day: string): void {
     if (!canSketch || app.locked || event.button !== 0 || event.target !== event.currentTarget) return;
@@ -386,25 +453,43 @@
           ondblclick={(e) => sketchDouble(e, day)}
         >
           {#each time.timed.get(day) ?? [] as p (p.entry.id)}
+            {@const at = placedEntry(p)}
             <button
               type="button"
               class="entry type-{p.entry.type}"
               class:faint={p.entry.type === 'away' || p.entry.type === 'break'}
               class:edited={p.entry.edited}
               class:running={running(p)}
-              style:top="{top(p.start)}px"
-              style:height="{top(drawnEnd(p.start, p.end, least) - p.start)}px"
+              class:movable={canMoveTime}
+              class:dragging={entryDrag?.id === p.entry.id && entryDrag.moved && entryDrag.day !== day}
+              style:top="{top(at.start)}px"
+              style:height="{top(drawnEnd(at.start, at.end, least) - at.start)}px"
               style:left="calc(var(--lane) * {p.col / p.cols})"
               style:width="calc(var(--lane) / {p.cols} - 2px)"
               title={placedLabel(p)}
               aria-label={placedLabel(p)}
               data-time-entry={p.entry.id}
               data-running={running(p) ? '' : undefined}
-              onpointerdown={(e) => e.stopPropagation()}
+              onpointerdown={(e) => entryDown(e, p, 'move')}
+              onpointermove={(e) => entryMove(e, p)}
+              onpointerup={(e) => void entryUp(e, p)}
+              onpointercancel={(e) => void entryUp(e, p)}
+              onkeydown={(e) => entryKey(e, p)}
               ondblclick={(e) => e.stopPropagation()}
-              onclick={() => openEntry(p.entry)}
+              onclick={() => openEntryOf(p.entry)}
             >
-              <span aria-hidden="true"><span class="span" data-span>{spanText(p.start, p.end)}</span> {p.entry.title || typeName(p.entry.type)}</span>
+              <span aria-hidden="true"><span class="span" data-span>{spanText(at.start, at.end)}</span> {p.entry.title || typeName(p.entry.type)}</span>
+              {#if canMoveTime && !byDay}
+                <span
+                  class="edge"
+                  role="presentation"
+                  data-time-resize={p.entry.id}
+                  onpointerdown={(e) => entryDown(e, p, 'resize')}
+                  onpointermove={(e) => entryMove(e, p)}
+                  onpointerup={(e) => void entryUp(e, p)}
+                  onpointercancel={(e) => void entryUp(e, p)}
+                ></span>
+              {/if}
             </button>
           {/each}
           {#each blocksOnDay(day) as b (b.meeting.id)}
@@ -470,6 +555,10 @@
             {@const ghost = drag}
             <div class="block dragging" style:top="{top(ghost.start)}px" style:height="{top(ghost.end - ghost.start)}px" style:left="1px" style:width="calc(100% - 3px)" aria-hidden="true"></div>
           {/if}
+          {#if entryDrag !== null && entryDrag.moved && entryDrag.day === day && !(time.timed.get(day) ?? []).some((p) => p.entry.id === entryDrag?.id)}
+            {@const ghost = entryDrag}
+            <div class="entry ghost" style:top="{top(ghost.start)}px" style:height="{top(ghost.end - ghost.start)}px" style:left="0" style:width="calc(var(--lane) - 2px)" aria-hidden="true" data-time-ghost></div>
+          {/if}
           {#if sketch !== null && sketch.day === day && sketched !== null}
             <div class="sketch" style:top="{top(sketched.start)}px" style:height="{top(sketched.length)}px" aria-hidden="true"></div>
           {/if}
@@ -496,6 +585,17 @@
     text-align: start;
     cursor: pointer;
     z-index: 1;
+  }
+  .entry.movable {
+    cursor: grab;
+    touch-action: none;
+  }
+  .entry.dragging {
+    opacity: 0.4;
+  }
+  .entry.ghost {
+    border-style: dashed;
+    pointer-events: none;
   }
   .entry.running {
     border-bottom: 2px dashed var(--time-color, var(--muted));

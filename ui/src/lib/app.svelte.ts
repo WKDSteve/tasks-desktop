@@ -3301,6 +3301,12 @@ export class App {
         inverses.push({ op: 'set_body', id: inv.id, body: inv.body, ...(inv.if_match ? { if_match: inv.if_match } : {}) });
         continue;
       }
+      // A calendar entry: the engine's inverse is the operation as it goes out (`time_set` with the old fields, `time_remove`
+      // of one added, `time_add` of one removed, on the version the change left).
+      if (inv.op === 'time_set' || inv.op === 'time_remove' || inv.op === 'time_add') {
+        inverses.push(inv as unknown as Op);
+        continue;
+      }
       // A view: made is taken back by deleting it, changed or deleted by saving the view as it was (the engine's).
       if (inv.op === 'view_delete') {
         // The engine deletes a view only on the version read: without it there is no way back to offer.

@@ -1147,6 +1147,12 @@ export class FakeHub {
         ...(op.op === 'contact_delete'
           ? { inverse: { op: 'contact_new', id: op.id, name: 'Gone Person', fields: { emails: ['gone@example.org'] }, body: '\n## Notes\nkept\n' } }
           : {}),
+        // A calendar entry, as the engine answers: changed by its old fields, added by removing it, removed by adding it again.
+        ...(op.op === 'time_set' ? { inverse: { op: 'time_set', id: op.id, patch: { start: '09:00', end: '10:00' }, if_match: 't-after' } } : {}),
+        ...(op.op === 'time_add' ? { inverse: { op: 'time_remove', id: `${op.area}/${op.date}#1`, if_match: 't-added' } } : {}),
+        ...(op.op === 'time_remove'
+          ? { inverse: { op: 'time_add', id: op.id.split('#')[0], entry: { start: '09:00', end: '10:00', type: 'work' }, if_match: 't-left' } }
+          : {}),
         // A view made is taken back by deleting it; a view changed or deleted by saving the old one (as the engine does).
         ...(op.op === 'view_save' && op.id === undefined
           ? { inverse: { op: 'view_delete', id: `${op.area}/made-view`, if_match: 'v-made' } }
