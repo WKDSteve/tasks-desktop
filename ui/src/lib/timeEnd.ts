@@ -1,0 +1,37 @@
+// "End open" and "end now" of a calendar entry (way A of Stefan's wish of 2026-12-14): the end stays a plain range in the
+// file; these only fill the form and mark a running entry. Apart from `timeEntries` so the start of the page stays small
+// (only the form and the hour grid, both loaded later, take them).
+import type { TimeEntryItem } from './contract';
+import { clockOf, minutesOf } from './timeEntries';
+
+/**
+ * The end of an entry whose end is not known yet ("end open"): the beginning and one step of the grid (a quarter hour
+ * when the grid has none), a plain range the engine counts until the end is set; never past midnight (`00:00`). Null
+ * when the beginning is no time.
+ */
+export function openEnd(start: string, step: number | null): string | null {
+  const from = minutesOf(start);
+  if (from === null) return null;
+  const to = Math.min(24 * 60, from + Math.max(1, step ?? 15));
+  return to === 24 * 60 ? '00:00' : clockOf(to);
+}
+
+/**
+ * "End now" of a form at the wall time `at` (`YYYY-MM-DDTHH:MM`): the minute of now, offered only on the day of the
+ * entry and when now is after its beginning; else null.
+ */
+export function endNow(date: string, start: string, at: string): string | null {
+  const from = minutesOf(start);
+  if (from === null || at.slice(0, 10) !== date) return null;
+  const now = minutesOf(at.slice(11, 16));
+  return now !== null && now > from ? clockOf(now) : null;
+}
+
+/** An entry still running at the wall time `at`: on that day, begun and not yet ended (a range of "end open"). */
+export function runningAt(entry: Pick<TimeEntryItem, 'date' | 'all_day' | 'start' | 'end'>, at: string): boolean {
+  if (entry.all_day || entry.date !== at.slice(0, 10)) return false;
+  const from = minutesOf(entry.start);
+  const to = minutesOf(entry.end === '00:00' ? '24:00' : entry.end);
+  const now = minutesOf(at.slice(11, 16));
+  return from !== null && to !== null && now !== null && from <= now && now < to;
+}

@@ -11,6 +11,7 @@
   import type { App } from '../lib/app.svelte';
   import { parseDate, type Mark } from '../lib/calendar';
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
+  import { runningAt } from '../lib/timeEnd';
   import { drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout } from '../lib/timeEntries';
   import { lineOf, minDrawnMinutes, pxPerHour, stepOf } from '../lib/gridStep';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
@@ -102,7 +103,9 @@
     x.minutes > 0
       ? t('time.sum.minutes', { type: typeName(x.type), hours: hoursText(x.minutes) })
       : t('time.sum.days', { type: typeName(x.type), n: x.days });
-  const placedLabel = (p: PlacedEntry): string => entryLabel(p.entry);
+  // An entry begun and not yet ended (a range of "end open" until "end now") shows a dashed lower edge and says so.
+  const running = (p: PlacedEntry): boolean => runningAt(p.entry, nowAt);
+  const placedLabel = (p: PlacedEntry): string => [entryLabel(p.entry), running(p) ? t('time.running') : ''].filter((x) => x !== '').join(' · ');
 
   // The line of now moves on every minute.
   let minute = $state(0);
@@ -388,6 +391,7 @@
               class="entry type-{p.entry.type}"
               class:faint={p.entry.type === 'away' || p.entry.type === 'break'}
               class:edited={p.entry.edited}
+              class:running={running(p)}
               style:top="{top(p.start)}px"
               style:height="{top(drawnEnd(p.start, p.end, least) - p.start)}px"
               style:left="calc(var(--lane) * {p.col / p.cols})"
@@ -395,6 +399,7 @@
               title={placedLabel(p)}
               aria-label={placedLabel(p)}
               data-time-entry={p.entry.id}
+              data-running={running(p) ? '' : undefined}
               onpointerdown={(e) => e.stopPropagation()}
               ondblclick={(e) => e.stopPropagation()}
               onclick={() => openEntry(p.entry)}
@@ -491,6 +496,9 @@
     text-align: start;
     cursor: pointer;
     z-index: 1;
+  }
+  .entry.running {
+    border-bottom: 2px dashed var(--time-color, var(--muted));
   }
   .entry.faint {
     border-style: dashed;

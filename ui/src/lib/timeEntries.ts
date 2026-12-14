@@ -54,7 +54,7 @@ export function minutesOf(text: string | undefined): number | null {
 }
 
 /** `HH:MM` of minutes since midnight (0..1439). */
-const clockOf = (minutes: number): string => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+export const clockOf = (minutes: number): string => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
 /**
  * The end of a form when its beginning changes from `before` to `after`, as calendar programs do: the end moves along and

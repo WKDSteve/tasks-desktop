@@ -8,7 +8,11 @@
   import { areaLabel } from '../lib/filter';
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
+  import { calendarGrid } from '../lib/calendarGrid.svelte';
+  import { stepOf } from '../lib/gridStep';
+  import { endNow, openEnd } from '../lib/timeEnd';
   import { endFollowingStart, minutesOf, TIME_REASONS, TIME_TYPES, type TimeEntryForm } from '../lib/timeEntries';
+  import { wallTime } from '../lib/zones';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -41,6 +45,22 @@
     form !== null && !form.allDay && ((minutesOf(form.start) ?? 0) >= (minutesOf(form.end === '00:00' ? '24:00' : form.end) ?? 0)),
   );
   const canSave = $derived(editable && form !== null && form.area !== '' && form.date !== '' && !badTime && !busy && !app.saving);
+
+  // "End open": the beginning and a step of the grid, a plain range until "end now" sets the end (the engine stores a
+  // range only). "End now" is offered on the day of the entry once now is after its beginning, and takes the minute of
+  // the click.
+  const nowText = (): string => wallTime(app.nowMs());
+  const nowOffered = $derived(form !== null && !form.allDay && endNow(form.date, form.start, nowText()) !== null);
+  function endOpen(): void {
+    if (!form) return;
+    const end = openEnd(form.start, stepOf(calendarGrid(app)));
+    if (end !== null) form.end = end;
+  }
+  function endAtNow(): void {
+    if (!form) return;
+    const end = endNow(form.date, form.start, nowText());
+    if (end !== null) form.end = end;
+  }
 
   async function save(e: SubmitEvent): Promise<void> {
     e.preventDefault();
@@ -115,6 +135,14 @@
               <input type="time" bind:value={form.end} required aria-describedby="time-entry-bad" data-time-end />
             </label>
           </div>
+          {#if editable}
+            <div class="row ends">
+              <button type="button" onclick={endOpen} data-hint={t('hint.form.time.end_open')} data-time-end-open>{t('time.form.end_open')}</button>
+              {#if nowOffered}
+                <button type="button" onclick={endAtNow} data-hint={t('hint.form.time.end_now')} data-time-end-now>{t('time.form.end_now')}</button>
+              {/if}
+            </div>
+          {/if}
           <p id="time-entry-bad" class="bad" class:hidden={!badTime} role="status">{t('time.form.bad_time')}</p>
         {/if}
         <div class="row">
