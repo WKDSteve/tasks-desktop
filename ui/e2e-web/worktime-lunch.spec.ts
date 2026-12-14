@@ -29,9 +29,8 @@ test('"Lunch break" writes 12:07-12:37 break today, first in the bar with "New e
   const add = bar.locator('[data-worktime-add]');
   const lunch = add.locator('[data-worktime-lunch]');
   await expect(lunch).toBeVisible({ timeout: 30_000 });
-  // first by Tab too: the first button of the bar is "New entry", then "Lunch break"
+  // first by Tab too: the first button of the bar is "New entry", and "Lunch break" is in its group, before the steps
   await expect(bar.locator('button').first()).toHaveAttribute('data-worktime-new', '');
-  await expect(bar.locator('button').nth(1)).toHaveAttribute('data-worktime-lunch', '');
   const navBox = (await bar.locator('.nav').boundingBox())!;
   expect((await add.boundingBox())!.x).toBeLessThan(navBox.x);
   expect(await violations(page)).toEqual([]);

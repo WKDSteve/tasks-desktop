@@ -375,3 +375,80 @@ describe('Worktime: a new entry and a lunch break, first in the bar', () => {
     expect(lunchButton(host)).toBeNull();
   });
 });
+
+describe('Worktime: work from now', () => {
+  const workButton = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('[data-worktime-work]');
+  const added = (m: Made) => m.hub.sent.at(-1)!.ops[0] as unknown as { op: string; area: string; date: string; entry: { start: string; end: string; type: string } };
+
+  it('writes work today from now for one step of the grid, without the form, and the message takes it back', async () => {
+    const { m, root } = await show();
+    const button = workButton(root)!;
+    expect(button.textContent?.trim()).toBe('Arbeit ab jetzt');
+    expect(button.dataset.hint).toContain('10:00–10:15');
+    button.click();
+    await until(() => m.hub.sent.length > 0);
+    expect(added(m)).toEqual({ op: 'time_add', area: m.app.timeArea, date: TODAY, entry: expect.objectContaining({ start: '10:00', end: '10:15', type: 'work' }) });
+    expect(m.app.timeDraft).toBeNull();
+    await until(() => m.app.toast?.undo !== undefined);
+    expect(m.app.toast?.undo?.map((op) => op.op)).toEqual(['time_remove']);
+  });
+
+  it('takes the step of the chosen grid', async () => {
+    // kept for the vault the hub reads (`calendarGrid`), as a choice of an earlier visit
+    const { m, root } = await show(CAPS, new Map([['tasks-desktop.grid', JSON.stringify([['main', 'hour']])]]));
+    workButton(root)!.click();
+    await until(() => m.hub.sent.length > 0);
+    expect(added(m).entry).toEqual(expect.objectContaining({ start: '10:00', end: '11:00' }));
+  });
+
+  it('stops at midnight late in the day', async () => {
+    const { m, root } = await show(CAPS, new Map(), new Date(`${TODAY}T23:55:00`).getTime());
+    workButton(root)!.click();
+    await until(() => m.hub.sent.length > 0);
+    expect(added(m).entry.start).toBe('23:55');
+    expect(['00:00', '24:00']).toContain(added(m).entry.end);
+  });
+
+  it('is not offered without time_ops', async () => {
+    const { root } = await show(['time_entries', 'time_stats']);
+    expect(workButton(root)).toBeNull();
+  });
+});
+
+describe('Worktime: the quick buttons read now at the click', () => {
+  const at = (clock: string) => new Date(`${TODAY}T${clock}`).getTime();
+  const sentEntry = (m: Made) => (m.hub.sent.at(-1)!.ops[0] as unknown as { entry: { start: string; end: string } }).entry;
+
+  it('writes the minute of the click, not the one of the last tick', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const { m, root } = await show(CAPS, new Map(), at('10:00:30'));
+      // forty seconds on, no tick yet: the minute is 10:01
+      (m.app.env as { now: () => number }).now = () => at('10:01:10');
+      root.querySelector<HTMLButtonElement>('[data-worktime-lunch]')!.click();
+      await until(() => m.hub.sent.length === 1);
+      expect(sentEntry(m)).toEqual(expect.objectContaining({ start: '10:01', end: '10:31' }));
+      // the buttons stay while the write is on its way, disabled, so the one pressed keeps the focus
+      expect(root.querySelector<HTMLButtonElement>('[data-worktime-work]')!.disabled).toBe(true);
+      await until(() => root.querySelector<HTMLButtonElement>('[data-worktime-work]')!.disabled === false);
+      root.querySelector<HTMLButtonElement>('[data-worktime-work]')!.click();
+      await until(() => m.hub.sent.length === 2);
+      expect(sentEntry(m)).toEqual(expect.objectContaining({ start: '10:01', end: '10:16' }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('writes no lunch break when the click comes after 23:30, though the button is still there', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const { m, root } = await show(CAPS, new Map(), at('23:30:30'));
+      (m.app.env as { now: () => number }).now = () => at('23:31:05');
+      root.querySelector<HTMLButtonElement>('[data-worktime-lunch]')!.click();
+      await settle();
+      expect(m.hub.sent).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

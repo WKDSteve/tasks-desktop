@@ -11,8 +11,8 @@
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import { gridOf, heatLevel, monthsOf, periodOf, stepPeriod } from '../lib/taskCalendar';
   import { emptyForm, hoursText, layoutEntries, typeKey } from '../lib/timeEntries';
-  import { minDrawnMinutes } from '../lib/gridStep';
-  import { lunchBreak } from '../lib/timeEnd';
+  import { minDrawnMinutes, stepOf } from '../lib/gridStep';
+  import { lunchBreak, openEnd } from '../lib/timeEnd';
   import { wallTime } from '../lib/zones';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { WORKTIME_SPANS, type WorktimeSpan } from '../lib/worktime';
@@ -181,6 +181,9 @@
   const planDays = $derived(chosen === null ? [] : [chosen]);
   const planLayout = $derived(layoutEntries(planDoc?.items ?? [], planDays, undefined, minDrawnMinutes(calendarGrid(app))));
   const canNew = $derived(app.canEditTime && !app.locked);
+  // The buttons of the bar stay while a write is on its way, only disabled (`locked`): a button taken away would take
+  // the focus of the one just pressed with it.
+  const canQuick = $derived(app.canEditTime);
   const newEntry = (): void => app.openTimeEntry(emptyForm(app.timeArea, chosen ?? (app.today >= period.from && app.today <= period.to ? app.today : period.from)));
   // "Lunch break" (Stefan's wish of 2026-12-14): half an hour of break today from now, written at once (the toast offers
   // the way back). The minute ticks so that it is not offered past 23:30 (it would run past midnight) and its hint
@@ -190,10 +193,27 @@
     const timer = setInterval(() => (minute += 1), 60_000);
     return () => clearInterval(timer);
   });
-  const lunch = $derived((void minute, canNew && app.timeArea !== '' ? lunchBreak(wallTime(app.nowMs())) : null));
+  // What a click writes is read at the click, never from the tick (it counts from the mount, not from the full minute).
+  const lunchNow = () => (canQuick && app.timeArea !== '' ? lunchBreak(wallTime(app.nowMs())) : null);
+  const lunch = $derived((void minute, lunchNow()));
+  // "Work from now" (Stefan's choice of 2026-12-14): an entry of work today from the minute of now for one step of the
+  // grid (a quarter hour when it has none), its end left open (way A) and set later with "end now"; never past midnight
+  // (`openEnd` stops at 00:00, so at 23:55 it is shorter).
+  const workNow = () => {
+    if (!canQuick || app.timeArea === '') return null;
+    const at = wallTime(app.nowMs());
+    const start = at.slice(11, 16);
+    const end = openEnd(start, stepOf(calendarGrid(app)));
+    return end === null ? null : { date: at.slice(0, 10), start, end };
+  };
+  const work = $derived((void minute, workNow()));
+  const takeWork = (): void => {
+    const span = workNow();
+    if (span !== null && !app.locked) void app.saveTimeEntry(emptyForm(app.timeArea, span.date, span.start, span.end), null);
+  };
   const takeLunch = (): void => {
-    if (lunch === null) return;
-    void app.saveTimeEntry({ ...emptyForm(app.timeArea, lunch.date, lunch.start, lunch.end), type: 'break' }, null);
+    const span = lunchNow();
+    if (span !== null && !app.locked) void app.saveTimeEntry({ ...emptyForm(app.timeArea, span.date, span.start, span.end), type: 'break' }, null);
   };
 
   // The table: the days of a week or a month, the months of a year.
@@ -246,11 +266,16 @@
     </div>
     {#if app.canTimeStats}
       <div class="bar">
-        {#if canNew}
+        {#if canQuick}
           <div class="add" data-worktime-add>
-            <button type="button" onclick={newEntry} data-worktime-new>{t('time.new')}</button>
+            <button type="button" onclick={newEntry} disabled={app.locked} data-worktime-new>{t('time.new')}</button>
+            {#if work !== null}
+              <button type="button" onclick={takeWork} disabled={app.locked} data-hint={t('worktime.work.hint', { start: work.start, end: work.end })} data-worktime-work
+                >{t('worktime.work')}</button
+              >
+            {/if}
             {#if lunch !== null}
-              <button type="button" onclick={takeLunch} data-hint={t('worktime.lunch.hint', { start: lunch.start, end: lunch.end })} data-worktime-lunch
+              <button type="button" onclick={takeLunch} disabled={app.locked} data-hint={t('worktime.lunch.hint', { start: lunch.start, end: lunch.end })} data-worktime-lunch
                 >{t('worktime.lunch')}</button
               >
             {/if}
