@@ -92,6 +92,15 @@ describe('layoutEntries', () => {
     expect(lay.timed.has('2026-12-09')).toBe(false);
   });
 
+  it('sets short entries close to one another side by side, as they are drawn one line high', () => {
+    const lay = layoutEntries([item('a#1', D, '08:00', '08:10'), item('a#2', D, '08:10', '08:20'), item('a#3', D, '09:00', '09:10')], [D]);
+    expect((lay.timed.get(D) ?? []).map((p) => [p.entry.id, p.col, p.cols])).toEqual([
+      ['a#1', 0, 2],
+      ['a#2', 1, 2],
+      ['a#3', 0, 1],
+    ]);
+  });
+
   it('leaves out the types the filter does not show, and an entry without a valid time', () => {
     const lay = layoutEntries(
       [item('a#1', D, '09:00', '10:00'), item('a#2', D, '11:00', '12:00', { type: 'away' }), item('a#3', D, '13:00', '12:00')],

@@ -1,10 +1,11 @@
 // The calendar entries that are no meetings (`tasks.time_entries`, capability `time_entries`) as the calendar lays them
 // out: the day-long ones above the grid, the timed ones in a lane of their own beside the meetings, overlapping ones
-// side by side; the sums the engine counted, per day and type; the form of an entry made into the request the engine
+// side by side (as drawn: a short one is drawn one line high); the sums the engine counted, per day and type; the form of an entry made into the request the engine
 // judges. The page computes no rule of an entry (WEB-13): whether a time is valid, an import's merge and the sums are
 // the engine's word. Pure.
 
 import type { TimeEntryItem, TimeSum } from './contract';
+import { drawnEnd } from './timeGrid';
 
 /** The types the engine knows, in its order (`time_entries.TYPES`); the document names them too (`types`). */
 export const TIME_TYPES = ['work', 'break', 'away', 'absence', 'travel', 'note'] as const;
@@ -124,14 +125,15 @@ export function layoutEntries(items: readonly TimeEntryItem[], days: readonly st
       for (const p of group) p.cols = cols;
       group = [];
     };
+    // by the span drawn, not the time: a short entry is drawn longer than it lasts (`MIN_DRAWN`)
     for (const p of list) {
       if (group.length > 0 && p.start >= groupEnd) close();
-      const busy = new Set(group.filter((q) => q.end > p.start).map((q) => q.col));
+      const busy = new Set(group.filter((q) => drawnEnd(q.start, q.end) > p.start).map((q) => q.col));
       let col = 0;
       while (busy.has(col)) col += 1;
       p.col = col;
       group.push(p);
-      groupEnd = Math.max(groupEnd, p.end);
+      groupEnd = Math.max(groupEnd, drawnEnd(p.start, p.end));
     }
     close();
     timed.set(day, list);

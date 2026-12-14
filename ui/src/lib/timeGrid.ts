@@ -16,6 +16,13 @@ export const SNAP_MIN = 15;
 export const DAY_MIN = 24 * 60;
 /** The shortest meeting a drag makes. */
 export const MIN_LENGTH = 15;
+/**
+ * The shortest span a block is drawn with: one line of text (at 0.8 px a minute, 20 px). Blocks are put side by side by
+ * the span they are drawn with, so that two short meetings close to one another never cover each other.
+ */
+export const MIN_DRAWN = 25;
+/** The end a block of `start` to `end` is drawn to: at least `MIN_DRAWN` long, but not past the end of the day. */
+export const drawnEnd = (start: number, end: number): number => Math.max(end, Math.min(DAY_MIN, start + MIN_DRAWN));
 /** A meeting without an end is drawn this long. */
 export const DEFAULT_LENGTH = 30;
 
@@ -67,7 +74,7 @@ export function spanOn(m: Pick<MeetingEntry, 'starts_at' | 'ends_at' | 'all_day'
   return end > start ? { start, end, clipped } : null;
 }
 
-/** Put overlapping blocks side by side: the column of each and the number of columns of its cluster. */
+/** Put overlapping blocks side by side (as drawn, see `MIN_DRAWN`): the column of each and the number of columns of its cluster. */
 export function layoutColumns(blocks: Block[]): Block[] {
   const sorted = blocks.toSorted((a, b) => a.start - b.start || b.end - a.end || a.meeting.id.localeCompare(b.meeting.id));
   let cluster: Block[] = [];
@@ -79,16 +86,18 @@ export function layoutColumns(blocks: Block[]): Block[] {
     columnEnds = [];
     clusterEnd = -1;
   };
+  // by the span drawn, not the time: a short block is drawn longer than it lasts (`MIN_DRAWN`)
   for (const block of sorted) {
+    const end = drawnEnd(block.start, block.end);
     if (cluster.length > 0 && block.start >= clusterEnd) close();
-    let col = columnEnds.findIndex((end) => end <= block.start);
+    let col = columnEnds.findIndex((e) => e <= block.start);
     if (col < 0) {
       col = columnEnds.length;
-      columnEnds.push(block.end);
-    } else columnEnds[col] = block.end;
+      columnEnds.push(end);
+    } else columnEnds[col] = end;
     block.col = col;
     cluster.push(block);
-    clusterEnd = Math.max(clusterEnd, block.end);
+    clusterEnd = Math.max(clusterEnd, end);
   }
   close();
   // A conflict: two meetings that are not cancelled share some time, and neither says `overlap: ok`.

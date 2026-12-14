@@ -16,6 +16,8 @@ import {
   filterMeetings,
   hhmm,
   layoutColumns,
+  drawnEnd,
+  MIN_DRAWN,
   meetingsByDay,
   movePatch,
   NO_FILTER,
@@ -81,6 +83,18 @@ describe('layoutColumns', () => {
   });
   it('does not call meetings that only touch a conflict', () => {
     expect(place(at([['a', '10:00', '11:00'], ['b', '11:00', '12:00']]))).toEqual({ a: '0/1', b: '0/1' });
+  });
+  it('sets short meetings close to one another side by side, as they are drawn, without calling them a conflict', () => {
+    // 13:00-13:05 and 13:05-13:10 do not overlap, but each is drawn one line high (MIN_DRAWN)
+    expect(place(at([['a', '13:00', '13:05'], ['b', '13:05', '13:10']]))).toEqual({ a: '0/2', b: '1/2' });
+    expect(place(at([['a', '11:00', '11:15'], ['b', '11:15', '11:30'], ['c', '11:30', '11:45']]))).toEqual({ a: '0/2', b: '1/2', c: '0/2' });
+    // far enough apart to be drawn one below the other
+    expect(place(at([['a', '13:00', '13:05'], ['b', '13:25', '13:30']]))).toEqual({ a: '0/1', b: '0/1' });
+  });
+  it('draws a short block one line high, but not past midnight', () => {
+    expect(drawnEnd(600, 605)).toBe(600 + MIN_DRAWN);
+    expect(drawnEnd(600, 660)).toBe(660);
+    expect(drawnEnd(1435, 1440)).toBe(1440);
   });
   it('does not count a cancelled meeting as a conflict, but still sets it beside the other', () => {
     const blocks = layoutColumns([

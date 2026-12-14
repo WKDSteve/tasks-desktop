@@ -30,6 +30,7 @@
     quarterRange,
     SLOT_MIN,
     SNAP_MIN,
+    drawnEnd,
     VISIBLE_FROM,
     type Block,
     type DragKind,
@@ -345,7 +346,7 @@
               class:faint={p.entry.type === 'away' || p.entry.type === 'break'}
               class:edited={p.entry.edited}
               style:top="{top(p.start)}px"
-              style:height="{Math.max(top(p.end - p.start), 10)}px"
+              style:height="{top(drawnEnd(p.start, p.end) - p.start)}px"
               style:left="calc(var(--lane) * {p.col / p.cols})"
               style:width="calc(var(--lane) / {p.cols} - 2px)"
               title={placedLabel(p)}
@@ -370,7 +371,7 @@
                 class:clipped={b.clipped}
                 class:dragging={drag?.id === b.meeting.id && drag.moved && drag.day !== day}
                 style:top="{top(at.start)}px"
-                style:height="{Math.max(top(at.end - at.start), 12)}px"
+                style:height="{top(drawnEnd(at.start, at.end) - at.start)}px"
                 style:left="calc({(b.col / b.cols) * 100}% + var(--lane, 0%) * {1 - b.col / b.cols} + 1px)"
                 style:width="calc({100 / b.cols}% - var(--lane, 0%) / {b.cols} - 3px)"
                 data-meeting={b.meeting.id}
