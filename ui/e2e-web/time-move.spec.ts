@@ -41,11 +41,16 @@ test('a calendar entry is dragged, made longer, moved to the next day, and Undo 
   const entry = grid.locator(`.entry[data-time-entry="lib.nvim/${day()}#1"]`);
   await expect(entry).toBeVisible({ timeout: 30_000 });
   await grid.locator('.scroll').evaluate((el) => (el.scrollTop = 8 * 48));
+  // the day file can show a write before its answer is back; until then the entry takes no drag and no key (not
+  // `movable`, `app.locked`): each step waits for the write before it to be done
+  const ready = () => expect(entry).toHaveClass(/\bmovable\b/, { timeout: 15_000 });
 
+  await ready();
   // the body an hour down (48 px an hour in the grid of a quarter hour)
   await drag(page, entry.locator('[data-span]'), 48);
   await expect.poll(async () => (await disk(page))[file], { timeout: 15_000 }).toContain('- 10:00-11:00 work: Move t001');
 
+  await ready();
   // the lower edge half an hour down
   await drag(page, entry.locator('[data-time-resize]'), 24);
   await expect.poll(async () => (await disk(page))[file], { timeout: 15_000 }).toContain('- 10:00-11:30 work: Move t001');
@@ -54,6 +59,7 @@ test('a calendar entry is dragged, made longer, moved to the next day, and Undo 
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(async () => (await disk(page))[file], { timeout: 15_000 }).toContain('- 10:00-11:00 work: Move t001');
 
+  await ready();
   // Shift+right: to the next day's file
   await entry.focus();
   await page.keyboard.press('Shift+ArrowRight');
