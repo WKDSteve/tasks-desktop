@@ -1594,9 +1594,18 @@ export const OPS_ALLOWED = [
   'append_note',
   'reopen',
   'set_body',
+  'set_section',
   'view_save',
   'view_delete',
   'attach',
+  // the meetings (capability `meeting_ops`): their files are files of the folder like any task's, the engine in the page
+  // writes them; `board_save` is not here (as in the Rust hub: a board is saved through `board`)
+  'meeting_new',
+  'meeting_set',
+  'meeting_close',
+  'meeting_capture',
+  'meeting_attend',
+  'meeting_followups',
   // the learning paths: the state (and XP) of a point, a point made a task and taken back, a reward granted, the levels
   'node_set',
   'promote',

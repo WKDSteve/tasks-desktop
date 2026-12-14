@@ -1,10 +1,11 @@
 // The grid of the hour grid in the single-file page (Stefan's wish of 2026-12-14): chosen beside "Show", it is what a
-// drag over empty time snaps to (the form of the new meeting shows it), the lines follow it, and it stays for the folder.
-// The grid of whole days makes a day-long meeting and offers no edge. Moving a meeting is the DOM tests' (the keys) and
-// the hub's browser tests'. The titles are invented.
+// drag over empty time and a drag of a meeting snap to (the form of the new meeting and the file on the fake disk show
+// it), the lines follow it, and it stays for the folder. The grid of whole days makes a day-long meeting and offers no
+// edge. And the meetings are written at all: made with a participant, moved by a key and by the mouse. The titles are
+// invented.
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openVault, vaultFiles, violations, watchPage } from './page';
+import { disk, openVault, vaultFiles, violations, watchPage } from './page';
 
 /** A day on the wall of this machine, `YYYY-MM-DD`, `n` days from today. */
 function day(n = 0): string {
@@ -90,4 +91,60 @@ test('the choice stays for the folder when the page is opened again', async ({ p
   await page.getByText('Eta tests').first().waitFor({ timeout: 30_000 });
   await week(page);
   await expect(page.locator('[data-calendar-step]')).toHaveValue('half');
+});
+
+/** Press the mouse near the top of `from`, move it by `dy` in steps, let go. */
+async function dragBy(page: Page, from: Locator, dy: number): Promise<void> {
+  await from.scrollIntoViewIfNeeded();
+  const box = (await from.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + Math.min(box.height / 2, 8);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + dy / 2, { steps: 5 });
+  await page.mouse.move(x, y + dy, { steps: 5 });
+  await page.mouse.up();
+}
+
+const timeOf = async (page: Page, file: string): Promise<string | undefined> => /^time: "?(\d\d:\d\d)"?$/m.exec((await disk(page))[file] ?? '')?.[1];
+
+test('a meeting is made with a participant, moved by a key and dragged to the next full hour', async ({ page }) => {
+  const seen = await watchPage(page);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await openVault(page, { ...vaultFiles(), [FILE]: MEETING });
+  const grid = await week(page);
+
+  // made: the form from a drag over empty time, a participant, the file with its section of participants
+  await sketch(page, grid, 15 * 60, 16 * 60);
+  const form = page.getByRole('dialog', { name: 'New meeting' });
+  await form.locator('[data-meeting-title]').fill('Grid g002');
+  await form.getByRole('button', { name: 'Add a participant' }).click();
+  await form.getByPlaceholder('Name').fill('Rick');
+  await form.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(form).toHaveCount(0, { timeout: 15_000 });
+  // the area the form offers first; the file of the meeting is below its MEETINGS
+  const made = new RegExp(`/MEETINGS/grid-g002-${day()}\\.md$`);
+  await expect.poll(async () => Object.keys(await disk(page)).find((f) => made.test(f)), { timeout: 15_000 }).toBeTruthy();
+  const file = Object.keys(await disk(page)).find((f) => made.test(f))!;
+  await expect.poll(async () => (await disk(page))[file], { timeout: 15_000 }).toContain('Rick');
+  // its page opens; the participant is there (written with `set_section`)
+  const meetingPage = page.getByRole('dialog', { name: /Grid g002/ });
+  await expect(meetingPage.getByText('Rick')).toBeVisible();
+  await meetingPage.getByRole('button', { name: 'Close', exact: true }).last().click();
+  await expect(meetingPage).toHaveCount(0);
+
+  // moved by a key: a quarter hour
+  const open = grid.locator('.block[data-meeting="lib.nvim/grid-g001"] .open');
+  await open.focus();
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect.poll(() => timeOf(page, FILE), { timeout: 15_000 }).toBe('10:15');
+
+  // dragged with the grid of an hour: 40 minutes down (32 px) is the next full hour
+  await page.locator('[data-calendar-step]').selectOption('hour');
+  await expect(grid.locator('.block[data-meeting="lib.nvim/grid-g001"]')).toHaveCSS('top', `${615 * 0.8}px`, { timeout: 15_000 });
+  await dragBy(page, open, 32);
+  await expect.poll(() => timeOf(page, FILE), { timeout: 15_000 }).toBe('11:00');
+
+  expect(await violations(page)).toEqual([]);
+  expect(seen.errors).toEqual([]);
 });

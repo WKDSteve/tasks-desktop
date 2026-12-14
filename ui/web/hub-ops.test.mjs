@@ -95,15 +95,16 @@ test('a plain request of ops goes to the write path as it is, and its answer is 
 
 // The page asks the same hub in both variants: an operation the Rust hub lets through and this one refuses (or the other
 // way round) works in the app and fails in the browser. The list of the Rust hub is read from its source.
-test('the browser hub lets through the operations the Rust hub does, the learning paths included', () => {
+test('the browser hub lets through the operations the Rust hub does, the learning paths and the meetings included', () => {
   const routes = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'crates', 'tasks-hub', 'src', 'server', 'routes.rs'), 'utf8');
   const block = routes.match(/pub\(super\) const OPS_ALLOWED: \[&str; \d+\] = \[([\s\S]*?)\];/);
   assert.ok(block, 'OPS_ALLOWED found in routes.rs');
   const rust = [...block[1].matchAll(/^\s*"([a-z_]+)",/gm)].map((m) => m[1]);
-  // the meetings are written through the Rust hub only (the web variant has no meeting files yet)
-  const appOnly = new Set(['set_section', 'meeting_new', 'meeting_set', 'meeting_close', 'meeting_capture', 'meeting_attend', 'meeting_followups']);
-  assert.deepEqual([...OPS_ALLOWED].sort(), rust.filter((name) => !appOnly.has(name)).sort());
-  for (const op of ['node_set', 'promote', 'unpromote', 'path_reward', 'path_levels', 'path_set']) {
+  // the same list, none left out: the page offers what the engine can (`meeting_ops` too, since the web variant reads
+  // the meetings), and an operation refused here fails only in the browser (so happened with the meetings until
+  // 2026-12-14: a move in the calendar of tasks-web said "unknown operation")
+  assert.deepEqual([...OPS_ALLOWED].sort(), [...rust].sort());
+  for (const op of ['node_set', 'promote', 'unpromote', 'path_reward', 'path_levels', 'path_set', 'meeting_new', 'meeting_set', 'set_section']) {
     assert.equal(typeof checkOpsRequest(JSON.stringify({ ops: [{ op }] })), 'object', op);
   }
 });
