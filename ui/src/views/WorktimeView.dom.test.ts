@@ -567,3 +567,26 @@ describe('Worktime: the length of the lunch break', () => {
     expect(lunchButton(later.root)).toBeNull();
   });
 });
+
+describe('Worktime: the row of whole days in the plan of a day', () => {
+  it('makes an all-day calendar entry of the day on a double click on an empty place (Stefan, 2026-12-14)', async () => {
+    const { m, root } = await show();
+    cell(root, TODAY).click();
+    await until(() => root.querySelector(`[data-worktime-plan="${TODAY}"] ul[data-allday="${TODAY}"]`) !== null);
+    const row = root.querySelector<HTMLElement>(`[data-worktime-plan="${TODAY}"] ul[data-allday="${TODAY}"]`)!;
+    expect(row.dataset.hint).toMatch(/ganztägigen Kalendereintrag|all-day calendar entry/);
+    row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    flushSync();
+    expect(m.app.timeDraft?.entry).toBeNull();
+    expect(m.app.timeDraft?.form).toEqual(expect.objectContaining({ date: TODAY, allDay: true, area: m.app.timeArea }));
+  });
+
+  it('makes nothing there without time_ops', async () => {
+    const { m, root } = await show(['time_entries', 'time_stats']);
+    cell(root, TODAY).click();
+    await until(() => root.querySelector(`ul[data-allday="${TODAY}"]`) !== null);
+    root.querySelector<HTMLElement>(`ul[data-allday="${TODAY}"]`)!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    flushSync();
+    expect(m.app.timeDraft).toBeNull();
+  });
+});

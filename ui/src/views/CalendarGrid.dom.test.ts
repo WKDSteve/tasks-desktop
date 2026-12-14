@@ -198,3 +198,38 @@ describe('the grid of the hour grid', () => {
     expect(again.root.querySelector<HTMLSelectElement>('[data-calendar-step]')!.value).toBe('half');
   });
 });
+
+describe('the row of whole days', () => {
+  const dbl = (el: Element) => el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+
+  it('makes an all-day meeting of the day on a double click on an empty place (Stefan, 2026-12-14)', async () => {
+    const { m, root } = await week();
+    const row = root.querySelector<HTMLElement>(`ul[data-allday="${TODAY}"]`)!;
+    expect(row.dataset.hint).toMatch(/ganztägigen Termin|all-day meeting/);
+    dbl(row);
+    flushSync();
+    expect(m.app.meetingDraft).toEqual(expect.objectContaining({ date: TODAY, allDay: true }));
+  });
+
+  it('makes nothing without meeting_ops, nor on a double click on an entry of the row', async () => {
+    const { m, root } = await show([FREE, meeting('pub/allday', `${TODAY}T00:00`, `${TODAY}T00:00`, { all_day: true, time: undefined })], CAPS);
+    press(cell(root, TODAY), 'w');
+    await until(() => root.querySelector(`ul[data-allday="${TODAY}"] .chip`) !== null);
+    // the chip opens its meeting on a click; its double click makes no new one
+    const chip = root.querySelector<HTMLElement>(`ul[data-allday="${TODAY}"] .chip`)!;
+    dbl(chip);
+    flushSync();
+    expect(m.app.meetingDraft).toBeNull();
+    if (mounted) void unmount(mounted);
+    made?.app.stop();
+    document.body.replaceChildren();
+    const other = await show([FREE], ['meetings', 'meeting']);
+    press(cell(other.root, TODAY), 'w');
+    await until(() => other.root.querySelector('[data-timegrid]') !== null);
+    const row = other.root.querySelector<HTMLElement>(`ul[data-allday="${TODAY}"]`)!;
+    expect(row.dataset.hint).toBeUndefined();
+    dbl(row);
+    flushSync();
+    expect(other.m.app.meetingDraft).toBeNull();
+  });
+});

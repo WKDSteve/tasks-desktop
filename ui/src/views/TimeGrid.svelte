@@ -348,6 +348,13 @@
     const r = createRange(s.from, s.to, step ?? SNAP_MIN);
     app.openMeetingForm({ date: s.day, time: hhmm(r.start), duration: durationText(r.length) });
   }
+  // The row of whole days: a double click on an empty place makes an all-day meeting (the calendar) or calendar entry
+  // (the day plan) of that day (Stefan's wish of 2026-12-14: all-day ones can be made everywhere), the form open on it.
+  function allDayDouble(event: MouseEvent, day: string): void {
+    if (!canSketch || app.locked || event.target !== event.currentTarget) return;
+    if (makes === 'time') app.openTimeEntry({ ...emptyForm(app.timeArea, day), allDay: true });
+    else app.openMeetingForm({ date: day, allDay: true });
+  }
   function sketchDouble(event: MouseEvent, day: string): void {
     // in the day plan the click of the double click made its entry already
     if (makes === 'time' || !canSketch || app.locked || event.target !== event.currentTarget) return;
@@ -394,7 +401,12 @@
   <div class="allday" style:grid-template-columns={columns} role="group" aria-label={t('calendar.allday')}>
     <span class="rowname">{t('calendar.allday')}</span>
     {#each days as day (day)}
-      <ul data-allday={day}>
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <ul
+        data-allday={day}
+        data-hint={canSketch ? t(makes === 'time' ? 'hint.form.calendar.allday_time' : 'hint.form.calendar.allday') : undefined}
+        ondblclick={(e) => allDayDouble(e, day)}
+      >
         {#each time.allDay.get(day) ?? [] as e (e.id)}
           <li>
             <button type="button" class="chip time type-{e.type}" data-time-entry={e.id} title={entryLabel(e)} onclick={() => openEntry(e)}>

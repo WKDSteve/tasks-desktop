@@ -397,6 +397,8 @@ const hintsDe: Record<HintKey, string> = {
   'hint.form.repos.copy_to': 'Eine weitere Gruppe, die diese Kachel auch bekommt; hier bleibt sie.',
   'hint.form.abnahme.tick': 'Hakt diesen Abnahmepunkt in der Task-Datei ab (- [x]) oder nimmt den Haken weg. Die Leertaste tut dasselbe für den Punkt unter dem Cursor.',
   'hint.form.calendar.step': 'Worauf Ziehen, Umschalt+Pfeil und Neues einrasten, je Vault gemerkt. Ganzer Tag: nur um Tage.',
+  'hint.form.calendar.allday': 'Ein Doppelklick auf eine leere Stelle dieser Zeile legt einen ganztägigen Termin an diesem Tag an.',
+  'hint.form.calendar.allday_time': 'Ein Doppelklick auf eine leere Stelle dieser Zeile legt einen ganztägigen Kalendereintrag an diesem Tag an (Urlaub, krank, Feiertag).',
   'hint.form.calendar.mode': 'Wie viel der Kalender auf einmal zeigt: einen Monat oder eine Woche.',
   'hint.form.timeline.mode': 'Geplant: die Balken von Start bis Fällig, die du ziehst. Tatsächlich: wie lange Tasks gedauert haben, vom Tag des Anlegens bis zum Erledigen (oder heute), nur lesend.',
   'hint.form.timeline.actual_span': 'Welche Tasks das Bild zeigt: die erledigten des letzten Jahres, die offenen oder beide.',

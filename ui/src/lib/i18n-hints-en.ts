@@ -397,6 +397,8 @@ const hintsEn = {
   'hint.form.repos.copy_to': 'Another group that gets this tile too; it stays in this one.',
   'hint.form.abnahme.tick': 'Ticks this acceptance point in the task file (- [x]), or takes the tick away. Space does the same for the point under the cursor.',
   'hint.form.calendar.step': 'What a drag, Shift+arrow and a new range snap to, kept for this vault. Whole day: by days only.',
+  'hint.form.calendar.allday': 'A double click on an empty place of this row makes an all-day meeting of that day.',
+  'hint.form.calendar.allday_time': 'A double click on an empty place of this row makes an all-day calendar entry of that day (vacation, sick, a holiday).',
   'hint.form.calendar.mode': 'How much the calendar shows at once: a month or a week.',
   'hint.form.timeline.mode': 'Planned: the bars from start to due, which you drag. Actual: how long tasks took, from the day they were made to the day they were finished (or today), read only.',
   'hint.form.timeline.actual_span': 'Which tasks the picture shows: the finished ones of the last year, the open ones, or both.',
