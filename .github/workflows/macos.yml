@@ -112,16 +112,18 @@ jobs:
       # - tasks-desktop/macos-tasks-hub-install-stoppt-den-laufenden-hub-nicht-the: the two install tests of cli.rs
       # With --exact a name that is no full test name skips nothing, so each step first lists the tests of the same cargo
       # call and tools/check-skips.mjs holds every name of SKIPS to that list; the --skips are made from the same SKIPS.
+      # SKIPS has one name a line and is read line by line (no word splitting, no globs: a doc test's name has spaces).
       - id: test_workspace
         env:
           RUST_TEST_THREADS: "4"
-          SKIPS: >-
+          SKIPS: |
             install_fails_and_says_what_it_did_when_the_hub_does_not_come_back
             install_starts_a_hub_again_that_it_stopped_when_the_program_cannot_be_replaced
         run: |
           cargo=(cargo test --workspace --locked --no-fail-fast --exclude hub-testkit)
-          "${cargo[@]}" -- --list | node tools/check-skips.mjs $SKIPS
-          skips=(); for name in $SKIPS; do skips+=(--skip "$name"); done
+          names=(); while IFS= read -r name; do if [ -n "$name" ]; then names+=("$name"); fi; done <<< "$SKIPS"
+          "${cargo[@]}" -- --list | node tools/check-skips.mjs "${names[@]}"
+          skips=(); for name in "${names[@]}"; do skips+=(--skip "$name"); done
           "${cargo[@]}" -- --exact "${skips[@]}"
       # None of hub-testkit is left out any more (the late events of FSEvents: tasks-desktop/macos-watcher-meldet-fsevents-
       # nachzuegler-als-fs); a skip that comes back gets its SKIPS and the check of the step above.

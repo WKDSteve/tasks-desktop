@@ -11,45 +11,7 @@
 // Exit 0: every NAME is a test. Exit 1: the names that are none are listed. Exit 2: no NAME, or stdin holds no test
 // (the cargo call failed or `--list` changed its form; a check that sees no list must not pass).
 
-import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { main } from "./check-skips-lib.mjs";
 
-/** The full names of the tests in the output of `cargo test -- --list` (lines `<name>: test`; benches do not count). */
-export function testsOf(list) {
-  const names = new Set();
-  for (const line of list.replace(/\r\n/g, "\n").split("\n")) {
-    const m = line.match(/^(.+): test$/);
-    if (m) names.add(m[1]);
-  }
-  return names;
-}
-
-/** The NAMEs that are no test of the list, in their order. */
-export function missing(list, names) {
-  const tests = testsOf(list);
-  return names.filter((name) => !tests.has(name));
-}
-
-function main(args) {
-  if (args.length === 0) {
-    console.error("check-skips: no name given (usage: cargo test … -- --list | node tools/check-skips.mjs NAME...)");
-    return 2;
-  }
-  const list = readFileSync(0, "utf8");
-  if (testsOf(list).size === 0) {
-    console.error("check-skips: stdin lists no test; is it the output of `cargo test … -- --list`?");
-    return 2;
-  }
-  const absent = missing(list, args);
-  if (absent.length > 0) {
-    console.error("check-skips: these names are the full name of no test, so --exact --skip leaves them in:");
-    for (const name of absent) console.error(`  ${name}`);
-    return 1;
-  }
-  console.log(`check-skips: ${args.length} skipped name(s), each a test of the list`);
-  return 0;
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = main(process.argv.slice(2));
-}
+// The functions are in check-skips-lib.mjs; this file is only the command and always runs it.
+process.exitCode = main(process.argv.slice(2));

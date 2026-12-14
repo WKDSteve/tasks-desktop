@@ -1,4 +1,4 @@
-// Tests of tools/check-skips.mjs, and that macos.yml skips tests only through it:  node --test "tools/*.test.mjs"
+// Tests of tools/check-skips.mjs, and that the workflows skip tests only through it:  node --test "tools/*.test.mjs"
 //
 // The macOS job leaves known-red tests out with `--exact --skip <name>`. With --exact a name that is not the full name
 // of a test skips nothing (the bare names after the tests of hub-testkit became modules of tests/it), so each step
@@ -6,10 +6,10 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { missing, testsOf } from "./check-skips.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { missing, testsOf } from "./check-skips-lib.mjs";
 
 const script = fileURLToPath(new URL("./check-skips.mjs", import.meta.url));
 const root = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
@@ -69,18 +69,56 @@ test("check-skips: exit 2 without a name or without a list", () => {
   assert.equal(run(["main_level"], "error: could not compile `hub-testkit`\n").status, 2);
 });
 
-test("macos: every --exact step checks its SKIPS against the list and skips only from SKIPS", () => {
-  const yaml = readFileSync(root(".github/workflows/macos.yml"), "utf8").replace(/\r\n/g, "\n");
+test("check-skips: the command runs however it was started (no check that could leave it out and exit 0)", () => {
+  // Loaded by import with no script path in argv: a guard on process.argv[1] would skip main and pass with exit 0.
+  const imported = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(script).href)})`],
+    { input: LIST, encoding: "utf8" },
+  );
+  assert.equal(imported.status, 2, "no name given must be exit 2");
+  assert.match(imported.stderr, /no name given/);
+});
+
+// Every --exact of a workflow is a step that names its tests once in SKIPS (one a line), holds them to the list of its
+// cargo call and makes the --skips from them; a --skip with a name of its own is checked by nothing.
+function skipForm(yaml) {
   const code = yaml
+    .replace(/\r\n/g, "\n")
     .split("\n")
     .filter((line) => !/^\s*#/.test(line))
     .join("\n");
   const count = (re) => [...code.matchAll(re)].length;
-  const exact = count(/--exact\b/g);
-  assert.ok(exact > 0, "macos.yml has no --exact any more; drop this test and tools/check-skips.mjs");
-  assert.deepEqual(
-    { skips: count(/^\s+SKIPS: >-$/gm), checked: count(/-- --list \| node tools\/check-skips\.mjs \$SKIPS$/gm) },
-    { skips: exact, checked: exact },
-  );
-  assert.deepEqual(code.match(/--skip (?!"\$name")\S+/g), null, "a --skip with a name of its own, not from SKIPS");
+  return {
+    exact: count(/--exact\b/g),
+    skips: count(/^\s+SKIPS: \|$/gm),
+    read: count(/done <<< "\$SKIPS"$/gm),
+    checked: count(/-- --list \| node tools\/check-skips\.mjs "\$\{names\[@\]\}"$/gm),
+    ownSkips: code.match(/--skip (?!"\$name")\S+/g) ?? [],
+  };
+}
+
+test("workflows: every --exact step checks its SKIPS against the list and skips only from SKIPS", () => {
+  const dir = root(".github/workflows");
+  let exact = 0;
+  for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f))) {
+    const form = skipForm(readFileSync(`${dir}/${file}`, "utf8"));
+    exact += form.exact;
+    const n = form.exact;
+    assert.deepEqual(form, { exact: n, skips: n, read: n, checked: n, ownSkips: [] }, file);
+  }
+  assert.ok(exact > 0, "no workflow has --exact any more; drop this test and tools/check-skips*.mjs");
+});
+
+test("workflows: the form check sees a --skip of its own and an --exact step without the check", () => {
+  const good = [
+    "          SKIPS: |",
+    "            a::b",
+    '          names=(); while IFS= read -r name; do if [ -n "$name" ]; then names+=("$name"); fi; done <<< "$SKIPS"',
+    '          "${cargo[@]}" -- --list | node tools/check-skips.mjs "${names[@]}"',
+    '          "${cargo[@]}" -- --exact "${skips[@]}"',
+  ].join("\n");
+  assert.deepEqual(skipForm(good), { exact: 1, skips: 1, read: 1, checked: 1, ownSkips: [] });
+  assert.deepEqual(skipForm("        run: cargo test -- --exact --skip foo").ownSkips, ["--skip foo"]);
+  assert.equal(skipForm("        run: cargo test -- --exact --skip foo").checked, 0);
 });
