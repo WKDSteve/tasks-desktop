@@ -1,9 +1,0 @@
-# cargo audit (CI job hygiene). Every entry is temporary, with its end and its task.
-[advisories]
-ignore = [
-    # Until 2026-12-16 only, Stefan's decision of 2026-12-14: RUSTSEC-2026-0675 is about P-521 prehash signing of
-    # ecdsa 0.17.0; the apps use only P-256 (p256 through appkit). The fix 0.17.1 came out on 2026-12-09, younger than
-    # the 7 days of tools/check-lock-age.py until 2026-12-16. The same entry stands in deny.toml; both go with task
-    # appkit/lift-ecdsa-to-0-17-1-and-drop-the-deny-exception.
-    "RUSTSEC-2026-0675",
-]
