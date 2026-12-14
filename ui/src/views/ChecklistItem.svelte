@@ -31,6 +31,8 @@
     ontoggle,
     movable = false,
     onstep,
+    onnest,
+    depth = 0,
     drop = null,
     selecting = false,
     selected = false,
@@ -48,6 +50,10 @@
     movable?: boolean;
     /** A place up (-1) or down (+1), from the keys of the grip. */
     onstep?: (delta: -1 | 1) => void;
+    /** One level in (under the entry above it) or out, from the keys of the grip (capability `entry_nest`). */
+    onnest?: (way: 'in' | 'out') => void;
+    /** How deep it stands in the tree of the list (0 at the top): it is drawn that far in. */
+    depth?: number;
     /** A dragged entry would land right before or after this one: the line that shows where. */
     drop?: 'before' | 'after' | null;
     /** The list chooses entries for one step on all of them: a box to choose this one. */
@@ -695,6 +701,8 @@
   class:drop-before={drop === 'before'}
   class:drop-after={drop === 'after'}
   data-entry={entry.id}
+  data-entry-depth={depth}
+  style:--depth={depth}
   draggable={movable && grabbed ? 'true' : undefined}
   ondragend={() => (grabbed = false)}
 >
@@ -720,10 +728,15 @@
         aria-label={t('entry.move', { title: markHidden(entry.title) })}
         data-hint={t('entry.move.hint')}
         aria-expanded={stepping}
-        aria-keyshortcuts="ArrowUp ArrowDown"
+        aria-keyshortcuts={onnest ? 'ArrowUp ArrowDown ArrowRight ArrowLeft' : 'ArrowUp ArrowDown'}
         onpointerdown={() => (grabbed = true)}
         onclick={() => (stepping = !stepping)}
         onkeydown={(e) => {
+          if (onnest && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+            e.preventDefault();
+            onnest(e.key === 'ArrowRight' ? 'in' : 'out');
+            return;
+          }
           if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
           e.preventDefault();
           onstep?.(e.key === 'ArrowUp' ? -1 : 1);
@@ -733,6 +746,12 @@
       {#if stepping}
         <button type="button" class="step" onclick={() => onstep?.(-1)} data-entry-up>{t('entry.move.up')}</button>
         <button type="button" class="step" onclick={() => onstep?.(1)} data-entry-down>{t('entry.move.down')}</button>
+        {#if onnest}
+          <button type="button" class="step" onclick={() => onnest('in')} data-entry-indent>{t('entry.move.in')}</button>
+          {#if depth > 0}
+            <button type="button" class="step" onclick={() => onnest('out')} data-entry-outdent>{t('entry.move.out')}</button>
+          {/if}
+        {/if}
       {/if}
     {/if}
     <input
@@ -899,8 +918,11 @@
 <style>
   /* As wide as the list, and wider with a text field dragged wider at its corner: the field stays in its tile. */
   .entry {
+    /* a nested entry stands in by its depth in the tree of the list (`entry_nest`) */
+    --indent: calc(var(--depth, 0) * 1.5rem);
+    margin-inline-start: var(--indent);
     inline-size: fit-content;
-    min-inline-size: 100%;
+    min-inline-size: calc(100% - var(--indent));
     box-sizing: border-box;
     border: 1px solid var(--border);
     border-radius: var(--radius);

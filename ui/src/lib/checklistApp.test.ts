@@ -4,6 +4,7 @@ import {
   bulkOps,
   checklistQuery,
   dropOp,
+  nestOp,
   filtering,
   firstListId,
   idsBetween,
@@ -89,6 +90,47 @@ describe('moving an entry (the order is the one of the engine, capability entry_
     expect(dropOp(shown, 'l/b', 'l/a', 'after')).toBeNull();
     expect(dropOp(shown, 'l/a', 'l/a', 'after')).toBeNull();
     expect(dropOp(shown, 'l/a', 'l/x', 'after')).toBeNull();
+  });
+});
+
+describe('nested entries (capability entry_nest): a tree the engine gives, levels the engine judges', () => {
+  // the tree as the engine sends it: a, below it b and c (c below b), then d at the top
+  const tree = [
+    { id: 'l/a', etag: 'ea' },
+    { id: 'l/b', etag: 'eb', parent: 'l/a', depth: 1 },
+    { id: 'l/c', etag: 'ec', parent: 'l/b', depth: 2 },
+    { id: 'l/e', etag: 'ee', parent: 'l/a', depth: 1 },
+    { id: 'l/d', etag: 'ed' },
+  ];
+
+  it('in: under the nearest entry above it with the same parent, on the version shown', () => {
+    expect(nestOp(tree, 'l/e', 'in')).toEqual({ op: 'entry_set', id: 'l/e', parent: 'l/b', if_match: 'ee' });
+    expect(nestOp(tree, 'l/d', 'in')).toEqual({ op: 'entry_set', id: 'l/d', parent: 'l/a', if_match: 'ed' });
+  });
+
+  it('no level in for the first of its siblings, none for an entry not shown', () => {
+    expect(nestOp(tree, 'l/a', 'in')).toBeNull();
+    expect(nestOp(tree, 'l/b', 'in')).toBeNull();
+    expect(nestOp(tree, 'l/x', 'in')).toBeNull();
+  });
+
+  it("out: under its parent's parent, or to the top; none at the top", () => {
+    expect(nestOp(tree, 'l/c', 'out')).toEqual({ op: 'entry_set', id: 'l/c', parent: 'l/a', if_match: 'ec' });
+    expect(nestOp(tree, 'l/b', 'out')).toEqual({ op: 'entry_set', id: 'l/b', parent: '', if_match: 'eb' });
+    expect(nestOp(tree, 'l/d', 'out')).toBeNull();
+  });
+
+  it('a step goes past the children of a sibling to the sibling itself', () => {
+    expect(stepOp(tree, 'l/e', -1)).toEqual({ op: 'entry_move', id: 'l/e', before: 'l/b', if_match: 'ee' });
+    expect(stepOp(tree, 'l/d', -1)).toEqual({ op: 'entry_move', id: 'l/d', before: 'l/a', if_match: 'ed' });
+    expect(stepOp(tree, 'l/a', 1)).toEqual({ op: 'entry_move', id: 'l/a', after: 'l/d', if_match: 'ea' });
+    expect(stepOp(tree, 'l/c', 1)).toBeNull();
+  });
+
+  it('a drop moves among siblings only', () => {
+    expect(dropOp(tree, 'l/e', 'l/b', 'before')).toEqual({ op: 'entry_move', id: 'l/e', before: 'l/b', if_match: 'ee' });
+    expect(dropOp(tree, 'l/d', 'l/b', 'after')).toBeNull();
+    expect(dropOp(tree, 'l/c', 'l/a', 'before')).toBeNull();
   });
 });
 

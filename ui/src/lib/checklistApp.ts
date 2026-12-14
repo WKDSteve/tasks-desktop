@@ -113,28 +113,47 @@ function part(entry: Pick<ChecklistEntry, 'favorite'>): boolean {
   return entry.favorite === true;
 }
 
+/** The entry a nested one stands under (`parent` of the tree the engine gives, capability `entry_nest`); '' at the top. */
+function parentOf(entry: Pick<ChecklistEntry, 'parent'>): string {
+  return entry.parent ?? '';
+}
+
 /**
- * The write that moves entry `id` one place up (-1) or down (+1) among the entries shown: before the one above it, or
- * after the one below it. Null at the edge of what is shown, at the edge of its part (a favorite stays among the
- * favorites, the engine refuses a move across), or for an id that is not shown. The order itself is the engine's
- * (capability `entry_order`): the page names the neighbour, the engine finds the rank.
+ * The write that moves entry `id` one place up (-1) or down (+1) among its siblings shown (the entries under the same
+ * parent; in a list without nesting, all of them): before the one above it, or after the one below it. Null at the
+ * edge of its siblings shown, at the edge of its part (a favorite stays among the favorites, the engine refuses a move
+ * across), or for an id that is not shown. The order itself is the engine's (capability `entry_order`): the page names
+ * the neighbour, the engine finds the rank; the children of a moved entry go along in the tree.
  */
-export function stepOp(entries: readonly Pick<ChecklistEntry, 'id' | 'etag' | 'favorite'>[], id: string, delta: -1 | 1): Op | null {
+export function stepOp(
+  entries: readonly Pick<ChecklistEntry, 'id' | 'etag' | 'favorite' | 'parent'>[],
+  id: string,
+  delta: -1 | 1,
+): Op | null {
   const at = entries.findIndex((e) => e.id === id);
-  const next = entries[at + delta];
   const moved = entries[at];
-  if (at < 0 || !next || !moved || part(next) !== part(moved)) return null;
+  if (at < 0 || !moved) return null;
+  let next: (typeof entries)[number] | undefined;
+  for (let i = at + delta; i >= 0 && i < entries.length; i += delta) {
+    const e = entries[i];
+    if (e && parentOf(e) === parentOf(moved)) {
+      next = e;
+      break;
+    }
+  }
+  if (!next || part(next) !== part(moved)) return null;
   return delta < 0
     ? { op: 'entry_move', id, before: next.id, if_match: moved.etag }
     : { op: 'entry_move', id, after: next.id, if_match: moved.etag };
 }
 
 /**
- * The write that puts entry `id` before or after entry `target` (a drop); null when nothing would change or `target`
- * stands in the other part (the favorites and the others).
+ * The write that puts entry `id` before or after entry `target` (a drop); null when nothing would change, `target`
+ * stands in the other part (the favorites and the others) or under another parent (a drop moves among siblings; the
+ * nesting changes with `nestOp`).
  */
 export function dropOp(
-  entries: readonly Pick<ChecklistEntry, 'id' | 'etag' | 'favorite'>[],
+  entries: readonly Pick<ChecklistEntry, 'id' | 'etag' | 'favorite' | 'parent'>[],
   id: string,
   target: string,
   place: 'before' | 'after',
@@ -144,11 +163,38 @@ export function dropOp(
   const moved = entries[from];
   const other = entries[to];
   if (from < 0 || to < 0 || id === target || !moved || !other || part(other) !== part(moved)) return null;
+  if (parentOf(other) !== parentOf(moved)) return null;
   // Already there: right before the entry below it, right after the entry above it.
   if ((place === 'before' && to === from + 1) || (place === 'after' && to === from - 1)) return null;
   return place === 'before'
     ? { op: 'entry_move', id, before: target, if_match: moved.etag }
     : { op: 'entry_move', id, after: target, if_match: moved.etag };
+}
+
+/**
+ * The write that nests entry `id` one level in (`in`: under the nearest entry above it with the same parent) or takes it
+ * one level out (`out`: under its parent's parent, or to the top). Null when there is nothing above it at its level, it
+ * stands at the top already, or the id is not shown. The rules (a loop, the deepest level) are the engine's
+ * (capability `entry_nest`): what it refuses is said, not guessed here.
+ */
+export function nestOp(
+  entries: readonly Pick<ChecklistEntry, 'id' | 'etag' | 'parent'>[],
+  id: string,
+  way: 'in' | 'out',
+): Op | null {
+  const at = entries.findIndex((e) => e.id === id);
+  const entry = entries[at];
+  if (at < 0 || !entry) return null;
+  if (way === 'out') {
+    if (entry.parent === undefined) return null;
+    const up = entries.find((e) => e.id === entry.parent);
+    return { op: 'entry_set', id, parent: up ? parentOf(up) : '', if_match: entry.etag };
+  }
+  for (let i = at - 1; i >= 0; i -= 1) {
+    const e = entries[i];
+    if (e && parentOf(e) === parentOf(entry)) return { op: 'entry_set', id, parent: e.id, if_match: entry.etag };
+  }
+  return null;
 }
 
 /** What can be done to the entries chosen at once (the selection of the tab Lists). */
