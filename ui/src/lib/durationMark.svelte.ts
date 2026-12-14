@@ -28,11 +28,13 @@ export function graphemes(text: string): number {
   return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].length;
 }
 
-/** What is wrong with characters typed in, or null; surrounding spaces do not count. */
+/** What is wrong with characters typed in, or null; surrounding spaces do not count. No control characters. */
 export function charProblem(text: string): MarkProblem | null {
   const char = text.trim();
   if (char === '') return 'empty';
-  if (/[\u0000-\u001f\u007f]/.test(char) || graphemes(char) > CHAR_MAX) return 'chars';
+  // control characters, and those that turn the direction of the text or break the line: a U+202E would show the span
+  // behind the mark backwards
+  if (/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029]/.test(char) || graphemes(char) > CHAR_MAX) return 'chars';
   return null;
 }
 

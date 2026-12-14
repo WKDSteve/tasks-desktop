@@ -18,7 +18,7 @@ const EN = {
   'mark.svg.kept': 'An SVG of your own is chosen; another file replaces it.',
   'mark.svg.failed': 'The picture did not load; the hourglass stands in its place.',
   'mark.problem.empty': 'Nothing given: the mark stays as it was.',
-  'mark.problem.chars': 'At most {n} characters, and no control characters.',
+  'mark.problem.chars': 'At most {n} characters, and no control characters (nor any that turn the direction of the text).',
   'mark.problem.size': 'The file is larger than {kb} kB.',
   'mark.problem.svg': 'This is no SVG picture: it needs an <svg> on top and must be well formed.',
 };
@@ -38,7 +38,7 @@ const DE: Record<keyof typeof EN, string> = {
   'mark.svg.kept': 'Ein eigenes SVG ist gewählt; eine andere Datei ersetzt es.',
   'mark.svg.failed': 'Das Bild hat nicht geladen; an seiner Stelle steht die Sanduhr.',
   'mark.problem.empty': 'Nichts angegeben: das Zeichen bleibt, wie es war.',
-  'mark.problem.chars': 'Höchstens {n} Zeichen und keine Steuerzeichen.',
+  'mark.problem.chars': 'Höchstens {n} Zeichen und keine Steuerzeichen (auch keine, die die Schreibrichtung umdrehen).',
   'mark.problem.size': 'Die Datei ist größer als {kb} kB.',
   'mark.problem.svg': 'Das ist kein SVG-Bild: es braucht ein <svg> oben und muss wohlgeformt sein.',
 };

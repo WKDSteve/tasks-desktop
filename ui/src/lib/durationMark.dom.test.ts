@@ -27,9 +27,14 @@ describe('the mark before the length: what is taken', () => {
     expect(charProblem('⏱')).toBeNull();
     expect(charProblem(' Ø ')).toBeNull();
     // a family emoji and a flag are one character each
-    expect(charProblem('👨‍👩‍👧🇦🇹ab')).toBeNull();
+    expect(charProblem('\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u{1F1E6}\u{1F1F9}ab')).toBeNull();
     expect(charProblem('abcde')).toBe('chars');
     expect(charProblem('a\u0007')).toBe('chars');
+    // what turns the direction of the text or breaks the line: '09:30' behind it would read backwards
+    for (const c of ['\u200e', '\u200f', '\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069', '\u2028', '\u2029'])
+      expect(charProblem(`a${c}b`), `U+${c.codePointAt(0)!.toString(16).toUpperCase()}`).toBe('chars');
+    // and none of them is taken from the memory either
+    expect(parseMarkMemory(JSON.stringify([['a', { kind: 'char', char: '\u202e⏱' }]]))).toEqual(new Map());
   });
 
   it('an SVG at a glance: at most 8 kB, an <svg> of SVG on top (well formed: the reader of pictures, chooseSvg)', () => {
