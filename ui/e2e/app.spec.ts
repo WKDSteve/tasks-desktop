@@ -2332,38 +2332,44 @@ test('the tiles of the overview can be put in another order with the keys, the o
   await expect(page.getByText('Next task')).toBeVisible();
   const order = () => page.locator('section[data-tile]:has(button.grip)').evaluateAll((els) =>
     els.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((e) => (e as HTMLElement).dataset.tile));
-  const before = (await order()) as string[];
-  expect(before.length).toBeGreaterThan(1);
-  const after = [before[1], before[0], ...before.slice(2)];
+  const shown = (await order()) as string[];
+  expect(shown.length).toBeGreaterThan(1);
+  // Only the two tiles moved are compared, as in the drag test below: a test of another worker can make a tile appear
+  // meanwhile in the shared vault (a task parked: the tile "parked", CI run 49242901777), which changes the whole order
+  // and the count of the tiles, but not the order of these two.
+  const [first, second] = shown as [string, string];
+  const two = async () => ((await order()) as string[]).filter((tile) => tile === first || tile === second);
+  const before = [first, second];
+  const after = [second, first];
 
   // The first block goes one place down: the grip takes the arrow key and a screen reader hears where it is now.
-  const grip = page.locator(`section[data-tile="${before[0]}"] button.grip`);
+  const grip = page.locator(`section[data-tile="${first}"] button.grip`);
   await grip.focus();
   await page.keyboard.press('ArrowDown');
-  await expect.poll(order).toEqual(after);
-  await expect(page.locator('p.sr-only[aria-live]')).toContainText(`is now number 2 of ${before.length}`);
+  await expect.poll(two).toEqual(after);
+  await expect(page.locator('p.sr-only[aria-live]')).toContainText(/is now number 2 of \d+/);
   await expect(grip).toBeFocused();
 
   // The order is remembered, and goes back to the standard on request.
   read = nextRead();
   await page.reload();
   await read;
-  await expect.poll(order).toEqual(after);
+  await expect.poll(two).toEqual(after);
   await page.getByRole('button', { name: 'Reset the order of the tiles' }).click();
-  await expect.poll(order).toEqual(before);
+  await expect.poll(two).toEqual(before);
   await expect(page.getByRole('button', { name: 'Reset the order of the tiles' })).toHaveCount(0);
 
   // A tap does the same as the arrow key (a touch screen cannot drag): the down button of the first block, then the
   // menu entry of the View menu puts the standard order back.
-  await page.locator(`section[data-tile="${before[0]}"] button[data-nudge="down"]`).click();
-  await expect.poll(order).toEqual(after);
-  await page.locator(`section[data-tile="${before[0]}"] button[data-nudge="up"]`).click();
-  await expect.poll(order).toEqual(before);
-  await page.locator(`section[data-tile="${before[0]}"] button[data-nudge="down"]`).click();
-  await expect.poll(order).toEqual(after);
+  await page.locator(`section[data-tile="${first}"] button[data-nudge="down"]`).click();
+  await expect.poll(two).toEqual(after);
+  await page.locator(`section[data-tile="${first}"] button[data-nudge="up"]`).click();
+  await expect.poll(two).toEqual(before);
+  await page.locator(`section[data-tile="${first}"] button[data-nudge="down"]`).click();
+  await expect.poll(two).toEqual(after);
   await page.getByRole('menuitem', { name: 'Options' }).click();
   await page.getByRole('menuitem', { name: 'Reset the order of the tiles' }).click();
-  await expect.poll(order).toEqual(before);
+  await expect.poll(two).toEqual(before);
   await page.getByRole('menuitem', { name: 'Options' }).click();
   await expect(page.getByRole('menuitem', { name: 'Reset the order of the tiles' })).toBeDisabled();
 });
