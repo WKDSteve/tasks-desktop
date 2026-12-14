@@ -3163,8 +3163,26 @@ export class App {
           ...(typeof inv.body === 'string' ? { body: inv.body } : {}),
           // a pin on top of the list taken back (capability `entry_favorite`)
           ...(typeof inv.favorite === 'boolean' ? { favorite: inv.favorite } : {}),
+          // the entry it stood nested under, '' at the top (capability `entry_nest`)
+          ...(typeof inv.parent === 'string' ? { parent: inv.parent } : {}),
           ...(inv.if_match ? { if_match: inv.if_match } : {}),
         });
+        continue;
+      }
+      // A point of a text made an entry: put back into the text at its place; an entry put back as a point: made an
+      // entry again from that point (capability `entry_children`).
+      if (inv.op === 'entry_to_item') {
+        inverses.push({
+          op: 'entry_to_item',
+          id: inv.id,
+          ...(typeof inv.at === 'number' ? { at: inv.at } : {}),
+          ...(inv.if_match ? { if_match: inv.if_match } : {}),
+        });
+        continue;
+      }
+      if (inv.op === 'entry_from_item') {
+        if (typeof inv.item !== 'number') return undefined;
+        inverses.push({ op: 'entry_from_item', id: inv.id, item: inv.item, ...(inv.if_match ? { if_match: inv.if_match } : {}) });
         continue;
       }
       // A deleted entry (one without attachments: the engine gives no inverse for one with) made again under its id,
@@ -3183,6 +3201,7 @@ export class App {
             ...(typeof fields['done'] === 'string' && fields['done'] !== '' ? { done: fields['done'] } : {}),
             ...(typeof fields['rank'] === 'number' ? { rank: fields['rank'] } : {}),
             ...(fields['favorite'] === true ? { favorite: true } : {}),
+            ...(typeof fields['parent'] === 'string' ? { parent: fields['parent'] } : {}),
           },
         });
         continue;

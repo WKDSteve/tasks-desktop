@@ -453,6 +453,39 @@ describe('the tab Lists', () => {
     expect(sent(m)).toHaveLength(2);
   });
 
+  it('counts the open entries below one, makes a point of its text an entry and puts a child back into the text', async () => {
+    const { m, root } = await boot(undefined, [
+      entry('a', { children: 2, children_open: 1, points: ['Brot', 'Milch'] }),
+      entry('b', { parent: '_list-support/a', depth: 1 }),
+      entry('c', { parent: '_list-support/a', depth: 1, done: '2026-01-02' }),
+    ]);
+    m.app.capabilities = [...(m.app.capabilities ?? []), 'entry_nest', 'entry_children'];
+    await settle();
+    expect(root.querySelector('[data-entry="_list-support/a"] [data-entry-children]')?.textContent).toContain('1');
+    expect(root.querySelector('[data-entry="_list-support/b"] [data-entry-children]')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-open]')!.click();
+    await settle();
+    expect(root.querySelector('[data-entry="_list-support/a"] [data-entry-children-way]')).not.toBeNull();
+    // the parent has no parent: no way back into a text above it
+    expect(root.querySelector('[data-entry="_list-support/a"] [data-entry-point-in]')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-point="2"]')!.click();
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'entry_from_item', id: '_list-support/a', item: 2, if_match: 'sha256:a' }]);
+    root.querySelector<HTMLButtonElement>('[data-entry="_list-support/b"] [data-entry-open]')!.click();
+    await settle();
+    root.querySelector<HTMLButtonElement>('[data-entry="_list-support/b"] [data-entry-point-in]')!.click();
+    await settle();
+    expect(sent(m)[1]).toEqual({ op: 'entry_to_item', id: '_list-support/b', if_match: 'sha256:b' });
+  });
+
+  it('offers no points and no count where the engine does not know them', async () => {
+    const { root } = await boot(undefined, [entry('a', { points: ['Brot'] }), entry('b', { parent: '_list-support/a', depth: 1 })]);
+    await settle();
+    root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-open]')!.click();
+    await settle();
+    expect(root.querySelector('[data-entry-points]')).toBeNull();
+  });
+
   it('moves an entry by a drop on the upper half of another one', async () => {
     const { m, root } = await boot(undefined, TWO_OPEN());
     m.app.capabilities = [...(m.app.capabilities ?? []), 'entry_order'];

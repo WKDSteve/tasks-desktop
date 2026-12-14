@@ -638,15 +638,44 @@
     void app.attachFile(entry.id, new File([image], pastedName(image, new Date()), { type: image.type }), kindOfFile(image));
   }
 
+  /** The engine knows what an entry does with the entries below it and the points of its text (`entry_children`). */
+  const childish = $derived(app.can('entry_children'));
+  const hasChildren = $derived((entry.children ?? 0) > 0);
+  /** What becomes of the entries below it when it is made a task. */
+  let childrenWay = $state<'take' | 'keep'>('take');
+
+  /** Point `n` (1-based) of the text made an entry nested under this one; what was typed is written first. */
+  async function pointOut(n: number): Promise<void> {
+    await flush();
+    if (autosave === 'conflict' || autosave === 'failed') return;
+    await app.write([{ op: 'entry_from_item', id: entry.id, item: n, if_match: base }]);
+  }
+
+  /** This entry put back into the text of the one above it as a point; it is gone (Undo makes it again). */
+  async function pointIn(): Promise<void> {
+    await flush();
+    if (autosave === 'conflict' || autosave === 'failed') return;
+    gone = true;
+    const result = await app.write([{ op: 'entry_to_item', id: entry.id, if_match: base }]);
+    if (!result?.results[0]?.ok) gone = false;
+  }
+
   async function promote(): Promise<void> {
     if (area === '') return;
+    if (hasChildren && across(area) !== null) {
+      app.toast = { kind: 'error', text: t('entry.promote.children_across') };
+      return;
+    }
     // What was typed goes into the task: written first, the task is made of the version that write left.
     await flush();
     if (autosave === 'conflict' || autosave === 'failed') return;
     const to = across(area);
     if (to === null) {
       gone = true;
-      const result = await app.write([{ op: 'entry_promote', id: entry.id, area, if_match: base, lang: app.lang }], { undoable: false });
+      const children = hasChildren && childish ? childrenWay : undefined;
+      const result = await app.write([{ op: 'entry_promote', id: entry.id, area, if_match: base, lang: app.lang, children }], {
+        undoable: false,
+      });
       if (!result?.results[0]?.ok) gone = false;
       return;
     }
@@ -784,6 +813,7 @@
       data-entry-open>{markHidden(entry.title)}</button
     >
     {#each entry.tags as tag (tag)}<span class="tag" data-entry-tag={tag}>#{markHidden(tag)}</span>{/each}
+    {#if hasChildren}<span class="children" data-entry-children>{t('entry.children', { open: entry.children_open ?? 0, n: entry.children ?? 0 })}</span>{/if}
     {#if outside && open}<span class="outside" role="status" data-entry-outside>{t('entry.outside')}</span>{/if}
     {#if files.length > 0}<span class="files" data-entry-files>📎 {t('lists.attachments', { n: files.length })}</span>{/if}
     <span class="day">{dayOf(entry.created)}{entry.done ? ` · ${t('entry.done_on', { day: entry.done })}` : ''}</span>
@@ -877,6 +907,25 @@
         {#if editable}<AttachBar {app} id={entry.id} owner="checklist" />{/if}
       </section>
 
+      {#if editable && childish && ((entry.points?.length ?? 0) > 0 || entry.parent !== undefined)}
+        <div class="actions" role="group" aria-label={t('entry.points')} data-entry-points>
+          {#each entry.points ?? [] as point, i (i)}
+            <button type="button" disabled={!canWrite} onclick={() => void pointOut(i + 1)} data-entry-point={i + 1}
+              >{t('entry.point.out', { point: markHidden(point) })}</button
+            >
+          {/each}
+          {#if entry.parent !== undefined}
+            <button
+              type="button"
+              disabled={!canWrite || hasChildren || files.length > 0}
+              data-hint={t('entry.point.in.hint')}
+              onclick={() => void pointIn()}
+              data-entry-point-in>{t('entry.point.in')}</button
+            >
+          {/if}
+        </div>
+      {/if}
+
       <!-- Shown while a write is under way too (the buttons wait, disabled): it comes and goes with each pause of typing. -->
       {#if editable}
         <div class="actions" role="group" aria-label={t('entry.promote')}>
@@ -901,6 +950,15 @@
               {/if}
             </select>
           </label>
+          {#if hasChildren && childish}
+            <label class="field" data-hint={t('entry.promote.children.hint')}>
+              <span>{t('entry.promote.children')}</span>
+              <select bind:value={childrenWay} data-entry-children-way>
+                <option value="take">{t('entry.promote.children.take')}</option>
+                <option value="keep">{t('entry.promote.children.keep')}</option>
+              </select>
+            </label>
+          {/if}
           <button type="button" disabled={!canWrite || area === ''} onclick={() => void promote()} data-entry-promote>{t('entry.promote.go')}</button>
           {#if asking}
             <span role="alert">{t('entry.delete_ask', { title: markHidden(entry.title) })}</span>
@@ -990,6 +1048,10 @@
   .day {
     font-size: 0.8rem;
     color: var(--muted);
+  }
+  .children {
+    color: var(--muted);
+    font-size: 0.8rem;
   }
   .outside {
     font-size: 0.8rem;

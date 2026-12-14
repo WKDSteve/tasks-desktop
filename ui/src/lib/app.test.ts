@@ -3680,6 +3680,29 @@ describe('writing', () => {
       await app.write([{ op: 'entry_set', id: '_list-a/x', favorite: true, if_match: 'e4' }]);
       expect(app.toast?.undo).toEqual([{ op: 'entry_set', id: '_list-a/x', title: 'Milk', tags: [], body: '', favorite: false, if_match: 'e5' }]);
 
+      // a nesting taken back: the old `parent` ('' at the top); a deleted child made again under its parent
+      hub.next_ops = result('entry_set', { op: 'entry_set', id: '_list-a/x', title: 'Milk', tags: [], body: '', parent: '', if_match: 'e6' });
+      await app.write([{ op: 'entry_set', id: '_list-a/x', parent: '_list-a/w', if_match: 'e5' }]);
+      expect(app.toast?.undo).toEqual([{ op: 'entry_set', id: '_list-a/x', title: 'Milk', tags: [], body: '', parent: '', if_match: 'e6' }]);
+      hub.next_ops = result('entry_delete', {
+        op: 'entry_add',
+        id: '_list-a/c',
+        title: 'Child',
+        fields: { created: '2026-12-01T08:00:00Z', parent: 'w' },
+      });
+      await app.write([{ op: 'entry_delete', id: '_list-a/c', if_match: 'e1' }]);
+      expect(app.toast?.undo).toEqual([
+        { op: 'entry_add', id: '_list-a/c', title: 'Child', fields: { created: '2026-12-01T08:00:00Z', parent: 'w' } },
+      ]);
+
+      // a point made an entry goes back into the text at its place, and the way back of that makes the entry again
+      hub.next_ops = result('entry_from_item', { op: 'entry_to_item', id: '_list-a/p', at: 2, if_match: 'e7' });
+      await app.write([{ op: 'entry_from_item', id: '_list-a/w', item: 2, if_match: 'e6' }]);
+      expect(app.toast?.undo).toEqual([{ op: 'entry_to_item', id: '_list-a/p', at: 2, if_match: 'e7' }]);
+      hub.next_ops = result('entry_to_item', { op: 'entry_from_item', id: '_list-a/w', item: 2, if_match: 'e8' });
+      await app.write([{ op: 'entry_to_item', id: '_list-a/p', if_match: 'e7' }]);
+      expect(app.toast?.undo).toEqual([{ op: 'entry_from_item', id: '_list-a/w', item: 2, if_match: 'e8' }]);
+
       // a list renamed, an empty list deleted
       hub.next_ops = result('checklist_set', { op: 'checklist_set', id: '_list-a', title: 'Old', if_match: 'l2' });
       await app.write([{ op: 'checklist_set', id: '_list-a', title: 'New', if_match: 'l1' }]);
