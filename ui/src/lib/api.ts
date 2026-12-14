@@ -244,7 +244,8 @@ export type Op =
   | { op: 'checklist_delete'; id: string }
   | { op: 'entry_add'; list?: string; id?: string; title: string; tags?: string[]; body?: string; fields?: { created?: string; done?: string; rank?: number; favorite?: boolean } }
   /** `favorite` pins the entry on top of its list and takes it back (capability `entry_favorite`). */
-  | { op: 'entry_set'; id: string; title?: string; done?: boolean; done_on?: string; tags?: string[]; body?: string; favorite?: boolean; if_match?: string }
+  /** `parent`: the id of an entry of the same list it goes under, '' for the top (capability `entry_nest`). */
+  | { op: 'entry_set'; id: string; title?: string; done?: boolean; done_on?: string; tags?: string[]; body?: string; favorite?: boolean; parent?: string; if_match?: string }
   | { op: 'entry_delete'; id: string; if_match?: string }
   /** The entry right before or right after another entry of its list (capability `entry_order`); the engine sets the rank. */
   | { op: 'entry_move'; id: string; before: string; after?: never; if_match?: string }

@@ -430,6 +430,29 @@ describe('the tab Lists', () => {
     expect(sent(m)).toHaveLength(1);
   });
 
+  it('draws a nested entry in by its depth and nests or takes it out with the arrows right and left of its grip', async () => {
+    const { m, root } = await boot(undefined, [entry('a'), entry('b', { parent: '_list-support/a', depth: 1 }), entry('c')]);
+    m.app.capabilities = [...(m.app.capabilities ?? []), 'entry_order', 'entry_nest'];
+    await settle();
+    const b = root.querySelector<HTMLElement>('[data-entry="_list-support/b"]')!;
+    expect(b.dataset.entryDepth).toBe('1');
+    expect(b.style.getPropertyValue('--depth')).toBe('1');
+    const key = (id: string, k: string) =>
+      root
+        .querySelector<HTMLButtonElement>(`[data-entry="${id}"] [data-entry-grip]`)!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    key('_list-support/b', 'ArrowLeft');
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'entry_set', id: '_list-support/b', parent: '', if_match: 'sha256:b' }]);
+    key('_list-support/c', 'ArrowRight');
+    await settle();
+    expect(sent(m)[1]).toEqual({ op: 'entry_set', id: '_list-support/c', parent: '_list-support/a', if_match: 'sha256:c' });
+    // the first entry has nothing above it at its level: no write
+    key('_list-support/a', 'ArrowRight');
+    await settle();
+    expect(sent(m)).toHaveLength(2);
+  });
+
   it('moves an entry by a drop on the upper half of another one', async () => {
     const { m, root } = await boot(undefined, TWO_OPEN());
     m.app.capabilities = [...(m.app.capabilities ?? []), 'entry_order'];

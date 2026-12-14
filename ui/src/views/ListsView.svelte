@@ -18,6 +18,7 @@
     dropOp,
     filtering,
     idsBetween,
+    nestOp,
     NO_CHECKLIST_FILTER,
     OPS_PER_REQUEST,
     pastedImage,
@@ -84,6 +85,8 @@
   const movable = $derived(canWrite && app.can('entry_order'));
   /** The engine pins favorites on top (`entry_favorite`) and moves an entry into another list (`entry_relist`). */
   const favorable = $derived(app.can('entry_favorite'));
+  /** The engine nests an entry under another (`entry_nest`): the grip's arrows left and right, two buttons. */
+  const nestable = $derived(app.can('entry_nest'));
   const relistable = $derived(app.can('entry_relist'));
 
   // ── choosing several entries ───────────────────────────────────────────
@@ -180,9 +183,12 @@
    */
   let pendingMove: { id: string; focus: boolean; after: number | null } | null = null;
 
-  /** Send a move the engine judges; the list is read again after it (the order is the engine's). */
+  /**
+   * Send a move the engine judges (a place, `entry_move`, or a level, `entry_set` with `parent`); the list is read again
+   * after it (the order and the tree are the engine's).
+   */
   async function move(op: Op | null, focus: boolean): Promise<void> {
-    if (op === null || op.op !== 'entry_move') return;
+    if (op === null || (op.op !== 'entry_move' && !(op.op === 'entry_set' && op.parent !== undefined))) return;
     if (pendingMove !== null) {
       app.say('error', 'write.busy');
       return;
@@ -858,6 +864,8 @@
                 {outside}
                 onsaved={(saved) => keepSaved(e.id, saved)}
                 onstep={(delta) => void move(stepOp(entries, e.id, delta), true)}
+                onnest={nestable ? (way) => void move(nestOp(entries, e.id, way), true) : undefined}
+                depth={e.depth ?? 0}
                 drop={dropAt?.id === e.id ? dropAt.place : null}
                 {selecting}
                 selected={chosen.has(e.id)}
