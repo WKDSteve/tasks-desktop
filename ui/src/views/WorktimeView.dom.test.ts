@@ -4,7 +4,7 @@
 // a click makes a quarter hour and a drag the quarter hours it covers, in the form of the entry), and nothing of it
 // without the capability. Every name is invented.
 import { flushSync, mount, tick, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import type { TimeEntryItem, TimeStatsPeriod } from '../lib/contract';
 import WorktimeView from './WorktimeView.svelte';
@@ -53,8 +53,8 @@ async function until(ok: () => boolean): Promise<void> {
   expect(ok()).toBe(true);
 }
 
-async function show(caps: string[] = CAPS, prefs = new Map<string, string>()): Promise<{ m: Made; root: HTMLElement }> {
-  const m = make({ token: 't', now: NOW, prefs });
+async function show(caps: string[] = CAPS, prefs = new Map<string, string>(), now = NOW): Promise<{ m: Made; root: HTMLElement }> {
+  const m = make({ token: 't', now, prefs });
   made = m;
   m.hub.capabilities = caps;
   m.hub.statsDays = new Map(DAYS);
@@ -312,5 +312,66 @@ describe('Worktime: without the engine', () => {
     document.body.append(root);
     mounted = mount(WorktimeView, { target: root, props: { app: m.app } });
     await until(() => root.querySelector('[data-worktime-failed]') !== null);
+  });
+});
+
+describe('Worktime: a new entry and a lunch break, first in the bar', () => {
+  const lunchButton = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('[data-worktime-lunch]');
+
+  it('puts both before the steps of the period, so they come first by eye and by Tab', async () => {
+    const { root } = await show();
+    const add = root.querySelector('[data-worktime-add]')!;
+    const nav = root.querySelector('.bar .nav')!;
+    expect(add.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(add.querySelector('[data-worktime-new]')).not.toBeNull();
+    expect(root.querySelector('.bar')!.querySelector('button')!.matches('[data-worktime-new]')).toBe(true);
+  });
+
+  it('writes half an hour of break today from now, and the message takes it back', async () => {
+    const { m, root } = await show();
+    const button = lunchButton(root)!;
+    expect(button.textContent?.trim()).toBe('Mittagspause');
+    expect(button.dataset.hint).toContain('10:00–10:30');
+    button.click();
+    await until(() => m.hub.sent.length > 0);
+    expect(m.hub.sent.at(-1)!.ops).toEqual([
+      { op: 'time_add', area: m.app.timeArea, date: TODAY, entry: expect.objectContaining({ start: '10:00', end: '10:30', type: 'break' }) },
+    ]);
+    await until(() => m.app.toast?.undo !== undefined);
+    expect(m.app.toast?.undo?.map((op) => op.op)).toEqual(['time_remove']);
+  });
+
+  it('ends at midnight from 23:30, and is not offered from 23:31 on, the minute ticking while the view is open', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const { m, root } = await show(CAPS, new Map(), new Date(`${TODAY}T23:30:00`).getTime());
+      expect(lunchButton(root)!.dataset.hint).toContain('23:30–00:00');
+      (m.app.env as { now: () => number }).now = () => new Date(`${TODAY}T23:31:00`).getTime();
+      vi.advanceTimersByTime(60_000);
+      await settle();
+      expect(lunchButton(root)).toBeNull();
+      expect(root.querySelector('[data-worktime-new]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is not offered without time_ops, nor on a read-only hub', async () => {
+    const { root } = await show(['time_entries', 'time_stats']);
+    expect(lunchButton(root)).toBeNull();
+    if (mounted) void unmount(mounted);
+    made?.app.stop();
+    document.body.replaceChildren();
+    const m = make({ token: 't', now: NOW, readOnly: true });
+    made = m;
+    m.hub.capabilities = CAPS;
+    m.hub.doc = snapshot([]);
+    await m.app.start(null);
+    const host = document.createElement('div');
+    document.body.append(host);
+    mounted = mount(WorktimeView, { target: host, props: { app: m.app } });
+    await settle();
+    expect(host.querySelector('[data-worktime-add]')).toBeNull();
+    expect(lunchButton(host)).toBeNull();
   });
 });

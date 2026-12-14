@@ -12,6 +12,8 @@
   import { gridOf, heatLevel, monthsOf, periodOf, stepPeriod } from '../lib/taskCalendar';
   import { emptyForm, hoursText, layoutEntries, typeKey } from '../lib/timeEntries';
   import { minDrawnMinutes } from '../lib/gridStep';
+  import { lunchBreak } from '../lib/timeEnd';
+  import { wallTime } from '../lib/zones';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { WORKTIME_SPANS, type WorktimeSpan } from '../lib/worktime';
   import { type Key } from '../lib/i18n';
@@ -180,6 +182,19 @@
   const planLayout = $derived(layoutEntries(planDoc?.items ?? [], planDays, undefined, minDrawnMinutes(calendarGrid(app))));
   const canNew = $derived(app.canEditTime && !app.locked);
   const newEntry = (): void => app.openTimeEntry(emptyForm(app.timeArea, chosen ?? (app.today >= period.from && app.today <= period.to ? app.today : period.from)));
+  // "Lunch break" (Stefan's wish of 2026-12-14): half an hour of break today from now, written at once (the toast offers
+  // the way back). The minute ticks so that it is not offered past 23:30 (it would run past midnight) and its hint
+  // names the end that a click writes.
+  let minute = $state(0);
+  $effect(() => {
+    const timer = setInterval(() => (minute += 1), 60_000);
+    return () => clearInterval(timer);
+  });
+  const lunch = $derived((void minute, canNew && app.timeArea !== '' ? lunchBreak(wallTime(app.nowMs())) : null));
+  const takeLunch = (): void => {
+    if (lunch === null) return;
+    void app.saveTimeEntry({ ...emptyForm(app.timeArea, lunch.date, lunch.start, lunch.end), type: 'break' }, null);
+  };
 
   // The table: the days of a week or a month, the months of a year.
   const tableRows = $derived<TimeStatsPeriod[]>(span === 'year' ? (stats?.months ?? []) : (stats?.days ?? []));
@@ -231,6 +246,16 @@
     </div>
     {#if app.canTimeStats}
       <div class="bar">
+        {#if canNew}
+          <div class="add" data-worktime-add>
+            <button type="button" onclick={newEntry} data-worktime-new>{t('time.new')}</button>
+            {#if lunch !== null}
+              <button type="button" onclick={takeLunch} data-hint={t('worktime.lunch.hint', { start: lunch.start, end: lunch.end })} data-worktime-lunch
+                >{t('worktime.lunch')}</button
+              >
+            {/if}
+          </div>
+        {/if}
         <div class="nav" role="group" aria-label={heading}>
           <button type="button" onclick={() => go(-1)}>‹ {t('calendar.prev')}</button>
           <button type="button" onclick={toToday}>{t('calendar.today')}</button>
@@ -243,9 +268,6 @@
             {#each WORKTIME_SPANS as s (s)}<option value={s}>{t(`taskcal.span.${s}` as Key)}</option>{/each}
           </select>
         </label>
-        {#if canNew}
-          <button type="button" class="push" onclick={newEntry} data-worktime-new>{t('time.new')}</button>
-        {/if}
       </div>
       <p class="status" aria-live="polite" data-worktime-status>
         {t('worktime.total', { hours: hoursText(workTotal) })}{#if absentDays > 0}<span data-worktime-absent> · {t('worktime.absent', { n: absentDays })}</span>{/if}
@@ -372,6 +394,11 @@
   }
   .push {
     margin-inline-start: auto;
+  }
+  .add {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
   }
   .status,
   .none,

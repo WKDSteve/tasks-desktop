@@ -20,6 +20,8 @@ const EN = {
   'worktime.plan': 'Plan of {date}',
   'worktime.plan.hint': 'A click makes a quarter hour, a drag a longer span.',
   'worktime.plan.close': 'Close the plan',
+  'worktime.lunch': 'Lunch break',
+  'worktime.lunch.hint': 'Puts a break of 30 minutes into today, from now: {start}–{end}. Undo in the message takes it back.',
 };
 
 const DE: typeof EN = {
@@ -40,6 +42,8 @@ const DE: typeof EN = {
   'worktime.plan': 'Tagesplan {date}',
   'worktime.plan.hint': 'Ein Klick legt eine Viertelstunde an, Ziehen eine längere Spanne.',
   'worktime.plan.close': 'Tagesplan schließen',
+  'worktime.lunch': 'Mittagspause',
+  'worktime.lunch.hint': 'Trägt heute ab jetzt 30 Minuten Pause ein: {start}–{end}. Rückgängig in der Meldung nimmt sie wieder weg.',
 };
 
 export type WorktimeKey = keyof typeof EN;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endNow, openEnd, runningAt, spanText } from './timeEnd';
+import { endNow, lunchBreak, openEnd, runningAt, spanText } from './timeEnd';
 
 describe('end open, end now and a running entry (way A)', () => {
   it('end open: the beginning and a step, a quarter hour without one, at most midnight', () => {
@@ -33,5 +33,17 @@ describe('the span of a block in the hour grid', () => {
     expect(spanText(9 * 60, 10 * 60 + 30)).toBe('09:00–10:30 · 1:30');
     expect(spanText(13 * 60, 13 * 60 + 5)).toBe('13:00–13:05 · 0:05');
     expect(spanText(23 * 60, 24 * 60)).toBe('23:00–00:00 · 1:00');
+  });
+});
+
+describe('a lunch break from now', () => {
+  it('lasts half an hour from the minute of now, today', () => {
+    expect(lunchBreak('2026-12-14T12:07')).toEqual({ date: '2026-12-14', start: '12:07', end: '12:37' });
+    expect(lunchBreak('2026-12-14T00:00')).toEqual({ date: '2026-12-14', start: '00:00', end: '00:30' });
+  });
+  it('may end at midnight, and is not offered when it would run past it', () => {
+    expect(lunchBreak('2026-12-14T23:30')).toEqual({ date: '2026-12-14', start: '23:30', end: '00:00' });
+    expect(lunchBreak('2026-12-14T23:31')).toBeNull();
+    expect(lunchBreak('2026-12-14T23:59')).toBeNull();
   });
 });

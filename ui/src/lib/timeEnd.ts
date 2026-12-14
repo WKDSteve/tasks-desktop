@@ -47,3 +47,17 @@ export function spanText(start: number, end: number): string {
   const to = end >= 24 * 60 ? 0 : end;
   return `${clockOf(start)}–${clockOf(to)} · ${hoursText(end - start)}`;
 }
+
+/** The length of a lunch break, in minutes (Stefan's wish of 2026-12-14: "30 minutes lunch break, right now"). */
+export const LUNCH_MINUTES = 30;
+
+/**
+ * A lunch break from the wall time `at` (`YYYY-MM-DDTHH:MM`): today, from the minute of now for `LUNCH_MINUTES`. Null
+ * when it would run past midnight (from 23:31 on): it is not offered rather than cut short, so it always lasts as long.
+ */
+export function lunchBreak(at: string): { date: string; start: string; end: string } | null {
+  const from = minutesOf(at.slice(11, 16));
+  if (from === null || from + LUNCH_MINUTES > 24 * 60) return null;
+  const to = from + LUNCH_MINUTES;
+  return { date: at.slice(0, 10), start: clockOf(from), end: to === 24 * 60 ? '00:00' : clockOf(to) };
+}
