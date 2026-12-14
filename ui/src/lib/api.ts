@@ -242,7 +242,7 @@ export type Op =
   | { op: 'checklist_new'; title: string; id?: string; fields?: { created?: string } }
   | { op: 'checklist_set'; id: string; title: string; if_match?: string }
   | { op: 'checklist_delete'; id: string }
-  | { op: 'entry_add'; list?: string; id?: string; title: string; tags?: string[]; body?: string; fields?: { created?: string; done?: string; rank?: number; favorite?: boolean } }
+  | { op: 'entry_add'; list?: string; id?: string; title: string; tags?: string[]; body?: string; fields?: { created?: string; done?: string; rank?: number; favorite?: boolean; parent?: string } }
   /** `favorite` pins the entry on top of its list and takes it back (capability `entry_favorite`). */
   /** `parent`: the id of an entry of the same list it goes under, '' for the top (capability `entry_nest`). */
   | { op: 'entry_set'; id: string; title?: string; done?: boolean; done_on?: string; tags?: string[]; body?: string; favorite?: boolean; parent?: string; if_match?: string }
@@ -252,8 +252,16 @@ export type Op =
   | { op: 'entry_move'; id: string; after: string; before?: never; if_match?: string }
   /** The entry with its attachments into another list (capability `entry_relist`); `fields.rank` is the way back's. */
   | { op: 'entry_relist'; id: string; list: string; fields?: { rank?: number }; if_match?: string }
-  /** The entry made a task of `area`, with its title, text, tags and attachments; the entry is gone (no inverse). */
-  | { op: 'entry_promote'; id: string; area: string; if_match?: string; lang?: 'de' | 'en' };
+  /**
+   * The entry made a task of `area`, with its title, text, tags and attachments; the entry is gone (no inverse). An entry
+   * with entries below it needs `children` (capability `entry_children`): `take` puts them into the task as points,
+   * `keep` leaves them in the list one level up.
+   */
+  | { op: 'entry_promote'; id: string; area: string; if_match?: string; lang?: 'de' | 'en'; children?: 'take' | 'keep' }
+  /** Point `item` (1-based, `points` of the entry) of its text made an entry nested under it (capability `entry_children`). */
+  | { op: 'entry_from_item'; id: string; item: number; if_match?: string }
+  /** The entry put back into its parent's text as a point, at place `at` (default the last); it is gone (`entry_children`). */
+  | { op: 'entry_to_item'; id: string; at?: number; if_match?: string };
 
 /** The other vaults of the hub and their areas (`promote_targets`); a vault that cannot be read has `error`, no areas. */
 export interface PromoteTargets {

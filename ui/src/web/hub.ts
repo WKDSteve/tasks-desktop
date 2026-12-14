@@ -1635,6 +1635,8 @@ export const OPS_ALLOWED = [
   'entry_move',
   'entry_relist',
   'entry_promote',
+  'entry_from_item',
+  'entry_to_item',
   'history_record',
 ];
 const OPS_FIELDS = ['schema', 'client_op_id', 'dry_run', 'ops'];

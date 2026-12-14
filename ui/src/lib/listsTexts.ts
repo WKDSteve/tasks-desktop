@@ -127,6 +127,18 @@ const EN = {
   'entry.promote': 'Make a task',
   'entry.promote.area': 'Area of the task',
   'entry.promote.go': 'Make it a task',
+  'entry.children': '{open} of {n} open below',
+  'entry.points': 'Points of the text',
+  'entry.point.out': '“{point}” as an entry below',
+  'entry.point.in': 'Back into the text above',
+  'entry.point.in.hint':
+    'Puts the entry into the text of the entry it stands under, as a point, and deletes it. Not with entries below it or attachments.',
+  'entry.promote.children': 'The entries below it',
+  'entry.promote.children.take': 'into the task, as points',
+  'entry.promote.children.keep': 'stay in the list, one level up',
+  'entry.promote.children.hint':
+    'Taken, the entries below it become points of the task’s text and leave the list; kept, they stay in the list, one level up.',
+  'entry.promote.children_across': 'An entry with entries below it becomes a task of this vault only.',
   'entry.promote.hint':
     'A task of the area with the title, text, tags and attachments of this entry. In this vault the entry is gone; in another vault it stays here, done, with the id of the task.',
   'entry.promote.here': 'This vault',
@@ -293,6 +305,18 @@ const DE: Record<ListsKey, string> = {
   'entry.promote': 'Zur Task machen',
   'entry.promote.area': 'Bereich der Task',
   'entry.promote.go': 'Zur Task machen',
+  'entry.children': '{open} von {n} offen darunter',
+  'entry.points': 'Punkte des Texts',
+  'entry.point.out': '„{point}“ als Eintrag darunter',
+  'entry.point.in': 'Zurück in den Text darüber',
+  'entry.point.in.hint':
+    'Setzt den Eintrag als Punkt in den Text des Eintrags, unter dem er steht, und löscht ihn. Nicht mit Einträgen darunter oder Anhängen.',
+  'entry.promote.children': 'Die Einträge darunter',
+  'entry.promote.children.take': 'in die Task, als Punkte',
+  'entry.promote.children.keep': 'bleiben in der Liste, eine Ebene höher',
+  'entry.promote.children.hint':
+    'Übernommen werden die Einträge darunter zu Punkten im Text der Task und verlassen die Liste; behalten bleiben sie in der Liste, eine Ebene höher.',
+  'entry.promote.children_across': 'Ein Eintrag mit Einträgen darunter wird nur zur Task dieser Ablage.',
   'entry.promote.hint':
     'Eine Task des Bereichs mit Titel, Text, Tags und Anhängen dieses Eintrags. Im selben Vault verschwindet der Eintrag; in einem anderen Vault bleibt er hier, erledigt, mit der ID der Task.',
   'entry.promote.here': 'Dieser Vault',
