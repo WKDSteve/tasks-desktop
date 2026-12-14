@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { ago, detectLang, labelOf, translate, type Key, type PageKey } from './i18n';
 import de from './i18n-de';
 import en from './i18n-en';
+import hintsDe from './i18n-hints-de';
+import hintsEn from './i18n-hints-en';
 
-const dictionaries = { en, de };
+// both chunks of each language: the words of the start and the explanations after it
+const dictionaries: Record<'en' | 'de', Record<PageKey, string>> = { en: { ...en, ...hintsEn }, de: { ...de, ...hintsDe } };
 
 describe('i18n', () => {
   it('has the same keys and the same placeholders in both languages', () => {

@@ -66,7 +66,14 @@ it('stands in Check as a section Statistics between the acceptance and the finis
   expect(tab.textContent).toContain('Zurückblicken');
   expect(tab.querySelector<HTMLAnchorElement>('[href*="#view=statsareas"]')).not.toBeNull();
   // Every view carries a hint (the submenu Export has its own test, its hint comes with the part loaded later).
-  for (const item of tab.querySelectorAll('.mb-item:not(.mb-parent)')) expect((item.getAttribute('data-hint') ?? item.getAttribute('title') ?? '').length, item.textContent ?? '').toBeGreaterThan(10);
+  // Some come with that part: wait for them, and never take the key for a hint.
+  await vi.waitFor(() => {
+    for (const item of tab.querySelectorAll('.mb-item:not(.mb-parent)')) {
+      const hint = item.getAttribute('data-hint') ?? item.getAttribute('title') ?? '';
+      expect(hint.length, item.textContent ?? '').toBeGreaterThan(10);
+      expect(hint, item.textContent ?? '').not.toMatch(/^hint\./);
+    }
+  });
   expect(trigger('eval')).toBeNull();
 });
 

@@ -8,6 +8,7 @@ let i18n: I18n;
 beforeEach(async () => {
   vi.resetModules();
   vi.doUnmock('./i18n-de');
+  vi.doUnmock('./i18n-hints-de');
   i18n = await import('./i18n');
 });
 
@@ -80,5 +81,44 @@ describe('i18n, a language on demand', () => {
     fail = false;
     await switchTo('de');
     expect(applied).toEqual(['de']);
+  });
+});
+
+describe('i18n, the explanations after the first paint', () => {
+  it('has an empty explanation before they are loaded, never the key, and the text after', async () => {
+    await i18n.loadLang('de');
+    expect(i18n.hintsLoaded('de')).toBe(false);
+    expect(i18n.translate('de', 'hint.ui.menu.view')).toBe('');
+    expect(i18n.hintOf('de', 'hint.status', 'done')).toBe('');
+    // the hints that stay in the start are there at once
+    expect(i18n.translate('de', 'hint.about', { what: 'x' })).not.toBe('');
+    await i18n.loadHints('de');
+    expect(i18n.hintsLoaded('de')).toBe(true);
+    expect(i18n.translate('de', 'hint.ui.menu.view').length).toBeGreaterThan(10);
+    expect(i18n.hintOf('de', 'hint.status', 'done')).not.toBe('');
+    // a word of the start is not lost
+    expect(i18n.translate('de', 'nav.today')).toBe('Heute');
+  });
+
+  it('keeps the explanations that came before the words of the language', async () => {
+    await i18n.loadHints('de');
+    await i18n.loadLang('de');
+    expect(i18n.translate('de', 'hint.ui.menu.view').length).toBeGreaterThan(10);
+  });
+
+  it('tries again after a failed load (a slow or broken connection), until then empty', async () => {
+    let fail = true;
+    vi.doMock('./i18n-hints-de', async (original) => {
+      if (fail) throw new Error('the connection went away');
+      return await original();
+    });
+    vi.resetModules();
+    const fresh: I18n = await import('./i18n');
+    await fresh.loadLang('de');
+    await expect(fresh.loadHints('de')).rejects.toThrow();
+    expect(fresh.translate('de', 'hint.ui.menu.view')).toBe('');
+    fail = false;
+    await fresh.loadHints('de');
+    expect(fresh.translate('de', 'hint.ui.menu.view').length).toBeGreaterThan(10);
   });
 });

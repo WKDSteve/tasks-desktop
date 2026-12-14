@@ -11,17 +11,29 @@ import { ago as kitAgo, formatNumber as kitFormatNumber, hintOf as kitHintOf, ki
 
 export type Lang = 'de' | 'en';
 
-/** A key of the page's own words (`i18n-en.ts`). */
-export type PageKey = keyof typeof import('./i18n-en').default;
+/** A key of the words the page draws with (`i18n-en.ts`), loaded before the first paint. */
+export type MainKey = keyof typeof import('./i18n-en').default;
+/** A key of the explanations of the popups (`i18n-hints-en.ts`), loaded after the first paint (`loadHints`). */
+export type HintKey = keyof typeof import('./i18n-hints-en').default;
+/** A key of the page's own words. */
+export type PageKey = MainKey | HintKey;
 /** A key of the page's words or of the kit's (`kit.ago.minutes`), which the kit's parts look up in the same table. */
 export type Key = PageKey | keyof typeof kitTexts.en;
 
-/** The page's own words of one language, as its chunk has them. */
-export type PageWords = Readonly<Record<PageKey, string>>;
+/** The page's words of one language that its first chunk has (no explanations). */
+export type PageWords = Readonly<Record<MainKey, string>>;
+/** The explanations of one language, as their chunk has them. */
+export type HintWords = Readonly<Record<HintKey, string>>;
 /** The words of one language: every key. */
 export type Dictionary = Readonly<Record<Key, string>>;
 
-const loaded: Partial<Record<Lang, Dictionary>> = {};
+const loaded: Partial<Record<Lang, Partial<Dictionary>>> = {};
+const hintWords: Partial<Record<Lang, HintWords>> = {};
+const hintsLoading: Partial<Record<Lang, Promise<void>>> = {};
+const hintImporters: Record<Lang, () => Promise<{ default: HintWords }>> = {
+  en: () => import('./i18n-hints-en'),
+  de: () => import('./i18n-hints-de'),
+};
 const loading: Partial<Record<Lang, Promise<void>>> = {};
 const importers: Record<Lang, () => Promise<{ default: PageWords }>> = {
   en: () => import('./i18n-en'),
@@ -39,7 +51,38 @@ export function isLoaded(lang: Lang): boolean {
  * out of the main chunk into a chunk of its own, and the start would be made of dozens of small files).
  */
 export function provideLang(lang: Lang, words: PageWords): void {
-  loaded[lang] = { ...kitTexts[lang], ...words };
+  loaded[lang] = { ...kitTexts[lang], ...hintWords[lang], ...words };
+}
+
+/** Hand the explanations of a language over (`loadHints`, and the tests). */
+export function provideHints(lang: Lang, words: HintWords): void {
+  hintWords[lang] = words;
+  const there = loaded[lang];
+  if (there) loaded[lang] = { ...there, ...words };
+}
+
+/** Whether the explanations of `lang` are there. */
+export function hintsLoaded(lang: Lang): boolean {
+  return hintWords[lang] !== undefined;
+}
+
+/**
+ * Load the explanations of `lang` (the popups), once; after the first paint, never before it. A failed import (a slow
+ * or broken connection, the hub restarted) is forgotten, so that the next call tries again; until then a hint is empty.
+ */
+export function loadHints(lang: Lang): Promise<void> {
+  if (hintsLoaded(lang)) return Promise.resolve();
+  const pending =
+    hintsLoading[lang] ??
+    hintImporters[lang]().then(
+      (module) => provideHints(lang, module.default),
+      (error: unknown) => {
+        delete hintsLoading[lang];
+        throw error;
+      },
+    );
+  hintsLoading[lang] = pending;
+  return pending;
 }
 
 /**
@@ -116,9 +159,11 @@ export function translate(
   key: Key,
   params: Record<string, string | number> = {},
 ): string {
-  // A key that is not there (never from the code, which is typed) shows as
-  // itself rather than breaking the page.
-  return lookup(dictionary(lang), key, params);
+  // An explanation not loaded yet is empty: its element has no popup until it is there, and no key stands in for it.
+  // Any other key that is not there (never from the code, which is typed) shows as itself rather than breaking the page.
+  const words = dictionary(lang);
+  if (!Object.hasOwn(words, key) && key.startsWith('hint.')) return '';
+  return lookup(words, key, params);
 }
 
 /** "5 min", "2 h": how long ago, in the unit that fits. */

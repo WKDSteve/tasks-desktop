@@ -14,7 +14,7 @@ import { App as AppState, type Env } from './lib/app.svelte';
 import { indexedDbStore } from './lib/cache';
 import { browserNotifier } from './lib/deskNotice';
 import { copyText, printSheet, saveText } from './lib/exportDom';
-import { detectLang, loadLang, translate, type Key } from './lib/i18n';
+import { detectLang, loadHints, loadLang, translate, type Key } from './lib/i18n';
 import { logo } from './lib/logo';
 import { trackHistory } from './lib/trackHistory.svelte';
 import { routedTask } from './lib/route';
@@ -144,7 +144,8 @@ const entry = new Entry({
 guardUnload(window, () => vault?.isWriting ?? false);
 
 // The words of the way in come before it is drawn (in this single file the language is part of the script: no fetch).
-await loadLang(lang).catch(() => {});
+// the explanations too: in this single file they are part of the script, there is no later to wait for
+await Promise.all([loadLang(lang), loadHints(lang)]).catch(() => {});
 const entryUi = mount(WebEntry, { target, props: { entry, lang } });
 
 let began = false;
@@ -291,6 +292,8 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
   void unmount(entryUi);
   target.replaceChildren();
   mount(App, { target, props: { app: state, code: CODE } });
+  // the explanations of the language the page keeps (it may not be the one of the way in)
+  state.loadHints();
   trackHistory(state, window);
   followTaskRoute(state, window);
   // casedesk-web, another page from disk in this browser, hands in follow-up tasks of a case and entries of a checklist

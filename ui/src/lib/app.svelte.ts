@@ -148,7 +148,7 @@ import { defaultTilePrefs, isDefaultTiles, parseTilePrefs, type TilePrefs } from
 import { conflictsOf, conflictsOfRequest, retryOp, type Conflict } from './conflicts';
 import { browserStreamShare, Preferences, StreamSession } from 'appkit-ui/session';
 import type { SseMessage } from 'appkit-ui/sse';
-import { labelOf, langSwitcher, LANGS, translate, type Key, type Lang } from './i18n';
+import { labelOf, langSwitcher, LANGS, loadHints, translate, type Key, type Lang } from './i18n';
 import { csvSeparatorFor, EXPORT_FILES, exportFileName, rowsText, sheetOf, type ExportFormat, type ExportRow, type PrintSheet, type ViewTables } from './export';
 import {
   AS_THEY_ARE,
@@ -575,8 +575,16 @@ export class App {
   readonly prefs: Preferences<Lang>;
   /** The connection to the hub, and the event stream (the kit's `StreamSession`). */
   readonly stream = new StreamSession();
+  // The explanations of the popups come after the first paint (`loadHints`): `lang` reads this count, so every word
+  // drawn is drawn once more when they are there.
+  private hints = $state(0);
   get lang(): Lang {
+    void this.hints;
     return this.prefs.lang;
+  }
+  /** Load the explanations of the language shown; a failed load tries again on the next call (online, back to the tab). */
+  loadHints(): void {
+    void loadHints(this.prefs.lang).then(() => (this.hints += 1), () => undefined);
   }
   get theme(): Theme {
     return this.prefs.theme;
@@ -1843,7 +1851,7 @@ export class App {
   private readonly switchLang = langSwitcher((lang) => this.prefs.setLang(lang));
 
   setLang(lang: Lang): Promise<void> {
-    return this.switchLang(lang).catch(() => this.say('error', 'lang.failed'));
+    return this.switchLang(lang).then(() => this.loadHints(), () => this.say('error', 'lang.failed'));
   }
 
   setShortcuts(on: boolean): void {

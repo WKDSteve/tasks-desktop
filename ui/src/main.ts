@@ -120,6 +120,10 @@ void loadLang(state.lang)
     // The popup is the kit's; the name of its region is this page's word, in the page's language.
     installTooltips(document, window, { regionLabel: () => translate(state.lang, 'hint.region') });
     mount(App, { target: document.getElementById('app') as HTMLElement, props: { app: state, code } });
+    // the explanations of the popups after the first paint; a failed load tries again when the connection or the tab is back
+    state.loadHints();
+    window.addEventListener('online', () => state.loadHints());
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && state.loadHints());
 
     // Back and Forward of the browser walk through the views and the open tasks.
     trackHistory(state, window);

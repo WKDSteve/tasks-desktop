@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { hintOf } from './i18n';
-import de from './i18n-de';
-import en from './i18n-en';
+import deMain from './i18n-de';
+import enMain from './i18n-en';
+import hintsDe from './i18n-hints-de';
+import hintsEn from './i18n-hints-en';
+
+// both chunks of each language: the words of the start and the explanations after it
+const en = { ...enMain, ...hintsEn };
+const de = { ...deMain, ...hintsDe };
 
 const dictionaries = { en, de };
 

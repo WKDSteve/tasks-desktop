@@ -10,14 +10,17 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { setOption } from './options';
 import { STATE } from './global';
+import { expectAccessible } from './a11y';
 import en from '../src/lib/i18n-en';
+import hintsEn from '../src/lib/i18n-hints-en';
 
 test.use({ locale: 'en-US' });
 
 const state = (): { token: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string };
 
 // The keys a text node or a label could show by mistake: dotted keys only ("nav.today"), a bare word could be a word.
-const KEYS = Object.keys(en).filter((key) => key.includes('.'));
+// The explanations (`hint.*`) are a chunk loaded after the first paint: their keys count too.
+const KEYS = [...Object.keys(en), ...Object.keys(hintsEn)].filter((key) => key.includes('.'));
 
 /** Watch the page from its first paint for a text, a label or a title that is a key; `window.__keysSeen` has them. */
 async function watchKeys(page: Page): Promise<void> {
@@ -25,14 +28,15 @@ async function watchKeys(page: Page): Promise<void> {
     const known = new Set(keys);
     const seen = new Set<string>();
     (window as unknown as { __keysSeen: Set<string> }).__keysSeen = seen;
+    // a hint is never its key either, also one this page does not know (a part loaded later that is not there yet)
     const look = (text: string | null | undefined): void => {
       const t = (text ?? '').trim();
-      if (t !== '' && known.has(t)) seen.add(t);
+      if (t !== '' && (known.has(t) || /^hint\.[a-z_.]+$/.test(t))) seen.add(t);
     };
     const visit = (node: Node): void => {
       if (node.nodeType === Node.TEXT_NODE) return look(node.textContent);
       if (!(node instanceof Element)) return;
-      for (const name of ['aria-label', 'title', 'placeholder']) look(node.getAttribute(name));
+      for (const name of ['aria-label', 'title', 'placeholder', 'data-hint']) look(node.getAttribute(name));
       for (const child of node.childNodes) visit(child);
     };
     new MutationObserver((records) => {
@@ -46,7 +50,7 @@ async function watchKeys(page: Page): Promise<void> {
       childList: true,
       characterData: true,
       attributes: true,
-      attributeFilter: ['aria-label', 'title', 'placeholder'],
+      attributeFilter: ['aria-label', 'title', 'placeholder', 'data-hint'],
     });
   }, KEYS);
 }
@@ -110,3 +114,33 @@ test('switching the language and starting again in it never shows a key, in the 
   await page.evaluate(() => document.body.append(Object.assign(document.createElement('span'), { textContent: 'nav.today' })));
   await expect.poll(() => keysSeen(page)).toEqual(['nav.today']);
 });
+
+test('the explanations come after the first paint: before them no popup, no key and nothing axe finds, then the text', async ({ page }) => {
+  await watchKeys(page);
+  // the chunk of the explanations held back until the page has been looked at without it
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let asked = 0;
+  await page.route(/\/assets\/i18n-hints-en-[^/]+\.js$/, async (route) => {
+    asked += 1;
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+  await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
+  await page.goto('/#view=list');
+  const bar = page.getByRole('menubar').getByRole('menuitem');
+  await expect(bar).toHaveText(ENGLISH);
+  await expect(page.locator('button.row').first()).toBeVisible();
+  await expect.poll(() => asked).toBe(1);
+  // the trigger of View has its hint only from the later chunk: empty until then, and no popup on hover
+  const view = page.locator('button.mb-trigger[data-for="view"]');
+  expect((await view.getAttribute('data-hint')) ?? '').toBe('');
+  await expectAccessible(page, 'before the explanations');
+  release();
+  await expect(view).toHaveAttribute('data-hint', /.{20,}/);
+  await view.hover();
+  await expect(page.locator('#hint-tip')).toContainText(/view/i);
+  await expectAccessible(page, 'with the explanations');
+  expect(await keysSeen(page)).toEqual([]);
+});
+

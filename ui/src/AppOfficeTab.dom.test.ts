@@ -52,8 +52,15 @@ it('stands between View and the learning plans with its sections, and View has n
   expect(office.textContent).toContain('Erinnern');
   expect(office.textContent).toContain('Anlegen');
   expect(office.querySelector<HTMLAnchorElement>('[href*="#view=meetings"]')).not.toBeNull();
-  // Every entry has its hint (the tooltip of the menu).
-  for (const item of office.querySelectorAll('.mb-item')) expect((item.getAttribute('data-hint') ?? item.getAttribute('title') ?? '').length, item.textContent ?? '').toBeGreaterThan(10);
+  // Every entry has its hint (the tooltip of the menu), some once the part loaded after the start is there; never the
+  // key in its place (before, the key "hint.item.nav.meetings" stood in until then, and passed for a hint).
+  await vi.waitFor(() => {
+    for (const item of office.querySelectorAll('.mb-item')) {
+      const hint = item.getAttribute('data-hint') ?? item.getAttribute('title') ?? '';
+      expect(hint.length, item.textContent ?? '').toBeGreaterThan(10);
+      expect(hint, item.textContent ?? '').not.toMatch(/^hint\./);
+    }
+  });
   const view = open('view');
   expect(labels(view)).not.toContain('Kalender');
   expect(labels(view)).not.toContain('Zeit');
