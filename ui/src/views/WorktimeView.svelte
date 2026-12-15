@@ -16,7 +16,7 @@
   import { lunchLength, setLunchLength } from '../lib/lunchLength.svelte';
   import { wallTime } from '../lib/zones';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
-  import { WORKTIME_SPANS, type WorktimeSpan } from '../lib/worktime';
+  import { WORKTIME_SPANS, planStep, type WorktimeSpan } from '../lib/worktime';
   import { type Key } from '../lib/i18n';
   import { worktimeTexts, type WorktimeKey } from '../lib/worktimeTexts';
   import Info from 'appkit-ui/Info.svelte';
@@ -115,6 +115,17 @@
   const focusDay = $derived(
     cursor !== null && cursor >= period.from && cursor <= period.to ? cursor : app.today >= period.from && app.today <= period.to ? app.today : period.from,
   );
+
+  /**
+   * The plan goes to another day (a day, or the span shown above, `planStep`): past the period shown, the view above goes
+   * with it (as the arrow keys over the days do), and the plan stays open on the new day.
+   */
+  function planGo(day: string): void {
+    if (day < period.from || day > period.to) picked = day;
+    picks = day;
+    cursor = day;
+  }
+  const planBy = (event: MouseEvent): 'day' | WorktimeSpan => (event.shiftKey ? span : 'day');
 
   function go(direction: 1 | -1): void {
     picked = stepPeriod(span, anchor, direction).anchor;
@@ -435,7 +446,30 @@
         <div class="planhead">
           <h3>{t('worktime.plan', { date: longDay(chosen) })}</h3>
           {#if canNew}<p class="hint">{t('worktime.plan.hint')}</p>{/if}
-          <button type="button" class="push" onclick={() => (picks = null)} data-worktime-plan-close>{t('worktime.plan.close')}</button>
+          <div class="plannav push" role="group" aria-label={t('worktime.plan', { date: longDay(chosen) })} data-worktime-plan-nav>
+            <button
+              type="button"
+              aria-label={t(`worktime.plan.back.${span}`)}
+              data-hint={t('worktime.plan.jump.hint', { what: t(`worktime.plan.back.${span}`) })}
+              onclick={() => planGo(planStep(chosen!, span, -1))}
+              data-worktime-plan-back>‹‹</button
+            >
+            <button type="button" data-hint={t('worktime.plan.prev.hint')} onclick={(e) => planGo(planStep(chosen!, planBy(e), -1))} data-worktime-plan-prev
+              >‹ {t('worktime.plan.prev')}</button
+            >
+            <button type="button" data-hint={t('worktime.plan.today.hint')} onclick={() => planGo(app.today)} data-worktime-plan-today>{t('worktime.plan.today')}</button>
+            <button type="button" data-hint={t('worktime.plan.next.hint')} onclick={(e) => planGo(planStep(chosen!, planBy(e), 1))} data-worktime-plan-next
+              >{t('worktime.plan.next')} ›</button
+            >
+            <button
+              type="button"
+              aria-label={t(`worktime.plan.on.${span}`)}
+              data-hint={t('worktime.plan.jump.hint', { what: t(`worktime.plan.on.${span}`) })}
+              onclick={() => planGo(planStep(chosen!, span, 1))}
+              data-worktime-plan-on>››</button
+            >
+          </div>
+          <button type="button" onclick={() => (picks = null)} data-worktime-plan-close>{t('worktime.plan.close')}</button>
         </div>
         <Lazy
           {app}
@@ -639,5 +673,10 @@
   }
   .planhead h3 {
     margin: 0;
+  }
+  .planhead .plannav {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
   }
 </style>

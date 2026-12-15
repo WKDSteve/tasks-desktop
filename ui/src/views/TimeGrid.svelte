@@ -450,7 +450,10 @@
     {/each}
   </div>
 
-  <div class="scroll" bind:this={scroller}>
+  <!-- A region that scrolls takes the focus itself (the arrow keys and Page keys scroll it): a day without an entry has
+       nothing else in it to reach by the keyboard (axe: scrollable-region-focusable). -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div class="scroll" bind:this={scroller} tabindex="0">
     <div class="body" style:grid-template-columns={columns} style:height="{top(DAY_MIN)}px">
       <div class="hours" aria-hidden="true">
         {#each HOURS as h (h)}<span style:top="{top(h * 60)}px">{hhmm(h * 60)}</span>{/each}

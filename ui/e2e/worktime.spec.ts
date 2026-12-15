@@ -109,3 +109,57 @@ test('worktime: the hours of a day in the month, a click in its plan makes a qua
   expect(await violations(page)).toEqual([]);
   expect(problems).toEqual([]);
 });
+
+/** The day `n` days from `day` (ISO dates, by the calendar). */
+const plusDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** The same day a month away, or the last day of a shorter month. */
+function plusMonth(day: string, n: number): string {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
+}
+
+test('worktime: the plan steps a day with its arrows and the span with the double arrows, the view above goes with it', async ({ page }) => {
+  const problems = await pair(page, '/#view=worktime');
+  await page.locator('[data-worktime-span]').selectOption('week');
+  const now = today();
+  await page.locator(`td[data-day="${now}"]`).click();
+  const plan = page.locator('[data-worktime-plan]');
+  await expect(plan).toHaveAttribute('data-worktime-plan', now);
+  await expectAccessible(page, 'the plan of a day with its arrows');
+  const heading = page.locator('[data-worktime-heading]');
+  const week = await heading.textContent();
+
+  // a day back and on, then past the Sunday: the week above goes with it, the plan stays open on the new day
+  await plan.locator('[data-worktime-plan-prev]').click();
+  await expect(plan).toHaveAttribute('data-worktime-plan', plusDays(now, -1));
+  await plan.locator('[data-worktime-plan-next]').click();
+  await expect(plan).toHaveAttribute('data-worktime-plan', now);
+  const toMonday = 7 - ((new Date(`${now}T00:00:00Z`).getUTCDay() + 6) % 7);
+  for (let i = 0; i < toMonday; i += 1) {
+    const before = await plan.getAttribute('data-worktime-plan');
+    await plan.locator('[data-worktime-plan-next]').click();
+    await expect(plan).toHaveAttribute('data-worktime-plan', plusDays(before!, 1));
+  }
+  const monday = plusDays(now, toMonday);
+  await expect(heading).not.toHaveText(week!);
+  await expect(page.locator('td.chosen')).toHaveAttribute('data-day', monday);
+
+  // the double arrows go by the span: a week to the same weekday, then a month to the same day (or the last of the month)
+  await plan.locator('[data-worktime-plan-on]').click();
+  await expect(plan).toHaveAttribute('data-worktime-plan', plusDays(monday, 7));
+  await page.locator('[data-worktime-span]').selectOption('month');
+  await expect(plan).toHaveAttribute('data-worktime-plan', plusDays(monday, 7));
+  await expect(plan.locator('[data-worktime-plan-back]')).toHaveAccessibleName('A month back');
+  await plan.locator('[data-worktime-plan-back]').click();
+  await expect(plan).toHaveAttribute('data-worktime-plan', plusMonth(plusDays(monday, 7), -1));
+  // Shift and a click on an arrow: the same jump
+  await plan.locator('[data-worktime-plan-next]').click({ modifiers: ['Shift'] });
+  await expect(plan).toHaveAttribute('data-worktime-plan', plusMonth(plusMonth(plusDays(monday, 7), -1), 1));
+  await plan.locator('[data-worktime-plan-today]').click();
+  await expect(plan).toHaveAttribute('data-worktime-plan', now);
+  await expect(page.locator('td.chosen')).toHaveAttribute('data-day', now);
+
+  expect(await violations(page)).toEqual([]);
+  expect(problems).toEqual([]);
+});

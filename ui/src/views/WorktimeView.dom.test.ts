@@ -283,6 +283,86 @@ describe('Worktime: the plan of a day', () => {
   });
 });
 
+describe('Worktime: the plan steps through the days', () => {
+  const planDay = (root: HTMLElement): string | null => root.querySelector('[data-worktime-plan]')?.getAttribute('data-worktime-plan') ?? null;
+  const chosenDay = (root: HTMLElement): string | undefined => root.querySelector<HTMLElement>('td.chosen')?.dataset.day;
+  const heading = (root: HTMLElement): string => root.querySelector('[data-worktime-heading]')?.textContent ?? '';
+  function button(root: HTMLElement, what: string, shiftKey = false): void {
+    root.querySelector<HTMLButtonElement>(`[data-worktime-plan-${what}]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey }));
+  }
+  async function opened(span?: 'week'): Promise<{ m: Made; root: HTMLElement }> {
+    const shown = await show(CAPS, span ? new Map([['tasks-desktop.worktime', span]]) : new Map());
+    cell(shown.root, TODAY).click();
+    await until(() => planDay(shown.root) === TODAY);
+    return shown;
+  }
+
+  it('goes a day back and on inside the month: the heading of the plan and the chosen day follow, the month stays', async () => {
+    const { root } = await opened();
+    const month = heading(root);
+    button(root, 'prev');
+    await until(() => planDay(root) === '2026-11-19');
+    expect(chosenDay(root)).toBe('2026-11-19');
+    expect(root.querySelector('[data-worktime-plan] h3')?.textContent).toContain('19');
+    button(root, 'next');
+    button(root, 'next');
+    await until(() => planDay(root) === '2026-11-21');
+    expect(heading(root)).toBe(month);
+  });
+
+  it('takes the month along past its end, and the plan stays open', async () => {
+    const { m, root } = await opened();
+    for (let i = 0; i < 11; i += 1) {
+      button(root, 'next');
+      await settle();
+    }
+    await until(() => planDay(root) === '2026-12-01');
+    expect(m.hub.statsQueries.at(-1)).toEqual({ since: '2026-12-01', until: '2026-12-31' });
+    expect(chosenDay(root)).toBe('2026-12-01');
+    button(root, 'prev');
+    await until(() => planDay(root) === '2026-11-30');
+    expect(m.hub.statsQueries.at(-1)).toEqual({ since: '2026-11-01', until: '2026-11-30' });
+  });
+
+  it('takes the week along past its end', async () => {
+    const { m, root } = await opened('week');
+    button(root, 'next');
+    button(root, 'next');
+    await until(() => planDay(root) === '2026-11-22');
+    expect(m.hub.statsQueries.at(-1)).toEqual({ since: '2026-11-16', until: '2026-11-22' });
+    button(root, 'next');
+    await until(() => planDay(root) === '2026-11-23');
+    expect(m.hub.statsQueries.at(-1)).toEqual({ since: '2026-11-23', until: '2026-11-29' });
+    expect(chosenDay(root)).toBe('2026-11-23');
+  });
+
+  it('jumps by the span shown, with the pair of double arrows or Shift and a click, and Today comes back', async () => {
+    const week = await opened('week');
+    expect(week.root.querySelector('[data-worktime-plan-on]')?.getAttribute('aria-label')).toBe('Eine Woche weiter');
+    button(week.root, 'on');
+    await until(() => planDay(week.root) === '2026-11-27');
+    button(week.root, 'back');
+    button(week.root, 'back');
+    await until(() => planDay(week.root) === '2026-11-13');
+    void unmount(mounted!);
+    mounted = undefined;
+    week.m.app.stop();
+    document.body.replaceChildren();
+
+    const { m, root } = await opened();
+    expect(root.querySelector('[data-worktime-plan-back]')?.getAttribute('aria-label')).toBe('Einen Monat zurück');
+    button(root, 'next', true);
+    await until(() => planDay(root) === '2026-12-20');
+    expect(m.hub.statsQueries.at(-1)).toEqual({ since: '2026-12-01', until: '2026-12-31' });
+    button(root, 'back');
+    button(root, 'prev', true);
+    await until(() => planDay(root) === '2026-10-20');
+    button(root, 'today');
+    await until(() => planDay(root) === TODAY);
+    expect(chosenDay(root)).toBe(TODAY);
+  });
+});
+
 describe('Worktime: without the engine', () => {
   it('says so and asks nothing without time_stats', async () => {
     const { m, root } = await show(['time_entries', 'time_ops']);
