@@ -461,7 +461,9 @@ it is not an appointment (that is a meeting). The engine keeps one file per day,
 the entries of a window of at most 400 days with the engine's sums per day and type; they are written through `ops`
 (`time_add`, `time_set`, `time_remove`, each with the engine's inverse for Undo, and `time_import`, which takes a
 `time-blocks/1` document of another program by key: a dry run is the preview, a second import changes nothing, an entry
-changed by hand stays). The calendar shows them as the layer **Time** (a switch and a type filter in its bar): in the week
+changed by hand stays). The hub holds the answers of a window for the state of the vault and counts every change of a
+day file its watcher sees: a day file written or removed outside the hub (Neovim, the CLI, a sync) is read again at the
+next question. The calendar shows them as the layer **Time** (a switch and a type filter in its bar): in the week
 and the day a lane at the left of each column beside the meetings (away and breaks dashed), the day-long ones in the bar
 above, the sums under the name of the day; in the month a chip of a day-long entry and the work of the day. *New entry*
 opens the form of an entry, *Import entries ...* the import of a file (casedesk writes one with
