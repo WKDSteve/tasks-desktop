@@ -45,7 +45,12 @@ describe('ItemIcon', () => {
     document.body.append(target);
     const mounted = mount(ItemIcon, { target, props });
     await settle();
-    expect(target.querySelector('img')?.getAttribute('src')).toBe('blob:http://localhost/i1');
+    // Bytes of no raster kind (here an SVG) are a background of the size asked, never an `<img>`.
+    const icon = target.querySelector<HTMLElement>('[data-asset]');
+    expect(icon?.tagName).toBe('SPAN');
+    expect(icon?.style.backgroundImage).toBe('url("blob:http://localhost/i1")');
+    expect(icon?.style.getPropertyValue('--picture-width')).toBe('16px');
+    expect(target.querySelector('img')).toBeNull();
 
     // Another object for the same owner and file: nothing is read again.
     props.shown = asset();

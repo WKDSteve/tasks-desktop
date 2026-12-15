@@ -788,7 +788,10 @@ The image route (`repos/image?id=`) needs a session like every data route and an
 `X-Content-Type-Options: nosniff`, no caching and `Content-Security-Policy: default-src 'none'; style-src
 'unsafe-inline'; sandbox`, so nothing in it runs even if it were opened as a page. An `<img src>` does not send the
 session: the page reads the image with it and shows it from a `blob:` address it made itself, which is why the policy of
-the page allows `img-src 'self' blob:` (a `data:` image stays refused). A repository folder has no data class: nothing
+the page allows `img-src 'self' blob:` (a `data:` image stays refused). The seal of the route does not reach that
+address, and the refusal of a script is only a detection (an `onload` without `<script>`, a spelling it does not see,
+would pass): an SVG of a tile is therefore drawn only as a background, never as `<img>`, like the images of an item
+(below, "Images of an item"; `lib/pictures.ts`, `views/Picture.svelte`). A repository folder has no data class: nothing
 of it but this image and the folder's last name leaves the hub, and only to the paired page of this device.
 
 ## The state of a repository (`GET /api/tasks/repos/status`)
@@ -1062,10 +1065,34 @@ it is `<area>/ROADMAP/plans|projects/<slug>/`. Once every link is followed (`can
 are passed on as they are, with their media type by the kind, `nosniff`, `default-src 'none'; style-src
 'unsafe-inline'; sandbox` and `no-store`: opened on its own an SVG runs nothing.
 
-The page reads the image with the session into a `blob:` address of its own and draws it only as `<img>` (rule E12 of
-the learning paths: an SVG is a picture, never markup of the page; the page's CSP has `img-src 'self' blob:`). The
+The page reads the image with the session into a `blob:` address of its own and draws it only as a picture (rule E12 of
+the learning paths: an SVG is a picture, never markup of the page; the page's CSP has `img-src 'self' blob:`). A raster
+image (`png`, `jpeg`, `webp`, `gif` by the type of the bytes) is an `<img>`; an SVG, and bytes of any other type, only
+the background of an element with `role="img"` and its description (`lib/pictures.ts` notes the kind when it makes the
+address, `views/Picture.svelte` draws it, at the picture's own size measured by an image that never enters the page).
+The type of the bytes is that of the extension of the file's name, set by the page itself (`pictureAddress(blob,
+name)`), never the type of the hub's answer; and a raster picture is drawn only when its first bytes are of the kind its name
+says (`pictureOf`, the same check the hub makes of an upload). An SVG named `.png` is therefore said missing, never an
+`<img>` of an SVG (a browser test holds such a file).
+Why (found 2026-12-14, Stefan's choice of 2026-12-15): the browser offers an `<img>` to be opened on its own ("Open
+image in new tab", a middle click, a drag into the address bar). A `blob:` address opened there is a document in the
+origin of the hub, and it inherits neither the CSP of the page nor the seal of the route (`sandbox` is a header of the
+route's answer, and the page made the blob of its bytes): an SVG ran its `onload` and `<script>` there, with the
+storage of the origin and requests to `/api`. No browser of the matrix (Chrome, Edge, Firefox, Safari) offers a
+background image to be opened or dragged. What stays: the address can still be read in the developer tools (and in
+Firefox under Page Info › Media) and pasted by hand into the address bar. Neither counts: no click on the picture leads
+there, the address lives only as long as the page that made it, and copying it out of a tool for developers is the
+same step as pasting code into the console (what a person does there runs with the rights of the page anyway); a
+shared vault can put an SVG in front of a person, not lead them through those tools. Weighed and set aside: a mask (one colour only), rastering to PNG (blurred when zoomed; the reports of a
+day do raster their SVG, `ReportFile.svelte`), a sanitizer (a new dependency and a second Trusted Types policy), a
+sealed route with a one-time token in the address (a change of the session model). The browser tests open every
+address the page offers (`src` of an `<img>`, `href` of a link) in a tab of its own and check that nothing runs there
+and no other host is asked (`ui/e2e/images.spec.ts`). The
 Markdown reader of appkit-ui keeps the address of an image only when the page asks for the images of an item
-(`parseMarkdown(text, { assets: true })`, `safeAssetPath`), and draws only a `blob:` address (`drawableImageUrl`); an
+(`parseMarkdown(text, { assets: true })`, `safeAssetPath`), and draws only a `blob:` address (`drawableImageUrl`),
+through the kit's `Picture.svelte`: the page names the SVG addresses (`ImageSource.background`), and those are drawn as
+a background as below; the file view of the kit (`FileView`, the files of a report) does the same for a file named
+`.svg`; an
 image of another host, `data:` or a path outside `assets/` stays its description and is never fetched. The addresses
 are given back when the view goes (`URL.revokeObjectURL`). The browser tests put a malicious SVG (a script, an
 `onload`, a `foreignObject` with a frame, an image of another host) as an asset and check that nothing of it runs and

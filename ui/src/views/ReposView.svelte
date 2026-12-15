@@ -22,6 +22,8 @@
     type RepoGroup,
   } from '../lib/repos';
   import TileGroups from './TileGroups.svelte';
+  import Picture from './Picture.svelte';
+  import { givePictureBack, pictureAddress } from '../lib/pictures';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -43,12 +45,13 @@
       if (!r.image || asked.has(id)) continue;
       asked.add(id);
       void app.repoImage(id).then((blob) => {
-        if (blob) images = { ...images, [id]: URL.createObjectURL(blob) };
+        const url = blob ? pictureAddress(blob) : null;
+        if (url) images = { ...images, [id]: url };
       });
     }
   });
   onDestroy(() => {
-    for (const url of Object.values(images)) URL.revokeObjectURL(url);
+    for (const url of Object.values(images)) givePictureBack(url);
   });
 
   // What the last move did, for a screen reader.
@@ -236,7 +239,7 @@
           aria-label={r?.area ? t('repos.tile.open', { name: r.name, area: r.area }) : r?.name}
           onclick={() => open(id, group.id)}
         >
-          {#if images[id]}<img src={images[id]} alt="" />{:else}<span class="initial" aria-hidden="true">{initial(r?.name ?? '')}</span>{/if}
+          {#if images[id]}<Picture src={images[id]} alt="" cls="face-image" />{:else}<span class="initial" aria-hidden="true">{initial(r?.name ?? '')}</span>{/if}
           <span class="name">{r?.name}</span>
         </button>
         <button type="button" class="more" aria-label={t('repos.tile.menu', { name: r?.name ?? id })} onclick={() => openMenu(id, group.id)}>⋯</button>
@@ -351,7 +354,7 @@
     color: var(--text);
     cursor: pointer;
   }
-  .face img,
+  .face :global(.face-image),
   .initial {
     width: 3rem;
     height: 3rem;

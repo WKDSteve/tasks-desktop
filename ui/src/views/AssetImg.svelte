@@ -1,10 +1,11 @@
 <script lang="ts">
   // One image below `assets/` of a container, from the container's store (`AssetImages`): the picture once it is
   // there, its description while it loads, and the page's word for a missing one (or nothing, for a small icon). Only
-  // the `blob:` address the store made is ever put into the `<img>` (drawableImageUrl of the kit).
+  // the `blob:` address the store made is ever drawn (drawableImageUrl of the kit), an SVG as a background (`Picture`).
   import { drawableImageUrl } from 'appkit-ui/image-url';
   import type { AssetImages } from '../lib/assetImages.svelte';
   import { markHidden } from '../lib/text';
+  import Picture from './Picture.svelte';
 
   let {
     images,
@@ -35,24 +36,14 @@
 {:else if url !== undefined}
   {#if onopen}
     <button type="button" class="open {cls}" title={shownAlt} onclick={() => onopen(url, shownAlt)}
-      ><img src={url} alt={shownAlt} width={size} height={size} class:sized={size !== undefined} data-asset={file} /></button
+      ><Picture src={url} alt={shownAlt} {size} data-asset={file} /></button
     >
   {:else}
-    <img class={cls} class:sized={size !== undefined} src={url} alt={shownAlt} width={size} height={size} data-asset={file} />
+    <Picture src={url} alt={shownAlt} {size} {cls} data-asset={file} />
   {/if}
 {/if}
 
 <style>
-  img {
-    max-width: 100%;
-    max-height: 24rem;
-    height: auto;
-    vertical-align: middle;
-  }
-  img.sized {
-    object-fit: contain;
-    height: revert-layer;
-  }
   .open {
     padding: 0;
     border: 0;

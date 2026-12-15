@@ -1,7 +1,7 @@
-// The images below `assets/` of a task in the single-file page, opened from disk: the same `<img>` from a `blob:`
-// address as in the app, read from the chosen folder (the engine in the page holds only the text files). A malicious
+// The images below `assets/` of a task in the single-file page, opened from disk: the same picture from a `blob:`
+// address as in the app (an SVG only as a background), read from the chosen folder (the engine in the page holds only the text files). A malicious
 // SVG as an asset runs nothing, and the page asks no host at all; a missing image is a line. In Chrome, Firefox and
-// WebKit: each draws an SVG in an `<img>` by its own rules.
+// WebKit: each loads an SVG as a picture by its own rules.
 
 import { expect, test } from '@playwright/test';
 import { openVault, vaultFiles, violations, watchPage } from './page';
@@ -35,8 +35,12 @@ Gone: ![Gone picture](assets/images/gone.svg)
   await page.getByText('Images web t01').first().click();
   const prose = page.locator('aside.detail .prose');
   const evil = prose.getByRole('img', { name: 'Evil drawing' });
-  await expect(evil).toHaveAttribute('src', /^blob:/, { timeout: 30_000 });
-  await expect.poll(() => evil.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  // Only a background, never an `<img>` the browser would offer to open on its own; its size is the drawing's own
+  // (the browser loaded it as a picture to measure it).
+  await expect(evil).toHaveCSS('background-image', /^url\("blob:/, { timeout: 30_000 });
+  await expect(evil).not.toHaveAttribute('src');
+  await expect.poll(() => evil.evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(40);
+  await expect(prose.locator('img')).toHaveCount(0);
   await expect(prose).toContainText(/(Image missing|Bild fehlt): Gone picture/);
   await expect(page.locator('aside.detail iframe, aside.detail foreignObject')).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { __pwned?: string }).__pwned ?? null)).toBeNull();

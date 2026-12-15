@@ -4,6 +4,8 @@
   import type { App } from '../lib/app.svelte';
   import type { MeetingEntry } from '../lib/contract';
   import { coverOf } from '../lib/meetings';
+  import { pictureOf } from '../lib/pictures';
+  import Picture from './Picture.svelte';
 
   let {
     app,
@@ -28,13 +30,8 @@
     let live = true;
     let asked = known.get(key);
     if (!asked) {
-      asked = app.meetingThumb(id).then((blob) => {
-        try {
-          return blob ? URL.createObjectURL(blob) : null;
-        } catch {
-          return null;
-        }
-      });
+      const name = wanted;
+      asked = app.meetingThumb(id).then((blob) => (blob && name !== undefined ? pictureOf(blob, name) : null));
       known.set(key, asked);
     }
     void asked.then((url) => {
@@ -46,12 +43,11 @@
   });
 </script>
 
-{#if src}<img class="thumb" {src} alt="" width={size} height={size} data-meeting-thumb />{/if}
+{#if src}<Picture {src} alt="" {size} fit="cover" cls="thumb" data-meeting-thumb />{/if}
 
 <style>
-  .thumb {
+  :global(.picture.thumb) {
     flex: none;
-    object-fit: cover;
     border-radius: 2px;
     vertical-align: middle;
   }

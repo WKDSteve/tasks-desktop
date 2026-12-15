@@ -263,12 +263,14 @@ test('Reports: the files of a report in the file view: a table, coloured JSON, a
     await expect(page.locator(`[data-report-file="${base}/m.json"] .tok-key`).first()).toHaveText('"step"');
     await expectAccessible(page, 'a JSON of a report, coloured');
     await reader.locator(`[data-report-file-open="${base}/p.svg"]`).click();
-    const img = page.locator(`[data-report-file="${base}/p.svg"] img`);
-    await expect(img).toHaveAttribute('src', /^blob:/);
-    await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
-    // the SVG is drawn into a PNG: its address opened on its own ("open image in a new tab") is no SVG document
+    // a file named .svg is only a background in the file view of the kit (no `<img>` to open on its own)
+    const img = page.locator(`[data-report-file="${base}/p.svg"] .file-image`);
+    await expect(img).toHaveCSS('background-image', /^url\("blob:/);
+    await expect(page.locator(`[data-report-file="${base}/p.svg"] img`)).toHaveCount(0);
+    await expect.poll(() => img.evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(40);
+    // and the SVG is drawn into a PNG besides: its address, opened on its own all the same, is no SVG document
     const shown = context.waitForEvent('page');
-    await img.evaluate((i: HTMLImageElement) => window.open(i.src, '_blank'));
+    await img.evaluate((e) => window.open(/url\("(.*)"\)/.exec(getComputedStyle(e).backgroundImage)?.[1] ?? '', '_blank'));
     const picture = await shown;
     await picture.waitForLoadState();
     expect(await picture.evaluate(() => document.contentType)).toBe('image/png');

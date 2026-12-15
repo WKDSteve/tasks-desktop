@@ -7,9 +7,10 @@ import { STATE } from './global';
 import { removeFile } from './hub';
 
 // The images below `assets/` of a task and of a learning path against the real hub and the real engine (concept
-// "Lernplan" 11.3, E12): drawn as `<img>` from the page's own `blob:` addresses, a missing one as a line, larger on a
-// click. A malicious SVG (a script, an onload, a foreignObject with a frame, an image of another host) is an asset:
-// nothing of it runs, and the page asks no host but its own.
+// "Lernplan" 11.3, E12): drawn from the page's own `blob:` addresses (a raster image as `<img>`, an SVG as a
+// background), a missing one as a line, larger on a click. A malicious SVG (a script, an onload, a foreignObject with a
+// frame, an image of another host) is an asset: nothing of it runs, not even opened on its own in a tab, and the page
+// asks no host but its own.
 
 test.use({ locale: 'en-US' });
 
@@ -45,12 +46,46 @@ async function pair(page: Page, path: string): Promise<{ problems: string[]; for
 
 const pwned = (page: Page) => page.evaluate(() => (window as unknown as { __pwned?: string }).__pwned ?? null);
 
+/**
+ * Every address the page offers to be opened on its own ("Open image in new tab", a middle click, a drag into the
+ * address bar: the `src` of an `<img>`, the `href` of a link), opened in a tab of its own. A `blob:` document there is
+ * in the origin of the hub and does not inherit the CSP of the page: an SVG among them would run its scripts. An SVG
+ * is therefore only ever a background (`Picture.svelte`), and what is offered runs nothing and asks no other host.
+ */
+async function offeredAddressesRunNothing(page: Page, where: string): Promise<void> {
+  const offered = await page.evaluate(() =>
+    [...new Set([...document.querySelectorAll('img[src], a[href]')].map((e) => e.getAttribute('src') ?? e.getAttribute('href') ?? ''))].filter((u) =>
+      u.startsWith('blob:'),
+    ),
+  );
+  expect(offered.length, `${where}: the page offers its raster pictures`).toBeGreaterThan(0);
+  for (const url of offered) {
+    const tab = await page.context().newPage();
+    const foreign: string[] = [];
+    tab.on('request', (r) => {
+      const host = new URL(r.url()).hostname;
+      if (r.url().startsWith('http') && host !== '127.0.0.1' && host !== 'localhost') foreign.push(r.url());
+    });
+    try {
+      await tab.goto(url);
+      expect(await tab.evaluate(() => document.contentType), `${where}: ${url} is no SVG`).not.toBe('image/svg+xml');
+      expect(await pwned(tab), `${where}: ${url} opened on its own runs nothing`).toBeNull();
+      expect(foreign, `${where}: ${url} opened on its own asks no other host`).toEqual([]);
+    } finally {
+      await tab.close();
+    }
+  }
+}
+
 test('the images of a task: drawn from its folder, a missing one said, larger on a click, a malicious SVG runs nothing', async ({ page }) => {
   const slug = 'images-e2e-t01';
   const folder = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', slug);
   mkdirSync(join(folder, 'assets', 'images'), { recursive: true });
   writeFileSync(join(folder, 'assets', 'images', 'evil.svg'), EVIL_SVG);
   writeFileSync(join(folder, 'assets', 'images', 'dot.png'), PNG);
+  // The same SVG under the name of a raster picture: the page types the bytes by the name and draws a raster picture
+  // only when its first bytes are of that kind, so this one is missing, never an image/svg+xml in an `<img>`.
+  writeFileSync(join(folder, 'assets', 'images', 'disguised.png'), EVIL_SVG);
   writeFileSync(
     join(folder, `${slug}.md`),
     `---
@@ -67,6 +102,8 @@ A task with pictures.
 The drawing: ![Evil drawing](assets/images/evil.svg)
 
 A dot: ![A dot](assets/images/dot.png)
+
+Disguised: ![Disguised drawing](assets/images/disguised.png)
 
 Gone: ![Gone picture](assets/images/gone.png)
 
@@ -90,10 +127,17 @@ Foreign: ![Tracker](https://tracker.example/pixel.png)
     const prose = detail.locator('.prose');
     const evil = prose.getByRole('img', { name: 'Evil drawing' });
     await expect(evil).toBeVisible();
-    await expect(evil).toHaveAttribute('src', /^blob:/);
+    // The SVG is a background, never an `<img>`: nothing offers its address to be opened on its own, and it cannot
+    // be dragged. Its size is its own (40 by 20), as an `<img>` would take it.
+    await expect(evil).not.toHaveAttribute('src');
+    expect(await evil.evaluate((e) => e.tagName)).not.toBe('IMG');
+    await expect(evil).toHaveCSS('background-image', /^url\("blob:/);
+    await expect.poll(() => evil.evaluate((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)])).toEqual([40, 20]);
+    expect(await evil.evaluate((e) => (e as HTMLElement).draggable)).toBe(false);
     await expect(prose.getByRole('img', { name: 'A dot' })).toHaveAttribute('src', /^blob:/);
-    // The browser drew the drawing (it is a picture of 40 px), and nothing of it ran.
-    await expect.poll(() => evil.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(40);
+    // Bytes that do not begin as their name says are no picture: said missing, never drawn.
+    await expect(prose).toContainText('Image missing: Disguised drawing');
+    await expect(prose.getByRole('img', { name: 'Disguised drawing' })).toHaveCount(0);
     await expect(prose).toContainText('Image missing: Gone picture');
     await expect(prose).toContainText('Tracker');
     await expect(prose.locator('img[src*="tracker"]')).toHaveCount(0);
@@ -103,13 +147,18 @@ Foreign: ![Tracker](https://tracker.example/pixel.png)
     await expect(detail.locator('.task-title')).toHaveText('Images e2e t01');
     await expect(detail.locator('.cover img')).toHaveAttribute('src', /^blob:/);
     await expectAccessible(page, 'a task with images');
+    await offeredAddressesRunNothing(page, 'the task');
 
     // Larger on a click, closed with Escape.
     await prose.getByRole('button', { name: 'Evil drawing' }).click();
     const viewer = page.getByRole('dialog', { name: 'Image: Evil drawing' });
     await expect(viewer).toBeVisible();
-    await expect(viewer.locator('[data-viewer-image]')).toHaveAttribute('src', /^blob:/);
+    const larger = viewer.locator('[data-viewer-image]');
+    await expect(larger).toHaveCSS('background-image', /^url\("blob:/);
+    await expect(larger).not.toHaveAttribute('src');
+    await expect.poll(() => larger.evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(40);
     await expectAccessible(page, 'an image shown larger');
+    await offeredAddressesRunNothing(page, 'the image shown larger');
     await page.keyboard.press('Escape');
     await expect(viewer).toBeHidden();
 
@@ -164,13 +213,15 @@ A path with pictures.
     const tree = page.getByRole('list', { name: 'Learning points of Images path e2e' });
     await expect(tree).toBeVisible();
     const drawing = tree.locator('li[data-point="svg"]').getByRole('img', { name: 'Syntax drawing' });
-    await expect(drawing).toHaveAttribute('src', /^blob:/);
+    await expect(drawing).toHaveCSS('background-image', /^url\("blob:/);
+    await expect(drawing).not.toHaveAttribute('src');
     await expect(tree.locator('li[data-point="none"]')).toContainText('Image missing: Missing drawing');
     await expect(page.locator('.path .cover img')).toHaveAttribute('src', /^blob:/);
     const badges = page.getByRole('list', { name: 'Badges' });
     await expect(badges.locator('li')).toHaveCount(2);
     await expect(badges.locator('li.reached img')).toHaveAttribute('src', /^blob:/);
     await expectAccessible(page, 'a learning path with images');
+    await offeredAddressesRunNothing(page, 'the path');
     expect(await pwned(page)).toBeNull();
     expect(foreign, 'no request to another host').toEqual([]);
     expect(await violations(page)).toEqual([]);

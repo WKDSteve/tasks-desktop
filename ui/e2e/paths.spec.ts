@@ -332,8 +332,8 @@ test('levels set in a form: written into ## Level with a badge, refused when the
     await expect(form).toHaveCount(0, { timeout: WRITE_BUDGET });
     // level 1 reached (60 XP): its badge beside the level and in the gallery, as an image
     await expect(page.locator('p.level')).toContainText('Level 1 (Starter e2e)', { timeout: WRITE_BUDGET });
-    await expect(page.locator('[data-badge="1"] img')).toBeVisible({ timeout: WRITE_BUDGET });
-    await expect(page.locator('p.level img.badge')).toBeVisible();
+    await expect(page.locator('[data-badge="1"] [data-asset]')).toBeVisible({ timeout: WRITE_BUDGET });
+    await expect(page.locator('p.level .badge')).toBeVisible();
 
     // thresholds that fall: the engine refuses, the file stays, the form stays open with what was typed
     const before = readFileSync(file, 'utf8');

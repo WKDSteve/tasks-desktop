@@ -1679,7 +1679,7 @@
   .cover {
     margin: 0 0 0.75rem;
   }
-  .cover :global(img) {
+  .cover :global(.picture) {
     max-height: 12rem;
     border-radius: var(--radius);
   }

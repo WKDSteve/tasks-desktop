@@ -80,8 +80,8 @@ test('the badges: earned and open from the engine, the ring of the next one, the
     await expect(done).toContainText('50 % to go');
     await expect(done.locator('.ring')).toBeVisible();
     // the picture of the path: in colour when earned, grey and faded while open (the word and the lock say it too)
-    const earnedImg = halfway.locator('img[data-asset="assets/badges/star.svg"]');
-    const openImg = done.locator('img[data-asset="assets/badges/star.svg"]');
+    const earnedImg = halfway.locator('[data-asset="assets/badges/star.svg"]');
+    const openImg = done.locator('[data-asset="assets/badges/star.svg"]');
     await expect(earnedImg).toBeVisible();
     await expect(openImg).toBeVisible();
     await expect(earnedImg).toHaveCSS('filter', 'none');

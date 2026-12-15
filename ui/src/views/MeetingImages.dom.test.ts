@@ -91,7 +91,7 @@ async function open(folder: boolean, extra: Record<string, unknown> = {}) {
   m.hub.meetingItems = [meeting(folder)];
   m.hub.meetingBodies.set('pub/old', { body: BODY, ...extra } as never);
   m.hub.assetAnswers.set('assets/boards/b.svg', new Blob(['<svg/>'], { type: 'image/svg+xml' }));
-  m.hub.assetAnswers.set('assets/shot.png', new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }));
+  m.hub.assetAnswers.set('assets/shot.png', new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], { type: 'image/png' }));
   await m.app.start(null);
   const target = document.createElement('div');
   document.body.append(target);
@@ -113,8 +113,10 @@ describe('the images of a meeting', () => {
   it('draws the image of a section and keeps the lines of a section without one', async () => {
     const { m, target } = await open(true);
     const result = target.querySelector('section[aria-labelledby="meeting-result"]');
-    expect(result?.querySelector('img')?.getAttribute('src')).toMatch(/^blob:/);
-    expect(result?.querySelector('img')?.getAttribute('alt')).toBe('Board');
+    // The board is an SVG: a background of a role=img, never an `<img>`.
+    expect(result?.querySelector('img')).toBeNull();
+    expect(result?.querySelector<HTMLElement>('[role="img"]')?.style.backgroundImage).toMatch(/^url\("blob:/);
+    expect(result?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Board');
     const decisions = target.querySelector('section[aria-labelledby="meeting-decisions"]');
     expect(decisions?.querySelector('pre')?.textContent).toBe('First decision\nSecond decision');
     expect(m.hub.assetReads).toEqual(['meeting pub/old assets/boards/b.svg']);

@@ -2,7 +2,8 @@
 // file is read once with the session (`GET /api/tasks/asset`), kept as an address the page makes itself (`blob:`),
 // and given back when the view that shows them goes (`dispose`). The markdown of the kit asks through `source`
 // (`ImageSource`): undefined while a file loads, null when there is none, the address once it is there. The page
-// never puts a path of the vault or an address of the text into an `<img>` (E12: an SVG is a picture, never markup).
+// never puts a path of the vault or an address of the text into an `<img>` (E12: an SVG is a picture, never markup),
+// and an SVG not even its own address: it is drawn as a background (`lib/pictures.ts`, `views/Picture.svelte`).
 // A file replaced by hand under the same name is no event of the vault: the store asks again with the tag of the
 // bytes it holds when the window comes back to the front and when the container changes (`recheck`); the same bytes
 // answer `'same'` (a 304 of the hub) and the picture stays as it is.
@@ -10,21 +11,13 @@
 import { SvelteMap } from 'svelte/reactivity';
 import type { ImageSource } from 'appkit-ui/markdown';
 import type { AssetAnswer, AssetOwner } from './api';
+import { drawnAsBackground, givePictureBack, pictureOf } from './pictures';
 
 /** What the store needs: the read of one file (the App's `asset`), with the tag it holds when it asks again. */
 export type AssetLoader = (kind: AssetOwner, id: string, file: string, held?: string) => Promise<AssetAnswer>;
 
 /** A window that comes to the front more often than this is not asked again (focus and visibility come together). */
 const RECHECK_GAP_MS = 1000;
-
-/** The address of a blob, or null when the browser makes none (a test without `URL.createObjectURL`). */
-function addressOf(blob: Blob): string | null {
-  try {
-    return URL.createObjectURL(blob);
-  } catch {
-    return null;
-  }
-}
 
 export class AssetImages {
   readonly kind: AssetOwner;
@@ -118,10 +111,18 @@ export class AssetImages {
     const held = ifChanged ? this.#tags.get(file) : undefined;
     void this.#load(this.kind, this.id, file, held)
       .catch(() => null)
-      .then((answer) => {
+      .then(async (answer) => {
+        if (this.#gone || answer === 'same') {
+          this.#reading.delete(file);
+          return;
+        }
+        // A raster name whose bytes are not that kind is no picture (`pictureOf`): it counts as missing.
+        const url = answer ? await pictureOf(answer.blob, file) : null;
         this.#reading.delete(file);
-        if (this.#gone || answer === 'same') return;
-        const url = answer ? addressOf(answer.blob) : null;
+        if (this.#gone) {
+          if (url) givePictureBack(url);
+          return;
+        }
         if (url) this.#made.push(url);
         if (answer?.tag) this.#tags.set(file, answer.tag);
         else this.#tags.delete(file);
@@ -133,16 +134,12 @@ export class AssetImages {
 
   #giveBack(url: string): void {
     this.#made = this.#made.filter((u) => u !== url);
-    try {
-      URL.revokeObjectURL(url);
-    } catch {
-      // nothing to give back in a page without blob addresses
-    }
+    givePictureBack(url);
   }
 
   /** The way of the kit's markdown to these images, with the page's word for a missing one and its larger view. */
   source(missing: string, open?: ImageSource['open']): ImageSource {
-    return { url: (file) => this.url(file), missing, ...(open ? { open } : {}) };
+    return { url: (file) => this.url(file), missing, background: drawnAsBackground, ...(open ? { open } : {}) };
   }
 
   /** Give every address back: the view that showed them is gone. A read still on its way makes none. */
@@ -153,13 +150,7 @@ export class AssetImages {
       document.removeEventListener('visibilitychange', this.#onFront);
       this.#onFront = null;
     }
-    for (const url of this.#made) {
-      try {
-        URL.revokeObjectURL(url);
-      } catch {
-        // nothing to give back in a page without blob addresses
-      }
-    }
+    for (const url of this.#made) givePictureBack(url);
     this.#made = [];
   }
 }

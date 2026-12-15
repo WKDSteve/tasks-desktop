@@ -496,7 +496,7 @@
     flex-wrap: wrap;
     gap: 0.5rem;
   }
-  .image :global(img) {
+  .image :global(.picture) {
     max-block-size: 6rem;
     max-inline-size: 12rem;
     object-fit: contain;

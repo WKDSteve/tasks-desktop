@@ -24,6 +24,9 @@ afterEach(() => {
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
+/** The first bytes of a PNG. */
+const PNG_HEAD = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
 /** A folder of files by name, each with the tag of its content; a read with that tag answers 'same'. */
 function folder(files: Record<string, string>) {
   const answers = new Map(Object.entries(files));
@@ -33,7 +36,9 @@ function folder(files: Record<string, string>) {
     const text = answers.get(file);
     if (text === undefined) return null;
     const tag = `"t-${text}"`;
-    return held === tag ? 'same' : { blob: new Blob([text]), tag };
+    // A raster name begins as its kind (the store draws no `.png` whose bytes are something else).
+    const bytes = file.endsWith('.png') ? [PNG_HEAD, text] : [text];
+    return held === tag ? 'same' : { blob: new Blob(bytes), tag };
   };
   return { answers, reads, load };
 }

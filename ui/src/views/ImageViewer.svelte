@@ -1,7 +1,9 @@
 <script lang="ts">
-  // An image of a text, larger: a modal dialog with the picture (the `blob:` address the page made) and its
+  // An image of a text, larger: a modal dialog with the picture (the `blob:` address the page made, an SVG as a
+  // background: `Picture`) and its
   // description; Escape, the close button or a click beside the picture closes it, and the focus goes back.
   import { tick } from 'svelte';
+  import Picture from './Picture.svelte';
 
   let { image, close, label }: { image: { url: string; alt: string } | null; close: () => void; label: { close: string; view: string } } = $props();
 
@@ -35,7 +37,7 @@
 >
   {#if image}
     <figure>
-      <img src={image.url} alt={image.alt} data-viewer-image />
+      <Picture src={image.url} alt={image.alt} cls="viewer-image" data-viewer-image />
       {#if image.alt}<figcaption>{image.alt}</figcaption>{/if}
     </figure>
     <button type="button" class="close" onclick={close}>{label.close}</button>
@@ -58,7 +60,7 @@
   figure {
     margin: 0;
   }
-  img {
+  figure :global(.viewer-image) {
     display: block;
     max-width: 100%;
     max-height: 80vh;

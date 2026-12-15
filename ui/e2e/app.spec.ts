@@ -10681,10 +10681,12 @@ test('repo tiles: groups and tiles are made, an image or a letter, moved with th
     await add(hostile);
     const face = (name: string) => tab.locator('button.face', { hasText: name });
     await expect(face(`hostile-${tag}`)).toBeVisible();
-    // An image is read with the session and shown from a blob of the page; no image, or an SVG with a script: a letter.
-    await expect(face('lib.nvim').locator('img')).toHaveAttribute('src', /^blob:/);
+    // An image is read with the session and shown from a blob of the page (an SVG as a background, never an `<img>`
+    // that could be opened on its own); no image, or an SVG with a script: a letter.
+    await expect(face('lib.nvim').locator('.face-image')).toHaveCSS('background-image', /^url\("blob:/);
+    await expect(face('lib.nvim').locator('img')).toHaveCount(0);
     await expect(face(`plain-${tag}`).locator('.initial')).toHaveText('P');
-    await expect(face(`hostile-${tag}`).locator('img')).toHaveCount(0);
+    await expect(face(`hostile-${tag}`).locator('.face-image')).toHaveCount(0);
     // A folder that is no folder is refused, and its words are not said back.
     await tab.getByLabel('Folder of the repo').fill('relative/folder');
     await tab.getByRole('button', { name: 'Add the repo' }).click();

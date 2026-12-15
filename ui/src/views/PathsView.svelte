@@ -1152,14 +1152,14 @@
   h3 {
     margin: 0;
   }
-  .cover :global(img) {
+  .cover :global(.picture) {
     max-height: 10rem;
     border-radius: var(--radius);
   }
   .point-image {
     margin: 0.2rem 0 0.3rem calc(var(--depth, 0) * 1.2rem + 3rem);
   }
-  .point-image :global(img) {
+  .point-image :global(.picture) {
     max-height: 16rem;
   }
   .level {
