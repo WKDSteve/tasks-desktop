@@ -2,4 +2,4 @@
 # tools/build-mobile.py into ui/dist-mobile/, and build.rs embeds it; CI and the release builds do the same.
 # A new commit of tasks-mobile is taken by changing `commit` here.
 repo   = https://github.com/WKDSteve/tasks-mobile
-commit = 4f2c198860ddb8ea0265d069e7ed862848469e9c
+commit = 067f9426bc7f96a773ad6739cd399f0192158d8f
