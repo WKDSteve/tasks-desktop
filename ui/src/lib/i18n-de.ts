@@ -151,7 +151,8 @@ const de: Record<MainKey, string> = {
   'calendar.filter.people.any': 'Beliebig',
   'calendar.filter.people.with': 'Mit Teilnehmern',
   'calendar.filter.people.without': 'Ohne',
-  'calendar.allday': 'Ganztägig / fällig',
+  // A soft hyphen (escaped, never the character itself): the name stands in the narrow column of the hours.
+  'calendar.allday': 'Ganz\u00ADtägig / fällig',
   'calendar.now': 'Jetzt',
   'calendar.hours': 'Stunden von {date}',
   'calendar.block': '{title}, {from} bis {to}',

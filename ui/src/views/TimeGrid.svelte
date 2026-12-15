@@ -690,6 +690,11 @@
     font-size: 0.7rem;
     color: var(--muted);
     padding: 0.2rem;
+    /* The column of the hours is narrow and the same in the three grids (head, whole days, hours): a long word
+       ("Ganztägig") breaks inside it, at a hyphen where the language of the page has one, else where it must. */
+    min-width: 0;
+    hyphens: auto;
+    overflow-wrap: anywhere;
   }
   .allday ul {
     list-style: none;
