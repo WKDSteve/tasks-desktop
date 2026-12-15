@@ -130,13 +130,27 @@ test('the list comes without flicker from Today, at once after the key, and its 
   // the start, it must draw with its heading, in the frame after the key, as when it was in the start.
   const problems = await pair(page, '/#view=today');
   await expect(page.locator('main h1')).toHaveText('Today');
-  await expect.poll(() => fetched(page), { message: 'the chunk of the list is fetched while the page is idle' }).toContain('ListView');
+  // Everything the page loads while idle after its start (`preload` in App.svelte, the explanations), fetched and
+  // evaluated with what it imports: a chunk asked for after the key is then one the switch asked for, never one of the
+  // idle loading that came late.
+  const idleChunks = ['ListView', 'ViewsView', 'BoardView', 'InboxView', 'AttachBar', 'markdown'];
+  await expect
+    .poll(async () => {
+      const names = await fetched(page);
+      return idleChunks.filter((name) => !names.includes(name));
+    }, { message: 'the chunks the page loads while idle' })
+    .toEqual([]);
+  await expect
+    .poll(() => page.evaluate(() => performance.getEntriesByType('resource').some((entry) => /\/assets\/i18n-hints-en-[^/]+\.js$/.test(entry.name))), {
+      message: 'the explanations, loaded after the first paint',
+    })
+    .toBe(true);
   await page.evaluate(async () => {
-    const url = performance
+    const urls = performance
       .getEntriesByType('resource')
       .map((entry) => entry.name)
-      .find((name) => /\/assets\/ListView-[^/]+\.js$/.test(name));
-    if (url) await import(url);
+      .filter((name) => /\/assets\/[^/]+\.js$/.test(name));
+    await Promise.all(urls.map((url) => import(url)));
   });
   await page.locator('main').click({ position: { x: 5, y: 5 } });
 
