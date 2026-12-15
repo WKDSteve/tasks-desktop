@@ -266,3 +266,53 @@ test('a deep link to the board loads it at the start', async ({ page }) => {
   await expect(page.getByRole('group', { name: 'Saved views' })).toBeVisible();
   expect(problems).toEqual([]);
 });
+
+test('the columns of the list stand still while the head measures their widths after the first frame', async ({ page }) => {
+  // The head reads the default widths (the values of its edges for a screen reader) only after the list is painted
+  // (`ListColumnsHead.svelte`): the columns take their width from the style, so the frame before and the frames after
+  // the measuring show them alike.
+  const problems = await pair(page, '/#view=today');
+  await expect(page.locator('main h1')).toHaveText('Today');
+  await page.evaluate(() => {
+    const w = window as unknown as { columnFrames: string[]; sampling: boolean };
+    w.columnFrames = [];
+    w.sampling = true;
+    const sample = () => {
+      if (!w.sampling) return;
+      const head = document.querySelector('main section.list .head');
+      const row = document.querySelector('main section.list button.row');
+      const width = (el: Element | null | undefined) => (el ? Math.round(el.getBoundingClientRect().width) : null);
+      const edge = document.querySelector('main [role="separator"][aria-label*="Marks"]');
+      if (row) {
+        w.columnFrames.push(
+          JSON.stringify({
+            id: width(row.querySelector('.id')),
+            title: width(row.querySelector('.title')),
+            meta: width(row.querySelector('.meta')),
+            headMeta: width(head?.querySelector('.meta')),
+            measured: (edge?.getAttribute('aria-valuenow') ?? '0') !== '0',
+          }),
+        );
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await chord(page, 'l');
+  await expect(page.locator('main section.list button.row').first()).toBeVisible();
+  await expect(page.getByRole('separator', { name: 'Width of the column Marks' })).not.toHaveAttribute('aria-valuenow', '0');
+  const frames = await page.evaluate(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const w = window as unknown as { columnFrames: string[]; sampling: boolean };
+    w.sampling = false;
+    return w.columnFrames.map((f) => JSON.parse(f) as { id: number; title: number; meta: number; headMeta: number; measured: boolean });
+  });
+  const before = frames.filter((f) => !f.measured);
+  const after = frames.filter((f) => f.measured);
+  expect(before.length, 'frames with the list before the measuring').toBeGreaterThan(0);
+  expect(after.length, 'frames with the list after the measuring').toBeGreaterThan(0);
+  const widths = ({ id, title, meta, headMeta }: { id: number; title: number; meta: number; headMeta: number }) => ({ id, title, meta, headMeta });
+  const first = widths(before[0]!);
+  for (const f of frames) expect(widths(f), 'the columns of every frame as in the first').toEqual(first);
+  expect(problems).toEqual([]);
+});

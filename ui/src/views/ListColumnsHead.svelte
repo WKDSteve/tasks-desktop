@@ -55,8 +55,20 @@
   function measure(key: ColumnKey): void {
     if (columns[key] === null) shownDefault = { ...shownDefault, [key]: defaultWidth(key) };
   }
+  // Measured once after the list is painted, not while it is drawn: reading a size there laid the new list out at once,
+  // in the task of the key, and each row read after a write laid it out again (2026-12-15: 50-100 ms of the first switch
+  // to the list). Only the values for a screen reader wait for it; the columns themselves take their width from the
+  // style, so nothing on the screen moves.
   $effect(() => {
-    if (idCell && metaCell) untrack(() => COLUMN_KEYS.forEach(measure));
+    if (!(idCell && metaCell)) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => untrack(() => COLUMN_KEYS.forEach(measure)));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
   });
   const valueOf = (key: ColumnKey): number => Math.round(columns[key] ?? shownDefault[key]);
 

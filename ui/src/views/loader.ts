@@ -41,7 +41,8 @@ export function preload(loaders: readonly Loader<unknown>[], idle: (run: () => v
   });
 }
 
-function whenIdle(run: () => void): void {
+/** Runs `run` when the page is idle; where the browser cannot say so, after a short time. */
+export function whenIdle(run: () => void): void {
   // Safari (read-only in the browser matrix) has no `requestIdleCallback`: a short timeout instead.
   if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 2000 });
   else setTimeout(run, 200);

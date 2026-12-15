@@ -44,6 +44,7 @@
   import Lazy from './views/Lazy.svelte';
   import { OPTION_SECTIONS, type OptionSection } from './lib/optionSections';
   import { loader, preload } from './views/loader';
+  import { resolveFallbackFonts } from './lib/fallbackFonts';
   import { loadAttachBar } from './views/attachLoader';
   import { loadMarkdown } from './views/markdownLoader';
   import { warnBeforeUnload } from 'appkit-ui/unsaved';
@@ -83,6 +84,9 @@
     if (app.phase !== 'ready' || preloaded) return;
     preloaded = true;
     preload([loadList, loadViews, loadBoard, loadInbox, loadAttachBar, loadMarkdown]);
+    // The fonts of the signs the page's font lacks, found while idle too: else the first view that shows one finds it
+    // in its layout (lib/fallbackFonts.ts).
+    resolveFallbackFonts(document);
   });
   let chordTimer: ReturnType<typeof setTimeout> | undefined;
   let searchBox = $state<HTMLInputElement | null>(null);
