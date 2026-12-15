@@ -64,22 +64,33 @@ test('time travel: held at today, Space plays and holds, the arrows step, Home a
   await page.keyboard.press(' ');
   await expect(play).toHaveAttribute('data-playing', 'true');
   await expect(date).not.toHaveAttribute('data-timetravel-date', plus(first, 7));
-  // the page keeps drawing while it plays: frames in a second (a number for the notes, a floor against a stall)
-  const fps = await page.evaluate(
+  // The page keeps drawing while it plays: the day moves on from frame to frame of the browser, a few times over. Counted
+  // in frames, not against the clock of the machine (a busy machine draws fewer frames in a second, which is no stall);
+  // a player that stops moving while it says it plays runs out of the frames and is red.
+  const run = await page.evaluate(
     () =>
-      new Promise<number>((done) => {
-        let n = 0;
-        const start = performance.now();
+      new Promise<{ frames: number; moves: number }>((done) => {
+        const MOVES = 4;
+        const FRAMES = 600;
+        const day = (): string | null => document.querySelector('[data-timetravel-date]')?.getAttribute('data-timetravel-date') ?? null;
+        let frames = 0;
+        let moves = 0;
+        let seen = day();
         const frame = (): void => {
-          n += 1;
-          if (performance.now() - start < 1000) requestAnimationFrame(frame);
-          else done(n);
+          frames += 1;
+          const now = day();
+          if (now !== seen) {
+            moves += 1;
+            seen = now;
+          }
+          if (moves < MOVES && frames < FRAMES) requestAnimationFrame(frame);
+          else done({ frames, moves });
         };
         requestAnimationFrame(frame);
       }),
   );
-  console.log(`time travel: ${fps} frames in a second at 8x`);
-  expect(fps).toBeGreaterThan(20);
+  console.log(`time travel: ${run.moves} moves of the day in ${run.frames} frames at 8x`);
+  expect(run.moves, `the day moved ${run.moves} times in ${run.frames} frames`).toBe(4);
   await page.keyboard.press(' ');
   await expect(play).toHaveAttribute('data-playing', 'false');
   // said only while it holds
