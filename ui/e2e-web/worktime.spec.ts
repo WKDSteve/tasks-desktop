@@ -32,7 +32,10 @@ test('the hours of a day file stand on its day in the month, and a click in its 
   const plan = page.locator(`[data-worktime-plan="${today()}"]`);
   const entry = plan.locator(`.entry[data-time-entry="lib.nvim/${today()}#1"]`);
   await expect(entry).toBeVisible({ timeout: 30_000 });
-  await entry.scrollIntoViewIfNeeded();
+  // the entry at the top, so that the hours below it that the test clicks are on the screen: the grid of today opens
+  // an hour before now (`TimeGrid`), and shortly after midnight "if needed" would leave the 09:00 entry at the bottom
+  // edge, with 11:05 below the window
+  await entry.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   const e = (await entry.boundingBox())!;
   const c = (await plan.locator(`[data-col="${today()}"]`).boundingBox())!;
   // 11:05, in the empty right part of the column: the quarter hour 11:00-11:15
