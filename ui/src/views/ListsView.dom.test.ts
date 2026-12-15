@@ -688,12 +688,32 @@ describe('the tab Lists', () => {
     const { m, root } = await boot();
     const asked = m.hub.checklistQueries.length;
     const search = root.querySelector<HTMLInputElement>('[data-lists-search]')!;
-    type(search, 's');
-    type(search, 'sa');
-    type(search, 'sap');
-    await settle();
-    expect(m.hub.checklistQueries.length).toBe(asked);
-    await new Promise((r) => setTimeout(r, 300));
+    // The clock of the pause is a false one, only for the typing: the test waits for no clock of the machine.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    /** What is due now runs, the clock does not move. */
+    const flush = async (): Promise<void> => {
+      for (let i = 0; i < 8; i += 1) {
+        await tick();
+        await vi.advanceTimersByTimeAsync(0);
+        flushSync();
+      }
+    };
+    try {
+      type(search, 's');
+      await vi.advanceTimersByTimeAsync(200);
+      type(search, 'sa');
+      await vi.advanceTimersByTimeAsync(200);
+      type(search, 'sap');
+      await flush();
+      // a key resets the pause: 400 ms after the first key, 249 after the last, nothing is asked yet
+      await vi.advanceTimersByTimeAsync(249);
+      await flush();
+      expect(m.hub.checklistQueries.length).toBe(asked);
+      await vi.advanceTimersByTimeAsync(1);
+      await flush();
+    } finally {
+      vi.useRealTimers();
+    }
     await settle();
     expect(m.hub.checklistQueries.slice(asked)).toEqual([
       { id: '_list-support', q: 'sap', state: 'open' },
