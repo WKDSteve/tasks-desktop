@@ -93,8 +93,18 @@ pub(super) fn time_request(query: Option<&str>) -> Result<serde_json::Value, &'s
     Ok(serde_json::Value::Object(request))
 }
 
+/// The key an answer about the calendar entries is held under: the question, and how many changes of the day files the
+/// watcher has seen. The day files are in no `rev` of the engine; a day file changed outside the hub gives a new key,
+/// so the next question reads it (a change while the engine is asked leaves the answer under the old key, which nobody
+/// asks for again).
+fn time_key(st: &Shared, what: &str, request: &serde_json::Value) -> String {
+    let seen = st.rt().time_seen.load(std::sync::atomic::Ordering::Relaxed);
+    format!("{what} {seen} {request}")
+}
+
 /// `GET /api/tasks/time_entries?since=&until=&area=&type=&tag=&source=`: the calendar entries of the window
-/// (`tasks.time_entries`). A window is always named on both ends, so the answer is held for the state of the vault.
+/// (`tasks.time_entries`). A window is always named on both ends, so the answer is held for the state of the vault and
+/// the changes of the day files seen ([`time_key`]).
 pub(super) async fn time_entries(
     State(st): State<Arc<Shared>>,
     caller: Option<axum::Extension<Caller>>,
@@ -110,7 +120,7 @@ pub(super) async fn time_entries(
     match ask_held(
         &st,
         false,
-        &format!("time_entries {request}"),
+        &time_key(&st, "time_entries", &request),
         Calls::TimeEntries,
         Some(&request),
     )
@@ -145,7 +155,8 @@ pub(super) fn stats_request(query: Option<&str>) -> Result<serde_json::Value, &'
 }
 
 /// `GET /api/tasks/time_stats?since=&until=&area=`: the figures of the calendar entries of the window
-/// (`tasks.time_stats`), held for the state of the vault like `time_entries`. Not for a paired phone.
+/// (`tasks.time_stats`), held for the state of the vault and the changes of the day files like `time_entries`. Not for a
+/// paired phone.
 pub(super) async fn time_stats(
     State(st): State<Arc<Shared>>,
     caller: Option<axum::Extension<Caller>>,
@@ -161,7 +172,7 @@ pub(super) async fn time_stats(
     match ask_held(
         &st,
         false,
-        &format!("time_stats {request}"),
+        &time_key(&st, "time_stats", &request),
         Calls::TimeStats,
         Some(&request),
     )

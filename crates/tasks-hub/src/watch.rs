@@ -236,6 +236,34 @@ pub fn touches_backlog(event: &Event, bases: &[PathBuf]) -> bool {
     appkit_hub::fs_watch::hint_for(event, bases, backlog_filter).is_some()
 }
 
+/// Is a change at this path one of the calendar entries (`<area>/TIME/<YYYY-MM-DD>.md`, one file per day, or the folder
+/// `TIME` of an area as a whole)? They are in no `rev` of the engine: a day file written or removed outside the hub
+/// (Neovim, the CLI, a sync, a test) leaves the state of the vault as it was, while the hub holds the figures and the
+/// entries of a window for that state (`time_stats`, `time_entries`). The hub counts such changes and holds those
+/// answers for one count ([`start`], `times`).
+#[must_use]
+pub fn time_file(relative: &Path, entry: impl FnOnce() -> Entry) -> bool {
+    let Some(parts) = parts_of(relative) else {
+        return false;
+    };
+    match parts.as_slice() {
+        [area, "TIME"] => !area.starts_with('.') && entry() != Entry::File,
+        [area, "TIME", name] => !area.starts_with('.') && is_markdown(name) && !ignored_name(name),
+        _ => false,
+    }
+}
+
+/// [`time_file`] as the kit's filter.
+fn time_filter(relative: &Path, entry: &dyn Fn() -> Entry) -> bool {
+    time_file(relative, entry)
+}
+
+/// Does an event of the watcher touch the calendar entries? A lost event may have, so it counts.
+#[must_use]
+pub fn touches_time(event: &Event, bases: &[PathBuf]) -> bool {
+    appkit_hub::fs_watch::hint_for(event, bases, time_filter).is_some()
+}
+
 /// When the entry at `path` last changed, as far as its times say: the later of its content (`mtime`) and, on Unix, its
 /// status (`ctime`: a write, a rename, a change of rights; no program can set it back, as `cp -p` or a sync tool sets
 /// the `mtime`). `None`: nothing is there.
@@ -302,8 +330,9 @@ pub struct Watcher {
     _claims: Option<notify::RecommendedWatcher>,
 }
 
-/// Watch the vault and send a hint for every change that matters, and a signal on `finished` for every change of the
-/// finished tasks (see [`backlog`]). The watcher of the kit with one more question per event: the kit's filter is a
+/// Watch the vault and send a hint for every change that matters, a signal on `finished` for every change of the
+/// finished tasks (see [`backlog`]), and count every change of the calendar entries in `times` (see [`time_file`]),
+/// at once, in the watcher's own thread. The watcher of the kit with more questions per event: the kit's filter is a
 /// plain function and cannot send.
 ///
 /// # Errors
@@ -313,6 +342,7 @@ pub fn start(
     vault: &Path,
     hints: UnboundedSender<Hint>,
     finished: Option<UnboundedSender<()>>,
+    times: Option<Arc<AtomicU64>>,
 ) -> notify::Result<Watcher> {
     use notify::Watcher as _;
     let root: PathBuf = vault.to_path_buf();
@@ -327,24 +357,32 @@ pub fn start(
     // only after this returns).
     let begun = SystemTime::now();
     let mut watcher = notify::recommended_watcher(move |result: notify::Result<Event>| {
-        let (hint, backlog) = match result {
+        let (hint, backlog, time) = match result {
             Ok(event) => {
-                let seen = (hint_for(&event, &bases), touches_backlog(&event, &bases));
+                let seen = (
+                    hint_for(&event, &bases),
+                    touches_backlog(&event, &bases),
+                    touches_time(&event, &bases),
+                );
                 // Only what would wake something is looked at: one `lstat` per path, not for the events of `.git`.
-                let wakes = seen.0.is_some() || seen.1;
+                let wakes = seen.0.is_some() || seen.1 || seen.2;
                 if wakes && DROP_EVENTS_BEFORE_START && predates(&event, begun) {
-                    (None, false)
+                    (None, false, false)
                 } else {
                     seen
                 }
             }
-            Err(_) => (Some(Hint::Lost), true),
+            Err(_) => (Some(Hint::Lost), true, true),
         };
         if let Some(hint) = hint {
             let _ = hints.send(hint);
         }
         if let (true, Some(finished)) = (backlog, &finished) {
             let _ = finished.send(());
+        }
+        // Counted before anything else can ask: a question after this event is held under the new count.
+        if let (true, Some(times)) = (time, &times) {
+            times.fetch_add(1, Ordering::Relaxed);
         }
     })?;
     watcher.watch(&root, notify::RecursiveMode::Recursive)?;
@@ -664,7 +702,7 @@ mod tests {
         )
         .unwrap();
         let (hints, _rx) = tokio::sync::mpsc::unbounded_channel();
-        assert!(start(&vault, hints, None).is_ok());
+        assert!(start(&vault, hints, None, None).is_ok());
     }
 
     #[test]
@@ -961,6 +999,50 @@ mod tests {
         assert!(!backlog(Path::new("lib.nvim/Backlog/TASKS"), || {
             Entry::Folder
         }));
+    }
+
+    #[test]
+    fn only_the_day_files_of_an_area_and_its_folder_touch_the_calendar_entries() {
+        for yes in [
+            "lib.nvim/TIME/2026-12-15.md",
+            "ALL/TIME/2026-01-01.md",
+            "lib.nvim/TIME/UPPER.MD",
+        ] {
+            assert!(time_file(Path::new(yes), || Entry::File), "{yes}");
+        }
+        // The folder of an area removed or moved as a whole; a file of that name is no folder of entries.
+        assert!(time_file(Path::new("lib.nvim/TIME"), || Entry::Gone));
+        assert!(time_file(Path::new("lib.nvim/TIME"), || Entry::Folder));
+        assert!(!time_file(Path::new("lib.nvim/TIME"), || Entry::File));
+        for no in [
+            "TIME",
+            "TIME/2026-12-15.md",
+            "lib.nvim/TIME/2026-12-15.md~",
+            "lib.nvim/TIME/notes.txt",
+            "lib.nvim/TIME/2026/2026-12-15.md",
+            "lib.nvim/ROADMAP/TIME/2026-12-15.md",
+            ".git/TIME/2026-12-15.md",
+            "lib.nvim/ROADMAP/tasks/alpha.md",
+        ] {
+            assert!(!time_file(Path::new(no), || Entry::File), "{no}");
+        }
+    }
+
+    #[test]
+    fn an_event_in_a_time_folder_or_a_lost_one_touches_the_calendar_entries() {
+        let base = &bases();
+        let day = event(
+            EventKind::Remove(RemoveKind::File),
+            "lib.nvim/TIME/2026-12-15.md",
+        );
+        assert!(touches_time(&day, base));
+        let task = event(
+            EventKind::Modify(ModifyKind::Data(notify::event::DataChange::Any)),
+            "lib.nvim/ROADMAP/tasks/alpha.md",
+        );
+        assert!(!touches_time(&task, base));
+        let overflow = Event::new(EventKind::Other).set_flag(Flag::Rescan);
+        assert!(touches_time(&overflow, base));
     }
 
     #[test]

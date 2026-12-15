@@ -71,6 +71,9 @@ pub(super) struct VaultRuntime {
     /// Every signal of a change of the finished tasks, counted at once (the event above waits for a quiet time): what
     /// the hub holds of the finished tasks is held for one value of it (`device_finished`).
     pub(super) finished_seen: Arc<std::sync::atomic::AtomicU64>,
+    /// Every change of the calendar entries (`<area>/TIME/*.md`) the watcher saw, counted at once: they are in no `rev`,
+    /// so what the hub holds of them (`time_stats`, `time_entries`) is held for one value of it (`fswatch::time_file`).
+    pub(super) time_seen: Arc<std::sync::atomic::AtomicU64>,
 }
 
 impl Runtime for VaultRuntime {
@@ -185,6 +188,7 @@ pub(super) fn build_runtime(
     let late_status = Arc::new(LateStatus::default());
     let (finished, _) = broadcast::channel(16);
     let finished_seen = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let time_seen = Arc::new(std::sync::atomic::AtomicU64::new(0));
     // The watcher only says "look again"; the refresher does the looking.
     let (mut hints, mut watcher) = (None, None);
     if let Some(vault) = vault {
@@ -197,7 +201,12 @@ pub(super) fn build_runtime(
             refresh.debounce,
             refresh.max_wait,
         ));
-        match fswatch::start(&vault, tx.clone(), Some(backlog_tx)) {
+        match fswatch::start(
+            &vault,
+            tx.clone(),
+            Some(backlog_tx),
+            Some(Arc::clone(&time_seen)),
+        ) {
             Ok(started) => watcher = Some(started),
             // Not fatal: the timer and the rescan request still work.
             Err(e) => {
@@ -293,6 +302,7 @@ pub(super) fn build_runtime(
         _watcher: watcher,
         finished,
         finished_seen,
+        time_seen,
     }
 }
 
