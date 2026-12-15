@@ -4,7 +4,7 @@
 // away, the operation that goes out) and the way back. A contact is a person of a third party: what the page says in
 // toasts never holds an address or a number. The engine's reading is the browser tests'.
 import { flushSync, mount, tick, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import { formOfContact } from '../lib/contacts';
 import type { ContactEntry, Result } from '../lib/contract';
@@ -55,6 +55,34 @@ async function settle(): Promise<void> {
     await tick();
     await new Promise((r) => setTimeout(r, 0));
     flushSync();
+  }
+}
+
+/** What is due now runs on the false clock; the clock does not move. */
+async function flushFalse(): Promise<void> {
+  for (let i = 0; i < 6; i += 1) {
+    await tick();
+    await vi.advanceTimersByTimeAsync(0);
+    flushSync();
+  }
+}
+
+/**
+ * Types on a false clock (only setTimeout and clearTimeout) and lets the pause before the dry run (250 ms after the
+ * last key) run out: `before` is checked 1 ms short of it. The test waits for no clock of the machine.
+ */
+async function typeThenPause(typing: () => void, before: () => void): Promise<void> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    typing();
+    await flushFalse();
+    await vi.advanceTimersByTimeAsync(249);
+    await flushFalse();
+    before();
+    await vi.advanceTimersByTimeAsync(1);
+    await flushFalse();
+  } finally {
+    vi.useRealTimers();
   }
 }
 
@@ -241,9 +269,13 @@ describe('the form of a contact', () => {
     const m = await boot([]);
     m.app.openContactForm({ area: 'pub' });
     const root = await show(ContactForm, m);
-    type(root.querySelector<HTMLInputElement>('[data-contact-name]')!, 'Rick');
-    type(root.querySelector<HTMLInputElement>('[data-contact-emails]')!, `${MAIL}, b@example.org`);
-    await new Promise((r) => setTimeout(r, 400));
+    await typeThenPause(
+      () => {
+        type(root.querySelector<HTMLInputElement>('[data-contact-name]')!, 'Rick');
+        type(root.querySelector<HTMLInputElement>('[data-contact-emails]')!, `${MAIL}, b@example.org`);
+      },
+      () => expect(m.hub.sent).toHaveLength(0),
+    );
     await settle();
     expect(m.hub.sent[0]?.dry_run).toBe(true);
     expect(root.textContent).toContain('pub/made-contact');
@@ -263,9 +295,13 @@ describe('the form of a contact', () => {
     const m = await boot([RICK]);
     m.app.openContactDraft(formOfContact(RICK));
     const root = await show(ContactForm, m);
-    type(root.querySelector<HTMLInputElement>('[data-contact-role]')!, 'Lead');
-    await new Promise((r) => setTimeout(r, 400));
+    const asked = m.hub.sent.length;
+    await typeThenPause(
+      () => type(root.querySelector<HTMLInputElement>('[data-contact-role]')!, 'Lead'),
+      () => expect(m.hub.sent).toHaveLength(asked),
+    );
     await settle();
+    expect(m.hub.sent.at(-1)?.dry_run).toBe(true);
     root.querySelector<HTMLFormElement>('form')!.requestSubmit();
     await settle();
     const op = m.hub.sent.at(-1)?.ops[0];
@@ -284,9 +320,12 @@ describe('the form of a contact', () => {
     const root = await show(ContactForm, m);
     const text = root.querySelector<HTMLTextAreaElement>('[data-contact-body]')!;
     expect(text.value).toBe(body.trim());
-    type(text, `${body.trim()}\n- 2026-12-06: called back`);
     // only the text changed: the dry run of the fields says nothing, the form still says it will save
-    await new Promise((r) => setTimeout(r, 400));
+    const asked = m.hub.sent.length;
+    await typeThenPause(
+      () => type(text, `${body.trim()}\n- 2026-12-06: called back`),
+      () => expect(m.hub.sent).toHaveLength(asked),
+    );
     await settle();
     expect(root.querySelector('.preview')!.textContent).toContain('pub/rick');
     // a changed text is a changed form: Esc asks
