@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ApiError, type HubArea, type HubAreas, type OpsRequest, type VaultList } from './api';
 import { buildContextMenu } from 'appkit-ui/contextmenu';
 import { createContextRegistry, tagTarget } from './context';
@@ -18,8 +18,30 @@ import { emptySelect, formOf, type ViewForm } from './views';
 import type { Grouping } from './groups';
 import { DRAFT_ID } from './state/views.svelte';
 import { vaultMenuItems, vaultMenuOpened } from './vaultMenu';
-import { FakeHub, make, snapshot } from './appDouble';
+import { FakeHub, make as makeDouble, snapshot } from './appDouble';
 import { CATEGORY_ICONS, DEFAULT_CATEGORY_ICON_PREFS, withCategoryIcon } from './icons';
+
+/** The apps the cases made, stopped after each case (`afterEach` below). */
+const made: { app: App }[] = [];
+/**
+ * `make` of the double, and the app stopped after the case: also when the case fails before its own `stop()`. A red
+ * case otherwise left its app running, with its stream and its watch of a hand-over, into the cases after it (under load
+ * one slow case made later ones red, tasks-desktop/app-test-ts-vier-zeitfaelle-reissen-in-der-vollen-unit-suite).
+ */
+const make: typeof makeDouble = (...args) => {
+  const m = makeDouble(...args);
+  made.push(m);
+  return m;
+};
+afterEach(() => {
+  vi.useRealTimers();
+  for (const m of made.splice(0)) m.app.stop();
+});
+// The page loads the watch of a hand-over when the first one is sent (`import()` in `watchHandoff`). Loaded here, before
+// any case: on a busy machine that first load alone took longer than a case waits for the summary (`vi.waitFor`, 5 s).
+beforeAll(async () => {
+  await import('./handoffSummary');
+});
 
 describe('App', () => {
   it('uses the browser language', () => {
@@ -1242,7 +1264,9 @@ describe('App', () => {
     await app.start(null);
     await app.loadEnums();
     await vi.waitFor(() => expect(app.aiFeatures).toBe(true));
-    hub.agentAnswer = { job_id: '0123456789abcdef', status: 'running', private: false, port: 47123 };
+    // A job of its own: the page watches a job by its id (`watchHandoffRun`), one watch per id, and the case above
+    // watched 0123456789abcdef.
+    hub.agentAnswer = { job_id: 'abcdef0123456789', status: 'running', private: false, port: 47123 };
     hub.resultQueue = [{ status: 'running' }];
     app.openAgent('pub/a');
     await app.handToAgent('run', 'handoff');
@@ -1250,7 +1274,7 @@ describe('App', () => {
     // The list is read again while the job runs (up to 6 h): the task got another title meanwhile.
     app.tasks = app.tasks.map((t) => (t.id === 'pub/a' ? { ...t, title: 'Renamed while the agent ran' } : t));
     const md = '## Getan\n- a\n\n## Commits\nrepo@abc1234\n\n## Prüfungen\nCLEAN\n\n## Offen\n-\n';
-    hub.resultQueue = [{ status: 'done', summary: { job_id: '0123456789abcdef', date: '2026-11-23', markdown: md } }];
+    hub.resultQueue = [{ status: 'done', summary: { job_id: 'abcdef0123456789', date: '2026-11-23', markdown: md } }];
     await vi.waitFor(() => expect(app.answer).toMatchObject({ kind: 'handoff', phase: 'shown', id: 'pub/a' }));
     expect(app.answer?.title).toBe('Renamed while the agent ran');
     app.stop();
@@ -2233,16 +2257,29 @@ describe('App, the export', () => {
 });
 
 describe('App, the text of the tasks', () => {
+  // The pause of the search (250 ms after the last key, 1500 ms between two asks while the hub reads the texts) is
+  // counted on a false clock, from the first key on: the cases wait for no clock of the machine. Slept for, the pause
+  // had 100 to 150 ms to spare, and under load the sleep could end before the timer of the page ran.
+  /** Start the app on the real clock (its first read), then make setTimeout false. */
+  async function started() {
+    const m = make({ token: 't' });
+    await m.app.start(null);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    return m;
+  }
+
   it('filters at once and searches the text a moment later, once', async () => {
-    const { app, hub } = make({ token: 't' });
-    await app.start(null);
+    const { app, hub } = await started();
     app.setQuery('n');
+    await vi.advanceTimersByTimeAsync(200);
     app.setQuery('ne');
+    await vi.advanceTimersByTimeAsync(200);
     app.setQuery('nee');
     expect(app.filter.query).toBe('nee');
-    // Not yet: the person is still typing.
+    // Not yet: the person is still typing (a key starts the pause again), 249 ms after the last key.
+    await vi.advanceTimersByTimeAsync(249);
     expect(hub.searches).toEqual([]);
-    await new Promise((r) => setTimeout(r, 400));
+    await vi.advanceTimersByTimeAsync(1);
     expect(hub.searches).toEqual(['nee']);
     expect(app.textSearch?.result.hits[0]?.id).toBe('pub/a');
     // Cleared: the result goes with it.
@@ -2252,23 +2289,24 @@ describe('App, the text of the tasks', () => {
   });
 
   it('does not search the text for one letter', async () => {
-    const { app, hub } = make({ token: 't' });
-    await app.start(null);
+    const { app, hub } = await started();
     app.setQuery('a');
-    await new Promise((r) => setTimeout(r, 350));
+    await vi.advanceTimersByTimeAsync(5000);
     expect(hub.searches).toEqual([]);
     app.stop();
   });
 
   it('asks again while the hub is still reading the texts', async () => {
-    const { app, hub } = make({ token: 't' });
-    await app.start(null);
+    const { app, hub } = await started();
     hub.searchStatus = 'building';
     app.setQuery('needle');
-    await new Promise((r) => setTimeout(r, 400));
+    await vi.advanceTimersByTimeAsync(250);
     expect(app.textSearch?.result.status).toBe('building');
     hub.searchStatus = 'ready';
-    await new Promise((r) => setTimeout(r, 1800));
+    // The next ask 1500 ms after the answer, not before.
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(hub.searches.length).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
     expect(app.textSearch?.result.status).toBe('ready');
     expect(hub.searches.length).toBe(2);
     app.stop();
