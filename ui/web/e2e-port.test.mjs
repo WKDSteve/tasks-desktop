@@ -10,7 +10,9 @@ import { test } from 'node:test';
 import { createServer } from 'node:net';
 import {
   DEFAULT_E2E_PORT,
+  KEPT_MAX,
   RESULTS,
+  capKept,
   e2ePort,
   ensureE2ePort,
   lastRunFile,
@@ -78,6 +80,50 @@ test('the runner removes the folders of runs that ended, not its own, not a runn
   const running = new Set([22]);
   runOutputDir({}, 33, root, (pid) => running.has(pid));
   assert.deepEqual(readdirSync(root).sort(), ['.last-run-hub.json', 'other', 'run-22', 'run-33', 'run-x']);
+});
+
+/** A folder of a test in a run: a failed one leaves its trace and its picture, a passed one nothing of the kind. */
+function testFolder(root, run, name, failed) {
+  mkdirSync(join(root, run, name), { recursive: true });
+  writeFileSync(join(root, run, name, failed ? 'trace.zip' : 'stdout.txt'), 'x');
+  if (failed) writeFileSync(join(root, run, name, 'test-failed-1.png'), 'x');
+}
+
+test('the failed tests of an ended run are kept under kept/, not those that passed, not those of a running run', (t) => {
+  const root = results(t, []);
+  testFolder(root, 'run-11', 'lists-Lists-an-entry-moves-chromium', true);
+  testFolder(root, 'run-11', 'lists-Lists-a-favorite-chromium', false);
+  testFolder(root, 'run-22', 'camera-allowed-a-camera-chromium', true);
+  const running = new Set([22]);
+  runOutputDir({}, 33, root, (pid) => running.has(pid));
+  assert.deepEqual(readdirSync(root).sort(), ['kept', 'run-22']);
+  const kept = readdirSync(join(root, 'kept'));
+  assert.equal(kept.length, 1);
+  assert.match(kept[0], /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-11-lists-Lists-an-entry-moves-chromium$/);
+  assert.deepEqual(readdirSync(join(root, 'kept', kept[0])).sort(), ['test-failed-1.png', 'trace.zip']);
+  // the next run removes no kept folder: kept/ is no run
+  runOutputDir({}, 44, root, (pid) => running.has(pid));
+  assert.deepEqual(readdirSync(join(root, 'kept')), kept);
+});
+
+test('on CI nothing is kept: the artifact holds the traces there', (t) => {
+  const root = results(t, []);
+  testFolder(root, 'run-11', 'lists-Lists-an-entry-moves-chromium', true);
+  runOutputDir({ CI: 'true' }, 33, root, () => false);
+  assert.deepEqual(readdirSync(root), []);
+});
+
+test('at most KEPT_MAX folders are kept, the newest by their names', (t) => {
+  const root = results(t, []);
+  const names = Array.from({ length: KEPT_MAX + 3 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}T10-00-00-1-t`);
+  for (const name of names.toReversed()) mkdirSync(join(root, 'kept', name), { recursive: true });
+  testFolder(root, 'run-11', 'lists-new-chromium', true);
+  runOutputDir({}, 33, root, () => false);
+  const kept = readdirSync(join(root, 'kept')).sort();
+  assert.equal(kept.length, KEPT_MAX);
+  assert.ok(kept.some((n) => n.endsWith('-11-lists-new-chromium')));
+  assert.ok(!kept.includes(names[0]) && !kept.includes(names[3]) && kept.includes(names[4]));
+  assert.deepEqual(capKept(join(root, 'nothing')), []);
 });
 
 test('a worker removes nothing: the run was named before it', (t) => {

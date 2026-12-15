@@ -3,7 +3,7 @@
 // session) never take the same port; a given `TASKS_E2E_PORT` is kept. 17698 is only what a process reads that was not
 // started by the setup.
 
-import { readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { freePort } from 'appkit-web/e2e-node';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,16 +46,77 @@ export function processAlive(pid: number): boolean {
   }
 }
 
+/** Where the folders of failed tests of ended runs are kept, under `test-results/`. */
+export const KEPT = 'kept';
+/** How many folders of failed tests are kept at most: the newest stay, the oldest go. */
+export const KEPT_MAX = 20;
+
+/** Whether a folder of a test holds what a failed test leaves: its trace or its picture of the failure. */
+function failed(dir: string): boolean {
+  try {
+    return readdirSync(dir).some((name) => name === 'trace.zip' || name.startsWith('test-failed-'));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Moves the folders of the failed tests of an ended run (`run`, named `run-<pid>`) to `<root>/kept/`, named by the
+ * time the folder was last written, the run and the test (`2026-12-15T21-40-12-1234-lists-...`): the next run that
+ * is to repeat a flake finds the trace of the red one. A folder that cannot be moved now is left to go with its run.
+ */
+function keepFailed(root: string, run: string, pid: number): void {
+  let tests: string[];
+  try {
+    tests = readdirSync(join(root, run));
+  } catch {
+    return;
+  }
+  for (const test of tests) {
+    const from = join(root, run, test);
+    if (!failed(from)) continue;
+    try {
+      const stamp = statSync(from).mtime.toISOString().slice(0, 19).replaceAll(':', '-');
+      mkdirSync(join(root, KEPT), { recursive: true });
+      renameSync(from, join(root, KEPT, `${stamp}-${pid}-${test}`));
+    } catch {
+      // EBUSY and the like: it goes with its run.
+    }
+  }
+}
+
+/** Removes the oldest kept folders beyond `max` (by their names, which begin with the time); returns those removed. */
+export function capKept(root: string, max: number = KEPT_MAX, rm: (path: string) => void = (path) => rmSync(path, { recursive: true, force: true })): string[] {
+  let names: string[];
+  try {
+    names = readdirSync(join(root, KEPT)).toSorted();
+  } catch {
+    return [];
+  }
+  const removed: string[] = [];
+  for (const name of names.slice(0, Math.max(0, names.length - max))) {
+    try {
+      rm(join(root, KEPT, name));
+      removed.push(name);
+    } catch {
+      // left for the next run
+    }
+  }
+  return removed;
+}
+
 /**
  * Removes the folders `run-<n>` under `root` whose run has ended (no process `n` any more), never the one of `own` and
- * nothing else; returns the names it removed. A folder that cannot be removed now (a file still open) stays for the
- * next run instead of failing this one.
+ * nothing else; returns the names it removed. Before that, with `keep`, the folders of the failed tests of such a run
+ * go to `<root>/kept/` (at most `KEPT_MAX`, the newest; `kept/` itself is never a run). A folder that cannot be
+ * removed now (a file still open) stays for the next run instead of failing this one.
  */
 export function pruneRuns(
   root: string,
   own: number,
   alive: (pid: number) => boolean = processAlive,
   rm: (path: string) => void = (path) => rmSync(path, { recursive: true, force: true }),
+  keep = false,
 ): string[] {
   let names: string[];
   try {
@@ -69,6 +130,7 @@ export function pruneRuns(
     if (!found) continue;
     const pid = Number(found[1]);
     if (pid === own || alive(pid)) continue;
+    if (keep) keepFailed(root, name, pid);
     try {
       rm(join(root, name));
       removed.push(name);
@@ -76,14 +138,16 @@ export function pruneRuns(
       // EBUSY and the like: left for the next run.
     }
   }
+  if (keep) capKept(root, KEPT_MAX, rm);
   return removed;
 }
 
 /**
  * The folder of this run's results (traces of failed tests) under `test-results/`: a run clears its folder when it
  * starts, so two runs side by side must not share one. Named after the process that loads the config first (the
- * runner), which also removes the folders of runs that have ended; the workers it starts inherit the name from the
- * environment and remove nothing.
+ * runner), which also removes the folders of runs that have ended, keeping the failed tests of those under
+ * `test-results/kept/` (not on CI, where the artifact `playwright-traces` holds them); the workers it starts inherit the
+ * name from the environment and remove nothing.
  */
 export function runOutputDir(
   env: Record<string, string | undefined>,
@@ -93,7 +157,7 @@ export function runOutputDir(
 ): string {
   if (env['TASKS_E2E_RUN'] === undefined) {
     env['TASKS_E2E_RUN'] = String(pid);
-    pruneRuns(root, pid, alive);
+    pruneRuns(root, pid, alive, undefined, env['CI'] === undefined);
   }
   return `test-results/run-${env['TASKS_E2E_RUN']}`;
 }
