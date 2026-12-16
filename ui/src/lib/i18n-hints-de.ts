@@ -443,6 +443,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.form.remind': 'Setzt die Task ab diesem Tag auf die Liste Wieder ansehen, etwa in 7 Tagen. Keine Erinnerung: sie kommt nicht von selbst wieder.',
   'hint.form.bulk.tags_add': 'Tags, die jede markierte Task bekommt, durch Kommas getrennt, etwa review, q3. Ihre bisherigen Tags bleiben.',
   'hint.form.bulk.tags_remove': 'Tags, die von jeder markierten Task entfernt werden, durch Kommas getrennt. Eine Task ohne sie bleibt, wie sie ist.',
+  'hint.form.remind_at': 'Am Tag der Erinnerung eine eigene Mitteilung (und Mail) zu dieser Uhrzeit statt in der Sammelmitteilung. Leer: in der Sammelmitteilung. Braucht zuerst einen Tag.',
   'hint.form.plan.kind.plan': 'Ein Plan: Tasks in Phasen auf eine Ziel-Task hin, etwa Release 2.0 mit Entwurf, Bau, Auslieferung.',
   'hint.form.plan.kind.project': 'Ein Projekt: mehrere Pläne unter einem Ziel, in Stufen, etwa ein Umzug mit den Plänen Packen und Umziehen.',
   'hint.form.plan.title': 'Der Name des Plans, wie er in der Plan-Ansicht steht; daraus wird seine ID (der Dateiname). Etwa Release 2.0.',

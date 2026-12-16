@@ -678,6 +678,21 @@
             {/each}
           </select>
         </label>
+        <label data-hint={t('hint.form.remind_at')}>
+          <span>{t('remind.at')}</span>
+          <!-- A time needs a day (the engine refuses `remind_at` alone); no day, no time shown: taking the day away
+               takes the time with it. -->
+          <input
+            type="time"
+            value={shown.remind ? (shown.remind_at ?? '') : ''}
+            data-field="remind_at"
+            disabled={app.locked || !shown.remind}
+            onchange={(e) => {
+              const value = e.currentTarget.value;
+              if (value !== (shown.remind_at ?? '')) void app.editField(shown.id, 'remind_at', value === '' ? null : value);
+            }}
+          />
+        </label>
         {#if app.can('waits_for')}
           <label data-hint={t('hint.field.waits_for')}>
             <span>{t('field.waits_for')}</span>

@@ -944,6 +944,7 @@ const en = {
   'remind.field': 'Remind me',
   'remind.none': 'No reminder',
   'remind.finished': 'finished',
+  'remind.at': 'Remind at',
   'reopen.button': 'Reopen',
   'editor.button': 'Open in Neovim',
   'editor.opened': 'Opened in Neovim.',

@@ -1169,7 +1169,8 @@ marked at its chip with the engine's reason, and its suggestion (`einführung` g
 links and files to attach can be given at once, the files go to the plan's folder once it is made),
 add a step to a task's plan, or make a task of a step or of the line of a note (it opens *New task* with that title), find an action or a task in the command palette (`Ctrl`+`K`: a few letters in order are enough, what you chose before comes first; it changes the status or priority of the selected task, goes to a view, and more), finish a task after a preview of
 what it does, and set a reminder (a date on which a task comes back on the
-Today page; also when finishing); the engine makes every change. The interface lists the vault in the engine's own order (it
+Today page; also when finishing; *Remind at* gives it a time of day of its own, `remind_at`, so it is told at that time
+instead of in the day's one notice); the engine makes every change. The interface lists the vault in the engine's own order (it
 never sorts), shows a task with its steps and its text (as text only) in a float over the list (a click on a row, or
 `o` on the selected one; the overview and the plan open it the same way), in which the text fields each take a line of
 their own, the summary has several lines (it is kept as one line: a line break becomes a space) and *Done* stands large

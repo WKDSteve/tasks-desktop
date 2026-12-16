@@ -443,6 +443,7 @@ const hintsEn = {
   'hint.form.remind': 'Puts the task on the list To look at again from this day on, say in 7 days. No reminder: it does not come back by itself.',
   'hint.form.bulk.tags_add': 'Tags every marked task gets, separated by commas, say review, q3. The tags it has stay.',
   'hint.form.bulk.tags_remove': 'Tags taken off every marked task, separated by commas. A task without them stays as it is.',
+  'hint.form.remind_at': 'On the day of the reminder, its own notice (and mail) at this time instead of the daily summary. Empty: in the daily summary. Needs a day first.',
   'hint.form.plan.kind.plan': 'A plan: tasks in phases towards one target task, say Release 2.0 with design, build, ship.',
   'hint.form.plan.kind.project': 'A project: several plans under one target, in stages, say a move with the plans packing and moving.',
   'hint.form.plan.title': 'The name of the plan, as it stands in the plan view; its ID (the file name) is made from it. Say Release 2.0.',

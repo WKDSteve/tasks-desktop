@@ -946,6 +946,7 @@ const de: Record<MainKey, string> = {
   'remind.field': 'Erinnere mich',
   'remind.none': 'Keine Erinnerung',
   'remind.finished': 'erledigt',
+  'remind.at': 'Erinnern um',
   'reopen.button': 'Wieder öffnen',
   'editor.button': 'In Neovim öffnen',
   'editor.opened': 'In Neovim geöffnet.',

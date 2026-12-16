@@ -4925,6 +4925,34 @@ test('a reminder set on a task comes back on the Today page when it is due', asy
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
+test('a reminder takes a time of day in the detail, and taking the day away takes the time with it', async ({ page }) => {
+  await watchViolations(page);
+  await pair(page);
+  await showList(page);
+  await capture(page, 'Remind at e2e');
+  const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'remind-at-e2e.md');
+  await page.locator('button.row', { hasText: 'Remind at e2e' }).click();
+  const detail = page.locator('aside.detail');
+  const time = detail.getByLabel('Remind at');
+
+  // No day, no time: the engine refuses a time alone.
+  await expect(time).toBeDisabled();
+  await write(page, () => detail.getByLabel('Remind me').selectOption('+3d'));
+  await expect(time).toBeEnabled();
+  await write(page, () => time.fill('14:15'));
+  await expect.poll(() => readFileSync(file, 'utf8')).toMatch(/^remind_at: "?14:15"?$/m);
+  await expect(time).toHaveValue('14:15');
+  await expectAccessible(page, 'the detail with a reminder at a time');
+
+  // The day taken away: the engine takes the time with it, the field is shut again.
+  await write(page, () => detail.getByLabel('Remind me').selectOption(''));
+  await expect.poll(() => readFileSync(file, 'utf8')).not.toMatch(/^remind/m);
+  await expect(time).toBeDisabled();
+  await expect(time).toHaveValue('');
+  expect(await violations(page)).toEqual([]);
+  expect(consoleProblems.get(page)).toEqual([]);
+});
+
 test('a finished task with a reminder comes back on Today and the reminder can be removed', async ({ page }) => {
   await watchViolations(page);
   await pair(page);
