@@ -176,8 +176,8 @@ describe('layoutPathMap', () => {
   });
 
   // The work is counted, not timed: a bound on the wall clock broke under full load of the machine. The layout sweeps
-  // every column over all units, so its work grows with the paths times the longest chain: linear while the chains
-  // stay short (a real vault), more where a chain grows with the vault. countSteps does not see a loop with an index;
+  // the cells of one column at a time and places only those, so its work grows with the paths and their arrows, not
+  // with the paths times the longest chain. countSteps does not see a loop with an index;
   // layoutPathMap has none over its data (its only counted loop is the two passes of the sweep), so a deterioration
   // there would have to come with such a loop, which a review sees.
   /** `n` paths: every one requires the first and the one three before it, so the longest chain is n/3 long. */
@@ -216,12 +216,14 @@ describe('layoutPathMap', () => {
     expect(s800 / s400).toBeLessThan(2.5);
   });
 
-  it('lays 200 paths in a chain-rich vault with no more work than the paths times the longest chain', () => {
-    // Measured 2026-12-14: 195 707 and 669 511 steps for 200 and 400 paths (3.4 times: twice the paths, twice the
-    // chain). The bound holds today's square (4 times at most) and turns red on a cube (about 8 times).
+  it('lays 200 paths in a chain-rich vault with not much more than twice the work for twice the paths', () => {
+    // Measured 2026-12-14, when every column was swept over all cells: 195 707 and 669 511 steps for 200 and 400 paths
+    // (3.4 times: twice the paths, twice the chain). Since a column is reached by its cells: 33 706 and 78 216 (2.3
+    // times). What is left above twice is the arrows of the fixture: each project requires the one before, and such an
+    // arrow ends at every path of that frame, so the arrows grow with the square of the paths here.
     const s200 = steps(chainRich(200));
     const s400 = steps(chainRich(400));
-    expect(s400 / s200).toBeLessThan(4.5);
+    expect(s400 / s200).toBeLessThan(2.5);
   });
 });
 

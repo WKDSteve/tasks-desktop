@@ -291,43 +291,55 @@ export function layoutPathMap(input: MapInput): PathMap {
 
   // Rows inside each band and column: by title first, then twice by the mean row of what they build on (left to
   // right) and of what builds on them (right to left), which keeps arrows from crossing (as orderRows of depGraph).
-  const cells = new Map<string, Unit[]>();
+  // The cells of a column, each with its band, reached by the column: a sweep sorts and places one column at a time.
+  type Cell = { band: string; units: Unit[] };
+  const cells = new Map<string, Cell>();
+  const byColumn = new Map<number, Cell[]>();
   const cellKey = (band: string, column: number) => `${band}\u0000${column}`;
   for (const u of [...laid].sort(byTitle)) {
-    const k = cellKey(bandOf(u), u.column);
-    const cell = cells.get(k) ?? [];
-    cell.push(u);
-    cells.set(k, cell);
+    const band = bandOf(u);
+    const k = cellKey(band, u.column);
+    let cell = cells.get(k);
+    if (cell === undefined) {
+      cell = { band, units: [] };
+      cells.set(k, cell);
+      const column = byColumn.get(u.column) ?? [];
+      column.push(cell);
+      byColumn.set(u.column, column);
+    }
+    cell.units.push(u);
   }
-  const rowsOf = new Map(bandOrder.map((b) => [b, Math.max(1, ...[...cells.entries()].filter(([k]) => k.startsWith(`${b}\u0000`)).map(([, c]) => c.length))] as const));
+  const rowsOf = new Map<string, number>(bandOrder.map((b) => [b, 1]));
+  for (const cell of cells.values()) rowsOf.set(cell.band, Math.max(rowsOf.get(cell.band)!, cell.units.length));
   const offset = new Map<string, number>();
   let acc = 0;
   for (const b of bandOrder) {
     offset.set(b, acc);
     acc += rowsOf.get(b)! + 1;
   }
-  const place = () => {
-    for (const [k, cell] of cells) {
-      const band = k.slice(0, k.indexOf('\u0000'));
-      cell.forEach((u, i) => (u.row = offset.get(band)! + i));
-    }
-  };
-  place();
+  const placeCell = (cell: Cell) => cell.units.forEach((u, i) => (u.row = offset.get(cell.band)! + i));
+  for (const cell of cells.values()) placeCell(cell);
   const dependents = new Map<string, string[]>();
-  for (const u of laid) for (const d of u.deps) dependents.set(d, [...(dependents.get(d) ?? []), u.key]);
+  for (const u of laid)
+    for (const d of u.deps) {
+      const list = dependents.get(d);
+      if (list === undefined) dependents.set(d, [u.key]);
+      else list.push(u.key);
+    }
   const mean = (keys: readonly string[]): number | null => {
     const rows = keys.map((k) => units.get(k)).filter((u): u is Unit => u !== undefined && !u.cycle).map((u) => u.row);
     return rows.length === 0 ? null : rows.reduce((s, r) => s + r, 0) / rows.length;
   };
   const sweep = (next: (u: Unit) => readonly string[], order: number[]) => {
     for (const column of order) {
-      for (const [k, cell] of cells) {
-        if (!k.endsWith(`\u0000${column}`)) continue;
+      const here = byColumn.get(column) ?? [];
+      for (const cell of here) {
         // Without neighbours a unit keeps its place.
-        const weight = new Map(cell.map((u) => [u.key, mean(next(u)) ?? u.row] as const));
-        cell.sort((a, b) => weight.get(a.key)! - weight.get(b.key)! || byTitle(a, b));
+        const weight = new Map(cell.units.map((u) => [u.key, mean(next(u)) ?? u.row] as const));
+        cell.units.sort((a, b) => weight.get(a.key)! - weight.get(b.key)! || byTitle(a, b));
       }
-      place();
+      // Only the cells of this column changed: the rows of the others stand.
+      for (const cell of here) placeCell(cell);
     }
   };
   const ascending = Array.from({ length: columns }, (_, i) => i + 1);
