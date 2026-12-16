@@ -1,6 +1,9 @@
 import importlib.util
 import os
 import pathlib
+import re
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -49,6 +52,83 @@ class StagePairs(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="tasks-desktop-browser-profile-") as tmp:
             tree = pathlib.Path(tmp)
             self.assertEqual(mod.stage_pairs(tree, str(tree / "target"), ["tasks-hub.exe"]), [])
+
+
+class CiSheets(unittest.TestCase):
+    def write(self, folder, name, engine):
+        text = f'return {{\n  id = "tasks.{name}",\n  engine = "{engine}",\n  steps = {{}},\n}}\n'
+        pathlib.Path(folder, name + ".sheet.lua").write_text(text, encoding="utf-8")
+
+    def test_browser_sheets_without_live_and_timing_sheets(self):
+        with tempfile.TemporaryDirectory(prefix="tasks-desktop-browser-profile-") as tmp:
+            self.write(tmp, "lists", "browser")
+            self.write(tmp, "board-ink-live", "browser")
+            self.write(tmp, "perf-small", "browser")
+            self.write(tmp, "link-start-error", "desktop")
+            self.write(tmp, "attach-screenshot", "browser")
+            pathlib.Path(tmp, "features.lua").write_text("return {}\n", encoding="utf-8")
+            self.assertEqual(mod.ci_sheets(tmp), ["attach-screenshot", "lists"])
+
+    def test_the_sheets_of_the_repository_hold_a_known_one_and_no_perf_or_live(self):
+        names = mod.ci_sheets(os.path.join(HERE, "..", "TESTS", "sheets"))
+        self.assertIn("learn-tab", names)
+        self.assertFalse([n for n in names if n.startswith("perf-") or n.endswith("-live")])
+        self.assertNotIn("link-start-error", names)
+
+    def test_the_command_writes_lf_only_names(self):
+        # a CR at the end of a name made the job sheets refuse every sheet on Windows (run 49699306221)
+        out = subprocess.run(
+            [sys.executable, os.path.join(HERE, "browser-profile.py"), "sheets", "--root", os.path.join(HERE, "..")],
+            capture_output=True,
+            check=True,
+        ).stdout
+        self.assertNotIn(b"\r", out)
+        self.assertEqual(out.decode().splitlines(), mod.ci_sheets(os.path.join(HERE, "..", "TESTS", "sheets")))
+
+
+SHEETS = os.path.join(HERE, "..", "TESTS", "sheets")
+TASK_ID = re.compile(r"^tasks-desktop/[a-z0-9][a-z0-9-]*$")
+
+
+def task_vault():
+    """The tasks-vault of this machine (TASKS_VAULT, else REPOS_DIR/tasks-vault), or None (as on the hosted runner)."""
+    for folder in (os.environ.get("TASKS_VAULT"), os.path.join(os.environ.get("REPOS_DIR", ""), "tasks-vault")):
+        if folder and os.path.isdir(os.path.join(folder, "tasks-desktop")):
+            return folder
+    return None
+
+
+def on_main(vault, path):
+    """`path` exists on origin/main of the vault (the shared checkout is not pulled, its origin/main is fetched)."""
+    found = subprocess.run(["git", "-C", vault, "cat-file", "-e", "origin/main:" + path], capture_output=True)
+    return found.returncode == 0
+
+
+class CiExcluded(unittest.TestCase):
+    def test_an_excluded_sheet_is_left_out(self):
+        with tempfile.TemporaryDirectory(prefix="tasks-desktop-browser-profile-") as tmp:
+            for name in ("lists", "reports"):
+                pathlib.Path(tmp, name + ".sheet.lua").write_text('return {\n  engine = "browser",\n}\n', encoding="utf-8")
+            self.assertEqual(mod.ci_sheets(tmp, {"reports": ("tasks-desktop/x", "why")}), ["lists"])
+            self.assertEqual(mod.ci_sheets(tmp, {}), ["lists", "reports"])
+
+    def test_every_entry_is_a_sheet_with_a_task_and_a_reason(self):
+        for name, (task, why) in mod.CI_EXCLUDED.items():
+            self.assertTrue(os.path.isfile(os.path.join(SHEETS, name + ".sheet.lua")), f"{name} is no sheet")
+            self.assertRegex(task, TASK_ID)
+            self.assertTrue(why.strip(), f"{name} names no reason")
+
+    def test_every_task_of_an_entry_is_still_open(self):
+        vault = task_vault()
+        if vault is None:
+            self.skipTest("no tasks-vault at hand (TASKS_VAULT, REPOS_DIR/tasks-vault): only the form is checked")
+        for name, (task, _) in mod.CI_EXCLUDED.items():
+            area, slug = task.split("/", 1)
+            self.assertTrue(
+                on_main(vault, f"{area}/ROADMAP/tasks/{slug}.md"),
+                f"{name}: {task} is not an open task on origin/main of {vault} (done or missing): "
+                "bring the sheet back or name an open task",
+            )
 
 
 if __name__ == "__main__":

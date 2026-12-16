@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""The two steps of the `browser` profile of .testing.lua that are no program of their own.
+"""The steps of the `browser` profile of .testing.lua that are no program of their own, and the sheets of the CI.
 
     python tools/browser-profile.py engine [--root DIR]
     python tools/browser-profile.py stage [--root DIR] NAME...
+    python tools/browser-profile.py sheets [--root DIR]
 
 `engine` puts tasks.nvim and lib.nvim at the commits of engine.lock into target/engine/ of the tree (a clone the first
 time, a fetch and a detached checkout after), as the CI clones them into engine/ (ci.yml, job browser). The browser
@@ -14,11 +15,18 @@ $CARGO_TARGET_DIR/debug to target/debug of the tree. A worktree builds into the 
 ui/e2e/hub.ts starts target/debug/tasks-hub of the tree and the test sheets start target/debug/examples/setup-hub of
 the tree (.testing.lua `sheets.apps`); without the copy they would run a stale program or none. Without
 CARGO_TARGET_DIR cargo built into target/ of the tree already, and nothing is copied.
+
+`sheets` prints the names of the sheets the job sheets of ci.yml runs, one a line: every sheet of TESTS/sheets of the
+browser engine, without the live sheets (`-live`, they never run where CI is set) and without the timing sheets
+(`perf-*`: numbers for a quiet machine, not a check of the page), and without the sheets of `CI_EXCLUDED` (each with
+the open bug task that brings it back). `testing sheets run --all` has no way to leave a sheet out, so the job names
+them (`--sheet <name>`); a new sheet is taken in by itself.
 """
 
 import argparse
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -82,15 +90,48 @@ def stage(root, names):
         print(f"{src} -> {dst}")
 
 
+ENGINE = re.compile(r'^\s*engine\s*=\s*"([a-z]+)"', re.MULTILINE)
+
+# Sheets the job leaves out for a while: name -> (the open bug task of the tasks-vault that brings it back, why). Every
+# entry names its task; tools/test_browser_profile.py fails on a name that is no sheet, and, where a tasks-vault is at
+# hand, on a task that is missing or done (then the sheet comes back, or the entry gets a task that is still open).
+CI_EXCLUDED = {
+    "path-levels": (
+        "tasks-desktop/blatt-path-levels-in-der-ci-rot-badge-als-bild-laedt-nicht",
+        "step 26 waits in vain for the badge as a loaded <img> on the hosted runner (runs 49701491096, 49701491058)",
+    ),
+    "reports": (
+        "tasks-desktop/blatt-reports-in-der-ci-rot-svg-aus-blob-laedt-nicht-schritt",
+        "step 26 waits in vain for the SVG of a report file as a loaded <img> from blob: on the hosted runner (same runs)",
+    ),
+}
+
+
+def ci_sheets(folder, excluded=CI_EXCLUDED):
+    """The names of the sheets in `folder` the CI runs, sorted."""
+    names = []
+    for path in sorted(pathlib.Path(folder).glob("*.sheet.lua")):
+        name = path.name[: -len(".sheet.lua")]
+        if name.endswith("-live") or name.startswith("perf-") or name in excluded:
+            continue
+        engine = ENGINE.search(path.read_text(encoding="utf-8"))
+        if engine and engine.group(1) == "browser":
+            names.append(name)
+    return names
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=["engine", "stage"])
+    parser.add_argument("command", choices=["engine", "stage", "sheets"])
     parser.add_argument("names", nargs="*")
     parser.add_argument("--root", default=".")
     args = parser.parse_args(argv)
     root = pathlib.Path(args.root).resolve()
     if args.command == "engine":
         engine(root)
+    elif args.command == "sheets":
+        # LF only, also on Windows: a CR would become part of the name in the shell of the job
+        sys.stdout.buffer.write("".join(name + "\n" for name in ci_sheets(root / "TESTS" / "sheets")).encode())
     else:
         if not args.names:
             parser.error("stage needs the names of the programs")

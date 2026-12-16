@@ -405,6 +405,69 @@ jobs:
           pnpm web:build
           node ../tools/run-with-temp.mjs -- pnpm web:e2e
 
+  # The test sheets (TESTS/sheets, the apps of .testing.lua): every sheet of the browser engine, each against a hub of
+  # its own (the example setup-hub, built by the apps' `build`) with a vault of the run and the pinned engine, in the
+  # system's Chrome. `--strict`: a sheet that could not run is red; a red sheet names itself and its step. Which sheets:
+  # `tools/browser-profile.py sheets` (the browser engine, without the live sheets and the timing sheets perf-*, which
+  # need a quiet machine; link-start-error is a desktop sheet; the sheets of CI_EXCLUDED there, each with the open bug task
+  # that brings it back). testing.nvim and the
+  # lib.nvim it needs come at fixed commits; that lib.nvim is newer than the engine's pin, and the engine of the hub
+  # takes it too (LIB_NVIM_DIR of the step), as on the maintainer's machine. Without it a sheet that no longer matched
+  # the page stayed red for days (learn-tab after 5357ce65).
+  sheets:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).sheets != 'reuse' }}
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Fetch the pinned engine (tasks.nvim) and lib.nvim
+        run: |
+          commit="$(sed -n 's/^commit *= *//p' engine.lock)"
+          rm -rf engine
+          mkdir engine
+          git clone --quiet https://github.com/WKDSteve/tasks.nvim engine/tasks.nvim
+          git -C engine/tasks.nvim checkout --quiet "$commit"
+      - name: Neovim of tools/nvim.lock
+        uses: WKDSteve/appkit/ci-kit/nvim@8c56bb15be53dc9c13d1239c96ff08d3a7d7fcc2 # v0.109.0
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          repository: WKDSteve/testing.nvim
+          ref: f2fe893a16471f1c36208d95c24e146bbb02b12c
+          path: .deps/testing.nvim
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          repository: WKDSteve/lib.nvim
+          ref: d5fb6f154df410141827563b44b783b84df787e5
+          path: .deps/lib.nvim
+          persist-credentials: false
+      # playwright-core of the sheets comes from ui/ (.testing.lua `sheets.browser`).
+      - name: Install the packages
+        working-directory: ui
+        run: pnpm install --frozen-lockfile
+      # Every hub of the sheets embeds the phone page and TASKS_HUB_REQUIRE_MOBILE fails a build without it
+      # (crates/tasks-hub/build.rs); only busy-hub builds it itself, so it comes first (run 49700153010).
+      - name: Build the phone page
+        run: python tools/build-mobile.py
+      - name: Test sheets (browser)
+        env:
+          LIB_NVIM_DIR: ${{ github.workspace }}/.deps/lib.nvim
+        run: |
+          args=()
+          # no CR may reach a name (the sheet is then unknown: run 49699306221)
+          while IFS= read -r name; do args+=(--sheet "$name"); done < <(python tools/browser-profile.py sheets | tr -d '\r')
+          test "${#args[@]}" -gt 0
+          nvim -n -i NONE --headless -u NONE -l .deps/testing.nvim/scripts/testing.lua sheets run "${args[@]}" --root . --strict
+
   rust:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.results).rust != 'reuse' }}
