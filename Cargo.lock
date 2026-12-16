@@ -70,7 +70,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 [[package]]
 name = "appkit-check-start"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.3#31b2d5fe283cbcca61b15779f495fdfe8bd59609"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.4#31534a19e20178e03b3fa295f74bf7b37a39ffd9"
 dependencies = [
  "serde",
  "serde_json",
@@ -80,7 +80,7 @@ dependencies = [
 [[package]]
 name = "appkit-core"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.3#31b2d5fe283cbcca61b15779f495fdfe8bd59609"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.4#31534a19e20178e03b3fa295f74bf7b37a39ffd9"
 dependencies = [
  "appkit-check-start",
  "getrandom 0.4.3",
@@ -94,7 +94,7 @@ dependencies = [
 [[package]]
 name = "appkit-hub"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.3#31b2d5fe283cbcca61b15779f495fdfe8bd59609"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.4#31534a19e20178e03b3fa295f74bf7b37a39ffd9"
 dependencies = [
  "aes-gcm",
  "appkit-core",
@@ -118,7 +118,7 @@ dependencies = [
 [[package]]
 name = "appkit-keyring"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.3#31b2d5fe283cbcca61b15779f495fdfe8bd59609"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.4#31534a19e20178e03b3fa295f74bf7b37a39ffd9"
 dependencies = [
  "apple-native-keyring-store",
  "keyring-core",
@@ -129,7 +129,7 @@ dependencies = [
 [[package]]
 name = "appkit-mobile"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.3#31b2d5fe283cbcca61b15779f495fdfe8bd59609"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.4#31534a19e20178e03b3fa295f74bf7b37a39ffd9"
 dependencies = [
  "getrandom 0.4.3",
  "p256",
@@ -143,7 +143,7 @@ dependencies = [
 [[package]]
 name = "appkit-scratch"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.3#31b2d5fe283cbcca61b15779f495fdfe8bd59609"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.4#31534a19e20178e03b3fa295f74bf7b37a39ffd9"
 dependencies = [
  "tempfile",
 ]
@@ -151,7 +151,7 @@ dependencies = [
 [[package]]
 name = "appkit-testkit"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.3#31b2d5fe283cbcca61b15779f495fdfe8bd59609"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.4#31534a19e20178e03b3fa295f74bf7b37a39ffd9"
 dependencies = [
  "appkit-core",
  "appkit-hub",
@@ -4615,7 +4615,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

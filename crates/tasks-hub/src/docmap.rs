@@ -326,7 +326,7 @@ mod tests {
         assert_eq!(collect(&body, &[]).len(), 1);
     }
 
-    /// `schemas/code-ref/1/examples/task-body.md` of appkit (the same from v0.109.0 to the pinned v0.113.3), the golden
+    /// `schemas/code-ref/1/examples/task-body.md` of appkit (the same from v0.109.0 to the pinned v0.113.4), the golden
     /// of a task body.
     const GOLDEN_BODY: &str = r#"---
 title: "Example task with two code references"

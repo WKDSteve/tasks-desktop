@@ -9,11 +9,11 @@ importers:
   .:
     dependencies:
       appkit-ui:
-        specifier: github:WKDSteve/appkit#v0.113.3&path:ui-kit
-        version: https://codeload.github.com/WKDSteve/appkit/tar.gz/31b2d5fe283cbcca61b15779f495fdfe8bd59609#path:ui-kit(svelte@5.57.1)
+        specifier: github:WKDSteve/appkit#v0.113.4&path:ui-kit
+        version: https://codeload.github.com/WKDSteve/appkit/tar.gz/31534a19e20178e03b3fa295f74bf7b37a39ffd9#path:ui-kit(svelte@5.57.1)
       appkit-web:
-        specifier: github:WKDSteve/appkit#v0.113.3&path:web-kit
-        version: https://codeload.github.com/WKDSteve/appkit/tar.gz/31b2d5fe283cbcca61b15779f495fdfe8bd59609#path:web-kit
+        specifier: github:WKDSteve/appkit#v0.113.4&path:web-kit
+        version: https://codeload.github.com/WKDSteve/appkit/tar.gz/31534a19e20178e03b3fa295f74bf7b37a39ffd9#path:web-kit
       modern-screenshot:
         specifier: 4.7.0
         version: 4.7.0
@@ -328,14 +328,14 @@ packages:
     engines: {node: '>=0.4.0'}
     hasBin: true
 
-  appkit-ui@https://codeload.github.com/WKDSteve/appkit/tar.gz/31b2d5fe283cbcca61b15779f495fdfe8bd59609#path:ui-kit:
-    resolution: {path: ui-kit, tarball: https://codeload.github.com/WKDSteve/appkit/tar.gz/31b2d5fe283cbcca61b15779f495fdfe8bd59609}
+  appkit-ui@https://codeload.github.com/WKDSteve/appkit/tar.gz/31534a19e20178e03b3fa295f74bf7b37a39ffd9#path:ui-kit:
+    resolution: {path: ui-kit, tarball: https://codeload.github.com/WKDSteve/appkit/tar.gz/31534a19e20178e03b3fa295f74bf7b37a39ffd9}
     version: 0.0.0
     peerDependencies:
       svelte: ^5.0.0
 
-  appkit-web@https://codeload.github.com/WKDSteve/appkit/tar.gz/31b2d5fe283cbcca61b15779f495fdfe8bd59609#path:web-kit:
-    resolution: {path: web-kit, tarball: https://codeload.github.com/WKDSteve/appkit/tar.gz/31b2d5fe283cbcca61b15779f495fdfe8bd59609}
+  appkit-web@https://codeload.github.com/WKDSteve/appkit/tar.gz/31534a19e20178e03b3fa295f74bf7b37a39ffd9#path:web-kit:
+    resolution: {path: web-kit, tarball: https://codeload.github.com/WKDSteve/appkit/tar.gz/31534a19e20178e03b3fa295f74bf7b37a39ffd9}
     version: 0.0.0
     engines: {node: '>=22'}
 
@@ -1044,12 +1044,12 @@ snapshots:
 
   acorn@8.18.0: {}
 
-  appkit-ui@https://codeload.github.com/WKDSteve/appkit/tar.gz/31b2d5fe283cbcca61b15779f495fdfe8bd59609#path:ui-kit(svelte@5.57.1):
+  appkit-ui@https://codeload.github.com/WKDSteve/appkit/tar.gz/31534a19e20178e03b3fa295f74bf7b37a39ffd9#path:ui-kit(svelte@5.57.1):
     dependencies:
       markdown-it: 15.0.3
       svelte: 5.57.1
 
-  appkit-web@https://codeload.github.com/WKDSteve/appkit/tar.gz/31b2d5fe283cbcca61b15779f495fdfe8bd59609#path:web-kit: {}
+  appkit-web@https://codeload.github.com/WKDSteve/appkit/tar.gz/31534a19e20178e03b3fa295f74bf7b37a39ffd9#path:web-kit: {}
 
   argparse@3.0.3: {}
 
