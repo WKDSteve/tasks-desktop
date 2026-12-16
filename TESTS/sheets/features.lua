@@ -69,6 +69,11 @@ return {
     docs = "README.md",
   },
   {
+    id = "tasks.path-marks",
+    title = "What a learning path draws of a point beyond its mark: an optional group muted with its own figures, the links of a reading point as chips, an exercise that needs a result opens the task float instead of a tick",
+    docs = "README.md",
+  },
+  {
     id = "tasks.learn-steps",
     title = "Three views of the tab Lernpläne: the next learning step (cards, keys, the safety question, the machine filter), the learning time (planned against done hours, the sessions) and notes & sources (the engine's search, a hit opens its point)",
     docs = "README.md",

@@ -2,7 +2,9 @@
 // The vault of the test sheet TESTS/sheets/path-levels.sheet.lua (`prepare` of the app `levels-hub` in .testing.lua):
 // a copy of the synthetic fixture vault (e2e/fixture/vault) in the folder of the run, plus a learning path with a
 // badge below its assets/badges/, one point already learned (60 XP) and one point promoted to a task with `xp: 10`;
-// and the plain path of TESTS/sheets/learning-paths.sheet.lua (five open leaves). The finished task
+// the plain path of TESTS/sheets/learning-paths.sheet.lua (five open leaves); and the path of
+// TESTS/sheets/path-marks.sheet.lua (an optional group of books, a reading point with five links, an exercise that
+// needs a result). The finished task
 // lib.nvim/shipped-bug carries a due day and the day it was begun (TESTS/sheets/task-calendar.sheet.lua); two day
 // files of calendar entries in the year of the run (TESTS/sheets/worktime.sheet.lua).
 // Nothing of a real vault is read or written.
@@ -19,6 +21,7 @@ export const AREA = 'lib.nvim';
 export const PATH_SLUG = 'levels-sheet';
 export const TASK_SLUG = 'levels-sheet-task';
 export const POINTS_SLUG = 'points-sheet';
+export const MARKS_SLUG = 'marks-sheet';
 
 /** Write the vault below `run` (the folder of the run); returns its path. */
 export function prepare(run) {
@@ -73,6 +76,30 @@ export function prepare(run) {
       '',
     ].join('\n'),
   );
+  // The path of TESTS/sheets/path-marks.sheet.lua: what the view draws of a point beyond its mark.
+  writeFileSync(
+    join(roadmap, 'paths', `${MARKS_SLUG}.md`),
+    [
+      '---',
+      'title: Marks sheet',
+      'status: doing',
+      '---',
+      '',
+      '## Lernpunkte',
+      '',
+      '- [ ] Marks sheet {#root}',
+      '  - [ ] Plain point {#plain}',
+      '  - [ ] Exercise point {#exercise}',
+      '    > **Aufgabe:** Create three files.',
+      '    > **Nachweis:** Paste the output of `ls -l`.',
+      '    > **Ergebnis:**',
+      '- [ ] Books {optional} {#books}',
+      '  - [ ] Read: [Ch. 1](https://example.org/book#c1) · [Ch. 2](https://example.org/book#c2) · [p. 10](book.pdf#page=10) · [p. 20](book.pdf#page=20) · [p. 30](book.pdf#page=30) {#reading}',
+      '',
+    ].join('\n'),
+  );
+  // The book the reading point names by page (a file beside the path; the page names it, it opens none).
+  writeFileSync(join(roadmap, 'paths', 'book.pdf'), '%PDF-1.4\n%%EOF\n');
   mkdirSync(join(roadmap, 'tasks'), { recursive: true });
   writeFileSync(
     join(roadmap, 'tasks', `${TASK_SLUG}.md`),
