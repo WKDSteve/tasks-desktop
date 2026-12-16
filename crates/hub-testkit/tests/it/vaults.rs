@@ -187,12 +187,13 @@ impl VaultAdmin<VaultTarget> for Fake {
             if *self.active.lock().unwrap() != name {
                 return Ok(None);
             }
+            // the engine of the new folder, with a capability of its own, so a test sees it answer `hello`
             Ok(Some(VaultTarget {
                 engine: Some(engine_for(&self.b)),
                 status: HubStatus {
                     engine_ready: true,
                     problem: None,
-                    capabilities: Vec::new(),
+                    capabilities: vec!["moved".to_owned()],
                 },
                 vault: Some(self.b.clone()),
                 policy: None,
@@ -727,6 +728,7 @@ async fn moving_the_vault_that_is_read_reads_the_new_folder_and_ends_the_old_str
         (400, Some("vault_refused"))
     );
     assert_eq!(listed(&r).await, 2);
+    assert_eq!(capabilities(&r).await, serde_json::json!([]));
 
     // Another vault moves: nothing is read again.
     let mut stream = Sse::open(r.server.addr(), Some(&r.token)).await.unwrap();
@@ -748,6 +750,11 @@ async fn moving_the_vault_that_is_read_reads_the_new_folder_and_ends_the_old_str
         "{doc}"
     );
     assert_eq!(listed(&r).await, 5, "the new folder has the tasks 0 to 4");
+    assert_eq!(
+        capabilities(&r).await,
+        serde_json::json!(["moved"]),
+        "hello names what the engine of the new folder can"
+    );
     assert!(
         stream.ended(Duration::from_secs(5)).await,
         "the stream of the old folder is still open"

@@ -1944,6 +1944,18 @@ mod vault_tests {
         assert!(admin.update("two", &main_text).await.is_err());
         assert_eq!(std::fs::read(cfg.join("config.json")).unwrap(), before);
         assert!(admin.update("two", &path).await.unwrap().is_none());
+        // A vault is not moved onto a network share either, before anything looks at it.
+        for share in [
+            r"\\host\share\vault",
+            "//host/share/vault",
+            r"\\?\UNC\host\share\vault",
+        ] {
+            let Err(why) = admin.update("two", share).await else {
+                panic!("{share} was taken");
+            };
+            assert!(why.contains("network folder"), "{share}: {why}");
+        }
+        assert_eq!(std::fs::read(cfg.join("config.json")).unwrap(), before);
         // A folder inside the folder of another vault, or one that holds it, is read twice: refused as well.
         let inside = main.join("sub-area");
         std::fs::create_dir_all(&inside).unwrap();

@@ -366,7 +366,8 @@ test('a refusal is an alert, a "Saved." is not', async ({ page }) => {
   await expect(alert.locator('xpath=ancestor::*[@aria-live or @role="status"]')).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: /there is no such folder/ })).toHaveCount(0);
   await expectAccessible(page, 'the vaults dialog with a refusal');
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  // the button of the dialog, not the x of the message that stands inside it (also named Close)
+  await dialog.locator('.actions').getByRole('button', { name: 'Close' }).click();
 });
 
 test('words that only match tasks the filters keep out say so', async ({ page }) => {

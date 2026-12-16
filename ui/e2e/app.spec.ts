@@ -6329,7 +6329,7 @@ test('the vaults menu lists the vault that is read, and the dialog adds, shows a
   await expect(page.getByRole('status').getByText(/Vault forgotten/)).toBeVisible();
   await expect(dialog.getByText('elsewhere')).toHaveCount(0);
   expect(readFileSync(join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'alpha.md'), 'utf8')).toContain('title: Alpha');
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await dialog.locator('.actions').getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
   // The refused folders are 400s the browser logs by itself; nothing else may be there.
@@ -6399,7 +6399,7 @@ test('a new vault is made from an empty folder and added, and the folder of the 
 
   await dialog.getByRole('button', { name: 'Forget: brand-new' }).click();
   await expect(dialog.getByText('brand-new')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await dialog.locator('.actions').getByRole('button', { name: 'Close' }).click();
   removeFile(fresh);
   expect(await violations(page)).toEqual([]);
   expect((consoleProblems.get(page) ?? []).filter((m) => !m.includes('status of 400'))).toEqual([]);
@@ -6430,7 +6430,7 @@ test('all vaults are checked as one job in the dialog, and the vault that is rea
   // The list behind it is still that of the vault that is read.
   await dialog.getByRole('button', { name: 'Forget: checkme' }).click();
   await expect(dialog.getByText('checkme')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await dialog.locator('.actions').getByRole('button', { name: 'Close' }).click();
   await expect(page.locator('button.row').first()).toBeVisible();
   await expect(page.locator('button.row', { hasText: 'solo.nvim' })).toHaveCount(0);
   removeFile(second);
@@ -6479,7 +6479,7 @@ test('another vault is chosen: the page loads again and shows its tasks, and the
   await page.getByRole('menuitem', { name: 'Manage vaults ...' }).click();
   await dialog.getByRole('button', { name: 'Forget: second' }).click();
   await expect(page.getByRole('status').getByText(/Vault forgotten/)).toBeVisible();
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await dialog.locator('.actions').getByRole('button', { name: 'Close' }).click();
   expect(await violations(page)).toEqual([]);
 });
 

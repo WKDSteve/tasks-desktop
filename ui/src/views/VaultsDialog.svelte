@@ -11,6 +11,7 @@
   import { translate, type Key } from '../lib/i18n';
   import { markHidden } from '../lib/text';
   import Info from 'appkit-ui/Info.svelte';
+  import Toast from './Toast.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) =>
@@ -43,6 +44,36 @@
   const pathMissing = $derived(tried && path.trim() === '');
   const areaMissing = $derived(tried && create && area.trim() === '');
   const attrs = (missing: boolean, id: string) => ({ 'aria-invalid': missing ? ('true' as const) : undefined, 'aria-describedby': missing ? id : undefined });
+
+  // Changing the folder of one vault (it moved): the row shows a field of its own under it.
+  let moving = $state<string | null>(null);
+  let movePath = $state('');
+  let moveTried = $state(false);
+  let moveEl: HTMLElement | undefined = $state();
+  const moveMissing = $derived(moveTried && movePath.trim() === '');
+
+  async function startMove(vaultName: string): Promise<void> {
+    moving = vaultName;
+    movePath = '';
+    moveTried = false;
+    await tick();
+    moveEl?.querySelector<HTMLInputElement>('input')?.focus();
+  }
+
+  async function pickMove(): Promise<void> {
+    const chosen = await app.pickVaultFolder();
+    if (chosen !== null) movePath = chosen;
+  }
+
+  async function move(vaultName: string): Promise<void> {
+    if (movePath.trim() === '') {
+      moveTried = true;
+      await tick();
+      focusFirstInvalid(moveEl);
+      return;
+    }
+    if (await app.moveVault(vaultName, movePath)) moving = null;
+  }
 
   async function add(): Promise<void> {
     if (name.trim() === '' || path.trim() === '' || (create && area.trim() === '')) {
@@ -99,7 +130,46 @@
               >
             {/if}
           {/if}
+          {#if moving !== vault.name}
+            <button
+              type="button"
+              disabled={app.vaultBusy}
+              data-hint={t('hint.vaults.move')}
+              aria-label={`${t('vaults.move')}: ${vault.name}`}
+              onclick={() => void startMove(vault.name)}>{t('vaults.move')}</button
+            >
+          {/if}
         </li>
+        {#if moving === vault.name}
+          <li class="move">
+            <div class="move-form" role="group" aria-label={t('vaults.move_title', { name: vault.name })} bind:this={moveEl}>
+              <label data-hint={t('hint.form.vaults.path')}>
+                <span>{t('vaults.move_title', { name: vault.name })}</span>
+                <span class="path-row">
+                  <input
+                    spellcheck="false"
+                    type="text"
+                    bind:value={movePath}
+                    maxlength="1024"
+                    disabled={app.vaultBusy}
+                    {...attrs(moveMissing, 'vaults-move-error')}
+                  />
+                  <button type="button" class="pick" data-hint={t('hint.vaults.pick')} disabled={app.vaultBusy} onclick={() => void pickMove()}
+                    >{t('vaults.pick')}</button
+                  >
+                </span>
+              </label>
+              <FieldError id="vaults-move-error" text={moveMissing ? t('form.folder_required') : null} />
+              <p class="warn">{t('vaults.move_note')}</p>
+              <span class="move-actions">
+                <button type="button" onclick={() => (moving = null)}>{t('vaults.move_cancel')}</button>
+                <button type="button" class="primary" disabled={app.vaultBusy} onclick={() => void move(vault.name)}
+                  >{t('vaults.move_button')}</button
+                >
+              </span>
+            </div>
+          </li>
+        {/if}
       {/each}
     </ul>
   {/if}
@@ -181,6 +251,9 @@
       onclick={() => void add()}>{create ? t('vaults.create_button') : t('vaults.add')}</button
     >
   </div>
+  <!-- The dialog is modal: what a step here says (added, moved, the hub's refusal) stands inside it (App draws the toast
+       otherwise). -->
+  <Toast {app} />
 </dialog>
 
 <style>
@@ -238,6 +311,25 @@
   .what {
     flex: 1 1 auto;
     overflow-wrap: anywhere;
+  }
+  .move-form {
+    flex: 1;
+    display: grid;
+    gap: 0.4rem;
+    padding: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .move label {
+    display: grid;
+    gap: 0.15rem;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  .move-actions {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: flex-end;
   }
   .add {
     display: grid;

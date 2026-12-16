@@ -1006,6 +1006,15 @@ export class Hub extends HubClient<Snapshot> {
   }
 
   /**
+   * The folder of the vault `name` moved: the hub reads it from `path` from now on (the person confirmed it). True when
+   * it was the vault that is read, whose engine the hub started anew for the new folder.
+   */
+  async moveVault(name: string, path: string): Promise<boolean> {
+    const doc = await this.postJson<{ reread?: unknown }>('/api/vaults/update', { name, path, confirm: true });
+    return doc.reread === true;
+  }
+
+  /**
    * Show the file of a task in Neovim, in a window of its own (the hub starts it; the page names only the task), or of
    * a field of knowledge with `kind` `competence` (its id; the engine names its file).
    */

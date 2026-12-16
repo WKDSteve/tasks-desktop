@@ -5242,6 +5242,35 @@ describe('writing', () => {
       expect(app.toast?.text).toContain('there is no such folder');
     });
 
+    it('moves the folder of another vault: only the list is read again, the page stays', async () => {
+      const { app, hub, cleared, reloads } = await readyVaults();
+      const before = cleared();
+      expect(await app.moveVault('native', ' D:/moved/native ')).toBe(true);
+      expect(hub.vaultCalls).toEqual(['move native D:/moved/native']);
+      expect([reloads(), cleared() - before]).toEqual([0, 0]);
+      expect(app.toast).toEqual({ kind: 'ok', text: 'Der Vault wird aus seinem neuen Ordner gelesen.' });
+      expect(app.vaultBusy).toBe(false);
+    });
+
+    it('moves the folder of the vault that is read: the cached list of the old folder goes, the page loads again', async () => {
+      const { app, hub, cleared, reloads } = await readyVaults();
+      const before = cleared();
+      expect(await app.moveVault('main', 'D:/moved/main')).toBe(true);
+      expect(hub.vaultCalls).toEqual(['move main D:/moved/main']);
+      expect([reloads(), cleared() - before]).toEqual([1, 1]);
+    });
+
+    it('a move the hub refuses changes nothing and says its words', async () => {
+      const { app, hub, cleared, reloads } = await readyVaults();
+      const before = cleared();
+      hub.vaultError = new ApiError(400, 'vault_refused', 'a network folder is not accepted: use a drive or a mounted folder');
+      expect(await app.moveVault('main', '//host/share')).toBe(false);
+      expect([reloads(), cleared() - before]).toEqual([0, 0]);
+      expect(app.toast?.kind).toBe('error');
+      expect(app.toast?.text).toContain('network folder');
+      expect(app.switchingVault).toBe(false);
+    });
+
     it('forgets a vault and reads the list again', async () => {
       const { app, hub } = await readyVaults();
       await app.removeVault('native');

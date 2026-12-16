@@ -640,6 +640,14 @@ routes and count against the same limit of mutations:
   shares too), and device, verbatim and NT forms (`\\.\`, `\\?\`, `\??\`) are refused with them. Nothing is read from it yet.
   The settings file is read again before every change, so what a person edited by hand meanwhile is not written over,
   and a file that cannot be read stops the change.
+* `POST /api/vaults/update` `{ name, path, confirm: true }` gives a vault that is remembered another folder (it moved;
+  "Change folder" of the dialog Vaults). The folder is checked as for `add` (absolute, there, no network share, not the
+  folder of another vault or inside one), and the page asks the person first (`confirm`). For the vault that is read the
+  engine is started for the new folder first: only one that answers is taken, then the settings are written and the
+  hub reads from there (the open streams of the old folder end, the page loads again); one that does not work changes
+  nothing. Tests: `vaults::moving_the_vault_that_is_read_reads_the_new_folder_and_ends_the_old_streams` (`hello` names
+  what the engine of the new folder can) and `app::vault_tests::adding_checks_the_name_the_folder_and_writes_the_file_once`
+  (a share is refused before anything looks at it).
 * `POST /api/vaults/remove` `{ name }` forgets one (never its files); the vault that is read cannot go, also when the settings
   file was edited by hand to name another: the hub holds the vault it reads in memory, and an add or a remove does not move it.
 * `POST /api/vaults/select` `{ name }` starts an engine for that vault. Only a vault that answers is taken: the old one

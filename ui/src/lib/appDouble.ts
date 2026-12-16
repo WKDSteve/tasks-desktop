@@ -1054,6 +1054,11 @@ export class FakeHub {
       this.vaultDoc = { ...this.vaultDoc, vaults: [...this.vaultDoc.vaults, { name, label: 'x', main: false }] };
     }
   }
+  async moveVault(name: string, path: string): Promise<boolean> {
+    this.vaultCalls.push(`move ${name} ${path}`);
+    if (this.vaultError) throw this.vaultError;
+    return this.vaultDoc?.active === name;
+  }
   async removeVault(name: string): Promise<void> {
     this.vaultCalls.push(`remove ${name}`);
     if (this.vaultError) throw this.vaultError;

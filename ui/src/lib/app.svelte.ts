@@ -1086,6 +1086,7 @@ export class App {
     selectVault: (name) => this.env.hub.selectVault(name),
     addVault: (name, path) => this.env.hub.addVault(name, path),
     removeVault: (name) => this.env.hub.removeVault(name),
+    moveVault: (name, path) => this.env.hub.moveVault(name, path),
     createVault: (path, area) => this.env.hub.createVault(path, area),
     revealVault: () => this.env.hub.revealVault(),
     pickFolder: () => this.env.hub.pickVaultFolder(),
@@ -7407,6 +7408,30 @@ export class App {
 
   removeVault(name: string): Promise<void> {
     return this.vaultsState.remove(name);
+  }
+
+  /**
+   * Read the vault `name` from the folder `path` (it moved; nothing is moved or copied). The vault that is read: what the
+   * page holds of the old folder (the cache) goes and the page loads again, as for another vault. True when it was done.
+   */
+  async moveVault(name: string, path: string): Promise<boolean> {
+    const isRead = this.vaultList?.active === name;
+    if (isRead && !(await this.saveChecklists())) {
+      this.say('error', 'vault.switch.unsaved');
+      return false;
+    }
+    if (isRead) this.switchingVault = true;
+    let result: 'moved' | 'reread' | null = null;
+    try {
+      result = await this.vaultsState.move(name, path, async () => {
+        // The list that is cached is the one of the old folder.
+        await this.env.cache.clear();
+      });
+    } finally {
+      if (result !== 'reread') this.switchingVault = false;
+    }
+    if (result === 'reread') (this.env.reload ?? (() => undefined))();
+    return result !== null;
   }
 
   createVault(name: string, path: string, area: string): Promise<boolean> {

@@ -1170,9 +1170,9 @@
     extra={{ open: updateOpen, onclose: () => (updateOpen = false) }}
     onfailed={() => (updateOpen = false)}
   />
-  <!-- While the float of a task or the dialog Options is open the toast is drawn inside it: both are modal, and the
-       toast out here could not be reached nor be read out. -->
-  {#if !app.taskFloatOpen && optionsOpen === null}<Toast {app} />{/if}
+  <!-- While the float of a task, the dialog Options or the dialog Vaults is open the toast is drawn inside it: they are
+       modal, and the toast out here could not be reached nor be read out. -->
+  {#if !app.taskFloatOpen && optionsOpen === null && !app.managingVaults}<Toast {app} />{/if}
 </div>
 
 <style>

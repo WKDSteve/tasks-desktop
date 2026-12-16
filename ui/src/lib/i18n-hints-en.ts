@@ -276,6 +276,7 @@ const hintsEn = {
   'hint.ui.daily.m.prio1': 'Finished tasks with priority 1.',
   'hint.ui.menu.tab_plan': 'Projects, plans and what goes with them: the project tree, the plans, how the areas hang together, and export the view.',
   'hint.ui.menu.tab_check': 'Look back and judge: the acceptance, the statistics in four views (overview, areas, history, figures) and the finished tasks, and export the view.',
+  'hint.vaults.move': 'The folder of this vault moved (another drive, another place): give the new one. Nothing is moved or copied; the hub reads the vault from there, without a new start.',
   'hint.vaults.pick': 'Choose the folder in the file explorer of the system instead of typing its path. The field can still be changed by hand.',
   'hint.item.menu.desk_notice':
     'Tells a due reminder with a notice of the system (popup, sound) while this page is open, once per reminder: one with a time at its minute, the ones without a time together from 08:00. The browser asks for permission the first time it is switched on. A phone is still reached only by the hub\'s Web Push.',

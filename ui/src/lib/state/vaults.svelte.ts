@@ -11,12 +11,14 @@ export interface VaultsHost {
   selectVault(name: string): Promise<void>;
   addVault(name: string, path: string): Promise<void>;
   removeVault(name: string): Promise<void>;
+  /** The vault `name` is read from `path` from now on; true when it is the one that is read (its engine started anew). */
+  moveVault(name: string, path: string): Promise<boolean>;
   createVault(path: string, area: string): Promise<void>;
   revealVault(): Promise<void>;
   /** The folder the person chose in the dialog of the system, or `null` when it was closed. */
   pickFolder(): Promise<string | null>;
   /** A word to the person: a success (`ok`) or a refusal with the hub's message. */
-  say(kind: 'ok' | 'error', key: 'vaults.added' | 'vaults.created' | 'vaults.removed' | 'vaults.failed', params?: Record<string, string>): void;
+  say(kind: 'ok' | 'error', key: 'vaults.added' | 'vaults.created' | 'vaults.removed' | 'vaults.moved' | 'vaults.failed', params?: Record<string, string>): void;
 }
 
 /** How a read of the list ended: the list is there, the hub has no list (a hub with one vault), or it did not answer. */
@@ -59,7 +61,7 @@ export class VaultsState {
   }
 
   /** One step at a time; a refusal of the hub is said with its words. */
-  private async step(work: () => Promise<void>, ok?: 'vaults.added' | 'vaults.created' | 'vaults.removed'): Promise<boolean> {
+  private async step(work: () => Promise<void>, ok?: 'vaults.added' | 'vaults.created' | 'vaults.removed' | 'vaults.moved'): Promise<boolean> {
     if (this.busy) return false;
     this.busy = true;
     try {
@@ -118,6 +120,22 @@ export class VaultsState {
     } finally {
       this.busy = false;
     }
+  }
+
+  /**
+   * Read the vault `name` from another folder (it moved). 'reread' when it is the vault that is read: the hub reads the
+   * new folder now, and `before` is what the page does before it loads again (the cache of the old folder goes); 'moved'
+   * for another vault (only the list changes); null when it was refused (said with the hub's words).
+   */
+  async move(name: string, path: string, before: () => Promise<void>): Promise<'moved' | 'reread' | null> {
+    let reread = false;
+    const done = await this.step(async () => {
+      reread = await this.host.moveVault(name, path.trim());
+      if (reread) await before();
+      else this.list = await this.host.vaults();
+    }, 'vaults.moved');
+    if (!done) return null;
+    return reread ? 'reread' : 'moved';
   }
 
   async remove(name: string): Promise<void> {
