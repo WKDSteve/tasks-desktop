@@ -86,6 +86,45 @@ class CiSheets(unittest.TestCase):
         self.assertEqual(out.decode().splitlines(), mod.ci_sheets(os.path.join(HERE, "..", "TESTS", "sheets")))
 
 
+class RunSheets(unittest.TestCase):
+    def test_the_script_comes_from_the_option_then_testing_nvim_dir_then_repos_dir(self):
+        env = {"TESTING_NVIM_DIR": "/t", "REPOS_DIR": "/r"}
+        self.assertEqual(mod.testing_script("/given.lua", env), "/given.lua")
+        self.assertEqual(mod.testing_script(None, env), str(pathlib.Path("/t", "scripts", "testing.lua")))
+        self.assertEqual(
+            mod.testing_script(None, {"REPOS_DIR": "/r"}), str(pathlib.Path("/r", "testing.nvim", "scripts", "testing.lua"))
+        )
+        with self.assertRaises(SystemExit):
+            mod.testing_script(None, {})
+
+    def test_every_sheet_goes_as_its_own_argument_and_the_run_is_strict(self):
+        argv = mod.sheets_argv("t.lua", "/root", ["lists", "learn-tab"])
+        self.assertEqual(argv[:9], ["nvim", "-n", "-i", "NONE", "--headless", "-u", "NONE", "-l", "t.lua"])
+        self.assertEqual(argv[9:], ["sheets", "run", "--sheet", "lists", "--sheet", "learn-tab", "--root", "/root", "--strict"])
+
+    def test_no_sheet_is_an_error_not_a_green_step(self):
+        with self.assertRaises(SystemExit):
+            mod.sheets_argv("t.lua", "/root", [])
+
+    def test_the_command_runs_the_sheets_of_the_ci(self):
+        # the step and the job run the same sheets: run-sheets hands ci_sheets to the script, which here only echoes
+        with tempfile.TemporaryDirectory(prefix="tasks-desktop-browser-profile-") as tmp:
+            script = pathlib.Path(tmp, "echo.lua")
+            script.write_text('io.write(table.concat(arg, " "))\n', encoding="utf-8")
+            out = subprocess.run(
+                [sys.executable, os.path.join(HERE, "browser-profile.py"), "run-sheets", "--root", os.path.join(HERE, ".."),
+                 "--testing", str(script)],
+                capture_output=True,
+                check=True,
+            ).stdout.decode()
+        names = mod.ci_sheets(os.path.join(HERE, "..", "TESTS", "sheets"))
+        self.assertEqual(out.split("--sheet ")[1:][-1].split(" ")[0], names[-1])
+        self.assertEqual(out.count("--sheet "), len(names))
+        self.assertTrue(out.endswith("--strict"))
+        for name in mod.CI_EXCLUDED:
+            self.assertNotIn(f"--sheet {name} ", out)
+
+
 SHEETS = os.path.join(HERE, "..", "TESTS", "sheets")
 TASK_ID = re.compile(r"^tasks-desktop/[a-z0-9][a-z0-9-]*$")
 

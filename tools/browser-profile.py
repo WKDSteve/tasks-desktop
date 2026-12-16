@@ -4,6 +4,7 @@
     python tools/browser-profile.py engine [--root DIR]
     python tools/browser-profile.py stage [--root DIR] NAME...
     python tools/browser-profile.py sheets [--root DIR]
+    python tools/browser-profile.py run-sheets [--root DIR] [--testing SCRIPT]
 
 `engine` puts tasks.nvim and lib.nvim at the commits of engine.lock into target/engine/ of the tree (a clone the first
 time, a fetch and a detached checkout after), as the CI clones them into engine/ (ci.yml, job browser). The browser
@@ -21,6 +22,11 @@ browser engine, without the live sheets (`-live`, they never run where CI is set
 (`perf-*`: numbers for a quiet machine, not a check of the page), and without the sheets of `CI_EXCLUDED` (each with
 the open bug task that brings it back). `testing sheets run --all` has no way to leave a sheet out, so the job names
 them (`--sheet <name>`); a new sheet is taken in by itself.
+
+`run-sheets` runs those sheets with `--strict` (a skip is red): `testing sheets run --sheet <name>... --root <root>
+--strict`, started as `nvim -n -i NONE --headless -u NONE -l SCRIPT`. SCRIPT is `--testing`, else
+$TESTING_NVIM_DIR/scripts/testing.lua, else $REPOS_DIR/testing.nvim/scripts/testing.lua. The job sheets of ci.yml and
+the step sheets of the profile browser-web of .testing.lua both start it, so both run the same sheets.
 """
 
 import argparse
@@ -120,15 +126,41 @@ def ci_sheets(folder, excluded=CI_EXCLUDED):
     return names
 
 
+def testing_script(given, environ):
+    """The testing.lua to start: `given`, else below TESTING_NVIM_DIR, else below REPOS_DIR/testing.nvim."""
+    if given:
+        return given
+    if environ.get("TESTING_NVIM_DIR"):
+        return str(pathlib.Path(environ["TESTING_NVIM_DIR"], "scripts", "testing.lua"))
+    if environ.get("REPOS_DIR"):
+        return str(pathlib.Path(environ["REPOS_DIR"], "testing.nvim", "scripts", "testing.lua"))
+    raise SystemExit("run-sheets: no testing.nvim (give --testing, or set TESTING_NVIM_DIR or REPOS_DIR)")
+
+
+def sheets_argv(script, root, names):
+    """The command that runs `names` strictly; no sheet to run is an error, not a green step."""
+    if not names:
+        raise SystemExit("run-sheets: no sheet to run")
+    argv = ["nvim", "-n", "-i", "NONE", "--headless", "-u", "NONE", "-l", script, "sheets", "run"]
+    for name in names:
+        argv += ["--sheet", name]
+    return argv + ["--root", str(root), "--strict"]
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=["engine", "stage", "sheets"])
+    parser.add_argument("command", choices=["engine", "stage", "sheets", "run-sheets"])
     parser.add_argument("names", nargs="*")
     parser.add_argument("--root", default=".")
+    parser.add_argument("--testing", help="testing.lua of testing.nvim (run-sheets)")
     args = parser.parse_args(argv)
     root = pathlib.Path(args.root).resolve()
     if args.command == "engine":
         engine(root)
+    elif args.command == "run-sheets":
+        argv = sheets_argv(testing_script(args.testing, os.environ), root, ci_sheets(root / "TESTS" / "sheets"))
+        sys.stdout.flush()
+        return subprocess.run(argv).returncode
     elif args.command == "sheets":
         # LF only, also on Windows: a CR would become part of the name in the shell of the job
         sys.stdout.buffer.write("".join(name + "\n" for name in ci_sheets(root / "TESTS" / "sheets")).encode())

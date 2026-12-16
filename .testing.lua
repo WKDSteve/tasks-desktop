@@ -9,11 +9,12 @@
 -- Rust tests. A worktree has no `target/` and no `node_modules`: start the run with CARGO_TARGET_DIR set to the target
 -- of the main checkout (cargo locks it), pnpm links from its store.
 --
--- The profile `browser` (never the default, `--profile=browser`) is what the CI runs in the browser and web jobs, on
--- this machine: the hub with the interface and the phone page, the browser tests of the hub (`pnpm e2e`), the web
--- variant (the engine in wasmoon against nvim, `pnpm web:test` with TASKS_WEB_COMPARE, and `pnpm web:e2e`) and the test
--- sheets (`--all --engine browser --strict`; the live sheets stay out by themselves, link-start-error is a desktop
--- sheet). The tests take the engine at the pins of engine.lock, cloned into target/engine/ (tools/browser-profile.py
+-- The profiles `browser` and `browser-web` (never the default, `--profile=browser`) are what the CI runs in the jobs
+-- browser, web and sheets, on this machine; two, since all of it in one ran past the 60 min `ci commit` gives a run.
+-- Both build the hub with the interface and the phone page; `browser` runs the browser tests of the hub (`pnpm e2e`),
+-- `browser-web` the web variant (the engine in wasmoon against nvim, `pnpm web:test` with TASKS_WEB_COMPARE, and
+-- `pnpm web:e2e`) and the test sheets of the job sheets (`tools/browser-profile.py run-sheets`: the browser sheets
+-- without the live and timing sheets and without CI_EXCLUDED, `--strict`). The tests take the engine at the pins of engine.lock, cloned into target/engine/ (tools/browser-profile.py
 -- engine), as the CI does; the sheets take it as the machine finds it (.testing.lua `sheets.apps`). `stage` copies the
 -- hub and setup-hub from CARGO_TARGET_DIR into target/debug of the tree, where ui/e2e/hub.ts and the sheets start
 -- them. Not in it: the phone at the cable (`pnpm e2e:device`, needs adb and the phone) and the browsers Firefox and
@@ -45,14 +46,16 @@ return {
       fast = { "fmt", "control-chars", "process-starts", "color-literals", "testing-lua" },
       quick = { "fast", "ui-install", "ui-check", "ui-test" },
       full = { "quick", "ui-build", "clippy", "rust-test", "hub-testkit" },
-      browser = {
+      -- the browser tests of the hub, and apart from them (one profile ran past the 60 min of `ci commit` here) the web
+      -- variant and the sheets
+      browser = { "ui-install", "mobile", "ui-build", "hub-build", "stage", "engine", "e2e" },
+      ["browser-web"] = {
         "ui-install",
         "mobile",
         "ui-build",
         "hub-build",
         "stage",
         "engine",
-        "e2e",
         "web-test",
         "web-build",
         "web-e2e",
@@ -161,7 +164,8 @@ return {
         timeout = "10m",
       },
       ["web-e2e"] = { run = { pnpm, "--dir", "ui", "web:e2e" }, env = engine_env, timeout = "30m" },
-      sheets = { preset = "sheets", args = { "--all", "--engine", "browser", "--strict" } },
+      -- the sheets of the job sheets of ci.yml (tools/browser-profile.py: without live, perf and CI_EXCLUDED), strict
+      sheets = { run = { "python", "tools/browser-profile.py", "run-sheets" }, timeout = "40m" },
     },
   },
   sheets = {

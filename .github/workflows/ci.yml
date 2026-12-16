@@ -437,7 +437,7 @@ jobs:
           git clone --quiet https://github.com/WKDSteve/tasks.nvim engine/tasks.nvim
           git -C engine/tasks.nvim checkout --quiet "$commit"
       - name: Neovim of tools/nvim.lock
-        uses: WKDSteve/appkit/ci-kit/nvim@8c56bb15be53dc9c13d1239c96ff08d3a7d7fcc2 # v0.109.0
+        uses: WKDSteve/appkit/ci-kit/nvim@24802a9d1b50333ef345d113e60825904e9c6846 # v0.112.0
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           repository: WKDSteve/testing.nvim
@@ -461,12 +461,9 @@ jobs:
       - name: Test sheets (browser)
         env:
           LIB_NVIM_DIR: ${{ github.workspace }}/.deps/lib.nvim
-        run: |
-          args=()
-          # no CR may reach a name (the sheet is then unknown: run 49699306221)
-          while IFS= read -r name; do args+=(--sheet "$name"); done < <(python tools/browser-profile.py sheets | tr -d '\r')
-          test "${#args[@]}" -gt 0
-          nvim -n -i NONE --headless -u NONE -l .deps/testing.nvim/scripts/testing.lua sheets run "${args[@]}" --root . --strict
+        # the same command as the step sheets of the profile browser-web of .testing.lua; the names go as argv, never
+        # through the shell (a CR at the end of a name made every sheet unknown: run 49699306221)
+        run: python tools/browser-profile.py run-sheets --testing .deps/testing.nvim/scripts/testing.lua
 
   rust:
     needs: plan
