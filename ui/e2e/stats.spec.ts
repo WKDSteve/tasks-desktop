@@ -180,6 +180,109 @@ Counted in both of its tags.
     .toBe(false);
 });
 
+test('the stack "further" of the tags opens the list with one chip, not one per tag, and exactly the tasks it counts', async ({ page }) => {
+  // Twelve tags of their own, one task each: with the tags of the vault there are more than the ten named ones, so at
+  // least two of them are "further" (the fixture takes the files away again).
+  const files = Array.from({ length: 12 }, (_, i) => {
+    const slug = `e2e-stats-further-${String(i).padStart(2, '0')}`;
+    const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${slug}.md`);
+    writeFileSync(file, `---\ntitle: Stats further ${String(i).padStart(2, '0')}\nstatus: open\nkind: task\ntags: [${slug}]\n---\n\nA tag of its own.\n`);
+    return file;
+  });
+  const problems = await pair(page, '/#view=stats');
+  const table = page.getByRole('table', { name: 'The numbers per area' });
+  await expect(table).toBeVisible();
+  const dims = page.getByRole('group', { name: 'Cut up by' });
+  await dims.getByRole('button', { name: 'Tag' }).click();
+  await expect(dims.getByRole('button', { name: 'Tag' })).toHaveAttribute('aria-pressed', 'true');
+  const further = table.locator('tfoot').getByRole('button', { name: /^All areas, further: \d+ - show in the list$/ });
+  await expect(further).toBeVisible();
+  const [, n = ''] = /: (\d+) /.exec((await further.getAttribute('aria-label')) ?? '') ?? [];
+  await further.click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('List');
+  // One entry in the remembered filter, one chip, and the list counts what the stack counted.
+  const filter = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('tasks-desktop.filter') ?? '{}') as { fields?: { tag?: string[] }; others?: { tag?: string[] } },
+  );
+  expect(filter.fields?.tag).toBeUndefined();
+  expect(filter.others?.tag).toHaveLength(10);
+  // The chips are the switches in the list of the filters that are on (beside them stands "Clear all filters").
+  const chips = page.getByRole('list', { name: 'Filters that are on' }).getByRole('button', { name: /^Switch off: / });
+  await expect(chips).toHaveCount(1);
+  await expect(chips.first()).toHaveAccessibleName(/^Switch off: Tag: further \(\d+\)$/);
+  await expect(page.locator('.count [role="status"]')).toHaveText(new RegExp(`^${n} of \\d+$`));
+  await expectAccessible(page, 'the list with the chip of "further"');
+  await page.getByRole('button', { name: 'Clear all filters' }).click();
+  await page.evaluate(() => localStorage.removeItem('tasks-desktop.stats'));
+  expect(await violations(page)).toEqual([]);
+  expect(problems).toEqual([]);
+  for (const file of files) removeFile(file);
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get('/api/tasks/snapshot', { headers: { authorization: `Bearer ${state().token}` } });
+        const doc = (await response.json()) as { tasks?: { id: string }[] };
+        return (doc.tasks ?? []).some((t) => t.id.startsWith('lib.nvim/e2e-stats-further-'));
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(false);
+});
+
+test('the sums per area of the engine: several areas as one list, an effort from XL, missing fields, and as many tasks as the page keeps', async ({
+  page,
+}) => {
+  const problems = await pair(page, '/#view=stats');
+  const sums = page.locator('table[data-sums]');
+  await expect(sums).toBeVisible();
+  const areas = (await sums.locator('tbody th').allTextContents()).map((s) => s.trim());
+  expect(areas.length).toBeGreaterThan(1);
+  // A figure of none is no button: the tile is found by its figure.
+  const open = page.locator('[data-figure="open"] .n');
+  const total = sums.locator('tfoot td').first();
+
+  // The same filter on the page and in the engine's words: the engine counts as many tasks as the page keeps.
+  const filters: { filter: Record<string, unknown>; asked: RegExp }[] = [
+    { filter: { missing: ['prio'] }, asked: /[?&]missing=prio(&|$)/ },
+    { filter: { missing: ['effort', 'value'] }, asked: /[?&]missing=effort\/value(&|$)/ },
+    { filter: { ranges: { effort: { min: { label: 'XL', n: 5 } } } }, asked: /[?&]effort_min=XL(&|$)/ },
+    { filter: { areas: areas.slice(0, 2) }, asked: new RegExp(`[?&]area=${areas.slice(0, 2).join('/').replaceAll('.', '\\.')}(&|$)`) },
+  ];
+  for (const { filter, asked } of filters) {
+    const request = page.waitForRequest((r) => r.url().includes('/api/tasks/list_groups') && asked.test(r.url()));
+    await page.goto(`/#view=stats&filter=${encodeURIComponent(JSON.stringify(filter))}`);
+    await request;
+    await expect(page.locator('[data-note="sums-left"]')).toHaveCount(0);
+    // No task kept: the engine sums up none either, and the card says so instead of a table.
+    const card = page.locator('section[data-card="sums"]');
+    await expect
+      .poll(
+        async () => {
+          const [kept = ''] = (await open.allTextContents()).map((v) => v.trim());
+          if (kept === '0') return (await card.textContent())?.includes('No open task matches.') ? 'same' : 'a table for none';
+          const [summed = ''] = (await total.allTextContents()).map((v) => v.trim());
+          return summed === kept ? 'same' : `${summed} summed, ${kept} kept`;
+        },
+        { message: JSON.stringify(filter) },
+      )
+      .toBe('same');
+  }
+  // Missing fields are a choice of the filter bar of the list, a chip each.
+  await page.goto('/#view=list');
+  await page.getByRole('button', { name: 'Clear all filters' }).click();
+  await page.locator('summary', { hasText: 'More filters' }).click();
+  await page.getByRole('button', { name: /^Missing/ }).click();
+  await page.getByRole('checkbox', { name: 'Priority', exact: true }).check();
+  await page.keyboard.press('Escape');
+  const chips = page.getByRole('list', { name: 'Filters that are on' }).getByRole('button', { name: /^Switch off: / });
+  await expect(chips).toHaveCount(1);
+  await expect(chips.first()).toHaveAccessibleName('Switch off: no Priority');
+  await expectAccessible(page, 'the list with a missing field chosen');
+  await page.getByRole('button', { name: 'Clear all filters' }).click();
+  expect(await violations(page)).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
 test('the tiles of the vault in numbers: one is hidden with its x, the choice brings it and a field back, and it holds after a reload', async ({
   page,
 }) => {
@@ -428,6 +531,8 @@ test('the cards of the statistics: their order, "Cut up by" over the bars, a fol
     'figures',
     'history',
     'table',
+    // the engine's sums per area (capability `list_query`)
+    'sums',
   ]);
   // The choice of the field stands in the card of the bars, above them.
   const chart = page.getByRole('region', { name: 'Open tasks per area' });
@@ -494,7 +599,7 @@ test('a card alone: in a window of its own with the same field, on paper without
   expect(new URL(tab.url()).hash).toMatch(/^#view=stats&card=chart&stats=kind%3A/);
   await expectAccessible(tab, 'one card of the statistics in a window of its own');
   await tab.getByRole('button', { name: 'Show all statistics' }).click();
-  await expect(tab.locator('[data-card]')).toHaveCount(4);
+  await expect(tab.locator('[data-card]')).toHaveCount(5);
   await tab.close();
 
   // The menu of the card: print leaves the other cards off the paper.

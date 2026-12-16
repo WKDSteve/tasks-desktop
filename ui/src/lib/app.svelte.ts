@@ -116,7 +116,7 @@ export type PlanDisplay = 'stages' | 'graph' | 'compare';
 import { CI_OPEN, parsePrefs, type Prefs as FinishedPrefs } from './finished';
 import { groupedByArea } from './areaBands';
 import { kindOfFile, type AssetKind, type Taken } from './capture';
-import { activeFilters, applyFilter, areaCounts, filterOfText, filterText, filterVaultOf, freshFilter, moveSelection, NONE as NO_VALUE, parseFilter, serializeFilter, type Filter } from './filter';
+import { activeFilters, applyFilter, areaCounts, fieldValues, filterOfText, filterText, filterVaultOf, freshFilter, moveSelection, NONE as NO_VALUE, parseFilter, serializeFilter, type FieldKey, type Filter } from './filter';
 import { chipLabel } from './filter-chips';
 import { inboxOf, triageKey } from './inbox';
 import type { Finding } from './check';
@@ -1562,6 +1562,15 @@ export class App {
   /** The project a task belongs to: its own or that of its plan (`projects.ts`). */
   readonly projectOf = (task: TaskEntry): string | undefined => projectOfTask(task, this.planProjectIndex);
 
+  /** How many written values of `key` the open tasks have beyond `named` (the chip of the stack "further" says it). */
+  readonly furtherCount = (key: FieldKey, named: readonly string[]): number => {
+    const seen = new Set<string>();
+    for (const task of this.tasks) {
+      for (const v of fieldValues(task, key, this.projectOf)) if (v !== NO_VALUE && !named.includes(v)) seen.add(v);
+    }
+    return seen.size;
+  };
+
   /** The engine's area groups (`area_groups` of the snapshot): a name that stands for several areas in a filter. */
   areaGroups = $derived.by((): readonly AreaGroupInfo[] => this.snapshot?.area_groups ?? this.cachedGroups);
 
@@ -1751,6 +1760,8 @@ export class App {
     if (applied.unsupported.length > 0) {
       this.say('error', 'lists.engine_partial', { name, words: applied.unsupported.join(', ') });
     }
+    // A list that sums its tasks up by area is shown where the engine's sums are: the areas of the statistics.
+    if (applied.groupBy === 'area' && this.can('list_query')) this.setView('statsareas');
   }
 
   /** Ask for the ranges of the fields, once. A hub or an engine that cannot say keeps the defaults of `fields.ts`. */
@@ -4012,7 +4023,7 @@ export class App {
         ? []
         : activeFilters(this.filter)
             .filter((item) => (item.kind === 'area' ? this.mayRememberArea(item.value) : item.kind === 'plan' || item.kind === 'touches' ? this.mayRememberArea(areaOfId(item.value)) : true))
-            .map((item) => chipLabel(this.lang, this.filter, item, { short: this.shortAreas, all: this.allAreaNames }));
+            .map((item) => chipLabel(this.lang, this.filter, item, { short: this.shortAreas, all: this.allAreaNames, further: this.furtherCount }));
     // The words of the search may name what is held back (an id, a word of a title): they are printed only when no task
     // of an area that may not leave has them; else the page says that a search narrows the list, not what it is.
     const words = this.view === 'views' ? '' : this.filter.query.trim();

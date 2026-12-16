@@ -14,6 +14,7 @@
     ACCEPTANCE_TAG,
     DATE_KEYS,
     FIELD_KEYS,
+    MISSING_KEYS,
     NONE,
     RANGE_KEYS,
     REMINDER_CHOICES,
@@ -22,6 +23,7 @@
     boundOptions,
     extraCount,
     fieldOptions,
+    isMissingKey,
     isMultiKey,
     leavesOut,
     narrows,
@@ -141,7 +143,7 @@
       key === 'tag' ? withTagsChosen(app.filter, next) : { ...app.filter, fields: { ...app.filter.fields, [key]: next } };
   }
   const chipLabel = (item: ActiveFilter): string =>
-    chipText(app.lang, app.filter, item, { short: app.shortAreas, all: app.allAreaNames });
+    chipText(app.lang, app.filter, item, { short: app.shortAreas, all: app.allAreaNames, further: app.furtherCount });
   // Each chip names how it goes with the one before it: or within a field, and between fields.
   const chips = $derived.by(() => {
     const joins = chipJoins(app.filter);
@@ -282,6 +284,16 @@
         searchLabel={t('multi.search')}
       />
     {/if}
+    <MultiSelect
+      label={t('filter.missing')}
+      hint={t('hint.filter.missing')}
+      options={MISSING_KEYS.map((key) => ({ value: key, label: fieldLabel(key) }))}
+      selected={app.filter.missing}
+      onchange={(next) => (app.filter = { ...app.filter, missing: next.filter(isMissingKey) })}
+      clearLabel={t('kit.select.clear', { label: t('filter.missing') })}
+      resetLabel={t('multi.reset')}
+      searchLabel={t('multi.search')}
+    />
     <label class="pick" data-hint={t('hint.overdue')}>
       <input
         type="checkbox"

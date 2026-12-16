@@ -399,6 +399,8 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("enums"), get(enums))
         .route(&r("order"), get(order))
         .route(&r("lists"), get(lists))
+        // The open tasks that match, summed up by area (the engine's `list` with `group_by`, capability `list_query`).
+        .route(&r("list_groups"), get(list_groups))
         .route(&r("groupings"), get(groupings))
         .route(&r("views"), get(views))
         .route(&r("plan_for"), get(plan_for))

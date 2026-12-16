@@ -614,7 +614,7 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
                 }
             }
         }
-        "next" | "order" => {
+        "next" | "order" | "list" => {
             doc["echoed"] = params.clone();
         }
         "done_preview" => {

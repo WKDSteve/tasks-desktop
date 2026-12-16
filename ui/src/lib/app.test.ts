@@ -6351,6 +6351,33 @@ describe('the order of the list', () => {
       m.app.stop();
     });
 
+    it('shows a list that sums up by area where the sums are, with its areas and missing fields; without list_query stays', async () => {
+      const m = make({ token: 't' });
+      m.hub.capabilities = ['lists', 'list_query'];
+      m.hub.doc = snapshot([...three, task('lib/d', { status: 'open', prio: 1 })]);
+      m.hub.engineListDoc = doc([entry('Sums', { area: 'pub,lib', missing: 'prio', group_by: 'area' })]);
+      await m.app.start(null);
+      await vi.waitFor(() => expect(m.app.engineLists).toHaveLength(1));
+      m.app.setView('list');
+      m.app.applyEngineList('Sums');
+      expect(m.app.toast).toBeNull();
+      expect(m.app.filter.areas).toEqual(['pub', 'lib']);
+      expect(m.app.filter.missing).toEqual(['prio']);
+      expect(m.app.view).toBe('statsareas');
+      expect(m.app.shown.map((t) => t.id)).toEqual(['pub/a', 'pub/b', 'pub/c']);
+      m.app.stop();
+      const older = make({ token: 't' });
+      older.hub.capabilities = ['lists'];
+      older.hub.doc = snapshot(three);
+      older.hub.engineListDoc = doc([entry('Sums', { group_by: 'area' })]);
+      await older.app.start(null);
+      await vi.waitFor(() => expect(older.app.engineLists).toHaveLength(1));
+      older.app.setView('list');
+      older.app.applyEngineList('Sums');
+      expect(older.app.view).toBe('list');
+      older.app.stop();
+    });
+
     it('names a quick win when the snapshot has no figure of the engine for it', async () => {
       const m = make({ token: 't' });
       m.hub.capabilities = ['lists'];

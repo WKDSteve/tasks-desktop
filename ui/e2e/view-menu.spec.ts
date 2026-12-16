@@ -91,9 +91,10 @@ test('Review: the views of the statistics in their section, each with its cards,
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics: Areas');
   await expect(menuTab(page, 'Review')).toHaveAccessibleName('Review, current: Statistics: Areas');
   const cards = page.locator('.stats [data-card]');
-  await expect(cards).toHaveCount(2);
+  await expect(cards).toHaveCount(3);
   await expect(page.locator('.stats [data-card="chart"]')).toBeVisible();
   await expect(page.locator('.stats [data-card="table"]')).toBeVisible();
+  await expect(page.locator('.stats [data-card="sums"]')).toBeVisible();
   await expectAccessible(page, 'statistics: areas');
   // Another view of the family, by the keys: the cards change, the filter bar stays.
   await menuTab(page, 'Review').focus();
@@ -106,7 +107,7 @@ test('Review: the views of the statistics in their section, each with its cards,
   // The overview has every card, as the statistics had before.
   await page.goto('/#view=stats');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics: Overview');
-  await expect(cards).toHaveCount(4);
+  await expect(cards).toHaveCount(5);
   expect(problems).toEqual([]);
 });
 

@@ -49,6 +49,17 @@ export interface Bound {
   label: string;
   n: number;
 }
+/** The fields the engine's `missing` names (capability `list_query`): a task that lacks any one of the chosen ones. */
+export const MISSING_KEYS = ['prio', 'effort', 'value'] as const;
+export type MissingKey = (typeof MISSING_KEYS)[number];
+export const isMissingKey = (v: string): v is MissingKey => (MISSING_KEYS as readonly string[]).includes(v);
+
+/** Whether the task lacks the field (no value written; an effort without days counts as written). */
+export function lacks(task: TaskEntry, key: MissingKey): boolean {
+  const v: unknown = task[key];
+  return v === undefined || v === null || v === '';
+}
+
 /** The time fields a range of days can be put on. */
 export const DATE_KEYS = ['created', 'updated', 'remind', 'due', 'start'] as const;
 export type DateKey = (typeof DATE_KEYS)[number];
@@ -63,8 +74,16 @@ export interface Filter {
   query: string;
   /** Per field: any of these values; no entry or an empty list means every value. `none` is "not written". */
   fields: Partial<Record<FieldKey, string[]>>;
+  /**
+   * Per field: a value beyond these (the values the statistics names, so "further" is one entry, not every other value
+   * written). It is one more choice of the field: with "any" a task holds a chosen value or one beyond these, with "all"
+   * it holds every chosen value and one beyond these. Not written (`none`) is never beyond.
+   */
+  others: Partial<Record<FieldKey, string[]>>;
   /** The fields of `MULTI_KEYS` whose chosen values a task must all hold (else any one of them is enough). */
   matchAll: MultiKey[];
+  /** Fields a task lacks: any one of them missing is enough (the engine's `--missing=prio,effort`). */
+  missing: MissingKey[];
   /** Tags a task must not carry: one of them is enough to leave it out. A tag is never chosen and left out at once. */
   notTags: string[];
   updated: UpdatedWindow;
@@ -94,7 +113,9 @@ export const emptyFilter: Filter = {
   actors: [],
   query: '',
   fields: {},
+  others: {},
   matchAll: [],
+  missing: [],
   notTags: [],
   updated: '',
   reminder: '',
@@ -108,7 +129,7 @@ export const emptyFilter: Filter = {
 
 /** A filter with nothing on, sharing no list or record with another (a state that is changed by copying, never in place). */
 export function freshFilter(): Filter {
-  return { ...emptyFilter, areas: [], statuses: [], actors: [], fields: {}, matchAll: [], notTags: [], ranges: {}, dates: {}, claims: [] };
+  return { ...emptyFilter, areas: [], statuses: [], actors: [], fields: {}, others: {}, matchAll: [], missing: [], notTags: [], ranges: {}, dates: {}, claims: [] };
 }
 
 /** Whether the chosen values of `key` must all be on a task. */
@@ -171,6 +192,10 @@ export const NONE = '\u0000none';
  * `project` is read, so a task of a plan of a project is in no project.
  */
 export type ProjectOf = (task: TaskEntry) => string | undefined;
+
+/** Whether one of `has` is a written value beyond `named` (the choice "further" of `Filter.others`). */
+export const holdsBeyond = (has: readonly string[], named: readonly string[]): boolean =>
+  has.some((v) => v !== NONE && !named.includes(v));
 
 /** The values a task has for a field (`none` when it has no value). */
 export function fieldValues(task: TaskEntry, key: FieldKey, projectOf?: ProjectOf): string[] {
@@ -319,14 +344,19 @@ export function matches(
   if (filter.statuses.length > 0 && !filter.statuses.includes(task.status ?? '')) return false;
   if (filter.actors.length > 0 && !filter.actors.includes(task.actor ?? NO_ACTOR)) return false;
   for (const key of FIELD_KEYS) {
-    const chosen = filter.fields[key];
-    if (chosen && chosen.length > 0) {
+    const chosen = filter.fields[key] ?? [];
+    const beyond = filter.others[key];
+    if (chosen.length > 0 || beyond !== undefined) {
       const has = fieldValues(task, key, projectOf);
-      const hit = wantsAll(filter, key) ? chosen.every((v) => has.includes(v)) : has.some((v) => chosen.includes(v));
+      const further = beyond !== undefined && holdsBeyond(has, beyond);
+      const hit = wantsAll(filter, key)
+        ? chosen.every((v) => has.includes(v)) && (beyond === undefined || further)
+        : has.some((v) => chosen.includes(v)) || further;
       if (!hit) return false;
     }
   }
   if (filter.notTags.length > 0 && task.tags.some((t) => filter.notTags.includes(t))) return false;
+  if (filter.missing.length > 0 && !filter.missing.some((key) => lacks(task, key))) return false;
   for (const key of RANGE_KEYS) {
     const range = filter.ranges[key];
     if (range && (range.min || range.max)) {
@@ -421,6 +451,8 @@ export type ActiveKind =
   | 'actor'
   | FieldKey
   | 'notTag'
+  | 'others'
+  | 'missing'
   | 'updated'
   | 'reminder'
   | 'cross'
@@ -440,8 +472,13 @@ export function activeFilters(filter: Filter): ActiveFilter[] {
   for (const value of filter.areas) out.push({ kind: 'area', value });
   for (const value of filter.statuses) out.push({ kind: 'status', value });
   for (const value of filter.actors) out.push({ kind: 'actor', value });
-  for (const key of FIELD_KEYS) for (const value of filter.fields[key] ?? []) out.push({ kind: key, value });
+  for (const key of FIELD_KEYS) {
+    for (const value of filter.fields[key] ?? []) out.push({ kind: key, value });
+    // "further" is one chip of its field, after its values: `value` names the field.
+    if (filter.others[key] !== undefined) out.push({ kind: 'others', value: key });
+  }
   for (const value of filter.notTags) out.push({ kind: 'notTag', value });
+  for (const value of filter.missing) out.push({ kind: 'missing', value });
   for (const key of RANGE_KEYS) {
     const r = filter.ranges[key];
     if (r && (r.min || r.max)) out.push({ kind: 'range', value: key });
@@ -494,6 +531,12 @@ export function without(filter: Filter, item: ActiveFilter): Filter {
       return { ...filter, claims: filter.claims.filter((v) => v !== item.value) };
     case 'notTag':
       return { ...filter, notTags: drop(filter.notTags) };
+    case 'missing':
+      return { ...filter, missing: filter.missing.filter((v) => v !== item.value) };
+    case 'others': {
+      const { [item.value as FieldKey]: _gone, ...others } = filter.others;
+      return { ...filter, others };
+    }
     case 'range':
       return { ...filter, ranges: { ...filter.ranges, [item.value]: undefined } };
     case 'date':
@@ -607,7 +650,15 @@ export function parseFilter(text: string | null): Filter {
       if (list.length > 0) out.fields[key] = list;
     }
   }
+  if (typeof o.others === 'object' && o.others !== null && !Array.isArray(o.others)) {
+    for (const key of FIELD_KEYS) {
+      const named = (o.others as Record<string, unknown>)[key];
+      // An empty list of named values is a choice too (every written value is beyond it).
+      if (Array.isArray(named) && Object.hasOwn(o.others, key)) out.others[key] = strings(named).filter((v) => v !== NONE);
+    }
+  }
   out.matchAll = [...new Set(strings(o.matchAll).filter(isMultiKey))];
+  out.missing = [...new Set(strings(o.missing).filter(isMissingKey))];
   // A tag both chosen and left out (a hand-made address) is left out: the safer reading hides it.
   const notTags = [...new Set(strings(o.notTags).filter((t) => t !== '' && t !== NONE))];
   if (notTags.length > 0) Object.assign(out, withTagsLeftOut(out, notTags));

@@ -1111,6 +1111,39 @@ export function createWebHub(deps: HubDeps): WebHub {
         }
         return passOn('order', params);
       }
+      case 'list_groups': {
+        // The open tasks that match, summed up by area (the engine's `list` with `group_by`, capability `list_query`),
+        // with the same words and the same checks as the hub's route: lists joined by `/`, one effort word at most.
+        const q = parseQuery(query, ['area', 'status', 'effort', 'effort_min', 'effort_max', 'missing']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const words = (key: string): string[] => (q.get(key) ?? '').split('/').filter((w) => w !== '');
+        const params: Record<string, unknown> = { group_by: 'area', limit: 1 };
+        const areas = words('area');
+        if (!areas.every(validAreaName)) return errorBody(400, 'bad_query', 'area is not a list of names');
+        if (areas.length > 0) params['area'] = areas.join(',');
+        const statuses = words('status');
+        if (!statuses.every((s) => /^[a-z_]{1,32}$/.test(s))) return errorBody(400, 'bad_query', 'status is not a list of words');
+        if (statuses.length > 0) params['status'] = statuses;
+        const sizes = words('effort');
+        const bounds = ([['effort_min', '>='], ['effort_max', '<=']] as const).flatMap(([key, op]) => {
+          const v = q.get(key);
+          return v === undefined ? [] : [[op, v] as const];
+        });
+        if ((sizes.length > 0 ? 1 : 0) + bounds.length > 1) {
+          return errorBody(400, 'bad_query', 'effort, effort_min and effort_max are one word of the engine: one of them');
+        }
+        const size = (w: string): boolean => /^[A-Za-z0-9.]{1,16}$/.test(w);
+        if (!sizes.every(size) || !bounds.every(([, v]) => size(v))) return errorBody(400, 'bad_query', 'an effort is a size or days');
+        if (sizes.length > 0) params['effort'] = sizes.join(',');
+        const bound = bounds[0];
+        if (bound) params['effort'] = `${bound[0]}${bound[1]}`;
+        const missing = words('missing');
+        if (!missing.every((m) => ['prio', 'effort', 'value'].includes(m))) {
+          return errorBody(400, 'bad_query', 'missing must name prio, effort or value');
+        }
+        if (missing.length > 0) params['missing'] = missing;
+        return passOn('list', params);
+      }
       case 'paths': {
         // The open learning paths with their progress (`tasks.paths`), asked each time as the hub does; with
         // `include_done=1` the finished ones too (capability `requires`, the competence map).

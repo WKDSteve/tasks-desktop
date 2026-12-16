@@ -64,6 +64,25 @@ describe('a list of the engine on the page', () => {
     expect(a.sort).toBe('default');
   });
 
+  it('takes the words of list_query: several areas, an effort from a size or in days, missing fields, sums by area', () => {
+    const a = fromEngineList(list({ area: 'streamtap, takt,pult', effort: '>=M', missing: 'prio,value', group_by: 'area' }), tasks);
+    expect(a.filter.areas).toEqual(['streamtap', 'takt', 'pult']);
+    expect(a.filter.ranges.effort).toEqual({ min: { label: 'M', n: 3 } });
+    expect(a.filter.missing).toEqual(['prio', 'value']);
+    expect(a.groupBy).toBe('area');
+    expect(a.unsupported).toEqual([]);
+    // Days are on the scale of the engine without a task of that size.
+    expect(fromEngineList(list({ effort: '>=5d' }), tasks).filter.ranges.effort).toEqual({ min: { label: '5d', n: 5 } });
+    expect(fromEngineList(list({ effort: '<=0.5d' }), tasks).filter.ranges.effort).toEqual({ max: { label: '0.5d', n: 0.5 } });
+    // A size no task has, a key the page cannot miss and a grouping it does not know are named.
+    const b = fromEngineList(list({ effort: '>=XL', missing: 'prio,title', group_by: 'plan' }), tasks);
+    expect(b.filter.missing).toEqual(['prio']);
+    expect(b.groupBy).toBeUndefined();
+    expect(b.unsupported).toEqual(['effort: >=XL', 'missing: title', 'group_by: plan']);
+    // A list without the words keeps the filter as before.
+    expect(fromEngineList(list({ status: 'open' }), tasks).groupBy).toBeUndefined();
+  });
+
   it('takes a reminder switch, and leaves a switch that is off', () => {
     expect(fromEngineList(list({ reminders: true }), tasks).filter.reminder).toBe('set');
     expect(fromEngineList(list({ blocked: false, status: '' }), tasks).unsupported).toEqual([]);

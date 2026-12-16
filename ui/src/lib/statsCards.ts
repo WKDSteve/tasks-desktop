@@ -6,9 +6,9 @@ import { STAT_DIMS, STAT_SORTS, type StatDim, type StatSort } from './stats';
 
 /**
  * The cards below the filter, in the order they stand: the bars per area with the field they are cut up by, the
- * headline numbers, the history, and the table of the bars.
+ * headline numbers, the history, the table of the bars, and the engine's sums per area (capability `list_query`).
  */
-export const STATS_CARDS = ['chart', 'figures', 'history', 'table'] as const;
+export const STATS_CARDS = ['chart', 'figures', 'history', 'table', 'sums'] as const;
 export type StatsCard = (typeof STATS_CARDS)[number];
 
 export const isStatsCard = (value: unknown): value is StatsCard => (STATS_CARDS as readonly unknown[]).includes(value);

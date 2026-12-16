@@ -35,7 +35,12 @@ export function chipLabel(
   lang: Lang,
   filter: Filter,
   item: ActiveFilter,
-  areas: { short: boolean; all: readonly string[] },
+  areas: {
+    short: boolean;
+    all: readonly string[];
+    /** How many written values of `key` lie beyond `named` (the chip of "further" says it); left out, no number. */
+    further?: (key: FieldKey, named: readonly string[]) => number;
+  },
 ): string {
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(lang, key, params);
   switch (item.kind) {
@@ -59,6 +64,16 @@ export function chipLabel(
       return `${t('filter.claim')}: ${t(`filter.claim.${item.value}` as Key)}`;
     case 'notTag':
       return t('filter.chip.not_tag', { tag: markHidden(item.value) });
+    case 'missing':
+      return t('filter.chip.missing', { field: t(`filter.field.${item.value}` as Key) });
+    case 'others': {
+      // One chip for the stack "further" of the statistics, however many values it stands for: "Tag: further (140)".
+      const key = item.value as FieldKey;
+      const field = t(`filter.field.${key}` as Key);
+      const name = wantsAll(filter, key) ? `${field} (${t('filter.match.all_short')})` : field;
+      const n = areas.further?.(key, filter.others[key] ?? []);
+      return t(n === undefined ? 'filter.chip.others' : 'filter.chip.others_n', { field: name, n: n ?? 0 });
+    }
     case 'range': {
       const key = item.value as RangeKey;
       const r = filter.ranges[key];
@@ -94,13 +109,15 @@ export type ChipJoin = 'and' | 'or' | null;
  * follows the search words, which hold together with it as well.
  */
 export function chipJoins(filter: Filter, afterQuery = false): ChipJoin[] {
-  const group = (a: ActiveFilter): string => (a.kind === 'range' || a.kind === 'date' ? `${a.kind}:${a.value}` : a.kind);
+  // "Further" is one more choice of its field: it goes with that field's values (`value` names the field).
+  const group = (a: ActiveFilter): string =>
+    a.kind === 'range' || a.kind === 'date' ? `${a.kind}:${a.value}` : a.kind === 'others' ? a.value : a.kind;
   const items = activeFilters(filter);
   return items.map((item, i) => {
     const prev = items[i - 1];
     if (prev === undefined) return afterQuery ? 'and' : null;
     // A task must lack every tag that is left out: they hold together, not one or the other.
     if (group(prev) !== group(item) || item.kind === 'notTag') return 'and';
-    return wantsAll(filter, item.kind as FieldKey) ? 'and' : 'or';
+    return wantsAll(filter, group(item) as FieldKey) ? 'and' : 'or';
   });
 }

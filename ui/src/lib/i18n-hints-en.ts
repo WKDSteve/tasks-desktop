@@ -4,6 +4,7 @@
 // i18n-split.ts). The file imports nothing: a chunk of its own that shares no code with the start.
 
 const hintsEn = {
+  'hint.filter.missing': 'Shows the tasks that lack one of these fields (no prio, no effort, no value written): any one missing is enough.',
   'hint.filter.not_tag': 'Hides the tasks that carry one of these tags. A tag cannot be chosen and hidden at once: taking it here takes it out of "Tag".',
   'hint.filter.hide_acceptance': 'Hides the tasks tagged needs-live-test: acceptance lists that are checked by hand. While it is on, the chip "without needs-live-test" stands below the bar.',
   'hint.filter.claim': 'Who works on the task now (a claim of claim in Neovim or of an agent). "By me" is the name set under Options > Defaults; an expired claim counts as nobody.',

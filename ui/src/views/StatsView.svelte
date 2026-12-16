@@ -39,6 +39,7 @@
   import { barsSvgOf } from '../lib/statsSvg';
   import FilterNote from './FilterNote.svelte';
   import StatsCard from './StatsCard.svelte';
+  import AreaSums from './AreaSums.svelte';
   import ViewFilter from './ViewFilter.svelte';
   import StatsHistory from './StatsHistory.svelte';
   import StatsTiles from './StatsTiles.svelte';
@@ -381,6 +382,10 @@
         </table>
       </div>
     </StatsCard>
+  {/if}
+
+  {#if shows('sums') && app.can('list_query')}
+    <AreaSums {app} />
   {/if}
 </div>
 

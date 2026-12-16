@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TaskEntry } from './contract';
 import { task } from './fixtures';
-import { applyFilter, freshFilter, NO_ACTOR, NONE } from './filter';
+import { activeFilters, applyFilter, freshFilter, NO_ACTOR, NONE, parseFilter, serializeFilter } from './filter';
 import { bucketOf, chosenBuckets, cutOf, DAYS, OTHER, STAT_MULTI, TOP, effortSource, ESTIMATE_MAX, figureFilter, figuresOf, filterFor, finishedPerArea, parseStatsPrefs, STAT_DIMS, statsOf, toggledBucket, withoutDim } from './stats';
 
 const state = (s: string) => ({ state: s, rank: 1, leverage: 0, open_blockers: [] }) as unknown as TaskEntry['readiness'];
@@ -275,12 +275,21 @@ describe('the further fields', () => {
     expect(toggledBucket({ ...freshFilter(), actors: ['me'] }, 'actor', 'me', rich).actors).toEqual([]);
   });
 
-  it('the legend takes the values of "further" together and gives them back together, the named ones stay', () => {
+  it('the legend takes the values of "further" together as one choice and gives it back, the named ones stay', () => {
     const cut = cutOf(rich, 'tag', undefined, 1);
     const on = toggledBucket({ ...freshFilter(), fields: { tag: ['x'] } }, cut, OTHER, rich);
-    expect([...(on.fields.tag ?? [])].sort()).toEqual(['x', 'y', 'z']);
+    expect(on.fields.tag).toEqual(['x']);
+    expect(on.others).toEqual({ tag: ['x'] });
     expect(chosenBuckets(on, cut)).toEqual(new Set(['x', OTHER]));
-    expect(toggledBucket(on, cut, OTHER, rich).fields.tag).toEqual(['x']);
+    // Any of them: x, or a tag beyond x (y, z): every tagged task.
+    expect(applyFilter(rich, on, '2026-11-01').map((t) => t.id).sort()).toEqual(['a/r1', 'a/r2', 'b/r3']);
+    const off = toggledBucket(on, cut, OTHER, rich);
+    expect(off.fields.tag).toEqual(['x']);
+    expect(off.others).toEqual({});
+    // An older filter that chose the further values one by one: they are the stack, and a click takes them away.
+    const older = { ...freshFilter(), fields: { tag: ['x', 'y', 'z'] } };
+    expect(chosenBuckets(older, cut)).toEqual(new Set(['x', OTHER]));
+    expect(toggledBucket(older, cut, OTHER, rich)).toMatchObject({ fields: { tag: ['x'] }, others: {} });
     // The last value taken away leaves no empty choice behind.
     expect(toggledBucket({ ...freshFilter(), fields: { tag: ['x'] } }, cut, 'x', rich).fields).toEqual({});
   });
@@ -327,6 +336,65 @@ describe('the further fields', () => {
     // A choice of "all of them" that has values is the person's and stays.
     const meant = { ...freshFilter(), fields: { tag: ['x'] }, matchAll: ['tag' as const] };
     expect(toggledBucket(meant, cutOf(rich, 'tag'), 'y', rich).matchAll).toEqual(['tag']);
+    // ... also when "further" is added in the legend: the further values join the choice, all of them asked for.
+    expect(toggledBucket(meant, cut, OTHER, rich)).toMatchObject({ others: { tag: ['x'] }, matchAll: ['tag'] });
+  });
+
+  it('"further" of 200 values is one entry of the filter, and its click opens exactly the tasks it counts', () => {
+    // 200 tags, each on one task, a few tasks with a named tag too, and tasks without a tag.
+    const many: TaskEntry[] = [
+      ...Array.from({ length: 200 }, (_, i) => task(`a/t${String(i).padStart(3, '0')}`, { tags: [`tag${i}`] })),
+      ...Array.from({ length: 12 }, (_, i) => task(`b/h${i}`, { tags: ['hot', ...(i % 3 === 0 ? ['tag7'] : [])] })),
+      task('b/plain', {}),
+    ];
+    const cut = cutOf(many, 'tag');
+    expect(cut.named).toHaveLength(TOP);
+    const stats = statsOf(many, cut);
+    const clicked = filterFor(freshFilter(), cut, OTHER, null, many);
+    expect(clicked.fields.tag).toBeUndefined();
+    expect(Object.keys(clicked.others)).toEqual(['tag']);
+    expect(activeFilters(clicked)).toEqual([{ kind: 'others', value: 'tag' }]);
+    expect(applyFilter(many, clicked, '2026-11-01')).toHaveLength(stats.totals[OTHER]!);
+    // The legend the same way; a remembered filter keeps one short entry, not 190 values.
+    const legend = toggledBucket(freshFilter(), cut, OTHER, many);
+    expect(applyFilter(many, legend, '2026-11-01')).toHaveLength(stats.totals[OTHER]!);
+    expect(parseFilter(serializeFilter(legend))).toEqual(legend);
+    expect(serializeFilter(legend).length).toBeLessThan(400);
+    // Per area too.
+    for (const row of stats.rows) {
+      const n = row.counts[OTHER];
+      if (n === undefined) continue;
+      expect(applyFilter(many, filterFor(freshFilter(), cut, OTHER, row.area, many), '2026-11-01')).toHaveLength(n);
+    }
+  });
+
+  it('"further" under a choice of a list field: with one choice or "all of them" the stack AND the choice, exactly', () => {
+    const cut = cutOf(rich, 'tag', undefined, 1);
+    // One tag chosen: the tasks with x and a tag beyond x (r1 has y).
+    const one = { ...freshFilter(), fields: { tag: ['x'] } };
+    const kept = applyFilter(rich, one, '2026-11-01');
+    const counted = statsOf(kept, cut).totals[OTHER];
+    expect(counted).toBe(1);
+    const clicked = filterFor(one, cut, OTHER, null, kept);
+    expect(clicked).toMatchObject({ fields: { tag: ['x'] }, others: { tag: ['x'] }, matchAll: ['tag'] });
+    expect(applyFilter(rich, clicked, '2026-11-01').map((t) => t.id)).toEqual(['a/r1']);
+    // "Further" chosen, then a named stack under it: x AND a tag beyond x, again exact.
+    const beyond = filterFor(freshFilter(), cut, OTHER, null, rich);
+    const under = applyFilter(rich, beyond, '2026-11-01');
+    const xCount = statsOf(under, cut).totals.x;
+    const x = filterFor(beyond, cut, 'x', null, under);
+    expect(applyFilter(rich, x, '2026-11-01')).toHaveLength(xCount!);
+    // The stack that is chosen already changes nothing.
+    expect(filterFor(beyond, cut, OTHER, null, under)).toEqual(beyond);
+    // Several values of which any one is enough cannot be said with the stack: the stack alone is chosen.
+    const anyOf = { ...freshFilter(), fields: { tag: ['x', 'z'] } };
+    expect(filterFor(anyOf, cut, OTHER, null, rich)).toMatchObject({ fields: {}, others: { tag: ['x'] }, matchAll: [] });
+    // A field with one value (the plan): "further" is the stack alone, and a named stack takes "further" away.
+    const plans = cutOf(rich, 'plan', undefined, 1);
+    const otherPlans = filterFor(freshFilter(), plans, OTHER, null, rich);
+    expect(applyFilter(rich, otherPlans, '2026-11-01').map((t) => t.id)).toEqual(['b/r3']);
+    expect(filterFor(otherPlans, plans, 'a/p1', null, rich).others).toEqual({});
+    expect(withoutDim(otherPlans, 'plan').others).toEqual({});
   });
 
   it('a value that is chosen is in the filter of the list under its own field, also the scope', () => {

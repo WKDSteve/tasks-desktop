@@ -184,6 +184,8 @@ export function selectOfFilter(
   // A view selects a task by any of its tags; "all of these tags" has no place in it.
   if (filter.matchAll.includes('tag') && select.tags.length > 1) dropped = true;
   if (
+    Object.keys(filter.others).length > 0 ||
+    filter.missing.length > 0 ||
     Object.keys(filter.ranges).length > 0 ||
     Object.keys(filter.dates).length > 0 ||
     filter.updated !== '' ||

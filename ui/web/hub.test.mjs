@@ -174,6 +174,27 @@ test('a valid read passes its parameters to the engine and the document back unc
   ]);
 });
 
+test('list_groups asks the engine\'s list for the sums by area with the words of the filter, as the Rust hub does', async () => {
+  const h = hub({ list: '{"groups":[]}' });
+  const r = await h.get('list_groups?area=lib.nvim/web&status=open/doing&effort_min=XL&missing=prio/value');
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { groups: [] });
+  await h.get('list_groups?effort=S/M');
+  await h.get('list_groups?effort_max=0.5d');
+  await h.get('list_groups');
+  assert.deepEqual(h.calls, [
+    ['list', { params: { group_by: 'area', limit: 1, area: 'lib.nvim,web', status: ['open', 'doing'], effort: '>=XL', missing: ['prio', 'value'] } }],
+    ['list', { params: { group_by: 'area', limit: 1, effort: 'S,M' } }],
+    ['list', { params: { group_by: 'area', limit: 1, effort: '<=0.5d' } }],
+    ['list', { params: { group_by: 'area', limit: 1 } }],
+  ]);
+  for (const bad of ['area=..', 'area=a,b', 'status=Open', 'effort=S&effort_min=M', 'effort_min=XL&effort_max=1d', 'effort_min=-', 'missing=title', 'sort=roi']) {
+    const refused = await h.get(`list_groups?${bad}`);
+    assert.equal(refused.status, 400, bad);
+  }
+  assert.equal(h.calls.length, 4, 'a refused question never reaches the engine');
+});
+
 test('the reads of the tab Lernpläne pass their question to the engine of the same name', async () => {
   const docs = { learn_next: '{"a":1}', learn_notes: '{"b":1}', learn_evidence: '{"c":1}', learn_history: '{"d":1}', competences: '{"e":1}' };
   const h = hub(docs);

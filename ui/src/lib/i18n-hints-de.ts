@@ -4,6 +4,7 @@
 import type { HintKey } from './i18n';
 
 const hintsDe: Record<HintKey, string> = {
+  'hint.filter.missing': 'Zeigt die Tasks, denen eins dieser Felder fehlt (keine Prio, kein Aufwand, kein Wert geschrieben): eins davon reicht.',
   'hint.filter.not_tag': 'Blendet die Tasks aus, die einen dieser Tags tragen. Ein Tag kann nicht zugleich gewählt und ausgeblendet sein: wer ihn hier nimmt, nimmt ihn aus „Tag“.',
   'hint.filter.hide_acceptance': 'Blendet die Tasks mit dem Tag needs-live-test aus: Abnahme-Listen, die von Hand geprüft werden. Solange es an ist, steht der Chip „ohne needs-live-test“ unter der Leiste.',
   'hint.filter.claim': 'Wer gerade an der Task arbeitet (ein Claim aus Neovim oder von einem Agenten). „Von mir“ ist der Name unter Optionen > Standard-Einstellungen; ein abgelaufener Claim zählt als niemand.',

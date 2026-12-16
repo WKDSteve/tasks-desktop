@@ -19,7 +19,7 @@
     return activeFilters(app.filter).map((item, i) => ({
       item,
       join: joins[i] ?? null,
-      label: chipLabel(app.lang, app.filter, item, { short: app.shortAreas, all: app.allAreaNames }),
+      label: chipLabel(app.lang, app.filter, item, { short: app.shortAreas, all: app.allAreaNames, further: app.furtherCount }),
     }));
   });
   // The choice is loaded once there is something in it: the strip is part of the start of the page (Today, the board),

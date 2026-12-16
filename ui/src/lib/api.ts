@@ -31,6 +31,7 @@ import type {
   NamedLists,
   Next,
   Order,
+  List,
   PathDocument,
   TaskTree,
   Paths,
@@ -48,6 +49,7 @@ import type {
   Waits,
 } from './contract';
 import type { TimeEntryInput } from './timeEntries';
+import type { SumsQuery } from './areaSums';
 import type { ViewForm } from './views';
 import { parseRepos, parseSuggestions, type HubRepos, type RepoGroup } from './repos';
 import { parseIntentAnswer, type IntentAnswer } from './intent';
@@ -564,6 +566,26 @@ export class Hub extends HubClient<Snapshot> {
   async order(sort: string, signal?: AbortSignal): Promise<{ ids: string[] }> {
     const doc = await this.json<Order>(`/api/tasks/order?sort=${encodeURIComponent(sort)}`, signal ? { signal } : undefined);
     return { ids: doc.ids };
+  }
+
+  /**
+   * The open tasks that match `query`, summed up by area (the engine's `list` with `group_by` `area`, capability
+   * `list_query`): the answer's `groups`. Its items are one task at most; the sums cover every matching task.
+   */
+  listGroups(query: SumsQuery, signal?: AbortSignal): Promise<List> {
+    // A query value holds no comma and no `<`: the lists go joined by `/`, a bound of the effort by its own word.
+    const list = (v: string) => v.split(',').map(encodeURIComponent).join('/');
+    const parts: string[] = [];
+    if (query.area) parts.push(`area=${list(query.area)}`);
+    if (query.status) parts.push(`status=${list(query.status)}`);
+    if (query.effort) {
+      const bound = /^(<=|>=)(.+)$/.exec(query.effort);
+      if (bound) parts.push(`${bound[1] === '>=' ? 'effort_min' : 'effort_max'}=${encodeURIComponent(bound[2]!)}`);
+      else parts.push(`effort=${list(query.effort)}`);
+    }
+    if (query.missing) parts.push(`missing=${list(query.missing)}`);
+    const path = `/api/tasks/list_groups${parts.length > 0 ? `?${parts.join('&')}` : ''}`;
+    return this.json<List>(path, signal ? { signal } : undefined);
   }
 
   /** The named lists of the engine (read only). */

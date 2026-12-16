@@ -1716,6 +1716,104 @@ pub(super) async fn order(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
     }
 }
 
+/// The keys `missing` of the engine's `list` takes (capability `list_query`).
+const MISSING_KEYS: [&str; 3] = ["prio", "effort", "value"];
+
+/// One size of an effort (`XS`..`XL`, or days like `0.5d`): letters, digits and a dot. Which sizes there are is the
+/// engine's (an unknown one is its `invalid_argument`).
+fn effort_size(word: &str) -> bool {
+    !word.is_empty()
+        && word.len() <= 16
+        && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '.')
+}
+
+/// `GET /api/tasks/list_groups?area=&status=&effort=&effort_min=&effort_max=&missing=`: the open tasks that match,
+/// summed up by area (the engine's `list` with `group_by` `area`, capability `list_query`): per area the count, the
+/// days of effort and how many of them have one. The lists are joined by `/` (a query value holds no comma), and the
+/// hub says them in the words of `tasks list`: `area` areas and groups (`a,b`), `status` and `missing` lists, `effort`
+/// sizes (`S,M`), `effort_min` / `effort_max` one bound (`>=XL`, `<=1d`; one of the three effort words at most).
+/// Nothing else is passed. One item is asked for: the sums cover every matching task.
+pub(super) async fn list_groups(
+    State(st): State<Arc<Shared>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    let params = match parse_query(
+        query.as_deref(),
+        &[
+            "area",
+            "status",
+            "effort",
+            "effort_min",
+            "effort_max",
+            "missing",
+        ],
+    ) {
+        Ok(p) => p,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
+    };
+    let bad = |why: &'static str| error_body(StatusCode::BAD_REQUEST, "bad_query", why);
+    let list = |key: &str| -> Vec<String> {
+        params.get(key).map_or_else(Vec::new, |v| {
+            v.split('/')
+                .filter(|w| !w.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+    };
+    let mut request = serde_json::Map::new();
+    request.insert("group_by".to_owned(), json!("area"));
+    request.insert("limit".to_owned(), json!(1));
+    let areas = list("area");
+    if areas
+        .iter()
+        .any(|a| crate::config::valid_area_name(a).is_err())
+    {
+        return bad("area is not a list of names");
+    }
+    if !areas.is_empty() {
+        request.insert("area".to_owned(), json!(areas.join(",")));
+    }
+    let statuses = list("status");
+    if statuses
+        .iter()
+        .any(|s| s.len() > 32 || !s.chars().all(|c| c.is_ascii_lowercase() || c == '_'))
+    {
+        return bad("status is not a list of words");
+    }
+    if !statuses.is_empty() {
+        request.insert("status".to_owned(), json!(statuses));
+    }
+    let sizes = list("effort");
+    let bounds = [("effort_min", ">="), ("effort_max", "<=")]
+        .into_iter()
+        .filter_map(|(key, op)| params.get(key).map(|v| (op, v)))
+        .collect::<Vec<_>>();
+    if usize::from(!sizes.is_empty()) + bounds.len() > 1 {
+        return bad("effort, effort_min and effort_max are one word of the engine: one of them");
+    }
+    if !sizes.iter().all(|s| effort_size(s)) || !bounds.iter().all(|(_, v)| effort_size(v)) {
+        return bad("an effort is a size or days");
+    }
+    if !sizes.is_empty() {
+        request.insert("effort".to_owned(), json!(sizes.join(",")));
+    }
+    if let Some((op, size)) = bounds.first() {
+        request.insert("effort".to_owned(), json!(format!("{op}{size}")));
+    }
+    let missing = list("missing");
+    if missing.iter().any(|m| !MISSING_KEYS.contains(&m.as_str())) {
+        return bad("missing must name prio, effort or value");
+    }
+    if !missing.is_empty() {
+        request.insert("missing".to_owned(), json!(missing));
+    }
+    let request = serde_json::Value::Object(request);
+    match ask(&st, Calls::List, Some(&request)).await {
+        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
+        Err(response) => response,
+    }
+}
+
 /// `GET /api/tasks/plan_for?id=&direction=`: the tasks a task needs before it can start (`direction=needs`, the
 /// default) or the tasks that wait for it (`direction=unlocks`), with the edges between them. A read; the walk of the
 /// graph is the engine's.

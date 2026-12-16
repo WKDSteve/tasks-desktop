@@ -232,10 +232,7 @@ export function figuresOf(tasks: readonly TaskEntry[], quickWins?: ReadonlySet<s
 export const FIGURES = ['open', 'ready', 'doing', 'blocked', 'quickWins', 'noEffort'] as const;
 export type Figure = (typeof FIGURES)[number];
 
-/** Whether a stack stands for several written values (the day values, the values beyond the named ones). */
-const isFolded = (bucket: string): boolean => bucket === DAYS || bucket === OTHER;
-
-/** The written values of `tasks` (of one area, when given) that are in `bucket`. */
+/** The written values of `tasks` (of one area, when given) that are in `bucket` (the day values of an effort). */
 function writtenIn(c: StatCut, bucket: string, tasks: readonly TaskEntry[], area: string | null): string[] {
   const out = new Set<string>();
   for (const task of tasks) {
@@ -252,31 +249,47 @@ function chosenValues(base: Filter, dim: StatDim): string[] {
   return base.fields[dim] ?? [];
 }
 
+/** Whether the filter has chosen the stack of the further values of `dim` (`Filter.others`). */
+const choosesOthers = (base: Filter, dim: StatDim): boolean =>
+  dim !== 'status' && dim !== 'actor' && base.others[dim] !== undefined;
+
 /**
  * The filter with the choice of `dim` set to `values` (stack values; none takes the choice away). For a list field
- * `match` also says whether a task must hold all of them or any one; left out, that stays as it is.
+ * `match` also says whether a task must hold all of them or any one; left out, that stays as it is. `others` sets the
+ * stack of the further values to "a value beyond these named ones", `null` takes it away; left out, it stays.
  */
-function withChosen(base: Filter, dim: StatDim, values: readonly string[], match?: 'any' | 'all'): Filter {
+function withChosen(
+  base: Filter,
+  dim: StatDim,
+  values: readonly string[],
+  match?: 'any' | 'all',
+  others?: readonly string[] | null,
+): Filter {
   if (dim === 'status') return { ...base, statuses: values.map((v) => (v === NONE ? '' : v)) };
   if (dim === 'actor') return { ...base, actors: values.map((v) => (v === NONE ? NO_ACTOR : v)) };
   const key: FieldKey = dim;
   const fields = { ...base.fields };
   if (values.length === 0) delete fields[key];
   else fields[key] = [...values];
-  const out = { ...base, fields };
+  let out: Filter = { ...base, fields };
+  if (others !== undefined) {
+    const { [key]: _gone, ...rest } = base.others;
+    out = { ...out, others: others === null ? rest : { ...rest, [key]: [...others] } };
+  }
   return match !== undefined && isMultiKey(key) ? withMatch(out, key, match) : out;
 }
 
 /**
  * The filter that shows the tasks of one stack (and of one area, when given) in the list: the filter that is on,
- * with the area and the field of the stack set to what was clicked. A stack that stands for several values (the day
- * values, the values beyond the named ones) sets the ones the tasks have (the filter chooses written values).
+ * with the area and the field of the stack set to what was clicked. The stack of the day values sets the ones the tasks
+ * have (a handful); the stack of the further values is one choice, "a value beyond the named ones" (`Filter.others`),
+ * however many values it stands for.
  *
  * A list field (category, scope, tag) may already have a choice, and the tasks a stack counts then hold the value of
- * the stack AND pass that choice. Where the filter can say that, it does: with one value chosen, or with "all of
- * them" on, the value of the stack joins the choice and all of them are asked for. Where it cannot (several values
- * of which any one is enough, or the stack of the further values), the stack alone is chosen, any of its values: the
- * list then shows every task of the stack, which can be more than the stack counted under the choice.
+ * the stack AND pass that choice. Where the filter can say that, it does: with one choice (a value, or the further
+ * ones), or with "all of them" on, the stack joins the choice and all of them are asked for, the further values too.
+ * Where it cannot (several choices of which any one is enough), the stack alone is chosen: the list then shows every
+ * task of the stack, which can be more than the stack counted under the choice.
  */
 export function filterFor(
   base: Filter,
@@ -289,25 +302,40 @@ export function filterFor(
   const out: Filter = { ...base, fields: { ...base.fields } };
   if (area !== null) out.areas = [area];
   if (bucket === null) return out;
-  const values = isFolded(bucket) ? writtenIn(c, bucket, tasks, area) : [bucket];
-  if (!isMultiDim(c.dim)) return withChosen(out, c.dim, values);
+  if (!isMultiDim(c.dim)) {
+    if (bucket === OTHER) return withChosen(out, c.dim, [], undefined, c.named ?? []);
+    return withChosen(out, c.dim, bucket === DAYS ? writtenIn(c, bucket, tasks, area) : [bucket], undefined, null);
+  }
   const chosen = chosenValues(base, c.dim);
-  const narrow = chosen.length === 1 || wantsAll(base, c.dim as FieldKey);
+  const beyond = choosesOthers(base, c.dim);
+  const narrow = chosen.length + (beyond ? 1 : 0) === 1 || wantsAll(base, c.dim as FieldKey);
+  // A choice of "not written" holds no value beyond it: nothing can join it.
+  const joinable = narrow && !chosen.includes(NONE) && (chosen.length > 0 || beyond);
+  if (bucket === OTHER) {
+    // The further values the choice already asks for: the filter says it as it is.
+    if (narrow && beyond) return out;
+    return joinable
+      ? withChosen(out, c.dim, chosen, 'all', c.named ?? [])
+      : withChosen(out, c.dim, [], 'any', c.named ?? []);
+  }
   // The stack of a value the choice already asks for: the filter says it as it is, and how its values combine stays.
   if (narrow && chosen.includes(bucket)) return out;
-  const joins = !isFolded(bucket) && bucket !== NONE && chosen.length > 0 && !chosen.includes(NONE) && narrow;
-  return joins ? withChosen(out, c.dim, [...new Set([...chosen, bucket])], 'all') : withChosen(out, c.dim, values, 'any');
+  return joinable && bucket !== NONE
+    ? withChosen(out, c.dim, [...new Set([...chosen, bucket])], 'all')
+    : withChosen(out, c.dim, [bucket], 'any', null);
 }
 
 /** The filter that is on without the choice of `dim`: what the legend counts, so the other values stay there to be added. */
 export function withoutDim(base: Filter, dim: StatDim): Filter {
-  return withChosen(base, dim, []);
+  return withChosen(base, dim, [], undefined, null);
 }
 
-/** The stacks of `dim` the filter that is on has chosen. */
+/** The stacks of `dim` the filter that is on has chosen (the further values once, however they are chosen). */
 export function chosenBuckets(base: Filter, of: StatDim | StatCut): Set<string> {
   const c = cut(of);
-  return new Set(chosenValues(base, c.dim).map((v) => bucketOfValue(c, v)));
+  const out = new Set(chosenValues(base, c.dim).map((v) => bucketOfValue(c, v)));
+  if (choosesOthers(base, c.dim)) out.add(OTHER);
+  return out;
 }
 
 /**
@@ -320,7 +348,16 @@ export function chosenBuckets(base: Filter, of: StatDim | StatCut): Set<string> 
 export function toggledBucket(base: Filter, of: StatDim | StatCut, bucket: string, tasks: readonly TaskEntry[]): Filter {
   const c = cut(of);
   const chosen = chosenValues(base, c.dim);
-  if (!isFolded(bucket)) return withChosen(base, c.dim, toggled(chosen, bucket), chosen.length === 0 ? 'any' : undefined);
+  const beyond = choosesOthers(base, c.dim);
+  if (bucket === OTHER) {
+    // On: one choice "beyond the named values"; further values chosen one by one (an older filter) go into it. Off: both.
+    const rest = chosen.filter((v) => bucketOfValue(c, v) !== OTHER);
+    if (beyond || rest.length !== chosen.length) return withChosen(base, c.dim, rest, undefined, null);
+    return withChosen(base, c.dim, rest, rest.length === 0 ? 'any' : undefined, c.named ?? []);
+  }
+  if (bucket !== DAYS) {
+    return withChosen(base, c.dim, toggled(chosen, bucket), chosen.length === 0 && !beyond ? 'any' : undefined);
+  }
   const rest = chosen.filter((v) => bucketOfValue(c, v) !== bucket);
   if (rest.length !== chosen.length) return withChosen(base, c.dim, rest);
   return withChosen(base, c.dim, [...rest, ...writtenIn(c, bucket, tasks, null)], 'any');

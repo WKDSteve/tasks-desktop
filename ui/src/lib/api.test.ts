@@ -89,6 +89,28 @@ describe('the reads of the tab Lernpläne', () => {
   });
 });
 
+describe('the sums by area', () => {
+  it('ask with the lists joined by / and a bound of the effort by its own word: a query value holds no comma', async () => {
+    const urls: string[] = [];
+    const fetchFn = (async (url: unknown) => {
+      urls.push(String(url));
+      const doc = { kind: 'tasks.list', total: 0, offset: 0, limit: 1, items: [], groups: [{ area: 'a', count: 1, days: 2, with_effort: 1 }], incomplete: [] };
+      return new Response(JSON.stringify(doc), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as typeof fetch;
+    const hub = new Hub(fetchFn);
+    expect((await hub.listGroups({ area: 'lib.nvim,web', status: 'open,doing', effort: '>=XL', missing: 'prio,value' })).groups).toHaveLength(1);
+    await hub.listGroups({ effort: '<=0.5d' });
+    await hub.listGroups({ effort: 'S,M' });
+    await hub.listGroups({});
+    expect(urls).toEqual([
+      '/api/tasks/list_groups?area=lib.nvim/web&status=open/doing&effort_min=XL&missing=prio/value',
+      '/api/tasks/list_groups?effort_max=0.5d',
+      '/api/tasks/list_groups?effort=S/M',
+      '/api/tasks/list_groups',
+    ]);
+  });
+});
+
 describe('the order of the list', () => {
   it('asks the hub once and gives the ids in the order the engine named them', async () => {
     const urls: string[] = [];

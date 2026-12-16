@@ -4,7 +4,7 @@
 // without a word: a list that selects less than it should would only look like the engine's.
 
 import type { NamedLists, TaskEntry } from './contract';
-import { boundOptions, freshFilter, type Bound, type FieldKey, type Filter } from './filter';
+import { boundOptions, freshFilter, isMissingKey, type Bound, type FieldKey, type Filter } from './filter';
 import { parseSort, type SortWord } from './sort';
 
 export type EngineList = NamedLists['lists'][number];
@@ -20,6 +20,8 @@ export interface Applied {
   sort: SortWord;
   /** The options the page cannot say (`--stale=30`, `--blocked`, ...): the list selects more than the page shows. */
   unsupported: string[];
+  /** The list sums its tasks up by area (`group_by = "area"`): the page shows the engine's sums with it. */
+  groupBy?: 'area';
 }
 
 const split = (text: string): string[] =>
@@ -39,7 +41,17 @@ const FIELDS: readonly (readonly [string, FieldKey])[] = [
 ];
 
 /** The options that are only a name for the list or are dealt with on their own. */
-const HANDLED = new Set(['status', 'prio', 'effort', 'value', 'actor', 'area', 'sort', 'reminders', 'readiness', 'quick_win', 'overdue']);
+const HANDLED = new Set(['status', 'prio', 'effort', 'value', 'actor', 'area', 'sort', 'reminders', 'readiness', 'quick_win', 'overdue', 'missing', 'group_by']);
+
+/**
+ * One end of an effort bound (`S`, `XL`, `5d`) on the scale of the engine's days. Days are their number; a size is the
+ * days the engine worked out for the tasks that have it, so a size no task has cannot be placed (undefined).
+ */
+function effortBound(word: string, tasks: readonly TaskEntry[]): Bound | undefined {
+  const days = /^(\d+(?:\.\d+)?)d$/i.exec(word);
+  if (days) return { label: `${days[1]}d`, n: Number(days[1]) };
+  return boundOptions(tasks, 'effort').find((b) => b.label.toLocaleLowerCase() === word.toLocaleLowerCase());
+}
 
 /**
  * The filter and the order of `list`. `tasks` are the tasks of the vault: an effort bound (`<=S`) compares by the days
@@ -48,6 +60,7 @@ const HANDLED = new Set(['status', 'prio', 'effort', 'value', 'actor', 'area', '
 export function fromEngineList(list: EngineList, tasks: readonly TaskEntry[], context: Context = { quickWins: false }): Applied {
   const filter = freshFilter();
   const unsupported: string[] = [];
+  let grouped: 'area' | undefined;
   const options = list.options as Record<string, string | boolean | undefined>;
   const text = (key: string): string | undefined => {
     const value = options[key];
@@ -58,8 +71,9 @@ export function fromEngineList(list: EngineList, tasks: readonly TaskEntry[], co
   if (status) filter.statuses = split(status);
   const actor = text('actor');
   if (actor) filter.actors = split(actor);
+  // An area, a group or a comma list of them (capability `list_query`): the page's choice of areas says each.
   const area = text('area');
-  if (area) filter.areas = [area];
+  if (area) filter.areas = split(area);
   if (options.reminders === true) filter.reminder = 'set';
   // Past its due date and not parked: the page's own filter of that name says the same.
   if (options.overdue === true) filter.overdue = true;
@@ -93,17 +107,28 @@ export function fromEngineList(list: EngineList, tasks: readonly TaskEntry[], co
   }
   const effort = text('effort');
   if (effort) {
-    const max = /^<=(.+)$/.exec(effort);
-    if (max) {
-      const found: Bound | undefined = boundOptions(tasks, 'effort').find(
-        (b) => b.label.toLocaleLowerCase() === max[1]!.toLocaleLowerCase(),
-      );
-      if (found) filter.ranges.effort = { max: found };
+    // `<=M` this or smaller, `>=XL` this or larger (capability `list_query`), in sizes or days on one scale.
+    const bound = /^(<=|>=)(.+)$/.exec(effort);
+    if (bound) {
+      const found = effortBound(bound[2]!.trim(), tasks);
+      if (found) filter.ranges.effort = bound[1] === '<=' ? { max: found } : { min: found };
       else unsupported.push(`effort: ${effort}`);
     } else {
       filter.fields.effort = split(effort);
     }
   }
+  // The tasks that lack any of these fields; a key the page does not know is named.
+  const missing = text('missing');
+  if (missing) {
+    for (const key of split(missing)) {
+      if (isMissingKey(key)) filter.missing = [...new Set([...filter.missing, key])];
+      else unsupported.push(`missing: ${key}`);
+    }
+  }
+
+  const groupBy = text('group_by');
+  if (groupBy === 'area') grouped = 'area';
+  else if (groupBy) unsupported.push(`group_by: ${groupBy}`);
 
   let sort: SortWord = 'default';
   const word = text('sort');
@@ -117,5 +142,5 @@ export function fromEngineList(list: EngineList, tasks: readonly TaskEntry[], co
     if (HANDLED.has(key) || FIELDS.some(([w]) => w === key) || raw === undefined || raw === '' || raw === false) continue;
     unsupported.push(raw === true ? key : `${key}: ${String(raw)}`);
   }
-  return { filter, sort, unsupported };
+  return grouped === undefined ? { filter, sort, unsupported } : { filter, sort, unsupported, groupBy: grouped };
 }

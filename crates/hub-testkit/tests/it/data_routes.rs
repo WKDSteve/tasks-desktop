@@ -388,6 +388,55 @@ async fn order_passes_the_sort_and_the_area_and_nothing_else() {
 }
 
 #[tokio::test]
+async fn list_groups_asks_the_sums_by_area_with_the_words_of_the_filter_and_nothing_else() {
+    let h = hub(Some(fake_engine()), ready()).await;
+    let r = get(
+        &h,
+        "/api/tasks/list_groups?area=alpha.nvim/web&status=open/doing&effort_min=XL&missing=prio/value",
+        &[],
+    )
+    .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc: Value = serde_json::from_str(&r.body).unwrap();
+    assert_eq!(
+        doc["echoed"],
+        serde_json::json!({
+            "group_by": "area",
+            "limit": 1,
+            "area": "alpha.nvim,web",
+            "status": ["open", "doing"],
+            "effort": ">=XL",
+            "missing": ["prio", "value"],
+        })
+    );
+    // Sizes, and the upper bound, in the engine's words.
+    for (query, effort) in [("effort=S/M", "S,M"), ("effort_max=0.5d", "<=0.5d")] {
+        let r = get(&h, &format!("/api/tasks/list_groups?{query}"), &[]).await;
+        let doc: Value = serde_json::from_str(&r.body).unwrap();
+        assert_eq!(doc["echoed"]["effort"], effort, "{query}");
+    }
+    // Nothing chosen: only the grouping.
+    let r = get(&h, "/api/tasks/list_groups", &[]).await;
+    assert_eq!(
+        serde_json::from_str::<Value>(&r.body).unwrap()["echoed"],
+        serde_json::json!({ "group_by": "area", "limit": 1 })
+    );
+    for (query, why) in [
+        ("area=..", "a name that climbs"),
+        ("area=a,b", "a comma (no plain query value)"),
+        ("status=Open", "a status not in lower case"),
+        ("effort=S&effort_min=M", "two words of the effort"),
+        ("effort_min=XL&effort_max=1d", "two bounds"),
+        ("effort_min=-", "an effort with another character"),
+        ("missing=title", "a key the engine does not miss"),
+        ("sort=roi", "a word the route does not pass"),
+    ] {
+        let r = get(&h, &format!("/api/tasks/list_groups?{query}"), &[]).await;
+        assert_eq!(r.status, 400, "{why}: {r:?}");
+    }
+}
+
+#[tokio::test]
 async fn lists_passes_the_lists_of_the_engine_as_they_are() {
     let h = hub(Some(fake_engine()), ready()).await;
     let r = get(&h, "/api/tasks/lists", &[]).await;

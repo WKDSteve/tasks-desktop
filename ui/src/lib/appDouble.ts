@@ -3,6 +3,7 @@
 // the tests that mount a component in a DOM (`*.dom.test.ts`) share it, so both test the app as it is, not a copy.
 
 import type { CopyPayload } from 'appkit-ui/copy';
+import type { SumsQuery } from './areaSums';
 import type { EngineVars } from './engineVars';
 import type { IntentAnswer } from './intent';
 import { ApiError, type ActivityQuery, type AssetAnswer, type CodePlacesAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type PromoteAcross, type PromoteTargets, type SetupInfo, type SetupStep, type VaultList } from './api';
@@ -463,6 +464,19 @@ export class FakeHub {
     this.listsCalls += 1;
     if (this.engineListDoc === null) throw new ApiError(404, 'not_found', 'no lists');
     return this.engineListDoc as never;
+  }
+  /** The questions of the sums by area, and the answer (`null`: the engine has no `list_query`, a 400). */
+  listGroupsCalls: SumsQuery[] = [];
+  listGroupsDoc: { groups: { area: string; count: number; days: number; with_effort: number }[] } | null = {
+    groups: [
+      { area: 'pub', count: 3, days: 4.5, with_effort: 2 },
+      { area: 'other', count: 1, days: 0, with_effort: 0 },
+    ],
+  };
+  async listGroups(query: SumsQuery) {
+    this.listGroupsCalls.push(query);
+    if (this.listGroupsDoc === null) throw new ApiError(400, 'invalid_argument', 'unknown parameter group_by');
+    return { kind: 'tasks.list', total: 0, offset: 0, limit: 1, items: [], incomplete: [], ...this.listGroupsDoc } as never;
   }
   async order(sort: string) {
     this.orderCalls.push(sort);
