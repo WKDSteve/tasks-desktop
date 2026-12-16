@@ -10,6 +10,7 @@
   import { stagesLegend } from '../lib/legend';
   import { chosenPlan, criticalIds, dropsChoice, firstTasks, phaseCounts, planEmptyKey, stagesOf, warningsOf } from '../lib/plan';
   import { markHidden } from '../lib/text';
+  import { shownStatus } from '../lib/claims';
   import { statusTags } from '../lib/statusTags';
   import { narrows } from '../lib/filter';
   import ViewFilter from './ViewFilter.svelte';
@@ -413,7 +414,7 @@
           <ul class="plain stage-list">
             {#each stage.tasks as task (task.id)}
               {@const shownState = task.readiness?.state === 'ready' || task.readiness?.state === 'unknown' ? undefined : task.readiness?.state}
-              {@const tags = statusTags(app.lang, task.status, shownState)}
+              {@const tags = statusTags(app.lang, shownStatus(task), shownState)}
               <li class:critical={critical.has(task.id)} class:marked={app.marks.includes(task.id)} data-id={task.id}>
                 <button
                   type="button"

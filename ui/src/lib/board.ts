@@ -2,6 +2,7 @@
 // two moves of a card - to another column (`set status`) and inside its group (`reorder`).
 
 import type { Op } from './api';
+import { shownStatus } from './claims';
 import type { TaskEntry } from './contract';
 
 /** The open statuses, left to right. */
@@ -19,7 +20,8 @@ export const COLUMN_FIRST = 50;
 export function columnsOf(tasks: readonly TaskEntry[]): Record<Column, TaskEntry[]> {
   const out: Record<Column, TaskEntry[]> = { doing: [], decision: [], blocked: [], open: [], parked: [] };
   for (const task of tasks) {
-    if (isColumn(task.status)) out[task.status].push(task);
+    const status = shownStatus(task);
+    if (isColumn(status)) out[status].push(task);
   }
   return out;
 }

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { agentJob, agentNews, claimClass, cleanClaimName } from './claims';
+import { columnsOf } from './board';
+import { agentJob, agentNews, claimClass, cleanClaimName, shownCounts, shownStatus, validClaim } from './claims';
+import { tasksOf } from './counts';
+import { figuresOf, valuesOf } from './stats';
 import { activeFilters, applyFilter, filterOfText, filterText, freshFilter, without } from './filter';
+import type { TaskEntry } from './contract';
 import { task } from './fixtures';
 import { selectOfFilter } from './views';
 
@@ -99,5 +103,50 @@ describe('the claim of an agent of ai-desktop', () => {
     expect(agentNews([held('a/z', 'j', true)], [])).toEqual([]);
     // A task that is new in the list and already held by an agent was not taken under the eyes of the page.
     expect(agentNews([], [held('a/new', 'j')])).toEqual([]);
+  });
+});
+
+describe('the status a task shows', () => {
+  const held = (status: TaskEntry['status'], expired = false) =>
+    task(`s/${status}-${String(expired)}`, {
+      status,
+      claim: { by: 'cdx:abc', since: '2026-01-01T00:00:00Z', until: expired ? '2026-01-02T00:00:00Z' : until, expired },
+    });
+
+  it('is doing while a valid claim holds it, the file status when the claim ran out or there is none', () => {
+    expect(shownStatus(held('open'))).toBe('doing');
+    expect(shownStatus(held('blocked'))).toBe('doing');
+    expect(shownStatus(held('parked'))).toBe('doing');
+    expect(shownStatus(held('open', true))).toBe('open');
+    expect(shownStatus(task('s/free', { status: 'open' }))).toBe('open');
+    expect(validClaim(held('open', true))).toBeNull();
+    expect(validClaim(held('open'))?.by).toBe('cdx:abc');
+  });
+
+  it('keeps a decision one, whoever holds it, and a doing set by hand without a claim', () => {
+    expect(shownStatus(held('decision'))).toBe('decision');
+    expect(shownStatus(task('s/hand', { status: 'doing' }))).toBe('doing');
+  });
+
+  it('is what the status filter, the counts, the board and the statistics go by; the file keeps its own', () => {
+    const claimed = held('open');
+    const ran = held('blocked', true);
+    const hand = task('s/hand', { status: 'doing' });
+    const tasks = [claimed, ran, hand, task('s/free', { status: 'open' })];
+    expect(ids(applyFilter(tasks, { ...freshFilter(), statuses: ['doing'] }))).toEqual([claimed.id, 's/hand']);
+    expect(ids(applyFilter(tasks, { ...freshFilter(), statuses: ['open'] }))).toEqual(['s/free']);
+    expect(ids(tasksOf('doing', tasks))).toEqual([claimed.id, 's/hand']);
+    expect(ids(tasksOf('blocked', tasks))).toEqual([ran.id]);
+    expect(ids(columnsOf(tasks).doing)).toEqual([claimed.id, 's/hand']);
+    expect(ids(columnsOf(tasks).open)).toEqual(['s/free']);
+    expect(figuresOf(tasks).doing).toBe(2);
+    expect(valuesOf('status', claimed)).toEqual(['doing']);
+    expect(claimed.status).toBe('open');
+  });
+
+  it('moves the engine count of each claimed task from its file status to doing, never below zero', () => {
+    const tasks = [held('open'), held('decision'), held('blocked', true), task('s/x', { status: 'open' })];
+    expect(shownCounts({ open: 2, decision: 1, blocked: 1 }, tasks)).toEqual({ open: 1, decision: 1, blocked: 1, doing: 1 });
+    expect(shownCounts({}, [held('parked')])).toEqual({ parked: 0, doing: 1 });
   });
 });

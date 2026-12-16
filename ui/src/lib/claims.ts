@@ -13,6 +13,22 @@ export function isClaimClass(value: unknown): value is ClaimClass {
   return typeof value === 'string' && (CLAIM_CLASSES as readonly string[]).includes(value);
 }
 
+/**
+ * The status a task shows: `doing` while a valid claim holds it, else the status of its file. A `decision` stays one:
+ * it waits for an answer, whoever holds it. The engine's rule (`claims.shown_status` of tasks.nvim): since `claim`
+ * writes no status into the file, the claim is the sign that somebody works on it. What the page shows, filters and
+ * counts as "doing" goes by this; what it writes (a form, a column of the board) stays the file's status.
+ */
+export function shownStatus(task: { status?: string | undefined; claim?: TaskEntry['claim'] | undefined }): string | undefined {
+  return validClaim(task) && task.status !== 'decision' ? 'doing' : task.status;
+}
+
+/** The claim of a task while it holds (the engine's `expired` is false), else null. */
+export function validClaim(task: Pick<TaskEntry, 'claim'>): NonNullable<TaskEntry['claim']> | null {
+  const claim = task.claim;
+  return claim && !claim.expired ? claim : null;
+}
+
 /** The class of a task's claim for `me` (the name of this browser, `''` for none). */
 export function claimClass(task: Pick<TaskEntry, 'claim'>, me: string): ClaimClass {
   const claim = task.claim;
@@ -67,4 +83,36 @@ export function agentNews(before: readonly TaskEntry[], after: readonly TaskEntr
 export function cleanClaimName(text: string): string {
   const name = text.trim();
   return /^[A-Za-z0-9._:@-]{1,64}$/.test(name) ? name : '';
+}
+
+/**
+ * The engine's counts by status (`counts.by_status`, the files' statuses) as the tasks show them: every task of
+ * `tasks` that a valid claim shows as `doing` moves from its file's status to `doing`. The engine's numbers stay the
+ * ground; only the tasks the snapshot names are moved, so a count is never below zero from here.
+ */
+export function shownCounts(byStatus: Readonly<Record<string, number>>, tasks: readonly TaskEntry[]): Record<string, number> {
+  const out: Record<string, number> = Object.create(null) as Record<string, number>;
+  for (const [status, n] of Object.entries(byStatus)) out[status] = n;
+  for (const task of tasks) {
+    const file = task.status;
+    // The one way a shown status differs from the file's: a claim makes it doing.
+    if (file === undefined || shownStatus(task) === file) continue;
+    out[file] = Math.max(0, (out[file] ?? 0) - 1);
+    out['doing'] = (out['doing'] ?? 0) + 1;
+  }
+  return out;
+}
+
+/**
+ * What the action "claim" does on `task` for `me` (the name of this browser): `claim` takes a free task (or one whose
+ * claim ran out), `release` gives back one of `me`; `no_name` without a name (it is set in the options), `foreign` when
+ * somebody else holds it: that claim is never passed over from here, the page names its holder and its end.
+ */
+export type ClaimStep = 'claim' | 'release' | 'no_name' | 'foreign';
+
+export function claimStep(task: Pick<TaskEntry, 'claim'>, me: string): ClaimStep {
+  const kind = claimClass(task, me);
+  if (kind === 'own') return 'release';
+  if (kind === 'foreign') return 'foreign';
+  return me === '' ? 'no_name' : 'claim';
 }

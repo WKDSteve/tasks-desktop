@@ -535,7 +535,7 @@ pub(super) async fn search_route(
 /// the path below the task and its link, never the image. `project_new`, `plan_set` and `project_set` make a project file
 /// and change the frontmatter of an open plan or project file (the project level); the engine judges the relation.
 /// `plan_close` and `project_close` finish a plan or a project by hand; the engine refuses while something holds it open.
-pub(super) const OPS_ALLOWED: [&str; 53] = [
+pub(super) const OPS_ALLOWED: [&str; 55] = [
     "set",
     "new",
     "reorder",
@@ -603,6 +603,10 @@ pub(super) const OPS_ALLOWED: [&str; 53] = [
     "path_set",
     // no task changes: the engine writes down the figures of today in its series (`tasks.history`); not for devices
     "history_record",
+    // a reservation of an open task under a name (capability `claims`): the engine writes it into `.claims/` of the vault,
+    // never into the task file, and refuses a valid claim of somebody else (`conflict` with the holder). Not for devices.
+    "claim",
+    "release",
 ];
 /// The fields of a request of `ops` (the engine checks the rest, strictly).
 pub(super) const OPS_FIELDS: [&str; 4] = ["schema", "client_op_id", "dry_run", "ops"];
@@ -3980,5 +3984,25 @@ mod held_walk_rules {
         );
         assert!(held_page(&mut details, "rev:1", "q", 0, 10).is_none());
         assert_eq!(details.bytes, 0);
+    }
+}
+
+#[cfg(test)]
+mod claim_ops {
+    use super::{check_ops_request, device_op_level};
+    use serde_json::json;
+
+    #[test]
+    fn the_page_may_claim_and_release_a_task_but_a_phone_may_not() {
+        for op in ["claim", "release"] {
+            let body = json!({ "schema": "tasks-ops/1", "ops": [{ "op": op, "id": "a/x", "by": "me@pc" }] });
+            let checked = check_ops_request(body.to_string().as_bytes());
+            assert!(checked.is_ok(), "{op}: {checked:?}");
+            assert_eq!(
+                device_op_level(op),
+                None,
+                "{op} is not released for devices"
+            );
+        }
     }
 }

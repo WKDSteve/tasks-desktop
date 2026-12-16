@@ -4,6 +4,7 @@
 // turned into a size, the quick wins are the engine's. A due date is not a field to cut by: "overdue" and "due soon"
 // are reckoned from today, and the filter of the list can only say "overdue".
 
+import { shownStatus } from './claims';
 import type { TaskEntry } from './contract';
 import { fieldValues, isMultiKey, NO_ACTOR, NONE, toggled, wantsAll, withMatch, type FieldKey, type Filter, type ProjectOf } from './filter';
 
@@ -92,7 +93,7 @@ export function valuesOf(of: StatDim | StatCut, task: TaskEntry): string[] {
   const one = (v: string | number | undefined): string[] => [v === undefined || v === '' ? NONE : String(v)];
   switch (dim) {
     case 'status':
-      return one(task.status);
+      return one(shownStatus(task));
     case 'actor':
       return one(task.actor);
     default:
@@ -220,8 +221,9 @@ export function figuresOf(tasks: readonly TaskEntry[], quickWins?: ReadonlySet<s
   let noEffort = 0;
   for (const task of tasks) {
     if (task.readiness?.state === 'ready') ready += 1;
-    if (task.status === 'doing') doing += 1;
-    if (task.status === 'blocked') blocked += 1;
+    const status = shownStatus(task);
+    if (status === 'doing') doing += 1;
+    if (status === 'blocked') blocked += 1;
     if (quickWins?.has(task.id)) wins += 1;
     if (task.effort === undefined || task.effort === '') noEffort += 1;
   }

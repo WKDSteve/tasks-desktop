@@ -479,6 +479,7 @@ const hintsEn = {
   'hint.form.rowact.status': 'The status of this task. A choice is written at once.',
   'hint.form.rowact.prio': 'The priority of this task: 1 is the most urgent. A choice is written at once.',
   'hint.ui.rowact.copy': 'Copy the id of this task to the clipboard.',
+  'hint.ui.rowact.claim': 'Claim this task under your name for claims (Options > Behaviour), or release your own claim. A claim of somebody else is not passed over: its holder and its end are named. A claimed task shows as doing; its file keeps its status.',
   'hint.item.menu.rowact': 'The rows of the lists offer this at their end, over the marks of the row: on the row under the pointer, with the focus or selected. A narrow list has no room for it: the context menu of a row has the same.',
   'hint.item.menu.rowact.always': 'Every row shows its actions all the time, beside its marks (the row gives them the room), not only the row under the pointer, with the focus or selected.',
   'hint.ctx.tags.add': 'Choose from the tags the open tasks carry, or type a new one. On a marked task: for all the marked tasks.',

@@ -10508,6 +10508,115 @@ test('a claimed task carries a mark in the list, the board and the detail, and t
   }
 });
 
+test('a claimed task whose file says open shows as doing in the list, the board and the detail, and as open once the claim ran out', async ({ page }) => {
+  const { vault } = state();
+  const slug = 'e2e-shownclaim-s001';
+  const file = join(vault, 'nvim-config', 'ROADMAP', 'tasks', `${slug}.md`);
+  const claimFile = join(vault, '.claims', 'nvim-config', `${slug}.json`);
+  const claimUntil = (until: string) => JSON.stringify({ by: 'cdx:e2eshown', since: '2026-11-11T08:00:00Z', until });
+  try {
+    mkdirSync(join(file, '..'), { recursive: true });
+    mkdirSync(join(claimFile, '..'), { recursive: true });
+    writeFileSync(file, `---\ntitle: Shownclaim s001\nstatus: open\nkind: task\ncreated: 2026-11-11\nupdated: 2026-11-11\n---\n\nClaimed, the file still says open.\n`);
+    writeFileSync(claimFile, claimUntil('2099-01-01T00:00:00Z'));
+    await pair(page);
+    await showList(page);
+    await page.getByRole('searchbox', { name: /search/i }).first().fill('Shownclaim');
+    const row = page.locator('button.row', { hasText: 'Shownclaim s001' });
+    await expect(row).toHaveCount(1);
+    await expect(row.locator('.tag', { hasText: /^doing$/ })).toHaveCount(1);
+    // The detail says what it shows and what the file says (a form writes the file's).
+    await row.click();
+    await expect(page.getByTestId('detail-status')).toHaveText(/doing\s*\(file: open\)/);
+    await closeFloat(page);
+    // The board puts the card under doing.
+    await chooseView(page, 'View', 'Board');
+    await expect(page.locator('[data-column="doing"]').getByText('Shownclaim s001')).toBeVisible();
+    await showList(page);
+
+    // The claim runs out: the engine says so, and the task is open again everywhere.
+    writeFileSync(claimFile, claimUntil('2026-01-01T00:00:00Z'));
+    await expect(row.locator('.tag', { hasText: /^open$/ })).toHaveCount(1, { timeout: 15_000 });
+    await expect(row.locator('.tag', { hasText: /^doing$/ })).toHaveCount(0);
+    expect(consoleProblems.get(page) ?? []).toEqual([]);
+  } finally {
+    removeFile(file);
+    removeFile(claimFile);
+    await page.evaluate(() => localStorage.removeItem('tasks-desktop.filter'));
+  }
+});
+
+test('the action claim: a row takes a task under my name, the detail gives it back, a claim of somebody else is named and kept', async ({ page }) => {
+  const { vault } = state();
+  const mineSlug = 'e2e-claimact-m001';
+  const theirsSlug = 'e2e-claimact-t001';
+  const fileOf = (slug: string) => join(vault, 'nvim-config', 'ROADMAP', 'tasks', `${slug}.md`);
+  const claimOf = (slug: string) => join(vault, '.claims', 'nvim-config', `${slug}.json`);
+  const text = (title: string) => `---\ntitle: ${title}\nstatus: open\nkind: task\ncreated: 2026-11-11\nupdated: 2026-11-11\n---\n\nA task to claim.\n`;
+  try {
+    mkdirSync(join(fileOf(mineSlug), '..'), { recursive: true });
+    mkdirSync(join(claimOf(theirsSlug), '..'), { recursive: true });
+    writeFileSync(fileOf(mineSlug), text('Claimact m001'));
+    writeFileSync(fileOf(theirsSlug), text('Claimact t001'));
+    writeFileSync(claimOf(theirsSlug), JSON.stringify({ by: 'cdx:e2efrgn', since: '2026-11-11T08:00:00Z', until: '2099-01-01T00:00:00Z' }));
+    await pair(page);
+    const dialog = await openOptions(page, 'behaviour');
+    await dialog.getByLabel('My name for claims').fill('e2e-claimer@pc');
+    await dialog.getByLabel('My name for claims').press('Tab');
+    await closeOptions(page);
+    // The action of the row is a choice in Options > Lists, off as the page comes.
+    const lists = await openOptions(page, 'lists');
+    const choice = lists.getByRole('group', { name: 'Actions at the end of a row' }).getByRole('checkbox', { name: 'Claim or release the task' });
+    await expect(choice).not.toBeChecked();
+    await choice.check();
+    await closeOptions(page);
+
+    await showList(page);
+    await page.getByRole('searchbox', { name: /search/i }).first().fill('Claimact');
+    const hostOf = (title: string) => page.locator('.rows .row-host', { hasText: title });
+    await expect(hostOf('Claimact m001')).toHaveCount(1);
+    await hostOf('Claimact m001').hover();
+    // A list has no card and no open detail for `write` to wait on: the answer of the hub is what counts here.
+    const answered = nextAnswer(page);
+    await hostOf('Claimact m001').getByRole('button', { name: `Claim nvim-config/${mineSlug}` }).click();
+    await answered;
+    await expect(hostOf('Claimact m001').locator('[data-claim="own"]')).toBeVisible();
+    await expect(hostOf('Claimact m001').locator('.tag', { hasText: /^doing$/ })).toHaveCount(1);
+    // The claim is no write to the task file.
+    expect(readFileSync(fileOf(mineSlug), 'utf8')).toContain('status: open');
+    await hostOf('Claimact m001').hover();
+    await expect(hostOf('Claimact m001').getByRole('button', { name: `Release the claim on nvim-config/${mineSlug}` })).toBeVisible();
+    await expectAccessible(page, 'the claim action of a row');
+
+    // A claim of somebody else: named with its end, not passed over.
+    await hostOf('Claimact t001').hover();
+    await hostOf('Claimact t001').getByRole('button', { name: `Claim nvim-config/${theirsSlug}` }).click();
+    await expect(page.locator('.toast')).toContainText('cdx:e2efrgn until 2099-01-01T00:00:00Z');
+    expect(readFileSync(claimOf(theirsSlug), 'utf8')).toContain('cdx:e2efrgn');
+
+    // The detail gives my claim back.
+    await open(page, `nvim-config/${mineSlug}`);
+    const toggle = page.getByTestId('detail-claim-toggle');
+    await expect(toggle).toHaveText('Release the claim');
+    await write(page, () => toggle.click());
+    await expect(page.getByTestId('detail-claim')).toHaveCount(0);
+    await expect(toggle).toHaveText('Claim');
+    await expect(page.getByTestId('detail-status')).toHaveText('open');
+    await closeFloat(page);
+    expect(consoleProblems.get(page) ?? []).toEqual([]);
+  } finally {
+    for (const slug of [mineSlug, theirsSlug]) {
+      removeFile(fileOf(slug));
+      removeFile(claimOf(slug));
+    }
+    await page.evaluate(() => {
+      localStorage.removeItem('tasks-desktop.claim-name');
+      localStorage.removeItem('tasks-desktop.row-actions');
+      localStorage.removeItem('tasks-desktop.filter');
+    });
+  }
+});
+
 test('a view grouped by project: a task stands in the project of its plan or in its own, the group is named by the title of the project', async ({
   page,
 }) => {

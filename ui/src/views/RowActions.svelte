@@ -6,6 +6,7 @@
   import type { App } from '../lib/app.svelte';
   import type { TaskEntry } from '../lib/contract';
   import { translate, type Key } from '../lib/i18n';
+  import { claimClass } from '../lib/claims';
   import { barShown, offeredRowActions } from '../lib/rowActions';
   import { copyText } from '../lib/exportDom';
   import { labelOf } from '../lib/i18n';
@@ -15,7 +16,11 @@
 
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
   const offered = $derived(
-    offeredRowActions(app.rowActions, { move: app.can('move_area'), write: app.can('ops'), machine: app.machineActions }, task),
+    offeredRowActions(
+      app.rowActions,
+      { move: app.can('move_area'), write: app.can('ops'), machine: app.machineActions, claim: app.canClaim },
+      task,
+    ),
   );
   // A status this version does not know stays the chosen one until another is chosen.
   const status = $derived(task.status ?? '');
@@ -143,6 +148,17 @@
         {:else}
           <span class="ghost" class:locked={app.locked} data-row-action="prio" aria-hidden="true" style:width={prioWidth}>{task.prio === undefined ? t('rowact.no_prio') : `P${task.prio}`}</span>
         {/if}
+      {:else if action === 'claim'}
+        <!-- Own claim: the button gives it back; free (or run out): it takes the task; somebody else's: it names them. -->
+        {@const own = claimClass(task, app.claimName) === 'own'}
+        <button
+          type="button"
+          data-row-action="claim"
+          aria-label={t(own ? 'rowact.release' : 'rowact.claim', { id: task.id })}
+          data-hint={t('hint.ui.rowact.claim')}
+          disabled={app.locked}
+          onclick={() => void app.toggleClaim(task.id)}>{own ? '⚑' : '⚐'}</button
+        >
       {:else if action === 'finish'}
         <button
           type="button"

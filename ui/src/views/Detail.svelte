@@ -1,6 +1,6 @@
 <script lang="ts">
   import ClaimTag from './ClaimTag.svelte';
-  import { agentJob } from '../lib/claims';
+  import { agentJob, claimClass, shownStatus } from '../lib/claims';
   import { contextTarget } from 'appkit-ui/contextmenu';
   import { tagTarget } from '../lib/context';
   import { ownTags } from '../lib/tagging';
@@ -1001,7 +1001,20 @@
     <h3>{t('detail.props')}</h3>
     <dl>
       <dt>{t('prop.status')}</dt>
-      <dd>{labelOf(app.lang, 'status', task.status)}</dd>
+      <!-- What it shows (a valid claim makes it doing) and, when the file says another, that too: a form writes the file's. -->
+      <dd data-testid="detail-status">
+        {labelOf(app.lang, 'status', shownStatus(task))}{#if shownStatus(task) !== task.status}
+          <span class="muted">({t('detail.status_file', { status: labelOf(app.lang, 'status', task.status) })})</span>{/if}
+      </dd>
+      {#snippet claimToggle()}
+        <!-- Take the task under this browser's name, or give back its own claim (App.toggleClaim names a foreign one). -->
+        {#if app.canClaim && task.status !== 'done'}
+          {@const own = claimClass(task, app.claimName) === 'own'}
+          <button type="button" class="claim-toggle" data-testid="detail-claim-toggle" data-hint={t('hint.ui.rowact.claim')} disabled={app.locked} onclick={() => void app.toggleClaim(task.id)}
+            >{t(own ? 'claim.give_back' : 'claim.take')}</button
+          >
+        {/if}
+      {/snippet}
       {#if task.claim && (!task.claim.expired || agentJob(task.claim.by) !== null)}
         {@const job = agentJob(task.claim.by)}
         {@const jobUrl = job === null ? null : app.agentJobUrl(job)}
@@ -1016,7 +1029,11 @@
               >{t('agent.open_job')}</a
             >
           {/if}
+          {@render claimToggle()}
         </dd>
+      {:else if app.canClaim && task.status !== 'done'}
+        <dt>{t('prop.claim')}</dt>
+        <dd>{@render claimToggle()}</dd>
       {/if}
       <dt data-hint={hintOf(app.lang, 'hint.field', 'state')}>{t('prop.state')}</dt>
       <dd>{task.readiness ? labelOf(app.lang, 'state', task.readiness.state) : unknown}</dd>

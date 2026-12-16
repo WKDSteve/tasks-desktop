@@ -4,6 +4,7 @@
 // The UI never sorts: every list keeps the engine's order. A group is a way to cut that order up, and the groups are
 // named in the order their first task has.
 
+import { shownStatus } from './claims';
 import type { TaskEntry } from './contract';
 
 export const COUNT_KEYS = ['ready', 'doing', 'blocked', 'estimated'] as const;
@@ -42,9 +43,9 @@ export function tasksOf(key: CountKey, tasks: readonly TaskEntry[]): TaskEntry[]
     case 'ready':
       return tasks.filter((t) => t.readiness?.state === 'ready');
     case 'doing':
-      return tasks.filter((t) => t.status === 'doing');
+      return tasks.filter((t) => shownStatus(t) === 'doing');
     case 'blocked':
-      return tasks.filter((t) => t.status === 'blocked');
+      return tasks.filter((t) => shownStatus(t) === 'blocked');
     case 'estimated':
       // What the engine counts as estimated: a task with a value.
       return tasks.filter((t) => t.value !== undefined);

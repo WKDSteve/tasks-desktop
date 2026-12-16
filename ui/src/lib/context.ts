@@ -2,6 +2,7 @@
 // every target around the pointer, the innermost first. The page declares the targets (`use:contextTarget`); what an
 // entry does goes through the same methods of `App` as the buttons and keys do (the engine judges, WEB-13).
 
+import { claimClass } from './claims';
 import { metricOfFigure, metricOfTile } from './statsHistory';
 import { ContextRegistry, type ContextTarget } from 'appkit-ui/contextmenu';
 import type { MenuItem } from 'appkit-ui/menu';
@@ -153,6 +154,16 @@ export function createContextRegistry(app: App): ContextRegistry {
         },
       },
     ];
+    // Claiming it under this browser's name, or giving back its own claim (a foreign one is named, not passed over).
+    if (app.canClaim && env.selection.length <= 1 && task.status !== 'done') {
+      items.push({
+        kind: 'action',
+        label: t(claimClass(task, app.claimName) === 'own' ? 'claim.give_back' : 'claim.take'),
+        hint: t('hint.ui.rowact.claim'),
+        disabled: app.locked,
+        onselect: () => void app.toggleClaim(task.id),
+      });
+    }
     // Handing it to an agent: only where the AI functions are offered, and for one task.
     if (app.aiFeatures && env.selection.length <= 1) {
       items.push({ kind: 'action', label: t('ctx.agent'), hint: t('hint.ctx.agent'), onselect: () => app.openAgent(task.id) });

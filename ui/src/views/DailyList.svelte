@@ -27,6 +27,7 @@
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
   import type { App } from '../lib/app.svelte';
   import { floating } from '../lib/floating';
+  import { shownStatus } from '../lib/claims';
   import { labelOf, translate, type Key } from '../lib/i18n';
   import { markHidden } from '../lib/text';
 
@@ -90,7 +91,7 @@
           {#each group.open ?? [] as task (task.id)}
             <li data-task={task.id}>
               <TaskIcon {app} {task} /><button type="button" class="link" onclick={() => openTask(task.id)}>{markHidden(task.title)}</button>
-              <span class="muted">{task.area} · {labelOf(app.lang, 'status', task.status)} · {String(group.key === 'created' ? task.created : task.updated)}</span>
+              <span class="muted">{task.area} · {labelOf(app.lang, 'status', shownStatus(task))} · {String(group.key === 'created' ? task.created : task.updated)}</span>
             </li>
           {/each}
           {#each group.finished ?? [] as item (item.file)}

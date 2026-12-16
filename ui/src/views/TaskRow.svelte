@@ -4,6 +4,7 @@
   import type { TaskEntry } from '../lib/contract';
   import { hintOf, translate, type Lang } from '../lib/i18n';
   import { markHidden } from '../lib/text';
+  import { shownStatus } from '../lib/claims';
   import { statusTags } from '../lib/statusTags';
   import { isDue, isOverdue } from '../lib/remind';
   import type { StampKind } from '../lib/sort';
@@ -80,7 +81,7 @@
   // A word this version does not know is shown as it is.
   // When the status and the state say the same word there is one mark (statusTags).
   const tags = $derived(
-    statusTags(lang, task.status, task.readiness?.state === 'unknown' ? undefined : task.readiness?.state),
+    statusTags(lang, shownStatus(task), task.readiness?.state === 'unknown' ? undefined : task.readiness?.state),
   );
   const due = $derived(isDue(task.remind, today));
   /** A date as the person chose to see dates (Options > Appearance); without the app as the vault writes it. The hints

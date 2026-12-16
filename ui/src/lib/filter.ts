@@ -1,7 +1,7 @@
 // Filtering the list. The UI never sorts: the order is the engine's `rank`
 // (plan order), and a filter only takes tasks out of it.
 
-import { claimClass, isClaimClass, type ClaimClass } from './claims';
+import { claimClass, isClaimClass, shownStatus, type ClaimClass } from './claims';
 import { connectsAreas } from './cross';
 import { isDue, isOverdue, localToday } from './remind';
 import type { TaskEntry } from './contract';
@@ -341,7 +341,7 @@ export function matches(
   projectOf?: ProjectOf,
 ): boolean {
   if (filter.areas.length > 0 && !filter.areas.includes(task.area)) return false;
-  if (filter.statuses.length > 0 && !filter.statuses.includes(task.status ?? '')) return false;
+  if (filter.statuses.length > 0 && !filter.statuses.includes(shownStatus(task) ?? '')) return false;
   if (filter.actors.length > 0 && !filter.actors.includes(task.actor ?? NO_ACTOR)) return false;
   for (const key of FIELD_KEYS) {
     const chosen = filter.fields[key] ?? [];

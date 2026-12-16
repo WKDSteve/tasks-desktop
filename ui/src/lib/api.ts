@@ -94,6 +94,8 @@ export type Op =
   | { op: 'reorder'; id: string; after?: string; before?: string; group?: string; if_match?: string }
   | { op: 'done'; id: string; confirm: string; remind?: string }
   | { op: 'reopen'; id: string; status?: string; if_match?: string }
+  /** A reservation under a name (capability `claims`): kept in `.claims/` of the vault, never in the task file. */
+  | { op: 'claim' | 'release'; id: string; by: string }
   /** A step of a task, or an item of a meeting's agenda (`section` `followups`: of its follow-ups). */
   | { op: 'tick_step'; id: string; n: number; done?: boolean; section?: 'agenda' | 'followups'; if_match?: string }
   /** Tick option `option` of a question (by its key), or take the answer back with `clear`. */

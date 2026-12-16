@@ -10,6 +10,7 @@
   import { COLUMNS, COLUMN_FIRST, groupLabel, isColumn, neighbourColumn, placeOf, runKey, stageOf, type Column } from '../lib/board';
   import { boardTargetAt, createGrip, farEnough, type BoardTarget, type PointerDragEvent } from '../lib/pointerDrag';
   import { isLearning } from '../lib/learning';
+  import { shownStatus } from '../lib/claims';
   import { hintOf, labelOf, translate, type Key } from '../lib/i18n';
   import Info from 'appkit-ui/Info.svelte';
   import { marksLegend } from '../lib/legend';
@@ -109,7 +110,7 @@
     if (from === null) return;
     const task = app.tasks.find((x) => x.id === from);
     // Dropped in another column: the status changes (the order inside the column is the engine's).
-    if (task && task.status !== column) await app.dropOnColumn(from, column);
+    if (task && shownStatus(task) !== column) await app.dropOnColumn(from, column);
     else await app.dropNear(from, { id, place });
   }
   let overDone = $state(false);

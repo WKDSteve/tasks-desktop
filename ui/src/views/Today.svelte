@@ -6,6 +6,7 @@
   import type { TaskBrief, TaskEntry } from '../lib/contract';
   import { narrows, waitingForMe } from '../lib/filter';
   import { dueItems } from '../lib/remind';
+  import { shownCounts, shownStatus } from '../lib/claims';
   import { hintOf, labelOf, translate, type Key } from '../lib/i18n';
   import { effortWords, laterWords } from '../lib/next';
   import { markHidden } from '../lib/text';
@@ -82,7 +83,8 @@
 
   const tiles = $derived.by(() => {
     if (!snapshot) return [];
-    const by = snapshot.counts.by_status;
+    // A claimed task counts as doing (shownStatus), as everywhere the page shows a status.
+    const by = shownCounts(snapshot.counts.by_status, snapshot.tasks);
     return [
       { count: 'ready' as CountKey, key: 'today.tiles.ready' as Key, value: snapshot.plan.summary.ready },
       { count: 'doing' as CountKey, key: 'today.tiles.doing' as Key, value: by['doing'] ?? 0 },
@@ -355,7 +357,7 @@
           </button>
           <p class="id" translate="no"><code translate="no">{next.task.id}</code></p>
           <p class="muted">
-            <span data-hint={hintOf(app.lang, 'hint.status', next.task.status)}>{labelOf(app.lang, 'status', next.task.status)}</span> ·
+            <span data-hint={hintOf(app.lang, 'hint.status', shownStatus(fullTask(next.task)))}>{labelOf(app.lang, 'status', shownStatus(fullTask(next.task)))}</span> ·
             <span data-hint={hintOf(app.lang, 'hint', 'prio')}>{next.task.prio !== undefined ? t('today.next.prio', { n: next.task.prio }) : t('mark.no_prio')}</span> ·
             <span data-hint={hintOf(app.lang, 'hint', 'effort')}>{effortWords(app.lang, next.task.effort)}</span>
             {#if why(next.task)} · {why(next.task)}{/if}

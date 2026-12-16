@@ -10,9 +10,9 @@ import RowActions from './RowActions.svelte';
 
 function html(
   prefs: RowActionPrefs,
-  o: { selected?: boolean; status?: string; locked?: boolean; caps?: readonly string[]; machine?: boolean } = {},
+  o: { selected?: boolean; status?: string; locked?: boolean; caps?: readonly string[]; machine?: boolean; claimedBy?: string; me?: string } = {},
 ): string {
-  const caps = o.caps ?? ['move_area', 'ops'];
+  const caps = o.caps ?? ['move_area', 'ops', 'claims'];
   const { app: real } = make({ token: 't' });
   const app = {
     lang: 'en',
@@ -21,10 +21,20 @@ function html(
     locked: o.locked ?? false,
     machineActions: o.machine ?? true,
     can: (c: string) => caps.includes(c),
+    canClaim: caps.includes('claims') && caps.includes('ops'),
+    claimName: o.me ?? '',
   };
   real.stop();
   return render(RowActions, {
-    props: { app, task: task('pub/a', { status: (o.status ?? 'open') as never, prio: 2 }), selected: o.selected ?? false } as never,
+    props: {
+      app,
+      task: task('pub/a', {
+        status: (o.status ?? 'open') as never,
+        prio: 2,
+        ...(o.claimedBy ? { claim: { by: o.claimedBy, since: '2026-01-01T00:00:00Z', until: '2099-01-01T00:00:00Z', expired: false } } : {}),
+      }),
+      selected: o.selected ?? false,
+    } as never,
   }).body.replace(/<!--.*?-->/g, '');
 }
 const actions = (out: string): string[] => [...out.matchAll(/data-row-action="([a-z]+)"/g)].map((m) => m[1] ?? '');
@@ -53,6 +63,16 @@ describe('the actions at the end of a row', () => {
     expect(out).toContain('aria-label="Finish pub/a"');
     expect(out).toContain('aria-label="Copy the id pub/a"');
     expect(out).toContain('aria-label="Open pub/a in Neovim"');
+    expect(out).toContain('aria-label="Claim pub/a"');
+  });
+
+  it('offers to claim a free task or one of somebody else, and to release one of this browser\'s name', () => {
+    const claimOnly: RowActionPrefs = { shown: ['claim'], always: true };
+    expect(html(claimOnly, { me: 'me@pc' })).toContain('aria-label="Claim pub/a"');
+    expect(html(claimOnly, { me: 'me@pc', claimedBy: 'cdx:other' })).toContain('aria-label="Claim pub/a"');
+    expect(html(claimOnly, { me: 'me@pc', claimedBy: 'me@pc' })).toContain('aria-label="Release the claim on pub/a"');
+    // Without the engine's claims there is nothing to offer.
+    expect(html(claimOnly, { caps: ['ops'] })).toBe('');
   });
 
   it('draws nothing where nothing is chosen or nothing can be done, and holds back what writes while the page is locked', () => {

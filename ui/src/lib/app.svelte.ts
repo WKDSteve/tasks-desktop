@@ -109,7 +109,7 @@ export interface AnswerView {
 import { indexOfLinks, touchedAreas } from './cross';
 import { planProjects, projectOfTask, projectsOf, type ClosePreview, type Project } from './projects';
 import { parseCompareSort, serializeCompareSort, type CompareSort } from './planCompare';
-import { cleanClaimName, agentNews, type AgentNews } from './claims';
+import { cleanClaimName, agentNews, claimStep, shownStatus, validClaim, type AgentNews } from './claims';
 
 /** How the plan view draws: the stages or the graph of a plan, or the plans compared. */
 export type PlanDisplay = 'stages' | 'graph' | 'compare';
@@ -4653,9 +4653,10 @@ export class App {
   async stepCard(id: string, dir: 1 | -1): Promise<void> {
     const task = this.tasks.find((t) => t.id === id);
     // A card the filter hides is not moved behind the person's back.
-    if (!task || !isColumn(task.status) || !this.shown.some((t) => t.id === id)) return;
+    const column = task ? shownStatus(task) : undefined;
+    if (!task || !isColumn(column) || !this.shown.some((t) => t.id === id)) return;
     if (this.refusedWhileSaving()) return;
-    await this.moveCard(stepInGroup(this.board[task.status], id, dir), {
+    await this.moveCard(stepInGroup(this.board[column], id, dir), {
       key: dir === 1 ? 'board.moved_down' : 'board.moved_up',
       params: { title: task.title },
     });
@@ -4664,8 +4665,16 @@ export class App {
   /** `id` into the column of `status` (a drop on a column, `H` and `L`). */
   async dropOnColumn(id: string, status: string): Promise<void> {
     const task = this.tasks.find((t) => t.id === id);
-    if (!task || task.status === status || !isColumn(status)) return;
+    if (!task || shownStatus(task) === status || !isColumn(status)) return;
     if (this.refusedReadOnly() || this.refusedWhileSaving()) return;
+    // A valid claim keeps the card under doing (shownStatus): another status in the file would not move it, only a
+    // decision would. Nothing is written; the person learns who holds it.
+    const claim = validClaim(task);
+    if (claim && task.status !== 'decision' && status !== 'decision') {
+      this.say('error', 'board.claimed', { title: task.title, by: claim.by });
+      return;
+    }
+    if (task.status === status) return;
     // Blocked with nothing that blocks it is a warning of the engine: ask for the blocker first.
     if (status === 'blocked' && task.blocked_by.length === 0) {
       if (this.phase === 'ready' && !this.saving) this.blocking = { id };
@@ -4753,7 +4762,7 @@ export class App {
     const task = this.tasks.find((t) => t.id === id);
     if (!task || !this.shown.some((t) => t.id === id)) return;
     if (this.refusedWhileSaving()) return;
-    const to = neighbourColumn(task.status, dir);
+    const to = neighbourColumn(shownStatus(task), dir);
     if (to) await this.dropOnColumn(id, to);
     // Past the last column lies the strip the mouse drops on to finish: the keyboard gets the same way (with the preview).
     else if (dir === 1) await this.startFinish(id);
@@ -4762,12 +4771,13 @@ export class App {
   /** The selection to the next card of its column (`j`, `k`). */
   moveSelectionInColumn(delta: number): void {
     const task = this.tasks.find((t) => t.id === this.selectedId);
-    if (!task || !isColumn(task.status)) {
+    const status = task ? shownStatus(task) : undefined;
+    if (!task || !isColumn(status)) {
       const first = COLUMNS.filter((c) => this.columnShown(c)).flatMap((c) => this.board[c])[0];
       if (first) this.select(first.id);
       return;
     }
-    const column = this.board[task.status];
+    const column = this.board[status];
     const at = column.findIndex((t) => t.id === task.id);
     const next = column[at + delta];
     if (next) this.select(next.id);
@@ -4781,8 +4791,8 @@ export class App {
   /** The selection to the same height in the column left or right (`h`, `l`); empty and folded columns are passed. */
   moveSelectionAcross(dir: 1 | -1): void {
     const task = this.tasks.find((t) => t.id === this.selectedId);
-    if (!task || !isColumn(task.status)) return;
-    const at = task.status;
+    const at = task ? shownStatus(task) : undefined;
+    if (!task || !isColumn(at)) return;
     const board = this.board;
     const row = board[at].findIndex((t) => t.id === task.id);
     let col = neighbourColumn(at, dir);
@@ -5056,6 +5066,36 @@ export class App {
   setClaimName(text: string): void {
     this.claimName = cleanClaimName(text);
     safe(() => this.env.prefs.setItem('tasks-desktop.claim-name', this.claimName));
+  }
+
+  /** Whether the page can take and give back claims: the engine keeps them (`claims`) and it writes (`ops`). */
+  get canClaim(): boolean {
+    return this.can('claims') && this.can('ops');
+  }
+
+  /**
+   * The action "claim" on `id` (a row, the context menu, the detail): takes the task under this browser's name, or gives
+   * back a claim of that name. Without a name it says where the name is set; a valid claim of somebody else is not
+   * passed over: the page names its holder and its end, and nothing is sent. The engine judges the write (a claim that
+   * came in between is its `conflict`).
+   */
+  async toggleClaim(id: string): Promise<void> {
+    const task = this.tasks.find((t) => t.id === id);
+    if (!task || !this.canClaim) return;
+    const me = this.claimName;
+    const step = claimStep(task, me);
+    if (step === 'no_name') {
+      this.say('error', 'claim.no_name');
+      return;
+    }
+    if (step === 'foreign') {
+      this.say('error', 'claim.foreign', { title: task.title, by: task.claim?.by ?? '', until: task.claim?.until ?? '' });
+      return;
+    }
+    await this.write([{ op: step, id, by: me }], {
+      saidAs: () => (step === 'claim' ? 'claim.taken' : 'claim.released'),
+      saidWith: { title: task.title, by: me },
+    });
   }
 
   /** Sort the comparison of plans, and remember it. */

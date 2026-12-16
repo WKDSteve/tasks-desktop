@@ -1,9 +1,9 @@
-// The actions a row of a list offers at its end (move to another area, status, priority, finish, copy the id, open in
-// the editor): which of them the person switched on, kept in the browser, and which of those a task can take. The bar
+// The actions a row of a list offers at its end (move to another area, status, priority, claim, finish, copy the id,
+// open in the editor): which of them the person switched on, kept in the browser, and which of those a task can take. The bar
 // shows only in the row under the pointer, with the focus or selected, unless it is switched to "always".
 
 /** Every action a row can offer, in the order of the bar. */
-export const ROW_ACTIONS = ['move', 'status', 'prio', 'finish', 'copy', 'editor'] as const;
+export const ROW_ACTIONS = ['move', 'status', 'prio', 'claim', 'finish', 'copy', 'editor'] as const;
 export type RowAction = (typeof ROW_ACTIONS)[number];
 
 /** What the person chose: the actions of the bar, and whether every row shows them all the time. */
@@ -52,6 +52,8 @@ export interface RowActionCaps {
   write: boolean;
   /** The hub can start programs on its machine (the editor). */
   machine: boolean;
+  /** The engine keeps claims and the page writes (`App.canClaim`). */
+  claim: boolean;
 }
 
 /** The actions of the bar for one task: the chosen ones the page can do and the task can take. */
@@ -64,6 +66,8 @@ export function offeredRowActions(prefs: RowActionPrefs, caps: RowActionCaps, ta
       case 'status':
       case 'prio':
         return caps.write && open;
+      case 'claim':
+        return caps.claim && open;
       case 'finish':
         return caps.write && open;
       case 'editor':
