@@ -17,7 +17,8 @@ browser x4 = @common,crates,ui,scripts,assets,e2e
 # The test sheets: a hub of each app of .testing.lua (crates, page, fixture vault of e2e/, the vault scripts in tools/).
 sheets = @common,crates,ui,scripts,assets,e2e,TESTS,.testing.lua
 # The shell (crates/tasks-app) on Linux and Windows: it builds the hub of its tests from the crates, with the fixture
-# vault of e2e; on Windows with the interface, which the window of the smoke test pairs through.
-shell = @common,crates,e2e,ui
+# vault of e2e (and the icons of assets/, which tauri.conf.json binds); on Windows with the interface, which the window
+# of the smoke test pairs through.
+shell = @common,crates,e2e,ui,assets
 # No paths: hygiene runs for every new tree (it is the cheap one, and it reads the whole tree).
 hygiene =

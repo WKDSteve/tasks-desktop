@@ -46,6 +46,17 @@ fn command(program: &Path, config: &Path, port: u16) -> Command {
         .env("TASKS_DESKTOP_NO_LAUNCH", "1")
         .env("TASKS_DESKTOP_PORT", port.to_string())
         .env_remove("TASKS_DESKTOP_TAILNET")
+        // Nothing of this machine's setup (as the sheet shell-window): the marker docs, the links, the vault lint,
+        // the nvim config, the family folder of the apps and ai-desktop are the run's own or none.
+        .env("TASKS_MARKER_DOCS", "")
+        .env("TASKS_LINKS", "")
+        .env("TASKS_TRUST_VAULT_LINT", "")
+        .env("NVIM_CONFIG_DIR", "")
+        .env("TASKS_DESKTOP_NO_GH", "1")
+        .env("TASKS_LISTS_FILE", config.join("lists.json"))
+        .env("TASKS_FRECENCY_FILE", config.join("frecency.json"))
+        .env("APPKIT_FAMILY_DIR", config.join("family"))
+        .env("AI_DESKTOP_CONFIG_DIR", config.join("ai-desktop"))
         .stdin(Stdio::null());
     cmd
 }
