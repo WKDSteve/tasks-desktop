@@ -9,6 +9,8 @@
 
 use super::*;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::mail::Transport;
 use crate::schedule::{self as plan, Due, Inputs, Scheduler, MEETING, MEETING_END, REMIND};
 
@@ -208,43 +210,39 @@ async fn tell(job: &ScheduleJob, inputs: &Inputs, vault: &str) {
         };
         let mail = job.mail.clone().filter(|_| job.can_mail());
         let n = d.clone();
+        // Set as soon as anything got through, so that a round cut off by its deadline after the first of several
+        // mails does not hand the notice out again (the first address would get it twice).
+        let reached = Arc::new(AtomicBool::new(false));
+        let mark = Arc::clone(&reached);
         sending.spawn(async move {
-            let mut reached = false;
             if let Some(push) = push {
                 // The beginning of a meeting is urgent: a phone in doze gets it now, not at its next window.
                 let sent = push
                     .notify(n.kind, Some((n.id.as_str(), class)), n.kind == MEETING)
                     .await;
-                reached |= sent.delivered > 0;
+                if sent.delivered > 0 {
+                    mark.store(true, Ordering::SeqCst);
+                }
             }
             if let Some(mail) = mail {
                 for message in &mails {
                     match mail.send(message).await {
-                        Ok(()) => reached = true,
+                        Ok(()) => mark.store(true, Ordering::SeqCst),
                         Err(why) => {
                             eprintln!("note: a mail of the scheduler was not sent: {why:.200}")
                         }
                     }
                 }
             }
-            (n, reached)
         });
-        pending.push(d);
+        pending.push((d, reached));
     }
     let deadline = tokio::time::sleep(super::push::SEND_DEADLINE);
     tokio::pin!(deadline);
-    let mut unsent = Vec::new();
     loop {
         tokio::select! {
-            joined = sending.join_next() => match joined {
-                None => break,
-                Some(Ok((due, reached))) => {
-                    pending.retain(|p| *p != due);
-                    if !reached {
-                        unsent.push(due);
-                    }
-                }
-                Some(Err(_)) => {}
+            joined = sending.join_next() => if joined.is_none() {
+                break;
             },
             () = &mut deadline => {
                 sending.abort_all();
@@ -252,9 +250,14 @@ async fn tell(job: &ScheduleJob, inputs: &Inputs, vault: &str) {
             }
         }
     }
-    // What did not end in time is not known to have arrived: handed out again (a phone may then see it twice, rather
-    // than never).
-    unsent.extend(pending);
+    // What reached nobody, also what did not end in time with nothing through yet, is handed out again (a phone may
+    // then see it twice, rather than never). What reached somebody before the deadline is not: its mails would go to
+    // the addresses that have it already.
+    let unsent: Vec<Due> = pending
+        .into_iter()
+        .filter(|(_, reached)| !reached.load(Ordering::SeqCst))
+        .map(|(due, _)| due)
+        .collect();
     if !unsent.is_empty() {
         let s = Arc::clone(&job.scheduler);
         let owned = vault.to_owned();
@@ -321,7 +324,13 @@ mod tests {
 
     /// A mail account that keeps what it sent; a test makes it fail, and rest as the real one does after a failure.
     #[derive(Default)]
-    struct Outbox(Mutex<Vec<Message>>, AtomicBool, AtomicBool, AtomicUsize);
+    struct Outbox(
+        Mutex<Vec<Message>>,
+        AtomicBool,
+        AtomicBool,
+        AtomicUsize,
+        Mutex<Option<String>>,
+    );
 
     impl Outbox {
         fn failing(&self, yes: bool) {
@@ -333,6 +342,10 @@ mod tests {
         fn tries(&self) -> usize {
             self.3.load(Ordering::SeqCst)
         }
+        /// A mail to `to` never ends (a server that takes longer than the round may wait).
+        fn stall(&self, to: &str) {
+            *self.4.lock().unwrap() = Some(to.to_owned());
+        }
     }
 
     impl Transport for Outbox {
@@ -340,6 +353,12 @@ mod tests {
             self.3.fetch_add(1, Ordering::SeqCst);
             if self.1.load(Ordering::SeqCst) {
                 return Box::pin(async { Err("the mail server refused the login".to_owned()) });
+            }
+            if self.4.lock().unwrap().as_deref() == Some(message.to.as_str()) {
+                return Box::pin(async {
+                    tokio::time::sleep(Duration::from_secs(3600)).await;
+                    Ok(())
+                });
             }
             self.0.lock().unwrap().push(message.clone());
             Box::pin(async { Ok(()) })
@@ -646,5 +665,30 @@ mod tests {
             !kept.contains("secret/pay"),
             "a private area is never planned: {kept}"
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_round_cut_off_after_the_first_of_two_mails_mails_the_first_address_only_once() {
+        let r = rig(
+            "schedule-job-remind-mail-cut",
+            "2026-11-24T07:59",
+            json!([
+                { "id": "pub/pay", "area": "pub", "title": "Pay", "status": "open", "remind": "2026-11-24", "remind_to": ["me@example.org", "you@example.org"] },
+            ]),
+            json!([]),
+        )
+        .await;
+        // The second mail takes longer than the round may wait (a slow server): the round ends at its deadline
+        // after the first one went out.
+        r.outbox.stall("you@example.org");
+        r.set("2026-11-24T08:00");
+        pass(61).await;
+        r.set("2026-11-24T08:01");
+        pass(61).await;
+        r.set("2026-11-24T08:02");
+        pass(61).await;
+        let to: Vec<String> = r.mails().iter().map(|m| m.to.clone()).collect();
+        assert_eq!(to, ["me@example.org"], "the first address has it once");
+        assert_eq!(r.outbox.tries(), 2, "the notice is not handed out again");
     }
 }
