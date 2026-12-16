@@ -115,7 +115,8 @@ jobs:
       - id: test_workspace
         env:
           RUST_TEST_THREADS: "4"
-        run: cargo test --workspace --locked --no-fail-fast --exclude hub-testkit
+        # The shell (tasks-app) is not built for macOS (concept 13.9); Linux and Windows test it in the job shell of ci.yml.
+        run: cargo test --workspace --locked --no-fail-fast --exclude hub-testkit --exclude tasks-app
       - id: test_testkit
         if: ${{ !cancelled() }}
         run: cargo test --locked --no-fail-fast -p hub-testkit -- --test-threads=2
