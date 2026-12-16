@@ -817,10 +817,14 @@ export function createWebHub(deps: HubDeps): WebHub {
         return respond(200, r.text, etag);
       }
       case 'task': {
-        const q = parseQuery(query, ['id']);
+        // `finished=1`: the finished task of the id, from its area's Backlog (capability `task_finished`), as the hub.
+        const q = parseQuery(query, ['id', 'finished']);
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const finished = q.get('finished');
+        if (finished !== undefined && finished !== '1') return errorBody(400, 'bad_query', 'finished is 1 or absent');
         const id = idRequired(q);
-        return typeof id === 'string' ? passOn('task', { id }) : id;
+        if (typeof id !== 'string') return id;
+        return passOn('task', finished === '1' ? { id, finished: true } : { id });
       }
       case 'meetings': {
         // The meetings of a window of days (`GET /api/tasks/meetings`), judged as the hub judges the query.

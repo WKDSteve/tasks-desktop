@@ -671,6 +671,24 @@ export class FakeHub {
     if (gate) await gate;
     return { task: listed, body: this.taskBody, steps: [], ...this.taskExtra } as never;
   }
+  /**
+   * The finished tasks `finishedTask` knows by id (the document as the engine gives it); one not in here is
+   * `not_found`. Each answer waits for the next of `finishedTaskGates` first; the signals asked with are kept.
+   */
+  finishedTasks = new Map<string, Partial<TaskDocument>>();
+  finishedTaskAsked: string[] = [];
+  finishedTaskSignals: AbortSignal[] = [];
+  finishedTaskGates: Promise<void>[] = [];
+  async finishedTask(id: string, signal?: AbortSignal): Promise<TaskDocument> {
+    this.finishedTaskAsked.push(id);
+    if (signal) this.finishedTaskSignals.push(signal);
+    const gate = this.finishedTaskGates.shift();
+    if (gate) await gate;
+    if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    const doc = this.finishedTasks.get(id);
+    if (!doc) throw new ApiError(404, 'not_found', `no such finished task: ${id}`);
+    return { kind: 'tasks.task', finished: true, body: '', steps: [], ...doc } as never;
+  }
   /** The meetings the hub knows (`meetings`, `meeting`), what was asked of them, and the proposals of the quick line. */
   meetingItems: MeetingEntry[] = [];
   meetingBodies = new Map<string, Partial<MeetingDocument>>();

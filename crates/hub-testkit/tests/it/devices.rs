@@ -405,6 +405,134 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
 }
 
 #[tokio::test]
+async fn the_finished_task_of_an_id_is_read_for_the_pc_and_refused_to_a_phone() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("task-finished").await;
+    std::fs::write(
+        r._dir.join("vault").join(".fake-task-done-file"),
+        "alpha.nvim/Backlog/TASKS/2024-01-02_t1.md",
+    )
+    .unwrap();
+    let pc = r.pc().await;
+    // `finished=1`: the engine is asked with `finished: true` and reads the task from the Backlog.
+    let (status, doc) = r
+        .send(
+            "GET",
+            "/api/tasks/task?id=alpha.nvim/t1&finished=1",
+            &pc,
+            "",
+        )
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["finished"], true, "{doc}");
+    assert_eq!(
+        doc["task"]["file"], "alpha.nvim/Backlog/TASKS/2024-01-02_t1.md",
+        "{doc}"
+    );
+    // The open task of the same id is held apart: it is not the finished one asked for before.
+    let (status, doc) = r
+        .send("GET", "/api/tasks/task?id=alpha.nvim/t1", &pc, "")
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert!(doc.get("finished").is_none(), "{doc}");
+    // And the other way: asked after the open one, the finished one is still read as finished.
+    let (_, doc) = r
+        .send(
+            "GET",
+            "/api/tasks/task?id=alpha.nvim/t1&finished=1",
+            &pc,
+            "",
+        )
+        .await;
+    assert_eq!(doc["finished"], true, "{doc}");
+    for path in [
+        "/api/tasks/task?id=alpha.nvim/t1&finished=0",
+        "/api/tasks/task?id=alpha.nvim/t1&finished=true",
+    ] {
+        let (status, doc) = r.send("GET", path, &pc, "").await;
+        assert_eq!(status, 400, "{path}: {doc}");
+        assert_eq!(doc["error"]["code"], "bad_query", "{path}: {doc}");
+    }
+    // A phone reads finished tasks only cut, page by page (`finished`): not by id, not even of a released area, and
+    // the private one is not told apart from it.
+    let (_, phone) = r.phone().await;
+    for path in [
+        "/api/tasks/task?id=alpha.nvim/t1&finished=1",
+        "/api/tasks/task?id=secret-area/plan&finished=1",
+    ] {
+        let (status, doc) = r.send("GET", path, &phone, "").await;
+        assert_eq!(status, 400, "{path}: {doc}");
+        assert_eq!(doc["error"]["code"], "bad_query", "{path}: {doc}");
+    }
+    // Its open task it still reads.
+    let (status, doc) = r
+        .send("GET", "/api/tasks/task?id=alpha.nvim/t1", &phone, "")
+        .await;
+    assert_eq!(status, 200, "{doc}");
+}
+
+/// The finished task of an id is held for the state of the finished tasks too: a change of a Backlog alone (the
+/// snapshot of the open tasks stays as it was) has it read again, long before the time the hub believes a detail.
+#[tokio::test]
+async fn the_finished_task_of_an_id_is_read_again_after_a_change_of_a_backlog() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::watched("task-finished-seen").await;
+    let vault = r._dir.join("vault");
+    let mark = vault.join(".fake-task-done-file");
+    std::fs::write(&mark, "alpha.nvim/Backlog/TASKS/2024-01-02_t1.md").unwrap();
+    let pc = r.pc().await;
+    let path = "/api/tasks/task?id=alpha.nvim/t1&finished=1";
+    // Asked until the hub holds it (it holds nothing before it has a state of the vault): the engine names another
+    // file at every question, so an answer twice the same is a held one.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let mut n = 0;
+    let held = loop {
+        n += 1;
+        std::fs::write(
+            &mark,
+            format!("alpha.nvim/Backlog/TASKS/2024-01-02_t1-{n}a.md"),
+        )
+        .unwrap();
+        let (status, doc) = r.send("GET", path, &pc, "").await;
+        assert_eq!(status, 200, "{doc}");
+        std::fs::write(
+            &mark,
+            format!("alpha.nvim/Backlog/TASKS/2024-01-02_t1-{n}b.md"),
+        )
+        .unwrap();
+        let (_, again) = r.send("GET", path, &pc, "").await;
+        if again["task"]["file"] == doc["task"]["file"] {
+            break doc["task"]["file"].clone();
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the hub never held it"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    // The engine now names another file; held, the hub still says the one it holds.
+    std::fs::write(&mark, "alpha.nvim/Backlog/TASKS/2024-01-03_t1.md").unwrap();
+    let (_, doc) = r.send("GET", path, &pc, "").await;
+    assert_eq!(doc["task"]["file"], held, "{doc}");
+    // A change of a Backlog: read again.
+    let backlog = vault.join("alpha.nvim").join("Backlog").join("TASKS");
+    std::fs::create_dir_all(&backlog).unwrap();
+    std::fs::write(backlog.join("2024-01-03_t1.md"), "---\ntitle: t1\n---\n").unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let (_, doc) = r.send("GET", path, &pc, "").await;
+        if doc["task"]["file"] == "alpha.nvim/Backlog/TASKS/2024-01-03_t1.md" {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "a change of a Backlog left the held finished task in place: {doc}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+#[tokio::test]
 async fn ops_takes_from_a_phone_only_what_the_phone_page_sends_at_its_level() {
     let _one = ONE_AT_A_TIME.lock().await;
     let r = Rig::new("ops").await;

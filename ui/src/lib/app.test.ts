@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { ApiError, type HubArea, type HubAreas, type OpsRequest, type VaultList } from './api';
+import { ApiError, type FinishedQuery, type HubArea, type HubAreas, type OpsRequest, type VaultList } from './api';
 import { buildContextMenu } from 'appkit-ui/contextmenu';
 import { createContextRegistry, tagTarget } from './context';
 import { App, EXCHANGE_RETRIES, FIRST_READ_RETRIES, LAYOUT_VIEWS, type Env } from './app.svelte';
@@ -893,6 +893,84 @@ describe('App', () => {
       expect(app.toast?.text).toContain('pub/gone');
       expect(app.toast?.text).not.toContain('300');
       app.stop();
+    });
+
+    // With `task_finished` the engine reads the finished task by its id, in one question, however old it is.
+    const finishedDoc = (id: string, file: string) => ({
+      task: { id, area: id.split('/')[0], slug: id.split('/')[1], title: `Done ${id}`, tags: ['t'], category: [], kind: 'bug', prio: 2, commits: ['repo@abc1234'], done_in: 'x/y', file },
+    });
+
+    it('asks the engine once by id with task_finished, and shows the float from its document', async () => {
+      const { app, hub } = make({ token: 't' });
+      hub.capabilities = ['finished', 'task_finished'];
+      hub.doc = snapshot([task('pub/a')], 'rev:1');
+      await app.start(null);
+      hub.finishedTasks.set('pub/old', finishedDoc('pub/old', 'pub/Backlog/TASKS/2024-01-02_old.md') as never);
+      await app.openFinishedTask('pub/old');
+      expect(hub.finishedTaskAsked).toEqual(['pub/old']);
+      expect(hub.finishedQueries).toEqual([]);
+      expect(app.finishedPeek).toMatchObject({ id: 'pub/old', title: 'Done pub/old', done: '2024-01-02', kind: 'bug', prio: 2, commits: ['repo@abc1234'], done_in: 'x/y', tags: ['t'] });
+      expect(app.finishedPeek).not.toHaveProperty('category');
+      app.stop();
+    });
+
+    it('reads the day of a finished folder task from its folder, and says when the engine has no such task', async () => {
+      const { app, hub } = make({ token: 't' });
+      hub.capabilities = ['finished', 'task_finished'];
+      hub.doc = snapshot([task('pub/a')], 'rev:1');
+      await app.start(null);
+      hub.finishedTasks.set('pub/dir', finishedDoc('pub/dir', 'pub/Backlog/TASKS/2025-03-04_dir/dir.md') as never);
+      await app.openFinishedTask('pub/dir');
+      expect(app.finishedPeek?.done).toBe('2025-03-04');
+      app.finishedPeek = null;
+      await app.openFinishedTask('pub/gone');
+      expect(app.finishedPeek).toBeNull();
+      expect(app.toast?.kind).toBe('error');
+      expect(app.toast?.text).toContain('pub/gone');
+      expect(hub.finishedQueries).toEqual([]);
+      app.stop();
+    });
+
+    it('aborts the request of a look-up at once when a second one, another view or the stop comes', async () => {
+      const { app, hub } = make({ token: 't' });
+      hub.capabilities = ['finished', 'task_finished'];
+      hub.doc = snapshot([task('pub/a')], 'rev:1');
+      await app.start(null);
+      hub.finishedTasks.set('pub/old', finishedDoc('pub/old', 'pub/Backlog/TASKS/2024-01-02_old.md') as never);
+      const held: (() => void)[] = [];
+      hub.finishedTaskGates = [0, 1, 2, 3].map(() => new Promise<void>((resolve) => held.push(resolve)));
+      const first = app.openFinishedTask('pub/old');
+      const second = app.openFinishedTask('pub/old');
+      expect(hub.finishedTaskSignals[0]?.aborted).toBe(true);
+      expect(hub.finishedTaskSignals[1]?.aborted).toBe(false);
+      app.setView(app.view === 'list' ? 'today' : 'list');
+      expect(hub.finishedTaskSignals[1]?.aborted).toBe(true);
+      const third = app.openFinishedTask('pub/old');
+      app.stop();
+      expect(hub.finishedTaskSignals[2]?.aborted).toBe(true);
+      held.forEach((open) => open());
+      await Promise.all([first, second, third]);
+      expect(app.finishedPeek).toBeNull();
+      expect(app.toast?.kind).not.toBe('error');
+    });
+
+    it('aborts the page of the walk without task_finished as soon as a second look-up comes', async () => {
+      const { app, hub } = make({ token: 't' });
+      hub.doc = snapshot([task('pub/a')], 'rev:1');
+      await app.start(null);
+      const signals: AbortSignal[] = [];
+      hub.finished = (async (query: FinishedQuery, signal?: AbortSignal) => {
+        hub.finishedQueries.push(query);
+        if (signal) signals.push(signal);
+        return new Promise(() => undefined);
+      }) as never;
+      void app.openFinishedTask('pub/done');
+      void app.openFinishedTask('pub/done');
+      await vi.waitFor(() => expect(signals.length).toBe(2));
+      expect(signals[0]?.aborted).toBe(true);
+      expect(signals[1]?.aborted).toBe(false);
+      app.stop();
+      expect(signals[1]?.aborted).toBe(true);
     });
   });
 

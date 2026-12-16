@@ -114,6 +114,7 @@ import { cleanClaimName, agentNews, claimStep, shownStatus, validClaim, type Age
 /** How the plan view draws: the stages or the graph of a plan, or the plans compared. */
 export type PlanDisplay = 'stages' | 'graph' | 'compare';
 import { CI_OPEN, parsePrefs, type Prefs as FinishedPrefs } from './finished';
+import { finishedItemOf } from './finishedRead';
 import { groupedByArea } from './areaBands';
 import { kindOfFile, type AssetKind, type Taken } from './capture';
 import { activeFilters, applyFilter, areaCounts, fieldValues, filterOfText, filterText, filterVaultOf, freshFilter, moveSelection, NONE as NO_VALUE, parseFilter, serializeFilter, type FieldKey, type Filter } from './filter';
@@ -2697,11 +2698,14 @@ export class App {
 
   /** The look-up of a finished task under way (`openFinishedTask`); a later one, or the person going on, ends it. */
   #finishedLookup = 0;
+  /** The requests of that look-up: a later one, another view and `stop` abort them at once. */
+  #finishedAbort: AbortController | null = null;
 
   /**
-   * Show the finished task `id` read only (`FinishedDialog`): the engine reads open tasks only, so its entry is looked
-   * up in the finished tasks of its area, page by page (at most `pages`, the newest first). Told when it is not there,
-   * and told apart when it is not among the pages read (an area with more finished tasks than that).
+   * Show the finished task `id` read only (`FinishedDialog`). An engine with `task_finished` reads it by id from its
+   * area's Backlog, in one question; without it, its entry is looked up in the finished tasks of its area, page by page
+   * (at most `pages`, the newest first). Told when it is not there, and told apart when it is not among the pages read
+   * (an area with more finished tasks than that).
    *
    * A second call (a second click) or another place the person went to meanwhile ends the look-up: nothing opens
    * over where the person is now, and a click opens the float at most once.
@@ -2712,12 +2716,26 @@ export class App {
     const run = ++this.#finishedLookup;
     const view = this.view;
     const selected = this.selectedId;
+    this.#finishedAbort?.abort();
     const abort = new AbortController();
+    this.#finishedAbort = abort;
     const left = (): boolean => {
       const gone = this.stopped || run !== this.#finishedLookup || this.view !== view || this.selectedId !== selected;
       if (gone) abort.abort();
       return gone;
     };
+    if (this.can('task_finished')) {
+      let doc: TaskDocument;
+      try {
+        doc = await this.env.hub.finishedTask(id, abort.signal);
+      } catch {
+        if (!left()) this.say('error', 'peek.missing', { id });
+        return;
+      }
+      if (left()) return;
+      this.finishedPeek = finishedItemOf(doc);
+      return;
+    }
     const limit = 100;
     let offset = 0;
     for (let page = 0; page < pages; page += 1) {
@@ -6694,6 +6712,7 @@ export class App {
 
   stop(): void {
     clearTimeout(this.#aiDesktopRetry);
+    this.#finishedAbort?.abort();
     this.#handoffStop?.();
     this.stream.stop();
     this.checkState.invalidate();
@@ -7476,6 +7495,8 @@ export class App {
     if (view === 'statshistory' && !this.can('history')) view = 'stats';
     // The project tree and the finished tasks likewise where the engine has not got them: Today, as the start does.
     if ((view === 'tree' && !this.can('projects')) || (view === 'done' && !this.can('finished'))) view = 'today';
+    // A finished task looked up for the view left behind opens nothing here: its requests end now.
+    if (view !== this.view) this.#finishedAbort?.abort();
     // A window of one task (or of one card of the statistics) becomes a page of views when one is chosen.
     this.solo = false;
     this.statsCard = null;

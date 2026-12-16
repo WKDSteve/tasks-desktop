@@ -125,6 +125,14 @@ test('the hub of the page serves the routes over the worker', async () => {
   assert.equal((await hub.fetch('/api/tasks/snapshot', { headers: { 'If-None-Match': tag } })).status, 304);
   assert.equal((await hub.fetch('/api/tasks/task?id=nope')).status, 400);
   assert.equal((await hub.fetch('/api/tasks/task?id=lib.nvim/does-not-exist')).status, 404);
+  // `finished=1`: the finished task of the id, from its area's Backlog (capability `task_finished`), as the hub.
+  const done = await hub.fetch('/api/tasks/task?id=lib.nvim/old-done&finished=1');
+  assert.equal(done.status, 200);
+  const doneDoc = await done.json();
+  assert.equal(doneDoc.finished, true);
+  assert.equal(doneDoc.task.file, 'lib.nvim/Backlog/TASKS/2026-01-02_old-done.md');
+  assert.equal((await hub.fetch('/api/tasks/task?id=lib.nvim/old-done')).status, 404, 'not among the open tasks');
+  assert.equal((await hub.fetch('/api/tasks/task?id=lib.nvim/old-done&finished=0')).status, 400);
   const about = await (await hub.fetch('/api/tasks/about')).json();
   assert.equal(about.mode, 'web');
   assert.equal(about.pinned.engine, lock.commit);

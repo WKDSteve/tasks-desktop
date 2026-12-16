@@ -565,6 +565,15 @@ export class Hub extends HubClient<Snapshot> {
     return this.json<TaskDocument>(path, signal ? { signal } : undefined);
   }
 
+  /**
+   * The finished task `id`, read by the engine from its area's Backlog (`task` with `finished`, capability
+   * `task_finished`); `not_found` when there is none. Not for a phone (the hub refuses it).
+   */
+  finishedTask(id: string, signal?: AbortSignal): Promise<TaskDocument> {
+    const path = `/api/tasks/task?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}&finished=1`;
+    return this.json<TaskDocument>(path, signal ? { signal } : undefined);
+  }
+
   /** The ids of the open tasks in the order of `sort` (the engine's), in one answer. */
   async order(sort: string, signal?: AbortSignal): Promise<{ ids: string[] }> {
     const doc = await this.json<Order>(`/api/tasks/order?sort=${encodeURIComponent(sort)}`, signal ? { signal } : undefined);

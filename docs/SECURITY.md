@@ -912,6 +912,11 @@ engine is asked; `plan` and `ci` are `403 not_for_devices` (the count of a plan 
 Tested in `devices.rs` (`a_phone_reads_the_finished_tasks_of_released_areas_counted_after_the_cut`,
 `the_finished_tasks_of_a_private_area_change_nothing_a_phone_can_see`, `a_task_finished_between_two_engine_pages_is_counted_once`,
 `the_pages_of_one_question_are_read_once_until_the_finished_tasks_change`).
+The finished task of one id (`task?id=&finished=1`, capability `task_finished`, the desktop page's look-up of a
+finished task) is not for a phone: `400 bad_query` before the engine is asked, for a released area as for any other, so
+the answer tells nothing of an area (`devices.rs`
+`the_finished_task_of_an_id_is_read_for_the_pc_and_refused_to_a_phone`). For the PC it is held under the count of
+changes of the finished tasks as well as the snapshot (`the_finished_task_of_an_id_is_read_again_after_a_change_of_a_backlog`).
 
 ## Plays into (`touches`) for a phone
 

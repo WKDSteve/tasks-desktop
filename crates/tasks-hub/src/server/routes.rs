@@ -100,14 +100,23 @@ pub(super) async fn task(
 ) -> Response {
     let device = is_device(caller.as_deref());
     let rt = st.rt();
-    // Not even asked for a task a phone may not see: the engine's answer would tell whether it is there.
-    if device
-        && parse_query(query.as_deref(), &["id"])
-            .ok()
+    if device {
+        // A phone asks for open tasks only: the finished ones it reads cut, page by page (`device_finished`).
+        let asked = parse_query(query.as_deref(), &["id", "finished"]).ok();
+        if asked.as_ref().is_some_and(|p| p.contains_key("finished")) {
+            return error_body(
+                StatusCode::BAD_REQUEST,
+                "bad_query",
+                "finished is not for a phone",
+            );
+        }
+        // Not even asked for a task a phone may not see: the engine's answer would tell whether it is there.
+        if asked
             .and_then(|p| p.get("id").cloned())
             .is_some_and(|id| !device_cut::released_id(&rt.classes, &id))
-    {
-        return not_found();
+        {
+            return not_found();
+        }
     }
     match task_document(&st, query.as_deref()).await {
         Ok(text) if device => {
@@ -124,14 +133,26 @@ pub(super) async fn task(
     }
 }
 
-/// The document of `task?id=`, from the details the hub holds or from the engine; `Err`: the answer to send.
+/// The document of `task?id=` (with `finished=1` the finished task of the id, read from its area's Backlog, capability
+/// `task_finished`), from the details the hub holds or from the engine; `Err`: the answer to send.
 // The error is the answer to send, as with `ask`: a response is large, and rare.
 #[allow(clippy::result_large_err)]
 pub(super) async fn task_document(st: &Shared, query: Option<&str>) -> Result<String, Response> {
     let query = query.map(str::to_owned);
-    let params = match parse_query(query.as_deref(), &["id"]) {
+    let params = match parse_query(query.as_deref(), &["id", "finished"]) {
         Ok(p) => p,
         Err(why) => return Err(error_body(StatusCode::BAD_REQUEST, "bad_query", why)),
+    };
+    let finished = match params.get("finished").map(String::as_str) {
+        None => false,
+        Some("1") => true,
+        Some(_) => {
+            return Err(error_body(
+                StatusCode::BAD_REQUEST,
+                "bad_query",
+                "finished is 1 or absent",
+            ))
+        }
     };
     let Some(id) = params.get("id").filter(|id| valid_task_id(id)) else {
         return Err(error_body(
@@ -140,6 +161,18 @@ pub(super) async fn task_document(st: &Shared, query: Option<&str>) -> Result<St
             "id must be <area>/<slug>",
         ));
     };
+    if finished {
+        // Held apart from the open task of the same id (a key with a space is no task id), and for the count of changes
+        // of the finished tasks as well: a change of a Backlog alone (a CI state set there) leaves the snapshot as it
+        // was, as `held_finished` holds the pages of a phone.
+        let seen = st
+            .rt()
+            .finished_seen
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let key = format!("finished {seen} {id}");
+        let question = json!({ "id": id, "finished": true });
+        return ask_held(st, false, &key, Calls::Task, Some(&question)).await;
+    }
     // Held for the state of the snapshot the hub holds: the document names its own `rev`, which is not the snapshot's
     // (it is made over the task and what it touches), so the state is the one of the held snapshot.
     ask_held(st, false, id, Calls::Task, Some(&json!({ "id": id }))).await
