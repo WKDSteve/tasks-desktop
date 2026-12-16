@@ -488,11 +488,19 @@ test('the handle of a dialog comes first in the order of the focus without takin
 });
 
 test('a task the address names that the list does not have is told, and the page stays as it is', async ({ page }) => {
-  // A page loaded at that address, as a detached window is.
+  // A page loaded at that address, as a detached window is. Not open, it may be a finished one: the engine is asked for
+  // the finished task of the id once (capability `task_finished`), and its "not found" is the browser's one line about
+  // a 404, nothing else.
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    const url = new URL(r.url());
+    if (url.pathname === '/api/tasks/task') asked.push(url.search);
+  });
   const problems = await pair(page, '/#task=lib.nvim%2Fno-such-task');
   await expect(page.getByText('The task lib.nvim/no-such-task is not in the list')).toBeVisible();
   await expect(page.locator('main aside.detail')).toHaveCount(0);
-  expect(problems).toEqual([]);
+  expect(asked).toEqual(['?id=lib.nvim/no-such-task&finished=1']);
+  expect(problems).toEqual(['error: Failed to load resource: the server responded with a status of 404 (Not Found)']);
 });
 
 test('the float of a task is moved and sized with the mouse, stays in the window, and keeps its place', async ({ page }) => {
