@@ -9,9 +9,11 @@
 -- Rust tests. A worktree has no `target/` and no `node_modules`: start the run with CARGO_TARGET_DIR set to the target
 -- of the main checkout (cargo locks it), pnpm links from its store.
 --
--- The profiles `browser` and `browser-web` (never the default, `--profile=browser`) are what the CI runs in the jobs
--- browser, web and sheets, on this machine; two, since all of it in one ran past the 60 min `ci commit` gives a run.
--- Both build the hub with the interface and the phone page; `browser` runs the browser tests of the hub (`pnpm e2e`),
+-- The profiles `browser-1`, `browser-2` and `browser-web` (never the default, `--profile=browser-1`) are what the CI
+-- runs in the jobs browser, web and sheets, on this machine; three, since all of it in one ran past the 60 min
+-- `ci commit` gives a run, and the browser tests of the hub alone took 49.9 of them under load. Each builds the hub
+-- with the interface and the phone page; `browser-1` and `browser-2` run one half each of the browser tests of the hub
+-- (`pnpm e2e` with E2E_SHARD 1/2 and 2/2; tools/check-testing-lua.lua holds the halves to the whole suite),
 -- `browser-web` the web variant (the engine in wasmoon against nvim, `pnpm web:test` with TASKS_WEB_COMPARE, and
 -- `pnpm web:e2e`) and the test sheets of the job sheets (`tools/browser-profile.py run-sheets`: the browser sheets
 -- without the live and timing sheets and without CI_EXCLUDED, `--strict`). The tests take the engine at the pins of
@@ -43,6 +45,17 @@ local engine_env = {
   LIB_NVIM_DIR = "${root}/target/engine/lib.nvim",
   TASKS_DESKTOP_REQUIRE_ENGINE = "1",
 }
+
+--- engine_env with the part `part` of the browser tests of the hub (E2E_SHARD, "1/2").
+---@param part string
+local function shard_env(part)
+  local env = { E2E_SHARD = part }
+  for k, v in pairs(engine_env) do
+    env[k] = v
+  end
+  return env
+end
+
 local compare_env = {
   TASKS_ENGINE_DIR = engine_env.TASKS_ENGINE_DIR,
   LIB_NVIM_DIR = engine_env.LIB_NVIM_DIR,
@@ -57,9 +70,26 @@ return {
       fast = { "fmt", "control-chars", "process-starts", "color-literals", "testing-lua" },
       quick = { "fast", "ui-install", "ui-check", "ui-test" },
       full = { "quick", "ui-build", "clippy", "rust-test", "hub-testkit" },
-      -- the browser tests of the hub, and apart from them (one profile ran past the 60 min of `ci commit` here) the web
-      -- variant and the sheets
-      browser = { "ui-install", "mobile", "ui-build", "hub-build", "stage", "engine", "e2e" },
+      -- the browser tests of the hub in two halves, and apart from them the web variant and the sheets (each of them
+      -- alone stays well inside the 60 min of `ci commit`; one profile with all of it ran past them here)
+      ["browser-1"] = {
+        "ui-install",
+        "mobile",
+        "ui-build",
+        "hub-build",
+        "stage",
+        "engine",
+        "e2e-1",
+      },
+      ["browser-2"] = {
+        "ui-install",
+        "mobile",
+        "ui-build",
+        "hub-build",
+        "stage",
+        "engine",
+        "e2e-2",
+      },
       ["browser-web"] = {
         "ui-install",
         "mobile",
@@ -135,7 +165,7 @@ return {
         run = { "cargo", "test", "--locked", "-p", "hub-testkit", "--", "--test-threads=1" },
         timeout = "40m",
       },
-      -- the profile browser: the phone page goes into the hub (crates/tasks-hub/build.rs), as in the job hub of ci.yml
+      -- the profiles browser-*: the phone page goes into the hub (crates/tasks-hub/build.rs), as in the job hub of ci.yml
       mobile = { run = { "python", "tools/build-mobile.py" }, timeout = "10m" },
       -- the hub of the browser tests and the hub of the sheets (the example setup-hub), in one build
       ["hub-build"] = {
@@ -163,7 +193,10 @@ return {
         timeout = "2m",
       },
       engine = { run = { "python", "tools/browser-profile.py", "engine" }, timeout = "5m" },
-      e2e = { run = { pnpm, "--dir", "ui", "e2e" }, env = engine_env, timeout = "60m" },
+      -- the browser tests of the hub in two parts (E2E_SHARD, ui/e2e/shard.ts, as the job browser of ci.yml in four):
+      -- the whole suite with its one worker took 49.9 of the 60 min of a run under load
+      ["e2e-1"] = { run = { pnpm, "--dir", "ui", "e2e" }, env = shard_env("1/2"), timeout = "60m" },
+      ["e2e-2"] = { run = { pnpm, "--dir", "ui", "e2e" }, env = shard_env("2/2"), timeout = "60m" },
       ["web-test"] = {
         run = { pnpm, "--dir", "ui", "web:test" },
         env = compare_env,

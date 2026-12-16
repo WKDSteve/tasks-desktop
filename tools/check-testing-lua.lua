@@ -5,8 +5,17 @@
 -- target).
 -- Run: nvim -n -i NONE --headless -u NONE -l tools/check-testing-lua.lua  (exit 1 on a finding)
 
-local PNPM_STEPS =
-  { "ui-install", "ui-check", "ui-test", "ui-build", "e2e", "web-test", "web-build", "web-e2e" }
+local PNPM_STEPS = {
+  "ui-install",
+  "ui-check",
+  "ui-test",
+  "ui-build",
+  "e2e-1",
+  "e2e-2",
+  "web-test",
+  "web-build",
+  "web-e2e",
+}
 
 --- Load .testing.lua as if the system had the path separator `sep` (package.config starts with it).
 ---@param sep string
@@ -78,6 +87,64 @@ for _, case in ipairs({
         )
       )
     end
+  end
+end
+
+-- The browser tests of the hub run in parts (E2E_SHARD, ui/e2e/shard.ts): together the steps that start `pnpm e2e` name
+-- every part of one split exactly once, each with the engine of the run, and every part has a profile of its own. A
+-- step without E2E_SHARD would run the whole suite, a missing part would leave tests out unseen.
+do
+  local ci = load_for("\\").ci
+  local parts, total = {}, nil
+  for name, step in pairs(ci.steps) do
+    local run = step.run or {}
+    if run[#run] == "e2e" then
+      local env = step.env or {}
+      local cur, n = tostring(env.E2E_SHARD):match("^(%d+)/(%d+)$")
+      if not cur then
+        failures = failures + 1
+        io.stderr:write(("step %s runs pnpm e2e without E2E_SHARD i/n\n"):format(name))
+      else
+        cur, n = tonumber(cur), tonumber(n)
+        total = total or n
+        if n ~= total or parts[cur] then
+          failures = failures + 1
+          io.stderr:write(
+            ("step %s: part %s of a split already named or of another split\n"):format(
+              name,
+              env.E2E_SHARD
+            )
+          )
+        else
+          parts[cur] = name
+        end
+      end
+      if env.TASKS_DESKTOP_REQUIRE_ENGINE ~= "1" or not env.TASKS_ENGINE_DIR then
+        failures = failures + 1
+        io.stderr:write(("step %s runs pnpm e2e without the engine of the run\n"):format(name))
+      end
+    end
+  end
+  for i = 1, total or 0 do
+    local step = parts[i]
+    if not step then
+      failures = failures + 1
+      io.stderr:write(("part %d/%d of pnpm e2e runs in no step\n"):format(i, total))
+    else
+      local profile = ci.profiles["browser-" .. i]
+      local has = false
+      for _, s in ipairs(profile or {}) do
+        has = has or s == step
+      end
+      if not has then
+        failures = failures + 1
+        io.stderr:write(("profile browser-%d does not run step %s\n"):format(i, step))
+      end
+    end
+  end
+  if total == nil then
+    failures = failures + 1
+    io.stderr:write("no step runs pnpm e2e\n")
   end
 end
 
