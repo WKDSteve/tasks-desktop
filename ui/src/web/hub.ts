@@ -794,7 +794,9 @@ export function createWebHub(deps: HubDeps): WebHub {
     switch (name) {
       case 'hello': {
         const r = await engine('hello');
-        const caps = r instanceof Response ? null : (JSON.parse(r.text) as { capabilities?: string[] }).capabilities ?? null;
+        const told = r instanceof Response ? null : (JSON.parse(r.text) as { capabilities?: string[] }).capabilities ?? null;
+        // No claims here (`ops` refuses them): the page offers neither the action nor the filter of claims.
+        const caps = told === null ? null : told.filter((c) => c !== 'claims');
         return respond(
           200,
           JSON.stringify({
@@ -1303,6 +1305,11 @@ export function createWebHub(deps: HubDeps): WebHub {
     if (request.ops.some((op) => op['op'] === 'attach')) {
       return errorBody(400, 'not_available', 'attach reads the clipboard of the machine, which this page cannot do');
     }
+    // A claim lives in `.claims/` beside the tasks, in a clone in the git folder of all its worktrees: neither is a place
+    // this page reads or writes (`wantedDir`), so a claim taken here would be one nobody else sees.
+    if (request.ops.some((op) => op['op'] === 'claim' || op['op'] === 'release')) {
+      return errorBody(400, 'not_available', 'claims live in .claims of the vault, which this page does not read: claim in Neovim or the app');
+    }
     const dry = request.value['dry_run'] === true;
     let outcome: OpsOutcome;
     try {
@@ -1671,6 +1678,9 @@ export const OPS_ALLOWED = [
   'entry_from_item',
   'entry_to_item',
   'history_record',
+  // a reservation under a name: in the list as in the Rust hub, refused by `ops` (this page does not read `.claims/`)
+  'claim',
+  'release',
 ];
 const OPS_FIELDS = ['schema', 'client_op_id', 'dry_run', 'ops'];
 /** The most operations in one request (the engine's limit). */

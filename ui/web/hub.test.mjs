@@ -277,6 +277,9 @@ test('hello needs no session and says whether the engine answers', async () => {
   const ok = hub({ hello: '{"capabilities":["list"],"enums":{}}' });
   const doc = await (await ok.get('hello')).json();
   assert.deepEqual(doc, { instance: 'web', version: '9.9.9', engine: { ready: true, problem: null, capabilities: ['list'] } });
+  // The engine's `claims` is not passed on: this page does not read `.claims/` and refuses a claim (`ops`).
+  const claims = hub({ hello: '{"capabilities":["list","claims","ops"],"enums":{}}' });
+  assert.deepEqual((await (await claims.get('hello')).json()).engine.capabilities, ['list', 'ops']);
   const down = hub({}, { hello: { code: 'internal', message: 'x' } });
   assert.deepEqual((await (await down.get('hello')).json()).engine, { ready: false, problem: 'engine_failed', capabilities: null });
 });

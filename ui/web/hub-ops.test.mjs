@@ -133,6 +133,16 @@ test('the clipboard of the machine is out of reach: an attach is refused, not tr
   assert.deepEqual(w.seen, []);
 });
 
+test('a claim is refused, not tried: this page does not read .claims of the vault, a claim taken here nobody would see', async () => {
+  const w = writer({ kind: 'done', text: RESULT() });
+  for (const op of ['claim', 'release']) {
+    const r = await w.post({ ops: [{ op, id: 'a/b', by: 'me@pc' }] });
+    assert.equal(r.status, 400, op);
+    assert.equal((await error(r)).code, 'not_available', op);
+  }
+  assert.deepEqual(w.seen, []);
+});
+
 test('how a write ended is told as the Rust hub tells it: refusals with their status, a conflict as 409, a failure as 5xx or 403', async () => {
   const refuse = (code, message) => ({ kind: 'refused', result: { code, text: JSON.stringify({ kind: 'tasks.error', code, message, retryable: false }) } });
   const cases = [

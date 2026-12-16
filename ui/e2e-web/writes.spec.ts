@@ -199,3 +199,21 @@ test('contacts: read in the list, made through the form into a file on the disk,
   expect(seen.errors).toEqual([]);
   expect(seen.requests).toEqual([]);
 });
+
+test('the page from disk offers no claim: it does not read .claims of the folder, so a claim taken here nobody would see', async ({ page }) => {
+  const seen = await watchPage(page);
+  await page.addInitScript(() => localStorage.setItem('tasks-desktop.claim-name', 'web-claimer@pc'));
+  await openVault(page);
+  await capture(page, 'Web claim e2e');
+  // The task just made stands in its detail: with a name for claims set, still no Claim (the hub of the page passes no
+  // capability `claims`), and no claim row.
+  const detail = page.locator('aside.detail');
+  await expect(detail.locator('.id')).toHaveText('lib.nvim/web-claim-e2e');
+  await expect(detail.getByLabel(/Title|Titel/)).toBeVisible();
+  await expect(detail.getByTestId('detail-claim-toggle')).toHaveCount(0);
+  await expect(detail.getByTestId('detail-claim')).toHaveCount(0);
+  const files = await disk(page);
+  expect(Object.keys(files).filter((p) => p.includes('.claims/'))).toEqual([]);
+  expect(seen.errors).toEqual([]);
+  expect(seen.requests).toEqual([]);
+});
