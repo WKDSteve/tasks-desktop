@@ -37,7 +37,7 @@ local cargo_target = os.getenv("CARGO_TARGET_DIR")
 if cargo_target == nil or cargo_target == "" then
   cargo_target = "target"
 end
-local setup_hub = cargo_target .. "/debug/examples/setup-hub.exe"
+local setup_hub = cargo_target .. "/debug/examples/setup-hub" .. exe
 
 -- the engine of the browser tests: the clones of `browser-profile.py engine`, never the checkouts under REPOS_DIR
 local engine_env = {
