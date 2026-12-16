@@ -176,6 +176,23 @@ describe('the gaps of a day', () => {
     await until(() => document.activeElement === root.querySelector('[data-time-gaps-none]'));
   });
 
+  it('keeps the text typed in another gap while one is made, and the focus moves on to it', async () => {
+    const items = [entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00'), entry(3, '13:00', '14:00')];
+    const { m, root } = await day(items);
+    await open(root);
+    const first = root.querySelector<HTMLElement>('[data-time-gap="10:00"]')!;
+    const second = root.querySelector<HTMLElement>('[data-time-gap="12:00"]')!;
+    second.querySelector<HTMLInputElement>('input')!.value = 'still typing';
+    first.querySelector<HTMLInputElement>('input')!.value = 'Slack messages';
+    m.hub.timeItems = [...items, entry(4, '10:00', '11:00', { title: 'Slack messages' })];
+    submit(first);
+    await until(() => added(m).length > 0);
+    await until(() => root.querySelector('[data-time-gap="10:00"]') === null);
+    const kept = root.querySelector<HTMLElement>('[data-time-gap="12:00"]')!;
+    expect(kept.querySelector<HTMLInputElement>('input')!.value).toBe('still typing');
+    await until(() => document.activeElement === kept.querySelector('input'));
+  });
+
   it('says so in a sentence when there is no gap', async () => {
     const { root } = await day([entry(1, '09:00', '10:00'), entry(2, '10:00', '11:00')]);
     await open(root);
