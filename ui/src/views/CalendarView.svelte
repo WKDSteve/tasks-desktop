@@ -97,6 +97,7 @@
   // The calendar entries that are no meetings of the days on view (capability `time_entries`): a layer of their own,
   // with the engine's sums per day and type.
   let showTime = $state(true);
+  let showGaps = $state(false);
   let timeType = $state('');
   let timeDoc = $state<TimeEntries | null>(null);
   // An open entry of today counts up to now: while the entries hold one, they are read again every minute.
@@ -526,6 +527,9 @@
           <button type="button" data-time-new onclick={() => newTime(mode === 'month' ? (chosen ?? app.today) : anchor)}>
             {t('time.new')}
           </button>
+          {#if mode === 'day'}
+            <button type="button" data-time-gaps-open aria-pressed={showGaps} onclick={() => (showGaps = !showGaps)}>{t('time.gaps')}</button>
+          {/if}
           <button type="button" data-time-import-open onclick={() => app.openTimeImport()}>{t('time.import')}</button>
           {#each app.timeSuppliers as supplier (supplier.from)}
             <button type="button" data-time-fetch-open={supplier.from} onclick={() => app.openTimeFetch(supplier, mode === 'month' ? (chosen ?? app.today) : anchor)}>
@@ -534,6 +538,9 @@
           {/each}
         {/if}
       </div>
+    {/if}
+    {#if showGaps && mode === 'day' && showTime && canNewTime}
+      <Lazy {app} load={() => import('./TimeGaps.svelte')} extra={{ day: anchor, items: timeDoc?.items ?? [] }} />
     {/if}
     <p class="help">{hourly ? t('calendar.grid_help') : t('calendar.help')}</p>
     {#if timeDoc?.truncated}<p class="help cut" data-time-cut>{t('time.cut')}</p>{/if}

@@ -40,6 +40,7 @@ const hintsEn = {
   'hint.form.time.fetch.breaks': 'Also the breaks (off by default).',
   'hint.form.time.fetch.notes': 'Also the notes written by hand in the other program; they are shown there before they are handed over.',
   'hint.form.calendar.time': 'Show the calendar entries of the vault that are no appointments: work time, breaks, absences.',
+  'hint.form.time.gaps': 'The stretches of the day between two entries; type what was done to make an entry of it.',
   'hint.form.time.end_open': 'The beginning and one step of the grid; set the end later.',
   'hint.form.time.end_open.live': 'The entry stays open and grows up to now; “End now” sets its end. Again: back to an end.',
   'hint.form.time.end_now': 'Sets the time of the end to this minute (the day stays); an open entry gets its end this way.',

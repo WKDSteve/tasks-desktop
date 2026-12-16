@@ -40,6 +40,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.form.time.fetch.breaks': 'Auch die Pausen (zunächst aus).',
   'hint.form.time.fetch.notes': 'Auch die von Hand geschriebenen Notizen des anderen Programms; dort werden sie vor der Übergabe gezeigt.',
   'hint.form.calendar.time': 'Die Kalendereinträge des Vaults zeigen, die keine Termine sind: Arbeitszeit, Pausen, Abwesenheiten.',
+  'hint.form.time.gaps': 'Die Zeiträume des Tages zwischen zwei Einträgen; tippe, was du getan hast, und daraus wird ein Eintrag.',
   'hint.form.time.end_open': 'Beginn plus ein Rasterschritt; das Ende später setzen.',
   'hint.form.time.end_open.live': 'Der Eintrag bleibt offen und wächst bis jetzt; „Ende jetzt“ setzt sein Ende. Noch einmal: wieder mit Ende.',
   'hint.form.time.end_now': 'Setzt die Uhrzeit des Endes auf diese Minute (der Tag bleibt); ein offener Eintrag bekommt so sein Ende.',

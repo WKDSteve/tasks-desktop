@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
@@ -42,8 +42,17 @@ async function pair(page: Page, path: string): Promise<string[]> {
   return problems;
 }
 
+/** The day files of today in every area of the vault: a new entry goes to the area the page names first, not to this test's. */
+const dayFilesOfToday = (): string[] =>
+  readdirSync(state().vault, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => join(state().vault, d.name, 'TIME', `${today()}.md`))
+    .filter((f) => existsSync(f));
+
 test.afterEach(() => {
   if (existsSync(dayFile())) removeFile(dayFile());
+  // the file a gap's entry made in another area
+  for (const f of dayFilesOfToday()) if (readFileSync(f, 'utf8').includes('Slack messages')) removeFile(f);
 });
 
 test('time: a time-blocks/1 file is a trial run, imported on confirm, shown in the lane of the week, changed and removed', async ({ page }) => {
@@ -123,3 +132,29 @@ test('time: a time-blocks/1 file is a trial run, imported on confirm, shown in t
     removeTree(dir);
   }
 });
+
+// The gaps of a day: the button of the day view lists the stretches between the entries, a text in a gap's field makes an
+// entry over exactly that stretch (the engine writes it), the gap is gone after it; light and dark, no finding of axe.
+for (const theme of ['light', 'dark'] as const) {
+  test(`time: the gaps of the day are listed and filled with a free text (${theme})`, async ({ page }) => {
+    mkdirSync(dirname(dayFile()), { recursive: true });
+    writeFileSync(dayFile(), ['- 09:00-10:00 work: Alpha', '- 11:00-12:00 work: Beta', ''].join('\n'));
+    await page.addInitScript((th) => localStorage.setItem('tasks-desktop.theme', th), theme);
+    const problems = await pair(page, '/#view=calendar');
+    await page.getByRole('combobox', { name: 'Show' }).selectOption('day');
+    await expect(page.locator('[data-timegrid="day"]')).toBeVisible();
+    await page.locator('[data-time-gaps-open]').click();
+    const row = page.locator('[data-time-gap="10:00"]');
+    await expect(row).toContainText('10:00–11:00 (1h)');
+    await expectAccessible(page, `the gaps of the day (${theme})`);
+
+    await row.locator('input').fill('Slack messages');
+    await row.locator('input').press('Enter');
+    await expect.poll(() => dayFilesOfToday().map((f) => readFileSync(f, 'utf8')).join('\n'), { timeout: WRITE_BUDGET }).toContain('10:00-11:00 work: Slack messages');
+    await expect(page.locator('[data-time-gap]')).toHaveCount(0, { timeout: WRITE_BUDGET });
+    await expect(page.locator('[data-time-gaps-none]')).toBeVisible();
+    await expectAccessible(page, `no gap left (${theme})`);
+    expect(await violations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+}

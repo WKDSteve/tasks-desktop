@@ -162,6 +162,32 @@ export function holdsOpen(doc: { open?: true; totals?: readonly { open?: true }[
   return doc !== null && (doc.open === true || (doc.totals ?? []).some((s) => s.open === true));
 }
 
+/** The shortest gap the list of a day shows, in minutes: every stretch of a minute or more (chosen by Stefan, 2026-12-16). */
+export const MIN_GAP = 1;
+
+/** A stretch of a day no entry covers, in minutes of the day. */
+export interface Gap {
+  start: number;
+  end: number;
+}
+
+/**
+ * The gaps of one day between its timed entries, as laid out for the grid (`layoutEntries`, so an entry has the end the
+ * grid gives it). This is display, not a rule: the same geometry as the columns of overlapping entries, from what the
+ * page already shows; the entry a gap becomes is written by the engine. Only gaps between two entries count (none
+ * before the first or after the last); overlapping or touching entries leave none; day-long entries are not in `placed`.
+ */
+export function gaps(placed: readonly Pick<PlacedEntry, 'start' | 'end'>[], least = MIN_GAP): Gap[] {
+  const out: Gap[] = [];
+  const sorted = [...placed].sort((a, b) => a.start - b.start || a.end - b.end);
+  let reach = -1;
+  for (const p of sorted) {
+    if (reach >= 0 && p.start - reach >= least) out.push({ start: reach, end: p.start });
+    reach = Math.max(reach, p.end);
+  }
+  return out;
+}
+
 /** The sums of one day, the engine's, in the order of the types (a type it does not list comes last). */
 export function sumsOf(sums: readonly TimeSum[], day: string): TimeSum[] {
   const order = (t: string): number => {

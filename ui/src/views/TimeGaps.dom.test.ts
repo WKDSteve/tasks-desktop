@@ -1,0 +1,131 @@
+// @vitest-environment jsdom
+// The list of the gaps of a day in the day view of the calendar: the button, a gap with its free text field, the entry a
+// text makes over exactly that stretch, nothing for an empty text, and the sentence when there is no gap. Every name is invented.
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { afterEach, describe, expect, it } from 'vitest';
+import { make, snapshot } from '../lib/appDouble';
+import type { TimeEntryItem } from '../lib/contract';
+import CalendarView from './CalendarView.svelte';
+
+type Made = ReturnType<typeof make>;
+
+const NOW = new Date('2026-11-20T10:00:00').getTime();
+const TODAY = '2026-11-20';
+const CAPS = ['meetings', 'meeting', 'meeting_ops', 'time_entries', 'time_ops'];
+
+function entry(n: number, start: string | null, end: string | null, more: Partial<TimeEntryItem> = {}): TimeEntryItem {
+  return {
+    id: `Zeit/${TODAY}#${n}`,
+    day: `Zeit/${TODAY}`,
+    area: 'Zeit',
+    date: TODAY,
+    all_day: start === null,
+    ...(start !== null ? { start, end } : {}),
+    minutes: 60,
+    type: 'work',
+    title: `Case ${n}`,
+    tags: [],
+    edited: false,
+    etag: 'sha256:0123456789abcdef',
+    ...more,
+  } as TimeEntryItem;
+}
+
+let mounted: ReturnType<typeof mount> | undefined;
+let made: Made | undefined;
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 4; i += 1) {
+    await tick();
+    flushSync();
+    await new Promise((r) => setTimeout(r, 0));
+  }
+}
+async function until(ok: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !ok(); i += 1) await settle();
+  expect(ok()).toBe(true);
+}
+
+const press = (el: Element, key: string): boolean => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+async function day(items: TimeEntryItem[]): Promise<{ m: Made; root: HTMLElement }> {
+  const m = make({ token: 't', now: NOW });
+  made = m;
+  m.hub.capabilities = CAPS;
+  m.hub.timeItems = items;
+  m.hub.doc = snapshot([]);
+  await m.app.start(null);
+  const root = document.createElement('div');
+  document.body.append(root);
+  mounted = mount(CalendarView, { target: root, props: { app: m.app } });
+  await settle();
+  press(root.querySelector(`td[data-day="${TODAY}"]`)!, 'd');
+  await until(() => root.querySelector('[data-timegrid]') !== null);
+  await settle();
+  return { m, root };
+}
+
+const open = async (root: HTMLElement): Promise<void> => {
+  root.querySelector<HTMLElement>('[data-time-gaps-open]')!.click();
+  await until(() => root.querySelector('[data-time-gaps]') !== null);
+};
+const submit = (row: HTMLElement): boolean => row.querySelector('form')!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }));
+const added = (m: Made): { date: string; entry: Record<string, unknown> }[] =>
+  m.hub.sent.flatMap((r) => r.ops).filter((o) => o.op === 'time_add') as unknown as { date: string; entry: Record<string, unknown> }[];
+
+afterEach(() => {
+  if (mounted) void unmount(mounted);
+  mounted = undefined;
+  made?.app.stop();
+  made = undefined;
+  document.body.replaceChildren();
+});
+
+describe('the gaps of a day', () => {
+  it('has its button in the day view', async () => {
+    const { root } = await day([entry(1, '09:00', '10:00')]);
+    expect(root.querySelector('[data-time-gaps-open]')).not.toBeNull();
+  });
+
+  it('lists the stretches between the entries, whatever type filter is set', async () => {
+    const { root } = await day([
+      entry(1, '09:00', '10:00'),
+      entry(2, '09:30', '10:30', { type: 'away' }),
+      entry(3, '13:00', '14:00'),
+      entry(4, '15:00', '16:00', { type: 'break' }),
+    ]);
+    const type = root.querySelector<HTMLSelectElement>('[data-calendar-time-type]')!;
+    type.value = 'work';
+    type.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    await open(root);
+    const rows = [...root.querySelectorAll<HTMLElement>('[data-time-gap]')];
+    expect(rows.map((r) => r.dataset.timeGap)).toEqual(['10:30', '14:00']);
+    expect(rows[0]!.textContent).toContain('10:30–13:00 (2h30m)');
+    expect(rows[0]!.querySelector('input')?.getAttribute('autocomplete')).toBe('off');
+    expect(rows[0]!.querySelector('datalist')).toBeNull();
+  });
+
+  it('makes an entry over exactly the gap from the text, and nothing from an empty text', async () => {
+    const { m, root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')]);
+    await open(root);
+    const row = root.querySelector<HTMLElement>('[data-time-gap="10:00"]')!;
+    const input = row.querySelector<HTMLInputElement>('input')!;
+    input.value = '   ';
+    submit(row);
+    await settle();
+    expect(added(m)).toHaveLength(0);
+    input.value = 'Slack messages';
+    submit(row);
+    await until(() => added(m).length > 0);
+    expect(added(m)[0]!.date).toBe(TODAY);
+    expect(added(m)[0]!.entry).toMatchObject({ type: 'work', start: '10:00', end: '11:00', title: 'Slack messages' });
+  });
+
+  it('says so in a sentence when there is no gap', async () => {
+    const { root } = await day([entry(1, '09:00', '10:00'), entry(2, '10:00', '11:00')]);
+    await open(root);
+    expect(root.querySelector('[data-time-gaps-none]')?.textContent).toContain('Keine Lücken');
+    expect(root.querySelector('[data-time-gap]')).toBeNull();
+  });
+});

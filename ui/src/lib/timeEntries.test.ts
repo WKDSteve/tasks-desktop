@@ -5,6 +5,7 @@ import {
   endFollowingStart,
   entryOf,
   formOf,
+  gaps,
   holdsOpen,
   hoursText,
   layoutEntries,
@@ -213,5 +214,26 @@ describe('typeKey', () => {
   it('names an unknown type as unknown', () => {
     expect(typeKey('work')).toBe('time.type.work');
     expect(typeKey('meeting')).toBe('time.type.unknown');
+  });
+});
+
+describe('gaps', () => {
+  const at = (start: number, end: number) => ({ start, end });
+  it('lists the stretches between two entries and none before the first or after the last', () => {
+    expect(gaps([at(540, 600), at(660, 720), at(780, 840)])).toEqual([at(600, 660), at(720, 780)]);
+  });
+  it('has none for no entry, one entry, touching or overlapping entries', () => {
+    expect(gaps([])).toEqual([]);
+    expect(gaps([at(540, 600)])).toEqual([]);
+    expect(gaps([at(540, 600), at(600, 660)])).toEqual([]);
+    expect(gaps([at(540, 660), at(600, 700)])).toEqual([]);
+  });
+  it('measures from the furthest end so far, whatever the order given', () => {
+    // 09:00-12:00 holds 10:00-11:00: the gap starts at 12:00
+    expect(gaps([at(780, 840), at(600, 660), at(540, 720)])).toEqual([at(720, 780)]);
+  });
+  it('ends at midnight when an entry ends there, and shows a gap of the least length only', () => {
+    expect(gaps([at(0, 60), at(61, 1440)])).toEqual([at(60, 61)]);
+    expect(gaps([at(0, 60), at(61, 1440)], 2)).toEqual([]);
   });
 });
