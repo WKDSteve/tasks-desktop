@@ -31,6 +31,22 @@ return {
         .. " now, and the block while it ran had the dashed lower edge?",
     },
     {
+      ask = "With an engine that keeps open entries (way B): 'End open' and Save writes '- HH:MM- work' (no end) into the"
+        .. " day file; the block of today grows with the line of now, minute by minute, and the sum of the day and Worktime"
+        .. " grow with it; the tab in the background for a few minutes and back: it shows the right length at once?",
+    },
+    {
+      ask = "The form of a timed entry, on today, on another day and before its beginning: 'Start now', 'End now' and"
+        .. " 'End open' are always there; each sets only its time (the day stays), an end before the beginning shows the"
+        .. " usual message and the buttons stay; 'All day' ticked, the time buttons are gone? An open entry on a day gone"
+        .. " by says that it counts nothing there?",
+    },
+    {
+      ask = "Worktime, 'End now' while nothing runs: it sets the end of the entry of today begun last to now (hint says"
+        .. " so); right after 'Work from now', in the same minute, it is disabled and says from when it can end; with an"
+        .. " open entry and a range both running, it ends the open one?",
+    },
+    {
       ask = "A calendar entry dragged with the mouse (body and lower edge), moved with Shift+arrow, onto another day, and"
         .. " Undo of the message each time: every step lands as dragged, Undo takes exactly one back?",
     },
