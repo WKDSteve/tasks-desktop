@@ -3,7 +3,8 @@
 -- backslash (Windows: pnpm itself is a shell script libuv cannot spawn) and `pnpm` elsewhere (a quick run in WSL2).
 -- Run: nvim -n -i NONE --headless -u NONE -l tools/check-testing-lua.lua  (exit 1 on a finding)
 
-local PNPM_STEPS = { "ui-install", "ui-check", "ui-test", "ui-build" }
+local PNPM_STEPS =
+  { "ui-install", "ui-check", "ui-test", "ui-build", "e2e", "web-test", "web-build", "web-e2e" }
 
 --- Load .testing.lua as if the system had the path separator `sep` (package.config starts with it).
 ---@param sep string

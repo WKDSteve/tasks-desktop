@@ -7,13 +7,36 @@
 -- Lua spec, so `--quick` has no spec selection to make: the quick profile is the part of the pipeline that is cheap and
 -- reaches every diff (format, the repository's own checks, svelte-check, vitest). The full profile adds clippy and the
 -- Rust tests. A worktree has no `target/` and no `node_modules`: start the run with CARGO_TARGET_DIR set to the target
--- of the main checkout (cargo locks it), pnpm links from its store. Not in a profile: the browser tests (`pnpm e2e`,
--- `pnpm web:e2e`, `testing sheets run --all`), the web engine against nvim and the phone page, which need Chrome, the
--- pinned engine and the mobile lock; the CI workflows run them on the runner.
+-- of the main checkout (cargo locks it), pnpm links from its store.
+--
+-- The profile `browser` (never the default, `--profile=browser`) is what the CI runs in the browser and web jobs, on
+-- this machine: the hub with the interface and the phone page, the browser tests of the hub (`pnpm e2e`), the web
+-- variant (the engine in wasmoon against nvim, `pnpm web:test` with TASKS_WEB_COMPARE, and `pnpm web:e2e`) and the test
+-- sheets (`--all --engine browser --strict`; the live sheets stay out by themselves, link-start-error is a desktop
+-- sheet). The tests take the engine at the pins of engine.lock, cloned into target/engine/ (tools/browser-profile.py
+-- engine), as the CI does; the sheets take it as the machine finds it (.testing.lua `sheets.apps`). `stage` copies the
+-- hub and setup-hub from CARGO_TARGET_DIR into target/debug of the tree, where ui/e2e/hub.ts and the sheets start
+-- them. Not in it: the phone at the cable (`pnpm e2e:device`, needs adb and the phone) and the browsers Firefox and
+-- WebKit of web:e2e when the Claude app hides %LOCALAPPDATA% (set PLAYWRIGHT_BROWSERS_PATH, CLAUDE.md).
 
 -- On Windows pnpm is a shell script libuv cannot spawn, so the step starts the pnpm.cmd shim; elsewhere (a quick run in
 -- WSL2) it is `pnpm`. tools/check-testing-lua.lua holds this to both systems.
-local pnpm = package.config:sub(1, 1) == "\\" and "pnpm.cmd" or "pnpm"
+local windows = package.config:sub(1, 1) == "\\"
+local pnpm = windows and "pnpm.cmd" or "pnpm"
+local exe = windows and ".exe" or ""
+
+-- the engine of the browser tests: the clones of `browser-profile.py engine`, never the checkouts under REPOS_DIR
+local engine_env = {
+  TASKS_ENGINE_DIR = "${root}/target/engine/tasks.nvim",
+  LIB_NVIM_DIR = "${root}/target/engine/lib.nvim",
+  TASKS_DESKTOP_REQUIRE_ENGINE = "1",
+}
+local compare_env = {
+  TASKS_ENGINE_DIR = engine_env.TASKS_ENGINE_DIR,
+  LIB_NVIM_DIR = engine_env.LIB_NVIM_DIR,
+  TASKS_DESKTOP_REQUIRE_ENGINE = "1",
+  TASKS_WEB_COMPARE = "1",
+}
 
 return {
   ci = {
@@ -22,6 +45,19 @@ return {
       fast = { "fmt", "control-chars", "process-starts", "color-literals", "testing-lua" },
       quick = { "fast", "ui-install", "ui-check", "ui-test" },
       full = { "quick", "ui-build", "clippy", "rust-test", "hub-testkit" },
+      browser = {
+        "ui-install",
+        "mobile",
+        "ui-build",
+        "hub-build",
+        "stage",
+        "engine",
+        "e2e",
+        "web-test",
+        "web-build",
+        "web-e2e",
+        "sheets",
+      },
     },
     steps = {
       fmt = { run = { "cargo", "fmt", "--check" } },
@@ -85,6 +121,47 @@ return {
         run = { "cargo", "test", "--locked", "-p", "hub-testkit", "--", "--test-threads=1" },
         timeout = "40m",
       },
+      -- the profile browser: the phone page goes into the hub (crates/tasks-hub/build.rs), as in the job hub of ci.yml
+      mobile = { run = { "python", "tools/build-mobile.py" }, timeout = "10m" },
+      -- the hub of the browser tests and the hub of the sheets (the example setup-hub), in one build
+      ["hub-build"] = {
+        run = {
+          "cargo",
+          "build",
+          "--locked",
+          "-p",
+          "tasks-hub",
+          "--bin",
+          "tasks-hub",
+          "--example",
+          "setup-hub",
+        },
+        timeout = "30m",
+      },
+      stage = {
+        run = {
+          "python",
+          "tools/browser-profile.py",
+          "stage",
+          "tasks-hub" .. exe,
+          "examples/setup-hub" .. exe,
+        },
+        timeout = "2m",
+      },
+      engine = { run = { "python", "tools/browser-profile.py", "engine" }, timeout = "5m" },
+      e2e = { run = { pnpm, "--dir", "ui", "e2e" }, env = engine_env, timeout = "60m" },
+      ["web-test"] = {
+        run = { pnpm, "--dir", "ui", "web:test" },
+        env = compare_env,
+        timeout = "20m",
+      },
+      ["web-build"] = {
+        run = { pnpm, "--dir", "ui", "web:build" },
+        env = engine_env,
+        timeout = "10m",
+      },
+      ["web-e2e"] = { run = { pnpm, "--dir", "ui", "web:e2e" }, env = engine_env, timeout = "30m" },
+      sheets = { preset = "sheets", args = { "--all", "--engine", "browser", "--strict" } },
     },
   },
   sheets = {
