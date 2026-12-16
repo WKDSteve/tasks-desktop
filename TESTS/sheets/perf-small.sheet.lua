@@ -11,7 +11,8 @@
 --                         Project usable (that is the "choice of the vault" a person waits for); cold, with the vault
 --                         just written and read the first time
 --   start (warm): ...     the same start again, the page loaded anew in its tab after the first one (the hub has read
---                         the vault, the session is kept, no pairing): the start of a day with the app
+--                         the vault, the session is kept, no pairing, the chunks come from the cache of the browser):
+--                         the start of a day with the app
 --   api: ...              one request of the page to the hub, timed in the page: a write that changes nothing (the
 --                         engine call alone, no scan after it), a status change, a new task, a task done, a task moved
 --                         in its list and to another area (each of these is the answer of the hub; the scan runs behind
@@ -252,6 +253,15 @@ local function start_steps(label, pairing)
     }
   if pairing then
     steps[#steps + 1] = start(label, "paired (session exchanged)", "/\\/auth\\/exchange$/", "responseEnd")
+  else
+    -- The page is loaded again with the code of the link still in its address: the kept session must win, or this would
+    -- be a second pairing and no warm start.
+    steps[#steps + 1] = {
+      measure = "window.__perf.entries(/\\/auth\\/exchange$/).length",
+      name = label .. " - pairings (none with the kept session)",
+      unit = "calls",
+      max = 0,
+    }
   end
   local rest = {
       start(label, "snapshot answered", "/\\/api\\/tasks\\/snapshot$/", "responseEnd"),
@@ -307,7 +317,8 @@ local sheet = {
     },
   }, start_steps("start", true)), {
     -- The start once more, with a vault the hub has read (the scan of the first start): the page loaded again in the
-    -- same tab, its session kept, as a person opens the page while the hub runs. The first start is the cold case (the
+    -- same tab, its session kept, as a person opens the page while the hub runs (the cache of the browser is warm too: the
+    -- chunks of the page come from it). The first start is the cold case (the
     -- vault written just before, read the first time under the virus scanner); this one is what a day with the app
     -- looks like (tasks-desktop/startmessung-mit-warmem-vault).
     { expect = "(setTimeout(() => location.reload(), 0), true)", note = "the page loaded again" },
@@ -336,7 +347,7 @@ local sheet = {
     -- What the person waits for after a write: the answer and then the next read of the list that has the change (the
     -- scan runs behind the answer, so a read right after it may still show the old status; it is asked again).
     api(
-      "api - status change until the list shows it",
+      "api - status change until a read of the list has it",
       "const want = p.flip(); return p.timed(async () => { p.changed(await p.op([{ op: 'set', id: '"
         .. OTHER
         .. "', patch: { status: want } }])); "
