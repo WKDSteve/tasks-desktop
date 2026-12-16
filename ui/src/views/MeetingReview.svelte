@@ -2,9 +2,11 @@
   // The list of the tile Follow-up (concept 7.5), loaded when the tile first has a meeting to name: each meeting that is
   // over and still planned, or done without a result. Its title opens its page (on the tab Result); "Mark as done" closes
   // a planned one (`meeting_close`, taken back by the toast); "No result is fine" puts it away in this browser only.
+  // An occurrence of a series carries its sign, as in the calendar; one without a file (`virtual`) has a dotted frame.
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
   import { whenText } from '../lib/meetings';
+  import { seriesNote } from '../lib/series';
   import { markHidden } from '../lib/text';
 
   let { app }: { app: App } = $props();
@@ -26,6 +28,9 @@
   {#each app.review as m (m.id)}
     <li>
       <button type="button" class="link" onclick={() => app.openMeeting(m.id)}>{markHidden(m.title)}</button>
+      {#if m.series}<span class="series" class:virtual={m.virtual === true} data-series={m.series} title={seriesNote(app.lang, m)}
+          ><span aria-hidden="true">↻</span><span class="sr-only">{seriesNote(app.lang, m)}</span></span
+        >{/if}
       <span class="muted">{whenText(m, t('meeting.all_day'))}{m.status === 'done' ? ` · ${t('review.no_result')}` : ''}</span>
       {#if canWrite && m.status === 'planned'}
         <button type="button" class="clear" disabled={app.locked} onclick={() => close(m.id, m.etag)}>{t('review.close')}</button>
@@ -57,6 +62,18 @@
   .muted {
     color: var(--muted);
     font-size: 0.85rem;
+  }
+  .series {
+    color: var(--muted);
+    font-size: 0.85rem;
+    padding: 0 0.2rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+  }
+  /* An occurrence of a series without a file: computed, nothing entered yet. */
+  .series.virtual {
+    border-style: dotted;
+    border-color: var(--muted);
   }
   button.link {
     border: 0;

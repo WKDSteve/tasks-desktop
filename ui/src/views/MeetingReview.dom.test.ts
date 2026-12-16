@@ -55,7 +55,7 @@ function meeting(id: string, day: string, status: 'planned' | 'done', more: Part
   } as MeetingEntry;
 }
 
-async function overview(caps: string[], prefs = new Map<string, string>()): Promise<{ m: Made; target: HTMLElement; prefs: Map<string, string> }> {
+async function overview(caps: string[], prefs = new Map<string, string>(), items?: MeetingEntry[]): Promise<{ m: Made; target: HTMLElement; prefs: Map<string, string> }> {
   const m = make({ token: 't', now: NOW, prefs });
   made = m;
   m.hub.capabilities = caps;
@@ -73,7 +73,7 @@ async function overview(caps: string[], prefs = new Map<string, string>()): Prom
     },
     estimate: { tasks: 1, days: 0, n_with_effort: 0, n_without_effort: 1, value: 0, n_with_value: 0, quick_wins: [], unestimated: [] },
   } as unknown as Snapshot;
-  m.hub.meetingItems = [
+  m.hub.meetingItems = items ?? [
     meeting('pub/over', '2026-11-18', 'planned'),
     meeting('pub/empty', '2026-11-19', 'done'),
     meeting('pub/with-result', '2026-11-19', 'done', { has_result: true }),
@@ -117,6 +117,25 @@ describe('the tile Follow-up', () => {
     expect(m.hub.sent).toHaveLength(1);
     expect(JSON.parse(prefs.get('tasks-desktop.review-dismissed') ?? '[]')).toEqual(['pub/empty']);
     await vi.waitFor(() => expect(tile(target)).toBeNull());
+  });
+
+  it('marks an occurrence of a series, and one without a file apart, also for a screen reader', async () => {
+    const { target } = await overview(['meetings', 'meeting', 'meeting_ops', 'meeting_series'], new Map(), [
+      meeting('pub/single', '2026-11-17', 'planned'),
+      meeting('pub/weekly-2026-11-12', '2026-11-12', 'done', { series: 'pub/weekly' }),
+      meeting('pub/weekly@2026-11-19', '2026-11-19', 'planned', { series: 'pub/weekly', virtual: true, file: '' }),
+    ]);
+    await vi.waitFor(() => expect(tile(target)?.querySelectorAll('li')).toHaveLength(3));
+    const row = (id: string) => [...tile(target)!.querySelectorAll('li')].find((li) => li.textContent?.includes(`Meeting ${id}`))!;
+    expect(row('pub/single').querySelector('[data-series]')).toBeNull();
+    const withFile = row('pub/weekly-2026-11-12').querySelector('[data-series]')!;
+    expect(withFile.getAttribute('data-series')).toBe('pub/weekly');
+    expect(withFile.classList.contains('virtual')).toBe(false);
+    expect(withFile.querySelector('.sr-only')?.textContent).toBe('Serie');
+    const computed = row('pub/weekly@2026-11-19').querySelector('[data-series]')!;
+    expect(computed.classList.contains('virtual')).toBe(true);
+    expect(computed.querySelector('.sr-only')?.textContent).toBe('Serie, noch ohne Datei');
+    expect(computed.getAttribute('title')).toBe('Serie, noch ohne Datei');
   });
 
   it('reads nothing and is not there without the meetings of the engine', async () => {
