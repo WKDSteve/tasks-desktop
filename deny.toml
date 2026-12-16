@@ -8,7 +8,15 @@ all-features = false
 # Known vulnerabilities and unmaintained crates are errors.
 unmaintained = "all"
 yanked = "deny"
-ignore = []
+ignore = [
+    # zbus 5 (and its zvariant, zbus_names) is unmaintained; it enters only on Linux, through tauri-plugin-single-instance
+    # and tauri-plugin-opener of the shell (crates/tasks-app). Unmaintained, not a vulnerability: kept until the plugins
+    # take zbus 6 (task tasks-desktop/zbus-6-in-den-tauri-plugins-ausnahmen-in-deny-toml-entfernen). A vulnerability is
+    # never ignored here.
+    { id = "RUSTSEC-2026-0370", reason = "unmaintained zbus 5, Linux only, via the Tauri plugins of the shell" },
+    { id = "RUSTSEC-2026-0371", reason = "unmaintained zbus 5, Linux only, via the Tauri plugins of the shell" },
+    { id = "RUSTSEC-2026-0372", reason = "unmaintained zbus 5, Linux only, via the Tauri plugins of the shell" },
+]
 
 [licenses]
 confidence-threshold = 0.9
@@ -28,6 +36,11 @@ allow = [
     # quoted_printable (the encoding of the text of a mail, lettre's builder; src/smtp.rs) is under the Zero-Clause BSD
     # license: MIT without even the notice to keep.
     "0BSD",
+    # The Tauri 2 tree of the shell (crates/tasks-app; tauri-utils, wry, dirs): cssparser, cssparser-macros,
+    # dtoa-short, selectors and option-ext are MPL-2.0 (file-level copyleft: changes to those files stay open, linking
+    # is free), foldhash is Zlib (permissive). The same exception as docmap-desktop.
+    "MPL-2.0",
+    "Zlib",
 ]
 
 [bans]
