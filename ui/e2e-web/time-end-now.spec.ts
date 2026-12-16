@@ -63,11 +63,20 @@ test('an entry running now is marked, and "end now" writes the minute of now', a
   await expect.poll(async () => (await disk(page))[file]).toContain('- 09:30-10:07 work: Endnow e001');
   await expect(running).not.toHaveAttribute('data-running');
 
-  // an entry that begins after now offers no "end now"
+  // an entry that begins after now has "start now", "end now" and "end open" all the same (Stefan's wish of
+  // 2026-12-16): "end now" before its beginning sets the time only, and the form says the span is none
   await grid.locator(`.entry[data-time-entry="lib.nvim/${today()}#2"]`).click();
   await expect(form).toBeVisible();
   await expect(form.locator('[data-time-end-open]')).toBeVisible();
-  await expect(form.locator('[data-time-end-now]')).toHaveCount(0);
+  await expect(form.locator('[data-time-start-now]')).toBeVisible();
+  await form.locator('[data-time-end-now]').click();
+  await expect(form.locator('[data-time-end]')).toHaveValue('10:07');
+  await expect(form.locator('#time-entry-bad')).toBeVisible();
+  await expect(form.locator('[data-time-save]')).toBeDisabled();
+  await form.locator('[data-time-start-now]').click();
+  await expect(form.locator('[data-time-start]')).toHaveValue('10:07');
+  await expect(form.locator('[data-time-date]')).toHaveValue(today());
+  expect(await violations(page)).toEqual([]);
 
   expect(seen.errors).toEqual([]);
 });

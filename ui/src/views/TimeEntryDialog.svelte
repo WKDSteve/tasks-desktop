@@ -10,7 +10,7 @@
   import { translate, type Key } from '../lib/i18n';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { stepOf } from '../lib/gridStep';
-  import { endNow, openEnd } from '../lib/timeEnd';
+  import { openEnd } from '../lib/timeEnd';
   import { endFollowingStart, minutesOf, TIME_REASONS, TIME_TYPES, type TimeEntryForm } from '../lib/timeEntries';
   import { wallTime } from '../lib/zones';
 
@@ -52,14 +52,10 @@
   // beginning and a step of the grid, a plain range until "end now" sets the end, said under the field so that the
   // press is seen even when the end was that already. "End now" is offered on the day of the entry once now is after
   // its beginning, and takes the minute of the click (it closes an open entry).
-  // a minute passing while the form is open offers "end now" once the beginning is reached, as the line of now moves
-  let minute = $state(0);
-  $effect(() => {
-    const timer = setInterval(() => (minute += 1), 60_000);
-    return () => clearInterval(timer);
-  });
-  const nowText = (): string => (void minute, wallTime(app.nowMs()));
-  const nowOffered = $derived(form !== null && !form.allDay && endNow(form.date, form.start, nowText()) !== null);
+  // "Start now" and "end now" (Stefan's wish of 2026-12-16): always there for a timed entry, each sets the time of its
+  // field to the minute of the click and nothing else (the day stays); a span that is none then says so like a typed
+  // one (`badTime`), the button stays.
+  const nowClock = (): string => wallTime(app.nowMs()).slice(11, 16);
   /** Way A: the end "end open" put in, said under the field until the form changes it. */
   let provisional = $state<string | null>(null);
   function endOpen(): void {
@@ -76,11 +72,13 @@
   }
   function endAtNow(): void {
     if (!form) return;
-    const end = endNow(form.date, form.start, nowText());
-    if (end === null) return;
-    form.end = end;
+    form.end = nowClock();
     form.open = false;
     provisional = null;
+  }
+  function startAtNow(): void {
+    if (!form) return;
+    form.start = nowClock();
   }
 
   async function save(e: SubmitEvent): Promise<void> {
@@ -179,9 +177,8 @@
                 data-hint={t(app.canOpenTime ? 'hint.form.time.end_open.live' : 'hint.form.time.end_open')}
                 data-time-end-open>{t('time.form.end_open')}</button
               >
-              {#if nowOffered}
-                <button type="button" onclick={endAtNow} data-hint={t('hint.form.time.end_now')} data-time-end-now>{t('time.form.end_now')}</button>
-              {/if}
+              <button type="button" onclick={startAtNow} data-hint={t('hint.form.time.start_now')} data-time-start-now>{t('time.form.start_now')}</button>
+              <button type="button" onclick={endAtNow} data-hint={t('hint.form.time.end_now')} data-time-end-now>{t('time.form.end_now')}</button>
             </div>
           {/if}
           <p id="time-entry-bad" class="bad" class:hidden={!badTime} role="status">{t('time.form.bad_time')}</p>

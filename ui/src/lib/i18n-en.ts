@@ -257,6 +257,7 @@ const en = {
   'time.form.end': 'To',
   'time.form.end_open': 'End open',
   'time.form.end_now': 'End now',
+  'time.form.start_now': 'Start now',
   'time.form.end_is_open': 'open',
   'time.form.end_open_set': 'End for now {end}: set it with “End now”.',
   'time.open': 'open',

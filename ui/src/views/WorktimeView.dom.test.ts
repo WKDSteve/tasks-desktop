@@ -566,10 +566,22 @@ describe('Worktime: end now', () => {
     expect(endButton(root)!.dataset.hint).toMatch(/„(Reise|Fahrt|Unterwegs)[^“]*“/);
   });
 
-  it('is not offered while nothing runs, nor without time_ops', async () => {
-    const { root } = await show(CAPS, new Map(), NOW, [{ ...ITEM, start: '08:00', end: '09:00' }]);
+  it('is always there: while nothing runs it sets the end of the entry of today begun last to now', async () => {
+    const DONE = { ...ITEM, start: '08:00', end: '09:00' };
+    const { m, root } = await show(CAPS, new Map(), NOW, [DONE]);
+    await until(() => endButton(root)?.disabled === false);
+    expect(endButton(root)!.dataset.hint).toContain('Nichts läuft');
+    endButton(root)!.click();
+    await until(() => m.hub.sent.length > 0);
+    expect(m.hub.sent.at(-1)!.ops).toEqual([{ op: 'time_set', id: DONE.id, patch: { start: '08:00', end: '10:00' }, if_match: DONE.etag }]);
+  });
+
+  it('stays, disabled, when no entry of today has begun before now, and is not there without time_ops', async () => {
+    const { root } = await show(CAPS, new Map(), NOW, [{ ...ITEM, start: '11:00', end: '12:00' }]);
     await settle();
-    expect(endButton(root)).toBeNull();
+    expect(endButton(root)).not.toBeNull();
+    expect(endButton(root)!.disabled).toBe(true);
+    expect(endButton(root)!.dataset.hint).toContain('kein Ende zu setzen');
     if (mounted) void unmount(mounted);
     made?.app.stop();
     document.body.replaceChildren();

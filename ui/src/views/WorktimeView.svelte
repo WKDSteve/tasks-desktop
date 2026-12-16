@@ -265,14 +265,17 @@
       });
     return () => abort.abort();
   });
-  const endingNow = (): { entry: TimeEntryItem; end: string } | null => {
+  // Always there (Stefan's wish of 2026-12-16): while nothing runs it sets the end of the entry of today begun last
+  // before now to now (`running` false); without such an entry it stays, disabled, and says why.
+  const endingNow = (): { entry: TimeEntryItem; end: string; running: boolean } | null => {
     if (!canQuick) return null;
     const at = wallTime(app.nowMs());
-    const last = (todayDoc?.items ?? [])
-      .filter((e) => runningAt(e, at))
-      .toSorted((a, b) => (b.start ?? '').localeCompare(a.start ?? ''))[0];
+    const latest = (list: TimeEntryItem[]): TimeEntryItem | undefined => list.toSorted((a, b) => (b.start ?? '').localeCompare(a.start ?? ''))[0];
+    const items = todayDoc?.items ?? [];
+    const running = latest(items.filter((e) => runningAt(e, at)));
+    const last = running ?? latest(items.filter((e) => !e.all_day && e.date === at.slice(0, 10) && endNow(e.date, e.start ?? '', at) !== null));
     const end = last?.start ? endNow(last.date, last.start, at) : null;
-    return last && end ? { entry: last, end } : null;
+    return last && end ? { entry: last, end, running: running !== undefined } : null;
   };
   const ending = $derived((void minute, endingNow()));
   const endingName = (e: TimeEntryItem): string => e.title || t(typeKey(e.type) as Key);
@@ -348,12 +351,14 @@
                 >{t('worktime.lunch', { n: lunchLength(app) })}</button
               >
             {/if}
-            {#if ending !== null}
+            {#if canQuick && app.timeArea !== ''}
               <button
                 type="button"
                 onclick={takeEnd}
-                disabled={app.locked}
-                data-hint={t('worktime.end.hint', { what: endingName(ending.entry), start: ending.entry.start ?? '', end: ending.end })}
+                disabled={app.locked || ending === null}
+                data-hint={ending === null
+                  ? t('worktime.end.none')
+                  : t(ending.running ? 'worktime.end.hint' : 'worktime.end.hint_last', { what: endingName(ending.entry), start: ending.entry.start ?? '', end: ending.end })}
                 data-worktime-end>{t('worktime.end')}</button
               >
             {/if}

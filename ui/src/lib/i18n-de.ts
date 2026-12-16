@@ -259,6 +259,7 @@ const de: Record<MainKey, string> = {
   'time.form.end': 'Bis',
   'time.form.end_open': 'Ende offen',
   'time.form.end_now': 'Ende jetzt',
+  'time.form.start_now': 'Anfang jetzt',
   'time.form.end_is_open': 'offen',
   'time.form.end_open_set': 'Ende vorläufig {end}: mit „Ende jetzt“ setzen.',
   'time.open': 'offen',

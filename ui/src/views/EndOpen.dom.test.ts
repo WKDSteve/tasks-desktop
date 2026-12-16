@@ -3,8 +3,8 @@
 // decision of 2026-12-16) "end open" leaves the entry without an end (the field says "open", the request has
 // `open: true`), a second press gives it an end again, and "end now" closes it. Without it (way A of 2026-12-14) an
 // entry begun before its end is known is the beginning and one step of the grid, a plain range, said under the field;
-// "end now" later sets the end to the minute of the click, offered only on the day of the entry once now is after its
-// beginning. Every name is invented.
+// "end now" later sets the end to the minute of the click. "Start now" and "end now" are always there for a timed entry
+// (Stefan's wish of 2026-12-16) and set only the time of their field. Every name is invented.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
@@ -134,24 +134,52 @@ describe('end open and end now', () => {
     expect(root.querySelector('[data-time-save]')?.hasAttribute('disabled')).toBe(false);
   });
 
-  it('end now comes once the beginning is reached while the form is open', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    const root = await form('2026-11-24', '10:38');
-    expect(root.querySelector('[data-time-end-now]')).toBeNull();
-    const later = new Date('2026-11-24T10:40:00').getTime();
-    (made!.app.env as { now: () => number }).now = () => later;
-    vi.advanceTimersByTime(60_000);
-    await settle();
-    expect(root.querySelector('[data-time-end-now]')).not.toBeNull();
+  it('start now and end now are always there for a timed entry: another day, before the beginning, an open one', async () => {
+    for (const [date, start] of [
+      ['2026-11-23', '09:10'],
+      ['2026-11-24', '11:00'],
+      ['2026-11-25', '08:00'],
+    ] as const) {
+      const root = await form(date, start, 'quarter', true);
+      expect(root.querySelector('[data-time-start-now]'), `${date} ${start}`).not.toBeNull();
+      expect(root.querySelector('[data-time-end-now]'), `${date} ${start}`).not.toBeNull();
+      expect(root.querySelector('[data-time-end-open]'), `${date} ${start}`).not.toBeNull();
+      click(root, '[data-time-end-open]');
+      expect(root.querySelector('[data-time-end-now]'), 'open').not.toBeNull();
+      expect(root.querySelector('[data-time-start-now]'), 'open').not.toBeNull();
+      void unmount(mounted!);
+      made!.app.stop();
+      mounted = undefined;
+    }
   });
 
-  it('end now is not offered on another day nor before the beginning', async () => {
-    let root = await form('2026-11-23', '09:10');
+  it('they set only the time of their field to the minute of now: the day stays, a span that is none says so', async () => {
+    const root = await form('2026-11-23', '11:00');
+    const date = () => root.querySelector<HTMLInputElement>('[data-time-date]')!.value;
+    const start = () => root.querySelector<HTMLInputElement>('[data-time-start]')!.value;
+    const bad = () => root.querySelector('#time-entry-bad')!.classList.contains('hidden');
+    // end now before the beginning: the end is 10:37, the form says the span is none, the button stays
+    click(root, '[data-time-end-now]');
+    expect(end(root)).toBe('10:37');
+    expect(start()).toBe('11:00');
+    expect(date()).toBe('2026-11-23');
+    expect(bad()).toBe(false);
+    expect(root.querySelector('[data-time-save]')?.hasAttribute('disabled')).toBe(true);
+    expect(root.querySelector('[data-time-end-now]')).not.toBeNull();
+    // start now: the beginning is 10:37 as well, the end stays
+    click(root, '[data-time-start-now]');
+    expect(start()).toBe('10:37');
+    expect(end(root)).toBe('10:37');
+    expect(date()).toBe('2026-11-23');
+    expect(root.querySelector('[data-time-start-now]')).not.toBeNull();
+  });
+
+  it('a day-long entry has neither: it has no time', async () => {
+    const root = await form('2026-11-24', '09:10');
+    const box = root.querySelector<HTMLInputElement>('[data-time-allday]')!;
+    box.click();
+    flushSync();
+    expect(root.querySelector('[data-time-start-now]')).toBeNull();
     expect(root.querySelector('[data-time-end-now]')).toBeNull();
-    void unmount(mounted!);
-    made!.app.stop();
-    root = await form('2026-11-24', '11:00');
-    expect(root.querySelector('[data-time-end-now]')).toBeNull();
-    expect(root.querySelector('[data-time-end-open]')).not.toBeNull();
   });
 });
