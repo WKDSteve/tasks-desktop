@@ -13,14 +13,16 @@ import { STATE } from './global';
 import { expectAccessible } from './a11y';
 import en from '../src/lib/i18n-en';
 import hintsEn from '../src/lib/i18n-hints-en';
+import viewsEn from '../src/lib/i18n-views-en';
+import type { View } from '../src/lib/app.svelte';
 
 test.use({ locale: 'en-US' });
 
 const state = (): { token: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string };
 
 // The keys a text node or a label could show by mistake: dotted keys only ("nav.today"), a bare word could be a word.
-// The explanations (`hint.*`) are a chunk loaded after the first paint: their keys count too.
-const KEYS = [...Object.keys(en), ...Object.keys(hintsEn)].filter((key) => key.includes('.'));
+// The explanations (`hint.*`) and the words of the views are chunks loaded later: their keys count too.
+const KEYS = [...Object.keys(en), ...Object.keys(hintsEn), ...Object.keys(viewsEn)].filter((key) => key.includes('.'));
 
 /** Watch the page from its first paint for a text, a label or a title that is a key; `window.__keysSeen` has them. */
 async function watchKeys(page: Page): Promise<void> {
@@ -144,3 +146,48 @@ test('the explanations come after the first paint: before them no popup, no key 
   expect(await keysSeen(page)).toEqual([]);
 });
 
+
+// Every view of the page, started in each language: its words come with it (`loadViewWords`, a chunk of their own,
+// `Lazy`), so no key shows, neither while the chunk is on its way nor after. Six views to a case: a start each.
+const VIEWS: readonly View[] = [
+  'today', 'list', 'board', 'plan', 'inbox', 'abnahme', 'cross', 'tree', 'meetings', 'contacts', 'lists', 'calendar',
+  'taskcalendar', 'timeline', 'worktime', 'reminders', 'stats', 'statsareas', 'statshistory', 'statsfigures', 'done',
+  'views', 'repos', 'repostatus', 'paths', 'pathmap', 'competences', 'badges', 'rewards', 'evidence', 'learn',
+  'learnnext', 'learnstats', 'learntime', 'learnnotes', 'reports', 'references',
+];
+const VIEW_BATCH = 6;
+const VIEW_WORDS = (lang: string) => new RegExp(`/assets/i18n-views-${lang}-[^/]+\\.js$`);
+
+for (const lang of ['en', 'de'] as const) {
+  for (let at = 0; at < VIEWS.length; at += VIEW_BATCH) {
+    const views = VIEWS.slice(at, at + VIEW_BATCH);
+    test(`every view in ${lang} shows its words and no key: ${views.join(', ')}`, async ({ page }) => {
+      await watchKeys(page);
+      await page.addInitScript(
+        ([token, l]) => {
+          sessionStorage.setItem('tasks-desktop.session', token);
+          localStorage.setItem('tasks-desktop.lang', l);
+        },
+        [state().token, lang] as const,
+      );
+      // The words of the views held back for a moment each time, so that a view drawn before them would show its keys.
+      let asked = 0;
+      await page.route(VIEW_WORDS(lang), async (route) => {
+        asked += 1;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await route.continue().catch(() => undefined);
+      });
+      const bar = page.getByRole('menubar').getByRole('menuitem');
+      for (const view of views) {
+        await page.goto('about:blank');
+        await page.goto(`/#view=${view}`);
+        await expect(bar).toHaveText(lang === 'de' ? GERMAN : ENGLISH);
+        // The view is drawn: its heading has its word, and nothing waits for a chunk that failed.
+        await expect(page.locator('main h1').first()).not.toBeEmpty();
+        await expect.poll(() => asked, view).toBeGreaterThan(0);
+        await expect(page.locator('p.failed')).toHaveCount(0);
+        expect(await keysSeen(page), view).toEqual([]);
+      }
+    });
+  }
+}

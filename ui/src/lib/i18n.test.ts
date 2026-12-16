@@ -4,9 +4,14 @@ import de from './i18n-de';
 import en from './i18n-en';
 import hintsDe from './i18n-hints-de';
 import hintsEn from './i18n-hints-en';
+import viewsDe from './i18n-views-de';
+import viewsEn from './i18n-views-en';
 
-// both chunks of each language: the words of the start and the explanations after it
-const dictionaries: Record<'en' | 'de', Record<PageKey, string>> = { en: { ...en, ...hintsEn }, de: { ...de, ...hintsDe } };
+// the chunks of each language: the words of the start, the explanations after it and the words of the views
+const dictionaries: Record<'en' | 'de', Record<PageKey, string>> = {
+  en: { ...en, ...hintsEn, ...viewsEn },
+  de: { ...de, ...hintsDe, ...viewsDe },
+};
 
 describe('i18n', () => {
   it('has the same keys and the same placeholders in both languages', () => {

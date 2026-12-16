@@ -3,7 +3,7 @@
   // dialog that goes away with its element would not give the focus back.
   import { untrack, type Component } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { translate } from '../lib/i18n';
+  import { loadViewWords, translate, viewWordsLoaded } from '../lib/i18n';
 
   let {
     app,
@@ -25,8 +25,9 @@
   } = $props();
 
   // A module that has come is drawn without the turn the promise would take, but only once it is wanted: a dialog is
-  // not drawn before it is opened.
-  const ready = () => (when ? (load.loaded?.()?.default ?? null) : null);
+  // not drawn before it is opened. The words of the views that load on demand are a chunk of their own (i18n.ts
+  // `loadViewWords`): a view is drawn only once they are there too, so that it never shows a key.
+  const ready = () => (when && viewWordsLoaded(app.lang) ? (load.loaded?.()?.default ?? null) : null);
   let Loaded = $state.raw<Component<{ app: App } & Extra> | null>(untrack(ready));
   // The hub may have been stopped or replaced since the page came (the name of a chunk is that of its build): only
   // loading the page anew helps, and the page says so instead of staying empty.
@@ -40,8 +41,8 @@
       Loaded = at;
       return;
     }
-    load().then(
-      (module) => {
+    Promise.all([load(), loadViewWords(app.lang)]).then(
+      ([module]) => {
         Loaded = module.default;
       },
       () => {

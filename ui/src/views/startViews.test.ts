@@ -5,59 +5,10 @@
 // reaches, whatever its name: `lazyImports.test.ts` only knows the views it lists. A dynamic `import()` and an
 // `import type` are not followed. A view is a component named `*View.svelte`.
 import { describe, expect, it } from 'vitest';
-
-/** The sources of the page by their path below `src` (`App.svelte`, `views/Today.svelte`). */
-const SOURCES: Record<string, string> = Object.fromEntries(
-  Object.entries(
-    import.meta.glob<string>(['/src/**/*.ts', '/src/**/*.svelte', '!/src/**/*.test.ts'], {
-      query: '?raw',
-      import: 'default',
-      eager: true,
-    }),
-  ).map(([path, text]) => [path.slice('/src/'.length), text]),
-);
+import { ENTRIES, SOURCES, startFiles, staticImports } from './startGraph';
 
 /** Views that may be in the start: none. Today, the start view, is `Today.svelte` and no `*View`. */
 const START_VIEWS: readonly string[] = [];
-
-// `import X from './a'`, `import { a } from './a'`, `import './a.css'`, `export { a } from './a'`: static. `import type`
-// and `export type` are erased; `import('./a')` has a bracket and is a chunk of its own.
-const STATIC = /^\s*(?:import|export)\s+(?!type\s)(?:[^'";]*?\sfrom\s*)?['"]([^'"]+)['"]/gm;
-
-/** The relative imports of a source file that are kept in the build. */
-function staticImports(text: string): string[] {
-  return [...text.matchAll(STATIC)].flatMap((m) => (m[1]?.startsWith('.') ? [m[1]] : []));
-}
-
-/** `views/a.svelte` + `../lib/b` = `lib/b`, then the file it names (`lib/b.ts`, `lib/app.svelte.ts`). */
-function resolveImport(from: string, spec: string): string | null {
-  const parts = from.split('/').slice(0, -1);
-  for (const part of spec.split('/')) {
-    if (part === '..') parts.pop();
-    else if (part !== '.') parts.push(part);
-  }
-  const base = parts.join('/');
-  const forms = [base, `${base}.ts`, base.replace(/\.js$/, '.ts'), `${base}/index.ts`];
-  return forms.find((path) => path in SOURCES) ?? null;
-}
-
-/** The starts of the page: the hub's and the web variant's. */
-const ENTRIES = ['main.ts', 'main.web.ts'];
-
-/** The source files a start parses: its entry and what it imports statically, down the chain. */
-function startFiles(entries: readonly string[] = ENTRIES): Set<string> {
-  const seen = new Set<string>();
-  const pending = [...entries];
-  for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
-    if (seen.has(file)) continue;
-    seen.add(file);
-    for (const spec of staticImports(SOURCES[file] ?? '')) {
-      const path = resolveImport(file, spec);
-      if (path) pending.push(path);
-    }
-  }
-  return seen;
-}
 
 describe('the views of the start', () => {
   it('reads static imports and leaves dynamic and type imports out', () => {

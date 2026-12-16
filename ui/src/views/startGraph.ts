@@ -1,0 +1,74 @@
+// The sources of the page and what its start parses, for the guards over the start: `startViews.test.ts` (no view in
+// the start) and `lib/i18n-views.test.ts` (no word of the views used by the start). Used by the tests only: it is not
+// part of the page (nothing of the page imports it).
+
+/** The sources of the page by their path below `src` (`App.svelte`, `views/Today.svelte`). */
+export const SOURCES: Record<string, string> = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<string>(['/src/**/*.ts', '/src/**/*.svelte', '!/src/**/*.test.ts', '!/src/views/startGraph.ts'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }),
+  ).map(([path, text]) => [path.slice('/src/'.length), text]),
+);
+
+// `import X from './a'`, `import { a } from './a'`, `import './a.css'`, `export { a } from './a'`: static. `import type`
+// and `export type` are erased; `import('./a')` has a bracket and is a chunk of its own.
+const STATIC = /^\s*(?:import|export)\s+(?!type\s)(?:[^'";]*?\sfrom\s*)?['"]([^'"]+)['"]/gm;
+
+// `import('./a')`: a chunk loaded when the code gets there.
+const DYNAMIC = /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g;
+
+// The chunk of a view that `Lazy` draws: `<Lazy load={() => import('./a.svelte')} />` and `loader(() => import(...))`
+// (`views/loader.ts`, whose loaders go to `Lazy`). `Lazy` loads the words of the views with it (i18n.ts `loadViewWords`).
+const LAZY = /(?:\bload=\{\s*\(\)\s*=>\s*|\bloader\(\s*\(\)\s*=>\s*)import\(\s*['"]([^'"]+)['"]\s*\)/g;
+
+/** The relative imports of a source file that are kept in the build. */
+export function staticImports(text: string): string[] {
+  return [...text.matchAll(STATIC)].flatMap((m) => (m[1]?.startsWith('.') ? [m[1]] : []));
+}
+
+/** The relative dynamic imports of a source file that are not the chunk of a view drawn by `Lazy`. */
+export function plainDynamicImports(text: string): string[] {
+  const lazy = new Set([...text.matchAll(LAZY)].map((m) => m[1]));
+  return [...text.matchAll(DYNAMIC)].flatMap((m) => (m[1]?.startsWith('.') && !lazy.has(m[1]) ? [m[1]] : []));
+}
+
+/** `views/a.svelte` + `../lib/b` = `lib/b`, then the file it names (`lib/b.ts`, `lib/app.svelte.ts`). */
+export function resolveImport(from: string, spec: string, sources: Record<string, string> = SOURCES): string | null {
+  const parts = from.split('/').slice(0, -1);
+  for (const part of spec.split('/')) {
+    if (part === '..') parts.pop();
+    else if (part !== '.') parts.push(part);
+  }
+  const base = parts.join('/');
+  const forms = [base, `${base}.ts`, base.replace(/\.js$/, '.ts'), `${base}/index.ts`];
+  return forms.find((path) => path in sources) ?? null;
+}
+
+/** The starts of the page: the hub's and the web variant's. */
+export const ENTRIES = ['main.ts', 'main.web.ts'];
+
+/**
+ * The source files a start parses: its entry and what it imports statically, down the chain. With `plainDynamic`, also
+ * what it loads by a dynamic import that is no view of `Lazy` (a part of `App` loaded when it is used): the code that
+ * may run before any view has loaded the words of the views.
+ */
+export function startFiles(
+  entries: readonly string[] = ENTRIES,
+  { plainDynamic = false, sources = SOURCES }: { plainDynamic?: boolean; sources?: Record<string, string> } = {},
+): Set<string> {
+  const seen = new Set<string>();
+  const pending = [...entries];
+  for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const text = sources[file] ?? '';
+    for (const spec of [...staticImports(text), ...(plainDynamic ? plainDynamicImports(text) : [])]) {
+      const path = resolveImport(file, spec, sources);
+      if (path) pending.push(path);
+    }
+  }
+  return seen;
+}
