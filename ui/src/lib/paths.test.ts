@@ -257,8 +257,9 @@ describe('paths: a point with links inside its text', () => {
 
   it('shows the text of the links, never their targets', () => {
     expect(labelText({ label: reading })).toBe('Lesen: 3.1 Prozess · 3.2 Zustände · Notes');
-    // an image inside is not taken for a link
-    expect(labelText({ label: 'Bild ![a](assets/a.png) und [b](x.md)' })).toBe('Bild ![a](assets/a.png) und b');
+    // an image inside is not taken for a link: it stands as its alternative text, as the engine takes it out (`links_of`)
+    expect(labelText({ label: 'Bild ![a](assets/a.png) und [b](x.md)' })).toBe('Bild a und b');
+    expect(pointLinks({ label: 'Bild ![a](assets/a.png) und [b](x.md)' })?.links.map((l) => l.target)).toEqual(['x.md']);
   });
 
   it('splits the label into its text and its links; only web addresses are opened', () => {
@@ -334,8 +335,30 @@ describe('paths: a point with links inside its text', () => {
     expect(pointLinks({ label: 'Lesen: [a](https://example.org/a "Titel)' })).toBeNull();
     expect(pointLinks({ label: 'Lesen: [](x.md) und [b](y.md)' })?.links.map((l) => l.target)).toEqual(['y.md']);
     expect(pointLinks({ label: 'Lesen: [a [b]](x.md)' })).toBeNull();
+    // a `[` before a link is text, the link begins at the last `[` (the engine's `link` is `x.md`)
+    expect(pointLinks({ label: 'Lesen: [a [b](x.md)' })?.links).toEqual([{ text: 'b', target: 'x.md', href: null }]);
+    expect(labelText({ label: 'Lesen: [a [b](x.md)' })).toBe('Lesen: [a b');
     // an image may have no text
     expect(labelText({ label: '![](assets/a.png)' })).toBe('a.png');
+  });
+
+  it('reads a link around an image and an image in the text of a link as the engine does (images taken out first)', () => {
+    // the engine: link `https://example.org/a_(b)`, image `assets/logo.png`
+    const linked = '[![Logo](assets/logo.png)](https://example.org/a_(b))';
+    expect(labelText({ label: linked })).toBe('Logo');
+    expect(pointLinks({ label: linked })).toBeNull();
+    // an image without a text: its file's name (the engine gives the link a text of its own there too)
+    expect(labelText({ label: '[![](assets/logo.png)](https://x)' })).toBe('logo.png');
+    // the engine: link `https://x`, image `a.png`
+    const inside = 'Lesen [siehe ![x](a.png) hier](https://x)';
+    expect(labelText({ label: inside })).toBe('Lesen siehe x hier');
+    expect(pointLinks({ label: inside })).toEqual({ text: 'Lesen', links: [{ text: 'siehe x hier', target: 'https://x', href: 'https://x/' }] });
+  });
+
+  it('takes only the blanks of the engine for blanks: a no-break space is part of a target', () => {
+    // Lua's `%s` is ASCII only; the engine's link of this point is `https://x.org/a b`
+    expect(pointLinks({ label: 'Lesen: [a](https://x.org/a b) mehr' })?.links.map((l) => l.target)).toEqual(['https://x.org/a b']);
+    expect(labelText({ label: '[a](https://x.org/a b)' })).toBe('a');
   });
 
   it('takes a link without its closing parenthesis for text', () => {

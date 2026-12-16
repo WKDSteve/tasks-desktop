@@ -100,25 +100,43 @@ export function indicesOf(byIndex: ReadonlyMap<number, string>, ids: ReadonlySet
 // the same rule on both sides: a text without `[` or `]`, not empty for a link (an image may have none); the target as
 // CommonMark allows it without `<…>`, no blanks and parentheses balanced one level deep
 // (`https://de.wikipedia.org/wiki/Prozess_(Informatik)`; a target that ends at its first `)` would open the wrong page
-// and leave a stray `)` in the text); then `)`, or blanks, a title in `"…"` or `'…'` and `)`.
-const TARGET = String.raw`((?:[^()\s]|\([^()\s]*\))+)`;
-const CLOSE = String.raw`(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)`;
+// and leave a stray `)` in the text); then `)`, or blanks, a title in `"…"` or `'…'` and `)`. A blank is one of Lua's
+// `%s` (space, tab, line breaks, `\v`, `\f`), not JavaScript's `\s`: a no-break space (U+00A0) is part of a target there.
+const TARGET = String.raw`((?:[^() \t\n\v\f\r]|\([^() \t\n\v\f\r]*\))+)`;
+const CLOSE = String.raw`(?:[ \t\n\v\f\r]+(?:"[^"]*"|'[^']*'))?[ \t\n\v\f\r]*\)`;
 const LINK_LABEL = new RegExp(String.raw`^\[([^\[\]]+)\]\(` + TARGET + CLOSE + '$');
 const IMAGE_LABEL = new RegExp(String.raw`^!\[([^\[\]]*)\]\(` + TARGET + CLOSE + '$');
 
+/** The name of the file an image target names (its last segment). */
+const fileOf = (target: string): string => target.split('/').pop() ?? target;
+
+// An image inside a label: `![alt](target)`, the target as `TARGET`.
+const INNER_IMAGE = new RegExp(String.raw`!\[([^\[\]]*)\]\(` + TARGET + CLOSE, 'g');
+
+/**
+ * A label with its images taken out, each left as its alternative text (or its file's name): the engine looks for the
+ * link of a point the same way (`links_of`), so a linked image (`[![Logo](assets/logo.png)](https://…)`) is a link
+ * whose text is the image, and an image inside the text of a link (`[siehe ![x](a.png) hier](…)`) leaves the link whole.
+ */
+function withoutImages(label: string): string {
+  return label.replace(INNER_IMAGE, (_whole, alt: string, target: string) => (alt !== '' ? alt : fileOf(target)));
+}
+
 /**
  * The text of a label as the view shows it: a label that is one Markdown link shows the link's text (the link itself
- * is `link`, opened by its own control), one that is an image its alternative text or the file's name. Everything else
- * is the label as written: untrusted text, drawn as text, never as markup.
+ * is `link`, opened by its own control), one that is an image its alternative text or the file's name. An image
+ * elsewhere in the label stands as its alternative text. Everything else is the label as written: untrusted text,
+ * drawn as text, never as markup.
  */
 export function labelText(node: Pick<PathNode, 'label'>): string {
   const label = node.label.trim();
-  const link = LINK_LABEL.exec(label);
-  if (link) return link[1]!;
   const image = IMAGE_LABEL.exec(label);
-  if (image) return image[1] !== '' ? image[1]! : (image[2]!.split('/').pop() ?? image[2]!);
+  if (image) return image[1] !== '' ? image[1]! : fileOf(image[2]!);
+  const plain = withoutImages(label);
+  const link = LINK_LABEL.exec(plain);
+  if (link) return link[1]!;
   // Links inside a longer label (`Lesen: [3.1 Prozess](…#page=132) · …`): their text, never their targets.
-  return label.replace(INNER_LINK, (_whole, text: string) => text);
+  return plain.replace(INNER_LINK, (_whole, text: string) => text);
 }
 
 // A Markdown link inside a label: `[text](target)`, the target as `TARGET` (an image `![…](…)` is no such link).
@@ -141,8 +159,10 @@ export interface PointLink {
  * is `labelText` and `link`).
  */
 export function pointLinks(node: Pick<PathNode, 'label'>): { text: string; links: PointLink[] } | null {
-  const label = node.label.trim();
-  if (LINK_LABEL.test(label) || IMAGE_LABEL.test(label)) return null;
+  const whole = node.label.trim();
+  if (IMAGE_LABEL.test(whole)) return null;
+  const label = withoutImages(whole);
+  if (LINK_LABEL.test(label)) return null;
   const links: PointLink[] = [];
   const texts: string[] = [];
   let at = 0;
