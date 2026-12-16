@@ -2,7 +2,7 @@ import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { freePort } from 'appkit-web/e2e-node';
 import { expectAccessible, watchViolations } from './a11y';
-import { expect, test } from './fixtures';
+import { expect, isMachineFault, test } from './fixtures';
 import { prepareVault } from './hub';
 import { endOwn, linkOf, startOwn } from './own-hub';
 import { removeTree } from '../web/tmp.mjs';
@@ -28,7 +28,9 @@ test('the vault that is read gets a new folder: a network folder is refused, the
   const problems: string[] = [];
   page.on('console', (m) => {
     // The refusal of the network folder is an answer of 400 on purpose (Chrome names it once).
-    if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('status of 400')) problems.push(`${m.type()}: ${m.text()}`);
+    // A connection the machine dropped is the fixture's to judge (it runs the test again), not a finding here.
+    if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('status of 400') && !isMachineFault(m.text()))
+      problems.push(`${m.type()}: ${m.text()}`);
   });
   try {
     await watchViolations(page);

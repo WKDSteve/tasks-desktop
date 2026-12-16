@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { freePort } from 'appkit-web/e2e-node';
 import { expectAccessible, watchViolations } from './a11y';
-import { expect, test } from './fixtures';
+import { expect, isMachineFault, test } from './fixtures';
 import { prepareVault } from './hub';
 import { closeOptions, openOptions } from './options';
 import { endOwn, linkOf, startOwn } from './own-hub';
@@ -21,7 +21,8 @@ test('the tab Hub shows the engine ready and starts it anew; the new engine read
   const hub = await startOwn(config, port);
   const problems: string[] = [];
   page.on('console', (m) => {
-    if (m.type() === 'error' || m.type() === 'warning') problems.push(`${m.type()}: ${m.text()}`);
+    // A connection the machine dropped is the fixture's to judge (it runs the test again), not a finding here.
+    if ((m.type() === 'error' || m.type() === 'warning') && !isMachineFault(m.text())) problems.push(`${m.type()}: ${m.text()}`);
   });
   try {
     await watchViolations(page);
