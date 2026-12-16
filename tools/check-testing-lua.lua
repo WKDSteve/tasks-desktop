@@ -63,7 +63,23 @@ local function load_with_target(value, sep)
   return config
 end
 
--- An app whose build runs cargo starts the program that build made, never a copy below target/debug of the tree
+--- The programs a `cargo build` makes below its target folder: `examples/<name>` for each `--example <name>`, else the
+--- binary of each package (`-p <name>`).
+---@param cmd string[]
+---@return string[]
+local function programs_of(cmd)
+  local examples, packages = {}, {}
+  for i, arg in ipairs(cmd) do
+    if arg == "--example" and cmd[i + 1] then
+      examples[#examples + 1] = "examples/" .. cmd[i + 1]
+    elseif arg == "-p" and cmd[i + 1] then
+      packages[#packages + 1] = cmd[i + 1]
+    end
+  end
+  return #examples > 0 and examples or packages
+end
+
+-- An app whose build runs cargo starts a program that build made, never a copy below target/debug of the tree
 -- (it ran a stale setup-hub in a worktree, where cargo builds into the target of the main checkout), and with the
 -- name of the system (setup-hub.exe on Windows, setup-hub elsewhere).
 for _, system in ipairs({ { sep = "\\", exe = ".exe" }, { sep = "/", exe = "" } }) do
@@ -72,15 +88,24 @@ for _, system in ipairs({ { sep = "\\", exe = ".exe" }, { sep = "/", exe = "" } 
     { value = nil, want = "target/debug/" },
     { value = "", want = "target/debug/" },
   }) do
-    local want = case.want .. "examples/setup-hub" .. system.exe
     local apps = load_with_target(case.value, system.sep).sheets.apps
     for name, app in pairs(apps) do
-      local cargo = false
+      local cargo, wants = false, {}
       for _, cmd in ipairs(app.build or {}) do
-        cargo = cargo or cmd[1] == "cargo"
+        if cmd[1] == "cargo" then
+          cargo = true
+          for _, program in ipairs(programs_of(cmd)) do
+            wants[#wants + 1] = case.want .. program .. system.exe
+          end
+        end
       end
       local run = app.run and app.run[1] or ""
-      if cargo and run ~= want then
+      local made = false
+      for _, w in ipairs(wants) do
+        made = made or run == w
+      end
+      local want = table.concat(wants, " or ")
+      if cargo and not made then
         failures = failures + 1
         io.stderr:write(
           ("CARGO_TARGET_DIR=%s, separator %s: app %s runs %s, expected %s\n"):format(
