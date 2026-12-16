@@ -68,11 +68,12 @@ return {
     -- the optional group
     {
       expect = count(point("books") .. " [data-optional-point]", 1)
-        .. " && document.querySelectorAll('[data-optional-point]').length === 1"
+        .. " && document.querySelectorAll('[data-optional-point]').length === 2"
+        .. " && " .. count(point("extras") .. " [data-optional-point]", 1)
         .. " && document.querySelector('[data-optional-point]').type === 'button'"
         .. " && !document.querySelector('[data-optional-point]').hasAttribute('title')"
         .. " && document.querySelector('[data-optional-point]').dataset.hint.length > 0",
-      note = "the first point of the optional group says so, and no other point does; what optional means is a hint"
+      note = "the first point of each optional group says so, and no other point does; what optional means is a hint"
         .. " the badge shows on focus too, no hover-only title",
     },
     {
@@ -89,8 +90,17 @@ return {
     },
     {
       expect = "document.querySelector('[data-optional]') !== null"
-        .. " && /0\\/1/.test(document.querySelector('[data-optional]').textContent)",
-      note = "the figures of the optional points stand in a line of their own: none of one learned",
+        .. " && /0\\/2/.test(document.querySelector('[data-optional]').textContent)",
+      note = "the figures of the optional points stand in a line of their own: none of two learned",
+    },
+    {
+      expect = "(() => { const row = document.querySelector('"
+        .. point("chapter")
+        .. "'); const c = row.querySelector('.count:not([data-optional-count])'); const o ="
+        .. " row.querySelector('[data-optional-count]'); return c !== null && /^2\\D.*\\D0\\D*$/.test(c.textContent.trim())"
+        .. " && o !== null && /0\\/1/.test(o.textContent); })()",
+      note = "a parent with an optional group below it counts its two learned points and none open, as its state;"
+        .. " the open optional point stands apart beside it (capability optional_node_progress)",
     },
 
     -- the reading point with five links

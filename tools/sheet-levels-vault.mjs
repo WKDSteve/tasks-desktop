@@ -93,6 +93,12 @@ export function prepare(run) {
       '    > **Aufgabe:** Create three files.',
       '    > **Nachweis:** Paste the output of `ls -l`.',
       '    > **Ergebnis:**',
+      // an optional group below a parent that is not optional: its count leaves the group out (optional_node_progress)
+      '  - [ ] Chapter {#chapter}',
+      '    - [x] Required one {#req-one}',
+      '    - [x] Required two {#req-two}',
+      '    - [ ] Chapter extras {optional} {#extras}',
+      '      - [ ] Extra one {#extra-one}',
       '- [ ] Books {optional} {#books}',
       '  - [ ] Read: [Ch. 1](https://example.org/book#c1) · [Ch. 2](https://example.org/book#c2) · [p. 10](book.pdf#page=10) · [p. 20](book.pdf#page=20) · [p. 30](book.pdf#page=30) {#reading}',
       '',

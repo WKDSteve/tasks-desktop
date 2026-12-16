@@ -62,7 +62,18 @@ function doc(withOptional: boolean): PathDocument {
     body: '',
     body_truncated: false,
     nodes: [
-      node(1, { key: 'lua', depth: 0, parent: undefined, children: 2, state: undefined, mark: '', derived: 'partial' }),
+      // the engine leaves the optional points below a parent out of its progress and gives them apart (capability
+      // `optional_node_progress`)
+      node(1, {
+        key: 'lua',
+        depth: 0,
+        parent: undefined,
+        children: 2,
+        state: undefined,
+        mark: '',
+        derived: 'partial',
+        ...(withOptional ? { optional_progress: progress({ learned: 1, open: 2, total: 3 }) } : {}),
+      }),
       node(2, { key: 'syntax', mark: '[x]', state: 'learned', derived: 'learned', closed: true }),
       node(3, { key: 'tables' }),
       node(4, { key: 'books', depth: 0, parent: undefined, children: 1, state: undefined, mark: '', derived: 'open', ...opt }),
@@ -112,6 +123,15 @@ afterEach(() => {
 });
 
 describe('PathsView: optional subtrees', () => {
+  it('shows the optional points below a parent apart from its count, as the engine counts them', async () => {
+    const { page } = await show(true);
+    const lua = point(page, 'lua');
+    expect(lua.querySelector('.count:not([data-optional-count])')?.textContent).toBe('0 gelernt · 0 angeschaut · 0 entfällt · 1 offen');
+    expect(lua.querySelector('[data-optional-count]')?.textContent).toBe(' · optional 1/3 gelernt');
+    // a parent without optional points below it has no such count
+    expect(point(page, 'books').querySelector('[data-optional-count]')).toBeNull();
+  });
+
   it('says "optional" once at the start of an optional subtree and mutes the whole subtree', async () => {
     const { page } = await show(true);
     expect(point(page, 'books').querySelector('[data-optional-point]')?.textContent).toBe('optional');

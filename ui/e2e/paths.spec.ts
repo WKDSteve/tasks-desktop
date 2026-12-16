@@ -572,12 +572,20 @@ test('the page of a book a reading point names and what optional means are reach
     file,
     `---\ntitle: ${title}\nstatus: doing\n---\n\n## Lernpunkte\n\n- [ ] Root e2e a01 {#root}\n` +
       `  - [ ] Lesen e2e a01: [3.1 Prozess](../../Literatur/os-a01.pdf#page=132) · [Notes](https://example.org/a01) {#reading}\n` +
+      `  - [ ] [Prozess e2e a01](https://de.wikipedia.org/wiki/Prozess_(Informatik)) {#wiki}\n` +
       `  - [ ] Bücher e2e a01 {optional} {#books}\n    - [ ] Buch e2e a01 {#book}\n`,
   );
   try {
     const problems = await pair(page, '/#view=paths');
     await page.locator(`button[data-path="lib.nvim/${slug}"]`).click();
     await expect(page.getByRole('list', { name: `Learning points of ${title}` })).toBeVisible();
+
+    // the engine's count beside the parent leaves the optional group out and gives it apart (optional_node_progress)
+    const root = page.locator('li[data-point="root"]');
+    await expect(root.locator('.count').first()).toHaveText('0 learned · 0 seen · 0 not applicable · 2 open');
+    await expect(root.locator('[data-optional-count]')).toHaveText(' · optional 0/1 learned');
+    // the link of a point keeps a target with parentheses (the engine's `link`)
+    await expect(page.locator('li[data-point="wiki"] .label a')).toHaveAttribute('href', 'https://de.wikipedia.org/wiki/Prozess_(Informatik)');
 
     // the chip is a button that names the file and the page once, in its name; the popup shows the same
     const where = 'os-a01.pdf, page 132 (a file the page does not open)';

@@ -967,7 +967,10 @@
                     {:else}
                       {rowText}
                     {/if}
-                    {#if parent}<span class="count">{progressText(node.progress)}</span>{/if}
+                    {#if parent}<span class="count">{progressText(node.progress)}</span
+                      >{#if node.optional_progress}<span class="count optional-count" data-optional-count
+                          >{` · ${optionalText({ progress: node.optional_progress })}`}</span
+                        >{/if}{/if}
                   </span>
                   {#if optionalStarts.has(node.index)}
                     <!-- a button as the kit's Info button: the hint popup shows the meaning (hover, focus, a tap), and it is the
@@ -1502,6 +1505,11 @@
   .count {
     margin-left: 0.4rem;
     font-size: 0.85em;
+  }
+  /* the optional points below a parent, apart from its count (capability `optional_node_progress`) */
+  .optional-count {
+    margin-left: 0;
+    color: var(--muted);
   }
   .promoted {
     display: inline-flex;
