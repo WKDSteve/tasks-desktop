@@ -118,6 +118,63 @@ fn the_window_comes_up_paired() {
         before,
         "--smoke wrote the window state of the person's shell ({persons_state:?})"
     );
+    release_the_profile(&config.join("webview"));
+}
+
+/// How long the processes of WebView2 may keep the profile of the run after the shell ended (about 1.3 s on a quiet
+/// machine, measured 2026-12-16; longer under load).
+const PROFILE_RELEASE: Duration = Duration::from_secs(30);
+
+/// Waits until the WebView2 processes of the run (`msedgewebview2`, which outlive the shell for a moment) let go of its
+/// profile, by removing it: the scratch folder gives up after a few seconds, and then the test would fail on a folder it
+/// made itself.
+fn release_the_profile(profile: &Path) {
+    let start = Instant::now();
+    loop {
+        match std::fs::remove_dir_all(profile) {
+            Ok(()) => return,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+            Err(e) => assert!(
+                start.elapsed() < PROFILE_RELEASE,
+                "the processes of WebView2 still hold the profile {} after {PROFILE_RELEASE:?}: {e}",
+                profile.display()
+            ),
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// On Windows an open file keeps its folder from being removed, as the processes of WebView2 do with the profile: the
+/// wait lasts until they let go, then the profile is gone.
+#[cfg(windows)]
+#[test]
+fn the_wait_for_the_profile_lasts_until_webview2_lets_go() {
+    let scratch = Scratch::new("tasks-app-profile");
+    let profile = scratch.path().join("webview");
+    std::fs::create_dir_all(&profile).unwrap();
+    // No sharing at all (Rust's own default lets others delete the file while it is open).
+    let held = {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .share_mode(0)
+            .open(profile.join("held"))
+            .unwrap()
+    };
+    let holder = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(1));
+        drop(held);
+    });
+    let start = Instant::now();
+    release_the_profile(&profile);
+    assert!(
+        start.elapsed() >= Duration::from_millis(900),
+        "the wait ended while the file was still held"
+    );
+    assert!(!profile.exists(), "{} is still there", profile.display());
+    holder.join().unwrap();
 }
 
 /// The window state file of the person's shell (`tauri-plugin-window-state` in the config folder of the identifier),
