@@ -18,7 +18,7 @@
   import { classChange as classChangeOf } from '../lib/bulk';
   import { copyText } from '../lib/exportDom';
   import { kindOfFile } from '../lib/capture';
-  import { loadAttachBar } from './attachLoader';
+  import { loadAttachBar, loadBoardFiles } from './attachLoader';
   import Lazy from './Lazy.svelte';
   import PickField from './PickField.svelte';
   import MultiSelect from 'appkit-ui/MultiSelect.svelte';
@@ -1469,6 +1469,10 @@
         <Lazy {app} load={loadAttachBar} extra={{ id: task.id }} />
       {/if}
     </p>
+    {#if app.canAttach && detail.state === 'ok' && detail.id === task.id && (detail.doc.assets ?? []).some((f) => f.startsWith('assets/boards/'))}
+      <!-- The boards of a task in its folder form, as the engine lists its files (capability `task_assets`) -->
+      <Lazy {app} load={loadBoardFiles} extra={{ owner: 'task' as const, id: task.id, assets: detail.doc.assets ?? [] }} />
+    {/if}
     {#if app.attached && app.attached.id === task.id}
       {@const link = app.attached.link}
       <p class="attached">

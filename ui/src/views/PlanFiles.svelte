@@ -2,11 +2,13 @@
   // The links and attachments of a plan or a project file, as the engine reads them (capabilities `plan_links`,
   // `plan_assets`): the web addresses drawn as links (http/https only, whatever the file holds) and changed with
   // `plan_set`/`project_set`, the files of its folder listed, and the same buttons to attach as a task has
-  // (`AttachBar`: the first asset makes the plain file a folder).
+  // (`AttachBar`: the first asset makes the plain file a folder); a board among them opens on the drawing surface again
+  // (`BoardFiles`).
   import type { App } from '../lib/app.svelte';
   import { badLink, isWebLink, parseList, tagsText } from '../lib/fields';
   import { translate, type Key } from '../lib/i18n';
   import AttachBar from './AttachBar.svelte';
+  import BoardFiles from './BoardFiles.svelte';
 
   let { app, kind, id }: { app: App; kind: 'plan' | 'project'; id: string } = $props();
 
@@ -61,6 +63,7 @@
           {/key}
         </label>
       {/if}
+      <BoardFiles {app} owner={kind} {id} {assets} />
       {#if assets.length > 0}
         <div class="assets">
           <span class="label">{t('plan.files.assets')}</span>

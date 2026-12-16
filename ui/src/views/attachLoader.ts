@@ -5,3 +5,7 @@
 import { loader } from './loader';
 
 export const loadAttachBar = loader(() => import('./AttachBar.svelte'));
+
+// The boards among the files of a task in its folder form (`BoardFiles`, ✎ opens one on the drawing surface): only a
+// detail whose task has a board needs them.
+export const loadBoardFiles = loader(() => import('./BoardFiles.svelte'));

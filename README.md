@@ -448,7 +448,11 @@ participants where they are released, see `docs/SECURITY.md`):
   saved into `assets/boards/` of a meeting, task, plan or project (`<name>.ink.json` and `<name>.svg`, the engine's
   `board_save`). A board that is there is replaced only on the version read (`if_match`, the `etag` of its last save);
   otherwise the answer is `conflict` with a free name (`<name>-2`). The strokes are read back with
-  `GET /api/tasks/asset?file=assets/boards/<name>.ink.json`. Not for a paired phone.
+  `GET /api/tasks/asset?file=assets/boards/<name>.ink.json`. Not for a paired phone. The page opens a board again from
+  where it was made: a line of the minutes of a meeting, the detail of a task in its folder form and the links and
+  attachments of a plan or project each have ✎ beside every `<name>.ink.json` the engine lists among their files
+  (`assets` of the task document, capability `task_assets`, and of the plan or project entry); a preview alone offers
+  nothing to draw on.
 
 Meetings are made and changed through `ops` (`meeting_new`, `meeting_set`, `meeting_close`, `meeting_capture`,
 `meeting_attend`, `meeting_followups`). The page opens the address to join of a meeting only when it is `https://`
