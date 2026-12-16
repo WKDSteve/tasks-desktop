@@ -35,8 +35,9 @@ return {
       note = "paired: the statistics are drawn",
     },
     {
-      expect = CARDS .. " === 'chart,table'",
-      note = "the areas: the bars and their table, nothing else",
+      expect = "['chart,table', 'chart,table,sums'].includes(" .. CARDS .. ")",
+      note = "the areas: the bars and their table, and the engine's sums per area where it has list_query"
+        .. " (statsViews.ts), nothing else",
     },
     {
       expect = "document.querySelector('" .. TRIGGER .. " .mb-current') !== null",
