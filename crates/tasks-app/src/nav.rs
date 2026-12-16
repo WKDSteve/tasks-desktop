@@ -143,7 +143,9 @@ fn on_the_web(url: &Url) -> bool {
     };
     let local = match host {
         url::Host::Domain(name) => {
+            // a name may end in the dot of the root (`localhost.` is localhost)
             let name = name.to_ascii_lowercase();
+            let name = name.strip_suffix('.').unwrap_or(&name);
             name == "localhost" || name.ends_with(".localhost") || !name.contains('.')
         }
         url::Host::Ipv4(ip) => local_v4(ip),
@@ -154,16 +156,30 @@ fn on_the_web(url: &Url) -> bool {
                 // unique local fc00::/7 and link-local fe80::/10, as the private and link-local ranges of IPv4
                 || first & 0xfe00 == 0xfc00
                 || first & 0xffc0 == 0xfe80
-                // an IPv4 address written as IPv6 (`::ffff:127.0.0.1`) is that address
-                || ip.to_ipv4_mapped().is_some_and(local_v4)
+                // an IPv4 address written as IPv6 (`::ffff:127.0.0.1`, `::7f00:1`) is that address, and so is the one a
+                // NAT64 gateway reaches by 64:ff9b::/96
+                || ip.to_ipv4().is_some_and(local_v4)
+                || (ip.segments()[..6] == [0x64, 0xff9b, 0, 0, 0, 0] && local_v4(nat64(ip)))
         }
     };
     !local
 }
 
-/// An IPv4 address of this machine or of the network it is in.
+/// An IPv4 address of this machine or of the network it is in, the shared space of a carrier or a tailnet
+/// (100.64.0.0/10) included.
 fn local_v4(ip: std::net::Ipv4Addr) -> bool {
-    ip.is_loopback() || ip.is_unspecified() || ip.is_private() || ip.is_link_local()
+    let [first, second, ..] = ip.octets();
+    ip.is_loopback()
+        || ip.is_unspecified()
+        || ip.is_private()
+        || ip.is_link_local()
+        || (first == 100 && second & 0xc0 == 64)
+}
+
+/// The IPv4 address in the last 32 bits of an IPv6 address (64:ff9b::/96).
+fn nat64(ip: std::net::Ipv6Addr) -> std::net::Ipv4Addr {
+    let [.., a, b, c, d] = ip.octets();
+    std::net::Ipv4Addr::new(a, b, c, d)
 }
 
 #[cfg(test)]
@@ -218,9 +234,24 @@ mod tests {
             "http://169.254.1.1/",
             "http://intranet/",
             "http://user@127.0.0.1:17615/",
+            "http://localhost.:17615/",
+            "http://[::7f00:1]/",
+            "http://[64:ff9b::7f00:1]/",
+            "http://[64:ff9b::c0a8:10a]/",
+            "http://100.64.0.1/",
+            "http://100.127.255.254/",
         ] {
             assert_eq!(at(text), Nav::Refuse, "{text}");
         }
+        // just outside the shared space, and a public address through NAT64, are on the web
+        assert_eq!(
+            at("http://100.128.0.1/"),
+            Nav::Browser("http://100.128.0.1/".to_owned())
+        );
+        assert_eq!(
+            at("http://[64:ff9b::808:808]/"),
+            Nav::Browser("http://[64:ff9b::808:808]/".to_owned())
+        );
         // a public IPv6 address is a site on the web
         assert_eq!(
             at("http://[2001:db8::1]/"),
