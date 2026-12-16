@@ -619,8 +619,22 @@ jobs:
           git -C engine/tasks.nvim checkout --quiet "$commit"
           git clone --quiet https://github.com/WKDSteve/lib.nvim engine/lib.nvim
           git -C engine/lib.nvim checkout --quiet "$lib_commit"
-      - name: Neovim of tools/nvim.lock
-        uses: WKDSteve/appkit/ci-kit/nvim@24802a9d1b50333ef345d113e60825904e9c6846 # v0.112.0
+      # The Linux build of tools/nvim.lock (ci-kit/nvim holds the Windows build only); a checksum that does not match
+      # stops the job before it is unpacked.
+      - name: Neovim of tools/nvim.lock (Linux x86-64)
+        run: |
+          url="$(sed -n 's/^linux_x86_64_url *= *//p' tools/nvim.lock)"
+          sum="$(sed -n 's/^linux_x86_64_sha256 *= *//p' tools/nvim.lock)"
+          test -n "$url" && test -n "$sum"
+          dir="$RUNNER_TEMP/nvim"
+          mkdir -p "$dir"
+          curl --fail --silent --show-error --location --output "$dir/nvim.tar.gz" "$url"
+          echo "$sum  $dir/nvim.tar.gz" | sha256sum --check
+          tar -xzf "$dir/nvim.tar.gz" -C "$dir"
+          bin="$(dirname "$(find "$dir" -path '*/bin/nvim' -type f | head -n1)")"
+          test -x "$bin/nvim"
+          echo "$bin" >> "$GITHUB_PATH"
+      - run: nvim --version | head -n1 && cargo --version
       - name: Lint the shell
         run: |
           unset TASKS_HUB_REQUIRE_MOBILE
