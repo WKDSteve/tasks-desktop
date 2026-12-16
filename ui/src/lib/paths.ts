@@ -96,8 +96,12 @@ export function indicesOf(byIndex: ReadonlyMap<number, string>, ids: ReadonlySet
   return out;
 }
 
-const LINK_LABEL = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
-const IMAGE_LABEL = /^!\[([^\]]*)\]\(([^)\s]+)\)$/;
+// The target of a Markdown link as CommonMark allows it without `<…>`: no blanks, and parentheses only balanced, one
+// level deep (`https://de.wikipedia.org/wiki/Prozess_(Informatik)`); a target that ends at its first `)` would open
+// the wrong page and leave a stray `)` in the text.
+const TARGET = String.raw`((?:[^()\s]|\([^()\s]*\))+)`;
+const LINK_LABEL = new RegExp(String.raw`^\[([^\]]+)\]\(` + TARGET + String.raw`\)$`);
+const IMAGE_LABEL = new RegExp(String.raw`^!\[([^\]]*)\]\(` + TARGET + String.raw`\)$`);
 
 /**
  * The text of a label as the view shows it: a label that is one Markdown link shows the link's text (the link itself
@@ -114,8 +118,8 @@ export function labelText(node: Pick<PathNode, 'label'>): string {
   return label.replace(INNER_LINK, (_whole, text: string) => text);
 }
 
-// A Markdown link inside a label: `[text](target)`, the target without blanks (an image `![…](…)` is no such link).
-const INNER_LINK = /(?<!!)\[([^\]]+)\]\(([^)\s]+)\)/g;
+// A Markdown link inside a label: `[text](target)`, the target as `TARGET` (an image `![…](…)` is no such link).
+const INNER_LINK = new RegExp(String.raw`(?<!!)\[([^\]]+)\]\(` + TARGET + String.raw`\)`, 'g');
 
 /** The most links of a point shown in its row; with more they are folded under their count. */
 export const POINT_LINKS_SHOWN = 4;

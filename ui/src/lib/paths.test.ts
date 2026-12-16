@@ -278,4 +278,35 @@ describe('paths: a point with links inside its text', () => {
     expect(pointLinks({ label: '[Manual](https://www.lua.org/manual/5.4/)' })).toBeNull();
     expect(pointLinks({ label: '![Syntax](assets/images/lua.svg)' })).toBeNull();
   });
+
+  it('keeps a target with balanced parentheses whole', () => {
+    const wiki = 'https://de.wikipedia.org/wiki/Prozess_(Informatik)';
+    expect(pointLinks({ label: `Lesen: [Prozess](${wiki}) · [Notes](https://example.org/os)` })).toEqual({
+      text: 'Lesen:',
+      links: [
+        { text: 'Prozess', target: wiki, href: wiki },
+        { text: 'Notes', target: 'https://example.org/os', href: 'https://example.org/os' },
+      ],
+    });
+    expect(labelText({ label: `Lesen: [Prozess](${wiki}) dann weiter` })).toBe('Lesen: Prozess dann weiter');
+    // a label that is one such link as a whole stays the link's text, without a stray `)`
+    expect(labelText({ label: `[Prozess](${wiki})` })).toBe('Prozess');
+    expect(pointLinks({ label: `[Prozess](${wiki})` })).toBeNull();
+    expect(labelText({ label: '![Plan](assets/plan_(v2).png)' })).toBe('Plan');
+  });
+
+  it('gives an inner link that is no web address no href', () => {
+    expect(pointLinks({ label: 'Siehe [x](javascript:alert(1)) und [y](https://example.org)' })).toEqual({
+      text: 'Siehe und',
+      links: [
+        { text: 'x', target: 'javascript:alert(1)', href: null },
+        { text: 'y', target: 'https://example.org', href: 'https://example.org/' },
+      ],
+    });
+  });
+
+  it('takes a link without its closing parenthesis for text', () => {
+    expect(pointLinks({ label: 'Lesen: [Prozess](https://de.wikipedia.org/wiki/Prozess_(Informatik)' })).toBeNull();
+    expect(labelText({ label: 'Lesen: [a](https://example.org/a und mehr' })).toBe('Lesen: [a](https://example.org/a und mehr');
+  });
 });
