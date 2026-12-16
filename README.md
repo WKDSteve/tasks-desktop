@@ -679,7 +679,8 @@ an image below `assets/`) stands before its title in the task rows and in the he
 learning path and a meeting: its own, else the one of the learning path its point belongs to, else the one of its
 category (as it comes: learning 📚, bug 🐞, security 🔒, performance ⚡, docs 📄, tests 🧪). *Options > Lists ...*
 (*Icons of the categories*) switches this last step off or sets one character per category (an emoji, or empty for
-none; a text that is not one character is said at the field and not taken), kept in this browser and put back by *Reset
+none; a text that is not one character is said at the field and not taken; *Choose ...* beside a field opens a list of
+emojis to search by name in English or German, and the one chosen is taken as if typed), kept in this browser and put back by *Reset
 everything*. Its `cover` stands in its head. The page reads each image with the session through one route:
 
 - `GET /api/tasks/asset?kind=task|plan|project|path|meeting&id=<area>/<slug>&file=assets/...`: an image of the item

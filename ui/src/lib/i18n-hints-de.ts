@@ -10,6 +10,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.filter.claim': 'Wer gerade an der Task arbeitet (ein Claim aus Neovim oder von einem Agenten). „Von mir“ ist der Name unter Optionen > Standard-Einstellungen; ein abgelaufener Claim zählt als niemand.',
   'hint.ui.detail.agent_job': 'Öffnet das Dashboard von ai-desktop bei Auftrag {job} in einem neuen Tab des Browsers.',
   'hint.defaults.category_icons.on': 'Die letzte Stufe der Icons: ein Task ohne eigenes Icon und ohne eins seines Lernpfads zeigt das Icon seiner ersten Kategorie, die eins hat. Aus: kein Task zeigt das Icon einer Kategorie.',
+  'hint.defaults.category_icon.choose': 'Öffnet eine Liste von Emojis, nach Namen zu durchsuchen; das gewählte wird das Icon dieser Kategorie, wie getippt.',
   'hint.defaults.category_icon': 'Das Icon dieser Kategorie: ein Zeichen, meist ein Emoji. Leer: die Kategorie hat keins.',
   'hint.defaults.claim_name': 'Der Name, unter dem du Tasks belegst (claim --by=..., in Neovim standardmäßig user@host): seine Claims sind als deine markiert, und der Filter „von mir“ findet sie.',
   'hint.overdue': 'Nur die Tasks, deren Fälligkeitsdatum vorbei ist. Ein geparkter Task wartet absichtlich und ist nie zu spät.',

@@ -3,7 +3,8 @@
 // holds (not what was clicked), and what a switch says stands inside the dialog (it is modal: the page behind it is
 // inert). The toast keeps going away by itself when the button that held the focus went with the last message.
 import { flushSync, mount, tick, unmount } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadEmojis } from 'appkit-ui/emoji';
 import { make } from '../lib/appDouble';
 import { OPTION_SECTIONS, type OptionSection } from '../lib/optionSections';
 import OptionsDialog from './OptionsDialog.svelte';
@@ -238,5 +239,61 @@ describe('the toast and the focus', () => {
     vi.advanceTimersByTime(5100);
     flushSync();
     expect(m.app.toast).toBeNull();
+  });
+});
+
+describe('the icons of the categories chosen from the list of emojis', () => {
+  // The picker needs the close event of a dialog, which the stand-in above leaves out.
+  const close = HTMLDialogElement.prototype.close;
+  beforeEach(() => {
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
+  });
+  afterEach(() => {
+    HTMLDialogElement.prototype.close = close;
+  });
+
+  const picker = () => document.querySelector<HTMLDialogElement>('dialog.emoji-picker')!;
+  const chooseBug = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('[data-category-icon-pick="bug"]')!;
+  // The data of the emojis come by a dynamic import, which a busy runner takes longer for than a few ticks.
+  beforeEach(async () => {
+    await loadEmojis('en');
+  });
+
+  it('a choice writes the icon as typing does, and the focus goes back to the button', async () => {
+    const { m, root } = await dialog('lists');
+    expect(chooseBug(root).getAttribute('aria-label')).toBe('Choose ... the icon of bug');
+    chooseBug(root).click();
+    await settle();
+    expect(picker().hasAttribute('open')).toBe(true);
+    const search = picker().querySelector<HTMLInputElement>('input[type="search"]')!;
+    search.value = 'rocket';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    const rocket = await vi.waitFor(() => {
+      const found = [...picker().querySelectorAll<HTMLButtonElement>('ul.emojis button')].find((b) => b.textContent === '🚀');
+      if (!found) throw new Error('no rocket yet');
+      return found;
+    });
+    rocket.click();
+    await settle();
+    expect(picker().hasAttribute('open')).toBe(false);
+    expect(m.app.categoryIconPrefs.changed['bug']).toBe('🚀');
+    expect(root.querySelector<HTMLInputElement>('[data-category-icon="bug"]')!.value).toBe('🚀');
+    expect(document.activeElement).toBe(chooseBug(root));
+  });
+
+  it('closed without a choice changes nothing; off, the button is off too', async () => {
+    const { m, root } = await dialog('lists');
+    chooseBug(root).click();
+    await settle();
+    picker().close();
+    await settle();
+    expect(m.app.categoryIconPrefs.changed).toEqual({});
+    expect(document.activeElement).toBe(chooseBug(root));
+    m.app.setCategoryIcons({ ...m.app.categoryIconPrefs, on: false });
+    await settle();
+    expect(chooseBug(root).disabled).toBe(true);
   });
 });

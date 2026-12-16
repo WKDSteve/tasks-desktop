@@ -10,6 +10,7 @@ const hintsEn = {
   'hint.filter.claim': 'Who works on the task now (a claim of claim in Neovim or of an agent). "By me" is the name set under Options > Defaults; an expired claim counts as nobody.',
   'hint.ui.detail.agent_job': 'Opens the dashboard of ai-desktop at job {job} in a new tab of the browser.',
   'hint.defaults.category_icons.on': 'The last step of the icons: a task without an icon of its own and without one of its learning path shows the icon of its first category that has one. Off: no task shows the icon of a category.',
+  'hint.defaults.category_icon.choose': 'Opens a list of emojis to search by name; the one chosen becomes the icon of this category, as if typed.',
   'hint.defaults.category_icon': 'The icon of this category: one character, usually an emoji. Empty: the category has none.',
   'hint.defaults.claim_name': 'The name you claim tasks under (claim --by=..., in Neovim the default user@host): its claims are marked as yours and the filter "by me" finds them.',
   'hint.overdue': 'Only the tasks past their due date. A parked task waits on purpose and is never late.',

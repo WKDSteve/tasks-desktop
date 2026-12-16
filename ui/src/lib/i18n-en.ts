@@ -49,6 +49,8 @@ const en = {
   'defaults.category_icons.intro': 'One character (an emoji) per category, or empty for none.',
   'defaults.category_icons.invalid': 'Only one character (an emoji), or empty. The icon before stays.',
   'defaults.category_icons.reset': 'Icons as they came',
+  'defaults.category_icons.choose': 'Choose ...',
+  'defaults.category_icons.choose_for': 'Choose ... the icon of {category}',
   'filter.active': 'Filters that are on',
   'filter.remove': 'Switch off: {what}',
   'filter.clear': 'Clear all filters',

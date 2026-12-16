@@ -157,6 +157,37 @@ test('the icons of the categories are chosen in the defaults: another icon on th
       if (taken) await expect(bug).not.toHaveAttribute('aria-invalid', 'true');
       else await expect(bug).toHaveAttribute('aria-invalid', 'true');
     }
+    // chosen from the list of emojis by its name and the keys: the field takes it as if typed, the focus comes back
+    const choose = section.getByRole('button', { name: 'Choose ... the icon of bug' });
+    await choose.click();
+    const picker = page.getByRole('dialog', { name: 'Choose an emoji' });
+    const search = picker.getByRole('searchbox', { name: 'Search by name' });
+    await expect(search).toBeFocused();
+    await expect(picker.getByRole('button', { name: 'grinning face', exact: true })).toBeVisible();
+    await expectAccessible(page, 'the list of emojis, a group');
+    await search.fill('rocket');
+    // the hits of the name and of the keywords ("rocket" is also a keyword of other emojis)
+    const rocket = picker.getByRole('button', { name: 'rocket', exact: true });
+    await expect(rocket).toBeVisible();
+    await expect(picker.getByRole('button', { name: 'grinning face', exact: true })).toHaveCount(0);
+    await expectAccessible(page, 'the list of emojis, the hits of a search');
+    const hits = await picker.locator('ul button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+    await expect(picker.getByRole('status')).toHaveText(`Shown: ${hits.length}`);
+    await search.press('ArrowDown');
+    for (let i = 0; i < hits.indexOf('rocket'); i++) await page.keyboard.press('ArrowRight');
+    await expect(rocket).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(picker).toHaveCount(0);
+    await expect(bug).toHaveValue('🚀');
+    await expect(choose).toBeFocused();
+    await expect(dialog).toBeVisible();
+    // Escape closes the list only, not the dialog Options
+    await choose.click();
+    await expect(picker.getByRole('searchbox')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(picker).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    await expect(bug).toHaveValue('🚀');
     await bug.fill('🪲');
     await expect(section.getByRole('alert')).toHaveCount(0);
     await closeOptions(page);

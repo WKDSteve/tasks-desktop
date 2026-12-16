@@ -5,6 +5,9 @@
   import { translate, type Key } from '../lib/i18n';
   import { ROW_ACTIONS, toggleRowAction } from '../lib/rowActions';
   import { categoryIconRows, categoryIconsOf, isOneGrapheme, ownIcon, withCategoryIcon } from '../lib/icons';
+  import EmojiPicker from 'appkit-ui/EmojiPicker.svelte';
+  import { emojiPickerLabels } from 'appkit-ui/emoji';
+  import { tick } from 'svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -15,6 +18,18 @@
   let wrongIcons = $state<Record<string, string>>({});
   /** The icon each field shows: the one chosen, also while the step is off. */
   const chosenIcons = $derived(categoryIconsOf(app.categoryIconPrefs, true));
+
+  /** The category whose icon the emoji picker chooses now (and the number of its row, for the focus after it). */
+  let picking = $state<{ category: string; row: number } | null>(null);
+  const pickerLabels = $derived(emojiPickerLabels((key) => t(key as Key)));
+
+  /** The picker closed: the focus goes back to the button of its row. */
+  async function pickerClosed(): Promise<void> {
+    const row = picking?.row;
+    picking = null;
+    await tick();
+    if (row !== undefined) document.getElementById(`defaults-category-icon-${row}-pick`)?.focus();
+  }
 
   /** One character or nothing is the icon of `category` at once; anything else waits in the field with a word. */
   function takeIcon(category: string, text: string): void {
@@ -112,6 +127,17 @@
         onfocus={(e) => e.currentTarget.select()}
         oninput={(e) => takeIcon(category, e.currentTarget.value)}
       />
+      <!-- The choice from a list of emojis (appkit-ui EmojiPicker): it writes the field as typing does. -->
+      <button
+        type="button"
+        class="pick"
+        id={`defaults-category-icon-${i}-pick`}
+        aria-label={t('defaults.category_icons.choose_for', { category })}
+        data-hint={t('hint.defaults.category_icon.choose')}
+        data-category-icon-pick={category}
+        disabled={!app.categoryIconPrefs.on}
+        onclick={() => (picking = { category, row: i })}>{t('defaults.category_icons.choose')}</button
+      >
       {#if wrong}
         <span class="wrong" id={`defaults-category-icon-${i}-wrong`} role="alert">{t('defaults.category_icons.invalid')}</span>
       {:else}
@@ -119,6 +145,15 @@
       {/if}
     {/each}
   </div>
+  <EmojiPicker
+    open={picking !== null}
+    lang={app.lang}
+    labels={pickerLabels}
+    onpick={(emoji) => {
+      if (picking) takeIcon(picking.category, emoji);
+    }}
+    onclose={() => void pickerClosed()}
+  />
   <div class="row">
     <button
       type="button"
@@ -135,7 +170,7 @@
 <style>
   .icons {
     display: grid;
-    grid-template-columns: minmax(6rem, max-content) 4rem 1fr;
+    grid-template-columns: minmax(6rem, max-content) 4rem max-content 1fr;
     gap: 0.35rem 0.5rem;
     align-items: center;
   }

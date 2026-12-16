@@ -46,8 +46,15 @@ test('the icons of the categories in the web variant: chosen in the defaults, ke
   await expect(icon).toHaveText('🐞');
   const dialog = await openOptions(page, 'lists');
   const section = dialog.getByRole('group', { name: 'Icons of the categories' });
-  await section.getByLabel('bug', { exact: true }).fill('🪲');
+  await section.getByLabel('bug', { exact: true }).fill('🐜');
   await expectAccessible(page, 'the icons of the categories in the web variant');
+  // the list of emojis: its data are in the page (nothing is fetched, `seen.requests` below)
+  await section.getByRole('button', { name: 'Choose ... the icon of bug' }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose an emoji' });
+  await picker.getByRole('searchbox', { name: 'Search by name' }).fill('beetle');
+  await picker.getByRole('button', { name: 'beetle', exact: true }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(section.getByLabel('bug', { exact: true })).toHaveValue('🪲');
   await closeOptions(page);
   await expect(icon).toHaveText('🪲');
   // a preference of the person, not of the vault (web/vault-switch.ts)

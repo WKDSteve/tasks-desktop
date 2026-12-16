@@ -50,6 +50,8 @@ const de: Record<MainKey, string> = {
   'defaults.category_icons.intro': 'Ein Zeichen (ein Emoji) je Kategorie, oder leer für keins.',
   'defaults.category_icons.invalid': 'Nur ein Zeichen (ein Emoji) oder leer. Das Icon davor bleibt.',
   'defaults.category_icons.reset': 'Icons wie geliefert',
+  'defaults.category_icons.choose': 'Wählen ...',
+  'defaults.category_icons.choose_for': 'Wählen ... das Icon von {category}',
   'filter.active': 'Eingeschaltete Filter',
   'filter.remove': 'Ausschalten: {what}',
   'filter.clear': 'Alle Filter zurücksetzen',
