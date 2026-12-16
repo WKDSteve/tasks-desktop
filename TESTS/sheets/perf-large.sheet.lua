@@ -282,6 +282,18 @@ local sheet = {
         .. OTHER
         .. "', patch: { status: p.flip() } }])));"
     ),
+    -- What the person waits for after a write: the answer and then the next read of the list that has the change (the
+    -- scan runs behind the answer, so a read right after it may still show the old status; it is asked again).
+    api(
+      "api - status change until the list shows it",
+      "const want = p.flip(); return p.timed(async () => { p.changed(await p.op([{ op: 'set', id: '"
+        .. OTHER
+        .. "', patch: { status: want } }])); "
+        .. "for (;;) { const s = await p.req('/api/tasks/snapshot'); "
+        .. "if ((s.tasks ?? []).some((t) => t.id === '"
+        .. OTHER
+        .. "' && t.status === want)) return; await p.sleep(20); } });"
+    ),
     api(
       "api - new task (hub answer)",
       "return p.timed(async () => p.changed(await p.op([{ op: 'new', area: 'perf-00', title: 'Perf new ' + Date.now() }])));"

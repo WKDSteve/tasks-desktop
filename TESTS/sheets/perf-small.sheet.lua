@@ -11,8 +11,8 @@
 --                         Project usable (that is the "choice of the vault" a person waits for)
 --   api: ...              one request of the page to the hub, timed in the page: a write that changes nothing (the
 --                         engine call alone, no scan after it), a status change, a new task, a task done, a task moved
---                         in its list and to another area (each of these waits for the engine and then for the scan of
---                         the whole vault, settle_write), a small board, one with a photo behind and one over 1 MiB
+--                         in its list and to another area (each of these is the answer of the hub; the scan runs behind
+--                         it), a status change until a read of the list has it, a small board, one with a photo behind and one over 1 MiB
 --                         (board_save and the scan), a read that needs the engine while nothing else runs, and the same
 --                         read while a board with a photo is being saved
 --   ui: ...               the same as a person does it, from the click to what the page shows: a new task through the
@@ -295,6 +295,18 @@ local sheet = {
       "return p.timed(async () => p.changed(await p.op([{ op: 'set', id: '"
         .. OTHER
         .. "', patch: { status: p.flip() } }])));"
+    ),
+    -- What the person waits for after a write: the answer and then the next read of the list that has the change (the
+    -- scan runs behind the answer, so a read right after it may still show the old status; it is asked again).
+    api(
+      "api - status change until the list shows it",
+      "const want = p.flip(); return p.timed(async () => { p.changed(await p.op([{ op: 'set', id: '"
+        .. OTHER
+        .. "', patch: { status: want } }])); "
+        .. "for (;;) { const s = await p.req('/api/tasks/snapshot'); "
+        .. "if ((s.tasks ?? []).some((t) => t.id === '"
+        .. OTHER
+        .. "' && t.status === want)) return; await p.sleep(20); } });"
     ),
     api(
       "api - new task (hub answer)",
