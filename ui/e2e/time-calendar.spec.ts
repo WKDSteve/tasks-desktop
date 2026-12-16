@@ -49,10 +49,25 @@ const dayFilesOfToday = (): string[] =>
     .map((d) => join(state().vault, d.name, 'TIME', `${today()}.md`))
     .filter((f) => existsSync(f));
 
+// The day files of other areas that were there before a test: the entry a test makes in one of them is taken out again by
+// its line, never the whole file (it may be the person's own); a file the test made is removed.
+let daysBefore = new Set<string>();
+const OWN_TITLES = ['Slack messages', 'Joined between'];
+test.beforeEach(() => {
+  daysBefore = new Set(dayFilesOfToday());
+});
 test.afterEach(() => {
   if (existsSync(dayFile())) removeFile(dayFile());
-  // the file a gap's entry made in another area
-  for (const f of dayFilesOfToday()) if (readFileSync(f, 'utf8').includes('Slack messages') || readFileSync(f, 'utf8').includes('Joined between')) removeFile(f);
+  for (const f of dayFilesOfToday()) {
+    if (f === dayFile()) continue;
+    if (!daysBefore.has(f)) {
+      removeFile(f);
+      continue;
+    }
+    const lines = readFileSync(f, 'utf8').split(/\r?\n/);
+    const kept = lines.filter((l) => !OWN_TITLES.some((t) => l.includes(t)));
+    if (kept.length !== lines.length) writeFileSync(f, kept.join('\n'));
+  }
 });
 
 test('time: a time-blocks/1 file is a trial run, imported on confirm, shown in the lane of the week, changed and removed', async ({ page }) => {
@@ -153,6 +168,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect.poll(() => dayFilesOfToday().map((f) => readFileSync(f, 'utf8')).join('\n'), { timeout: WRITE_BUDGET }).toContain('10:00-11:00 work: Slack messages');
     await expect(page.locator('[data-time-gap]')).toHaveCount(0, { timeout: WRITE_BUDGET });
     await expect(page.locator('[data-time-gaps-none]')).toBeVisible();
+    // the focus went on to the sentence that is left, not to the page's body
+    await expect(page.locator('[data-time-gaps-none]')).toBeFocused();
     await expectAccessible(page, `no gap left (${theme})`);
     expect(await violations(page)).toEqual([]);
     expect(problems).toEqual([]);
