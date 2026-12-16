@@ -7,6 +7,7 @@ const ENTRIES = {
   look: /^(Appearance|Darstellung) \.\.\.$/,
   lists: /^(Lists|Listen) \.\.\.$/,
   behaviour: /^(Behaviour|Verhalten) \.\.\.$/,
+  hub: /^Hub \.\.\.$/,
   messages: /^(Messages|Meldungen) \.\.\.$/,
   defaults: /^(Defaults|Standard-Einstellungen) \.\.\.$/,
 } as const;

@@ -503,6 +503,30 @@ impl crate::enginevars::EngineVarsAdmin for ConfigVaults {
             })
         })
     }
+
+    fn restart(&self) -> BoxFuture<'_, Result<VaultTarget, String>> {
+        Box::pin(async move {
+            let _one = self.gate.lock().await;
+            let reading = self.current();
+            let state = engine_state(&reading.effective(), &self.env, AreaCheck::Later).await;
+            let Some(engine) = state.engine else {
+                if let Some(note) = &state.note {
+                    eprintln!("note: the engine does not start anew: {note}");
+                }
+                return Err(format!(
+                    "the engine does not start anew ({}); the one before still answers",
+                    state.status.problem.unwrap_or("engine_unavailable")
+                ));
+            };
+            let policy = self.policy_for(reading.active_name())?;
+            Ok(VaultTarget {
+                engine: Some(engine),
+                status: state.status,
+                vault: state.vault,
+                policy: Some(policy),
+            })
+        })
+    }
 }
 
 impl VaultAdmin<VaultTarget> for ConfigVaults {
@@ -1735,6 +1759,21 @@ mod vault_tests {
         assert_eq!(started.app.engine_vars(), ["OTHER"]);
         assert_eq!(started.effective().vault, Some(PathBuf::from("/read/work")));
         assert_eq!(started.vault, Some(PathBuf::from("/read/main")));
+    }
+
+    /// A new start of the engine writes nothing, and one that does not start says why and keeps the one before (here
+    /// there is no Neovim, as on a machine whose Neovim went away).
+    #[tokio::test]
+    async fn an_engine_started_anew_writes_nothing_and_one_that_does_not_start_says_why() {
+        let (admin, cfg, _, _base) = admin("restart");
+        let before = std::fs::read(cfg.join("config.json")).unwrap();
+        let err = match crate::enginevars::EngineVarsAdmin::restart(&admin).await {
+            Ok(_) => panic!("an engine started without Neovim"),
+            Err(err) => err,
+        };
+        assert!(err.contains("nvim_not_found"), "{err}");
+        assert!(err.contains("the one before still answers"), "{err}");
+        assert_eq!(std::fs::read(cfg.join("config.json")).unwrap(), before);
     }
 
     /// A folder of its own beside `vault`: two names never read one folder.

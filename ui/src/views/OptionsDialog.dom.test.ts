@@ -120,6 +120,80 @@ describe('the dialog Options', () => {
   });
 });
 
+describe('the tab Hub', () => {
+  const restart = (root: HTMLElement): HTMLButtonElement =>
+    [...root.querySelectorAll<HTMLButtonElement>('[data-testid="options-hub"] button')].find((b) => /engine/i.test(b.textContent ?? ''))!;
+  const state = (root: HTMLElement): string[] =>
+    [...root.querySelectorAll('.hub-state dd')].map((d) => d.textContent?.trim() ?? '');
+
+  it('shows the hub, the engine and the start at login, and reads the engine again when it is shown', async () => {
+    const { m, root } = await dialog('hub');
+    m.app.autostart = true;
+    flushSync();
+    expect(state(root)).toEqual([`Running (version ${m.app.appVersion})`, 'Ready', 'On']);
+    // the engine went away meanwhile: the tab shown again says so, with the code
+    m.hub.controlDoc = { engine: { ready: false, problem: 'nvim_not_found' }, actions: ['restart_engine'] };
+    root.querySelector<HTMLButtonElement>('#options-tab-lang')!.click();
+    await settle();
+    root.querySelector<HTMLButtonElement>('#options-tab-hub')!.click();
+    await settle();
+    expect(state(root)[1]).toBe('Not ready (nvim_not_found)');
+  });
+
+  it('starts the engine anew once at a time, keeps the focus on the button, and says what came of it', async () => {
+    const { m, root } = await dialog('hub');
+    let open: () => void = () => undefined;
+    m.hub.restartGate = new Promise<void>((resolve) => (open = resolve));
+    const button = restart(root);
+    button.focus();
+    button.click();
+    await settle();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.disabled).toBe(false);
+    expect(document.activeElement).toBe(button);
+    button.click();
+    await settle();
+    expect(m.hub.restarts).toBe(1);
+    open();
+    await settle();
+    expect(button.getAttribute('aria-disabled')).toBe('false');
+    expect(m.app.toast).toEqual({ kind: 'ok', text: 'The engine was started anew.' });
+    expect(root.querySelector('dialog .toast')?.textContent).toContain('started anew');
+  });
+
+  it('an engine that does not start anew is said with the reason of the hub, and the state is read again', async () => {
+    const { m, root } = await dialog('hub');
+    m.hub.restartFails = true;
+    m.hub.controlDoc = { engine: { ready: false, problem: 'nvim_not_found' }, actions: ['restart_engine'] };
+    restart(root).click();
+    await settle();
+    expect(m.app.toast?.kind).toBe('error');
+    expect(m.app.toast?.text).toContain('nvim_not_found');
+    expect(state(root)[1]).toBe('Not ready (nvim_not_found)');
+  });
+
+  it('a hub without the route (the web variant) shows no state and no button', async () => {
+    const { m, root } = await dialog('lang');
+    m.hub.controlDoc = null;
+    root.querySelector<HTMLButtonElement>('#options-tab-hub')!.click();
+    await settle();
+    expect(root.querySelector('.hub-state')).toBeNull();
+    expect(root.querySelector('[data-testid="options-hub"]')?.textContent).toContain('the engine runs in the page itself');
+    expect(root.querySelectorAll('[data-testid="options-hub"] button')).toHaveLength(0);
+  });
+
+  it('a hub that starts no engine anew offers no button', async () => {
+    const { m, root } = await dialog('lang');
+    m.hub.controlDoc = { engine: { ready: true, problem: null }, actions: [] };
+    root.querySelector<HTMLButtonElement>('#options-tab-hub')!.click();
+    await settle();
+    expect(state(root)[1]).toBe('Ready');
+    expect(root.querySelectorAll('[data-testid="options-hub"] button')).toHaveLength(0);
+    await m.app.restartEngine();
+    expect(m.hub.restarts).toBe(0);
+  });
+});
+
 describe('the toast and the focus', () => {
   it('a new message goes away by itself when the focused Undo of the last one went with it', async () => {
     const m = make({});

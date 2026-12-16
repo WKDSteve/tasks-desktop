@@ -508,6 +508,12 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
                 .layer(DefaultBodyLimit::max(crate::enginevars::MAX_BODY_BYTES)),
         )
         .route(
+            &r("control"),
+            get(control_get)
+                .post(control_post)
+                .layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
             &r("keep_running"),
             get(keep_running_get)
                 .post(keep_running_set)

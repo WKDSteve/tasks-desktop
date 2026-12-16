@@ -368,6 +368,8 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         ("GET", "/api/tasks/rule"),
         ("GET", "/api/tasks/engine_vars"),
         ("POST", "/api/tasks/engine_vars"),
+        ("GET", "/api/tasks/control"),
+        ("POST", "/api/tasks/control"),
         ("GET", "/api/tasks/repos"),
         ("GET", "/api/tasks/repos/suggest"),
         ("GET", "/api/tasks/repos/status?id=aaaa0001"),

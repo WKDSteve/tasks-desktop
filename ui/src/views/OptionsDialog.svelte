@@ -43,6 +43,11 @@
     return Number.isNaN(at.getTime()) ? app.today : at.toISOString().slice(0, 10);
   });
 
+  // The tab Hub reads the state of the engine anew each time it is shown.
+  $effect(() => {
+    if (open && shown === 'hub') void app.readHubControl();
+  });
+
   /** A switch under way: a second click waits for the answer to the first (both would start from the old value). */
   let switching = $state(false);
 
@@ -253,6 +258,41 @@
               onchange={(e) => app.setClaimName(e.currentTarget.value)}
             />
           </fieldset>
+        {:else if shown === 'hub'}
+          <fieldset data-testid="options-hub">
+            <legend>{t('options.sec.hub')}</legend>
+            {#if app.hubControl === null}
+              <p>{t('hub.none')}</p>
+            {:else}
+              <dl class="hub-state" aria-label={t('hub.state')}>
+                <dt>{t('hub.hub')}</dt>
+                <dd>{app.appVersion === '' ? t('hub.running') : t('hub.running_version', { version: app.appVersion })}</dd>
+                <dt>{t('hub.engine')}</dt>
+                <dd data-engine-state={app.hubControl.engine.ready ? 'ready' : 'problem'}>
+                  {app.hubControl.engine.ready
+                    ? t('hub.engine.ready')
+                    : app.hubControl.engine.problem === null
+                      ? t('hub.engine.not_ready')
+                      : t('hub.engine.problem', { code: app.hubControl.engine.problem })}
+                </dd>
+                <dt>{t('hub.autostart')}</dt>
+                <dd>{app.autostart === null ? t('hub.not_here') : app.autostart ? t('hub.on') : t('hub.off')}</dd>
+              </dl>
+              {#if app.canRestartEngine}
+                <!-- aria-disabled, not disabled, while the engine starts: the button keeps the focus. -->
+                <button
+                  type="button"
+                  data-hint={t('hint.item.hub.restart')}
+                  aria-disabled={app.restartingEngine}
+                  onclick={() => void app.restartEngine()}
+                >
+                  {app.restartingEngine ? t('hub.restarting') : t('hub.restart')}
+                </button>
+              {:else}
+                <p>{t('hub.no_restart')}</p>
+              {/if}
+            {/if}
+          </fieldset>
         {:else}
           <fieldset>
             <legend>{t('options.sec.messages')}</legend>
@@ -358,6 +398,22 @@
     display: flex;
     gap: 0.5rem;
     align-items: center;
+  }
+  .hub-state {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem 1rem;
+    margin: 0 0 0.75rem;
+  }
+  .hub-state dt {
+    font-weight: 600;
+  }
+  .hub-state dd {
+    margin: 0;
+  }
+  .panel button[aria-disabled='true'] {
+    opacity: 0.6;
+    cursor: progress;
   }
   .panel :global(.row) {
     display: flex;

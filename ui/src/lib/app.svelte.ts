@@ -4,6 +4,7 @@
 import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { EngineVars } from './engineVars';
+import { RESTART_ENGINE, type HubControl } from './hubControl';
 import type { CopyFormat, CopyPayload, CopyResult } from 'appkit-ui/copy';
 import { readCopyFormat } from './copyAs';
 import type { Fetched, TimeQuery, TimeSupplier, TimeSuppliers } from '../web/suppliers';
@@ -1194,6 +1195,10 @@ export class App {
   keepRunning = $state<boolean | null>(null);
   /** The variables the engine gets besides the fixed ones (`engine_vars`); null: this hub offers no list (web variant). */
   engineVars = $state<EngineVars | null>(null);
+  /** The state of the hub's engine (tab Hub of the options); null: this hub has no such route (the web variant). */
+  hubControl = $state<HubControl | null>(null);
+  /** A new start of the engine is under way: a second one waits for it. */
+  restartingEngine = $state(false);
   /** ai-desktop as the hub finds it; null: nobody can say (the web variant), and the Options menu has no switch. */
   aiDesktop = $state<AiDesktop | null>(null);
   /** The switch "Show AI functions" (`tasks-desktop.ai`): on unless turned off; it only counts where ai-desktop is found. */
@@ -1775,6 +1780,7 @@ export class App {
       if (this.env.mode !== 'web') void this.setupState.load();
       void this.readKeepRunning();
       void this.readEngineVars();
+      void this.readHubControl();
       void this.readAiDesktop();
       this.ranges = rangesOf((await this.env.hub.enums()).enums);
     } catch (error) {
@@ -6179,6 +6185,39 @@ export class App {
       return null;
     } catch (error) {
       return error instanceof Error && error.message !== '' ? error.message : translate(this.lang, 'engine_vars.failed');
+    }
+  }
+
+  /** Read the state of the hub's engine again (the tab Hub shows it when it opens). */
+  async readHubControl(): Promise<void> {
+    try {
+      this.hubControl = await this.env.hub.hubControl();
+    } catch {
+      this.hubControl = null;
+    }
+  }
+
+  /** Whether the hub offers to start its engine anew. */
+  get canRestartEngine(): boolean {
+    return this.hubControl?.actions.includes(RESTART_ENGINE) === true;
+  }
+
+  /**
+   * "Restart engine" of the tab Hub: the hub starts the engine of the vault that is read anew (nothing is written); the
+   * old one answers until the new one is there, and stays when it does not start. Says what came of it.
+   */
+  async restartEngine(): Promise<void> {
+    if (this.restartingEngine || !this.canRestartEngine) return;
+    this.restartingEngine = true;
+    try {
+      this.hubControl = await this.env.hub.restartEngine();
+      this.say('ok', 'hub.restarted');
+    } catch (error) {
+      const why = error instanceof Error && error.message !== '' ? error.message : '';
+      this.say('error', why === '' ? 'hub.restart_failed' : 'hub.restart_refused', { why });
+      await this.readHubControl();
+    } finally {
+      this.restartingEngine = false;
     }
   }
 

@@ -1,6 +1,7 @@
 // The hub's routes, as typed calls. Only the shapes the UI needs.
 
 import { parseEngineVars, type EngineVars } from './engineVars';
+import { parseHubControl, RESTART_ENGINE, type HubControl } from './hubControl';
 import type {
   Activity,
   Areas,
@@ -919,6 +920,22 @@ export class Hub extends HubClient<Snapshot> {
   async setEngineVars(names: string[]): Promise<EngineVars> {
     const doc = parseEngineVars(await this.postJson<unknown>('/api/tasks/engine_vars', { vars: names }));
     if (!doc) throw new Error('the hub answered no list');
+    return doc;
+  }
+
+  /** Whether the hub's engine answers and what can be done to it; null: this hub has no such route (the web variant). */
+  async hubControl(): Promise<HubControl | null> {
+    try {
+      return parseHubControl(await this.json<unknown>('/api/tasks/control'));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Let the hub start its engine anew; the state afterwards. The hub's refusal (the engine did not start) throws. */
+  async restartEngine(): Promise<HubControl> {
+    const doc = parseHubControl(await this.postJson<unknown>('/api/tasks/control', { action: RESTART_ENGINE }));
+    if (!doc) throw new Error('the hub answered no state');
     return doc;
   }
 

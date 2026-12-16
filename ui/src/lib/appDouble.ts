@@ -5,6 +5,7 @@
 import type { CopyPayload } from 'appkit-ui/copy';
 import type { SumsQuery } from './areaSums';
 import type { EngineVars } from './engineVars';
+import type { HubControl } from './hubControl';
 import type { IntentAnswer } from './intent';
 import { ApiError, type ActivityQuery, type AssetAnswer, type CodePlacesAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type PromoteAcross, type PromoteTargets, type SetupInfo, type SetupStep, type VaultList } from './api';
 import { App, type Env } from './app.svelte';
@@ -176,6 +177,20 @@ export class FakeHub {
     if (names.includes('FAILS')) throw new ApiError(409, 'engine_vars_refused', 'the engine does not start with these variables');
     this.engineVarsDoc = { vars: names.map((name) => ({ name, set: name === 'RULES_VAULT' })), defaults: ['RULES_VAULT'], max: 32 };
     return this.engineVarsDoc;
+  };
+  /** The state of the engine (`control`); null: the hub has no such route. `restartFails` refuses as the hub would. */
+  controlDoc: HubControl | null = { engine: { ready: true, problem: null }, actions: ['restart_engine'] };
+  restarts = 0;
+  restartFails = false;
+  /** When set, a new start waits for it (to see the page while the hub starts the engine). */
+  restartGate: Promise<void> | null = null;
+  hubControl = async (): Promise<HubControl | null> => this.controlDoc;
+  restartEngine = async (): Promise<HubControl> => {
+    this.restarts += 1;
+    if (this.restartGate) await this.restartGate;
+    if (this.restartFails) throw new ApiError(409, 'restart_refused', 'the engine does not start anew (nvim_not_found); the one before still answers');
+    this.controlDoc = { engine: { ready: true, problem: null }, actions: ['restart_engine'] };
+    return this.controlDoc;
   };
   /** ai-desktop as the hub finds it; null: the hub cannot say (the web variant). */
   aiDesktopFound: { installed: boolean; running: boolean } | null = { installed: false, running: false };

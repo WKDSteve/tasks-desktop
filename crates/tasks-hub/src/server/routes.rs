@@ -2276,6 +2276,66 @@ pub(super) async fn engine_vars_set(State(st): State<Arc<Shared>>, body: Bytes) 
     }
 }
 
+/// The only action of `POST /api/tasks/control`: start the engine of the vault that is read anew.
+const RESTART_ENGINE: &str = "restart_engine";
+
+/// The answer of `GET /api/tasks/control`: whether the engine answers, the code of its problem, and the actions this
+/// hub offers (none without the settings the engine is started from).
+fn control_document(st: &Shared) -> serde_json::Value {
+    let rt = st.rt();
+    let status = Runtime::status(rt.as_ref());
+    let actions: Vec<&str> = if rt.engine_vars.is_some() {
+        vec![RESTART_ENGINE]
+    } else {
+        Vec::new()
+    };
+    json!({
+        "engine": { "ready": status.engine_ready, "problem": status.problem },
+        "actions": actions,
+    })
+}
+
+/// `GET /api/tasks/control`: the state of the hub's engine for the section Hub of the options. The page of the PC only.
+pub(super) async fn control_get(State(st): State<Arc<Shared>>) -> Response {
+    axum::Json(control_document(&st)).into_response()
+}
+
+/// `POST /api/tasks/control` `{ "action": "restart_engine" }`: start the engine of the vault that is read anew, with the
+/// settings as the hub holds them (one change at a time, as choosing a vault); nothing is written. The old engine answers
+/// until the new one is there and stays when it does not start (409). Any other body is refused (400).
+pub(super) async fn control_post(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let action = serde_json::from_slice::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|v| {
+            let obj = v.as_object()?;
+            (obj.len() == 1)
+                .then(|| obj.get("action")?.as_str().map(str::to_owned))
+                .flatten()
+        });
+    if action.as_deref() != Some(RESTART_ENGINE) {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_action",
+            "the body is { \"action\": \"restart_engine\" }",
+        );
+    }
+    let Some(admin) = st.rt().engine_vars.clone() else {
+        return error_body(
+            StatusCode::NOT_FOUND,
+            "control_unavailable",
+            "this hub starts no engine anew",
+        );
+    };
+    let _one_at_a_time = st.switching.lock().await;
+    match admin.restart().await {
+        Ok(target) => {
+            st.replace_runtime((st.build)(target));
+            axum::Json(control_document(&st)).into_response()
+        }
+        Err(why) => error_body(StatusCode::CONFLICT, "restart_refused", &why),
+    }
+}
+
 /// `GET /api/tasks/ai_desktop`: whether ai-desktop is on this machine and running (`{ "installed", "running" }`), for
 /// the switch "Show AI functions" of the page. A hub without the discovery of the family says it is not found; the web
 /// variant has no such route, and its page offers no switch.

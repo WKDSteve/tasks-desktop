@@ -19,6 +19,11 @@ pub trait EngineVarsAdmin: Send + Sync {
     /// Keep `names` (checked: `config::valid_engine_vars`) and start the engine of the vault that is read with them.
     /// Nothing is written when the engine of the new list does not start.
     fn set(&self, names: Vec<String>) -> BoxFuture<'_, Result<VaultTarget, String>>;
+    /// Start the engine of the vault that is read anew, with the settings as the hub holds them; nothing is written.
+    /// The engine before answers until the new one is there, and stays when the new one does not start.
+    fn restart(&self) -> BoxFuture<'_, Result<VaultTarget, String>> {
+        Box::pin(async { Err("this hub starts no engine anew".to_owned()) })
+    }
 }
 
 /// The answer of `GET /api/tasks/engine_vars`: the names in their order with `set`, and the list the hub starts from.

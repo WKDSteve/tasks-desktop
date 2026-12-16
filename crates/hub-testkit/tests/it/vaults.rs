@@ -64,6 +64,8 @@ struct Fake {
     moved: Mutex<Vec<String>>,
     /// The variables the engine gets (`engine_vars`); set when a list is taken.
     vars: Mutex<Vec<String>>,
+    /// The engine does not start anew while this is set (`restart`).
+    restart_fails: std::sync::atomic::AtomicBool,
 }
 
 /// The list of the variables the engine gets: `RULES_VAULT` is set in this "environment", the others are not. A new
@@ -91,6 +93,30 @@ impl tasks_hub::enginevars::EngineVarsAdmin for Fake {
                     engine_ready: true,
                     problem: None,
                     capabilities: Vec::new(),
+                },
+                vault: Some(self.b.clone()),
+                policy: None,
+            })
+        })
+    }
+
+    /// The engine started anew: in vault b, with the capability `restarted`, so a test sees the new one answer.
+    fn restart(&self) -> BoxFuture<'_, Result<VaultTarget, String>> {
+        Box::pin(async move {
+            if self
+                .restart_fails
+                .load(std::sync::atomic::Ordering::Relaxed)
+            {
+                return Err(
+                    "the engine does not start anew; the one before still answers".to_owned(),
+                );
+            }
+            Ok(VaultTarget {
+                engine: Some(engine_for(&self.b)),
+                status: HubStatus {
+                    engine_ready: true,
+                    problem: None,
+                    capabilities: vec!["restarted".to_owned()],
                 },
                 vault: Some(self.b.clone()),
                 policy: None,
@@ -227,6 +253,7 @@ async fn rig(name: &str, with_admin: bool) -> Rig {
         added: Mutex::new(Vec::new()),
         moved: Mutex::new(Vec::new()),
         vars: Mutex::new(vec!["RULES_VAULT".to_owned()]),
+        restart_fails: std::sync::atomic::AtomicBool::new(false),
     });
     let control = Secret::generate(TOKEN_BYTES).unwrap();
     let cfg = ServerConfig {
@@ -372,6 +399,13 @@ async fn get(r: &Rig, path: &str) -> (u16, String) {
     (reply.status, reply.body)
 }
 
+/// The capabilities `hello` names: those of the engine that answers now.
+async fn capabilities(r: &Rig) -> Value {
+    let (status, body) = get(r, "/api/tasks/hello").await;
+    assert_eq!(status, 200, "{body}");
+    serde_json::from_str::<Value>(&body).unwrap()["engine"]["capabilities"].clone()
+}
+
 async fn listed(r: &Rig) -> usize {
     let (status, body) = get(r, "/api/tasks/snapshot").await;
     assert_eq!(status, 200, "{body}");
@@ -510,6 +544,96 @@ async fn the_engine_variables_are_named_without_values_and_a_new_list_starts_the
     );
     let large = format!(r#"{{"vars":["{}"]}}"#, "A".repeat(5000));
     assert_eq!(post(&r, route, &large, true).await.0, 413, "a body of 5 KB");
+}
+
+#[tokio::test]
+async fn the_engine_is_started_anew_by_the_one_action_of_control_and_a_refusal_keeps_the_old_one() {
+    let r = rig("control", true).await;
+    let route = "/api/tasks/control";
+    let (status, body) = get(&r, route).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap(),
+        serde_json::json!({ "engine": { "ready": true, "problem": null }, "actions": ["restart_engine"] })
+    );
+    assert_eq!(listed(&r).await, 2, "vault a has the tasks 0 and 1");
+    assert_eq!(capabilities(&r).await, serde_json::json!([]));
+
+    // only the one action, and only it, is taken; nothing changes
+    for bad in [
+        r#"{"action":"stop"}"#,
+        r#"{"action":"restart_engine","vault":"b"}"#,
+        r#"{"action":1}"#,
+        r#"["restart_engine"]"#,
+        "nonsense",
+    ] {
+        let (status, doc) = post(&r, route, bad, true).await;
+        assert_eq!(
+            (status, doc["error"]["code"].as_str()),
+            (400, Some("bad_action")),
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        post(&r, route, r#"{"action":"restart_engine"}"#, false)
+            .await
+            .0,
+        401,
+        "a session comes first"
+    );
+    assert_eq!(listed(&r).await, 2, "a refused request started nothing");
+
+    // an engine that does not start: 409, the old one answers on
+    r.fake
+        .restart_fails
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let (status, doc) = post(&r, route, r#"{"action":"restart_engine"}"#, true).await;
+    assert_eq!(
+        (status, doc["error"]["code"].as_str()),
+        (409, Some("restart_refused")),
+        "{doc}"
+    );
+    assert_eq!(listed(&r).await, 2, "the old engine answers on");
+    assert_eq!(capabilities(&r).await, serde_json::json!([]));
+
+    // the action: the new engine answers (the fake starts it in vault b)
+    r.fake
+        .restart_fails
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    let (status, doc) = post(&r, route, r#"{"action":"restart_engine"}"#, true).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["engine"]["ready"], true, "{doc}");
+    assert_eq!(listed(&r).await, 5, "the new engine answers");
+    assert_eq!(
+        capabilities(&r).await,
+        serde_json::json!(["restarted"]),
+        "hello names what the new engine can"
+    );
+    let large = format!(r#"{{"action":"{}"}}"#, "A".repeat(5000));
+    assert_eq!(post(&r, route, &large, true).await.0, 413, "a body of 5 KB");
+}
+
+#[tokio::test]
+async fn a_hub_without_settings_offers_no_action_of_control() {
+    let r = rig("control-none", false).await;
+    let (status, body) = get(&r, "/api/tasks/control").await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap()["actions"],
+        serde_json::json!([])
+    );
+    let (status, doc) = post(
+        &r,
+        "/api/tasks/control",
+        r#"{"action":"restart_engine"}"#,
+        true,
+    )
+    .await;
+    assert_eq!(
+        (status, doc["error"]["code"].as_str()),
+        (404, Some("control_unavailable")),
+        "{doc}"
+    );
 }
 
 #[tokio::test]

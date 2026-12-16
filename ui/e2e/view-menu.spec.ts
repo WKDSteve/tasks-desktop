@@ -128,7 +128,7 @@ test('Options: the kinds of options open a dialog on their tab, the tiles only o
   await pair(page, '/#view=list');
   await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
   const options = page.getByRole('menu', { name: 'Options' });
-  for (const name of ['Language ...', 'Appearance ...', 'Lists ...', 'Behaviour ...', 'Messages ...', 'Defaults ...']) {
+  for (const name of ['Language ...', 'Appearance ...', 'Lists ...', 'Behaviour ...', 'Hub ...', 'Messages ...', 'Defaults ...']) {
     await expect(options.getByRole('menuitem', { name, exact: true })).toBeVisible();
   }
   // The switches themselves are in the dialog, not in the menu.
@@ -150,6 +150,12 @@ test('Options: the kinds of options open a dialog on their tab, the tiles only o
   await page.keyboard.press('ArrowDown');
   await expect(dialog.getByRole('tab', { name: 'Behaviour' })).toBeFocused();
   await expect(dialog.getByRole('checkbox', { name: 'Keys', exact: true })).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  // the state of the hub and the new start of its engine (not pressed: the hub of the tests is shared, hub-restart.spec)
+  await expect(dialog.getByRole('tab', { name: 'Hub' })).toBeFocused();
+  await expect(dialog.getByTestId('options-hub').getByRole('definition').nth(1)).toHaveText('Ready');
+  await expect(dialog.getByRole('button', { name: 'Restart engine' })).toBeVisible();
+  await expectAccessible(page, 'the tab Hub of the dialog Options in the dark theme');
   await page.keyboard.press('ArrowDown');
   await expect(dialog.getByRole('tab', { name: 'Messages' })).toBeFocused();
   await expect(dialog.getByLabel('Messages at the bottom right go away')).toHaveValue('0');

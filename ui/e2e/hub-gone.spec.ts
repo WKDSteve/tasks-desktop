@@ -1,9 +1,7 @@
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { expectAccessible, watchViolations } from './a11y';
 import { expect, test } from './fixtures';
-import { env, exe, prepareVault } from './hub';
+import { prepareVault } from './hub';
+import { endOwn, linkOf, startOwn } from './own-hub';
 import { freePort } from 'appkit-web/e2e-node';
 import { removeTree } from '../web/tmp.mjs';
 
@@ -12,47 +10,6 @@ import { removeTree } from '../web/tmp.mjs';
 // hub in the background ends itself and a double click starts it anew (another instance, which knows no old session).
 
 test.use({ locale: 'en-US' });
-
-interface OwnHub {
-  child: ChildProcess;
-  origin: string;
-}
-
-async function startOwn(config: string, port: number): Promise<OwnHub> {
-  const origin = `http://127.0.0.1:${port}`;
-  const child = spawn(exe, ['serve'], { env: { ...env(config), TASKS_DESKTOP_PORT: String(port) }, stdio: 'ignore' });
-  const deadline = Date.now() + 20_000;
-  for (;;) {
-    const ready = await fetch(`${origin}/api/tasks/hello`).then(
-      async (r) => r.ok && ((await r.json()) as { engine: { ready: boolean } }).engine.ready,
-      () => false,
-    );
-    if (ready && existsSync(join(config, 'hub.json'))) break;
-    if (Date.now() > deadline) {
-      child.kill();
-      throw new Error('the hub of this test did not come up');
-    }
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  return { child, origin };
-}
-
-async function endOwn(hub: OwnHub): Promise<void> {
-  if (hub.child.exitCode !== null || hub.child.signalCode !== null) return;
-  const gone = new Promise<void>((done) => hub.child.once('exit', () => done()));
-  hub.child.kill();
-  let giveUp: NodeJS.Timeout | undefined;
-  await Promise.race([gone, new Promise((done) => (giveUp = setTimeout(done, 10_000)))]);
-  clearTimeout(giveUp);
-}
-
-/** The link `tasks-desktop link` prints for the hub of `config` on `port`. */
-function linkOf(config: string, port: number): string {
-  const out = execFileSync(exe, ['link'], { env: { ...env(config), TASKS_DESKTOP_PORT: String(port) }, encoding: 'utf8' });
-  const link = out.trim().split(/\r?\n/)[0] ?? '';
-  if (!link.startsWith(`http://127.0.0.1:${port}/#pair=`)) throw new Error(`unexpected link: ${link}`);
-  return link;
-}
 
 test('a page whose hub ends says so and keeps what was typed; a new hub takes the page with its new link', async ({ page }) => {
   // Two starts of a hub with its engine, and the page waits for its probes in between.

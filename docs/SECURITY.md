@@ -499,6 +499,17 @@ read again right before the change, so what a person wrote into it meanwhile sta
 the change (nothing is written over it). Off takes the key out. A paired phone does not reach the route (it is not one of
 the device routes). The order only keeps a hub running; it starts nothing and registers nothing with the system.
 
+## The state of the engine and its new start (`GET` and `POST /api/tasks/control`)
+
+A session of the PC reads whether the engine answers and the code of its problem (`{ "engine": { "ready", "problem" },
+"actions" }`; no path, no note of the terminal). `POST` takes exactly `{ "action": "restart_engine" }`: one fixed
+action, no name of a program, a vault or a variable, any other body is `400 bad_action`. It starts the engine of the
+vault that is read anew with the settings as the hub holds them, one change at a time (the same lock as choosing a
+vault), and writes nothing. The old engine answers until the new one is there; one that does not start is
+`409 restart_refused`, and the old one stays. A hub without the settings (`engine_vars`) offers no action (`actions: []`,
+`POST` is `404`). A paired phone does not reach the route (it is not one of the device routes;
+`a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else`). Tests: `vaults::the_engine_is_started_anew_by_the_one_action_of_control_and_a_refusal_keeps_the_old_one`.
+
 ## ai-desktop on this machine (`GET /api/tasks/ai_desktop`)
 
 A session reads whether ai-desktop is installed and running (`{ "installed": bool, "running": bool, "port": number |
