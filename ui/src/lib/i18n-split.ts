@@ -29,3 +29,50 @@ export function loadsLater(key: string): boolean {
   if (!key.startsWith('hint.')) return false;
   return !Object.keys(STAY_IN_START).some((k) => (k.endsWith('.') ? key.startsWith(k) : key === k));
 }
+
+// The words of the views and dialogs that load on demand (`Lazy`) are a third chunk (`i18n-views-en.ts`,
+// `i18n-views-de.ts`), loaded together with the first such view (`loadViewWords` in i18n.ts, called by `Lazy`) and
+// fetched when the page is idle after its start. A prefix below goes there with every key of it, but for the keys that
+// the start itself uses (a word of a toast of `App`, an entry of the palette): those stay with the words of the start.
+// Which keys the start uses is not a list kept by hand: the guard `i18n-views.test.ts` reads it from the sources the
+// start parses (`views/startGraph.ts`), and fails on a key in the wrong chunk.
+
+/** A prefix of the words that load with the views, and the views that use them. */
+export const LOADS_WITH_VIEWS: Readonly<Record<string, string>> = {
+  'calendar.': 'the calendar, the task calendar, the hour grid and the work time',
+  'check.': 'the check dialog',
+  'compare.': 'the comparison of plans',
+  'conflicts.': 'the conflict center',
+  'defaults.': 'the defaults of the options',
+  'engine_vars.': 'the dialog of the engine variables',
+  'graph.': 'the graph of a plan',
+  'inbox.': 'the inbox',
+  'intent.': 'the intent dialog',
+  'mail_account.': 'the dialog of the mail account',
+  'mark.': 'the marks and their legends in the views',
+  'matrix.': 'the matrix',
+  'meeting.': 'the meeting form, page, call, minutes and review',
+  'minutes.': 'the minutes of a meeting',
+  'options.': 'the options dialog',
+  'paths.': 'the learning paths and their views',
+  'plan.': 'the plan view, its graph, files and wizard',
+  'project.': 'the project page and tree',
+  'reminders.': 'the reminders',
+  'repos.': 'the repositories',
+  'repostatus.': 'the status of the repositories',
+  'shortcut.': 'the shortcut dialog',
+  'sort.': 'the sorting of the list',
+  'split.': 'the split dialog',
+  'stats.': 'the statistics and their cards',
+  'taskcal.': 'the task calendar and the timeline of actual work',
+  'time.': 'the time entries, their dialogs and the hour grid',
+  'timeline.': 'the timeline',
+  'timetravel.': 'the time travel',
+  'update.': 'the update dialog',
+  'vaults.': 'the vaults dialog',
+};
+
+/** Whether a key is of a prefix that loads with the views (the start may still keep it, see above). */
+export function ofViews(key: string): boolean {
+  return Object.keys(LOADS_WITH_VIEWS).some((prefix) => key.startsWith(prefix));
+}

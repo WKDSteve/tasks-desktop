@@ -9,6 +9,7 @@ beforeEach(async () => {
   vi.resetModules();
   vi.doUnmock('./i18n-de');
   vi.doUnmock('./i18n-hints-de');
+  vi.doUnmock('./i18n-views-de');
   i18n = await import('./i18n');
 });
 
@@ -120,5 +121,76 @@ describe('i18n, the explanations after the first paint', () => {
     fail = false;
     await fresh.loadHints('de');
     expect(fresh.translate('de', 'hint.ui.menu.view').length).toBeGreaterThan(10);
+  });
+});
+
+describe('i18n, the words of the views that load on demand', () => {
+  it('has the key of a word of the views until they are loaded (Lazy waits for them), and the word after', async () => {
+    await i18n.loadLang('de');
+    expect(i18n.viewWordsLoaded('de')).toBe(false);
+    expect(i18n.translate('de', 'timeline.zoom.week')).toBe('timeline.zoom.week');
+    await i18n.loadViewWords('de');
+    expect(i18n.viewWordsLoaded('de')).toBe(true);
+    expect(i18n.translate('de', 'timeline.zoom.week')).toBe('Woche');
+    // a word of the start is not lost, and words that came before the language stay
+    expect(i18n.translate('de', 'nav.today')).toBe('Heute');
+    await i18n.loadViewWords('en');
+    await i18n.loadLang('en');
+    expect(i18n.translate('en', 'timeline.zoom.week')).toBe('Week');
+  });
+
+  it('switches without them while no view asked for them, and with them once one did', async () => {
+    await i18n.loadLang('en');
+    const applied: string[] = [];
+    const switchTo = i18n.langSwitcher((lang) => applied.push(lang));
+    await switchTo('de');
+    expect(applied).toEqual(['de']);
+    expect(i18n.viewWordsLoaded('de')).toBe(false);
+    await switchTo('en');
+    // a view opens in English: from now on a switch brings the words of the views of the new language before it shows
+    await i18n.loadViewWords('en');
+    const german = switchTo('de');
+    await german;
+    expect(applied).toEqual(['de', 'en', 'de']);
+    expect(i18n.viewWordsLoaded('de')).toBe(true);
+    expect(i18n.translate('de', 'timeline.zoom.week')).toBe('Woche');
+  });
+
+  it('shows a switch only once the words of the views of the new language are there', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    vi.doMock('./i18n-views-de', async (original) => {
+      await held;
+      return await original();
+    });
+    vi.resetModules();
+    const fresh: I18n = await import('./i18n');
+    await fresh.loadLang('en');
+    await fresh.loadLang('de');
+    await fresh.loadViewWords('en');
+    const applied: string[] = [];
+    const switchTo = fresh.langSwitcher((lang) => applied.push(lang));
+    const german = switchTo('de');
+    await Promise.resolve();
+    // German itself is there, its words of the views are not: the page stays English
+    expect(applied).toEqual([]);
+    release();
+    await german;
+    expect(applied).toEqual(['de']);
+  });
+
+  it('tries again after a failed load, until then the view is not drawn', async () => {
+    let fail = true;
+    vi.doMock('./i18n-views-de', async (original) => {
+      if (fail) throw new Error('the connection went away');
+      return await original();
+    });
+    vi.resetModules();
+    const fresh: I18n = await import('./i18n');
+    await expect(fresh.loadViewWords('de')).rejects.toThrow();
+    expect(fresh.viewWordsLoaded('de')).toBe(false);
+    fail = false;
+    await fresh.loadViewWords('de');
+    expect(fresh.viewWordsLoaded('de')).toBe(true);
   });
 });

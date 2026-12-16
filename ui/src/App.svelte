@@ -5,7 +5,7 @@
   import { logo } from './lib/logo';
   import { matches } from 'appkit-ui/keymap';
   import { keymap, pressOf } from './lib/keymap';
-  import { ago, hasKey, translate, type Key } from './lib/i18n';
+  import { ago, hasKey, loadViewWords, translate, type Key } from './lib/i18n';
   import Today from './views/Today.svelte';
   import TaskDialog from './views/TaskDialog.svelte';
   import { floating } from './lib/floating';
@@ -83,7 +83,8 @@
   $effect(() => {
     if (app.phase !== 'ready' || preloaded) return;
     preloaded = true;
-    preload([loadList, loadViews, loadBoard, loadInbox, loadAttachBar, loadMarkdown]);
+    // The words of the views that load on demand too (i18n.ts `loadViewWords`): `Lazy` draws a view once they are there.
+    preload([loadList, loadViews, loadBoard, loadInbox, loadAttachBar, loadMarkdown, loader(() => loadViewWords(app.lang))]);
     // The fonts of the signs the page's font lacks, found while idle too: else the first view that shows one finds it
     // in its layout (lib/fallbackFonts.ts).
     resolveFallbackFonts(document);

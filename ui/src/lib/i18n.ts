@@ -5,7 +5,9 @@
 // the page carries only the language it shows (about 190 kB less to parse), the other one comes when the person
 // switches to it. `translate` stays synchronous; it reads the languages loaded so far. The page loads its language
 // before it draws (`main.ts`, `main.web.ts`), and a switch shows the new language only once its words are there
-// (`langSwitcher`), so no key ever stands in for a word.
+// (`langSwitcher`), so no key ever stands in for a word. Two parts of a language come later: the explanations of the
+// popups after the first paint (`loadHints`), and the words of the views that load on demand with the first of them
+// (`loadViewWords`, asked for by `Lazy`; which words those are: i18n-split.ts).
 
 import { ago as kitAgo, formatNumber as kitFormatNumber, hintOf as kitHintOf, kitTexts, labelOf as kitLabelOf, lookup, pickLang } from 'appkit-ui/i18n';
 
@@ -15,8 +17,10 @@ export type Lang = 'de' | 'en';
 export type MainKey = keyof typeof import('./i18n-en').default;
 /** A key of the explanations of the popups (`i18n-hints-en.ts`), loaded after the first paint (`loadHints`). */
 export type HintKey = keyof typeof import('./i18n-hints-en').default;
+/** A key of the words of the views that load on demand (`i18n-views-en.ts`), loaded with them (`loadViewWords`). */
+export type ViewKey = keyof typeof import('./i18n-views-en').default;
 /** A key of the page's own words. */
-export type PageKey = MainKey | HintKey;
+export type PageKey = MainKey | HintKey | ViewKey;
 /** A key of the page's words or of the kit's (`kit.ago.minutes`), which the kit's parts look up in the same table. */
 export type Key = PageKey | keyof typeof kitTexts.en;
 
@@ -24,6 +28,8 @@ export type Key = PageKey | keyof typeof kitTexts.en;
 export type PageWords = Readonly<Record<MainKey, string>>;
 /** The explanations of one language, as their chunk has them. */
 export type HintWords = Readonly<Record<HintKey, string>>;
+/** The words of the views of one language, as their chunk has them. */
+export type ViewWords = Readonly<Record<ViewKey, string>>;
 /** The words of one language: every key. */
 export type Dictionary = Readonly<Record<Key, string>>;
 
@@ -34,6 +40,15 @@ const hintImporters: Record<Lang, () => Promise<{ default: HintWords }>> = {
   en: () => import('./i18n-hints-en'),
   de: () => import('./i18n-hints-de'),
 };
+const viewWords: Partial<Record<Lang, ViewWords>> = {};
+const viewWordsLoading: Partial<Record<Lang, Promise<void>>> = {};
+const viewWordsImporters: Record<Lang, () => Promise<{ default: ViewWords }>> = {
+  en: () => import('./i18n-views-en'),
+  de: () => import('./i18n-views-de'),
+};
+// Once a view that loads on demand has asked for its words, a switch of the language brings those of the new language
+// along before it shows (`langSwitcher`): the open view must not show a key for a moment.
+let viewWordsWanted = false;
 const loading: Partial<Record<Lang, Promise<void>>> = {};
 const importers: Record<Lang, () => Promise<{ default: PageWords }>> = {
   en: () => import('./i18n-en'),
@@ -51,7 +66,7 @@ export function isLoaded(lang: Lang): boolean {
  * out of the main chunk into a chunk of its own, and the start would be made of dozens of small files).
  */
 export function provideLang(lang: Lang, words: PageWords): void {
-  loaded[lang] = { ...kitTexts[lang], ...hintWords[lang], ...words };
+  loaded[lang] = { ...kitTexts[lang], ...hintWords[lang], ...viewWords[lang], ...words };
 }
 
 /** Hand the explanations of a language over (`loadHints`, and the tests). */
@@ -64,6 +79,39 @@ export function provideHints(lang: Lang, words: HintWords): void {
 /** Whether the explanations of `lang` are there. */
 export function hintsLoaded(lang: Lang): boolean {
   return hintWords[lang] !== undefined;
+}
+
+/** Hand the words of the views of a language over (`loadViewWords`, and the tests). */
+export function provideViewWords(lang: Lang, words: ViewWords): void {
+  viewWords[lang] = words;
+  const there = loaded[lang];
+  if (there) loaded[lang] = { ...there, ...words };
+}
+
+/** Whether the words of the views of `lang` are there. */
+export function viewWordsLoaded(lang: Lang): boolean {
+  return viewWords[lang] !== undefined;
+}
+
+/**
+ * Load the words of the views of `lang`, once: `Lazy` asks for them with its view and draws the view only when both
+ * are there, and the page fetches them when it is idle after its start. A failed import is forgotten, so that the next
+ * call tries again (`Lazy` then offers to reload, as for its own chunk).
+ */
+export function loadViewWords(lang: Lang): Promise<void> {
+  viewWordsWanted = true;
+  if (viewWordsLoaded(lang)) return Promise.resolve();
+  const pending =
+    viewWordsLoading[lang] ??
+    viewWordsImporters[lang]().then(
+      (module) => provideViewWords(lang, module.default),
+      (error: unknown) => {
+        delete viewWordsLoading[lang];
+        throw error;
+      },
+    );
+  viewWordsLoading[lang] = pending;
+  return pending;
 }
 
 /**
@@ -113,13 +161,15 @@ export function langSwitcher(apply: (lang: Lang) => void): (lang: Lang) => Promi
   let wanted: Lang | null = null;
   return async (lang) => {
     wanted = lang;
+    // The words of the views come along once a view has asked for them: a view that is open shows no key either.
+    const withViews = viewWordsWanted;
     // Synchronous when the words are there: a switch to a loaded language is seen in the same tick.
-    if (isLoaded(lang)) {
+    if (isLoaded(lang) && (!withViews || viewWordsLoaded(lang))) {
       apply(lang);
       return;
     }
     try {
-      await loadLang(lang);
+      await Promise.all([loadLang(lang), withViews ? loadViewWords(lang) : undefined]);
     } catch (error) {
       if (wanted === lang) throw error;
       return;

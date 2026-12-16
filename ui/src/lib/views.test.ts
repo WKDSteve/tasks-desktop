@@ -5,10 +5,12 @@ import deMain from './i18n-de';
 import enMain from './i18n-en';
 import hintsDe from './i18n-hints-de';
 import hintsEn from './i18n-hints-en';
+import viewsDe from './i18n-views-de';
+import viewsEn from './i18n-views-en';
 
-// both chunks of each language: the words of the start and the explanations after it
-const en = { ...enMain, ...hintsEn };
-const de = { ...deMain, ...hintsDe };
+// the chunks of each language: the words of the start, the explanations after it and the words of the views
+const en = { ...enMain, ...hintsEn, ...viewsEn };
+const de = { ...deMain, ...hintsDe, ...viewsDe };
 import { cleanTitle, emptySelect, filterOfSelect, formOf, groupTitle, isViewField, selectOfFilter, selectParts, TITLE_MAX, toggledGroup, VIEW_FIELD_NAMES } from './views';
 
 const filter = (extra: Partial<Filter> = {}): Filter => ({ ...emptyFilter, ...extra });

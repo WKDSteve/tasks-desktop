@@ -3,16 +3,20 @@
 // on a fresh copy of the module.
 
 import { vi } from 'vitest';
-import { provideHints, provideLang } from './lib/i18n';
+import { provideHints, provideLang, provideViewWords } from './lib/i18n';
 import de from './lib/i18n-de';
 import en from './lib/i18n-en';
 import hintsDe from './lib/i18n-hints-de';
 import hintsEn from './lib/i18n-hints-en';
+import viewsDe from './lib/i18n-views-de';
+import viewsEn from './lib/i18n-views-en';
 
 provideLang('en', en);
 provideLang('de', de);
 provideHints('en', hintsEn);
 provideHints('de', hintsDe);
+provideViewWords('en', viewsEn);
+provideViewWords('de', viewsDe);
 
 // `vi.waitFor` waits for a state; its own limit is one second. A view loaded on demand (the board, the meeting page, a
 // language) or a read of the double took longer than that on a busy machine, and the case that waited failed at random
