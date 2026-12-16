@@ -41,6 +41,55 @@ pub fn decide(url: &Url, port: u16) -> Nav {
     }
 }
 
+/// A window the page opened: it starts empty (`about:blank`) and is either filled with a page of the hub or sent on by
+/// the page (`window.open('', '_blank')`, then `location.replace(...)`: the dashboard of ai-desktop on its own port,
+/// `AgentDialog.svelte`).
+#[derive(Debug, Default)]
+pub struct Opened {
+    on_hub: bool,
+}
+
+impl Opened {
+    /// Where `url` goes in this window, and whether the window closes. Once on the hub it is a window like `main`
+    /// ([`decide`]). Before that, a first address that is not the hub's goes to the system and the window closes: a
+    /// site on the web or an address to write to, and also a page of another program on this machine (`http` to the
+    /// loopback address on another port: the page of the hub sends its own tab there, as in a browser; inside a window
+    /// of the shell it would be refused and leave it empty). Anything else closes the empty window.
+    pub fn go(&mut self, url: &Url, port: u16) -> (Nav, bool) {
+        if self.on_hub {
+            return (decide(url, port), false);
+        }
+        if url.as_str() == "about:blank" {
+            return (Nav::Stay, false);
+        }
+        match decide(url, port) {
+            Nav::Stay => {
+                self.on_hub = true;
+                (Nav::Stay, false)
+            }
+            Nav::Browser(link) => (Nav::Browser(link), true),
+            Nav::Refuse => (another_program(url).map_or(Nav::Refuse, Nav::Browser), true),
+        }
+    }
+}
+
+/// The text of `url` if it is the page of another program on this machine: `http` or `https` to the loopback address
+/// with a port, nobody in it, plain.
+fn another_program(url: &Url) -> Option<String> {
+    let loopback = match url.host() {
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        Some(url::Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),
+        None => false,
+    };
+    let fits = matches!(url.scheme(), "http" | "https")
+        && loopback
+        && url.port().is_some()
+        && url.username().is_empty()
+        && url.password().is_none();
+    fits.then(|| plain(url)).flatten()
+}
+
 /// Is `url` on the origin of the hub: `http`, the loopback address by number, the hub's port, nobody in it.
 fn is_hub(url: &Url, port: u16) -> bool {
     url.scheme() == "http"
@@ -69,6 +118,11 @@ fn external(url: &Url) -> Option<String> {
     if !fits {
         return None;
     }
+    plain(url)
+}
+
+/// The text of `url`, if it is of a sane length and holds nothing a program could read as a second argument.
+fn plain(url: &Url) -> Option<String> {
     let text = url.as_str();
     // `Url` writes its text percent-encoded: a space, a quote or a control character in it is a bug, not a link.
     let plain = text.len() <= MAX_EXTERNAL
@@ -207,6 +261,56 @@ mod tests {
         ] {
             assert_eq!(at(text), Nav::Refuse, "{text}");
         }
+    }
+
+    fn url(text: &str) -> Url {
+        Url::parse(text).unwrap()
+    }
+
+    #[test]
+    fn an_empty_window_sent_to_another_program_hands_it_to_the_browser_and_closes() {
+        // AgentDialog.svelte: window.open('', '_blank'), then location.replace on the dashboard of ai-desktop
+        let mut opened = Opened::default();
+        assert_eq!(opened.go(&url("about:blank"), 17615), (Nav::Stay, false));
+        let dashboard = "http://127.0.0.1:47820/#job=tasks-desktop%2Fa";
+        assert_eq!(
+            opened.go(&url(dashboard), 17615),
+            (Nav::Browser(dashboard.to_owned()), true)
+        );
+        // a site on the web as the first page goes to the browser too, and the empty window closes
+        assert_eq!(
+            Opened::default().go(&url("https://example.org/"), 17615),
+            (Nav::Browser("https://example.org/".to_owned()), true)
+        );
+        // what is no program on this machine closes the empty window and goes nowhere
+        for text in [
+            "file:///C:/x",
+            "http://127.0.0.1/",
+            "http://user@127.0.0.1:47820/",
+            "http://192.168.1.10:47820/",
+        ] {
+            assert_eq!(
+                Opened::default().go(&url(text), 17615),
+                (Nav::Refuse, true),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_window_on_the_hub_keeps_the_rules_of_main() {
+        let mut opened = Opened::default();
+        assert_eq!(opened.go(&url("about:blank"), 17615), (Nav::Stay, false));
+        assert_eq!(
+            opened.go(&url("http://127.0.0.1:17615/#view=list"), 17615),
+            (Nav::Stay, false)
+        );
+        // once on the hub, another program of this machine goes nowhere, as in main
+        assert_eq!(
+            opened.go(&url("http://127.0.0.1:47820/"), 17615),
+            (Nav::Refuse, false)
+        );
+        assert_eq!(opened.go(&url("about:blank"), 17615), (Nav::Stay, false));
     }
 
     #[test]

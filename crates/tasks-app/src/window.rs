@@ -8,12 +8,13 @@
 //! forward by Alt+arrow and the mouse buttons 4 and 5 are WebView2's own and stay on.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use url::Url;
 
-use crate::nav::{decide, hub_origin, Nav};
+use crate::nav::{decide, hub_origin, Nav, Opened};
 use crate::script;
 
 /// The label of the window the shell opens on the hub.
@@ -57,7 +58,7 @@ pub fn open_main<R: Runtime, M: Manager<R>>(
         Some(dir) => builder.data_directory(dir.to_owned()),
         None => builder,
     };
-    guarded(builder, app.app_handle().clone(), shell)
+    guarded(builder, app.app_handle().clone(), shell, None)
         .build()
         .map_err(|e| format!("the window cannot be opened: {e}"))
 }
@@ -71,6 +72,7 @@ fn open_detached<R: Runtime>(
 ) -> tauri::Result<WebviewWindow<R>> {
     let label = format!("{DETACHED_PREFIX}{}", NEXT.fetch_add(1, Ordering::Relaxed));
     let blank = WebviewUrl::External(Url::parse("about:blank").expect("a valid address"));
+    let opened = Some((label.clone(), Arc::new(Mutex::new(Opened::default()))));
     let builder = WebviewWindowBuilder::new(app, label, blank)
         .title(tasks_hub::IDENTITY.title)
         .window_features(features);
@@ -81,26 +83,41 @@ fn open_detached<R: Runtime>(
             smoke: false,
             ..shell
         },
+        opened,
     )
     .build()
 }
 
-/// The guards every window of the shell has.
+/// The guards every window of the shell has; `opened` is the label and the state of a window the page opened
+/// (`nav::Opened`: one that the page sends to another program first closes itself).
 fn guarded<'a, R: Runtime, M: Manager<R>>(
     builder: WebviewWindowBuilder<'a, R, M>,
     app: AppHandle<R>,
     shell: Shell,
+    opened: Option<(String, Arc<Mutex<Opened>>)>,
 ) -> WebviewWindowBuilder<'a, R, M> {
     let port = shell.port;
+    let own = app.clone();
     builder
         .disable_drag_drop_handler()
-        .on_navigation(move |url| match decide(url, port) {
-            Nav::Stay => true,
-            Nav::Browser(link) => {
-                open_in_browser(link);
-                false
+        .on_navigation(move |url| {
+            let (nav, close) = match &opened {
+                Some((_, state)) => state
+                    .lock()
+                    .map_or((Nav::Refuse, true), |mut state| state.go(url, port)),
+                None => (decide(url, port), false),
+            };
+            if let (true, Some((label, _))) = (close, &opened) {
+                close_window(&own, label);
             }
-            Nav::Refuse => false,
+            match nav {
+                Nav::Stay => true,
+                Nav::Browser(link) => {
+                    open_in_browser(link);
+                    false
+                }
+                Nav::Refuse => false,
+            }
         })
         .on_new_window(move |url, features| match decide(&url, port) {
             Nav::Stay => match open_detached(&app, shell, features) {
@@ -121,6 +138,15 @@ fn guarded<'a, R: Runtime, M: Manager<R>>(
             }
             let _ = window.set_title(&title);
         })
+}
+
+/// Close the window `label`, off the thread of its navigation.
+fn close_window<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    if let Some(window) = app.get_webview_window(label) {
+        std::thread::spawn(move || {
+            let _ = window.close();
+        });
+    }
 }
 
 /// Hand `link` (checked by `nav::decide`) to the browser of the system, off the thread of the window.

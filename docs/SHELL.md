@@ -20,7 +20,9 @@ its badge, the capture hotkey and the installation beside the hub come later, ea
   port or name of this machine or of its network, IPv6 included, an address with a user in it) goes nowhere. The check is in Rust (`src/nav.rs`).
 - **New windows for what the page opens.** `window.open`, a link with a target, Ctrl+click and a middle click on the
   page of the hub open another window of the shell on the same page and the same profile (signed in, at the place the
-  link names), never the browser of the system.
+  link names), never the browser of the system. An empty window the page sends on to something else first (the
+  dashboard of ai-desktop on its own port, a site on the web) hands that address to the browser of the system and
+  closes itself.
 - **Size and place** of the main window are kept from one start to the next; other windows open where the page asks.
 - **A test run keeps nothing of the person's shell.** With a config folder of its own (`TASKS_DESKTOP_CONFIG_DIR`: the
   tests, the sheets) the WebView2 profile is `<config>/webview` and no size and place are kept; `--smoke` keeps none
