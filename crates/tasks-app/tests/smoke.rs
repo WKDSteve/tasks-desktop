@@ -74,6 +74,8 @@ fn the_window_comes_up_paired() {
         .unwrap()
         .port();
 
+    let persons_state = window_state_of_the_person();
+    let before = stamp(persons_state.as_deref());
     let mut child = command(&shell, &config, port)
         .arg("--smoke")
         .stdout(Stdio::piped())
@@ -104,4 +106,39 @@ fn the_window_comes_up_paired() {
         "--smoke ended with {status} (a hub without ui/dist shows its placeholder page and never pairs)\n{said}"
     );
     assert!(said.contains("smoke: the window is paired"), "{said}");
+    // A test run keeps nothing in the person's shell (`tasks_app::keep`): its WebView2 profile is in the config folder
+    // of the run, and the size and place of the person's window stay as they were.
+    assert!(
+        config.join("webview").is_dir(),
+        "the WebView2 profile of the run is not in {}",
+        config.join("webview").display()
+    );
+    assert_eq!(
+        stamp(persons_state.as_deref()),
+        before,
+        "--smoke wrote the window state of the person's shell ({persons_state:?})"
+    );
+}
+
+/// The window state file of the person's shell (`tauri-plugin-window-state` in the config folder of the identifier),
+/// where this system has one.
+fn window_state_of_the_person() -> Option<PathBuf> {
+    let base = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+    }?;
+    Some(
+        base.join("dev.stefanbartl.tasks-desktop")
+            .join(".window-state.json"),
+    )
+}
+
+/// Whether `path` is there and when it was written last.
+fn stamp(path: Option<&Path>) -> Option<std::time::SystemTime> {
+    std::fs::metadata(path?)
+        .and_then(|meta| meta.modified())
+        .ok()
 }

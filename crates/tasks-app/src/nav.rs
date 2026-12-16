@@ -92,12 +92,24 @@ fn on_the_web(url: &Url) -> bool {
             let name = name.to_ascii_lowercase();
             name == "localhost" || name.ends_with(".localhost") || !name.contains('.')
         }
-        url::Host::Ipv4(ip) => {
-            ip.is_loopback() || ip.is_unspecified() || ip.is_private() || ip.is_link_local()
+        url::Host::Ipv4(ip) => local_v4(ip),
+        url::Host::Ipv6(ip) => {
+            let first = ip.segments()[0];
+            ip.is_loopback()
+                || ip.is_unspecified()
+                // unique local fc00::/7 and link-local fe80::/10, as the private and link-local ranges of IPv4
+                || first & 0xfe00 == 0xfc00
+                || first & 0xffc0 == 0xfe80
+                // an IPv4 address written as IPv6 (`::ffff:127.0.0.1`) is that address
+                || ip.to_ipv4_mapped().is_some_and(local_v4)
         }
-        url::Host::Ipv6(ip) => ip.is_loopback() || ip.is_unspecified(),
     };
     !local
+}
+
+/// An IPv4 address of this machine or of the network it is in.
+fn local_v4(ip: std::net::Ipv4Addr) -> bool {
+    ip.is_loopback() || ip.is_unspecified() || ip.is_private() || ip.is_link_local()
 }
 
 #[cfg(test)]
@@ -142,6 +154,10 @@ mod tests {
             "http://localhost:17615/",
             "http://app.localhost/",
             "http://[::1]:17615/",
+            "http://[::ffff:127.0.0.1]:17615/",
+            "http://[::ffff:192.168.1.10]/",
+            "http://[fd12:3456::1]/",
+            "http://[fe80::1]/",
             "http://0.0.0.0:17615/",
             "http://192.168.1.10/",
             "http://10.0.0.1/",
@@ -151,6 +167,11 @@ mod tests {
         ] {
             assert_eq!(at(text), Nav::Refuse, "{text}");
         }
+        // a public IPv6 address is a site on the web
+        assert_eq!(
+            at("http://[2001:db8::1]/"),
+            Nav::Browser("http://[2001:db8::1]/".to_owned())
+        );
     }
 
     #[test]

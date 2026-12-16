@@ -25,6 +25,27 @@ pub enum Mode {
     HubOnly,
 }
 
+/// What a run of the shell keeps on the device, besides what the hub keeps.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Keep {
+    /// Size and place of `main` from the last time (`tauri-plugin-window-state`, in the config folder of the shell).
+    pub window_state: bool,
+    /// The folder of the WebView2 profile, if not the shell's own one in the person's local app data.
+    pub webview: Option<std::path::PathBuf>,
+}
+
+/// What a run keeps: a run with a config folder of its own (`TASKS_DESKTOP_CONFIG_DIR`: a test, a sheet, a second hub
+/// beside the person's) keeps its WebView2 profile in it (`<config>/webview`) and no window state, so it changes
+/// nothing the person's shell has; `--smoke` keeps no window state either.
+#[must_use]
+pub fn keep(env: &tasks_hub::config::Env, smoke: bool) -> Keep {
+    let own = env.path(&format!("{}_CONFIG_DIR", tasks_hub::IDENTITY.env_prefix));
+    Keep {
+        window_state: !smoke && own.is_none(),
+        webview: own.map(|dir| dir.join("webview")),
+    }
+}
+
 /// The mode the arguments name.
 ///
 /// # Errors
@@ -51,5 +72,32 @@ mod tests {
         assert_eq!(mode(&args(&["--hub-only"])), Ok(Mode::HubOnly));
         assert!(mode(&args(&["--pair", "0123"])).is_err());
         assert!(mode(&args(&["--smoke", "--hub-only"])).is_err());
+    }
+
+    #[test]
+    fn a_run_with_its_own_config_keeps_nothing_of_the_persons_shell() {
+        use tasks_hub::config::Env;
+        let person = Env::from_pairs([("APPDATA", "C:/a")]);
+        assert_eq!(
+            keep(&person, false),
+            Keep {
+                window_state: true,
+                webview: None
+            }
+        );
+        assert!(!keep(&person, true).window_state);
+        let own = Env::from_pairs([
+            ("TASKS_DESKTOP_CONFIG_DIR", "C:/run/cfg"),
+            ("APPDATA", "C:/a"),
+        ]);
+        for smoke in [false, true] {
+            assert_eq!(
+                keep(&own, smoke),
+                Keep {
+                    window_state: false,
+                    webview: Some(std::path::PathBuf::from("C:/run/cfg").join("webview"))
+                }
+            );
+        }
     }
 }

@@ -33,7 +33,8 @@ pub struct Shell {
     pub smoke: bool,
 }
 
-/// Open the window `main` on the page of the hub, with `code` handed to the page before it runs.
+/// Open the window `main` on the page of the hub, with `code` handed to the page before it runs; its WebView2 profile
+/// in `profile` if given (`crate::keep`), else the shell's own. The windows the page opens share the profile of `main`.
 ///
 /// # Errors
 ///
@@ -42,6 +43,7 @@ pub fn open_main<R: Runtime, M: Manager<R>>(
     app: &M,
     shell: Shell,
     code: &str,
+    profile: Option<&std::path::Path>,
 ) -> Result<WebviewWindow<R>, String> {
     let origin = hub_origin(shell.port);
     let url = Url::parse(&format!("{origin}/")).map_err(|e| e.to_string())?;
@@ -51,6 +53,10 @@ pub fn open_main<R: Runtime, M: Manager<R>>(
         .inner_size(1280.0, 860.0)
         .min_inner_size(480.0, 400.0)
         .initialization_script(init);
+    let builder = match profile {
+        Some(dir) => builder.data_directory(dir.to_owned()),
+        None => builder,
+    };
     guarded(builder, app.app_handle().clone(), shell)
         .build()
         .map_err(|e| format!("the window cannot be opened: {e}"))

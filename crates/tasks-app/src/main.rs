@@ -74,16 +74,21 @@ fn run(program: PathBuf, smoke: bool) -> i32 {
             }
         }));
     }
-    let app = builder
-        // Size and place from the last time, for `main` only: a detached window opens where the page asked for it.
-        .plugin(
+    let keep = tasks_app::keep(&tasks_hub::config::Env::from_process(), smoke);
+    // Size and place from the last time, for `main` only: a detached window opens where the page asked for it. Not for
+    // a test run (`tasks_app::keep`): it would move the person's window.
+    if keep.window_state {
+        builder = builder.plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_filter(|label| label == MAIN)
                 .build(),
-        )
+        );
+    }
+    let app = builder
         .setup(move |app| {
             let (port, code) = tauri::async_runtime::block_on(hub::prepare(&program))?;
-            let main = window::open_main(app, Shell { port, smoke }, &code)?;
+            let main =
+                window::open_main(app, Shell { port, smoke }, &code, keep.webview.as_deref())?;
             if smoke {
                 probe(main);
             }
