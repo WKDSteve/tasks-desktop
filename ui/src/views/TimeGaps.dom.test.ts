@@ -122,6 +122,45 @@ describe('the gaps of a day', () => {
     expect(added(m)[0]!.entry).toMatchObject({ type: 'work', start: '10:00', end: '11:00', title: 'Slack messages' });
   });
 
+  it('has no gap after an open entry, and the gap before it stays', async () => {
+    const { root } = await day([entry(1, '08:00', '08:30'), entry(2, '09:00', null, { open: true, minutes: 30 }), entry(3, '14:00', '15:00')]);
+    await open(root);
+    expect([...root.querySelectorAll<HTMLElement>('[data-time-gap]')].map((r) => r.dataset.timeGap)).toEqual(['08:30']);
+  });
+
+  it('refuses a text aloud while another write runs, and keeps it in the field', async () => {
+    const { m, root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')]);
+    await open(root);
+    const row = root.querySelector<HTMLElement>('[data-time-gap="10:00"]')!;
+    const input = row.querySelector<HTMLInputElement>('input')!;
+    input.value = 'Slack messages';
+    m.app.saving = true;
+    submit(row);
+    await settle();
+    expect(added(m)).toHaveLength(0);
+    expect(m.app.toast?.kind).toBe('error');
+    expect(input.value).toBe('Slack messages');
+  });
+
+  it('keeps the field focusable while it saves (readonly, aria-disabled, not disabled) and names the button by its stretch', async () => {
+    const { root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')]);
+    await open(root);
+    const row = root.querySelector<HTMLElement>('[data-time-gap="10:00"]')!;
+    const button = row.querySelector('button')!;
+    const span = row.querySelector('.span')!;
+    expect(button.getAttribute('aria-describedby')).toBe(span.id);
+    expect(span.id).not.toBe('');
+    expect(row.querySelector('input')!.hasAttribute('disabled')).toBe(false);
+    expect(button.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('says nothing about the gaps of a day that is not read yet', async () => {
+    const { root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')]);
+    await open(root);
+    expect(root.querySelector('[data-time-gaps]')!.getAttribute('aria-busy')).toBe('false');
+    expect(root.querySelector('[data-time-gaps-none]')).toBeNull();
+  });
+
   it('says so in a sentence when there is no gap', async () => {
     const { root } = await day([entry(1, '09:00', '10:00'), entry(2, '10:00', '11:00')]);
     await open(root);

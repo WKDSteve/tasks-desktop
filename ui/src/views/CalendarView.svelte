@@ -100,6 +100,8 @@
   let showGaps = $state(false);
   let timeType = $state('');
   let timeDoc = $state<TimeEntries | null>(null);
+  // the range `timeDoc` was read for: right after a change of day it still holds the one before
+  let timeRead = $state('');
   // An open entry of today counts up to now: while the entries hold one, they are read again every minute.
   // A hidden tab asks nothing (`everyVisibleMinute`): it reads anew once it is shown again.
   let minute = $state(0);
@@ -113,16 +115,21 @@
     const last = days[days.length - 1];
     if (!app.canTimeEntries || !showTime || first === undefined || last === undefined) {
       timeDoc = null;
+      timeRead = '';
       return;
     }
     const abort = new AbortController();
     app
       .timeEntriesIn(first, last, abort.signal)
       .then((read) => {
-        if (!abort.signal.aborted) timeDoc = read;
+        if (abort.signal.aborted) return;
+        timeDoc = read;
+        timeRead = `${first}..${last}`;
       })
       .catch(() => {
-        if (!abort.signal.aborted) timeDoc = null;
+        if (abort.signal.aborted) return;
+        timeDoc = null;
+        timeRead = '';
       });
     return () => abort.abort();
   });
@@ -528,8 +535,8 @@
           <button type="button" data-time-new onclick={() => newTime(mode === 'month' ? (chosen ?? app.today) : anchor)}>
             {t('time.new')}
           </button>
-          {#if mode === 'day'}
-            <button type="button" data-time-gaps-open aria-pressed={showGaps} onclick={() => (showGaps = !showGaps)}>{t('time.gaps')}</button>
+          {#if mode === 'day' && showTime}
+            <button type="button" data-time-gaps-open aria-pressed={showGaps} aria-controls={showGaps ? 'time-gaps' : undefined} onclick={() => (showGaps = !showGaps)}>{t('time.gaps')}</button>
           {/if}
           <button type="button" data-time-import-open onclick={() => app.openTimeImport()}>{t('time.import')}</button>
           {#each app.timeSuppliers as supplier (supplier.from)}
@@ -541,7 +548,7 @@
       </div>
     {/if}
     {#if showGaps && mode === 'day' && showTime && canNewTime}
-      <Lazy {app} load={() => import('./TimeGaps.svelte')} extra={{ day: anchor, items: timeDoc?.items ?? [] }} />
+      <Lazy {app} load={() => import('./TimeGaps.svelte')} extra={{ day: anchor, items: timeDoc?.items ?? [], loaded: timeRead === `${days[0]}..${days[days.length - 1]}` }} />
     {/if}
     <p class="help">{hourly ? t('calendar.grid_help') : t('calendar.help')}</p>
     {#if timeDoc?.truncated}<p class="help cut" data-time-cut>{t('time.cut')}</p>{/if}
