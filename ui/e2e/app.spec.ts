@@ -8019,6 +8019,60 @@ test.describe('a finger', () => {
     removeFile(file);
   });
 
+  test('flicks a card of a saved view into another group: the tap right after it is a tap', async ({ page }) => {
+    const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'flickview-v001.md');
+    writeFileSync(file, `---\ntitle: Flickview v001\nstatus: open\nkind: task\n---\n\nTo be flicked by a finger in a view.\n`);
+    await pair(page);
+    await showList(page);
+    await page.getByRole('searchbox', { name: /search/i }).first().fill('Flickview v001');
+    await expect(page.locator('.rows .line')).toHaveCount(1);
+    const make = page.getByRole('button', { name: 'New view' });
+    await openViewsByKey(page, make);
+    await make.click();
+    const form = page.getByRole('form', { name: 'New view' });
+    await form.getByLabel('Name').fill('Flickview view v001');
+    await form.getByLabel('Kept in area').selectOption('lib.nvim');
+    await form.getByLabel('Group by').selectOption({ label: 'Status' });
+    await write(page, () => form.getByRole('button', { name: 'Create view' }).click());
+    const open = page.getByRole('region', { name: 'Flickview view v001', exact: true });
+    const card = (group: string) => open.locator(`section[data-group="${group}"] li[data-item="lib.nvim/flickview-v001"]`);
+    await expect(card('open')).toBeVisible();
+
+    // The times of the events are given, 8 ms apart: the finger lifts at full speed, whatever the machine does. To
+    // Chrome that is the start of a fling, and a tap while it runs only stops it (12 of 12 taps lost in the kit's
+    // measure), unless the grip of the kit's groups takes its touch.
+    const cdp = await page.context().newCDPSession(page);
+    let clock = Date.now() / 1000;
+    const flick = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: { x: number; y: number }) => {
+      clock += 0.008;
+      return cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ x: at.x, y: at.y }] : [], timestamp: clock });
+    };
+    const centre = async (target: Locator) => {
+      const box = (await target.boundingBox())!;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const grip = await centre(card('open').locator('.grip'));
+    await flick('touchStart', grip);
+    await flick('touchMove', { x: grip.x + 8, y: grip.y + 8 });
+    const doing = open.locator('section[data-group="doing"]');
+    await flick('touchMove', await centre(doing.locator('h3')));
+    await expect(doing).toHaveClass(/target/);
+    await write(page, () => flick('touchEnd'));
+    await expect.poll(() => readFileSync(file, 'utf8'), { timeout: WRITE_BUDGET }).toContain('status: doing');
+    await expect(card('doing')).toBeVisible();
+
+    // At once, while the fling of the flick would still run: the tap opens the task.
+    await card('doing').locator('[data-view-item]').tap();
+    await expect(taskFloat(page)).toHaveCount(1);
+    await closeFloat(page);
+
+    // Leave the vault as the other tests know it.
+    const gone = nextAnswer(page);
+    await page.getByRole('button', { name: 'Delete view' }).click();
+    await gone;
+    removeFile(file);
+  });
+
   test('drags a task of the calendar by its grip onto a day and back to the list: the due date is set and taken away', async ({ page }) => {
     const slug = 'calendar-touch-e2e';
     const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${slug}.md`);
