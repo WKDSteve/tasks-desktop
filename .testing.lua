@@ -629,7 +629,7 @@ return {
           { "cargo", "build", "-p", "tasks-hub", "-p", "tasks-app", "--locked" },
         },
         prepare = { "node", "tools/sheet-levels-vault.mjs", "${temp}" },
-        run = { "target/debug/tasks-app.exe" },
+        run = { cargo_target .. "/debug/tasks-app" .. exe },
         env = {
           TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
           TASKS_DESKTOP_PORT = "47396",
