@@ -173,6 +173,24 @@ export function optionalFigures(optional: PathOptional): { learned: number; of: 
   return { learned: optional.progress.learned, of, ...(optional.xp ? { xp: optional.xp.earned } : {}) };
 }
 
+/**
+ * Where a link of a point leads that the page does not open (a file beside the vault): the file's name and, for a
+ * target with `#page=N` (a book), the page. Said in words next to the chip, not only on hover.
+ */
+export function localTarget(target: string): { file: string; page?: number } {
+  const hash = target.indexOf('#');
+  const path = hash < 0 ? target : target.slice(0, hash);
+  const page = hash < 0 ? null : /^page=(\d+)$/.exec(target.slice(hash + 1));
+  const name = path.split(/[\\/]/).pop() || target;
+  let file = name;
+  try {
+    file = decodeURIComponent(name);
+  } catch {
+    // a name with a stray `%` stays as written
+  }
+  return page ? { file, page: Number(page[1]) } : { file };
+}
+
 /** A link of a point the page opens: an absolute `http:` or `https:` address, as parsed; anything else is not opened. */
 export function openableLink(url: string | undefined): string | null {
   if (url === undefined) return null;

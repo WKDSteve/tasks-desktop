@@ -132,8 +132,9 @@ describe('Detail: the learning tree of a task', () => {
     await vi.waitFor(() => expect(root.querySelector('[data-task-tree] [data-point="read"]')).not.toBeNull());
     const row = point(root, 'read');
     expect(row.querySelector('.label')?.textContent?.trim()).toBe('Lesen:');
-    expect([...row.querySelectorAll('[data-point-links] .chip')].map((c) => [c.textContent, c.getAttribute('title')])).toEqual([
-      ['3.1 Prozess', '../os.pdf#page=132'],
+    expect([...row.querySelectorAll<HTMLElement>('[data-point-links] .chip')].map((c) => [c.textContent, c.dataset.hint ?? c.getAttribute('title')])).toEqual([
+      // a file beside the vault: its name and page in the hint and as text, not only on hover
+      ['3.1 Prozess', 'os.pdf, Seite 132 (eine Datei, die die Seite nicht öffnet)'],
       ['Notes', 'https://example.org/os'],
     ]);
     expect(row.querySelector<HTMLAnchorElement>('[data-point-links] a.chip')?.href).toBe('https://example.org/os');

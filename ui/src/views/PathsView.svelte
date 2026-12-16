@@ -968,7 +968,8 @@
                     {#if parent}<span class="count">{progressText(node.progress)}</span>{/if}
                   </span>
                   {#if optionalStarts.has(node.index)}
-                    <span class="optional-point" title={t('paths.optional.badge_title')} data-optional-point>{t('paths.optional.badge')}</span>
+                    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                    <span class="optional-point" tabindex="0" data-hint={t('paths.optional.badge_title')} data-optional-point>{t('paths.optional.badge')}</span>
                   {/if}
                   {#if node.safety && !parent}
                     <span class="safety-point"><span aria-hidden="true">⚠</span> {ts('paths.safety.badge')}</span>

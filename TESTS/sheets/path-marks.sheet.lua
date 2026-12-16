@@ -68,8 +68,12 @@ return {
     -- the optional group
     {
       expect = count(point("books") .. " [data-optional-point]", 1)
-        .. " && document.querySelectorAll('[data-optional-point]').length === 1",
-      note = "the first point of the optional group says so, and no other point does",
+        .. " && document.querySelectorAll('[data-optional-point]').length === 1"
+        .. " && document.querySelector('[data-optional-point]').tabIndex === 0"
+        .. " && !document.querySelector('[data-optional-point]').hasAttribute('title')"
+        .. " && document.querySelector('[data-optional-point]').dataset.hint.length > 0",
+      note = "the first point of the optional group says so, and no other point does; what optional means is a hint"
+        .. " the badge shows on focus too, no hover-only title",
     },
     {
       expect = "document.querySelector('"
@@ -120,8 +124,17 @@ return {
         .. count(point("reading") .. " span.chip.local", 3)
         .. " && document.querySelector('"
         .. point("reading")
-        .. " span.chip.local').getAttribute('title').includes('book.pdf#page=10')",
-      note = "the web links open in a new tab, the pages of the book are only named (the target on hover)",
+        .. " span.chip.local').dataset.target.includes('book.pdf#page=10')",
+      note = "the web links open in a new tab, the pages of the book are only named",
+    },
+    {
+      expect = "(() => { const c = document.querySelector('"
+        .. point("reading")
+        .. " span.chip.local'); const d = document.getElementById(c.getAttribute('aria-describedby'));"
+        .. " return c.tabIndex === 0 && !c.hasAttribute('title') && c.dataset.hint.includes('book.pdf')"
+        .. " && c.dataset.hint.includes('10') && d !== null && d.textContent === c.dataset.hint; })()",
+      note = "a page of the book is named without hover: the chip takes the focus and shows the file and the page in"
+        .. " its hint, and they stand as its description",
     },
 
     -- the exercise and the plain point

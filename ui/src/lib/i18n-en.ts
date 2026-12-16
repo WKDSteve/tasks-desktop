@@ -495,6 +495,8 @@ const en = {
   'paths.optional.badge': 'optional',
   'paths.links.count': '{n} places',
   'paths.links.of': 'Links of {label}',
+  'paths.links.local': '{file} (a file the page does not open)',
+  'paths.links.local_page': '{file}, page {page} (a file the page does not open)',
   'paths.optional.badge_title': 'Counts for no progress, no level in percent and not for the path being finished',
   'paths.progress_of': 'Progress of {title}',
   'paths.menu.unpromote': 'Take the promotion back',

@@ -559,3 +559,57 @@ What is a table in Lua?
     removeFile(file);
   }
 });
+
+// Review of 7b02eaa9 and 8683e4ed: where a chip of a file beside the vault leads (file and page) and what "optional"
+// means stood only in a `title`, out of reach of the keyboard, a finger and a screen reader.
+test('the page of a book a reading point names and what optional means are reached by the keyboard, in both schemes', async ({ page }) => {
+  const slug = 'paths-e2e-a01';
+  const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'paths');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${slug}.md`);
+  const title = 'Path e2e a01';
+  writeFileSync(
+    file,
+    `---\ntitle: ${title}\nstatus: doing\n---\n\n## Lernpunkte\n\n- [ ] Root e2e a01 {#root}\n` +
+      `  - [ ] Lesen e2e a01: [3.1 Prozess](../../Literatur/os-a01.pdf#page=132) · [Notes](https://example.org/a01) {#reading}\n` +
+      `  - [ ] Bücher e2e a01 {optional} {#books}\n    - [ ] Buch e2e a01 {#book}\n`,
+  );
+  try {
+    const problems = await pair(page, '/#view=paths');
+    await page.locator(`button[data-path="lib.nvim/${slug}"]`).click();
+    await expect(page.getByRole('list', { name: `Learning points of ${title}` })).toBeVisible();
+
+    const where = '3.1 Prozess';
+    const chip = page.locator('li[data-point="reading"] span.chip.local');
+    await expect(chip).toHaveText(where);
+    await expect(chip).not.toHaveAttribute('title', /./);
+    // a screen reader has the file and the page as the chip's description, without the popup
+    await expect(chip).toHaveAccessibleDescription('os-a01.pdf, page 132 (a file the page does not open)');
+    // the keyboard reaches the chip: the web link before it in the row hands the focus on
+    await page.locator('li[data-point="reading"] a.chip').focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(chip).toBeFocused();
+    const tip = page.getByRole('tooltip');
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText('os-a01.pdf, page 132');
+    await page.keyboard.press('Escape');
+
+    const badge = page.locator('li[data-point="books"] [data-optional-point]');
+    await expect(badge).toHaveText('optional');
+    await expect(badge).not.toHaveAttribute('title', /./);
+    await badge.focus();
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText('Counts for no progress');
+    await expect(badge).toHaveAttribute('aria-describedby', /\S/);
+    await page.keyboard.press('Escape');
+
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expectAccessible(page, `a reading point and an optional group, ${colorScheme}`);
+    }
+    expect(problems).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    removeFile(file);
+  }
+});

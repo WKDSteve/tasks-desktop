@@ -1,16 +1,24 @@
 <script lang="ts">
   // The links inside the label of a learning point (a reading point with the pages of a book, `lib/paths.ts`
-  // pointLinks): each a small element that shows its text and names its target on hover; more than
-  // POINT_LINKS_SHOWN are folded under their count (a `<details>`, so "Find in page" still reaches them). A link the
-  // page may open (`http:`/`https:`) opens in a new tab; any other target (a file beside the vault, with `#page=N`) is
-  // only named: the page opens no file.
+  // pointLinks): each a small element that shows its text; more than POINT_LINKS_SHOWN are folded under their count
+  // (a `<details>`, so "Find in page" still reaches them). A link the page may open (`http:`/`https:`) opens in a new
+  // tab; any other target (a file beside the vault, with `#page=N`) is only named: the page opens no file. That name
+  // (file and page) is no `title` only: the chip takes the focus and shows it in the hint popup (hover, focus, tap),
+  // and it stands as text for a screen reader, in reading order and as the chip's description.
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
-  import { POINT_LINKS_SHOWN, type PointLink } from '../lib/paths';
+  import { POINT_LINKS_SHOWN, localTarget, type PointLink } from '../lib/paths';
   import { markHidden } from '../lib/text';
 
   let { app, links, label }: { app: App; links: PointLink[]; label: string } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
+  const uid = $props.id();
+
+  function whereTo(target: string): string {
+    const to = localTarget(target);
+    const file = markHidden(to.file);
+    return to.page === undefined ? t('paths.links.local', { file }) : t('paths.links.local_page', { file, page: to.page });
+  }
 </script>
 
 {#snippet chips()}
@@ -21,7 +29,16 @@
         {#if link.href}
           <a class="chip" href={link.href} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" title={markHidden(link.target)}>{text}</a>
         {:else}
-          <span class="chip local" title={markHidden(link.target)} data-target={link.target}>{text}</span>
+          {@const where = whereTo(link.target)}
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+          <span
+            class="chip local"
+            tabindex="0"
+            data-hint={where}
+            data-hint-own
+            aria-describedby="{uid}-to-{i}"
+            data-target={link.target}>{text}</span
+          ><span class="sr-only" id="{uid}-to-{i}">{where}</span>
         {/if}
       </li>
     {/each}

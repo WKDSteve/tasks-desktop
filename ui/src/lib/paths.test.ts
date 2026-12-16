@@ -9,6 +9,7 @@ import {
   indicesOf,
   isMarkable,
   labelText,
+  localTarget,
   needsReason,
   noteOp,
   openableLink,
@@ -303,6 +304,14 @@ describe('paths: a point with links inside its text', () => {
         { text: 'y', target: 'https://example.org', href: 'https://example.org/' },
       ],
     });
+  });
+
+  it('names the file and the page of a target the page does not open', () => {
+    expect(localTarget('../../../../Literatur/OS/Stallings.pdf#page=132')).toEqual({ file: 'Stallings.pdf', page: 132 });
+    expect(localTarget('notes/Kapitel%203.md')).toEqual({ file: 'Kapitel 3.md' });
+    expect(localTarget('C:\\Books\\os.pdf#chapter=2')).toEqual({ file: 'os.pdf' });
+    expect(localTarget('a%zz.pdf')).toEqual({ file: 'a%zz.pdf' });
+    expect(localTarget('#page=3')).toEqual({ file: '#page=3', page: 3 });
   });
 
   it('takes a link without its closing parenthesis for text', () => {
