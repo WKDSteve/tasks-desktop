@@ -1224,8 +1224,6 @@ const viewsEn = {
   'minutes.kind.question': 'Question',
   'minutes.kind.image': 'Photo',
   'minutes.kind.audio': 'Audio',
-  'minutes.kind.board': 'Board',
-  'minutes.board.edit': 'Edit board {name}',
   'minutes.marked': 'Important',
   'minutes.convert': 'Make "{text}" a {kind}',
   'minutes.drafts': '{n} entries are not written yet: they are sent as soon as the hub answers.',

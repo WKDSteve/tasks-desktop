@@ -1490,6 +1490,8 @@ const en = {
   'menu.contacts_import': 'Import contacts ...',
   'menu.contacts_export': 'Export contacts ...',
   'meeting.quick.refused': 'The line could not be read: {message}',
+  'minutes.kind.board': 'Board',
+  'minutes.board.edit': 'Edit board {name}',
   'palette.meeting_new': 'New meeting',
   'palette.meeting_quick': 'Meeting from the line: {line}',
   'hint.palette.meeting_quick': 'The engine reads the line (day, time, duration, @place, address, #task, !notification) into the form; nothing is saved before you make it there.',

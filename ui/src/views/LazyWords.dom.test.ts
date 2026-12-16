@@ -69,4 +69,36 @@ describe('Lazy and the words of the views', () => {
     expect(i18n.viewWordsLoaded(lang)).toBe(true);
     expect(asked).toBe(1);
   });
+
+  it('draws a part with words={false} at once, without asking for the words of the views', async () => {
+    let asked = 0;
+    vi.resetModules();
+    for (const lang of ['en', 'de'] as const) {
+      vi.doMock(`../lib/i18n-views-${lang}`, async () => {
+        asked += 1;
+        // never comes: a part that waited for it would never be drawn
+        return await new Promise<never>(() => undefined);
+      });
+    }
+    const i18n = await import('../lib/i18n');
+    const s = (svelte = await import('svelte'));
+    const { default: FreshLazy } = await import('./Lazy.svelte');
+    const { default: LazyProbe } = await import('../lib/fixtures/LazyProbe.svelte');
+    made = make({ token: 't' });
+    const target = document.createElement('div');
+    document.body.append(target);
+    mounted = s.mount(FreshLazy as never, {
+      target,
+      props: {
+        app: made.app,
+        load: () => Promise.resolve({ default: LazyProbe }),
+        words: false,
+        extra: { open: true, onclose: () => undefined },
+      },
+    });
+    s.flushSync();
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="probe"]')).not.toBeNull());
+    expect(asked).toBe(0);
+    expect(i18n.viewWordsLoaded(made.app.lang)).toBe(false);
+  });
 });

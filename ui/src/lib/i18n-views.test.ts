@@ -61,6 +61,13 @@ describe('the words of the views', () => {
     expect(names.has('lib/handoffSummary.ts')).toBe(true);
     expect(names.has('views/StatsView.svelte')).toBe(false);
     expect(names.has('lib/i18n-en.ts')).toBe(false);
+    // drawn by `Lazy` with words={false}: the parts of the detail at the start of the page, by a loader or inline
+    expect(names.has('views/AttachBar.svelte')).toBe(true);
+    expect(names.has('views/BoardFiles.svelte')).toBe(true);
+    expect(names.has('views/CodePlaces.svelte')).toBe(true);
+    expect(names.has('views/BoardEditor.svelte')).toBe(true);
+    // every words={false} names a chunk that was found
+    expect(names.has('?')).toBe(false);
   });
 
   it('holds only keys of the prefixes of the views, and none the start names', () => {
@@ -96,13 +103,25 @@ describe('the words of the views', () => {
         "if (field === 'xv' || field === 'status') return labelOf(this.lang, field, value);",
       ].join('\n'),
       'lib/b.ts': "t('x.plain_dynamic');",
-      'views/V.svelte': "<Lazy load={() => import('./W.svelte')} />\nt('x.in_view');",
+      'views/V.svelte': [
+        "<Lazy load={() => import('./W.svelte')} />\nt('x.in_view');",
+        "<Lazy {app}\n  load={() => import('./N.svelte')}\n  words={false}\n  extra={{ f: () => 1 }}\n/>",
+        '<Lazy {app} load={loadL} words={false} />',
+      ].join('\n'),
       'views/W.svelte': "t('x.in_lazy');",
+      'views/N.svelte': "t('x.in_wordless');",
+      'views/loaders.ts': "export const loadL = loader(() => import('./L.svelte'));",
+      'views/L.svelte': "t('x.in_named_wordless');",
     };
-    // `view` is no `Lazy`: a plain import, followed. W is the chunk of a `Lazy`, not followed.
+    // `view` is no `Lazy`: a plain import, followed. W is the chunk of a `Lazy`, not followed; N and L are drawn by a
+    // `Lazy` with words={false} (inline and by a loader), followed.
     const n = earlyNames(sources, ['main.ts']);
     const hit = (k: string) => naming(k, n).length > 0;
-    for (const k of ['x.whole', 'x.dim.a', 'x.join_b', 'x.lab.c', 'xv.d', 'x.plain_dynamic', 'x.in_view']) expect(hit(k), k).toBe(true);
+    for (const k of ['x.whole', 'x.dim.a', 'x.join_b', 'x.lab.c', 'xv.d', 'x.plain_dynamic', 'x.in_view', 'x.in_wordless', 'x.in_named_wordless'])
+      expect(hit(k), k).toBe(true);
     for (const k of ['x.wholex', 'x.other', 'x.in_lazy', 'y.dim.a']) expect(hit(k), k).toBe(false);
+    // a words={false} whose chunk is not found is no hole: it is the file `?`
+    const lost = earlyNames({ 'main.ts': '<Lazy {app} load={nowhere} words={false} />' }, ['main.ts']);
+    expect(lost.has('?')).toBe(true);
   });
 });

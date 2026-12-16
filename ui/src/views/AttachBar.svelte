@@ -394,6 +394,7 @@
   <Lazy
     {app}
     load={() => import('./BoardEditor.svelte')}
+    words={false}
     extra={{
       owner,
       id,

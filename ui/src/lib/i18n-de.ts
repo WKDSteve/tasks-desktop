@@ -1491,6 +1491,8 @@ const de: Record<MainKey, string> = {
   'menu.contacts_import': 'Kontakte importieren ...',
   'menu.contacts_export': 'Kontakte exportieren ...',
   'meeting.quick.refused': 'Die Zeile ließ sich nicht lesen: {message}',
+  'minutes.kind.board': 'Board',
+  'minutes.board.edit': 'Board {name} bearbeiten',
   'palette.meeting_new': 'Neues Meeting',
   'palette.meeting_quick': 'Meeting aus der Zeile: {line}',
   'hint.palette.meeting_quick': 'Die Engine liest die Zeile (Tag, Uhrzeit, Dauer, @Ort, Link, #Task, !Benachrichtigung) ins Formular; gespeichert wird erst, wenn du es dort anlegst.',

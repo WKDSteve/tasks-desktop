@@ -1223,8 +1223,6 @@ const viewsDe: Record<ViewKey, string> = {
   'minutes.kind.question': 'Frage',
   'minutes.kind.image': 'Foto',
   'minutes.kind.audio': 'Audio',
-  'minutes.kind.board': 'Board',
-  'minutes.board.edit': 'Board {name} bearbeiten',
   'minutes.marked': 'Wichtig',
   'minutes.convert': '„{text}“ zu {kind} machen',
   'minutes.drafts': '{n} Einträge sind noch nicht geschrieben: sie gehen raus, sobald der Hub antwortet.',

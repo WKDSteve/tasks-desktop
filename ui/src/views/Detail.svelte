@@ -1005,7 +1005,7 @@
     <!-- outside the block that is drawn again with every write: the section asks the engine only when the task or its
          places change, and keeps what it shows meanwhile -->
     {#if app.can('code_places') && (task.code?.length ?? 0) > 0}
-      <Lazy {app} load={() => import('./CodePlaces.svelte')} extra={{ task }} />
+      <Lazy {app} load={() => import('./CodePlaces.svelte')} words={false} extra={{ task }} />
     {/if}
     <!-- The learning tree of the file, only for a task whose text has the section: the engine reads it and judges every
          write, and the section stays away when it finds no tree. -->
@@ -1439,7 +1439,7 @@
           >{t('editor.button')}</button
         >
       {/if}
-      {#if app.machineActions}<Lazy {app} load={() => import('./DocmapButtons.svelte')} extra={{ task, text: body }} />{/if}
+      {#if app.machineActions}<Lazy {app} load={() => import('./DocmapButtons.svelte')} words={false} extra={{ task, text: body }} />{/if}
       {#if app.can('plan_for')}
         <button type="button" class="open-editor" data-hint={t('hint.ui.detail.graph')} onclick={() => app.openGraph(task.id)}>{t('graph.button')}</button>
       {/if}
@@ -1466,12 +1466,12 @@
         </span>
       {/if}
       {#if app.canAttach}
-        <Lazy {app} load={loadAttachBar} extra={{ id: task.id }} />
+        <Lazy {app} load={loadAttachBar} words={false} extra={{ id: task.id }} />
       {/if}
     </p>
     {#if app.canAttach && detail.state === 'ok' && detail.id === task.id && (detail.doc.assets ?? []).some((f) => f.startsWith('assets/boards/'))}
       <!-- The boards of a task in its folder form, as the engine lists its files (capability `task_assets`) -->
-      <Lazy {app} load={loadBoardFiles} extra={{ owner: 'task' as const, id: task.id, assets: detail.doc.assets ?? [] }} />
+      <Lazy {app} load={loadBoardFiles} words={false} extra={{ owner: 'task' as const, id: task.id, assets: detail.doc.assets ?? [] }} />
     {/if}
     {#if app.attached && app.attached.id === task.id}
       {@const link = app.attached.link}

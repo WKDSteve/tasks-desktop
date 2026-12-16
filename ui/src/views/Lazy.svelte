@@ -9,6 +9,7 @@
     app,
     load,
     when = true,
+    words = true,
     extra,
     onfailed,
   }: {
@@ -18,6 +19,11 @@
       loaded?: () => { default: Component<{ app: App } & Extra> } | undefined;
     };
     when?: boolean;
+    /**
+     * `false`: drawn without waiting for the words of the views, for a part that names none of them (the guard
+     * `lib/i18n-views.test.ts` holds its chunk to the words of the start, as it does the start).
+     */
+    words?: boolean;
     /** What the loaded component takes besides `app` (a dialog whose state the page holds: `open`, `onclose`). */
     extra?: Extra;
     /** The chunk did not come: whoever holds the state that wanted it takes it back, so that asking again loads again. */
@@ -27,7 +33,7 @@
   // A module that has come is drawn without the turn the promise would take, but only once it is wanted: a dialog is
   // not drawn before it is opened. The words of the views that load on demand are a chunk of their own (i18n.ts
   // `loadViewWords`): a view is drawn only once they are there too, so that it never shows a key.
-  const ready = () => (when && viewWordsLoaded(app.lang) ? (load.loaded?.()?.default ?? null) : null);
+  const ready = () => (when && (!words || viewWordsLoaded(app.lang)) ? (load.loaded?.()?.default ?? null) : null);
   let Loaded = $state.raw<Component<{ app: App } & Extra> | null>(untrack(ready));
   // The hub may have been stopped or replaced since the page came (the name of a chunk is that of its build): only
   // loading the page anew helps, and the page says so instead of staying empty.
@@ -41,7 +47,7 @@
       Loaded = at;
       return;
     }
-    Promise.all([load(), loadViewWords(app.lang)]).then(
+    Promise.all([load(), words ? loadViewWords(app.lang) : undefined]).then(
       ([module]) => {
         Loaded = module.default;
       },

@@ -36,7 +36,7 @@
 {/if}
 {#if open !== null}
   {#key open}
-    <Lazy {app} load={() => import('./BoardEditor.svelte')} extra={{ owner, id, name: open, onclose: () => (open = null) }} onfailed={() => (open = null)} />
+    <Lazy {app} load={() => import('./BoardEditor.svelte')} words={false} extra={{ owner, id, name: open, onclose: () => (open = null) }} onfailed={() => (open = null)} />
   {/key}
 {/if}
 

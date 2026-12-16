@@ -35,6 +35,30 @@ export function plainDynamicImports(text: string): string[] {
   return [...text.matchAll(DYNAMIC)].flatMap((m) => (m[1]?.startsWith('.') && !lazy.has(m[1]) ? [m[1]] : []));
 }
 
+// A `<Lazy ... words={false} />`: a chunk drawn without the words of the views (`Lazy`), so its code may run before
+// they came, as the start's does. Its chunk is `load={() => import('./a.svelte')}` or a name a file gives a loader,
+// `const loadA = loader(() => import('./A.svelte'))` (`views/attachLoader.ts`).
+const LAZY_TAG = /<Lazy\b[\s\S]*?\/>/g;
+const WORDLESS = /\bwords=\{\s*false\s*\}/;
+const INLINE = /\bload=\{\s*\(\)\s*=>\s*import\(\s*['"]([^'"]+)['"]\s*\)\s*\}/;
+const NAMED = /\bload=\{\s*([A-Za-z_$][\w$]*)\s*\}/;
+const LOADER = /\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*loader\(\s*\(\)\s*=>\s*import\(\s*['"]([^'"]+)['"]\s*\)\s*\)/g;
+
+/** The files of the chunks a source draws by a `Lazy` with `words={false}`; a tag whose chunk is not found is `null`. */
+export function wordlessLazyFiles(file: string, sources: Record<string, string> = SOURCES): (string | null)[] {
+  const text = sources[file] ?? '';
+  return [...text.matchAll(LAZY_TAG)].flatMap(([tag]) => {
+    if (!WORDLESS.test(tag)) return [];
+    const inline = INLINE.exec(tag);
+    if (inline) return [resolveImport(file, inline[1]!, sources)];
+    const name = NAMED.exec(tag)?.[1];
+    for (const [from, source] of Object.entries(sources)) {
+      for (const m of source.matchAll(LOADER)) if (m[1] === name) return [resolveImport(from, m[2]!, sources)];
+    }
+    return [null];
+  });
+}
+
 /** `views/a.svelte` + `../lib/b` = `lib/b`, then the file it names (`lib/b.ts`, `lib/app.svelte.ts`). */
 export function resolveImport(from: string, spec: string, sources: Record<string, string> = SOURCES): string | null {
   const parts = from.split('/').slice(0, -1);
@@ -52,8 +76,9 @@ export const ENTRIES = ['main.ts', 'main.web.ts'];
 
 /**
  * The source files a start parses: its entry and what it imports statically, down the chain. With `plainDynamic`, also
- * what it loads by a dynamic import that is no view of `Lazy` (a part of `App` loaded when it is used): the code that
- * may run before any view has loaded the words of the views.
+ * what it loads by a dynamic import that is no view of `Lazy` (a part of `App` loaded when it is used) and the chunks
+ * that `Lazy` draws with `words={false}`: the code that may run before any view has loaded the words of the views.
+ * A `words={false}` whose chunk is not found counts as the file `?` (the guard fails on it).
  */
 export function startFiles(
   entries: readonly string[] = ENTRIES,
@@ -69,6 +94,7 @@ export function startFiles(
       const path = resolveImport(file, spec, sources);
       if (path) pending.push(path);
     }
+    if (plainDynamic) for (const path of wordlessLazyFiles(file, sources)) pending.push(path ?? '?');
   }
   return seen;
 }
