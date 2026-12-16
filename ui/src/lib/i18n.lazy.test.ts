@@ -179,6 +179,31 @@ describe('i18n, the words of the views that load on demand', () => {
     expect(applied).toEqual(['de']);
   });
 
+  it('brings the words of the views of the new language when a view asks for them while the language is on its way', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    vi.doMock('./i18n-de', async (original) => {
+      await held;
+      return await original();
+    });
+    vi.resetModules();
+    const fresh: I18n = await import('./i18n');
+    await fresh.loadLang('en');
+    const applied: string[] = [];
+    const switchTo = fresh.langSwitcher((lang) => applied.push(lang));
+    // no view has asked yet: the switch waits for German alone
+    const german = switchTo('de');
+    await Promise.resolve();
+    // meanwhile a view opens in the language still shown and asks for its words in English
+    await fresh.loadViewWords('en');
+    release();
+    await german;
+    expect(applied).toEqual(['de']);
+    // shown in German only with the German words of the views, or the open view would show keys
+    expect(fresh.viewWordsLoaded('de')).toBe(true);
+    expect(fresh.translate('de', 'timeline.zoom.week')).toBe('Woche');
+  });
+
   it('tries again after a failed load, until then the view is not drawn', async () => {
     let fail = true;
     vi.doMock('./i18n-views-de', async (original) => {

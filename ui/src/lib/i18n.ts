@@ -170,6 +170,9 @@ export function langSwitcher(apply: (lang: Lang) => void): (lang: Lang) => Promi
     }
     try {
       await Promise.all([loadLang(lang), withViews ? loadViewWords(lang) : undefined]);
+      // A view may have asked for the words (in the language still shown) while the new language came: the words of the
+      // new one come before it is shown, or that view would show keys and nothing would load them.
+      if (viewWordsWanted && !viewWordsLoaded(lang)) await loadViewWords(lang);
     } catch (error) {
       if (wanted === lang) throw error;
       return;
