@@ -199,7 +199,7 @@ export interface TimeNear {
 }
 
 /** Where a form's beginning or end can join its neighbour, or why it cannot: no neighbour, the beginning inside another entry, an open neighbour. */
-export type Joint = { at: number } | { why: 'none' | 'inside' | 'open' };
+export type Joint = { at: number } | { why: 'none' | 'inside' | 'open' | 'start' };
 
 /**
  * The entry before a beginning, for "join the one before" (display, like `gaps`: the same laid out entries of the day,
@@ -207,17 +207,25 @@ export type Joint = { at: number } | { why: 'none' | 'inside' | 'open' };
  * another entry has none (no silent jump to what lies before that one), and an open entry before it cannot be joined
  * (it has no end yet).
  */
-export function previousEnd(placed: readonly PlacedEntry[], selfId: string | null, start: number): Joint {
+export function previousEnd(placed: readonly PlacedEntry[], selfId: string | null, start: number | null): Joint {
+  if (start === null) return { why: 'start' };
   const others = placed.filter((p) => p.entry.id !== selfId);
-  if (others.some((p) => p.start < start && start < p.end)) return { why: 'inside' };
+  if (others.some((p) => p.start <= start && start < p.end)) return { why: 'inside' };
+  // an open entry that began at or before the beginning has no end: nothing after it is joined (as `gaps` stops there)
+  if (others.some((p) => p.entry.open === true && p.start <= start)) return { why: 'open' };
   const before = others.filter((p) => p.end <= start).sort((a, b) => b.end - a.end || b.start - a.start)[0];
   if (before === undefined) return { why: 'none' };
   return before.entry.open === true ? { why: 'open' } : { at: before.end };
 }
 
 /** The beginning of the entry that begins first after `start` (the one being edited left out), for "up to the next one". */
-export function nextStart(placed: readonly PlacedEntry[], selfId: string | null, start: number): Joint {
-  const after = placed.filter((p) => p.entry.id !== selfId && p.start > start).sort((a, b) => a.start - b.start)[0];
+export function nextStart(placed: readonly PlacedEntry[], selfId: string | null, start: number | null): Joint {
+  if (start === null) return { why: 'start' };
+  const others = placed.filter((p) => p.entry.id !== selfId);
+  // as for the entry before: a beginning inside an entry, or after an open one, has no entry to run up to
+  if (others.some((p) => p.start <= start && start < p.end)) return { why: 'inside' };
+  if (others.some((p) => p.entry.open === true && p.start <= start)) return { why: 'open' };
+  const after = others.filter((p) => p.start > start).sort((a, b) => a.start - b.start)[0];
   return after === undefined ? { why: 'none' } : { at: after.start };
 }
 
