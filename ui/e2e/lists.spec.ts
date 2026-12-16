@@ -415,13 +415,31 @@ test('Lists: an entry moves with the arrow keys of its grip and by dragging it, 
   await page.keyboard.press('ArrowDown');
   await expect(titles).toHaveText([b, c, a], { timeout: WRITE_BUDGET });
   await expect(grip(a)).toBeFocused();
+  // The step up as on a busy machine: its answer comes after the read for the event of the hub has shown the new order,
+  // and the reads of the entries begun after the answer are slow. The move is settled only by such a read; a drop
+  // before it is refused ("Still saving"), so the drop below waits for the grip to have the focus again
+  // (`settleMove`), not only for the order.
+  let answered = false;
+  await page.route('**/api/tasks/ops', async (route) => {
+    const response = await route.fetch().catch(() => null);
+    if (response === null) return route.abort().catch(() => undefined);
+    await expect(titles).toHaveText([b, a, c], { timeout: 3_000 }).catch(() => undefined);
+    answered = true;
+    await route.fulfill({ response }).catch(() => undefined);
+  }, { times: 1 });
+  await page.route('**/api/tasks/checklist?**', async (route) => {
+    if (answered) await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route.continue().catch(() => undefined);
+  });
   await page.keyboard.press('ArrowUp');
   await expect(titles).toHaveText([b, a, c], { timeout: WRITE_BUDGET });
+  await expect(grip(a)).toBeFocused({ timeout: WRITE_BUDGET });
 
   // Dragged by the grip onto the upper half of the first entry: it goes on top.
   const top = page.locator('[data-entry]').filter({ hasText: b });
   await grip(c).dragTo(top, { targetPosition: { x: 20, y: 4 } });
   await expect(titles).toHaveText([c, b, a], { timeout: WRITE_BUDGET });
+  await page.unrouteAll({ behavior: 'wait' });
 
   // The order is the engine's: read again after a reload, it stays.
   await page.reload();
@@ -513,6 +531,8 @@ test('Lists: Undo puts a moved entry back (keys and drag) and brings a deleted o
   await grip(a).focus();
   await page.keyboard.press('ArrowDown');
   await expect(titles).toHaveText([b, a, c], { timeout: WRITE_BUDGET });
+  // Settled (see the test of the grip above): a later drop is not refused as a move still on its way.
+  await expect(grip(a)).toBeFocused({ timeout: WRITE_BUDGET });
   await undo.click();
   await expect(titles).toHaveText([a, b, c], { timeout: WRITE_BUDGET });
 
