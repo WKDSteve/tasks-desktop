@@ -14,17 +14,28 @@
 -- Both build the hub with the interface and the phone page; `browser` runs the browser tests of the hub (`pnpm e2e`),
 -- `browser-web` the web variant (the engine in wasmoon against nvim, `pnpm web:test` with TASKS_WEB_COMPARE, and
 -- `pnpm web:e2e`) and the test sheets of the job sheets (`tools/browser-profile.py run-sheets`: the browser sheets
--- without the live and timing sheets and without CI_EXCLUDED, `--strict`). The tests take the engine at the pins of engine.lock, cloned into target/engine/ (tools/browser-profile.py
--- engine), as the CI does; the sheets take it as the machine finds it (.testing.lua `sheets.apps`). `stage` copies the
--- hub and setup-hub from CARGO_TARGET_DIR into target/debug of the tree, where ui/e2e/hub.ts and the sheets start
--- them. Not in it: the phone at the cable (`pnpm e2e:device`, needs adb and the phone) and the browsers Firefox and
--- WebKit of web:e2e when the Claude app hides %LOCALAPPDATA% (set PLAYWRIGHT_BROWSERS_PATH, CLAUDE.md).
+-- without the live and timing sheets and without CI_EXCLUDED, `--strict`). The tests take the engine at the pins of
+-- engine.lock, cloned into target/engine/ (tools/browser-profile.py engine), as the CI does; the sheets take it as the
+-- machine finds it (.testing.lua `sheets.apps`). `stage` copies the hub and setup-hub from CARGO_TARGET_DIR into
+-- target/debug of the tree, where ui/e2e/hub.ts starts the hub (the sheets start setup-hub where its build put it,
+-- `setup_hub` below). Not in it: the phone at the cable (`pnpm e2e:device`, needs adb and the phone) and the browsers
+-- Firefox and WebKit of web:e2e when the Claude app hides %LOCALAPPDATA% (set PLAYWRIGHT_BROWSERS_PATH, CLAUDE.md).
 
 -- On Windows pnpm is a shell script libuv cannot spawn, so the step starts the pnpm.cmd shim; elsewhere (a quick run in
 -- WSL2) it is `pnpm`. tools/check-testing-lua.lua holds this to both systems.
 local windows = package.config:sub(1, 1) == "\\"
 local pnpm = windows and "pnpm.cmd" or "pnpm"
 local exe = windows and ".exe" or ""
+
+-- The setup-hub of the sheets is started where its build put it: CARGO_TARGET_DIR (a worktree builds into the target
+-- of the main checkout), else target/ of the tree. target/debug of the tree is only a copy (`stage`), which a sheet run
+-- outside the profile browser-web never refreshes: it then ran a stale program and judged it.
+-- tools/check-testing-lua.lua holds every app to it.
+local cargo_target = os.getenv("CARGO_TARGET_DIR")
+if cargo_target == nil or cargo_target == "" then
+  cargo_target = "target"
+end
+local setup_hub = cargo_target .. "/debug/examples/setup-hub.exe"
 
 -- the engine of the browser tests: the clones of `browser-profile.py engine`, never the checkouts under REPOS_DIR
 local engine_env = {
@@ -181,7 +192,7 @@ return {
           { "pnpm", "--dir", "ui", "build" },
           { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
         },
-        run = { "target/debug/examples/setup-hub.exe" },
+        run = { setup_hub },
         env = {
           TASKS_DESKTOP_CONFIG_DIR = "${temp}",
           TASKS_VAULT = "",
@@ -206,7 +217,7 @@ return {
           { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
         },
         prepare = { "node", "tools/sheet-levels-vault.mjs", "${temp}" },
-        run = { "target/debug/examples/setup-hub.exe" },
+        run = { setup_hub },
         env = {
           TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
           TASKS_VAULT = "${temp}/vault",
@@ -237,7 +248,7 @@ return {
           { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
         },
         prepare = { "node", "tools/sheet-levels-vault.mjs", "${temp}" },
-        run = { "target/debug/examples/setup-hub.exe" },
+        run = { setup_hub },
         env = {
           TASKS_SETUP_HUB_PHONE = "1",
           TASKS_DESKTOP_TEST_EXCHANGE_MAX = "2",
@@ -267,7 +278,7 @@ return {
           { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
         },
         prepare = { "node", "tools/sheet-meetings-vault.mjs", "${temp}" },
-        run = { "target/debug/examples/setup-hub.exe" },
+        run = { setup_hub },
         env = {
           TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
           TASKS_VAULT = "${temp}/vault",
@@ -296,7 +307,7 @@ return {
           { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
         },
         prepare = { "node", "tools/sheet-contacts-vault.mjs", "${temp}" },
-        run = { "target/debug/examples/setup-hub.exe" },
+        run = { setup_hub },
         env = {
           TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
           TASKS_VAULT = "${temp}/vault",
@@ -324,7 +335,7 @@ return {
           { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
         },
         prepare = { "node", "tools/sheet-exercise-vault.mjs", "${temp}" },
-        run = { "target/debug/examples/setup-hub.exe" },
+        run = { setup_hub },
         env = {
           TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
           TASKS_VAULT = "${temp}/vault",
@@ -353,7 +364,7 @@ return {
           { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
         },
         prepare = { "node", "tools/sheet-pathmap-vault.mjs", "${temp}" },
-        run = { "target/debug/examples/setup-hub.exe" },
+        run = { setup_hub },
         env = {
           TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
           TASKS_VAULT = "${temp}/vault",
@@ -382,7 +393,7 @@ return {
           { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
         },
         prepare = { "node", "tools/sheet-learn-vault.mjs", "${temp}" },
-        run = { "target/debug/examples/setup-hub.exe" },
+        run = { setup_hub },
         env = {
           TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
           TASKS_VAULT = "${temp}/vault",
@@ -411,7 +422,7 @@ return {
           { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
         },
         prepare = { "node", "tools/sheet-reports-vault.mjs", "${temp}" },
-        run = { "target/debug/examples/setup-hub.exe" },
+        run = { setup_hub },
         env = {
           TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
           TASKS_VAULT = "${temp}/vault",
@@ -441,7 +452,7 @@ return {
           { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
         },
         prepare = { "node", "tools/sheet-learn-steps-vault.mjs", "${temp}" },
-        run = { "target/debug/examples/setup-hub.exe" },
+        run = { setup_hub },
         env = {
           TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
           TASKS_VAULT = "${temp}/vault",
@@ -469,7 +480,7 @@ return {
           { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
         },
         prepare = { "node", "tools/sheet-learn-figures-vault.mjs", "${temp}" },
-        run = { "target/debug/examples/setup-hub.exe" },
+        run = { setup_hub },
         env = {
           TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
           TASKS_VAULT = "${temp}/vault",
@@ -498,7 +509,7 @@ return {
           { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
         },
         prepare = { "node", "tools/sheet-perf-vault.mjs", "${temp}", "small" },
-        run = { "target/debug/examples/setup-hub.exe" },
+        run = { setup_hub },
         env = {
           TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
           TASKS_VAULT = "${temp}/vault",
@@ -524,7 +535,7 @@ return {
           { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
         },
         prepare = { "node", "tools/sheet-perf-vault.mjs", "${temp}", "large" },
-        run = { "target/debug/examples/setup-hub.exe" },
+        run = { setup_hub },
         env = {
           TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
           TASKS_VAULT = "${temp}/vault",
