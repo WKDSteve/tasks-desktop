@@ -34,6 +34,7 @@
     if (!dialog) return;
     if (draft !== null && !dialog.open) {
       form = { ...draft.form };
+      provisional = null;
       busy = false;
       dialog.showModal();
     }
@@ -42,13 +43,15 @@
 
   /** The end after the beginning (the engine says the same; here the button waits for it). */
   const badTime = $derived(
-    form !== null && !form.allDay && ((minutesOf(form.start) ?? 0) >= (minutesOf(form.end === '00:00' ? '24:00' : form.end) ?? 0)),
+    form !== null && !form.allDay && form.open !== true && ((minutesOf(form.start) ?? 0) >= (minutesOf(form.end === '00:00' ? '24:00' : form.end) ?? 0)),
   );
   const canSave = $derived(editable && form !== null && form.area !== '' && form.date !== '' && !badTime && !busy && !app.saving);
 
-  // "End open": the beginning and a step of the grid, a plain range until "end now" sets the end (the engine stores a
-  // range only). "End now" is offered on the day of the entry once now is after its beginning, and takes the minute of
-  // the click.
+  // "End open": with the capability `time_open_entries` (way B, Stefan's decision of 2026-12-16) the entry keeps its
+  // beginning and no end, the engine counts it up to now; a second press gives it an end again. Without it (way A) the
+  // beginning and a step of the grid, a plain range until "end now" sets the end, said under the field so that the
+  // press is seen even when the end was that already. "End now" is offered on the day of the entry once now is after
+  // its beginning, and takes the minute of the click (it closes an open entry).
   // a minute passing while the form is open offers "end now" once the beginning is reached, as the line of now moves
   let minute = $state(0);
   $effect(() => {
@@ -57,15 +60,27 @@
   });
   const nowText = (): string => (void minute, wallTime(app.nowMs()));
   const nowOffered = $derived(form !== null && !form.allDay && endNow(form.date, form.start, nowText()) !== null);
+  /** Way A: the end "end open" put in, said under the field until the form changes it. */
+  let provisional = $state<string | null>(null);
   function endOpen(): void {
     if (!form) return;
     const end = openEnd(form.start, stepOf(calendarGrid(app)));
-    if (end !== null) form.end = end;
+    if (app.canOpenTime) {
+      form.open = form.open !== true;
+      if (!form.open && end !== null && (form.end === '' || badTime)) form.end = end;
+      return;
+    }
+    if (end === null) return;
+    form.end = end;
+    provisional = end;
   }
   function endAtNow(): void {
     if (!form) return;
     const end = endNow(form.date, form.start, nowText());
-    if (end !== null) form.end = end;
+    if (end === null) return;
+    form.end = end;
+    form.open = false;
+    provisional = null;
   }
 
   async function save(e: SubmitEvent): Promise<void> {
@@ -138,18 +153,42 @@
             </label>
             <label data-hint={t('hint.form.time.end')}>
               <span>{t('time.form.end')}</span>
-              <input type="time" bind:value={form.end} required aria-describedby="time-entry-bad" data-time-end />
+              {#if form.open}
+                <output class="open-end" data-time-end-is-open>{t('time.form.end_is_open')}</output>
+              {:else}
+                <input
+                  type="time"
+                  bind:value={() => form?.end ?? '', (v) => {
+                    if (!form) return;
+                    form.end = v;
+                    provisional = null;
+                  }}
+                  required
+                  aria-describedby="time-entry-bad time-entry-provisional"
+                  data-time-end
+                />
+              {/if}
             </label>
           </div>
           {#if editable}
             <div class="row ends">
-              <button type="button" onclick={endOpen} data-hint={t('hint.form.time.end_open')} data-time-end-open>{t('time.form.end_open')}</button>
+              <button
+                type="button"
+                onclick={endOpen}
+                aria-pressed={app.canOpenTime ? form.open === true : undefined}
+                data-hint={t(app.canOpenTime ? 'hint.form.time.end_open.live' : 'hint.form.time.end_open')}
+                data-time-end-open>{t('time.form.end_open')}</button
+              >
               {#if nowOffered}
                 <button type="button" onclick={endAtNow} data-hint={t('hint.form.time.end_now')} data-time-end-now>{t('time.form.end_now')}</button>
               {/if}
             </div>
           {/if}
           <p id="time-entry-bad" class="bad" class:hidden={!badTime} role="status">{t('time.form.bad_time')}</p>
+          <!-- way A: the end "end open" put in, said in words (the field may have held it already) -->
+          <p id="time-entry-provisional" class="note" role="status" data-time-end-provisional>
+            {provisional === null || form.open === true ? '' : t('time.form.end_open_set', { end: provisional })}
+          </p>
         {/if}
         <div class="row">
           <label data-hint={t('hint.form.time.type')}>
@@ -262,6 +301,24 @@
   /* the space of the message stays, so no button moves under the pointer */
   .bad.hidden {
     visibility: hidden;
+  }
+  .note {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin: 0;
+  }
+  /* "end open" pressed: the end field says "open" in its place (way B) */
+  .ends button[aria-pressed='true'] {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .open-end {
+    display: block;
+    border: 1px dashed var(--line);
+    border-radius: var(--radius);
+    padding: 0.35rem 0.5rem;
+    color: var(--muted);
+    font-style: italic;
   }
   .buttons {
     display: flex;

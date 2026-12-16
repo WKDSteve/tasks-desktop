@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endNow, lunchBreak, lunchMinutesOf, openEnd, runningAt, spanParts } from './timeEnd';
+import { endNow, liveEnd, lunchBreak, lunchMinutesOf, openEnd, runningAt, spanParts } from './timeEnd';
 import { parseLunchMemory } from './lunchLength.svelte';
 
 describe('end open, end now and a running entry (way A)', () => {
@@ -26,6 +26,18 @@ describe('end open, end now and a running entry (way A)', () => {
     expect(runningAt(e, '2026-11-25T09:05')).toBe(false);
     expect(runningAt({ ...e, end: '00:00' }, '2026-11-24T23:59')).toBe(true);
     expect(runningAt({ ...e, all_day: true }, '2026-11-24T09:05')).toBe(false);
+  });
+
+  it('an open entry (way B) runs on its day from its beginning, and its block grows to now', () => {
+    const e = { date: '2026-12-16', all_day: false, start: '08:00', open: true as const };
+    expect(runningAt(e, '2026-12-16T07:59')).toBe(false);
+    expect(runningAt(e, '2026-12-16T08:00')).toBe(true);
+    expect(runningAt(e, '2026-12-16T23:59')).toBe(true);
+    expect(runningAt(e, '2026-12-17T09:00')).toBe(false);
+    expect(liveEnd(e, 480, 570, '2026-12-16T09:45')).toBe(585);
+    expect(liveEnd(e, 480, 570, '2026-12-16T07:30'), 'not begun: as laid out').toBe(570);
+    expect(liveEnd(e, 480, 481, '2026-12-17T09:45'), 'another day: as laid out').toBe(481);
+    expect(liveEnd({ date: '2026-12-16' }, 480, 540, '2026-12-16T09:45'), 'a closed entry keeps its end').toBe(540);
   });
 });
 

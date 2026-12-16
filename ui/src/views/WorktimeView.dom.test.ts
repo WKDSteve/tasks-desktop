@@ -53,12 +53,12 @@ async function until(ok: () => boolean): Promise<void> {
   expect(ok()).toBe(true);
 }
 
-async function show(caps: string[] = CAPS, prefs = new Map<string, string>(), now = NOW, items: TimeEntryItem[] = [ITEM]): Promise<{ m: Made; root: HTMLElement }> {
+async function show(caps: string[] = CAPS, prefs = new Map<string, string>(), now = NOW, items: TimeEntryItem[] = [ITEM], open = false): Promise<{ m: Made; root: HTMLElement }> {
   const m = make({ token: 't', now, prefs });
   made = m;
   m.hub.capabilities = caps;
   m.hub.statsDays = new Map(DAYS);
-  m.hub.statsRest = { totals: [{ type: 'work', minutes: 615, days: 0, count: 5 }, { type: 'absence', reason: 'vacation', minutes: 0, days: 1, count: 1 }] };
+  m.hub.statsRest = { totals: [{ type: 'work', minutes: 615, days: 0, count: 5 }, { type: 'absence', reason: 'vacation', minutes: 0, days: 1, count: 1 }], ...(open ? { open: true as const } : {}) };
   m.hub.timeItems = items;
   m.hub.timeSums = [{ date: TODAY, type: 'work', minutes: 75, days: 0, count: 1 }];
   m.hub.doc = snapshot([]);
@@ -587,6 +587,52 @@ describe('Worktime: end now', () => {
       endButton(root)!.click();
       await until(() => m.hub.sent.length > 0);
       expect(m.hub.sent.at(-1)!.ops).toEqual([{ op: 'time_set', id: ITEM.id, patch: { start: '09:00', end: '10:05' }, if_match: ITEM.etag }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('Worktime: an open entry (way B, capability time_open_entries)', () => {
+  const OPEN_CAPS = [...CAPS, 'time_open_entries'];
+  const OPEN: TimeEntryItem = { ...ITEM, end: undefined, open: true, minutes: 60 };
+
+  it('work from now writes an open entry: a beginning and no end', async () => {
+    const { m, root } = await show(OPEN_CAPS);
+    const button = root.querySelector<HTMLButtonElement>('[data-worktime-work]')!;
+    expect(button.dataset.hint).toContain('offene Arbeit');
+    button.click();
+    await until(() => m.hub.sent.length > 0);
+    const op = m.hub.sent.at(-1)!.ops[0] as unknown as { entry: Record<string, unknown> };
+    expect(op.entry).toEqual({ type: 'work', start: '10:00', open: true });
+  });
+
+  it('end now closes the open entry at the minute of now', async () => {
+    const { m, root } = await show(OPEN_CAPS, new Map(), NOW, [OPEN]);
+    await until(() => root.querySelector('[data-worktime-end]') !== null);
+    root.querySelector<HTMLButtonElement>('[data-worktime-end]')!.click();
+    await until(() => m.hub.sent.length > 0);
+    expect(m.hub.sent.at(-1)!.ops).toEqual([{ op: 'time_set', id: OPEN.id, patch: { start: '09:00', end: '10:00' }, if_match: OPEN.etag }]);
+  });
+
+  it('reads the figures again every minute while they hold an open entry of today, and not without one', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const { m } = await show(OPEN_CAPS, new Map(), NOW, [OPEN], true);
+      const before = m.hub.statsQueries.length;
+      vi.advanceTimersByTime(60_000);
+      await settle();
+      expect(m.hub.statsQueries.length).toBeGreaterThan(before);
+      // the entry closed elsewhere: the next read holds no open one, and the reads stop
+      const { open: _gone, ...closed } = m.hub.statsRest;
+      void _gone;
+      m.hub.statsRest = closed;
+      vi.advanceTimersByTime(60_000);
+      await settle();
+      const settled = m.hub.statsQueries.length;
+      vi.advanceTimersByTime(120_000);
+      await settle();
+      expect(m.hub.statsQueries.length).toBe(settled);
     } finally {
       vi.useRealTimers();
     }

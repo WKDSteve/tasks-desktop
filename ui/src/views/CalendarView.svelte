@@ -33,7 +33,7 @@
   import Lazy from './Lazy.svelte';
   import MeetingThumb from './MeetingThumb.svelte';
   import type { MeetingEntry, TimeEntries, TimeEntryItem } from '../lib/contract';
-  import { emptyForm, formOf, hoursText, layoutEntries, sumsOf, TIME_TYPES, typeKey } from '../lib/timeEntries';
+  import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries, sumsOf, TIME_TYPES, typeKey } from '../lib/timeEntries';
   import { GRIDS, minDrawnMinutes, type GridName } from '../lib/gridStep';
   import { calendarGrid, setCalendarGrid } from '../lib/calendarGrid.svelte';
   import { filterMeetings, meetingsByDay, NO_FILTER, placeSign, type MeetingFilter } from '../lib/timeGrid';
@@ -98,9 +98,17 @@
   let showTime = $state(true);
   let timeType = $state('');
   let timeDoc = $state<TimeEntries | null>(null);
+  // An open entry of today counts up to now: while the entries hold one, they are read again every minute.
+  let minute = $state(0);
+  $effect(() => {
+    const timer = setInterval(() => (minute += 1), 60_000);
+    return () => clearInterval(timer);
+  });
+  const liveTick = $derived(holdsOpen(timeDoc) ? minute : -1);
   $effect(() => {
     void app.writes;
     void app.snapshot?.rev;
+    void liveTick;
     const first = days[0];
     const last = days[days.length - 1];
     if (!app.canTimeEntries || !showTime || first === undefined || last === undefined) {

@@ -166,3 +166,43 @@ test('worktime: the plan steps a day with its arrows and the span with the doubl
   expect(await violations(page)).toEqual([]);
   expect(problems).toEqual([]);
 });
+
+test('worktime: an open entry of today counts up to now, runs in the plan, and "End now" gives it its end', async ({ page }) => {
+  // the engine counts with the clock of this machine: begun an hour ago (n/a in the first hour of the day)
+  const d = new Date();
+  const minutes = d.getHours() * 60 + d.getMinutes();
+  if (minutes < 70) {
+    console.log('n/a  the first hour of the day has no hour before it');
+    return;
+  }
+  const hhmm = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const start = hhmm(minutes - 60);
+  mkdirSync(dirname(dayFile()), { recursive: true });
+  writeFileSync(dayFile(), ['---', `date: ${today()}`, '---', '', `- ${start}- work: SAP 300004 open #sap-300004`, ''].join('\n'));
+  const problems = await pair(page, '/#view=worktime');
+
+  // the month: the engine counted it up to now (an hour, a minute more when the clock turned meanwhile)
+  const tile = page.locator(`td[data-day="${today()}"]`);
+  await expect(tile.locator('.hours')).toHaveText(/^1:0[0-2]$/, { timeout: WRITE_BUDGET });
+
+  // the plan: the block is open and runs
+  await tile.click();
+  const plan = page.locator(`[data-worktime-plan="${today()}"]`);
+  const entry = plan.locator(`.entry[data-time-entry="lib.nvim/${today()}#1"]`);
+  await expect(entry).toHaveAttribute('data-open', '');
+  await expect(entry).toHaveAttribute('data-running', '');
+  await expect(entry).toHaveAccessibleName(new RegExp(`${start}–open`));
+  // as high as an hour (24 px a half hour), not one line
+  expect((await entry.boundingBox())!.height).toBeGreaterThan(40);
+  await expectAccessible(page, 'an open entry in the plan of a day');
+
+  // "End now": the end of now, the entry is closed
+  await page.locator('[data-worktime-end]').click();
+  await expect
+    .poll(() => readFileSync(dayFile(), 'utf8'), { timeout: WRITE_BUDGET })
+    .toMatch(new RegExp(`- ${start}-\\d\\d:\\d\\d work: SAP 300004 open`));
+  await expect(entry).not.toHaveAttribute('data-open');
+
+  expect(await violations(page)).toEqual([]);
+  expect(problems).toEqual([]);
+});

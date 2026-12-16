@@ -1,6 +1,7 @@
 // "Work from now" of Worktime in the single-file page (Stefan's choice of 2026-12-14): an entry of work today from the
-// minute of now for one step of the grid, written without the form; the day file on the disk has it, and Undo of the
-// toast takes it away again. The clock stands still at 08:42.
+// minute of now, written without the form; with the engine of the pin (capability `time_open_entries`, way B of
+// 2026-12-16) it is open, `- 08:42- work`; the day file on the disk has it, and Undo of the toast takes it away again.
+// The clock stands still at 08:42.
 
 import { expect, test } from '@playwright/test';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
@@ -17,7 +18,7 @@ async function filesWith(page: import('@playwright/test').Page, text: string): P
   return Object.keys(files).filter((path) => path.endsWith(`/TIME/${today()}.md`) && (files[path] ?? '').includes(text));
 }
 
-test('"Work from now" writes 08:42-08:57 work today without the form, and Undo takes it away', async ({ page }) => {
+test('"Work from now" writes an open 08:42- work today without the form, and Undo takes it away', async ({ page }) => {
   const seen = await watchPage(page);
   const [y, m, d] = today().split('-').map(Number) as [number, number, number];
   await page.clock.setFixedTime(new Date(y, m - 1, d, 8, 42));
@@ -32,9 +33,9 @@ test('"Work from now" writes 08:42-08:57 work today without the form, and Undo t
 
   await work.click();
   await expect(page.locator('[data-time-dialog]')).toHaveCount(0);
-  await expect.poll(() => filesWith(page, '- 08:42-08:57 work'), { timeout: 30_000 }).toHaveLength(1);
+  await expect.poll(() => filesWith(page, '- 08:42- work'), { timeout: 30_000 }).toHaveLength(1);
   await page.getByRole('button', { name: /^(Undo|Rückgängig)$/ }).click();
-  await expect.poll(() => filesWith(page, '08:42-08:57'), { timeout: 30_000 }).toEqual([]);
+  await expect.poll(() => filesWith(page, '08:42-'), { timeout: 30_000 }).toEqual([]);
 
   expect(await violations(page)).toEqual([]);
   expect(seen.errors).toEqual([]);

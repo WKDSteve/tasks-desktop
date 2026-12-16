@@ -24,6 +24,8 @@ export interface TimeEntryInput {
   all_day?: boolean;
   start?: string;
   end?: string;
+  /** Begun and not ended (capability `time_open_entries`): a beginning and no end. */
+  open?: boolean;
   type: string;
   reason?: string;
   title?: string;
@@ -118,7 +120,9 @@ export function layoutEntries(items: readonly TimeEntryItem[], days: readonly st
       continue;
     }
     const start = minutesOf(e.start);
-    const end = minutesOf(e.end);
+    // an open entry (no end, capability `time_open_entries`) lasts as far as the engine counted it: up to now on its
+    // own day, nothing on another (drawn one line high); the grid lets it grow with the clock (`liveEnd`)
+    const end = e.open === true && start !== null ? Math.min(24 * 60, start + Math.max(1, e.minutes)) : minutesOf(e.end);
     if (start === null || end === null || end <= start) continue;
     const list = byDay.get(e.date) ?? [];
     list.push({ entry: e, start, end, col: 0, cols: 1 });
@@ -150,6 +154,14 @@ export function layoutEntries(items: readonly TimeEntryItem[], days: readonly st
   return { allDay, timed };
 }
 
+/**
+ * The figures hold an open entry of today (capability `time_open_entries`): the engine counted it up to the minute it
+ * was asked, so a reader asks again as the minutes pass (the sums and the figures grow with the clock).
+ */
+export function holdsOpen(doc: { open?: true; totals?: readonly { open?: true }[] } | null): boolean {
+  return doc !== null && (doc.open === true || (doc.totals ?? []).some((s) => s.open === true));
+}
+
 /** The sums of one day, the engine's, in the order of the types (a type it does not list comes last). */
 export function sumsOf(sums: readonly TimeSum[], day: string): TimeSum[] {
   const order = (t: string): number => {
@@ -166,6 +178,8 @@ export interface TimeEntryForm {
   allDay: boolean;
   start: string;
   end: string;
+  /** "End open" (capability `time_open_entries`): the entry has a beginning and no end; `end` is not sent. */
+  open?: boolean;
   type: string;
   reason: string;
   title: string;
@@ -187,7 +201,8 @@ export function formOf(e: TimeEntryItem): TimeEntryForm {
     allDay: e.all_day,
     start: e.start ?? '09:00',
     // a field of a time has no 24:00: the end of the day is shown as 00:00 (and sent as 24:00 again, `entryOf`)
-    end: e.end === '24:00' ? '00:00' : (e.end ?? '10:00'),
+    end: e.end === '24:00' ? '00:00' : (e.end ?? (e.open === true ? '' : '10:00')),
+    open: e.open === true,
     type: e.type,
     reason: e.reason ?? '',
     title: e.title,
@@ -210,7 +225,10 @@ export function tagsOf(text: string): string[] {
 export function entryOf(form: TimeEntryForm): TimeEntryInput {
   const entry: TimeEntryInput = { type: form.type };
   if (form.allDay) entry.all_day = true;
-  else {
+  else if (form.open === true) {
+    entry.start = form.start;
+    entry.open = true;
+  } else {
     entry.start = form.start;
     // 00:00 as an end is the end of the day: the engine's word for it is 24:00 (its end must come after the start)
     entry.end = form.end === '00:00' ? '24:00' : form.end;
@@ -230,15 +248,17 @@ export function entryOf(form: TimeEntryForm): TimeEntryInput {
 export function patchOf(e: TimeEntryItem, form: TimeEntryForm): Record<string, unknown> | null {
   const patch: Record<string, unknown> = {};
   const next = entryOf(form);
+  // the time: day-long, open (a beginning, `open: true`) or a range (an end closes an open entry)
+  const timed = (): void => {
+    patch['start'] = next.start;
+    if (next.open === true) patch['open'] = true;
+    else patch['end'] = next.end;
+  };
   if (form.allDay !== e.all_day) {
     if (form.allDay) patch['all_day'] = true;
-    else {
-      patch['start'] = next.start;
-      patch['end'] = next.end;
-    }
-  } else if (!form.allDay && (next.start !== e.start || next.end !== e.end)) {
-    patch['start'] = next.start;
-    patch['end'] = next.end;
+    else timed();
+  } else if (!form.allDay && (next.start !== e.start || (next.open === true) !== (e.open === true) || (next.open !== true && next.end !== e.end))) {
+    timed();
   }
   if (next.type !== e.type) patch['type'] = next.type;
   if ((next.reason ?? null) !== (e.reason ?? null)) patch['reason'] = next.reason ?? null;

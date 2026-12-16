@@ -1,5 +1,7 @@
-// "End open" and "end now" of a calendar entry (way A of Stefan's wish of 2026-12-14): the end stays a plain range in the
-// file; these only fill the form and mark a running entry. Apart from `timeEntries` so the start of the page stays small
+// "End open" and "end now" of a calendar entry. With the capability `time_open_entries` (way B, Stefan's decision of
+// 2026-12-16) an open entry is one with a beginning and no end (`- 09:00- work: Title`) that the engine counts up to now;
+// without it (way A of 2026-12-14) the end stays a plain range in the file and these only fill the form and mark a
+// running entry. Apart from `timeEntries` so the start of the page stays small
 // (only the form and the hour grid, both loaded later, take them).
 import type { TimeEntryItem } from './contract';
 import { clockOf, hoursText, minutesOf } from './timeEntries';
@@ -31,12 +33,24 @@ export function endNow(date: string, start: string, at: string): string | null {
  * An entry still running at the wall time `at`: on that day, begun and not yet ended. Every entry whose range holds now
  * is running, not only one of "end open" (the file does not tell them apart, way A): on purpose, not a slip.
  */
-export function runningAt(entry: Pick<TimeEntryItem, 'date' | 'all_day' | 'start' | 'end'>, at: string): boolean {
+export function runningAt(entry: Pick<TimeEntryItem, 'date' | 'all_day' | 'start' | 'end' | 'open'>, at: string): boolean {
   if (entry.all_day || entry.date !== at.slice(0, 10)) return false;
   const from = minutesOf(entry.start);
-  const to = minutesOf(entry.end === '00:00' ? '24:00' : entry.end);
   const now = minutesOf(at.slice(11, 16));
+  // an open entry (capability `time_open_entries`) runs from its beginning until it has its end
+  if (entry.open === true) return from !== null && now !== null && from <= now;
+  const to = minutesOf(entry.end === '00:00' ? '24:00' : entry.end);
   return from !== null && to !== null && now !== null && from <= now && now < to;
+}
+
+/**
+ * Where the block of an open entry ends at the wall time `at`: on its day the minute of now once it has begun (it grows
+ * with the clock between two reads of the engine), else where it was laid out (`end`, as far as the engine counted).
+ */
+export function liveEnd(entry: Pick<TimeEntryItem, 'date' | 'open'>, start: number, end: number, at: string): number {
+  if (entry.open !== true || entry.date !== at.slice(0, 10)) return end;
+  const now = minutesOf(at.slice(11, 16));
+  return now !== null && now > start ? now : end;
 }
 
 /**

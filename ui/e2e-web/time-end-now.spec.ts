@@ -1,7 +1,7 @@
-// "End open" and "end now" of a calendar entry in the single-file page (Stefan's wish of 2026-12-14, way A): an entry of
-// today that runs at the moment has a dashed lower edge and says "running"; its form sets the end to a step of the grid
-// ("end open") or to the minute of now ("end now"), and the day file on the disk has the end of now. The titles are
-// invented.
+// "End open" and "end now" of a calendar entry in the single-file page: an entry of today that runs at the moment has a
+// dashed lower edge and says "running". With the engine of the pin (capability `time_open_entries`, way B, Stefan's
+// decision of 2026-12-16) "end open" leaves its end out: the day file has `- 09:30- work`, the block stays and runs, the
+// field says "open"; "end now" closes it at the minute of now. The titles are invented.
 
 import { expect, test } from '@playwright/test';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
@@ -34,8 +34,27 @@ test('an entry running now is marked, and "end now" writes the minute of now', a
   await running.click();
   const form = page.locator('[data-time-dialog]');
   await expect(form).toBeVisible();
+  // end open: the end goes, the entry is written open and keeps running up to now
   await form.locator('[data-time-end-open]').click();
-  await expect(form.locator('[data-time-end]')).toHaveValue('09:45');
+  await expect(form.locator('[data-time-end-open]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(form.locator('[data-time-end]')).toHaveCount(0);
+  await expect(form.locator('[data-time-end-is-open]')).toHaveText(/open|offen/);
+  expect(await violations(page)).toEqual([]);
+  await form.locator('[data-time-save]').click();
+  await expect(form).toBeHidden({ timeout: 30_000 });
+  await expect.poll(async () => (await disk(page))[file]).toContain('- 09:30- work: Endnow e001');
+  const open = grid.locator(`.entry[data-open]`);
+  await expect(open).toHaveCount(1);
+  await expect(open).toHaveAttribute('data-running', '');
+  await expect(open).toHaveAccessibleName(/09:30–(open|offen)/);
+  // its block reaches the line of now: 09:30 to 10:07 at least as high as a closed one of 37 minutes would be
+  const height = await open.evaluate((el) => el.getBoundingClientRect().height);
+  expect(height).toBeGreaterThan(20);
+
+  // end now: the form of the open entry closes it at the minute of now
+  await open.click();
+  await expect(form).toBeVisible();
+  await expect(form.locator('[data-time-end-is-open]')).toBeVisible();
   await form.locator('[data-time-end-now]').click();
   await expect(form.locator('[data-time-end]')).toHaveValue('10:07');
   expect(await violations(page)).toEqual([]);

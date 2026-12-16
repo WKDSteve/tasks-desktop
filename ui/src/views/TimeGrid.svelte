@@ -11,7 +11,7 @@
   import type { App } from '../lib/app.svelte';
   import { parseDate, type Mark } from '../lib/calendar';
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
-  import { runningAt, spanParts } from '../lib/timeEnd';
+  import { liveEnd, runningAt, spanParts } from '../lib/timeEnd';
   import DurationMark from './DurationMark.svelte';
   import { drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout } from '../lib/timeEntries';
   import { lineOf, minDrawnMinutes, pxPerHour, stepOf } from '../lib/gridStep';
@@ -91,7 +91,7 @@
   const typeName = (type: string): string => t(typeKey(type) as Key);
   const entryLabel = (e: TimeEntryItem): string => {
     const what = e.reason ? `${typeName(e.type)} (${t(`time.reason.${e.reason}` as Key)})` : typeName(e.type);
-    const when = e.all_day ? t('time.form.all_day') : `${e.start ?? ''}–${e.end ?? ''}`;
+    const when = e.all_day ? t('time.form.all_day') : `${e.start ?? ''}–${e.open === true ? t('time.open') : (e.end ?? '')}`;
     return [what, when, e.title, e.edited ? t('time.edited') : ''].filter((x) => x !== '').join(' · ');
   };
   const openEntry = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e);
@@ -249,15 +249,16 @@
   // `time_add` and `time_remove`), whose inverse is the Undo of the toast; a refusal is said and the entry stays.
   const canMoveTime = $derived(app.canEditTime && !app.locked);
   let entryDrag = $state<{ id: string; kind: DragKind; day: string; start: number; end: number; moved: boolean } | null>(null);
+  // an open entry (capability `time_open_entries`) grows with the line of now between two reads of the engine
   function placedEntry(p: PlacedEntry): { start: number; end: number } {
     const d = entryDrag;
-    return d !== null && d.moved && d.id === p.entry.id && d.day === p.entry.date ? { start: d.start, end: d.end } : { start: p.start, end: p.end };
+    return d !== null && d.moved && d.id === p.entry.id && d.day === p.entry.date ? { start: d.start, end: d.end } : { start: p.start, end: liveEnd(p.entry, p.start, p.end, nowAt) };
   }
   function entryDown(event: PointerEvent, p: PlacedEntry, kind: DragKind): void {
     event.stopPropagation();
     if (!canMoveTime || event.button !== 0 || app.saving || (byDay && kind === 'resize')) return;
     origin = { x: event.clientX, y: event.clientY };
-    entryDrag = { id: p.entry.id, kind, day: p.entry.date, start: p.start, end: p.end, moved: false };
+    entryDrag = { id: p.entry.id, kind, day: p.entry.date, start: p.start, end: placedEntry(p).end, moved: false };
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
   }
   function entryMove(event: PointerEvent, p: PlacedEntry): void {
@@ -265,7 +266,8 @@
     const dy = event.clientY - origin.y;
     if (!entryDrag.moved && Math.abs(dy) < DRAG_PX && Math.abs(event.clientX - origin.x) < DRAG_PX) return;
     const day = entryDrag.kind === 'move' ? (columnAt(event.clientX, event.clientY) ?? p.entry.date) : p.entry.date;
-    const span = byDay ? { start: p.start, end: p.end } : dragged(p, entryDrag.kind, dy / PX_PER_MIN, step ?? SNAP_MIN);
+    const drawn = { ...p, end: liveEnd(p.entry, p.start, p.end, nowAt) };
+    const span = byDay ? { start: p.start, end: drawn.end } : dragged(drawn, entryDrag.kind, dy / PX_PER_MIN, step ?? SNAP_MIN);
     entryDrag = { ...entryDrag, day, ...span, moved: true };
   }
   async function entryUp(event: PointerEvent, p: PlacedEntry): Promise<void> {
@@ -276,10 +278,12 @@
     setTimeout(() => (suppressClick = false), 0);
     if (event.type === 'pointercancel') return;
     if (now.day === p.entry.date && now.start === p.start && now.end === p.end) return;
-    await putEntry(p.entry, now.day, now.start, now.end);
+    await putEntry(p.entry, now.day, now.start, now.end, now.kind === 'resize');
   }
-  async function putEntry(e: TimeEntryItem, day: string, start: number, end: number): Promise<void> {
-    const form = { ...formOf(e), date: day, start: hhmm(start), end: end >= DAY_MIN ? '00:00' : hhmm(end) };
+  // A move keeps an open entry open (its beginning moves); a new lower edge is its end and closes it.
+  async function putEntry(e: TimeEntryItem, day: string, start: number, end: number, ends = false): Promise<void> {
+    const open = e.open === true && !ends;
+    const form = { ...formOf(e), date: day, start: hhmm(start), end: end >= DAY_MIN ? '00:00' : hhmm(end), open };
     const ok = await app.saveTimeEntry(form, e);
     // the same day keeps the id; another day gives the entry a new one, and the focus stays on the grid
     if (ok && day === e.date) {
@@ -297,8 +301,8 @@
     const vertical = k === 'ArrowUp' ? -by : k === 'ArrowDown' ? by : 0;
     if (event.ctrlKey) {
       if (vertical === 0) return;
-      const end = Math.min(DAY_MIN, Math.max(p.start + leastLength(by), snap(p.end + vertical, by)));
-      void putEntry(p.entry, p.entry.date, p.start, end);
+      const end = Math.min(DAY_MIN, Math.max(p.start + leastLength(by), snap(placedEntry(p).end + vertical, by)));
+      void putEntry(p.entry, p.entry.date, p.start, end, true);
       return;
     }
     const days = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0;
@@ -482,6 +486,7 @@
               class:faint={p.entry.type === 'away' || p.entry.type === 'break'}
               class:edited={p.entry.edited}
               class:running={running(p)}
+              class:open={p.entry.open === true}
               class:movable={canMoveTime}
               class:dragging={entryDrag?.id === p.entry.id && entryDrag.moved && entryDrag.day !== day}
               style:top="{top(at.start)}px"
@@ -492,6 +497,7 @@
               aria-label={placedLabel(p)}
               data-time-entry={p.entry.id}
               data-running={running(p) ? '' : undefined}
+              data-open={p.entry.open === true ? '' : undefined}
               onpointerdown={(e) => entryDown(e, p, 'move')}
               onpointermove={(e) => entryMove(e, p)}
               onpointerup={(e) => void entryUp(e, p)}
@@ -621,6 +627,10 @@
   }
   .entry.running {
     border-bottom: 2px dashed var(--time-color, var(--muted));
+  }
+  /* open and not running (a day gone by, or not begun): its end is missing */
+  .entry.open:not(.running) {
+    border-bottom: 2px dotted var(--time-color, var(--muted));
   }
   .entry.faint {
     border-style: dashed;

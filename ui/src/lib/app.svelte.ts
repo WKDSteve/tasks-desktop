@@ -2447,6 +2447,10 @@ export class App {
   get canEditTime(): boolean {
     return this.canTimeEntries && this.can('time_ops') && !this.readOnly;
   }
+  /** The engine keeps an entry with a beginning and no end ("end open", way B of 2026-12-16) and counts it up to now. */
+  get canOpenTime(): boolean {
+    return this.canEditTime && this.can('time_open_entries');
+  }
 
   /** The form of an entry while it is open: what it starts from, and the entry it changes (none: a new one). */
   timeDraft = $state<{ form: TimeEntryForm; entry: TimeEntryItem | null } | null>(null);

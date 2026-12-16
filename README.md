@@ -478,7 +478,12 @@ the entries of a window of at most 400 days with the engine's sums per day and t
 `time-blocks/1` document of another program by key: a dry run is the preview, a second import changes nothing, an entry
 changed by hand stays). The hub holds the answers of a window for the state of the vault and counts every change of a
 day file its watcher sees: a day file written or removed outside the hub (Neovim, the CLI, a sync) is read again at the
-next question. The calendar shows them as the layer **Time** (a switch and a type filter in its bar): in the week
+next question. A window that holds today is held for the minute only: an **open entry** (`- 09:00- work: Title`, an engine with
+the capability `time_open_entries`) counts up to now, and the calendar and Worktime read such figures again every minute.
+*End open* in the form of an entry leaves its end out (the field says *open*; a second press gives it an end again),
+*Work from now* in Worktime writes one, its block in the hour grid grows with the line of now, and *End now* closes it
+at the minute of the click. With an engine without that capability *End open* is the beginning and one step of the grid,
+a plain range, said under the field. The calendar shows them as the layer **Time** (a switch and a type filter in its bar): in the week
 and the day a lane at the left of each column beside the meetings (away and breaks dashed), the day-long ones in the bar
 above, the sums under the name of the day; in the month a chip of a day-long entry and the work of the day. *New entry*
 opens the form of an entry, *Import entries ...* the import of a file (casedesk writes one with

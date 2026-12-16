@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
-// "End open" and "end now" in the form of a calendar entry (Stefan's wish of 2026-12-14, way A): an entry begun before
-// its end is known is the beginning and one step of the grid, a plain range; "end now" later sets the end to the minute
-// of the click, offered only on the day of the entry once now is after its beginning. Every name is invented.
+// "End open" and "end now" in the form of a calendar entry. With the capability `time_open_entries` (way B, Stefan's
+// decision of 2026-12-16) "end open" leaves the entry without an end (the field says "open", the request has
+// `open: true`), a second press gives it an end again, and "end now" closes it. Without it (way A of 2026-12-14) an
+// entry begun before its end is known is the beginning and one step of the grid, a plain range, said under the field;
+// "end now" later sets the end to the minute of the click, offered only on the day of the entry once now is after its
+// beginning. Every name is invented.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
@@ -41,9 +44,9 @@ afterEach(() => {
 });
 
 /** The form of a new entry on `date` from `start`, now being 2026-11-24 10:37 (local wall time). */
-async function form(date: string, start: string, grid: GridName = 'quarter'): Promise<HTMLElement> {
+async function form(date: string, start: string, grid: GridName = 'quarter', open = false): Promise<HTMLElement> {
   made = make({ token: 't', now: new Date('2026-11-24T10:37:00').getTime() });
-  made.hub.capabilities = ['time_entries', 'time_ops'];
+  made.hub.capabilities = ['time_entries', 'time_ops', ...(open ? ['time_open_entries'] : [])];
   made.hub.doc = snapshot([task('pub/a')]);
   await made.app.start(null);
   setCalendarGrid(made.app, grid);
@@ -61,11 +64,56 @@ const click = (root: HTMLElement, sel: string): void => {
   flushSync();
 };
 
+describe('end open with the engine that keeps it (way B)', () => {
+  it('leaves the end out: the field says open, the request is open, a second press gives an end again', async () => {
+    const root = await form('2026-11-24', '09:10', 'quarter', true);
+    const button = root.querySelector('[data-time-end-open]')!;
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    click(root, '[data-time-end-open]');
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('[data-time-end]')).toBeNull();
+    expect(root.querySelector('[data-time-end-is-open]')?.textContent).toMatch(/open|offen/);
+    expect(root.querySelector('[data-time-end-provisional]')?.textContent?.trim()).toBe('');
+    expect(root.querySelector('[data-time-save]')?.hasAttribute('disabled')).toBe(false);
+    root.querySelector<HTMLFormElement>('form')!.requestSubmit();
+    await settle();
+    const add = made!.hub.sent.flatMap((r) => r.ops).find((op) => op.op === 'time_add') as { entry: Record<string, unknown> } | undefined;
+    expect(add?.entry).toEqual({ type: 'work', start: '09:10', open: true });
+  });
+
+  it('a second press gives the end back, end now closes it at the minute of now', async () => {
+    let root = await form('2026-11-24', '09:10', 'quarter', true);
+    click(root, '[data-time-end-open]');
+    click(root, '[data-time-end-open]');
+    expect(end(root)).toBe('11:00');
+    void unmount(mounted!);
+    made!.app.stop();
+    root = await form('2026-11-24', '09:10', 'quarter', true);
+    click(root, '[data-time-end-open]');
+    click(root, '[data-time-end-now]');
+    expect(end(root)).toBe('10:37');
+    expect(root.querySelector('[data-time-end-open]')!.getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
 describe('end open and end now', () => {
-  it('end open is the beginning and one step of the grid', async () => {
+  it('end open is the beginning and one step of the grid, and says so even when the end was that already', async () => {
     const root = await form('2026-11-24', '09:10');
+    const note = root.querySelector('[data-time-end-provisional]')!;
+    expect(note.textContent?.trim()).toBe('');
     click(root, '[data-time-end-open]');
     expect(end(root)).toBe('09:25');
+    expect(note.textContent).toContain('09:25');
+    expect(root.querySelector('[data-time-end-open]')!.hasAttribute('aria-pressed')).toBe(false);
+    // a press again changes nothing in the field, the words stay: the press is seen
+    click(root, '[data-time-end-open]');
+    expect(note.textContent).toContain('09:25');
+    // an end typed takes the words away
+    const field = root.querySelector<HTMLInputElement>('[data-time-end]')!;
+    field.value = '10:00';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    expect(note.textContent?.trim()).toBe('');
   });
 
   it('end open takes the step of the grid chosen, a quarter hour for whole days, never past midnight', async () => {

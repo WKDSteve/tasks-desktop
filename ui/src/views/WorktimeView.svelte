@@ -5,12 +5,12 @@
   // click makes a quarter hour and a drag the quarter hours it covers, both in the form of the entry (which writes,
   // changes, removes, and offers Undo). The page adds nothing up (WEB-13): every number is the engine's; only the shade
   // of a day is its share of the most work of a day in the window.
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import type { TimeEntries, TimeEntryItem, TimeStats, TimeStatsPeriod, TimeStatsSum } from '../lib/contract';
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import { gridOf, heatLevel, monthsOf, periodOf, stepPeriod } from '../lib/taskCalendar';
-  import { emptyForm, formOf, hoursText, layoutEntries, typeKey } from '../lib/timeEntries';
+  import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries, typeKey } from '../lib/timeEntries';
   import { minDrawnMinutes, stepOf } from '../lib/gridStep';
   import { endNow, LUNCH_MAX, LUNCH_MIN, lunchBreak, lunchMinutesOf, openEnd, runningAt } from '../lib/timeEnd';
   import { lunchLength, setLunchLength } from '../lib/lunchLength.svelte';
@@ -38,16 +38,25 @@
   const stats = $derived(read !== null && read.since === period.from && read.until === period.to ? read : null);
   let loading = $state(false);
   let failed = $state(false);
+  // An open entry of today counts up to now (capability `time_open_entries`): while the figures, the plan or today's
+  // entries hold one, they are read again every minute; such a read says nothing of loading (the figures stay).
+  let tick60 = $state(0);
+  $effect(() => {
+    const timer = setInterval(() => (tick60 += 1), 60_000);
+    return () => clearInterval(timer);
+  });
+  const statsTick = $derived(holdsOpen(read) ? tick60 : -1);
   $effect(() => {
     void app.writes;
     void app.snapshot?.rev;
+    void statsTick;
     const { from, to } = period;
     if (!app.canTimeStats) {
       read = null;
       return;
     }
     const abort = new AbortController();
-    loading = true;
+    loading = untrack(() => stats === null || !holdsOpen(read));
     app
       .timeStatsIn(from, to, abort.signal)
       .then((answer) => {
@@ -171,9 +180,11 @@
 
   // The plan of the chosen day: its entries, read like the calendar's layer "time".
   let planDoc = $state<TimeEntries | null>(null);
+  const planTick = $derived(holdsOpen(planDoc) ? tick60 : -1);
   $effect(() => {
     void app.writes;
     void app.snapshot?.rev;
+    void planTick;
     const day = chosen;
     if (day === null || !app.canTimeEntries) {
       planDoc = null;
@@ -214,9 +225,10 @@
     else if (done) field.value = String(lunchLength(app));
   };
   const lunch = $derived((void minute, lunchNow()));
-  // "Work from now" (Stefan's choice of 2026-12-14): an entry of work today from the minute of now for one step of the
-  // grid (a quarter hour when it has none), its end left open (way A) and set later with "end now"; never past midnight
-  // (`openEnd` stops at 00:00, so at 23:55 it is shorter).
+  // "Work from now" (Stefan's choice of 2026-12-14): an entry of work today from the minute of now, set later with "end
+  // now". With the capability `time_open_entries` it is open (way B, 2026-12-16: no end, it grows up to now); without it
+  // one step of the grid (a quarter hour when it has none), never past midnight (`openEnd` stops at 00:00, so at 23:55
+  // it is shorter).
   const workNow = () => {
     if (!canQuick || app.timeArea === '') return null;
     const at = wallTime(app.nowMs());
@@ -227,14 +239,16 @@
   const work = $derived((void minute, workNow()));
   const takeWork = (): void => {
     const span = workNow();
-    if (span !== null && !app.locked) void app.saveTimeEntry(emptyForm(app.timeArea, span.date, span.start, span.end), null);
+    if (span !== null && !app.locked) void app.saveTimeEntry({ ...emptyForm(app.timeArea, span.date, span.start, span.end), open: app.canOpenTime }, null);
   };
   // "End now" (Stefan's choice of 2026-12-14): offered while an entry of today runs; of several running at once the one
   // begun last. It sets the end to the minute of now (`time_set` like the form, on the version read), with Undo.
   let todayDoc = $state<TimeEntries | null>(null);
+  const todayTick = $derived(holdsOpen(todayDoc) ? tick60 : -1);
   $effect(() => {
     void app.writes;
     void app.snapshot?.rev;
+    void todayTick;
     const day = app.today;
     if (!canQuick) {
       todayDoc = null;
@@ -264,7 +278,7 @@
   const endingName = (e: TimeEntryItem): string => e.title || t(typeKey(e.type) as Key);
   const takeEnd = (): void => {
     const now = endingNow();
-    if (now !== null && !app.locked) void app.saveTimeEntry({ ...formOf(now.entry), end: now.end }, now.entry);
+    if (now !== null && !app.locked) void app.saveTimeEntry({ ...formOf(now.entry), end: now.end, open: false }, now.entry);
   };
   const takeLunch = (): void => {
     const span = lunchNow();
@@ -325,7 +339,7 @@
           <div class="add" data-worktime-add>
             <button type="button" onclick={newEntry} disabled={app.locked} data-worktime-new>{t('time.new')}</button>
             {#if work !== null}
-              <button type="button" onclick={takeWork} disabled={app.locked} data-hint={t('worktime.work.hint', { start: work.start, end: work.end })} data-worktime-work
+              <button type="button" onclick={takeWork} disabled={app.locked} data-hint={app.canOpenTime ? t('worktime.work.hint_open', { start: work.start }) : t('worktime.work.hint', { start: work.start, end: work.end })} data-worktime-work
                 >{t('worktime.work')}</button
               >
             {/if}

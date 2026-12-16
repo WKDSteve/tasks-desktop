@@ -5,6 +5,7 @@ import {
   endFollowingStart,
   entryOf,
   formOf,
+  holdsOpen,
   hoursText,
   layoutEntries,
   minutesOf,
@@ -147,6 +148,36 @@ describe('the form of an entry', () => {
     expect(patchOf(e, { ...form, title: '', tags: '', note: '' })).toEqual({ title: null, tags: null, note: null });
     expect(patchOf(e, { ...form, allDay: true })).toEqual({ all_day: true });
     expect(patchOf(e, { ...form, type: 'absence', reason: 'vacation' })).toEqual({ type: 'absence', reason: 'vacation' });
+  });
+
+  it('an open entry (way B): a beginning and open, no end; an end closes it, open opens a closed one', () => {
+    expect(entryOf({ ...emptyForm('Zeit', '2026-12-16', '08:00', '08:15'), open: true })).toEqual({ type: 'work', start: '08:00', open: true });
+    const open = item('Zeit/2026-12-16#1', '2026-12-16', '08:00', null, { all_day: false, open: true, minutes: 90 });
+    const form = formOf(open);
+    expect(form.open).toBe(true);
+    expect(form.end).toBe('');
+    expect(patchOf(open, form)).toBeNull();
+    expect(patchOf(open, { ...form, end: '09:30', open: false })).toEqual({ start: '08:00', end: '09:30' });
+    expect(patchOf(open, { ...form, start: '07:45' })).toEqual({ start: '07:45', open: true });
+    expect(patchOf(open, { ...form, allDay: true })).toEqual({ all_day: true });
+    const closed = item('Zeit/2026-12-16#2', '2026-12-16', '09:00', '10:00');
+    expect(patchOf(closed, { ...formOf(closed), open: true })).toEqual({ start: '09:00', open: true });
+    expect(patchOf(closed, { ...formOf(closed), end: '10:30' })).toEqual({ start: '09:00', end: '10:30' });
+  });
+
+  it('lays an open entry out as far as the engine counted it, one line on a day it counts nothing', () => {
+    const today = item('Zeit/2026-12-16#1', '2026-12-16', '08:00', null, { all_day: false, open: true, minutes: 90 });
+    const gone = item('Zeit/2026-12-15#1', '2026-12-15', '16:00', null, { all_day: false, open: true, minutes: 0 });
+    const lay = layoutEntries([today, gone], ['2026-12-15', '2026-12-16']);
+    expect(lay.timed.get('2026-12-16')?.map((p) => [p.start, p.end])).toEqual([[480, 570]]);
+    expect(lay.timed.get('2026-12-15')?.map((p) => [p.start, p.end])).toEqual([[960, 961]]);
+  });
+
+  it('tells figures that grow with the clock', () => {
+    expect(holdsOpen(null)).toBe(false);
+    expect(holdsOpen({ totals: [{}, {}] })).toBe(false);
+    expect(holdsOpen({ totals: [{}, { open: true }] })).toBe(true);
+    expect(holdsOpen({ open: true })).toBe(true);
   });
 
   it('sends an end of 00:00 as 24:00, the end of the day the engine takes, and shows 24:00 as 00:00', () => {

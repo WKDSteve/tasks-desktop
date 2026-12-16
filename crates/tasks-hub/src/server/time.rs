@@ -96,10 +96,27 @@ pub(super) fn time_request(query: Option<&str>) -> Result<serde_json::Value, &'s
 /// The key an answer about the calendar entries is held under: the question, and how many changes of the day files the
 /// watcher has seen. The day files are in no `rev` of the engine; a day file changed outside the hub gives a new key,
 /// so the next question reads it (a change while the engine is asked leaves the answer under the old key, which nobody
-/// asks for again).
+/// asks for again). A window that holds today also names the minute of now: an open entry of today (capability
+/// `time_open_entries`) counts up to now, so its answer is held for that minute only.
 fn time_key(st: &Shared, what: &str, request: &serde_json::Value) -> String {
     let seen = st.rt().time_seen.load(std::sync::atomic::Ordering::Relaxed);
-    format!("{what} {seen} {request}")
+    let now = jiff::Zoned::now();
+    let live = live_minute(
+        request,
+        &now.date().to_string(),
+        &now.strftime("%H:%M").to_string(),
+    );
+    format!("{what} {seen} {request}{live}")
+}
+
+/// What the key of [`time_key`] takes in of now: the minute (` now=HH:MM`) when the window of `request` holds `today`,
+/// else nothing (a window of days gone by or to come does not change with the clock).
+fn live_minute(request: &serde_json::Value, today: &str, minute: &str) -> String {
+    let day = |key: &str| request.get(key).and_then(serde_json::Value::as_str);
+    match (day("since"), day("until")) {
+        (Some(since), Some(until)) if since <= today && today <= until => format!(" now={minute}"),
+        _ => String::new(),
+    }
 }
 
 /// `GET /api/tasks/time_entries?since=&until=&area=&type=&tag=&source=`: the calendar entries of the window
@@ -186,6 +203,29 @@ pub(super) async fn time_stats(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_that_holds_today_is_held_for_the_minute_only() {
+        let window = |since: &str, until: &str| json!({ "since": since, "until": until });
+        assert_eq!(
+            live_minute(&window("2026-12-14", "2026-12-20"), "2026-12-16", "09:31"),
+            " now=09:31"
+        );
+        assert_eq!(
+            live_minute(&window("2026-12-16", "2026-12-16"), "2026-12-16", "09:31"),
+            " now=09:31"
+        );
+        assert_eq!(
+            live_minute(&window("2026-12-01", "2026-12-15"), "2026-12-16", "09:31"),
+            "",
+            "days gone by do not change with the clock"
+        );
+        assert_eq!(
+            live_minute(&window("2026-12-17", "2026-12-31"), "2026-12-16", "09:31"),
+            ""
+        );
+        assert_eq!(live_minute(&json!({}), "2026-12-16", "09:31"), "");
+    }
 
     #[test]
     fn the_query_of_time_stats_is_a_window_and_an_area_or_is_refused() {

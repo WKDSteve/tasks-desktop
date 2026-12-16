@@ -41,6 +41,7 @@ const hintsEn = {
   'hint.form.time.fetch.notes': 'Also the notes written by hand in the other program; they are shown there before they are handed over.',
   'hint.form.calendar.time': 'Show the calendar entries of the vault that are no appointments: work time, breaks, absences.',
   'hint.form.time.end_open': 'The beginning and one step of the grid; set the end later.',
+  'hint.form.time.end_open.live': 'The entry stays open and grows up to now; “End now” sets its end. Again: back to an end.',
   'hint.form.time.end_now': 'The end at this minute.',
   'hint.form.calendar.meetings': 'Show the meetings of the vault in the calendar.',
   'hint.form.calendar.place': 'Show only meetings online or in a place.',

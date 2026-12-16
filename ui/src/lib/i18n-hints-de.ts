@@ -41,6 +41,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.form.time.fetch.notes': 'Auch die von Hand geschriebenen Notizen des anderen Programms; dort werden sie vor der Übergabe gezeigt.',
   'hint.form.calendar.time': 'Die Kalendereinträge des Vaults zeigen, die keine Termine sind: Arbeitszeit, Pausen, Abwesenheiten.',
   'hint.form.time.end_open': 'Beginn plus ein Rasterschritt; das Ende später setzen.',
+  'hint.form.time.end_open.live': 'Der Eintrag bleibt offen und wächst bis jetzt; „Ende jetzt“ setzt sein Ende. Noch einmal: wieder mit Ende.',
   'hint.form.time.end_now': 'Das Ende auf diese Minute.',
   'hint.form.calendar.meetings': 'Die Meetings des Vaults im Kalender zeigen.',
   'hint.form.calendar.place': 'Nur Meetings online oder an einem Ort zeigen.',
