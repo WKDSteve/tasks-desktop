@@ -35,9 +35,12 @@ return {
       note = "paired: the statistics are drawn",
     },
     {
-      expect = "['chart,table', 'chart,table,sums'].includes(" .. CARDS .. ")",
-      note = "the areas: the bars and their table, and the engine's sums per area where it has list_query"
-        .. " (statsViews.ts), nothing else",
+      -- the card sums needs the engine's capability list_query, which the pin of engine.lock has (ae13531) and the page
+      -- does not show (app.capabilities comes with the hello of the token): an engine without it is no engine of a run
+      -- the sums come with an answer of their own (list_groups), after the first card: wait for them
+      wait = CARDS .. " === 'chart,table,sums'",
+      timeout = 5000,
+      note = "the areas: the bars, their table and the engine's sums per area (statsViews.ts), nothing else",
     },
     {
       expect = "document.querySelector('" .. TRIGGER .. " .mb-current') !== null",
