@@ -503,6 +503,52 @@ local sheet = {
       max = HANG,
     },
     { press = "Escape", note = "the float of the new task closed" },
+    -- the tile Today: what the engine answers for the finished tasks of a day, a week and a month (one entry: the
+    -- figures are the engine's over all that match; the made-up tasks were finished in 2025 and 2026), also by the day
+    -- made, and how long the page takes to show the figure of a month turned to
+    api(
+      "api - finished of a day (limit 1)",
+      "return p.timed(() => p.req('/api/tasks/finished?since=2026-03-02&until=2026-03-02&limit=1&offset=0'));"
+    ),
+    api(
+      "api - finished of a week (limit 1)",
+      "return p.timed(() => p.req('/api/tasks/finished?since=2026-03-02&until=2026-03-08&limit=1&offset=0'));"
+    ),
+    api(
+      "api - finished of a month (limit 1)",
+      "return p.timed(() => p.req('/api/tasks/finished?since=2026-03-01&until=2026-03-31&limit=1&offset=0'));"
+    ),
+    api(
+      "api - made in a month and finished (limit 1)",
+      "return p.timed(() => p.req('/api/tasks/finished?window=created&since=2026-03-01&until=2026-03-31&limit=1&offset=0'));"
+    ),
+    {
+      expect = "(() => { location.hash = '#view=today'; return true; })()",
+      note = "the page Today, by its link in the same page",
+    },
+    { wait = "document.querySelector('section[data-tile=\"daily\"] [data-popup=\"period\"]') !== null", timeout = 30000 },
+    { click = 'section[data-tile="daily"] [data-popup="period"]', note = "the periods of the tile" },
+    { click = 'section[data-tile="daily"] input[name="daily-mode"][value="month"]', note = "a month" },
+    { press = "Escape", note = "the periods closed" },
+    {
+      measure = [==[(async () => {
+        const p = window.__perf;
+        const tile = document.querySelector('section[data-tile="daily"]');
+        const range = tile.querySelector('[data-range]').textContent;
+        const t = performance.now();
+        tile.querySelector('[data-turn="prev"]').click();
+        for (;;) {
+          const now = tile.querySelector('[data-range]').textContent;
+          const n = (tile.querySelector('li[data-figure="finished"] .num')?.textContent ?? '').trim();
+          if (now !== range && /^\d+$/.test(n)) return performance.now() - t;
+          if (performance.now() - t > 60000) throw new Error('no figure for ' + now + ': ' + n);
+          await p.sleep(10);
+        }
+      })()]==],
+      name = "ui - tile Today figure of a month turned back",
+      unit = "ms",
+      max = HANG,
+    },
     -- the time travel in the timeline "actual": how smoothly it plays over all the tasks of the vault
     {
       expect = "(() => { location.hash = '#view=timeline'; return true; })()",
