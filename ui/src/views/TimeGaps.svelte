@@ -42,7 +42,7 @@
         <li data-time-gap={clockOf(gap.start)}>
           <form onsubmit={(e) => add(e, gap)}>
             <span class="span">{t('time.gaps.span', { from: clockOf(gap.start), to: clockOf(gap.end), length: durationText(gap.end - gap.start) })}</span>
-            <input name="text" type="text" autocomplete="off" aria-label={`${clockOf(gap.start)}–${clockOf(gap.end)}: ${t('time.gaps.text')}`} placeholder={t('time.gaps.text')} disabled={saving} />
+            <input name="text" type="text" autocomplete="off" spellcheck="true" aria-label={`${clockOf(gap.start)}–${clockOf(gap.end)}: ${t('time.gaps.text')}`} placeholder={t('time.gaps.text')} disabled={saving} />
             <button type="submit" disabled={saving}>{t('time.gaps.add')}</button>
           </form>
         </li>
