@@ -147,6 +147,68 @@ describe('join the one before and up to the next one', () => {
     expect(button(root, 'start-prev').getAttribute('data-hint')).toMatch(/open|offen/);
   });
 
+  it('has no entry to run up to from a beginning inside an entry, and says so', async () => {
+    const root = await form('10:15', '10:45', true);
+    const next = button(root, 'end-next');
+    expect(next.getAttribute('aria-disabled')).toBe('true');
+    expect(next.getAttribute('data-hint')).toMatch(/inside|in einem Eintrag/);
+    press(root, 'end-next');
+    expect(field(root, 'end')).toBe('10:45');
+  });
+
+  it('treats a beginning exactly on the beginning of an entry as inside it, for both buttons', async () => {
+    const root = await form('12:00', '12:15', true);
+    expect(button(root, 'start-prev').getAttribute('aria-disabled')).toBe('true');
+    expect(button(root, 'end-next').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('does not join after an open entry that began before the beginning', async () => {
+    const root = await form('12:00', '12:30', true, [entry(1, '09:00', undefined as unknown as string, { open: true, minutes: 1 }), entry(2, '10:00', '11:00')]);
+    expect(button(root, 'start-prev').getAttribute('aria-disabled')).toBe('true');
+    expect(button(root, 'start-prev').getAttribute('data-hint')).toMatch(/open|offen/);
+  });
+
+  it('ends at the next entry whichever of the two buttons is pressed first', async () => {
+    // 11:00-12:00 between 10:00-10:30 and 12:00-12:30
+    const first = await form('11:00', '12:00', true);
+    press(first, 'end-next');
+    press(first, 'start-prev');
+    expect([field(first, 'start'), field(first, 'end')]).toEqual(['10:30', '12:00']);
+    void unmount(mounted!);
+    mounted = undefined;
+    made?.app.stop();
+    document.body.replaceChildren();
+    const second = await form('11:00', '12:00', true);
+    press(second, 'start-prev');
+    press(second, 'end-next');
+    expect([field(second, 'start'), field(second, 'end')]).toEqual(['10:30', '12:00']);
+  });
+
+  it('has no neighbour while the beginning is not a time', async () => {
+    const root = await form('', '', true);
+    expect(button(root, 'start-prev').getAttribute('aria-disabled')).toBe('true');
+    expect(button(root, 'end-next').getAttribute('aria-disabled')).toBe('true');
+    expect(button(root, 'end-next').getAttribute('data-hint')).toMatch(/beginning|Anfang/);
+    press(root, 'end-next');
+    expect(field(root, 'end')).toBe('');
+  });
+
+  it('says the day could not be read when the hub fails, not that it is being read', async () => {
+    made = make({ token: 't', now: new Date('2026-11-24T16:00:00').getTime() });
+    made.hub.capabilities = ['time_entries', 'time_ops', 'time_open_entries'];
+    made.hub.doc = snapshot([task('pub/a')]);
+    made.hub.timeEntries = async () => {
+      throw new Error('hub gone');
+    };
+    await made.app.start(null);
+    made.app.openTimeEntry(emptyForm('pub', DAY, '11:00', '11:30'), null, null);
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted = mount(TimeEntryDialog, { target: root, props: { app: made.app } });
+    await settle();
+    expect(button(root, 'end-next').getAttribute('data-hint')).toMatch(/could not|konnten nicht/);
+  });
+
   it('is not offered for a day-long entry', async () => {
     const root = await form('09:00', '10:00', true);
     root.querySelector<HTMLInputElement>('[data-time-allday]')!.click();

@@ -99,6 +99,7 @@
   // neighbours are the entries of the day the page already shows (the calendar hands them over; a day it did not show,
   // or a form opened elsewhere, asks for its day once): display, the engine still judges the span.
   let asked = $state<{ date: string; items: readonly TimeEntryItem[] } | null>(null);
+  let unread = $state<string | null>(null);
   const handed = $derived(draft?.near !== null && draft?.near !== undefined && form !== null && draft.near.days.includes(form.date) ? draft.near.items : null);
   $effect(() => {
     const date = form !== null && !form.allDay ? form.date : '';
@@ -108,21 +109,27 @@
       (read) => {
         if (!abort.signal.aborted) asked = { date, items: read.items };
       },
-      () => undefined,
+      () => {
+        // the day could not be read: the buttons say so instead of waiting for ever
+        if (!abort.signal.aborted) unread = date;
+      },
     );
     return () => abort.abort();
   });
   const dayItems = $derived(handed ?? (asked !== null && asked.date === form?.date ? asked.items : null));
   const placed = $derived(form !== null && dayItems !== null ? (layoutEntries(dayItems, [form.date]).timed.get(form.date) ?? []) : null);
-  type Reason = 'none' | 'inside' | 'open' | 'wait';
-  const before = $derived<Joint | { why: 'wait' }>(placed === null || form === null ? { why: 'wait' } : previousEnd(placed, entry?.id ?? null, minutesOf(form.start) ?? 0));
-  const after = $derived<Joint | { why: 'wait' }>(placed === null || form === null ? { why: 'wait' } : nextStart(placed, entry?.id ?? null, minutesOf(form.start) ?? 0));
-  const joinHint = (side: 'start_prev' | 'end_next', joint: Joint | { why: 'wait' }): string =>
+  type Reason = 'none' | 'inside' | 'open' | 'start' | 'wait' | 'failed';
+  const waiting = $derived<{ why: 'wait' | 'failed' }>({ why: unread !== null && unread === form?.date ? 'failed' : 'wait' });
+  const before = $derived<Joint | { why: 'wait' | 'failed' }>(placed === null || form === null ? waiting : previousEnd(placed, entry?.id ?? null, minutesOf(form.start)));
+  const after = $derived<Joint | { why: 'wait' | 'failed' }>(placed === null || form === null ? waiting : nextStart(placed, entry?.id ?? null, minutesOf(form.start)));
+  const joinHint = (side: 'start_prev' | 'end_next', joint: Joint | { why: 'wait' | 'failed' }): string =>
     'at' in joint ? t(`hint.form.time.${side}` as Key) : t(`hint.form.time.${side}.${joint.why as Reason}` as Key);
   function startAtPrevious(): void {
     if (!form || !('at' in before)) return;
     const next = clockOf(before.at);
-    form.end = endFollowingStart(form.start, next, form.end, '00:00');
+    // an end that already runs up to the next entry stays (else the order of the two buttons would matter)
+    const joined = 'at' in after && form.end === clockOf(after.at);
+    if (!joined) form.end = endFollowingStart(form.start, next, form.end, '00:00');
     form.start = next;
   }
   function endAtNext(): void {
@@ -361,7 +368,9 @@
     padding: 0.3rem 0.7rem;
     cursor: pointer;
   }
+  button:disabled,
   button[aria-disabled='true'] {
+    opacity: 0.6;
     cursor: default;
   }
   .muted {
