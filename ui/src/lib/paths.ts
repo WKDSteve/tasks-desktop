@@ -110,7 +110,47 @@ export function labelText(node: Pick<PathNode, 'label'>): string {
   if (link) return link[1]!;
   const image = IMAGE_LABEL.exec(label);
   if (image) return image[1] !== '' ? image[1]! : (image[2]!.split('/').pop() ?? image[2]!);
-  return label;
+  // Links inside a longer label (`Lesen: [3.1 Prozess](…#page=132) · …`): their text, never their targets.
+  return label.replace(INNER_LINK, (_whole, text: string) => text);
+}
+
+// A Markdown link inside a label: `[text](target)`, the target without blanks (an image `![…](…)` is no such link).
+const INNER_LINK = /(?<!!)\[([^\]]+)\]\(([^)\s]+)\)/g;
+
+/** The most links of a point shown in its row; with more they are folded under their count. */
+export const POINT_LINKS_SHOWN = 4;
+
+/** One link inside the label of a point: its text, its target as written, the address the page opens (only `http:`/`https:`). */
+export interface PointLink {
+  text: string;
+  target: string;
+  href: string | null;
+}
+
+/**
+ * A label with links inside a longer text (a reading point with the pages of a book) split for the row: the text
+ * without the links (what stood only between them, blanks and `·`, `,`, `|`, `;`, is left out), and the links in the
+ * order written. `null` for a label without such links, and for one that is a single link or image as a whole (that
+ * is `labelText` and `link`).
+ */
+export function pointLinks(node: Pick<PathNode, 'label'>): { text: string; links: PointLink[] } | null {
+  const label = node.label.trim();
+  if (LINK_LABEL.test(label) || IMAGE_LABEL.test(label)) return null;
+  const links: PointLink[] = [];
+  const texts: string[] = [];
+  let at = 0;
+  for (const found of label.matchAll(INNER_LINK)) {
+    texts.push(label.slice(at, found.index));
+    links.push({ text: found[1]!, target: found[2]!, href: openableLink(found[2]!) });
+    at = found.index + found[0].length;
+  }
+  if (links.length === 0) return null;
+  texts.push(label.slice(at));
+  const text = texts
+    .map((part) => part.trim())
+    .filter((part) => !/^[\s·,|;]*$/.test(part))
+    .join(' ');
+  return { text, links };
 }
 
 /**

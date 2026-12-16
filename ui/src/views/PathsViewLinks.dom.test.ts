@@ -1,0 +1,147 @@
+// @vitest-environment jsdom
+// A learning point with links inside its text (a reading point with the pages of a book): the row shows the text
+// without the targets, the links stand below it as small elements with their target on hover, folded under their
+// count when there are more than four; only a web address is opened.
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { make, snapshot } from '../lib/appDouble';
+import type { PathDocument, PathEntry, PathNode, PathProgress } from '../lib/contract';
+import PathsView from './PathsView.svelte';
+
+type Made = ReturnType<typeof make>;
+
+const progress = (p: Partial<PathProgress> = {}): PathProgress => ({ learned: 0, seen: 0, dropped: 0, open: 0, blocked: 0, total: 0, ...p });
+
+function node(index: number, n: Partial<PathNode>): PathNode {
+  return {
+    index,
+    line: index + 10,
+    depth: 1,
+    parent: 1,
+    children: 0,
+    mark: '[ ]',
+    state: 'open',
+    derived: 'open',
+    closed: false,
+    label: `point ${index}`,
+    progress: progress({ open: 1, total: 1 }),
+    ...n,
+  };
+}
+
+const PDF = '../../../../Literatur/OS/Stallings.pdf';
+const READ_FEW = `Lesen: [3.1 Prozess](${PDF}#page=132) · [Notes](https://example.org/os)`;
+const READ_MANY = `Lesen: ${Array.from({ length: 12 }, (_, i) => `[5.${i + 1} Teil](${PDF}#page=${200 + i})`).join(' · ')}`;
+
+function entry(): PathEntry {
+  return {
+    id: 'lib/lua',
+    area: 'lib',
+    slug: 'lua',
+    title: 'Lua lernen',
+    areas: [],
+    summary: '',
+    has_tree: true,
+    points: 5,
+    progress: progress({ learned: 1, open: 1, total: 2 }),
+    xp: { earned: 20, possible: 50, open: 30, points: 2, missing: 0 },
+    file: 'lib/ROADMAP/paths/lua.md',
+    etag: 'e1',
+    valid: true,
+    problems: [],
+  };
+}
+
+function doc(): PathDocument {
+  return {
+    kind: 'tasks.path',
+    rev: 'r',
+    digest: 'd',
+    path: entry(),
+    body: '',
+    body_truncated: false,
+    nodes: [
+      node(1, { key: 'lua', depth: 0, parent: undefined, children: 2, state: undefined, mark: '', derived: 'partial' }),
+      node(2, { key: 'syntax', mark: '[x]', state: 'learned', derived: 'learned', closed: true }),
+      node(3, { key: 'tables' }),
+      node(4, { key: 'week1', depth: 0, parent: undefined, label: READ_FEW }),
+      node(5, { key: 'week2', depth: 0, parent: undefined, label: READ_MANY }),
+      // the engine's `link` is the first link of the label, here a web address
+      node(6, { key: 'week3', depth: 0, parent: undefined, label: '[Notes](https://example.org/os) und [Buch](x.pdf#page=3)', link: 'https://example.org/os' }),
+    ],
+    progress: progress({ learned: 1, open: 1, total: 2 }),
+    xp: { earned: 20, possible: 50, open: 30, points: 2, missing: 0 },
+    tree_problems: [],
+  } as unknown as PathDocument;
+}
+
+let mounted: ReturnType<typeof mount> | undefined;
+let made: Made | undefined;
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 4; i += 1) {
+    await tick();
+    await Promise.resolve();
+  }
+  flushSync();
+}
+
+async function show(): Promise<{ m: Made; page: HTMLElement }> {
+  const m = make({ token: 't' });
+  made = m;
+  m.hub.capabilities = null;
+  m.hub.doc = snapshot([], 'rev:1');
+  m.hub.pathsDoc = { kind: 'tasks.paths', rev: 'p1', digest: 'd', items: [entry()], incomplete: [] };
+  m.hub.pathDocs.set('lib/lua', doc());
+  await m.app.start(null);
+  const page = document.createElement('div');
+  document.body.append(page);
+  mounted = mount(PathsView, { target: page, props: { app: m.app } });
+  await settle();
+  await vi.waitFor(() => expect(page.querySelector('[data-point="syntax"]')).not.toBeNull());
+  return { m, page };
+}
+
+const point = (page: HTMLElement, key: string) => page.querySelector<HTMLElement>(`[data-point="${key}"]`)!;
+
+afterEach(() => {
+  if (mounted) void unmount(mounted);
+  mounted = undefined;
+  made?.app.stop();
+  made = undefined;
+  document.body.replaceChildren();
+});
+
+describe('PathsView: points with many links', () => {
+  it('shows the text of a point without the targets and its links below it, a web address as a link', async () => {
+    const { page } = await show();
+    const row = point(page, 'week1');
+    expect(row.querySelector('.title-open')?.textContent).toBe('Lesen:');
+    expect(row.querySelector('.title-open')?.getAttribute('aria-label')).toBe('Lesen: 3.1 Prozess · Notes');
+    expect(row.textContent).not.toContain('Stallings.pdf');
+    const links = row.querySelector<HTMLElement>('[data-point-links]')!;
+    expect(links.querySelector('details')).toBeNull();
+    const local = links.querySelector<HTMLElement>('.chip.local')!;
+    expect(local.textContent).toBe('3.1 Prozess');
+    expect(local.getAttribute('title')).toBe(`${PDF}#page=132`);
+    expect(local.closest('a')).toBeNull();
+    const web = links.querySelector<HTMLAnchorElement>('a.chip')!;
+    expect([web.textContent, web.href, web.target]).toEqual(['Notes', 'https://example.org/os', '_blank']);
+  });
+
+  it('folds more than four links under their count', async () => {
+    const { page } = await show();
+    const links = point(page, 'week2').querySelector<HTMLElement>('[data-point-links]')!;
+    const fold = links.querySelector('details')!;
+    expect(fold.open).toBe(false);
+    expect(fold.querySelector('summary')?.textContent).toBe('12 Stellen');
+    expect(fold.querySelectorAll('.chip')).toHaveLength(12);
+    // a label whose first link is a web address is no link on its own: its links stand below it
+    const week3 = point(page, 'week3');
+    expect(week3.querySelector('.label a')).toBeNull();
+    expect(week3.querySelector('.title-open')?.textContent).toBe('und');
+    expect(week3.querySelectorAll('[data-point-links] .chip')).toHaveLength(2);
+    // a point without links inside has no list
+    expect(point(page, 'tables').querySelector('[data-point-links]')).toBeNull();
+  });
+});

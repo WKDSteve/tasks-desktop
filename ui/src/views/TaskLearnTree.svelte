@@ -12,12 +12,14 @@
   import type { PathNode, PathProgress, TaskTree } from '../lib/contract';
   import { markHidden } from '../lib/text';
   import ChoiceMenu, { type Choice } from './ChoiceMenu.svelte';
+  import PointLinks from './PointLinks.svelte';
   import {
     clickedState,
     cleanNote,
     cleanReason,
     isMarkable,
     labelText,
+    pointLinks,
     MENU_STATES,
     needsReason,
     noteOp,
@@ -158,7 +160,9 @@
     <ul class="tree" aria-label={t('paths.tree', { title: markHidden(task.title ?? task.id) })}>
       {#each doc.nodes as node (node.index)}
         {@const label = shown(node)}
-        {@const link = openableLink(node.link)}
+        {@const inner = pointLinks(node)}
+        <!-- The engine's `link` is the first link of the label: a label with links inside shows them all below it. -->
+        {@const link = inner ? null : openableLink(node.link)}
         {@const parent = node.children > 0}
         <li class="point" style:--depth={node.depth} data-point={node.key ?? `#${node.index}`} data-state={node.derived}>
           <div class="row">
@@ -182,7 +186,7 @@
             {/if}
             <span class="label">
               {#if link}<a href={link} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label={t('paths.link_of', { label })}>{label}</a
-                >{:else}{label}{/if}
+                >{:else if inner}{inner.text !== '' ? markHidden(inner.text) : t('paths.links.count', { n: inner.links.length })}{:else}{label}{/if}
               {#if parent}<span class="count">{progressText(node.progress)}</span>{/if}
             </span>
             {#if node.promoted}
@@ -202,6 +206,9 @@
               <ChoiceMenu label={t('paths.more', { label })} short={t('paths.menu')} choices={choicesOf(node)} disabled={busy} name="task-point" onblocked={() => {}} />
             {/if}
           </div>
+          {#if inner}
+            <div class="links"><PointLinks {app} links={inner.links} {label} /></div>
+          {/if}
           {#if node.reason}
             <p class="reason">{t(node.state === 'blocked' ? 'paths.key' : 'paths.reason', { reason: markHidden(node.reason) })}</p>
           {/if}
@@ -316,6 +323,7 @@
   }
   .reason,
   .note,
+  .links,
   .edit {
     margin: 0.2rem 0 0.2rem 2.4rem;
   }

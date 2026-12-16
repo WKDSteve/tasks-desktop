@@ -16,6 +16,7 @@ import {
   optionalRoots,
   parentIndices,
   pointIds,
+  pointLinks,
   pointRef,
   progressParts,
   promoteOp,
@@ -246,5 +247,35 @@ describe('paths: optional subtrees (optional_points)', () => {
     const progress = { learned: 2, seen: 1, dropped: 1, open: 4, blocked: 0, total: 8 };
     expect(optionalFigures({ progress })).toEqual({ learned: 2, of: 7 });
     expect(optionalFigures({ progress, xp: { earned: 10, possible: 70, open: 60, points: 7, missing: 0 } })).toEqual({ learned: 2, of: 7, xp: 10 });
+  });
+});
+
+describe('paths: a point with links inside its text', () => {
+  const pdf = '../../../../Literatur/OS/Stallings.pdf';
+  const reading = `Lesen: [3.1 Prozess](${pdf}#page=132) · [3.2 Zustände](${pdf}#page=134) · [Notes](https://example.org/os)`;
+
+  it('shows the text of the links, never their targets', () => {
+    expect(labelText({ label: reading })).toBe('Lesen: 3.1 Prozess · 3.2 Zustände · Notes');
+    // an image inside is not taken for a link
+    expect(labelText({ label: 'Bild ![a](assets/a.png) und [b](x.md)' })).toBe('Bild ![a](assets/a.png) und b');
+  });
+
+  it('splits the label into its text and its links; only web addresses are opened', () => {
+    expect(pointLinks({ label: reading })).toEqual({
+      text: 'Lesen:',
+      links: [
+        { text: '3.1 Prozess', target: `${pdf}#page=132`, href: null },
+        { text: '3.2 Zustände', target: `${pdf}#page=134`, href: null },
+        { text: 'Notes', target: 'https://example.org/os', href: 'https://example.org/os' },
+      ],
+    });
+    expect(pointLinks({ label: '[a](x.md) · [b](y.md)' })?.text).toBe('');
+    expect(pointLinks({ label: 'Read [a](x.md) and then [b](y.md) twice' })?.text).toBe('Read and then twice');
+  });
+
+  it('leaves a label without links, a single link and a single image to labelText and link', () => {
+    expect(pointLinks({ label: 'Metatables' })).toBeNull();
+    expect(pointLinks({ label: '[Manual](https://www.lua.org/manual/5.4/)' })).toBeNull();
+    expect(pointLinks({ label: '![Syntax](assets/images/lua.svg)' })).toBeNull();
   });
 });

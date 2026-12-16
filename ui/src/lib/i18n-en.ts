@@ -486,6 +486,8 @@ const en = {
   'paths.optional': 'optional {learned}/{of} learned',
   'paths.optional.xp': '{n} XP',
   'paths.optional.badge': 'optional',
+  'paths.links.count': '{n} places',
+  'paths.links.of': 'Links of {label}',
   'paths.optional.badge_title': 'Counts for no progress, no level in percent and not for the path being finished',
   'paths.progress_of': 'Progress of {title}',
   'paths.menu.unpromote': 'Take the promotion back',

@@ -16,6 +16,7 @@
   import AssetImg from './AssetImg.svelte';
   import ImageViewer from './ImageViewer.svelte';
   import ItemIcon from './ItemIcon.svelte';
+  import PointLinks from './PointLinks.svelte';
   import Lazy from './Lazy.svelte';
   import LearnScopeNote from './LearnScopeNote.svelte';
   import { scopeOf } from '../lib/learnScope';
@@ -42,6 +43,7 @@
     optionalRoots,
     parentIndices,
     pointIds,
+    pointLinks,
     pointRef,
     parseXp,
     progressParts,
@@ -902,7 +904,10 @@
           <ul class="tree" aria-label={t('paths.tree', { title })}>
             {#each shown as node (node.index)}
               {@const label = shownLabel(node)}
-              {@const link = openableLink(node.link)}
+              {@const inner = pointLinks(node)}
+              {@const rowText = inner ? (inner.text !== '' ? markHidden(inner.text) : t('paths.links.count', { n: inner.links.length })) : label}
+              <!-- The engine's `link` is the first link of the label: a label with links inside shows them all below it. -->
+              {@const link = inner ? null : openableLink(node.link)}
               {@const host = link ? hostOf(link) : null}
               {@const parent = node.children > 0}
               {@const isFolded = foldedIndices.has(node.index)}
@@ -951,9 +956,11 @@
                       <a href={link} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label={t('paths.link_of', { label })}>{label}</a
                       >{#if host}<span class="host">{` (${markHidden(host)})`}</span>{/if}
                     {:else if !parent}
-                      <button type="button" class="link title-open" aria-haspopup="dialog" onclick={() => openExercise(node)}>{label}</button>
+                      <button type="button" class="link title-open" aria-haspopup="dialog" aria-label={inner ? label : undefined} onclick={() => openExercise(node)}
+                        >{rowText}</button
+                      >
                     {:else}
-                      {label}
+                      {rowText}
                     {/if}
                     {#if parent}<span class="count">{progressText(node.progress)}</span>{/if}
                   </span>
@@ -995,6 +1002,10 @@
                     />
                   {/if}
                 </div>
+
+                {#if inner}
+                  <div class="links"><PointLinks {app} links={inner.links} {label} /></div>
+                {/if}
 
                 {#if node.image && images}
                   <div class="point-image">
@@ -1481,7 +1492,8 @@
     align-items: baseline;
   }
   .reason,
-  .note {
+  .note,
+  .links {
     margin: 0 0 0.2rem calc(4.4rem + 0.8rem);
   }
   .reason {

@@ -488,6 +488,8 @@ const de: Record<MainKey, string> = {
   'paths.optional': 'optional {learned}/{of} gelernt',
   'paths.optional.xp': '{n} XP',
   'paths.optional.badge': 'optional',
+  'paths.links.count': '{n} Stellen',
+  'paths.links.of': 'Links von {label}',
   'paths.optional.badge_title': 'Zählt nicht für Fortschritt, Prozent-Level und den fertigen Pfad',
   'paths.progress_of': 'Fortschritt von {title}',
   'paths.menu.unpromote': 'Beförderung zurücknehmen',

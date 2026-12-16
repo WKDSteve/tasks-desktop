@@ -125,6 +125,20 @@ describe('Detail: the learning tree of a task', () => {
     expect(point(root, 'rtl').querySelector('.label')?.textContent).not.toContain('\u202E');
   });
 
+  it('shows a point with links inside its text without the targets, the links below it', async () => {
+    const label = 'Lesen: [3.1 Prozess](../os.pdf#page=132) · [Notes](https://example.org/os)';
+    const nodes = [node(1, { key: 'read', depth: 0, parent: undefined, label })];
+    const { root } = await show({ doc: tree('t1', nodes) });
+    await vi.waitFor(() => expect(root.querySelector('[data-task-tree] [data-point="read"]')).not.toBeNull());
+    const row = point(root, 'read');
+    expect(row.querySelector('.label')?.textContent?.trim()).toBe('Lesen:');
+    expect([...row.querySelectorAll('[data-point-links] .chip')].map((c) => [c.textContent, c.getAttribute('title')])).toEqual([
+      ['3.1 Prozess', '../os.pdf#page=132'],
+      ['Notes', 'https://example.org/os'],
+    ]);
+    expect(row.querySelector<HTMLAnchorElement>('[data-point-links] a.chip')?.href).toBe('https://example.org/os');
+  });
+
   it('is not asked for a task whose text has no such heading, nor for an engine without the capability', async () => {
     const plain = await show({ body: 'Only text.\n\n- [ ] a list\n' });
     await settle();
