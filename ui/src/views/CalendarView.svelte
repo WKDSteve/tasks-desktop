@@ -137,6 +137,9 @@
   const timeLayout = $derived(layoutEntries(timeDoc?.items ?? [], days, timeTypes, minDrawnMinutes(calendarGrid(app))));
   const timeSums = $derived((timeDoc?.sums ?? []).filter((x) => timeTypes === undefined || timeTypes.has(x.type)));
   const canNewTime = $derived(app.canEditTime && !app.locked);
+  // not `locked`: the list of gaps stays on view while a write of it runs (it would be torn down and drawn anew, with the
+  // text of the other rows and the focus gone)
+  const canGaps = $derived(app.canEditTime && !app.readOnly);
   // Another page from disk that supplies calendar entries (casedesk-web) gets its own button; none answered: no button.
   // Asked when the layer is shown, and again when it is switched on.
   $effect(() => {
@@ -547,7 +550,7 @@
         {/if}
       </div>
     {/if}
-    {#if showGaps && mode === 'day' && showTime && canNewTime}
+    {#if showGaps && mode === 'day' && showTime && canGaps}
       <Lazy {app} load={() => import('./TimeGaps.svelte')} extra={{ day: anchor, items: timeDoc?.items ?? [], loaded: timeRead === `${days[0]}..${days[days.length - 1]}` }} />
     {/if}
     <p class="help">{hourly ? t('calendar.grid_help') : t('calendar.help')}</p>

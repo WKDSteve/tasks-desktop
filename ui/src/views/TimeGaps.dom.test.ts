@@ -161,6 +161,21 @@ describe('the gaps of a day', () => {
     expect(root.querySelector('[data-time-gaps-none]')).toBeNull();
   });
 
+  it('moves the focus on once the gap is an entry: to the sentence when none is left', async () => {
+    const { m, root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')]);
+    await open(root);
+    const row = root.querySelector<HTMLElement>('[data-time-gap="10:00"]')!;
+    const input = row.querySelector<HTMLInputElement>('input')!;
+    input.focus();
+    input.value = 'Slack messages';
+    // the hub's next answer holds the new entry
+    m.hub.timeItems = [entry(1, '09:00', '10:00'), entry(3, '10:00', '11:00', { title: 'Slack messages' }), entry(2, '11:00', '12:00')];
+    submit(row);
+    await until(() => added(m).length > 0);
+    await until(() => root.querySelector('[data-time-gaps-none]') !== null);
+    await until(() => document.activeElement === root.querySelector('[data-time-gaps-none]'));
+  });
+
   it('says so in a sentence when there is no gap', async () => {
     const { root } = await day([entry(1, '09:00', '10:00'), entry(2, '10:00', '11:00')]);
     await open(root);
