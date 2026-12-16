@@ -18,14 +18,11 @@ const B = 'tricentis-vault';
 const ID = 'lib.nvim/minutes-w001';
 const FILE = 'lib.nvim/MEETINGS/minutes-w001.md';
 
-/** Today on the wall of this machine, `YYYY-MM-DD`. */
-function today(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+/** The day of the meeting, and of the page's clock (one fixed day: no run near midnight sees two days). */
+const DAY = '2026-11-20';
 
 const meeting = (): string =>
-  ['---', 'title: Minutes w001', 'status: planned', `date: ${today()}`, 'time: "09:30"', 'duration: 3h', '---', '', 'A meeting of one browser test.', ''].join('\n');
+  ['---', 'title: Minutes w001', 'status: planned', `date: ${DAY}`, 'time: "09:30"', 'duration: 3h', '---', '', 'A meeting of one browser test.', ''].join('\n');
 
 /** The meeting of the day view, opened on its page (the page's clock stands inside it: the tab "In the meeting"). */
 async function openMeeting(page: Page): Promise<Locator> {
@@ -46,7 +43,7 @@ async function closeMeeting(meetingPage: Locator): Promise<void> {
 
 test('a draft of the minutes outlives the reloads, is written with its time into its own vault, never into the other one', async ({ page }) => {
   const seen = await watchPage(page);
-  await page.clock.install({ time: new Date(`${today()}T10:00:00`) });
+  await page.clock.install({ time: new Date(`${DAY}T10:00:00`) });
   // Both vaults hold a meeting of the same id; the draft is in the storage once, before the first load.
   const files = { ...vaultFiles(), [FILE]: meeting() };
   await fakeFolders(page, { [A]: files, [B]: { ...files } }, A);
