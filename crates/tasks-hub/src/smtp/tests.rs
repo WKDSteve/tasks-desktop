@@ -430,6 +430,46 @@ async fn a_second_address_is_never_a_recipient() {
 }
 
 #[test]
+fn a_line_break_in_the_subject_adds_no_header() {
+    // The subject comes from task titles: a title with a line break must not become a header of its own.
+    let settings = settings(465, Security::Tls);
+    let mail = build_message(
+        &settings,
+        &Message {
+            to: "anna@example.org".into(),
+            subject: "Call Anna\r\nBcc: eve@example.org".into(),
+            text: "x\n".into(),
+        },
+    )
+    .unwrap();
+    let raw = String::from_utf8(mail.formatted()).unwrap();
+    let head = raw.split("\r\n\r\n").next().unwrap();
+    assert!(
+        !head
+            .lines()
+            .any(|l| l.to_ascii_lowercase().starts_with("bcc:")),
+        "{head}"
+    );
+    let names: Vec<&str> = head
+        .lines()
+        .map(|l| l.split(':').next().unwrap_or(""))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "From",
+            "To",
+            "Subject",
+            "Content-Type",
+            "Content-Transfer-Encoding",
+            "MIME-Version",
+            "Date"
+        ],
+        "{head}"
+    );
+}
+
+#[test]
 fn the_password_is_in_the_keyring_and_never_in_the_settings_or_the_view() {
     let dir = Scratch::new("smtp-keyring");
     let store = Arc::new(MemoryStore::new());
