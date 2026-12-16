@@ -30,13 +30,20 @@ pub(super) struct ScheduleJob {
 }
 
 impl ScheduleJob {
+    /// A mail account that can send now (set up, with its password, not resting after a failure).
+    fn can_mail(&self) -> bool {
+        self.mail
+            .as_ref()
+            .is_some_and(|m| m.ready() && !m.resting())
+    }
+
     fn subscribed(&self, kind: &str) -> bool {
         self.push.as_ref().is_some_and(|p| p.has_subscribers(kind))
     }
 
     /// Anybody to tell anything: a phone that listens for a kind of the scheduler, or a mail account.
     fn wanted(&self) -> bool {
-        self.mail.is_some()
+        self.can_mail()
             || [MEETING, MEETING_END, REMIND]
                 .iter()
                 .any(|k| self.subscribed(k))
@@ -155,8 +162,8 @@ fn reachable(job: &ScheduleJob, inputs: &Inputs, due: &Due) -> bool {
     if job.subscribed(due.kind) {
         return true;
     }
-    job.mail.is_some()
-        && if due.kind == REMIND {
+    job.can_mail()
+        && if plan::is_reminder(due.kind) {
             inputs
                 .reminders
                 .iter()
@@ -194,12 +201,12 @@ async fn tell(job: &ScheduleJob, inputs: &Inputs, vault: &str) {
         let shown = job.classes.shown(&d.area);
         let class = super::push::data_class(shown);
         let push = job.push.clone().filter(|p| p.has_subscribers(d.kind));
-        let mails = if job.mail.is_some() {
+        let mails = if job.can_mail() {
             plan::mails(inputs, &d, &s.zone, shown, s.internal_links, s.lang)
         } else {
             Vec::new()
         };
-        let mail = job.mail.clone();
+        let mail = job.mail.clone().filter(|_| job.can_mail());
         let n = d.clone();
         sending.spawn(async move {
             let mut reached = false;
@@ -258,6 +265,7 @@ async fn tell(job: &ScheduleJob, inputs: &Inputs, vault: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::Mutex;
 
     use appkit_hub::push::{b64url, Push, PushRequest, PushTransport, Subscription};
@@ -311,14 +319,34 @@ mod tests {
         }
     }
 
-    /// A mail account that keeps what it sent.
+    /// A mail account that keeps what it sent; a test makes it fail, and rest as the real one does after a failure.
     #[derive(Default)]
-    struct Outbox(Mutex<Vec<Message>>);
+    struct Outbox(Mutex<Vec<Message>>, AtomicBool, AtomicBool, AtomicUsize);
+
+    impl Outbox {
+        fn failing(&self, yes: bool) {
+            self.1.store(yes, Ordering::SeqCst);
+        }
+        fn rest(&self, yes: bool) {
+            self.2.store(yes, Ordering::SeqCst);
+        }
+        fn tries(&self) -> usize {
+            self.3.load(Ordering::SeqCst)
+        }
+    }
 
     impl Transport for Outbox {
         fn send<'a>(&'a self, message: &'a Message) -> BoxFuture<'a, Result<(), String>> {
+            self.3.fetch_add(1, Ordering::SeqCst);
+            if self.1.load(Ordering::SeqCst) {
+                return Box::pin(async { Err("the mail server refused the login".to_owned()) });
+            }
             self.0.lock().unwrap().push(message.clone());
             Box::pin(async { Ok(()) })
+        }
+
+        fn resting(&self) -> bool {
+            self.2.load(Ordering::SeqCst)
         }
     }
 
@@ -569,5 +597,54 @@ mod tests {
         r.set("2026-11-24T11:00");
         pass(61).await;
         assert_eq!(r.told(), [E_REMIND], "nothing of the cancelled meeting");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reminder_without_a_time_mails_its_addresses_once_and_never_by_push() {
+        let r = rig(
+            "schedule-job-remind-mail",
+            "2026-11-24T07:00",
+            json!([
+                { "id": "pub/pay", "area": "pub", "title": "Pay", "status": "open", "remind": "2026-11-24", "remind_to": ["me@example.org", "you@example.org"] },
+                { "id": "secret/pay", "area": "secret", "title": "Hidden", "status": "open", "remind": "2026-11-24", "remind_to": ["me@example.org"] },
+                { "id": "pub/later", "area": "pub", "title": "Later", "status": "open", "remind": "2026-11-25", "remind_to": ["me@example.org"] },
+            ]),
+            json!([]),
+        )
+        .await;
+        pass(61).await;
+        assert!(r.mails().is_empty(), "not before 08:00");
+        // The account fails: tried once, then left alone while it rests (no new try every minute).
+        r.outbox.failing(true);
+        r.set("2026-11-24T08:00");
+        pass(61).await;
+        assert_eq!(r.outbox.tries(), 2, "both addresses tried once");
+        r.outbox.rest(true);
+        r.set("2026-11-24T08:05");
+        pass(61).await;
+        r.set("2026-11-24T08:10");
+        pass(61).await;
+        assert_eq!(r.outbox.tries(), 2, "nothing while the account rests");
+        // Rested and working again: the mail that reached nobody goes out on the same day, once.
+        r.outbox.failing(false);
+        r.outbox.rest(false);
+        r.set("2026-11-24T08:20");
+        pass(61).await;
+        let to: Vec<String> = r.mails().iter().map(|m| m.to.clone()).collect();
+        assert_eq!(to, ["me@example.org", "you@example.org"]);
+        assert_eq!(r.mails()[0].subject, "Reminder: Pay");
+        r.set("2026-11-24T12:00");
+        pass(61).await;
+        assert_eq!(r.mails().len(), 2, "once a day");
+        assert!(
+            r.told().is_empty(),
+            "the phones have the day's notice; this is a mail only"
+        );
+        let kept = std::fs::read_to_string(&r.memory).unwrap();
+        assert!(kept.contains("remind_mail|pub/pay|2026-11-24"), "{kept}");
+        assert!(
+            !kept.contains("secret/pay"),
+            "a private area is never planned: {kept}"
+        );
     }
 }

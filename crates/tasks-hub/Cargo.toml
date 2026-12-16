@@ -26,6 +26,13 @@ appkit-hub = { workspace = true, features = ["push-net"] }
 # The tasks hub as a paired device of the testing hub (src/testing_link.rs): the kit's client of a device, with its
 # pairing link, its kept pairing and the confirmation of a trigger.
 appkit-mobile.workspace = true
+# The password of the mail account (src/smtp.rs) in the keyring of the system: the kit's store (Credential Manager,
+# login keychain), never in a file.
+appkit-keyring.workspace = true
+# The mail account of the hub (src/smtp.rs): SMTP over TLS (implicit or STARTTLS, never plain), rustls with the roots of
+# webpki-roots and ring, as the rest of the hub. No `hostname` (the name of this machine is not told to the server), no
+# `pool` (one connection per mail), no native-tls.
+lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport", "builder", "tokio1-rustls-tls"] }
 # The two keys of that pairing, kept in the settings folder: the versions appkit already brings.
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 getrandom = "0.4"
@@ -59,3 +66,9 @@ hub-testkit = { path = "../hub-testkit" }
 ical = { version = "0.11", default-features = false, features = ["ical"] }
 # The subsystem in the header of the program (tests/window_program.rs).
 appkit-testkit.workspace = true
+# The fake mail server of the tests of src/smtp.rs speaks TLS with the certificate in tests/fixtures/smtp-tls: the
+# versions lettre and appkit already bring.
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+rustls-pki-types = { version = "1", features = ["std"] }
+# The fake mail server reads the login of `AUTH PLAIN`: the version the lock already has.
+base64 = "0.22"

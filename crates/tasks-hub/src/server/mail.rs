@@ -95,7 +95,8 @@ pub(super) async fn reminders_mail(State(st): State<Arc<Shared>>, body: Bytes) -
             "the list of the engine cannot be read",
         );
     };
-    let transport = rt.mail.clone();
+    // A transport that cannot send now (no account, no password) is none: the page is told to set one up.
+    let transport = rt.mail.clone().filter(|t| t.ready());
     let digest = composed.message.digest();
     let mut sent = false;
     if request.send {
@@ -157,4 +158,106 @@ pub(super) async fn reminders_mail(State(st): State<Arc<Shared>>, body: Bytes) -
         "left_out": left_out,
     });
     json_response(StatusCode::OK, answer.to_string(), None)
+}
+
+/// What a change of the mail account answers: the account as `GET` gives it, or the reason it did not happen.
+fn account_answer(
+    account: &crate::smtp::SmtpAccount,
+    done: Result<Result<(), crate::smtp::Refused>, tokio::task::JoinError>,
+) -> Response {
+    use crate::smtp::Refused;
+    match done {
+        Ok(Ok(())) => axum::Json(account.view()).into_response(),
+        Ok(Err(Refused::Bad(why))) => error_body(StatusCode::BAD_REQUEST, "bad_mail_account", why),
+        Ok(Err(Refused::NoKeyring)) => error_body(
+            StatusCode::CONFLICT,
+            "keyring_unavailable",
+            "this system has no keyring the hub can keep a password in",
+        ),
+        Ok(Err(Refused::Failed(why))) => {
+            error_body(StatusCode::BAD_GATEWAY, "mail_account_failed", &why)
+        }
+        Err(_) => error_body(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "mail_account_failed",
+            "the change stopped unexpectedly",
+        ),
+    }
+}
+
+/// The one value of a body `{ "<key>": ... }` that names exactly that key: `{}` is not `{ "<key>": null }` (that
+/// would take the account or the password away by a body that says nothing).
+fn only_key<T: serde::de::DeserializeOwned>(body: &[u8], key: &str) -> Option<T> {
+    let serde_json::Value::Object(mut map) = serde_json::from_slice(body).ok()? else {
+        return None;
+    };
+    if map.len() != 1 {
+        return None;
+    }
+    serde_json::from_value(map.remove(key)?).ok()
+}
+
+fn no_account() -> Response {
+    error_body(
+        StatusCode::NOT_FOUND,
+        "mail_account_unavailable",
+        "this hub has no settings to keep a mail account in",
+    )
+}
+
+/// `GET /api/tasks/mail_account`: the mail account of the hub (`hub.mail_account`): `account` (host, port, security,
+/// user, from; `null` when none is set), `password_set` (never the password), `keyring` (`ok`, `no_access`,
+/// `not_supported`), `ready` (the hub can send) and `max_per_hour`. The page of the PC only.
+pub(super) async fn mail_account_get(State(st): State<Arc<Shared>>) -> Response {
+    match st.rt().mail_account.clone() {
+        Some(account) => axum::Json(account.view()).into_response(),
+        None => no_account(),
+    }
+}
+
+/// `POST /api/tasks/mail_account` `{ "account": { host, port, security, user, from } }` keeps the account in the
+/// settings (`mail` of `config.json`; the password is not part of it), `{ "account": null }` takes the account and its
+/// password away. The answer is the account as `GET` gives it afterwards; 400 `bad_mail_account` names the field that
+/// is wrong (never its value).
+pub(super) async fn mail_account_set(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let Some(wanted) = only_key::<Option<crate::smtp::AccountSettings>>(&body, "account") else {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_mail_account",
+            "the body is { account: { host, port, security: tls|starttls, user, from } | null }",
+        );
+    };
+    let Some(account) = st.rt().mail_account.clone() else {
+        return no_account();
+    };
+    let worker = Arc::clone(&account);
+    let done = tokio::task::spawn_blocking(move || match wanted {
+        Some(settings) => worker.set_account(settings),
+        None => worker.remove(),
+    })
+    .await;
+    account_answer(&account, done)
+}
+
+/// `POST /api/tasks/mail_password` `{ "password": "..." }` stores the password of the mail account in the keyring of
+/// the system (one that is there is replaced), `{ "password": null }` deletes it. It is never given back: the answer is
+/// the account as `GET` gives it (`password_set`). 409 `keyring_unavailable` on a system without a keyring.
+pub(super) async fn mail_password_set(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let Some(wanted) = only_key::<Option<String>>(&body, "password") else {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_mail_account",
+            "the body is { password: \"...\" | null }",
+        );
+    };
+    let Some(account) = st.rt().mail_account.clone() else {
+        return no_account();
+    };
+    let worker = Arc::clone(&account);
+    let done = tokio::task::spawn_blocking(move || match wanted {
+        Some(password) => worker.set_password(password),
+        None => worker.delete_password(),
+    })
+    .await;
+    account_answer(&account, done)
 }

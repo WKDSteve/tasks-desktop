@@ -870,11 +870,48 @@ control characters, at most 200 characters) and the id of each task; nothing of 
 one mailbox (`local@domain.tld`, ASCII, no space, comma, bracket or line break: nothing that could name a second
 recipient or start a header); the subject is the hub's own words and a number.
 
-The mail leaves through a transport (`mail::Transport`). **This hub has none yet**: the SMTP account of the settings,
-with its password in the key store of the system, is a task of its own. Until then `send` is refused with 409
-`mail_not_set_up` and nothing leaves the machine; the preview still answers (`account: false`). The route needs a
-session, is not released for a paired phone (`MOB-02`, fail closed), and a refusal of the transport reaches the page as
-one line of at most 200 characters.
+The mail leaves through the mail account of the hub (`mail::Transport`, below). Without an account that is set up
+(settings and password) `send` is refused with 409 `mail_not_set_up` and nothing leaves the machine; the preview still
+answers (`account: false`) and the view offers to set one up. The route needs a session, is not released for a paired
+phone (`MOB-02`, fail closed), and a refusal of the transport reaches the page as one line of at most 200 characters.
+
+## The mail account (`GET` and `POST /api/tasks/mail_account`, `POST /api/tasks/mail_password`)
+
+The hub sends mail through one SMTP account (`src/smtp.rs`, lettre). Host, port, the kind of TLS, the user name and the
+sender address are `mail` of `config.json`; **the password is never in a file**. It is kept in the keyring of the
+system through appkit's `appkit-keyring` (Windows: the Credential Manager, entry `appkit/tasks-desktop/smtp`, persisted
+for the local machine; macOS: the login keychain; elsewhere the account cannot be used, `keyring: not_supported`).
+`mail` refuses unknown keys like the rest of the settings, so a `password` written into the file by hand stops the
+start with a message instead of being used.
+
+* **The password goes one way.** `POST mail_password { password }` stores or replaces it, `{ password: null }` deletes
+  it; no route gives it back. `GET mail_account` says only `password_set`, `keyring` (`ok`, `no_access`,
+  `not_supported`) and `ready`. The page empties its field after every save. The hub reads the secret only to log in
+  (`Secret::expose_for_use`, wiped when dropped); lettre's login holds a copy for the one connection.
+* **A hub without an account never touches the keyring.** Asking it is an access to credentials, which an EDR
+  watches; only a hub with an account in its settings asks it (once at the start, and on each change or mail). The
+  hub's own tests use the kit's memory store, and a debug build (the browser tests) keeps the password in memory when
+  `TASKS_DESKTOP_TEST_KEYRING=memory`; a release build ignores the variable.
+* **Always TLS, always checked.** `security` is `tls` (TLS from the first byte) or `starttls` (STARTTLS that must
+  succeed before anything else: a server that does not offer it gets neither the user name nor the mail). There is no
+  plain kind. The certificate is checked against webpki-roots and the host (rustls, ring; TLS 1.2 or 1.3). The EHLO
+  names `localhost`, not this machine.
+* **Bounded.** One mail is one recipient (the address of `mail::valid_address`, set as the envelope's one recipient,
+  never copied into a header by hand); the connection has 20 s, a mail as a whole 40 s, its answers included (below
+  the 45 s of a round of the scheduler); an answer of the server is cut at 100 kB (lettre); the account sends at most 60 mails
+  an hour, then refuses until the hour has passed (a loop of a page or of the scheduler cannot flood a mailbox).
+* **Errors say nothing of the account.** A failure is one fixed line (`the mail server refused the login`, `... did
+  not answer in time`, `... offers no STARTTLS`, `no secure connection ...`): never the host, the user name, the
+  password or the words of the server. A field of the account that is wrong is named, not its value
+  (`bad_mail_account`); host is a plain host name (no port, no user part, no URL).
+* The routes need a session, take a small body, and are not released for a paired phone (`MOB-02`); the web variant
+  has none (its page offers no account).
+* **The scheduler mails on its own** (`remind_mail`, and the mails of `remind` and of meetings): only to the addresses
+  the task or meeting names (`remind_to`, `notify_to`; at most 10, each checked as one address), only for an area of
+  class `public` or `internal` (fail closed, decision 2026-11-13), once per task and day (`schedule.json`), and with
+  the same limit of 60 an hour. After a mail failed the scheduler rests for 15 minutes (`smtp::REST_AFTER_FAILURE`):
+  a refused login is not tried every minute. The last failure (its time and its one line) is in `GET mail_account`
+  as `last_failure` until a mail goes out or the account changes.
 
 ## Contacts (`GET /api/tasks/contacts`, `contact`; the operations `contact_new`, `contact_set`)
 
@@ -1398,6 +1435,13 @@ platform backends are about twenty) and its policy is in the repository:
 * `Cargo.lock` is committed and every build uses `--locked`.
 * The one decoder of files from a vault is `image` (PNG, JPEG, WebP; the previews of meetings), with its limits on
   size and memory set by the hub; `ical` is a dependency of the tests only (it reads the invitations back).
+* Mail goes out through `lettre` (decision 2026-12-07: a maintained SMTP client rather than one of our own), without
+  its defaults: SMTP, its message builder and rustls with webpki-roots and ring, which the hub already has (no
+  native-tls, no `hostname`, no pool). It brings `email-encoding`, `quoted_printable` (0BSD, allowed for it in
+  `deny.toml`), `nom`, `email_address` and `async-trait`. The keyring is appkit's `appkit-keyring` (`keyring-core` and
+  the store of the platform). The tests' fake mail server uses `tokio-rustls` and `base64`, versions already in the
+  lock, and a certificate of its own in `crates/tasks-hub/tests/fixtures/smtp-tls` (a CA and `localhost`, trusted by
+  the tests only, never by a hub).
 * `deny.toml` allows a short list of licenses, crates.io and one git source
   (appkit), no wildcard versions; `cargo audit` and `cargo deny check` run
   in CI. Unmaintained crates are errors in the whole tree, the dependencies

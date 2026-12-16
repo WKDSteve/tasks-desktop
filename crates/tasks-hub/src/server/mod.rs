@@ -172,6 +172,9 @@ pub struct Extras {
     pub repo_status: Option<Arc<crate::repos::status::Status>>,
     /// Where a mail with reminders leaves the hub (`crate::mail`); none: the route says this hub has no mail account.
     pub mail: Option<Arc<dyn crate::mail::Transport>>,
+    /// The mail account of the settings (`crate::smtp`), for the routes that set it up; none: the page offers none. The
+    /// same account is `mail` in a hub that has one.
+    pub mail_account: Option<Arc<crate::smtp::SmtpAccount>>,
     /// The previews and the sequences of the invitations of meetings (`crate::meetings`), beside the settings; none:
     /// each preview is made anew and every invitation has the sequence 0.
     pub meetings: Option<Arc<crate::meetings::MeetingFiles>>,
@@ -221,6 +224,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         repos,
         repo_status,
         mail,
+        mail_account,
         meetings,
         tailnet,
         push,
@@ -271,6 +275,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         repos,
         repo_status,
         mail,
+        mail_account,
         meetings,
         push,
         attach_dirs: Arc::new(
@@ -625,6 +630,16 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             &r("reminders/mail"),
             post(self::mail::reminders_mail).layer(DefaultBodyLimit::max(16 * 1024)),
         )
+        .route(
+            &r("mail_account"),
+            get(self::mail::mail_account_get)
+                .post(self::mail::mail_account_set)
+                .layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("mail_password"),
+            post(self::mail::mail_password_set).layer(DefaultBodyLimit::max(small)),
+        )
 }
 
 #[cfg(test)]
@@ -780,6 +795,7 @@ mod tests {
                 upload_engine: None,
                 repos: None,
                 mail: None,
+                mail_account: None,
                 meetings: None,
                 repo_status: None,
             },

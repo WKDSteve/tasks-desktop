@@ -348,6 +348,9 @@ export function env(config: string): NodeJS.ProcessEnv {
     TASKS_DESKTOP_PORT: String(port()),
     // The repo status never asks GitHub in a test (the checkouts are still read with git).
     TASKS_DESKTOP_NO_GH: '1',
+    // The password of a mail account a test sets up stays in the memory of the hub, never in the keyring of this
+    // machine (whose entry the real hub shares). Read by a debug build only (app.rs `mail_keyring`).
+    TASKS_DESKTOP_TEST_KEYRING: 'memory',
     // Pairing, challenge and device session share one guard of 10 a minute; nearly every test of mobile.spec.ts pairs a
     // phone, and the file run on its own went past it (429 instead of 401 for a revoked phone). Read by a debug build
     // only (app.rs `test_exchange_max`): the hub of these tests is one.

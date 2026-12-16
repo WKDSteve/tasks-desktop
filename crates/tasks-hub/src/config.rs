@@ -42,6 +42,11 @@ pub struct TasksSettings {
     /// page (Options, "Engine variables").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub engine_vars: Option<Vec<String>>,
+    /// The mail account of the hub (`crate::smtp`): host, port, TLS, user and sender. Never a password: that is in the
+    /// keyring of the system, and a `password` key here is refused like any unknown one. Changed in the page (Options,
+    /// "Mail account").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mail: Option<crate::smtp::AccountSettings>,
 }
 
 /// The variables the engine gets when the settings name none: the rules-vault whose rule ids a report links
@@ -131,6 +136,8 @@ impl MeetingsSettings {
                 .and_then(|s| crate::schedule::parse_notify_list(s))
                 .unwrap_or(base.notify),
             after_end: self.after_end.unwrap_or(base.after_end),
+            // Not a setting of the meetings: the hub sets it from `reminders.send_at` (`app::scheduler_of`).
+            remind_mail_at: base.remind_mail_at,
         }
     }
 

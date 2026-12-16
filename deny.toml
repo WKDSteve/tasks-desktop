@@ -25,6 +25,9 @@ allow = [
     # webpki-roots (the Mozilla roots of the TLS of Web Push, appkit-hub's push-net; a list of certificates, no code)
     # is under the Community Data License Agreement, Permissive 2.0: use and share freely, keep the notice.
     "CDLA-Permissive-2.0",
+    # quoted_printable (the encoding of the text of a mail, lettre's builder; src/smtp.rs) is under the Zero-Clause BSD
+    # license: MIT without even the notice to keep.
+    "0BSD",
 ]
 
 [bans]

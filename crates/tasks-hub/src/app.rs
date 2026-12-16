@@ -792,6 +792,23 @@ fn test_exchange_max(env: &Env) -> Option<usize> {
     value.parse().ok().filter(|n| (1..=10_000).contains(n))
 }
 
+/// The keyring the password of the mail account is kept in: the system's (none on a system the kit has none for). A
+/// debug build, which is never shipped, keeps it in memory instead when `TASKS_DESKTOP_TEST_KEYRING` is `memory`: the
+/// browser tests set an account up through the page, and their hub must never write into the keyring of the machine
+/// it runs on (the entry of the real hub has the same name). A release build ignores the variable.
+fn mail_keyring(env: &Env) -> Option<Arc<dyn appkit_keyring::SecretStore>> {
+    let memory = cfg!(debug_assertions)
+        && env
+            .get("TASKS_DESKTOP_TEST_KEYRING")
+            .is_some_and(|v| v == "memory");
+    if memory {
+        return Some(Arc::new(appkit_keyring::MemoryStore::new()));
+    }
+    appkit_keyring::SystemStore::new()
+        .ok()
+        .map(|store| Arc::new(store) as Arc<dyn appkit_keyring::SecretStore>)
+}
+
 /// Run the server until Ctrl-C.
 ///
 /// # Errors
@@ -959,6 +976,18 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         ),
         scheduler: Some(Arc::new(scheduler)),
     };
+    // The mail account: `mail` of the settings, its password in the keyring of the system (none on a system the kit
+    // has no keyring for: the page says so). Read once here; the page changes it through the routes.
+    let mail_account = {
+        let file =
+            crate::smtp::SettingsFile::new(dir.clone()).with_gate(Arc::clone(&settings_gate));
+        let secrets = mail_keyring(&env);
+        tokio::task::spawn_blocking(move || {
+            Arc::new(crate::smtp::SmtpAccount::open(Arc::new(file), secrets))
+        })
+        .await
+        .map_err(|_| "mail account: the start stopped unexpectedly".to_owned())?
+    };
     let extras = || Extras {
         look_at_areas: true,
         tailnet: tailnet.clone(),
@@ -988,9 +1017,10 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         testing: Some(Arc::clone(&testing)),
         repos: Some(Arc::clone(&repos)),
         repo_status: Some(Arc::clone(&repo_status)),
-        // No mail account yet (the SMTP account of the settings is a task of its own): the route of the reminders
-        // by e-mail shows the mail and says that it cannot be sent.
-        mail: None,
+        // The mail account of the settings; until it is set up (`ready`) the route of the reminders by e-mail shows the
+        // mail and says that it cannot be sent, and the scheduler sends no mail.
+        mail: Some(Arc::clone(&mail_account) as Arc<dyn crate::mail::Transport>),
+        mail_account: Some(Arc::clone(&mail_account)),
         meetings: Some(Arc::clone(&meeting_files)),
     };
     let running = match server::start_with(make_cfg(want), extras()).await {
@@ -1576,10 +1606,18 @@ fn scheduler_of(
     memory: PathBuf,
 ) -> crate::schedule::Scheduler {
     let mut scheduler = crate::schedule::Scheduler::new(Some(memory));
+    // The mail of a reminder without a time of day goes out at the hour of the day's notice; `send_at` is checked
+    // when the settings are read, so a time that does not parse here keeps the default.
+    let remind_mail_at = jiff::civil::Time::strptime("%H:%M", file.app.send_at())
+        .unwrap_or(scheduler.default.remind_mail_at);
+    scheduler.default.remind_mail_at = remind_mail_at;
     let Some(meetings) = &file.app.meetings else {
         return scheduler;
     };
-    scheduler.default = meetings.rules_for("");
+    scheduler.default = crate::schedule::Rules {
+        remind_mail_at,
+        ..meetings.rules_for("")
+    };
     scheduler.internal_links = meetings.internal_links.unwrap_or(false);
     scheduler.lang = meetings.lang();
     let main = file.vault.clone().or_else(|| env.path("TASKS_VAULT"));
@@ -1590,7 +1628,13 @@ fn scheduler_of(
     for (name, path) in named {
         let key = std::fs::canonicalize(&path)
             .map_or_else(|_| path.display().to_string(), |p| p.display().to_string());
-        scheduler.by_vault.insert(key, meetings.rules_for(&name));
+        scheduler.by_vault.insert(
+            key,
+            crate::schedule::Rules {
+                remind_mail_at,
+                ..meetings.rules_for(&name)
+            },
+        );
     }
     scheduler
 }

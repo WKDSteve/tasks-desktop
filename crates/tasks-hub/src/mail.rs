@@ -6,9 +6,9 @@
 //! left out and named with the reason, fail closed. A mail says the day, the time of day when the reminder has one,
 //! the title and the id of each task, nothing of its text and no path of this machine.
 //!
-//! The mail leaves through a [`Transport`]. The hub has none of its own yet (the SMTP account of the settings, with
-//! its password in the key store of the system, is a task of its own): without one the route says so
-//! (`mail_not_set_up`) and nothing is sent. The tests give a transport that keeps what it was handed.
+//! The mail leaves through a [`Transport`]: the SMTP account of the settings (`crate::smtp`, its password in the
+//! keyring of the system). Without an account that is set up the route says so (`mail_not_set_up`) and nothing is
+//! sent. The tests give a transport that keeps what it was handed.
 
 use appkit_hub::BoxFuture;
 use serde_json::Value;
@@ -53,6 +53,18 @@ pub trait Transport: Send + Sync {
     /// Send `message`. The error is a short reason for the person, without an address of a server, a user name or
     /// anything else of the account.
     fn send<'a>(&'a self, message: &'a Message) -> BoxFuture<'a, Result<(), String>>;
+
+    /// Whether it can send now (an account is set up). Never blocks: the route and the scheduler ask it before every
+    /// mail. A transport that is always there (the tests' one) says yes.
+    fn ready(&self) -> bool {
+        true
+    }
+
+    /// Whether it failed a short while ago and the scheduler should not try again yet (a refused login tried every
+    /// minute could get the account locked). Only the scheduler asks; a mail the person sends goes out anyway.
+    fn resting(&self) -> bool {
+        false
+    }
 }
 
 /// Why a chosen reminder is not in the mail.

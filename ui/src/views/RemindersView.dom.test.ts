@@ -202,6 +202,28 @@ describe('RemindersView', () => {
     expect(m.hub.mailAsked).toHaveLength(1);
   });
 
+  it('says that the last mail of the hub failed, and leads to the account', async () => {
+    const { m, root } = await show();
+    tick_(box(root, 'pub/due'), true);
+    type(root, 'me@example.org');
+    m.app.mailAccount = {
+      account: { host: 'smtp.example.org', port: 587, security: 'starttls', user: 'me', from: 'me@example.org' },
+      passwordSet: true,
+      keyring: 'ok',
+      ready: true,
+      maxPerHour: 60,
+      lastFailure: { at: '2026-11-24T07:15:00Z', why: 'the mail server refused the login' },
+    };
+    button(root, 'preview').click();
+    await settle();
+    expect(root.querySelector('[data-mail-last-failure]')?.textContent).toContain('the mail server refused the login');
+    button(root, 'open-mail-account').click();
+    expect(m.app.mailAccountOpen).toBe(true);
+    m.app.mailAccount = { ...m.app.mailAccount, lastFailure: null };
+    flushSync();
+    expect(root.querySelector('[data-mail-last-failure]')).toBeNull();
+  });
+
   it('says in words what the hub refused', async () => {
     const { m, root } = await show();
     tick_(box(root, 'pub/due'), true);

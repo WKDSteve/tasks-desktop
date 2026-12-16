@@ -215,7 +215,24 @@
             {/each}
           </ul>
         {/if}
-        {#if !mail.account}<p class="note" data-no-account>{t('reminders.no_account')}</p>{/if}
+        {#if !mail.account}
+          <p class="note" data-no-account>
+            {t('reminders.no_account')}
+            {#if app.mailAccount !== null}
+              <button type="button" class="link" data-set-up-mail onclick={() => (app.mailAccountOpen = true)}
+                >{t('reminders.set_up')}</button
+              >
+            {/if}
+          </p>
+        {/if}
+        {#if mail.account && app.mailAccount?.lastFailure}
+          <p class="note" data-mail-last-failure>
+            {t('reminders.last_failure', { why: app.mailAccount.lastFailure.why })}
+            <button type="button" class="link" data-open-mail-account onclick={() => (app.mailAccountOpen = true)}
+              >{t('menu.mail_account')}</button
+            >
+          </p>
+        {/if}
         {#if !mail.sent}
           <button type="button" data-send disabled={busy || !mail.account || mail.included.length === 0} onclick={send}>
             {t('reminders.send', { n: mail.included.length })}

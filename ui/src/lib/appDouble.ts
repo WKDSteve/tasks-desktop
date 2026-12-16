@@ -5,6 +5,7 @@
 import type { CopyPayload } from 'appkit-ui/copy';
 import type { SumsQuery } from './areaSums';
 import type { EngineVars } from './engineVars';
+import type { AccountSettings, MailAccount } from './mailAccount';
 import type { HubControl } from './hubControl';
 import type { IntentAnswer } from './intent';
 import { ApiError, type ActivityQuery, type AssetAnswer, type CodePlacesAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type PromoteAcross, type PromoteTargets, type SetupInfo, type SetupStep, type VaultList } from './api';
@@ -177,6 +178,22 @@ export class FakeHub {
     if (names.includes('FAILS')) throw new ApiError(409, 'engine_vars_refused', 'the engine does not start with these variables');
     this.engineVarsDoc = { vars: names.map((name) => ({ name, set: name === 'RULES_VAULT' })), defaults: ['RULES_VAULT'], max: 32 };
     return this.engineVarsDoc;
+  };
+  /** The mail account (`mail_account`); null: the hub has none to offer. The passwords it was given, in order. */
+  mailAccountDoc: MailAccount | null = null;
+  mailPasswords: (string | null)[] = [];
+  mailAccount = async (): Promise<MailAccount | null> => this.mailAccountDoc;
+  setMailAccount = async (account: AccountSettings | null): Promise<MailAccount> => {
+    if (account?.host === 'fails.example.org') throw new ApiError(400, 'bad_mail_account', 'host is a host name');
+    const passwordSet = account === null ? false : (this.mailAccountDoc?.passwordSet ?? false);
+    this.mailAccountDoc = { account, passwordSet, keyring: 'ok', ready: account !== null && passwordSet, maxPerHour: 60, lastFailure: null };
+    return this.mailAccountDoc;
+  };
+  setMailPassword = async (password: string | null): Promise<MailAccount> => {
+    this.mailPasswords.push(password);
+    const account = this.mailAccountDoc?.account ?? null;
+    this.mailAccountDoc = { account, passwordSet: password !== null, keyring: 'ok', ready: account !== null && password !== null, maxPerHour: 60, lastFailure: null };
+    return this.mailAccountDoc;
   };
   /** The state of the engine (`control`); null: the hub has no such route. `restartFails` refuses as the hub would. */
   controlDoc: HubControl | null = { engine: { ready: true, problem: null }, actions: ['restart_engine'] };

@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+// Options, "Mail account", in a DOM: the account of the hub in the fields (never a password), a field that is not one
+// said before anything is sent, the password sent to the hub once and gone from the field afterwards, an empty password
+// field that keeps the one there is, deleting the password and removing the account, and the hub's refusal shown.
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { afterEach, describe, expect, it } from 'vitest';
+import { make } from '../lib/appDouble';
+import { translate } from '../lib/i18n';
+import type { MailAccount } from '../lib/mailAccount';
+import MailAccountDialog from './MailAccountDialog.svelte';
+
+// jsdom has no modal dialog
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.setAttribute('open', '');
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.removeAttribute('open');
+};
+
+type Made = ReturnType<typeof make>;
+let mounted: ReturnType<typeof mount> | undefined;
+let made: Made | undefined;
+
+afterEach(() => {
+  if (mounted) void unmount(mounted);
+  mounted = undefined;
+  made?.app.stop();
+  made = undefined;
+  document.body.replaceChildren();
+});
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 4; i += 1) {
+    await tick();
+    await new Promise((r) => setTimeout(r, 0));
+    flushSync();
+  }
+}
+
+const SET_UP: MailAccount = {
+  account: { host: 'smtp.example.org', port: 465, security: 'tls', user: 'me', from: 'me@example.org' },
+  passwordSet: true,
+  keyring: 'ok',
+  ready: true,
+  maxPerHour: 60,
+  lastFailure: null,
+};
+
+async function dialog(doc: MailAccount | null): Promise<{ m: Made; root: HTMLElement; closed: () => number }> {
+  const m = make({ token: 't' });
+  made = m;
+  m.hub.mailAccountDoc = doc ?? { account: null, passwordSet: false, keyring: 'ok', ready: false, maxPerHour: 60, lastFailure: null };
+  await m.app.start(null);
+  await settle();
+  let closes = 0;
+  const root = document.createElement('div');
+  document.body.append(root);
+  mounted = mount(MailAccountDialog, { target: root, props: { app: m.app, open: true, onclose: () => (closes += 1) } });
+  await settle();
+  return { m, root, closed: () => closes };
+}
+
+const field = (root: HTMLElement, name: string) => root.querySelector<HTMLInputElement>(`[data-mail-field="${name}"]`)!;
+
+function type(root: HTMLElement, name: string, value: string): void {
+  const input = field(root, name);
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+async function save(root: HTMLElement): Promise<void> {
+  root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await settle();
+}
+
+describe('the dialog of the mail account', () => {
+  it('shows the account of the hub and that a password is set, never one', async () => {
+    const { root } = await dialog(SET_UP);
+    expect(field(root, 'host').value).toBe('smtp.example.org');
+    expect(field(root, 'port').value).toBe('465');
+    expect(root.querySelector<HTMLInputElement>('[data-mail-security="tls"]')!.checked).toBe(true);
+    expect(field(root, 'password').value).toBe('');
+    expect(field(root, 'password').type).toBe('password');
+    expect(field(root, 'password').autocomplete).toBe('new-password');
+    expect(root.querySelector<HTMLElement>('[data-mail-account-state]')!.dataset.mailAccountState).toBe('ready');
+  });
+
+  it('sets an account up: the settings, then the password once, and the field is empty again', async () => {
+    const { m, root, closed } = await dialog(null);
+    expect(root.querySelector('[data-mail-remove]')).toBeNull();
+    type(root, 'host', ' smtp.example.org ');
+    type(root, 'user', 'me');
+    type(root, 'from', 'me@example.org');
+    type(root, 'password', 'secret 1');
+    await save(root);
+    expect(m.hub.mailAccountDoc?.account).toEqual({
+      host: 'smtp.example.org',
+      port: 587,
+      security: 'starttls',
+      user: 'me',
+      from: 'me@example.org',
+    });
+    expect(m.hub.mailPasswords).toEqual(['secret 1']);
+    expect(m.app.mailAccount?.ready).toBe(true);
+    expect(field(root, 'password').value).toBe('');
+    expect(closed()).toBe(1);
+  });
+
+  it('says a wrong field and a missing password before anything is sent', async () => {
+    const { m, root, closed } = await dialog(null);
+    type(root, 'host', 'smtp.example.org:25');
+    type(root, 'user', 'me');
+    type(root, 'from', 'me@example.org');
+    type(root, 'password', 'x');
+    await save(root);
+    expect(root.querySelector('[data-mail-account-problem]')?.textContent).toBe(translate(m.app.lang, 'mail_account.bad.host'));
+    type(root, 'host', 'smtp.example.org');
+    type(root, 'password', '');
+    await save(root);
+    expect(root.querySelector('[data-mail-account-problem]')?.textContent).toBe(translate(m.app.lang, 'mail_account.bad.password'));
+    expect(m.hub.mailAccountDoc?.account).toBeNull();
+    expect(m.hub.mailPasswords).toEqual([]);
+    expect(closed()).toBe(0);
+  });
+
+  it('keeps the password there is when the field stays empty, and moves the port with the kind of TLS', async () => {
+    const { m, root } = await dialog(SET_UP);
+    root.querySelector<HTMLInputElement>('[data-mail-security="starttls"]')!.click();
+    await settle();
+    expect(field(root, 'port').value).toBe('587');
+    await save(root);
+    expect(m.hub.mailAccountDoc?.account?.security).toBe('starttls');
+    expect(m.hub.mailPasswords).toEqual([]);
+    expect(m.app.mailAccount?.passwordSet).toBe(true);
+  });
+
+  it('deletes the password, and removes the account', async () => {
+    const { m, root, closed } = await dialog(SET_UP);
+    root.querySelector<HTMLButtonElement>('[data-mail-remove-password]')!.click();
+    await settle();
+    expect(m.hub.mailPasswords).toEqual([null]);
+    expect(root.querySelector('[data-mail-remove-password]')).toBeNull();
+    expect(root.querySelector<HTMLElement>('[data-mail-account-state]')!.dataset.mailAccountState).toBe('not-ready');
+    root.querySelector<HTMLButtonElement>('[data-mail-remove]')!.click();
+    await settle();
+    expect(m.hub.mailAccountDoc?.account).toBeNull();
+    expect(closed()).toBe(1);
+  });
+
+  it('shows the last mail that failed, with its time and the line of the hub', async () => {
+    const { root } = await dialog({ ...SET_UP, lastFailure: { at: '2026-11-24T07:15:00Z', why: 'the mail server refused the login' } });
+    const line = root.querySelector('[data-mail-account-last-failure]');
+    expect(line?.textContent).toMatch(/the mail server refused the login/);
+    expect(line?.textContent).toMatch(/2026|24/);
+    const { root: quiet } = await dialog(SET_UP);
+    expect(quiet.querySelector('[data-mail-account-last-failure]')).toBeNull();
+  });
+
+  it('shows the refusal of the hub and stays open', async () => {
+    const { root, closed } = await dialog(SET_UP);
+    type(root, 'host', 'fails.example.org');
+    await save(root);
+    expect(root.querySelector('[data-mail-account-failed]')?.textContent).toMatch(/host name/);
+    expect(closed()).toBe(0);
+  });
+});

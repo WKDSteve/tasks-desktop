@@ -203,6 +203,7 @@ row two
             testing: None,
             repos: None,
             mail: None,
+            mail_account: None,
             meetings: None,
             repo_status: None,
             tailnet: None,

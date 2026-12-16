@@ -741,6 +741,17 @@
                   onselect: () => (engineVarsOpen = true),
                 },
               ]),
+          // the mail account of the hub (not the web variant): the reminders are sent through it
+          ...(app.mailAccount === null
+            ? []
+            : [
+                {
+                  kind: 'action' as const,
+                  label: t('menu.mail_account'),
+                  hint: t('hint.item.menu.mail_account'),
+                  onselect: () => (app.mailAccountOpen = true),
+                },
+              ]),
           { kind: 'section', label: t('menu.sec.export') },
           { kind: 'info', label: t('menu.export_where') },
           ...(fromDisk
@@ -1162,6 +1173,13 @@
     load={() => import('./views/EngineVarsDialog.svelte')}
     extra={{ open: engineVarsOpen, onclose: () => (engineVarsOpen = false) }}
     onfailed={() => (engineVarsOpen = false)}
+  />
+  <Lazy
+    {app}
+    when={app.mailAccountOpen}
+    load={() => import('./views/MailAccountDialog.svelte')}
+    extra={{ open: app.mailAccountOpen, onclose: () => (app.mailAccountOpen = false) }}
+    onfailed={() => (app.mailAccountOpen = false)}
   />
   <Lazy
     {app}

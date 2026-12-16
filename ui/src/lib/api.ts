@@ -2,6 +2,7 @@
 
 import { parseEngineVars, type EngineVars } from './engineVars';
 import { parseHubControl, RESTART_ENGINE, type HubControl } from './hubControl';
+import { parseMailAccount, type AccountSettings, type MailAccount } from './mailAccount';
 import type {
   Activity,
   Areas,
@@ -920,6 +921,29 @@ export class Hub extends HubClient<Snapshot> {
   async setEngineVars(names: string[]): Promise<EngineVars> {
     const doc = parseEngineVars(await this.postJson<unknown>('/api/tasks/engine_vars', { vars: names }));
     if (!doc) throw new Error('the hub answered no list');
+    return doc;
+  }
+
+  /** The mail account of the hub (never its password); null: this hub has no such route (the web variant). */
+  async mailAccount(): Promise<MailAccount | null> {
+    try {
+      return parseMailAccount(await this.json<unknown>('/api/tasks/mail_account'));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Keep `account` as the mail account, or take it and its password away (null); the account afterwards. */
+  async setMailAccount(account: AccountSettings | null): Promise<MailAccount> {
+    const doc = parseMailAccount(await this.postJson<unknown>('/api/tasks/mail_account', { account }));
+    if (!doc) throw new Error('the hub answered no mail account');
+    return doc;
+  }
+
+  /** Store the password in the keyring of the hub's system, or delete it (null); the account afterwards, never the password. */
+  async setMailPassword(password: string | null): Promise<MailAccount> {
+    const doc = parseMailAccount(await this.postJson<unknown>('/api/tasks/mail_password', { password }));
+    if (!doc) throw new Error('the hub answered no mail account');
     return doc;
   }
 

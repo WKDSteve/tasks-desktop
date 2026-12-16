@@ -1,12 +1,15 @@
 //! The reminders by e-mail over a real hub, with the fake engine and a transport that only keeps what it is handed:
 //! the answer of the route is the mail (the preview), a task of a private or unclassified area is never in it, a hub
-//! without a mail account says so and sends nothing, and what is refused is refused before anything leaves.
+//! without a mail account says so and sends nothing, and what is refused is refused before anything leaves. The routes
+//! of the mail account (`mail_account`, `mail_password`) over the same hub, with the keyring in memory: the password goes
+//! in and never comes back out, and an account without a password is no account.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
+use appkit_keyring::{MemoryStore, SecretKey, SecretStore};
 use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
 use tasks_hub::classes::{AreaPolicy, Class, Entry};
@@ -17,6 +20,10 @@ use tasks_hub::mail::{Message, Transport};
 use tasks_hub::server::{
     start_with, BoxFuture, Extras, HubStatus, Limits, RunningServer, ServerConfig,
 };
+use tasks_hub::smtp::{SettingsFile, SmtpAccount};
+
+/// The password of the mail account of the tests: never in an answer, a file or an error.
+const PASSWORD: &str = "the-password-of-the-tests-41";
 
 /// The tests of this file each start a hub with an engine process; one after the other, as the write tests.
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -47,10 +54,32 @@ struct Rig {
     _dir: Scratch,
 }
 
+/// The mail account of a rig: the settings in the rig's folder, the keyring in memory.
+fn smtp_account(dir: &std::path::Path) -> (Arc<SmtpAccount>, Arc<MemoryStore>) {
+    let store = Arc::new(MemoryStore::new());
+    let account = Arc::new(SmtpAccount::open(
+        Arc::new(SettingsFile::new(dir.to_path_buf())),
+        Some(Arc::clone(&store) as Arc<dyn appkit_keyring::SecretStore>),
+    ));
+    (account, store)
+}
+
 impl Rig {
     /// A hub over a vault with reminders in an internal area (`alpha.nvim`: t1, t2), a private one (`secret.nvim`),
     /// one without a class (`new.nvim`) and a finished task of a public one (`open.nvim`). `account`: with a transport.
     async fn new(name: &str, account: bool) -> Self {
+        let kept = Arc::new(Kept::default());
+        let mail = account.then(|| Arc::clone(&kept) as Arc<dyn Transport>);
+        Self::with(name, kept, mail, None).await
+    }
+
+    /// The same hub with `mail` as its transport and `smtp` as its mail account (the routes that set it up).
+    async fn with(
+        name: &str,
+        kept: Arc<Kept>,
+        mail: Option<Arc<dyn Transport>>,
+        smtp: Option<Arc<SmtpAccount>>,
+    ) -> Self {
         let dir = Scratch::new(&format!("reminders-mail-{name}"));
         let vault = dir.join("vault");
         std::fs::create_dir_all(vault.join("alpha.nvim").join("ROADMAP").join("tasks")).unwrap();
@@ -89,7 +118,6 @@ impl Rig {
         ]))
         .unwrap();
         let control = Secret::generate(TOKEN_BYTES).unwrap();
-        let mail = Arc::new(Kept::default());
         let server = start_with(
             ServerConfig {
                 devices: None,
@@ -114,7 +142,8 @@ impl Rig {
                 watch: None,
             },
             Extras {
-                mail: account.then(|| Arc::clone(&mail) as Arc<dyn Transport>),
+                mail,
+                mail_account: smtp,
                 ..Extras::default()
             },
         )
@@ -123,7 +152,7 @@ impl Rig {
         let mut rig = Self {
             server,
             token: String::new(),
-            mail,
+            mail: kept,
             _dir: dir,
         };
         rig.token = rig.pair(&control.to_hex()).await;
@@ -174,6 +203,18 @@ impl Rig {
     }
 
     async fn post_as(&self, token: Option<&str>, body: &str) -> (u16, Value) {
+        self.call(token, "POST", "/api/tasks/reminders/mail", body)
+            .await
+    }
+
+    /// `method` on `path` with `body`, as the page with `token` (none: without a session); the status and the JSON.
+    async fn call(
+        &self,
+        token: Option<&str>,
+        method: &str,
+        path: &str,
+        body: &str,
+    ) -> (u16, Value) {
         let origin = self.origin();
         let auth = token.map(|t| format!("Bearer {t}"));
         let mut headers = vec![
@@ -183,19 +224,25 @@ impl Rig {
         if let Some(auth) = &auth {
             headers.push(("Authorization", auth.as_str()));
         }
-        let reply = client::request(
-            self.server.addr().port(),
-            "POST",
-            "/api/tasks/reminders/mail",
-            &headers,
-            body,
-        )
-        .await
-        .unwrap();
+        let reply = client::request(self.server.addr().port(), method, path, &headers, body)
+            .await
+            .unwrap();
+        // Nothing the hub answers ever holds the password of the tests.
+        assert!(!reply.body.contains(PASSWORD), "{path}: {}", reply.body);
         (
             reply.status,
             serde_json::from_str(&reply.body).unwrap_or(Value::Null),
         )
+    }
+
+    async fn account(&self, body: &Value) -> (u16, Value) {
+        let path = if body.get("password").is_some() {
+            "/api/tasks/mail_password"
+        } else {
+            "/api/tasks/mail_account"
+        };
+        self.call(Some(&self.token), "POST", path, &body.to_string())
+            .await
     }
 
     async fn post(&self, body: &Value) -> (u16, Value) {
@@ -428,4 +475,161 @@ async fn what_is_not_an_address_a_list_of_ids_or_a_session_is_refused_before_any
     let (status, _) = r.post_as(Some("0000"), &body).await;
     assert_eq!(status, 401);
     assert!(r.sent().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_mail_account_is_set_up_through_the_routes_and_the_password_never_comes_back() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let settings = Scratch::new("mail-account-settings");
+    let (smtp, store) = smtp_account(&settings);
+    let r = Rig::with(
+        "account",
+        Arc::new(Kept::default()),
+        Some(Arc::clone(&smtp) as Arc<dyn Transport>),
+        Some(Arc::clone(&smtp)),
+    )
+    .await;
+    let (status, doc) = r
+        .call(Some(&r.token), "GET", "/api/tasks/mail_account", "")
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["kind"], "hub.mail_account");
+    assert_eq!(doc["account"], Value::Null);
+    assert_eq!(doc["ready"], false);
+    assert_eq!(doc["keyring"], "ok");
+
+    let account = json!({ "host": "smtp.example.org", "port": 587, "security": "starttls", "user": "me", "from": "me@example.org" });
+    let (status, doc) = r.account(&json!({ "account": account })).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["account"], account);
+    assert_eq!(doc["password_set"], false);
+    assert_eq!(doc["ready"], false);
+
+    // An account without a password is no account: the reminders still say so and send nothing.
+    let (_, preview) = r
+        .post(&json!({ "to": "me@example.org", "ids": ["alpha.nvim/t1"] }))
+        .await;
+    assert_eq!(preview["account"], false);
+    let (status, doc) = r
+        .post(&json!({ "to": "me@example.org", "ids": ["alpha.nvim/t1"], "send": true, "digest": preview["digest"] }))
+        .await;
+    assert_eq!(status, 409, "{doc}");
+    assert_eq!(doc["error"]["code"], "mail_not_set_up");
+
+    let (status, doc) = r.account(&json!({ "password": PASSWORD })).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["password_set"], true);
+    assert_eq!(doc["ready"], true);
+    let key = SecretKey::new("tasks-desktop", "smtp").unwrap();
+    assert_eq!(store.get(&key).unwrap().unwrap().expose_for_use(), PASSWORD);
+    let file = std::fs::read_to_string(settings.join("config.json")).unwrap();
+    assert!(file.contains("smtp.example.org"), "{file}");
+    assert!(!file.contains(PASSWORD), "{file}");
+    let (_, preview) = r
+        .post(&json!({ "to": "me@example.org", "ids": ["alpha.nvim/t1"] }))
+        .await;
+    assert_eq!(preview["account"], true);
+
+    // Deleted, then the account removed: nothing is left, in the keyring or the settings.
+    let (status, doc) = r.account(&json!({ "password": null })).await;
+    assert_eq!((status, doc["password_set"].clone()), (200, json!(false)));
+    r.account(&json!({ "password": PASSWORD })).await;
+    let (status, doc) = r.account(&json!({ "account": null })).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["account"], Value::Null);
+    assert!(store.get(&key).unwrap().is_none());
+    let file = std::fs::read_to_string(settings.join("config.json")).unwrap();
+    assert!(!file.contains("smtp.example.org"), "{file}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mail_account_that_is_not_one_or_a_request_without_a_session_changes_nothing() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let settings = Scratch::new("mail-account-refused");
+    let (smtp, store) = smtp_account(&settings);
+    let r = Rig::with(
+        "account-refused",
+        Arc::new(Kept::default()),
+        Some(Arc::clone(&smtp) as Arc<dyn Transport>),
+        Some(Arc::clone(&smtp)),
+    )
+    .await;
+    let good = json!({ "host": "smtp.example.org", "port": 465, "security": "tls", "user": "me", "from": "me@example.org" });
+    let with = |key: &str, value: Value| {
+        let mut a = good.clone();
+        a[key] = value;
+        json!({ "account": a })
+    };
+    for body in [
+        with("host", json!("smtp.example.org:25")),
+        with("host", json!("http://smtp.example.org")),
+        with("port", json!(0)),
+        with("security", json!("none")),
+        with("user", json!("")),
+        with("from", json!("a@b.org, c@d.org")),
+        // a password is never part of the account
+        with("password", json!(PASSWORD)),
+        json!({ "account": good.clone(), "password": PASSWORD }),
+        json!({}),
+    ] {
+        let (status, doc) = r
+            .call(
+                Some(&r.token),
+                "POST",
+                "/api/tasks/mail_account",
+                &body.to_string(),
+            )
+            .await;
+        assert_eq!(status, 400, "{body}: {doc}");
+        assert_eq!(doc["error"]["code"], "bad_mail_account", "{body}");
+        let message = doc["error"]["message"].as_str().unwrap_or_default();
+        assert!(
+            !message.contains("smtp.example.org:25") && !message.contains(PASSWORD),
+            "{message}"
+        );
+    }
+    for body in [
+        json!({ "password": "" }),
+        json!({ "password": "a\u{0}b" }),
+        json!({ "pw": "x" }),
+        // A body that says nothing deletes nothing.
+        json!({}),
+        json!({ "password": null, "pw": "x" }),
+    ] {
+        let (status, doc) = r.account(&body).await;
+        assert_eq!(status, 400, "{body}: {doc}");
+    }
+    // Without a session, or with a wrong one: refused before anything is kept.
+    for token in [None, Some("0000")] {
+        for (method, path, body) in [
+            ("GET", "/api/tasks/mail_account", String::new()),
+            (
+                "POST",
+                "/api/tasks/mail_account",
+                json!({ "account": good }).to_string(),
+            ),
+            (
+                "POST",
+                "/api/tasks/mail_password",
+                json!({ "password": PASSWORD }).to_string(),
+            ),
+        ] {
+            let (status, _) = r.call(token, method, path, &body).await;
+            assert_eq!(status, 401, "{method} {path}");
+        }
+    }
+    assert!(!settings.join("config.json").exists());
+    let key = SecretKey::new("tasks-desktop", "smtp").unwrap();
+    assert!(store.get(&key).unwrap().is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hub_without_a_mail_account_offers_none() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("no-account-routes", false).await;
+    let (status, doc) = r
+        .call(Some(&r.token), "GET", "/api/tasks/mail_account", "")
+        .await;
+    assert_eq!(status, 404, "{doc}");
+    assert_eq!(doc["error"]["code"], "mail_account_unavailable");
 }

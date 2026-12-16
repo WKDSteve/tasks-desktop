@@ -28,6 +28,8 @@ appkit-core.workspace = true
 appkit-hub.workspace = true
 appkit-testkit.workspace = true
 tasks-hub = { path = "../tasks-hub" }
+# The mail account of the hub in its tests: the memory store of the kit, never the keyring of the machine.
+appkit-keyring.workspace = true
 serde_json = "1"
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "macros", "time", "net", "io-util", "sync"] }
 tempfile = "3"

@@ -4,6 +4,7 @@
 import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { EngineVars } from './engineVars';
+import type { AccountSettings, MailAccount } from './mailAccount';
 import { RESTART_ENGINE, type HubControl } from './hubControl';
 import type { CopyFormat, CopyPayload, CopyResult } from 'appkit-ui/copy';
 import { readCopyFormat } from './copyAs';
@@ -1196,6 +1197,10 @@ export class App {
   keepRunning = $state<boolean | null>(null);
   /** The variables the engine gets besides the fixed ones (`engine_vars`); null: this hub offers no list (web variant). */
   engineVars = $state<EngineVars | null>(null);
+  /** The mail account of the hub (never its password); null: this hub offers none (web variant). */
+  mailAccount = $state<MailAccount | null>(null);
+  /** The dialog of the mail account is open (Options, or the reminders without an account). */
+  mailAccountOpen = $state(false);
   /** The state of the hub's engine (tab Hub of the options); null: this hub has no such route (the web variant). */
   hubControl = $state<HubControl | null>(null);
   /** A new start of the engine is under way: a second one waits for it. */
@@ -1781,6 +1786,7 @@ export class App {
       if (this.env.mode !== 'web') void this.setupState.load();
       void this.readKeepRunning();
       void this.readEngineVars();
+      void this.readMailAccount();
       void this.readHubControl();
       void this.readAiDesktop();
       this.ranges = rangesOf((await this.env.hub.enums()).enums);
@@ -6178,6 +6184,39 @@ export class App {
 
   private async readEngineVars(): Promise<void> {
     this.engineVars = await this.env.hub.engineVars();
+  }
+
+  /** Read the mail account of the hub again (the dialog does when it opens). */
+  async readMailAccount(): Promise<void> {
+    this.mailAccount = await this.env.hub.mailAccount();
+  }
+
+  /**
+   * Keep the mail account and, when `password` is not empty, store it in the keyring of the hub (Options, "Mail
+   * account"). Null when it is done (told), else what the hub said, for the dialog to show. The password is never kept
+   * by the page.
+   */
+  async saveMailAccount(account: AccountSettings, password: string): Promise<string | null> {
+    try {
+      this.mailAccount = await this.env.hub.setMailAccount(account);
+      if (password !== '') this.mailAccount = await this.env.hub.setMailPassword(password);
+      this.say('ok', 'mail_account.saved');
+      return null;
+    } catch (error) {
+      return error instanceof Error && error.message !== '' ? error.message : translate(this.lang, 'mail_account.failed');
+    }
+  }
+
+  /** Delete the password (`password`) or the whole account (`account`) of the hub; as `saveMailAccount`. */
+  async removeMailAccount(what: 'password' | 'account'): Promise<string | null> {
+    try {
+      this.mailAccount =
+        what === 'password' ? await this.env.hub.setMailPassword(null) : await this.env.hub.setMailAccount(null);
+      this.say('ok', what === 'password' ? 'mail_account.password_removed' : 'mail_account.removed');
+      return null;
+    } catch (error) {
+      return error instanceof Error && error.message !== '' ? error.message : translate(this.lang, 'mail_account.failed');
+    }
   }
 
   /**

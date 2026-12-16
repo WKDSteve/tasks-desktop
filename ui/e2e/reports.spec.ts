@@ -354,3 +354,27 @@ test('Options: the engine variables name RULES_VAULT as set on the machine of th
   await expect(dialog).toBeHidden();
   expect(problems).toEqual([]);
 });
+
+test('Options: the mail account of the hub opens with its fields and a password field that is empty; axe', async ({ page }) => {
+  const problems = await pair(page, '/#view=list');
+  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Mail account ...' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Mail account' });
+  await expect(dialog).toBeVisible();
+  // The shared test hub has no account (another test needs a hub that cannot send): nothing is saved here.
+  await expect(dialog.locator('[data-mail-account-state]')).toHaveAttribute('data-mail-account-state', 'not-ready');
+  await expect(dialog.locator('[data-mail-field="password"]')).toHaveValue('');
+  await expect(dialog.locator('[data-mail-field="password"]')).toHaveAttribute('type', 'password');
+  await expect(dialog.getByRole('radio', { name: /STARTTLS/ })).toBeChecked();
+  await expect(dialog.locator('[data-mail-field="port"]')).toHaveValue('587');
+  await dialog.getByRole('radio', { name: /TLS from the start/ }).check();
+  await expect(dialog.locator('[data-mail-field="port"]')).toHaveValue('465');
+  await expectAccessible(page, 'the dialog of the mail account');
+  // A field that is not one is said before anything goes to the hub.
+  await dialog.locator('[data-mail-field="host"]').fill('smtp.example.org:25');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.locator('[data-mail-account-problem]')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  expect(problems).toEqual([]);
+});

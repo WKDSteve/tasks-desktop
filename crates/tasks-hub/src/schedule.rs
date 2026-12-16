@@ -43,6 +43,9 @@ pub const MEETING: &str = "meeting";
 pub const MEETING_END: &str = "meeting_end";
 /// The kind of a reminder at a time of day: the kind of the day's reminders, here with the id of the task.
 pub const REMIND: &str = crate::notices::REMIND;
+/// The kind of the mail of a reminder without a time of day to the addresses of its task (`remind_to`): on the day of
+/// the reminder at the hour of the day's notice (`reminders.send_at`), by mail only (the phones have the day's notice).
+pub const REMIND_MAIL: &str = "remind_mail";
 
 /// The most entries of a `notify` list (the engine's limit).
 pub const MAX_NOTIFY: usize = 5;
@@ -173,14 +176,16 @@ pub struct Meeting {
     stand: String,
 }
 
-/// A reminder of a task at a time of day (`remind` and `remind_at`), open or finished.
+/// A reminder of a task, open or finished: at a time of day (`remind` and `remind_at`), or on its day to the addresses
+/// of `remind_to`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reminder {
     pub id: String,
     pub area: String,
     pub title: String,
     pub day: Date,
-    pub at: Time,
+    /// Its own time of day; `None`: a reminder without one, which only mails (at `Rules::remind_mail_at`).
+    pub at: Option<Time>,
     pub to: Vec<String>,
 }
 
@@ -268,8 +273,9 @@ pub fn meeting_of(v: &Value) -> Option<Meeting> {
     })
 }
 
-/// The reminders at a time of day of a `tasks.snapshot`: the open tasks with `remind` and `remind_at`, and the
-/// finished ones of `reminders`.
+/// The reminders of a `tasks.snapshot` the scheduler tells (the open tasks of `tasks` and the finished ones of
+/// `reminders`): those with `remind` and `remind_at`, and those with `remind` and addresses in `remind_to` (a mail on the
+/// day). A `remind_at` that is not a time of day is no reminder at all, not one without a time.
 #[must_use]
 pub fn reminders_of(snapshot: &Value) -> Vec<Reminder> {
     let list = |key: &str| snapshot[key].as_array().map_or(&[][..], Vec::as_slice);
@@ -278,12 +284,20 @@ pub fn reminders_of(snapshot: &Value) -> Vec<Reminder> {
         .chain(list("reminders"))
         .filter_map(|t| {
             let id = text(t, "id")?;
+            let at = match t["remind_at"].as_str() {
+                Some(at) => Some(time_of(at)?),
+                None => None,
+            };
+            let to = addresses(&t["remind_to"]);
+            if at.is_none() && to.is_empty() {
+                return None;
+            }
             Some(Reminder {
                 area: area_of(t, &id),
                 title: crate::mail::one_line(t["title"].as_str().unwrap_or_default()),
                 day: day_of(t["remind"].as_str()?)?,
-                at: time_of(t["remind_at"].as_str()?)?,
-                to: addresses(&t["remind_to"]),
+                at,
+                to,
                 id,
             })
         })
@@ -297,6 +311,9 @@ pub struct Rules {
     pub notify: Vec<Notify>,
     /// Ask after the end of a planned meeting whether to enter the result or finish it.
     pub after_end: bool,
+    /// The time of day the mail of a reminder without one of its own goes out: the hour of the day's notice
+    /// (`reminders.send_at`, 08:00 when unset).
+    pub remind_mail_at: Time,
 }
 
 impl Default for Rules {
@@ -307,6 +324,7 @@ impl Default for Rules {
                 .filter_map(|s| parse_notify(s))
                 .collect(),
             after_end: true,
+            remind_mail_at: Time::constant(8, 0, 0, 0),
         }
     }
 }
@@ -411,15 +429,31 @@ fn candidates(inputs: &Inputs, zone: &TimeZone, rules: &Rules) -> Vec<Candidate>
         }
     }
     for r in &inputs.reminders {
-        let stand = format!("{}T{}", r.day, r.at.strftime("%H:%M"));
-        let at = instant(r.day.to_datetime(r.at), zone);
         let until = r
             .day
             .tomorrow()
             .ok()
             .and_then(|d| instant(d.to_datetime(Time::midnight()), zone));
-        if let (Some(at), Some(until)) = (at, until) {
-            out.push(candidate(REMIND, &r.id, &r.area, &stand, at, until));
+        let Some(until) = until else {
+            continue;
+        };
+        match r.at {
+            Some(time) => {
+                let stand = format!("{}T{}", r.day, time.strftime("%H:%M"));
+                if let Some(at) = instant(r.day.to_datetime(time), zone) {
+                    out.push(candidate(REMIND, &r.id, &r.area, &stand, at, until));
+                }
+            }
+            // Due from the hour of the day's notice until the end of the day (a hub that starts later still sends
+            // it). Once per task and day: the key is the day, not the hour, so a changed `send_at` sends nothing twice.
+            None if !r.to.is_empty() => {
+                if let Some(at) = instant(r.day.to_datetime(rules.remind_mail_at), zone) {
+                    let mut c = candidate(REMIND_MAIL, &r.id, &r.area, "", at, until);
+                    c.due.key = format!("{REMIND_MAIL}|{}|{}", r.id, r.day);
+                    out.push(c);
+                }
+            }
+            None => {}
         }
     }
     out
@@ -697,11 +731,16 @@ pub fn content(
     if !matches!(shown, Shown::Public | Shown::Internal) {
         return None;
     }
-    if due.kind == REMIND {
+    if is_reminder(due.kind) {
         let r = inputs.reminders.iter().find(|r| r.id == due.id)?;
         return Some(Content {
             title: r.title.clone(),
-            when: local(due.at, zone),
+            // A reminder without a time of day is for its day, not for the hour its mail went out.
+            when: if due.kind == REMIND_MAIL {
+                r.day.to_string()
+            } else {
+                local(due.at, zone)
+            },
             location: None,
             service: None,
             join: None,
@@ -760,6 +799,12 @@ fn service_name(service: &str) -> &str {
     }
 }
 
+/// A kind of a task's reminder: at its time of day, or the mail of its day.
+#[must_use]
+pub fn is_reminder(kind: &str) -> bool {
+    kind == REMIND || kind == REMIND_MAIL
+}
+
 /// The mails of `due` (one to each address the item names: `notify_to` of a meeting, `remind_to` of a task), or none.
 #[must_use]
 pub fn mails(
@@ -770,7 +815,7 @@ pub fn mails(
     internal_links: bool,
     lang: Lang,
 ) -> Vec<Message> {
-    let to: &[String] = if due.kind == REMIND {
+    let to: &[String] = if is_reminder(due.kind) {
         inputs
             .reminders
             .iter()
@@ -800,6 +845,8 @@ pub fn mails(
         (MEETING, None) => format!("Meeting on {day}: {}", c.title),
         (MEETING, Some(clock)) if de => format!("Meeting um {clock}: {}", c.title),
         (MEETING, Some(clock)) => format!("Meeting at {clock}: {}", c.title),
+        (REMIND_MAIL, _) if de => format!("Erinnerung: {}", c.title),
+        (REMIND_MAIL, _) => format!("Reminder: {}", c.title),
         (_, clock) => {
             let clock = clock.unwrap_or_default();
             if de {
@@ -1223,6 +1270,7 @@ mod tests {
         let two = Rules {
             notify: vec![Notify::Before { minutes: 120 }],
             after_end: false,
+            ..Rules::default()
         };
         assert_eq!(
             next_after(&gap, utc("2026-03-28T00:00Z"), &vienna(), &two),
@@ -1304,11 +1352,84 @@ mod tests {
         assert!(look(&next_day, &i, at("2026-11-25T00:00")).is_empty());
         // Moved to another time: told again at the new one.
         let mut moved = i.clone();
-        moved.reminders[0].at = Time::new(11, 0, 0, 0).unwrap();
+        moved.reminders[0].at = Some(Time::new(11, 0, 0, 0).unwrap());
         assert_eq!(
             shown(&look(&memory, &moved, at("2026-11-24T23:30"))),
             [one(REMIND, "a/t", "2026-11-24 11:00")]
         );
+    }
+
+    #[test]
+    fn a_reminder_without_a_time_mails_its_addresses_once_on_its_day() {
+        let doc = json!({
+            "tasks": [
+                { "id": "a/mail", "area": "a", "title": "Pay", "remind": "2026-11-24", "remind_to": ["me@example.org", "you@example.org"] },
+                { "id": "a/none", "area": "a", "title": "No address", "remind": "2026-11-24", "remind_to": ["bad address"] },
+                { "id": "a/bad-at", "area": "a", "title": "Bad time", "remind": "2026-11-24", "remind_at": "9h", "remind_to": ["me@example.org"] },
+            ],
+            "reminders": [{ "id": "a/done", "area": "a", "title": "Done", "remind": "2026-11-24", "remind_to": ["me@example.org"] }],
+        });
+        let i = Inputs {
+            meetings: Vec::new(),
+            reminders: reminders_of(&doc),
+        };
+        // Neither one without a valid address nor a time that is none (it is not taken for "no time").
+        let ids: Vec<&str> = i.reminders.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["a/mail", "a/done"]);
+        assert_eq!(i.reminders[0].at, None);
+        let rules = Rules {
+            remind_mail_at: Time::new(7, 15, 0, 0).unwrap(),
+            ..Rules::default()
+        };
+        let look_at = |memory: &Memory, rules: &Rules, now: &str| {
+            let now = at(now);
+            memory.take("v", plan(&i, now, &vienna(), rules), now)
+        };
+        let memory = Memory::open(None);
+        assert!(look_at(&memory, &rules, "2026-11-23T23:59").is_empty());
+        assert!(look_at(&memory, &rules, "2026-11-24T07:14").is_empty());
+        assert_eq!(
+            shown(&look_at(&memory, &rules, "2026-11-24T07:15")),
+            [
+                one(REMIND_MAIL, "a/done", "2026-11-24 07:15"),
+                one(REMIND_MAIL, "a/mail", "2026-11-24 07:15")
+            ]
+        );
+        assert!(
+            look_at(&memory, &rules, "2026-11-24T12:00").is_empty(),
+            "once"
+        );
+        // Another hour of the day's notice the same day sends nothing again: once per task and day.
+        let later = Rules {
+            remind_mail_at: Time::new(9, 0, 0, 0).unwrap(),
+            ..Rules::default()
+        };
+        assert!(look_at(&memory, &later, "2026-11-24T09:00").is_empty());
+        // A hub that was off: told late on the same day, not on the next one.
+        let late = Memory::open(None);
+        assert_eq!(look_at(&late, &rules, "2026-11-24T23:30").len(), 2);
+        assert!(look_at(&Memory::open(None), &rules, "2026-11-25T07:15").is_empty());
+        // The default hour is that of the day's notice when unset, 08:00.
+        assert!(look(&Memory::open(None), &i, at("2026-11-24T07:59")).is_empty());
+        assert_eq!(
+            look(&Memory::open(None), &i, at("2026-11-24T08:00")).len(),
+            2
+        );
+
+        // The mail: one to each address, named by its day, never an hour.
+        let due = plan(&i, at("2026-11-24T07:15"), &vienna(), &rules);
+        let mail = mail_of(&i, &due[1], Shown::Internal, false, Lang::En);
+        let to: Vec<&str> = mail.iter().map(|m| m.to.as_str()).collect();
+        assert_eq!(to, ["me@example.org", "you@example.org"]);
+        assert_eq!(mail[0].subject, "Reminder: Pay");
+        assert_eq!(
+            mail[0].text,
+            "Pay\n2026-11-24\nOpen: a/mail (tasks-desktop)\n"
+        );
+        let de = &mail_of(&i, &due[1], Shown::Public, false, Lang::De)[0];
+        assert_eq!(de.subject, "Erinnerung: Pay");
+        // A private or unclassified area has no mail (fail closed).
+        assert!(mail_of(&i, &due[1], Shown::Private, false, Lang::En).is_empty());
     }
 
     #[test]

@@ -313,6 +313,7 @@ async fn rig(name: &str, with_admin: bool) -> Rig {
                 opener: None,
                 repos: None,
                 mail: None,
+                mail_account: None,
                 meetings: None,
                 repo_status: None,
                 tailnet: None,
