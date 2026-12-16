@@ -546,7 +546,11 @@ pub fn transcript_source(vault: &Path, entry: &Value) -> Option<PathBuf> {
     let rel = entry["transcript"].as_str().filter(|p| plain_relative(p))?;
     let name = rel.strip_prefix("assets/transcripts/")?;
     let (_, ending) = name.rsplit_once('.')?;
-    if name.contains('/') || !TRANSCRIPT_TEXTS.contains(&ending.to_ascii_lowercase().as_str()) {
+    // A name of its own, as the engine's `is_call_file` asks: no folder below, no hidden file (`.vtt`).
+    if name.contains('/')
+        || name.starts_with('.')
+        || !TRANSCRIPT_TEXTS.contains(&ending.to_ascii_lowercase().as_str())
+    {
         return None;
     }
     let path = inside(vault, &folder, &folder.join(rel))?;
@@ -1105,6 +1109,8 @@ mod tests {
         std::fs::write(folder.join("assets/transcripts/call.docx"), "PK").unwrap();
         std::fs::write(folder.join("assets/transcripts/sub/x.txt"), "x").unwrap();
         std::fs::write(folder.join("assets/images/a.txt"), "x").unwrap();
+        std::fs::write(folder.join("assets/transcripts/.vtt"), "WEBVTT\n").unwrap();
+        std::fs::write(folder.join("assets/transcripts/.hidden.txt"), "x").unwrap();
         e["transcript"] = json!("assets/transcripts/call.vtt");
         assert_eq!(
             transcript_source(&vault, &e),
@@ -1116,6 +1122,8 @@ mod tests {
             "assets/images/a.txt",
             "assets/transcripts/../images/a.txt",
             "assets/transcripts/none.vtt",
+            "assets/transcripts/.vtt",
+            "assets/transcripts/.hidden.txt",
             "https://example.org/t.vtt",
         ] {
             e["transcript"] = json!(other);

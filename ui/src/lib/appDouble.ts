@@ -847,8 +847,11 @@ export class FakeHub {
   /** The ids whose transcript was read, and the text `meetingTranscript` answers (null: none to read). */
   transcriptReads: string[] = [];
   transcriptAnswer: string | null = null;
+  /** Holds the answers of `meetingTranscript` back until it settles (none: they come at once). */
+  transcriptHold: Promise<void> | null = null;
   async meetingTranscript(id: string): Promise<string | null> {
     this.transcriptReads.push(id);
+    if (this.transcriptHold) await this.transcriptHold;
     return this.transcriptAnswer;
   }
   async meeting(id: string): Promise<MeetingDocument> {

@@ -68,6 +68,15 @@ export function cuesOf(text: string): { cues: Cue[]; cut: boolean } {
   return { cues, cut };
 }
 
+/**
+ * The text a chosen file gives the recap field: a WebVTT or SRT file (told by its timing lines) as its lines with their
+ * times; any other text as it is, its paragraphs kept (a summary in Markdown loses no blank line).
+ */
+export function recapFromFile(text: string): string {
+  const plain = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  return plain.split('\n').some((line) => TIMING.test(line)) ? cueText(cuesOf(plain).cues) : plain.trim();
+}
+
 /** The transcript as plain lines for the recap field: `02:03 Rick: …` per cue. */
 export function cueText(cues: readonly Cue[]): string {
   return cues.map((c) => (c.at ? `${c.at} ${c.text}` : c.text)).join('\n');

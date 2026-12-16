@@ -189,6 +189,33 @@ describe('the call of a meeting', () => {
     ]);
   });
 
+  it('reads the transcript once when it is opened again while it is read', async () => {
+    const m = await ready();
+    let release = (): void => undefined;
+    m.hub.transcriptHold = new Promise<void>((resolve) => (release = resolve));
+    const target = await open(m, 'pub/call');
+    const details = target.querySelector('details[data-transcript]') as HTMLDetailsElement;
+    const rejected: unknown[] = [];
+    const seen = (reason: unknown): void => void rejected.push(reason);
+    // the Node process of vitest: a rejection nobody handled reaches it (the types of this project know no Node)
+    type Listen = (event: 'unhandledRejection', listener: (reason: unknown) => void) => void;
+    const node = (globalThis as unknown as { process: { on: Listen; off: Listen } }).process;
+    node.on('unhandledRejection', seen);
+    try {
+      details.open = true;
+      details.dispatchEvent(new Event('toggle'));
+      await vi.waitFor(() => expect(details.textContent).toContain('Transkript wird gelesen'));
+      details.dispatchEvent(new Event('toggle'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      release();
+      await vi.waitFor(() => expect(details.querySelectorAll('ol.cues li')).toHaveLength(2));
+      expect(m.hub.transcriptReads).toEqual(['pub/call']);
+      expect(rejected).toEqual([]);
+    } finally {
+      node.off('unhandledRejection', seen);
+    }
+  });
+
   it('says so when the transcript is none to read as text', async () => {
     const m = await ready();
     m.hub.transcriptAnswer = null;

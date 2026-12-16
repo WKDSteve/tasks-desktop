@@ -20,6 +20,7 @@
     cueText,
     cuesOf,
     isCallFile,
+    recapFromFile,
     recapHeading,
     recordingKind,
     type Cue,
@@ -164,8 +165,7 @@
       return;
     }
     try {
-      const read = cuesOf(await file.text());
-      recapText = cueText(read.cues);
+      recapText = recapFromFile(await file.text());
       recapDirty = true;
     } catch {
       app.tell('error', 'meeting.recap.file_failed');
@@ -174,7 +174,8 @@
 
   const readable = $derived(isCallFile(m.transcript) && /\.(vtt|srt|txt|md)$/i.test(m.transcript ?? ''));
   async function readTranscript(): Promise<void> {
-    if (lines !== null && lines !== 'none' && !('failed' in (lines as object))) return;
+    // Read once: again only after nothing could be read or the read failed; never while a read is on its way.
+    if (lines === 'loading' || (lines !== null && typeof lines === 'object' && 'cues' in lines)) return;
     lines = 'loading';
     try {
       const text = await app.meetingTranscript(id);

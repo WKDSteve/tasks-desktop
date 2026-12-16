@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CUES, callFileName, cueText, cuesOf, isCallFile, recapHeading, recordingKind } from './meetingCall';
+import { MAX_CUES, callFileName, cueText, cuesOf, isCallFile, recapFromFile, recapHeading, recordingKind } from './meetingCall';
+
+describe('the text a file gives the recap', () => {
+  it('keeps the paragraphs of a plain text and gives a timed one its lines with times', () => {
+    expect(recapFromFile('\uFEFF# Recap\r\n\r\nWe ship in March.\r\n\r\n- Rick: tests\r\n')).toBe('# Recap\n\nWe ship in March.\n\n- Rick: tests');
+    expect(recapFromFile('WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Rick>Hi</v>\n')).toBe('00:01 Rick: Hi');
+  });
+});
 
 describe('the lines of a transcript', () => {
   it('reads WebVTT: one line per cue with its time, the voice as speaker, ids and notes left out', () => {
