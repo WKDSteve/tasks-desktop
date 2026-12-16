@@ -10,8 +10,9 @@
 use super::*;
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 
-use crate::mail::Transport;
+use crate::mail::{Message, Transport};
 use crate::schedule::{self as plan, Due, Inputs, Scheduler, MEETING, MEETING_END, REMIND};
 
 /// The longest the job sleeps between two looks at the clock (a suspended PC wakes up with a clock that jumped).
@@ -193,49 +194,86 @@ async fn tell(job: &ScheduleJob, inputs: &Inputs, vault: &str) {
     let fresh = {
         let s = Arc::clone(&job.scheduler);
         let owned = vault.to_owned();
-        tokio::task::spawn_blocking(move || s.memory.take(&owned, due, now))
-            .await
-            .unwrap_or_default()
+        tokio::task::spawn_blocking(move || {
+            let fresh = s.memory.take(&owned, due, now);
+            fresh
+                .into_iter()
+                .map(|d| {
+                    let sent = s.memory.parts_sent(&owned, &d);
+                    (d, sent)
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .unwrap_or_default()
     };
+    // The mails of a round go out one after the other, and the first that fails ends them all: a refused login is
+    // tried once, not once per notice and address (an account could be locked). What was not tried stays owed.
+    let round = Arc::new(Round::default());
+    // A set up account owes its mails also while it rests: they go out when it sends again.
+    let mail = job.mail.clone().filter(|m| m.ready() || m.resting());
     let mut sending = tokio::task::JoinSet::new();
     let mut pending = Vec::new();
-    for d in fresh {
+    for (d, sent) in fresh {
         let shown = job.classes.shown(&d.area);
         let class = super::push::data_class(shown);
-        let push = job.push.clone().filter(|p| p.has_subscribers(d.kind));
-        let mails = if job.can_mail() {
+        let push = job
+            .push
+            .clone()
+            .filter(|p| p.has_subscribers(d.kind))
+            .filter(|_| !sent.iter().any(|p| p == PUSH));
+        let mails: Vec<(String, Message)> = if mail.is_some() {
             plan::mails(inputs, &d, &s.zone, shown, s.internal_links, s.lang)
+                .into_iter()
+                .map(|m| (mail_part(&m.to), m))
+                .filter(|(part, _)| !sent.contains(part))
+                .collect()
         } else {
             Vec::new()
         };
-        let mail = job.mail.clone().filter(|_| job.can_mail());
+        let mut owed: Vec<String> = mails.iter().map(|(part, _)| part.clone()).collect();
+        if push.is_some() {
+            owed.push(PUSH.to_owned());
+        }
+        // What went out, kept as it happens: a round cut off by its deadline loses none of it.
+        let delivered = Arc::new(Mutex::new(Vec::<String>::new()));
+        let got = Arc::clone(&delivered);
+        let mail = mail.clone().filter(|_| !mails.is_empty());
+        let round = Arc::clone(&round);
         let n = d.clone();
-        // Set as soon as anything got through, so that a round cut off by its deadline after the first of several
-        // mails does not hand the notice out again (the first address would get it twice).
-        let reached = Arc::new(AtomicBool::new(false));
-        let mark = Arc::clone(&reached);
         sending.spawn(async move {
+            let keep = |part: &str| {
+                got.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(part.to_owned())
+            };
             if let Some(push) = push {
                 // The beginning of a meeting is urgent: a phone in doze gets it now, not at its next window.
-                let sent = push
+                let told = push
                     .notify(n.kind, Some((n.id.as_str(), class)), n.kind == MEETING)
                     .await;
-                if sent.delivered > 0 {
-                    mark.store(true, Ordering::SeqCst);
+                if told.delivered > 0 {
+                    keep(PUSH);
                 }
             }
             if let Some(mail) = mail {
-                for message in &mails {
+                for (part, message) in &mails {
+                    let _one = round.mails.lock().await;
+                    if round.stopped.load(Ordering::SeqCst) || mail.resting() || !mail.ready() {
+                        break;
+                    }
                     match mail.send(message).await {
-                        Ok(()) => mark.store(true, Ordering::SeqCst),
+                        Ok(()) => keep(part),
                         Err(why) => {
-                            eprintln!("note: a mail of the scheduler was not sent: {why:.200}")
+                            round.stopped.store(true, Ordering::SeqCst);
+                            eprintln!("note: a mail of the scheduler was not sent: {why:.200}");
+                            break;
                         }
                     }
                 }
             }
         });
-        pending.push((d, reached));
+        pending.push((d, owed, delivered));
     }
     let deadline = tokio::time::sleep(super::push::SEND_DEADLINE);
     tokio::pin!(deadline);
@@ -250,19 +288,43 @@ async fn tell(job: &ScheduleJob, inputs: &Inputs, vault: &str) {
             }
         }
     }
-    // What reached nobody, also what did not end in time with nothing through yet, is handed out again (a phone may
-    // then see it twice, rather than never). What reached somebody before the deadline is not: its mails would go to
-    // the addresses that have it already.
-    let unsent: Vec<Due> = pending
-        .into_iter()
-        .filter(|(_, reached)| !reached.load(Ordering::SeqCst))
-        .map(|(due, _)| due)
-        .collect();
-    if !unsent.is_empty() {
+    // Each part that went out is kept, so that it never goes out twice; a notice that still owes a part (a phone
+    // that was not reached, an address whose mail failed, was not tried or did not end in time) is handed out again
+    // and sends only that part (a phone may then see it twice when its push service answered late, rather than never).
+    let mut kept = Vec::new();
+    let mut unsent = Vec::new();
+    for (d, owed, delivered) in pending {
+        let delivered = delivered
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if owed.iter().any(|part| !delivered.contains(part)) {
+            unsent.push(d.clone());
+        }
+        kept.extend(delivered.into_iter().map(|part| (d.clone(), part)));
+    }
+    if !kept.is_empty() || !unsent.is_empty() {
         let s = Arc::clone(&job.scheduler);
         let owned = vault.to_owned();
-        let _ = tokio::task::spawn_blocking(move || s.memory.unsent(&owned, &unsent)).await;
+        let _ = tokio::task::spawn_blocking(move || s.memory.settle(&owned, &kept, &unsent)).await;
     }
+}
+
+/// The part of a notice that is its push to the phones.
+const PUSH: &str = "push";
+
+/// The part of a notice that is its mail to `to` (an address in any spelling is one).
+fn mail_part(to: &str) -> String {
+    format!("mail:{}", to.to_lowercase())
+}
+
+/// What the notices of one round share.
+#[derive(Default)]
+struct Round {
+    /// One mail at a time.
+    mails: tokio::sync::Mutex<()>,
+    /// A mail failed: no more in this round.
+    stopped: AtomicBool,
 }
 
 #[cfg(test)]
@@ -330,6 +392,7 @@ mod tests {
         AtomicBool,
         AtomicUsize,
         Mutex<Option<String>>,
+        Mutex<Option<String>>,
     );
 
     impl Outbox {
@@ -346,13 +409,28 @@ mod tests {
         fn stall(&self, to: &str) {
             *self.4.lock().unwrap() = Some(to.to_owned());
         }
+        fn unstall(&self) {
+            *self.4.lock().unwrap() = None;
+        }
+        /// A mail to `to` is refused (one address of a server that takes the others).
+        fn refuse(&self, to: Option<&str>) {
+            *self.5.lock().unwrap() = to.map(str::to_owned);
+        }
     }
 
     impl Transport for Outbox {
         fn send<'a>(&'a self, message: &'a Message) -> BoxFuture<'a, Result<(), String>> {
             self.3.fetch_add(1, Ordering::SeqCst);
-            if self.1.load(Ordering::SeqCst) {
-                return Box::pin(async { Err("the mail server refused the login".to_owned()) });
+            if self.1.load(Ordering::SeqCst)
+                || self.5.lock().unwrap().as_deref() == Some(message.to.as_str())
+            {
+                // As the real account: the refusal takes a moment (a login over the network), then it rests until a
+                // test lets it go on.
+                return Box::pin(async {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    self.2.store(true, Ordering::SeqCst);
+                    Err("the mail server refused the login".to_owned())
+                });
             }
             if self.4.lock().unwrap().as_deref() == Some(message.to.as_str()) {
                 return Box::pin(async {
@@ -637,13 +715,17 @@ mod tests {
         r.outbox.failing(true);
         r.set("2026-11-24T08:00");
         pass(61).await;
-        assert_eq!(r.outbox.tries(), 2, "both addresses tried once");
+        assert_eq!(
+            r.outbox.tries(),
+            1,
+            "the first refusal ends the mails of the round"
+        );
         r.outbox.rest(true);
         r.set("2026-11-24T08:05");
         pass(61).await;
         r.set("2026-11-24T08:10");
         pass(61).await;
-        assert_eq!(r.outbox.tries(), 2, "nothing while the account rests");
+        assert_eq!(r.outbox.tries(), 1, "nothing while the account rests");
         // Rested and working again: the mail that reached nobody goes out on the same day, once.
         r.outbox.failing(false);
         r.outbox.rest(false);
@@ -689,6 +771,114 @@ mod tests {
         pass(61).await;
         let to: Vec<String> = r.mails().iter().map(|m| m.to.clone()).collect();
         assert_eq!(to, ["me@example.org"], "the first address has it once");
-        assert_eq!(r.outbox.tries(), 2, "the notice is not handed out again");
+        assert!(
+            r.outbox.tries() > 2,
+            "the second address is still owed and tried again"
+        );
+    }
+
+    /// A task with a reminder at 09:00 on 2026-11-24 to `to` (a push to the phones and a mail to each address).
+    fn at_nine(id: &str, to: &[&str]) -> serde_json::Value {
+        json!({ "id": id, "area": "pub", "title": "Call", "status": "open", "remind": "2026-11-24", "remind_at": "09:00", "remind_to": to })
+    }
+
+    fn sent_to(r: &Rig) -> Vec<String> {
+        r.mails().iter().map(|m| m.to.clone()).collect()
+    }
+
+    fn pushes(r: &Rig) -> usize {
+        r.told().iter().filter(|e| *e == E_REMIND).count()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_login_is_tried_once_in_a_round_of_many_notices_and_addresses() {
+        let r = rig(
+            "schedule-job-one-login",
+            "2026-11-24T07:59",
+            json!([
+                { "id": "pub/a", "area": "pub", "title": "A", "status": "open", "remind": "2026-11-24", "remind_to": ["a1@example.org", "a2@example.org", "a3@example.org"] },
+                { "id": "pub/b", "area": "pub", "title": "B", "status": "open", "remind": "2026-11-24", "remind_to": ["b1@example.org", "b2@example.org"] },
+                { "id": "pub/c", "area": "pub", "title": "C", "status": "open", "remind": "2026-11-24", "remind_to": ["c1@example.org", "c2@example.org"] },
+            ]),
+            json!([]),
+        )
+        .await;
+        r.outbox.failing(true);
+        r.set("2026-11-24T08:00");
+        pass(61).await;
+        assert_eq!(
+            r.outbox.tries(),
+            1,
+            "one login, not one per notice and address"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_second_address_gets_its_mail_later_and_the_first_not_again() {
+        let r = rig(
+            "schedule-job-second-later",
+            "2026-11-24T08:59",
+            json!([at_nine("pub/call", &["me@example.org", "you@example.org"])]),
+            json!([]),
+        )
+        .await;
+        r.outbox.refuse(Some("you@example.org"));
+        r.set("2026-11-24T09:00");
+        pass(61).await;
+        assert_eq!(sent_to(&r), ["me@example.org"]);
+        r.outbox.refuse(None);
+        r.outbox.rest(false);
+        r.set("2026-11-24T09:01");
+        pass(61).await;
+        r.set("2026-11-24T09:02");
+        pass(61).await;
+        assert_eq!(sent_to(&r), ["me@example.org", "you@example.org"]);
+        assert_eq!(pushes(&r), 1, "the phone has it once");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_mail_cut_off_by_the_deadline_after_the_push_comes_later_and_the_push_not_again() {
+        let r = rig(
+            "schedule-job-mail-after-push",
+            "2026-11-24T08:59",
+            json!([at_nine("pub/call", &["me@example.org"])]),
+            json!([]),
+        )
+        .await;
+        r.outbox.stall("me@example.org");
+        r.set("2026-11-24T09:00");
+        pass(61).await;
+        assert_eq!(pushes(&r), 1);
+        assert!(r.mails().is_empty());
+        r.outbox.unstall();
+        r.set("2026-11-24T09:01");
+        pass(61).await;
+        r.set("2026-11-24T09:02");
+        pass(61).await;
+        assert_eq!(sent_to(&r), ["me@example.org"]);
+        assert_eq!(pushes(&r), 1, "the phone has it once");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_resting_account_mails_later_what_the_push_already_told() {
+        let r = rig(
+            "schedule-job-mail-after-rest",
+            "2026-11-24T08:59",
+            json!([at_nine("pub/call", &["me@example.org"])]),
+            json!([]),
+        )
+        .await;
+        r.outbox.rest(true);
+        r.set("2026-11-24T09:00");
+        pass(61).await;
+        assert_eq!(pushes(&r), 1);
+        assert_eq!(r.outbox.tries(), 0, "nothing while the account rests");
+        r.outbox.rest(false);
+        r.set("2026-11-24T09:15");
+        pass(61).await;
+        r.set("2026-11-24T09:16");
+        pass(61).await;
+        assert_eq!(sent_to(&r), ["me@example.org"]);
+        assert_eq!(pushes(&r), 1, "the phone has it once");
     }
 }

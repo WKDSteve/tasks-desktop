@@ -918,9 +918,12 @@ start with a message instead of being used.
   class `public` or `internal` (fail closed, decision 2026-11-13), once per task and day (`schedule.json`), and with
   the same limit of 60 an hour. After a mail failed the scheduler rests for 15 minutes (`smtp::REST_AFTER_FAILURE`):
   a refused login is not tried every minute. The last failure (its time and its one line) is in `GET mail_account`
-  as `last_failure` until a mail goes out or the account changes. A notice counts as sent as soon as one of its
-  addresses has it: a round cut off by its time limit (45 s) after the first of several mails does not mail that
-  address again.
+  as `last_failure` until a mail goes out or the account changes. The mails of one round go out one after the other,
+  and the first that fails ends them: a refused login is tried once a round, not once per notice and address.
+  `schedule.json` keeps each part of a notice that went out (its push, the mail to each address, an address in any
+  spelling is one): a notice that still owes a part (an address whose mail failed or was cut off by the round's time
+  limit of 45 s, a mail while the account rests) is handed out again and sends only that part, so nothing goes out
+  twice and nothing is lost while it is due. Manual sends from *Reminders* and the scheduler share the 60 an hour.
 
 ## Contacts (`GET /api/tasks/contacts`, `contact`; the operations `contact_new`, `contact_set`)
 

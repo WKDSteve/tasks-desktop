@@ -201,11 +201,14 @@ fn text(v: &Value, key: &str) -> Option<String> {
 }
 
 fn addresses(v: &Value) -> Vec<String> {
+    // One address in two spellings (`Anna@` and `anna@`) is one mailbox: it gets one mail, in its first spelling.
+    let mut seen = std::collections::BTreeSet::new();
     v.as_array()
         .map(|list| {
             list.iter()
                 .filter_map(Value::as_str)
                 .filter(|a| crate::mail::valid_address(a))
+                .filter(|a| seen.insert(a.to_lowercase()))
                 .take(10)
                 .map(str::to_owned)
                 .collect()
@@ -563,6 +566,41 @@ impl Memory {
             out.sort_by(|a, b| (a.at, &a.id, a.kind).cmp(&(b.at, &b.id, b.kind)));
             out
         })
+    }
+
+    /// The parts of `due` that went out already for `vault` (a phone, `push`; a mail, `mail:<address>`): a notice
+    /// handed out again sends only the rest.
+    #[must_use]
+    pub fn parts_sent(&self, vault: &str, due: &Due) -> Vec<String> {
+        let prefix = format!("{}#", due.key);
+        self.state.lock().map_or_else(
+            |_| Vec::new(),
+            |state| {
+                state.vaults.get(vault).map_or_else(Vec::new, |sent| {
+                    sent.range(prefix.clone()..)
+                        .take_while(|(k, _)| k.starts_with(&prefix))
+                        .map(|(k, _)| k[prefix.len()..].to_owned())
+                        .collect()
+                })
+            },
+        )
+    }
+
+    /// After a round of `vault`: keep the parts that went out (`(due, part)`), and take back the notices that still owe
+    /// a part (the next look hands them out again while they are due, and sends only what is missing).
+    pub fn settle(&self, vault: &str, delivered: &[(Due, String)], unsent: &[Due]) {
+        if delivered.is_empty() && unsent.is_empty() {
+            return;
+        }
+        self.change(|state| {
+            let sent = state.vaults.entry(vault.to_owned()).or_default();
+            for (d, part) in delivered {
+                sent.insert(format!("{}#{part}", d.key), d.at.as_second());
+            }
+            for d in unsent {
+                sent.remove(&d.key);
+            }
+        });
     }
 
     /// Take back notices of `vault` that reached nobody: the next look hands them out again (while they are due).
@@ -1356,6 +1394,19 @@ mod tests {
         assert_eq!(
             shown(&look(&memory, &moved, at("2026-11-24T23:30"))),
             [one(REMIND, "a/t", "2026-11-24 11:00")]
+        );
+    }
+
+    #[test]
+    fn an_address_in_two_spellings_is_one_mailbox() {
+        assert_eq!(
+            addresses(&json!([
+                "Anna@Example.org",
+                "anna@example.org",
+                "bob@example.org",
+                "BOB@example.org"
+            ])),
+            ["Anna@Example.org", "bob@example.org"]
         );
     }
 

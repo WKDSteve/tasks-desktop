@@ -400,6 +400,8 @@ the addresses the item names:
   the day's one notice for it. When a mail fails, the dialog *Mail account* and the view *Reminders* say so with the
   hub's one line, and the scheduler leaves the account alone for 15 minutes before it tries again (a refused login
   tried every minute could get the account locked); a change of the account or its password tries again at once.
+  A mail that did not go out (its address refused, the account resting) comes later the same day; an address that has
+  it, or a phone that was told, gets nothing twice.
 
 A `cancelled` or `done` meeting tells nothing; a moved meeting is told at its new time. Times without `tz` are this
 PC's; with `tz` (an IANA zone) they are converted, a time the clock skips or shows twice at a change of summer time is
