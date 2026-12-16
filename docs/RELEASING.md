@@ -28,7 +28,8 @@ person without administrator rights or with a program that is not signed.
 ## Steps
 
 1. **Main is green** (the `ci` workflow, all jobs), the engine pin `engine.lock` is the one you mean.
-2. **Bump the version** in `crates/tasks-hub/Cargo.toml`, in its own commit, and push it. The tag
+2. **Bump the version** in `crates/tasks-hub/Cargo.toml`, in its own commit, and land it on `main` with `testing ci land <sha>` (a direct push of `main` is
+   refused by the pre-push hook: the commit goes to a branch `ci/<name>`, and `main` moves on after its CI is green). The tag
    must be `v` plus exactly that version; the workflow refuses otherwise.
 3. **Wait for the CI of that commit.** The workflow looks for a green `ci` run of the very commit
    that the tag points at and stops without one. On `main` a started `ci` run is finished, never cancelled by a

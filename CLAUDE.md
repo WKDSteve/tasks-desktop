@@ -1,7 +1,8 @@
 # tasks-desktop (Rust-Hub + Svelte-Oberfläche zu tasks.nvim)
 
-CI, Rolling-Bau und Release laufen auf dem selbst gehosteten Windows-Runner (nur Windows, kein
-`pull_request`-Trigger; siehe `docs/RELEASING.md`). Hub und Oberfläche rechnen keine Regeln der Tasks: das tut die
+Die CI (`ci.yml`) läuft gehostet auf `main` und `ci/**` (Landeweg `testing ci land`, siehe „Nie“), kein
+`pull_request`-Trigger; nur Rolling-Bau und Release brauchen für ihr Windows-Leg den selbst gehosteten Runner (siehe
+`docs/RELEASING.md`). Hub und Oberfläche rechnen keine Regeln der Tasks: das tut die
 Engine (`tasks.nvim`), die Seite zeigt nur (Regel WEB-13). Übergabe und Regelwerk:
 `tasks-desktop-stand-*_HANDOVER.md`, `rules-vault/rulesets/native`.
 
@@ -237,6 +238,13 @@ pnpm web:build && PLAYWRIGHT_BROWSERS_PATH="$PWD/node_modules/.cache/ms-playwrig
 
 - Den Hub nicht aus einer Claude-Sitzung installieren oder starten
   (`tasks-hub install|start|autostart`): die Claude-App leitet AppData und HKCU um.
-- Keine Pull Requests: fertig, committen, pullen, auf `main` pushen. Vor dem Push
-  `git log origin/main..HEAD` ansehen. Keine Co-Autorenschaft von Claude.
-- Git: In einer Cloud-Sitzung (`CLAUDE_CODE_REMOTE` gesetzt) nie auf `main` pushen, nur auf den eigenen Branch `claude/…`; gelandet wird lokal per Rebase, der Geräteschlüssel signiert dabei (`GIT-09`). Das „auf main pushen“ (`GIT-01`) gilt nur lokal.
+- Keine Pull Requests und kein direkter Push auf `main`: fertig, committen, auf `origin/main` rebasen und landen mit
+  `nvim -n -i NONE --headless -u NONE -l $REPOS_DIR/testing.nvim/scripts/testing.lua ci land <sha>` (aus einem
+  Worktree mit `--root=<worktree>`). Das schiebt den Commit auf einen Prüf-Branch `ci/<repo>-<sha>`, wartet auf die
+  gehostete CI (`ci.yml` läuft auch auf `ci/**`) und spult `main` erst nach Grün vor (`CI-05`). Der pre-push-Hook
+  (`testing ci hook guard`) weist einen direkten Push von `main` ab, sobald der Workflow auf `ci/**` läuft;
+  `TESTING_DIRECT_PUSH=1` nur im Notfall und auf Stefans Wort. `.testing.lua` braucht dafür kein
+  `ci.workflow.land = true`: `ci.yml` ist von Hand geschrieben, nicht von `testing init --workflow` erzeugt, und Hook
+  wie `ci land` lesen den Trigger `ci/**` aus der Workflow-Datei selbst. Vor dem Landen `git log origin/main..HEAD`
+  ansehen. Keine Co-Autorenschaft von Claude.
+- Git: In einer Cloud-Sitzung (`CLAUDE_CODE_REMOTE` gesetzt) nie auf `main` pushen, nur auf den eigenen Branch `claude/…`; gelandet wird lokal per Rebase, der Geräteschlüssel signiert dabei (`GIT-09`), dann wie oben mit `ci land`.
