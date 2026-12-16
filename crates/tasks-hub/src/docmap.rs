@@ -2,21 +2,19 @@
 //!
 //! A task names code in one of two ways: a fenced block of the language `code-ref` in its body (the schema `code-ref/1`
 //! of appkit: repo, file, lines) or, older, a ref `<file>:<first>[-<last>]` that tasks.nvim writes. Both are untrusted
-//! input: this module reads them with the rules of the schema (one spelling of a path, nothing that leaves the
-//! repository), the hub finds the repo among the tiles of this device, and docmap-desktop is started with the folder
-//! and `<file>:<lines>` as separate arguments (`docmap-desktop --open-at <project> <file>:<first>[-<last>]`). The page
+//! input: the blocks are found and checked by the shared port of the schema (`appkit_core::code_ref`, the same rules in
+//! every app: one spelling of a path, nothing that leaves the repository), and the file of a ref goes through the same
+//! check. The hub finds the repo among the tiles of this device, and docmap-desktop is started with the folder and
+//! `<file>:<lines>` as separate arguments (`docmap-desktop --open-at <project> <file>:<first>[-<last>]`). The page
 //! sees the repo's name and the label of the place, never a path of this machine.
 
 use std::path::{Path, PathBuf};
 
+use appkit_core::code_ref;
 use serde_json::Value;
 
-/// The largest block that is read (the text between the fences), as the schema says.
-const MAX_BLOCK_BYTES: usize = 64 * 1024;
 /// The most places of one task that are looked at.
 pub const MAX_REFS: usize = 8;
-/// The longest path of a place.
-const MAX_FILE: usize = 300;
 /// The longest node name the page of a repo is opened at (the limit of `appkit_hub::browser::open_index_html`; a longer
 /// name opens the page without a fragment).
 const MAX_NODE: usize = 128;
@@ -25,8 +23,6 @@ const DOCMAP_CONFIG: &str = ".docmap.json";
 const DEFAULT_OUT_DIR: &str = "docs/map";
 /// The largest `.docmap.json` that is read.
 const MAX_CONFIG_BYTES: u64 = 256 * 1024;
-/// The largest line number of the schema.
-const MAX_LINE: u64 = 10_000_000;
 
 /// A place in code, as the task names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,120 +49,54 @@ impl CodeRef {
     }
 }
 
-/// Why `file` is not a repository-relative path in the one spelling of `code-ref/1`; none when it is one.
-#[must_use]
-pub fn path_error(file: &str) -> Option<&'static str> {
-    if file.is_empty() || file.len() > MAX_FILE {
-        return Some("the path is empty or too long");
-    }
-    if file
-        .chars()
-        .any(|c| c == '\\' || c == ':' || c.is_control())
-    {
-        return Some("the path holds a backslash, a colon or a control character");
-    }
-    if file.starts_with('/') || file.starts_with('~') || file.contains('$') || file.contains('%') {
-        return Some("the path is not relative to the repository");
-    }
-    if file
-        .split('/')
-        .any(|part| part.is_empty() || part == "." || part == "..")
-    {
-        return Some("the path has an empty, a . or a .. part");
-    }
-    None
-}
-
-fn valid_repo(repo: &str) -> bool {
-    let mut chars = repo.chars();
-    chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
-        && repo.len() <= 100
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-}
-
-fn hex_sha(sha: &str) -> bool {
-    matches!(sha.len(), 40 | 64)
-        && sha
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
-
-fn has_control(value: &Value) -> bool {
-    let bad = |s: &str| {
-        s.chars()
-            .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
-    };
-    match value {
-        Value::String(s) => bad(s),
-        Value::Array(items) => items.iter().any(has_control),
-        Value::Object(map) => map.iter().any(|(k, v)| bad(k) || has_control(v)),
-        _ => false,
-    }
+/// Why `file` is refused as the path of a place, in the words of `code-ref/1`; none when it may be used. The path is
+/// checked by the port of the schema itself (a minimal document around it), so a ref of tasks.nvim and a block follow
+/// one rule.
+fn path_problem(file: &str) -> Option<String> {
+    let doc = serde_json::json!({ "schema": code_ref::SCHEMA, "repo": "x", "file": file, "lines": [1, 1] });
+    code_ref::problems(doc.to_string().as_bytes())
+        .into_iter()
+        .next()
 }
 
 fn line_of(value: &Value) -> Option<u32> {
     value
         .as_u64()
-        .filter(|n| (1..=MAX_LINE).contains(n))
+        .filter(|&n| n >= 1 && i128::from(n) <= code_ref::MAX_LINE)
         .and_then(|n| u32::try_from(n).ok())
 }
 
-/// One `code-ref/1` block, or why it is refused (a block that fails is used for nothing).
+/// One `code-ref/1` block, or why it is refused (a block that fails is used for nothing). The check is the one of
+/// `appkit_core::code_ref::problems`; only a block without a problem is read.
 ///
 /// # Errors
 ///
-/// The first problem, in words.
+/// The first problem, in the words of the schema.
 pub fn from_block(text: &str) -> Result<CodeRef, String> {
-    if text.len() > MAX_BLOCK_BYTES {
-        return Err("the block is larger than 64 KiB".to_owned());
+    if let Some(first) = code_ref::problems(text.as_bytes()).into_iter().next() {
+        return Err(first);
     }
-    let doc: Value = serde_json::from_str(text).map_err(|_| "the block is no JSON".to_owned())?;
-    let Some(map) = doc.as_object() else {
-        return Err("the block is no object".to_owned());
+    let doc: Value = serde_json::from_str(text).map_err(|_| "not JSON in UTF-8".to_owned())?;
+    let text_of = |key: &str| doc.get(key).and_then(Value::as_str).map(str::to_owned);
+    let (Some(repo), Some(file)) = (text_of("repo"), text_of("file")) else {
+        return Err("repo or file is missing".to_owned());
     };
-    if map.get("schema").and_then(Value::as_str) != Some("code-ref/1") {
-        return Err("the schema is not code-ref/1".to_owned());
-    }
-    if has_control(&doc) {
-        return Err("a text holds a control character".to_owned());
-    }
-    let repo = map
-        .get("repo")
-        .and_then(Value::as_str)
-        .filter(|r| valid_repo(r))
-        .ok_or("repo is missing or no plain name")?;
-    let file = map
-        .get("file")
-        .and_then(Value::as_str)
-        .ok_or("file is missing")?;
-    if let Some(why) = path_error(file) {
-        return Err(why.to_owned());
-    }
-    let lines = map
-        .get("lines")
-        .and_then(Value::as_array)
-        .filter(|l| l.len() == 2)
-        .ok_or("lines is not two numbers")?;
-    let (Some(first), Some(last)) = (line_of(&lines[0]), line_of(&lines[1])) else {
+    let lines = doc.get("lines").and_then(Value::as_array);
+    let (Some(first), Some(last)) = (
+        lines.and_then(|l| l.first()).and_then(line_of),
+        lines.and_then(|l| l.get(1)).and_then(line_of),
+    ) else {
         return Err("lines are not two line numbers".to_owned());
     };
-    if first > last {
-        return Err("lines are not in order".to_owned());
-    }
-    match map.get("sha") {
-        None | Some(Value::Null) => {}
-        Some(Value::String(sha)) if hex_sha(sha) => {}
-        Some(_) => return Err("sha is not a commit".to_owned()),
-    }
-    let node = map
+    let node = doc
         .get("docmap")
         .and_then(|d| d.get("node"))
         .and_then(Value::as_str)
         .filter(|n| !n.is_empty() && n.len() <= MAX_NODE)
         .map(str::to_owned);
     Ok(CodeRef {
-        repo: Some(repo.to_owned()),
-        file: file.to_owned(),
+        repo: Some(repo),
+        file,
         first,
         last,
         node,
@@ -178,7 +108,7 @@ pub fn from_block(text: &str) -> Result<CodeRef, String> {
 #[must_use]
 pub fn from_ref(text: &str) -> Option<CodeRef> {
     let (file, lines) = text.rsplit_once(':')?;
-    if path_error(file).is_some() {
+    if path_problem(file).is_some() {
         return None;
     }
     let (first, last) = match lines.split_once('-') {
@@ -201,59 +131,11 @@ pub fn from_ref(text: &str) -> Option<CodeRef> {
     })
 }
 
-/// The text of every fenced block of the language `code-ref` in `body`, in order. A fence is three or more backticks
-/// (up to three spaces before them) and closes with at least as many; a block of another language is skipped whole, so
-/// a `code-ref` inside it is text; an unclosed block is dropped.
-#[must_use]
-pub fn blocks(body: &str) -> Vec<String> {
-    let mut found = Vec::new();
-    // The open fence: its length, whether it is ours, the lines so far.
-    let mut open: Option<(usize, bool, Vec<&str>)> = None;
-    for line in body.lines() {
-        let stripped = line.trim_start_matches(' ');
-        let indent = line.len() - stripped.len();
-        let ticks = stripped.bytes().take_while(|&b| b == b'`').count();
-        let rest = &stripped[ticks..];
-        match &mut open {
-            Some((len, ours, lines)) => {
-                if indent <= 3 && ticks >= *len && rest.trim().is_empty() {
-                    if *ours {
-                        found.push(lines.join("\n"));
-                    }
-                    open = None;
-                } else if *ours {
-                    lines.push(line);
-                }
-            }
-            None => {
-                if indent <= 3 && ticks >= 3 && !rest.contains('`') {
-                    open = Some((ticks, rest.trim() == "code-ref", Vec::new()));
-                }
-            }
-        }
-    }
-    found
-}
-
-/// The body of a task without its front matter, should the engine hand it over with one.
-fn without_front_matter(body: &str) -> &str {
-    let Some(rest) = body.strip_prefix("---") else {
-        return body;
-    };
-    match rest.find("\n---") {
-        Some(end) if rest.starts_with(['\n', '\r']) => {
-            let tail = &rest[end + 4..];
-            tail.split_once('\n').map_or("", |(_, t)| t)
-        }
-        _ => body,
-    }
-}
-
 /// The places a task names: its `code-ref` blocks first (a block that fails is left out), then its refs of the form
 /// `<file>:<lines>` that no block already names; at most [`MAX_REFS`].
 #[must_use]
 pub fn collect(body: &str, refs: &[String]) -> Vec<CodeRef> {
-    let mut found: Vec<CodeRef> = blocks(without_front_matter(body))
+    let mut found: Vec<CodeRef> = code_ref::blocks(body)
         .iter()
         .filter_map(|text| from_block(text).ok())
         .collect();
@@ -290,7 +172,7 @@ pub fn page_relative(folder: &Path) -> Option<String> {
         Err(_) => DEFAULT_OUT_DIR.to_owned(),
     };
     let out_dir = out_dir.strip_prefix("./").unwrap_or(&out_dir);
-    if out_dir.is_empty() || path_error(out_dir).is_some() {
+    if out_dir.is_empty() || path_problem(out_dir).is_some() {
         return None;
     }
     Some(format!("{out_dir}/index.html"))
@@ -314,8 +196,8 @@ fn name_of(folder: &Path) -> Option<String> {
 /// which its file is. The file must be a plain file inside the folder (a link out of it is refused).
 #[must_use]
 pub fn resolve(place: &CodeRef, folders: &[PathBuf]) -> Resolved {
-    if let Some(why) = path_error(&place.file) {
-        return Resolved::Refused(why);
+    if path_problem(&place.file).is_some() {
+        return Resolved::Refused("the path is not a plain path inside the repo");
     }
     let holds = |folder: &PathBuf| crate::editor::file_in_vault(folder, &place.file).is_ok();
     let candidates: Vec<&PathBuf> = match &place.repo {
@@ -372,7 +254,7 @@ mod tests {
         }
         let huge = format!(
             r#"{{ "schema": "code-ref/1", "repo": "x", "file": "a", "lines": [1, 1], "excerpt": "{}" }}"#,
-            "x".repeat(MAX_BLOCK_BYTES)
+            "x".repeat(code_ref::MAX_BYTES)
         );
         assert!(from_block(&huge).is_err());
     }
@@ -433,8 +315,88 @@ mod tests {
             "## Kontext\n\n```code-ref\n{GOOD}\n```\n\n```json\n{GOOD}\n```\n\n````md\n```code-ref\n{GOOD}\n```\n````\n\n```code-ref\n{GOOD}\n"
         );
         // One block: the json block and the one inside the longer fence are text, the unclosed one is dropped.
-        assert_eq!(blocks(&body).len(), 1);
         assert_eq!(collect(&body, &[]).len(), 1);
+    }
+
+    /// `schemas/code-ref/1/examples/task-body.md` of appkit v0.109.0, the golden of a task body.
+    const GOLDEN_BODY: &str = r#"---
+title: "Example task with two code references"
+status: open
+---
+
+Why `find.node` misses a namespace.
+
+## Kontext
+
+```code-ref
+{
+  "schema": "code-ref/1",
+  "repo": "docmap.nvim",
+  "sha": "0123456789abcdef0123456789abcdef01234567",
+  "file": "lua/docmap/core/find.lua",
+  "lines": [22, 41],
+  "symbol": "docmap.core.find.node",
+  "docmap": { "node": "docmap.core.find", "fn": "node" }
+}
+```
+
+A block of another language is not a reference, whatever it holds:
+
+```json
+{ "schema": "code-ref/1", "repo": "x", "file": "/etc/passwd", "lines": [1, 1] }
+```
+
+```code-ref
+{ "schema": "code-ref/1", "repo": "appkit", "file": "tools/check-wkd-intent.py", "lines": [90, 90] }
+```
+"#;
+
+    #[test]
+    fn the_golden_task_body_gives_its_two_places() {
+        let places = collect(GOLDEN_BODY, &[]);
+        assert_eq!(
+            places
+                .iter()
+                .map(|p| (p.repo.as_deref(), p.at(), p.node.as_deref()))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    Some("docmap.nvim"),
+                    "lua/docmap/core/find.lua:22-41".to_owned(),
+                    Some("docmap.core.find")
+                ),
+                (
+                    Some("appkit"),
+                    "tools/check-wkd-intent.py:90".to_owned(),
+                    None
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_block_the_schema_refuses_is_used_for_nothing_and_the_others_stay() {
+        // Each of these breaks a rule of code-ref/1 that only the shared port knows (a .. path, a class, a docmap node
+        // that leaves the repo, a flag that is no boolean, a language that is no plain name).
+        let refused = [
+            r#"{ "schema": "code-ref/1", "repo": "x", "file": "lua/../a.lua", "lines": [1, 1] }"#,
+            r#"{ "schema": "code-ref/1", "repo": "x", "file": "a.lua", "lines": [1, 1], "class": "secret" }"#,
+            r#"{ "schema": "code-ref/1", "repo": "x", "file": "a.lua", "lines": [1, 1], "docmap": { "node": "/etc" } }"#,
+            r#"{ "schema": "code-ref/1", "repo": "x", "file": "a.lua", "lines": [1, 1], "dirty": "yes" }"#,
+            r#"{ "schema": "code-ref/1", "repo": "x", "file": "a.lua", "lines": [1, 1], "lang": "Lua Script" }"#,
+        ];
+        for bad in refused {
+            assert!(from_block(bad).is_err(), "{bad} was accepted");
+            let body = format!("```code-ref\n{GOOD}\n```\n\n```code-ref\n{bad}\n```\n");
+            assert_eq!(
+                collect(&body, &[])
+                    .iter()
+                    .map(CodeRef::at)
+                    .collect::<Vec<_>>(),
+                ["lua/a.lua:22-41"],
+                "{bad}"
+            );
+        }
     }
 
     #[test]
@@ -521,7 +483,7 @@ mod tests {
             ),
             (
                 place(Some("one"), "../x"),
-                "the path has an empty, a . or a .. part",
+                "the path is not a plain path inside the repo",
             ),
         ] {
             assert_eq!(resolve(&p, &folders), Resolved::Refused(why));
