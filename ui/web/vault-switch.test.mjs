@@ -162,7 +162,7 @@ test("filter, order, view, lists and the rest of a vault are kept per vault; the
   assert.equal(b.getItem('tasks-desktop.view'), 'list');
   assert.equal(b.getItem('tasks-desktop.lang'), 'de', "the language is the person's");
   assert.equal(prefs.getItem('tasks-desktop.filter'), null, 'nothing under the plain key');
-  for (const key of ['filter', 'sort', 'view', 'view-open', 'lists', 'folds', 'graph-order', 'frecency', 'defaults']) {
+  for (const key of ['filter', 'sort', 'view', 'view-open', 'lists', 'folds', 'graph-order', 'frecency', 'defaults', 'minutes-drafts']) {
     assert.ok(VAULT_KEYS.includes(`tasks-desktop.${key}`), key);
   }
   // A folder the browser could not remember keeps them apart from the others, never under the plain key.

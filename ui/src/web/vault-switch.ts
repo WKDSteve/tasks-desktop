@@ -141,8 +141,9 @@ export function takeSwitch(tab: TabStorage): string | null {
 
 /**
  * The keys of the preferences that belong to a vault: the filter, the order, the view (and the task open in it), the
- * named lists, the folded groups, the order of the graph, what the palette ranks (task ids among it) and the start
- * view. Everything else (language, theme, columns, sizes) is the person's, the same in every vault.
+ * named lists, the folded groups, the order of the graph, what the palette ranks (task ids among it), the start view and
+ * the entries of the minutes not written yet (kept by meeting id, and another vault may hold a meeting of the same id).
+ * Everything else (language, theme, columns, sizes) is the person's, the same in every vault.
  */
 export const VAULT_KEYS: readonly string[] = [
   'tasks-desktop.filter',
@@ -154,6 +155,7 @@ export const VAULT_KEYS: readonly string[] = [
   'tasks-desktop.graph-order',
   'tasks-desktop.frecency',
   'tasks-desktop.defaults',
+  'tasks-desktop.minutes-drafts',
 ];
 
 type Prefs = Pick<Storage, 'getItem' | 'setItem'>;
