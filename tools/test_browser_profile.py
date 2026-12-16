@@ -2,6 +2,7 @@ import importlib.util
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -108,6 +109,10 @@ class RunSheets(unittest.TestCase):
 
     def test_the_command_runs_the_sheets_of_the_ci(self):
         # the step and the job run the same sheets: run-sheets hands ci_sheets to the script, which here only echoes
+        if shutil.which("nvim") is None:
+            why = "no nvim on this machine (job hygiene): the tests of sheets_argv check the command"
+            print(f"n/a  {why}")  # CI-16: a case that does not apply says so in the output
+            self.skipTest(why)
         with tempfile.TemporaryDirectory(prefix="tasks-desktop-browser-profile-") as tmp:
             script = pathlib.Path(tmp, "echo.lua")
             script.write_text('io.write(table.concat(arg, " "))\n', encoding="utf-8")
