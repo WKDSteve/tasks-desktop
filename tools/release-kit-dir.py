@@ -21,7 +21,8 @@ def main():
     result = subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--locked"],
         capture_output=True,
-        text=True,
+        # cargo writes UTF-8; the code page of a Windows runner (cp1252) has no character for some of its bytes.
+        encoding="utf-8",
         check=False,
     )
     if result.returncode != 0:
