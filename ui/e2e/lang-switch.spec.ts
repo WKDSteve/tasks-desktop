@@ -160,6 +160,16 @@ const VIEW_BATCH = 6;
 const marked = (names: readonly (string | RegExp)[]): (string | RegExp)[] =>
   names.map((n) => (typeof n === 'string' ? new RegExp(`^\\W*${n}$`) : n));
 const VIEW_WORDS = (lang: string) => new RegExp(`/assets/i18n-views-${lang}-[^/]+\\.js$`);
+// What `Lazy` drew under the heading of `App` (`main h1`): the elements after it but a notice that a chunk failed. The
+// context menu there is drawn only while it is open.
+const drawnViews = (page: Page): Promise<number> =>
+  page.evaluate(() => {
+    let count = 0;
+    for (let n = document.querySelector('main h1')?.nextElementSibling ?? null; n; n = n.nextElementSibling) {
+      if (!n.matches('p.failed')) count += 1;
+    }
+    return count;
+  });
 
 for (const lang of ['en', 'de'] as const) {
   for (let at = 0; at < VIEWS.length; at += VIEW_BATCH) {
@@ -185,9 +195,10 @@ for (const lang of ['en', 'de'] as const) {
         await page.goto('about:blank');
         await page.goto(`/#view=${view}`);
         await expect(bar).toHaveText(marked(lang === 'de' ? GERMAN : ENGLISH));
-        // The view is drawn: its heading has its word, and nothing waits for a chunk that failed.
+        // The view is drawn under the heading of the page, once its words came, and no chunk failed.
         await expect(page.locator('main h1').first()).not.toBeEmpty();
         await expect.poll(() => asked, view).toBeGreaterThan(0);
+        await expect.poll(() => drawnViews(page), view).toBeGreaterThan(0);
         await expect(page.locator('p.failed')).toHaveCount(0);
         expect(await keysSeen(page), view).toEqual([]);
       }
