@@ -156,10 +156,6 @@ pnpm web:build && PLAYWRIGHT_BROWSERS_PATH="$PWD/node_modules/.cache/ms-playwrig
   `browser.newContext()`: nur deren Kontexte werden beobachtet (ein Wächter in `fixtures-retry.spec.ts` prüft das).
 - Einen roten Browsertest der CI erst lesen (Artefakt `playwright-traces`), dann wiederholen: Schritte im
   Millisekundenbereich und ein Warten bis zur Zeitgrenze sind ein Wettlauf im Test, keine Last.
-- In einem Fenster schmaler als etwa 410 px kein Menü mit der Maus wählen: das Popup von View ragt über den rechten
-  Rand, der Klick auf den Eintrag scrollt die Seite seitwärts, Options liegt dann unter dem ruhenden Zeiger und die
-  Leiste öffnet dieses Menü (in 10 von 30 Läufen). Die Ansicht über die Adresse wählen (`pair(page, '/#view=list')`)
-  oder per Taste.
 - Ein Route-Handler, der vor `route.continue()` wartet, fängt dessen Fehler (`.catch(() => undefined)`): eine Anfrage,
   die beim Ende des Tests noch gehalten wird, wirft sonst „Route is already handled!“ und macht den Test rot.
 - Was ein Browsertest anlegt, räumt er mit `removeFile` (`ui/e2e/hub.ts`) oder `removeTree` weg, nie mit `rmSync`:

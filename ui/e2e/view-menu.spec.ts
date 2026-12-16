@@ -65,6 +65,31 @@ test('View: the daily views and More, a view chosen in Review, its link and its 
   expect(problems).toEqual([]);
 });
 
+// A window of a phone's width (375 px): the popup of View once stood over the right edge, a click on its entry scrolled
+// the page sideways and the bar opened the menu that then lay under the pointer (Options). Since appkit v0.62 the menu
+// bar keeps the popup inside the window; this holds it for tasks-desktop, with the mouse.
+test('View in a window of 375 px: the popup stays inside the window and an entry is chosen with the mouse', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  const problems = await pair(page, '/#view=list');
+  await menuTab(page, 'View').click();
+  const menu = page.getByRole('menu', { name: /^View/ });
+  await expect(menu).toBeVisible();
+  const box = await menu.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+  const board = menu.getByRole('menuitemradio', { name: 'Board', exact: true });
+  const entry = await board.boundingBox();
+  expect(entry!.x + entry!.width).toBeLessThanOrEqual(375);
+  // the pointer itself, not a click that scrolls the entry into view first
+  await page.mouse.click(entry!.x + entry!.width / 2, entry!.y + entry!.height / 2);
+  await expect(page).toHaveURL(/#view=board/);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  expect(await page.evaluate(() => window.scrollX)).toBe(0);
+  await expect(menuTab(page, 'View')).toHaveAccessibleName('View, current: Board');
+  expect(problems).toEqual([]);
+});
+
 test('Plan: the project tree and the plans are there; a submenu opens with the keys and the view is chosen with Enter', async ({ page }) => {
   await pair(page, '/#view=list');
   await menuTab(page, 'Plan').click();
