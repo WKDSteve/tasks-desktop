@@ -186,6 +186,8 @@
           <p id="time-entry-provisional" class="note" role="status" data-time-end-provisional>
             {provisional === null || form.open === true ? '' : t('time.form.end_open_set', { end: provisional })}
           </p>
+          <!-- way B: an open entry counts up to now on its own day only; on a day gone by it counts nothing, check reports it -->
+          <p class="note" role="status" data-time-open-past>{form.open === true && form.date < app.today ? t('time.form.open_past') : ''}</p>
         {/if}
         <div class="row">
           <label data-hint={t('hint.form.time.type')}>

@@ -261,6 +261,7 @@ const de: Record<MainKey, string> = {
   'time.form.end_now': 'Ende jetzt',
   'time.form.start_now': 'Anfang jetzt',
   'time.form.end_is_open': 'offen',
+  'time.form.open_past': 'Der Tag ist vorbei: ein offener Eintrag zählt dort nichts, und die Prüfung meldet ihn. Setz sein Ende.',
   'time.form.end_open_set': 'Ende vorläufig {end}: mit „Ende jetzt“ setzen.',
   'time.open': 'offen',
   'time.running': 'läuft',

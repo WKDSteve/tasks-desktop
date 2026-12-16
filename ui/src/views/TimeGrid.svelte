@@ -44,6 +44,7 @@
   import { originalTime, type LocalMeeting } from '../lib/zones';
   import MeetingThumb from './MeetingThumb.svelte';
   import { seriesNote } from '../lib/series';
+  import { everyVisibleMinute } from '../lib/minuteTick';
 
   let {
     app,
@@ -112,19 +113,7 @@
   let minute = $state(0);
   const nowAt = $derived((void minute, wallTime(app.nowMs())));
   // A minute is the finest step the line has; a hidden tab does not move it, and shows the right minute when it is back.
-  $effect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState !== 'hidden') minute += 1;
-    }, 60_000);
-    const back = () => {
-      if (document.visibilityState === 'visible') minute += 1;
-    };
-    document.addEventListener('visibilitychange', back);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', back);
-    };
-  });
+  $effect(() => everyVisibleMinute(() => (minute += 1)));
   const now = $derived(nowOnGrid(nowAt));
 
   // The grid shows 07:00 on top (or the hour before now, when today is shown and now is outside 07:00 to 20:00); the rest

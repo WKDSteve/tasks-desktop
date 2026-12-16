@@ -627,6 +627,49 @@ describe('Worktime: an open entry (way B, capability time_open_entries)', () => 
     expect(m.hub.sent.at(-1)!.ops).toEqual([{ op: 'time_set', id: OPEN.id, patch: { start: '09:00', end: '10:00' }, if_match: OPEN.etag }]);
   });
 
+  it('of an open entry and a range that both hold now, ends the open one, though the range began later', async () => {
+    const RANGE: TimeEntryItem = { ...ITEM, id: `Zeit/${TODAY}#2`, start: '09:30', end: '13:00', etag: 'sha256:fedcba9876543210' };
+    const { m, root } = await show(OPEN_CAPS, new Map(), NOW, [OPEN, RANGE]);
+    await until(() => root.querySelector<HTMLButtonElement>('[data-worktime-end]')?.disabled === false);
+    root.querySelector<HTMLButtonElement>('[data-worktime-end]')!.click();
+    await until(() => m.hub.sent.length > 0);
+    expect(m.hub.sent.at(-1)!.ops).toEqual([{ op: 'time_set', id: OPEN.id, patch: { start: '09:00', end: '10:00' }, if_match: OPEN.etag }]);
+  });
+
+  it('an open entry begun this very minute runs, but its end waits for the next minute and says so', async () => {
+    const { m, root } = await show(OPEN_CAPS, new Map(), NOW, [{ ...OPEN, start: '10:00', minutes: 0 }]);
+    await until(() => root.querySelector('[data-worktime-end]') !== null && m.hub.timeQueries.length > 0);
+    await settle();
+    const button = root.querySelector<HTMLButtonElement>('[data-worktime-end]')!;
+    expect(button.disabled).toBe(true);
+    expect(button.dataset.hint).toContain('in dieser Minute begonnen');
+    expect(button.dataset.hint).not.toContain('kein Ende zu setzen');
+  });
+
+  it('a hidden tab reads nothing every minute, and reads once when it is shown again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let state: DocumentVisibilityState = 'visible';
+    const spy = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state);
+    try {
+      const { m } = await show(OPEN_CAPS, new Map(), NOW, [OPEN], true);
+      await settle();
+      state = 'hidden';
+      document.dispatchEvent(new Event('visibilitychange'));
+      await settle();
+      const before = m.hub.statsQueries.length;
+      vi.advanceTimersByTime(180_000);
+      await settle();
+      expect(m.hub.statsQueries.length).toBe(before);
+      state = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      await settle();
+      expect(m.hub.statsQueries.length).toBeGreaterThan(before);
+    } finally {
+      spy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('reads the figures again every minute while they hold an open entry of today, and not without one', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     try {

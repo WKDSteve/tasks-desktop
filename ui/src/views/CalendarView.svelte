@@ -29,6 +29,7 @@
   import { chordWatch } from '../lib/keymap';
   import Info from 'appkit-ui/Info.svelte';
   import { markHidden } from '../lib/text';
+  import { everyVisibleMinute } from '../lib/minuteTick';
   import ViewFilter from './ViewFilter.svelte';
   import Lazy from './Lazy.svelte';
   import MeetingThumb from './MeetingThumb.svelte';
@@ -99,11 +100,9 @@
   let timeType = $state('');
   let timeDoc = $state<TimeEntries | null>(null);
   // An open entry of today counts up to now: while the entries hold one, they are read again every minute.
+  // A hidden tab asks nothing (`everyVisibleMinute`): it reads anew once it is shown again.
   let minute = $state(0);
-  $effect(() => {
-    const timer = setInterval(() => (minute += 1), 60_000);
-    return () => clearInterval(timer);
-  });
+  $effect(() => everyVisibleMinute(() => (minute += 1)));
   const liveTick = $derived(holdsOpen(timeDoc) ? minute : -1);
   $effect(() => {
     void app.writes;

@@ -94,6 +94,21 @@ describe('end open with the engine that keeps it (way B)', () => {
     expect(end(root)).toBe('10:37');
     expect(root.querySelector('[data-time-end-open]')!.getAttribute('aria-pressed')).toBe('false');
   });
+
+  it('an open entry on a day gone by says that it counts nothing there; today and another day without open say nothing', async () => {
+    const note = (root: HTMLElement): string => root.querySelector('[data-time-open-past]')?.textContent?.trim() ?? '';
+    let root = await form('2026-11-23', '09:10', 'quarter', true);
+    expect(note(root)).toBe('');
+    click(root, '[data-time-end-open]');
+    expect(note(root)).toMatch(/vorbei|over/);
+    click(root, '[data-time-end-open]');
+    expect(note(root)).toBe('');
+    void unmount(mounted!);
+    made!.app.stop();
+    root = await form('2026-11-24', '09:10', 'quarter', true);
+    click(root, '[data-time-end-open]');
+    expect(note(root)).toBe('');
+  });
 });
 
 describe('end open and end now', () => {

@@ -15,6 +15,7 @@
   import { endNow, LUNCH_MAX, LUNCH_MIN, lunchBreak, lunchMinutesOf, openEnd, runningAt } from '../lib/timeEnd';
   import { lunchLength, setLunchLength } from '../lib/lunchLength.svelte';
   import { wallTime } from '../lib/zones';
+  import { everyVisibleMinute } from '../lib/minuteTick';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { WORKTIME_SPANS, planStep, type WorktimeSpan } from '../lib/worktime';
   import { type Key } from '../lib/i18n';
@@ -40,11 +41,9 @@
   let failed = $state(false);
   // An open entry of today counts up to now (capability `time_open_entries`): while the figures, the plan or today's
   // entries hold one, they are read again every minute; such a read says nothing of loading (the figures stay).
+  // A hidden tab asks nothing (`everyVisibleMinute`): it reads anew once it is shown again.
   let tick60 = $state(0);
-  $effect(() => {
-    const timer = setInterval(() => (tick60 += 1), 60_000);
-    return () => clearInterval(timer);
-  });
+  $effect(() => everyVisibleMinute(() => (tick60 += 1)));
   const statsTick = $derived(holdsOpen(read) ? tick60 : -1);
   $effect(() => {
     void app.writes;
@@ -266,22 +265,25 @@
     return () => abort.abort();
   });
   // Always there (Stefan's wish of 2026-12-16): while nothing runs it sets the end of the entry of today begun last
-  // before now to now (`running` false); without such an entry it stays, disabled, and says why.
-  const endingNow = (): { entry: TimeEntryItem; end: string; running: boolean } | null => {
+  // before now to now (`running` false); without such an entry it stays, disabled, and says why. Of the running ones an
+  // open entry (way B) comes first: it is the one waiting for its end, a range that holds now has one already. One begun
+  // in this very minute is running but has no end yet (`end` null: an end at its beginning is no span), and says so.
+  const endingNow = (): { entry: TimeEntryItem; end: string | null; running: boolean } | null => {
     if (!canQuick) return null;
     const at = wallTime(app.nowMs());
     const latest = (list: TimeEntryItem[]): TimeEntryItem | undefined => list.toSorted((a, b) => (b.start ?? '').localeCompare(a.start ?? ''))[0];
     const items = todayDoc?.items ?? [];
-    const running = latest(items.filter((e) => runningAt(e, at)));
+    const runs = items.filter((e) => runningAt(e, at));
+    const running = latest(runs.filter((e) => e.open === true)) ?? latest(runs);
     const last = running ?? latest(items.filter((e) => !e.all_day && e.date === at.slice(0, 10) && endNow(e.date, e.start ?? '', at) !== null));
-    const end = last?.start ? endNow(last.date, last.start, at) : null;
-    return last && end ? { entry: last, end, running: running !== undefined } : null;
+    if (!last?.start) return null;
+    return { entry: last, end: endNow(last.date, last.start, at), running: running !== undefined };
   };
   const ending = $derived((void minute, endingNow()));
   const endingName = (e: TimeEntryItem): string => e.title || t(typeKey(e.type) as Key);
   const takeEnd = (): void => {
     const now = endingNow();
-    if (now !== null && !app.locked) void app.saveTimeEntry({ ...formOf(now.entry), end: now.end, open: false }, now.entry);
+    if (now !== null && now.end !== null && !app.locked) void app.saveTimeEntry({ ...formOf(now.entry), end: now.end, open: false }, now.entry);
   };
   const takeLunch = (): void => {
     const span = lunchNow();
@@ -355,10 +357,12 @@
               <button
                 type="button"
                 onclick={takeEnd}
-                disabled={app.locked || ending === null}
+                disabled={app.locked || ending === null || ending.end === null}
                 data-hint={ending === null
                   ? t('worktime.end.none')
-                  : t(ending.running ? 'worktime.end.hint' : 'worktime.end.hint_last', { what: endingName(ending.entry), start: ending.entry.start ?? '', end: ending.end })}
+                  : ending.end === null
+                    ? t('worktime.end.this_minute', { what: endingName(ending.entry), start: ending.entry.start ?? '' })
+                    : t(ending.running ? 'worktime.end.hint' : 'worktime.end.hint_last', { what: endingName(ending.entry), start: ending.entry.start ?? '', end: ending.end })}
                 data-worktime-end>{t('worktime.end')}</button
               >
             {/if}
