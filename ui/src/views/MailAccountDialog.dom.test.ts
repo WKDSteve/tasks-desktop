@@ -123,15 +123,50 @@ describe('the dialog of the mail account', () => {
     expect(closed()).toBe(0);
   });
 
-  it('keeps the password there is when the field stays empty, and moves the port with the kind of TLS', async () => {
+  it('keeps the password there is when only the sender changes and the field stays empty', async () => {
     const { m, root } = await dialog(SET_UP);
+    type(root, 'from', 'other@example.org');
+    await save(root);
+    expect(m.hub.mailAccountDoc?.account?.from).toBe('other@example.org');
+    expect(m.hub.mailPasswords).toEqual([]);
+    expect(m.app.mailAccount?.passwordSet).toBe(true);
+  });
+
+  it('asks for the password again for another kind of TLS, server or user, and moves the port with the kind', async () => {
+    const { m, root, closed } = await dialog(SET_UP);
     root.querySelector<HTMLInputElement>('[data-mail-security="starttls"]')!.click();
     await settle();
     expect(field(root, 'port').value).toBe('587');
     await save(root);
-    expect(m.hub.mailAccountDoc?.account?.security).toBe('starttls');
-    expect(m.hub.mailPasswords).toEqual([]);
+    expect(root.querySelector('[data-mail-account-problem]')?.textContent).toBe(
+      translate(m.app.lang, 'mail_account.bad.password_moved'),
+    );
+    expect(m.hub.mailAccountDoc?.account?.security).toBe('tls');
+    expect(closed()).toBe(0);
+    type(root, 'host', 'SMTP.example.org');
+    root.querySelector<HTMLInputElement>('[data-mail-security="tls"]')!.click();
+    await settle();
+    type(root, 'user', 'someone-else');
+    await save(root);
+    expect(root.querySelector('[data-mail-account-problem]')?.textContent).toBe(
+      translate(m.app.lang, 'mail_account.bad.password_moved'),
+    );
+    type(root, 'password', 'the-new-one');
+    await save(root);
+    expect(m.hub.mailAccountDoc?.account?.user).toBe('someone-else');
+    expect(m.hub.mailPasswords).toEqual(['the-new-one']);
     expect(m.app.mailAccount?.passwordSet).toBe(true);
+  });
+
+  it('counts the user name in bytes of UTF-8, as the hub does', async () => {
+    const { m, root } = await dialog(null);
+    type(root, 'host', 'smtp.example.org');
+    type(root, 'user', 'ä'.repeat(129));
+    type(root, 'from', 'me@example.org');
+    type(root, 'password', 'x');
+    await save(root);
+    expect(root.querySelector('[data-mail-account-problem]')?.textContent).toBe(translate(m.app.lang, 'mail_account.bad.user'));
+    expect(m.hub.mailAccountDoc?.account).toBeNull();
   });
 
   it('deletes the password, and removes the account', async () => {
@@ -159,6 +194,7 @@ describe('the dialog of the mail account', () => {
   it('shows the refusal of the hub and stays open', async () => {
     const { root, closed } = await dialog(SET_UP);
     type(root, 'host', 'fails.example.org');
+    type(root, 'password', 'x');
     await save(root);
     expect(root.querySelector('[data-mail-account-failed]')?.textContent).toMatch(/host name/);
     expect(closed()).toBe(0);

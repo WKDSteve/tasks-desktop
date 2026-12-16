@@ -1398,6 +1398,7 @@ const en = {
   'mail_account.bad.user': 'The user name is 1 to 256 characters.',
   'mail_account.bad.from': 'The sender is one e-mail address.',
   'mail_account.bad.password': 'Give the password of the account.',
+  'mail_account.bad.password_moved': 'A new server, port, kind of TLS or user needs its password again: the old one is deleted.',
   'mail_account.remove_password': 'Delete the password',
   'mail_account.remove': 'Remove the account',
   'mail_account.cancel': 'Cancel',

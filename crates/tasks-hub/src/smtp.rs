@@ -183,6 +183,10 @@ struct State {
     password: Password,
     /// The last mail that failed, until one goes out again or the account changes.
     failure: Option<Failure>,
+    /// Counts every change of the account or its password; raised before the keyring is changed. A mail is sent only
+    /// when the account and the password it read belong to one generation, and the outcome of a mail of an older
+    /// generation does not touch [`State::failure`] (a change ends the rest at once).
+    generation: u64,
 }
 
 impl State {
@@ -257,6 +261,7 @@ impl SmtpAccount {
                 account,
                 password,
                 failure: None,
+                generation: 0,
             }),
             sent: Mutex::new(VecDeque::new()),
             extra_roots: Vec::new(),
@@ -305,6 +310,14 @@ impl SmtpAccount {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// A change of the account or its password begins: a mail that read the old one does not go out with a mix of old
+    /// and new, and the rest after a failure ends.
+    fn begin_change(&self) {
+        let mut state = self.write();
+        state.generation += 1;
+        state.failure = None;
+    }
+
     /// What the page is shown: the account without the password, whether a password is set (never the password),
     /// whether there is a keyring, and whether the hub can send with it.
     #[must_use]
@@ -331,19 +344,40 @@ impl SmtpAccount {
     ///
     /// # Errors
     ///
-    /// [`Refused::Bad`] for an account that is not one, [`Refused::Failed`] when the settings cannot be written.
+    /// [`Refused::Bad`] for an account that is not one, [`Refused::Failed`] when the settings cannot be written or the
+    /// password of another server cannot be deleted.
     pub fn set_account(&self, account: AccountSettings) -> Result<(), Refused> {
         account.check().map_err(Refused::Bad)?;
+        // The password belongs to one server and one login: a change of host, port, kind of TLS or user (or a first
+        // account, whose keyring may still hold a password of another) deletes it, so that a typo in the host never
+        // carries it to another server. Only the sender may change and keep it.
+        let keeps = self
+            .read()
+            .account
+            .as_ref()
+            .is_some_and(|old| same_login(old, &account));
+        self.begin_change();
+        // Deleted before the account is kept: a password that cannot be deleted refuses the change, so that it is
+        // never there for a new host (also not after a restart, when the keyring answers again).
+        if let (Some(secrets), false) = (&self.secrets, keeps)
+            && let Err(e) = secrets.delete(&self.key)
+        {
+            eprintln!("note: the password of the mail account is not deleted: {e}");
+            self.write().password = Password::NoAccess;
+            return Err(Refused::Failed(
+                "the old password cannot be deleted from the keyring: the account stays as it was"
+                    .to_owned(),
+            ));
+        }
         self.file.save(Some(&account)).map_err(Refused::Failed)?;
-        let unasked = self.read().password == Password::Unasked;
-        // The first account: now the keyring is asked whether a password is there already.
-        let password = if unasked {
-            Some(ask(self.secrets.as_deref(), &self.key))
-        } else {
+        let password = if keeps {
             None
+        } else {
+            Some(ask(self.secrets.as_deref(), &self.key))
         };
         let mut state = self.write();
         state.account = Some(account);
+        state.generation += 1;
         state.failure = None;
         if let Some(password) = password {
             state.password = password;
@@ -357,10 +391,12 @@ impl SmtpAccount {
     ///
     /// [`Refused::Failed`] when the settings or the keyring fail; what was done before stays done.
     pub fn remove(&self) -> Result<(), Refused> {
+        self.begin_change();
         self.file.save(None).map_err(Refused::Failed)?;
         {
             let mut state = self.write();
             state.account = None;
+            state.generation += 1;
             state.failure = None;
         }
         if self.secrets.is_some() {
@@ -384,10 +420,12 @@ impl SmtpAccount {
             ));
         }
         let secret = Secret::new(password).map_err(|e| Refused::Failed(e.to_string()))?;
+        self.begin_change();
         let done = secrets.set(&self.key, &secret);
         let known = ask(Some(secrets.as_ref()), &self.key);
         let mut state = self.write();
         state.password = known;
+        state.generation += 1;
         state.failure = None;
         drop(state);
         done.map_err(|e| Refused::Failed(e.to_string()))
@@ -402,10 +440,12 @@ impl SmtpAccount {
         let Some(secrets) = &self.secrets else {
             return Err(Refused::NoKeyring);
         };
+        self.begin_change();
         let done = secrets.delete(&self.key);
         let known = ask(Some(secrets.as_ref()), &self.key);
         let mut state = self.write();
         state.password = known;
+        state.generation += 1;
         state.failure = None;
         drop(state);
         done.map(|_| ()).map_err(|e| Refused::Failed(e.to_string()))
@@ -431,8 +471,22 @@ impl SmtpAccount {
         true
     }
 
-    async fn send_one(&self, message: &Message) -> Result<(), String> {
-        let Some(account) = self.read().account.clone() else {
+    /// Send `message`; the generation it read the account in, with the outcome.
+    async fn send_one(&self, message: &Message) -> (u64, Result<(), String>) {
+        let (account, generation) = {
+            let state = self.read();
+            (state.account.clone(), state.generation)
+        };
+        (generation, self.send_as(message, account, generation).await)
+    }
+
+    async fn send_as(
+        &self,
+        message: &Message,
+        account: Option<AccountSettings>,
+        generation: u64,
+    ) -> Result<(), String> {
+        let Some(account) = account else {
             return Err("this hub has no mail account".to_owned());
         };
         let Some(secrets) = self.secrets.clone() else {
@@ -452,8 +506,17 @@ impl SmtpAccount {
         let password = tokio::task::spawn_blocking(move || secrets.get(&key))
             .await
             .map_err(|_| "the keyring could not be asked".to_owned())?
-            .map_err(|e| e.to_string())?
+            .map_err(|e| {
+                // The keyring's own words go to the console only (they name no secret), the page gets a fixed line.
+                eprintln!("note: the password of the mail account is not read: {e}");
+                "the keyring could not be read".to_owned()
+            })?
             .ok_or_else(|| "the mail account has no password".to_owned())?;
+        // The account or the password changed while the keyring was read: this password may not belong to that
+        // account (a new one to the old host). Nothing is sent; the next mail reads both again.
+        if self.read().generation != generation {
+            return Err("the mail account changed while the mail was being sent".to_owned());
+        }
         let email = build_message(&account, message)?;
         let transport =
             build_transport(&account, &password, &self.extra_roots, self.connect_timeout)?;
@@ -470,16 +533,19 @@ impl SmtpAccount {
 impl Transport for SmtpAccount {
     fn send<'a>(&'a self, message: &'a Message) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
-            let sent = self.send_one(message).await;
+            let (generation, sent) = self.send_one(message).await;
             let mut state = self.write();
-            state.failure = match &sent {
-                Ok(()) => None,
-                Err(why) => Some(Failure {
-                    at: jiff::Timestamp::now(),
-                    why: why.clone(),
-                    until: Instant::now() + self.rest,
-                }),
-            };
+            // A mail of an account that changed meanwhile says nothing about the new one.
+            if state.generation == generation {
+                state.failure = match &sent {
+                    Ok(()) => None,
+                    Err(why) => Some(Failure {
+                        at: jiff::Timestamp::now(),
+                        why: why.clone(),
+                        until: Instant::now() + self.rest,
+                    }),
+                };
+            }
             sent
         })
     }
@@ -494,6 +560,14 @@ impl Transport for SmtpAccount {
             .as_ref()
             .is_some_and(|f| Instant::now() < f.until)
     }
+}
+
+/// Whether `a` and `b` log in at the same server as the same user: the password of one is the password of the other.
+fn same_login(a: &AccountSettings, b: &AccountSettings) -> bool {
+    a.host.eq_ignore_ascii_case(&b.host)
+        && a.port == b.port
+        && a.security == b.security
+        && a.user == b.user
 }
 
 /// Ask the keyring whether a password is set (blocks).

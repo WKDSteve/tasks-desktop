@@ -533,7 +533,12 @@ fn a_keyring_that_refuses_or_is_missing_is_said_and_keeps_nothing() {
         Arc::new(SettingsFile::new(dir.to_path_buf())),
         Some(Arc::new(MemoryStore::unavailable())),
     );
-    a.set_account(settings(465, Security::Tls)).unwrap();
+    // A keyring that cannot delete a password of another server takes no account.
+    assert!(matches!(
+        a.set_account(settings(465, Security::Tls)),
+        Err(Refused::Failed(_))
+    ));
+    assert_eq!(a.view()["account"], Value::Null);
     assert_eq!(a.view()["keyring"], "no_access");
     assert!(matches!(
         a.set_password(PASSWORD.into()),
@@ -626,4 +631,159 @@ fn an_account_is_checked_field_by_field_and_a_password_in_the_settings_is_refuse
         a.set_password("a\0b".into()),
         Err(Refused::Bad(_))
     ));
+}
+
+/// A keyring whose next `get` waits, once armed, until the test lets it go (a change can happen meanwhile).
+#[derive(Default)]
+struct Gate {
+    inner: MemoryStore,
+    wait: Mutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
+}
+
+impl Gate {
+    /// Arm the next `get`: the first receiver says it began, the sender lets it go on.
+    fn arm(&self) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+        let (began, began_rx) = std::sync::mpsc::channel();
+        let (go, go_rx) = std::sync::mpsc::channel();
+        *self.wait.lock().unwrap() = Some((began, go_rx));
+        (began_rx, go)
+    }
+}
+
+impl SecretStore for Gate {
+    fn set(&self, key: &SecretKey, secret: &Secret) -> Result<(), KeyError> {
+        self.inner.set(key, secret)
+    }
+    fn get(&self, key: &SecretKey) -> Result<Option<Secret>, KeyError> {
+        let armed = self.wait.lock().unwrap().take();
+        if let Some((began, go)) = armed {
+            began.send(()).unwrap();
+            go.recv().unwrap();
+        }
+        self.inner.get(key)
+    }
+    fn delete(&self, key: &SecretKey) -> Result<bool, KeyError> {
+        self.inner.delete(key)
+    }
+}
+
+#[test]
+fn a_change_of_host_port_tls_or_user_deletes_the_password_and_a_new_sender_keeps_it() {
+    let dir = Scratch::new("smtp-moved");
+    let store = Arc::new(MemoryStore::new());
+    let key = SecretKey::new("tasks-desktop", KEY_ACCOUNT).unwrap();
+    let base = settings(465, Security::Tls);
+    let a = account(
+        &dir,
+        base.clone(),
+        Arc::clone(&store) as Arc<dyn SecretStore>,
+    );
+    a.set_account(AccountSettings {
+        from: "other@example.org".into(),
+        ..base.clone()
+    })
+    .unwrap();
+    assert_eq!(a.view()["password_set"], true, "only the sender changed");
+    for moved in [
+        AccountSettings {
+            host: "smtp.example.org".into(),
+            ..base.clone()
+        },
+        AccountSettings {
+            port: 587,
+            ..base.clone()
+        },
+        AccountSettings {
+            security: Security::Starttls,
+            ..base.clone()
+        },
+        AccountSettings {
+            user: "someone-else".into(),
+            ..base.clone()
+        },
+    ] {
+        a.set_account(base.clone()).unwrap();
+        a.set_password(PASSWORD.into()).unwrap();
+        a.set_account(moved.clone()).unwrap();
+        assert_eq!(a.view()["password_set"], false, "{moved:?}");
+        assert!(store.get(&key).unwrap().is_none(), "{moved:?}");
+        assert!(!a.ready(), "{moved:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_change_while_the_password_is_read_sends_nothing_and_rests_nothing() {
+    let dir = Scratch::new("smtp-race");
+    let (port, seen) = server(Mode::Implicit).await;
+    let gate = Arc::new(Gate::default());
+    let a = Arc::new(account(
+        &dir,
+        settings(port, Security::Tls),
+        Arc::clone(&gate) as Arc<dyn SecretStore>,
+    ));
+    let (began, go) = gate.arm();
+    let sender = {
+        let a = Arc::clone(&a);
+        tokio::spawn(async move { a.send(&message("anna@example.org")).await })
+    };
+    tokio::task::spawn_blocking(move || began.recv().unwrap())
+        .await
+        .unwrap();
+    // The password is replaced while the mail of the old one reads the keyring.
+    a.set_password("a-new-password-of-the-test".into()).unwrap();
+    go.send(()).unwrap();
+    let why = sender.await.unwrap().unwrap_err();
+    assert!(why.contains("changed"), "{why}");
+    assert!(
+        lines(&seen).iter().all(|l| !l.starts_with("AUTH")),
+        "{:?}",
+        lines(&seen)
+    );
+    assert_eq!(a.view()["last_failure"], Value::Null);
+    assert!(
+        !a.resting(),
+        "a change ends the rest, also for a mail that ran"
+    );
+}
+
+/// A keyring whose `get` fails once it is broken.
+#[derive(Default)]
+struct Breaks {
+    inner: MemoryStore,
+    broken: std::sync::atomic::AtomicBool,
+}
+
+impl SecretStore for Breaks {
+    fn set(&self, key: &SecretKey, secret: &Secret) -> Result<(), KeyError> {
+        self.inner.set(key, secret)
+    }
+    fn get(&self, key: &SecretKey) -> Result<Option<Secret>, KeyError> {
+        if self.broken.load(Ordering::SeqCst) {
+            return Err(KeyError::BadData);
+        }
+        self.inner.get(key)
+    }
+    fn delete(&self, key: &SecretKey) -> Result<bool, KeyError> {
+        self.inner.delete(key)
+    }
+}
+
+#[tokio::test]
+async fn a_keyring_that_fails_while_a_mail_is_sent_is_one_fixed_line() {
+    let dir = Scratch::new("smtp-keyring-fails");
+    let (port, seen) = server(Mode::Implicit).await;
+    let store = Arc::new(Breaks::default());
+    let a = account(
+        &dir,
+        settings(port, Security::Tls),
+        Arc::clone(&store) as Arc<dyn SecretStore>,
+    );
+    store.broken.store(true, Ordering::SeqCst);
+    let why = a.send(&message("anna@example.org")).await.unwrap_err();
+    assert_eq!(why, "the keyring could not be read");
+    assert_eq!(
+        a.view()["last_failure"]["why"],
+        "the keyring could not be read"
+    );
+    assert!(lines(&seen).is_empty(), "{:?}", lines(&seen));
 }

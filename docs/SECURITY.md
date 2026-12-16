@@ -888,6 +888,13 @@ start with a message instead of being used.
   it; no route gives it back. `GET mail_account` says only `password_set`, `keyring` (`ok`, `no_access`,
   `not_supported`) and `ready`. The page empties its field after every save. The hub reads the secret only to log in
   (`Secret::expose_for_use`, wiped when dropped); lettre's login holds a copy for the one connection.
+* **The password belongs to one server and one login.** Saving an account with another host, port, kind of TLS or
+  user (or a first account) deletes the password in the keyring before the account is kept: a typo in the host never
+  carries it to another server, and the page asks for it again. A keyring that cannot delete it refuses the change.
+  Only the sender may change and keep it. Every change counts a generation of the account: a mail reads the account
+  and the password in one generation and is not sent when it changed meanwhile, and the outcome of a mail of an older
+  generation does not rest the new account. A keyring that fails while a mail is sent gives one fixed line, its own
+  words go to the console only.
 * **A hub without an account never touches the keyring.** Asking it is an access to credentials, which an EDR
   watches; only a hub with an account in its settings asks it (once at the start, and on each change or mail). The
   hub's own tests use the kit's memory store, and a debug build (the browser tests) keeps the password in memory when

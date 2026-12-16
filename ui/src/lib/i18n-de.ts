@@ -1402,6 +1402,7 @@ const de: Record<MainKey, string> = {
   'mail_account.bad.user': 'Der Benutzername hat 1 bis 256 Zeichen.',
   'mail_account.bad.from': 'Der Absender ist eine E-Mail-Adresse.',
   'mail_account.bad.password': 'Gib das Passwort des Kontos an.',
+  'mail_account.bad.password_moved': 'Ein neuer Server, Port, eine andere TLS-Art oder ein anderer Benutzer braucht das Passwort neu: das alte wird gelöscht.',
   'mail_account.remove_password': 'Passwort löschen',
   'mail_account.remove': 'Konto entfernen',
   'mail_account.cancel': 'Abbrechen',

@@ -9,7 +9,7 @@
   import type { App } from '../lib/app.svelte';
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
-  import { DEFAULT_PORT, problemOf, type AccountSettings, type Security } from '../lib/mailAccount';
+  import { DEFAULT_PORT, problemOf, sameLogin, type AccountSettings, type Security } from '../lib/mailAccount';
 
   let { app, open, onclose }: { app: App; open: boolean; onclose: () => void } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -75,8 +75,10 @@
       problem = t(`mail_account.bad.${wrong}` as Key);
       return;
     }
-    if (password === '' && !(current?.passwordSet ?? false) && !noKeyring) {
-      problem = t('mail_account.bad.password');
+    // a new server or user: the hub deletes the password it has, so this one is needed now
+    const moved = current?.account != null && !sameLogin(current.account, settings);
+    if (password === '' && !noKeyring && (moved || !(current?.passwordSet ?? false))) {
+      problem = t(moved && (current?.passwordSet ?? false) ? 'mail_account.bad.password_moved' : 'mail_account.bad.password');
       return;
     }
     problem = null;

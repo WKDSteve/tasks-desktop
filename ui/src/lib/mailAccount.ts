@@ -73,13 +73,23 @@ export function parseMailAccount(doc: unknown): MailAccount | null {
   };
 }
 
+/**
+ * Whether `a` and `b` log in at the same server as the same user (the hub's `same_login`): only then does the hub keep
+ * the password when the account is saved; otherwise it deletes it and the page asks for it again.
+ */
+export function sameLogin(a: AccountSettings, b: AccountSettings): boolean {
+  return a.host.toLowerCase() === b.host.toLowerCase() && a.port === b.port && a.security === b.security && a.user === b.user;
+}
+
 /** The first field the page knows to be wrong (the hub checks again), or null. */
 export function problemOf(s: AccountSettings): 'host' | 'port' | 'user' | 'from' | null {
   const label = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
   if (s.host === '' || s.host.length > 253 || !s.host.split('.').every((l) => label.test(l))) return 'host';
   if (!Number.isInteger(s.port) || s.port < 1 || s.port > 65535) return 'port';
+  // 256 bytes of UTF-8, as the hub counts
+  const userBytes = new TextEncoder().encode(s.user).length;
   // eslint-disable-next-line no-control-regex
-  if (s.user === '' || s.user.length > 256 || /[\u0000-\u001f\u007f-\u009f]/.test(s.user)) return 'user';
+  if (s.user === '' || userBytes > 256 || /[\u0000-\u001f\u007f-\u009f]/.test(s.user)) return 'user';
   if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(s.from) || s.from.length > 254) return 'from';
   return null;
 }

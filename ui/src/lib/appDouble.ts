@@ -5,7 +5,7 @@
 import type { CopyPayload } from 'appkit-ui/copy';
 import type { SumsQuery } from './areaSums';
 import type { EngineVars } from './engineVars';
-import type { AccountSettings, MailAccount } from './mailAccount';
+import { sameLogin, type AccountSettings, type MailAccount } from './mailAccount';
 import type { HubControl } from './hubControl';
 import type { IntentAnswer } from './intent';
 import { ApiError, type ActivityQuery, type AssetAnswer, type CodePlacesAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type PromoteAcross, type PromoteTargets, type SetupInfo, type SetupStep, type VaultList } from './api';
@@ -185,7 +185,9 @@ export class FakeHub {
   mailAccount = async (): Promise<MailAccount | null> => this.mailAccountDoc;
   setMailAccount = async (account: AccountSettings | null): Promise<MailAccount> => {
     if (account?.host === 'fails.example.org') throw new ApiError(400, 'bad_mail_account', 'host is a host name');
-    const passwordSet = account === null ? false : (this.mailAccountDoc?.passwordSet ?? false);
+    // as the hub: the password stays only for the same server and user
+    const before = this.mailAccountDoc?.account ?? null;
+    const passwordSet = account !== null && before !== null && sameLogin(before, account) && (this.mailAccountDoc?.passwordSet ?? false);
     this.mailAccountDoc = { account, passwordSet, keyring: 'ok', ready: account !== null && passwordSet, maxPerHour: 60, lastFailure: null };
     return this.mailAccountDoc;
   };
