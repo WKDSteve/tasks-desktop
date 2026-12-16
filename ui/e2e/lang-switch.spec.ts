@@ -156,6 +156,9 @@ const VIEWS: readonly View[] = [
   'learnnext', 'learnstats', 'learntime', 'learnnotes', 'reports', 'references',
 ];
 const VIEW_BATCH = 6;
+// The tab of the open view carries a mark before its name (`●Plan`): any name of the bar may have one here.
+const marked = (names: readonly (string | RegExp)[]): (string | RegExp)[] =>
+  names.map((n) => (typeof n === 'string' ? new RegExp(`^\\W*${n}$`) : n));
 const VIEW_WORDS = (lang: string) => new RegExp(`/assets/i18n-views-${lang}-[^/]+\\.js$`);
 
 for (const lang of ['en', 'de'] as const) {
@@ -181,7 +184,7 @@ for (const lang of ['en', 'de'] as const) {
       for (const view of views) {
         await page.goto('about:blank');
         await page.goto(`/#view=${view}`);
-        await expect(bar).toHaveText(lang === 'de' ? GERMAN : ENGLISH);
+        await expect(bar).toHaveText(marked(lang === 'de' ? GERMAN : ENGLISH));
         // The view is drawn: its heading has its word, and nothing waits for a chunk that failed.
         await expect(page.locator('main h1').first()).not.toBeEmpty();
         await expect.poll(() => asked, view).toBeGreaterThan(0);
