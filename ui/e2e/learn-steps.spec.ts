@@ -48,6 +48,8 @@ function files(): Record<string, string> {
         '    - [ ] [LV man fork](https://man7.org/linux/man-pages/man2/fork.2.html) {#fork}',
         '      > LV note: check the return value of lvforkneedle.',
         '    - [ ] LV exec family {#exec}',
+        // learned and optional: the session counts the points that are not optional, so it stays open, 0 of 2
+        '    - [x] LV extra reading {optional} {#lvextra}',
         '  - [ ] LV load a driver {safety} {#drv}',
         '- [ ] LV stage two {#s2}',
         '  - [ ] LV page tables {h=2} {#pt}',
@@ -126,6 +128,9 @@ test('learning time: planned against done hours, an overrun in words, the sessio
     const sessions = page.locator('table.sessions');
     await expect(sessions.locator('tbody tr')).toHaveCount(2);
     await expect(sessions.locator('tbody tr').first()).toContainText('LV week 1');
+    // the engine leaves the optional point below a session out of its state and its figures
+    await expect(sessions.locator('tbody tr').first()).toHaveAttribute('data-state', 'open');
+    await expect(sessions.locator('tbody tr').first()).toContainText('(0 of 2 closed)');
     await expectAccessible(page, 'learning time, light');
     await page.emulateMedia({ colorScheme: 'dark' });
     await expectAccessible(page, 'learning time, dark');
