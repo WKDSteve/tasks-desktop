@@ -188,6 +188,35 @@ export function gaps(placed: readonly Pick<PlacedEntry, 'start' | 'end'>[], leas
   return out;
 }
 
+/** The entries the page holds for the days it shows: what the form of an entry joins its neighbours from. */
+export interface TimeNear {
+  days: readonly string[];
+  items: readonly TimeEntryItem[];
+}
+
+/** Where a form's beginning or end can join its neighbour, or why it cannot: no neighbour, the beginning inside another entry, an open neighbour. */
+export type Joint = { at: number } | { why: 'none' | 'inside' | 'open' };
+
+/**
+ * The entry before a beginning, for "join the one before" (display, like `gaps`: the same laid out entries of the day,
+ * the one being edited left out by its id): the end of the entry that ends last at or before `start`. A beginning inside
+ * another entry has none (no silent jump to what lies before that one), and an open entry before it cannot be joined
+ * (it has no end yet).
+ */
+export function previousEnd(placed: readonly PlacedEntry[], selfId: string | null, start: number): Joint {
+  const others = placed.filter((p) => p.entry.id !== selfId);
+  if (others.some((p) => p.start < start && start < p.end)) return { why: 'inside' };
+  const before = others.filter((p) => p.end <= start).sort((a, b) => b.end - a.end || b.start - a.start)[0];
+  if (before === undefined) return { why: 'none' };
+  return before.entry.open === true ? { why: 'open' } : { at: before.end };
+}
+
+/** The beginning of the entry that begins first after `start` (the one being edited left out), for "up to the next one". */
+export function nextStart(placed: readonly PlacedEntry[], selfId: string | null, start: number): Joint {
+  const after = placed.filter((p) => p.entry.id !== selfId && p.start > start).sort((a, b) => a.start - b.start)[0];
+  return after === undefined ? { why: 'none' } : { at: after.start };
+}
+
 /** The sums of one day, the engine's, in the order of the types (a type it does not list comes last). */
 export function sumsOf(sums: readonly TimeSum[], day: string): TimeSum[] {
   const order = (t: string): number => {

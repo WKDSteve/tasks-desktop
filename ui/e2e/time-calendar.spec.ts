@@ -52,7 +52,7 @@ const dayFilesOfToday = (): string[] =>
 test.afterEach(() => {
   if (existsSync(dayFile())) removeFile(dayFile());
   // the file a gap's entry made in another area
-  for (const f of dayFilesOfToday()) if (readFileSync(f, 'utf8').includes('Slack messages')) removeFile(f);
+  for (const f of dayFilesOfToday()) if (readFileSync(f, 'utf8').includes('Slack messages') || readFileSync(f, 'utf8').includes('Joined between')) removeFile(f);
 });
 
 test('time: a time-blocks/1 file is a trial run, imported on confirm, shown in the lane of the week, changed and removed', async ({ page }) => {
@@ -154,6 +154,39 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-time-gap]')).toHaveCount(0, { timeout: WRITE_BUDGET });
     await expect(page.locator('[data-time-gaps-none]')).toBeVisible();
     await expectAccessible(page, `no gap left (${theme})`);
+    expect(await violations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+}
+
+// The form of an entry joins its neighbours: "join the one before" sets the beginning to the end of the entry before,
+// "up to the next one" the end to the beginning of the next, with no minute between; the engine writes the entry.
+for (const theme of ['light', 'dark'] as const) {
+  test(`time: the form joins the entry before and the next one (${theme})`, async ({ page }) => {
+    mkdirSync(dirname(dayFile()), { recursive: true });
+    writeFileSync(dayFile(), ['- 09:00-10:00 work: Alpha', '- 11:00-12:00 work: Beta', ''].join('\n'));
+    await page.addInitScript((th) => localStorage.setItem('tasks-desktop.theme', th), theme);
+    const problems = await pair(page, '/#view=calendar');
+    await page.getByRole('combobox', { name: 'Show' }).selectOption('day');
+    await expect(page.locator('[data-timegrid="day"]')).toBeVisible();
+    await page.locator('[data-time-new]').click();
+    const form = page.getByRole('dialog', { name: 'Calendar entry' });
+    await expect(form).toBeVisible();
+    await form.locator('[data-time-start]').fill('10:30');
+    await form.locator('[data-time-end]').fill('10:45');
+    await form.locator('[data-time-title]').fill('Joined between');
+
+    await form.locator('[data-time-start-prev]').click();
+    await expect(form.locator('[data-time-start]')).toHaveValue('10:00');
+    await form.locator('[data-time-end-next]').click();
+    await expect(form.locator('[data-time-end]')).toHaveValue('11:00');
+    await expectAccessible(page, `the form with its joint buttons (${theme})`);
+
+    await form.locator('[data-time-save]').click();
+    await expect(form).toBeHidden({ timeout: WRITE_BUDGET });
+    await expect
+      .poll(() => dayFilesOfToday().map((f) => readFileSync(f, 'utf8')).join('\n'), { timeout: WRITE_BUDGET })
+      .toContain('10:00-11:00 work: Joined between');
     expect(await violations(page)).toEqual([]);
     expect(problems).toEqual([]);
   });

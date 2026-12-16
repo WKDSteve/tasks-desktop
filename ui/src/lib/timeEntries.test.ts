@@ -10,7 +10,9 @@ import {
   hoursText,
   layoutEntries,
   minutesOf,
+  nextStart,
   patchOf,
+  previousEnd,
   readBlocksFile,
   sumsOf,
   tagsOf,
@@ -235,5 +237,35 @@ describe('gaps', () => {
   it('ends at midnight when an entry ends there, and shows a gap of the least length only', () => {
     expect(gaps([at(0, 60), at(61, 1440)])).toEqual([at(60, 61)]);
     expect(gaps([at(0, 60), at(61, 1440)], 2)).toEqual([]);
+  });
+});
+
+describe('the neighbours of a beginning', () => {
+  const day = [
+    item('Zeit/2026-11-20#1', '2026-11-20', '10:00', '10:30'),
+    item('Zeit/2026-11-20#2', '2026-11-20', '12:00', '12:30'),
+    item('Zeit/2026-11-20#3', '2026-11-20', '14:00', '15:00', { open: true } as Partial<TimeEntryItem>),
+  ];
+  const placed = layoutEntries(day, ['2026-11-20']).timed.get('2026-11-20')!;
+  it('joins the entry before and the entry after, exactly', () => {
+    expect(previousEnd(placed, null, 11 * 60)).toEqual({ at: 10 * 60 + 30 });
+    expect(nextStart(placed, null, 11 * 60)).toEqual({ at: 12 * 60 });
+  });
+  it('has none before the first and none after the last', () => {
+    expect(previousEnd(placed, null, 9 * 60)).toEqual({ why: 'none' });
+    expect(nextStart(placed, null, 14 * 60 + 30)).toEqual({ why: 'none' });
+  });
+  it('leaves the entry being edited out', () => {
+    expect(previousEnd(placed, 'Zeit/2026-11-20#1', 11 * 60)).toEqual({ why: 'none' });
+    // without #2 the next one after 11:00 is the third, at 14:00
+    expect(nextStart(placed, 'Zeit/2026-11-20#2', 11 * 60)).toEqual({ at: 14 * 60 });
+  });
+  it('has no neighbour before a beginning inside an entry, and does not jump', () => {
+    expect(previousEnd(placed, null, 10 * 60 + 15)).toEqual({ why: 'inside' });
+    // touching the end of an entry is not inside it
+    expect(previousEnd(placed, null, 10 * 60 + 30)).toEqual({ at: 10 * 60 + 30 });
+  });
+  it('cannot join an open entry before it', () => {
+    expect(previousEnd(placed, null, 16 * 60)).toEqual({ why: 'open' });
   });
 });

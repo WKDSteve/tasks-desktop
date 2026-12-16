@@ -34,7 +34,7 @@
   import Lazy from './Lazy.svelte';
   import MeetingThumb from './MeetingThumb.svelte';
   import type { MeetingEntry, TimeEntries, TimeEntryItem } from '../lib/contract';
-  import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries, sumsOf, TIME_TYPES, typeKey } from '../lib/timeEntries';
+  import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries, sumsOf, TIME_TYPES, typeKey, type TimeNear } from '../lib/timeEntries';
   import { GRIDS, minDrawnMinutes, type GridName } from '../lib/gridStep';
   import { calendarGrid, setCalendarGrid } from '../lib/calendarGrid.svelte';
   import { filterMeetings, meetingsByDay, NO_FILTER, placeSign, type MeetingFilter } from '../lib/timeGrid';
@@ -140,8 +140,9 @@
   });
   /** The minutes of work of a day, as the engine counted them (the month shows this one sum). */
   const workOf = (day: string): number => sumsOf(timeSums, day).find((x) => x.type === 'work')?.minutes ?? 0;
-  const openTime = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e);
-  const newTime = (day: string): void => app.openTimeEntry(emptyForm(app.timeArea, day));
+  const near = (): TimeNear | null => (timeDoc === null ? null : { days, items: timeDoc.items });
+  const openTime = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e, near());
+  const newTime = (day: string): void => app.openTimeEntry(emptyForm(app.timeArea, day), null, near());
   const hourly = $derived(mode !== 'month');
   const canNew = $derived(app.canMakeMeetings && !app.locked);
 
@@ -563,7 +564,7 @@
 
   <div class="layout">
     {#if hourly}
-      <Lazy {app} load={() => import('./TimeGrid.svelte')} extra={{ days, meetings: shownMeetings, marks, time: timeLayout, timeSums }} />
+      <Lazy {app} load={() => import('./TimeGrid.svelte')} extra={{ days, meetings: shownMeetings, marks, time: timeLayout, timeSums, timeItems: timeDoc?.items ?? [] }} />
     {:else}
       <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
       <table class="grid" class:week={mode === 'week'} role="grid" aria-label={heading} onkeydown={onGridKey}>

@@ -13,7 +13,7 @@
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
   import { liveEnd, runningAt, spanParts } from '../lib/timeEnd';
   import DurationMark from './DurationMark.svelte';
-  import { drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout } from '../lib/timeEntries';
+  import { drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
   import { lineOf, minDrawnMinutes, pxPerHour, stepOf } from '../lib/gridStep';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { translate, type Key } from '../lib/i18n';
@@ -53,6 +53,7 @@
     marks,
     time = { allDay: new Map(), timed: new Map() },
     timeSums = [],
+    timeItems = null,
     makes = 'meeting',
   }: {
     app: App;
@@ -62,6 +63,8 @@
     /** The calendar entries that are no meetings, laid out (`layoutEntries`); none: the layer is off. */
     time?: TimeLayout;
     timeSums?: TimeSum[];
+    /** The entries of the days on view whatever type the filter shows, for the form to join its neighbours; none: the form asks. */
+    timeItems?: readonly TimeEntryItem[] | null;
     /** What a click or a drag over empty time makes: a meeting (the calendar) or a calendar entry (the day plan). */
     makes?: 'meeting' | 'time';
   } = $props();
@@ -95,7 +98,8 @@
     const when = e.all_day ? t('time.form.all_day') : `${e.start ?? ''}–${e.open === true ? t('time.open') : (e.end ?? '')}`;
     return [what, when, e.title, e.edited ? t('time.edited') : ''].filter((x) => x !== '').join(' · ');
   };
-  const openEntry = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e);
+  const near = (): TimeNear | null => (timeItems === null ? null : { days, items: timeItems });
+  const openEntry = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e, near());
   /** The sums under the name of a day: in a week the work only, in a day every type. */
   const sumsShown = (day: string): TimeSum[] => {
     const all = sumsOf(timeSums, day);
@@ -331,7 +335,7 @@
       }
       const q = click ? quarterRange(s.from, s.from, step ?? SNAP_MIN) : quarterRange(s.from, s.to, step ?? SNAP_MIN);
       const end = q.end === DAY_MIN ? '00:00' : hhmm(q.end);
-      app.openTimeEntry(emptyForm(app.timeArea, s.day, hhmm(q.start), end));
+      app.openTimeEntry(emptyForm(app.timeArea, s.day, hhmm(q.start), end), null, near());
       return;
     }
     if (click) return;

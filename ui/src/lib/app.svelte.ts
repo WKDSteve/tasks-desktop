@@ -78,7 +78,7 @@ import type {
   ViewSelect,
   Waits,
 } from './contract';
-import { entryOf, patchOf, type TimeEntryForm } from './timeEntries';
+import { entryOf, patchOf, type TimeEntryForm, type TimeNear } from './timeEntries';
 import { expandAreas, isAreaGroup, NO_AREA, type AreaGroupInfo } from './areaGroups';
 import type { AssetAnswer, AssetOwner, ReportFileAnswer, FinishedQuery, LearnEvidenceQuery, LearnHistoryQuery, LearnNextQuery, LearnNotesQuery, Op } from './api';
 import { adoptOps, followUpOp, runAnswer, type Answer, type AnswerKind } from './agentAnswer';
@@ -2453,7 +2453,7 @@ export class App {
   }
 
   /** The form of an entry while it is open: what it starts from, and the entry it changes (none: a new one). */
-  timeDraft = $state<{ form: TimeEntryForm; entry: TimeEntryItem | null } | null>(null);
+  timeDraft = $state<{ form: TimeEntryForm; entry: TimeEntryItem | null; near: TimeNear | null } | null>(null);
   /** The import of a `time-blocks/1` file is open. */
   timeImportOpen = $state(false);
 
@@ -2483,11 +2483,14 @@ export class App {
     return this.env.hub.timeStats({ since, until }, signal);
   }
 
-  /** Open the form of an entry: `entry` to change it, else a new one from `form`. */
-  openTimeEntry(form: TimeEntryForm, entry: TimeEntryItem | null = null): void {
+  /**
+   * Open the form of an entry: `entry` to change it, else a new one from `form`. `near` are the entries the page already
+   * holds for the days on view (the form joins its neighbours with them); none given, the form asks for its day itself.
+   */
+  openTimeEntry(form: TimeEntryForm, entry: TimeEntryItem | null = null, near: TimeNear | null = null): void {
     if (this.phase !== 'ready' || !this.canTimeEntries) return;
     if (entry === null && !this.canEditTime) return;
-    this.timeDraft = { form, entry };
+    this.timeDraft = { form, entry, near };
   }
 
   closeTimeEntry(): void {

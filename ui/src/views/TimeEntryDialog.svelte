@@ -5,13 +5,25 @@
   // form out. An imported entry changed here counts as changed by hand: an import of its day leaves it.
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
   import type { App } from '../lib/app.svelte';
+  import type { TimeEntryItem } from '../lib/contract';
   import { areaLabel } from '../lib/filter';
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { stepOf } from '../lib/gridStep';
   import { openEnd } from '../lib/timeEnd';
-  import { endFollowingStart, minutesOf, TIME_REASONS, TIME_TYPES, type TimeEntryForm } from '../lib/timeEntries';
+  import {
+    clockOf,
+    endFollowingStart,
+    layoutEntries,
+    minutesOf,
+    nextStart,
+    previousEnd,
+    TIME_REASONS,
+    TIME_TYPES,
+    type Joint,
+    type TimeEntryForm,
+  } from '../lib/timeEntries';
   import { wallTime } from '../lib/zones';
 
   let { app }: { app: App } = $props();
@@ -35,6 +47,7 @@
     if (draft !== null && !dialog.open) {
       form = { ...draft.form };
       provisional = null;
+      asked = null;
       busy = false;
       dialog.showModal();
     }
@@ -79,6 +92,44 @@
   function startAtNow(): void {
     if (!form) return;
     form.start = nowClock();
+  }
+
+  // "Join the one before" and "up to the next one" (Stefan's wish of 2026-12-16): the beginning at the end of the entry
+  // that ends last before it, the end at the beginning of the entry that begins next, with no minute between. The
+  // neighbours are the entries of the day the page already shows (the calendar hands them over; a day it did not show,
+  // or a form opened elsewhere, asks for its day once): display, the engine still judges the span.
+  let asked = $state<{ date: string; items: readonly TimeEntryItem[] } | null>(null);
+  const handed = $derived(draft?.near !== null && draft?.near !== undefined && form !== null && draft.near.days.includes(form.date) ? draft.near.items : null);
+  $effect(() => {
+    const date = form !== null && !form.allDay ? form.date : '';
+    if (date === '' || handed !== null || asked?.date === date || !app.canTimeEntries) return;
+    const abort = new AbortController();
+    app.timeEntriesIn(date, date, abort.signal).then(
+      (read) => {
+        if (!abort.signal.aborted) asked = { date, items: read.items };
+      },
+      () => undefined,
+    );
+    return () => abort.abort();
+  });
+  const dayItems = $derived(handed ?? (asked !== null && asked.date === form?.date ? asked.items : null));
+  const placed = $derived(form !== null && dayItems !== null ? (layoutEntries(dayItems, [form.date]).timed.get(form.date) ?? []) : null);
+  type Reason = 'none' | 'inside' | 'open' | 'wait';
+  const before = $derived<Joint | { why: 'wait' }>(placed === null || form === null ? { why: 'wait' } : previousEnd(placed, entry?.id ?? null, minutesOf(form.start) ?? 0));
+  const after = $derived<Joint | { why: 'wait' }>(placed === null || form === null ? { why: 'wait' } : nextStart(placed, entry?.id ?? null, minutesOf(form.start) ?? 0));
+  const joinHint = (side: 'start_prev' | 'end_next', joint: Joint | { why: 'wait' }): string =>
+    'at' in joint ? t(`hint.form.time.${side}` as Key) : t(`hint.form.time.${side}.${joint.why as Reason}` as Key);
+  function startAtPrevious(): void {
+    if (!form || !('at' in before)) return;
+    const next = clockOf(before.at);
+    form.end = endFollowingStart(form.start, next, form.end, '00:00');
+    form.start = next;
+  }
+  function endAtNext(): void {
+    if (!form || !('at' in after)) return;
+    form.end = clockOf(after.at);
+    form.open = false;
+    provisional = null;
   }
 
   async function save(e: SubmitEvent): Promise<void> {
@@ -179,6 +230,20 @@
               >
               <button type="button" onclick={startAtNow} data-hint={t('hint.form.time.start_now')} data-time-start-now>{t('time.form.start_now')}</button>
               <button type="button" onclick={endAtNow} data-hint={t('hint.form.time.end_now')} data-time-end-now>{t('time.form.end_now')}</button>
+              <button
+                type="button"
+                onclick={startAtPrevious}
+                aria-disabled={'at' in before ? undefined : 'true'}
+                data-hint={joinHint('start_prev', before)}
+                data-time-start-prev>{t('time.form.start_prev')}</button
+              >
+              <button
+                type="button"
+                onclick={endAtNext}
+                aria-disabled={'at' in after ? undefined : 'true'}
+                data-hint={joinHint('end_next', after)}
+                data-time-end-next>{t('time.form.end_next')}</button
+              >
             </div>
           {/if}
           <p id="time-entry-bad" class="bad" class:hidden={!badTime} role="status">{t('time.form.bad_time')}</p>

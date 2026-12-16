@@ -150,6 +150,8 @@ const viewsEn = {
   'time.form.end_open': 'End open',
   'time.form.end_now': 'End now',
   'time.form.start_now': 'Start now',
+  'time.form.start_prev': 'Join the one before',
+  'time.form.end_next': 'Up to the next one',
   'time.form.end_is_open': 'open',
   'time.form.open_past': 'The day is over: an open entry counts nothing there, and the check reports it. Set its end.',
   'time.form.end_open_set': 'End for now {end}: set it with “End now”.',

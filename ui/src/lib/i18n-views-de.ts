@@ -149,6 +149,8 @@ const viewsDe: Record<ViewKey, string> = {
   'time.form.end': 'Bis',
   'time.form.end_open': 'Ende offen',
   'time.form.end_now': 'Ende jetzt',
+  'time.form.start_prev': 'An vorigen anschließen',
+  'time.form.end_next': 'Bis zum nächsten',
   'time.form.start_now': 'Anfang jetzt',
   'time.form.end_is_open': 'offen',
   'time.form.open_past': 'Der Tag ist vorbei: ein offener Eintrag zählt dort nichts, und die Prüfung meldet ihn. Setz sein Ende.',
