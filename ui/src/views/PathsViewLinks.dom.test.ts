@@ -126,15 +126,17 @@ describe('PathsView: points with many links', () => {
     const local = links.querySelector<HTMLElement>('.chip.local')!;
     expect(local.textContent).toBe('3.1 Prozess');
     expect(local.closest('a')).toBeNull();
-    // the file and the page are no hover-only `title`: the chip takes the focus, the hint popup shows them, and they
-    // stand as text, the chip's description
+    // the file and the page are no hover-only `title`: the chip is a button (as the kit's Info button) whose hint popup
+    // shows them, and they are part of its name, heard once: no description beside it (`data-hint-own`: the popup adds
+    // none either)
+    const where = 'Stallings.pdf, Seite 132 (eine Datei, die die Seite nicht öffnet)';
+    expect(local.tagName).toBe('BUTTON');
+    expect(local.getAttribute('type')).toBe('button');
     expect(local.hasAttribute('title')).toBe(false);
-    expect(local.tabIndex).toBe(0);
-    expect(local.dataset.hint).toBe('Stallings.pdf, Seite 132 (eine Datei, die die Seite nicht öffnet)');
+    expect(local.dataset.hint).toBe(where);
     expect(local.hasAttribute('data-hint-own')).toBe(true);
-    const description = document.getElementById(local.getAttribute('aria-describedby')!)!;
-    expect(description.textContent).toBe('Stallings.pdf, Seite 132 (eine Datei, die die Seite nicht öffnet)');
-    expect(description.classList.contains('sr-only')).toBe(true);
+    expect(local.hasAttribute('aria-describedby')).toBe(false);
+    expect(local.getAttribute('aria-label')).toBe(`3.1 Prozess, ${where}`);
     const web = links.querySelector<HTMLAnchorElement>('a.chip')!;
     expect([web.textContent, web.href, web.target]).toEqual(['Notes', 'https://example.org/os', '_blank']);
   });
@@ -146,10 +148,8 @@ describe('PathsView: points with many links', () => {
     expect(fold.open).toBe(false);
     expect(fold.querySelector('summary')?.textContent).toBe('12 Stellen');
     expect(fold.querySelectorAll('.chip')).toHaveLength(12);
-    // every chip has a description of its own
-    const ids = [...fold.querySelectorAll('.chip.local')].map((c) => c.getAttribute('aria-describedby'));
-    expect(new Set(ids).size).toBe(12);
-    expect(document.getElementById(ids[11]!)?.textContent).toContain('Seite 211');
+    // every chip names its own page
+    expect(fold.querySelectorAll('.chip.local')[11]?.getAttribute('aria-label')).toContain('Seite 211');
     // a label whose first link is a web address is no link on its own: its links stand below it
     const week3 = point(page, 'week3');
     expect(week3.querySelector('.label a')).toBeNull();

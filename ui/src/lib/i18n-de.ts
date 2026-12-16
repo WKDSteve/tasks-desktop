@@ -499,6 +499,8 @@ const de: Record<MainKey, string> = {
   'paths.links.of': 'Links von {label}',
   'paths.links.local': '{file} (eine Datei, die die Seite nicht öffnet)',
   'paths.links.local_page': '{file}, Seite {page} (eine Datei, die die Seite nicht öffnet)',
+  'paths.links.page_only': 'Seite {page} (einer Datei, die die Seite nicht öffnet)',
+  'paths.links.address': '{address} (eine Adresse, die die Seite nicht öffnet)',
   'paths.optional.badge_title': 'Zählt nicht für Fortschritt, Prozent-Level und den fertigen Pfad',
   'paths.progress_of': 'Fortschritt von {title}',
   'paths.menu.unpromote': 'Beförderung zurücknehmen',

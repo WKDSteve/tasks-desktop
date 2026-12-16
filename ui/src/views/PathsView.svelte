@@ -63,6 +63,7 @@
 
   type EditKind = 'reason' | 'note' | 'xp' | 'task_xp';
   let { app }: { app: App } = $props();
+  const uid = $props.id();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
   // The words of the safety question come with the chunk of the view (lib/pathSafetyTexts.ts).
   const ts = (key: PathSafetyKey, params: Record<string, string | number> = {}) => pathSafetyText(app.lang, key, params);
@@ -775,6 +776,7 @@
           </div>
           <p class="figures" aria-hidden="true">{progressText(progress)}</p>
           {#if doc.path.optional}<p class="figures optional-figures" data-optional>{optionalText(doc.path.optional)}</p>{/if}
+          {#if optionalStarts.size > 0}<span hidden id="{uid}-optional-meaning">{t('paths.optional.badge_title')}</span>{/if}
           {#if game && doc.xp}
             {@const xp = doc.xp}
             <div class="xp" role="img" aria-label={t('paths.xp_of', { title, earned: xp.earned, possible: xp.possible })} data-xp>
@@ -968,8 +970,16 @@
                     {#if parent}<span class="count">{progressText(node.progress)}</span>{/if}
                   </span>
                   {#if optionalStarts.has(node.index)}
-                    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-                    <span class="optional-point" tabindex="0" data-hint={t('paths.optional.badge_title')} data-optional-point>{t('paths.optional.badge')}</span>
+                    <!-- a button as the kit's Info button: the hint popup shows the meaning (hover, focus, a tap), and it is the
+                         badge's one description for a screen reader -->
+                    <button
+                      type="button"
+                      class="optional-point"
+                      data-hint={t('paths.optional.badge_title')}
+                      data-hint-own
+                      aria-describedby="{uid}-optional-meaning"
+                      data-optional-point>{t('paths.optional.badge')}</button
+                    >
                   {/if}
                   {#if node.safety && !parent}
                     <span class="safety-point"><span aria-hidden="true">⚠</span> {ts('paths.safety.badge')}</span>
@@ -1238,6 +1248,9 @@
   }
   .optional-point {
     flex: none;
+    background: none;
+    font: inherit;
+    cursor: help;
     color: var(--muted);
     font-size: 0.85em;
     border: 1px solid var(--line);
@@ -1249,7 +1262,7 @@
     font-weight: 600;
     font-size: 0.9em;
   }
-  button:not(.link):not(.pick) {
+  button:not(.link):not(.pick):not(.optional-point) {
     background: var(--surface);
     color: var(--text);
     border: 1px solid var(--border);
@@ -1536,9 +1549,12 @@
     .fold,
     .fold-space,
     .mark,
-    button:not(.link):not(.pick) {
+    button:not(.link):not(.pick):not(.optional-point) {
       min-width: 2.75rem;
       min-height: 2.75rem;
+    }
+    .optional-point {
+      min-height: 1.5rem;
     }
   }
   .sr-only {

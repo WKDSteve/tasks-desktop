@@ -579,28 +579,33 @@ test('the page of a book a reading point names and what optional means are reach
     await page.locator(`button[data-path="lib.nvim/${slug}"]`).click();
     await expect(page.getByRole('list', { name: `Learning points of ${title}` })).toBeVisible();
 
-    const where = '3.1 Prozess';
-    const chip = page.locator('li[data-point="reading"] span.chip.local');
-    await expect(chip).toHaveText(where);
+    // the chip is a button that names the file and the page once, in its name; the popup shows the same
+    const where = 'os-a01.pdf, page 132 (a file the page does not open)';
+    const chip = page.locator('li[data-point="reading"]').getByRole('button', { name: `3.1 Prozess, ${where}` });
+    await expect(chip).toBeVisible();
     await expect(chip).not.toHaveAttribute('title', /./);
-    // a screen reader has the file and the page as the chip's description, without the popup
-    await expect(chip).toHaveAccessibleDescription('os-a01.pdf, page 132 (a file the page does not open)');
-    // the keyboard reaches the chip: the web link before it in the row hands the focus on
+    await expect(chip).toHaveAccessibleDescription('');
+    // the keyboard reaches the chip: the web link after it in the row hands the focus back
     await page.locator('li[data-point="reading"] a.chip').focus();
     await page.keyboard.press('Shift+Tab');
     await expect(chip).toBeFocused();
     const tip = page.getByRole('tooltip');
     await expect(tip).toBeVisible();
-    await expect(tip).toContainText('os-a01.pdf, page 132');
+    await expect(tip).toContainText(where);
+    await page.keyboard.press('Escape');
+    // a finger on it shows the popup too
+    await chip.tap();
+    await expect(tip).toContainText(where);
     await page.keyboard.press('Escape');
 
-    const badge = page.locator('li[data-point="books"] [data-optional-point]');
-    await expect(badge).toHaveText('optional');
+    // the badge is a button whose one description is what optional means
+    const badge = page.locator('li[data-point="books"]').getByRole('button', { name: 'optional', exact: true });
     await expect(badge).not.toHaveAttribute('title', /./);
+    await expect(badge).toHaveAccessibleDescription(/^Counts for no progress/);
     await badge.focus();
     await expect(tip).toBeVisible();
     await expect(tip).toContainText('Counts for no progress');
-    await expect(badge).toHaveAttribute('aria-describedby', /\S/);
+    await expect(badge).toHaveAccessibleDescription(/^Counts for no progress[^]*path being finished$/);
     await page.keyboard.press('Escape');
 
     for (const colorScheme of ['dark', 'light'] as const) {

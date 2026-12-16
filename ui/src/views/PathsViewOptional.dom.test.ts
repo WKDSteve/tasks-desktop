@@ -115,11 +115,16 @@ describe('PathsView: optional subtrees', () => {
   it('says "optional" once at the start of an optional subtree and mutes the whole subtree', async () => {
     const { page } = await show(true);
     expect(point(page, 'books').querySelector('[data-optional-point]')?.textContent).toBe('optional');
-    // what optional means is no hover-only `title`: the badge takes the focus and the hint popup says it
+    // what optional means is no hover-only `title`: the badge is a button whose hint popup says it, and that is its one
+    // description (a hidden text; `data-hint-own`: the popup adds none)
     const badge = point(page, 'books').querySelector<HTMLElement>('[data-optional-point]')!;
+    expect(badge.tagName).toBe('BUTTON');
     expect(badge.hasAttribute('title')).toBe(false);
-    expect(badge.tabIndex).toBe(0);
     expect(badge.dataset.hint).toContain('Fortschritt');
+    expect(badge.hasAttribute('data-hint-own')).toBe(true);
+    const meaning = document.getElementById(badge.getAttribute('aria-describedby')!)!;
+    expect(meaning.hidden).toBe(true);
+    expect(meaning.textContent).toBe(badge.dataset.hint);
     // the point below an optional one is muted but not labelled again
     expect(point(page, 'pil').querySelector('[data-optional-point]')).toBeNull();
     expect(point(page, 'pil').classList.contains('optional')).toBe(true);

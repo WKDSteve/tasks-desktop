@@ -307,11 +307,35 @@ describe('paths: a point with links inside its text', () => {
   });
 
   it('names the file and the page of a target the page does not open', () => {
-    expect(localTarget('../../../../Literatur/OS/Stallings.pdf#page=132')).toEqual({ file: 'Stallings.pdf', page: 132 });
-    expect(localTarget('notes/Kapitel%203.md')).toEqual({ file: 'Kapitel 3.md' });
-    expect(localTarget('C:\\Books\\os.pdf#chapter=2')).toEqual({ file: 'os.pdf' });
-    expect(localTarget('a%zz.pdf')).toEqual({ file: 'a%zz.pdf' });
-    expect(localTarget('#page=3')).toEqual({ file: '#page=3', page: 3 });
+    expect(localTarget('../../../../Literatur/OS/Stallings.pdf#page=132')).toEqual({ kind: 'file', file: 'Stallings.pdf', page: 132 });
+    expect(localTarget('notes/Kapitel%203.md')).toEqual({ kind: 'file', file: 'Kapitel 3.md' });
+    expect(localTarget('C:\\Books\\os.pdf#chapter=2')).toEqual({ kind: 'file', file: 'os.pdf' });
+    expect(localTarget('a%zz.pdf')).toEqual({ kind: 'file', file: 'a%zz.pdf' });
+    // a target of the page alone names the page, no file
+    expect(localTarget('#page=3')).toEqual({ kind: 'file', page: 3 });
+    // the query is no part of the name; the page among other parameters
+    expect(localTarget('a.pdf?x=1')).toEqual({ kind: 'file', file: 'a.pdf' });
+    expect(localTarget('book.pdf?dl=1#page=12&zoom=50')).toEqual({ kind: 'file', file: 'book.pdf', page: 12 });
+    expect(localTarget('book.pdf#page=x')).toEqual({ kind: 'file', file: 'book.pdf' });
+    // a scheme is an address, no file
+    expect(localTarget('mailto:someone@example.org')).toEqual({ kind: 'address', address: 'mailto:someone@example.org' });
+    expect(localTarget('ftp://example.org/a.pdf')).toEqual({ kind: 'address', address: 'ftp://example.org/a.pdf' });
+  });
+
+  it('reads a link by the rule of the engine: a text, the target, an optional title in quotes', () => {
+    // the same cases as tasks.nvim's TESTS/tasks_lernbaum_spec.lua (target_at)
+    expect(pointLinks({ label: 'Lesen: [a](https://example.org/a "Titel") und mehr' })?.links).toEqual([
+      { text: 'a', target: 'https://example.org/a', href: 'https://example.org/a' },
+    ]);
+    expect(pointLinks({ label: "Lesen: [a](x.md 'Titel' ) und mehr" })?.links.map((l) => l.target)).toEqual(['x.md']);
+    expect(labelText({ label: '[Manual](https://www.lua.org/manual/5.4/ "Lua")' })).toBe('Manual');
+    // a title not in quotes or not closed, a link without a text, brackets in the text: no link
+    expect(pointLinks({ label: 'Lesen: [a](https://example.org/a Titel)' })).toBeNull();
+    expect(pointLinks({ label: 'Lesen: [a](https://example.org/a "Titel)' })).toBeNull();
+    expect(pointLinks({ label: 'Lesen: [](x.md) und [b](y.md)' })?.links.map((l) => l.target)).toEqual(['y.md']);
+    expect(pointLinks({ label: 'Lesen: [a [b]](x.md)' })).toBeNull();
+    // an image may have no text
+    expect(labelText({ label: '![](assets/a.png)' })).toBe('a.png');
   });
 
   it('takes a link without its closing parenthesis for text', () => {

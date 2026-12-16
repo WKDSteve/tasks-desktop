@@ -96,12 +96,15 @@ export function indicesOf(byIndex: ReadonlyMap<number, string>, ids: ReadonlySet
   return out;
 }
 
-// The target of a Markdown link as CommonMark allows it without `<…>`: no blanks, and parentheses only balanced, one
-// level deep (`https://de.wikipedia.org/wiki/Prozess_(Informatik)`); a target that ends at its first `)` would open
-// the wrong page and leave a stray `)` in the text.
+// A Markdown link as the engine reads the `link` and `image` of a point (`target_at` in tasks.nvim's lernbaum.lua),
+// the same rule on both sides: a text without `[` or `]`, not empty for a link (an image may have none); the target as
+// CommonMark allows it without `<…>`, no blanks and parentheses balanced one level deep
+// (`https://de.wikipedia.org/wiki/Prozess_(Informatik)`; a target that ends at its first `)` would open the wrong page
+// and leave a stray `)` in the text); then `)`, or blanks, a title in `"…"` or `'…'` and `)`.
 const TARGET = String.raw`((?:[^()\s]|\([^()\s]*\))+)`;
-const LINK_LABEL = new RegExp(String.raw`^\[([^\]]+)\]\(` + TARGET + String.raw`\)$`);
-const IMAGE_LABEL = new RegExp(String.raw`^!\[([^\]]*)\]\(` + TARGET + String.raw`\)$`);
+const CLOSE = String.raw`(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)`;
+const LINK_LABEL = new RegExp(String.raw`^\[([^\[\]]+)\]\(` + TARGET + CLOSE + '$');
+const IMAGE_LABEL = new RegExp(String.raw`^!\[([^\[\]]*)\]\(` + TARGET + CLOSE + '$');
 
 /**
  * The text of a label as the view shows it: a label that is one Markdown link shows the link's text (the link itself
@@ -119,7 +122,7 @@ export function labelText(node: Pick<PathNode, 'label'>): string {
 }
 
 // A Markdown link inside a label: `[text](target)`, the target as `TARGET` (an image `![…](…)` is no such link).
-const INNER_LINK = new RegExp(String.raw`(?<!!)\[([^\]]+)\]\(` + TARGET + String.raw`\)`, 'g');
+const INNER_LINK = new RegExp(String.raw`(?<!!)\[([^\[\]]+)\]\(` + TARGET + CLOSE, 'g');
 
 /** The most links of a point shown in its row; with more they are folded under their count. */
 export const POINT_LINKS_SHOWN = 4;
@@ -173,22 +176,34 @@ export function optionalFigures(optional: PathOptional): { learned: number; of: 
   return { learned: optional.progress.learned, of, ...(optional.xp ? { xp: optional.xp.earned } : {}) };
 }
 
+/** Where a link of a point leads that the page does not open: a file (its name, the page of a book), or an address. */
+export type LocalTarget = { kind: 'file'; file?: string; page?: number } | { kind: 'address'; address: string };
+
+// A scheme (`mailto:`, `tel:`, `ftp:`): an address, no file. A drive letter (`C:\`) is no scheme.
+const SCHEME = /^[a-z][a-z0-9+.-]+:/i;
+
 /**
- * Where a link of a point leads that the page does not open (a file beside the vault): the file's name and, for a
- * target with `#page=N` (a book), the page. Said in words next to the chip, not only on hover.
+ * Where a link of a point leads that the page does not open, said in words next to the chip, not only on hover: for a
+ * file beside the vault its name (the query `?…` left out) and, for `#page=N` (a book, also among other parameters,
+ * `#page=12&zoom=50`), the page; a target with only `#page=N` names the page alone; a target with a scheme is an
+ * address, named as written.
  */
-export function localTarget(target: string): { file: string; page?: number } {
+export function localTarget(target: string): LocalTarget {
+  if (SCHEME.test(target)) return { kind: 'address', address: target };
   const hash = target.indexOf('#');
-  const path = hash < 0 ? target : target.slice(0, hash);
-  const page = hash < 0 ? null : /^page=(\d+)$/.exec(target.slice(hash + 1));
-  const name = path.split(/[\\/]/).pop() || target;
-  let file = name;
-  try {
-    file = decodeURIComponent(name);
-  } catch {
-    // a name with a stray `%` stays as written
+  const path = (hash < 0 ? target : target.slice(0, hash)).replace(/\?.*$/, '');
+  const raw = hash < 0 ? null : new URLSearchParams(target.slice(hash + 1)).get('page');
+  const page = raw !== null && /^\d+$/.test(raw) ? Number(raw) : undefined;
+  const name = path.split(/[\\/]/).pop() ?? '';
+  let file: string | undefined = name === '' ? undefined : name;
+  if (file !== undefined) {
+    try {
+      file = decodeURIComponent(file);
+    } catch {
+      // a name with a stray `%` stays as written
+    }
   }
-  return page ? { file, page: Number(page[1]) } : { file };
+  return { kind: 'file', ...(file !== undefined ? { file } : {}), ...(page !== undefined ? { page } : {}) };
 }
 
 /** A link of a point the page opens: an absolute `http:` or `https:` address, as parsed; anything else is not opened. */
