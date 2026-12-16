@@ -38,7 +38,8 @@ function doc(): PathDocument {
   return {
     kind: 'tasks.path', rev: 'r', digest: 'd', path: ENTRY, body: '', body_truncated: false,
     nodes: [
-      node(1, { key: 'ls', label: 'Üben: ls', note: BLOCK }),
+      // the engine says the point needs its proof (capability `path_needs_result`)
+      node(1, { key: 'ls', label: 'Üben: ls', note: BLOCK, needs_result: true }),
       node(2, { key: 'plain', label: 'Lesen' }),
       node(3, { key: 'noproof', label: 'Üben: ohne Beleg', note: '**Aufgabe:** Mach es.' }),
     ],
@@ -57,13 +58,13 @@ async function settle(): Promise<void> {
   }
   flushSync();
 }
-async function show(): Promise<{ m: Made; page: HTMLElement }> {
+async function show(capabilities: string[] | null = null, path: PathDocument = doc()): Promise<{ m: Made; page: HTMLElement }> {
   const m = make({ token: 't' });
   made = m;
-  m.hub.capabilities = null;
+  m.hub.capabilities = capabilities;
   m.hub.doc = snapshot([task('all/x', { status: 'doing' })], 'rev:1');
   m.hub.pathsDoc = { kind: 'tasks.paths', rev: 'p1', digest: 'd', items: [ENTRY], incomplete: [] };
-  m.hub.pathDocs.set('all/cli', doc());
+  m.hub.pathDocs.set('all/cli', path);
   await m.app.start(null);
   const page = document.createElement('div');
   document.body.append(page);
@@ -172,6 +173,25 @@ describe('task float of a learning point', () => {
     point(page, 'ls').querySelector<HTMLButtonElement>('button.mark')!.click();
     await vi.waitFor(() => expect(page.querySelector('dialog[data-exercise]')).not.toBeNull());
     expect(sentOps(m)).toEqual([]);
+  });
+
+  it("whether a point needs its proof is the engine's needs_result; an engine before it is asked from the note", async () => {
+    // the engine does not flag the point: the tick goes, whatever the note says
+    const unflagged = doc();
+    unflagged.nodes = unflagged.nodes.map((n) => ({ ...n, needs_result: undefined }));
+    const engine = await show(null, unflagged);
+    point(engine.page, 'ls').querySelector<HTMLButtonElement>('button.mark')!.click();
+    await vi.waitFor(() => expect(sentOps(engine.m).map((op) => op.op)).toEqual(['node_set']));
+    expect(engine.page.querySelector('dialog[data-exercise]')).toBeNull();
+    void unmount(mounted!);
+    mounted = undefined;
+    engine.m.app.stop();
+    document.body.replaceChildren();
+    // without the capability the note is asked early, as before
+    const old = await show(['paths', 'path', 'node_note', 'node_result'], unflagged);
+    point(old.page, 'ls').querySelector<HTMLButtonElement>('button.mark')!.click();
+    await vi.waitFor(() => expect(old.page.querySelector('dialog[data-exercise]')).not.toBeNull());
+    expect(sentOps(old.m)).toEqual([]);
   });
 
   it('asks before Escape throws a typed result away; untouched it closes at once', async () => {

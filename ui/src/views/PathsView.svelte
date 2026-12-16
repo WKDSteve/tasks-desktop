@@ -397,8 +397,11 @@
     // The mark is never `disabled` (a disabled button drops the focus to the page): a click while busy is refused here.
     if (!node.state || refused()) return;
     const next = clickedState(node.state);
-    // A point whose proof is not written yet is not learned with a tick: the engine would refuse it, the float asks.
-    if (next === 'learned' && needsResult(node.note)) {
+    // A point whose proof is not written yet is not learned with a tick: the engine would refuse it, the float asks. The
+    // engine says which (`needs_result`, capability `path_needs_result`); an engine before it is asked early from the
+    // note (lib/exercise.ts), the engine still refuses what it does not take.
+    const needs = app.can('path_needs_result') ? node.needs_result === true : needsResult(node.note);
+    if (next === 'learned' && needs) {
       openExercise(node);
       return;
     }

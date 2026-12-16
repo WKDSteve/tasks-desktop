@@ -800,6 +800,8 @@ const NODE_FIELDS: &[&str] = &[
     "label",
     "note",
     "reason",
+    // capability `path_needs_result`: the leaf is learned with a result, the phone opens its sheet instead of a tick
+    "needs_result",
 ];
 
 /// The fields of a level of a path a phone is given (its badge is a file of the folder: left out).
@@ -2055,6 +2057,7 @@ mod tests {
                 { "index": 2, "key": "b", "parent": 1, "state": "learned", "link": "file:///E:/secret.pdf",
                   "promoted": "secret/t2" },
                 { "index": 3, "key": "c", "parent": 1, "state": "seen", "reason": "kenne ich", "link": "assets/y.pdf" },
+                { "index": 4, "key": "d", "parent": 1, "state": "open", "label": "Übung", "needs_result": true },
             ],
             "levels": [{ "number": 1, "name": "Funke", "badge": "assets/badges/f.svg", "threshold": 50, "line": 3 }],
         })
@@ -2093,6 +2096,9 @@ mod tests {
         assert!(cut["nodes"][1].get("promoted").is_none());
         assert!(cut["nodes"][2].get("link").is_none());
         assert_eq!(cut["nodes"][2]["reason"], "kenne ich");
+        // the engine's word for an exercise learned with its result (capability `path_needs_result`)
+        assert_eq!(cut["nodes"][3]["needs_result"], json!(true), "{cut}");
+        assert!(cut["nodes"][0].get("needs_result").is_none(), "{cut}");
         assert_eq!(
             cut["levels"],
             json!([{ "number": 1, "name": "Funke", "threshold": 50 }])
