@@ -25,5 +25,8 @@ export async function openTask(page: Page, title: string): Promise<{ float: Loca
   await page.locator('button.row', { hasText: title }).click();
   const float = page.locator('dialog.peek[open]');
   await expect(float).toBeVisible();
+  // The meetings of the task are a chunk of their own above the buttons that attach: drawn late (a busy machine), they
+  // push the buttons down between the check of a click and its press, and the click opens nothing.
+  await expect(float.locator('section.meetings')).toBeVisible();
   return { float, dir: join(tasks, slug), attached: float.locator('.attached input') };
 }

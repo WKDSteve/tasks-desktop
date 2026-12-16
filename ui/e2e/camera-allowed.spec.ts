@@ -55,6 +55,21 @@ test('a video is recorded with the camera of the browser and attached, and a pho
   expect(problems).toEqual([]);
 });
 
+test('the buttons that attach stay where they are once the task is open, also when the meetings come late', async ({ page }) => {
+  // The chunk of the meetings as on a busy machine: it came after the buttons, pushed them down, and a click on Video
+  // that was checked before it came landed beside the button (the popup never opened, the test waited 90 s for it).
+  await page.route('**/assets/TaskMeetings-*.js', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await route.continue().catch(() => undefined);
+  });
+  const { float } = await openTask(page, 'Attach browser late meetings');
+  const summary = float.locator('details[data-choice="video"] summary');
+  await summary.scrollIntoViewIfNeeded();
+  const opened = await summary.boundingBox();
+  await expect(float.locator('section.meetings')).toBeVisible();
+  expect(await summary.boundingBox()).toEqual(opened);
+});
+
 test('a camera that gives no picture for a while: the recording is stopped only after pictures came', async ({ page }) => {
   test.slow();
   // A camera as on a busy machine: one picture, then three seconds without one, then pictures again. A canvas stream
