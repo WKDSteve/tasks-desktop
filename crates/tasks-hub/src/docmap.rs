@@ -53,6 +53,11 @@ impl CodeRef {
 /// checked by the port of the schema itself (a minimal document around it), so a ref of tasks.nvim and a block follow
 /// one rule.
 fn path_problem(file: &str) -> Option<String> {
+    // The schema lets a tab, a line feed and a carriage return through (they are no NUL); no file of a repo the hub
+    // opens is named with one, and a name with a line break would only make a strange label on the page.
+    if file.chars().any(char::is_control) {
+        return Some("file holds a control character".to_owned());
+    }
     let doc = serde_json::json!({ "schema": code_ref::SCHEMA, "repo": "x", "file": file, "lines": [1, 1] });
     code_ref::problems(doc.to_string().as_bytes())
         .into_iter()
@@ -81,6 +86,9 @@ pub fn from_block(text: &str) -> Result<CodeRef, String> {
     let (Some(repo), Some(file)) = (text_of("repo"), text_of("file")) else {
         return Err("repo or file is missing".to_owned());
     };
+    if let Some(problem) = path_problem(&file) {
+        return Err(problem);
+    }
     let lines = doc.get("lines").and_then(Value::as_array);
     let (Some(first), Some(last)) = (
         lines.and_then(|l| l.first()).and_then(line_of),
@@ -318,7 +326,8 @@ mod tests {
         assert_eq!(collect(&body, &[]).len(), 1);
     }
 
-    /// `schemas/code-ref/1/examples/task-body.md` of appkit v0.109.0, the golden of a task body.
+    /// `schemas/code-ref/1/examples/task-body.md` of appkit (the same in v0.109.0 and the pinned v0.112.0), the golden
+    /// of a task body.
     const GOLDEN_BODY: &str = r#"---
 title: "Example task with two code references"
 status: open
@@ -384,6 +393,10 @@ A block of another language is not a reference, whatever it holds:
             r#"{ "schema": "code-ref/1", "repo": "x", "file": "a.lua", "lines": [1, 1], "docmap": { "node": "/etc" } }"#,
             r#"{ "schema": "code-ref/1", "repo": "x", "file": "a.lua", "lines": [1, 1], "dirty": "yes" }"#,
             r#"{ "schema": "code-ref/1", "repo": "x", "file": "a.lua", "lines": [1, 1], "lang": "Lua Script" }"#,
+            // the schema lets these control characters through; the hub does not
+            r#"{ "schema": "code-ref/1", "repo": "x", "file": "lua/a\tb.lua", "lines": [1, 1] }"#,
+            r#"{ "schema": "code-ref/1", "repo": "x", "file": "lua/a\nb.lua", "lines": [1, 1] }"#,
+            r#"{ "schema": "code-ref/1", "repo": "x", "file": "lua/a\rb.lua", "lines": [1, 1] }"#,
         ];
         for bad in refused {
             assert!(from_block(bad).is_err(), "{bad} was accepted");
@@ -414,6 +427,8 @@ A block of another language is not a reference, whatever it holds:
             "a:b:3",
             "lib.nvim/some-task",
             "https://example.com:80",
+            "lua/a\tb.lua:3",
+            "lua/a\nb.lua:3",
         ] {
             assert!(from_ref(bad).is_none(), "{bad} was accepted");
         }
