@@ -103,13 +103,22 @@ test('the two timing sheets are the same from the line of the steps on, and name
   assert.match(small, /local APP = "perf-hub-small"/);
   assert.match(large, /local APP = "perf-hub-large"/);
   // The names of the measures, as the sheet loader takes them (letters, digits, blanks and `_ . ( ) -`, at most 60):
-  // the written ones and those the helpers make (`start("...")` → "start - ...", `travel("8")` → its pattern with 8).
+  // the written ones and those the helpers make (`start(label, "...")` → "<label> - ...", `travel("8")` → its pattern
+  // with 8). The start is measured twice, cold and warm (`start_steps`), each measure under its own name.
   const taken = /^[A-Za-z0-9 _.()-]{1,60}$/;
+  const labels = [...small.matchAll(/start_steps\("([^"]*)", (?:true|false)\)/g)].map((m) => m[1]);
+  assert.deepEqual(labels, ['start', 'start (warm)'], 'the cold and the warm start');
+  const ofStart = [
+    ...[...small.matchAll(/^\s*start\(label, "([^"]*)"/gm)].map((m) => m[1]),
+    ...[...small.matchAll(/name = label \.\. " - ([^"]*)",/g)].map((m) => m[1]),
+  ];
+  assert.ok(ofStart.length >= 8, `the measures of a start: ${ofStart.length}`);
   const names = [
     ...[...small.matchAll(/name = "([^"]*)",/g)].map((m) => m[1]),
-    ...[...small.matchAll(/^\s*start\("([^"]*)"/gm)].map((m) => `start - ${m[1]}`),
+    ...labels.flatMap((label) => ofStart.map((name) => `${label} - ${name}`)),
     ...[...small.matchAll(/^\s*api\(\s*"([^"]*)"/gm)].map((m) => m[1]),
   ];
+  assert.equal(new Set(names).size, names.length, 'no two measures of one name');
   const travel = /name = "([^"]*)" \.\. speed \.\. "([^"]*)",/.exec(small);
   assert.ok(travel, 'the name of the time travel measure');
   for (const [, speed] of small.matchAll(/^\s*travel\("([^"]*)"\)/gm)) names.push(`${travel[1]}${speed}${travel[2]}`);

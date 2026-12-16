@@ -151,11 +151,11 @@ local function api(name, body, unit, hang)
   }
 end
 
--- The resource timing of a request of the start, since the start of the navigation.
-local function start(name, re, field)
+-- The resource timing of a request of the start, since the start of the navigation; `label` names the start.
+local function start(label, name, re, field)
   return {
     measure = "window.__perf.first(" .. re .. ")." .. field,
-    name = "start - " .. name,
+    name = label .. " - " .. name,
     unit = "ms",
     max = START,
   }
@@ -196,6 +196,77 @@ local function travel(speed)
   }
 end
 
+-- The steps of a start of the page, from the menu bar there to the list drawn and the vault entries usable, and its
+-- measures, named "<label> - ...". `pairing`: the start that exchanges the code of the link for a session.
+local function start_steps(label, pairing)
+  local steps = {
+      {
+        click = 'button.mb-trigger[data-for="project"]',
+        note = "the menu Project open while the page starts",
+      },
+      {
+        -- Each part is noted the first time it holds (the wait asks often): the list drawn, and the vault entries of the
+        -- menu, all three there and none disabled (they are disabled until the list is read).
+        wait = [==[(() => {
+          const s = (window.__seen ??= {});
+          const now = performance.now();
+          if (s.list === undefined && document.querySelectorAll('.rows .line').length > 0) s.list = now;
+          const radios = [...document.querySelectorAll('[data-menu="project"] [role="menuitemradio"]')];
+          if (s.vaults === undefined && radios.length === 3 && radios.every((r) => !r.disabled)) s.vaults = now;
+          return s.list !== undefined && s.vaults !== undefined;
+        })()]==],
+        timeout = START,
+        note = "the list is drawn and the three vaults can be chosen in the menu",
+      },
+      { press = "Escape", note = "the menu closed" },
+      { expect = HELPERS, note = "the helpers of the measures" },
+      {
+        measure = "performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd",
+        name = label .. " - page loaded (DOMContentLoaded)",
+        unit = "ms",
+        max = START,
+      },
+      start(label, "hello answered (first)", "/\\/api\\/tasks\\/hello$/", "responseEnd"),
+      {
+        measure = "window.__perf.entries(/\\/api\\/tasks\\/hello$/).filter((e) => e.startTime < window.__seen.list).length",
+        name = label .. " - hello calls until the list",
+        unit = "calls",
+      },
+    }
+  if pairing then
+    steps[#steps + 1] = start(label, "paired (session exchanged)", "/\\/auth\\/exchange$/", "responseEnd")
+  end
+  local rest = {
+      start(label, "snapshot answered", "/\\/api\\/tasks\\/snapshot$/", "responseEnd"),
+      {
+        measure = "(() => { const e = window.__perf.first(/\\/api\\/tasks\\/snapshot$/); return e.responseEnd - e.requestStart })()",
+        name = label .. " - snapshot request to answer",
+        unit = "ms",
+        max = START,
+      },
+      start(label, "vault list answered", "/\\/api\\/vaults$/", "responseEnd"),
+      { measure = "window.__seen.list", name = label .. " - list drawn", unit = "ms", max = START },
+      {
+        measure = "window.__seen.vaults",
+        name = label .. " - vault entries of the menu usable",
+        unit = "ms",
+        max = START,
+      },
+  }
+  for i = 1, #rest do
+    steps[#steps + 1] = rest[i]
+  end
+  return steps
+end
+
+-- `list` with the steps of each of `more` after it (a sheet loads without the globals of Lua: no table.insert).
+local function append(list, more)
+  for i = 1, #more do
+    list[#list + 1] = more[i]
+  end
+  return list
+end
+
 local CAPTURE = 'dialog[aria-labelledby="capture-title"]'
 local BOARD = "dialog.board"
 
@@ -206,7 +277,7 @@ local sheet = {
   engine = "browser",
   app = APP,
   sizes = { { cols = 1200, rows = 900 } },
-  steps = {
+  steps = append(append(append(append({
     -- the start: the link of the hub (a pairing code), the list with the target task open
     {
       open = "${link}&view=list&open=" .. TARGET,
@@ -217,55 +288,18 @@ local sheet = {
       timeout = 30000,
       note = "the menu bar is there",
     },
+  }, start_steps("start", true)), {
+    -- The start once more, with a vault the hub has read (the scan of the first start): the page loaded again in the
+    -- same tab, its session kept, as a person opens the page while the hub runs. The first start is the cold case (the
+    -- vault written just before, read the first time under the virus scanner); this one is what a day with the app
+    -- looks like (tasks-desktop/startmessung-mit-warmem-vault).
+    { expect = "(setTimeout(() => location.reload(), 0), true)", note = "the page loaded again" },
     {
-      click = 'button.mb-trigger[data-for="project"]',
-      note = "the menu Project open while the page starts",
+      wait = "window.__perf === undefined && document.querySelector('button.mb-trigger[data-for=\"project\"]') !== null",
+      timeout = 30000,
+      note = "the menu bar of the page loaded again is there",
     },
-    {
-      -- Each part is noted the first time it holds (the wait asks often): the list drawn, and the vault entries of the
-      -- menu, all three there and none disabled (they are disabled until the list is read).
-      wait = [==[(() => {
-        const s = (window.__seen ??= {});
-        const now = performance.now();
-        if (s.list === undefined && document.querySelectorAll('.rows .line').length > 0) s.list = now;
-        const radios = [...document.querySelectorAll('[data-menu="project"] [role="menuitemradio"]')];
-        if (s.vaults === undefined && radios.length === 3 && radios.every((r) => !r.disabled)) s.vaults = now;
-        return s.list !== undefined && s.vaults !== undefined;
-      })()]==],
-      timeout = START,
-      note = "the list is drawn and the three vaults can be chosen in the menu",
-    },
-    { press = "Escape", note = "the menu closed" },
-    { expect = HELPERS, note = "the helpers of the measures" },
-    {
-      measure = "performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd",
-      name = "start - page loaded (DOMContentLoaded)",
-      unit = "ms",
-      max = START,
-    },
-    start("hello answered (first)", "/\\/api\\/tasks\\/hello$/", "responseEnd"),
-    {
-      measure = "window.__perf.entries(/\\/api\\/tasks\\/hello$/).filter((e) => e.startTime < window.__seen.list).length",
-      name = "start - hello calls until the list",
-      unit = "calls",
-    },
-    start("paired (session exchanged)", "/\\/auth\\/exchange$/", "responseEnd"),
-    start("snapshot answered", "/\\/api\\/tasks\\/snapshot$/", "responseEnd"),
-    {
-      measure = "(() => { const e = window.__perf.first(/\\/api\\/tasks\\/snapshot$/); return e.responseEnd - e.requestStart })()",
-      name = "start - snapshot request to answer",
-      unit = "ms",
-      max = START,
-    },
-    start("vault list answered", "/\\/api\\/vaults$/", "responseEnd"),
-    { measure = "window.__seen.list", name = "start - list drawn", unit = "ms", max = START },
-    {
-      measure = "window.__seen.vaults",
-      name = "start - vault entries of the menu usable",
-      unit = "ms",
-      max = START,
-    },
-
+  }), start_steps("start (warm)", false)), {
     -- the hub alone, from the page: how long a write takes until the hub answers (the engine writes; since 2b4ef69c
     -- the scan runs behind the answer, so the names say "hub answer", no longer "engine and scan", from 2026-12-12 on)
     api(
@@ -578,7 +612,7 @@ local sheet = {
     },
     travel("1"),
     travel("8"),
-  },
+  }),
 }
 
 -- Every measure may take as long as an action may before it hangs: the plan of the runner grows with it.
