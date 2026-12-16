@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The windows of the shell show the page of the hub over http and get nothing of the shell: no permission, no command, no remote origin (TAU-01).",
+  "windows": ["main", "window-*"],
+  "permissions": []
+}

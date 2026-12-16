@@ -16,5 +16,7 @@ rust = @common,crates,scripts,assets,e2e,ui/web,ui/src/web,ui/src/lib/sort.ts
 browser x4 = @common,crates,ui,scripts,assets,e2e
 # The test sheets: a hub of each app of .testing.lua (crates, page, fixture vault of e2e/, the vault scripts in tools/).
 sheets = @common,crates,ui,scripts,assets,e2e,TESTS,.testing.lua
+# The shell (crates/tasks-app) on Linux: it builds the hub of its tests from the crates, with the fixture vault of e2e.
+shell = @common,crates,e2e
 # No paths: hygiene runs for every new tree (it is the cheap one, and it reads the whole tree).
 hygiene =

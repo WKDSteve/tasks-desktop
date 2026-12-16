@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["crates/tasks-hub", "crates/hub-testkit"]
+members = ["crates/tasks-hub", "crates/hub-testkit", "crates/tasks-app"]
+# `cargo build` builds the hub (and the testkit) as before; the shell (Tauri) is built where it is named:
+# `--workspace` (clippy, test), `-p tasks-app`, the job shell of ci.yml.
+default-members = ["crates/tasks-hub", "crates/hub-testkit"]
 
 # The shared foundation of the hub (https://github.com/WKDSteve/appkit), by tag; Cargo.lock pins the
 # commit and tools/check-appkit-pin.py checks that the tag still names it. To work on appkit and

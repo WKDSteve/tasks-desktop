@@ -1,0 +1,67 @@
+# The shell: the page of the hub in a window of its own
+
+`tasks-app` (`crates/tasks-app`, Tauri 2) shows the page of the tasks hub in a window instead of a browser tab. It is
+the small cut decided on 2026-12-07: a window, one instance, no IPC, around the hub that is there already. The tray with
+its badge, the capture hotkey and the installation beside the hub come later, each on its own.
+
+## What it does
+
+- **A client of the hub.** The shell runs no hub of its own. It asks the hub program to start in the background
+  (`<program> start`, as the Start menu entry does): the hub beside the shell (`tasks-desktop.exe` of an installation,
+  `tasks-hub.exe` of a build), else the installed one. A hub that runs already is found through its `hub.json`; a shell
+  and a hub, or two shells, never make two hubs.
+- **Paired without a code by hand.** The shell asks the running hub for a one-time pairing code with the control secret
+  (as `tasks-hub open` does) and hands it to the page before the page runs (an initialization script sets
+  `window.__TASKS_PAIR`, which the page takes and removes). The code is never in an address, an argument or the history.
+  The script hands it over once per window and only to the page of the hub; a reload of a paired page gets nothing.
+- **One instance.** A second start focuses the window that is open.
+- **Only the page of the hub in the window.** The window stays on `http://127.0.0.1:<port>`. A link to a site on the web
+  (`http`, `https`, a public host) opens in the browser of the system; everything else (a file, `javascript:`, another
+  port or name of this machine, an address with a user in it) goes nowhere. The check is in Rust (`src/nav.rs`).
+- **New windows for what the page opens.** `window.open`, a link with a target, Ctrl+click and a middle click on the
+  page of the hub open another window of the shell on the same page and the same profile (signed in, at the place the
+  link names), never the browser of the system.
+- **Size and place** of the main window are kept from one start to the next; other windows open where the page asks.
+- **No IPC.** No command, no permission, no global `__TAURI__`, no asset protocol, no remote origin in a capability; a
+  CSP for anything of the shell's own. `crates/tasks-app/tests/wiring.rs` reads the config and fails without one of
+  these.
+
+## Commands
+
+```
+cargo build -p tasks-hub -p tasks-app      # the shell finds the hub beside it in target/debug
+target/debug/tasks-app                    # the window
+target/debug/tasks-app --smoke            # the window, then exit 0 once it is paired, 1 after 20 s
+target/debug/tasks-app --hub-only         # no window: start or find the hub, print its port
+cargo test -p tasks-app                   # unit, wiring, two shells against one hub, the smoke test (needs a display)
+```
+
+## Answers of the spike (real WebView2, 2026-12-16)
+
+The debug build of `tasks-app` against the hub of a build beside it, with a copy of the fixture vault (`e2e/fixture/vault`)
+and its own config and WebView2 folders, on Windows 11 with WebView2 159. Driven over the DevTools port of WebView2
+(`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<n>`) with Playwright (`connectOverCDP`): a WebDriver
+session (the webview sheets of testing.nvim) needs an msedgedriver of the same version as WebView2, which this machine
+did not have.
+
+| Question | Answer |
+| --- | --- |
+| Paired without a code by hand | Yes: the page holds a session at once; the code is in neither the address nor the page afterwards. `--smoke` proves the same in `cargo test` (red without the initialization script). |
+| Session after a reload | Kept: the same session, no code handed again, no question for a code. |
+| Palette (Ctrl+K) and focus | Opens over the page with the focus in its field: WebView2 leaves Ctrl+K to the page. |
+| Board drag and drop with the drag handler of the shell off (`disable_drag_drop_handler`, Tauri's `dragDropEnabled: false`) | A card moved to another column and the write went through. The drag was dispatched by DevTools, not by a mouse of the system: the drag by hand stays in the live sheet. |
+| `window.open`, Ctrl+click on a view | A window of the shell on the same origin, signed in (it gets a copy of the session storage of its opener), at the view of the link; the first window stays where it was. Never the browser of the system. `window.open` without a click of the person is refused by WebView2's popup blocker, as in a browser; the page opens windows only on a click. |
+| Another port of this machine, `file:`, a window to another port | Stay out: the window stays on its hub, no window opens. |
+| A link to the web | Decided in Rust (`src/nav.rs`, its tests): the browser of the system. Not opened in the spike (it would open the browser of the person): the live sheet. |
+| Back and forward by Alt+arrow and the mouse buttons 4/5 | Not reached by DevTools input (those keys are WebView2's, not the page's); the shell leaves `AreBrowserAcceleratorKeysEnabled` as it is (on). By hand in the live sheet. |
+| Notice of the page (`deskNotice`) with the window hidden | `Notification.permission` is `default` in the window: the page asks as in a browser. A window cannot be hidden yet (that comes with the tray): the live sheet, with the tray. |
+| Menu bar | Only the page's (the menu bar of `appkit-ui`); the shell builds no menu of the system. |
+
+What stays by hand is in the live sheet of `tasks-desktop/huelle-handlauf-live-sheet`; what a webview sheet can check is
+`TESTS/sheets/shell-window.sheet.lua` (app `shell-window` of `.testing.lua`).
+
+## Not yet
+
+- A start that fails (no hub program, the hub does not come up) is said on stderr only; a release build is a window
+  program and has none, so the person sees nothing. A message box for that belongs with the installation beside the hub.
+- The tray with its badge, the capture hotkey, the installation beside the hub and a setup are tasks of their own.

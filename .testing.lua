@@ -618,6 +618,40 @@ return {
           NVIM_MACHINE_ROLE = "workstation",
         },
       },
+      -- The shell (crates/tasks-app, docs/SHELL.md) as a webview sheet drives it: the debug build from target, the hub
+      -- of a build beside it with a copy of the fixture vault (tools/sheet-levels-vault.mjs), everything both write in
+      -- a folder of the run, the page's storage too (WEBVIEW2_USER_DATA_FOLDER). Its own port; the hub it starts ends a
+      -- few seconds after the window (TASKS_DESKTOP_ALONE_SECS), so nothing of the run stays. The same entry is the one
+      -- tasks-desktop/webview-sheet-tauri-fenster-des-hubs-startet-in-der needs.
+      ["shell-window"] = {
+        build = {
+          { "pnpm", "--dir", "ui", "build" },
+          { "cargo", "build", "-p", "tasks-hub", "-p", "tasks-app", "--locked" },
+        },
+        prepare = { "node", "tools/sheet-levels-vault.mjs", "${temp}" },
+        run = { "target/debug/tasks-app.exe" },
+        env = {
+          TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
+          TASKS_DESKTOP_PORT = "47396",
+          TASKS_DESKTOP_ALONE_SECS = "5",
+          TASKS_DESKTOP_NO_LAUNCH = "1",
+          TASKS_DESKTOP_NO_LOGIN_SYNC = "1",
+          WEBVIEW2_USER_DATA_FOLDER = "${temp}/webview",
+          TASKS_VAULT = "${temp}/vault",
+          TASKS_MARKER_DOCS = "",
+          TASKS_EXTRA_AREAS = "",
+          TASKS_LISTS_FILE = "${temp}/lists.json",
+          TASKS_FRECENCY_FILE = "${temp}/frecency.json",
+          TASKS_LINKS = "",
+          TASKS_TRUST_VAULT_LINT = "",
+          TASKS_DESKTOP_TAILNET = "",
+          NVIM_CONFIG_DIR = "",
+          TASKS_DESKTOP_NO_GH = "1",
+          TASKS_DESKTOP_EDITOR_LOG = "${temp}/editor.log",
+          APPKIT_FAMILY_DIR = "${temp}/family",
+          AI_DESKTOP_CONFIG_DIR = "${temp}/ai-desktop",
+        },
+      },
     },
   },
 }

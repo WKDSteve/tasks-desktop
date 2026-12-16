@@ -1,0 +1,117 @@
+//! `tasks-app`: the page of the tasks hub in a window of its own (`src/lib.rs`, `docs/SHELL.md`).
+//!
+//! `tasks-app` opens the window (a second start focuses it), `tasks-app --smoke` opens it and ends with 0 once it is
+//! paired (1 after 20 s), `tasks-app --hub-only` starts or finds the hub and prints its port, without a window.
+
+// A release build is a window program: no console window comes up with it. A debug build keeps its console (the
+// errors of a start are read there).
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+use tasks_app::window::{self, Shell, MAIN};
+use tasks_app::{hub, mode, script, Mode, SMOKE_LIMIT};
+use tauri::Manager;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mode = match mode(&args) {
+        Ok(mode) => mode,
+        Err(usage) => {
+            eprintln!("{usage}");
+            return ExitCode::from(2);
+        }
+    };
+    let program = match hub_program() {
+        Ok(program) => program,
+        Err(why) => {
+            eprintln!("tasks-app: {why}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let code = match mode {
+        Mode::HubOnly => hub_only(&program),
+        Mode::Window => run(program, false),
+        Mode::Smoke => run(program, true),
+    };
+    ExitCode::from(u8::try_from(code).unwrap_or(1))
+}
+
+/// The hub program beside this one, or the installed one (`hub::program`).
+fn hub_program() -> Result<PathBuf, String> {
+    let own = std::env::current_exe().map_err(|e| format!("own program not found: {e}"))?;
+    let dir = own.parent().ok_or("own program has no folder")?;
+    hub::program(dir, &tasks_hub::config::Env::from_process())
+}
+
+/// `--hub-only`: the hub that runs or was started now, and its port on stdout.
+fn hub_only(program: &std::path::Path) -> i32 {
+    match tauri::async_runtime::block_on(hub::prepare(program)) {
+        Ok((port, _code)) => {
+            println!("{port}");
+            0
+        }
+        Err(why) => {
+            eprintln!("tasks-app: {why}");
+            1
+        }
+    }
+}
+
+/// The window on the hub until it is closed; the exit code.
+fn run(program: PathBuf, smoke: bool) -> i32 {
+    let mut builder = tauri::Builder::default();
+    // One shell: a second start focuses the window of the first and ends. Not for `--smoke`: a smoke run while the
+    // person's shell is open would focus that one and say nothing about its own window.
+    if !smoke {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            if let Some(main) = app.get_webview_window(MAIN) {
+                let _ = main.unminimize();
+                let _ = main.show();
+                let _ = main.set_focus();
+            }
+        }));
+    }
+    let app = builder
+        // Size and place from the last time, for `main` only: a detached window opens where the page asked for it.
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_filter(|label| label == MAIN)
+                .build(),
+        )
+        .setup(move |app| {
+            let (port, code) = tauri::async_runtime::block_on(hub::prepare(&program))?;
+            let main = window::open_main(app, Shell { port, smoke }, &code)?;
+            if smoke {
+                probe(main);
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!());
+    match app {
+        Ok(app) => app.run_return(|_, _| {}),
+        Err(why) => {
+            eprintln!("tasks-app: {why}");
+            1
+        }
+    }
+}
+
+/// `--smoke`: ask the page again and again whether it holds a session (the answer comes as its title,
+/// `window::guarded`), and give up after [`SMOKE_LIMIT`].
+fn probe(main: tauri::WebviewWindow) {
+    std::thread::spawn(move || {
+        let start = Instant::now();
+        while start.elapsed() < SMOKE_LIMIT {
+            let _ = main.eval(script::smoke_probe());
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        eprintln!(
+            "smoke: the window held no session after {} s",
+            SMOKE_LIMIT.as_secs()
+        );
+        main.app_handle().exit(1);
+    });
+}

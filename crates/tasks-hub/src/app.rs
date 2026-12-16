@@ -1186,6 +1186,17 @@ phone through Tailscale: {}",
     })
 }
 
+/// The port of the running hub and a new one-time pairing code for it: what the window of the shell (`tasks-app`)
+/// needs to show the page paired, without a link that carries the code.
+///
+/// # Errors
+///
+/// As [`open`].
+pub async fn window_pairing() -> Result<(u16, String), String> {
+    let code = pair_code().await?;
+    Ok((running_port()?, code))
+}
+
 /// A new one-time pairing code of the running hub.
 async fn pair_code() -> Result<String, String> {
     let (status, doc) = control_post("/api/control/pair", "{}").await?;

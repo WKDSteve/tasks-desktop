@@ -586,3 +586,47 @@ jobs:
           $found = @(Invoke-ScriptAnalyzer -Path scripts -Recurse -Severity Error, Warning)
           $found | Format-Table -AutoSize | Out-String | Write-Output
           if ($found) { exit 1 }
+
+  # The shell (crates/tasks-app, Tauri) on Linux, against WebKitGTK: built, linted and tested. The job rust builds and
+  # tests it on Windows with the rest of the workspace (WebView2, and there the smoke test opens a real window). Here
+  # is no display: the smoke test says SKIP and proves nothing (TST-16); the wiring test and the test of two shells
+  # against one hub run. The hub of that test is built without the pages (it serves its placeholder), so the phone
+  # page is not required for this build.
+  shell:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).shell != 'reuse' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      # What a Tauri window links against on Linux: WebKitGTK 4.1 with GTK 3 and librsvg (the icons).
+      - name: WebKitGTK and GTK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: v1-shell
+      - name: Fetch the pinned engine (tasks.nvim) and lib.nvim
+        run: |
+          commit="$(sed -n 's/^commit *= *//p' engine.lock)"
+          lib_commit="$(sed -n 's/^lib_commit *= *//p' engine.lock)"
+          rm -rf engine
+          mkdir engine
+          git clone --quiet https://github.com/WKDSteve/tasks.nvim engine/tasks.nvim
+          git -C engine/tasks.nvim checkout --quiet "$commit"
+          git clone --quiet https://github.com/WKDSteve/lib.nvim engine/lib.nvim
+          git -C engine/lib.nvim checkout --quiet "$lib_commit"
+      - name: Neovim of tools/nvim.lock
+        uses: WKDSteve/appkit/ci-kit/nvim@24802a9d1b50333ef345d113e60825904e9c6846 # v0.112.0
+      - name: Lint the shell
+        run: |
+          unset TASKS_HUB_REQUIRE_MOBILE
+          cargo clippy --locked -p tasks-app --all-targets -- -D warnings
+      - name: Test the shell
+        run: |
+          unset TASKS_HUB_REQUIRE_MOBILE
+          cargo build --locked -p tasks-hub
+          cargo test --locked -p tasks-app

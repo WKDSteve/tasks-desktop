@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "tasks-desktop",
+  "version": "0.0.0",
+  "identifier": "dev.stefanbartl.tasks-desktop",
+  "app": {
+    "windows": [],
+    "withGlobalTauri": false,
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "assetProtocol": {
+        "enable": false,
+        "scope": []
+      }
+    }
+  },
+  "bundle": {
+    "active": false,
+    "targets": [],
+    "icon": [
+      "../../assets/icons/tasks-desktop/png/tasks-desktop-512.png",
+      "../../assets/icons/tasks-desktop/tasks-desktop.ico"
+    ]
+  }
+}

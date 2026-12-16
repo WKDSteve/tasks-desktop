@@ -1,0 +1,47 @@
+[package]
+name = "tasks-app"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "The window of the tasks hub: its page without a browser, one instance, no IPC"
+# The program of the shell is `tasks-app`; `tasks-desktop/huelle-neben-den-hub-installieren` lays it beside the hub.
+default-run = "tasks-app"
+
+[lints]
+workspace = true
+
+[lib]
+name = "tasks_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tasks-app"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", default-features = false, features = [] }
+
+[dependencies]
+# No feature of tauri is turned on (TAU-04): the window shows the page of the hub over http://127.0.0.1, so there is
+# no asset protocol (`protocol-asset`), no tray (a task of its own: huelle-tray-mit-badge), no global `__TAURI__`
+# and no command. `wry` and `common-controls-v6` are the defaults a window needs on Windows; `compression` is left out:
+# the shell bundles no page of its own.
+tauri = { version = "2", default-features = false, features = ["wry", "common-controls-v6"] }
+# A second start focuses the window that runs (instead of a second window or a second hub).
+tauri-plugin-single-instance = "2"
+# Size and place of the window `main` from the last time; the windows of a detached task or view do not keep theirs.
+tauri-plugin-window-state = "2"
+# A link to another site goes to the browser of the system: its Rust function only, the plugin is not registered, so
+# the page gets no command and no permission of it (TAU-01, TAU-02). The address is checked here first (src/nav.rs).
+tauri-plugin-opener = "2"
+# The hub this window shows: the same identity, the same way to start it as the Start menu entry and the same pairing
+# code a local program asks for (`tasks-hub open`), from the hub's own crate.
+tasks-hub = { path = "../tasks-hub" }
+appkit-hub.workspace = true
+serde_json = "1"
+url = "2"
+
+[dev-dependencies]
+hub-testkit = { path = "../hub-testkit" }
