@@ -176,13 +176,17 @@ export interface Gap {
  * grid gives it). This is display, not a rule: the same geometry as the columns of overlapping entries, from what the
  * page already shows; the entry a gap becomes is written by the engine. Only gaps between two entries count (none
  * before the first or after the last); overlapping or touching entries leave none; day-long entries are not in `placed`.
+ * An open entry ends the search: the gap before it stays, nothing after its beginning is one.
  */
-export function gaps(placed: readonly Pick<PlacedEntry, 'start' | 'end'>[], least = MIN_GAP): Gap[] {
+export function gaps(placed: readonly (Pick<PlacedEntry, 'start' | 'end'> & { entry?: { open?: boolean } })[], least = MIN_GAP): Gap[] {
   const out: Gap[] = [];
   const sorted = [...placed].sort((a, b) => a.start - b.start || a.end - b.end);
   let reach = -1;
   for (const p of sorted) {
     if (reach >= 0 && p.start - reach >= least) out.push({ start: reach, end: p.start });
+    // an open entry has no end of its own (the grid counts it up to now): nothing after its beginning is a gap, or the
+    // list would move with the clock and a new entry would lie over the one still running
+    if (p.entry?.open === true) break;
     reach = Math.max(reach, p.end);
   }
   return out;

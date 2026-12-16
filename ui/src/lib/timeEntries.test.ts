@@ -230,6 +230,13 @@ describe('gaps', () => {
     expect(gaps([at(540, 600), at(600, 660)])).toEqual([]);
     expect(gaps([at(540, 660), at(600, 700)])).toEqual([]);
   });
+  it('stops at an open entry: the gap before it stays, nothing after its beginning is a gap', () => {
+    const open = (start: number, end: number) => ({ start, end, entry: { open: true } });
+    // an open entry counts up to now, so a gap after it would move with the clock
+    expect(gaps([at(540, 600), open(660, 700), at(840, 900)])).toEqual([at(600, 660)]);
+    // an open entry of an earlier day is one minute long: no phantom gap from 09:01
+    expect(gaps([open(540, 541), at(840, 900)])).toEqual([]);
+  });
   it('measures from the furthest end so far, whatever the order given', () => {
     // 09:00-12:00 holds 10:00-11:00: the gap starts at 12:00
     expect(gaps([at(780, 840), at(600, 660), at(540, 720)])).toEqual([at(720, 780)]);
