@@ -352,6 +352,18 @@
     font: inherit;
     min-width: 0;
   }
+  /* the look of the page's buttons, not the browser's: in dark the browser's face (#6b6b6b) under the text is 4.34, below 4.5 */
+  button {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 0.3rem 0.7rem;
+    cursor: pointer;
+  }
+  button[aria-disabled='true'] {
+    cursor: default;
+  }
   .muted {
     color: var(--muted);
     font-size: 0.85rem;
