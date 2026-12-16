@@ -7,7 +7,7 @@
 // enough, whether a parent is closed is the engine's.
 
 import type { Op } from './api';
-import type { LevelsSpec, PathEntry, PathLevel, PathNode, PathProgress } from './contract';
+import type { LevelsSpec, PathEntry, PathLevel, PathNode, PathOptional, PathProgress } from './contract';
 import { badLink, parseList } from './fields';
 
 /** The state of a learning point that has a mark of its own (a leaf). */
@@ -111,6 +111,22 @@ export function labelText(node: Pick<PathNode, 'label'>): string {
   const image = IMAGE_LABEL.exec(label);
   if (image) return image[1] !== '' ? image[1]! : (image[2]!.split('/').pop() ?? image[2]!);
   return label;
+}
+
+/**
+ * The points that begin an optional subtree (`optional: true`, capability `optional_points`) and whose parent is not
+ * optional: the view says "optional" once there, the points below are only shown muted. Which points are optional is
+ * the engine's; without the capability the set is empty.
+ */
+export function optionalRoots(nodes: readonly Pick<PathNode, 'index' | 'parent' | 'optional'>[]): Set<number> {
+  const optional = new Set(nodes.filter((n) => n.optional === true).map((n) => n.index));
+  return new Set(nodes.filter((n) => n.optional === true && (n.parent === undefined || !optional.has(n.parent))).map((n) => n.index));
+}
+
+/** The figures of the optional points of a path, apart from its progress: learned of the ones that count (not dropped), and the XP earned there. */
+export function optionalFigures(optional: PathOptional): { learned: number; of: number; xp?: number } {
+  const of = optional.progress.total - optional.progress.dropped;
+  return { learned: optional.progress.learned, of, ...(optional.xp ? { xp: optional.xp.earned } : {}) };
 }
 
 /** A link of a point the page opens: an absolute `http:` or `https:` address, as parsed; anything else is not opened. */

@@ -12,6 +12,8 @@ import {
   needsReason,
   noteOp,
   openableLink,
+  optionalFigures,
+  optionalRoots,
   parentIndices,
   pointIds,
   pointRef,
@@ -224,5 +226,25 @@ describe('paths: what is sent', () => {
     expect(closesSafety({}, 'learned')).toBe(false);
     expect(noteOp('lib/lua', 'e1', { key: 'pil', index: 4 }, '')).toEqual({ op: 'node_set', id: 'lib/lua', point: 'pil', note: '', if_match: 'e1' });
     expect(promoteOp('lib/lua', 'e1', { key: 'cc', index: 6 })).toEqual({ op: 'promote', container: 'lib/lua', point: 'cc', if_match: 'e1' });
+  });
+});
+
+describe('paths: optional subtrees (optional_points)', () => {
+  it('names the points that begin an optional subtree: optional, and the parent is not', () => {
+    const nodes = [
+      { index: 1 },
+      { index: 2, parent: 1, optional: true as const },
+      { index: 3, parent: 2, optional: true as const },
+      { index: 4, optional: true as const },
+      { index: 5, parent: 1 },
+    ];
+    expect([...optionalRoots(nodes)]).toEqual([2, 4]);
+    expect(optionalRoots([{ index: 1 }, { index: 2, parent: 1 }]).size).toBe(0);
+  });
+
+  it('counts the learned optional points of the ones that count (not dropped), with the XP earned when the tree has XP', () => {
+    const progress = { learned: 2, seen: 1, dropped: 1, open: 4, blocked: 0, total: 8 };
+    expect(optionalFigures({ progress })).toEqual({ learned: 2, of: 7 });
+    expect(optionalFigures({ progress, xp: { earned: 10, possible: 70, open: 60, points: 7, missing: 0 } })).toEqual({ learned: 2, of: 7, xp: 10 });
   });
 });

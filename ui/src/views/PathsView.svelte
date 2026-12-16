@@ -8,7 +8,7 @@
   import { tick, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
-  import type { PathDocument, PathEntry, PathNode, PathProgress, Result } from '../lib/contract';
+  import type { PathDocument, PathEntry, PathNode, PathOptional, PathProgress, Result } from '../lib/contract';
   import Info from 'appkit-ui/Info.svelte';
   import Blocks from 'appkit-ui/Blocks.svelte';
   import { hostOf, parseMarkdown } from 'appkit-ui/markdown';
@@ -38,6 +38,8 @@
     needsReason,
     noteOp,
     openableLink,
+    optionalFigures,
+    optionalRoots,
     parentIndices,
     pointIds,
     pointRef,
@@ -98,6 +100,7 @@
   const chosen = $derived(app.pathChoice);
   const ids = $derived(doc ? pointIds(doc.nodes) : new Map<number, string>());
   const foldedIndices = $derived(indicesOf(ids, folded));
+  const optionalStarts = $derived(doc ? optionalRoots(doc.nodes) : new Set<number>());
   const shown = $derived(doc && doc.path.id === chosen ? visiblePoints(doc.nodes, foldedIndices) : []);
   // A change is sent only on the tree as it is now: not while a write is on its way, and not while the path is read
   // again (after a write the tree on screen still has the version and the states from before it; sent on that, the
@@ -670,6 +673,12 @@
     const text = t('paths.progress', { learned: progress.learned, seen: progress.seen, dropped: progress.dropped, open: progress.open });
     return progress.blocked > 0 ? `${text} (${t('paths.blocked', { n: progress.blocked })})` : text;
   }
+  /** The optional points apart from the progress (capability `optional_points`), their XP only with XP shown. */
+  function optionalText(optional: PathOptional): string {
+    const figures = optionalFigures(optional);
+    const text = t('paths.optional', { learned: figures.learned, of: figures.of });
+    return game && figures.xp !== undefined ? `${text} · ${t('paths.optional.xp', { n: figures.xp })}` : text;
+  }
   /** The task a promoted point names, as the list of open tasks has it (absent: finished, or not in this vault). */
   function promotedTask(id: string) {
     return app.tasks.find((task) => task.id === id);
@@ -722,7 +731,7 @@
                   >{markHidden(entry.area)} · {progressText(entry.progress)}{#if game && entry.xp}{` · ${t('paths.xp', {
                       earned: entry.xp.earned,
                       possible: entry.xp.possible,
-                    })}`}{/if}{#if game && entry.level && entry.level.level > 0}{` · ${t('paths.level', { n: entry.level.level })}`}{/if}</span
+                    })}`}{/if}{#if entry.optional}{` · ${optionalText(entry.optional)}`}{/if}{#if game && entry.level && entry.level.level > 0}{` · ${t('paths.level', { n: entry.level.level })}`}{/if}</span
                 >
               </button>
             </li>
@@ -760,6 +769,7 @@
             {/each}
           </div>
           <p class="figures" aria-hidden="true">{progressText(progress)}</p>
+          {#if doc.path.optional}<p class="figures optional-figures" data-optional>{optionalText(doc.path.optional)}</p>{/if}
           {#if game && doc.xp}
             {@const xp = doc.xp}
             <div class="xp" role="img" aria-label={t('paths.xp_of', { title, earned: xp.earned, possible: xp.possible })} data-xp>
@@ -898,6 +908,7 @@
               {@const isFolded = foldedIndices.has(node.index)}
               <li
                 class="point"
+                class:optional={node.optional === true}
                 style:--depth={node.depth}
                 data-point={node.key ?? `#${node.index}`}
                 data-index={node.index}
@@ -946,6 +957,9 @@
                     {/if}
                     {#if parent}<span class="count">{progressText(node.progress)}</span>{/if}
                   </span>
+                  {#if optionalStarts.has(node.index)}
+                    <span class="optional-point" title={t('paths.optional.badge_title')} data-optional-point>{t('paths.optional.badge')}</span>
+                  {/if}
                   {#if node.safety && !parent}
                     <span class="safety-point"><span aria-hidden="true">⚠</span> {ts('paths.safety.badge')}</span>
                   {/if}
@@ -1203,6 +1217,17 @@
   .busy,
   .host {
     color: var(--muted);
+  }
+  .point.optional .label {
+    color: var(--muted);
+  }
+  .optional-point {
+    flex: none;
+    color: var(--muted);
+    font-size: 0.85em;
+    border: 1px solid var(--line);
+    border-radius: 0.6em;
+    padding: 0 0.4em;
   }
   .safety-point {
     color: var(--warn);
