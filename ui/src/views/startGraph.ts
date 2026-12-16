@@ -44,7 +44,7 @@ export function resolveImport(from: string, spec: string, sources: Record<string
   }
   const base = parts.join('/');
   const forms = [base, `${base}.ts`, base.replace(/\.js$/, '.ts'), `${base}/index.ts`];
-  return forms.find((path) => path in sources) ?? null;
+  return forms.find((path) => Object.hasOwn(sources, path)) ?? null;
 }
 
 /** The starts of the page: the hub's and the web variant's. */
