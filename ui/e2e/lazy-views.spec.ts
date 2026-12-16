@@ -259,6 +259,29 @@ test('Find a task from Today puts the cursor in the search box of the list, even
   expect(problems).toEqual([]);
 });
 
+test('Find a task from Today waits for the words of the views too: the list is drawn only with them, then takes the cursor', async ({ page }) => {
+  // `Lazy` draws the list once its chunk and the words of the views are both there (i18n.ts `loadViewWords`). The words
+  // are held here while the chunk comes: Find waits for the search box itself, not only for the chunk.
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/assets\/i18n-views-en-[^/]+\.js$/, async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+  const problems = await pair(page, '/#view=today');
+  await expect(page.locator('main h1')).toHaveText('Today');
+  await page.getByRole('menuitem', { name: 'Work', exact: true }).click();
+  await page.getByRole('menu').getByRole('menuitem', { name: /Find a task/ }).click();
+  await expect(page.locator('main h1')).toHaveText('List');
+  // the chunk of the list may well be there by now; without the words nothing of the list is drawn
+  await expect.poll(() => fetched(page)).toContain('ListView');
+  await expect(page.locator('main section.list')).toHaveCount(0);
+  release();
+  await expect(page.locator('main section.list')).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Search id and title' })).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
 test('a deep link to the board loads it at the start', async ({ page }) => {
   const problems = await pair(page, '/#view=board');
   await expect(page.locator('main h1')).toHaveText('Board');

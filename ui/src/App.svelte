@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import { shownMarkIds } from './lib/markDom';
   import type { App, View } from './lib/app.svelte';
   import { logo } from './lib/logo';
@@ -90,7 +90,16 @@
     resolveFallbackFonts(document);
   });
   let chordTimer: ReturnType<typeof setTimeout> | undefined;
-  let searchBox = $state<HTMLInputElement | null>(null);
+  let searchBox: HTMLInputElement | null = null;
+  // Who waits for the search box of the list (`focusSearch`): it is there only once the list is drawn.
+  let searchBoxWanted: ((box: HTMLInputElement) => void)[] = [];
+  function setSearchBox(box: HTMLInputElement | null): void {
+    searchBox = box;
+    if (!box) return;
+    const waiting = searchBoxWanted;
+    searchBoxWanted = [];
+    for (const take of waiting) take(box);
+  }
   // The hints of the submenus of View come from a part loaded after the start (menuGroupHints.ts).
   let groupHint = $state<(lang: string, group: string) => string>(() => '');
 
@@ -436,13 +445,13 @@
   }
 
   /**
-   * The cursor in the search box of the list. The list loads on demand: shown before its chunk came (a link to the
-   * list, a key before the page was idle), the box is there only once the list is drawn.
+   * The cursor in the search box of the list. The list loads on demand: shown before its chunk and the words of the
+   * views came (a link to the list, a key before the page was idle), the box is there only once `Lazy` has drawn the
+   * list, so this waits for the box itself. Left for another view meanwhile, the cursor stays where it is.
    */
   async function focusSearch(): Promise<void> {
-    await loadList().catch(() => undefined);
-    await tick();
-    searchBox?.focus();
+    const box = searchBox ?? (await new Promise<HTMLInputElement>((take) => searchBoxWanted.push(take)));
+    if (app.view === 'list') box.focus();
   }
 
   /** The id of the selected task on the clipboard, and a word about it. */
@@ -1071,7 +1080,7 @@
         {:else if app.view === 'learnnotes'}
           <Lazy {app} load={() => import('./views/LearnNotesView.svelte')} />
         {:else}
-          <Lazy {app} load={loadList} extra={{ onsearchbox: (box: HTMLInputElement | null) => (searchBox = box) }} />
+          <Lazy {app} load={loadList} extra={{ onsearchbox: setSearchBox }} />
         {/if}
       {/if}
 
