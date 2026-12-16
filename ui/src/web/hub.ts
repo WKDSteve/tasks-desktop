@@ -198,6 +198,22 @@ function sealedAsset(bytes: Uint8Array, type: string, seen: string | null): Resp
   });
 }
 
+/** The largest transcript handed on as text (`MAX_TRANSCRIPT_BYTES` of the hub). */
+export const MAX_TRANSCRIPT_BYTES = 4 * 1024 * 1024;
+
+/**
+ * The transcript of a meeting the page may read (`transcript_source` of the hub): a file directly below
+ * `assets/transcripts/`, of a text ending (`vtt`, `srt`, `txt`, `md`; a `.docx` is no text to show); null otherwise.
+ */
+export function transcriptFile(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.startsWith('assets/transcripts/')) return null;
+  const name = value.slice('assets/transcripts/'.length);
+  // eslint-disable-next-line no-control-regex
+  if (name === '' || name === '.' || name === '..' || /[/\\:\u0000-\u001f\u007f]/.test(name)) return null;
+  const dot = name.lastIndexOf('.');
+  return dot > 0 && ['vtt', 'srt', 'txt', 'md'].includes(name.slice(dot + 1).toLowerCase()) ? value : null;
+}
+
 export type DataClass = 'public' | 'internal' | 'private' | 'unclassified';
 
 const NS = '/api/tasks/';
@@ -1193,6 +1209,31 @@ export function createWebHub(deps: HubDeps): WebHub {
         if (read === 'too_large') return errorBody(413, 'too_large', 'the image is larger than the page is given');
         if (read === 'missing') return missing;
         return sealedAsset(read.bytes, type, headers.get('if-none-match'));
+      }
+      case 'meeting/transcript': {
+        // The transcript of a meeting as text (`meeting_transcript` of the hub): only the file the engine names in
+        // `transcript`, directly below `assets/transcripts/` of the meeting's own folder, of a text ending.
+        const q = parseQuery(query, ['id']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const id = idRequired(q);
+        if (typeof id !== 'string') return id;
+        const none = errorBody(404, 'no_transcript', 'this meeting has no transcript to read');
+        const r = await engine('meeting', { id });
+        if (r instanceof Response) return r;
+        let entry: Record<string, unknown> | undefined;
+        try {
+          entry = (JSON.parse(r.text) as { meeting?: Record<string, unknown> }).meeting;
+        } catch {
+          return none;
+        }
+        const file = entry?.['file'];
+        const rel = transcriptFile(entry?.['transcript']);
+        if (!entry || entry['folder'] !== true || typeof file !== 'string' || rel === null || !deps.asset) return none;
+        // eslint-disable-next-line no-control-regex
+        if (/[\\:\u0000-\u001f\u007f]/.test(file) || file.split('/').some((p) => p === '' || p === '.' || p === '..')) return none;
+        const read = await deps.asset(`${file.slice(0, file.lastIndexOf('/'))}/${rel}`, MAX_TRANSCRIPT_BYTES).catch(() => 'missing' as const);
+        if (read === 'too_large' || read === 'missing') return none;
+        return sealedAsset(read.bytes, 'text/plain; charset=utf-8', null);
       }
       case 'path': {
         // One learning path with its tree (`tasks.path`).

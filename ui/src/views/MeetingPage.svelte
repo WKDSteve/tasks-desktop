@@ -38,6 +38,7 @@
   import { markHidden } from '../lib/text';
   import AttachBar from './AttachBar.svelte';
   import Lazy from './Lazy.svelte';
+  import MeetingCall from './MeetingCall.svelte';
   import MeetingMinutes from './MeetingMinutes.svelte';
   import { tick, untrack } from 'svelte';
 
@@ -123,7 +124,6 @@
         // proposals of the agenda left out there.
         if (tabFor !== which) {
           resultDirty = false;
-          recordingDirty = false;
           leftOut = [];
         }
         doc = read;
@@ -188,7 +188,7 @@
   }
 
   // Sent empty, the form of the documents says so at the field and puts the focus there (lib/formErrors.ts); its button is
-  // locked only while a write is on its way. "Save" of the result and of the recording stay locked while nothing changed:
+  // locked only while a write is on its way. "Save" of the result (and of the call's fields) stay locked while nothing changed:
   // that is no field that is wrong, there is nothing to send.
   let documentTried = $state(false);
   const documentMissing = $derived(documentTried && documentText.trim() === '');
@@ -225,17 +225,13 @@
   /** The text of a section of the body, as the engine wrote the headings (de or en). */
   const section = (de: string, en: string): string => (doc ? sectionText(doc.body, de) || sectionText(doc.body, en) : '');
 
-  // The result and the link to the recording, as typed: what was read, until the person changes it.
+  // The result as typed: what was read, until the person changes it (the call and its files: `MeetingCall`).
   let resultText = $state('');
   let resultDirty = $state(false);
-  let recordingText = $state('');
-  let recordingDirty = $state(false);
   $effect(() => {
     const read = section('Ergebnis', 'Result');
-    const recording = m?.recording ?? '';
     untrack(() => {
       if (!resultDirty) resultText = read;
-      if (!recordingDirty) recordingText = recording;
     });
   });
   /** The heading of the result in this body: English only when the meeting was written in English. */
@@ -247,14 +243,6 @@
     if (!id || !doc || doc.body_truncated) return;
     const result = await send({ op: 'set_section', id, heading: `## ${resultHeading}`, text: withComments(doc.body, resultHeading, resultText.trim()), ...guard() });
     if (result?.results.every((r) => r.ok)) resultDirty = false;
-  }
-
-  async function saveRecording(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    if (!id) return;
-    const link = recordingText.trim();
-    const result = await send({ op: 'meeting_set', id, patch: { recording: link === '' ? null : link }, ...guard() });
-    if (result?.results.every((r) => r.ok)) recordingDirty = false;
   }
 
   /** Tasks of the follow-ups (line `n`, or every one without a task): the engine writes each id behind its line. */
@@ -561,9 +549,6 @@
           {#if section('Ergebnis', 'Result') !== '' && images && hasAssetImage(section('Ergebnis', 'Result'))}<div class="prose"
             ><Blocks blocks={blocksOf(section('Ergebnis', 'Result'))} headingBase={3} images={imageSource} /></div
           >{:else if section('Ergebnis', 'Result') !== ''}<pre translate="yes">{markHidden(section('Ergebnis', 'Result'))}</pre>{:else}<p class="muted">{t('meeting.empty')}</p>{/if}
-          {#if m.recording && joinLink(m.recording)}
-            <p><a href={joinLink(m.recording)} target="_blank" rel="noopener noreferrer">{t('meeting.recording')}</a></p>
-          {/if}
           {#if canWrite && !doc.body_truncated}
             <form class="stack" onsubmit={saveResult}>
               <label data-hint={t('hint.form.meeting.result')}>
@@ -573,16 +558,10 @@
               <button type="submit" disabled={busy || !resultDirty}>{t('meeting.result.save')}</button>
             </form>
           {/if}
-          {#if canWrite}
-            <form class="row" onsubmit={saveRecording}>
-              <label data-hint={t('hint.form.meeting.recording')}>
-                <span>{t('meeting.recording.link')}</span>
-                <input spellcheck="false" type="url" bind:value={recordingText} maxlength="2000" oninput={() => (recordingDirty = true)} />
-              </label>
-              <button type="submit" disabled={busy || !recordingDirty}>{t('meeting.recording.save')}</button>
-            </form>
-          {/if}
         </section>
+        <!-- The call (transcript, recording, summary); a meeting in a room has only its summary. One per meeting: what
+             is typed there belongs to the meeting it was typed in. -->
+        {#key m.id}<MeetingCall {app} {doc} {canWrite} {busy} {send} {guard} />{/key}
         {#if canWrite && m.status === 'planned'}
           <div class="actions"><button type="button" class="primary" disabled={busy} onclick={close} data-meeting-close>{t('meeting.close')}</button></div>
         {/if}
@@ -725,7 +704,6 @@
     margin-left: 0.4rem;
   }
   textarea,
-  input[type='url'],
   input[type='text'] {
     background: var(--surface-2);
     color: var(--text);

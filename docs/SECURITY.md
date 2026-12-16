@@ -962,10 +962,10 @@ the source) and writes nothing of a document it refuses. A note of an entry is u
 never as markup. The web variant judges the query the same way (`timeEntriesParams` in `ui/src/web/hub.ts`, tested
 against the same cases).
 
-## Meetings (`GET /api/tasks/meetings`, `meeting`, `meeting/ics`, `meeting/thumb`)
+## Meetings (`GET /api/tasks/meetings`, `meeting`, `meeting/ics`, `meeting/thumb`, `meeting/transcript`)
 
-Four data routes, each behind a session (they are in the security matrix, `crates/hub-testkit/src/subjects/tasks.rs`).
-`meeting/ics` and `meeting/thumb` are not released for a paired phone: the guard keeps them from a device (`MOB-02`),
+Five data routes, each behind a session (they are in the security matrix, `crates/hub-testkit/src/subjects/tasks.rs`).
+`meeting/ics`, `meeting/thumb` and `meeting/transcript` are not released for a paired phone: the guard keeps them from a device (`MOB-02`),
 and each handler refuses one again with `403 not_for_devices`. The query is plain (`parse_query`): days `YYYY-MM-DD`,
 an area name, one status word, an id `<area>/<slug>`, a limit of 1 to 100; anything else is `400` before the engine is
 asked. `meetings` and `meeting` pass the engine's documents on to the PC as they are. A paired phone (released at
@@ -1006,6 +1006,14 @@ character that ends a value or a line). Text values are escaped as RFC 5545 says
 title cannot add a property of its own. The sequence of each invitation is kept in `ics-sequence.json` in the settings
 folder (at most 5000, the least asked for go first).
 
+`meeting/transcript` reads only the file the engine names in `transcript` (an engine with `meeting_call_files` takes
+there only a link or a name directly below `assets/transcripts/`): the hub asks the same again
+(`meetings::transcript_source`): a meeting with a folder, the path relative with plain parts, directly below
+`assets/transcripts/`, an ending of text (`vtt`, `srt`, `txt`, `md`; a `.docx` is a file of the meeting but never
+read), inside the meeting's folder and the vault once every link is followed, at most 4 MiB
+(`MAX_TRANSCRIPT_BYTES`). It is answered as `text/plain; charset=utf-8` with `inline_named` and the seal of `asset`;
+the page shows it only as text (Svelte escapes it), never as HTML. Anything else is `404 no_transcript`.
+
 `meeting/thumb` reads only a file below the meeting's own folder: the path the engine names (`cover`, `image`, or a
 board under `assets/boards/`) must be relative with plain parts (no `..`, root, drive, colon or backslash), and once
 every link is followed (`canonicalize`) the file must still lie inside that folder and the folder inside the vault (a
@@ -1024,14 +1032,14 @@ met, with where it is; what this change closed says so.
 
 | Way | Allowed types | Largest | Name | Where it lands | Retrieval |
 | --- | --- | --- | --- | --- | --- |
-| `POST /api/tasks/upload` (attachments: `AttachBar`, `PendingAttachments`, a drop on `Detail`; photo and voice note of `MeetingMinutes`; recordings of `capture.ts`; the same route for a paired phone) | by ending of the cleaned name (`upload.rs`, `extension_allowed`): with `kind` only that kind's (`image`, `screenshot`, `video`, `audio`); without, documents, data, archives and the media kinds. An ending on no list (`exe`, `bat`, `cmd`, `ps1`, `sh`, `html`, `js`, ...) or none: `415 unsupported_type`. A picture, video or recording must also begin like its format (`content_matches`: the first 16 bytes, after the transfer, before the engine is asked): else `415 unsupported_type`, the file is removed | 2 GiB, or `upload_max_mb` of `config.json` (`DEFAULT_UPLOAD_MAX_BYTES`): `413 too_large` at once when `Content-Length` says more, else when the stream passes it. All uploads on their way together may hold at most twice that on the hub's disk (`ON_DISK`, held from the announced size, else as the bytes come, given back when the file is gone): the one that would pass it is `503 upload_busy` | `X-Upload-Name` is percent-decoded; a control character, a format character (bidi override) or a `..` part: `400 bad_name`; else the last part of a path, letters, digits and `_ . -`, at most 120 bytes, a Windows device name gets a `_`. The file in the hub's folder has a name the hub makes (`u<time>-<pid>-<n>`) | the hub's `uploads` folder below its configuration (never the vault, never the web root), `create_new`, removed whatever the engine said; the engine copies it below `assets/` of the task or meeting | the hub serves no file by this route. An image of the asset can be read back only by `GET /api/tasks/asset` (below), `repos/image` and `meeting/thumb`: each answers `Content-Disposition: inline; filename="..."` with a name the hub makes from letters, digits and `._-` (`inline_named`) |
+| `POST /api/tasks/upload` (attachments: `AttachBar`, `PendingAttachments`, a drop on `Detail`; photo and voice note of `MeetingMinutes`; recordings of `capture.ts`; the same route for a paired phone) | by ending of the cleaned name (`upload.rs`, `extension_allowed`): with `kind` only that kind's (`image`, `screenshot`, `video`, `audio`, `transcript`: `vtt srt txt docx md`); without, documents, data, archives and the media kinds. An ending on no list (`exe`, `bat`, `cmd`, `ps1`, `sh`, `html`, `js`, ...) or none: `415 unsupported_type`. A picture, video or recording must also begin like its format (`content_matches`: the first 16 bytes, after the transfer, before the engine is asked): else `415 unsupported_type`, the file is removed | 2 GiB, or `upload_max_mb` of `config.json` (`DEFAULT_UPLOAD_MAX_BYTES`): `413 too_large` at once when `Content-Length` says more, else when the stream passes it. All uploads on their way together may hold at most twice that on the hub's disk (`ON_DISK`, held from the announced size, else as the bytes come, given back when the file is gone): the one that would pass it is `503 upload_busy` | `X-Upload-Name` is percent-decoded; a control character, a format character (bidi override) or a `..` part: `400 bad_name`; else the last part of a path, letters, digits and `_ . -`, at most 120 bytes, a Windows device name gets a `_`. The file in the hub's folder has a name the hub makes (`u<time>-<pid>-<n>`) | the hub's `uploads` folder below its configuration (never the vault, never the web root), `create_new`, removed whatever the engine said; the engine copies it below `assets/` of the task or meeting | the hub serves no file by this route. An image of the asset can be read back only by `GET /api/tasks/asset` (below), `repos/image` and `meeting/thumb`: each answers `Content-Disposition: inline; filename="..."` with a name the hub makes from letters, digits and `._-` (`inline_named`) |
 | `POST /api/tasks/board` (`BoardEditor`) | no file: `ink` (text) and `svg` (text that starts with `<svg`) in a JSON body; a picture behind the strokes is a JPEG that the page made itself and put in the text | 48 MiB (`BOARD_MAX_BYTES`, `413`) | `name`: letters, digits, `-`, `_`, no dot, at most 80; the files in the hub's folder are named by the hub (`b<time>-<pid>-<n>`) | as above, then `assets/boards/` by the engine | `asset` (the strokes as `application/json`) and `meeting/thumb` (the preview), sealed |
 | `attach` from the clipboard or the newest screenshot (`POST /api/tasks/ops`) | what the engine finds: an image | the engine's | the engine's; the request names no path | below the task, by the engine | as the first row |
 | a JSON file in `IntentDialog` | the page reads it itself (`.json`) and sends the text to `intent`; nothing is stored | 64 KiB | none | nowhere | none |
 
 Retrieval. The hub hands out only these: `asset` (an image kind or the strokes of a board, `Content-Type` by that kind,
 `nosniff`, `default-src 'none'; style-src 'unsafe-inline'; sandbox`, `no-store`), `meeting/thumb` and `repos/image` (the
-hub's own PNG, or an SVG with the same seal), and `meeting/ics` (`Content-Disposition: attachment`, `text/calendar`,
+hub's own PNG, or an SVG with the same seal), `meeting/transcript` (text, sealed), and `meeting/ics` (`Content-Disposition: attachment`, `text/calendar`,
 `nosniff`, sealed), and `report_file` (a file a report names, below). A file with another ending (a PDF, an archive) is
 never served by the others: the vault is read by the engine or
 the person's own programs. The upload folder is never served.

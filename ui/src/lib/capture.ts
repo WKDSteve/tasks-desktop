@@ -6,7 +6,8 @@
 export type Capture = 'video' | 'photo' | 'screenshot' | 'audio';
 
 /** The folder of the task an attached file goes to (the engine's `attach` with `kind`); none: `assets/` itself. */
-export type AssetKind = 'video' | 'image' | 'screenshot' | 'audio';
+/** The folders of an asset by kind; `transcript` (`assets/transcripts/`) is the transcript of a meeting's call. */
+export type AssetKind = 'video' | 'image' | 'screenshot' | 'audio' | 'transcript';
 
 /** What the page has to take with; `window` in a browser, a double in a test. */
 export interface MediaEnv {

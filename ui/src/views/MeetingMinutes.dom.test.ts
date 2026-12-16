@@ -315,7 +315,7 @@ describe('the tab Result', () => {
     await vi.waitFor(() => expect(m.app.saving).toBe(false));
     await tick();
 
-    const link = target.querySelector('input[type="url"]') as HTMLInputElement;
+    const link = target.querySelector('input[name="recording"]') as HTMLInputElement;
     link.value = 'https://example.org/rec';
     link.dispatchEvent(new Event('input', { bubbles: true }));
     flushSync();

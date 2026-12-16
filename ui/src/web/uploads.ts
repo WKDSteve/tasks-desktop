@@ -3,7 +3,7 @@
 // item, the kind's folder, a name that is taken). Pure: the routes in hub.ts hand the files to the session.
 
 /** The kinds of a file's folder below `assets/` (`KINDS` of the hub). */
-export const UPLOAD_KINDS = ['video', 'image', 'screenshot', 'audio'] as const;
+export const UPLOAD_KINDS = ['video', 'image', 'screenshot', 'audio', 'transcript'] as const;
 export type UploadKind = (typeof UPLOAD_KINDS)[number];
 
 /** The largest file the page takes: it lies in memory twice (the page's and the VM's) until it is written. */
@@ -16,6 +16,8 @@ const IMAGES = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'heic', 'heif', 'bm
 const SCREENSHOTS = ['png', 'jpg', 'jpeg', 'webp', 'bmp'];
 const VIDEOS = ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', 'ogv', '3gp'];
 const AUDIOS = ['m4a', 'mp3', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac', 'weba', 'webm', 'mp4', '3gp', 'amr'];
+/** The transcript of a call (`TRANSCRIPTS` of the hub). */
+const TRANSCRIPTS = ['vtt', 'srt', 'txt', 'docx', 'md'];
 const DOCUMENTS = [
   'pdf', 'txt', 'md', 'markdown', 'log', 'csv', 'tsv', 'json', 'jsonl', 'yaml', 'yml', 'toml',
   'xml', 'ini', 'conf', 'diff', 'patch', 'sql', 'ics', 'vcf', 'eml', 'rtf', 'odt', 'ods', 'odp',
@@ -73,8 +75,10 @@ export function extensionAllowed(name: string, kind: UploadKind | undefined): bo
       return VIDEOS.includes(ext);
     case 'audio':
       return AUDIOS.includes(ext);
+    case 'transcript':
+      return TRANSCRIPTS.includes(ext);
     default:
-      return [DOCUMENTS, IMAGES, VIDEOS, AUDIOS].some((list) => list.includes(ext));
+      return [DOCUMENTS, IMAGES, VIDEOS, AUDIOS, TRANSCRIPTS].some((list) => list.includes(ext));
   }
 }
 

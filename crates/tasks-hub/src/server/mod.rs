@@ -411,6 +411,10 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("meeting"), get(self::meetings::meeting))
         .route(&r("meeting/ics"), get(self::meetings::meeting_ics))
         .route(&r("meeting/thumb"), get(self::meetings::meeting_thumb))
+        .route(
+            &r("meeting/transcript"),
+            get(self::meetings::meeting_transcript),
+        )
         // The contacts (Office concept, wave 3): the list and one contact; the writes are `ops`. Not for a phone.
         .route(&r("contacts"), get(self::contacts::contacts))
         .route(&r("time_entries"), get(self::time::time_entries))

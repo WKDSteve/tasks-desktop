@@ -527,6 +527,45 @@ fn kind_of(path: &str) -> Option<Kind> {
     }
 }
 
+/// The largest transcript the hub hands on as text: a call of a day is some hundred KiB of `.vtt`.
+pub const MAX_TRANSCRIPT_BYTES: u64 = 4 * 1024 * 1024;
+
+/// The endings of a transcript the hub hands on as text (a `.docx` is a file of the meeting, not one to read here).
+const TRANSCRIPT_TEXTS: [&str; 4] = ["vtt", "srt", "txt", "md"];
+
+/// The transcript of a meeting the page may read as text: the `transcript` the engine names (capability
+/// `meeting_call_files`) when it is a file directly below `assets/transcripts/` of the meeting's own folder, of an
+/// ending of [`TRANSCRIPT_TEXTS`], at most [`MAX_TRANSCRIPT_BYTES`]; `None` for an address, another ending, a file
+/// outside the folder (also through a link) or one too large.
+pub fn transcript_source(vault: &Path, entry: &Value) -> Option<PathBuf> {
+    if entry["folder"] != true {
+        return None;
+    }
+    let file = entry["file"].as_str().filter(|f| plain_relative(f))?;
+    let folder = vault.join(file).parent()?.to_path_buf();
+    let rel = entry["transcript"].as_str().filter(|p| plain_relative(p))?;
+    let name = rel.strip_prefix("assets/transcripts/")?;
+    let (_, ending) = name.rsplit_once('.')?;
+    if name.contains('/') || !TRANSCRIPT_TEXTS.contains(&ending.to_ascii_lowercase().as_str()) {
+        return None;
+    }
+    let path = inside(vault, &folder, &folder.join(rel))?;
+    (std::fs::metadata(&path).ok()?.len() <= MAX_TRANSCRIPT_BYTES).then_some(path)
+}
+
+/// The bytes of `path` when it holds at most `max` of them, read no further than one past: a file that grew after
+/// `transcript_source` looked at its size is still never read whole.
+pub fn read_at_most(path: &Path, max: u64) -> Option<Vec<u8>> {
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(max + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() as u64 <= max).then_some(bytes)
+}
+
 /// A path relative to a folder, with plain parts only: no `..`, no root, no drive, no backslash.
 pub(crate) fn plain_relative(path: &str) -> bool {
     !path.is_empty()
@@ -1040,6 +1079,60 @@ mod tests {
             names.iter().any(|n| !n.starts_with("old")),
             "the new one is kept"
         );
+    }
+
+    #[test]
+    fn a_file_is_read_only_when_it_holds_no_more_than_the_bound() {
+        let dir = hub_testkit::scratch::Scratch::new("read-at-most");
+        let path = dir.path().join("call.vtt");
+        std::fs::write(&path, b"12345").unwrap();
+        assert_eq!(read_at_most(&path, 5).as_deref(), Some(&b"12345"[..]));
+        assert_eq!(
+            read_at_most(&path, 4),
+            None,
+            "one byte past the bound is no transcript"
+        );
+        assert_eq!(read_at_most(&dir.path().join("none.vtt"), 5), None);
+    }
+
+    #[test]
+    fn a_transcript_is_read_only_below_assets_transcripts_of_its_own_folder_as_text() {
+        let dir = hub_testkit::scratch::Scratch::new("transcript-source");
+        let (vault, mut e) = meeting_folder(&dir);
+        let folder = vault.join("work/MEETINGS/m");
+        std::fs::create_dir_all(folder.join("assets/transcripts/sub")).unwrap();
+        std::fs::write(folder.join("assets/transcripts/call.vtt"), "WEBVTT\n").unwrap();
+        std::fs::write(folder.join("assets/transcripts/call.docx"), "PK").unwrap();
+        std::fs::write(folder.join("assets/transcripts/sub/x.txt"), "x").unwrap();
+        std::fs::write(folder.join("assets/images/a.txt"), "x").unwrap();
+        e["transcript"] = json!("assets/transcripts/call.vtt");
+        assert_eq!(
+            transcript_source(&vault, &e),
+            Some(std::fs::canonicalize(folder.join("assets/transcripts/call.vtt")).unwrap())
+        );
+        for other in [
+            "assets/transcripts/call.docx",
+            "assets/transcripts/sub/x.txt",
+            "assets/images/a.txt",
+            "assets/transcripts/../images/a.txt",
+            "assets/transcripts/none.vtt",
+            "https://example.org/t.vtt",
+        ] {
+            e["transcript"] = json!(other);
+            assert_eq!(transcript_source(&vault, &e), None, "{other}");
+        }
+        // too large
+        let big = folder.join("assets/transcripts/big.txt");
+        std::fs::File::create(&big)
+            .unwrap()
+            .set_len(MAX_TRANSCRIPT_BYTES + 1)
+            .unwrap();
+        e["transcript"] = json!("assets/transcripts/big.txt");
+        assert_eq!(transcript_source(&vault, &e), None, "too large");
+        // a meeting that is no folder has no file of its own
+        e["transcript"] = json!("assets/transcripts/call.vtt");
+        e["folder"] = json!(false);
+        assert_eq!(transcript_source(&vault, &e), None);
     }
 
     #[test]

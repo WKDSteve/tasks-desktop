@@ -440,6 +440,11 @@ participants where they are released, see `docs/SECURITY.md`):
   (or `image`, the old name) made at most 96 px on its longer edge as PNG, else the picture of a board
   (`assets/boards/`), else a board's drawing as it is (SVG). Only a file below the meeting's own folder is read; the
   small pictures are kept in `cache/thumbs/` of the settings folder, never in the vault. `404 no_image`: none.
+- `GET /api/tasks/meeting/transcript?id=<area>/<slug>`: the transcript of a meeting's call as text, for the tab
+  Result: the file its `transcript` names, only directly below `assets/transcripts/` of the meeting's own folder and
+  only one of text (`.vtt`, `.srt`, `.txt`, `.md`, at most 4 MiB), as `text/plain; charset=utf-8`. The page shows its
+  lines with their times and can take them into the summary (`## Zusammenfassung`). `404 no_transcript`: none, a link,
+  or a `.docx`.
 - `POST /api/tasks/meeting_parse` with `{ "text": "<one line>" }`: the quick capture. The engine reads the line
   (`24.11. 9:30 90m Workshop @Raum_3.14 https://meet.google.com/abc #lib.nvim/alpha !-15m`) into a proposal of a
   meeting (`tasks.meetingparse`: title, fields, the service of the address, the words it could not read); nothing is

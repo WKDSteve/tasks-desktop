@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checklistParams, decodedText, validListId } from '../src/web/hub.ts';
+import { checklistParams, decodedText, transcriptFile, validListId } from '../src/web/hub.ts';
 import { boardRequest, cleanName, extensionAllowed, refusedName, uploadKind } from '../src/web/uploads.ts';
 import { isAssetPath, loadsWhole, placeholderOf, placeholderPath, readVaultFolder, vaultStamps } from '../src/web/vault-files.ts';
 import { makeBaseline, refusalOfPath, writeBack } from '../src/web/write-back.ts';
@@ -53,6 +53,27 @@ test('a file of the page: its kind, its name and its ending', () => {
   assert.equal(extensionAllowed('memo.webm', 'audio'), true);
   assert.equal(extensionAllowed('run.exe', undefined), false);
   assert.equal(extensionAllowed('noending', undefined), false);
+  assert.equal(extensionAllowed('call.vtt', 'transcript'), true);
+  assert.equal(extensionAllowed('call.docx', 'transcript'), true);
+  assert.equal(extensionAllowed('call.mp4', 'transcript'), false);
+  assert.equal(uploadKind('transcript'), 'transcript');
+});
+
+test('a transcript is read only from directly below assets/transcripts/, as text', () => {
+  assert.equal(transcriptFile('assets/transcripts/call.vtt'), 'assets/transcripts/call.vtt');
+  assert.equal(transcriptFile('assets/transcripts/Call.TXT'), 'assets/transcripts/Call.TXT');
+  for (const other of [
+    'assets/transcripts/call.docx',
+    'assets/transcripts/sub/call.vtt',
+    'assets/transcripts/../x.vtt',
+    'assets/transcripts/a\\b.vtt',
+    'assets/images/call.vtt',
+    'https://example.org/call.vtt',
+    'assets/transcripts/',
+    undefined,
+  ]) {
+    assert.equal(transcriptFile(other), null, String(other));
+  }
 });
 
 test('a board is judged before the engine sees it', () => {

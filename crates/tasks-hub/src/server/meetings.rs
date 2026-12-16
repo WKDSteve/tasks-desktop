@@ -452,6 +452,55 @@ pub(super) async fn meeting_thumb(
     }
 }
 
+/// `GET /api/tasks/meeting/transcript?id=<area>/<slug>`: the transcript of a meeting as text (`text/plain`, UTF-8,
+/// sealed like a file): only the file the engine names in `transcript` below the meeting's own `assets/transcripts/`
+/// (`meetings::transcript_source`), never a path of the page. `404 no_transcript`: none to read (an address, a
+/// `.docx`, no file, one too large).
+pub(super) async fn meeting_transcript(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    if is_device(caller.as_deref()) {
+        return not_for_devices();
+    }
+    let id = match meeting_id(query.as_deref()) {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
+    let doc = match meeting_value(&st, &id).await {
+        Ok(doc) => doc,
+        Err(response) => return response,
+    };
+    let Some(vault) = st.rt().vault.clone() else {
+        return engine_unavailable(&st);
+    };
+    let read = tokio::task::spawn_blocking(move || {
+        let path = meetings::transcript_source(&vault, &doc["meeting"])?;
+        meetings::read_at_most(&path, meetings::MAX_TRANSCRIPT_BYTES)
+    })
+    .await
+    .ok()
+    .flatten();
+    let Some(bytes) = read else {
+        return error_body(
+            StatusCode::NOT_FOUND,
+            "no_transcript",
+            "this meeting has no transcript to read",
+        );
+    };
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let mut response = Response::new(Body::from(text));
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/plain; charset=utf-8"),
+    );
+    inline_named(headers, "transcript.txt");
+    sealed(headers);
+    response
+}
+
 #[cfg(test)]
 mod tests {
     use super::meetings_request;

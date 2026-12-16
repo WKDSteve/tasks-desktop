@@ -1,7 +1,8 @@
 //! `POST /api/tasks/upload?id=<area>/<slug>`: a file from the page becomes an asset of the task.
 //!
-//! `kind=video|image|screenshot` puts it into the folder of its kind below `assets/` (the engine's `attach` with
-//! `kind`); without it the asset lies in `assets/` itself. Another word is refused here: the folder is never the
+//! `kind=video|image|screenshot|audio|transcript` puts it into the folder of its kind below `assets/` (the engine's
+//! `attach` with `kind`; `transcript` since the capability `meeting_call_files`, the transcript of a call: `vtt`, `srt`,
+//! `txt`, `docx`, `md`); without it the asset lies in `assets/` itself. Another word is refused here: the folder is never the
 //! page's to name.
 //!
 //! A paired phone attaches to an open task of a released area, and a photo or a voice note (`kind=image|audio`, nothing
@@ -142,6 +143,8 @@ const VIDEOS: &[&str] = &["mp4", "m4v", "mov", "webm", "mkv", "avi", "ogv", "3gp
 const AUDIOS: &[&str] = &[
     "m4a", "mp3", "aac", "ogg", "oga", "opus", "wav", "flac", "weba", "webm", "mp4", "3gp", "amr",
 ];
+/// The transcript of a call (Teams and Zoom write `vtt` and `docx`, others `srt` or plain text).
+const TRANSCRIPTS: &[&str] = &["vtt", "srt", "txt", "docx", "md"];
 /// Documents, data and archives a person attaches to a task. Nothing a system runs when it is opened (`exe`, `bat`,
 /// `cmd`, `com`, `scr`, `msi`, `ps1`, `vbs`, `jar`, `lnk`, `sh`, `apk`, `dll`) and nothing a browser runs (`html`, `htm`,
 /// `xhtml`, `js`, `mjs`): they are not on any list, so they are refused.
@@ -164,7 +167,8 @@ fn extension_allowed(name: &str, kind: Option<&str>) -> bool {
         Some("screenshot") => SCREENSHOTS.contains(&ext),
         Some("video") => VIDEOS.contains(&ext),
         Some("audio") => AUDIOS.contains(&ext),
-        _ => [DOCUMENTS, IMAGES, VIDEOS, AUDIOS]
+        Some("transcript") => TRANSCRIPTS.contains(&ext),
+        _ => [DOCUMENTS, IMAGES, VIDEOS, AUDIOS, TRANSCRIPTS]
             .iter()
             .any(|list| list.contains(&ext)),
     }
@@ -428,8 +432,9 @@ async fn receive(
 }
 
 /// The kinds of an asset the engine has a folder for (`attach` with `kind`): `audio` since tasks.nvim@53c694e (a
-/// recording of a meeting, `assets/audio/`). `board` is not one: a board is saved with `board_save`, never uploaded.
-const KINDS: [&str; 4] = ["video", "image", "screenshot", "audio"];
+/// recording of a meeting, `assets/audio/`), `transcript` since the capability `meeting_call_files` (the transcript of a
+/// call, `assets/transcripts/`). `board` is not one: a board is saved with `board_save`, never uploaded.
+const KINDS: [&str; 5] = ["video", "image", "screenshot", "audio", "transcript"];
 
 /// The kind the page asked for: none, one of [`KINDS`], or `Err` for another word.
 fn asked_kind(value: Option<&str>) -> Result<Option<&'static str>, ()> {
@@ -798,6 +803,10 @@ mod tests {
             ("a.webm", Some("video")),
             ("a.webm", Some("audio")),
             ("a.m4a", Some("audio")),
+            ("a.vtt", Some("transcript")),
+            ("a.VTT", None),
+            ("a.docx", Some("transcript")),
+            ("a.srt", Some("transcript")),
             ("a.tar.gz", None),
         ] {
             assert!(extension_allowed(name, kind), "{name} {kind:?}");
@@ -821,6 +830,9 @@ mod tests {
             ("a.png", Some("audio")),
             ("a.png", Some("video")),
             ("a.pdf", Some("audio")),
+            ("a.mp4", Some("transcript")),
+            ("a.pdf", Some("transcript")),
+            ("a.html", Some("transcript")),
         ] {
             assert!(!extension_allowed(name, kind), "{name} {kind:?}");
         }
@@ -960,7 +972,7 @@ mod tests {
     #[test]
     fn a_kind_is_one_of_the_engines_or_refused() {
         assert_eq!(asked_kind(None), Ok(None));
-        for kind in ["video", "image", "screenshot", "audio"] {
+        for kind in ["video", "image", "screenshot", "audio", "transcript"] {
             assert_eq!(asked_kind(Some(kind)), Ok(Some(kind)));
         }
         for other in [

@@ -2594,6 +2594,11 @@ export class App {
     return this.env.hub.meetingThumb(id);
   }
 
+  /** The transcript of a meeting as text, null when it has none to read (an address, a `.docx`, no file). */
+  meetingTranscript(id: string, signal?: AbortSignal): Promise<string | null> {
+    return this.env.hub.meetingTranscript(id, signal);
+  }
+
   /**
    * An image below `assets/` of a container, read with the session; null when there is none to draw, `'same'` when it
    * is unchanged since the tag `held` (the page keeps its picture).

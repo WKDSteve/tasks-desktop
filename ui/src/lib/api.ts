@@ -1123,6 +1123,20 @@ export class Hub extends HubClient<Snapshot> {
   }
 
   /**
+   * The transcript of a meeting as text (`meeting/transcript`: the file its `transcript` names below
+   * `assets/transcripts/`, `vtt`, `srt`, `txt` or `md`); `null` when there is none to read (`404 no_transcript`).
+   */
+  async meetingTranscript(id: string, signal?: AbortSignal): Promise<string | null> {
+    const response = await this.request(
+      `/api/tasks/meeting/transcript?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`,
+      signal ? { signal } : undefined,
+    );
+    if (response.status === 404) return null;
+    if (!response.ok) throw new ApiError(response.status, 'failed', `transcript: ${response.status}`);
+    return await response.text();
+  }
+
+  /**
    * An image below `assets/` of a container (`asset`: a task, plan, project, path or meeting), read with the session
    * (an `<img src>` would not send it); `null` when it has no such image, it is too large, or it cannot be read.
    */
@@ -1199,8 +1213,8 @@ export class Hub extends HubClient<Snapshot> {
 
   /** Changes, through the one door of the engine. The answer says per operation what happened. */
   /** A file from this page becomes an asset of the task: the body is the file, the hub streams it to its disk. */
-  async upload(id: string, file: File, kind?: 'video' | 'image' | 'screenshot' | 'audio'): Promise<Result & { large_for_git?: boolean }> {
-    // `kind` names the folder of the asset below `assets/` of the task; the hub takes these four words only.
+  async upload(id: string, file: File, kind?: 'video' | 'image' | 'screenshot' | 'audio' | 'transcript'): Promise<Result & { large_for_git?: boolean }> {
+    // `kind` names the folder of the asset below `assets/` of the task; the hub takes these five words only.
     const path = `/api/tasks/upload?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}${kind ? `&kind=${kind}` : ''}`;
     const response = await this.request(path, {
       method: 'POST',

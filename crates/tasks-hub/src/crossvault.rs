@@ -37,12 +37,13 @@ use crate::engine::{Calls, Engine, EngineError};
 
 /// The folders below `assets/` the target's `attach` puts a file of a kind into (`mutate.ASSET_KIND_DIRS` of
 /// tasks.nvim), with that kind.
-const KIND_DIRS: [(&str, &str); 5] = [
+const KIND_DIRS: [(&str, &str); 6] = [
     ("videos", "video"),
     ("images", "image"),
     ("screenshots", "screenshot"),
     ("audio", "audio"),
     ("boards", "board"),
+    ("transcripts", "transcript"),
 ];
 
 /// The most entries of a list read to find the one asked for (pages of the engine's `list_items`).

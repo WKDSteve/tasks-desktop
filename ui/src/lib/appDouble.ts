@@ -844,6 +844,13 @@ export class FakeHub {
     this.thumbReads.push(id);
     return this.thumbAnswer;
   }
+  /** The ids whose transcript was read, and the text `meetingTranscript` answers (null: none to read). */
+  transcriptReads: string[] = [];
+  transcriptAnswer: string | null = null;
+  async meetingTranscript(id: string): Promise<string | null> {
+    this.transcriptReads.push(id);
+    return this.transcriptAnswer;
+  }
   async meeting(id: string): Promise<MeetingDocument> {
     this.meetingReads.push(id);
     if (this.holdMeeting) await this.holdMeeting;
@@ -890,7 +897,8 @@ export class FakeHub {
   uploads: { id: string; name: string; kind?: string }[] = [];
   async upload(id: string, file: File, kind?: string): Promise<Result> {
     this.uploads.push({ id, name: file.name, ...(kind ? { kind } : {}) });
-    const asset = `assets/${kind ? `${kind === 'image' ? 'images' : kind}/` : ''}${file.name}`;
+    const folder = kind === 'image' ? 'images' : kind === 'transcript' ? 'transcripts' : kind === 'video' ? 'videos' : kind;
+    const asset = `assets/${folder ? `${folder}/` : ''}${file.name}`;
     return {
       kind: 'tasks.result',
       ok: true,
