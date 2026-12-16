@@ -434,6 +434,8 @@ test('Lists: an entry moves with the arrow keys of its grip and by dragging it, 
   await page.keyboard.press('ArrowUp');
   await expect(titles).toHaveText([b, a, c], { timeout: WRITE_BUDGET });
   await expect(grip(a)).toBeFocused({ timeout: WRITE_BUDGET });
+  // The answer was held: a renamed route would make this step prove nothing.
+  expect(answered).toBe(true);
 
   // Dragged by the grip onto the upper half of the first entry: it goes on top.
   const top = page.locator('[data-entry]').filter({ hasText: b });
