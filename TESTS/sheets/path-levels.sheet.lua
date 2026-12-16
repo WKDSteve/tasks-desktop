@@ -122,9 +122,13 @@ return {
       note = "60 XP: level 1 reached, by its name",
     },
     {
-      wait = "document.querySelector('p.level img.badge') !== null && document.querySelector('[data-badge=\"1\"] img') !== null",
+      -- An SVG is only the background of an element, never an <img> to open in a tab of its own (tasks-desktop@4b7abdc7,
+      -- docs/SECURITY.md "Images of an item"): the badge is the star's blob: as background, at a size of its own.
+      wait = "(() => { const all = [document.querySelector('p.level [data-asset]'), document.querySelector('[data-badge=\"1\"] [data-asset]')];"
+        .. " return all.every((e) => !!e && getComputedStyle(e).backgroundImage.startsWith('url(\"blob:') && e.getBoundingClientRect().width > 0)"
+        .. " && document.querySelector('p.level img, [data-badge=\"1\"] img') === null })()",
       timeout = 10000,
-      note = "its badge beside the level and in the gallery, as a picture",
+      note = "its badge beside the level and in the gallery, as a picture (the SVG as a background, no <img>)",
     },
     { shot = "level-1" },
 

@@ -101,16 +101,7 @@ ENGINE = re.compile(r'^\s*engine\s*=\s*"([a-z]+)"', re.MULTILINE)
 # Sheets the job leaves out for a while: name -> (the open bug task of the tasks-vault that brings it back, why). Every
 # entry names its task; tools/test_browser_profile.py fails on a name that is no sheet, and, where a tasks-vault is at
 # hand, on a task that is missing or done (then the sheet comes back, or the entry gets a task that is still open).
-CI_EXCLUDED = {
-    "path-levels": (
-        "tasks-desktop/blatt-path-levels-in-der-ci-rot-badge-als-bild-laedt-nicht",
-        "step 26 waits in vain for the badge as a loaded <img> on the hosted runner (runs 49701491096, 49701491058)",
-    ),
-    "reports": (
-        "tasks-desktop/blatt-reports-in-der-ci-rot-svg-aus-blob-laedt-nicht-schritt",
-        "step 26 waits in vain for the SVG of a report file as a loaded <img> from blob: on the hosted runner (same runs)",
-    ),
-}
+CI_EXCLUDED: dict[str, tuple[str, str]] = {}
 
 
 def ci_sheets(folder, excluded=CI_EXCLUDED):

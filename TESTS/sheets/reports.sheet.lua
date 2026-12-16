@@ -107,34 +107,52 @@ return {
     -- the files beside it in the file view
     { click = '[data-report-reader] a[data-ref-kind="file"]', note = "the data file" },
     {
-      wait = "[...document.querySelectorAll('[data-report-file=\"" .. FILES .. "/a.csv\"] th')].map((th) => th.textContent).join(',') === 'step,ms'",
+      wait = "[...document.querySelectorAll('[data-report-file=\""
+        .. FILES
+        .. "/a.csv\"] th')].map((th) => th.textContent).join(',') === 'step,ms'",
       timeout = 10000,
       note = "the CSV as a table, read by the hub",
     },
     { shot = "file-csv", note = "the CSV as a table" },
-    { click = '[data-report-file-open="' .. BESIDE .. '/m.json"]', note = "the JSON of the list of files" },
     {
-      wait = q('[data-report-file="' .. BESIDE .. '/m.json"] .tok-key') .. "?.textContent === '\"step\"'",
+      click = '[data-report-file-open="' .. BESIDE .. '/m.json"]',
+      note = "the JSON of the list of files",
+    },
+    {
+      wait = q('[data-report-file="' .. BESIDE .. '/m.json"] .tok-key')
+        .. "?.textContent === '\"step\"'",
       timeout = 10000,
       note = "coloured as runs: a key",
     },
     { shot = "file-json", note = "the JSON coloured" },
     { click = '[data-report-file-open="' .. BESIDE .. '/p.svg"]', note = "the picture" },
     {
-      wait = "(() => { const img = " .. q("[data-report-file] img") .. "; return !!img && img.complete && img.naturalWidth > 0 })()",
+      -- a file named .svg is only a background in the file view of the kit, never an <img> to open in a tab of its own
+      -- (tasks-desktop@4b7abdc7, docs/SECURITY.md "Images of an item")
+      wait = "(() => { const e = "
+        .. q('[data-report-file="' .. BESIDE .. '/p.svg"] .file-image')
+        .. "; return !!e && getComputedStyle(e).backgroundImage.startsWith('url(\"blob:') && e.getBoundingClientRect().width > 0"
+        .. " && "
+        .. q("[data-report-file] img")
+        .. " === null })()",
       timeout = 10000,
-      note = "drawn as <img> from a blob: of the page",
+      note = "drawn as the background of an element from a blob: of the page, no <img>",
     },
     { click = '[data-report-file-open="' .. BESIDE .. '/paper.pdf"]', note = "the PDF" },
     {
-      wait = "(() => { const a = " .. q('[data-report-file] a[target="_blank"]') .. "; return !!a && a.href.startsWith('blob:') && a.rel.includes('noopener') })()",
+      wait = "(() => { const a = "
+        .. q('[data-report-file] a[target="_blank"]')
+        .. "; return !!a && a.href.startsWith('blob:') && a.rel.includes('noopener') })()",
       timeout = 10000,
       note = "only a link into a new tab",
     },
     { click = '[data-report-file-open="' .. BESIDE .. '/page.html"]', note = "the HTML file" },
     {
-      wait = "(() => { const a = " .. q('[data-report-file] a[target="_blank"]') .. "; return !!a && a.href.startsWith('blob:') && "
-        .. q("[data-report-file] iframe, [data-report-file] script") .. " === null })()",
+      wait = "(() => { const a = "
+        .. q('[data-report-file] a[target="_blank"]')
+        .. "; return !!a && a.href.startsWith('blob:') && "
+        .. q("[data-report-file] iframe, [data-report-file] script")
+        .. " === null })()",
       timeout = 10000,
       note = "only a link into a new tab as well, nothing of it in the page",
     },
