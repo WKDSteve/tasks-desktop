@@ -57,9 +57,23 @@ test('the vault that is read gets a new folder: a network folder is refused, the
 
     // the new folder: the page loads again and reads the vault from there
     await field.fill(moved);
+    // The page reads the place in its address once, when its script starts, and follows a change of it only once it is
+    // drawn (main.ts: `trackHistory` after the words of its language): a view named in the address between the two is
+    // lost. The words held as on a busy machine, the view is named only once the page that loaded again is drawn.
+    let held = 0;
+    await page.route('**/assets/i18n-en-*.js', async (route) => {
+      held += 1;
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      await route.continue().catch(() => undefined);
+    });
+    const loaded = page.waitForEvent('load');
     await form.getByRole('button', { name: 'Change', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Vaults' })).toHaveCount(0, { timeout: 15_000 });
     expect((JSON.parse(readFileSync(join(config, 'config.json'), 'utf8')) as { vault: string }).vault).toBe(moved);
+    await loaded;
+    await expect(page.getByRole('menubar')).toBeVisible({ timeout: 15_000 });
+    // The words were held: a renamed chunk would make this step prove nothing.
+    expect(held).toBe(1);
     await page.evaluate(() => (window.location.hash = '#view=list'));
     await page.getByRole('searchbox', { name: /search/i }).first().fill('Only in the moved folder m001');
     await expect(page.locator('button.row', { hasText: 'Only in the moved folder m001' })).toBeVisible({ timeout: 15_000 });
