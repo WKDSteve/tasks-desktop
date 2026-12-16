@@ -46,7 +46,7 @@ dependencies = [
 [[package]]
 name = "appkit-check-start"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.112.0#24802a9d1b50333ef345d113e60825904e9c6846"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.2#3c258a957a2c5ebfca977a653876a67a1bfe0b8b"
 dependencies = [
  "serde",
  "serde_json",
@@ -56,7 +56,7 @@ dependencies = [
 [[package]]
 name = "appkit-core"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.112.0#24802a9d1b50333ef345d113e60825904e9c6846"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.2#3c258a957a2c5ebfca977a653876a67a1bfe0b8b"
 dependencies = [
  "appkit-check-start",
  "getrandom 0.4.3",
@@ -70,7 +70,7 @@ dependencies = [
 [[package]]
 name = "appkit-hub"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.112.0#24802a9d1b50333ef345d113e60825904e9c6846"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.2#3c258a957a2c5ebfca977a653876a67a1bfe0b8b"
 dependencies = [
  "aes-gcm",
  "appkit-core",
@@ -94,7 +94,7 @@ dependencies = [
 [[package]]
 name = "appkit-keyring"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.112.0#24802a9d1b50333ef345d113e60825904e9c6846"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.2#3c258a957a2c5ebfca977a653876a67a1bfe0b8b"
 dependencies = [
  "apple-native-keyring-store",
  "keyring-core",
@@ -105,7 +105,7 @@ dependencies = [
 [[package]]
 name = "appkit-mobile"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.112.0#24802a9d1b50333ef345d113e60825904e9c6846"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.2#3c258a957a2c5ebfca977a653876a67a1bfe0b8b"
 dependencies = [
  "getrandom 0.4.3",
  "p256",
@@ -119,7 +119,7 @@ dependencies = [
 [[package]]
 name = "appkit-scratch"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.112.0#24802a9d1b50333ef345d113e60825904e9c6846"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.2#3c258a957a2c5ebfca977a653876a67a1bfe0b8b"
 dependencies = [
  "tempfile",
 ]
@@ -127,7 +127,7 @@ dependencies = [
 [[package]]
 name = "appkit-testkit"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.112.0#24802a9d1b50333ef345d113e60825904e9c6846"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.113.2#3c258a957a2c5ebfca977a653876a67a1bfe0b8b"
 dependencies = [
  "appkit-core",
  "appkit-hub",
