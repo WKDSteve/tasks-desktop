@@ -28,6 +28,9 @@ pub enum Mode {
 /// What a run of the shell keeps on the device, besides what the hub keeps.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Keep {
+    /// One shell at a time (`tauri-plugin-single-instance`): a second start focuses the window of the first. Only the
+    /// person's shell: a run of its own would otherwise focus the person's window and end, or the other way round.
+    pub single_instance: bool,
     /// Size and place of `main` from the last time (`tauri-plugin-window-state`, in the config folder of the shell).
     pub window_state: bool,
     /// The folder of the WebView2 profile, if not the shell's own one in the person's local app data.
@@ -35,13 +38,15 @@ pub struct Keep {
 }
 
 /// What a run keeps: a run with a config folder of its own (`TASKS_DESKTOP_CONFIG_DIR`: a test, a sheet, a second hub
-/// beside the person's) keeps its WebView2 profile in it (`<config>/webview`) and no window state, so it changes
-/// nothing the person's shell has; `--smoke` keeps no window state either.
+/// beside the person's) keeps its WebView2 profile in it (`<config>/webview`), no window state and is no single
+/// instance, so it changes nothing the person's shell has and does not meet it; `--smoke` neither.
 #[must_use]
 pub fn keep(env: &tasks_hub::config::Env, smoke: bool) -> Keep {
     let own = env.path(&format!("{}_CONFIG_DIR", tasks_hub::IDENTITY.env_prefix));
+    let persons = !smoke && own.is_none();
     Keep {
-        window_state: !smoke && own.is_none(),
+        single_instance: persons,
+        window_state: persons,
         webview: own.map(|dir| dir.join("webview")),
     }
 }
@@ -81,11 +86,13 @@ mod tests {
         assert_eq!(
             keep(&person, false),
             Keep {
+                single_instance: true,
                 window_state: true,
                 webview: None
             }
         );
-        assert!(!keep(&person, true).window_state);
+        let smoke = keep(&person, true);
+        assert!(!smoke.window_state && !smoke.single_instance);
         let own = Env::from_pairs([
             ("TASKS_DESKTOP_CONFIG_DIR", "C:/run/cfg"),
             ("APPDATA", "C:/a"),
@@ -94,6 +101,7 @@ mod tests {
             assert_eq!(
                 keep(&own, smoke),
                 Keep {
+                    single_instance: false,
                     window_state: false,
                     webview: Some(std::path::PathBuf::from("C:/run/cfg").join("webview"))
                 }

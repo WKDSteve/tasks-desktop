@@ -63,9 +63,10 @@ fn hub_only(program: &std::path::Path) -> i32 {
 /// The window on the hub until it is closed; the exit code.
 fn run(program: PathBuf, smoke: bool) -> i32 {
     let mut builder = tauri::Builder::default();
-    // One shell: a second start focuses the window of the first and ends. Not for `--smoke`: a smoke run while the
-    // person's shell is open would focus that one and say nothing about its own window.
-    if !smoke {
+    let keep = tasks_app::keep(&tasks_hub::config::Env::from_process(), smoke);
+    // One shell: a second start focuses the window of the first and ends. Not for `--smoke` and not for a run with a
+    // config folder of its own (`tasks_app::keep`): it would focus the person's shell and say nothing of its own window.
+    if keep.single_instance {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             if let Some(main) = app.get_webview_window(MAIN) {
                 let _ = main.unminimize();
@@ -74,7 +75,6 @@ fn run(program: PathBuf, smoke: bool) -> i32 {
             }
         }));
     }
-    let keep = tasks_app::keep(&tasks_hub::config::Env::from_process(), smoke);
     // Size and place from the last time, for `main` only: a detached window opens where the page asked for it. Not for
     // a test run (`tasks_app::keep`): it would move the person's window.
     if keep.window_state {

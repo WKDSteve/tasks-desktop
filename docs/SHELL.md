@@ -25,8 +25,8 @@ its badge, the capture hotkey and the installation beside the hub come later, ea
   closes itself.
 - **Size and place** of the main window are kept from one start to the next; other windows open where the page asks.
 - **A test run keeps nothing of the person's shell.** With a config folder of its own (`TASKS_DESKTOP_CONFIG_DIR`: the
-  tests, the sheets) the WebView2 profile is `<config>/webview` and no size and place are kept; `--smoke` keeps none
-  either. The smoke test fails if it changes the window state of the person's shell.
+  tests, the sheets) the WebView2 profile is `<config>/webview`, no size and place are kept and the run is no single
+  instance (it neither focuses the person's shell nor ends because of it); `--smoke` keeps none either. The smoke test fails if it changes the window state of the person's shell.
 - **No IPC.** No command, no permission, no global `__TAURI__`, no asset protocol, no remote origin in a capability; a
   CSP for anything of the shell's own. `crates/tasks-app/tests/wiring.rs` reads the config and fails without one of
   these.
