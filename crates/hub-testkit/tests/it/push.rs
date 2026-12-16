@@ -425,14 +425,22 @@ async fn a_task_that_starts_to_wait_for_a_decision_is_told_once_to_the_phones_th
     r.set_status("alpha.nvim/t2", "doing").await;
     tokio::time::sleep(Duration::from_millis(800)).await;
     assert_eq!(r.sent().len(), 1, "{:?}", r.sent());
-    // Out of the status and back in: told again.
+    // Out of the status and back in: told again. The job must look at the task outside the status first: two changes
+    // before one look are one change (it compares snapshots and sees the task waiting both times). So a marker task
+    // starts to wait after t1 left: its notice is told only by a look that saw t1 out of the status.
     r.set_status("alpha.nvim/t1", "open").await;
-    // The hub must look at the task outside the status first: two changes before one look are one change (the
-    // notice job compares snapshots), which made this step a race on a busy machine.
-    r.wait_for_status("alpha.nvim/t1", "open").await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    r.set_status("alpha.nvim/t1", "decision").await;
+    r.set_status("alpha.nvim/t3", "decision").await;
     assert_eq!(r.wait_for(2).await, 2, "{:?}", r.sent());
+    assert_eq!(
+        r.said()[1],
+        json!({ "kind": "decision", "id": "alpha.nvim/t3" })
+    );
+    r.set_status("alpha.nvim/t1", "decision").await;
+    assert_eq!(r.wait_for(3).await, 3, "{:?}", r.sent());
+    assert_eq!(
+        r.said()[2],
+        json!({ "kind": "decision", "id": "alpha.nvim/t1" })
+    );
 }
 
 #[tokio::test]
