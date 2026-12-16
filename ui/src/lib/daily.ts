@@ -171,17 +171,27 @@ export function metricValues(
   cut = false,
   /** The engine tells when a finished task was made (`finished_created`): `created` then counts those too. */
   madeKnown = false,
+  /**
+   * The finished tasks made in the period, whenever they were finished (`tasks.finished` with `window: "created"`,
+   * capability `finished_window`), with whether that number is at least; `null` while it is asked. Without it (the
+   * engine cannot say) only those made and finished in the period count.
+   */
+  madeFinished?: { total: number; partial: boolean } | null,
 ): Record<Metric, MetricValue> {
   const open = periodTasks(tasks, days);
   const created = open.created.length;
   const changed = open.changed.length;
   const none: MetricValue = { value: null, partial: false };
   const known = (value: number, partial = false): MetricValue => ({ value, partial });
+  // Every task made in the period, the finished ones too, whenever finished: the engine's count of the made ones.
+  const madeAll = madeFinished === undefined || madeFinished === null ? null : created + madeFinished.total;
+  const madeCreated: MetricValue =
+    madeAll !== null ? known(madeAll, madeFinished?.partial ?? false) : known(created, madeKnown || madeFinished === null);
   if (finished === null) {
     // Made in the period and open is a part of those made: at least, while the finished ones are not here yet.
     return {
       finished: none,
-      created: known(created, madeKnown),
+      created: madeCreated,
       changed: known(changed),
       quick: none,
       effort: none,
@@ -193,10 +203,10 @@ export function metricValues(
   }
   const within = (day: string | undefined) => day !== undefined && day >= days.since && day <= days.until;
   // Made and finished in the period: the engine counts them over all that match; narrowed on the page, from the entries.
-  const madeAndFinished = madeKnown
+  const madeAndFinished = madeKnown && madeAll === null
     ? (finished.stats.created_in_window ?? finished.items.filter((i) => within(i.created)).length)
     : 0;
-  const made = created + madeAndFinished;
+  const made = madeAll ?? created + madeAndFinished;
   const read = cut || finished.items.length < finished.total;
   const quick = finishedOf('quick', finished).length;
   const commits = new Set(finishedOf('commits', finished).map(commitOf)).size;
@@ -204,7 +214,8 @@ export function metricValues(
   const prio = (n: number) => finished.stats.by_prio.find((p) => p.prio === n)?.count ?? 0;
   return {
     finished: known(finished.total, cut),
-    created: known(made, cut),
+    // While the number by the day made is asked, those made and finished in the period are a part of it: at least.
+    created: madeAll !== null ? madeCreated : known(made, cut || madeFinished === null),
     changed: known(changed),
     quick: known(quick, read),
     effort: known(Math.round(finished.stats.effort_days * 10) / 10, cut),
@@ -212,7 +223,7 @@ export function metricValues(
     bugs: known(kind('bug'), cut),
     prio1: known(prio(1), cut),
     // The open pile grows by what is made and shrinks by what is finished.
-    balance: known(made - finished.total, cut),
+    balance: madeFinished === null ? none : known(made - finished.total, cut || (madeFinished?.partial ?? false)),
   };
 }
 

@@ -207,3 +207,46 @@ describe('the tasks behind each figure', () => {
     expect(listIsPart(read, true)).toBe(true);
   });
 });
+
+describe('made and the balance of a past period, by the day made', () => {
+  const november = { since: '2026-11-01', until: '2026-11-30' };
+  // Finished in November: one made in November, one made in October.
+  const doneInNovember = {
+    kind: 'tasks.finished',
+    total: 2,
+    offset: 0,
+    limit: 1,
+    items: [],
+    undated: 0,
+    incomplete: [],
+    stats: { effort_days: 0, without_effort: 0, created_in_window: 1, by_area: [], by_kind: [], by_prio: [], by_month: [], by_week: [] },
+  } as unknown as Finished;
+  // Open: one made in November. The engine, asked by the day made (`window: "created"`), counts two finished ones
+  // made in November: the one finished in November and one finished only in December.
+  const open = [task('2026-11-10', '2026-11-10')];
+
+  it('counts the task made in November and finished in December as made, and in the balance', () => {
+    const v = metricValues(open, doneInNovember, november, false, true, { total: 2, partial: false });
+    expect(v.created).toEqual({ value: 3, partial: false });
+    expect(v.balance).toEqual({ value: 1, partial: false });
+    expect(v.finished).toEqual({ value: 2, partial: false });
+  });
+
+  it('without the window misses it: only those made and finished in the period', () => {
+    const v = metricValues(open, doneInNovember, november, false, true);
+    expect(v.created).toEqual({ value: 2, partial: false });
+    expect(v.balance).toEqual({ value: 0, partial: false });
+  });
+
+  it('needs no finished ones of the period for made; a narrowed part is at least', () => {
+    expect(metricValues(open, null, november, false, true, { total: 2, partial: false }).created).toEqual({ value: 3, partial: false });
+    expect(metricValues(open, null, november, false, true, { total: 2, partial: true }).created).toEqual({ value: 3, partial: true });
+    expect(metricValues(open, doneInNovember, november, false, true, { total: 2, partial: true }).balance.partial).toBe(true);
+  });
+
+  it('says at least for made and nothing for the balance while the number is asked', () => {
+    const v = metricValues(open, doneInNovember, november, false, true, null);
+    expect(v.created).toEqual({ value: 2, partial: true });
+    expect(v.balance).toEqual({ value: null, partial: false });
+  });
+});

@@ -82,15 +82,18 @@
     area: string | undefined,
     items: boolean,
     signal: AbortSignal,
+    /** `created`: the tasks made in the days, whenever finished (capability `finished_window`); else finished in them. */
+    window?: 'created',
   ): Promise<Finished | null> {
+    const asked = { ...(area !== undefined ? { area } : {}), ...(window !== undefined ? { window } : {}), since, until };
     try {
       // The figures (total, effort, kinds, priorities) are the engine's over all that match, whatever the page: one
       // question of one entry is enough unless the entries themselves are needed (see `needsItems`).
-      if (!items) return await app.finished({ ...(area !== undefined ? { area } : {}), since, until, limit: 1, offset: 0 }, signal);
+      if (!items) return await app.finished({ ...asked, limit: 1, offset: 0 }, signal);
       let all: Finished | undefined;
       let offset = 0;
       for (;;) {
-        const page = await app.finished({ ...(area !== undefined ? { area } : {}), since, until, limit: FINISHED_PAGE, offset }, signal);
+        const page = await app.finished({ ...asked, limit: FINISHED_PAGE, offset }, signal);
         all = all ? { ...all, items: [...all.items, ...page.items] } : page;
         offset += FINISHED_PAGE;
         if (page.items.length < FINISHED_PAGE || offset >= Math.min(page.total, FINISHED_READ)) return all;
@@ -116,8 +119,17 @@
   );
   // The tasks made in the period and finished since are the engine's to count (`finished_created`): made and balance need them.
   const madeKnown = $derived(app.can('finished_created'));
+  // The engine counts the tasks made in the period, whenever finished (`finished_window`): made and balance take those,
+  // asked by the day made; the finished ones of the period are then needed for the balance only, not for made.
+  const windowKnown = $derived(app.can('finished_window'));
+  const needsMade = $derived(windowKnown && prefs.metrics.some((m) => m === 'created' || m === 'balance'));
   const needsFinished = $derived(
-    prefs.metrics.some((m) => (m !== 'created' && m !== 'changed' && m !== 'balance') || (madeKnown && (m === 'created' || m === 'balance'))),
+    prefs.metrics.some(
+      (m) =>
+        (m !== 'created' && m !== 'changed' && m !== 'balance') ||
+        ((madeKnown || windowKnown) && m === 'balance') ||
+        (madeKnown && !windowKnown && m === 'created'),
+    ),
   );
   // The entries are read (pages of the engine, several questions) only for what is counted from them: the quick wins
   // and the commits, a filter the page applies, or the list of tasks behind a figure. The other figures are the engine's.
@@ -145,8 +157,40 @@
   const narrowed = $derived(read !== null && narrows(rest) ? narrowFinished(read, rest) : null);
   const finished = $derived(narrowed?.doc ?? read);
 
+  // The finished tasks made in the period, whenever finished: their number, asked by the day made. The entries are read
+  // only when the page narrows them by the filter; kept with the days they are for, as the finished ones are.
+  let madeAnswer = $state<{ since: string; until: string; area: string | undefined; items: boolean; doc: Finished } | null>(null);
+  $effect(() => {
+    const { since, until } = days;
+    const name = area;
+    const items = narrows(rest);
+    void app.snapshot?.rev;
+    if (!needsMade || !app.can('finished')) {
+      madeAnswer = null;
+      return;
+    }
+    const controller = new AbortController();
+    void readFinished(since, until, name, items, controller.signal, 'created').then((doc) => {
+      if (!controller.signal.aborted) madeAnswer = doc === null ? null : { since, until, area: name, items, doc };
+    });
+    return () => controller.abort();
+  });
+  const madeFinished = $derived.by<{ total: number; partial: boolean } | null | undefined>(() => {
+    if (!needsMade) return undefined;
+    const a = madeAnswer;
+    // An answer of one entry cannot be narrowed on the page: it counts only once the entries are there.
+    const items = narrows(rest);
+    if (a === null || a.since !== days.since || a.until !== days.until || a.area !== area || a.items !== items) return null;
+    if (!items) return { total: a.doc.total, partial: false };
+    const n = narrowFinished(a.doc, rest);
+    return { total: n.doc.total, partial: n.cut };
+  });
+
   const counted = $derived(filtered ? app.shown : app.tasks);
-  const values = $derived(metricValues(counted, finished, days, narrowed?.cut ?? false, madeKnown));
+  const values = $derived(metricValues(counted, finished, days, narrowed?.cut ?? false, madeKnown, madeFinished));
+  /** What a figure means: made and balance take the tasks finished after the period too, where the engine counts them. */
+  const hintOf = (metric: Metric): string =>
+    t((windowKnown && (metric === 'created' || metric === 'balance') ? `hint.ui.daily.m.${metric}.all` : `hint.ui.daily.m.${metric}`) as Key);
   const partName = (part: IgnoredPart): string => t(ignoredPartKey(part) as Key);
   /** The parts of the filter not taken for the finished tasks, in words; only while a figure of them is shown. */
   const ignoredText = $derived(needsFinished ? forFinished.ignored.map(partName).join(', ') : '');
@@ -176,7 +220,7 @@
     const heading = `${textOf(metric)} ${t(`daily.m.${metric}` as Key)}`;
     // The list holds the open tasks made in the period; those made in it and finished since are counted, not listed.
     if (metric === 'created') {
-      return { key: metric, heading, cut: madeKnown && (values.created.value ?? 0) > openTasks.created.length, open: openTasks.created, list: () => app.listCreatedIn(days) };
+      return { key: metric, heading, cut: (madeKnown || windowKnown) && (values.created.value ?? 0) > openTasks.created.length, open: openTasks.created, list: () => app.listCreatedIn(days) };
     }
     if (metric === 'balance') return null;
     // The list has no filter for "changed but not made" in the days: no way there that would show more than were counted.
@@ -296,7 +340,7 @@
   {:else if open === 'metrics'}
     <div class="popup" role="group" aria-label={t('daily.metrics')}>
       {#each METRICS as metric (metric)}
-        <label data-hint={t(`hint.ui.daily.m.${metric}` as Key)}>
+        <label data-hint={hintOf(metric)}>
           <input type="checkbox" data-metric={metric} checked={prefs.metrics.includes(metric)} onchange={(e) => toggleMetric(metric, e.currentTarget.checked)} />
           {t(`daily.m.${metric}` as Key)}
         </label>
@@ -315,7 +359,7 @@
   {:else}
     <ul class="figures">
       {#each shownMetrics as metric (metric)}
-        <li data-figure={metric} data-hint={t(`hint.ui.daily.m.${metric}` as Key)}>
+        <li data-figure={metric} data-hint={hintOf(metric)}>
           {#if values[metric].value === null || metric === 'balance'}
             <span class="num">{textOf(metric)}</span>
             <span class="muted">{t(`daily.m.${metric}` as Key)}</span>

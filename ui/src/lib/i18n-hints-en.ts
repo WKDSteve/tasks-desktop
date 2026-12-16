@@ -270,6 +270,8 @@ const hintsEn = {
   'hint.ui.daily.m.created': 'Tasks made in the period: their created date is a day of it, open or finished in the period (those count as finished too). The list shows the open ones.',
   'hint.ui.daily.m.changed': 'Open tasks that were made earlier and changed in the period: their updated date is a day of it.',
   'hint.ui.daily.m.balance': 'How the number of open tasks changed in the period: made in it minus finished in it. Plus means the pile grows. Tasks made in the period and finished only after it are not in here.',
+  'hint.ui.daily.m.created.all': 'Tasks made in the period: their created date is a day of it, open or finished, also only after the period (those count as finished only when it was in the period). The list shows the open ones.',
+  'hint.ui.daily.m.balance.all': 'How the number of open tasks changed in the period: made in it (also those finished only after it) minus finished in it. Plus means the pile grows.',
   'hint.ui.daily.m.quick': 'Finished tasks of half a day of effort or less. At least this many when more were finished than were read.',
   'hint.ui.daily.m.effort': 'The effort, in days, of the tasks finished in the period (tasks without an effort count nothing).',
   'hint.ui.daily.m.commits': 'The different commits the finished tasks name as done in (the done-in of a task). Not every commit of the repositories.',

@@ -271,6 +271,8 @@ const hintsDe: Record<HintKey, string> = {
   'hint.ui.daily.m.created': 'Tasks, die im Zeitraum angelegt wurden: ihr Anlegedatum liegt darin, offen oder schon im Zeitraum erledigt (diese zählen auch bei erledigt). Die Liste zeigt die offenen.',
   'hint.ui.daily.m.changed': 'Offene Tasks, die früher angelegt und im Zeitraum geändert wurden: ihr Änderungsdatum liegt darin.',
   'hint.ui.daily.m.balance': 'Wie sich die Zahl der offenen Tasks im Zeitraum geändert hat: im Zeitraum angelegt minus im Zeitraum erledigt. Plus heißt: der Berg wächst. Was im Zeitraum angelegt und erst danach erledigt wurde, fehlt hier.',
+  'hint.ui.daily.m.created.all': 'Tasks, die im Zeitraum angelegt wurden: ihr Anlegedatum liegt darin, offen oder erledigt, auch erst nach dem Zeitraum (diese zählen bei erledigt nur, wenn es im Zeitraum war). Die Liste zeigt die offenen.',
+  'hint.ui.daily.m.balance.all': 'Wie sich die Zahl der offenen Tasks im Zeitraum geändert hat: im Zeitraum angelegt (auch was erst danach erledigt wurde) minus im Zeitraum erledigt. Plus heißt: der Berg wächst.',
   'hint.ui.daily.m.quick': 'Erledigte Tasks mit einem halben Tag Aufwand oder weniger. Mindestens so viele, wenn mehr erledigt wurden, als gelesen sind.',
   'hint.ui.daily.m.effort': 'Der Aufwand in Tagen der im Zeitraum erledigten Tasks (Tasks ohne Aufwand zählen nichts).',
   'hint.ui.daily.m.commits': 'Die verschiedenen Commits, die erledigte Tasks als Erledigt-in nennen. Nicht jeder Commit der Repositories.',
