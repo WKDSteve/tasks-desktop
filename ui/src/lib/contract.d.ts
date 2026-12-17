@@ -1881,6 +1881,14 @@ export type TimeExportIcs = Head & {
   open: number;
   floating: number;
   /**
+   * Timed events of no named zone, written as the wall time of the machine of the engine.
+   */
+  local_zone: number;
+  /**
+   * More than 5000 entries: only the first are written.
+   */
+  truncated: boolean;
+  /**
    * The iCalendar file, lines ending in CRLF and folded at 75 octets.
    */
   text: string;
@@ -3854,6 +3862,10 @@ export interface TimeBlockEntry {
   reason?: string;
   title?: string;
   tags?: string[];
+  /**
+   * The one link of the event: its `URL`, else the Teams property, else a Teams or Zoom link from its place or description.
+   */
+  link?: string;
   /**
    * Stable per event and day: the UID of the event (or a hash of it) and the day.
    */

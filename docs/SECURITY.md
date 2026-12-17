@@ -1022,7 +1022,8 @@ memory only, so nothing of a foreign calendar is on disk or in git because of th
   without a keyring takes no link. A link with a user name or a password in it is refused.
 - **Where a link may lead:** `https` only (`webcal://` is read as `https://`), certificates checked against the roots of
   webpki, no proxy of the system, at most 3 redirects, each to `https`; only public addresses, for the name (resolved by
-  the hub) as for a literal address, so that a link cannot reach a service of this machine or the local network.
+  the hub) as for a literal address, so that a link cannot reach a service of this machine or the local network. A
+  redirect gets no `Referer`, so the next server does not learn the link.
 - **Limits:** 240000 bytes (the engine's limit), 20 s for a fetch, 8 sources per vault, a window of 400 days. A link is
   asked again after 15 minutes (a failed one after a minute), with `If-None-Match` and `If-Modified-Since`.
 - **A file** is an absolute path ending in `.ics`, read on each request, at most 240000 bytes.

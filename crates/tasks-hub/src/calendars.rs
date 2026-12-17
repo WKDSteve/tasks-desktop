@@ -250,6 +250,8 @@ impl NetFetch {
             .https_only(true)
             .no_proxy()
             .redirect(redirects)
+            // the address is the secret: a redirect must not carry it on as `Referer`
+            .referer(false)
             .timeout(FETCH_TIMEOUT)
             .use_rustls_tls();
         if !local {
@@ -371,6 +373,19 @@ pub struct Content {
     pub error: Option<String>,
     /// The text is new: tell [`Calendars::judged`] what the engine said of it.
     pub candidate: bool,
+    /// The tags a fetched candidate came with.
+    tags: Option<Tags>,
+}
+
+/// What became of a candidate text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    /// The engine read it.
+    Good,
+    /// The engine read the text and refused it: why.
+    Bad(String),
+    /// The engine gave no answer about the text (busy, too slow, gone): why. The text is judged another time.
+    Unknown(String),
 }
 
 /// Why a change did not happen.
@@ -547,13 +562,38 @@ impl Calendars {
         }
     }
 
+    /// [`Calendars::content`] of every source, the links asked at the same time: the answer waits for the slowest one,
+    /// not for their sum. In the order of `sources`.
+    pub async fn contents(self: &Arc<Self>, sources: Vec<Source>, force: bool) -> Vec<Content> {
+        let mut set = tokio::task::JoinSet::new();
+        for (at, source) in sources.iter().cloned().enumerate() {
+            let this = Arc::clone(self);
+            set.spawn(async move { (at, this.content(source, force).await) });
+        }
+        let mut found: Vec<Option<Content>> = sources.iter().map(|_| None).collect();
+        while let Some(done) = set.join_next().await {
+            if let Ok((at, content)) = done {
+                found[at] = Some(content);
+            }
+        }
+        sources
+            .into_iter()
+            .zip(found)
+            .map(|(source, content)| {
+                content.unwrap_or_else(|| {
+                    self.keep_good(source, "reading the source stopped unexpectedly".to_owned())
+                })
+            })
+            .collect()
+    }
+
     async fn content_of_file(&self, source: Source) -> Content {
         let path = source.path.clone().unwrap_or_default();
         let read = tokio::task::spawn_blocking(move || read_file(&path))
             .await
             .unwrap_or_else(|_| Err("reading the file stopped unexpectedly".to_owned()));
         match read {
-            Ok(text) => self.offer(source, text.into()),
+            Ok(text) => self.offer(source, text.into(), None),
             Err(why) => self.keep_good(source, why),
         }
     }
@@ -570,7 +610,7 @@ impl Calendars {
         });
         if fresh && !force {
             return match held.pending {
-                Some((text, _)) => self.offer(source, text),
+                Some((text, tags)) => self.offer(source, text, Some(tags)),
                 None => Self::of_held(source, &held),
             };
         }
@@ -597,10 +637,10 @@ impl Calendars {
                 {
                     let mut map = self.held();
                     let entry = map.entry(source.id.clone()).or_default();
-                    entry.pending = Some((Arc::clone(&text), tags));
+                    entry.pending = Some((Arc::clone(&text), tags.clone()));
                     entry.tried = Some(Instant::now());
                 }
-                self.offer(source, text)
+                self.offer(source, text, Some(tags))
             }
             Ok(Fetched::NotModified) if held.good.is_none() => self.keep_good(
                 source,
@@ -611,6 +651,8 @@ impl Calendars {
                 let entry = map.entry(source.id.clone()).or_default();
                 entry.tried = Some(Instant::now());
                 entry.error = None;
+                // what is held still holds: a text not judged yet is an older one
+                entry.pending = None;
                 if let Some((_, at)) = entry.good.as_mut() {
                     *at = jiff::Timestamp::now();
                 }
@@ -621,13 +663,14 @@ impl Calendars {
     }
 
     /// `text` to be judged by the engine.
-    fn offer(&self, source: Source, text: Arc<str>) -> Content {
+    fn offer(&self, source: Source, text: Arc<str>, tags: Option<Tags>) -> Content {
         Content {
             source,
             text: Some(text),
             read_at: Some(jiff::Timestamp::now()),
             error: None,
             candidate: true,
+            tags,
         }
     }
 
@@ -648,23 +691,30 @@ impl Calendars {
             read_at: held.good.as_ref().map(|(_, at)| *at),
             error: held.error.clone(),
             candidate: false,
+            tags: None,
         }
     }
 
-    /// What the engine said of a candidate: `Ok` makes it the good text, `Err` keeps the one before and names why. The
-    /// answer is what is shown then.
-    pub fn judged(&self, content: Content, verdict: Result<(), String>) -> Content {
+    /// What became of a candidate: a good one is the text from now on; a bad one is dropped, the one before is kept and
+    /// the reason named; without a verdict it stays to be judged. The answer is what is shown then.
+    pub fn judged(&self, content: Content, verdict: Verdict) -> Content {
         let mut map = self.held();
         let entry = map.entry(content.source.id.clone()).or_default();
-        let pending = entry.pending.take();
+        // only the text judged here is settled: a newer one of another request stays
+        let settled = !matches!(verdict, Verdict::Unknown(_))
+            && entry.pending.as_ref().is_some_and(|(of, _)| {
+                content
+                    .text
+                    .as_ref()
+                    .is_some_and(|text| Arc::ptr_eq(of, text))
+            });
+        if settled {
+            entry.pending = None;
+        }
         match verdict {
-            Ok(()) => {
+            Verdict::Good => {
                 if let Some(text) = &content.text {
-                    if let Some((of, tags)) = pending
-                        && Arc::ptr_eq(&of, text)
-                    {
-                        entry.tags = tags;
-                    }
+                    entry.tags = content.tags.unwrap_or_default();
                     entry.good = Some((
                         Arc::clone(text),
                         content.read_at.unwrap_or_else(jiff::Timestamp::now),
@@ -673,9 +723,14 @@ impl Calendars {
                 entry.error = None;
                 Self::of_held(content.source, entry)
             }
-            Err(why) => {
+            Verdict::Bad(why) => {
                 entry.error = Some(why);
                 Self::of_held(content.source, entry)
+            }
+            Verdict::Unknown(why) => {
+                let mut shown = Self::of_held(content.source, entry);
+                shown.error = Some(why);
+                shown
             }
         }
     }
@@ -886,7 +941,7 @@ mod tests {
         .await;
         let first = calendars.content(source.clone(), false).await;
         assert!(first.candidate);
-        calendars.judged(first, Ok(()));
+        calendars.judged(first, Verdict::Good);
 
         std::fs::write(&path, "x".repeat(MAX_BYTES + 1)).unwrap();
         let big = calendars.content(source.clone(), false).await;
@@ -913,9 +968,9 @@ mod tests {
         let source = added(&calendars, "Work", None, Some(LINK)).await;
 
         let first = calendars.content(source.clone(), true).await;
-        calendars.judged(first, Ok(()));
+        calendars.judged(first, Verdict::Good);
         let broken = calendars.content(source.clone(), true).await;
-        let shown = calendars.judged(broken, Err("no calendar".to_owned()));
+        let shown = calendars.judged(broken, Verdict::Bad("no calendar".to_owned()));
         assert_eq!(shown.text.as_deref(), Some("good"));
         assert_eq!(shown.error.as_deref(), Some("no calendar"));
 
@@ -934,6 +989,117 @@ mod tests {
         let asked = fake.asked.lock().unwrap();
         let etags: Vec<_> = asked.iter().map(|t| t.etag.as_deref()).collect();
         assert_eq!(etags, [None, Some("1"), Some("1"), Some("1")]);
+    }
+
+    #[tokio::test]
+    async fn a_text_without_a_verdict_is_judged_another_time() {
+        let dir = Scratch::new("cal-unknown");
+        let fake = Arc::new(Fake::default());
+        fake.answers.lock().unwrap().push(body("new", "1"));
+        let (calendars, _) = hub(dir.path(), Arc::clone(&fake));
+        let source = added(&calendars, "Work", None, Some(LINK)).await;
+
+        let first = calendars.content(source.clone(), false).await;
+        let shown = calendars.judged(first, Verdict::Unknown("the engine is busy".to_owned()));
+        assert_eq!(shown.error.as_deref(), Some("the engine is busy"));
+        let again = calendars.content(source, false).await;
+        assert!(again.candidate);
+        assert_eq!(again.text.as_deref(), Some("new"));
+        assert_eq!(again.error, None);
+    }
+
+    #[tokio::test]
+    async fn a_304_drops_the_text_not_judged_yet() {
+        let dir = Scratch::new("cal-304-pending");
+        let fake = Arc::new(Fake::default());
+        fake.answers.lock().unwrap().extend([
+            body("good", "1"),
+            body("newer", "2"),
+            Ok(Fetched::NotModified),
+        ]);
+        let (calendars, _) = hub(dir.path(), fake);
+        let source = added(&calendars, "Work", None, Some(LINK)).await;
+        let first = calendars.content(source.clone(), true).await;
+        calendars.judged(first, Verdict::Good);
+        let _unjudged = calendars.content(source.clone(), true).await;
+        calendars.content(source.clone(), true).await;
+        let held = calendars.content(source, false).await;
+        assert!(!held.candidate);
+        assert_eq!(held.text.as_deref(), Some("good"));
+    }
+
+    #[tokio::test]
+    async fn an_older_verdict_leaves_the_newer_text_and_takes_its_own_tags() {
+        let dir = Scratch::new("cal-two");
+        let fake = Arc::new(Fake::default());
+        fake.answers.lock().unwrap().extend([
+            body("one", "1"),
+            body("two", "2"),
+            Err("the server answered 500".to_owned()),
+        ]);
+        let (calendars, _) = hub(dir.path(), Arc::clone(&fake));
+        let source = added(&calendars, "Work", None, Some(LINK)).await;
+        let one = calendars.content(source.clone(), true).await;
+        let two = calendars.content(source.clone(), true).await;
+        calendars.judged(one, Verdict::Good);
+        let waiting = calendars.content(source.clone(), false).await;
+        assert!(waiting.candidate);
+        assert_eq!(waiting.text.as_deref(), Some("two"));
+        drop(two);
+        calendars.content(source, true).await;
+        let asked = fake.asked.lock().unwrap();
+        assert_eq!(asked[2].etag.as_deref(), Some("1"));
+    }
+
+    /// Answers only once `n` requests wait at the same time.
+    struct Together(tokio::sync::Barrier);
+
+    impl Fetch for Together {
+        fn get<'a>(
+            &'a self,
+            _url: &'a reqwest::Url,
+            _tags: &'a Tags,
+        ) -> BoxFuture<'a, Result<Fetched, String>> {
+            Box::pin(async move {
+                self.0.wait().await;
+                body("x", "1")
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn the_links_are_asked_at_the_same_time() {
+        let dir = Scratch::new("cal-together");
+        let file = Arc::new(SettingsFile::new(dir.path().to_path_buf(), Arc::default()));
+        let calendars = Arc::new(Calendars::new(
+            file,
+            Some(Arc::new(appkit_keyring::MemoryStore::default())),
+            Arc::new(Together(tokio::sync::Barrier::new(2))),
+        ));
+        let sources = vec![
+            added(&calendars, "A", None, Some(LINK)).await,
+            added(&calendars, "B", None, Some(LINK)).await,
+        ];
+        let got = tokio::time::timeout(Duration::from_secs(10), calendars.contents(sources, false))
+            .await
+            .expect("one request waited for the other");
+        let names: Vec<_> = got.iter().map(|c| c.source.name.as_str()).collect();
+        assert_eq!(names, ["A", "B"]);
+        assert!(got.iter().all(|c| c.text.as_deref() == Some("x")));
+    }
+
+    #[tokio::test]
+    async fn a_redirect_does_not_carry_the_link_on() {
+        let (there, seen) = tls_server(vec![answer("200 OK", "", "x")]).await;
+        let to = format!("Location: https://localhost:{there}/b.ics\r\n");
+        let (here, _) = tls_server(vec![answer("302 Found", &to, "")]).await;
+        let ca = include_bytes!("../tests/fixtures/smtp-tls/ca.pem").to_vec();
+        let net = NetFetch::new(&[ca], true).unwrap();
+        let url = reqwest::Url::parse(&format!("https://localhost:{here}/s3cret.ics")).unwrap();
+        assert!(net.get(&url, &Tags::default()).await.is_ok());
+        let seen = seen.lock().unwrap();
+        assert!(!seen[0].contains("referer:"), "{}", seen[0]);
+        assert!(!seen[0].contains("s3cret"), "{}", seen[0]);
     }
 
     /// A server on 127.0.0.1 with the test certificate of `tests/fixtures/smtp-tls` (for `localhost`): each

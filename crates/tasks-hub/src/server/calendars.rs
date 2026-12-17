@@ -8,7 +8,7 @@
 use serde::Deserialize;
 
 use super::*;
-use crate::calendars::{Calendars, Content, Refused, Source};
+use crate::calendars::{Calendars, Content, Refused, Verdict};
 use crate::engine::EngineError;
 
 /// The longest window, in days (the engine's `MAX_DAYS`).
@@ -224,8 +224,9 @@ fn window(query: Option<&str>) -> Result<Window, &'static str> {
         }
         None => None,
     };
+    // as the engine takes it: `UTC` or `Area/City`, so that a refusal of the engine is about the calendar
     let plain = |t: &str| {
-        !t.is_empty()
+        (t == "UTC" || t.contains('/'))
             && t.len() <= 64
             && t.bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'/' | b'+' | b'-'))
@@ -241,8 +242,28 @@ fn window(query: Option<&str>) -> Result<Window, &'static str> {
     })
 }
 
-/// What the engine reads out of `text`; the error is one line for the person.
-async fn read(st: &Shared, window: &Window, text: &str) -> Result<serde_json::Value, String> {
+/// Whether a failed read says something about the calendar (its text is refused) or only about the engine just now.
+fn verdict_of(error: EngineError) -> Verdict {
+    match error {
+        EngineError::Refused(r)
+            if !r.retryable
+                && matches!(r.code.as_str(), "invalid_argument" | "payload_too_large") =>
+        {
+            Verdict::Bad(
+                r.message
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(512)
+                    .collect(),
+            )
+        }
+        _ => Verdict::Unknown("the engine could not read the calendar".to_owned()),
+    }
+}
+
+/// What the engine reads out of `text`, or why not.
+async fn read(st: &Shared, window: &Window, text: &str) -> Result<serde_json::Value, Verdict> {
+    let unreadable = || Verdict::Unknown("the engine could not read the calendar".to_owned());
     let mut request = json!({ "text": text, "from": window.from, "to": window.to });
     if let Some(tz) = &window.tz {
         request["tz"] = json!(tz);
@@ -250,30 +271,21 @@ async fn read(st: &Shared, window: &Window, text: &str) -> Result<serde_json::Va
     // The kit's channel to the engine has a limit of its own, on the request as it is written (escapes, and `\uXXXX`
     // for every letter outside ASCII), which is longer than the text.
     let written = appkit_hub::engine::ascii_json(&request)
-        .map_err(|_| "the calendar cannot be handed to the engine".to_owned())?;
+        .map_err(|_| Verdict::Bad("the calendar cannot be handed to the engine".to_owned()))?;
     if written.len() > MAX_REQUEST_BYTES {
-        return Err(format!(
+        return Err(Verdict::Bad(format!(
             "the calendar is too long to hand to the engine (the request is limited to {MAX_REQUEST_BYTES} bytes)"
-        ));
+        )));
     }
     let rt = st.rt();
     let Some(engine) = &rt.engine else {
-        return Err("the engine is not there".to_owned());
+        return Err(Verdict::Unknown("the engine is not there".to_owned()));
     };
     let reply = engine
         .call(Calls::TimeReadIcs, Some(&request))
         .await
-        .map_err(|error| match error {
-            EngineError::Refused(r) => r
-                .message
-                .chars()
-                .filter(|c| !c.is_control())
-                .take(512)
-                .collect(),
-            _ => "the engine could not read the calendar".to_owned(),
-        })?;
-    serde_json::from_str(&reply.text)
-        .map_err(|_| "the engine could not read the calendar".to_owned())
+        .map_err(verdict_of)?;
+    serde_json::from_str(&reply.text).map_err(|_| unreadable())
 }
 
 /// One source of the answer: its events in the window, or why there are none.
@@ -281,27 +293,29 @@ async fn row(
     st: &Shared,
     calendars: &Arc<Calendars>,
     window: &Window,
-    source: Source,
+    mut content: Content,
 ) -> serde_json::Value {
-    let mut content: Content = calendars.content(source, window.refresh).await;
     let mut doc = None;
     if let Some(text) = content.text.clone() {
         let answer = read(st, window, &text).await;
         if content.candidate {
-            let verdict = answer.as_ref().map(|_| ()).map_err(Clone::clone);
+            let verdict = answer.as_ref().err().cloned().unwrap_or(Verdict::Good);
+            let bad = matches!(verdict, Verdict::Bad(_));
             content = calendars.judged(content, verdict);
             doc = match answer {
                 Ok(doc) => Some(doc),
                 // the text before is still there
-                Err(_) => match content.text.clone() {
+                Err(_) if bad => match content.text.clone() {
                     Some(before) => read(st, window, &before).await.ok(),
                     None => None,
                 },
+                Err(_) => None,
             };
         } else {
             match answer {
                 Ok(found) => doc = Some(found),
-                Err(why) => content.error = Some(why),
+                Err(Verdict::Bad(why) | Verdict::Unknown(why)) => content.error = Some(why),
+                Err(Verdict::Good) => {}
             }
         }
     }
@@ -345,8 +359,8 @@ pub(super) async fn calendar_events(
         Err(response) => return response,
     };
     let mut rows = Vec::with_capacity(sources.len());
-    for source in sources {
-        rows.push(row(&st, &calendars, &window, source).await);
+    for content in calendars.contents(sources, window.refresh).await {
+        rows.push(row(&st, &calendars, &window, content).await);
     }
     let doc = json!({
         "kind": "hub.calendar_events",
@@ -375,8 +389,36 @@ mod tests {
             "from=2025-01-01&to=2026-06-01",
             "from=2026-03-01&to=2026-03-02&tz=a%20b",
             "from=2026-03-01&to=2026-03-02&url=x",
+            "from=2026-03-01&to=2026-03-02&tz=Berlin",
         ] {
             assert!(window(Some(bad)).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_a_refusal_of_the_text_is_a_verdict_on_it() {
+        let refusal = |code: &str, retryable| {
+            EngineError::Refused(crate::engine::EngineRefusal {
+                code: code.to_owned(),
+                message: "no calendar".to_owned(),
+                retryable,
+                text: String::new(),
+            })
+        };
+        for code in ["invalid_argument", "payload_too_large"] {
+            assert_eq!(
+                verdict_of(refusal(code, false)),
+                Verdict::Bad("no calendar".to_owned())
+            );
+        }
+        for error in [
+            refusal("internal", false),
+            refusal("invalid_argument", true),
+            EngineError::Busy,
+            EngineError::Timeout,
+            EngineError::Spawn("gone".to_owned()),
+        ] {
+            assert!(matches!(verdict_of(error), Verdict::Unknown(_)));
         }
     }
 }
