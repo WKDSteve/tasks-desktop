@@ -23,6 +23,7 @@ mod open_file;
 mod promote_across;
 mod push;
 mod real_assets;
+mod real_calendars;
 mod real_engine;
 mod real_events;
 mod real_history;

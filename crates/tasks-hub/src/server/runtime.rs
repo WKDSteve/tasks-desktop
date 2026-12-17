@@ -39,6 +39,8 @@ pub(super) struct VaultRuntime {
     pub(super) snapshot_root: Option<Arc<PathBuf>>,
     pub(super) repos: Option<Arc<crate::repos::Store>>,
     pub(super) repo_status: Option<Arc<crate::repos::status::Status>>,
+    /// The other calendars of this device; none: this hub keeps none.
+    pub(super) calendars: Option<Arc<crate::calendars::Calendars>>,
     /// Where a mail with reminders leaves the hub; none: this hub has no mail account.
     pub(super) mail: Option<Arc<dyn crate::mail::Transport>>,
     /// The mail account of the settings, for the routes that set it up; none: the page offers none.
@@ -120,6 +122,7 @@ pub(super) struct AppParts {
     pub(super) snapshot_root: Option<Arc<PathBuf>>,
     pub(super) repos: Option<Arc<crate::repos::Store>>,
     pub(super) repo_status: Option<Arc<crate::repos::status::Status>>,
+    pub(super) calendars: Option<Arc<crate::calendars::Calendars>>,
     pub(super) mail: Option<Arc<dyn crate::mail::Transport>>,
     pub(super) mail_account: Option<Arc<crate::smtp::SmtpAccount>>,
     pub(super) meetings: Option<Arc<crate::meetings::MeetingFiles>>,
@@ -263,6 +266,13 @@ pub(super) fn build_runtime(
             self::history::HistoryTiming::default(),
         ));
     }
+    // The calendar links of this vault are asked again from time to time, so that a page finds them fresh.
+    if let (Some(calendars), Some(folder), Some(_)) = (&app.calendars, &folder, &engine) {
+        jobs.push(self::calendars::spawn_refresh(
+            Arc::clone(calendars),
+            folder.display().to_string(),
+        ));
+    }
     VaultRuntime {
         vault: folder,
         status,
@@ -288,6 +298,7 @@ pub(super) fn build_runtime(
         snapshot_root: app.snapshot_root.clone(),
         repos: app.repos.clone(),
         repo_status: app.repo_status.clone(),
+        calendars: app.calendars.clone(),
         mail: app.mail.clone(),
         mail_account: app.mail_account.clone(),
         meetings: app.meetings.clone(),

@@ -59,6 +59,7 @@ use appkit_hub::streams::StreamCounter;
 mod answer;
 mod assets;
 mod boards;
+mod calendars;
 mod check;
 mod checklists;
 mod code_places;
@@ -170,6 +171,8 @@ pub struct Extras {
     /// The state of the repos of the tiles (their checkout, the CI of their newest push: `crate::repos::status`);
     /// none: the route says this hub looks at none.
     pub repo_status: Option<Arc<crate::repos::status::Status>>,
+    /// The other calendars of this device (`crate::calendars`); none: the routes say this hub keeps none.
+    pub calendars: Option<Arc<crate::calendars::Calendars>>,
     /// Where a mail with reminders leaves the hub (`crate::mail`); none: the route says this hub has no mail account.
     pub mail: Option<Arc<dyn crate::mail::Transport>>,
     /// The mail account of the settings (`crate::smtp`), for the routes that set it up; none: the page offers none. The
@@ -223,6 +226,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         snapshot_root,
         repos,
         repo_status,
+        calendars,
         mail,
         mail_account,
         meetings,
@@ -274,6 +278,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         upload_engine,
         repos,
         repo_status,
+        calendars,
         mail,
         mail_account,
         meetings,
@@ -424,6 +429,13 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("contacts"), get(self::contacts::contacts))
         .route(&r("time_entries"), get(self::time::time_entries))
         .route(&r("time_stats"), get(self::time::time_stats))
+        .route(
+            &r("calendars"),
+            get(self::calendars::calendars_get)
+                .post(self::calendars::calendars_set)
+                .layer(DefaultBodyLimit::max(small)),
+        )
+        .route(&r("calendar_events"), get(self::calendars::calendar_events))
         .route(&r("contact"), get(self::contacts::contact))
         .route(&r("contacts_export"), get(self::contacts::contacts_export))
         // The checklists (tab "Lists"): the lists with their counts and one list through its filter; the writes are
@@ -794,6 +806,7 @@ mod tests {
                 upload_max_bytes: DEFAULT_UPLOAD_MAX_BYTES,
                 upload_engine: None,
                 repos: None,
+                calendars: None,
                 mail: None,
                 mail_account: None,
                 meetings: None,

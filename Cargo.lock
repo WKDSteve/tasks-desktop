@@ -4325,6 +4325,7 @@ dependencies = [
  "lettre",
  "notify",
  "p256",
+ "reqwest 0.12.28",
  "rustls-pki-types",
  "serde",
  "serde_json",

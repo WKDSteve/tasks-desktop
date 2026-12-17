@@ -36,6 +36,9 @@ lettre = { version = "0.11.26", default-features = false, features = ["smtp-tran
 # The two keys of that pairing, kept in the settings folder: the versions appkit already brings.
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 getrandom = "0.4"
+# The calendar links (src/calendars.rs): https only with the roots of webpki, public addresses only, no proxy. The
+# version and features the lock already has.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
 futures-core = "0.3"
 # The stable line of notify; 9.0 is a release candidate (concept 7.1, 13.14).

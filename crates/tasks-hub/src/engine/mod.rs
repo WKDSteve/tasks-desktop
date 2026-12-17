@@ -92,7 +92,7 @@ pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of the contract `tasks-export/1` and `tasks-ops/1`: the table of this app. The seam
 /// reads the flags of each entry; it knows no call by name.
-static SPECS: [MethodSpec; 48] = [
+static SPECS: [MethodSpec; 49] = [
     MethodSpec::bare("hello", "tasks.hello"),
     MethodSpec::bare("snapshot", "tasks.snapshot"),
     MethodSpec::read("list", "tasks.list"),
@@ -169,6 +169,9 @@ static SPECS: [MethodSpec; 48] = [
     // The figures of the calendar entries over a window of days (capability `time_stats`): the sums per day, week,
     // month and year, per tag, weekday and quarter hour, as the engine counts them. The view Worktime of the tab Office.
     MethodSpec::read("time_stats", "tasks.time_stats"),
+    // The events of an iCalendar text in a window (capability `time_read_ics`): what the sources of `crate::calendars`
+    // hold, read and not written. Never for a phone.
+    MethodSpec::read("time_read_ics", "tasks.time_ics"),
 ];
 
 /// The calls of the tasks engine, by name.
@@ -224,9 +227,10 @@ impl Calls {
     pub const Milestones: Method = Method::new(&SPECS[45]);
     pub const Milestone: Method = Method::new(&SPECS[46]);
     pub const TimeStats: Method = Method::new(&SPECS[47]);
+    pub const TimeReadIcs: Method = Method::new(&SPECS[48]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 48] = [
+    pub const ALL: [Method; 49] = [
         Self::Hello,
         Self::Snapshot,
         Self::List,
@@ -275,6 +279,7 @@ impl Calls {
         Self::Milestones,
         Self::Milestone,
         Self::TimeStats,
+        Self::TimeReadIcs,
     ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.
@@ -327,6 +332,6 @@ mod table_tests {
             assert_eq!(Calls::parse(m.as_str()), Some(m));
             assert!(m.reply_kind().starts_with("tasks."), "{}", m.as_str());
         }
-        assert_eq!(Calls::ALL.len(), 48);
+        assert_eq!(Calls::ALL.len(), 49);
     }
 }

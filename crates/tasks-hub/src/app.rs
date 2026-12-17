@@ -809,6 +809,20 @@ fn mail_keyring(env: &Env) -> Option<Arc<dyn appkit_keyring::SecretStore>> {
         .map(|store| Arc::new(store) as Arc<dyn appkit_keyring::SecretStore>)
 }
 
+/// The client of the calendar links. A debug build may be told (`TASKS_DESKTOP_TEST_CALENDAR_ROOT`, the PEM file of a
+/// test certificate) to trust a server of the tests on this machine; a release build never is.
+fn calendar_fetch(env: &Env) -> Result<crate::calendars::NetFetch, String> {
+    let test_root = cfg!(debug_assertions)
+        .then(|| env.path("TASKS_DESKTOP_TEST_CALENDAR_ROOT"))
+        .flatten();
+    let roots = match &test_root {
+        Some(path) => vec![std::fs::read(path)
+            .map_err(|_| "the test certificate of the calendar links cannot be read".to_owned())?],
+        None => Vec::new(),
+    };
+    crate::calendars::NetFetch::new(&roots, test_root.is_some())
+}
+
 /// Run the server until Ctrl-C.
 ///
 /// # Errors
@@ -988,7 +1002,16 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         .await
         .map_err(|_| "mail account: the start stopped unexpectedly".to_owned())?
     };
+    let calendars = Arc::new(crate::calendars::Calendars::new(
+        Arc::new(crate::calendars::SettingsFile::new(
+            dir.clone(),
+            Arc::clone(&settings_gate),
+        )),
+        mail_keyring(&env),
+        Arc::new(calendar_fetch(&env)?),
+    ));
     let extras = || Extras {
+        calendars: Some(Arc::clone(&calendars)),
         look_at_areas: true,
         tailnet: tailnet.clone(),
         push: Some(push.clone()),

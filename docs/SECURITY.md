@@ -1011,6 +1011,25 @@ the source) and writes nothing of a document it refuses. A note of an entry is u
 never as markup. The web variant judges the query the same way (`timeEntriesParams` in `ui/src/web/hub.ts`, tested
 against the same cases).
 
+## Other calendars (`GET` and `POST /api/tasks/calendars`, `GET /api/tasks/calendar_events`)
+
+A source is an `.ics` file of this machine or a published calendar link, per vault and per device (`calendars` in
+`config.json`). Its events are read by the engine (`time_read_ics`) and **written nowhere**; the hub holds the text in
+memory only, so nothing of a foreign calendar is on disk or in git because of the hub.
+
+- **The link is a secret** (whoever has it reads the calendar). It is kept in the keyring of the system only
+  (account `ics-<id>`); the settings keep its host and last characters, no answer and no error text holds it. A system
+  without a keyring takes no link. A link with a user name or a password in it is refused.
+- **Where a link may lead:** `https` only (`webcal://` is read as `https://`), certificates checked against the roots of
+  webpki, no proxy of the system, at most 3 redirects, each to `https`; only public addresses, for the name (resolved by
+  the hub) as for a literal address, so that a link cannot reach a service of this machine or the local network.
+- **Limits:** 240000 bytes (the engine's limit), 20 s for a fetch, 8 sources per vault, a window of 400 days. A link is
+  asked again after 15 minutes (a failed one after a minute), with `If-None-Match` and `If-Modified-Since`.
+- **A file** is an absolute path ending in `.ics`, read on each request, at most 240000 bytes.
+- **Not for devices:** no paired phone reaches these routes (guard, and the handlers refuse it too).
+- A debug build can be told to trust the certificate of a test server on this machine
+  (`TASKS_DESKTOP_TEST_CALENDAR_ROOT`); a release build ignores it.
+
 ## Meetings (`GET /api/tasks/meetings`, `meeting`, `meeting/ics`, `meeting/thumb`, `meeting/transcript`)
 
 Five data routes, each behind a session (they are in the security matrix, `crates/hub-testkit/src/subjects/tasks.rs`).

@@ -377,6 +377,13 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         ("GET", "/api/tasks/mail_account"),
         ("POST", "/api/tasks/mail_account"),
         ("POST", "/api/tasks/mail_password"),
+        // other calendars: their links are secrets, their events the person's own
+        ("GET", "/api/tasks/calendars"),
+        ("POST", "/api/tasks/calendars"),
+        (
+            "GET",
+            "/api/tasks/calendar_events?from=2026-03-01&to=2026-03-31",
+        ),
         ("POST", "/api/tasks/rescan"),
         ("POST", "/api/tasks/intent"),
         ("POST", "/api/tasks/estimate"),

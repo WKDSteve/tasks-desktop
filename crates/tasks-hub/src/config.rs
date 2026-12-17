@@ -47,6 +47,10 @@ pub struct TasksSettings {
     /// "Mail account").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mail: Option<crate::smtp::AccountSettings>,
+    /// Other calendars the views lay over the own entries (`crate::calendars`), per vault (its folder). Never a link:
+    /// that is in the keyring of the system. Changed in the page.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub calendars: crate::calendars::SourcesByVault,
 }
 
 /// The variables the engine gets when the settings name none: the rules-vault whose rule ids a report links
