@@ -32,9 +32,9 @@ test('the hours of a day file stand on its day in the month, and a click in its 
   const plan = page.locator(`[data-worktime-plan="${today()}"]`);
   const entry = plan.locator(`.entry[data-time-entry="lib.nvim/${today()}#1"]`);
   await expect(entry).toBeVisible({ timeout: 30_000 });
-  // the entry at the top, so that the hours below it that the test clicks are on the screen: the grid of today opens
-  // an hour before now (`TimeGrid`), and shortly after midnight "if needed" would leave the 09:00 entry at the bottom
-  // edge, with 11:05 below the window
+  // the entry at the top, so that the hours below it that the test clicks are on the screen: the plan opens
+  // at 08:00 (`WorktimeView`), and in a short window "if needed" would leave the 09:00 entry at the bottom edge, with
+  // 11:05 below it
   await entry.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   const e = (await entry.boundingBox())!;
   const c = (await plan.locator(`[data-col="${today()}"]`).boundingBox())!;
@@ -51,6 +51,44 @@ test('the hours of a day file stand on its day in the month, and a click in its 
   await expect(form).toBeHidden({ timeout: 30_000 });
   await expect.poll(async () => (await disk(page))[file]).toContain('- 11:00-11:15 work: SAP 400004 call');
   await expect(tile.locator('.hours')).toHaveText('1:45', { timeout: 30_000 });
+
+  expect(await violations(page)).toEqual([]);
+  expect(seen.errors).toEqual([]);
+});
+
+test('the plan of today opens at 08:00 also after midnight, and the table of the days stands below the plan', async ({ page }) => {
+  // half past midnight: the calendar's grid would open an hour before now, that is at 00:00
+  const night = new Date();
+  night.setHours(0, 30, 0, 0);
+  await page.clock.setFixedTime(night);
+  const seen = await watchPage(page);
+  await openVault(page, vaultFiles());
+  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
+  await page.getByRole('menuitemradio', { name: /^(Worktime|Arbeitszeit)$/ }).click();
+
+  await page.locator(`td[data-day="${today()}"]`).click();
+  const plan = page.locator(`[data-worktime-plan="${today()}"]`);
+  const scroll = plan.locator('.scroll');
+  await expect(scroll).toBeVisible({ timeout: 30_000 });
+  expect(await scroll.evaluate((el) => el.scrollTop)).toBe(8 * 60 * PX_PER_MIN);
+  // the plan comes right after the days, the table after the plan
+  const order = await page.evaluate(() => {
+    const p = document.querySelector('[data-worktime-plan]')!;
+    const t = document.querySelector('[data-worktime-table]')!;
+    return p.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING;
+  });
+  expect(order).toBeTruthy();
+
+  // a click at the top of the plan: the form of a new entry, its time buttons from the start to the end
+  const c = (await plan.locator(`[data-col="${today()}"]`).boundingBox())!;
+  const s = (await scroll.boundingBox())!;
+  await page.mouse.click(c.x + c.width * 0.8, s.y + 10);
+  const form = page.locator('[data-time-dialog]');
+  await expect(form).toBeVisible();
+  await expect(form.locator('[data-time-start]')).toHaveValue('08:00');
+  const buttons = await form.locator('.row.ends button').evaluateAll((all) => all.map((b) => Object.keys((b as HTMLElement).dataset).find((k) => k.startsWith('time'))));
+  expect(buttons).toEqual(['timeStartPrev', 'timeStartNow', 'timeEndNow', 'timeEndOpen', 'timeEndNext']);
+  await form.locator('[data-time-cancel]').click();
 
   expect(await violations(page)).toEqual([]);
   expect(seen.errors).toEqual([]);

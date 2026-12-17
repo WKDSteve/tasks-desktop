@@ -1,7 +1,8 @@
 <script lang="ts">
   // The view Worktime of the tab Office: the hours of the calendar entries that are no meetings per day of a week, a
   // month or a year, as the engine sums them (`tasks.time_stats`); the year is a heatmap of the days, a table holds the
-  // same figures as text. A day opens its plan: the hour grid of that one day (`TimeGrid` with `makes="time"`), where a
+  // same figures as text, below the plan. A day opens its plan: the hour grid of that one day (`TimeGrid` with
+  // `makes="time"`, 08:00 on top), where a
   // click makes a quarter hour and a drag the quarter hours it covers, both in the form of the entry (which writes,
   // changes, removes, and offers Undo). The page adds nothing up (WEB-13): every number is the engine's; only the shade
   // of a day is its share of the most work of a day in the window.
@@ -201,6 +202,8 @@
     return () => abort.abort();
   });
   const planDays = $derived(chosen === null ? [] : [chosen]);
+  // The plan opens at office hours, also for today late in the evening or after midnight: the night is a scroll up.
+  const PLAN_OPENS_AT = 8 * 60;
   const planLayout = $derived(layoutEntries(planDoc?.items ?? [], planDays, undefined, minDrawnMinutes(calendarGrid(app))));
   const canNew = $derived(app.canEditTime && !app.locked);
   // The buttons of the bar stay while a write is on its way, only disabled (`locked`): a button taken away would take
@@ -442,28 +445,6 @@
       <span class="sign">◌</span> {t('time.type.absence')}
     </p>
 
-    <details class="table" data-worktime-table>
-      <summary>{t('worktime.table')}</summary>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">{t('worktime.col.period')}</th>
-            <th scope="col">{t('worktime.col.work')}</th>
-            <th scope="col">{t('worktime.col.other')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each tableRows as row (row.period)}
-            <tr data-worktime-row={row.period}>
-              <th scope="row">{rowName(row)}</th>
-              <td>{hoursText(row.work)}</td>
-              <td>{otherText(row)}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </details>
-
     {#if chosen !== null}
       <section class="plan" aria-label={t('worktime.plan', { date: longDay(chosen) })} data-worktime-plan={chosen}>
         <div class="planhead">
@@ -497,10 +478,32 @@
         <Lazy
           {app}
           load={() => import('./TimeGrid.svelte')}
-          extra={{ days: planDays, meetings: [], marks: new Map(), time: planLayout, timeSums: planDoc?.sums ?? [], makes: 'time' as const }}
+          extra={{ days: planDays, meetings: [], marks: new Map(), time: planLayout, timeSums: planDoc?.sums ?? [], makes: 'time' as const, opensAt: PLAN_OPENS_AT }}
         />
       </section>
     {/if}
+
+    <details class="table" data-worktime-table>
+      <summary>{t('worktime.table')}</summary>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{t('worktime.col.period')}</th>
+            <th scope="col">{t('worktime.col.work')}</th>
+            <th scope="col">{t('worktime.col.other')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each tableRows as row (row.period)}
+            <tr data-worktime-row={row.period}>
+              <th scope="row">{rowName(row)}</th>
+              <td>{hoursText(row.work)}</td>
+              <td>{otherText(row)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </details>
   {/if}
 </section>
 

@@ -55,6 +55,7 @@
     timeSums = [],
     timeItems = null,
     makes = 'meeting',
+    opensAt,
   }: {
     app: App;
     days: string[];
@@ -67,6 +68,8 @@
     timeItems?: readonly TimeEntryItem[] | null;
     /** What a click or a drag over empty time makes: a meeting (the calendar) or a calendar entry (the day plan). */
     makes?: 'meeting' | 'time';
+    /** The minute of the day on top when the grid first shows, whatever the time now (the day plan: office hours). */
+    opensAt?: number;
   } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
@@ -120,8 +123,9 @@
   $effect(() => everyVisibleMinute(() => (minute += 1)));
   const now = $derived(nowOnGrid(nowAt));
 
-  // The grid shows 07:00 on top (or the hour before now, when today is shown and now is outside 07:00 to 20:00); the rest
-  // is a scroll away. Another zoom keeps the minute on top where it was, and the line of now in view when it was.
+  // The grid shows 07:00 on top (or the hour before now, when today is shown and now is outside 07:00 to 20:00; or
+  // `opensAt`, when given); the rest is a scroll away. Another zoom keeps the minute on top where it was, and the line of
+  // now in view when it was.
   let scroller = $state<HTMLElement | null>(null);
   let shownAt = 0;
   $effect(() => {
@@ -129,8 +133,9 @@
     const px = PX_PER_MIN;
     if (!el) return;
     if (shownAt === 0) {
-      const today = days.includes(now.day) && (now.minutes < VISIBLE_FROM || now.minutes > VISIBLE_TO);
-      el.scrollTop = (today ? Math.max(0, now.minutes - 60) : VISIBLE_FROM) * px;
+      const from = opensAt;
+      const today = from === undefined && days.includes(now.day) && (now.minutes < VISIBLE_FROM || now.minutes > VISIBLE_TO);
+      el.scrollTop = (from ?? (today ? Math.max(0, now.minutes - 60) : VISIBLE_FROM)) * px;
     } else if (shownAt !== px) {
       const from = el.scrollTop / shownAt;
       const to = from + el.clientHeight / shownAt;

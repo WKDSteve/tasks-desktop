@@ -230,19 +230,19 @@
             <div class="row ends">
               <button
                 type="button"
-                onclick={endOpen}
-                aria-pressed={app.canOpenTime ? form.open === true : undefined}
-                data-hint={t(app.canOpenTime ? 'hint.form.time.end_open.live' : 'hint.form.time.end_open')}
-                data-time-end-open>{t('time.form.end_open')}</button
+                onclick={startAtPrevious}
+                aria-disabled={'at' in before ? undefined : 'true'}
+                data-hint={joinHint('start_prev', before)}
+                data-time-start-prev>{t('time.form.start_prev')}</button
               >
               <button type="button" onclick={startAtNow} data-hint={t('hint.form.time.start_now')} data-time-start-now>{t('time.form.start_now')}</button>
               <button type="button" onclick={endAtNow} data-hint={t('hint.form.time.end_now')} data-time-end-now>{t('time.form.end_now')}</button>
               <button
                 type="button"
-                onclick={startAtPrevious}
-                aria-disabled={'at' in before ? undefined : 'true'}
-                data-hint={joinHint('start_prev', before)}
-                data-time-start-prev>{t('time.form.start_prev')}</button
+                onclick={endOpen}
+                aria-pressed={app.canOpenTime ? form.open === true : undefined}
+                data-hint={t(app.canOpenTime ? 'hint.form.time.end_open.live' : 'hint.form.time.end_open')}
+                data-time-end-open>{t('time.form.end_open')}</button
               >
               <button
                 type="button"

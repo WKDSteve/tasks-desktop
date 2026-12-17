@@ -62,9 +62,9 @@ test('worktime: the hours of a day in the month, a click in its plan makes a qua
   const plan = page.locator(`[data-worktime-plan="${today()}"]`);
   const entry = plan.locator(`.entry[data-time-entry="lib.nvim/${today()}#1"]`);
   await expect(entry).toBeVisible();
-  // the entry at the top, so that the hours below it that the test clicks and drags are on the screen: the grid of
-  // today opens an hour before now (`TimeGrid`), and shortly after midnight "if needed" would leave the 09:00 entry at
-  // the bottom edge, with 11:05 below the window
+  // the entry at the top, so that the hours below it that the test clicks and drags are on the screen: the plan
+  // opens at 08:00 (`WorktimeView`), and in a short window "if needed" would leave the 09:00 entry at the bottom edge,
+  // with 11:05 below it
   await entry.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   const col = plan.locator(`[data-col="${today()}"]`);
   const at = async (minutes: number): Promise<{ x: number; y: number }> => {
