@@ -90,6 +90,10 @@ pnpm web:build && PLAYWRIGHT_BROWSERS_PATH="$PWD/node_modules/.cache/ms-playwrig
   einer **nicht eingecheckten** `.cargo/config.toml`; nie einen Pfad in `Cargo.toml` committen. Für die
   Oberfläche `pnpm add link:E:/repos/appkit/ui-kit` und vor dem Commit das Git-Tag zurück (die Pin-Prüfung
   meldet einen `link:`).
+- **Nie in `node_modules` schreiben** (kein `cp`, kein Editor): die Dateien dort sind Hardlinks in den globalen
+  pnpm-Store, eine Änderung steht damit in jedem Worktree jeder App mit demselben appkit-Tag (2026-12-15: ein `cp`
+  zweier Kit-Dateien änderte für Minuten alle Builds). Ein lokales Kit nur über `pnpm add link:` (siehe oben), vor dem
+  Commit das Git-Tag zurück. Nach einem Versehen `pnpm store status` und `pnpm install --force`.
 - Falle: ein `[patch]` (auch per `cargo --config 'patch...'`) schreibt `Cargo.lock` um, die `appkit`-Pakete
   verlieren ihre Git-Quelle. Danach `git checkout -- Cargo.lock`, ohne `--locked` bauen (nur die drei
   `source`-Zeilen dürfen sich ändern), `python tools/check-appkit-pin.py`. Nie eine so umgeschriebene
