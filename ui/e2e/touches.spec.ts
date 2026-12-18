@@ -168,11 +168,16 @@ test('the capture dialog makes a task that plays into a plan, and says at the fi
 
     // Another choice clears the words; Create makes the task with the list.
     await field.getByRole('button', { name: /Plays into/ }).first().click();
-    // The plan that is there first: taking the gone one out changes the choices, and the popup closes with it.
+    // The plan that is there first; then the gone one is taken out, which changes the choices. The popup stays open (the
+    // option that had the focus is gone, appkit v0.109.0) and the focus goes to a neighbour.
     await field.getByRole('checkbox', { name: 'Touch e2e capture t003' }).click();
     await field.getByRole('checkbox', { name: 'touch-e2e-gone-t003' }).click();
-    // The popup may be closed already (see above): a click beside it, not Escape, which would ask to leave the form.
+    const popup = field.getByRole('group');
+    await expect(popup).toBeVisible();
+    await expect(popup.locator('input[type=checkbox]:focus')).toHaveCount(1);
+    // A click beside it closes it, not Escape, which would ask to leave the form.
     await dialog.getByRole('heading', { name: 'New task' }).click();
+    await expect(popup).toHaveCount(0);
     await expect(error).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(dialog).toHaveCount(0, { timeout: 15_000 });
