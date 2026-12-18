@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { COMPONENTS, noticesMarkdown, NOTICES_FILE, noticesText, readLock, versionIn } from './notices.mjs';
+import { COMPONENTS, emojibaseVersion, noticesMarkdown, NOTICES_FILE, noticesText, readLock, versionIn } from './notices.mjs';
 import { assemble, verifyShell } from './pack.mjs';
 
 const LOCK = `lockfileVersion: '9.0'
@@ -95,4 +95,17 @@ test('a built page carries the notices, and its shell is still fine', () => {
   assert.ok(html.includes('Third-party notices'));
   assert.ok(html.includes('Permission is hereby granted'));
   assert.deepEqual(verifyShell(html), []);
+});
+
+test('the emoji data of appkit-ui is named, with its licenses, in the pages and the file', () => {
+  const text = noticesText(readLock());
+  assert.match(text, /emojibase-data \(emoji names and keywords, extract in appkit-ui\) \d+\.\d+\.\d+, MIT, in tasks\.html\./);
+  assert.match(text, /Unicode CLDR .* as in emojibase-data \d+\.\d+\.\d+, Unicode-3\.0/);
+  assert.ok(text.includes('UNICODE LICENSE V3'));
+  assert.ok(noticesMarkdown(readLock()).includes('Copyright (c) 2017-2019 Miles Johnson.'));
+});
+
+test('the version of emojibase-data is read from the notices of appkit-ui', () => {
+  assert.equal(emojibaseVersion('x [emojibase-data](https://emojibase.dev) 18.0.0, packed'), '18.0.0');
+  assert.throws(() => emojibaseVersion('nothing here'), /does not name the version/);
 });

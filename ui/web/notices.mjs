@@ -33,6 +33,9 @@ export const COMPONENTS = [
   { name: 'punycode.js', pkg: 'punycode.js', license: 'MIT', in: PAGE, copyright: 'Copyright Mathias Bynens.' },
   { name: 'modern-screenshot', pkg: 'modern-screenshot', license: 'MIT', in: PAGE, copyright: 'Copyright (c) 2021-present wxm.' },
   // jsdom (a tool of the tests) has an `entities` of its own: the one in the page is markdown-it's.
+  // The names and keywords of the emoji picker (appkit-ui, src/emoji-data): extracts of emojibase-data, whose names come from CLDR.
+  { name: 'emojibase-data (emoji names and keywords, extract in appkit-ui)', from: 'appkit-ui', license: 'MIT', in: PAGE, copyright: 'Copyright (c) 2017-2019 Miles Johnson.' },
+  { name: 'Unicode CLDR (emoji names and keywords, via emojibase-data)', from: 'appkit-ui', prefix: 'as in emojibase-data ', license: 'Unicode-3.0', in: PAGE, copyright: 'Copyright (c) Unicode, Inc.' },
   { name: 'entities', pkg: 'entities', via: 'markdown-it', license: 'BSD-2-Clause', in: PAGE, copyright: 'Copyright (c) Felix Boehm.' },
 ];
 
@@ -74,6 +77,45 @@ BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
 ANY WAY OUT OF THE USE OF THIS, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.`;
 
+const UNICODE = `UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.`;
+
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -106,8 +148,22 @@ export function versionIn(lock, pkg, via) {
 }
 
 /** The components with their versions. */
+/**
+ * The version of emojibase-data that appkit-ui packs: it is in the notices of that package, not in the lockfile of the
+ * app. Unicode CLDR has no version of its own there; it travels with emojibase-data.
+ */
+export function emojibaseVersion(notices = readFileSync(join(here, '..', 'node_modules', 'appkit-ui', 'THIRD_PARTY_NOTICES.md'), 'utf8')) {
+  const m = /\[emojibase-data\]\([^)]*\) (\d+\.\d+\.\d+)/.exec(notices);
+  if (!m) throw new Error('notices: appkit-ui does not name the version of emojibase-data in THIRD_PARTY_NOTICES.md');
+  return m[1];
+}
+
 export function resolved(lock) {
-  return COMPONENTS.map((c) => ({ ...c, version: c.pkg ? versionIn(lock, c.pkg, c.via) : c.version }));
+  const emoji = COMPONENTS.some((c) => c.from === 'appkit-ui') ? emojibaseVersion() : '';
+  return COMPONENTS.map((c) => ({
+    ...c,
+    version: c.from === 'appkit-ui' ? (c.prefix ?? '') + emoji : c.pkg ? versionIn(lock, c.pkg, c.via) : c.version,
+  }));
 }
 
 /** The notices as plain text, without markup and without `--`: this is what goes into a comment of a page. */
@@ -119,13 +175,17 @@ export function noticesText(lock) {
     '',
     'First-party code in the pages, all MIT, Copyright (c) 2026 Stefan Bartl: tasks-desktop, appkit, tasks.nvim, lib.nvim.',
     '',
-    'MIT License (all components above except entities)',
+    'MIT License (all components above except entities and Unicode CLDR)',
     '',
     MIT,
     '',
     'BSD 2-Clause License (entities)',
     '',
     BSD2,
+    '',
+    'Unicode License v3 (Unicode CLDR)',
+    '',
+    UNICODE,
   ].join('\n');
 }
 
@@ -150,13 +210,17 @@ export function noticesMarkdown(lock) {
     '',
     ...all.map((c) => `- ${c.name}: ${c.copyright}`),
     '',
-    '## MIT License (all components above except entities)',
+    '## MIT License (all components above except entities and Unicode CLDR)',
     '',
     MIT,
     '',
     '## BSD 2-Clause License (entities)',
     '',
     BSD2,
+    '',
+    '## Unicode License v3 (Unicode CLDR)',
+    '',
+    UNICODE,
   ].join('\n')}\n`;
 }
 
