@@ -48,6 +48,9 @@ struct Timing {
     sessions: usize,
     /// The hub of the start looks at the areas of a vault that has none (the wrong folder).
     empty_vault_look: bool,
+    /// The state of the vault when the hub starts (`.fake-n`): the hub reads once at its start, so a test that
+    /// counts on a state from the first read sets it here, not after `rig` (that is a race with the start).
+    n: u64,
 }
 
 impl Default for Timing {
@@ -59,6 +62,7 @@ impl Default for Timing {
             max_age: None,
             sessions: 16,
             empty_vault_look: false,
+            n: 0,
         }
     }
 }
@@ -89,7 +93,7 @@ fn touch_task(vault: &Path, file: &str) {
 async fn rig(name: &str, timing: Timing) -> Rig {
     let dir = unique(name);
     let vault = dir.to_path_buf();
-    set_n(&vault, 0);
+    set_n(&vault, timing.n);
     if timing.empty_vault_look {
         std::fs::write(vault.join(".fake-areas-none"), "").unwrap();
     }
@@ -576,8 +580,15 @@ async fn a_state_in_the_middle_of_a_change_is_read_again_before_it_is_shown() {
 #[tokio::test]
 async fn the_snapshot_is_served_from_memory() {
     let _one_at_a_time = ONE_AT_A_TIME.lock().await;
-    let r = rig("memory", Timing::default()).await;
-    set_n(&r.vault, 2);
+    // The state is there before the hub starts: its first read (at the start, or at the first GET) sees two.
+    let r = rig(
+        "memory",
+        Timing {
+            n: 2,
+            ..Timing::default()
+        },
+    )
+    .await;
     for _ in 0..5 {
         let snap = get(&r, "/api/tasks/snapshot").await;
         assert_eq!(snap.status, 200);
