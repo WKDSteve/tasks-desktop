@@ -17,7 +17,7 @@ const state = (): { token: string } => JSON.parse(readFileSync(STATE, 'utf8')) a
 async function pair(page: Page, path: string): Promise<string[]> {
   const problems: string[] = [];
   page.on('console', (m) => {
-    if ((m.type() === 'error' || m.type() === 'warning') && !isMachineFault(m.text())) problems.push(`${m.type()}: ${m.text()}`);
+    if ((m.type() === 'error' || m.type() === 'warning') && !isMachineFault(m.text())) problems.push(`${m.type()}: ${m.text()} (${m.location().url})`);
   });
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
   await watchViolations(page);
