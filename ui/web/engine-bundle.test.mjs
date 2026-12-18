@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { luaBundle } from 'appkit-web/lua-bundle';
 import { lex, luaFiles, requiresOf, stripComments } from './engine-bundle.mjs';
 import { testDir } from './tmp.mjs';
 
@@ -60,4 +61,17 @@ test('a module path outside ASCII is found, x.lua wins over x/init.lua', (t) => 
   assert.equal(files.get('plain'), 'return "plain"');
   assert.equal(files.get('only'), 'return "only init"');
   assert.equal(files.get('äöü'), 'return "umlaut"');
+});
+
+test('the lexer is the kit one: an unfinished string at the end of a file throws', () => {
+  assert.throws(() => lex('local s = "open'), /unfinished/);
+  assert.throws(() => lex("local s = 'open\nlocal t = 1"), /unfinished/);
+});
+
+test('a module named toString is not overlooked by the closure', () => {
+  const { modules } = luaBundle({
+    sources: [new Map([['a', 'require("toString")'], ['toString', 'return 1']])],
+    entries: ['a'],
+  });
+  assert.deepEqual(Object.keys(modules), ['a', 'toString']);
 });
