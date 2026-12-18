@@ -24,6 +24,8 @@ fn conf() -> Value {
     json(&crate_dir().join("tauri.conf.json"))
 }
 
+// The CSP of the config is a second line only: Tauri applies it to pages it serves itself, and the windows load the
+// page of the hub as `WebviewUrl::External`, where only the header of the hub counts (tests/page_csp.rs).
 #[test]
 fn the_config_has_a_csp_and_no_asset_protocol_and_no_global() {
     let conf = conf();

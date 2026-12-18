@@ -30,6 +30,11 @@ its badge, the capture hotkey and the installation beside the hub come later, ea
 - **No IPC.** No command, no permission, no global `__TAURI__`, no asset protocol, no remote origin in a capability; a
   CSP for anything of the shell's own. `crates/tasks-app/tests/wiring.rs` reads the config and fails without one of
   these.
+- **The CSP of the windows is the one the hub sends with its page** (the header of `/`), not the one in
+  `tauri.conf.json`: the shell loads the page as `WebviewUrl::External`, and Tauri applies its configured CSP only to
+  pages it serves itself. The CSP of the config is a second line for anything of the shell's own.
+  `crates/tasks-app/tests/page_csp.rs` starts the hub as the shell does and checks the header (`script-src 'self'`,
+  no frames in or around the page, no `unsafe-inline`/`unsafe-eval`).
 
 ## Commands
 
