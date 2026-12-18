@@ -7381,13 +7381,23 @@ test('the context menu of a task changes its status and priority and shows it in
   await expect(menu.getByRole('menuitem', { name: 'Columns' })).toBeVisible();
   // The priority is written by the engine; the radio shows what the file says. (The list has no detail open whose
   // fields would say when the write is over: the answer and the file are waited for.)
+  // The page reads the list again after the answer; that read comes late here, so the next right click falls into the
+  // write that is still on its way (on a busy runner it does by itself).
+  await slow(page, '/api/tasks/snapshot', 1_500, 1);
   const prio = nextAnswer(page);
   await menu.getByRole('menuitemradio', { name: 'P1' }).click();
   await prio;
   await expect(menu).toHaveCount(0);
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'ctxmenu-r001-task.md');
   await expect.poll(() => readFileSync(file, 'utf8'), { timeout: WRITE_BUDGET }).toMatch(/^prio: 1$/m);
-  await row.click({ button: 'right' });
+  // The menu is built when it opens: one opened while the write is on its way has its radios locked for good. Nothing
+  // on a list says that the write is over, so a menu with locked entries is closed and opened again.
+  await expect(async () => {
+    if (await menu.isVisible()) await page.keyboard.press('Escape');
+    await row.click({ button: 'right' });
+    await expect(menu).toBeVisible({ timeout: 1000 });
+    await expect(menu.getByRole('menuitemradio', { name: 'P1' })).toBeEnabled({ timeout: 1000 });
+  }).toPass({ timeout: WRITE_BUDGET });
   await expect(menu.getByRole('menuitemradio', { name: 'P1' })).toHaveAttribute('aria-checked', 'true');
   const status = nextAnswer(page);
   await menu.getByRole('menuitemradio', { name: 'doing' }).click();
