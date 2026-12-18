@@ -8,7 +8,9 @@
 #
 # Its own workflow, not a job of ci.yml: the rolling build reads the green runs of ci.yml only, so a red Mac does not hold
 # back the Windows build. It runs on pushes to main that change what the Rust tests read (the paths of `rust` in
-# .github/ci-plan.txt), on branches ci/macos-* (to show it green before it lands), and by hand. The engine (tasks.nvim and
+# .github/ci-plan.txt), on branches ci/macos-* (to show it green before it lands), and by hand. A push of a NEW branch
+# ci/macos-* did not start a run on 2026-12-16 (cause not proven; the `paths` filter of a first push is the suspect):
+# to show a state green before it lands, start it by hand: `gh workflow run macos.yml --ref <branch>`. The engine (tasks.nvim and
 # lib.nvim at the commits of engine.lock) is only read; Neovim is the macOS build of tools/nvim.lock, checked by its
 # SHA256 before anything of it is used. Actions are pinned by commit, the comment names the tag.
 
