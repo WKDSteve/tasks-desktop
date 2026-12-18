@@ -36,11 +36,19 @@ allow = [
     # quoted_printable (the encoding of the text of a mail, lettre's builder; src/smtp.rs) is under the Zero-Clause BSD
     # license: MIT without even the notice to keep.
     "0BSD",
-    # The Tauri 2 tree of the shell (crates/tasks-app; tauri-utils, wry, dirs): cssparser, cssparser-macros,
-    # dtoa-short, selectors and option-ext are MPL-2.0 (file-level copyleft: changes to those files stay open, linking
-    # is free), foldhash is Zlib (permissive). The same exception as docmap-desktop.
-    "MPL-2.0",
-    "Zlib",
+]
+
+# The Tauri 2 tree of the shell (crates/tasks-app; tauri-utils, wry, dirs): cssparser, cssparser-macros, dtoa-short,
+# selectors and option-ext are MPL-2.0 (file-level copyleft: changes to those files stay open, linking is free),
+# foldhash is Zlib (permissive). Allowed per crate, not for the whole tree: a new crate with one of these licenses
+# is refused until it is named here.
+exceptions = [
+    { allow = ["MPL-2.0"], crate = "cssparser" },
+    { allow = ["MPL-2.0"], crate = "cssparser-macros" },
+    { allow = ["MPL-2.0"], crate = "dtoa-short" },
+    { allow = ["MPL-2.0"], crate = "selectors" },
+    { allow = ["MPL-2.0"], crate = "option-ext" },
+    { allow = ["Zlib"], crate = "foldhash" },
 ]
 
 [bans]
