@@ -6,6 +6,8 @@
   import { tick } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
+  import FieldError from 'appkit-ui/FieldError.svelte';
+  import { Incomplete, invalidAttrs } from '../lib/incomplete.svelte';
 
   // `loadOnly`: only the choice to load one, for the strip of the views without the filter bar (FilterNote: the board,
   // the inbox, the overview, a folded filter); saving and deleting are where the filter is made.
@@ -20,10 +22,19 @@
   let listSelect = $state<HTMLSelectElement | null>(null);
   let saveListOpen = $state(false);
   let listName = $state('');
-  function keepList(): void {
-    if (listName.trim() === '') return;
+  // Saved without a name, the field says so, with the focus there (lib/incomplete.svelte.ts); the button is never
+  // locked (saving is in this browser, nothing is waited for).
+  const uid = $props.id();
+  const incomplete = new Incomplete<'name'>();
+  const nameMissing = $derived(incomplete.missing('name', listName));
+  function keepList(root: Element | null): void {
+    if (listName.trim() === '') {
+      void incomplete.show(root, 'name');
+      return;
+    }
     if (app.saveList(listName) === 'saved') {
       listName = '';
+      incomplete.reset();
       saveListOpen = false;
     }
   }
@@ -115,14 +126,16 @@
         placeholder={t('lists.name')}
         maxlength="40"
         bind:value={listName}
+        {...invalidAttrs(nameMissing, `${uid}-name-error`)}
         onkeydown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            keepList();
+            keepList(e.currentTarget.parentElement);
           }
         }}
       />
-      <button type="button" disabled={listName.trim() === ''} onclick={keepList}>{t('lists.save_go')}</button>
+      <button type="button" onclick={(e) => keepList(e.currentTarget.parentElement)}>{t('lists.save_go')}</button>
+      <FieldError id="{uid}-name-error" text={nameMissing ? t('form.name_required') : null} />
     </div>
   </details>
   {/if}
@@ -172,9 +185,14 @@
   }
   .save-row {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.4rem;
     align-items: center;
     margin-top: 0.3rem;
+  }
+  /* What is missing stands on a line of its own below the field. */
+  .save-row > :global(.field-error) {
+    flex-basis: 100%;
   }
   .save-list input {
     background: var(--surface-2);

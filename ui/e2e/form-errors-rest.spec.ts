@@ -175,3 +175,19 @@ test('Intent: "Check" with an empty field says so at the field, with the focus o
   await page.getByRole('menuitem', { name: 'Paste an intent ...' }).click();
   await expect(field).not.toHaveAttribute('aria-invalid', 'true');
 });
+
+test('A saved filter: "Save" without a name says so at the field, with the focus on it, and keeps nothing', async ({ page }) => {
+  await pair(page);
+  await page.getByText('Save filter ...').click();
+  const name = page.getByLabel('Name of the filter');
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expectFieldError(name, 'Enter a name.');
+  await expect(page.getByRole('status').getByText(/saved\.$/)).toHaveCount(0);
+  await expectCleared(name);
+  await name.press('Enter');
+  await expectFieldError(name, 'Enter a name.');
+  // Nothing was kept: the choice of the lists still offers none of this test.
+  await expect(page.locator('select[data-lists]')).toHaveValue('');
+});
