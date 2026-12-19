@@ -31,6 +31,27 @@ return {
     },
     { shot = "vault-step" },
     {
+      click = "section[aria-labelledby=setup-vault] input[type=checkbox]",
+      note = "a new vault there: the field of its first area comes",
+    },
+    {
+      click = "#setup-vault-create",
+      note = "asked for without the name of the area: not locked, the click is taken",
+    },
+    {
+      wait = "document.activeElement?.id === 'setup-area' && document.activeElement.getAttribute('aria-invalid') === 'true'",
+      note = "the field says it is wrong and has the focus; the hub was asked for nothing (still the vault step)",
+    },
+    {
+      expect = "document.getElementById('setup-area').getAttribute('aria-describedby') === 'setup-area-error' && document.getElementById('setup-area-error') !== null && document.getElementById('setup-vault') !== null",
+      note = "the message beside it is the one the field names",
+    },
+    { shot = "vault-area-missing" },
+    {
+      click = "section[aria-labelledby=setup-vault] input[type=checkbox]",
+      note = "no new vault after all: the folder dialog of an existing one is next",
+    },
+    {
       click = "section[aria-labelledby=setup-vault] button.primary",
       note = "the folder dialog (its seam chooses the run's folder)",
     },

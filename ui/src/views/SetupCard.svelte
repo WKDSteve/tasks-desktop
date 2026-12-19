@@ -4,6 +4,8 @@
   // Every choice is made in the dialog of the system that the hub shows on its machine; the page names no path.
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
+  import FieldError from 'appkit-ui/FieldError.svelte';
+  import { Incomplete, invalidAttrs } from '../lib/incomplete.svelte';
 
   // `only: 'install'`: the installation alone (the dialog of the Help menu of a hub that is set up).
   let { app, only }: { app: App; only?: 'install' } = $props();
@@ -13,6 +15,18 @@
   const program = $derived(setup.info?.program ?? 'nvim');
   let newVault = $state(false);
   let area = $state('');
+  // A new vault without the name of its first area says so at the field, with the focus there
+  // (lib/incomplete.svelte.ts); the button is locked only while the hub is asked (`setup.busy`).
+  const incomplete = new Incomplete<'area'>();
+  const areaMissing = $derived(incomplete.missing('area', area));
+  function createVault(root: Element | null): void {
+    if (area.trim() === '') {
+      void incomplete.show(root, 'area');
+      return;
+    }
+    incomplete.reset();
+    void setup.chooseVault(area.trim());
+  }
   let autostart = $state(false);
   let shortcut = $state(true);
 </script>
@@ -36,12 +50,14 @@
         </div>
         {#if newVault}
           <div class="row">
-            <label data-hint={t('hint.form.vaults.area')}>{t('setup.page.vault_area')} <input spellcheck="false" type="text" bind:value={area} maxlength="128" /></label>
-            <button
-              type="button"
-              disabled={setup.busy || area.trim() === ''}
-              onclick={() => void setup.chooseVault(area.trim())}>{t('setup.page.vault_create')}</button
+            <label data-hint={t('hint.form.vaults.area')}
+              >{t('setup.page.vault_area')}
+              <input id="setup-area" spellcheck="false" type="text" bind:value={area} maxlength="128" {...invalidAttrs(areaMissing, 'setup-area-error')} /></label
             >
+            <button id="setup-vault-create" type="button" disabled={setup.busy} onclick={(e) => createVault(e.currentTarget.parentElement)}
+              >{t('setup.page.vault_create')}</button
+            >
+            <FieldError id="setup-area-error" text={areaMissing ? t('form.area_required') : null} />
           </div>
         {/if}
         {#if setup.info.example}
@@ -133,5 +149,9 @@
     flex-wrap: wrap;
     gap: 0.5rem;
     align-items: center;
+  }
+  /* What is missing stands on a line of its own below the field. */
+  .row > :global(.field-error) {
+    flex-basis: 100%;
   }
 </style>
