@@ -573,7 +573,10 @@
     letter-spacing: 0.04em;
     color: var(--muted);
   }
+  /* A card keeps its height in a long column (the column scrolls): a button as a flex item shrinks below its content,
+     and the next card then covered the grip and the meta line of this one. */
   .card {
+    flex-shrink: 0;
     display: grid;
     gap: 0.25rem;
     text-align: left;
