@@ -5,8 +5,9 @@
   // `makes="time"`, 08:00 on top), where a
   // click makes a quarter hour and a drag the quarter hours it covers, both in the form of the entry (which writes,
   // changes, removes, and offers Undo). The plan switches to the week of the day (the same grid with seven columns) or
-  // to its month (`WorktimeMonth`: a cell per day with its entries listed; a day there opens its day plan). The page adds nothing up (WEB-13): every number is the engine's; only the shade
-  // of a day is its share of the most work of a day in the window.
+  // to its month (`WorktimeMonth`: a cell per day with its entries listed; a day there opens its day plan). The page adds
+  // nothing up (WEB-13): every number is the engine's; only the shade of a day is its share of the most work of a day in
+  // the window.
   import { tick, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import type { TimeEntries, TimeEntryItem, TimeStats, TimeStatsPeriod, TimeStatsSum } from '../lib/contract';
