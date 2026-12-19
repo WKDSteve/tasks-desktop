@@ -6,6 +6,8 @@
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
   import { markHidden } from '../lib/text';
+  import FieldError from 'appkit-ui/FieldError.svelte';
+  import { Incomplete, invalidAttrs } from '../lib/incomplete.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) =>
@@ -14,6 +16,10 @@
   let dialog: HTMLDialogElement | undefined = $state();
   let text = $state('');
   let wrong = $state<string[]>([]);
+  // "Block" sent without a blocker says so at the field, with the focus there (lib/incomplete.svelte.ts); going on
+  // without one is the other button. Both are locked only while a write is on its way (`app.locked`).
+  const incomplete = new Incomplete<'blocker'>();
+  const missing = $derived(incomplete.missing('blocker', text));
   const asking = $derived(app.blocking);
   const card = $derived(asking ? app.tasks.find((x) => x.id === asking.id) : undefined);
   // The suggestions are the tasks of the same area, one box of them: a vault has thousands.
@@ -31,6 +37,7 @@
     if (asking && !dialog.open) {
       text = '';
       wrong = [];
+      incomplete.reset();
       dialog.showModal();
     }
     if (!asking && dialog.open) dialog.close();
@@ -43,9 +50,14 @@
       .filter((s) => s !== '');
   }
 
-  async function confirm(withBlockers: boolean): Promise<void> {
+  async function confirm(withBlockers: boolean, form?: HTMLFormElement): Promise<void> {
     if (app.saving) return;
     const list = withBlockers ? ids() : [];
+    if (withBlockers && list.length === 0) {
+      wrong = [];
+      return incomplete.show(form, 'blocker');
+    }
+    incomplete.reset();
     wrong = app.unknownBlockers(list);
     if (wrong.length > 0) return;
     await app.confirmBlock(list);
@@ -60,25 +72,33 @@
     <form
       onsubmit={(e) => {
         e.preventDefault();
-        void confirm(true);
+        void confirm(true, e.currentTarget);
       }}
     >
       <label data-hint={t('hint.form.blocked_by')}>
         <span>{t('board.block.by')}</span>
-        <input spellcheck="false" type="text" list="block-choices" bind:value={text} autocomplete="off" />
+        <input
+          spellcheck="false"
+          type="text"
+          list="block-choices"
+          bind:value={text}
+          autocomplete="off"
+          {...invalidAttrs(missing || wrong.length > 0, missing ? 'block-missing' : 'block-unknown')}
+        />
         <datalist id="block-choices">
           {#each choices as id (id)}<option value={id}></option>{/each}
         </datalist>
       </label>
+      <FieldError id="block-missing" text={missing ? t('form.blocker_required') : null} />
       {#if wrong.length > 0}
-        <p class="bad" role="alert">{t('board.block.unknown', { ids: wrong.join(', ') })}</p>
+        <p class="bad" id="block-unknown" role="alert">{t('board.block.unknown', { ids: wrong.join(', ') })}</p>
       {/if}
       <div class="actions">
         <button type="button" onclick={() => app.cancelBlock()}>{t('dialog.cancel')}</button>
         <button type="button" disabled={app.locked} onclick={() => void confirm(false)}
           >{t('board.block.without')}</button
         >
-        <button type="submit" class="primary" disabled={app.locked || ids().length === 0}
+        <button type="submit" class="primary" disabled={app.locked}
           >{t('board.block.confirm')}</button
         >
       </div>

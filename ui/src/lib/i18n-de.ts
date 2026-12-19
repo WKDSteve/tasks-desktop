@@ -1110,6 +1110,7 @@ const de: Record<MainKey, string> = {
   'form.step_required': 'Gib den Schritt an.',
   'form.note_required': 'Gib die Notiz an.',
   'form.reason_required': 'Gib den Grund an.',
+  'form.blocker_required': 'Gib die ID der Task an, die sie blockiert.',
   'draft.confirm_no': 'Nicht schicken',
   'draft.declined': 'Es wurde nichts geschickt.',
   'draft.failed': 'Keine Felder vorgeschlagen: {why}',

@@ -109,3 +109,45 @@ test('Detail: an empty step, note or reason says so at the field, with the focus
   });
   expect(sent).toEqual([]);
 });
+
+test('Blocker: "Block" without a blocker says so at the field, with the focus on it; a wrong id is named there too', async ({ page }) => {
+  const file = lib('ROADMAP', 'tasks', 'form-errors-b001.md');
+  writeFileSync(file, '---\ntitle: Form errors block b001\nstatus: open\nkind: task\n---\n\nA card of one browser test.\n');
+  try {
+    await pair(page);
+    await known(page, 'lib.nvim/form-errors-b001');
+    await chooseFromMenu(page, 'View', 'Board');
+    const card = page.getByRole('region', { name: 'open', exact: true }).locator('.card', { hasText: 'Form errors block b001' });
+    // A key first: the focus of a script is "from the keyboard" only after the last input was one.
+    await page.keyboard.press('Shift');
+    await card.focus();
+    await expect(card).toHaveAttribute('aria-current', 'true');
+    await page.keyboard.press('Shift+h');
+    const ask = page.getByRole('dialog', { name: 'Blocked by what?' });
+    await expect(ask).toBeVisible();
+    const field = ask.getByLabel(/^Blocked by/);
+    const block = ask.getByRole('button', { name: 'Block', exact: true });
+
+    const sent = await writesDuring(page, async () => {
+      await expect(block).toBeEnabled();
+      await block.click();
+      await expectFieldError(field, 'Enter the id of the task that blocks it.');
+      await expect(ask).toBeVisible();
+      // Spaces and commas are no id either.
+      await field.fill(' , ');
+      await field.press('Enter');
+      await expectFieldError(field, 'Enter the id of the task that blocks it.');
+      // An id that is no open task is said at the field as well (and still as an alert).
+      await field.fill('nowhere/nothing');
+      await block.click();
+      await expect(ask.getByRole('alert')).toContainText('nowhere/nothing');
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      await expect(field).toHaveAttribute('aria-describedby', /^block-unknown/);
+    });
+    expect(sent).toEqual([]);
+    await ask.getByRole('button', { name: 'Cancel' }).click();
+    await expect(ask).toBeHidden();
+  } finally {
+    removeFile(file);
+  }
+});
