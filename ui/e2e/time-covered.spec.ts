@@ -52,6 +52,8 @@ for (const theme of ['light', 'dark'] as const) {
         '- 09:00-12:00 work: Covering review',
         '- 10:00-11:00 work: Imported standup {source=casedesk key=cov:1 certainty=likely}',
         '- 11:30-13:00 work: Imported overlap {source=casedesk key=cov:2 certainty=likely}',
+        '- 14:00-15:00 break: Lunch walk',
+        '- 14:00-14:30 break: Imported lunch {source=casedesk key=cov:3 certainty=likely}',
         '',
       ].join('\n'),
     );
@@ -69,6 +71,11 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(partial).toHaveClass(/\bpartial\b/);
     await expect(partial).toHaveAttribute('aria-label', /counts 1:00 of 1:30 h, 09:00–12:00 Covering review lies over it/);
     await expect(page.locator(id(1))).not.toHaveClass(/\b(covered|partial)\b/);
+    // a covered break is faint and covered at once: its text still has to be readable
+    await expect(page.locator(id(5))).toHaveClass(/\bcovered\b/);
+    await expect(page.locator(id(5))).toHaveClass(/\bfaint\b/);
+    // muted text at 0.75 opacity on the stripes falls to 3.2:1 (light); axe does not see it, the text is aria-hidden
+    expect(await page.locator(id(5)).evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
     // 3 h by hand and the hour of the last one after noon: what the engine counts, not the 5:30 of the blocks
     await expect(page.locator(`[data-time-sums="${yesterday()}"]`)).toContainText('4:00');
 

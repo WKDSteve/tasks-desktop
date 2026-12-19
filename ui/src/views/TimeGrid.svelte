@@ -658,6 +658,8 @@
     border-style: dashed;
     border-left-width: 1px;
     color: var(--muted);
+    /* not faded as well (a break, an absence): muted text at 0.75 on the stripes falls below 4.5:1 */
+    opacity: 1;
     background: repeating-linear-gradient(
       -45deg,
       color-mix(in srgb, var(--time-color, var(--muted)) 14%, var(--surface)) 0 4px,
