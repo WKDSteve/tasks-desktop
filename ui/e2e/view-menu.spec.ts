@@ -105,6 +105,28 @@ test('Plan: the project tree and the plans are there; a submenu opens with the k
   await expect(page).toHaveURL(/#view=views/);
 });
 
+test('Plan and Review: the hint of a view names the keys that go there, while the keys are on', async ({ page }) => {
+  await pair(page, '/#view=list');
+  const hintOf = async (tab: string, view: string): Promise<string> => {
+    await menuTab(page, tab).focus();
+    await page.keyboard.press('ArrowDown');
+    await page.getByRole('menu', { name: new RegExp(`^${tab}`) }).getByRole('menuitemradio', { name: view, exact: true }).focus();
+    const tip = page.getByRole('tooltip');
+    await expect(tip).toBeVisible();
+    const text = (await tip.textContent()) ?? '';
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    return text;
+  };
+  expect(await hintOf('Plan', 'Plan')).toContain('Key: g p');
+  expect(await hintOf('Review', 'Acceptance')).toContain('Key: g a');
+  // A view no key goes to names none.
+  expect(await hintOf('Plan', 'Connections')).not.toContain('Key:');
+  // With the single keys off the chord does nothing, and the hint does not offer it.
+  await toggleOption(page, 'Keys');
+  expect(await hintOf('Plan', 'Plan')).not.toContain('Key:');
+});
+
 test('Review: the views of the statistics in their section, each with its cards, its link and the dot', async ({ page }) => {
   const problems = await pair(page, '/#view=list');
   await menuTab(page, 'Review').click();

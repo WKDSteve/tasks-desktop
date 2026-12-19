@@ -622,6 +622,7 @@ const de: Record<MainKey, string> = {
   'menu.sub.more': 'Mehr',
   'menu.sub.export': 'Exportieren',
   'menu.saved_views': 'Gespeicherte Ansichten',
+  'menu.view_key': 'Taste: {keys}',
   'menu.export_of': 'Exportiert wird: {view}',
   'count.views': 'Ansicht dieser Tasks',
   'count.view.list': 'Liste',

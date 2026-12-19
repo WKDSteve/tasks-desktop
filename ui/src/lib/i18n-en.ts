@@ -619,6 +619,7 @@ const en = {
   'menu.sub.more': 'More',
   'menu.sub.export': 'Export',
   'menu.saved_views': 'Saved views',
+  'menu.view_key': 'Key: {keys}',
   'menu.export_of': 'Exporting: {view}',
   'count.views': 'View of these tasks',
   'count.view.list': 'List',

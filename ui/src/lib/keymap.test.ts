@@ -1,6 +1,6 @@
 import { matches } from 'appkit-ui/keymap';
 import { describe, expect, it } from 'vitest';
-import { chordWatch, keymap, pressOf } from './keymap';
+import { chordOf, chordWatch, keymap, pressOf } from './keymap';
 
 // The tests run without a DOM: an event is the few fields the page reads.
 const key = (init: Partial<KeyboardEvent> & { key: string }) =>
@@ -11,6 +11,15 @@ describe('the keys of the page', () => {
     expect(keymap.chord.prefix).toBe('g');
     expect(keymap.chord.targets).toEqual({ h: 'today', l: 'list', p: 'plan', b: 'board', i: 'inbox', a: 'abnahme', s: 'stats', v: 'views', r: 'repos', k: 'taskcalendar' });
     expect(keymap.chord.timeoutMs).toBe(1500);
+  });
+
+  it('names the keys that go to a view as people write them, and none for a view without them', () => {
+    expect(chordOf('plan')).toBe('g p');
+    expect(chordOf('abnahme')).toBe('g a');
+    expect(chordOf('taskcalendar')).toBe('g k');
+    expect(chordOf('tree')).toBeNull();
+    expect(chordOf('cross')).toBeNull();
+    expect(chordOf('x', { chord: { prefix: ',', targets: { x: 'x' } } })).toBe(', x');
   });
 
   it('opens the palette with Ctrl or Cmd and K, and with nothing else', () => {

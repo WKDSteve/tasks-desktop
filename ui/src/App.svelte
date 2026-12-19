@@ -4,7 +4,7 @@
   import type { App, View } from './lib/app.svelte';
   import { logo } from './lib/logo';
   import { matches } from 'appkit-ui/keymap';
-  import { keymap, pressOf } from './lib/keymap';
+  import { chordOf, keymap, pressOf } from './lib/keymap';
   import { ago, hasKey, loadViewWords, translate, type Key } from './lib/i18n';
   import Today from './views/Today.svelte';
   import TaskDialog from './views/TaskDialog.svelte';
@@ -371,12 +371,19 @@
    * as the heading names it; in the menu the section says that.
    */
   const shownLabel = (id: string): string => (isStatsView(id) ? t('stats.heading', { view: t(`nav.${id}` as Key) }) : viewLabel(id));
+  /** The hint of a view's entry: what it shows, and the keys that go there while the single keys are on. */
+  const viewHint = (id: string): string => {
+    const hint = groupHint(app.lang, `nav.${id}`) || t(`hint.item.nav.${id}` as Key);
+    const keys = app.shortcuts ? chordOf(id) : null;
+    return keys === null ? hint : `${hint} ${t('menu.view_key', { keys })}`;
+  };
   /** A view of the tab View: a radio that goes there (as a link, with the new tab where the page can open one). */
   const viewItem = (id: string, disabled: boolean): MenuItem => ({
     kind: 'radio',
     label: viewLabel(id),
-    // Some hints come with the part loaded after the start (menuGroupHints.ts), the others are the page's.
-    hint: groupHint(app.lang, `nav.${id}`) || t(`hint.item.nav.${id}` as Key),
+    // Some hints come with the part loaded after the start (menuGroupHints.ts), the others are the page's; the keys
+    // that go there (`g p`) follow while the single keys are on (keymap.ts, chordOf).
+    hint: viewHint(id),
     ...(disabled ? { disabled } : {}),
     checked: app.view === id,
     onselect: () => app.setView(id as View),
