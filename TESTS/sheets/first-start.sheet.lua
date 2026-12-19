@@ -43,8 +43,8 @@ return {
       note = "the field says it is wrong and has the focus; the hub was asked for nothing (still the vault step)",
     },
     {
-      expect = "document.getElementById('setup-area').getAttribute('aria-describedby') === 'setup-area-error' && document.getElementById('setup-area-error') !== null && document.getElementById('setup-vault') !== null",
-      note = "the message beside it is the one the field names",
+      expect = "document.getElementById('setup-area').getAttribute('aria-describedby').split(' ')[0] === 'setup-area-error' && document.getElementById('setup-area-error') !== null && document.getElementById('setup-vault') !== null",
+      note = "the message beside it is the first id the field names (the hint of a focused field comes after it)",
     },
     { shot = "vault-area-missing" },
     {
