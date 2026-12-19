@@ -57,6 +57,8 @@
   const lines = $derived(minutesOf(body, shortcuts.mark));
   let text = $state('');
   let drafts = $state<MinutesDraft[]>(untrack(() => app.minutesDrafts(id)));
+  /** The vault of the hub `drafts` were read for: they are kept back there, even when the hub names another meanwhile. */
+  let draftsVault = untrack(() => app.minutesDraftsVault);
   let flushing = false;
   /** After drafts reached no hub: not before this (wall ms), so a hub that answers reads but takes no write is not asked
    * again at every read. */
@@ -78,7 +80,13 @@
 
   function keepDrafts(next: MinutesDraft[]): void {
     drafts = next;
-    app.setMinutesDrafts(id, next);
+    app.setMinutesDrafts(id, next, draftsVault);
+  }
+
+  /** The drafts kept for the vault the hub names now. */
+  function readDrafts(): void {
+    draftsVault = app.minutesDraftsVault;
+    drafts = app.minutesDrafts(id);
   }
 
   /** Send the entries of one typed line (all in one request); what reached no hub stays as drafts with its time. */
@@ -143,7 +151,7 @@
   $effect(() => {
     void app.minutesDraftsVault;
     untrack(() => {
-      if (!flushing) drafts = app.minutesDrafts(id);
+      if (!flushing) readDrafts();
     });
   });
 
@@ -165,6 +173,8 @@
       else retryAfter = Date.now() + RETRY_MS;
     } finally {
       flushing = false;
+      // The hub named another vault while they were sent: from now on the drafts are that vault's.
+      if (draftsVault !== app.minutesDraftsVault) readDrafts();
     }
   }
 

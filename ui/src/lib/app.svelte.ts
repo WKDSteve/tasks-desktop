@@ -3017,8 +3017,9 @@ export class App {
     return draftsOf(safe(() => this.env.prefs.getItem(minutesDraftsKey(this.minutesDraftsVault))))[id] ?? [];
   }
 
-  setMinutesDrafts(id: string, drafts: readonly MinutesDraft[]): void {
-    const key = minutesDraftsKey(this.minutesDraftsVault);
+  /** Keep the drafts of `id` for `vault` (the one they were read for; by default the one named now). */
+  setMinutesDrafts(id: string, drafts: readonly MinutesDraft[], vault: string | null = this.minutesDraftsVault): void {
+    const key = minutesDraftsKey(vault);
     const all = draftsOf(safe(() => this.env.prefs.getItem(key)));
     if (drafts.length === 0) delete all[id];
     else all[id] = [...drafts];

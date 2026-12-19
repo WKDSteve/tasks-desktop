@@ -311,6 +311,31 @@ describe('the minutes, from one meeting to the next', () => {
     expect(JSON.parse(prefs.get(MAIN_DRAFTS) ?? '{}')['pub/now']).toHaveLength(1);
   });
 
+  it('keeps what is left of the drafts of a vault for that vault when the hub names another one while they are sent', async () => {
+    const native = minutesDraftsKey('native');
+    const prefs = new Map([
+      [MAIN_DRAFTS, JSON.stringify({ 'pub/now': [{ kind: 'text', text: 'in main', at: '09:40' }] })],
+      [native, JSON.stringify({ 'pub/now': [{ kind: 'text', text: 'in native', at: '09:45' }] })],
+    ]);
+    const m = await ready(prefs);
+    let answer!: () => void;
+    m.hub.holdOps = new Promise<void>((r) => (answer = r));
+    const target = await openOn(m);
+    await vi.waitFor(() => expect(m.hub.sent).toHaveLength(1));
+    // Another tab (or the settings of the hub) switched it to vault native while the draft of main was on its way.
+    if (m.hub.vaultDoc) m.hub.vaultDoc = { ...m.hub.vaultDoc, active: 'native' };
+    await m.app.loadVaults();
+    m.hub.holdOps = null;
+    answer();
+    // The draft of main was written: it goes from main (not from native, whose draft was never sent).
+    await vi.waitFor(() => expect(prefs.get(MAIN_DRAFTS)).toBe('{}'));
+    // The page now holds the drafts of native, and writes them to the hub, which reads native.
+    await vi.waitFor(() => expect(m.hub.sent).toHaveLength(2));
+    expect(m.hub.sent[1]?.ops).toEqual([{ op: 'meeting_capture', id: 'pub/now', entry: { kind: 'text', text: 'in native', at: '09:45' } }]);
+    await vi.waitFor(() => expect(prefs.get(native)).toBe('{}'));
+    await vi.waitFor(() => expect(target.querySelector('.drafts')).toBeNull());
+  });
+
   it('do not ask a hub again at every read while it takes no write', async () => {
     const prefs = new Map([[MINUTES_DRAFTS_KEY, JSON.stringify({ 'pub/now': [{ kind: 'text', text: 'Entwurf', at: '09:50' }] })]]);
     const m = await ready(prefs);
