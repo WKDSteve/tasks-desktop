@@ -1218,6 +1218,7 @@ const viewsEn = {
   'minutes.title': 'Minutes',
   'minutes.input': 'Write a line, Enter adds it',
   'minutes.add': 'Add',
+  'minutes.line_required': 'Write the line first.',
   'minutes.help': '{task} task · {decision} decision · {question} question (or ? at the end) · {checklist} a; b checklist · {mark} important.',
   'minutes.shortcuts': 'Shortcuts',
   'minutes.shortcuts.save': 'Save',

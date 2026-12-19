@@ -1217,6 +1217,7 @@ const viewsDe: Record<ViewKey, string> = {
   'minutes.title': 'Mitschrift',
   'minutes.input': 'Zeile schreiben, Enter trägt sie ein',
   'minutes.add': 'Eintragen',
+  'minutes.line_required': 'Schreib zuerst die Zeile.',
   'minutes.help': '{task} Aufgabe · {decision} Beschluss · {question} Frage (oder ? am Ende) · {checklist} a; b Checkliste · {mark} wichtig.',
   'minutes.shortcuts': 'Kürzel',
   'minutes.shortcuts.save': 'Speichern',

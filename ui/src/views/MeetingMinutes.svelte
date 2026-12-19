@@ -11,6 +11,8 @@
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
+  import FieldError from 'appkit-ui/FieldError.svelte';
+  import { Incomplete } from '../lib/incomplete.svelte';
   import {
     DEFAULT_SHORTCUTS,
     MAX_CAPTURE,
@@ -56,6 +58,11 @@
   const shortcutKeys = Object.keys(DEFAULT_SHORTCUTS) as (keyof Shortcuts)[];
   const lines = $derived(minutesOf(body, shortcuts.mark));
   let text = $state('');
+  // "Add" and the three kinds sent with an empty line say so at the field, with the focus there
+  // (lib/incomplete.svelte.ts); the kinds are locked only while a write or a read is on its way (`busy`).
+  const incomplete = new Incomplete<'line'>();
+  const lineMissing = $derived(incomplete.missing('line', text));
+  let entryForm = $state<HTMLFormElement | undefined>();
   let drafts = $state<MinutesDraft[]>(untrack(() => app.minutesDrafts(id)));
   /** The vault of the hub `drafts` were read for: they are kept back there, even when the hub names another meanwhile. */
   let draftsVault = untrack(() => app.minutesDraftsVault);
@@ -111,11 +118,15 @@
 
   async function add(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    if (text.trim() === '') return incomplete.show(entryForm, 'line');
+    incomplete.reset();
     if (await sendCaptures(capturesOf(text, shortcuts))) text = '';
   }
 
   /** A button: what is typed, as this kind (the shortcut of the line, if any, still counts). */
   async function addAs(kind: 'task' | 'decision' | 'question'): Promise<void> {
+    if (text.trim() === '') return incomplete.show(entryForm, 'line');
+    incomplete.reset();
     const captures = capturesOf(text, shortcuts);
     if (captures.length === 0) return;
     const typed = captures.length === 1 && captures[0]?.kind === 'text' ? [{ kind, text: captures[0].text }] : captures;
@@ -231,16 +242,26 @@
     </div>
   {/if}
   {#if canWrite}
-    <form class="entry" onsubmit={add}>
+    <form class="entry" onsubmit={add} bind:this={entryForm}>
       <label data-hint={t('hint.form.meeting.minutes')}>
         <span class="visually-hidden">{t('minutes.input')}</span>
-        <input spellcheck="true" type="text" bind:value={text} maxlength={MAX_CAPTURE + 20} placeholder={t('minutes.input')} aria-describedby="minutes-help" />
+        <input
+          spellcheck="true"
+          type="text"
+          bind:value={text}
+          maxlength={MAX_CAPTURE + 20}
+          placeholder={t('minutes.input')}
+          aria-invalid={lineMissing ? 'true' : undefined}
+          aria-describedby={lineMissing ? 'minutes-line-error minutes-help' : 'minutes-help'}
+        />
       </label>
-      <button type="submit" disabled={text.trim() === ''}>{t('minutes.add')}</button>
+      <!-- Not locked for an empty line: that is said at the field. -->
+      <button type="submit">{t('minutes.add')}</button>
+      <FieldError id="minutes-line-error" text={lineMissing ? t('minutes.line_required') : null} />
     </form>
     <div class="buttons">
       {#each ['task', 'decision', 'question'] as const as kind (kind)}
-        <button type="button" disabled={text.trim() === '' || busy} onclick={() => addAs(kind)}>{SIGNS[kind]} {t(`minutes.kind.${kind}` as Key)}</button>
+        <button type="button" disabled={busy} onclick={() => addAs(kind)}>{SIGNS[kind]} {t(`minutes.kind.${kind}` as Key)}</button>
       {/each}
       {#if app.canAttach}
         <button type="button" disabled={busy || app.uploading !== null} onclick={() => photoInput?.click()}>{SIGNS.image} {t('minutes.kind.image')}</button>
@@ -330,7 +351,12 @@
   }
   .entry {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
+  }
+  /* What is missing stands on a line of its own below the field. */
+  .entry > :global(.field-error) {
+    flex-basis: 100%;
   }
   .entry label {
     flex: 1;

@@ -247,3 +247,43 @@ test('A project: "Add a plan" without a plan chosen says so at the choice, with 
     for (const file of Object.keys(files)) removeFile(file);
   }
 });
+
+test('Minutes: "Add" and the three kinds with an empty line say so at the field, with the focus on it, and write nothing', async ({ page }) => {
+  const meetings = lib('MEETINGS');
+  mkdirSync(meetings, { recursive: true });
+  const slug = 'form-errors-m007';
+  const file = join(meetings, `${slug}.md`);
+  const next = new Date(Date.now() + 3 * 24 * 3600_000);
+  const two = (n: number): string => String(n).padStart(2, '0');
+  const day = `${next.getFullYear()}-${two(next.getMonth() + 1)}-${two(next.getDate())}`;
+  writeFileSync(file, `---\ntitle: Form errors m007\nstatus: planned\ndate: ${day}\ntime: "10:00"\nduration: 1h\ntasks: [lib.nvim/alpha]\n---\n\nA meeting of one browser test.\n`);
+  try {
+    await pair(page);
+    await page.locator('button.row', { hasText: 'lib.nvim/alpha' }).first().click();
+    await page.locator('aside.detail').getByRole('button', { name: 'Form errors m007' }).click();
+    const meeting = page.getByRole('dialog', { name: /Form errors m007/ });
+    await expect(meeting).toBeVisible();
+    await meeting.getByRole('tab', { name: 'In the meeting' }).click();
+    const field = meeting.getByPlaceholder('Write a line, Enter adds it');
+    const add = meeting.getByRole('button', { name: 'Add', exact: true });
+    const sent = await writesDuring(page, async () => {
+      await expect(add).toBeEnabled();
+      await add.click();
+      await expectFieldError(field, 'Write the line first.');
+      // The help of the shortcuts is still named, after the message.
+      await expect(field).toHaveAttribute('aria-describedby', /^minutes-line-error minutes-help/);
+      await expectCleared(field);
+      await expect(field).toHaveAttribute('aria-describedby', /^minutes-help/);
+      for (const kind of ['Task', 'Decision', 'Question']) {
+        const button = meeting.getByRole('button', { name: new RegExp(`^. ${kind}$`) });
+        await expect(button).toBeEnabled();
+        await button.click();
+        await expectFieldError(field, 'Write the line first.');
+        await expectCleared(field);
+      }
+    });
+    expect(sent).toEqual([]);
+  } finally {
+    removeFile(file);
+  }
+});
