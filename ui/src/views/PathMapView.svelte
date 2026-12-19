@@ -956,7 +956,6 @@
                     role="button"
                     tabindex={tabbable(edge) ? 0 : -1}
                     aria-label={edgeLabel(edge)}
-                    aria-haspopup="true"
                     aria-expanded={menu?.edge.key === edge.key}
                     data-edge-hit={edge.key}
                     d={edge.d}

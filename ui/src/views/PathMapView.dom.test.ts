@@ -351,6 +351,11 @@ describe('PathMapView: setting and taking away requirements', () => {
     await key(hit(page, 'p:lib/ohm>p:lib/frei')!, 'Enter');
     const menu = page.querySelector('[data-pathmap-edge-menu]')!;
     expect(menu.getAttribute('aria-label')).toBe('Pfeil von Ohm zu Frei, weich, offen');
+    // a disclosure, not an ARIA menu: the arrow says it is open, and no popup of the role menu is announced
+    const opened = hit(page, 'p:lib/ohm>p:lib/frei')!;
+    expect(opened.getAttribute('aria-expanded')).toBe('true');
+    expect(menu.getAttribute('role')).toBe('group');
+    expect(opened.hasAttribute('aria-haspopup')).toBe(false);
     const toggle = menu.querySelector<HTMLButtonElement>('[data-edge-toggle]')!;
     expect(toggle.textContent).toBe('Hart machen');
     toggle.click();
