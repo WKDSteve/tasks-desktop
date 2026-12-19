@@ -581,6 +581,8 @@ const de: Record<MainKey, string> = {
   'daily.png_failed': 'Das Bild ließ sich nicht erzeugen.',
   'daily.metrics': 'Auswählen, was gezählt wird',
   'daily.none': 'Es ist nichts zum Zählen gewählt.',
+  'daily.failed': 'Die Abfrage der erledigten Tasks ist gescheitert: die Zahlen mit ! fehlen.',
+  'daily.retry': 'Noch einmal fragen',
   'daily.filtered': 'Gefiltert',
   'daily.ignored': 'bei den Erledigten nicht beachtet: {parts}',
   'daily.m.finished': 'erledigt',

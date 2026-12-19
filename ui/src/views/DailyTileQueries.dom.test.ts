@@ -157,3 +157,28 @@ describe('the tile Today, the made ones narrowed on the page', () => {
     await vi.waitFor(() => expect(num()).toBe('2'));
   });
 });
+
+describe('the tile Today, a question that fails', () => {
+  it('says so instead of a dash, and asks again on a press', async () => {
+    const m = make({ token: 't', now: new Date('2026-11-21T10:00:00').getTime() });
+    made = m;
+    m.hub.capabilities = ['finished'];
+    m.hub.finishedDoc = null; // the call fails
+    m.hub.doc = { ...snapshot([task('pub/open', { title: 'Open one' })]), plans: [], projects: [] } as unknown as Snapshot;
+    await m.app.start(null);
+    await vi.waitFor(() => expect(m.app.snapshot).not.toBeNull());
+    m.app.setDailyPrefs({ mode: 'month', metrics: ['finished'] as never });
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted.push(mount(DailyTile, { target: root, props: { app: m.app } }));
+    flushSync();
+    await vi.waitFor(() => expect(root.querySelector('[data-daily-failed]')).not.toBeNull());
+    expect(root.querySelector('[data-daily-failed]')?.getAttribute('data-hint')).not.toBe('');
+    expect(root.querySelector('[data-figure="finished"] .num')?.textContent).toBe('!');
+    m.hub.finishedDoc = finishedFor;
+    (root.querySelector('[data-daily-retry]') as HTMLButtonElement).click();
+    flushSync();
+    await vi.waitFor(() => expect(root.querySelector('[data-figure="finished"] .num')?.textContent).toBe(`${TOTAL}`));
+    expect(root.querySelector('[data-daily-failed]')).toBeNull();
+  });
+});

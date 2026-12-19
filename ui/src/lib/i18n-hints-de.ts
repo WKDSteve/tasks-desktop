@@ -280,6 +280,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.ui.detail.graph': 'Zeigen, worauf der Task wartet und was auf ihn wartet.',
   'hint.ui.board.grip': 'Hier klicken, um die Karte auszuwählen, ohne sie zu öffnen (die Verschiebeleiste darunter bewegt sie); hier ziehen, um sie mit einem Finger oder Stift zu bewegen.',
   'hint.ui.daily': 'Was in diesem Zeitraum mit den Tasks passiert ist: die Zahlen, die du gewählt hast. Ein Klick auf eine Zahl zeigt ihre Tasks, einer auf den Titel alle des Zeitraums.',
+  'hint.ui.daily.failed': 'Die Abfrage der erledigten Tasks an die Engine ist gescheitert, darum zeigen die betroffenen Zahlen ein !. Noch einmal fragen holt sie, ohne die Seite neu zu laden.',
   'hint.ui.daily.filtered': 'Der Filter der Liste gilt auch hier: die Zahlen zählen nur die Tasks, die er behält. Was ein erledigter Task nicht trägt (sein Status, wer, seine Daten, sein Projekt), gilt für die Erledigten nicht.',
   'hint.ui.daily.period': 'Umblättern: ein Tag, eine Woche, ein Monat oder Tage, die du nennst. Die Pfeile gehen vor und zurück.',
   'hint.ui.daily.print': 'Die Kachel als Bild speichern oder drucken (auch als PDF).',

@@ -279,6 +279,7 @@ const hintsEn = {
   'hint.ui.detail.graph': 'Show what the task waits for and what waits for it.',
   'hint.ui.board.grip': 'Click here to select the card without opening it (then the move bar below moves it); drag here to move it with a finger or a pen.',
   'hint.ui.daily': 'What happened to the tasks in this period: the numbers you chose. Click a number for its tasks, the title for all of the period.',
+  'hint.ui.daily.failed': 'Asking the engine for the finished tasks failed, so the numbers affected show a !. Asking again fetches them without reloading the page.',
   'hint.ui.daily.filtered': 'The filter of the list holds here too: the numbers count only the tasks it keeps. A part a finished task does not carry (its status, who, its dates, its project) is not taken for the finished ones.',
   'hint.ui.daily.period': 'Turn the page: a day, a week, a month, or days you name. The arrows go back and forth.',
   'hint.ui.daily.print': 'Save the tile as an image, or print it (also as a PDF).',

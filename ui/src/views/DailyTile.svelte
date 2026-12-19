@@ -113,6 +113,11 @@
   // With `finished_dates` a finished entry carries who it is for, its category, severity and dates: those parts hold too.
   const forFinished = $derived(finishedFilter(app.matchFilter(app.filter), app.can('finished_dates')));
   const area = $derived(filtered ? app.finishedArea : undefined);
+  // A question that failed (not one given up): the figures say so and a press asks again, `retries` is read by both questions.
+  let finishedFailed = $state(false);
+  let madeFailed = $state(false);
+  let retries = $state(0);
+  const failed = $derived(finishedFailed || madeFailed);
   let answer = $state<{ since: string; until: string; area: string | undefined; full: boolean; doc: Finished } | null>(null);
   const read = $derived(
     answer !== null && answer.since === days.since && answer.until === days.until && answer.area === area ? answer.doc : null,
@@ -142,13 +147,17 @@
     const name = area;
     const items = needsItems;
     void app.snapshot?.rev;
+    void retries;
+    finishedFailed = false;
     if (!needsFinished || !app.can('finished')) {
       answer = null;
       return;
     }
     const controller = new AbortController();
     void readFinished(since, until, name, items, controller.signal).then((doc) => {
-      if (!controller.signal.aborted) answer = doc === null ? null : { since, until, area: name, full: items, doc };
+      if (controller.signal.aborted) return;
+      answer = doc === null ? null : { since, until, area: name, full: items, doc };
+      finishedFailed = doc === null;
     });
     return () => controller.abort();
   });
@@ -165,13 +174,17 @@
     const name = area;
     const items = narrows(rest);
     void app.snapshot?.rev;
+    void retries;
+    madeFailed = false;
     if (!needsMade || !app.can('finished')) {
       madeAnswer = null;
       return;
     }
     const controller = new AbortController();
     void readFinished(since, until, name, items, controller.signal, 'created').then((doc) => {
-      if (!controller.signal.aborted) madeAnswer = doc === null ? null : { since, until, area: name, items, doc };
+      if (controller.signal.aborted) return;
+      madeAnswer = doc === null ? null : { since, until, area: name, items, doc };
+      madeFailed = doc === null;
     });
     return () => controller.abort();
   });
@@ -206,7 +219,7 @@
 
   function textOf(metric: Metric): string {
     const v = values[metric];
-    if (v.value === null) return '–';
+    if (v.value === null) return failed ? '!' : '–';
     // A balance shows its sign: the pile grew (+) or shrank (-).
     const n = metric === 'balance' && v.value > 0 ? `+${v.value}` : `${v.value}`;
     return `${v.partial ? '≥ ' : ''}${n}`;
@@ -351,6 +364,13 @@
   {#if filtered}
     <p class="muted filtered" data-filtered data-hint={t('hint.ui.daily.filtered')}>
       {t('daily.filtered')}{#if ignoredText !== ''}<span data-ignored> · {t('daily.ignored', { parts: ignoredText })}</span>{/if}
+    </p>
+  {/if}
+
+  {#if failed}
+    <p class="bad failed" role="status" data-daily-failed data-hint={t('hint.ui.daily.failed')}>
+      {t('daily.failed')}
+      <button type="button" data-daily-retry onclick={() => (retries += 1)}>{t('daily.retry')}</button>
     </p>
   {/if}
 
@@ -501,6 +521,10 @@
   .figures .num {
     font-size: 1.4rem;
     font-weight: 600;
+  }
+  .failed {
+    margin: 0.3rem 0 0;
+    color: var(--bad);
   }
   .none,
   .filtered {

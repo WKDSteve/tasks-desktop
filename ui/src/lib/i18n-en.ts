@@ -578,6 +578,8 @@ const en = {
   'daily.png_failed': 'The image could not be made.',
   'daily.metrics': 'Choose what is counted',
   'daily.none': 'Nothing is chosen to be counted.',
+  'daily.failed': 'Asking for the finished tasks failed: the numbers shown as ! are missing.',
+  'daily.retry': 'Ask again',
   'daily.filtered': 'Filtered',
   'daily.ignored': 'not taken for the finished ones: {parts}',
   'daily.m.finished': 'finished',
