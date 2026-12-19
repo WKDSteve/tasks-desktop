@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { TimeEntryItem } from './contract';
+import { coverWords } from './coverWords';
 import {
   coverOf,
-  coverWords,
   emptyForm,
   endFollowingStart,
   entryOf,

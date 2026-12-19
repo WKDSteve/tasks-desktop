@@ -9,7 +9,8 @@
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import type { TimeEntryItem } from '../lib/contract';
   import { gridOf } from '../lib/taskCalendar';
-  import { coverWords, formOf, typeKey } from '../lib/timeEntries';
+  import { formOf, typeKey } from '../lib/timeEntries';
+  import { coverWords } from '../lib/coverWords';
   import { entriesByDay } from '../lib/worktime';
   import { type Key } from '../lib/i18n';
   import { worktimeTexts, type WorktimeKey } from '../lib/worktimeTexts';

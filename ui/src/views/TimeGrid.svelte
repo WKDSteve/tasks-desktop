@@ -13,7 +13,8 @@
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
   import { liveEnd, runningAt, spanParts } from '../lib/timeEnd';
   import DurationMark from './DurationMark.svelte';
-  import { coverWords, drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
+  import { drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
+  import { coverWords } from '../lib/coverWords';
   import { lineOf, minDrawnMinutes, pxPerHour, stepOf } from '../lib/gridStep';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { translate, type Key } from '../lib/i18n';
