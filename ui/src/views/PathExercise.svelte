@@ -219,7 +219,9 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 0.3rem 0.4rem;
-    resize: vertical;
+    @supports (resize: vertical) {
+      resize: vertical;
+    }
   }
   .missing {
     color: var(--bad);

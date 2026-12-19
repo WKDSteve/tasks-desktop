@@ -487,7 +487,9 @@
   }
   input[type='range'] {
     width: 100%;
-    accent-color: var(--accent);
+    @supports (accent-color: red) {
+      accent-color: var(--accent);
+    }
   }
   .kpis {
     display: grid;

@@ -11,6 +11,7 @@
     "build": "node ../tools/check-installed-kit.mjs && vite build",
     "check": "node ../tools/check-installed-kit.mjs && svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.kit.json && tsc -p tsconfig.e2e.json",
     "test": "node ../tools/check-installed-kit.mjs && vitest run",
+    "lint:css": "biome lint && node --test lint/baseline.check.mjs",
     "e2e": "playwright test",
     "e2e:device": "playwright test -c playwright.device.config.ts",
     "probe": "node probe/build.mjs",
@@ -21,6 +22,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
+    "@biomejs/biome": "2.6.10",
     "@playwright/test": "^1.63.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@types/node": "^24.19.2",

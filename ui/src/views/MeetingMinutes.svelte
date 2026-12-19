@@ -53,6 +53,7 @@
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
   const shortcuts = $derived(app.minutesShortcuts);
+  const shortcutKeys = Object.keys(DEFAULT_SHORTCUTS) as (keyof Shortcuts)[];
   const lines = $derived(minutesOf(body, shortcuts.mark));
   let text = $state('');
   let drafts = $state<MinutesDraft[]>(untrack(() => app.minutesDrafts(id)));
@@ -237,7 +238,7 @@
     </p>
     {#if editing}
       <form class="shortcuts" onsubmit={saveShortcuts}>
-        {#each Object.keys(DEFAULT_SHORTCUTS) as (keyof Shortcuts)[] as key (key)}
+        {#each shortcutKeys as key (key)}
           <label data-hint={t('hint.form.meeting.shortcut')}>
             <span>{t((key === 'checklist' || key === 'mark' ? `minutes.shortcut.${key}` : `minutes.kind.${key}`) as Key)}</span>
             <input spellcheck="false" type="text" bind:value={editing[key]} maxlength="8" size="4" />
@@ -369,7 +370,9 @@
     width: 1px;
     height: 1px;
     overflow: hidden;
-    clip: rect(0 0 0 0);
     white-space: nowrap;
+    @supports (clip: rect(0 0 0 0)) {
+      clip: rect(0 0 0 0);
+    }
   }
 </style>

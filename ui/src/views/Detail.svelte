@@ -1593,7 +1593,9 @@
   .edit textarea.summary {
     font: inherit;
     font-size: 1rem;
-    resize: vertical;
+    @supports (resize: vertical) {
+      resize: vertical;
+    }
   }
   .sheets {
     margin: 0;
@@ -1782,7 +1784,9 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 0.5rem;
-    resize: vertical;
+    @supports (resize: vertical) {
+      resize: vertical;
+    }
   }
   .edit-actions {
     display: flex;

@@ -811,7 +811,9 @@
     color: var(--muted);
     cursor: grab;
     touch-action: none;
-    user-select: none;
+    @supports (user-select: none) {
+      user-select: none;
+    }
   }
   .item.selected {
     box-shadow: inset 3px 0 0 var(--accent);

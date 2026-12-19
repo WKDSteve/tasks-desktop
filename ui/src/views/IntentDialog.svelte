@@ -128,7 +128,9 @@
     width: 100%;
     font-family: var(--mono, monospace);
     font-size: 1rem;
-    resize: vertical;
+    @supports (resize: vertical) {
+      resize: vertical;
+    }
   }
   .refused {
     color: var(--warn);

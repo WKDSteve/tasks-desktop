@@ -180,7 +180,9 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 0.5rem;
-    resize: vertical;
+    @supports (resize: vertical) {
+      resize: vertical;
+    }
   }
   .actions {
     display: flex;

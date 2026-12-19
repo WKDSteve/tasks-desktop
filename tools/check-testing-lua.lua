@@ -8,6 +8,7 @@
 local PNPM_STEPS = {
   "ui-install",
   "ui-check",
+  "ui-lint-css",
   "ui-test",
   "ui-build",
   "e2e-1",

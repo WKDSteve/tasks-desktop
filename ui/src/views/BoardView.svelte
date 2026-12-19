@@ -594,7 +594,9 @@
     cursor: grab;
     color: var(--muted);
     touch-action: none;
-    user-select: none;
+    @supports (user-select: none) {
+      user-select: none;
+    }
   }
   .card.dragging {
     opacity: 0.45;

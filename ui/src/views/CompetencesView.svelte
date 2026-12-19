@@ -553,7 +553,9 @@
   }
   progress {
     width: 8rem;
-    accent-color: var(--accent);
+    @supports (accent-color: red) {
+      accent-color: var(--accent);
+    }
   }
   .file code {
     overflow-wrap: anywhere;

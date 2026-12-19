@@ -166,7 +166,9 @@
     border-bottom: 1px solid var(--border);
     font-size: 0.75rem;
     color: var(--muted);
-    user-select: none;
+    @supports (user-select: none) {
+      user-select: none;
+    }
   }
   /* As wide as the box that marks a row, so the names stand over their columns. */
   .mark-space {

@@ -819,7 +819,9 @@
     color: var(--muted);
     font-size: 0.8rem;
     touch-action: none;
-    user-select: none;
+    @supports (user-select: none) {
+      user-select: none;
+    }
   }
   td:focus-visible {
     outline: 2px solid var(--focus);

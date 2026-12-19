@@ -199,7 +199,9 @@
     color: var(--muted);
     cursor: grab;
     touch-action: none;
-    user-select: none;
     font-size: 0.8rem;
+    @supports (user-select: none) {
+      user-select: none;
+    }
   }
 </style>

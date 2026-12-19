@@ -35,7 +35,9 @@
   }
   code {
     color: var(--text);
-    user-select: all;
+    @supports (user-select: all) {
+      user-select: all;
+    }
   }
   .unsaved {
     font-weight: 600;

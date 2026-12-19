@@ -844,7 +844,9 @@
     color: var(--muted);
     cursor: grab;
     touch-action: none;
-    user-select: none;
+    @supports (user-select: none) {
+      user-select: none;
+    }
   }
   /* Stage or phase: two buttons of one choice, as Stages or graph above. */
   .rows-by {
@@ -959,8 +961,10 @@
     text-overflow: ellipsis;
     display: -webkit-box;
     -webkit-line-clamp: 2;
-    line-clamp: 2;
     -webkit-box-orient: vertical;
+    @supports (line-clamp: 2) {
+      line-clamp: 2;
+    }
   }
   .meta {
     display: flex;

@@ -210,6 +210,10 @@ jobs:
         run: pnpm install --frozen-lockfile
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm check
+      # The CSS of the page stays within the browser target of .mwgrc (Biome useBaseline, ui/biome.jsonc).
+      - name: CSS against the Baseline target
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm lint:css
       # The same temp dir of its own and the same count as for the browser tests of the other jobs (tools/run-with-temp.mjs).
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node ../tools/run-with-temp.mjs -- pnpm test

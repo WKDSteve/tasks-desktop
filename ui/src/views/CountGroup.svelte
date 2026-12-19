@@ -126,7 +126,9 @@
     cursor: grab;
     color: var(--muted);
     touch-action: none;
-    user-select: none;
+    @supports (user-select: none) {
+      user-select: none;
+    }
   }
   .plain li {
     padding: 0.1rem 0;

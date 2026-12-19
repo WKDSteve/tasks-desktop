@@ -590,8 +590,10 @@
   }
   progress {
     flex: 1;
-    accent-color: var(--accent);
     block-size: 0.6rem;
+    @supports (accent-color: red) {
+      accent-color: var(--accent);
+    }
   }
   .empty {
     display: grid;

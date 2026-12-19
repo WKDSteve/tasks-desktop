@@ -68,7 +68,7 @@ return {
     default = "full",
     profiles = {
       fast = { "fmt", "control-chars", "process-starts", "color-literals", "testing-lua" },
-      quick = { "fast", "ui-install", "ui-check", "ui-test" },
+      quick = { "fast", "ui-install", "ui-check", "ui-lint-css", "ui-test" },
       full = { "quick", "ui-build", "clippy", "rust-test", "hub-testkit" },
       -- the browser tests of the hub in two halves, and apart from them the web variant and the sheets (each of them
       -- alone stays well inside the 60 min of `ci commit`; one profile with all of it ran past them here)
@@ -138,6 +138,8 @@ return {
         timeout = "10m",
       },
       ["ui-check"] = { run = { pnpm, "--dir", "ui", "check" }, timeout = "10m" },
+      -- Biome useBaseline over the CSS of the page against .mwgrc (ui/biome.jsonc, ui/lint/baseline.check.mjs)
+      ["ui-lint-css"] = { run = { pnpm, "--dir", "ui", "lint:css" }, timeout = "5m" },
       ["ui-test"] = { run = { pnpm, "--dir", "ui", "test" }, timeout = "15m" },
       -- the interface is part of the hub binary (crates/tasks-hub/build.rs), so it is built before cargo reads it
       ["ui-build"] = { run = { pnpm, "--dir", "ui", "build" }, timeout = "10m" },

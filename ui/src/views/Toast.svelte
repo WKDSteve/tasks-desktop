@@ -69,7 +69,9 @@
   /* The kit puts its toasts at the bottom left; this page wants them at the bottom right (`side`). The wrapper itself
      takes no room: the toasts are fixed to the window. */
   .toast-place {
-    display: contents;
+    @supports (display: contents) {
+      display: contents;
+    }
   }
   .toast-place.right :global(.toasts.toasts) {
     left: auto;
