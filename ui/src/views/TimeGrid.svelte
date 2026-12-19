@@ -257,6 +257,17 @@
     const d = entryDrag;
     return d !== null && d.moved && d.id === p.entry.id && d.day === p.entry.date ? { start: d.start, end: d.end } : { start: p.start, end: liveEnd(p.entry, p.start, p.end, nowAt) };
   }
+  /**
+   * The span of `p` moved by `delta` minutes. An open entry is laid out as long as it has grown (to now): only its
+   * beginning counts for a move (the engine counts the end), so it takes the shortest length here, else a block grown
+   * long could not be moved late in the day. The end is where it is drawn once dropped (`liveEnd` on the day it lands).
+   */
+  function movedSpan(p: PlacedEntry, day: string, delta: number, by: number): { start: number; end: number } {
+    if (p.entry.open !== true) return dragged(p, 'move', delta, by);
+    const least = leastLength(by);
+    const { start } = dragged({ start: p.start, end: p.start + least }, 'move', delta, by);
+    return { start, end: liveEnd({ date: day, open: true }, start, start + least, nowAt) };
+  }
   function entryDown(event: PointerEvent, p: PlacedEntry, kind: DragKind): void {
     event.stopPropagation();
     if (!canMoveTime || event.button !== 0 || app.saving || (byDay && kind === 'resize')) return;
@@ -270,7 +281,8 @@
     if (!entryDrag.moved && Math.abs(dy) < DRAG_PX && Math.abs(event.clientX - origin.x) < DRAG_PX) return;
     const day = entryDrag.kind === 'move' ? (columnAt(event.clientX, event.clientY) ?? p.entry.date) : p.entry.date;
     const drawn = { ...p, end: liveEnd(p.entry, p.start, p.end, nowAt) };
-    const span = byDay ? { start: p.start, end: drawn.end } : dragged(drawn, entryDrag.kind, dy / PX_PER_MIN, step ?? SNAP_MIN);
+    const by = step ?? SNAP_MIN;
+    const span = byDay ? { start: p.start, end: drawn.end } : entryDrag.kind === 'move' ? movedSpan(p, day, dy / PX_PER_MIN, by) : dragged(drawn, entryDrag.kind, dy / PX_PER_MIN, by);
     entryDrag = { ...entryDrag, day, ...span, moved: true };
   }
   async function entryUp(event: PointerEvent, p: PlacedEntry): Promise<void> {
@@ -310,7 +322,7 @@
     }
     const days = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0;
     if (days === 0 && vertical === 0) return;
-    const span = vertical === 0 ? { start: p.start, end: p.end } : dragged(p, 'move', vertical, by);
+    const span = vertical === 0 ? { start: p.start, end: p.end } : movedSpan(p, p.entry.date, vertical, by);
     void putEntry(p.entry, days === 0 ? p.entry.date : addDays(p.entry.date, days), span.start, span.end);
   }
   const openEntryOf = (e: TimeEntryItem): void => {

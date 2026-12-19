@@ -51,11 +51,11 @@ async function until(ok: () => boolean): Promise<void> {
 const press = (el: Element, key: string, mods: KeyboardEventInit = {}): boolean =>
   el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...mods }));
 
-async function week(caps: string[] = CAPS): Promise<{ m: Made; root: HTMLElement }> {
-  const m = make({ token: 't', now: NOW });
+async function week(caps: string[] = CAPS, item: TimeEntryItem = ENTRY, now = NOW): Promise<{ m: Made; root: HTMLElement }> {
+  const m = make({ token: 't', now });
   made = m;
   m.hub.capabilities = caps;
-  m.hub.timeItems = [ENTRY];
+  m.hub.timeItems = [item];
   m.hub.timeSums = [];
   m.hub.doc = snapshot([]);
   await m.app.start(null);
@@ -64,7 +64,7 @@ async function week(caps: string[] = CAPS): Promise<{ m: Made; root: HTMLElement
   mounted = mount(CalendarView, { target: root, props: { app: m.app } });
   await settle();
   press(root.querySelector(`td[data-day="${TODAY}"]`)!, 'w');
-  await until(() => root.querySelector(`.entry[data-time-entry="${ENTRY.id}"]`) !== null);
+  await until(() => root.querySelector(`.entry[data-time-entry="${item.id}"]`) !== null);
   await settle();
   return { m, root };
 }
@@ -109,6 +109,19 @@ describe('a calendar entry moved in the hour grid', () => {
     expect(ops[1]).toEqual({ op: 'time_remove', id: ENTRY.id, if_match: ETAG });
     // both ways back: the one added goes, the one removed comes again
     expect(m.app.toast?.undo?.map((op) => op.op).toSorted()).toEqual(['time_add', 'time_remove']);
+  });
+
+  it('moves an open entry that has grown long late in the day: only its beginning counts, it stays open', async () => {
+    // begun 18:30, it is 23:50 now: grown to 5 h 20 min, which would not fit below 18:40 if the length held it
+    const open = { ...ENTRY, start: '18:30', end: '23:50', minutes: 320, open: true } as TimeEntryItem;
+    const { m, root } = await week([...CAPS, 'time_open_entries'], open, new Date('2026-11-20T23:50:00').getTime());
+    press(entryEl(root), 'ArrowDown', { shiftKey: true });
+    await settle();
+    const ops = sent(m);
+    expect(ops).toHaveLength(1);
+    expect(ops[0]).toMatchObject({ op: 'time_set', id: ENTRY.id });
+    expect(JSON.stringify(ops[0])).toContain('"start":"18:45"');
+    expect(JSON.stringify(ops[0])).toContain('"open":true');
   });
 
   it('has an edge to pull; without time_ops neither the edge nor a key moves it', async () => {
