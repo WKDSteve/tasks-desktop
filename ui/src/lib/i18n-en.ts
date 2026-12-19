@@ -1109,6 +1109,7 @@ const en = {
   'form.note_required': 'Enter the note.',
   'form.reason_required': 'Enter the reason.',
   'form.blocker_required': 'Enter the id of the task that blocks it.',
+  'form.line_required': 'Enter a line.',
   'form.area_choose': 'Choose an area.',
   'draft.confirm_no': 'Do not send',
   'draft.declined': 'Nothing was sent.',

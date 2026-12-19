@@ -1112,6 +1112,7 @@ const de: Record<MainKey, string> = {
   'form.note_required': 'Gib die Notiz an.',
   'form.reason_required': 'Gib den Grund an.',
   'form.blocker_required': 'Gib die ID der Task an, die sie blockiert.',
+  'form.line_required': 'Gib eine Zeile an.',
   'form.area_choose': 'Wähle einen Bereich.',
   'draft.confirm_no': 'Nicht schicken',
   'draft.declined': 'Es wurde nichts geschickt.',

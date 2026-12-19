@@ -5,7 +5,9 @@
   // (`tasks.checklist`); the page shows what comes back and exports it (Markdown, CSV, the printer, a PNG where the page
   // can draw one). An entry opens in place (`ChecklistItem`): its text, tags, attachments, the way to a task.
   import { tick, untrack } from 'svelte';
+  import FieldError from 'appkit-ui/FieldError.svelte';
   import Info from 'appkit-ui/Info.svelte';
+  import { Incomplete, invalidAttrs } from '../lib/incomplete.svelte';
   import type { App } from '../lib/app.svelte';
   import type { ChecklistDocument, Checklists } from '../lib/contract';
   import { translate, type Key } from '../lib/i18n';
@@ -68,6 +70,9 @@
   let adding = $state(false);
   let form = $state<'new' | 'rename' | null>(null);
   let formTitle = $state('');
+  /** The forms sent without what they need say so at the field; a button is locked only while a write is on its way. */
+  const incomplete = new Incomplete<'form' | 'add'>();
+  let addBox: HTMLFormElement | undefined = $state();
   let formInput: HTMLInputElement | undefined = $state();
   let note = $state('');
   /** The entry being dragged by its grip, and where it would land now. */
@@ -461,6 +466,7 @@
 
   function openForm(kind: 'new' | 'rename'): void {
     form = kind;
+    incomplete.reset('form');
     formTitle = kind === 'rename' ? (currentList?.title ?? '') : '';
     queueMicrotask(() => formInput?.focus());
   }
@@ -468,7 +474,9 @@
   async function submitForm(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     const title = formTitle.trim();
-    if (title === '' || form === null) return;
+    if (form === null) return;
+    if (title === '') return void incomplete.show(event.currentTarget as HTMLFormElement, 'form');
+    incomplete.reset('form');
     if (form === 'rename' && current !== null) {
       await app.write([{ op: 'checklist_set', id: current, title }]);
     } else {
@@ -524,7 +532,9 @@
 
   /** Add the typed line; with `picture`, the new entry gets it attached. A vault without a list gets its first one. */
   async function add(title: string, picture: File | null = null): Promise<void> {
-    if (title.trim() === '' || adding) return;
+    if (adding) return;
+    if (title.trim() === '') return void incomplete.show(addBox, 'add');
+    incomplete.reset('add');
     adding = true;
     try {
       const { ops, list } = addOps(current, title, t('lists.first'), app.lang);
@@ -692,12 +702,14 @@
   </header>
 
   {#if form}
-    <form class="listform" onsubmit={(e) => void submitForm(e)} data-lists-form={form}>
+    <form class="listform" onsubmit={(e) => void submitForm(e)} data-lists-form={form} novalidate>
       <label class="field" data-hint={t('lists.name.hint')}>
         <span>{t(form === 'new' ? 'lists.new.name' : 'lists.rename.name')}</span>
-        <input bind:this={formInput} bind:value={formTitle} maxlength="300" required spellcheck="true" />
+        <input bind:this={formInput} bind:value={formTitle} maxlength="300" required spellcheck="true" {...invalidAttrs(incomplete.missing('form', formTitle), 'lists-form-error')} />
       </label>
-      <button type="submit" disabled={!canWrite || formTitle.trim() === ''}>{t(form === 'new' ? 'lists.new.make' : 'lists.rename.save')}</button>
+      <FieldError id="lists-form-error" text={incomplete.missing('form', formTitle) ? t('form.name_required') : null} />
+      <!-- Locked while the engine cannot be written to (`canWrite`); an empty name is said at the field instead. -->
+      <button type="submit" disabled={!canWrite}>{t(form === 'new' ? 'lists.new.make' : 'lists.rename.save')}</button>
       <button type="button" onclick={() => (form = null)}>{t('lists.new.cancel')}</button>
     </form>
   {/if}
@@ -718,7 +730,7 @@
   {:else}
     <!-- A form: Enter in the field sends it, also with an input method (the browser holds the Enter that ends a
          composition back from the form). -->
-    <form class="add" onsubmit={submitLine} data-lists-add>
+    <form class="add" onsubmit={submitLine} data-lists-add bind:this={addBox} novalidate>
       <label class="field grow" data-hint={t('lists.add.hint')}>
         <span>{t('lists.add')}</span>
         <input
@@ -729,9 +741,12 @@
           disabled={!canWrite}
           onpaste={pasteLine}
           data-lists-line
+          {...invalidAttrs(incomplete.missing('add', line), 'lists-add-error')}
         />
       </label>
-      <button type="submit" disabled={!canWrite || adding || line.trim() === ''}>{t('lists.add.button')}</button>
+      <FieldError id="lists-add-error" text={incomplete.missing('add', line) ? t('form.line_required') : null} />
+      <!-- Locked while the line is on its way (`adding`) or the vault cannot be written to; an empty line is said at the field. -->
+      <button type="submit" disabled={!canWrite || adding}>{t('lists.add.button')}</button>
     </form>
 
     {#if lists.length === 0}
@@ -798,6 +813,9 @@
                   {#each otherLists as l (l.id)}<option value={l.id}>{markHidden(l.title)}</option>{/each}
                 </select>
               </label>
+              <!-- Locked while nothing is chosen or a write is on its way (`bulkOff`), and with no target: the target is the
+                   first other list until one is chosen (the effect above), so the select has no empty choice and there is no
+                   incomplete form to say at a field. -->
               <button type="button" disabled={bulkOff || bulkTo === ''} onclick={() => void bulk({ kind: 'relist', list: bulkTo })} data-bulk="relist"
                 >{t('lists.bulk.move')}</button
               >

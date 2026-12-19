@@ -642,6 +642,46 @@ describe('the tab Lists', () => {
     expect(root.querySelector('[data-lists-form="new"]')).not.toBeNull();
   });
 
+  it('says an empty name of a new or renamed list at the field, takes the focus there and writes nothing', async () => {
+    const { m, root } = await boot();
+    for (const kind of ['new', 'rename'] as const) {
+      root.querySelector<HTMLButtonElement>(`[data-lists-${kind}]`)!.click();
+      await settle();
+      const form = root.querySelector<HTMLFormElement>(`[data-lists-form="${kind}"]`)!;
+      const input = form.querySelector<HTMLInputElement>('input')!;
+      type(input, '   ');
+      expect(form.querySelector('button[type="submit"]')?.hasAttribute('disabled')).toBe(false);
+      form.requestSubmit();
+      await settle();
+      expect(input.getAttribute('aria-invalid'), kind).toBe('true');
+      const error = document.getElementById(input.getAttribute('aria-describedby') ?? '');
+      expect(error?.textContent?.trim(), kind).not.toBe('');
+      expect(document.activeElement, kind).toBe(input);
+      expect(sent(m), kind).toEqual([]);
+      // a name typed takes the words away
+      type(input, 'Neu');
+      expect(input.getAttribute('aria-invalid'), kind).toBeNull();
+      root.querySelector<HTMLButtonElement>('[data-lists-form] button[type="button"]')!.click();
+      await settle();
+    }
+  });
+
+  it('says an empty line at the field, takes the focus there and writes nothing', async () => {
+    const { m, root } = await boot();
+    const input = root.querySelector<HTMLInputElement>('[data-lists-line]')!;
+    const submit = root.querySelector<HTMLButtonElement>('[data-lists-add] button[type="submit"]')!;
+    expect(submit.disabled).toBe(false);
+    type(input, '  ');
+    root.querySelector<HTMLFormElement>('[data-lists-add]')!.requestSubmit();
+    await settle();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent?.trim()).not.toBe('');
+    expect(document.activeElement).toBe(input);
+    expect(sent(m)).toEqual([]);
+    type(input, 'Etwas');
+    expect(input.getAttribute('aria-invalid')).toBeNull();
+  });
+
   it('keeps what was typed into an open entry when a new version of it comes', async () => {
     const { m, root } = await boot();
     root.querySelector<HTMLButtonElement>('[data-entry="_list-support/a"] [data-entry-open]')!.click();
