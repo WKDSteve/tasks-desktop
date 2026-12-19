@@ -19,7 +19,8 @@
   // "Block" sent without a blocker says so at the field, with the focus there (lib/incomplete.svelte.ts); going on
   // without one is the other button. Both are locked only while a write is on its way (`app.locked`).
   const incomplete = new Incomplete<'blocker'>();
-  const missing = $derived(incomplete.missing('blocker', text));
+  // Missing is no id at all: spaces and commas alone are none either.
+  const missing = $derived(incomplete.tried === 'blocker' && ids().length === 0);
   const asking = $derived(app.blocking);
   const card = $derived(asking ? app.tasks.find((x) => x.id === asking.id) : undefined);
   // The suggestions are the tasks of the same area, one box of them: a vault has thousands.
