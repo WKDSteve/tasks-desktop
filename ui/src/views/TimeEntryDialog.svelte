@@ -85,7 +85,9 @@
   }
   function endAtNow(): void {
     if (!form) return;
-    form.end = nowClock();
+    const now = nowClock();
+    // nothing ends at 00:00: the field would read it as the end of the day (24:00), so it stays empty and the span says so
+    form.end = now === '00:00' ? '' : now;
     form.open = false;
     provisional = null;
   }

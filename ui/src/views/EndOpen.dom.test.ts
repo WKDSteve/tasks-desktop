@@ -44,8 +44,8 @@ afterEach(() => {
 });
 
 /** The form of a new entry on `date` from `start`, now being 2026-11-24 10:37 (local wall time). */
-async function form(date: string, start: string, grid: GridName = 'quarter', open = false): Promise<HTMLElement> {
-  made = make({ token: 't', now: new Date('2026-11-24T10:37:00').getTime() });
+async function form(date: string, start: string, grid: GridName = 'quarter', open = false, now = new Date('2026-11-24T10:37:00').getTime()): Promise<HTMLElement> {
+  made = make({ token: 't', now });
   made.hub.capabilities = ['time_entries', 'time_ops', ...(open ? ['time_open_entries'] : [])];
   made.hub.doc = snapshot([task('pub/a')]);
   await made.app.start(null);
@@ -147,6 +147,14 @@ describe('end open and end now', () => {
     click(root, '[data-time-end-now]');
     expect(end(root)).toBe('10:37');
     expect(root.querySelector('[data-time-save]')?.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('end now at exactly 00:00 sets no end of the day: the span says it is none', async () => {
+    const root = await form('2026-11-24', '09:10', 'quarter', false, new Date('2026-11-25T00:00:00').getTime());
+    click(root, '[data-time-end-now]');
+    expect(end(root)).toBe('');
+    expect(root.querySelector('#time-entry-bad')!.classList.contains('hidden')).toBe(false);
+    expect(root.querySelector('[data-time-save]')?.hasAttribute('disabled')).toBe(true);
   });
 
   it('start now and end now are always there for a timed entry: another day, before the beginning, an open one', async () => {
