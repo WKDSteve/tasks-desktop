@@ -5,7 +5,7 @@
 import type { Lang } from './i18n';
 
 const EN = {
-  'pathmap.intro': 'Each learning path a box, each project a frame around its paths, each requirement (requires:) an arrow to what builds on it. A hard requirement keeps a path from being finished (it waits); a soft one is a hint. The engine says what is met; the map only draws it.',
+  'pathmap.intro': 'Each learning path a box, each project a frame around its paths, each requirement (requires:) an arrow to what builds on it. A hard requirement keeps a path from being finished (it waits); a soft one is a hint. The engine says what is met. Drag a box onto another (a finger by its grip, or l and the keys) and the other builds on it; an arrow is a button with a menu: hard or soft, or take it away.',
   'pathmap.mode': 'Show as',
   'pathmap.mode.map': 'Map',
   'pathmap.mode.list': 'List',
@@ -70,17 +70,30 @@ const EN = {
   'pathmap.show_done': 'Show finished',
   'pathmap.chain_only': 'Only the chain of {title}',
   'pathmap.chain_all': 'Show the whole map',
-  'pathmap.keys': 'On the map: arrow keys along the chain (Alt: the next one), up and down in the stage, Space holds the chain, f shows only it, Esc lets go, / finds, + and - zoom.',
+  'pathmap.keys': 'On the map: arrow keys along the chain (Alt: the next one), up and down in the stage, Space holds the chain, f shows only it, Esc lets go, / finds, + and - zoom. l on a box joins it: the keys go to the path that is to build on it, Enter makes it hard, Alt+Enter soft, Esc stops. On an arrow Enter opens its menu, Delete takes it away.',
   'hint.form.pathmap.mode': 'The map draws the paths as boxes with arrows; the list says the same as a table, for a narrow window and a screen reader. Kept on this device.',
   'hint.form.pathmap.project': 'Only the paths of one project; arrows from outside it are left out.',
   'hint.form.pathmap.hide_done': 'Leaves the finished paths and projects out of the map and the list. Kept on this device.',
+  'pathmap.link.start': 'Joining {from}: go with the arrow keys to the path that is to build on it, Enter makes it hard, Alt+Enter soft, Esc stops.',
+  'pathmap.link.drag': 'Drop {from} on the path that is to build on it (Alt: soft).',
+  'pathmap.link.hard': '{to} will need {from} (hard).',
+  'pathmap.link.soft': '{to} will build on {from} (soft).',
+  'pathmap.link.others': 'The gate is one for all requirements of a path: its {n} other ones turn {gate} too.',
+  'pathmap.link.cannot': '{to} cannot build on {from}: it is finished, it is the same path, or it names it already.',
+  'pathmap.edge.label': 'Arrow from {from} to {to}, {gate}, {state}',
+  'pathmap.edge.harden': 'Make hard',
+  'pathmap.edge.soften': 'Make soft',
+  'pathmap.edge.all': 'for all {n} requirements of {to}',
+  'pathmap.edge.remove': 'Remove',
+  'pathmap.edge.open_to': 'Open {title}',
+  'hint.ui.pathmap.grip': 'Drag with a finger onto the path that is to build on this one.',
   'hint.form.pathmap.search': 'Shows the first path whose title holds the text, with its chain; Enter goes to it.',
 } as const;
 
 export type PathMapKey = keyof typeof EN;
 
 const DE: Record<PathMapKey, string> = {
-  'pathmap.intro': 'Jeder Lernpfad eine Box, jedes Projekt ein Rahmen um seine Pfade, jede Voraussetzung (requires:) ein Pfeil zu dem, was darauf aufbaut. Eine harte Voraussetzung hält einen Pfad vom Abschluss ab (er wartet); eine weiche ist ein Hinweis. Was erfüllt ist, sagt die Engine; die Karte zeichnet es nur.',
+  'pathmap.intro': 'Jeder Lernpfad eine Box, jedes Projekt ein Rahmen um seine Pfade, jede Voraussetzung (requires:) ein Pfeil zu dem, was darauf aufbaut. Eine harte Voraussetzung hält einen Pfad vom Abschluss ab (er wartet); eine weiche ist ein Hinweis. Was erfüllt ist, sagt die Engine. Eine Box auf eine andere ziehen (mit dem Finger am Griff, oder l und die Tasten), und die andere baut darauf auf; ein Pfeil ist ein Knopf mit Menü: hart oder weich, oder lösen.',
   'pathmap.mode': 'Zeigen als',
   'pathmap.mode.map': 'Karte',
   'pathmap.mode.list': 'Liste',
@@ -145,10 +158,23 @@ const DE: Record<PathMapKey, string> = {
   'pathmap.show_done': 'Fertige einblenden',
   'pathmap.chain_only': 'Nur die Kette von {title}',
   'pathmap.chain_all': 'Ganze Karte zeigen',
-  'pathmap.keys': 'Auf der Karte: Pfeiltasten entlang der Kette (Alt: die nächste), hoch und runter in der Stufe, Leertaste hält die Kette, f zeigt nur sie, Esc löst, / sucht, + und - zoomen.',
+  'pathmap.keys': 'Auf der Karte: Pfeiltasten entlang der Kette (Alt: die nächste), hoch und runter in der Stufe, Leertaste hält die Kette, f zeigt nur sie, Esc löst, / sucht, + und - zoomen. l auf einer Box verbindet sie: die Tasten gehen zum Pfad, der darauf aufbauen soll, Enter macht es hart, Alt+Enter weich, Esc bricht ab. Auf einem Pfeil öffnet Enter sein Menü, Entf löst ihn.',
   'hint.form.pathmap.mode': 'Die Karte zeichnet die Pfade als Boxen mit Pfeilen; die Liste sagt dasselbe als Tabelle, für ein schmales Fenster und einen Screenreader. Je Gerät gemerkt.',
   'hint.form.pathmap.project': 'Nur die Pfade eines Projekts; Pfeile von außerhalb fallen weg.',
   'hint.form.pathmap.hide_done': 'Lässt die fertigen Pfade und Projekte aus Karte und Liste weg. Je Gerät gemerkt.',
+  'pathmap.link.start': '{from} verbinden: mit den Pfeiltasten zum Pfad, der darauf aufbauen soll, Enter macht es hart, Alt+Enter weich, Esc bricht ab.',
+  'pathmap.link.drag': '{from} auf den Pfad fallen lassen, der darauf aufbauen soll (Alt: weich).',
+  'pathmap.link.hard': '{to} wird {from} brauchen (hart).',
+  'pathmap.link.soft': '{to} wird auf {from} aufbauen (weich).',
+  'pathmap.link.others': 'Hart oder weich gilt für alle Voraussetzungen eines Pfads: seine {n} anderen werden auch {gate}.',
+  'pathmap.link.cannot': '{to} kann nicht auf {from} aufbauen: er ist fertig, derselbe Pfad, oder nennt ihn schon.',
+  'pathmap.edge.label': 'Pfeil von {from} zu {to}, {gate}, {state}',
+  'pathmap.edge.harden': 'Hart machen',
+  'pathmap.edge.soften': 'Weich machen',
+  'pathmap.edge.all': 'für alle {n} Voraussetzungen von {to}',
+  'pathmap.edge.remove': 'Lösen',
+  'pathmap.edge.open_to': '{title} öffnen',
+  'hint.ui.pathmap.grip': 'Mit dem Finger auf den Pfad ziehen, der auf diesem aufbauen soll.',
   'hint.form.pathmap.search': 'Zeigt den ersten Pfad, dessen Titel den Text enthält, mit seiner Kette; Enter springt hin.',
 };
 

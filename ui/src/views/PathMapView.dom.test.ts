@@ -6,7 +6,7 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
-import type { PathEntry, PathProgress, Snapshot } from '../lib/contract';
+import type { PathEntry, PathProgress, Result, Snapshot } from '../lib/contract';
 import PathMapView from './PathMapView.svelte';
 
 type Made = ReturnType<typeof make>;
@@ -79,10 +79,10 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-async function show(opts: { requires?: boolean; prefs?: Map<string, string>; openWindow?: (route: string) => boolean; items?: PathEntry[] } = {}) {
+async function show(opts: { requires?: boolean; prefs?: Map<string, string>; openWindow?: (route: string) => boolean; items?: PathEntry[]; caps?: string[] } = {}) {
   const m = make({ token: 't', ...(opts.prefs ? { prefs: opts.prefs } : {}), ...(opts.openWindow ? { openWindow: opts.openWindow } : {}) });
   made = m;
-  m.hub.capabilities = ['paths', 'path', ...(opts.requires === false ? [] : ['requires'])];
+  m.hub.capabilities = ['paths', 'path', ...(opts.requires === false ? [] : ['requires']), ...(opts.caps ?? [])];
   m.hub.doc = withProjects();
   m.hub.pathsDoc = { kind: 'tasks.paths', rev: 'p1', digest: 'd', items: opts.items ?? ITEMS, incomplete: [] };
   await m.app.start(null);
@@ -234,5 +234,163 @@ describe('PathMapView', () => {
     await settle();
     expect(m.app.filter.areas).toEqual([]);
     await vi.waitFor(() => expect(page.querySelector('.scope-note')).toBeNull());
+  });
+});
+
+// Changing what a path builds on from the map: one `path_set` (a project: `project_set`) at the one that builds on it,
+// on the version read; the engine judges it (a circle is refused with its words, shown in the toast).
+describe('PathMapView: setting and taking away requirements', () => {
+  const EDIT = ['path_set', 'project_set'];
+  const versioned = ITEMS.map((p) => ({ ...p, etag: `sha256:${p.slug}` }));
+  const edit = (opts: { items?: PathEntry[] } = {}) => show({ caps: EDIT, items: opts.items ?? versioned });
+  const lastOp = (m: Made) => m.hub.sent.at(-1)?.ops[0];
+  const hit = (page: HTMLElement, key: string) => page.querySelector<SVGPathElement>(`path.hit[data-edge-hit="${key}"]`);
+  const note = (page: HTMLElement) => page.querySelector('[data-pathmap-link-note]')!.textContent;
+  // jsdom has no DragEvent: an Event with the keys a drag carries.
+  const drag = (el: Element, type: string, init: { altKey?: boolean } = {}) => {
+    const ev = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'altKey', { value: init.altKey ?? false });
+    el.dispatchEvent(ev);
+    return ev;
+  };
+
+  it('l and the keys make the box chosen build on the first, hard; the arrow to come is drawn while it is chosen', async () => {
+    const { m, page } = await edit();
+    const ohm = box(page, 'lib/ohm')!;
+    ohm.focus();
+    await settle();
+    await key(ohm, 'l');
+    expect(note(page)).toContain('Ohm verbinden');
+    box(page, 'lib/gatter')!.focus();
+    await settle();
+    expect(note(page)).toBe('Gatter wird Ohm brauchen (hart).');
+    expect(page.querySelector('[data-pathmap-preview]')).not.toBeNull();
+    expect(box(page, 'lib/gatter')!.classList.contains('link-to')).toBe(true);
+    await key(box(page, 'lib/gatter')!, 'Enter');
+    expect(lastOp(m)).toEqual({ op: 'path_set', id: 'lib/gatter', patch: { requires: ['lib/ohm'], requires_gate: 'hard' }, if_match: 'sha256:gatter' });
+    // the Enter set the arrow, it did not open the path
+    expect(m.app.view).not.toBe('paths');
+    expect(page.querySelector('[data-pathmap-preview]')).toBeNull();
+  });
+
+  it('Alt+Enter makes it soft; a box that cannot take it is said, and Enter there does nothing; Esc stops', async () => {
+    const { m, page } = await edit();
+    const sent = m.hub.sent.length;
+    const frei = box(page, 'lib/frei')!;
+    frei.focus();
+    await settle();
+    await key(frei, 'l');
+    // Grundlagen is finished: no file to change
+    box(page, 'lib/grund')!.focus();
+    await settle();
+    expect(note(page)).toContain('Grundlagen kann nicht auf Frei aufbauen');
+    await key(box(page, 'lib/grund')!, 'Enter');
+    expect(m.hub.sent.length).toBe(sent);
+    await key(box(page, 'lib/grund')!, 'Escape');
+    expect(note(page)).toBe('');
+    // again, soft this time, onto Gatter
+    frei.focus();
+    await settle();
+    await key(frei, 'l');
+    box(page, 'lib/gatter')!.focus();
+    await settle();
+    await key(box(page, 'lib/gatter')!, 'Enter', { altKey: true });
+    expect(lastOp(m)).toEqual({ op: 'path_set', id: 'lib/gatter', patch: { requires: ['lib/frei'] }, if_match: 'sha256:gatter' });
+  });
+
+  it('a hard arrow onto a path whose requirements are soft says that they all turn hard', async () => {
+    const two = versioned.map((p) =>
+      p.slug === 'frei' ? { ...p, requires: [...(p.requires ?? []), { id: 'lib/grund', gate: 'soft' as const, kind: 'path' as const, met: true }] } : p,
+    );
+    const { page } = await edit({ items: two });
+    const gatter = box(page, 'lib/gatter')!;
+    gatter.focus();
+    await settle();
+    await key(gatter, 'l');
+    box(page, 'lib/frei')!.focus();
+    await settle();
+    expect(note(page)).toBe('Frei wird Gatter brauchen (hart). Hart oder weich gilt für alle Voraussetzungen eines Pfads: seine 2 anderen werden auch hart.');
+  });
+
+  it('a box dropped on another joins them (Alt: soft); a drop on one that cannot take it is not taken', async () => {
+    const { m, page } = await edit();
+    const sent = m.hub.sent.length;
+    const ohm = box(page, 'lib/ohm')!;
+    expect(ohm.draggable).toBe(true);
+    drag(ohm, 'dragstart');
+    await settle();
+    expect(note(page)).toContain('Ohm auf den Pfad fallen lassen');
+    // over itself: nothing to drop on (the default is not prevented)
+    expect(drag(ohm, 'dragover').defaultPrevented).toBe(false);
+    const over = drag(box(page, 'lib/gatter')!, 'dragover', { altKey: true });
+    await settle();
+    expect(over.defaultPrevented).toBe(true);
+    expect(note(page)).toBe('Gatter wird auf Ohm aufbauen (weich).');
+    drag(box(page, 'lib/gatter')!, 'drop', { altKey: true });
+    await settle();
+    expect(lastOp(m)).toEqual({ op: 'path_set', id: 'lib/gatter', patch: { requires: ['lib/ohm'] }, if_match: 'sha256:gatter' });
+    expect(m.hub.sent.length).toBe(sent + 1);
+    drag(ohm, 'dragend');
+    await settle();
+    expect(note(page)).toBe('');
+  });
+
+  it('an arrow is a control: Delete takes it away, Enter opens its menu, which turns it hard; Tab reaches the arrows of its box', async () => {
+    const { m, page } = await edit();
+    const arrow = hit(page, 'p:lib/ohm>p:lib/frei')!;
+    expect(arrow.getAttribute('role')).toBe('button');
+    expect(arrow.getAttribute('aria-label')).toBe('Pfeil von Ohm zu Frei, weich, offen');
+    // the Tab key reaches the arrows of the box it lands on (Grundlagen, the first in reading order), not the others
+    expect(hit(page, 'p:lib/grund>p:lib/ohm')!.getAttribute('tabindex')).toBe('0');
+    expect(arrow.getAttribute('tabindex')).toBe('-1');
+    await key(arrow, 'Delete');
+    expect(lastOp(m)).toEqual({ op: 'path_set', id: 'lib/frei', patch: { requires: null }, if_match: 'sha256:frei' });
+    await key(hit(page, 'p:lib/ohm>p:lib/frei')!, 'Enter');
+    const menu = page.querySelector('[data-pathmap-edge-menu]')!;
+    expect(menu.getAttribute('aria-label')).toBe('Pfeil von Ohm zu Frei, weich, offen');
+    const toggle = menu.querySelector<HTMLButtonElement>('[data-edge-toggle]')!;
+    expect(toggle.textContent).toBe('Hart machen');
+    toggle.click();
+    await settle();
+    expect(lastOp(m)).toEqual({ op: 'path_set', id: 'lib/frei', patch: { requires_gate: 'hard' }, if_match: 'sha256:frei' });
+    expect(page.querySelector('[data-pathmap-edge-menu]')).toBeNull();
+  });
+
+  it("an arrow between projects is a project's: project_set at the project that builds on it", async () => {
+    const { m, page } = await edit();
+    await key(hit(page, 'j:lib/basis>j:lib/oben')!, 'Delete');
+    expect(lastOp(m)).toEqual({ op: 'project_set', id: 'lib/oben', patch: { requires: null } });
+  });
+
+  it("the engine's refusal of a circle is shown in its words", async () => {
+    const { m, page } = await edit();
+    m.hub.next_ops = {
+      kind: 'tasks.result',
+      ok: false,
+      dry_run: false,
+      results: [{ n: 1, op: 'path_set', id: 'lib/gatter', ok: false, error: { code: 'invalid_argument', message: 'requires: lib/gatter -> lib/ohm -> lib/gatter is a circle' } }],
+    } as unknown as Result;
+    const ohm = box(page, 'lib/ohm')!;
+    ohm.focus();
+    await settle();
+    await key(ohm, 'l');
+    box(page, 'lib/gatter')!.focus();
+    await settle();
+    await key(box(page, 'lib/gatter')!, 'Enter');
+    expect(lastOp(m)).toMatchObject({ op: 'path_set', id: 'lib/gatter' });
+    await vi.waitFor(() => expect(m.app.toast?.text).toContain('lib/gatter -> lib/ohm -> lib/gatter is a circle'));
+  });
+
+  it('without path_set nothing is offered: no drag, no l, no arrow controls', async () => {
+    const { m, page } = await show({ items: versioned });
+    const ohm = box(page, 'lib/ohm')!;
+    expect(ohm.draggable).toBe(false);
+    expect(ohm.querySelector('.grip')).toBeNull();
+    ohm.focus();
+    await settle();
+    await key(ohm, 'l');
+    expect(note(page)).toBe('');
+    expect(page.querySelector('path.hit')).toBeNull();
+    expect(m.hub.sent).toHaveLength(0);
   });
 });

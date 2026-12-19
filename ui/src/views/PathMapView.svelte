@@ -2,9 +2,13 @@
   // The competence map of the learning paths (concept "Kompetenzkarte"): each path a box coloured by its stage, each
   // project a frame around its paths, each requirement (`requires`) an arrow from it to what builds on it, hard ones
   // solid with a filled head, soft ones dashed with an open one. Stage, waiting, met and the circles are the engine's
-  // (`tasks.paths` with `include_done`, capability `requires`; WEB-13); lib/pathMap.ts lays them out. Read only: a box
-  // opens its path, a frame's title its project. The boxes are buttons over a picture of the arrows (aria-hidden), one
-  // stop of the Tab key (the arrow keys walk the chain); the list beside it says the same as a table.
+  // (`tasks.paths` with `include_done`, capability `requires`; WEB-13); lib/pathMap.ts lays them out. A box opens its
+  // path, a frame's title its project. The boxes are buttons over a picture of the arrows (aria-hidden), one stop of
+  // the Tab key (the arrow keys walk the chain); the list beside it says the same as a table.
+  // A box dropped on another (the mouse, or a finger by its grip), or `l` and then the keys, makes the other build on
+  // it: hard, or soft with Alt; the arrow to come is drawn dashed while it is chosen. An arrow is a control too (a
+  // click, or Enter on it: a small menu; Delete takes it away). Each is one `path_set`/`project_set` at the one that
+  // builds on it (lib/pathMapEdit.ts); the engine refuses a circle and the page shows its words.
   import { tick, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
@@ -17,9 +21,12 @@
   import { scopeOf } from '../lib/learnScope';
   import { shownIcon } from '../lib/icons';
   import { markHidden } from '../lib/text';
+  import { createGrip, farEnough, placeAt, type PointerDragEvent } from '../lib/pointerDrag';
+  import { canRequire, editRequireOp, gateOf, othersOf, requireOp, type RequireAction, type RequireHolder } from '../lib/pathMapEdit';
   import {
     besideBox,
     chainOf,
+    curve,
     dependentsOf,
     HEAD,
     layoutPathMap,
@@ -175,6 +182,24 @@
   function onBoxKey(e: KeyboardEvent, box: MapBox): void {
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
     const handled = (): void => e.preventDefault();
+    if (linking?.by === 'keys') {
+      if (e.key === 'Escape') {
+        handled();
+        e.stopPropagation();
+        linking = null;
+        return;
+      }
+      if (e.key === 'Enter') {
+        // Not the click of the button: Enter sets the arrow (or does nothing on a box it cannot be set to).
+        handled();
+        if (linking.to !== null) void connect(e.altKey);
+        return;
+      }
+    } else if (e.key === 'l' && plain && canStart(box)) {
+      handled();
+      linking = { from: box.key, to: null, over: null, soft: false, by: 'keys' };
+      return;
+    }
     switch (e.key) {
       case 'Enter':
         handled();
@@ -300,7 +325,7 @@
   let drag: { x: number; y: number; left: number; top: number; id: number } | null = null;
   function onPointerDown(e: PointerEvent): void {
     if (e.button !== 0 || e.pointerType === 'touch' || !scroller) return;
-    if ((e.target as Element).closest('button, a, input, select')) return;
+    if ((e.target as Element).closest('button, a, input, select, [data-edge-hit]')) return;
     drag = { x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, id: e.pointerId };
     scroller.setPointerCapture(e.pointerId);
   }
@@ -334,6 +359,265 @@
       e.preventDefault();
       search = '';
     }
+  }
+
+  // -- what a path builds on, changed on the map --
+
+  const canEditPaths = $derived(withRequires && app.can('path_set') && !app.readOnly);
+  const canEditProjects = $derived(withRequires && app.can('project_set') && !app.readOnly);
+
+  /** The open path (`p:`) or project (`j:`) of a key, as a write needs it; null where nothing can be changed. */
+  function holderOf(key: string): RequireHolder | null {
+    const id = key.slice(2);
+    let from: { requires?: PathEntry['requires']; requires_gate?: PathEntry['requires_gate']; etag?: string } | undefined;
+    let kind: RequireHolder['kind'];
+    let done = false;
+    if (key.startsWith('p:') && canEditPaths) {
+      const entry = paths.get(id);
+      from = entry;
+      kind = 'path';
+      done = entry !== undefined && stageOf(entry) === 'done';
+    } else if (key.startsWith('j:') && canEditProjects) {
+      from = app.snapshot?.projects.find((p) => p.id === id);
+      kind = 'project';
+    } else return null;
+    if (!from) return null;
+    return {
+      kind,
+      id,
+      ...(from.requires ? { requires: from.requires } : {}),
+      ...(from.requires_gate ? { requires_gate: from.requires_gate } : {}),
+      ...(from.etag ? { etag: from.etag } : {}),
+      ...(done ? { done } : {}),
+    };
+  }
+
+  /** A join on its way: from which box, to which (once one is chosen that can take it), and by what. */
+  let linking = $state<{ from: string; to: string | null; over: string | null; soft: boolean; by: 'keys' | 'drag' | 'finger' } | null>(null);
+  const canStart = (box: MapBox): boolean => box.kind === 'path' && canEditPaths && !app.locked;
+
+  /** Whether the box `to` can be made to build on the one being joined. */
+  function canTake(to: string): boolean {
+    if (linking === null || !to.startsWith('p:')) return false;
+    const holder = holderOf(to);
+    return holder !== null && canRequire(holder, linking.from.slice(2));
+  }
+
+  function choose(to: string | null, soft = linking?.soft ?? false): void {
+    if (!linking) return;
+    linking = { ...linking, to: to !== null && canTake(to) ? to : null, over: to, soft };
+  }
+
+  async function connect(soft: boolean): Promise<void> {
+    const join = linking;
+    linking = null;
+    if (!join || join.to === null) return;
+    const holder = holderOf(join.to);
+    const op = holder ? requireOp(holder, join.from.slice(2), soft ? 'soft' : 'hard') : null;
+    if (!op || app.refusesKeyWrite()) return;
+    await app.write([op]);
+    // The arrow is drawn anew: the keys go on from the path that builds on it.
+    void focusBox(join.to);
+  }
+
+  // The arrow to come, laid as the others are.
+  const preview = $derived.by(() => {
+    const join = linking;
+    if (!join || join.to === null) return null;
+    const a = boxAt.get(join.from);
+    const b = boxAt.get(join.to);
+    return a && b ? curve(a, b) : null;
+  });
+
+  // What the join will do, in words (a screen reader hears it as the target changes).
+  const linkNote = $derived.by(() => {
+    const join = linking;
+    if (!join) return '';
+    const from = markHidden(titleOf(join.from.slice(2)));
+    if (join.to === null) {
+      if (join.over !== null && join.over !== join.from) return t('pathmap.link.cannot', { from, to: markHidden(titleOf(join.over.slice(2))) });
+      return t(join.by === 'keys' ? 'pathmap.link.start' : 'pathmap.link.drag', { from });
+    }
+    const to = markHidden(titleOf(join.to.slice(2)));
+    const gate = join.soft ? 'soft' : 'hard';
+    const holder = holderOf(join.to);
+    const others = holder ? othersOf(holder, join.from.slice(2), gate) : 0;
+    const said = t(join.soft ? 'pathmap.link.soft' : 'pathmap.link.hard', { from, to });
+    return others > 0 ? `${said} ${t('pathmap.link.others', { n: others, gate: t(join.soft ? 'pathmap.soft' : 'pathmap.hard') })}` : said;
+  });
+
+  // The mouse: HTML5 drag, a drop on a box joins.
+  function onDragStart(e: DragEvent, box: MapBox): void {
+    if (!canStart(box)) {
+      e.preventDefault();
+      return;
+    }
+    e.dataTransfer?.setData('text/plain', box.id);
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'link';
+    linking = { from: box.key, to: null, over: null, soft: false, by: 'drag' };
+  }
+  function onDragOver(e: DragEvent, box: MapBox): void {
+    if (linking?.by !== 'drag') return;
+    if (!canTake(box.key)) {
+      if (linking.over !== box.key) choose(box.key);
+      return;
+    }
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'link';
+    if (linking.to !== box.key || linking.soft !== e.altKey) choose(box.key, e.altKey);
+  }
+  function onDrop(e: DragEvent, box: MapBox): void {
+    if (linking?.by !== 'drag') return;
+    e.preventDefault();
+    choose(box.key, e.altKey);
+    void connect(e.altKey);
+  }
+  function onDragEnd(): void {
+    if (linking?.by === 'drag') linking = null;
+  }
+
+  // A finger or a pen, by the grip of a box (HTML5 drag does not start on a touch screen).
+  let fingerFrom = { x: 0, y: 0 };
+  const grip = createGrip(
+    () => onFinger,
+    () => app.locked,
+  );
+  function onFinger(e: PointerDragEvent): void {
+    if (e.phase === 'start') {
+      fingerFrom = { x: e.x, y: e.y };
+      linking = { from: e.id, to: null, over: null, soft: false, by: 'finger' };
+      return;
+    }
+    if (linking?.by !== 'finger' || linking.from !== e.id) return;
+    if (e.phase === 'move') {
+      const on = farEnough(fingerFrom, e) ? placeAt(document, e.x, e.y, 'data-box-key') : null;
+      choose(on);
+      return;
+    }
+    if (e.phase === 'end' && linking.to !== null) void connect(false);
+    else linking = null;
+  }
+
+  // -- the arrows as controls --
+
+  const frameOf = $derived(new Map(map.frames.flatMap((f) => f.members.map((m) => [m, f.key] as const))));
+  /** The arrows that can be changed: at an open path or project that names the requirement. */
+  const editable = $derived(
+    map.edges.filter((e) => {
+      const holder = holderOf(e.to);
+      return holder !== null && editRequireOp(holder, e.from.slice(2), 'remove') !== null;
+    }),
+  );
+  // The arrows of the box the Tab key lands on (its own and its frame's) follow it in the order of the Tab key.
+  const tabbable = (e: MapEdge): boolean =>
+    tabStop !== null && [e.from, e.to].some((k) => k === tabStop || k === frameOf.get(tabStop));
+
+  function edgeLabel(e: MapEdge): string {
+    return t('pathmap.edge.label', {
+      from: markHidden(titleOf(e.from.slice(2))),
+      to: markHidden(titleOf(e.to.slice(2))),
+      gate: t(e.gate === 'hard' ? 'pathmap.hard' : 'pathmap.soft'),
+      state: t(e.met ? 'pathmap.met' : 'pathmap.open'),
+    });
+  }
+
+  /** The menu of one arrow, where it was asked for (in the frame of the canvas, the zoom applied). */
+  let menu = $state<{ edge: MapEdge; x: number; y: number } | null>(null);
+  let menuBox: HTMLDivElement | undefined = $state();
+  let canvasBox: HTMLDivElement | undefined = $state();
+  const hitOf = (e: MapEdge): SVGPathElement | null => canvasBox?.querySelector<SVGPathElement>(`path.hit[data-edge-hit="${CSS.escape(e.key)}"]`) ?? null;
+
+  function openMenu(e: MapEdge, at?: { clientX: number; clientY: number }): void {
+    let x = 0;
+    let y = 0;
+    if (at && canvasBox) {
+      const frame = canvasBox.getBoundingClientRect();
+      x = at.clientX - frame.left;
+      y = at.clientY - frame.top;
+    } else {
+      // From the keyboard: at the middle of the arrow (jsdom measures no path: then at its start).
+      const hit = hitOf(e);
+      const mid = hit && typeof hit.getTotalLength === 'function' ? hit.getPointAtLength(hit.getTotalLength() / 2) : { x: 0, y: 0 };
+      x = mid.x * zoom;
+      y = mid.y * zoom;
+    }
+    menu = { edge: e, x, y };
+    requestAnimationFrame(() => menuBox?.querySelector<HTMLElement>('button')?.focus());
+  }
+
+  function closeMenu(back = true): void {
+    const e = menu?.edge;
+    menu = null;
+    if (back && e) hitOf(e)?.focus();
+  }
+
+  async function act(e: MapEdge, action: RequireAction): Promise<void> {
+    menu = null;
+    const holder = holderOf(e.to);
+    const op = holder ? editRequireOp(holder, e.from.slice(2), action) : null;
+    if (!op || app.refusesKeyWrite()) return;
+    await app.write([op]);
+    // The arrow is gone or drawn anew: the keys go on from the box it ended at (a frame: the box it started at).
+    void focusBox(boxAt.has(e.to) ? e.to : boxAt.has(e.from) ? e.from : null);
+  }
+
+  function onHitKey(ev: KeyboardEvent, e: MapEdge): void {
+    if (ev.key === 'Delete' || ev.key === 'Backspace') {
+      ev.preventDefault();
+      void act(e, 'remove');
+    } else if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      openMenu(e);
+    } else if (ev.key === 'Escape' && menu) {
+      // The menu takes the focus a frame after it opened: an Escape before that is still on the arrow.
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeMenu();
+    }
+  }
+
+  function onMenuKey(ev: KeyboardEvent): void {
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeMenu();
+    }
+  }
+
+  // A press inside the menu: WebKit does not give a pressed button the focus, the focus leaves the menu, and the menu
+  // must not close before the click arrives.
+  let pressing = false;
+  function onMenuFocusOut(ev: FocusEvent): void {
+    const next = ev.relatedTarget as Node | null;
+    if (pressing || (next && menuBox?.contains(next))) return;
+    closeMenu(false);
+  }
+  // A press outside the open menu closes it.
+  $effect(() => {
+    if (!menu) return;
+    const down = (ev: PointerEvent): void => {
+      pressing = !!menuBox?.contains(ev.target as Node);
+      if (!pressing) closeMenu(false);
+    };
+    const up = (): void => {
+      // After the click of this press (a click comes after pointerup, in the same task).
+      setTimeout(() => (pressing = false));
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    return () => {
+      pressing = false;
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+    };
+  });
+
+  /** The words of the menu's switch: the gate turned round, and for how many when the file names more than one. */
+  function toggleWord(e: MapEdge): string {
+    const holder = holderOf(e.to);
+    const word = t(holder && gateOf(holder) === 'hard' ? 'pathmap.edge.soften' : 'pathmap.edge.harden');
+    const n = holder?.requires?.length ?? 0;
+    return n > 1 ? `${word} (${t('pathmap.edge.all', { n, to: markHidden(titleOf(e.to.slice(2))) })})` : word;
   }
 
   // Words.
@@ -405,7 +689,7 @@
   {:else}<span aria-hidden="true">{STAGE_SYMBOL[stage]}</span>{/if}
 {/snippet}
 
-<section class="pathmap" aria-label={t('nav.pathmap')} bind:clientWidth={width}>
+<section class="pathmap" aria-label={t('nav.pathmap')} aria-busy={app.saving} bind:clientWidth={width}>
   <header class="intro">
     <div class="head">
       <h2>{t('nav.pathmap')}</h2>
@@ -503,6 +787,8 @@
         {/each}
       </ul>
       <p class="sr">{t('pathmap.keys')}</p>
+      <!-- Always there (empty while nothing is joined): a drag that starts does not push the map down under the pointer. -->
+      <p class="link-note" role="status" data-pathmap-link-note>{linkNote}</p>
       <div
         class="scroller"
         bind:this={scroller}
@@ -512,9 +798,13 @@
         onpointermove={onPointerMove}
         onpointerup={onPointerUp}
         onpointercancel={onPointerUp}
+        onfocusout={(e) => {
+          // The keys left the map: a join by the keys stops (it would wait unseen).
+          if (linking?.by === 'keys' && !scroller?.contains(e.relatedTarget as Node | null)) linking = null;
+        }}
         data-pathmap
       >
-        <div class="canvas" style:width="{map.width * zoom}px" style:height="{map.height * zoom}px">
+        <div class="canvas" bind:this={canvasBox} style:width="{map.width * zoom}px" style:height="{map.height * zoom}px">
           <div class="plane" class:compact style:width="{map.width}px" style:height="{map.height}px" style:transform="scale({zoom})">
             {#each map.columnX as x, i (i)}
               <span class="column" aria-hidden="true" style:left="{x}px" style:top="{HEAD - 24}px" style:width="{map.boxW}px">{t('pathmap.column', { n: i + 1 })}</span>
@@ -567,6 +857,7 @@
                   data-edge={edge.key}
                 />
               {/each}
+              {#if preview}<path d={preview} class="edge soft preview" marker-end="url(#pathmap-soft-warn)" data-pathmap-preview />{/if}
             </svg>
             {#each map.boxes as box (box.key)}
               {@const entry = box.entry}
@@ -576,6 +867,8 @@
                 class="box {box.kind === 'ghost' ? 'ghost' : stage}"
                 class:dim={dim(box.key)}
                 class:found={found === box.key}
+                class:link-from={linking?.from === box.key}
+                class:link-to={linking?.to === box.key}
                 style:left="{box.x}px"
                 style:top="{box.y}px"
                 style:width="{box.w}px"
@@ -585,9 +878,18 @@
                 aria-pressed={held === box.key ? 'true' : undefined}
                 title={entry ? markHidden(entry.title) : box.id}
                 data-box={box.id}
+                data-box-key={box.key}
                 data-stage={stage ?? 'ghost'}
+                draggable={canStart(box)}
                 use:register={box.key}
-                onclick={(e) => box.kind === 'path' && open(box, e.ctrlKey || e.metaKey)}
+                onclick={(e) => {
+                  linking = null;
+                  if (box.kind === 'path') open(box, e.ctrlKey || e.metaKey);
+                }}
+                ondragstart={(e) => onDragStart(e, box)}
+                ondragover={(e) => onDragOver(e, box)}
+                ondrop={(e) => onDrop(e, box)}
+                ondragend={onDragEnd}
                 onauxclick={(e) => {
                   if (e.button === 1) {
                     e.preventDefault();
@@ -600,6 +902,7 @@
                 onfocus={() => {
                   focusKey = box.key;
                   lastFocused = box.key;
+                  if (linking?.by === 'keys') choose(box.key === linking.from ? null : box.key);
                 }}
                 onblur={() => focusKey === box.key && (focusKey = null)}
                 onpointerenter={() => (hover = box.key)}
@@ -626,10 +929,71 @@
                     >
                   {/if}
                   {#if softOpen(entry)}<span class="hint" aria-hidden="true">!</span>{/if}
+                  {#if canStart(box)}
+                    <!-- A finger joins by this grip (the keys have l, the mouse drags the whole box). -->
+                    <span
+                      class="grip"
+                      data-hint={t('hint.ui.pathmap.grip')}
+                      role="presentation"
+                      aria-hidden="true"
+                      onpointerdown={(e) => grip(e, box.key, 'start')}
+                      onpointermove={(e) => grip(e, box.key, 'move')}
+                      onpointerup={(e) => grip(e, box.key, 'end')}
+                      onpointercancel={(e) => grip(e, box.key, 'cancel')}>⠿</span
+                    >
+                  {/if}
                 {/if}
               </button>
             {/each}
+            {#if editable.length > 0}
+              <!-- After the boxes in the order of the Tab key (a box, then its arrows), drawn under them. -->
+              <svg class="hits" width={map.width} height={map.height}>
+                {#each editable as edge (edge.key)}
+                  <path
+                    class="hit"
+                    role="button"
+                    tabindex={tabbable(edge) ? 0 : -1}
+                    aria-label={edgeLabel(edge)}
+                    aria-haspopup="true"
+                    aria-expanded={menu?.edge.key === edge.key}
+                    data-edge-hit={edge.key}
+                    d={edge.d}
+                    onclick={(e) => openMenu(edge, e)}
+                    onkeydown={(e) => onHitKey(e, edge)}
+                  />
+                {/each}
+              </svg>
+            {/if}
           </div>
+          {#if menu}
+            {@const edge = menu.edge}
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <!-- Escape of any of its buttons closes the menu, and leaving it with Tab does: the group listens for them. -->
+            <div
+              class="edge-menu"
+              role="group"
+              aria-label={edgeLabel(edge)}
+              style:left="{menu.x}px"
+              style:top="{menu.y}px"
+              bind:this={menuBox}
+              onkeydown={onMenuKey}
+              onfocusout={onMenuFocusOut}
+              data-pathmap-edge-menu
+            >
+              <button type="button" class="item" onclick={() => act(edge, 'toggle')} data-edge-toggle>{toggleWord(edge)}</button>
+              <button type="button" class="item" onclick={() => act(edge, 'remove')} data-edge-remove>{t('pathmap.edge.remove')}</button>
+              {#if edge.to.startsWith('p:')}
+                <button
+                  type="button"
+                  class="item"
+                  onclick={() => {
+                    menu = null;
+                    app.openPath(edge.to.slice(2));
+                  }}>{t('pathmap.edge.open_to', { title: markHidden(titleOf(edge.to.slice(2))) })}</button
+                >
+              {/if}
+            </div>
+          {/if}
         </div>
       </div>
     {:else}
@@ -753,7 +1117,7 @@
     min-width: 3.5em;
     text-align: center;
   }
-  button:not(.box):not(.frame-title):not(.link) {
+  button:not(.box):not(.frame-title):not(.link):not(.item) {
     background: var(--surface);
     color: var(--text);
     border: 1px solid var(--border);
@@ -1038,6 +1402,86 @@
     color: var(--surface);
     background: var(--warn);
   }
+  /* The arrows as controls: under the boxes, a wide invisible stroke that takes the pointer and the focus. */
+  .hits {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 1;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 12;
+    pointer-events: stroke;
+    cursor: pointer;
+  }
+  .hit:hover,
+  .hit:focus-visible {
+    stroke: var(--focus);
+    stroke-opacity: 0.45;
+    outline: none;
+  }
+  .box {
+    z-index: 2;
+  }
+  .edge-menu {
+    position: absolute;
+    z-index: 3;
+    display: grid;
+    gap: 0.15rem;
+    min-width: 12rem;
+    padding: 0.3rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .edge-menu .item {
+    text-align: start;
+    padding: 0.3rem 0.5rem;
+    min-height: 2rem;
+    border: none;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+  .edge-menu .item:hover,
+  .edge-menu .item:focus-visible {
+    background: var(--surface-2);
+  }
+  /* The arrow to come, while a join is chosen. */
+  .edge.preview {
+    stroke: var(--focus);
+    stroke-dasharray: 3 3;
+  }
+  .box.link-from {
+    outline: 2px dashed var(--focus);
+    outline-offset: 4px;
+  }
+  .box.link-to {
+    outline: 2.5px solid var(--focus);
+    outline-offset: 4px;
+  }
+  .grip {
+    position: absolute;
+    right: 0.3rem;
+    bottom: 0.1rem;
+    color: var(--muted);
+    cursor: grab;
+    touch-action: none;
+    @supports (user-select: none) {
+      user-select: none;
+    }
+  }
+  .link-note {
+    margin: 0;
+    min-height: 1.35em;
+    font-size: 0.9rem;
+  }
   .lock {
     vertical-align: -1px;
   }
@@ -1096,6 +1540,15 @@
     .pathmap .frame,
     .pathmap .cycle {
       border-color: CanvasText;
+    }
+    .pathmap .hit:hover,
+    .pathmap .hit:focus-visible,
+    .pathmap .edge.preview {
+      stroke: Highlight;
+    }
+    .pathmap .box.link-from,
+    .pathmap .box.link-to {
+      outline-color: Highlight;
     }
     .pathmap .box .bar-fill,
     .pathmap .hint {

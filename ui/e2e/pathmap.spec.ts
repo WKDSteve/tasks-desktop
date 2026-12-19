@@ -148,3 +148,73 @@ test('the competence map: stages, frames, a chain, a circle and a ghost from the
     for (const file of made) removeFile(file);
   }
 });
+
+// A write of the map: its answer, then the paths read again (the map is busy until then).
+const WRITE_BUDGET = 15_000;
+async function mapWrite(page: Page, step: () => Promise<unknown>): Promise<void> {
+  const answer = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/tasks/ops', { timeout: WRITE_BUDGET });
+  answer.catch(() => undefined);
+  await step();
+  await answer;
+  await expect(page.locator('section.pathmap')).toHaveAttribute('aria-busy', 'false', { timeout: WRITE_BUDGET });
+}
+
+test('the competence map changes requirements: a drop joins hard, the keys join soft, the engine refuses a circle, an arrow is a control', async ({ page }) => {
+  test.slow();
+  const slugs = ['pm-e2e-link-a', 'pm-e2e-link-b', 'pm-e2e-link-c'];
+  const file = (slug: string) => join(state().vault, A, 'ROADMAP', 'paths', `${slug}.md`);
+  for (const slug of slugs) {
+    mkdirSync(dirname(file(slug)), { recursive: true });
+    writeFileSync(file(slug), head(`title: PM e2e ${slug.slice(7)}\nstatus: planning`) + tree(slug));
+  }
+  try {
+    const problems = await pair(page, '/#view=pathmap');
+    const edge = (from: string, to: string) => page.locator(`[data-edge="p:${id(from)}>p:${id(to)}"]`);
+    const hit = (from: string, to: string) => page.locator(`path.hit[data-edge-hit="p:${id(from)}>p:${id(to)}"]`);
+    const note = page.locator('[data-pathmap-link-note]');
+    await expect(box(page, 'pm-e2e-link-a')).toBeVisible();
+
+    // The mouse: a dropped on b, b needs a (hard), written by the engine into b's file.
+    await mapWrite(page, () => box(page, 'pm-e2e-link-a').dragTo(box(page, 'pm-e2e-link-b')));
+    await expect(edge('pm-e2e-link-a', 'pm-e2e-link-b')).toHaveClass(/hard/);
+    await expect.poll(() => readFileSync(file('pm-e2e-link-b'), 'utf8')).toMatch(/^requires_gate: hard$/m);
+    expect(readFileSync(file('pm-e2e-link-b'), 'utf8')).toMatch(new RegExp(`^requires: \\[?${id('pm-e2e-link-a').replace(/[.]/g, '\\.')}\\]?$`, 'm'));
+
+    // The keys: l on b, then the focus on c, the arrow to come drawn and said; Alt+Enter sets it soft.
+    await box(page, 'pm-e2e-link-b').focus();
+    await page.keyboard.press('l');
+    await expect(note).toContainText('Joining PM e2e link-b');
+    await box(page, 'pm-e2e-link-c').focus();
+    await expect(note).toHaveText('PM e2e link-c will need PM e2e link-b (hard).');
+    await expect(page.locator('[data-pathmap-preview]')).toHaveCount(1);
+    await expectAccessible(page, 'a join of the competence map on its way');
+    await mapWrite(page, () => page.keyboard.press('Alt+Enter'));
+    await expect(edge('pm-e2e-link-b', 'pm-e2e-link-c')).toHaveClass(/soft/);
+    await expect(note).toBeEmpty();
+
+    // c dropped on a: a would build on c, which builds on b, which builds on a. The engine says no; nothing changes.
+    const before = readFileSync(file('pm-e2e-link-a'), 'utf8');
+    await mapWrite(page, () => box(page, 'pm-e2e-link-c').dragTo(box(page, 'pm-e2e-link-a')));
+    await expect(page.getByRole('alert')).toContainText('requires closes a circle');
+    await expect(edge('pm-e2e-link-c', 'pm-e2e-link-a')).toHaveCount(0);
+    expect(readFileSync(file('pm-e2e-link-a'), 'utf8')).toBe(before);
+
+    // An arrow is a control: Enter opens its menu (axe on it), Make soft turns it, Delete takes it away.
+    await hit('pm-e2e-link-a', 'pm-e2e-link-b').focus();
+    await page.keyboard.press('Enter');
+    const menu = page.locator('[data-pathmap-edge-menu]');
+    await expect(menu.getByRole('button', { name: 'Make soft' })).toBeFocused();
+    await expectAccessible(page, 'the menu of an arrow of the competence map');
+    await mapWrite(page, () => page.keyboard.press('Enter'));
+    await expect(edge('pm-e2e-link-a', 'pm-e2e-link-b')).toHaveClass(/soft/);
+    await expect.poll(() => readFileSync(file('pm-e2e-link-b'), 'utf8')).not.toMatch(/^requires_gate:/m);
+    await hit('pm-e2e-link-a', 'pm-e2e-link-b').focus();
+    await mapWrite(page, () => page.keyboard.press('Delete'));
+    await expect(edge('pm-e2e-link-a', 'pm-e2e-link-b')).toHaveCount(0);
+    await expect.poll(() => readFileSync(file('pm-e2e-link-b'), 'utf8')).not.toMatch(/^requires:/m);
+    expect(problems).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    for (const slug of slugs) removeFile(file(slug));
+  }
+});
