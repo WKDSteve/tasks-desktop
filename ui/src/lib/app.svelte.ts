@@ -208,9 +208,10 @@ import {
 } from './meetings';
 import {
   DEFAULT_SHORTCUTS,
-  MINUTES_DRAFTS_KEY,
   MINUTES_SHORTCUTS_KEY,
   draftsOf,
+  minutesDraftsKey,
+  takeOverDrafts,
   parseShortcuts,
   type MinutesDraft,
   type Shortcuts,
@@ -3004,16 +3005,31 @@ export class App {
     safe(() => this.env.prefs.setItem(MINUTES_SHORTCUTS_KEY, JSON.stringify(shortcuts)));
   }
 
+  /**
+   * The vault of the hub the drafts of the minutes are kept for (`minutesDraftsKey`): named once the hub named its
+   * vault; until then (and on a hub with one vault, and in the web variant) `null`. A page that shows drafts reads them
+   * again when it changes.
+   */
+  minutesDraftsVault = $state<string | null>(null);
+
   /** The entries of the minutes of `id` that did not reach the hub yet, kept in this browser until they are written. */
   minutesDrafts(id: string): MinutesDraft[] {
-    return draftsOf(safe(() => this.env.prefs.getItem(MINUTES_DRAFTS_KEY)))[id] ?? [];
+    return draftsOf(safe(() => this.env.prefs.getItem(minutesDraftsKey(this.minutesDraftsVault))))[id] ?? [];
   }
 
   setMinutesDrafts(id: string, drafts: readonly MinutesDraft[]): void {
-    const all = draftsOf(safe(() => this.env.prefs.getItem(MINUTES_DRAFTS_KEY)));
+    const key = minutesDraftsKey(this.minutesDraftsVault);
+    const all = draftsOf(safe(() => this.env.prefs.getItem(key)));
     if (drafts.length === 0) delete all[id];
     else all[id] = [...drafts];
-    safe(() => this.env.prefs.setItem(MINUTES_DRAFTS_KEY, JSON.stringify(all)));
+    safe(() => this.env.prefs.setItem(key, JSON.stringify(all)));
+  }
+
+  /** The hub named the vault it reads: the drafts are kept for it from now on, with what was kept before it was named. */
+  private keepDraftsFor(vault: string): void {
+    if (this.minutesDraftsVault === vault) return;
+    safe(() => takeOverDrafts(this.env.prefs, vault));
+    this.minutesDraftsVault = vault;
   }
 
   async write(
@@ -7340,6 +7356,7 @@ export class App {
     // areas, tags and plans are not those of this one. A filter that does not say its vault is now of this one.
     const active = this.vaultList.active;
     this.#hubVault = active;
+    this.keepDraftsFor(active);
     if (this.#filterVault !== undefined && this.#filterVault !== active) this.forgetFilterOfAnotherVault(active);
     else if (this.#filterVault === undefined) this.filter = { ...this.#filter };
   }

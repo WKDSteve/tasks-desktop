@@ -208,6 +208,32 @@ export function convertOps(
 export const MINUTES_SHORTCUTS_KEY = 'tasks-desktop.minutes-shortcuts';
 export const MINUTES_DRAFTS_KEY = 'tasks-desktop.minutes-drafts';
 
+/**
+ * The key the drafts are kept under on a page of a hub that reads `vault`: one per vault, since another vault of the
+ * same hub may hold a meeting of the same id (and the page loads again for it after a switch). `null` or `undefined`
+ * (a hub with one vault, the vault not named yet, the web variant, whose preferences are kept per folder already):
+ * the plain key.
+ */
+export function minutesDraftsKey(vault: string | null | undefined): string {
+  return typeof vault === 'string' ? `${MINUTES_DRAFTS_KEY}@${vault}` : MINUTES_DRAFTS_KEY;
+}
+
+/**
+ * What was kept under the plain key (before the drafts were kept per vault, or while the page did not know its vault
+ * yet) goes to the first vault that reads it, the one it was most likely typed in, and the plain key is emptied: no
+ * other vault reads it again. An id kept in both keeps the drafts of the vault first and appends the plain ones.
+ */
+export function takeOverDrafts(prefs: Pick<Storage, 'getItem' | 'setItem'>, vault: string): void {
+  const plain = draftsOf(prefs.getItem(MINUTES_DRAFTS_KEY));
+  const ids = Object.keys(plain);
+  if (ids.length === 0) return;
+  const key = minutesDraftsKey(vault);
+  const own = draftsOf(prefs.getItem(key));
+  for (const id of ids) own[id] = [...(own[id] ?? []), ...(plain[id] ?? [])];
+  prefs.setItem(key, JSON.stringify(own));
+  prefs.setItem(MINUTES_DRAFTS_KEY, '{}');
+}
+
 /** An entry that did not reach the hub: written as it was typed (its time kept) once the hub answers. */
 export interface MinutesDraft {
   kind: 'text' | 'task' | 'decision' | 'question';

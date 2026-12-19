@@ -138,6 +138,15 @@
     if (ops) await app.write(ops);
   }
 
+  // The hub named its vault after the page was shown: the drafts are those kept for that vault (written with the next
+  // read). Not while drafts are on their way (`flush` takes off what it sent from the list it read).
+  $effect(() => {
+    void app.minutesDraftsVault;
+    untrack(() => {
+      if (!flushing) drafts = app.minutesDrafts(id);
+    });
+  });
+
   // The drafts are written as soon as the meeting was read (the hub answers again), in one request with their times.
   $effect(() => {
     void read;

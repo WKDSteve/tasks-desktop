@@ -9,7 +9,10 @@ import { ApiError } from '../lib/api';
 import { make, snapshot } from '../lib/appDouble';
 import type { MeetingEntry, TaskEntry } from '../lib/contract';
 import { task } from '../lib/fixtures';
-import { MINUTES_DRAFTS_KEY } from '../lib/minutes';
+import { MINUTES_DRAFTS_KEY, minutesDraftsKey } from '../lib/minutes';
+
+/** The drafts of the vault the hub of the tests reads (`FakeHub.vaultDoc`: `main`). */
+const MAIN_DRAFTS = minutesDraftsKey('main');
 import MeetingPage from './MeetingPage.svelte';
 
 type Made = ReturnType<typeof make>;
@@ -59,9 +62,10 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
 let mounted: ReturnType<typeof mount> | undefined;
 let made: Made | undefined;
 
-async function ready(prefs?: Map<string, string>): Promise<Made> {
+async function ready(prefs?: Map<string, string>, vault = 'main'): Promise<Made> {
   const m = make({ token: 't', now: NOW, ...(prefs ? { prefs } : {}) });
   m.hub.capabilities = CAPS;
+  if (m.hub.vaultDoc) m.hub.vaultDoc = { ...m.hub.vaultDoc, active: vault };
   m.hub.doc = snapshot([task('pub/a', { etag: 'e1', meetings: ['pub/now'] } as Partial<TaskEntry>)]);
   m.hub.meetingItems = [meeting('pub/now', '2026-11-20T09:30', '2026-11-20T10:30')];
   m.hub.meetingBodies.set('pub/now', { body: 'Kurz.\n\n## Protokoll\n\n- 09:40 Folie fehlt\n\n## Folgeaufgaben\n' });
@@ -145,7 +149,8 @@ describe('the minutes of a meeting', () => {
     m.hub.holdMeeting = new Promise<void>((r) => (release = r));
     await typeAndSend(target, 'B: Release Montag');
     await vi.waitFor(() => expect(target.querySelector('.drafts')?.textContent).toContain('1 Einträge'));
-    expect(JSON.parse(prefs.get(MINUTES_DRAFTS_KEY) ?? '{}')).toEqual({ 'pub/now': [{ kind: 'decision', text: 'Release Montag', at: '10:00' }] });
+    expect(JSON.parse(prefs.get(MAIN_DRAFTS) ?? '{}')).toEqual({ 'pub/now': [{ kind: 'decision', text: 'Release Montag', at: '10:00' }] });
+    expect(prefs.get(MINUTES_DRAFTS_KEY)).toBeUndefined();
     expect((target.querySelector('form.entry input') as HTMLInputElement).value).toBe('');
     // The hub answers again: the read comes, and the draft goes out as it was typed, with its time.
     m.hub.holdMeeting = null;
@@ -155,7 +160,7 @@ describe('the minutes of a meeting', () => {
       { op: 'meeting_capture', id: 'pub/now', entry: { kind: 'decision', text: 'Release Montag', at: '10:00' } },
     ]);
     await vi.waitFor(() => expect(target.querySelector('.drafts')).toBeNull());
-    expect(prefs.get(MINUTES_DRAFTS_KEY)).toBe('{}');
+    expect(prefs.get(MAIN_DRAFTS)).toBe('{}');
   });
 
   it('drops a line the engine refused instead of keeping it as a draft', async () => {
@@ -167,6 +172,7 @@ describe('the minutes of a meeting', () => {
     await vi.waitFor(() => expect(m.hub.sent).toHaveLength(1));
     await tick();
     expect(target.querySelector('.drafts')).toBeNull();
+    expect(prefs.get(MAIN_DRAFTS)).toBeUndefined();
     expect(prefs.get(MINUTES_DRAFTS_KEY)).toBeUndefined();
   });
 
@@ -235,6 +241,74 @@ describe('the minutes, from one meeting to the next', () => {
     await vi.waitFor(() => expect(target.querySelector('#meeting-page-title')?.textContent).toContain('pub/other'));
     await settle();
     expect(field().value).toBe('');
+  });
+
+  it('keeps a draft for the vault it was typed in: the page of another vault with a meeting of the same id neither shows nor writes it', async () => {
+    const prefs = new Map<string, string>();
+    // Vault main: the line reaches no hub and is kept.
+    const a = await ready(prefs);
+    let target = await openOn(a);
+    a.hub.next_ops = new ApiError(0, 'offline', 'no answer');
+    let release!: () => void;
+    a.hub.holdMeeting = new Promise<void>((r) => (release = r));
+    await typeAndSend(target, 'B: nur in main');
+    await vi.waitFor(() => expect(target.querySelector('.drafts')?.textContent).toContain('1 Einträge'));
+    // The page loads again for vault native (a switch: `App.selectVault`), whose meeting `pub/now` is another one.
+    a.hub.holdMeeting = null;
+    release();
+    if (mounted) void unmount(mounted);
+    mounted = undefined;
+    a.app.stop();
+    document.body.replaceChildren();
+    const b = await ready(prefs, 'native');
+    target = await openOn(b);
+    await vi.waitFor(() => expect(b.hub.meetingReads.length).toBeGreaterThan(0));
+    await settle();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(target.querySelector('.drafts')).toBeNull();
+    expect(b.hub.sent).toEqual([]);
+    expect(JSON.parse(prefs.get(MAIN_DRAFTS) ?? '{}')).toEqual({ 'pub/now': [{ kind: 'decision', text: 'nur in main', at: '10:00' }] });
+    // Back in vault main: the draft goes out there.
+    if (mounted) void unmount(mounted);
+    mounted = undefined;
+    b.app.stop();
+    document.body.replaceChildren();
+    const c = await ready(prefs, 'main');
+    await openOn(c);
+    await vi.waitFor(() => expect(c.hub.sent).toHaveLength(1));
+    expect(c.hub.sent[0]?.ops).toEqual([{ op: 'meeting_capture', id: 'pub/now', entry: { kind: 'decision', text: 'nur in main', at: '10:00' } }]);
+  });
+
+  it('gives what was kept before the drafts were kept per vault to the first vault that reads it', async () => {
+    const prefs = new Map([[MINUTES_DRAFTS_KEY, JSON.stringify({ 'pub/now': [{ kind: 'text', text: 'alt', at: '09:50' }] })]]);
+    const m = await ready(prefs, 'native');
+    expect(prefs.get(MINUTES_DRAFTS_KEY)).toBe('{}');
+    expect(JSON.parse(prefs.get(minutesDraftsKey('native')) ?? '{}')).toEqual({ 'pub/now': [{ kind: 'text', text: 'alt', at: '09:50' }] });
+    await openOn(m);
+    await vi.waitFor(() => expect(m.hub.sent).toHaveLength(1));
+    expect(m.hub.sent[0]?.ops).toEqual([{ op: 'meeting_capture', id: 'pub/now', entry: { kind: 'text', text: 'alt', at: '09:50' } }]);
+  });
+
+  it('shows the drafts of its vault once the hub names it, also when the page was open before', async () => {
+    const prefs = new Map([[MAIN_DRAFTS, JSON.stringify({ 'pub/now': [{ kind: 'question', text: 'Budget?', at: '09:55' }] })]]);
+    const m = make({ token: 't', now: NOW, prefs });
+    m.hub.capabilities = CAPS;
+    m.hub.doc = snapshot([task('pub/a', { etag: 'e1', meetings: ['pub/now'] } as Partial<TaskEntry>)]);
+    m.hub.meetingItems = [meeting('pub/now', '2026-11-20T09:30', '2026-11-20T10:30')];
+    m.hub.meetingBodies.set('pub/now', { body: 'Kurz.\n\n## Protokoll\n\n' });
+    let name!: () => void;
+    m.hub.holdVaults = new Promise<void>((r) => (name = r));
+    made = m;
+    const started = m.app.start(null);
+    const target = await openOn(m);
+    await settle();
+    // The vault is not named yet: no drafts are its own.
+    expect(target.querySelector('.drafts')).toBeNull();
+    name();
+    await started;
+    await vi.waitFor(() => expect(target.querySelector('.drafts')?.textContent).toContain('Budget?'));
+    // kept for that vault until a write takes them
+    expect(JSON.parse(prefs.get(MAIN_DRAFTS) ?? '{}')['pub/now']).toHaveLength(1);
   });
 
   it('do not ask a hub again at every read while it takes no write', async () => {
