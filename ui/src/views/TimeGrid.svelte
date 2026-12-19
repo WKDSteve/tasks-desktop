@@ -13,7 +13,7 @@
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
   import { liveEnd, runningAt, spanParts } from '../lib/timeEnd';
   import DurationMark from './DurationMark.svelte';
-  import { drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
+  import { coverOf, drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
   import { lineOf, minDrawnMinutes, pxPerHour, stepOf } from '../lib/gridStep';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { translate, type Key } from '../lib/i18n';
@@ -114,7 +114,17 @@
       : t('time.sum.days', { type: typeName(x.type), n: x.days });
   // An entry begun and not yet ended (a range of "end open" until "end now") shows a dashed lower edge and says so.
   const running = (p: PlacedEntry): boolean => runningAt(p.entry, nowAt);
-  const placedLabel = (p: PlacedEntry): string => [entryLabel(p.entry), running(p) ? t('time.running') : ''].filter((x) => x !== '').join(' · ');
+  // What of an entry does not count, as the engine said (`covered`, `counted`), with the entries over it named.
+  const coverText = (e: TimeEntryItem): string => {
+    const c = coverOf(e, timeItems ?? [...time.timed.values()].flat().map((p) => p.entry));
+    if (c === null) return '';
+    const by = c.by.map((x) => `${x.start ?? ''}–${x.open === true ? t('time.open') : (x.end ?? '')} ${x.title || typeName(x.type)}`).join(', ');
+    if (c.covered) return by === '' ? t('time.covered') : t('time.covered.by', { by });
+    const part = { counted: hoursText(c.counted), minutes: hoursText(e.minutes) };
+    return by === '' ? t('time.counted.part', part) : t('time.counted.part_by', { ...part, by });
+  };
+  const placedLabel = (p: PlacedEntry, cover: string): string =>
+    [entryLabel(p.entry), running(p) ? t('time.running') : '', cover].filter((x) => x !== '').join(' · ');
 
   // The line of now moves on every minute.
   let minute = $state(0);
@@ -478,11 +488,14 @@
         >
           {#each time.timed.get(day) ?? [] as p (p.entry.id)}
             {@const at = placedEntry(p)}
+            {@const cover = coverText(p.entry)}
             <button
               type="button"
               class="entry type-{p.entry.type}"
               class:faint={p.entry.type === 'away' || p.entry.type === 'break'}
               class:edited={p.entry.edited}
+              class:covered={p.entry.covered === true}
+              class:partial={cover !== '' && p.entry.covered !== true}
               class:running={running(p)}
               class:open={p.entry.open === true}
               class:movable={canMoveTime}
@@ -491,9 +504,12 @@
               style:height="{top(drawnEnd(at.start, at.end, least) - at.start)}px"
               style:left="calc(var(--lane) * {p.col / p.cols})"
               style:width="calc(var(--lane) / {p.cols} - 2px)"
-              title={placedLabel(p)}
-              aria-label={placedLabel(p)}
+              title={placedLabel(p, cover)}
+              aria-label={placedLabel(p, cover)}
+              data-hint={cover === '' ? undefined : cover}
               data-time-entry={p.entry.id}
+              data-covered={p.entry.covered === true ? '' : undefined}
+              data-counted={cover === '' ? undefined : p.entry.counted}
               data-running={running(p) ? '' : undefined}
               data-open={p.entry.open === true ? '' : undefined}
               onpointerdown={(e) => entryDown(e, p, 'move')}
@@ -636,6 +652,21 @@
   }
   .entry.edited {
     border-right-style: double;
+  }
+  /* Covered (the engine counts no minute of it): hatched and dashed, the text stays readable; the label says by what. */
+  .entry.covered {
+    border-style: dashed;
+    border-left-width: 1px;
+    color: var(--muted);
+    background: repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--time-color, var(--muted)) 14%, var(--surface)) 0 4px,
+      var(--surface) 0 8px
+    );
+  }
+  /* Partly covered: only some of its minutes count; a dotted beginning edge, the label says how many. */
+  .entry.partial {
+    border-left-style: dotted;
   }
   .entry:focus-visible {
     outline: 2px solid var(--focus);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TimeEntryItem } from './contract';
 import {
+  coverOf,
   emptyForm,
   endFollowingStart,
   entryOf,
@@ -300,5 +301,48 @@ describe('the neighbours of a beginning', () => {
   it('has no neighbour for a beginning that is not a time yet', () => {
     expect(previousEnd(placed, null, null)).toEqual({ why: 'start' });
     expect(nextStart(placed, null, null)).toEqual({ why: 'start' });
+  });
+});
+
+describe('what of an entry does not count (coverOf)', () => {
+  const D = '2026-12-01';
+  const hand = item('Zeit/2026-12-01#1', D, '09:00', '12:00', { minutes: 180, counted: 180, title: 'Review' });
+  const imp = (extra: Partial<TimeEntryItem>): TimeEntryItem =>
+    item('Zeit/2026-12-01#2', D, '10:00', '11:00', { minutes: 60, source: 'casedesk', key: 'k1', ...extra });
+
+  it('is null when every minute counts, for a day-long entry and without the engine saying', () => {
+    expect(coverOf(hand, [hand])).toBeNull();
+    expect(coverOf(item('Zeit/2026-12-01#3', D, null, null, { type: 'absence' }), [hand])).toBeNull();
+    expect(coverOf(imp({}), [hand])).toBeNull();
+  });
+
+  it('names the hand-made entry over a covered import, as the engine marked it', () => {
+    const e = imp({ counted: 0, covered: true });
+    expect(coverOf(e, [hand, e])).toEqual({ covered: true, counted: 0, by: [hand] });
+  });
+
+  it('takes the word of the engine, not the overlap: an import over a hand entry it does not cover is not covered', () => {
+    expect(coverOf(imp({ counted: 60 }), [hand])).toBeNull();
+  });
+
+  it('says how much of a partly covered entry counts', () => {
+    const e = item('Zeit/2026-12-01#2', D, '11:00', '13:00', { minutes: 120, counted: 60, source: 'casedesk' });
+    expect(coverOf(e, [hand, e])).toEqual({ covered: false, counted: 60, by: [hand] });
+  });
+
+  it('names hand-made ones first, leaves out covered ones, notes, other days and entries apart from it', () => {
+    const e = imp({ counted: 0, covered: true });
+    const other = item('Zeit/2026-12-01#4', D, '09:30', '10:30', { minutes: 60, counted: 30, source: 'outlook' });
+    const alsoCovered = item('Zeit/2026-12-01#5', D, '10:00', '11:00', { minutes: 60, counted: 0, covered: true, source: 'x' });
+    const note = item('Zeit/2026-12-01#6', D, '10:00', '11:00', { minutes: 60, counted: 60, type: 'note' });
+    const later = item('Zeit/2026-12-01#7', D, '11:00', '12:00', { minutes: 60, counted: 60 });
+    const elsewhere = item('Zeit/2026-12-02#1', '2026-12-02', '10:00', '11:00', { minutes: 60, counted: 60 });
+    expect(coverOf(e, [other, alsoCovered, note, later, elsewhere, e, hand])?.by).toEqual([hand, other]);
+  });
+
+  it('finds the open entry still running over it', () => {
+    const open = item('Zeit/2026-12-01#1', D, '09:30', undefined as unknown as null, { minutes: 120, counted: 120, open: true });
+    const e = imp({ counted: 0, covered: true });
+    expect(coverOf(e, [open, e])?.by).toEqual([open]);
   });
 });

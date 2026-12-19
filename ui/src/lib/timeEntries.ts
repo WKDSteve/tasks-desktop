@@ -192,6 +192,50 @@ export function gaps(placed: readonly (Pick<PlacedEntry, 'start' | 'end'> & { en
   return out;
 }
 
+/** The types of the entries that cover imported ones (the engine's `time_entries`); only used to name them. */
+const COVERING: ReadonlySet<string> = new Set(['work', 'break', 'away', 'travel']);
+
+/** How much of an entry counts, as the engine said (`counted`, `covered`), and the entries over its minutes. */
+export interface Cover {
+  /** No minute of it counts. */
+  covered: boolean;
+  /** The minutes that count; less than the entry lasts. */
+  counted: number;
+  /** The entries of its day over the same minutes that count themselves, hand-made ones first. */
+  by: TimeEntryItem[];
+}
+
+/**
+ * What of a timed entry does not count in the sums, or null when all of it counts. Whether and how much counts is the
+ * engine's word (`covered`, `counted`; WEB-13): the page only looks for the entries of the same day whose times lie over
+ * it, to name them ("covered by ..."). Those are timed entries of a covering type that count at least a minute
+ * themselves; hand-made ones (no `source`, or `edited`) come first, then by their beginning.
+ */
+export function coverOf(e: TimeEntryItem, items: readonly TimeEntryItem[]): Cover | null {
+  if (e.all_day || e.counted === undefined) return null;
+  const covered = e.covered === true;
+  if (!covered && e.counted >= e.minutes) return null;
+  const span = (x: TimeEntryItem): [number, number] | null => {
+    const start = minutesOf(x.start);
+    const end = x.open === true && start !== null ? start + Math.max(1, x.minutes) : minutesOf(x.end);
+    return start === null || end === null || end <= start ? null : [start, end];
+  };
+  const own = span(e);
+  const hand = (x: TimeEntryItem): boolean => x.source === undefined || x.edited;
+  const by =
+    own === null
+      ? []
+      : items
+          .filter((x) => {
+            if (x.id === e.id || x.date !== e.date || x.all_day || !COVERING.has(x.type) || x.covered === true) return false;
+            if (x.counted !== undefined && x.counted <= 0) return false;
+            const at = span(x);
+            return at !== null && at[0] < own[1] && at[1] > own[0];
+          })
+          .toSorted((a, b) => Number(hand(b)) - Number(hand(a)) || (a.start ?? '').localeCompare(b.start ?? '') || a.id.localeCompare(b.id));
+  return { covered, counted: covered ? 0 : e.counted, by };
+}
+
 /** The entries the page holds for the days it shows: what the form of an entry joins its neighbours from. */
 export interface TimeNear {
   days: readonly string[];
