@@ -3230,7 +3230,7 @@ pub(super) async fn draft_drop(State(st): State<Arc<Shared>>, body: Bytes) -> Re
 
 /// `POST /api/tasks/agent_ticket`: a one-time ticket for the dashboard of ai-desktop, so that the address the page opens
 /// there (`/#job=<id>&ticket=<ticket>`) signs in. The hub asks ai-desktop for it with the control secret, which the page
-/// never sees; the answer is `{ "ticket": "<hex>" }`, or `{ "ticket": null }` for an ai-desktop without the route (the
+/// never sees; the answer is `{ "ticket": "<hex>" }`, or `{ "ticket": null }` whenever ai-desktop gives none (older, not running, a refusal: the
 /// page then opens the address as it is). The ticket is short lived and goes only into the fragment: it is not logged.
 pub(super) async fn agent_ticket(State(st): State<Arc<Shared>>) -> Response {
     let Some(intake) = st.rt().agent.clone() else {
@@ -3240,10 +3240,10 @@ pub(super) async fn agent_ticket(State(st): State<Arc<Shared>>) -> Response {
             "this hub hands no task to an agent",
         );
     };
-    match intake.ticket().await {
-        Ok(ticket) => axum::Json(json!({ "ticket": ticket })).into_response(),
-        Err(refusal) => agent_refusal(&refusal),
-    }
+    // A ticket is a convenience: whatever keeps ai-desktop from giving one (not running, refused, an older version) is
+    // "no ticket", not an error of the page (a failed request would be a complaint in the console of the browser).
+    let ticket = intake.ticket().await.ok().flatten();
+    axum::Json(json!({ "ticket": ticket })).into_response()
 }
 
 /// The plan file of `id` (`<area>/<slug>`): `<area>/ROADMAP/plans/<slug>.md`, or its folder form

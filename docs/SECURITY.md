@@ -595,7 +595,7 @@ The dashboard of ai-desktop signs in with a one-time ticket in the fragment of i
 The page cannot ask ai-desktop for one (the control secret never leaves the hub), so it sends `POST /api/tasks/agent_ticket`
 (signed in, no body) just before it opens the dashboard; the hub asks ai-desktop `POST /session/ticket` the way of
 `/api/tasks/agent` above (`hub.json`, `/health` with its instance, the secret read anew) and answers `{ "ticket": "<hex>" }`,
-or `{ "ticket": null }` for an ai-desktop older than its login (the page then opens the address as it was). Only hex of up
+or `{ "ticket": null }` whenever ai-desktop gives none (older than its login, not running, a refusal: the page then opens the address as it was, and no error status shows in its console). Only hex of up
 to 128 characters passes, since it goes into an address. The ticket is valid once and for a short time (ai-desktop says
 120 s) and is fetched at the click, not kept: the hub does not log it and puts it into no error text, the page keeps it
 only in the fragment (never sent to a server). Where the shell hands an address to the system browser as an argument

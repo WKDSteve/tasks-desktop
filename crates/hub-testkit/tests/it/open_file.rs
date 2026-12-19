@@ -1864,12 +1864,16 @@ async fn the_page_gets_a_ticket_for_the_dashboard_of_ai_desktop_only_when_signed
     *fake.ticket.lock().unwrap() = Ok(None);
     let (status, doc) = post(&r, "/api/tasks/agent_ticket", "{}", true).await;
     assert_eq!((status, doc["ticket"].is_null()), (200, true), "{doc}");
-    // Not running: the refusal of every other agent route.
-    *fake.ticket.lock().unwrap() = Err(Refusal::NotRunning);
-    let (status, doc) = post(&r, "/api/tasks/agent_ticket", "{}", true).await;
-    assert_eq!(
-        (status, doc["error"]["code"].as_str()),
-        (409, Some("ai_desktop_not_running")),
-        "{doc}"
-    );
+    // Not running or refused: no ticket either, and no error status for the page to complain about.
+    for refusal in [
+        Refusal::NotRunning,
+        Refusal::Refused {
+            status: 403,
+            message: "jobs are switched off".to_owned(),
+        },
+    ] {
+        *fake.ticket.lock().unwrap() = Err(refusal);
+        let (status, doc) = post(&r, "/api/tasks/agent_ticket", "{}", true).await;
+        assert_eq!((status, doc["ticket"].is_null()), (200, true), "{doc}");
+    }
 }
