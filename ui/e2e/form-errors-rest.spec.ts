@@ -151,3 +151,27 @@ test('Blocker: "Block" without a blocker says so at the field, with the focus on
     removeFile(file);
   }
 });
+
+test('Intent: "Check" with an empty field says so at the field, with the focus on it, and asks the engine nothing', async ({ page }) => {
+  await pair(page);
+  await page.getByRole('menuitem', { name: 'Work', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Paste an intent ...' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Paste an intent' });
+  await expect(dialog).toBeVisible();
+  const field = dialog.getByLabel(/^The intent/);
+  const check = dialog.getByRole('button', { name: 'Check' });
+
+  const sent = await writesDuring(page, async () => {
+    await expect(check).toBeEnabled();
+    await check.click();
+    await expectFieldError(field, 'Paste the intent or choose its file.');
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await expectCleared(field);
+  });
+  expect(sent).toEqual([]);
+  // Closed and opened again, the field starts without the message.
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('menuitem', { name: 'Work', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Paste an intent ...' }).click();
+  await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+});

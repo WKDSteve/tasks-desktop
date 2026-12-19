@@ -599,6 +599,7 @@ const viewsEn = {
   'intent.check': 'Check',
   'intent.checking': 'Checking the intent ...',
   'intent.close': 'Close',
+  'intent.text_required': 'Paste the intent or choose its file.',
   'intent.open_existing': 'Open that task',
   'intent.exists': 'A task holds this finding already: {id}. Open it instead of making a second one?',
   'intent.not_found': 'There is no task {id} in this vault.',

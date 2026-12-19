@@ -8,6 +8,8 @@
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
   import { INTENT_MAX_BYTES, type IntentOutcome } from '../lib/intent';
+  import FieldError from 'appkit-ui/FieldError.svelte';
+  import { Incomplete, invalidAttrs } from '../lib/incomplete.svelte';
 
   let { app, open, onclose }: { app: App; open: boolean; onclose: () => void } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -18,6 +20,10 @@
   let outcome = $state<IntentOutcome | null>(null);
   /** The name of the file that was read into the field, said so that the person sees where the text came from. */
   let fromFile = $state('');
+  // *Check* sent with an empty field says so at the field, with the focus there (lib/incomplete.svelte.ts); the button
+  // is locked only while the engine is asked (`busy`).
+  const incomplete = new Incomplete<'text'>();
+  const missing = $derived(incomplete.missing('text', text));
 
   $effect(() => {
     if (!dialog) return;
@@ -26,13 +32,19 @@
       outcome = null;
       fromFile = '';
       busy = false;
+      incomplete.reset();
       dialog.showModal();
     }
     if (!open && dialog.open) dialog.close();
   });
 
-  async function check(): Promise<void> {
+  async function check(form?: HTMLFormElement): Promise<void> {
     if (busy) return;
+    if (text.trim() === '') {
+      outcome = null;
+      return incomplete.show(form, 'text');
+    }
+    incomplete.reset();
     busy = true;
     outcome = null;
     try {
@@ -79,13 +91,14 @@
   {onclose}
 >
   {#if open}
-    <form onsubmit={(e) => (e.preventDefault(), void check())}>
+    <form onsubmit={(e) => (e.preventDefault(), void check(e.currentTarget))}>
       <h2 id="intent-title">{t('intent.title')}</h2>
       <p class="muted">{t('intent.intro')}</p>
       <label data-hint={t('hint.form.intent.text')}>
         <span>{t('intent.text_label')}</span>
-        <textarea bind:value={text} rows="8" spellcheck="false" autocomplete="off" disabled={busy}></textarea>
+        <textarea bind:value={text} rows="8" spellcheck="false" autocomplete="off" disabled={busy} {...invalidAttrs(missing, 'intent-text-error')}></textarea>
       </label>
+      <FieldError id="intent-text-error" text={missing ? t('intent.text_required') : null} />
       <label data-hint={t('hint.form.intent.file')}>
         <span>{t('intent.file_label')}</span>
         <input type="file" accept=".json,application/json" onchange={(e) => void chose(e)} disabled={busy} />
@@ -101,7 +114,7 @@
           {@const id = outcome.id}
           <button type="button" class="primary" onclick={() => app.openIntentTask(id)}>{t('intent.open_existing')}</button>
         {/if}
-        <button type="submit" class:primary={outcome?.kind !== 'exists'} disabled={busy || text.trim() === ''}>{t('intent.check')}</button>
+        <button type="submit" class:primary={outcome?.kind !== 'exists'} disabled={busy}>{t('intent.check')}</button>
         <button type="button" onclick={() => dialog?.close()}>{t('intent.close')}</button>
       </div>
     </form>

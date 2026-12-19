@@ -599,6 +599,7 @@ const viewsDe: Record<ViewKey, string> = {
   'intent.check': 'Prüfen',
   'intent.checking': 'Prüfe die Absicht ...',
   'intent.close': 'Schließen',
+  'intent.text_required': 'Füge die Absicht ein oder wähle ihre Datei.',
   'intent.open_existing': 'Diese Task öffnen',
   'intent.exists': 'Eine Task hält diesen Befund schon: {id}. Sie öffnen, statt eine zweite anzulegen?',
   'intent.not_found': 'In diesem Vault gibt es keine Task {id}.',
