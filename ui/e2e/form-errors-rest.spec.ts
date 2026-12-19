@@ -216,3 +216,34 @@ test('A new view: "Create view" without a name says so at the field, with the fo
   expect(sent).toEqual([]);
   await form.getByRole('button', { name: 'Cancel' }).click();
 });
+
+test('A project: "Add a plan" without a plan chosen says so at the choice, with the focus on it, and writes nothing', async ({ page }) => {
+  const head = (fields: string): string => `---\n${fields}\ncreated: 2026-12-19\nupdated: 2026-12-19\n---\n\n`;
+  const files: Record<string, string> = {
+    [lib('ROADMAP', 'projects', 'form-errors-p001.md')]: head('title: Form errors project p001\nstatus: doing\nareas: [lib.nvim]\nphase_order: []'),
+    [lib('ROADMAP', 'plans', 'form-errors-p001-plan.md')]: head('title: Form errors free plan p001\nstatus: doing\nareas: [lib.nvim]\nphase_order: []'),
+  };
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+  try {
+    await pair(page, '/#view=plan');
+    const which = page.getByLabel('Project', { exact: true });
+    await expect(which.locator('option', { hasText: 'Form errors project p001' })).toHaveCount(1, { timeout: 20_000 });
+    await which.selectOption({ label: 'Form errors project p001' });
+    const choice = page.getByLabel('Add a plan to the project', { exact: true });
+    const add = page.getByRole('button', { name: 'Add a plan to the project', exact: true });
+    await expect(choice.locator('option', { hasText: 'Form errors free plan p001' })).toHaveCount(1);
+    const sent = await writesDuring(page, async () => {
+      await expect(add).toBeEnabled();
+      await add.click();
+      await expectFieldError(choice, 'Choose the plan to add.');
+      await choice.selectOption({ label: 'Form errors free plan p001' });
+      await expect(choice).not.toHaveAttribute('aria-invalid', 'true');
+    });
+    expect(sent).toEqual([]);
+  } finally {
+    for (const file of Object.keys(files)) removeFile(file);
+  }
+});

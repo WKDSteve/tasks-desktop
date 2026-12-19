@@ -668,6 +668,7 @@ const viewsDe: Record<ViewKey, string> = {
   'project.detach': 'Aus dem Projekt lösen',
   'project.attach': 'Plan ins Projekt aufnehmen',
   'project.attach_choose': 'Plan wählen',
+  'project.attach_missing': 'Wähle den Plan, der dazukommt.',
   'project.new_plan': 'Neuer Plan im Projekt',
   'project.leave': 'Alle Pläne',
   'project.subtasks': 'Subtasks {n}',

@@ -668,6 +668,7 @@ const viewsEn = {
   'project.detach': 'Take out of the project',
   'project.attach': 'Add a plan to the project',
   'project.attach_choose': 'Choose a plan',
+  'project.attach_missing': 'Choose the plan to add.',
   'project.new_plan': 'New plan in this project',
   'project.leave': 'All plans',
   'project.subtasks': 'Subtasks {n}',

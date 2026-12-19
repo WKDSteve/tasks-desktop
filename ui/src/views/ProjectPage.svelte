@@ -3,6 +3,8 @@
   // its plans as cards by stage (status, a bar of the finished tasks, the next task). A plan can be moved to another
   // stage, taken out of the project or added to it, and the project's status changed: `plan_set` / `project_set`, which
   // the engine judges and which can be taken back. Nothing is reckoned here but the layout.
+  import FieldError from 'appkit-ui/FieldError.svelte';
+  import { Incomplete, invalidAttrs } from '../lib/incomplete.svelte';
   import type { App } from '../lib/app.svelte';
   import { formatNumber, hintOf, labelOf, translate, type Key } from '../lib/i18n';
   import Info from 'appkit-ui/Info.svelte';
@@ -78,8 +80,14 @@
   let adding = $state<{ target: AddTarget; name: string } | null>(null);
 
   let attachId = $state('');
-  async function attach(): Promise<void> {
-    if (attachId === '' || !project) return;
+  // "Add a plan" without a plan chosen says so at the choice, with the focus there (lib/incomplete.svelte.ts); the
+  // button is locked only while a write is on its way (`app.saving`).
+  const incomplete = new Incomplete<'attach'>();
+  const attachMissing = $derived(incomplete.missing('attach', attachId));
+  async function attach(root: Element | null): Promise<void> {
+    if (!project) return;
+    if (attachId === '') return incomplete.show(root, 'attach');
+    incomplete.reset();
     if (await app.setPlanFile('plan', attachId, { project: project.id })) attachId = '';
   }
 </script>
@@ -171,12 +179,13 @@
       {#if canPlanSet && free.length > 0}
         <label class="pick" data-hint={t('hint.form.project.attach')}>
           <span>{t('project.attach')}</span>
-          <select bind:value={attachId}>
+          <select bind:value={attachId} {...invalidAttrs(attachMissing, 'project-attach-error')}>
             <option value="">{t('project.attach_choose')}</option>
             {#each free as p (p.id)}<option value={p.id}>{markHidden(p.title)}</option>{/each}
           </select>
         </label>
-        <button type="button" disabled={attachId === '' || app.saving} onclick={() => void attach()}>{t('project.attach')}</button>
+        <button type="button" disabled={app.saving} onclick={(e) => void attach(e.currentTarget.parentElement)}>{t('project.attach')}</button>
+        <FieldError id="project-attach-error" text={attachMissing ? t('project.attach_missing') : null} />
       {/if}
     </div>
     {#if closing?.kind === 'project' && closing.id === project.id}{@render closePanel(closing)}{/if}
@@ -343,6 +352,10 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
+  }
+  /* What is missing stands on a line of its own below the buttons. */
+  .actions > :global(.field-error) {
+    flex-basis: 100%;
   }
   .pick {
     display: flex;
