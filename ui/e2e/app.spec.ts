@@ -5554,7 +5554,8 @@ test('a step is added to the plan of a task, and a step or a note becomes a task
   const detail = page.locator('aside.detail');
   const box = detail.getByRole('textbox', { name: /Add a step/ });
   const add = detail.getByRole('button', { name: 'Add step' });
-  await expect(add).toBeDisabled();
+  // Not locked for an empty field: that is said at the field (form-errors-rest.spec.ts).
+  await expect(add).toBeEnabled();
   await box.fill('the first step');
   await write(page, () => add.click());
   await expect(box).toHaveValue('');
@@ -6065,7 +6066,8 @@ test('a note is added to a task, dated, below its notes; the box empties only wh
 
   const box = detail.getByRole('textbox', { name: /Add a note/ });
   const add = detail.getByRole('button', { name: 'Add note' });
-  await expect(add).toBeDisabled();
+  // Not locked for an empty field: that is said at the field (form-errors-rest.spec.ts).
+  await expect(add).toBeEnabled();
   await box.fill('looked at it, nothing found');
   await add.click();
   await expect(page.getByRole('status').getByText('Saved.').last()).toBeVisible();

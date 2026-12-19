@@ -20,6 +20,8 @@
   import { kindOfFile } from '../lib/capture';
   import { loadAttachBar, loadBoardFiles } from './attachLoader';
   import Lazy from './Lazy.svelte';
+  import FieldError from 'appkit-ui/FieldError.svelte';
+  import { Incomplete, invalidAttrs } from '../lib/incomplete.svelte';
   import PickField from './PickField.svelte';
   import MultiSelect from 'appkit-ui/MultiSelect.svelte';
   import { touchesOf, touchesToWrite, touchOptions } from '../lib/touches';
@@ -201,6 +203,12 @@
   let newStep = $state('');
   // The reason for dropping the task: kept like the note, emptied only when the engine wrote it.
   let reason = $state('');
+  // The step, the note and the reason say at their field when they are sent empty, with the focus there
+  // (lib/incomplete.svelte.ts); their buttons are locked only while a write is on its way (`app.locked`).
+  const incomplete = new Incomplete<'step' | 'note' | 'reason'>();
+  const stepMissing = $derived(incomplete.missing('step', newStep));
+  const noteMissing = $derived(incomplete.missing('note', note));
+  const reasonMissing = $derived(incomplete.missing('reason', reason));
   // Discarding a routine ends it: it is asked once more, with the interval, before anything is written.
   let endingRoutine = $state(false);
   /** The question before discarding a routine: a ladder names its intervals and the round it is at. */
@@ -232,6 +240,7 @@
     note = '';
     newStep = '';
     reason = '';
+    incomplete.reset();
     endingRoutine = false;
     moveTo = '';
     movePreview = null;
@@ -271,23 +280,36 @@
     }
   }
   /** `endRoutine` comes from the question's own button only: Enter in the box asks, a second Enter does not answer. */
-  async function discard(endRoutine = false): Promise<void> {
-    if (!task || detail.state !== 'ok' || reason.trim() === '') return;
+  async function discard(endRoutine = false, root?: Element | null): Promise<void> {
+    if (!task || detail.state !== 'ok') return;
+    if (reason.trim() === '') return incomplete.show(root, 'reason');
     if (task.repeat && !endRoutine) {
       endingRoutine = true;
       return;
     }
     endingRoutine = false;
-    if (await app.discard(task.id, reason, detail.doc.task.etag, { endRoutine })) reason = '';
+    if (await app.discard(task.id, reason, detail.doc.task.etag, { endRoutine })) {
+      reason = '';
+      incomplete.reset('reason');
+    }
   }
-  async function addStep(): Promise<void> {
-    if (!task || detail.state !== 'ok' || newStep.trim() === '') return;
-    if (await app.addSteps(task.id, [newStep.trim()], detail.doc.task.etag)) newStep = '';
+  /** `root` is the group of the field: an empty field is said there, and nothing is sent. */
+  async function addStep(root: Element | null): Promise<void> {
+    if (!task || detail.state !== 'ok') return;
+    if (newStep.trim() === '') return incomplete.show(root, 'step');
+    if (await app.addSteps(task.id, [newStep.trim()], detail.doc.task.etag)) {
+      newStep = '';
+      incomplete.reset('step');
+    }
   }
 
-  async function addNote(): Promise<void> {
-    if (!task || detail.state !== 'ok' || note.trim() === '') return;
-    if (await app.addNote(task.id, note, detail.doc.task.etag)) note = '';
+  async function addNote(root: Element | null): Promise<void> {
+    if (!task || detail.state !== 'ok') return;
+    if (note.trim() === '') return incomplete.show(root, 'note');
+    if (await app.addNote(task.id, note, detail.doc.task.etag)) {
+      note = '';
+      incomplete.reset('note');
+    }
   }
 
   // A write makes the text fields read-only and disables the choices while it is under way, and draws the fields anew
@@ -1174,15 +1196,18 @@
               data-field="new-step"
               maxlength="1000"
               readonly={app.locked}
+              {...invalidAttrs(stepMissing, `${uid}-step-error`)}
               onkeydown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  if (!app.saving) void addStep();
+                  if (!app.saving) void addStep(e.currentTarget.closest('.note'));
                 }
               }}
             />
           </label>
-          <button type="button" disabled={app.locked || newStep.trim() === ''} onclick={() => void addStep()}
+          <FieldError id="{uid}-step-error" text={stepMissing ? t('form.step_required') : null} />
+          <!-- Locked only while a write is on its way: an empty step is said at the field. -->
+          <button type="button" disabled={app.locked} onclick={(e) => void addStep(e.currentTarget.closest('.note'))}
             >{t('detail.step_button')}</button
           >
         </div>
@@ -1319,23 +1344,29 @@
               data-field="note"
               maxlength="1000"
               readonly={app.locked}
+              {...invalidAttrs(noteMissing, `${uid}-note-error`)}
               onkeydown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   // Read-only while a write is under way (it keeps the focus): Enter then writes nothing a second time.
-                  if (!app.saving) void addNote();
+                  if (!app.saving) void addNote(e.currentTarget.closest('.note'));
                 }
               }}
             />
           </label>
-          <button type="button" disabled={app.locked || note.trim() === ''} onclick={() => void addNote()}
+          <FieldError id="{uid}-note-error" text={noteMissing ? t('form.note_required') : null} />
+          <!-- Both locked only while a write is on its way: an empty note is said at the field. -->
+          <button type="button" disabled={app.locked} onclick={(e) => void addNote(e.currentTarget.closest('.note'))}
             >{t('detail.note_button')}</button
           >
           <button
             type="button"
-            disabled={app.locked || note.trim() === ''}
+            disabled={app.locked}
             data-hint={t('hint.ui.detail.to_task')}
-            onclick={() => app.openCapture(note.trim(), task.area)}>{t('detail.note_to_task')}</button
+            onclick={(e) => {
+              if (note.trim() === '') void incomplete.show(e.currentTarget.closest('.note'), 'note');
+              else app.openCapture(note.trim(), task.area);
+            }}>{t('detail.note_to_task')}</button
           >
         </div>
       {/if}
@@ -1396,22 +1427,25 @@
               data-field="reason"
               maxlength="900"
               readonly={app.locked}
+              {...invalidAttrs(reasonMissing, `${uid}-reason-error`)}
               onkeydown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  if (!app.saving) void discard();
+                  if (!app.saving) void discard(false, e.currentTarget.closest('.note'));
                 }
               }}
             />
           </label>
+          <FieldError id="{uid}-reason-error" text={reasonMissing ? t('form.reason_required') : null} />
           {#if endingRoutine}
             <span class="ask" role="group" aria-label={endRoutineAsk}>
               <span class="warn" role="alert">{endRoutineAsk}</span>
-              <button type="button" disabled={app.locked} onclick={() => void discard(true)}>{t('discard.routine.yes')}</button>
+              <button type="button" disabled={app.locked} onclick={(e) => void discard(true, e.currentTarget.closest('.note'))}>{t('discard.routine.yes')}</button>
               <button type="button" onclick={() => (endingRoutine = false)}>{t('discard.routine.no')}</button>
             </span>
           {:else}
-            <button type="button" disabled={app.locked || reason.trim() === ''} onclick={() => void discard()}
+            <!-- Locked only while a write is on its way: an empty reason is said at the field. -->
+            <button type="button" disabled={app.locked} onclick={(e) => void discard(false, e.currentTarget.closest('.note'))}
               >{t('discard.button')}</button
             >
           {/if}
@@ -1818,6 +1852,11 @@
   }
   .note button {
     cursor: pointer;
+  }
+  /* What is missing stands on a line of its own below the field and its buttons. */
+  .note > :global(.field-error) {
+    flex-basis: 100%;
+    order: 1;
   }
   .note :disabled {
     opacity: 0.6;

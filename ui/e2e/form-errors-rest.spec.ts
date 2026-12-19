@@ -1,0 +1,111 @@
+// The last forms whose button was locked for an empty field (task tasks-desktop/formulare-mit-gesperrtem-knopf-fuer-ein-
+// leeres-feld-detail): each can be sent empty, says what is missing at the field (`aria-invalid`, `aria-describedby`, a
+// text beside it) and puts the focus there; nothing is written. The forms before them: `form-errors.spec.ts` and
+// `form-errors-more.spec.ts`.
+
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { STATE } from './global';
+import { removeFile } from './hub';
+import { chooseFromMenu } from './menu';
+
+test.use({ locale: 'en-US', viewport: { width: 1100, height: 800 } });
+
+const state = (): { token: string; vault: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; vault: string };
+
+async function pair(page: Page, start = '/#view=list'): Promise<void> {
+  await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
+  await page.goto(start);
+  await expect(page.getByRole('menubar')).toBeVisible();
+}
+
+/** The field says it is wrong, names its message, and has the focus; the message is the text beside it. */
+async function expectFieldError(field: Locator, message: string | RegExp): Promise<void> {
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(field).toBeFocused();
+  // The hint of a focused field is added to the ids it names (`hint-desc`): the message is the first.
+  const id = ((await field.getAttribute('aria-describedby')) ?? '').split(' ')[0] ?? '';
+  expect(id).not.toBe('');
+  await expect(field.page().locator(`[id="${id}"]`)).toHaveText(message);
+}
+
+const lib = (...parts: string[]): string => join(state().vault, 'lib.nvim', ...parts);
+
+/** Until the hub has the task `id` (a file written by the test is seen by its watcher a moment later). */
+async function known(page: Page, id: string): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const r = await page.request.get('/api/tasks/snapshot', { headers: { Authorization: `Bearer ${state().token}` } });
+        return r.ok() && (await r.text()).includes(`"${id}"`);
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+}
+
+/** Filled, the field is no longer wrong and names no message. */
+async function expectCleared(field: Locator): Promise<void> {
+  await field.fill('x');
+  await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(field).not.toHaveAttribute('aria-describedby', /-error/);
+  await field.fill('');
+}
+
+/** The writes the page sends while `act` runs (a request that is not a read). */
+async function writesDuring(page: Page, act: () => Promise<void>): Promise<string[]> {
+  const sent: string[] = [];
+  const seen = (r: { method(): string; url(): string }): void => {
+    if (r.method() !== 'GET') sent.push(`${r.method()} ${r.url()}`);
+  };
+  page.on('request', seen);
+  try {
+    await act();
+  } finally {
+    page.off('request', seen);
+  }
+  return sent;
+}
+
+test('Detail: an empty step, note or reason says so at the field, with the focus on it, and nothing is written', async ({ page }) => {
+  await pair(page);
+  await page.locator('button.row', { hasText: 'lib.nvim/alpha' }).first().click();
+  const detail = page.locator('aside.detail');
+  await expect(detail.locator('.id')).toHaveText('lib.nvim/alpha');
+
+  const step = detail.getByLabel(/^Add a step/);
+  const note = detail.getByLabel(/^Add a note/);
+  const reason = detail.getByLabel(/^Discard this task/);
+  const addStep = detail.getByRole('button', { name: 'Add step', exact: true });
+  const addNote = detail.getByRole('button', { name: 'Add note', exact: true });
+  const toTask = detail.getByRole('button', { name: 'Make a task of it', exact: true });
+  const discard = detail.getByRole('button', { name: 'Discard', exact: true });
+
+  const sent = await writesDuring(page, async () => {
+    await expect(addStep).toBeEnabled();
+    await addStep.click();
+    await expectFieldError(step, 'Enter the step.');
+    await expectCleared(step);
+    // Enter in the field is the same send.
+    await step.press('Enter');
+    await expectFieldError(step, 'Enter the step.');
+
+    await expect(addNote).toBeEnabled();
+    await addNote.click();
+    await expectFieldError(note, 'Enter the note.');
+    await expectCleared(note);
+    // "Make a task of it" needs the note as well: no form for a task opens for an empty one.
+    await note.blur();
+    await toTask.click();
+    await expectFieldError(note, 'Enter the note.');
+    await expect(page.getByRole('dialog', { name: 'New task' })).toHaveCount(0);
+
+    await expect(discard).toBeEnabled();
+    await discard.click();
+    await expectFieldError(reason, 'Enter the reason.');
+    await expectCleared(reason);
+  });
+  expect(sent).toEqual([]);
+});
