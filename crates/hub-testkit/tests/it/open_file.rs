@@ -529,6 +529,8 @@ struct FakeIntake {
     dropped: Mutex<Vec<String>>,
     /// When set, `job` refuses with it (a job that ai-desktop no longer knows).
     job_refusal: Mutex<Option<Refusal>>,
+    /// What `ticket` answers.
+    ticket: Mutex<Result<Option<String>, Refusal>>,
 }
 
 impl JobIntake for FakeIntake {
@@ -561,6 +563,10 @@ impl JobIntake for FakeIntake {
             Ok(())
         })
     }
+
+    fn ticket<'a>(&'a self) -> appkit_hub::BoxFuture<'a, Result<Option<String>, Refusal>> {
+        Box::pin(async move { self.ticket.lock().unwrap().clone() })
+    }
 }
 
 fn intake(answer: Result<JobAnswer, Refusal>) -> Arc<FakeIntake> {
@@ -571,6 +577,7 @@ fn intake(answer: Result<JobAnswer, Refusal>) -> Arc<FakeIntake> {
         confirmed: Mutex::new(Vec::new()),
         dropped: Mutex::new(Vec::new()),
         job_refusal: Mutex::new(None),
+        ticket: Mutex::new(Ok(None)),
     })
 }
 
@@ -1826,4 +1833,43 @@ async fn an_intent_is_checked_before_it_is_parsed_and_the_engine_says_what_it_wo
         assert_eq!(post(&r, route, &bad, true).await.0, 400, "{bad}");
     }
     assert_eq!(post(&r, route, &wrap(new), false).await.0, 401);
+}
+
+#[tokio::test]
+async fn the_page_gets_a_ticket_for_the_dashboard_of_ai_desktop_only_when_signed_in() {
+    let fake = intake(Err(Refusal::NotRunning));
+    let r = rig_full(
+        "agent-ticket",
+        false,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(Arc::clone(&fake) as Arc<dyn JobIntake>),
+    )
+    .await;
+    *fake.ticket.lock().unwrap() = Ok(Some("0a1b2c3d".to_owned()));
+    assert_eq!(
+        post(&r, "/api/tasks/agent_ticket", "{}", false).await.0,
+        401
+    );
+    let (status, doc) = post(&r, "/api/tasks/agent_ticket", "{}", true).await;
+    assert_eq!(
+        (status, doc["ticket"].as_str()),
+        (200, Some("0a1b2c3d")),
+        "{doc}"
+    );
+    // An ai-desktop without the route: `null`, and the page opens the address as it is.
+    *fake.ticket.lock().unwrap() = Ok(None);
+    let (status, doc) = post(&r, "/api/tasks/agent_ticket", "{}", true).await;
+    assert_eq!((status, doc["ticket"].is_null()), (200, true), "{doc}");
+    // Not running: the refusal of every other agent route.
+    *fake.ticket.lock().unwrap() = Err(Refusal::NotRunning);
+    let (status, doc) = post(&r, "/api/tasks/agent_ticket", "{}", true).await;
+    assert_eq!(
+        (status, doc["error"]["code"].as_str()),
+        (409, Some("ai_desktop_not_running")),
+        "{doc}"
+    );
 }

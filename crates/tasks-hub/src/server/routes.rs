@@ -3228,6 +3228,24 @@ pub(super) async fn draft_drop(State(st): State<Arc<Shared>>, body: Bytes) -> Re
     }
 }
 
+/// `POST /api/tasks/agent_ticket`: a one-time ticket for the dashboard of ai-desktop, so that the address the page opens
+/// there (`/#job=<id>&ticket=<ticket>`) signs in. The hub asks ai-desktop for it with the control secret, which the page
+/// never sees; the answer is `{ "ticket": "<hex>" }`, or `{ "ticket": null }` for an ai-desktop without the route (the
+/// page then opens the address as it is). The ticket is short lived and goes only into the fragment: it is not logged.
+pub(super) async fn agent_ticket(State(st): State<Arc<Shared>>) -> Response {
+    let Some(intake) = st.rt().agent.clone() else {
+        return error_body(
+            StatusCode::NOT_FOUND,
+            "agent_unavailable",
+            "this hub hands no task to an agent",
+        );
+    };
+    match intake.ticket().await {
+        Ok(ticket) => axum::Json(json!({ "ticket": ticket })).into_response(),
+        Err(refusal) => agent_refusal(&refusal),
+    }
+}
+
 /// The plan file of `id` (`<area>/<slug>`): `<area>/ROADMAP/plans/<slug>.md`, or its folder form
 /// `<area>/ROADMAP/plans/<slug>/<slug>.md`; checked to lie in the vault.
 fn plan_file(vault: &std::path::Path, id: &str) -> Option<PathBuf> {

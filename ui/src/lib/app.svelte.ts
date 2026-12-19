@@ -82,6 +82,7 @@ import { entryOf, patchOf, type TimeEntryForm, type TimeNear } from './timeEntri
 import { expandAreas, isAreaGroup, NO_AREA, type AreaGroupInfo } from './areaGroups';
 import type { AssetAnswer, AssetOwner, ReportFileAnswer, FinishedQuery, LearnEvidenceQuery, LearnHistoryQuery, LearnNextQuery, LearnNotesQuery, Op } from './api';
 import { adoptOps, followUpOp, runAnswer, type Answer, type AnswerKind } from './agentAnswer';
+import { agentDashboardUrl } from './agentDashboard';
 
 /** The way back of a write followed by that of the earlier write it completes (`undoAfter`): one Undo, the later first. */
 function joinUndo(own: Op[] | undefined, after: Op[] | undefined): Op[] | undefined {
@@ -5526,7 +5527,21 @@ export class App {
   agentJobUrl(job: string): string | null {
     const found = this.aiDesktop;
     if (!this.aiFeatures || !found?.running || !found.port) return null;
-    return `http://127.0.0.1:${found.port}/#job=${encodeURIComponent(job)}`;
+    return agentDashboardUrl(found.port, job, null);
+  }
+
+  /**
+   * Open the dashboard of ai-desktop at a job in a tab of its own, signed in: the hub fetches a one-time ticket (it holds
+   * the control secret) which goes into the fragment of the address. The tab is opened in the click itself, before the
+   * answer, so that the browser does not take it for a popup; no ticket (an older ai-desktop): the address as it is.
+   */
+  async openAgentJob(job: string, open: () => AgentTab | null): Promise<void> {
+    const url = this.agentJobUrl(job);
+    if (url === null) return;
+    const tab = open();
+    if (!tab) return;
+    const found = this.aiDesktop;
+    tab.go(found?.port ? agentDashboardUrl(found.port, job, await this.env.hub.agentTicket()) : url);
   }
 
   /**
@@ -5695,7 +5710,7 @@ export class App {
       // The tab opened at the click goes to the dashboard of ai-desktop at this job (the port only, never a secret).
       if (tab) {
         if (Number.isInteger(job.port) && job.port > 0 && job.port < 65536) {
-          tab.go(`http://127.0.0.1:${job.port}/#job=${encodeURIComponent(job.job_id)}`);
+          tab.go(agentDashboardUrl(job.port, job.job_id, await this.env.hub.agentTicket()));
         } else {
           tab.close();
         }

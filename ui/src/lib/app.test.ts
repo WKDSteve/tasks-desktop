@@ -1455,6 +1455,51 @@ describe('App', () => {
     expect(make({ token: 't', prefs }).app.agentDashboard).toBe(false);
   });
 
+  it('signs the dashboard of ai-desktop in with the one-time ticket of the hub, in the fragment only', async () => {
+    const { app, hub } = make({ token: 't' });
+    hub.aiDesktopFound = { installed: true, running: true };
+    await app.start(null);
+    await app.loadEnums();
+    await vi.waitFor(() => expect(app.aiFeatures).toBe(true));
+    const tab = () => {
+      const seen: string[] = [];
+      return { seen, handle: { go: (url: string) => seen.push(url), close: () => seen.push('close') } };
+    };
+    hub.agentAnswer = { job_id: 'j1', status: 'prefilled', private: false, port: 47123 };
+    hub.agentTicketValue = '0a1b2c';
+    app.openAgent('pub/a');
+    const handed = tab();
+    await app.handToAgent('prefill', 'handoff', true, handed.handle);
+    expect(handed.seen).toEqual(['http://127.0.0.1:47123/#job=j1&ticket=0a1b2c']);
+    // An ai-desktop without tickets (the hub says none): the address as it was.
+    hub.agentTicketValue = null;
+    app.openAgent('pub/a');
+    const plain = tab();
+    await app.handToAgent('prefill', 'handoff', true, plain.handle);
+    expect(plain.seen).toEqual(['http://127.0.0.1:47123/#job=j1']);
+    // No tab, no dashboard: no ticket is asked for (it lives for a short time and is used once).
+    hub.agentTicketCalls = 0;
+    app.openAgent('pub/a');
+    await app.handToAgent('prefill', 'handoff', false, null);
+    expect(hub.agentTicketCalls).toBe(0);
+    // The link to a run in the detail: a ticket at the click; the plain address (no ticket) is the one in the page.
+    app.aiDesktop = { installed: true, running: true, port: 47123 };
+    hub.agentTicketValue = 'ff00';
+    const link = tab();
+    await app.openAgentJob('j 1', () => link.handle);
+    expect(link.seen).toEqual(['http://127.0.0.1:47123/#job=j%201&ticket=ff00']);
+    expect(app.agentJobUrl('j 1')).toBe('http://127.0.0.1:47123/#job=j%201');
+    // ai-desktop gone: no tab is opened at all.
+    app.aiDesktop = { installed: true, running: false, port: null };
+    let opened = 0;
+    await app.openAgentJob('j1', () => {
+      opened += 1;
+      return link.handle;
+    });
+    expect(opened).toBe(0);
+    app.stop();
+  });
+
   it('tells what an agent did when the list comes again, only where the AI functions are offered', async () => {
     const claim = (expired = false) => ({ by: 'ai-desktop:job42', since: '2026-01-01T00:00:00Z', until: '2099-01-01T00:00:00Z', expired });
     const { app, hub } = make({ token: 't' });

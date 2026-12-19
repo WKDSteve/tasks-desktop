@@ -140,6 +140,13 @@ pub trait JobIntake: Send + Sync {
     fn discard<'a>(&'a self, _id: &'a str) -> BoxFuture<'a, Result<(), Refusal>> {
         Box::pin(async { Err(Refusal::NotRunning) })
     }
+
+    /// A one-time ticket for the dashboard of ai-desktop (`POST /session/ticket` with the secret): the page puts it into
+    /// the fragment of the address it opens, so that the dashboard is signed in. `None` when this ai-desktop has no such
+    /// route (older than its login: the address is opened as it is). The ticket is secret and short lived: never logged.
+    fn ticket<'a>(&'a self) -> BoxFuture<'a, Result<Option<String>, Refusal>> {
+        Box::pin(async { Err(Refusal::NotRunning) })
+    }
 }
 
 /// The running ai-desktop of this machine, found in the environment `env`.
@@ -198,6 +205,13 @@ impl JobIntake for AiDesktop {
         Box::pin(async move {
             let (dir, record) = self.found().await?;
             drop_at(record.port, &record.instance, &dir, id).await
+        })
+    }
+
+    fn ticket<'a>(&'a self) -> BoxFuture<'a, Result<Option<String>, Refusal>> {
+        Box::pin(async move {
+            let (dir, record) = self.found().await?;
+            ticket_at(record.port, &record.instance, &dir).await
         })
     }
 }
@@ -347,6 +361,44 @@ async fn drop_at(
     } else {
         Err(refused(&reply))
     }
+}
+
+/// `POST /session/ticket` of the ai-desktop on `port` with the secret of `dir`: its one-time ticket for the dashboard
+/// (`{ "ticket": "<hex>", "expires_in": 120 }`). `Ok(None)` for an ai-desktop without the route (`404`). Only hex comes
+/// out, since it goes into an address; the value is never put into an error or a log.
+async fn ticket_at(
+    port: u16,
+    instance: &str,
+    dir: &std::path::Path,
+) -> Result<Option<String>, Refusal> {
+    same_instance(port, instance).await?;
+    let secret = secret_in(dir)?;
+    let auth = format!("Bearer {secret}");
+    let reply = crate::client::request(
+        port,
+        "POST",
+        "/session/ticket",
+        &[
+            ("Authorization", auth.as_str()),
+            ("Content-Type", "application/json"),
+        ],
+        "{}",
+    )
+    .await
+    .map_err(|e| Refusal::Failed(e.to_string()))?;
+    if reply.status == 404 {
+        return Ok(None);
+    }
+    if reply.status != 200 {
+        return Err(refused(&reply));
+    }
+    let doc = serde_json::from_str::<serde_json::Value>(&body_of(&reply)).ok();
+    let ticket = doc
+        .as_ref()
+        .and_then(|d| d["ticket"].as_str())
+        .filter(|t| !t.is_empty() && t.len() <= 128 && t.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or_else(|| Refusal::Failed("ai-desktop gave no usable ticket".to_owned()))?;
+    Ok(Some(ticket.to_owned()))
 }
 
 /// Ask `/health` on `port`, then send the job with the secret of `dir`.
@@ -734,6 +786,57 @@ mod tests {
             );
         }
         assert!(seen.lock().unwrap().is_empty(), "nothing was asked");
+    }
+
+    #[tokio::test]
+    async fn a_ticket_is_asked_with_the_secret_and_only_hex_comes_out() {
+        let dir = Scratch::new("agent-ticket");
+        let (port, seen) = double("inst7", (200, r#"{"ticket":"0a1b2c","expires_in":120}"#)).await;
+        running_at(&dir, port, "inst7");
+        assert_eq!(intake(&dir).ticket().await, Ok(Some("0a1b2c".to_owned())));
+        {
+            let seen = seen.lock().unwrap();
+            assert_eq!(seen.len(), 2, "health, then the ticket");
+            assert!(!seen[0].contains(SECRET), "no secret to /health");
+            assert!(seen[1].starts_with("POST /session/ticket "), "{}", seen[1]);
+            assert!(
+                seen[1].contains(&format!("Authorization: Bearer {SECRET}")),
+                "{}",
+                seen[1]
+            );
+            assert!(
+                !seen[1].to_ascii_lowercase().contains("\r\norigin:"),
+                "no Origin: {}",
+                seen[1]
+            );
+        }
+        // It goes into an address: a value that is not hex is no ticket, and the error does not repeat it.
+        for bad in [
+            r#"{"ticket":"a b"}"#,
+            r#"{"ticket":"zz9"}"#,
+            r#"{"ticket":""}"#,
+            r#"{}"#,
+        ] {
+            let (port, _) = double("inst7", (200, bad)).await;
+            running_at(&dir, port, "inst7");
+            assert!(
+                matches!(intake(&dir).ticket().await, Err(Refusal::Failed(m)) if !m.contains("zz9")),
+                "{bad}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn an_ai_desktop_without_the_ticket_route_gives_none_and_another_program_gets_no_secret()
+    {
+        let dir = Scratch::new("agent-ticket-old");
+        let (port, _) = double("inst8", (404, r#"{"error":{"message":"not found"}}"#)).await;
+        running_at(&dir, port, "inst8");
+        assert_eq!(intake(&dir).ticket().await, Ok(None));
+        let (port, seen) = double("someone-else", (200, r#"{"ticket":"0a"}"#)).await;
+        running_at(&dir, port, "inst8");
+        assert_eq!(intake(&dir).ticket().await, Err(Refusal::NotAiDesktop));
+        assert!(seen.lock().unwrap().iter().all(|r| !r.contains(SECRET)));
     }
 
     #[tokio::test]

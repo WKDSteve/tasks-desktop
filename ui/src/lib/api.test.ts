@@ -192,3 +192,16 @@ describe('an entry made a task of another vault', () => {
     await expect(new Hub(answering(500, { error: { code: 'boom' } })).promoteTargets()).rejects.toMatchObject({ status: 500 });
   });
 });
+
+describe('the ticket of the dashboard of ai-desktop', () => {
+  const reply = (status: number, doc: unknown): typeof fetch =>
+    (async () => new Response(JSON.stringify(doc), { status, headers: { 'Content-Type': 'application/json' } })) as typeof fetch;
+
+  it('takes hex only and none from a refusal, an old ai-desktop or a value that would break the address', async () => {
+    expect(await new Hub(reply(200, { ticket: '0a1b2c' })).agentTicket()).toBe('0a1b2c');
+    for (const doc of [{ ticket: null }, { ticket: 'a b' }, { ticket: 'x#y' }, { ticket: '' }, { ticket: 12 }, {}]) {
+      expect(await new Hub(reply(200, doc)).agentTicket()).toBeNull();
+    }
+    expect(await new Hub(reply(409, { error: { code: 'ai_desktop_not_running' } })).agentTicket()).toBeNull();
+  });
+});

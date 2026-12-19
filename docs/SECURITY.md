@@ -589,6 +589,19 @@ A paired phone does not reach the route. The web variant asks the engine in the 
 guard of appkit knows only its own routes outside a session, so that needs a door in the kit first
 (`appkit/tuer-fuer-absichten-anderer-programme-post-intent` in the tasks-vault).
 
+## The dashboard of ai-desktop signed in (`POST /api/tasks/agent_ticket`)
+
+The dashboard of ai-desktop signs in with a one-time ticket in the fragment of its address (`/#job=<id>&ticket=<hex>`).
+The page cannot ask ai-desktop for one (the control secret never leaves the hub), so it sends `POST /api/tasks/agent_ticket`
+(signed in, no body) just before it opens the dashboard; the hub asks ai-desktop `POST /session/ticket` the way of
+`/api/tasks/agent` above (`hub.json`, `/health` with its instance, the secret read anew) and answers `{ "ticket": "<hex>" }`,
+or `{ "ticket": null }` for an ai-desktop older than its login (the page then opens the address as it was). Only hex of up
+to 128 characters passes, since it goes into an address. The ticket is valid once and for a short time (ai-desktop says
+120 s) and is fetched at the click, not kept: the hub does not log it and puts it into no error text, the page keeps it
+only in the fragment (never sent to a server). Where the shell hands an address to the system browser as an argument
+(Linux, macOS: other accounts can read a command line) it drops the ticket from the fragment first (`nav.rs`); the
+dashboard then says "not signed in" and names the link of its console.
+
 ## Suggesting the fields of a new task (`POST /api/tasks/draft`, `draft_job`, `draft_confirm`, `draft_drop`)
 
 "Suggest fields" of the new-task form sends `{ "text" }` and nothing else: the free text (up to 64 KiB; ai-desktop

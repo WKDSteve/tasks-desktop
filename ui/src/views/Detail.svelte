@@ -8,6 +8,7 @@
   import type { App } from '../lib/app.svelte';
   import { formatNumber, hintOf, labelOf, translate, type Key } from '../lib/i18n';
   import { areaLabel } from '../lib/filter';
+  import { openBlankTab } from '../lib/agentDashboard';
   import { loadMarkdown } from './markdownLoader';
   import { hasFence, loadHighlight } from './highlightLoader';
   import { editableBody, hasHidden, markHidden, MAX_BODY_EDIT } from '../lib/text';
@@ -450,6 +451,15 @@
     }
     const file = files[0];
     if (file) void app.attachFile(task.id, file, kindOfFile(file));
+  }
+  /**
+   * The link to the run of an agent: a plain click opens the dashboard signed in (the hub fetches a one-time ticket for
+   * it); a click with a key held or the middle button is the browser's own, and opens the address as it is.
+   */
+  function openJob(event: MouseEvent, job: string): void {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void app.openAgentJob(job, openBlankTab);
   }
 </script>
 
@@ -1062,8 +1072,13 @@
           {#if job !== null && jobUrl !== null}
             <!-- The run of the agent in ai-desktop, where it can be followed: only while ai-desktop runs and the AI
                  functions are on. A link like any other of the page, in a tab of its own. -->
-            <a class="agent-job" href={jobUrl} target="_blank" rel="noopener noreferrer" data-hint={t('hint.ui.detail.agent_job', { job })}
-              >{t('agent.open_job')}</a
+            <a
+              class="agent-job"
+              href={jobUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-hint={t('hint.ui.detail.agent_job', { job })}
+              onclick={(e) => openJob(e, job)}>{t('agent.open_job')}</a
             >
           {/if}
           {@render claimToggle()}

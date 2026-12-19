@@ -5,6 +5,7 @@
   // what it asks for), with a word on the data class of the area. The hub sends it; the page never speaks to ai-desktop.
   import type { App } from '../lib/app.svelte';
   import type { AgentKind, AgentTab } from '../lib/api';
+  import { openBlankTab } from '../lib/agentDashboard';
   import { translate, type Key } from '../lib/i18n';
   import { markHidden } from '../lib/text';
 
@@ -20,16 +21,8 @@
   let kind = $state<AgentKind>('handoff');
   let dashboard = $state(false);
 
-  /**
-   * The tab of the dashboard is opened in the click itself (a tab opened after the answer would be a popup the browser
-   * blocks), empty and without a way back to this page; it gets its address once ai-desktop said the job.
-   */
-  function openTab(): AgentTab | null {
-    const tab = window.open('', '_blank');
-    if (!tab) return null;
-    tab.opener = null;
-    return { go: (url) => tab.location.replace(url), close: () => tab.close() };
-  }
+  /** The tab of the dashboard is opened in the click itself; it gets its address once ai-desktop said the job. */
+  const openTab = (): AgentTab | null => openBlankTab();
 
   function send(): void {
     void app.handToAgent(mode, kind, dashboard, dashboard ? openTab() : null);

@@ -74,8 +74,13 @@ impl Opened {
 }
 
 /// The text of `url` if it is the page of another program on this machine: `http` or `https` to the loopback address
-/// with a port, nobody in it, plain.
+/// with a port, nobody in it, plain. On Linux and macOS without the one-time ticket of its fragment (`without_ticket`).
 fn another_program(url: &Url) -> Option<String> {
+    another_program_on(url, cfg!(windows))
+}
+
+/// [`another_program`] for a system where `windows` says that other accounts cannot read a command line.
+fn another_program_on(url: &Url, windows: bool) -> Option<String> {
     let loopback = match url.host() {
         Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
         Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
@@ -87,7 +92,31 @@ fn another_program(url: &Url) -> Option<String> {
         && url.port().is_some()
         && url.username().is_empty()
         && url.password().is_none();
-    fits.then(|| plain(url)).flatten()
+    if !fits {
+        return None;
+    }
+    if windows {
+        plain(url)
+    } else {
+        plain(&without_ticket(url))
+    }
+}
+
+/// `url` without the `ticket=` part of its fragment (`#job=<id>&ticket=<hex>` is `#job=<id>`): the one-time ticket that
+/// signs the dashboard of ai-desktop in. The system browser gets the address as an argument, and on Linux and macOS
+/// other accounts read the command line of a program; the dashboard then says "not signed in" and names its console link.
+fn without_ticket(url: &Url) -> Url {
+    let mut out = url.clone();
+    let Some(fragment) = url.fragment() else {
+        return out;
+    };
+    let kept: Vec<&str> = fragment
+        .split('&')
+        .filter(|part| !part.starts_with("ticket="))
+        .collect();
+    let rest = kept.join("&");
+    out.set_fragment(if rest.is_empty() { None } else { Some(&rest) });
+    out
 }
 
 /// Is `url` on the origin of the hub: `http`, the loopback address by number, the hub's port, nobody in it.
@@ -196,6 +225,29 @@ mod tests {
         assert_eq!(at("http://127.0.0.1:17615/#view=list&open=a/b"), Nav::Stay);
         assert_eq!(at("http://127.0.0.1:17615/m/"), Nav::Stay);
         assert_eq!(at("about:blank"), Nav::Stay);
+    }
+
+    #[test]
+    fn the_ticket_of_the_dashboard_stays_off_the_command_line_of_the_browser_except_on_windows() {
+        let dashboard = Url::parse("http://127.0.0.1:47820/#job=a%2Fb&ticket=0a1b2c").unwrap();
+        assert_eq!(
+            another_program_on(&dashboard, false),
+            Some("http://127.0.0.1:47820/#job=a%2Fb".to_owned())
+        );
+        assert_eq!(
+            another_program_on(&dashboard, true),
+            Some("http://127.0.0.1:47820/#job=a%2Fb&ticket=0a1b2c".to_owned())
+        );
+        let only = Url::parse("http://127.0.0.1:47820/#ticket=0a1b2c").unwrap();
+        assert_eq!(
+            another_program_on(&only, false),
+            Some("http://127.0.0.1:47820/".to_owned())
+        );
+        let none = Url::parse("http://127.0.0.1:47820/#job=x").unwrap();
+        assert_eq!(
+            another_program_on(&none, false),
+            Some("http://127.0.0.1:47820/#job=x".to_owned())
+        );
     }
 
     #[test]

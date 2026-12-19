@@ -569,6 +569,11 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             &r("agent_result"),
             post(agent_result).layer(DefaultBodyLimit::max(small)),
         )
+        // The one-time ticket that signs the dashboard of ai-desktop in (the page puts it into the fragment of the address).
+        .route(
+            &r("agent_ticket"),
+            post(agent_ticket).layer(DefaultBodyLimit::max(small)),
+        )
         .route(
             &r("draft_confirm"),
             post(draft_confirm).layer(DefaultBodyLimit::max(small)),

@@ -857,6 +857,20 @@ export class Hub extends HubClient<Snapshot> {
   }
 
   /**
+   * A one-time ticket that signs the dashboard of ai-desktop in (`POST /api/tasks/agent_ticket`): the hub holds the
+   * control secret and asks ai-desktop for it. Hex only, or null (an ai-desktop without the route, not running, a
+   * refusal): the dashboard is then opened as it is. The ticket belongs into the fragment of the address and nowhere else.
+   */
+  async agentTicket(): Promise<string | null> {
+    try {
+      const doc = await this.postJson<{ ticket?: unknown }>('/api/tasks/agent_ticket', {});
+      return typeof doc.ticket === 'string' && /^[0-9a-f]{1,128}$/i.test(doc.ticket) ? doc.ticket : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * "Suggest fields" of the new-task form: the hub sends the free text and the values of the vault (asked of the
    * engine by the hub) to ai-desktop as a job of the kind `draft-task`, as private (the area is not chosen yet). The
    * answer is the job.

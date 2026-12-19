@@ -230,6 +230,13 @@ export class FakeHub {
     port: 47123,
   };
   agentRefusal: ApiError | null = null;
+  /** The one-time ticket `agentTicket` answers (null: none), and how often it was asked. */
+  agentTicketValue: string | null = null;
+  agentTicketCalls = 0;
+  agentTicket = async (): Promise<string | null> => {
+    this.agentTicketCalls += 1;
+    return this.agentTicketValue;
+  };
   handToAgent = async (id: string, mode: string, kind: string) => {
     this.agentCalls.push({ id, mode, kind });
     if (this.agentRefusal) throw this.agentRefusal;
