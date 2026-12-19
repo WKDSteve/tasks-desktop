@@ -24,6 +24,13 @@ describe('a list of the engine on the page', () => {
     expect(a.unsupported).toEqual([]);
   });
 
+  it('lays not_tag onto the tags the filter leaves out, and takes them from the chosen tags', () => {
+    const a = fromEngineList(list({ tag: 'x,y', not_tag: 'y,z' }), tasks);
+    expect(a.filter.notTags).toEqual(['y', 'z']);
+    expect(a.filter.fields.tag).toEqual(['x']);
+    expect(a.unsupported).toEqual([]);
+  });
+
   it('turns the bounds into ranges and the lists of values into choices', () => {
     const a = fromEngineList(list({ prio: '<=2', value: '>=4', effort: '<=S' }), tasks);
     expect(a.filter.ranges.prio).toEqual({ max: { label: '2', n: 2 } });

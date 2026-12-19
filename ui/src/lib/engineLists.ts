@@ -4,7 +4,7 @@
 // without a word: a list that selects less than it should would only look like the engine's.
 
 import type { NamedLists, TaskEntry } from './contract';
-import { boundOptions, freshFilter, isMissingKey, type Bound, type FieldKey, type Filter } from './filter';
+import { boundOptions, freshFilter, isMissingKey, withTagsLeftOut, type Bound, type FieldKey, type Filter } from './filter';
 import { parseSort, type SortWord } from './sort';
 
 export type EngineList = NamedLists['lists'][number];
@@ -41,7 +41,7 @@ const FIELDS: readonly (readonly [string, FieldKey])[] = [
 ];
 
 /** The options that are only a name for the list or are dealt with on their own. */
-const HANDLED = new Set(['status', 'prio', 'effort', 'value', 'actor', 'area', 'sort', 'reminders', 'readiness', 'quick_win', 'overdue', 'missing', 'group_by']);
+const HANDLED = new Set(['status', 'prio', 'effort', 'value', 'actor', 'area', 'sort', 'reminders', 'readiness', 'quick_win', 'overdue', 'missing', 'group_by', 'not_tag']);
 
 /**
  * One end of an effort bound (`S`, `XL`, `5d`) on the scale of the engine's days. Days are their number; a size is the
@@ -58,7 +58,7 @@ function effortBound(word: string, tasks: readonly TaskEntry[]): Bound | undefin
  * the engine worked out for the tasks that have that size, so a size no task has cannot be placed and is named.
  */
 export function fromEngineList(list: EngineList, tasks: readonly TaskEntry[], context: Context = { quickWins: false }): Applied {
-  const filter = freshFilter();
+  let filter = freshFilter();
   const unsupported: string[] = [];
   let grouped: 'area' | undefined;
   const options = list.options as Record<string, string | boolean | undefined>;
@@ -92,6 +92,9 @@ export function fromEngineList(list: EngineList, tasks: readonly TaskEntry[], co
     const value = text(word);
     if (value) filter.fields[key] = split(value);
   }
+  // The tags the list leaves out (capability `list_not_tag`): the page's "without tag" choice says the same.
+  const notTag = text('not_tag');
+  if (notTag) filter = withTagsLeftOut(filter, split(notTag));
 
   const prio = text('prio');
   if (prio) {
