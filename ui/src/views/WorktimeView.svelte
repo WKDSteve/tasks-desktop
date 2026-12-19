@@ -4,7 +4,8 @@
   // same figures as text, below the plan. A day opens its plan: the hour grid of that one day (`TimeGrid` with
   // `makes="time"`, 08:00 on top), where a
   // click makes a quarter hour and a drag the quarter hours it covers, both in the form of the entry (which writes,
-  // changes, removes, and offers Undo). The page adds nothing up (WEB-13): every number is the engine's; only the shade
+  // changes, removes, and offers Undo). The plan switches to the week of the day (the same grid with seven columns) or
+  // to its month (`WorktimeMonth`: a cell per day with its entries listed; a day there opens its day plan). The page adds nothing up (WEB-13): every number is the engine's; only the shade
   // of a day is its share of the most work of a day in the window.
   import { tick, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
@@ -18,11 +19,12 @@
   import { wallTime } from '../lib/zones';
   import { everyVisibleMinute } from '../lib/minuteTick';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
-  import { WORKTIME_SPANS, planStep, type WorktimeSpan } from '../lib/worktime';
+  import { PLAN_SPANS, WORKTIME_SPANS, planDaysOf, planStep, type PlanSpan, type WorktimeSpan } from '../lib/worktime';
   import { type Key } from '../lib/i18n';
   import { worktimeTexts, type WorktimeKey } from '../lib/worktimeTexts';
   import Info from 'appkit-ui/Info.svelte';
   import Lazy from './Lazy.svelte';
+  import WorktimeMonth from './WorktimeMonth.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: WorktimeKey | Key, params: Record<string, string | number> = {}) => worktimeTexts.t(app.lang, key, params);
@@ -134,7 +136,7 @@
     picks = day;
     cursor = day;
   }
-  const planBy = (event: MouseEvent): 'day' | WorktimeSpan => (event.shiftKey ? span : 'day');
+  const planBy = (event: MouseEvent): PlanSpan | WorktimeSpan => (event.shiftKey ? span : planSpan);
 
   function go(direction: 1 | -1): void {
     picked = stepPeriod(span, anchor, direction).anchor;
@@ -143,7 +145,11 @@
     picked = null;
     cursor = app.today;
   }
+  // What the plan shows (Stefan's wish of 2026-12-18): the day, its week or its month; it stays while the plan steps, and a
+  // day chosen above (or in the month) opens its day plan.
+  let planSpan = $state<PlanSpan>('day');
   async function chooseDay(day: string): Promise<void> {
+    planSpan = 'day';
     picks = day;
     cursor = day;
     await tick();
@@ -178,21 +184,24 @@
     cell?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 
-  // The plan of the chosen day: its entries, read like the calendar's layer "time".
+  // The days of the plan: the chosen day, its week or its month.
+  const planDays = $derived(chosen === null ? [] : planDaysOf(planSpan, chosen));
+  // The plan of the chosen days: their entries, read like the calendar's layer "time".
   let planDoc = $state<TimeEntries | null>(null);
   const planTick = $derived(holdsOpen(planDoc) ? tick60 : -1);
   $effect(() => {
     void app.writes;
     void app.snapshot?.rev;
     void planTick;
-    const day = chosen;
-    if (day === null || !app.canTimeEntries) {
+    const from = planDays[0];
+    const to = planDays.at(-1);
+    if (from === undefined || to === undefined || !app.canTimeEntries) {
       planDoc = null;
       return;
     }
     const abort = new AbortController();
     app
-      .timeEntriesIn(day, day, abort.signal)
+      .timeEntriesIn(from, to, abort.signal)
       .then((read) => {
         if (!abort.signal.aborted) planDoc = read;
       })
@@ -201,7 +210,6 @@
       });
     return () => abort.abort();
   });
-  const planDays = $derived(chosen === null ? [] : [chosen]);
   // The plan opens at office hours, also for today late in the evening or after midnight: the night is a scroll up.
   const PLAN_OPENS_AT = 8 * 60;
   const planLayout = $derived(layoutEntries(planDoc?.items ?? [], planDays, undefined, minDrawnMinutes(calendarGrid(app))));
@@ -300,6 +308,21 @@
   const typeName = (x: TimeStatsSum): string => {
     const name = t(typeKey(x.type) as Key);
     return x.reason ? `${name} (${t(`time.reason.${x.reason}` as Key)})` : name;
+  };
+  const planTitle = $derived.by(() => {
+    if (chosen === null) return '';
+    if (planSpan === 'day') return t('worktime.plan', { date: longDay(chosen) });
+    if (planSpan === 'week') return t('worktime.plan.week', { from: longDay(planDays[0]!), to: longDay(planDays.at(-1)!) });
+    return t('worktime.plan.month', { month: `${monthFormat.format(parseDate(chosen)!)} ${chosen.slice(0, 4)}` });
+  });
+  const prevName = $derived(planSpan === 'day' ? t('worktime.plan.prev') : t(`worktime.plan.prev.${planSpan}`));
+  const nextName = $derived(planSpan === 'day' ? t('worktime.plan.next') : t(`worktime.plan.next.${planSpan}`));
+  const prevHint = $derived(planSpan === 'day' ? t('worktime.plan.prev.hint') : t(`worktime.plan.prev.hint.${planSpan}`));
+  const nextHint = $derived(planSpan === 'day' ? t('worktime.plan.next.hint') : t(`worktime.plan.next.hint.${planSpan}`));
+  /** A day of the month of the plan opens its day plan. */
+  const openDay = (day: string): void => {
+    planSpan = 'day';
+    planGo(day);
   };
   const otherText = (row: TimeStatsPeriod): string =>
     row.by_type
@@ -446,11 +469,20 @@
     </p>
 
     {#if chosen !== null}
-      <section class="plan" aria-label={t('worktime.plan', { date: longDay(chosen) })} data-worktime-plan={chosen}>
+      <section class="plan" aria-label={planTitle} data-worktime-plan={chosen} data-worktime-plan-span={planSpan}>
         <div class="planhead">
-          <h3>{t('worktime.plan', { date: longDay(chosen) })}</h3>
-          {#if canNew}<p class="hint">{t('worktime.plan.hint')}</p>{/if}
-          <div class="plannav push" role="group" aria-label={t('worktime.plan', { date: longDay(chosen) })} data-worktime-plan-nav>
+          <h3>{planTitle}</h3>
+          {#if planSpan === 'month'}<p class="hint">{t('worktime.plan.hint.month')}</p>{:else if canNew}<p class="hint">{t('worktime.plan.hint')}</p>{/if}
+          <fieldset class="planspan push" data-hint={t('worktime.plan.span.hint')} data-worktime-plan-spans>
+            <legend>{t('worktime.plan.span')}</legend>
+            {#each PLAN_SPANS as s (s)}
+              <label class:on={planSpan === s}>
+                <input type="radio" name="worktime-plan-span" value={s} checked={planSpan === s} onchange={() => (planSpan = s)} data-worktime-plan-span-choice={s} />
+                {t(`worktime.plan.span.${s}`)}
+              </label>
+            {/each}
+          </fieldset>
+          <div class="plannav" role="group" aria-label={planTitle} data-worktime-plan-nav>
             <button
               type="button"
               aria-label={t(`worktime.plan.back.${span}`)}
@@ -458,13 +490,9 @@
               onclick={() => planGo(planStep(chosen!, span, -1))}
               data-worktime-plan-back>‹‹</button
             >
-            <button type="button" data-hint={t('worktime.plan.prev.hint')} onclick={(e) => planGo(planStep(chosen!, planBy(e), -1))} data-worktime-plan-prev
-              >‹ {t('worktime.plan.prev')}</button
-            >
+            <button type="button" data-hint={prevHint} onclick={(e) => planGo(planStep(chosen!, planBy(e), -1))} data-worktime-plan-prev>‹ {prevName}</button>
             <button type="button" data-hint={t('worktime.plan.today.hint')} onclick={() => planGo(app.today)} data-worktime-plan-today>{t('worktime.plan.today')}</button>
-            <button type="button" data-hint={t('worktime.plan.next.hint')} onclick={(e) => planGo(planStep(chosen!, planBy(e), 1))} data-worktime-plan-next
-              >{t('worktime.plan.next')} ›</button
-            >
+            <button type="button" data-hint={nextHint} onclick={(e) => planGo(planStep(chosen!, planBy(e), 1))} data-worktime-plan-next>{nextName} ›</button>
             <button
               type="button"
               aria-label={t(`worktime.plan.on.${span}`)}
@@ -475,11 +503,15 @@
           </div>
           <button type="button" onclick={() => (picks = null)} data-worktime-plan-close>{t('worktime.plan.close')}</button>
         </div>
-        <Lazy
-          {app}
-          load={() => import('./TimeGrid.svelte')}
-          extra={{ days: planDays, meetings: [], marks: new Map(), time: planLayout, timeSums: planDoc?.sums ?? [], makes: 'time' as const, opensAt: PLAN_OPENS_AT }}
-        />
+        {#if planSpan === 'month'}
+          <WorktimeMonth {app} days={planDays} items={planDoc?.items ?? []} onday={openDay} />
+        {:else}
+          <Lazy
+            {app}
+            load={() => import('./TimeGrid.svelte')}
+            extra={{ days: planDays, meetings: [], marks: new Map(), time: planLayout, timeSums: planDoc?.sums ?? [], makes: 'time' as const, opensAt: PLAN_OPENS_AT }}
+          />
+        {/if}
       </section>
     {/if}
 
@@ -699,6 +731,60 @@
   }
   .planhead h3 {
     margin: 0;
+  }
+  .planspan {
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+    margin-block: 0;
+    margin-inline-end: 0;
+    padding: 0;
+    border: 0;
+  }
+  .planspan legend {
+    float: inline-start;
+    padding-inline-end: 0.4rem;
+    color: var(--muted);
+  }
+  .planspan label {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 24px;
+    padding: 0.2rem 0.6rem;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    margin-inline-start: -1px;
+    cursor: pointer;
+  }
+  .planspan label:first-of-type {
+    border-start-start-radius: var(--radius);
+    border-end-start-radius: var(--radius);
+  }
+  .planspan label:last-of-type {
+    border-start-end-radius: var(--radius);
+    border-end-end-radius: var(--radius);
+  }
+  .planspan label.on {
+    background: var(--accent);
+    color: var(--accent-text);
+    border-color: var(--accent);
+  }
+  .planspan label:has(:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  /* the radio itself is drawn by its label: out of sight, still in the tab order and read out */
+  .planspan input {
+    position: absolute;
+    opacity: 0;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: 0;
+  }
+  @media (pointer: coarse) {
+    .planspan label {
+      min-block-size: 44px;
+    }
   }
   .planhead .plannav {
     display: inline-flex;

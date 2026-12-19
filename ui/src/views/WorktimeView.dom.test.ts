@@ -363,6 +363,111 @@ describe('Worktime: the plan steps through the days', () => {
   });
 });
 
+describe('Worktime: the plan as a week and a month', () => {
+  const planOf = (root: HTMLElement): HTMLElement | null => root.querySelector<HTMLElement>('[data-worktime-plan]');
+  const choose = (root: HTMLElement, span: 'day' | 'week' | 'month'): void => {
+    const radio = root.querySelector<HTMLInputElement>(`[data-worktime-plan-span-choice="${span}"]`)!;
+    radio.checked = true;
+    radio.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const entry = (n: number, start: string, day = TODAY): TimeEntryItem => ({ ...ITEM, id: `Zeit/${day}#${n}`, day: `Zeit/${day}`, date: day, start, end: start.replace(/:\d\d$/, ':45'), title: `Entry ${n}` });
+  async function opened(items: TimeEntryItem[] = [ITEM]): Promise<{ m: Made; root: HTMLElement }> {
+    const shown = await show(CAPS, new Map(), NOW, items);
+    cell(shown.root, TODAY).click();
+    await until(() => planOf(shown.root)?.dataset.worktimePlan === TODAY);
+    return shown;
+  }
+
+  it('shows the week of the day as seven columns with its entries, and steps by weeks with the choice kept', async () => {
+    const { m, root } = await opened([ITEM, entry(2, '11:00', '2026-11-17')]);
+    expect(planOf(root)?.dataset.worktimePlanSpan).toBe('day');
+    choose(root, 'week');
+    await until(() => root.querySelectorAll('[data-worktime-plan] [data-col]').length === 7);
+    expect(m.hub.timeQueries.at(-1)).toEqual({ since: '2026-11-16', until: '2026-11-22' });
+    await until(() => root.querySelector('[data-time-entry="Zeit/2026-11-17#2"]') !== null);
+    expect(root.querySelector(`[data-time-entry="Zeit/${TODAY}#1"]`)).not.toBeNull();
+    expect(planOf(root)?.querySelector('h3')?.textContent).toContain('Wochenplan');
+    expect(root.querySelector('[data-worktime-plan-prev]')?.textContent).toContain('Woche davor');
+    root.querySelector<HTMLButtonElement>('[data-worktime-plan-next]')!.click();
+    await until(() => planOf(root)?.dataset.worktimePlan === '2026-11-27');
+    expect(planOf(root)?.dataset.worktimePlanSpan).toBe('week');
+    await until(() => m.hub.timeQueries.at(-1)?.since === '2026-11-23');
+    expect(m.hub.timeQueries.at(-1)).toEqual({ since: '2026-11-23', until: '2026-11-29' });
+    // past the month above, the view goes with the plan
+    root.querySelector<HTMLButtonElement>('[data-worktime-plan-next]')!.click();
+    await until(() => planOf(root)?.dataset.worktimePlan === '2026-12-04');
+    expect(m.hub.statsQueries.at(-1)).toEqual({ since: '2026-12-01', until: '2026-12-31' });
+  });
+
+  it('shows the month of the day, a cell per day with its entries, and a day there opens its day plan', async () => {
+    const { m, root } = await opened([ITEM, entry(2, '08:00', '2026-11-03')]);
+    choose(root, 'month');
+    await until(() => root.querySelector('[data-worktime-month]') !== null);
+    await until(() => m.hub.timeQueries.at(-1)?.since === '2026-11-01');
+    expect(m.hub.timeQueries.at(-1)).toEqual({ since: '2026-11-01', until: '2026-11-30' });
+    expect(root.querySelectorAll('[data-month-cell]')).toHaveLength(30);
+    await until(() => root.querySelector(`[data-month-cell="${TODAY}"] [data-time-entry="Zeit/${TODAY}#1"]`) !== null);
+    expect(root.querySelector('[data-month-cell="2026-11-03"] [data-time-entry]')?.textContent).toContain('Entry 2');
+    expect(planOf(root)?.querySelector('h3')?.textContent).toContain('Monatsplan');
+    // an entry opens its form
+    root.querySelector<HTMLButtonElement>(`[data-month-cell="${TODAY}"] [data-time-entry]`)!.click();
+    expect(m.app.timeDraft?.entry?.id).toBe(`Zeit/${TODAY}#1`);
+    // a month on, then a day of it opens the day plan
+    root.querySelector<HTMLButtonElement>('[data-worktime-plan-next]')!.click();
+    await until(() => planOf(root)?.dataset.worktimePlan === '2026-12-20');
+    await until(() => root.querySelectorAll('[data-month-cell]').length === 31);
+    root.querySelector<HTMLButtonElement>('[data-month-day="2026-12-08"]')!.click();
+    await until(() => planOf(root)?.dataset.worktimePlan === '2026-12-08');
+    expect(planOf(root)?.dataset.worktimePlanSpan).toBe('day');
+    expect(root.querySelector('[data-worktime-month]')).toBeNull();
+  });
+
+  it('lists three entries of a full day and the rest as +n, which opens the day', async () => {
+    const { root } = await opened([1, 2, 3, 4, 5].map((n) => entry(n, `${String(7 + n).padStart(2, '0')}:00`)));
+    choose(root, 'month');
+    await until(() => root.querySelector(`[data-month-more="${TODAY}"]`) !== null);
+    const shownIds = [...root.querySelectorAll<HTMLElement>(`[data-month-cell="${TODAY}"] [data-time-entry]`)].map((e) => e.dataset.timeEntry);
+    expect(shownIds).toEqual([`Zeit/${TODAY}#1`, `Zeit/${TODAY}#2`, `Zeit/${TODAY}#3`]);
+    expect(root.querySelector(`[data-month-more="${TODAY}"]`)?.textContent).toBe('+2');
+    root.querySelector<HTMLButtonElement>(`[data-month-more="${TODAY}"]`)!.click();
+    await until(() => planOf(root)?.dataset.worktimePlanSpan === 'day');
+    expect(planOf(root)?.dataset.worktimePlan).toBe(TODAY);
+  });
+
+  it('lists a fourth entry itself rather than as +1', async () => {
+    const { root } = await opened([1, 2, 3, 4].map((n) => entry(n, `${String(7 + n).padStart(2, '0')}:00`)));
+    choose(root, 'month');
+    await until(() => root.querySelectorAll(`[data-month-cell="${TODAY}"] [data-time-entry]`).length === 4);
+    expect(root.querySelector(`[data-month-more="${TODAY}"]`)).toBeNull();
+  });
+
+  it('goes over the days of the month with the arrow keys, one stop in the tab order', async () => {
+    const { root } = await opened();
+    choose(root, 'month');
+    await until(() => root.querySelector('[data-month-day]') !== null);
+    const stops = [...root.querySelectorAll<HTMLElement>('[data-worktime-month] button')].filter((b) => b.tabIndex === 0);
+    expect(stops.map((b) => b.dataset.monthDay)).toEqual([TODAY]);
+    const today = root.querySelector<HTMLElement>(`[data-month-day="${TODAY}"]`)!;
+    today.focus();
+    press(today, 'ArrowDown');
+    await settle();
+    expect((document.activeElement as HTMLElement).dataset.monthDay).toBe('2026-11-27');
+    press(document.activeElement!, 'ArrowDown');
+    await settle();
+    expect((document.activeElement as HTMLElement).dataset.monthDay).toBe('2026-11-30');
+  });
+
+  it('a day chosen in the overview opens its day plan again', async () => {
+    const { root } = await opened();
+    choose(root, 'week');
+    await until(() => planOf(root)?.dataset.worktimePlanSpan === 'week');
+    cell(root, '2026-11-19').click();
+    await until(() => planOf(root)?.dataset.worktimePlan === '2026-11-19');
+    expect(planOf(root)?.dataset.worktimePlanSpan).toBe('day');
+    expect(root.querySelector<HTMLInputElement>('[data-worktime-plan-span-choice="day"]')?.checked).toBe(true);
+  });
+});
+
 describe('Worktime: without the engine', () => {
   it('says so and asks nothing without time_stats', async () => {
     const { m, root } = await show(['time_entries', 'time_ops']);

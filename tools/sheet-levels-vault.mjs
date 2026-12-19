@@ -111,7 +111,8 @@ export function prepare(run) {
     join(roadmap, 'tasks', `${TASK_SLUG}.md`),
     ['---', 'title: Levels sheet task', 'status: open', 'xp: 10', '---', '', 'Promoted from a point.', ''].join('\n'),
   );
-  // The calendar entries of TESTS/sheets/worktime.sheet.lua, in the year of the run (the view opens on this year):
+  // The calendar entries of TESTS/sheets/worktime.sheet.lua and worktime-plan-span.sheet.lua, in the year of the run (the
+  // view opens on this year):
   // 5 January 7:30 h of work, 6 January a day of vacation.
   const year = new Date().getFullYear();
   const time = join(vault, AREA, 'TIME');

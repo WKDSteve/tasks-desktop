@@ -45,7 +45,7 @@ return {
   },
   {
     id = "tasks.worktime",
-    title = "Worktime: the hours of work per day of a week, a month and the year (a heatmap) as the engine sums them, absences marked, and the plan of a day in quarter hours, where a click or a drag makes an entry",
+    title = "Worktime: the hours of work per day of a week, a month and the year (a heatmap) as the engine sums them, absences marked, and the plan of a day in quarter hours, where a click or a drag makes an entry, switched to its week (seven columns) or its month (the entries of each day listed)",
     docs = "README.md",
   },
   {
