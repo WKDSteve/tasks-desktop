@@ -478,7 +478,10 @@ it is not an appointment (that is a meeting). The engine keeps one file per day,
 the entries of a window of at most 400 days with the engine's sums per day and type; they are written through `ops`
 (`time_add`, `time_set`, `time_remove`, each with the engine's inverse for Undo, and `time_import`, which takes a
 `time-blocks/1` document of another program by key: a dry run is the preview, a second import changes nothing, an entry
-changed by hand stays). The hub holds the answers of a window for the state of the vault and counts every change of a
+changed by hand stays). A hand-made entry has priority over imported ones: the engine counts each minute of a type once
+and says per entry how much of it counts (`counted`, `covered`). In the hour grid of the calendar and of Worktime a
+covered imported entry is hatched and names what lies over it (*covered by 09:00–12:00 Review: counts no minute*), a
+partly covered one says how much of it counts; the sums are the engine's. The hub holds the answers of a window for the state of the vault and counts every change of a
 day file its watcher sees: a day file written or removed outside the hub (Neovim, the CLI, a sync) is read again at the
 next question. A window that holds today is held for the minute only: an **open entry** (`- 09:00- work: Title`, an engine with
 the capability `time_open_entries`) counts up to now, and the calendar and Worktime read such figures again every minute
