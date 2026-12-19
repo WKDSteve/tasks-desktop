@@ -23,6 +23,8 @@ GOOD = """jobs:
             experimental: false
     steps:
       - run: |
+          cp "target/release/$PROGRAM" LICENSE stage/
+          cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/
           tar -tzf "dist/$ASSET" > stage.list
           grep -qx "./$PROGRAM" stage.list
       - uses: actions/upload-artifact@x
@@ -42,6 +44,7 @@ GOOD = """jobs:
       - uses: WKDSteve/appkit/release-kit/publish@x
         with:
           expect: 3
+          notices: ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md
 """
 
 
@@ -79,6 +82,18 @@ class CheckRollingWorkflow(unittest.TestCase):
         self.assertEqual(check.problems("jobs:\n  build:\n    x: 1\n"), ["no publish job"])
 
 
+class CheckNotices(unittest.TestCase):
+    def test_an_archive_without_the_notices_copy_is_reported(self):
+        for text, check_it in ((GOOD, check.problems), (RELEASE, check.release_problems)):
+            bare = text.replace("          cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/\n", "")
+            self.assertTrue(any("without" in p and "THIRD_PARTY_NOTICES" in p for p in check_it(bare)), text[:20])
+
+    def test_publish_without_the_notices_input_is_reported(self):
+        for text, check_it in ((GOOD, check.problems), (RELEASE, check.release_problems)):
+            bare = text.replace("          notices: ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md\n", "")
+            self.assertIn("publish: no `notices: ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md`", check_it(bare))
+
+
 RELEASE = """jobs:
   build:
     runs-on: [self-hosted, windows]
@@ -94,6 +109,8 @@ RELEASE = """jobs:
             experimental: false
     steps:
       - run: |
+          cp target/release/tasks-hub LICENSE stage/
+          cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/
           tar -tzf "dist/$name" > stage.list
           grep -qx "./tasks-hub" stage.list
   publish:
@@ -107,6 +124,7 @@ RELEASE = """jobs:
       - uses: WKDSteve/appkit/release-kit/publish@x
         with:
           expect: 3
+          notices: ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md
 """
 
 

@@ -180,6 +180,7 @@ jobs:
               # The program at the top of the archive, as release-kit's install.sh (kind hub) expects it.
               mkdir stage
               cp "target/release/$PROGRAM" LICENSE stage/
+              cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/
               chmod 755 "stage/$PROGRAM"
               COPYFILE_DISABLE=1 tar -czf "dist/$ASSET" -C stage .
               # Listed into a file, not piped: `grep -q` stops at the first match, GNU tar then dies writing the
@@ -243,6 +244,7 @@ jobs:
           files: dist
           expect: 3
           app: tasks-desktop
+          notices: ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md
           windows-kind: hub
           windows-program: tasks-hub.exe
           windows-release-asset: tasks-hub-{version}-{triple}.zip

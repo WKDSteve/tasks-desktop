@@ -131,6 +131,7 @@ jobs:
           mkdir -p stage dist
           cp target/release/tasks-hub.exe stage/
           cp LICENSE stage/
+          cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/
           (cd stage && 7z a -tzip "../dist/${name}.zip" . >/dev/null)
           echo "file=dist/${name}.zip" >> "$GITHUB_OUTPUT"
       # What the archive holds, without installing it (NREL-12): unpack it elsewhere, ask the
@@ -223,6 +224,7 @@ jobs:
           name="tasks-hub-${VERSION}-${TRIPLE}.tar.gz"
           mkdir -p stage dist check
           cp target/release/tasks-hub LICENSE stage/
+          cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/
           chmod 755 stage/tasks-hub
           COPYFILE_DISABLE=1 tar -czf "dist/$name" -C stage .
           # Listed into a file, not piped: `grep -q` stops at the first match, GNU tar then dies writing the next
@@ -287,6 +289,7 @@ jobs:
           files: dist
           expect: 3
           app: tasks-desktop
+          notices: ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md
           windows-kind: hub
           windows-program: tasks-hub.exe
           windows-release-asset: tasks-hub-{version}-{triple}.zip
