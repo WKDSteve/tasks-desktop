@@ -25,6 +25,8 @@ import {
   WEB_UPLOAD_MAX_BYTES,
 } from './uploads.ts';
 import { UPLOAD_DIR } from './vault-files.ts';
+import { validEntryId, type SourceSide } from './crossvault.ts';
+import type { OtherPromoted, OtherTarget } from './other-folders.ts';
 
 /** How a request of `ops` ended (`VaultSession.ops`). */
 export type OpsOutcome =
@@ -68,6 +70,69 @@ export interface HubDeps {
    * Without it the page takes no files (`upload` and `board` answer `not_available`).
    */
   upload?(files: Map<string, Uint8Array>, request: string): Promise<OpsOutcome>;
+  /**
+   * The other folders used before, as targets of "Make it a task" of an entry (web/other-folders.ts): `promote_targets`,
+   * `promote_across` and `promote_allow`. Without it (a folder read through an input, Firefox, Safari) the routes do not
+   * exist, and the page offers the areas of this folder alone.
+   */
+  otherVaults?: {
+    targets(): Promise<{ vaults: OtherTarget[] }>;
+    allow(name: string): Promise<'granted' | 'prompt' | 'denied' | 'gone'>;
+    promote(
+      request: { id: string; ifMatch: string; vault: string; area: string },
+      source: SourceSide,
+      today: string,
+    ): Promise<OtherPromoted & { label?: string }>;
+  };
+  /** Today's date (YYYY-MM-DD) in the person's time zone: the day an entry made a task elsewhere is done. */
+  today?(): string;
+}
+
+/** The most characters of a field of `promote_across` (`MAX_NAME` of the hub's route). */
+const MAX_ACROSS_FIELD = 128;
+
+/**
+ * The body of `promote_across` (`{ id, if_match, vault, area }`), judged as the Rust hub judges it, or why it is refused
+ * (`code: message`).
+ */
+export function promoteAcrossRequest(
+  body: string,
+): { ok: true; id: string; ifMatch: string; vault: string; area: string } | { ok: false; code: string; message: string } {
+  let map: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error('not an object');
+    map = parsed as Record<string, unknown>;
+  } catch {
+    return { ok: false, code: 'bad_request', message: 'the body is a JSON object' };
+  }
+  const fields = ['id', 'if_match', 'vault', 'area'];
+  const unknown = Object.keys(map).find((k) => !fields.includes(k));
+  if (unknown !== undefined) return { ok: false, code: 'bad_request', message: `unknown field ${unknown.slice(0, 40)}` };
+  const texts: string[] = [];
+  for (const key of fields) {
+    const value = map[key];
+    if (typeof value !== 'string' || value === '' || [...value].length > MAX_ACROSS_FIELD) {
+      return { ok: false, code: 'bad_request', message: `${key}: a text of at most ${MAX_ACROSS_FIELD} characters` };
+    }
+    texts.push(value);
+  }
+  const [id = '', ifMatch = '', vault = '', area = ''] = texts;
+  if (!validEntryId(id)) {
+    return { ok: false, code: 'bad_id', message: 'id must be _list-<list>/<slug>' };
+  }
+  if (!validAreaName(area) || area.startsWith('_')) return { ok: false, code: 'bad_request', message: 'area is no area' };
+  return { ok: true, id, ifMatch, vault, area };
+}
+
+/** The status of a failure of `promote_across` that wrote nothing (`status_of` of the hub's route). */
+function acrossStatus(code: string): number {
+  if (code === 'not_found') return 404;
+  if (code === 'conflict' || code === 'exists') return 409;
+  if (code === 'invalid_argument' || code === 'bad_request') return 400;
+  if (code === 'not_movable') return 422;
+  if (code === 'engine_unavailable') return 503;
+  return 502;
 }
 
 /** What reading an asset gave (`HubDeps.asset`). */
@@ -1271,6 +1336,13 @@ export function createWebHub(deps: HubDeps): WebHub {
         const refused = noQuery(query);
         return refused ?? events(signal);
       }
+      case 'promote_targets': {
+        // The other folders used before and their areas, as the hub names its other vaults.
+        if (!deps.otherVaults) return errorBody(404, 'not_available', 'this page reads one folder');
+        const refused = noQuery(query);
+        if (refused) return refused;
+        return respond(200, JSON.stringify(await deps.otherVaults.targets()));
+      }
       default:
         return errorBody(404, 'not_found', 'no such route');
     }
@@ -1478,6 +1550,64 @@ export function createWebHub(deps: HubDeps): WebHub {
     tell('event: resync\ndata: {}\n\n');
   }
 
+  /**
+   * `POST promote_across` `{ id, if_match, vault, area }`: the entry `id` of this folder becomes a task of `area` in the
+   * other folder `vault` (its id), as the Rust hub's route answers it: `200 { task, moved, vault }` (`vault`: the name
+   * of the folder); nothing written: the code of why; the task made and a later step failed: `500 partly_done` with
+   * `task`, `step` and `entry_gone`.
+   */
+  async function promoteAcrossRoute(body: string): Promise<Response> {
+    const others = deps.otherVaults;
+    if (!others || !deps.ops) return errorBody(404, 'not_available', 'this page reads one folder');
+    const request = promoteAcrossRequest(body);
+    if (!request.ok) return errorBody(400, request.code, request.message);
+    const ops = deps.ops;
+    const source: SourceSide = {
+      call: async (method, req) => {
+        await deps.idle?.();
+        return deps.call(method, req);
+      },
+      ops: (req) => ops(req),
+      read: async (path, maxBytes, head) => (deps.asset ? deps.asset(path, maxBytes, head) : 'missing'),
+    };
+    const today = deps.today?.() ?? new Date().toISOString().slice(0, 10);
+    let came: Awaited<ReturnType<typeof others.promote>>;
+    try {
+      came = await others.promote({ id: request.id, ifMatch: request.ifMatch, vault: request.vault, area: request.area }, source, today);
+    } catch {
+      changed();
+      return errorBody(502, 'engine_failed', 'the entry could not be made a task of the other folder; read the vault again');
+    }
+    switch (came.kind) {
+      case 'unknown_vault':
+        return errorBody(400, 'unknown_vault', 'the vault is not one of the other folders of this page');
+      case 'unavailable':
+        return errorBody(503, 'engine_unavailable', clipMessage(came.message));
+      case 'nothing':
+        // A dry run wrote nothing; a task taken back left this folder as it was. Read again all the same: cheap.
+        changed();
+        return errorBody(acrossStatus(came.code), plainCode(came.code), clipMessage(came.message));
+      case 'partly':
+        changed();
+        return respond(
+          500,
+          JSON.stringify({
+            error: {
+              code: 'partly_done',
+              message: clipMessage(came.message),
+              task: came.task,
+              vault: came.label ?? request.vault,
+              step: came.step,
+              entry_gone: came.entryGone,
+            },
+          }),
+        );
+      case 'done':
+        changed();
+        return respond(200, JSON.stringify({ task: came.task, moved: came.moved, vault: came.label ?? request.vault }));
+    }
+  }
+
   async function post(name: string, body: string): Promise<Response> {
     switch (name) {
       case 'intent': {
@@ -1561,6 +1691,23 @@ export function createWebHub(deps: HubDeps): WebHub {
       }
       case 'ops':
         return ops(body);
+      case 'promote_across':
+        return promoteAcrossRoute(body);
+      case 'promote_allow': {
+        // From the click on "Allow access" of another folder: the browser is asked for it (web variant only).
+        if (!deps.otherVaults) return errorBody(404, 'not_available', 'this page reads one folder');
+        let vault: unknown;
+        try {
+          const parsed: unknown = JSON.parse(body);
+          const map = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+          if (map === null || Object.keys(map).some((k) => k !== 'vault')) throw new Error('not the request');
+          vault = map['vault'];
+        } catch {
+          return errorBody(400, 'bad_request', 'the body is { "vault" }');
+        }
+        if (typeof vault !== 'string' || vault === '' || vault.length > MAX_ACROSS_FIELD) return errorBody(400, 'bad_request', 'vault: the id of a folder');
+        return respond(200, JSON.stringify({ access: await deps.otherVaults.allow(vault) }));
+      }
       default:
         return errorBody(404, 'not_available', 'this route does not exist in the web variant');
     }

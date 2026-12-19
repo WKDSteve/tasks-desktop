@@ -153,6 +153,13 @@ export class FakeHub {
     if (this.promoteAcrossAnswer instanceof ApiError) throw this.promoteAcrossAnswer;
     return this.promoteAcrossAnswer;
   };
+  /** Another folder asked for again (web variant): who was asked, and what the browser answers. */
+  promoteAllowCalls: string[] = [];
+  promoteAllowAnswer: 'granted' | 'prompt' | 'denied' | 'gone' = 'granted';
+  promoteAllow = async (vault: string): Promise<'granted' | 'prompt' | 'denied' | 'gone'> => {
+    this.promoteAllowCalls.push(vault);
+    return this.promoteAllowAnswer;
+  };
   autostartOn: boolean | null = false;
   autostart = async (): Promise<boolean | null> => this.autostartOn;
   setAutostart = async (on: boolean): Promise<boolean | null> => {

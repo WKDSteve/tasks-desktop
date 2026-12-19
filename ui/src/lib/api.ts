@@ -272,7 +272,8 @@ export type Op =
 
 /** The other vaults of the hub and their areas (`promote_targets`); a vault that cannot be read has `error`, no areas. */
 export interface PromoteTargets {
-  vaults: { name: string; label: string; areas?: string[]; error?: string }[];
+  /** `access: 'prompt'` (web variant): a folder the browser wants to be asked for again before its areas are read. */
+  vaults: { name: string; label: string; areas?: string[]; error?: string; access?: 'prompt' }[];
 }
 
 /**
@@ -772,14 +773,16 @@ export class Hub extends HubClient<Snapshot> {
       error?: { code?: unknown; message?: unknown; task?: unknown; vault?: unknown; step?: unknown; entry_gone?: unknown };
     } | null;
     if (response.ok && typeof doc?.task === 'string') {
-      return { done: true, task: doc.task, moved: typeof doc.moved === 'number' ? doc.moved : 0, vault: request.vault };
+      // the name the hub tells (the web variant names a folder by its name, the request by its id)
+      const vault = typeof doc.vault === 'string' && doc.vault !== '' ? doc.vault : request.vault;
+      return { done: true, task: doc.task, moved: typeof doc.moved === 'number' ? doc.moved : 0, vault };
     }
     const error = doc?.error;
     if (error?.code === 'partly_done' && typeof error.task === 'string') {
       return {
         done: false,
         task: error.task,
-        vault: request.vault,
+        vault: typeof error.vault === 'string' && error.vault !== '' ? error.vault : request.vault,
         step: typeof error.step === 'string' ? error.step : '',
         entryGone: error.entry_gone === true,
         message: typeof error.message === 'string' ? error.message : '',
@@ -790,6 +793,16 @@ export class Hub extends HubClient<Snapshot> {
       typeof error?.code === 'string' ? error.code : 'http_error',
       typeof error?.message === 'string' ? error.message : `HTTP ${response.status}`,
     );
+  }
+
+  /**
+   * Ask the browser for another folder of the web variant again (`promote_allow`), from the click on "Allow access" of
+   * the choice of "Make it a task": what access the folder has now. Only the web variant has the route.
+   */
+  async promoteAllow(vault: string): Promise<'granted' | 'prompt' | 'denied' | 'gone'> {
+    const doc = await this.postJson<{ access?: unknown }>('/api/tasks/promote_allow', { vault });
+    const access = doc.access;
+    return access === 'granted' || access === 'prompt' || access === 'gone' ? access : 'denied';
   }
 
   /** Whether the hub starts at login; null where there is no such thing to switch (this system, the web variant). */

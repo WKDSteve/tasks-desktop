@@ -143,6 +143,10 @@ const EN = {
     'A task of the area with the title, text, tags and attachments of this entry. In this vault the entry is gone; in another vault it stays here, done, with the id of the task.',
   'entry.promote.here': 'This vault',
   'entry.promote.unreadable': '{label} (cannot be read)',
+  'entry.promote.ask': '{label} (allow access first)',
+  'entry.promote.allow': 'Allow access to {label}',
+  'entry.promote.allow.hint': 'The browser asks whether this page may use the folder {label}; then its areas are offered here.',
+  'entry.promote.allow.denied': 'The browser gave no access to the folder {label}.',
   'entry.promoted': 'The entry is the task {id} now.',
   'entry.promoted_across': 'The task {vault}:{id} was made with {moved} attachments; the entry stays here, done, with its id.',
   'entry.promote.partly':
@@ -321,6 +325,10 @@ const DE: Record<ListsKey, string> = {
     'Eine Task des Bereichs mit Titel, Text, Tags und Anhängen dieses Eintrags. Im selben Vault verschwindet der Eintrag; in einem anderen Vault bleibt er hier, erledigt, mit der ID der Task.',
   'entry.promote.here': 'Dieser Vault',
   'entry.promote.unreadable': '{label} (nicht lesbar)',
+  'entry.promote.ask': '{label} (erst Zugriff erlauben)',
+  'entry.promote.allow': 'Zugriff auf {label} erlauben',
+  'entry.promote.allow.hint': 'Der Browser fragt, ob diese Seite den Ordner {label} nutzen darf; danach stehen seine Bereiche hier zur Wahl.',
+  'entry.promote.allow.denied': 'Der Browser gab keinen Zugriff auf den Ordner {label}.',
   'entry.promoted': 'Der Eintrag ist jetzt die Task {id}.',
   'entry.promoted_across': 'Die Task {vault}:{id} ist angelegt, mit {moved} Anhängen; der Eintrag bleibt hier, erledigt, mit ihrer ID.',
   'entry.promote.partly':

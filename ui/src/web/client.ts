@@ -163,6 +163,10 @@ export interface BrowserHubOptions {
   asset?: HubDeps['asset'];
   /** A request that takes files of the page (`VaultSession.upload`). Without it the page takes no files. */
   upload?: HubDeps['upload'];
+  /** The other folders used before, as targets of "Make it a task" (web/other-folders.ts). */
+  otherVaults?: HubDeps['otherVaults'];
+  /** Today's date in the person's time zone. */
+  today?: HubDeps['today'];
 }
 
 /** The hub of the page: the routes of the Rust hub over the engine in the worker. */
@@ -178,5 +182,7 @@ export function createBrowserHub(client: WorkerClient, opts: BrowserHubOptions):
     idle: opts.idle,
     asset: opts.asset,
     upload: opts.upload,
+    otherVaults: opts.otherVaults,
+    today: opts.today,
   });
 }

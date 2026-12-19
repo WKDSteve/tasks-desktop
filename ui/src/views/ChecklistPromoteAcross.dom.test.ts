@@ -212,5 +212,66 @@ describe('an entry made a task of another vault', () => {
     const { root } = await boot(null);
     expect(root.querySelector('[data-entry-area] optgroup')).toBeNull();
     expect([...root.querySelectorAll<HTMLOptionElement>('[data-entry-area] option')].map((o) => o.value)).toEqual(['CS', 'SAP-Support']);
+    expect(root.querySelector('[data-entry-allow]')).toBeNull();
+  });
+});
+
+describe('another folder of the web variant the browser wants to be asked for first', () => {
+  const ASK = {
+    vaults: [
+      { name: 'id-tools', label: 'werkzeug-vault', areas: ['ALL'] },
+      { name: 'id-tri', label: 'tricentis-vault', access: 'prompt' as const },
+    ],
+  };
+
+  it('shows its group shut and a button that asks for it, then reads the folders again and offers its areas', async () => {
+    const { m, root } = await boot(ASK as unknown as typeof OTHERS);
+    const groups = [...root.querySelectorAll<HTMLOptGroupElement>('[data-entry-area] optgroup')];
+    expect(groups.map((g) => g.label)).toEqual(['tasks-vault', 'werkzeug-vault', 'tricentis-vault (erst Zugriff erlauben)']);
+    expect(groups[2]!.disabled).toBe(true);
+    const ask = root.querySelector<HTMLButtonElement>('[data-entry-allow="id-tri"]')!;
+    expect(ask.type).toBe('button');
+    expect(ask.textContent).toBe('Zugriff auf tricentis-vault erlauben');
+    expect(m.hub.promoteTargetsAsked).toBe(1);
+
+    m.hub.promoteTargetsDoc = { vaults: [ASK.vaults[0]!, { name: 'id-tri', label: 'tricentis-vault', areas: ['CS'] }] };
+    ask.click();
+    await settle();
+    expect(m.hub.promoteAllowCalls).toEqual(['id-tri']);
+    expect(m.hub.promoteTargetsAsked).toBe(2);
+    expect(root.querySelector('[data-entry-allow]')).toBeNull();
+    const now = [...root.querySelectorAll<HTMLOptGroupElement>('[data-entry-area] optgroup')];
+    expect(now.map((g) => g.label)).toEqual(['tasks-vault', 'werkzeug-vault', 'tricentis-vault']);
+    expect([...now[2]!.querySelectorAll('option')].map((o) => o.value)).toEqual(['/1/CS']);
+  });
+
+  it('says that the browser gave no access, and reads nothing again', async () => {
+    const { m, root } = await boot(ASK as unknown as typeof OTHERS);
+    m.hub.promoteAllowAnswer = 'denied';
+    root.querySelector<HTMLButtonElement>('[data-entry-allow="id-tri"]')!.click();
+    await settle();
+    expect(m.hub.promoteTargetsAsked).toBe(1);
+    expect(m.app.toast?.kind).toBe('error');
+    expect(m.app.toast?.text).toBe('Der Browser gab keinen Zugriff auf den Ordner tricentis-vault.');
+    expect(root.querySelector('[data-entry-allow="id-tri"]')).not.toBeNull();
+  });
+
+  it('heads the group of this folder with its name where there is no list of vaults (web variant)', async () => {
+    const m = make({
+      token: 't',
+      now: new Date('2026-11-25T10:00:00').getTime(),
+      folderVaults: {
+        list: async () => [{ id: 'id-here', name: 'mein-ordner', active: true, access: 'granted' }],
+        select: async () => 'same',
+      },
+    });
+    // the web variant names no vaults of a hub (`/api/vaults` is not there)
+    m.hub.vaultDoc = null;
+    const { root } = await bootWith(m, ASK as unknown as typeof OTHERS);
+    await m.app.loadFolderVaults();
+    await settle();
+    expect(m.app.vaultList).toBeNull();
+    const first = root.querySelector<HTMLOptGroupElement>('[data-entry-area] optgroup')!;
+    expect(first.label).toBe('mein-ordner');
   });
 });

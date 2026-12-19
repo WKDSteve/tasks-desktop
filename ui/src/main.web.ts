@@ -29,7 +29,9 @@ import { pageCache } from './web/page-cache';
 import { forgetList } from './web/scoped-cache';
 import { loadParts, startBlobWorker, type Parts } from './web/embedded';
 import { Entry } from './web/entry';
-import { HANDLES_DB, idbKeyValue, RecentFolders, type PickerWindow } from './web/folder';
+import { HANDLES_DB, idbKeyValue, RecentFolders, type DirHandle, type PickerWindow } from './web/folder';
+import { otherFoldersFor, type FolderEngine } from './web/other-folders';
+import type { WritableDirHandle } from './web/write-back';
 import { guardUnload, localDay, VaultSession } from './web/vault-session';
 import { FolderVaults, forgetVaultPrefs, takeSwitch, vaultOpened, vaultPrefs } from './web/vault-switch';
 import type { WebHub } from './web/hub';
@@ -90,6 +92,48 @@ const started: Promise<{ client: WorkerClient; parts: Parts }> = (async () => {
 })();
 // A failed start is told where the person looks; this keeps it from being an unhandled rejection too.
 started.catch(() => {});
+
+/**
+ * Another folder read into an engine of its own ("Make it a task" into another folder, web/other-folders.ts): a worker
+ * of its own from the same parts, the folder read into it as a session of its own. `close` ends the worker and lets go of
+ * the address of its script; the page never keeps it longer than one look or one write.
+ */
+async function openFolderEngine(handle: DirHandle): Promise<FolderEngine> {
+  const parts = await loadParts((id) => document.getElementById(id)?.textContent ?? null);
+  let url: string | null = null;
+  const worker = startBlobWorker(parts.worker, {
+    Blob,
+    URL: { createObjectURL: (blob: Blob) => (url = URL.createObjectURL(blob)) },
+    Worker,
+  });
+  const client = new WorkerClient(worker as unknown as PortLike);
+  const close = () => {
+    client.close();
+    worker.terminate();
+    if (url !== null) URL.revokeObjectURL(url);
+    url = null;
+  };
+  try {
+    await client.init({ wasm: parts.wasm, bundle: parts.bundle, shim: parts.shim });
+    const session = new VaultSession({
+      client,
+      handle: handle as unknown as WritableDirHandle,
+      root: ROOT,
+      checkVault: true,
+      today: () => localDay(new Date()),
+    });
+    await session.load();
+    return {
+      call: (method, request) => client.call(method, request, { root: ROOT }),
+      ops: (request) => session.ops(request),
+      upload: (files, request) => session.upload(files, request),
+      close,
+    };
+  } catch (error) {
+    close();
+    throw error;
+  }
+}
 
 // The vault the person opened: the folder, its copy in the engine and what the page knows of the files on disk.
 let vault: VaultSession | null = null;
@@ -179,9 +223,14 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
     ops: readOnly ? undefined : (request) => session.ops(request),
     idle: () => session.idle(),
     // The images of a container are read from the folder, one at a time (the VM holds only the text files).
-    asset: (path, maxBytes) => session.asset(path, maxBytes),
+    // `head`: only the first bytes of a larger file (a report's, the look whether an attachment is there)
+    asset: (path, maxBytes, head) => session.asset(path, maxBytes, head),
     // A file of the page (an attachment, a board): into the engine's upload folder, through the engine into the folder.
     upload: readOnly ? undefined : (files, request) => session.upload(files, request),
+    // The other folders used before, as targets of "Make it a task" of an entry: only where this one is written (a
+    // folder read through an input, as in Firefox and Safari, makes no task anywhere).
+    otherVaults: otherFoldersFor(readOnly, { recent, active: folder, open: openFolderEngine }),
+    today: () => localDay(new Date()),
   });
   hub = web;
   // A static copy of the files cannot be looked at again; to see changes the person chooses the folder again.

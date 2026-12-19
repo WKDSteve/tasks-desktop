@@ -560,9 +560,25 @@
     if (open && canWrite) void app.loadPromoteTargets();
   });
   const others = $derived(app.promoteTargets?.vaults ?? []);
+  /** The other folders of the web variant the browser wants to be asked for first: a button each asks inside the click. */
+  const asks = $derived(others.filter((v) => v.access === 'prompt'));
   const hereLabel = $derived(
-    app.vaultList?.vaults.find((v) => v.name === app.vaultList?.active)?.label ?? t('entry.promote.here'),
+    app.vaultList?.vaults.find((v) => v.name === app.vaultList?.active)?.label ??
+      app.folderVaultList?.find((v) => v.active)?.name ??
+      t('entry.promote.here'),
   );
+  /** Ask the browser for another folder (inside the click); a refusal is told. */
+  async function allow(v: { name: string; label: string }): Promise<void> {
+    if (!(await app.allowPromoteTarget(v.name))) {
+      app.toast = { kind: 'error', text: t('entry.promote.allow.denied', { label: v.label }) };
+    }
+  }
+
+  /** The label of the group of another vault: its name, or why it offers no area. */
+  function groupLabel(v: { label: string; areas?: string[]; access?: 'prompt' }): string {
+    if (v.areas) return v.label;
+    return t(v.access === 'prompt' ? 'entry.promote.ask' : 'entry.promote.unreadable', { label: v.label });
+  }
   /**
    * The vault and area of a choice of another vault: its value is `/<n>/<area>` (n: its place among the others). An
    * area of this vault never starts with `/` (an id is `<area>/<slug>`), so its value stays the name alone.
@@ -940,7 +956,7 @@
                 </optgroup>
                 {#each others as v, n (v.name)}
                   <optgroup
-                    label={v.areas ? v.label : t('entry.promote.unreadable', { label: v.label })}
+                    label={groupLabel(v)}
                     disabled={!v.areas}
                     data-vault={v.name}
                   >
@@ -950,6 +966,14 @@
               {/if}
             </select>
           </label>
+          {#each asks as v (v.name)}
+            <button
+              type="button"
+              data-hint={t('entry.promote.allow.hint', { label: v.label })}
+              onclick={() => void allow(v)}
+              data-entry-allow={v.name}>{t('entry.promote.allow', { label: v.label })}</button
+            >
+          {/each}
           {#if hasChildren && childish}
             <label class="field" data-hint={t('entry.promote.children.hint')}>
               <span>{t('entry.promote.children')}</span>

@@ -202,7 +202,7 @@ export async function fakeFolders(page: Page, folders: Record<string, Record<str
       },
     });
 
-    const files = (): Record<string, string> => {
+    const files = (top: DirNode = root): Record<string, string> => {
       const out: Record<string, string> = {};
       const walk = (node: DirNode, prefix: string) => {
         for (const child of node.children.values()) {
@@ -210,12 +210,17 @@ export async function fakeFolders(page: Page, folders: Record<string, Record<str
           else walk(child, `${prefix}${child.name}/`);
         }
       };
-      walk(root, '');
+      walk(top, '');
       return out;
     };
     const w = window as unknown as Record<string, unknown>;
+    // the files of another of the folders, by its name (`diskOf`)
+    w['__diskOf'] = (name: string) => {
+      const top = roots.get(name);
+      return top ? files(top) : null;
+    };
     w['__disk'] = {
-      files,
+      files: () => files(),
       write: (path: string, text: string) => put(root, path, text),
       remove: (path: string) => {
         const parts = path.split('/');
@@ -292,6 +297,13 @@ export async function sawText(page: Page, needle: string): Promise<boolean> {
 /** The files on the fake disk of the page: path -> text. */
 export async function disk(page: Page): Promise<Record<string, string>> {
   return page.evaluate(() => (window as unknown as { __disk: { files(): Record<string, string> } }).__disk.files());
+}
+
+/** The files on the fake disk of the folder `name` of `fakeFolders` (not only the first): path -> text. */
+export async function diskOf(page: Page, name: string): Promise<Record<string, string>> {
+  const files = await page.evaluate((n) => (window as unknown as { __diskOf(n: string): Record<string, string> | null }).__diskOf(n), name);
+  if (files === null) throw new Error(`no fake folder ${name}`);
+  return files;
 }
 
 /** Another program writes a file of the folder (the text changes, the time moves on). */

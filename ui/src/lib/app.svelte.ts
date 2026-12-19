@@ -6158,6 +6158,24 @@ export class App {
   }
 
   /**
+   * From the click on "Allow access" of another folder in the choice (web variant): the browser is asked for it, inside
+   * the click, then the other folders are read again (the areas of this one come in). False: the browser gave no access
+   * (the choice says so, in the words of the tab Lists).
+   */
+  async allowPromoteTarget(name: string): Promise<boolean> {
+    let access: Awaited<ReturnType<Hub['promoteAllow']>>;
+    try {
+      access = await this.env.hub.promoteAllow(name);
+    } catch {
+      access = 'denied';
+    }
+    if (access !== 'granted') return false;
+    this.#promoteTargetsOf = undefined;
+    await this.loadPromoteTargets();
+    return true;
+  }
+
+  /**
    * Make the entry `id` (version `etag`) a task of `area` in the other vault `vault`. Like `write`, nothing is sent while
    * the page reads only or another write is on its way (null then); a refusal comes back as its `ApiError`. The list is
    * read again afterwards whatever came of it: the entry may have changed from the step that failed on.
