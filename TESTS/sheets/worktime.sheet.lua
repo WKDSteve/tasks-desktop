@@ -92,11 +92,11 @@ return {
       timeout = 15000,
       note = "its hour grid with the entries of the day",
     },
-    { expect = click_at(14 * 60 + 5), note = "a click at 14:05 on empty time" },
+    { expect = click_at(12 * 60 + 35), note = "a click at 12:35 on empty time (the gap between the two entries: the engine counts no minute twice)" },
     {
-      wait = "document.querySelector('[data-time-dialog]')?.open === true && document.querySelector('[data-time-start]').value === '14:00' && document.querySelector('[data-time-end]').value === '14:15'",
+      wait = "document.querySelector('[data-time-dialog]')?.open === true && document.querySelector('[data-time-start]').value === '12:30' && document.querySelector('[data-time-end]').value === '12:45'",
       timeout = 10000,
-      note = "the form of a new entry for the quarter hour 14:00-14:15",
+      note = "the form of a new entry for the quarter hour 12:30-12:45",
     },
     { expect = set("[data-time-area]", "lib.nvim"), note = "in the area lib.nvim" },
     {
