@@ -413,7 +413,11 @@ test('a saved view is made in the tab of the views, kept as a file of the vault,
   await page.getByRole('button', { name: 'New view' }).click();
   await region.getByLabel('Name').fill('   ');
   await page.getByRole('button', { name: 'Rename' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'The name may not be empty.' })).toHaveCount(1);
+  // At the field, with the focus on it (form-errors-rest.spec.ts has the form of a new view).
+  await expect(region.getByLabel('Name')).toHaveAttribute('aria-invalid', 'true');
+  await expect(region.getByLabel('Name')).toBeFocused();
+  await expect(page.locator('#views-rename-error')).toHaveText('Enter a name.');
+  await expect(page.getByRole('form', { name: 'New view' }).getByLabel('Name')).not.toHaveAttribute('aria-invalid', 'true');
   await page.getByRole('button', { name: 'Cancel' }).click();
 
   // Renamed: the same file, the new title.

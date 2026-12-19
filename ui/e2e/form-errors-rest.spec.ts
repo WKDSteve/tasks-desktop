@@ -191,3 +191,28 @@ test('A saved filter: "Save" without a name says so at the field, with the focus
   // Nothing was kept: the choice of the lists still offers none of this test.
   await expect(page.locator('select[data-lists]')).toHaveValue('');
 });
+
+test('A new view: "Create view" without a name says so at the field, with the focus on it, and writes nothing', async ({ page }) => {
+  await pair(page);
+  await chooseFromMenu(page, 'View', 'Saved views');
+  const make = page.getByRole('button', { name: 'New view' });
+  await expect(make).toBeEnabled();
+  await make.click();
+  const form = page.getByRole('form', { name: 'New view' });
+  const name = form.getByLabel('Name');
+  const create = form.getByRole('button', { name: 'Create view' });
+  const sent = await writesDuring(page, async () => {
+    await expect(create).toBeEnabled();
+    await create.click();
+    await expectFieldError(name, 'Enter a name.');
+    // The browser's own bubble does not stand in for it (`novalidate`): the field is focused by the page, not a popup.
+    await name.fill('   ');
+    await name.press('Enter');
+    await expectFieldError(name, 'Enter a name.');
+    // An area is chosen (the vault of the tests has some): only the name is said.
+    await expect(form.getByLabel('Kept in area')).not.toHaveAttribute('aria-invalid', 'true');
+    await expectCleared(name);
+  });
+  expect(sent).toEqual([]);
+  await form.getByRole('button', { name: 'Cancel' }).click();
+});

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import FieldError from 'appkit-ui/FieldError.svelte';
+  import { Incomplete, invalidAttrs } from '../lib/incomplete.svelte';
   import TaskIcon from './TaskIcon.svelte';
   import { selectionTarget, taskTarget } from '../lib/context';
   import { contextTarget, type ContextTarget } from 'appkit-ui/contextmenu';
@@ -67,7 +69,9 @@
   let fromList = $state(true);
   /** The selection of the view being tried, when it is the one being saved (then not the filter of the list). */
   let draftSelect = $state.raw<ViewSelect | null>(null);
-  let makeProblem = $state('');
+  // The form of a new view and the rename of the open one say at the field what is missing (a name, an area), with the
+  // focus there (lib/incomplete.svelte.ts); their buttons are locked only while a write is on its way (`app.locked`).
+  const incomplete = new Incomplete<'make' | 'rename'>();
   let titleBox = $state<HTMLInputElement | null>(null);
 
   const fromFilter = $derived(selectOfFilter(app.filter, { projects: app.viewsState.selectsProjects, noTags: app.viewsState.selectsNoTags }));
@@ -87,7 +91,7 @@
     making = true;
     title = '';
     draftSelect = null;
-    makeProblem = '';
+    incomplete.reset();
     area = areas.includes(area) ? area : (app.filter.areas.length === 1 && areas.includes(app.filter.areas[0]!) ? app.filter.areas[0]! : (areas[0] ?? ''));
     groupBy = fields.includes(groupBy) ? groupBy : (fields[0] ?? 'status');
     queueMicrotask(() => titleBox?.focus());
@@ -96,11 +100,8 @@
   async function make(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     const clean = cleanTitle(title);
-    if (clean === null) {
-      makeProblem = t('views.bad_title');
-      return;
-    }
-    makeProblem = '';
+    if (clean === null || area === '') return incomplete.show(event.currentTarget as HTMLFormElement, 'make');
+    incomplete.reset('make');
     const rows = display === 'matrix' ? (groupBy2 !== undefined && groupBy2 !== groupBy ? groupBy2 : fields.find((f) => f !== groupBy)) : undefined;
     const form: ViewForm = {
       title: clean,
@@ -133,16 +134,18 @@
     return select ? selectionTarget(`${view.title}: ${valueLabel(view.group_by, value)}`, select) : undefined;
   }
 
+  const makeTitleMissing = $derived(incomplete.tried === 'make' && cleanTitle(title) === null);
+  const makeAreaMissing = $derived(incomplete.missing('make', area));
+
   // ── the open view ──
   let renaming = $state('');
-  let renameProblem = $state('');
   // The box takes the title of the view when another view is opened or its title changed, not with every read of the
   // views (each read is a new object, and the text being typed would be lost).
   const openTitle = $derived(open ? JSON.stringify([open.id, open.title]) : '');
   $effect(() => {
     void openTitle;
     renaming = untrack(() => open?.title ?? '');
-    renameProblem = '';
+    incomplete.reset('rename');
   });
 
   function save(view: View, change: Partial<ViewForm>): void {
@@ -152,11 +155,8 @@
   async function rename(event: SubmitEvent, view: View): Promise<void> {
     event.preventDefault();
     const clean = cleanTitle(renaming);
-    if (clean === null) {
-      renameProblem = t('views.bad_title');
-      return;
-    }
-    renameProblem = '';
+    if (clean === null) return incomplete.show(event.currentTarget as HTMLFormElement, 'rename');
+    incomplete.reset('rename');
     if (clean !== view.title) save(view, { title: clean });
   }
 
@@ -378,19 +378,21 @@
   {/if}
 
   {#if making}
-    <form class="card form" aria-label={t('views.new')} onsubmit={(e) => void make(e)}>
+    <form class="card form" aria-label={t('views.new')} onsubmit={(e) => void make(e)} novalidate>
       <label data-hint={t('hint.form.views.title')}>
         {t('views.form.title')}
-        <input spellcheck="true" bind:this={titleBox} bind:value={title} maxlength="300" required />
+        <input spellcheck="true" bind:this={titleBox} bind:value={title} maxlength="300" required {...invalidAttrs(makeTitleMissing, 'views-make-title-error')} />
       </label>
+      <FieldError id="views-make-title-error" text={makeTitleMissing ? t('form.name_required') : null} />
       <label data-hint={t('hint.form.views.area')}>
         {t('views.form.area')}
-        <select bind:value={area}>
+        <select bind:value={area} {...invalidAttrs(makeAreaMissing, 'views-make-area-error')}>
           {#each areas as name (name)}
             <option value={name}>{name}</option>
           {/each}
         </select>
       </label>
+      <FieldError id="views-make-area-error" text={makeAreaMissing ? t('form.area_choose') : null} />
       <label data-hint={t('hint.form.views.group_by')}>
         {t('views.form.group_by')}
         <select bind:value={groupBy}>
@@ -442,9 +444,8 @@
           {/each}
         </dd>
       </dl>
-      {#if makeProblem}<p class="note" role="alert">{makeProblem}</p>{/if}
       <div class="actions">
-        <button type="submit" disabled={app.locked || area === ''}>{t('views.create')}</button>
+        <button type="submit" disabled={app.locked}>{t('views.create')}</button>
         <button type="button" onclick={() => (making = false)}>{t('views.cancel')}</button>
       </div>
     </form>
@@ -463,8 +464,15 @@
         <form class="rename" onsubmit={(e) => void rename(e, open)}>
           <label data-hint={t('hint.form.views.title')}>
             {t('views.form.title')}
-            <input spellcheck="true" bind:value={renaming} maxlength="300" readonly={app.readOnly && open.id !== DRAFT_ID} />
+            <input
+              spellcheck="true"
+              bind:value={renaming}
+              maxlength="300"
+              readonly={app.readOnly && open.id !== DRAFT_ID}
+              {...invalidAttrs(incomplete.tried === 'rename' && cleanTitle(renaming) === null, 'views-rename-error')}
+            />
           </label>
+          <FieldError id="views-rename-error" text={incomplete.tried === 'rename' && cleanTitle(renaming) === null ? t('form.name_required') : null} />
           <button type="submit" disabled={app.locked}>{t('views.rename')}</button>
         </form>
         <label data-hint={t('hint.form.views.group_by')}>
@@ -507,7 +515,6 @@
       </div>
       {#if open.id === DRAFT_ID}<p class="note">{t('views.draft')}</p>{/if}
       <p class="muted">{t('views.selection', { what: selectionText(open) })}{open.id === DRAFT_ID ? '' : ` · ${open.id}`}</p>
-      {#if renameProblem}<p class="note" role="alert">{renameProblem}</p>{/if}
       <MarksNote {app} />
       {#if open.display === 'matrix'}
         {#if matrixMovable && !app.readOnly}<p class="muted">{t('views.matrix_help')}</p>{/if}
@@ -677,6 +684,11 @@
     gap: 0.6rem;
     align-items: end;
   }
+  /* What is missing stands on a line of its own right after its field. */
+  .form > :global(.field-error) {
+    flex-basis: 100%;
+    margin-top: -0.4rem;
+  }
   .preview {
     flex-basis: 100%;
     margin: 0;
@@ -700,8 +712,14 @@
   }
   .rename {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.4rem;
     align-items: end;
+  }
+  /* What is missing stands on a line of its own below the name. */
+  .rename > :global(.field-error) {
+    flex-basis: 100%;
+    order: 1;
   }
   .actions {
     display: flex;
