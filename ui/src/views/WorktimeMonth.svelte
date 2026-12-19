@@ -9,7 +9,7 @@
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import type { TimeEntryItem } from '../lib/contract';
   import { gridOf } from '../lib/taskCalendar';
-  import { formOf, typeKey } from '../lib/timeEntries';
+  import { coverWords, formOf, typeKey } from '../lib/timeEntries';
   import { entriesByDay } from '../lib/worktime';
   import { type Key } from '../lib/i18n';
   import { worktimeTexts, type WorktimeKey } from '../lib/worktimeTexts';
@@ -44,9 +44,11 @@
 
   const typeName = (type: string): string => t(typeKey(type) as Key);
   const whenOf = (e: TimeEntryItem): string => (e.all_day ? t('time.form.all_day') : `${e.start ?? ''}–${e.open === true ? t('time.open') : (e.end ?? '')}`);
-  const entryLabel = (e: TimeEntryItem): string => {
+  // What of an entry does not count, as the engine said (`covered`, `counted`): the same words as the hour grid.
+  const coverText = (e: TimeEntryItem): string => coverWords(e, items, t, (x) => typeName(x.type));
+  const entryLabel = (e: TimeEntryItem, cover = ''): string => {
     const what = e.reason ? `${typeName(e.type)} (${t(`time.reason.${e.reason}` as Key)})` : typeName(e.type);
-    return [what, whenOf(e), e.title].filter((x) => x !== '').join(' · ');
+    return [what, whenOf(e), e.title, cover].filter((x) => x !== '').join(' · ');
   };
   const dayLabel = (day: string): string => {
     const n = entriesOf(day).length;
@@ -102,8 +104,22 @@
                 {#if list.length > 0}
                   <ul>
                     {#each list.length > SHOWN + 1 ? list.slice(0, SHOWN) : list as e (e.id)}
+                      {@const cover = coverText(e)}
                       <li>
-                        <button type="button" class="entry type-{e.type}" class:open={e.open === true} tabindex="-1" title={entryLabel(e)} aria-label={entryLabel(e)} data-time-entry={e.id} onclick={() => app.openTimeEntry(formOf(e), e)}>
+                        <button
+                          type="button"
+                          class="entry type-{e.type}"
+                          class:open={e.open === true}
+                          class:covered={e.covered === true}
+                          class:partial={cover !== '' && e.covered !== true}
+                          tabindex="-1"
+                          title={entryLabel(e, cover)}
+                          aria-label={entryLabel(e, cover)}
+                          data-hint={cover === '' ? undefined : cover}
+                          data-time-entry={e.id}
+                          data-covered={e.covered === true ? '' : undefined}
+                          onclick={() => app.openTimeEntry(formOf(e), e)}
+                        >
                           <span class="when">{e.all_day ? '◷' : (e.start ?? '')}</span>
                           <span class="what">{e.title || typeName(e.type)}</span>
                         </button>
@@ -195,6 +211,20 @@
   }
   .entry.open {
     border-block-end: 2px dashed var(--time-color, var(--muted));
+  }
+  /* covered (the engine counts no minute of it): hatched, the text muted, as in the hour grid; the label says by what */
+  .entry.covered {
+    color: var(--muted);
+    border-inline-start-style: dashed;
+    background: repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--time-color, var(--muted)) 14%, var(--surface)) 0 4px,
+      var(--surface) 0 8px
+    );
+  }
+  /* partly covered: a dotted beginning edge; the label says how much counts */
+  .entry.partial {
+    border-inline-start-style: dotted;
   }
   .entry .when {
     flex: none;

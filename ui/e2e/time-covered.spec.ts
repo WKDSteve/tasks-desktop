@@ -17,6 +17,12 @@ test.describe.configure({ mode: 'serial' });
 
 const state = (): { token: string; vault: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; vault: string };
 
+/** Today on the wall of this machine, `YYYY-MM-DD`. */
+function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 /** Yesterday on the wall of this machine, `YYYY-MM-DD`. */
 function yesterday(): string {
   const d = new Date();
@@ -82,6 +88,30 @@ for (const theme of ['light', 'dark'] as const) {
     await expectAccessible(page, `covered imported time (${theme})`);
     await covered.scrollIntoViewIfNeeded();
     await page.locator('[data-timegrid="day"]').screenshot({ path: test.info().outputPath(`covered-${theme}.png`) });
+    expect(await violations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+
+  test(`time: the month of Worktime hatches the covered import too, readable (${theme})`, async ({ page }) => {
+    mkdirSync(dirname(dayFile()), { recursive: true });
+    writeFileSync(
+      dayFile(),
+      ['- 09:00-12:00 work: Covering review', '- 10:00-11:00 work: Imported standup {source=casedesk key=cov:1 certainty=likely}', ''].join('\n'),
+    );
+    await page.addInitScript((th) => localStorage.setItem('tasks-desktop.theme', th), theme);
+    const problems = await pair(page, '/#view=worktime');
+    await page.locator('[data-worktime-span]').selectOption('week');
+    await page.locator(`td[data-day="${today()}"]`).click();
+    const plan = page.locator('[data-worktime-plan]');
+    await expect(plan).toHaveAttribute('data-worktime-plan', today());
+    await plan.locator('[data-worktime-plan-prev]').click();
+    await expect(plan).toHaveAttribute('data-worktime-plan', yesterday());
+    await page.locator('[data-worktime-plan-span-choice="month"]').check();
+    const covered = page.locator(`[data-month-cell="${yesterday()}"] [data-time-entry="lib.nvim/${yesterday()}#2"]`);
+    await expect(covered).toHaveClass(/\bcovered\b/);
+    await expect(covered).toHaveAttribute('data-hint', 'covered by 09:00–12:00 Covering review: counts no minute');
+    // the text of a month entry is not aria-hidden: axe measures its contrast on the stripes
+    await expectAccessible(page, `covered imported time in the month (${theme})`);
     expect(await violations(page)).toEqual([]);
     expect(problems).toEqual([]);
   });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TimeEntryItem } from './contract';
 import {
   coverOf,
+  coverWords,
   emptyForm,
   endFollowingStart,
   entryOf,
@@ -344,5 +345,30 @@ describe('what of an entry does not count (coverOf)', () => {
     const open = item('Zeit/2026-12-01#1', D, '09:30', undefined as unknown as null, { minutes: 120, counted: 120, open: true });
     const e = imp({ counted: 0, covered: true });
     expect(coverOf(e, [open, e])?.by).toEqual([open]);
+  });
+});
+
+describe('the words of what does not count (coverWords)', () => {
+  const D = '2026-12-01';
+  const hand = item('Zeit/2026-12-01#1', D, '09:00', '12:00', { minutes: 180, counted: 180, title: 'Review' });
+  const say = (key: string, params: Record<string, string> = {}): string => `${key}${JSON.stringify(params)}`;
+  const nameOf = (x: TimeEntryItem): string => `<${x.type}>`;
+
+  it('is empty when all of it counts', () => {
+    expect(coverWords(hand, [hand], say, nameOf)).toBe('');
+  });
+
+  it('names what covers it, by its times and title or the name of its type', () => {
+    const e = item('Zeit/2026-12-01#2', D, '10:00', '11:00', { minutes: 60, counted: 0, covered: true, source: 'x' });
+    expect(coverWords(e, [hand, e], say, nameOf)).toBe('time.covered.by{"by":"09:00–12:00 Review"}');
+    const untitled = { ...hand, title: '' };
+    expect(coverWords(e, [untitled, e], say, nameOf)).toBe('time.covered.by{"by":"09:00–12:00 <work>"}');
+    expect(coverWords(e, [e], say, nameOf)).toBe('time.covered{}');
+  });
+
+  it('says how much of a partly covered one counts', () => {
+    const e = item('Zeit/2026-12-01#2', D, '11:00', '13:00', { minutes: 120, counted: 60, source: 'x' });
+    expect(coverWords(e, [hand, e], say, nameOf)).toBe('time.counted.part_by{"counted":"1:00","minutes":"2:00","by":"09:00–12:00 Review"}');
+    expect(coverWords(e, [e], say, nameOf)).toBe('time.counted.part{"counted":"1:00","minutes":"2:00"}');
   });
 });

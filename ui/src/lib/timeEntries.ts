@@ -236,6 +236,28 @@ export function coverOf(e: TimeEntryItem, items: readonly TimeEntryItem[]): Cove
   return { covered, counted: covered ? 0 : e.counted, by };
 }
 
+/** The keys of the words that say what of an entry counts (`i18n-views-*`). */
+export type CoverKey = 'time.covered' | 'time.covered.by' | 'time.counted.part' | 'time.counted.part_by' | 'time.open';
+
+/**
+ * The words that say what of a timed entry does not count (`coverOf`), with the entries over it named by their times
+ * and titles (`nameOf` names one without a title); empty when all of it counts. The hour grid and the month of Worktime
+ * say the same.
+ */
+export function coverWords(
+  e: TimeEntryItem,
+  items: readonly TimeEntryItem[],
+  say: (key: CoverKey, params?: Record<string, string>) => string,
+  nameOf: (x: TimeEntryItem) => string,
+): string {
+  const c = coverOf(e, items);
+  if (c === null) return '';
+  const by = c.by.map((x) => `${x.start ?? ''}–${x.open === true ? say('time.open') : (x.end ?? '')} ${x.title || nameOf(x)}`).join(', ');
+  if (c.covered) return by === '' ? say('time.covered') : say('time.covered.by', { by });
+  const part = { counted: hoursText(c.counted), minutes: hoursText(e.minutes) };
+  return by === '' ? say('time.counted.part', part) : say('time.counted.part_by', { ...part, by });
+}
+
 /** The entries the page holds for the days it shows: what the form of an entry joins its neighbours from. */
 export interface TimeNear {
   days: readonly string[];

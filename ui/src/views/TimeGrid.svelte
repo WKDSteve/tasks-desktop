@@ -13,7 +13,7 @@
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
   import { liveEnd, runningAt, spanParts } from '../lib/timeEnd';
   import DurationMark from './DurationMark.svelte';
-  import { coverOf, drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
+  import { coverWords, drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
   import { lineOf, minDrawnMinutes, pxPerHour, stepOf } from '../lib/gridStep';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { translate, type Key } from '../lib/i18n';
@@ -115,14 +115,8 @@
   // An entry begun and not yet ended (a range of "end open" until "end now") shows a dashed lower edge and says so.
   const running = (p: PlacedEntry): boolean => runningAt(p.entry, nowAt);
   // What of an entry does not count, as the engine said (`covered`, `counted`), with the entries over it named.
-  const coverText = (e: TimeEntryItem): string => {
-    const c = coverOf(e, timeItems ?? [...time.timed.values()].flat().map((p) => p.entry));
-    if (c === null) return '';
-    const by = c.by.map((x) => `${x.start ?? ''}–${x.open === true ? t('time.open') : (x.end ?? '')} ${x.title || typeName(x.type)}`).join(', ');
-    if (c.covered) return by === '' ? t('time.covered') : t('time.covered.by', { by });
-    const part = { counted: hoursText(c.counted), minutes: hoursText(e.minutes) };
-    return by === '' ? t('time.counted.part', part) : t('time.counted.part_by', { ...part, by });
-  };
+  const coverText = (e: TimeEntryItem): string =>
+    coverWords(e, timeItems ?? [...time.timed.values()].flat().map((p) => p.entry), t, (x) => typeName(x.type));
   const placedLabel = (p: PlacedEntry, cover: string): string =>
     [entryLabel(p.entry), running(p) ? t('time.running') : '', cover].filter((x) => x !== '').join(' · ');
 
