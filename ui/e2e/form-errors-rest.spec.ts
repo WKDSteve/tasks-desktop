@@ -75,9 +75,9 @@ test('Detail: an empty step, note or reason says so at the field, with the focus
   const detail = page.locator('aside.detail');
   await expect(detail.locator('.id')).toHaveText('lib.nvim/alpha');
 
-  const step = detail.getByLabel(/^Add a step/);
-  const note = detail.getByLabel(/^Add a note/);
-  const reason = detail.getByLabel(/^Discard this task/);
+  const step = detail.getByRole('textbox', { name: /^Add a step/ });
+  const note = detail.getByRole('textbox', { name: /^Add a note/ });
+  const reason = detail.getByRole('textbox', { name: /^Discard this task/ });
   const addStep = detail.getByRole('button', { name: 'Add step', exact: true });
   const addNote = detail.getByRole('button', { name: 'Add note', exact: true });
   const toTask = detail.getByRole('button', { name: 'Make a task of it', exact: true });
@@ -229,10 +229,10 @@ test('A project: "Add a plan" without a plan chosen says so at the choice, with 
   }
   try {
     await pair(page, '/#view=plan');
-    const which = page.getByLabel('Project', { exact: true });
+    const which = page.getByRole('combobox', { name: 'Project', exact: true });
     await expect(which.locator('option', { hasText: 'Form errors project p001' })).toHaveCount(1, { timeout: 20_000 });
     await which.selectOption({ label: 'Form errors project p001' });
-    const choice = page.getByLabel('Add a plan to the project', { exact: true });
+    const choice = page.getByRole('combobox', { name: 'Add a plan to the project', exact: true });
     const add = page.getByRole('button', { name: 'Add a plan to the project', exact: true });
     await expect(choice.locator('option', { hasText: 'Form errors free plan p001' })).toHaveCount(1);
     const sent = await writesDuring(page, async () => {
@@ -272,8 +272,10 @@ test('Minutes: "Add" and the three kinds with an empty line say so at the field,
       await expectFieldError(field, 'Write the line first.');
       // The help of the shortcuts is still named, after the message.
       await expect(field).toHaveAttribute('aria-describedby', /^minutes-line-error minutes-help/);
-      await expectCleared(field);
+      // Filled, only the help is named again.
+      await field.fill('x');
       await expect(field).toHaveAttribute('aria-describedby', /^minutes-help/);
+      await field.fill('');
       for (const kind of ['Task', 'Decision', 'Question']) {
         const button = meeting.getByRole('button', { name: new RegExp(`^. ${kind}$`) });
         await expect(button).toBeEnabled();
