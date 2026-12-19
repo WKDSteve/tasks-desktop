@@ -14,6 +14,7 @@ for all surfaces:
 | See progress, XP and levels of all paths | tab **Learning plans › Learning paths** (`#view=paths` in the web variant) |
 | See which point to learn next | tab **Learning plans**, the view with the next points per running path |
 | See paths as a map of competences | **Learning plans › Competence map** (`#view=pathmap`) |
+| Set what a path requires | **Learning plans › Competence map**: drag a box onto the path that builds on it, or `l` and the arrow keys; the menu of an arrow makes it hard or soft, or removes it |
 | See a badge or image of a path | the path folder's `assets/` (images only from there, `LP-16`) |
 | Tick a point, set a reward | the path view; the file is changed by the engine (`node_set`), not by editing text |
 

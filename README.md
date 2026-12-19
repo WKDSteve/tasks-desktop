@@ -676,6 +676,14 @@ only that chain, Esc lets go. The arrow keys walk the chain (Alt: the next one o
 finished** and **Map | List** are kept per browser; the list says the same as a table per project (stage, progress,
 what a path needs and what it is a requirement for) and is the start in a window narrower than about 600 px.
 
+With the right to change paths (`path_set`) the map also sets and removes requirements; without it nothing of this is
+offered. Drag a box onto the path that is to build on it (on a touch screen take the box by its grip; hold Alt while
+dropping for a soft requirement), or press `l` on the requirement, walk with the arrow keys to the path that is to
+build on it and press Enter (hard) or Alt+Enter (soft); Esc stops. An arrow is a button: Enter opens its menu (make
+soft or hard, remove) and Delete removes it. The engine writes the file and refuses a circle with its reason; the map itself
+refuses a path that is finished, the same path, or one that names it already. Hard or soft is one gate per file: turning one arrow soft turns all requirements of that
+path soft, and the status line says so before it happens.
+
 The view **Learning plans › Next learning step** (`#view=learnnext`, an engine with `learn_next`) shows a card for every
 running learning path with the next point to learn now and, folded below, the two after it; the engine chooses them
 (open, not blocked, not optional, in the order of the file; the paths active last first). A card names the stage, the
