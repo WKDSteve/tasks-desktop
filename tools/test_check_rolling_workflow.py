@@ -41,10 +41,12 @@ GOOD = """jobs:
           test -f dist/tasks-hub-windows-x86_64.exe
           test -f dist/tasks-hub-x86_64-unknown-linux-gnu.tar.gz
           test -f dist/tasks-hub-aarch64-apple-darwin.tar.gz
+      - run: |
+          tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices
       - uses: WKDSteve/appkit/release-kit/publish@x
         with:
           expect: 3
-          notices: ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md
+          notices: notices/THIRD_PARTY_NOTICES.md
 """
 
 
@@ -90,8 +92,13 @@ class CheckNotices(unittest.TestCase):
 
     def test_publish_without_the_notices_input_is_reported(self):
         for text, check_it in ((GOOD, check.problems), (RELEASE, check.release_problems)):
-            bare = text.replace("          notices: ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md\n", "")
-            self.assertIn("publish: no `notices: ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md`", check_it(bare))
+            bare = text.replace("          notices: notices/THIRD_PARTY_NOTICES.md\n", "")
+            self.assertIn("publish: no `notices: notices/THIRD_PARTY_NOTICES.md`", check_it(bare))
+
+    def test_publish_without_the_notices_unpack_is_reported(self):
+        for text, check_it in ((GOOD, check.problems), (RELEASE, check.release_problems)):
+            bare = text.replace("          tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices\n", "          true\n")
+            self.assertTrue(any("unpacks the Linux archive" in p for p in check_it(bare)))
 
 
 RELEASE = """jobs:
@@ -121,10 +128,12 @@ RELEASE = """jobs:
           test -f "dist/tasks-hub-${VERSION}-x86_64-pc-windows-msvc.zip" || exit 1
           test -f "dist/tasks-hub-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" || exit 1
           test -f "dist/tasks-hub-${VERSION}-aarch64-apple-darwin.tar.gz" || exit 1
+      - run: |
+          tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices
       - uses: WKDSteve/appkit/release-kit/publish@x
         with:
           expect: 3
-          notices: ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md
+          notices: notices/THIRD_PARTY_NOTICES.md
 """
 
 
