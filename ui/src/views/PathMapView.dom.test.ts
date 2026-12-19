@@ -294,6 +294,9 @@ describe('PathMapView: setting and taking away requirements', () => {
     await key(frei, 'l');
     box(page, 'lib/gatter')!.focus();
     await settle();
+    // the chain of Gatter does not hold Frei, but the box a join starts at stays bright (and the one chosen)
+    expect(box(page, 'lib/frei')!.classList.contains('dim')).toBe(false);
+    expect(box(page, 'lib/gatter')!.classList.contains('dim')).toBe(false);
     await key(box(page, 'lib/gatter')!, 'Enter', { altKey: true });
     expect(lastOp(m)).toEqual({ op: 'path_set', id: 'lib/gatter', patch: { requires: ['lib/frei'] }, if_match: 'sha256:gatter' });
   });

@@ -141,7 +141,8 @@
   let found = $state<string | null>(null);
   const active = $derived([held, found, hover, focusKey].find((k) => k !== null && boxAt.has(k)) ?? null);
   const chain = $derived(active !== null ? chainOf(map, active) : null);
-  const dim = (key: string) => chain !== null && !chain.has(key);
+  // The two ends of a join on its way stay bright, whatever chain the focus shows.
+  const dim = (key: string) => chain !== null && !chain.has(key) && key !== linking?.from && key !== linking?.to;
   const dimEdge = (e: MapEdge) => chain !== null && !(chain.has(e.from) && chain.has(e.to));
 
   // One stop of the Tab key: the box last focused, else the first in reading order.
