@@ -869,6 +869,7 @@
                 class:found={found === box.key}
                 class:link-from={linking?.from === box.key}
                 class:link-to={linking?.to === box.key}
+                class:editable={canStart(box)}
                 style:left="{box.x}px"
                 style:top="{box.y}px"
                 style:width="{box.w}px"
@@ -1465,6 +1466,10 @@
   .box.link-to {
     outline: 2.5px solid var(--focus);
     outline-offset: 4px;
+  }
+  /* Room for the grip at the end of the bar, so it does not cover the figure. */
+  .box.editable .line3 {
+    padding-inline-end: 0.9rem;
   }
   .grip {
     position: absolute;

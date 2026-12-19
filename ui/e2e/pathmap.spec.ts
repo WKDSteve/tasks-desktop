@@ -173,6 +173,10 @@ test('the competence map changes requirements: a drop joins hard, the keys join 
     const hit = (from: string, to: string) => page.locator(`path.hit[data-edge-hit="p:${id(from)}>p:${id(to)}"]`);
     const note = page.locator('[data-pathmap-link-note]');
     await expect(box(page, 'pm-e2e-link-a')).toBeVisible();
+    // The grip of a finger stands beside the figure of the bar, not on it.
+    const grip = (await box(page, 'pm-e2e-link-a').locator('.grip').boundingBox())!;
+    const figure = (await box(page, 'pm-e2e-link-a').locator('.figure').boundingBox())!;
+    expect(grip.x).toBeGreaterThanOrEqual(figure.x + figure.width);
 
     // The mouse: a dropped on b, b needs a (hard), written by the engine into b's file.
     await mapWrite(page, () => box(page, 'pm-e2e-link-a').dragTo(box(page, 'pm-e2e-link-b')));
