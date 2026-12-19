@@ -569,6 +569,15 @@ async fn the_scans_of_the_hubs_engine_may_take_longer_than_the_other_calls() {
         .expect("so has the hub's own read of the areas");
     let plain = CliEngine::new(cfg()).call(Calls::Areas, None).await;
     assert!(matches!(plain, Err(EngineError::Timeout)), "{plain:?}");
+    // The first read of the Backlog folders, for the counts of the Today tile.
+    std::fs::write(dir.join(".fake-backlog-ms"), "1500").unwrap();
+    for call in [Calls::Finished, Calls::Activity] {
+        let plain = CliEngine::new(cfg()).call(call, None).await;
+        assert!(matches!(plain, Err(EngineError::Timeout)), "{plain:?}");
+        hubs.call(call, None)
+            .await
+            .unwrap_or_else(|e| panic!("the read of the finished tasks has its own limit: {e:?}"));
+    }
     // The others keep the engine's limit.
     let slow = fake(json!({ "sleep_ms": 1500 }));
     let list = hubs.call(Calls::List, Some(&slow)).await;

@@ -3529,6 +3529,16 @@ pub(super) fn guard_rules() -> GuardRules {
         crate::IDENTITY.route("snapshot"),
         crate::engine::SCAN_TIMEOUT + std::time::Duration::from_secs(30),
     )
+    // So do the counts of the Today tile: the first `finished` and `activity` of a fresh engine read every finished
+    // task of the vault (`engine::SCAN_CALLS`).
+    .with_long_path(
+        crate::IDENTITY.route("finished"),
+        crate::engine::SCAN_TIMEOUT + std::time::Duration::from_secs(30),
+    )
+    .with_long_path(
+        crate::IDENTITY.route("activity"),
+        crate::engine::SCAN_TIMEOUT + std::time::Duration::from_secs(30),
+    )
     // The phone page (tasks-mobile) under /m/, with its manifest, its worker and the Trusted Types policy it
     // registers the worker with (tasks-mobile/src/lib/worker.ts).
     .with_installable_page("/m", MOBILE_WORKER_POLICY)

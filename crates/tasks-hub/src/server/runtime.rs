@@ -388,6 +388,15 @@ pub(super) fn spawn_area_look(
                         open.join(", ")
                     );
                 }
+                // Then the Backlog folders, before the Today tile asks for its counts: the first `finished` of a fresh
+                // engine reads every finished task of the vault, which the page otherwise waits for. One question, its
+                // answer unused; after `areas` (the engine answers one at a time), so the status is not held up by it.
+                if capabilities.iter().any(|c| c == "finished") {
+                    let warm = crate::engine::warm_finished();
+                    if let Err(e) = engine.call(Calls::Finished, Some(&warm)).await {
+                        eprintln!("note: could not read the finished tasks ahead: {e}");
+                    }
+                }
             }
             Err(e) => eprintln!("note: could not list the areas: {e}"),
         }

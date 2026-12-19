@@ -14,6 +14,9 @@
 //! * `.fake-merge-<method>.json`: keys put into the answer of that method (see the end of `tasks_fill`);
 //! * `.fake-bodies-page`: how many bodies one page holds;
 //! * `.fake-snapshot-ms`: a `snapshot` takes that long (an engine started slowly on a busy machine);
+//! * `.fake-backlog-ms`: a `finished` and an `activity` take that long (the first read of the Backlog folders);
+//! * `.fake-calls-warm`: the hub's own `finished` ahead of the Today tile (`engine::warm_finished`), one line each,
+//!   kept apart from `.fake-calls-finished` (only in a vault with `.fake-n`);
 //! * `.fake-snapshot-fail`: every `snapshot` fails (an engine that cannot read the vault); each attempt is still
 //!   counted in `.fake-calls`, so a hub that never holds a state can be told from one that never asked;
 //! * `.fake-task-ms`, `.fake-task-calls`: a `task` read takes that long, and every one is counted;
@@ -73,6 +76,11 @@ fn tasks_before(call: &Call<'_>) {
         eprintln!("fake-nvim snapshot failed in {}", call.vault);
         std::process::exit(1);
     }
+    if matches!(call.method, "finished" | "activity")
+        && let Ok(text) = std::fs::read_to_string(base.join(".fake-backlog-ms"))
+    {
+        std::thread::sleep(Duration::from_millis(text.trim().parse().unwrap_or(0)));
+    }
     if call.method == "areas"
         && let Ok(text) = std::fs::read_to_string(base.join(".fake-areas-ms"))
     {
@@ -110,8 +118,20 @@ fn tasks_before(call: &Call<'_>) {
             .append(true)
             .open(base.join(format!(".fake-calls-{}", call.method)))
     {
-        // One line per question, the method and what it was asked (a test reads what reached the engine).
-        let _ = writeln!(calls, "{} {}", call.method, call.params);
+        // One line per question, the method and what it was asked (a test reads what reached the engine). The hub's own
+        // question ahead of the Today tile (`engine::warm_finished`) goes to `.fake-calls-warm` instead: it comes once
+        // after the start, at a moment of its own, and would make the counts of the pages' questions uncertain.
+        if call.method == "finished" && *call.params == tasks_hub::engine::warm_finished() {
+            if let Ok(mut warm) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(base.join(".fake-calls-warm"))
+            {
+                let _ = writeln!(warm, "{} {}", call.method, call.params);
+            }
+        } else {
+            let _ = writeln!(calls, "{} {}", call.method, call.params);
+        }
     }
     if call.method == "check" {
         if let Ok(text) = std::fs::read_to_string(base.join(".fake-check-ms")) {

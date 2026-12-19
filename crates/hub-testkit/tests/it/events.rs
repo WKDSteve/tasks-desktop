@@ -48,6 +48,10 @@ struct Timing {
     sessions: usize,
     /// The hub of the start looks at the areas of a vault that has none (the wrong folder).
     empty_vault_look: bool,
+    /// The hub of the start looks at the areas of a vault that has some.
+    areas_look: bool,
+    /// The engine says it can answer `finished` (capability).
+    can_finish: bool,
     /// The state of the vault when the hub starts (`.fake-n`): the hub reads once at its start, so a test that
     /// counts on a state from the first read sets it here, not after `rig` (that is a race with the start).
     n: u64,
@@ -62,6 +66,8 @@ impl Default for Timing {
             max_age: None,
             sessions: 16,
             empty_vault_look: false,
+            areas_look: false,
+            can_finish: false,
             n: 0,
         }
     }
@@ -111,7 +117,7 @@ async fn rig(name: &str, timing: Timing) -> Rig {
     }));
     let control = Secret::generate(TOKEN_BYTES).unwrap();
     let extras = Extras {
-        look_at_areas: timing.empty_vault_look,
+        look_at_areas: timing.empty_vault_look || timing.areas_look,
         ..Extras::default()
     };
     let server = start_with(
@@ -131,7 +137,11 @@ async fn rig(name: &str, timing: Timing) -> Rig {
             status: HubStatus {
                 engine_ready: true,
                 problem: None,
-                capabilities: Vec::new(),
+                capabilities: if timing.can_finish {
+                    vec!["finished".to_owned()]
+                } else {
+                    Vec::new()
+                },
             },
             engine: Some(engine),
             policy: Arc::new(AreaPolicy::default()),
@@ -260,6 +270,59 @@ async fn a_vault_found_empty_after_the_start_is_said_on_the_stream() {
     );
     // Said once.
     assert!(sse.next(QUIET).await.is_none());
+}
+
+/// After the look at the areas the hub asks `finished` once of its own (`engine::warm_finished`): the first read of the
+/// Backlog folders is then done before the Today tile asks for its counts. Not when the engine cannot say `finished`,
+/// and not for a vault without areas.
+#[tokio::test]
+async fn the_start_reads_the_finished_tasks_ahead_of_the_today_tile() {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    let warm = |vault: &Path| {
+        std::fs::read_to_string(vault.join(".fake-calls-warm")).map_or(0, |t| t.lines().count())
+    };
+    let r = rig(
+        "warm-finished",
+        Timing {
+            areas_look: true,
+            can_finish: true,
+            ..Timing::default()
+        },
+    )
+    .await;
+    let until = tokio::time::Instant::now() + WAIT;
+    while warm(&r.vault) == 0 && tokio::time::Instant::now() < until {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(warm(&r.vault), 1, "the hub read the finished tasks once");
+    tokio::time::sleep(QUIET).await;
+    assert_eq!(warm(&r.vault), 1, "and once only");
+    assert_eq!(
+        std::fs::read_to_string(r.vault.join(".fake-calls-finished")).unwrap_or_default(),
+        "",
+        "it is not counted as a question of a page"
+    );
+    for (name, timing) in [
+        (
+            "warm-no-capability",
+            Timing {
+                areas_look: true,
+                ..Timing::default()
+            },
+        ),
+        (
+            "warm-empty",
+            Timing {
+                empty_vault_look: true,
+                can_finish: true,
+                ..Timing::default()
+            },
+        ),
+    ] {
+        let other = rig(name, timing).await;
+        tokio::time::sleep(QUIET).await;
+        assert_eq!(warm(&other.vault), 0, "{name}");
+    }
 }
 
 #[tokio::test]

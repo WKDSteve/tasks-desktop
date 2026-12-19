@@ -56,7 +56,24 @@ pub const SCAN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180
 /// The calls that read every file of the vault and come first after a start: the hub asks `areas` once it serves (is
 /// the vault empty, which classes do its areas have), the page asks `snapshot` for its list. Whichever runs first pays
 /// for the files never read; under load that was `areas` (twice 30 s, the hub did not come up in 7 minutes).
-pub const SCAN_CALLS: [Method; 2] = [Calls::Snapshot, Calls::Areas];
+///
+/// `finished` and `activity` read every file of the Backlog folders the first time (the engine keeps them after, while
+/// no Backlog folder changes): 40 to 60 s for 6000 finished tasks on a fresh start under the virus scanner
+/// (2026-12-19), so the Today tile showed a dash where the count of finished tasks belonged.
+pub const SCAN_CALLS: [Method; 4] = [
+    Calls::Snapshot,
+    Calls::Areas,
+    Calls::Finished,
+    Calls::Activity,
+];
+
+/// The question the hub asks `finished` once it serves, after the areas ([`SCAN_CALLS`]): its answer is thrown away,
+/// it is asked for the engine to read the Backlog folders before the Today tile does. The test engine counts it apart
+/// (`.fake-calls-warm`), so the tests that count the questions of a page are not disturbed by it.
+#[must_use]
+pub fn warm_finished() -> serde_json::Value {
+    serde_json::json!({ "limit": 1, "window": "created" })
+}
 
 /// The engine of the hub for `cfg`: a persistent host, or a process per question (`one_process`), with the calls that
 /// read the whole vault given their own limit ([`SCAN_TIMEOUT`]).

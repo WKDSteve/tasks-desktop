@@ -664,14 +664,17 @@ mod tests {
     use super::*;
 
     /// The list may wait for the first scan of a large vault (`engine::SCAN_TIMEOUT`) and one call ahead of it; the
-    /// guard's 30 s ended it with a 408. Only the list: every other route keeps the guard's limit.
+    /// guard's 30 s ended it with a 408. So may the counts of the Today tile (`finished`, `activity`), whose first
+    /// question reads every finished task. Every other route keeps the guard's limit.
     #[test]
     fn the_list_may_wait_for_the_scan_and_nothing_else_may() {
         let rules = guard_rules();
-        let limit = rules
-            .long_limit(&crate::IDENTITY.route("snapshot"))
-            .expect("the list has a limit of its own");
-        assert!(limit > crate::engine::SCAN_TIMEOUT, "{limit:?}");
+        for scan in ["snapshot", "finished", "activity"] {
+            let limit = rules
+                .long_limit(&crate::IDENTITY.route(scan))
+                .unwrap_or_else(|| panic!("{scan} has a limit of its own"));
+            assert!(limit > crate::engine::SCAN_TIMEOUT, "{scan}: {limit:?}");
+        }
         for other in ["task", "ops", "events", "hello", "areas"] {
             assert_eq!(
                 rules.long_limit(&crate::IDENTITY.route(other)),
