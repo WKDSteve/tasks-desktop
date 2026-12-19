@@ -6102,7 +6102,8 @@ test('a task is discarded with a reason: it is parked and the reason is noted, n
 
   const box = detail.getByRole('textbox', { name: /Discard this task/ });
   const button = detail.getByRole('button', { name: 'Discard', exact: true });
-  await expect(button).toBeDisabled();
+  // Not locked for an empty reason: that is said at the field (form-errors-rest.spec.ts).
+  await expect(button).toBeEnabled();
   await box.fill('superseded by the other plan');
   await button.click();
   await expect(page.getByRole('status').getByText('Saved.').last()).toBeVisible();
