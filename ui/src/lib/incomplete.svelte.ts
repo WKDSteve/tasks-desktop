@@ -4,7 +4,7 @@
 // forms was sent incomplete; the field says it is wrong from then on until it is filled, and the message beside it
 // (`appkit-ui/FieldError.svelte`) is named by `aria-describedby` only while it is shown.
 
-import { tick } from 'svelte';
+import { tick, untrack } from 'svelte';
 import { focusFirstInvalid } from 'appkit-ui/formErrors';
 
 /** What a field that may be wrong carries: `aria-invalid` and the id of the text that says why, both only while wrong. */
@@ -28,8 +28,12 @@ export class Incomplete<K extends string> {
     focusFirstInvalid(root);
   }
 
-  /** `which` was written (or the forms start anew, without an argument): no field of it is wrong any more. */
+  /**
+   * `which` was written (or the forms start anew, without an argument): no field of it is wrong any more. It does not
+   * read `tried` for an effect: an effect that resets the form (a new task, a new view) would else run again for every
+   * form sent incomplete, and reset what was just said.
+   */
   reset(which?: K): void {
-    if (which === undefined || this.tried === which) this.tried = null;
+    if (which === undefined || untrack(() => this.tried) === which) this.tried = null;
   }
 }

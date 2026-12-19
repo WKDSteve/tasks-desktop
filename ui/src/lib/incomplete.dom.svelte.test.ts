@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The state behind "a form sent incomplete says so at the field": which form was tried, whether its field is still
 // empty, and the focus on the first field that says it is wrong once the page has drawn the error.
+import { flushSync } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import { Incomplete, invalidAttrs } from './incomplete.svelte';
 
@@ -46,5 +47,22 @@ describe('Incomplete', () => {
     forms.tried = 'b';
     forms.reset();
     expect(forms.tried).toBe(null);
+  });
+
+  it('is not read by an effect that resets it: a form sent incomplete stays so until the effect has a reason to run', () => {
+    const forms = new Incomplete<'a'>();
+    let runs = 0;
+    const stop = $effect.root(() => {
+      $effect(() => {
+        runs += 1;
+        forms.reset('a');
+      });
+    });
+    flushSync();
+    forms.tried = 'a';
+    flushSync();
+    expect(forms.tried).toBe('a');
+    expect(runs).toBe(1);
+    stop();
   });
 });
