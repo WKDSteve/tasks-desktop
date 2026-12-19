@@ -14,18 +14,46 @@ test.use({ locale: 'en-US' });
 
 const state = (): { token: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string };
 
+/**
+ * The ids of a question that the hub's rule refuses (`valid_task_id` in crates/tasks-hub/src/server/routes.rs): area
+ * and slug of ASCII letters, digits, `.`, `_` and `-`, the slug 1 to 128 long and not starting with a dot.
+ */
+function refusedIds(ids: readonly unknown[]): unknown[] {
+  return ids.filter((id) => typeof id !== 'string' || !/^[A-Za-z0-9._-]+\/(?!\.)[A-Za-z0-9._-]{1,128}$/.test(id) || id.startsWith('.'));
+}
+
 async function pair(page: Page, path: string): Promise<string[]> {
   const problems: string[] = [];
   page.on('console', (m) => {
     if ((m.type() === 'error' || m.type() === 'warning') && !isMachineFault(m.text())) problems.push(`${m.type()}: ${m.text()} (${m.location().url})`);
   });
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+  // A refused question of the estimate (seen once under four workers, tasks-desktop/view-menu-spec-ts-400-from-api-
+  // tasks-estimate-under-four): the hub's reason and the ids its rule refuses, so that a red run names its cause.
+  page.on('response', (r) => {
+    if (r.status() !== 400 || !r.url().includes('/api/tasks/estimate')) return;
+    let ids: unknown[] = [];
+    try {
+      ids = (JSON.parse(r.request().postData() ?? '{}') as { ids?: unknown[] }).ids ?? [];
+    } catch {
+      // not JSON: the hub's reason says so
+    }
+    void r.text().then(
+      (why) => problems.push(`estimate 400: ${why}; refused ids: ${JSON.stringify(refusedIds(ids).slice(0, 5))}`),
+      () => problems.push('estimate 400 (no body)'),
+    );
+  });
   await watchViolations(page);
   await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
   await page.goto(path);
   await expect(page.getByRole('menubar')).toBeVisible();
   return problems;
 }
+
+test('the ids the hub refuses in a question of the estimate are found as its rule finds them', () => {
+  expect(refusedIds(['lib.nvim/a-b', 'A_1/x.y', 'a/' + 'x'.repeat(128)])).toEqual([]);
+  expect(refusedIds(['bad area/x', 'Über/x', 'a/.x', '.a/x', 'a/b/c', 'a/' + 'x'.repeat(129), 'a/', 7])).toHaveLength(8);
+});
 
 test('View: the daily views and More, a view chosen in Review, its link and its dot', async ({ page }) => {
   const problems = await pair(page, '/#view=list');
