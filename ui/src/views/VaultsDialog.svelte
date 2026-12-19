@@ -8,6 +8,7 @@
   import { tick } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { focusFirstInvalid } from 'appkit-ui/formErrors';
+  import { invalidAttrs } from '../lib/incomplete.svelte';
   import { translate, type Key } from '../lib/i18n';
   import { markHidden } from '../lib/text';
   import Info from 'appkit-ui/Info.svelte';
@@ -43,7 +44,7 @@
   const nameMissing = $derived(tried && name.trim() === '');
   const pathMissing = $derived(tried && path.trim() === '');
   const areaMissing = $derived(tried && create && area.trim() === '');
-  const attrs = (missing: boolean, id: string) => ({ 'aria-invalid': missing ? ('true' as const) : undefined, 'aria-describedby': missing ? id : undefined });
+  const attrs = invalidAttrs;
 
   // Changing the folder of one vault (it moved): the row shows a field of its own under it.
   let moving = $state<string | null>(null);

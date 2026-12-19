@@ -7,6 +7,7 @@
   import { onDestroy, tick } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { focusFirstInvalid } from 'appkit-ui/formErrors';
+  import { invalidAttrs } from '../lib/incomplete.svelte';
   import { translate, type Key } from '../lib/i18n';
   import {
     groupAdded,
@@ -75,7 +76,7 @@
     await tick();
     focusFirstInvalid(form);
   }
-  const attrs = (missing: boolean, id: string) => ({ 'aria-invalid': missing ? ('true' as const) : undefined, 'aria-describedby': missing ? id : undefined });
+  const attrs = invalidAttrs;
 
   // -- groups --
   let newTitle = $state('');
