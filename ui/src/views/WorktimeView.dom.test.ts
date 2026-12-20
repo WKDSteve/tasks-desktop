@@ -512,7 +512,7 @@ describe('Worktime: a new entry and a lunch break, first in the bar', () => {
     expect(root.querySelector('.bar')!.querySelector('button')!.matches('[data-worktime-new]')).toBe(true);
   });
 
-  it('writes half an hour of break today from now, and the message takes it back', async () => {
+  it('writes half an hour of lunch break today from now, and the message takes it back', async () => {
     const { m, root } = await show();
     const button = lunchButton(root)!;
     expect(button.textContent?.trim()).toBe('Mittagspause (30 min)');
@@ -520,7 +520,7 @@ describe('Worktime: a new entry and a lunch break, first in the bar', () => {
     button.click();
     await until(() => m.hub.sent.length > 0);
     expect(m.hub.sent.at(-1)!.ops).toEqual([
-      { op: 'time_add', area: m.app.timeArea, date: TODAY, entry: expect.objectContaining({ start: '10:00', end: '10:30', type: 'break' }) },
+      { op: 'time_add', area: m.app.timeArea, date: TODAY, entry: expect.objectContaining({ start: '10:00', end: '10:30', type: 'lunch_break' }) },
     ]);
     await until(() => m.app.toast?.undo !== undefined);
     expect(m.app.toast?.undo?.map((op) => op.op)).toEqual(['time_remove']);
@@ -818,7 +818,7 @@ describe('Worktime: the length of the lunch break', () => {
     lunchButton(root)!.click();
     await until(() => m.hub.sent.length > 0);
     expect((m.hub.sent.at(-1)!.ops[0] as unknown as { entry: { start: string; end: string } }).entry).toEqual(
-      expect.objectContaining({ start: '10:00', end: '10:45', type: 'break' }),
+      expect.objectContaining({ start: '10:00', end: '10:45', type: 'lunch_break' }),
     );
     expect(JSON.parse(m.prefs.get('tasks-desktop.lunch') ?? '[]')).toEqual([['main', 45]]);
   });

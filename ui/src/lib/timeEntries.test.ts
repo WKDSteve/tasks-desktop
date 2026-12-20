@@ -18,7 +18,6 @@ import {
   readBlocksFile,
   sumsOf,
   tagsOf,
-  typeKey,
 } from './timeEntries';
 
 function item(id: string, date: string, start: string | null, end: string | null, extra: Partial<TimeEntryItem> = {}): TimeEntryItem {
@@ -211,13 +210,6 @@ describe('readBlocksFile', () => {
     expect(readBlocksFile('[]')).toEqual({ ok: false, why: 'not_blocks' });
     expect(readBlocksFile(JSON.stringify({ schema: 'tasks-ops/1', entries: [] }))).toEqual({ ok: false, why: 'not_blocks' });
     expect(readBlocksFile('x'.repeat(240_001))).toEqual({ ok: false, why: 'too_large' });
-  });
-});
-
-describe('typeKey', () => {
-  it('names an unknown type as unknown', () => {
-    expect(typeKey('work')).toBe('time.type.work');
-    expect(typeKey('meeting')).toBe('time.type.unknown');
   });
 });
 

@@ -9,7 +9,8 @@
 // page itself (the hub's `ops`: its locks, its check of the version read, its index).
 
 import type { TimeImportReport } from '../lib/contract';
-import { BLOCKS_SCHEMA, MAX_BLOCKS_BYTES, TIME_REASONS, TIME_TYPES } from '../lib/timeEntries';
+import { BLOCKS_SCHEMA, MAX_BLOCKS_BYTES, TIME_REASONS } from '../lib/timeEntries';
+import { TIME_TYPES } from '../lib/timeTypes';
 
 /** The channel both pages use. */
 export const HANDOFF_CHANNEL = 'tasks-web.handoff';
@@ -117,7 +118,7 @@ function judgeBlock(e: unknown, source: string): string | null {
     if (!(typeof s === 'string' && HHMM.test(s) && typeof end === 'string' && (HHMM.test(end) || end === '24:00'))) return 'start and end';
     if (minutes(end) <= minutes(s)) return 'the end is not after the start';
   }
-  if (!(TIME_TYPES as readonly string[]).includes(e['type'] as string)) return 'type';
+  if (!TIME_TYPES.includes(e['type'] as string)) return 'type';
   if (e['reason'] !== undefined && !(e['type'] === 'absence' && (TIME_REASONS as readonly string[]).includes(e['reason'] as string))) return 'reason';
   // an empty title is none (a break, time away); the engine trims it
   if (e['title'] !== undefined && e['title'] !== '' && !(line(e['title'], 300) && !/[{}]/.test(e['title']) && !/(^|\s)#[A-Za-z0-9_.-]+$/.test(e['title'].trim())))

@@ -9,7 +9,8 @@
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import type { TimeEntryItem } from '../lib/contract';
   import { gridOf } from '../lib/taskCalendar';
-  import { formOf, typeKey } from '../lib/timeEntries';
+  import { formOf } from '../lib/timeEntries';
+  import { colourClass, MARKED_TYPES, typeLabel } from '../lib/timeTypes';
   import { coverWords } from '../lib/coverWords';
   import { entriesByDay } from '../lib/worktime';
   import { type Key } from '../lib/i18n';
@@ -43,7 +44,8 @@
   const weekdays = $derived(MONDAYS.map((d) => weekday.format(parseDate(d)!)));
   const longOf = (day: string): string => longDay.format(parseDate(day) ?? new Date());
 
-  const typeName = (type: string): string => t(typeKey(type) as Key);
+  const typeName = (type: string): string => typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
+  const markOf = (type: string): string => (MARKED_TYPES.has(type) ? t(`time.mark.${type}` as Key) : '');
   const whenOf = (e: TimeEntryItem): string => (e.all_day ? t('time.form.all_day') : `${e.start ?? ''}–${e.open === true ? t('time.open') : (e.end ?? '')}`);
   // What of an entry does not count, as the engine said (`covered`, `counted`): the same words as the hour grid.
   const coverText = (e: TimeEntryItem): string => coverWords(e, items, t, (x) => typeName(x.type));
@@ -109,7 +111,7 @@
                       <li>
                         <button
                           type="button"
-                          class="entry type-{e.type}"
+                          class="entry {colourClass(app.timeBook, e.type)}"
                           class:open={e.open === true}
                           class:covered={e.covered === true}
                           class:partial={cover !== '' && e.covered !== true}
@@ -122,7 +124,7 @@
                           onclick={() => app.openTimeEntry(formOf(e), e)}
                         >
                           <span class="when">{e.all_day ? '◷' : (e.start ?? '')}</span>
-                          <span class="what">{e.title || typeName(e.type)}</span>
+                          <span class="what">{#if markOf(e.type) !== ''}<span class="mark">{markOf(e.type)}</span> {/if}{e.title || typeName(e.type)}</span>
                         </button>
                       </li>
                     {/each}
@@ -254,23 +256,14 @@
       min-inline-size: 44px;
     }
   }
-  /* the colours of the types, as in the hour grid (TimeGrid) */
-  .type-work {
-    --time-color: var(--chart-1);
-  }
-  .type-travel {
-    --time-color: var(--chart-2);
-  }
-  .type-absence {
-    --time-color: var(--chart-3);
-  }
-  .type-note {
-    --time-color: var(--chart-4);
-  }
-  .type-break {
-    --time-color: var(--chart-5);
-  }
-  .type-away {
-    --time-color: var(--chart-6);
+  .mark {
+    display: inline-block;
+    min-inline-size: 1.1em;
+    text-align: center;
+    border: 1px solid currentcolor;
+    border-radius: 3px;
+    padding: 0 0.1em;
+    font-size: 0.8em;
+    line-height: 1.2;
   }
 </style>

@@ -17,7 +17,7 @@ async function filesWith(page: import('@playwright/test').Page, text: string): P
   return Object.keys(files).filter((path) => path.endsWith(`/TIME/${today()}.md`) && (files[path] ?? '').includes(text));
 }
 
-test('"Lunch break" writes 12:07-12:37 break today, first in the bar with "New entry", and Undo takes it away', async ({ page }) => {
+test('"Lunch break" writes 12:07-12:37 lunch_break today, first in the bar with "New entry", and Undo takes it away', async ({ page }) => {
   const seen = await watchPage(page);
   const [y, m, d] = today().split('-').map(Number) as [number, number, number];
   await page.clock.setFixedTime(new Date(y, m - 1, d, 12, 7));
@@ -36,7 +36,7 @@ test('"Lunch break" writes 12:07-12:37 break today, first in the bar with "New e
   expect(await violations(page)).toEqual([]);
 
   await lunch.click();
-  await expect.poll(() => filesWith(page, '- 12:07-12:37 break'), { timeout: 30_000 }).toHaveLength(1);
+  await expect.poll(() => filesWith(page, '- 12:07-12:37 lunch_break'), { timeout: 30_000 }).toHaveLength(1);
   await page.getByRole('button', { name: /^(Undo|Rückgängig)$/ }).click();
   await expect.poll(() => filesWith(page, '12:07-12:37'), { timeout: 30_000 }).toEqual([]);
 
@@ -67,7 +67,7 @@ test('the minutes typed in set the length of "Lunch break", 12:07-12:52 for 45, 
   expect(await violations(page)).toEqual([]);
 
   await lunch.click();
-  await expect.poll(() => filesWith(page, '- 12:07-12:52 break'), { timeout: 30_000 }).toHaveLength(1);
+  await expect.poll(() => filesWith(page, '- 12:07-12:52 lunch_break'), { timeout: 30_000 }).toHaveLength(1);
 
   await page.reload();
   await page.getByRole('button', { name: /Choose folder|Ordner wählen/ }).click();

@@ -4,6 +4,7 @@
    in its views. */
 @import 'appkit-ui/tokens.css';
 @import './palette.css';
+@import './timeColours.css';
 @import 'appkit-ui/base.css';
 
 /* The page is as high as the window: the shell (height 100%) needs a parent with a height, else it grows with the

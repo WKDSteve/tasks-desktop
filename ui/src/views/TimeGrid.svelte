@@ -13,8 +13,9 @@
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
   import { liveEnd, runningAt, spanParts } from '../lib/timeEnd';
   import DurationMark from './DurationMark.svelte';
-  import { drawnEnd, emptyForm, formOf, hoursText, sumsOf, typeKey, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
+  import { drawnEnd, emptyForm, formOf, hoursText, sumsOf, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
   import { coverWords } from '../lib/coverWords';
+  import { colourClass, MARKED_TYPES, typeLabel, workMinutes } from '../lib/timeTypes';
   import { lineOf, minDrawnMinutes, pxPerHour, stepOf } from '../lib/gridStep';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { translate, type Key } from '../lib/i18n';
@@ -96,7 +97,9 @@
   // The lane of the calendar entries: the left part of a column that has some, the meetings beside it.
   const LANE = '30%';
   const laneOf = (day: string): string => ((time.timed.get(day)?.length ?? 0) > 0 ? LANE : '0%');
-  const typeName = (type: string): string => t(typeKey(type) as Key);
+  const typeName = (type: string): string => typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
+  /** The mark of a type (a letter that tells the types of one colour apart), none for the plain ones. */
+  const markOf = (type: string): string => (MARKED_TYPES.has(type) ? t(`time.mark.${type}` as Key) : '');
   const entryLabel = (e: TimeEntryItem): string => {
     const what = e.reason ? `${typeName(e.type)} (${t(`time.reason.${e.reason}` as Key)})` : typeName(e.type);
     const when = e.all_day ? t('time.form.all_day') : `${e.start ?? ''}–${e.open === true ? t('time.open') : (e.end ?? '')}`;
@@ -107,7 +110,10 @@
   /** The sums under the name of a day: in a week the work only, in a day every type. */
   const sumsShown = (day: string): TimeSum[] => {
     const all = sumsOf(timeSums, day);
-    return single ? all : all.filter((x) => x.type === 'work');
+    if (single) return all;
+    // the types that count as work time (the engine's flag per type) are one line, "Work"
+    const minutes = workMinutes(app.timeBook, all);
+    return minutes > 0 ? [{ date: day, type: 'work', minutes, days: 0, count: 0 }] : all.filter((x) => x.type === 'work');
   };
   const sumText = (x: TimeSum): string =>
     x.minutes > 0
@@ -435,7 +441,7 @@
       >
         {#each time.allDay.get(day) ?? [] as e (e.id)}
           <li>
-            <button type="button" class="chip time type-{e.type}" data-time-entry={e.id} title={entryLabel(e)} onclick={() => openEntry(e)}>
+            <button type="button" class="chip time {colourClass(app.timeBook, e.type)}" data-time-entry={e.id} title={entryLabel(e)} onclick={() => openEntry(e)}>
               <span class="sr-only">{entryLabel(e)}</span><span aria-hidden="true">▤ {e.reason ? t(`time.reason.${e.reason}` as Key) : typeName(e.type)}{e.title ? ` · ${e.title}` : ''}</span>
             </button>
           </li>
@@ -498,8 +504,8 @@
             {@const cover = coverText(p.entry)}
             <button
               type="button"
-              class="entry type-{p.entry.type}"
-              class:faint={p.entry.type === 'away' || p.entry.type === 'break'}
+              class="entry {colourClass(app.timeBook, p.entry.type)}"
+              class:faint={p.entry.type === 'away' || p.entry.type === 'break' || p.entry.type === 'lunch_break'}
               class:edited={p.entry.edited}
               class:covered={p.entry.covered === true}
               class:partial={cover !== '' && p.entry.covered !== true}
@@ -527,7 +533,7 @@
               ondblclick={(e) => e.stopPropagation()}
               onclick={() => openEntryOf(p.entry)}
             >
-              <span aria-hidden="true">{@render span(at.start, at.end)} {p.entry.title || typeName(p.entry.type)}</span>
+              <span aria-hidden="true">{markOf(p.entry.type) ? `${markOf(p.entry.type)} ` : ''}{@render span(at.start, at.end)} {p.entry.title || typeName(p.entry.type)}</span>
               {#if canMoveTime && !byDay}
                 <span
                   class="edge"
@@ -690,24 +696,6 @@
     font-weight: normal;
     font-size: 0.72rem;
     color: var(--muted);
-  }
-  .type-work {
-    --time-color: var(--chart-1);
-  }
-  .type-travel {
-    --time-color: var(--chart-2);
-  }
-  .type-absence {
-    --time-color: var(--chart-3);
-  }
-  .type-note {
-    --time-color: var(--chart-4);
-  }
-  .type-break {
-    --time-color: var(--chart-5);
-  }
-  .type-away {
-    --time-color: var(--chart-6);
   }
   .timegrid {
     display: flex;

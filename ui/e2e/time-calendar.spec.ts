@@ -52,7 +52,7 @@ const dayFilesOfToday = (): string[] =>
 // The day files of other areas that were there before a test: the entry a test makes in one of them is taken out again by
 // its line, never the whole file (it may be the person's own); a file the test made is removed.
 let daysBefore = new Set<string>();
-const OWN_TITLES = ['Slack messages', 'Joined between'];
+const OWN_TITLES = ['Slack messages', 'Joined between', 'Typed call'];
 test.beforeEach(() => {
   daysBefore = new Set(dayFilesOfToday());
 });
@@ -204,6 +204,54 @@ for (const theme of ['light', 'dark'] as const) {
     await expect
       .poll(() => dayFilesOfToday().map((f) => readFileSync(f, 'utf8')).join('\n'), { timeout: WRITE_BUDGET })
       .toContain('10:00-11:00 work: Joined between');
+    expect(await violations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+}
+
+// The types of the entries: the choice in the form is grouped by the categories of the engine, a customer call is made
+// through it and written as that type, the entries of one category share a colour and differ by their mark, the legend
+// explains the marks; light and dark, no finding of axe.
+for (const theme of ['light', 'dark'] as const) {
+  test(`time: the types are grouped, marked and counted as work time (${theme})`, async ({ page }) => {
+    mkdirSync(dirname(dayFile()), { recursive: true });
+    writeFileSync(
+      dayFile(),
+      ['- all-day vacation', '- 09:00-10:00 meeting: Alpha', '- 10:00-11:00 internal_call: Beta', '- 12:00-12:30 lunch_break', ''].join('\n'),
+    );
+    await page.addInitScript((th) => localStorage.setItem('tasks-desktop.theme', th), theme);
+    const problems = await pair(page, '/#view=calendar');
+    await page.getByRole('combobox', { name: 'Show' }).selectOption('day');
+    await expect(page.locator('[data-timegrid="day"]')).toBeVisible();
+    const entries = page.locator('[data-timegrid="day"] .entry[data-time-entry]');
+    await expect(entries).toHaveCount(3);
+    await expect(entries.nth(0)).toHaveClass(/tc-work_time/);
+    await expect(entries.nth(1)).toHaveClass(/tc-work_time/);
+    await expect(entries.nth(2)).toHaveClass(/tc-break/);
+    await expect(entries.nth(0)).toContainText('M ');
+    await expect(entries.nth(1)).toContainText('I ');
+    await expect(entries.nth(2)).toContainText('L ');
+    await expect(page.locator('[data-time-legend]')).toContainText('Remote customer call');
+    // the day view names every type of the day on its own (the week adds the types that count as work up)
+    await expect(page.locator('[data-time-sums]').first()).toContainText('Meeting: 1:00 h · Internal call: 1:00 h · Lunch break: 0:30 h');
+    await expectAccessible(page, `the types in the grid (${theme})`);
+
+    await page.locator('[data-time-new]').click();
+    const form = page.getByRole('dialog', { name: 'Calendar entry' });
+    await expect(form).toBeVisible();
+    const choice = form.locator('[data-time-type]');
+    await expect(choice.locator('optgroup')).toHaveCount(4);
+    await expect(choice.locator('optgroup').first().locator('option')).toHaveCount(5);
+    await choice.selectOption('customer_call');
+    await form.locator('[data-time-start]').fill('15:00');
+    await form.locator('[data-time-end]').fill('15:30');
+    await form.locator('[data-time-title]').fill('Typed call');
+    await expectAccessible(page, `the form with the grouped types (${theme})`);
+    await form.locator('[data-time-save]').click();
+    await expect(form).toBeHidden({ timeout: WRITE_BUDGET });
+    await expect
+      .poll(() => dayFilesOfToday().map((f) => readFileSync(f, 'utf8')).join('\n'), { timeout: WRITE_BUDGET })
+      .toContain('15:00-15:30 customer_call: Typed call');
     expect(await violations(page)).toEqual([]);
     expect(problems).toEqual([]);
   });

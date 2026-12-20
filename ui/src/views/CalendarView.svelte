@@ -34,7 +34,9 @@
   import Lazy from './Lazy.svelte';
   import MeetingThumb from './MeetingThumb.svelte';
   import type { MeetingEntry, TimeEntries, TimeEntryItem } from '../lib/contract';
-  import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries, sumsOf, TIME_TYPES, typeKey, type TimeNear } from '../lib/timeEntries';
+  import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries, sumsOf, type TimeNear } from '../lib/timeEntries';
+  import TimeLegend from './TimeLegend.svelte';
+  import { colourClass, typeGroups, typeLabel, workMinutes } from '../lib/timeTypes';
   import { GRIDS, minDrawnMinutes, type GridName } from '../lib/gridStep';
   import { calendarGrid, setCalendarGrid } from '../lib/calendarGrid.svelte';
   import { filterMeetings, meetingsByDay, NO_FILTER, placeSign, type MeetingFilter } from '../lib/timeGrid';
@@ -149,7 +151,8 @@
     return () => abort.abort();
   });
   /** The minutes of work of a day, as the engine counted them (the month shows this one sum). */
-  const workOf = (day: string): number => sumsOf(timeSums, day).find((x) => x.type === 'work')?.minutes ?? 0;
+  const workOf = (day: string): number => workMinutes(app.timeBook, sumsOf(timeSums, day));
+  const typeName = (type: string): string => typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
   const near = (): TimeNear | null => (timeDoc === null ? null : { days, items: timeDoc.items });
   const openTime = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e, near());
   const newTime = (day: string): void => app.openTimeEntry(emptyForm(app.timeArea, day), null, near());
@@ -531,7 +534,11 @@
           <span>{t('time.filter')}</span>
           <select bind:value={timeType} disabled={!showTime} data-calendar-time-type>
             <option value="">{t('time.filter.all')}</option>
-            {#each TIME_TYPES as type (type)}<option value={type}>{t(typeKey(type) as Key)}</option>{/each}
+            {#each typeGroups(app.timeBook) as group (group.category ?? '')}
+              <optgroup label={t(`time.group.${group.category ?? 'other'}` as Key)}>
+                {#each group.types as info (info.name)}<option value={info.name}>{typeName(info.name)}</option>{/each}
+              </optgroup>
+            {/each}
           </select>
         </label>
         {#if canNewTime}
@@ -550,6 +557,7 @@
         {/if}
       </div>
     {/if}
+    {#if showTime && app.canTimeEntries}<TimeLegend {app} />{/if}
     {#if showGaps && mode === 'day' && showTime && canGaps}
       <Lazy {app} load={() => import('./TimeGaps.svelte')} extra={{ day: anchor, items: timeDoc?.items ?? [], loaded: timeRead === `${days[0]}..${days[days.length - 1]}` }} />
     {/if}
@@ -604,10 +612,10 @@
                   <ul>
                     {#each timeLayout.allDay.get(day) ?? [] as e (e.id)}
                       <li>
-                        <button type="button" class="chip time type-{e.type}" data-time-entry={e.id} onclick={() => openTime(e)}>
-                          <span class="sr-only">{t(typeKey(e.type) as Key)}: </span>
+                        <button type="button" class="chip time {colourClass(app.timeBook, e.type)}" data-time-entry={e.id} onclick={() => openTime(e)}>
+                          <span class="sr-only">{typeName(e.type)}: </span>
                           <span aria-hidden="true">▤</span>
-                          <span class="chip-title">{e.reason ? t(`time.reason.${e.reason}` as Key) : t(typeKey(e.type) as Key)}{e.title ? ` · ${e.title}` : ''}</span>
+                          <span class="chip-title">{e.reason ? t(`time.reason.${e.reason}` as Key) : typeName(e.type)}{e.title ? ` · ${e.title}` : ''}</span>
                         </button>
                       </li>
                     {/each}
@@ -641,7 +649,7 @@
                     {/each}
                   </ul>
                   {#if workOf(day) > 0}
-                    <span class="time-sum" data-time-sum={day}>{t('time.sum.minutes', { type: t('time.type.work'), hours: hoursText(workOf(day)) })}</span>
+                    <span class="time-sum" data-time-sum={day}>{t('time.sum.minutes', { type: typeName('work'), hours: hoursText(workOf(day)) })}</span>
                   {/if}
                   {#if ms.length + here.length > cap}
                     <button type="button" class="more" onclick={() => (opened = day)}>
@@ -871,24 +879,6 @@
   .chip.time .chip-title {
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .type-work {
-    --time-color: var(--chart-1);
-  }
-  .type-travel {
-    --time-color: var(--chart-2);
-  }
-  .type-absence {
-    --time-color: var(--chart-3);
-  }
-  .type-note {
-    --time-color: var(--chart-4);
-  }
-  .type-break {
-    --time-color: var(--chart-5);
-  }
-  .type-away {
-    --time-color: var(--chart-6);
   }
   .time-sum {
     display: block;

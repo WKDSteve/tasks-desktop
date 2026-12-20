@@ -1,0 +1,33 @@
+/* The colours of the calendar entries that are no meetings, in ONE place (the hour grid, the month of Worktime, the
+   month of the calendar and the legend read them). One colour per category of the engine (`time_categories`), the
+   tokens of the palette; the types of a category differ by their mark, not by a further colour. A type outside every
+   category (`away`, `travel`, `note`) has its own, an unknown one the muted text colour. */
+:root {
+  --time-work_time: var(--chart-1);
+  --time-break: var(--chart-5);
+  --time-absence: var(--chart-3);
+  --time-travel: var(--chart-2);
+  --time-note: var(--chart-4);
+  --time-away: var(--chart-6);
+}
+.tc-work_time {
+  --time-color: var(--time-work_time);
+}
+.tc-break {
+  --time-color: var(--time-break);
+}
+.tc-absence {
+  --time-color: var(--time-absence);
+}
+.tc-travel {
+  --time-color: var(--time-travel);
+}
+.tc-note {
+  --time-color: var(--time-note);
+}
+.tc-away {
+  --time-color: var(--time-away);
+}
+.tc-unknown {
+  --time-color: var(--muted);
+}

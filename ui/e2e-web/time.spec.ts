@@ -29,7 +29,7 @@ test('a day file of calendar entries stands in the lane of the week, and a chang
       '---',
       '',
       '- 09:00-10:30 work: SAP 100001 #sap-100001 {source=casedesk key=m:1 certainty=likely}',
-      '- 12:00-12:30 break',
+      '- 12:00-12:30 lunch_break',
       '',
     ].join('\n'),
   });

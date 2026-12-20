@@ -18,6 +18,7 @@ export type TasksExport =
   | AgentAnswer
   | Next
   | Areas
+  | ReleaseState
   | Finished
   | History
   | Activity
@@ -333,6 +334,18 @@ export type Snapshot = Head & {
       tasks_done: number;
       own_open: number;
       days_open: number;
+      /**
+       * Capability `project_paths`: its learning paths, open and finished; only for a project that has some.
+       */
+      paths_total?: number;
+      /**
+       * The finished ones; with `paths_total`.
+       */
+      paths_done?: number;
+      /**
+       * The mean progress of its paths (a finished one counts 100 %); with `paths_total`.
+       */
+      paths_percent?: number;
     };
   }[];
   /**
@@ -854,6 +867,38 @@ export type Areas = Head & {
   areas: Area[];
 };
 /**
+ * tasks.release_state: where the release of every plan and project that names one stands (capability `release_state`), one item per target `<repo>@<target>`.
+ */
+export type ReleaseState = Head & {
+  kind: "tasks.release_state";
+  digest: Digest;
+  items: {
+    id: string;
+    kind: "plan" | "project";
+    area: string;
+    title: string;
+    finished: boolean;
+    /**
+     * A finished one: the day it was finished.
+     */
+    since?: string;
+    repo: string;
+    want: string;
+    /**
+     * `tagged`: the tag exists; `due`: finished and the tag is missing; `open`: not finished; `unchecked`: the tags of the repository could not be read (no checkout).
+     */
+    state: "tagged" | "due" | "open" | "unchecked";
+    /**
+     * `tagged`: the tag that fulfils the target.
+     */
+    tag?: string;
+    /**
+     * The tag to make: a stage on the newest release tag of the checkout, or the exact tag.
+     */
+    suggest?: string;
+  }[];
+};
+/**
  * tasks.finished: the finished tasks of the Backlogs, newest first, one page, and what ALL that match add up to. Asked with `since` and `until` (days, both included) it covers the tasks `done` ran for in that window; the area is the one the file is in now.
  */
 export type Finished = Head & {
@@ -1301,6 +1346,14 @@ export type TimeEntries = Head & {
    */
   types: string[];
   /**
+   * The types with their category and labels, in the order of `types`: a reader shows these names and copies nothing.
+   */
+  time_types: TimeTypeInfo[];
+  /**
+   * The categories of the types (`work_time`, `break`, `absence`).
+   */
+  time_categories: TimeCategoryInfo[];
+  /**
    * The reasons of an absence this engine knows.
    */
   reasons: string[];
@@ -1320,9 +1373,24 @@ export type TimeEntries = Head & {
   incomplete: string[];
 };
 /**
- * The type of a calendar entry that is no meeting: `work` (proof of work time), `break`, `away` (away from the work at hand), `absence` (with a `reason`), `travel`, `note`. The list may grow: a reader shows a word it does not know as unknown.
+ * The type of a calendar entry that is no meeting: `work` (proof of work time), `meeting`, `customer_call`, `internal_call`, `online_meeting` (all four count as work time), `break` (short break, counts as work time), `lunch_break` (does not), `away` (away from the work at hand), `absence` (with a `reason`; the older form), `pto`, `vacation`, `paid_absence` (these three lower the target), `unpaid` (does not), `travel`, `note`. The list may grow: a reader shows a word it does not know as unknown.
  */
-export type TimeType = "work" | "break" | "away" | "absence" | "travel" | "note";
+export type TimeType =
+  | "work"
+  | "meeting"
+  | "customer_call"
+  | "internal_call"
+  | "online_meeting"
+  | "break"
+  | "lunch_break"
+  | "away"
+  | "absence"
+  | "pto"
+  | "vacation"
+  | "paid_absence"
+  | "unpaid"
+  | "travel"
+  | "note";
 /**
  * tasks.time_stats: the figures of the calendar entries that are no meetings of a window of days (at most 400): the sums per day, ISO week, month and year by type (`days`, `weeks`, `months`, `years`: the series for a heatmap and a trend), per tag (`tags`, the entries without a tag in the last row, which has no `tag`; an entry with two tags counts in both), per ISO weekday (`weekdays`, 1 Monday .. 7 Sunday) and per quarter hour of the day (`quarters`, 96 slots, `first`/`last`: the days whose first `work` begins or whose last `work` ends there). The times are the wall times of the day files as written; `zones` names the zones the window's days give. A day file with a line the engine cannot read counts with the entries it could read and is named in `problems`. Capability `time_stats`.
  */
@@ -1337,6 +1405,14 @@ export type TimeStats = Head & {
    * The types this engine knows, in its order (the order of every `by_type`).
    */
   types: string[];
+  /**
+   * The types with their category and labels, in the order of `types`: a reader shows these names and copies nothing.
+   */
+  time_types: TimeTypeInfo[];
+  /**
+   * The categories of the types (`work_time`, `break`, `absence`).
+   */
+  time_categories: TimeCategoryInfo[];
   reasons: string[];
   zones: string[];
   /**
@@ -1344,6 +1420,10 @@ export type TimeStats = Head & {
    */
   open?: true;
   totals: TimeStatsSum[];
+  /**
+   * The totals per category, in the order of `time_categories`.
+   */
+  by_category?: TimeStatsCategorySum[];
   days: TimeStatsPeriod[];
   weeks: TimeStatsPeriod[];
   months: TimeStatsPeriod[];
@@ -2286,6 +2366,10 @@ export interface TaskEntry {
    * The task has more meetings than `meetings` names.
    */
   meetings_truncated?: true;
+  /**
+   * A calendar day, YYYY-MM-DD.
+   */
+  done?: string;
   ci?: Ci;
   outcome?: Outcome;
   /**
@@ -3103,6 +3187,30 @@ export interface ContactEntry {
   valid: boolean;
   problems: Problem[];
 }
+export interface TimeTypeInfo {
+  name: string;
+  /**
+   * The category of the type (`work_time`, `break`, `absence`); absent for a type outside every category (`away`, `travel`, `note`).
+   */
+  category?: string;
+  /**
+   * The minutes of the type count as work time (`work` of `tasks.time_stats`): the types of `work_time` and the short `break`, not `lunch_break`. Per type, not per category: `break` and `lunch_break` share a category.
+   */
+  counts_as_work?: boolean;
+  /**
+   * The type lowers the target (Soll) of its day: `pto`, `vacation`, `paid_absence`. `unpaid` and a plain `absence` do not. The engine computes no target; a reader that does applies this flag.
+   */
+  reduces_target?: boolean;
+  label: TimeLabel;
+}
+export interface TimeLabel {
+  de: string;
+  en: string;
+}
+export interface TimeCategoryInfo {
+  name: string;
+  label: TimeLabel;
+}
 /**
  * One calendar entry that is no meeting (`<area>/TIME/<YYYY-MM-DD>.md`, one list line; capability `time_entries`): what was or is, without participants or notices. Its id is `<area>/<date>#<n>`, `n` its place in the day file: change it on the version of that file (`etag`).
  */
@@ -3132,7 +3240,7 @@ export interface TimeEntryItem {
    */
   minutes: number;
   /**
-   * The minutes of the entry that count in the sums: an imported entry counts only where no hand-made entry (no `source`, or `edited`) of the types work, break, away or travel is, and no minute of a type counts twice. Absent for a day-long entry.
+   * The minutes of the entry that count in the sums: an imported entry counts only where no hand-made entry (no `source`, or `edited`) of the types work, meeting, customer_call, internal_call, online_meeting, break, away or travel is, and no minute of a type or of the category work_time counts twice. Absent for a day-long entry.
    */
   counted?: number;
   /**
@@ -3204,6 +3312,16 @@ export interface TimeStatsSum {
   open?: true;
 }
 /**
+ * The entries of one category (`time_categories`) in a row of `tasks.time_stats`: the minutes of the timed entries and the day-long ones as days. A type outside every category is in none.
+ */
+export interface TimeStatsCategorySum {
+  category: string;
+  minutes: number;
+  days: number;
+  count: number;
+  open?: true;
+}
+/**
  * A day, ISO week (`YYYY-Www`, Monday to Sunday), month (`YYYY-MM`) or year (`YYYY`) of `tasks.time_stats`, cut to the window: `from` and `to` are its days inside the window, `dates` how many, `partial` when the period reaches beyond it. Every period of the window is a row, also without entries.
  */
 export interface TimeStatsPeriod {
@@ -3217,7 +3335,7 @@ export interface TimeStatsPeriod {
    */
   open?: true;
   /**
-   * The minutes of the type `work`.
+   * The minutes of the types that count as work time (`time_types[].counts_as_work`).
    */
   work: number;
   /**
@@ -3229,6 +3347,10 @@ export interface TimeStatsPeriod {
    */
   last?: string;
   by_type: TimeStatsSum[];
+  /**
+   * The sums per category, in the order of `time_categories`.
+   */
+  by_category?: TimeStatsCategorySum[];
   /**
    * A day only (always there, maybe empty): its day-long entries, by id.
    */
@@ -4185,6 +4307,13 @@ export interface ResultEntry {
    * The projects this finish closed after the plan (capability `projects`).
    */
   projects_closed?: string[];
+  /**
+   * `done`, `reopen`, `move_area` and `attach`: how many relative links of other files were mended because the task's file moved, and in how many files (only when there were some; capability `relinked`).
+   */
+  relinked?: {
+    links: number;
+    files: number;
+  };
   /**
    * The milestones this operation reached: their last member was finished by it (capability `milestones`; only when there is one).
    */

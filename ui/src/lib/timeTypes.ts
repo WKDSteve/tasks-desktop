@@ -1,0 +1,130 @@
+// The types of the calendar entries that are no meetings, as the engine names them (`time_types`, `time_categories` of
+// `tasks.time_entries` and `tasks.time_stats`, capability `time_types`): the name and the category of a type, whether it
+// counts as work time and lowers the target, and the words in both languages. The page shows these and computes none
+// of them (WEB-13); the list below is only the fallback for an engine that does not send them yet, and the one place
+// that holds the colour class of a type. Pure.
+
+import type { TimeCategoryInfo, TimeTypeInfo } from './contract';
+
+/** What the page knows of the types and categories: the engine's lists, or the fallback. */
+export interface TimeBook {
+  types: readonly TimeTypeInfo[];
+  categories: readonly TimeCategoryInfo[];
+}
+
+const type = (name: string, category: string | undefined, de: string, en: string, flags: { work?: true; target?: true } = {}): TimeTypeInfo => ({
+  name,
+  ...(category === undefined ? {} : { category }),
+  counts_as_work: flags.work === true,
+  reduces_target: flags.target === true,
+  label: { de, en },
+});
+
+/** The fallback (the engine of 9cf569d): used until an answer of the engine brings the real lists. */
+export const FALLBACK_BOOK: TimeBook = {
+  types: [
+    type('work', 'work_time', 'Arbeitszeit', 'Work', { work: true }),
+    type('meeting', 'work_time', 'Meeting', 'Meeting', { work: true }),
+    type('customer_call', 'work_time', 'Remote-Kundencall', 'Remote customer call', { work: true }),
+    type('internal_call', 'work_time', 'Interner Call', 'Internal call', { work: true }),
+    type('online_meeting', 'work_time', 'Online-Meeting', 'Online meeting', { work: true }),
+    type('break', 'break', 'Kurze Pause', 'Short break', { work: true }),
+    type('lunch_break', 'break', 'Mittagspause', 'Lunch break'),
+    type('away', undefined, 'Weg', 'Away'),
+    type('absence', 'absence', 'Abwesenheit', 'Absence'),
+    type('pto', 'absence', 'PTO', 'PTO', { target: true }),
+    type('vacation', 'absence', 'Urlaub', 'Vacation', { target: true }),
+    type('paid_absence', 'absence', 'Bezahlte Abwesenheit', 'Paid absence', { target: true }),
+    type('unpaid', 'absence', 'Unbezahlt', 'Unpaid'),
+    type('travel', undefined, 'Reise', 'Travel'),
+    type('note', undefined, 'Notiz', 'Note'),
+  ],
+  categories: [
+    { name: 'work_time', label: { de: 'Arbeitszeit', en: 'Work time' } },
+    { name: 'break', label: { de: 'Pausen', en: 'Breaks' } },
+    { name: 'absence', label: { de: 'Abwesenheit', en: 'Absence' } },
+  ],
+};
+
+/** The names of the fallback types, in the engine's order (what a file of another program may name). */
+export const TIME_TYPES: readonly string[] = FALLBACK_BOOK.types.map((x) => x.name);
+
+/** The lists of an answer of the engine, or the fallback when it sends none. */
+export function bookOf(doc: { time_types?: readonly TimeTypeInfo[]; time_categories?: readonly TimeCategoryInfo[] } | null | undefined): TimeBook {
+  if (doc?.time_types === undefined || doc.time_types.length === 0) return FALLBACK_BOOK;
+  return { types: doc.time_types, categories: doc.time_categories ?? FALLBACK_BOOK.categories };
+}
+
+/** The row of a type, or undefined for a word the engine did not list. */
+export function infoOf(book: TimeBook, name: string): TimeTypeInfo | undefined {
+  return book.types.find((x) => x.name === name);
+}
+
+/** The words of a type in a language; a type that is not listed has none (the caller says "unknown"). */
+export function typeLabel(book: TimeBook, name: string, lang: string): string | null {
+  const label = infoOf(book, name)?.label;
+  return label === undefined ? null : lang === 'de' ? label.de : label.en;
+}
+
+/** The words of a category in a language, or null. */
+export function categoryLabel(book: TimeBook, name: string, lang: string): string | null {
+  const label = book.categories.find((x) => x.name === name)?.label;
+  return label === undefined ? null : lang === 'de' ? label.de : label.en;
+}
+
+/** The minutes of the type count as work time (the engine's flag, per type). */
+export function countsAsWork(book: TimeBook, name: string): boolean {
+  return infoOf(book, name)?.counts_as_work === true;
+}
+
+/** The type lowers the target of its day (the engine's flag; the engine computes no target). */
+export function reducesTarget(book: TimeBook, name: string): boolean {
+  return infoOf(book, name)?.reduces_target === true;
+}
+
+/** A group of the type choice: the types of one category, or the rest (`category` null). */
+export interface TypeGroup {
+  category: string | null;
+  types: TimeTypeInfo[];
+}
+
+/** The types in groups by category, in the order of the categories, the types outside every category last. */
+export function typeGroups(book: TimeBook): TypeGroup[] {
+  const known = new Set(book.categories.map((c) => c.name));
+  const groups: TypeGroup[] = book.categories.map((c) => ({ category: c.name, types: book.types.filter((x) => x.category === c.name) }));
+  groups.push({ category: null, types: book.types.filter((x) => x.category === undefined || !known.has(x.category)) });
+  return groups.filter((g) => g.types.length > 0);
+}
+
+/**
+ * The class that gives an entry its colour: one colour per category (`--time-<category>` in `palette.css`), a type
+ * outside every category its own; the types of a category differ by their mark, not by their colour.
+ */
+export function colourClass(book: TimeBook, name: string): string {
+  const info = infoOf(book, name);
+  if (info === undefined) return 'tc-unknown';
+  return `tc-${info.category ?? info.name}`;
+}
+
+/**
+ * The types that carry a mark (a letter in the block, the month cell and the legend): the marks are words of the page
+ * (`time.mark.<type>`, one per language, none twice in a view). `work` is the plain type of its category and has none.
+ */
+export const MARKED_TYPES: ReadonlySet<string> = new Set([
+  'meeting',
+  'customer_call',
+  'internal_call',
+  'online_meeting',
+  'break',
+  'lunch_break',
+  'absence',
+  'pto',
+  'vacation',
+  'paid_absence',
+  'unpaid',
+]);
+
+/** The minutes of the sums that count as work time: the engine's flag per type, added up (the engine's own total is `work` of a period). */
+export function workMinutes(book: TimeBook, sums: readonly { type: string; minutes: number }[]): number {
+  return sums.filter((x) => countsAsWork(book, x.type)).reduce((n, x) => n + x.minutes, 0);
+}

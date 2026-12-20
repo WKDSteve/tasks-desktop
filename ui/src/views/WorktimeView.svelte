@@ -13,7 +13,9 @@
   import type { TimeEntries, TimeEntryItem, TimeStats, TimeStatsPeriod, TimeStatsSum } from '../lib/contract';
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import { gridOf, heatLevel, monthsOf, periodOf, stepPeriod } from '../lib/taskCalendar';
-  import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries, typeKey } from '../lib/timeEntries';
+  import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries } from '../lib/timeEntries';
+  import TimeLegend from './TimeLegend.svelte';
+  import { countsAsWork, infoOf, typeLabel } from '../lib/timeTypes';
   import { minDrawnMinutes, stepOf } from '../lib/gridStep';
   import { endNow, LUNCH_MAX, LUNCH_MIN, lunchBreak, lunchMinutesOf, openEnd, runningAt } from '../lib/timeEnd';
   import { lunchLength, setLunchLength } from '../lib/lunchLength.svelte';
@@ -80,7 +82,7 @@
   const dayRows = $derived(new Map((stats?.days ?? []).map((d) => [d.period, d])));
   const workOf = (day: string): number => dayRows.get(day)?.work ?? 0;
   const most = $derived(Math.max(0, ...(stats?.days ?? []).map((d) => d.work)));
-  const workTotal = $derived((stats?.totals ?? []).filter((x) => x.type === 'work').reduce((n, x) => n + x.minutes, 0));
+  const workTotal = $derived((stats?.totals ?? []).filter((x) => countsAsWork(app.timeBook, x.type)).reduce((n, x) => n + x.minutes, 0));
   // the days of the window the engine shows an absence on (day-long or timed), each day once
   const absentDays = $derived((stats?.days ?? []).filter((d) => absencesOf(d.period).length > 0).length);
   // the engine names a day file once per line it could not read
@@ -90,11 +92,15 @@
   function absencesOf(day: string): string[] {
     const row = dayRows.get(day);
     if (!row) return [];
-    const reasons = [
-      ...(row.all_day ?? []).filter((e) => e.type === 'absence').map((e) => e.reason ?? ''),
-      ...row.by_type.filter((x) => x.type === 'absence').map((x) => x.reason ?? ''),
+    // an absence of every type of the category `absence` (PTO, vacation, ... and the older `absence` with its reason)
+    const absent = (type: string): boolean => infoOf(app.timeBook, type)?.category === 'absence';
+    const name = (type: string, reason: string | undefined): string =>
+      type === 'absence' ? (reason ? t(`time.reason.${reason}` as Key) : typeWord('absence')) : typeWord(type);
+    const names = [
+      ...(row.all_day ?? []).filter((e) => absent(e.type)).map((e) => name(e.type, e.reason)),
+      ...row.by_type.filter((x) => absent(x.type)).map((x) => name(x.type, x.reason)),
     ];
-    return [...new Set(reasons)].map((r) => (r === '' ? t('time.type.absence') : t(`time.reason.${r}` as Key)));
+    return [...new Set(names)];
   }
 
   const dayFormat = $derived(new Intl.DateTimeFormat(app.lang, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }));
@@ -292,14 +298,15 @@
     return { entry: last, end: endNow(last.date, last.start, at), running: running !== undefined };
   };
   const ending = $derived((void minute, endingNow()));
-  const endingName = (e: TimeEntryItem): string => e.title || t(typeKey(e.type) as Key);
+  const typeWord = (type: string): string => typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
+  const endingName = (e: TimeEntryItem): string => e.title || typeWord(e.type);
   const takeEnd = (): void => {
     const now = endingNow();
     if (now !== null && now.end !== null && !app.locked) void app.saveTimeEntry({ ...formOf(now.entry), end: now.end, open: false }, now.entry);
   };
   const takeLunch = (): void => {
     const span = lunchNow();
-    if (span !== null && !app.locked) void app.saveTimeEntry({ ...emptyForm(app.timeArea, span.date, span.start, span.end), type: 'break' }, null);
+    if (span !== null && !app.locked) void app.saveTimeEntry({ ...emptyForm(app.timeArea, span.date, span.start, span.end), type: 'lunch_break' }, null);
   };
 
   // The table: the days of a week or a month, the months of a year.
@@ -307,7 +314,7 @@
   const rowName = (row: TimeStatsPeriod): string =>
     span === 'year' ? monthFormat.format(parseDate(row.from) ?? new Date()) : longDay(row.period);
   const typeName = (x: TimeStatsSum): string => {
-    const name = t(typeKey(x.type) as Key);
+    const name = typeWord(x.type);
     return x.reason ? `${name} (${t(`time.reason.${x.reason}` as Key)})` : name;
   };
   const planTitle = $derived.by(() => {
@@ -516,6 +523,7 @@
       </section>
     {/if}
 
+    <TimeLegend {app} />
     <details class="table" data-worktime-table>
       <summary>{t('worktime.table')}</summary>
       <table>

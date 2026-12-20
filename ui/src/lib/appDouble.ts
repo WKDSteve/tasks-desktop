@@ -26,6 +26,7 @@ import type { PrintSheet } from './export';
 import type { RemindersMail } from './reminders';
 import { localToday } from './remind';
 import type { RepoStatus } from './repoStatus';
+import { FALLBACK_BOOK } from './timeTypes';
 
 /** The reads of the tab "Lernpläne" over all paths, by the name of their route. */
 export type LearnReadName = 'learn_next' | 'learn_notes' | 'learn_evidence' | 'learn_history' | 'competences';
@@ -769,7 +770,9 @@ export class FakeHub {
       schema: 1,
       since: query.since,
       until: query.until,
-      types: ['work', 'break', 'away', 'absence', 'travel', 'note'],
+      types: FALLBACK_BOOK.types.map((x) => x.name),
+      time_types: [...FALLBACK_BOOK.types],
+      time_categories: [...FALLBACK_BOOK.categories],
       reasons: ['vacation', 'sick', 'holiday', 'comp_time'],
       items,
       sums: this.timeSums.filter((x) => (x.date ?? '') >= query.since && (x.date ?? '') <= query.until),
@@ -801,7 +804,9 @@ export class FakeHub {
       schema: 1,
       since: query.since,
       until: query.until,
-      types: ['work', 'break', 'away', 'absence', 'travel', 'note'],
+      types: FALLBACK_BOOK.types.map((x) => x.name),
+      time_types: [...FALLBACK_BOOK.types],
+      time_categories: [...FALLBACK_BOOK.categories],
       reasons: ['vacation', 'sick', 'holiday', 'comp_time'],
       zones: [],
       totals: [],

@@ -20,10 +20,10 @@
     nextStart,
     previousEnd,
     TIME_REASONS,
-    TIME_TYPES,
     type Joint,
     type TimeEntryForm,
   } from '../lib/timeEntries';
+  import { typeGroups, typeLabel } from '../lib/timeTypes';
   import { wallTime } from '../lib/zones';
 
   let { app }: { app: App } = $props();
@@ -267,7 +267,11 @@
           <label data-hint={t('hint.form.time.type')}>
             <span>{t('time.form.type')}</span>
             <select bind:value={form.type} data-time-type>
-              {#each TIME_TYPES as type (type)}<option value={type}>{t(`time.type.${type}` as Key)}</option>{/each}
+              {#each typeGroups(app.timeBook) as group (group.category ?? '')}
+                <optgroup label={t(`time.group.${group.category ?? 'other'}` as Key)}>
+                  {#each group.types as info (info.name)}<option value={info.name}>{typeLabel(app.timeBook, info.name, app.lang)}</option>{/each}
+                </optgroup>
+              {/each}
             </select>
           </label>
           {#if form.type === 'absence'}

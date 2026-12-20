@@ -79,6 +79,7 @@ import type {
   Waits,
 } from './contract';
 import { entryOf, patchOf, type TimeEntryForm, type TimeNear } from './timeEntries';
+import { bookOf, FALLBACK_BOOK, type TimeBook } from './timeTypes';
 import { expandAreas, isAreaGroup, NO_AREA, type AreaGroupInfo } from './areaGroups';
 import type { AssetAnswer, AssetOwner, ReportFileAnswer, FinishedQuery, LearnEvidenceQuery, LearnHistoryQuery, LearnNextQuery, LearnNotesQuery, Op } from './api';
 import { adoptOps, followUpOp, runAnswer, type Answer, type AnswerKind } from './agentAnswer';
@@ -2472,7 +2473,17 @@ export class App {
 
   /** The entries of a window of days, with the engine's sums. */
   timeEntriesIn(since: string, until: string, signal?: AbortSignal): Promise<TimeEntries> {
-    return this.env.hub.timeEntries({ since, until }, signal);
+    return this.env.hub.timeEntries({ since, until }, signal).then((doc) => this.learnTimeBook(doc));
+  }
+
+  /** The types and categories of the entries, as the last answer of the engine named them (the fallback before one). */
+  timeBook = $state<TimeBook>(FALLBACK_BOOK);
+
+  /** Keep the lists of types of an answer (`time_types`, `time_categories`); the answer goes on unchanged. */
+  private learnTimeBook<T extends { time_types?: TimeBook['types'] | undefined; time_categories?: TimeBook['categories'] | undefined }>(doc: T): T {
+    const book = bookOf(doc);
+    if (book !== this.timeBook && JSON.stringify(book) !== JSON.stringify(this.timeBook)) this.timeBook = book;
+    return doc;
   }
 
   /** The engine sums the entries: the view Worktime. */
@@ -2482,7 +2493,7 @@ export class App {
 
   /** The figures of the entries of a window of days (`tasks.time_stats`). */
   timeStatsIn(since: string, until: string, signal?: AbortSignal): Promise<TimeStats> {
-    return this.env.hub.timeStats({ since, until }, signal);
+    return this.env.hub.timeStats({ since, until }, signal).then((doc) => this.learnTimeBook(doc));
   }
 
   /**

@@ -5,10 +5,7 @@
 // the engine's word. Pure.
 
 import type { TimeEntryItem, TimeSum } from './contract';
-
-/** The types the engine knows, in its order (`time_entries.TYPES`); the document names them too (`types`). */
-export const TIME_TYPES = ['work', 'break', 'away', 'absence', 'travel', 'note'] as const;
-export type TimeTypeName = (typeof TIME_TYPES)[number];
+import { TIME_TYPES } from './timeTypes';
 
 /** The reasons of an absence (`time_entries.REASONS`). */
 export const TIME_REASONS = ['vacation', 'sick', 'holiday', 'comp_time'] as const;
@@ -276,7 +273,7 @@ export function nextStart(placed: readonly PlacedEntry[], selfId: string | null,
 /** The sums of one day, the engine's, in the order of the types (a type it does not list comes last). */
 export function sumsOf(sums: readonly TimeSum[], day: string): TimeSum[] {
   const order = (t: string): number => {
-    const i = (TIME_TYPES as readonly string[]).indexOf(t);
+    const i = TIME_TYPES.indexOf(t);
     return i < 0 ? TIME_TYPES.length : i;
   };
   return sums.filter((s) => s.date === day).sort((a, b) => order(a.type) - order(b.type));
@@ -406,7 +403,3 @@ export function readBlocksFile(text: string): BlocksFile {
   return { ok: true, doc, days: days.size, entries: entries.length };
 }
 
-/** The key of the words of a type (`time.type.work`); an unknown type has its own word. */
-export function typeKey(type: string): string {
-  return (TIME_TYPES as readonly string[]).includes(type) ? `time.type.${type}` : 'time.type.unknown';
-}

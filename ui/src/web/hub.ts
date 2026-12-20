@@ -648,7 +648,23 @@ export function meetingsParams(q: Map<string, string>): Record<string, unknown> 
 }
 
 /** The types of a calendar entry the engine knows (`time_entries.TYPES`). */
-const TIME_TYPES = ['work', 'break', 'away', 'absence', 'travel', 'note'];
+const TIME_TYPES = [
+  'work',
+  'meeting',
+  'customer_call',
+  'internal_call',
+  'online_meeting',
+  'break',
+  'lunch_break',
+  'away',
+  'absence',
+  'pto',
+  'vacation',
+  'paid_absence',
+  'unpaid',
+  'travel',
+  'note',
+];
 
 /** Whole days from one `YYYY-MM-DD` to another. */
 function daysBetween(a: string, b: string): number {
@@ -677,7 +693,7 @@ export function timeEntriesParams(q: Map<string, string>): Record<string, unknow
   }
   const type = q.get('type');
   if (type !== undefined) {
-    if (!TIME_TYPES.includes(type)) return 'type is work, break, away, absence, travel or note';
+    if (!TIME_TYPES.includes(type)) return 'type is one of the types the engine lists (time_types)';
     params['type'] = type;
   }
   for (const [key, max] of [

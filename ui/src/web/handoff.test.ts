@@ -97,7 +97,7 @@ describe('judge', () => {
     expect(entry({ end: '09:00' })).toBe('entries[0]: the end is not after the start');
     expect(entry({ start: '9:00' })).toBe('entries[0]: start and end');
     expect(entry({ all_day: true })).toBe('entries[0]: a day-long entry has no start or end');
-    expect(entry({ type: 'meeting' })).toBe('entries[0]: type');
+    expect(entry({ type: 'holiday' })).toBe('entries[0]: type');
     expect(entry({ reason: 'vacation' })).toBe('entries[0]: reason');
     expect(entry({ title: 'two\nlines' })).toBe('entries[0]: title');
     expect(entry({ title: 'a {b}' })).toBe('entries[0]: title');

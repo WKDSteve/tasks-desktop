@@ -13,7 +13,23 @@ use super::*;
 const TIME_QUERY: [&str; 6] = ["since", "until", "area", "type", "tag", "source"];
 
 /// The types the engine knows (`time_entries.TYPES`); another word is refused here, before an engine is asked.
-const TYPES: [&str; 6] = ["work", "break", "away", "absence", "travel", "note"];
+const TYPES: [&str; 15] = [
+    "work",
+    "meeting",
+    "customer_call",
+    "internal_call",
+    "online_meeting",
+    "break",
+    "lunch_break",
+    "away",
+    "absence",
+    "pto",
+    "vacation",
+    "paid_absence",
+    "unpaid",
+    "travel",
+    "note",
+];
 
 /// The longest window, in days (the engine's `MAX_DAYS`).
 const MAX_DAYS: i64 = 400;
@@ -74,7 +90,7 @@ pub(super) fn time_request(query: Option<&str>) -> Result<serde_json::Value, &'s
     }
     if let Some(kind) = params.get("type") {
         if !TYPES.contains(&kind.as_str()) {
-            return Err("type is work, break, away, absence, travel or note");
+            return Err("type is one of the types the engine lists (time_types)");
         }
         request.insert("type".to_owned(), json!(kind));
     }
@@ -294,9 +310,28 @@ mod tests {
             Err("a window holds 400 days at most")
         );
         assert_eq!(
-            time_request(Some("since=2026-12-01&until=2026-12-01&type=meeting")),
-            Err("type is work, break, away, absence, travel or note")
+            time_request(Some("since=2026-12-01&until=2026-12-01&type=holiday")),
+            Err("type is one of the types the engine lists (time_types)")
         );
+        for kind in [
+            "meeting",
+            "customer_call",
+            "internal_call",
+            "online_meeting",
+            "lunch_break",
+            "pto",
+            "vacation",
+            "paid_absence",
+            "unpaid",
+        ] {
+            assert!(
+                time_request(Some(&format!(
+                    "since=2026-12-01&until=2026-12-01&type={kind}"
+                )))
+                .is_ok(),
+                "{kind}"
+            );
+        }
         assert_eq!(
             time_request(Some("since=2026-12-01&until=2026-12-01&tag=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")),
             Err("tag holds letters, digits, _ . - only")
