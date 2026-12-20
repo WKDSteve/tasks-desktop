@@ -69,8 +69,9 @@ pnpm web:build && PLAYWRIGHT_BROWSERS_PATH="$PWD/node_modules/.cache/ms-playwrig
 - Die Oberfläche nimmt vom selben Tag das Paket `appkit-ui` (Ordner `ui-kit` in appkit: Tokens, Basisregeln,
   MenuBar, MultiSelect, Info, Markdown-Leser, Hinweis-Popup, SSE, Pairing-Code), eingebunden in `ui/package.json`
   als `"appkit-ui": "github:WKDSteve/appkit#vX.Y.Z&path:ui-kit"` (das `pnpm add "git+https://github.com/WKDSteve/appkit.git#vX.Y.Z&path:ui-kit"` aus dem README des Kits schreibt pnpm in diese Kurzform um; die Pin-Prüfung nimmt beide); `ui/pnpm-lock.yaml` pinnt den Commit,
-  `tools/check-appkit-pin.py` verlangt dasselbe Tag und denselben Commit wie `Cargo.lock` und liest nach jedem
-  `pnpm add`/`pnpm update` die `resolution:` beider Pakete im Lock: pnpm 10 kann `path:` weglassen (lokal läuft es
+  `tools/check-appkit-pin.py` verlangt dasselbe Tag und denselben Commit wie `Cargo.lock`; nach jedem
+  `pnpm add`/`pnpm update` läuft der `resolution:`-Schritt des ci-kit (`python <appkit>/ci-kit/check_pnpm_resolution.py
+  --lock ui/pnpm-lock.yaml` lokal, in der CI `ci-kit/pnpm-resolution`): pnpm 10 kann `path:` weglassen (lokal läuft es
   weiter, ein frischer `--frozen-lockfile`-Install entpackt das ganze appkit-Repo), die Prüfung wird dann rot, die
   Zeilen aus dem Basis-Lock zurückholen; `gitHosted: true` und `integrity` verlangt sie nicht (pnpm 10.29.2 schreibt
   `{path, tarball}`). Dasselbe gilt für
