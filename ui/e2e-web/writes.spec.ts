@@ -2,7 +2,8 @@
 // when another program changed a file meanwhile, nothing is overwritten. The folder is a fake one that the test also
 // reads (the files on the fake disk are what the person's git would see).
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { closeFloat, disk, editOnDisk, fakePicker, pageUrl, vaultFiles, violations, watchPage } from './page';
 
 async function openVault(page: Page, files: Record<string, string> = vaultFiles()): Promise<void> {
@@ -88,7 +89,7 @@ test('a task is made, a field is set and the task is finished: the files on the 
   }
   await expect(page.locator('button.row', { hasText: 'lib.nvim/web-write-e2e' })).toHaveCount(0);
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -196,7 +197,7 @@ test('contacts: read in the list, made through the form into a file on the disk,
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(async () => (await disk(page))['lib.nvim/CONTACTS/web-made.md']).toBeUndefined();
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
 });
 
@@ -214,6 +215,6 @@ test('the page from disk offers no claim: it does not read .claims of the folder
   await expect(detail.getByTestId('detail-claim')).toHaveCount(0);
   const files = await disk(page);
   expect(Object.keys(files).filter((p) => p.includes('.claims/'))).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
 });

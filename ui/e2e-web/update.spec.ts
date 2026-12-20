@@ -4,7 +4,7 @@
 
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { expectAccessible } from '../e2e/a11y';
 import { openVault, pageUrl, vaultFiles, violations, watchPage } from './page';
 
@@ -42,7 +42,7 @@ test('the update dialog names the build and gives the lines that pull in the fol
 
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

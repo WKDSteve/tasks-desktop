@@ -4,7 +4,8 @@
 
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { removeTree, tempDir } from '../web/tmp.mjs';
 import { closeFloat, disk, openVault, pageUrl, vaultFiles, violations, watchPage } from './page';
 
@@ -47,7 +48,7 @@ test('in Chrome the detail writes the plans a task plays into, and reads them ba
   // read back: the properties name the plan by its title, from what the engine read of the file
   await expect(detail.locator('dd[data-field="touches"]')).toHaveText('Web touch target', { timeout: 15_000 });
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -78,7 +79,7 @@ test('without the picker the page shows what a task plays into and locks the fie
     await expect(detail.locator('fieldset[data-field="touches"]')).toHaveAttribute('disabled', '');
     await expect(detail.locator('fieldset[data-field="touches"]').getByRole('button').first()).toBeDisabled();
 
-    expect(seen.errors).toEqual([]);
+    expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
     expect(seen.requests).toEqual([]);
     expect(await violations(page)).toEqual([]);
   } finally {

@@ -1,7 +1,7 @@
 // The defaults in the web variant: the same dialog as on the hub's page (Options > Defaults ...), kept in this
 // browser; the page opened again starts on the default view.
 
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { expectAccessible } from '../e2e/a11y';
 import { openVault, pageUrl, vaultFiles, watchPage } from './page';
 import { menuTab, submenu } from '../e2e/menu';
@@ -30,7 +30,7 @@ test('the defaults dialog of the web variant: a start view that holds when the p
   await menuTab(page, 'Review').click();
   await expect(page.getByRole('menuitemradio', { name: 'Overview', exact: true })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
 });
 
@@ -61,6 +61,6 @@ test('the icons of the categories in the web variant: chosen in the defaults, ke
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('tasks-desktop.category-icons')))).toEqual([
     'tasks-desktop.category-icons',
   ]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
 });

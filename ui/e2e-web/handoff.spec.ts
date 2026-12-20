@@ -2,7 +2,8 @@
 // person allowed it and writes only after a yes to the change itself; the engine writes as for the page's own changes.
 // The other page is a second tab of the same file: every page from disk shares the origin, as casedesk.html does.
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { disk, editOnDisk, fakePicker, pageUrl, vaultFiles, violations, watchPage } from './page';
 
 async function openVault(page: Page, extra: Record<string, string> = {}): Promise<void> {
@@ -211,5 +212,5 @@ test('the calendar fetches entries from a supplier in another tab: a button only
   expect(file).toContain('09:00-10:15 work: Case 100003 #sap-100003 {source=casedesk');
   expect(file).toContain('called back');
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

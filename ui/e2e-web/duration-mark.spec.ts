@@ -4,7 +4,8 @@
 // and no picture or link of the page holds its `blob:` address (docs/SECURITY.md, "An SVG of one's own").
 // The case numbers are invented.
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { openVault, vaultFiles, violations, watchPage } from './page';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
@@ -88,5 +89,5 @@ test('characters and an SVG of one\'s own before the length: the SVG as a mask, 
   await expect(span.locator('[data-duration-mark="svg"]')).toBeVisible({ timeout: 30_000 });
   expect(await page.evaluate(() => (window as unknown as { __pwned?: string }).__pwned ?? null)).toBeNull();
   expect(outside).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

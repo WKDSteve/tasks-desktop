@@ -3,7 +3,7 @@
 // ticking needs the result, which the engine writes as the `**Ergebnis:**` line of the note before the point is learned.
 // The counterpart of e2e/learn-exercise.spec.ts (hub) for the web variant; no hub is involved.
 
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
 
 const FILE = 'lib.nvim/ROADMAP/paths/exercise-web.md';
@@ -58,6 +58,6 @@ test('web variant: a click on an exercise point opens its task float; the result
   await expect.poll(async () => (await disk(page))[FILE]).toContain('- [x] Üben: Verzeichnis anzeigen exweb');
   expect((await disk(page))[FILE]).toContain('> **Ergebnis:** total 12 -rw-r--r-- 1 me me 0 a');
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

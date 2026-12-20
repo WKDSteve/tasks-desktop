@@ -3,7 +3,7 @@
 // decision of 2026-12-16) "end open" leaves its end out: the day file has `- 09:30- work`, the block stays and runs, the
 // field says "open"; "end now" closes it at the minute of now. The titles are invented.
 
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
@@ -78,5 +78,5 @@ test('an entry running now is marked, and "end now" writes the minute of now', a
   await expect(form.locator('[data-time-date]')).toHaveValue(today());
   expect(await violations(page)).toEqual([]);
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

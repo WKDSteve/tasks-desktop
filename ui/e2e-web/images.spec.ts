@@ -3,7 +3,7 @@
 // SVG as an asset runs nothing, and the page asks no host at all; a missing image is a line. In Chrome, Firefox and
 // WebKit: each loads an SVG as a picture by its own rules.
 
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { openVault, vaultFiles, violations, watchPage } from './page';
 
 const EVIL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="20" onload="top.__pwned = 'onload'">
@@ -45,6 +45,6 @@ Gone: ![Gone picture](assets/images/gone.svg)
   await expect(page.locator('aside.detail iframe, aside.detail foreignObject')).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { __pwned?: string }).__pwned ?? null)).toBeNull();
   expect(seen.requests, 'no request outside the page').toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

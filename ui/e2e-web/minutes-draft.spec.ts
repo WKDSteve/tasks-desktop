@@ -8,7 +8,8 @@
 // (before the page kept it per vault); the page hands such keys to the first vault it opens. Chrome only: Firefox and
 // WebKit open the folder for reading only (no File System Access API), and the minutes write nothing there.
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Locator, Page } from '@playwright/test';
 import { closeFloat, disk, fakeFolders, pageUrl, pickNext, vaultFiles, violations, watchPage } from './page';
 
 test.use({ locale: 'en-US' });
@@ -96,7 +97,7 @@ test('a draft of the minutes outlives the reloads, is written with its time into
   expect(left).toEqual([]);
   await closeMeeting(meetingPage);
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

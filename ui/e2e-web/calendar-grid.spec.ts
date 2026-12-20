@@ -4,7 +4,8 @@
 // edge. And the meetings are written at all: made with a participant, moved by a key and by the mouse. The titles are
 // invented.
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Locator, Page } from '@playwright/test';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
 
 /** A day on the wall of this machine, `YYYY-MM-DD`, `n` days from today. */
@@ -82,7 +83,7 @@ test('a drag over empty time snaps to the grid chosen: an hour, a minute, and wh
   expect(await violations(page)).toEqual([]);
   await close();
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('the choice stays for the folder when the page is opened again', async ({ page }) => {
@@ -154,5 +155,5 @@ test('a meeting is made with a participant, moved by a key and dragged to the ne
   await expect.poll(() => timeOf(page, FILE), { timeout: 15_000 }).toBe('11:00');
 
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

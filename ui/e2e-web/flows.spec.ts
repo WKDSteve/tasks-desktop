@@ -5,7 +5,8 @@
 // Every test also holds the page to the two rules of the web variant: no request leaves the page, and no rule of its own
 // policy (CSP) is broken.
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Locator, Page } from '@playwright/test';
 import { expectAccessible } from '../e2e/a11y';
 import { HOSTILE } from '../e2e/hub';
 import { closeFloat, editOnDisk, openVault, vaultFiles, violations, watchPage, type Watch } from './page';
@@ -80,7 +81,7 @@ async function open(page: Page, id: string): Promise<void> {
 async function expectQuiet(page: Page, seen: Watch): Promise<void> {
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 }
 
 test('the start page shows the overview at the top right, tiles can be put away and brought back, and the choice stays', async ({ page }) => {

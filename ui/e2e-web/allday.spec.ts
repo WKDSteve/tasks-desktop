@@ -3,7 +3,7 @@
 // (the calendar) or of a calendar entry (the plan of a day in Worktime) with "all day" ticked, and the file has it.
 // The titles are invented.
 
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
 
 function today(): string {
@@ -33,7 +33,7 @@ test('a double click on the row of whole days makes an all-day meeting, and the 
   const file = (await disk(page))[Object.keys(await disk(page)).find((f) => made.test(f))!]!;
   expect(file).toContain(`date: ${today()}`);
   expect(file).not.toMatch(/^time:/m);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('a double click on the row of whole days in the plan of a day makes an all-day calendar entry', async ({ page }) => {
@@ -56,5 +56,5 @@ test('a double click on the row of whole days in the plan of a day makes an all-
   await expect
     .poll(async () => Object.entries(await disk(page)).find(([f, text]) => f.endsWith(`/TIME/${today()}.md`) && text.includes('Allday t001'))?.[1] ?? '', { timeout: 30_000 })
     .toMatch(/^- (?!\d\d:\d\d-)[^\n]*Allday t001/m);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

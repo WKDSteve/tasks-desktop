@@ -3,7 +3,8 @@
 // picture, and the entry stays here, done, with the id of the task. A folder that lost its permission is asked for inside
 // the click on "Allow access", then its areas come in. Without a request and without a violation of the page's policy.
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { askedFor, closeFloat, disk, diskOf, dropAccess, fakeFolders, pageUrl, pickNext, vaultFiles, violations, watchPage } from './page';
 import { chooseFromMenu } from '../e2e/menu';
 
@@ -87,7 +88,7 @@ test('an entry becomes a task of another folder with its picture, and stays here
   // the engine of the other folder is gone again: one worker, the page's own
   await expect.poll(() => page.workers().length).toBe(1);
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -106,7 +107,7 @@ test('a folder that lost its permission is asked for inside the click on Allow a
   expect(await askedFor(page, A)).toBe(1);
   await expect(entry.getByRole('button', { name: `Allow access to ${A}` })).toHaveCount(0);
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

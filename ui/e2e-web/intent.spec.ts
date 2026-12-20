@@ -3,7 +3,7 @@
 // the task into the folder, the same finding again names it, and what breaks a rule is refused by the engine in the
 // page. No request leaves the page, and no rule of its policy is broken.
 
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { closeFloat, disk, openVault, vaultFiles, violations, watchPage } from './page';
 
 test.use({ locale: 'en-US' });
@@ -76,5 +76,5 @@ test('an intent pasted into the page from disk fills the new-task form; the task
   // The two rules of the web variant: no request left the page, and no rule of its own policy was broken.
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

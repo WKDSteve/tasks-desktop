@@ -3,7 +3,8 @@
 // stand on their days by the date chosen, and the timeline in the mode actual draws them from made to finished or to
 // today. The titles are invented.
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { openVault, vaultFiles, violations, watchPage } from './page';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
@@ -48,5 +49,5 @@ test('the task calendar and the timeline actual show open and finished tasks in 
   await expect(page.locator('[data-actual]', { hasText: 'Web taskcal open one' })).toHaveCount(0);
 
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

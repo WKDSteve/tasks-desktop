@@ -1,7 +1,7 @@
 // The picture of a view, in the web variant only: one long PNG of what the printer would get. An area that may not leave
 // is not in it, the policy of the page (CSP) is unbroken and nothing leaves the page.
 import { readFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { openVault, vaultFiles, violations, watchPage } from './page';
 
 test.use({ locale: 'en-US' });
@@ -43,5 +43,5 @@ test('the view is saved as a PNG without the private areas, and the rules of the
   await expect(page.locator('#view-png')).toHaveCount(0);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

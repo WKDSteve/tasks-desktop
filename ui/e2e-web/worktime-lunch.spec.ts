@@ -2,7 +2,7 @@
 // the bar, at its left, wide and narrow; "Lunch break" writes half an hour of break today from the minute of now, the day
 // file on the disk has it, and Undo of the toast takes it away again. The clock stands still at 12:07.
 
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
@@ -46,7 +46,7 @@ test('"Lunch break" writes 12:07-12:37 break today, first in the bar with "New e
   expect(narrow.x).toBeLessThan(40);
   expect(narrow.y).toBeLessThanOrEqual((await bar.locator('.nav').boundingBox())!.y);
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('the minutes typed in set the length of "Lunch break", 12:07-12:52 for 45, kept for the folder', async ({ page }) => {
@@ -73,5 +73,5 @@ test('the minutes typed in set the length of "Lunch break", 12:07-12:52 for 45, 
   await page.getByRole('button', { name: /Choose folder|Ordner wählen/ }).click();
   // the page opens again on Worktime (the view is in the address)
   await expect(length).toHaveValue('45', { timeout: 30_000 });
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

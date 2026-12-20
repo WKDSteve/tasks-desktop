@@ -2,7 +2,7 @@
 // line of a vault without a list makes the list, a #word is a tag, a picture pasted into the line is written into the
 // entry's folder, and the entry made a task takes the picture along (moved on the disk, never a placeholder written).
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './load-guard';
 import { disk, openVault, vaultFiles, watchPage } from './page';
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

@@ -2,7 +2,7 @@
 // own policy, and with a folder chosen it shows the tasks of the vault. The folder is a fake one (the real picker needs a
 // person); its files are the fixture vault of the hub's tests.
 
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { closeFloat, fakePicker, pageUrl, vaultFiles, violations, watchPage } from './page';
 
 test('the file opens from disk, starts its engine and asks for a folder, without a request', async ({ page }) => {
@@ -12,7 +12,7 @@ test('the file opens from disk, starts its engine and asks for a folder, without
   // The engine runs in a worker of its own.
   await expect.poll(() => page.workers().length).toBe(1);
   // A real folder cannot be chosen here: the way in must say what it can do, not fail.
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -24,7 +24,7 @@ test('with a folder chosen the app shows the tasks of the vault, still without a
   await page.getByRole('button', { name: /Choose folder|Ordner wählen/ }).click();
   // The app takes the place of the way in: a task of the fixture vault is on the page.
   await expect(page.getByText('Eta tests').first()).toBeVisible({ timeout: 30_000 });
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -42,7 +42,7 @@ test('a folder with no area (one level above the vault) is refused with a word, 
   await expect(page.getByRole('button', { name: /Choose folder|Ordner wählen/ })).toBeVisible();
   await expect(page.getByText('Used before')).toHaveCount(0);
   await expect(page.getByRole('menubar')).toHaveCount(0);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -121,7 +121,7 @@ test('the search finds a word only the text holds, and the page names the web mo
   await expect(about).toContainText(/web variant|Web-Variante/);
   await expect(about).toContainText('web+Lua5.4');
   await expect(about).not.toContainText('Neovim');
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

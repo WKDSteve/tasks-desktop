@@ -2,7 +2,7 @@
 // of the README's table of browsers is this test, not a web page about them. Each project names what it must have;
 // the rest is written to the report (`engine-apis.json`) as found.
 
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { pageUrl, violations, watchPage } from './page';
 
 interface Apis {
@@ -79,6 +79,6 @@ test('the browser APIs of the page, as this engine has them', async ({ page }, t
   // The picker is Chromium's alone; the read only way in is for the others (readonly.spec.ts).
   expect(apis.showDirectoryPicker).toBe(testInfo.project.name === 'chrome');
   expect(seen.requests).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

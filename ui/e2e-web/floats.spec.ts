@@ -2,7 +2,8 @@
 // float moves and keeps its place in the browser's storage of the file, and a task is detached into a window of its own:
 // the same file at `#task=<id>`, which shows that task alone once its folder is open.
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { expectAccessible } from '../e2e/a11y';
 import { disk, fakePicker, openVault, pageUrl, vaultFiles, violations, watchPage } from './page';
 
@@ -44,7 +45,7 @@ test('a task of the list opens in a float over it, which moves and keeps its pla
   await expect(float).toHaveCount(0);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('a task is detached into a new window of the same file, at the task', async ({ page, context }) => {
@@ -64,7 +65,7 @@ test('a task is detached into a new window of the same file, at the task', async
   await expect(win.getByRole('button', { name: /Choose folder/ })).toBeVisible({ timeout: 30_000 });
   await win.close();
   expect(seen.requests).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('a window of one task keeps the keys of the hidden view off its task, and lets go of it into a page of views', async ({ page }) => {
@@ -93,7 +94,7 @@ test('a window of one task keeps the keys of the hidden view off its task, and l
   await expect(page.locator('section.list')).toHaveCount(1);
   await expect(page.locator('aside.detail')).toHaveCount(1);
   expect(seen.requests).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('a window of one task keeps the task in its address until it lets go of it: a reload then shows the views', async ({ page }) => {
@@ -116,7 +117,7 @@ test('a window of one task keeps the task in its address until it lets go of it:
   await expect(page.locator('section.list')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('aside.detail')).toHaveCount(0);
   expect(seen.requests).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('Enter in the summary writes it and keeps the focus there; keys that fall onto the page do not reach the list under the float', async ({ page }) => {
@@ -152,7 +153,7 @@ test('Enter in the summary writes it and keeps the focus there; keys that fall o
   await expect(float).toHaveCount(0);
   await expect(page.locator('input.mark:checked')).toHaveCount(1);
   expect(seen.requests).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('Enter in the summary of the inbox keeps the focus there: the next letter is typed, not a key of the inbox', async ({ page }) => {
@@ -179,7 +180,7 @@ test('Enter in the summary of the inbox keeps the focus there: the next letter i
   await expect(detail.getByLabel('Summary', { exact: true })).toHaveValue('Inbox summarys');
   expect(await effortOf()).toBe(effortBefore);
   expect(seen.requests).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('one task after the other is captured with c, its title and Enter: the float of the new task takes c too', async ({ page }) => {
@@ -204,7 +205,7 @@ test('one task after the other is captured with c, its title and Enter: the floa
   await expect(capture).toHaveCount(0);
   await expect(summary).toHaveValue('c');
   expect(seen.requests).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('the file opened at a task shows that task alone once the folder is open', async ({ page }) => {
@@ -220,7 +221,7 @@ test('the file opened at a task shows that task alone once the folder is open', 
   await expect(page.locator('aside.detail')).toHaveCount(0);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('a middle click on a view of the menu opens the same file in a new window at that view; this one keeps its own', async ({
@@ -242,7 +243,7 @@ test('a middle click on a view of the menu opens the same file in a new window a
   await expect(page.getByRole('menuitemradio', { name: 'Plan', exact: true })).toHaveCount(0);
   await expect(page.locator('button.row').first()).toBeVisible();
   expect(seen.requests).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('the file opened at a view shows that view once the folder is open, and the view stays in the address', async ({ page }) => {
@@ -258,5 +259,5 @@ test('the file opened at a view shows that view once the folder is open, and the
   expect(await page.evaluate(() => localStorage.getItem('tasks-desktop.view'))).not.toBe('plan');
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

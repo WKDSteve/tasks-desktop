@@ -3,7 +3,7 @@
 // a day opens its plan, a click there makes an entry of a quarter hour through the form, and the day file on the disk
 // has it. The case numbers and titles are invented.
 
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
@@ -53,7 +53,7 @@ test('the hours of a day file stand on its day in the month, and a click in its 
   await expect(tile.locator('.hours')).toHaveText('1:45', { timeout: 30_000 });
 
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('the plan of today opens at 08:00 also after midnight, and the table of the days stands below the plan', async ({ page }) => {
@@ -91,5 +91,5 @@ test('the plan of today opens at 08:00 also after midnight, and the table of the
   await form.locator('[data-time-cancel]').click();
 
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

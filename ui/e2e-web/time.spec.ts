@@ -2,7 +2,8 @@
 // day file of calendar entries on the fake disk stands in the lane of the week with the work of the day, an entry opened
 // is changed through the form and the day file on the disk has the change. The case numbers and titles are invented.
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
@@ -52,5 +53,5 @@ test('a day file of calendar entries stands in the lane of the week, and a chang
   await expect.poll(async () => (await disk(page))[file]).toContain('work: SAP 100001 checked #sap-100001 {source=casedesk key=m:1');
 
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

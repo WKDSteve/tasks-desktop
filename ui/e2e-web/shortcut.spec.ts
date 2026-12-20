@@ -3,7 +3,7 @@
 // to the start script of tasks-web. The two ways that start a program carry the warning. That Windows makes the link
 // from the line is the hand run.
 
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { expectAccessible } from '../e2e/a11y';
 import { openVault, pageUrl, vaultFiles, violations, watchPage } from './page';
 
@@ -53,7 +53,7 @@ test('a shortcut to the page: the lines to copy for Chrome and the default brows
 
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

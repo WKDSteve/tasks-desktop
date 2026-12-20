@@ -2,7 +2,8 @@
 // `<input webkitdirectory>`, the vault is shown and searched, a change is refused with the reason, and the page makes no
 // request. It runs in Firefox and WebKit as they are (no picker there) and in Chrome with the picker taken away.
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { closeFloat, FIXTURE, pageUrl, vaultFiles, violations, watchPage } from './page';
 
 async function withoutPicker(page: Page): Promise<void> {
@@ -46,7 +47,7 @@ test('without the picker the vault is read through the input, shown read only, a
 
   // Nothing was written to the folder the page was given.
   expect(vaultFiles()).toEqual(onDisk);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

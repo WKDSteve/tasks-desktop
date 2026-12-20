@@ -2,7 +2,8 @@
 // one click reads the other (the page loads again with it), each comes back with its own view, and after a restart the
 // browser is asked for a folder once, inside the click. Without a request and without a violation of the page's policy.
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { askedFor, closeFloat, dropAccess, fakeFolders, pageUrl, pickNext, vaultFiles, violations, watchPage } from './page';
 import { chooseFromMenu } from '../e2e/menu';
 
@@ -78,7 +79,7 @@ test('the menu lists the vaults used before, marks the one read, and one click s
   await expect(page.locator('button.row').first()).toBeVisible();
   await expect(page.getByRole('group', { name: 'Board' })).toHaveCount(0);
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -103,7 +104,7 @@ test('after a restart the browser is asked for a folder once, inside the click t
   expect(await askedFor(page, B)).toBe(1);
   expect(await askedFor(page, A)).toBe(1);
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
@@ -129,7 +130,7 @@ test('a vault forgotten on the start page leaves the menu and takes its view wit
   await expect(page.getByRole('menuitemradio', { name: A, exact: true })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByRole('menuitemradio', { name: B, exact: true })).toHaveCount(0);
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

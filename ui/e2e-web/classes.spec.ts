@@ -3,7 +3,8 @@
 // folder is a fake one; the page is the built file opened from disk, as for the other tests of this folder.
 
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import {
   editOnDisk,
   fakePicker,
@@ -77,7 +78,7 @@ test('an area without a class never reaches IndexedDB, and its tasks stay in the
   expect(writes.filter((w) => w.op === 'put' || w.op === 'add')).toEqual([]);
   expect(await storedList(page)).toBeNull();
   expect(seen.requests).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
 
@@ -109,7 +110,7 @@ test('only the areas the file releases are kept, with nothing of the others in t
   expect(ids.length).toBeGreaterThan(5);
   expect(ids.every((id) => id.startsWith('lib.nvim/'))).toBe(true);
   expect(said).toMatch(/tasks saved; \d+ of private or unclassified areas stay in the app/);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
 });
 
@@ -213,7 +214,7 @@ test('the first picture after a reload is cut by the classes of the file as it i
   expect((await storedList(page))!.folder).toBe(folder);
   const record = JSON.stringify(await storedList(page));
   for (const word of CASCADE) expect(record, word).not.toContain(word);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
 });
 

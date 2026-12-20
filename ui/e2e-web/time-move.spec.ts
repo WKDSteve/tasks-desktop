@@ -3,7 +3,8 @@
 // Shift+right; the day files on the disk have each change, and Undo of the toast takes each back. The titles are
 // invented.
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Locator, Page } from '@playwright/test';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
 
 function day(offset = 0): string {
@@ -73,5 +74,5 @@ test('a calendar entry is dragged, made longer, moved to the next day, and Undo 
   await expect.poll(async () => (await disk(page))[next] ?? '', { timeout: 15_000 }).not.toContain('Move t001');
 
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

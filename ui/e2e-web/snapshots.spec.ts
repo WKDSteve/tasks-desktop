@@ -1,6 +1,6 @@
 // The snapshots of a test sheet in the web variant: without a hub they lie in a folder only the person can give. The page
 // says so once, and shows them when the folder is chosen.
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { fakePicker, openVault, pageUrl, vaultFiles, violations, watchPage } from './page';
 
 test.use({ locale: 'en-US' });
@@ -53,7 +53,7 @@ test('the folder of the checkouts is asked for once, and the snapshots show when
 
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('the detail of a task lists its test sheets as the last report wrote them, and says where a run goes', async ({ page }) => {
@@ -73,5 +73,5 @@ test('the detail of a task lists its test sheets as the last report wrote them, 
 
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

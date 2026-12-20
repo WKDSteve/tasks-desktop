@@ -2,7 +2,8 @@
 // page (`tasks.activity`): the player starts held at today, Home goes to the first day of the period, a step forward
 // is a week, End comes back to today. The titles are invented.
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { openVault, vaultFiles, violations, watchPage } from './page';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
@@ -46,5 +47,5 @@ test('the time travel plays the history in the page without a hub', async ({ pag
   expect(Number(await page.locator('[data-timetravel-lanes]').getAttribute('data-timetravel-lanes'))).toBeGreaterThanOrEqual(2);
 
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

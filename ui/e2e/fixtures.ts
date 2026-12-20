@@ -2,6 +2,9 @@
 // (a capture test left a task in a plan and turned the connections tests red): whatever a test made in the vault is
 // removed when it ends, whether it passed or not. And a page is only tested whole: see `loadWhole` and `guardPages`. A
 // test runs a second time only when the machine broke its connections while it failed: see `retryRefusal`.
+// The core of the load guard (`loadWhole`, `guardPages`, `isMachineFault`) is copied, without the vault and the retry, into
+// the other apps; a change to it reaches them by hand: hub-desktop and testing-desktop `ui/e2e/load-guard.ts` and
+// `ui/e2e-web/load-guard.ts`, rules-desktop `ui/e2e/load-guard.ts`, ai-desktop `e2e/load-guard.mjs`, and `ui/e2e-web/load-guard.ts` here.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

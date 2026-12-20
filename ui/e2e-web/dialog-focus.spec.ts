@@ -2,7 +2,7 @@
 // the dialog when it opens, Escape closes it (an open hint takes the first one), and the focus is on the page afterwards,
 // never lost on the body. The dialogs of the hub variant are in `e2e/dialog-focus.spec.ts` and `e2e/dialog-focus-data.spec.ts`.
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './load-guard';
 import { openVault, vaultFiles, violations, watchPage } from './page';
 
 for (const [name, entry] of [

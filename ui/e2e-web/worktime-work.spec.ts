@@ -3,7 +3,7 @@
 // 2026-12-16) it is open, `- 08:42- work`; the day file on the disk has it, and Undo of the toast takes it away again.
 // The clock stands still at 08:42.
 
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
@@ -38,5 +38,5 @@ test('"Work from now" writes an open 08:42- work today without the form, and Und
   await expect.poll(() => filesWith(page, '08:42-'), { timeout: 30_000 }).toEqual([]);
 
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });

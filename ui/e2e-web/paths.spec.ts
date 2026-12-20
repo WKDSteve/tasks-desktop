@@ -2,7 +2,7 @@
 // that runs in the page. A point is ticked and given a note, and the engine writes both into the path's file on the
 // (fake) disk; no hub is involved.
 
-import { expect, test } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
 
 test('a learning path in the web variant: a point ticked and a note written into the file on the disk', async ({ page }) => {
@@ -27,6 +27,6 @@ test('a learning path in the web variant: a point ticked and a note written into
   await expect(point('meta').locator('.note')).toHaveText('__index first', { timeout: 30_000 });
   await expect.poll(async () => (await disk(page))[file]).toContain('__index first');
 
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

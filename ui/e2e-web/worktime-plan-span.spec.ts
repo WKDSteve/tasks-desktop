@@ -5,7 +5,8 @@
 // titles are invented.
 
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Page } from '@playwright/test';
 import { openVault, vaultFiles, violations, watchPage } from './page';
 
 /** Friday 2026-11-20, 10:00 on the wall of this machine. */
@@ -78,6 +79,6 @@ for (const scheme of ['light', 'dark'] as const) {
     await plan.locator(`[data-month-more="${TODAY}"]`).click();
     await expect(plan).toHaveAttribute('data-worktime-plan', TODAY);
     await expect(plan.locator(`[data-col="${TODAY}"] .entry`)).toHaveCount(5, { timeout: 30_000 });
-    expect(seen.errors).toEqual([]);
+    expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   });
 }

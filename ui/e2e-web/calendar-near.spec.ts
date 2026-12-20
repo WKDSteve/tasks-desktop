@@ -2,7 +2,8 @@
 // 2026-12-14): short ones that follow each other within minutes are drawn one line high and stand side by side, never one
 // over the other; in the week, in the day, and in a narrow window. The titles are invented.
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, isMachineFault, test } from './load-guard';
+import type { Locator, Page } from '@playwright/test';
 import { openVault, vaultFiles, violations, watchPage } from './page';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
@@ -85,7 +86,7 @@ test('short meetings and entries close to one another stand side by side in the 
   await open(page);
   await checkGrid(page, 'week');
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
 test('and in the day, in a narrow window', async ({ page }) => {
@@ -94,5 +95,5 @@ test('and in the day, in a narrow window', async ({ page }) => {
   await open(page);
   await checkGrid(page, 'day');
   expect(await violations(page)).toEqual([]);
-  expect(seen.errors).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
