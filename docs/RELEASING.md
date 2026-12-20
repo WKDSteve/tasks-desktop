@@ -85,8 +85,9 @@ fork too, must never run its own workflow on that machine.
   and read without credentials. There is no token secret.
 - `release-kit` of appkit runs on the runner from v0.23.1 on (Git Bash by its full path); the apps pin it by the
   commit of the tag that `Cargo.lock` pins.
-- The repository is public: installing is an anonymous download (`irm .../releases/download/<tag>/install.ps1 | iex`,
-  no `GH_TOKEN`); see the notes of the release page and the release-kit README of appkit.
+- The repository is public: installing is an anonymous download in the browser (the zip or program and `SHA256SUMS`, checked
+  with the one-line check; no `GH_TOKEN`); see the notes of the release page and the release-kit README of appkit
+  ("How a person installs on Windows").
 
 ## Not yet
 

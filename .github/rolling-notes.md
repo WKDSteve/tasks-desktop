@@ -10,20 +10,19 @@ curl -fsSL https://github.com/WKDSteve/tasks-desktop/releases/download/latest/in
 
 Run it again to update. `uninstall.sh` removes it again. The archives are `tasks-hub-x86_64-unknown-linux-gnu.tar.gz` and `tasks-hub-aarch64-apple-darwin.tar.gz` (the program and its LICENSE); on macOS an archive downloaded by a browser is quarantined, the script's own download is not. These programs carry their engine: see the last paragraph.
 
-**Windows:**
+**Windows:** download, check, install; nothing runs a script from the internet. For the current user, no administrator rights, in your own PowerShell (not elevated):
 
-**Install it with the script** (for the current user, no administrator rights, and no SmartScreen stop: the script downloads the program itself and checks it against `SHA256SUMS`). In your own PowerShell (not elevated):
+1. Download `tasks-hub-windows-x86_64.exe` and `SHA256SUMS` from this page in the browser. The browser marks both as coming from the internet, so Windows checks them as any download.
+2. Check the file in a PowerShell session in the download folder (a wrong or missing checksum says WRONG):
 
-```
-irm https://github.com/WKDSteve/tasks-desktop/releases/download/latest/install.ps1 | iex
-```
+   ```powershell
+   $f = 'tasks-hub-windows-x86_64.exe'; if ((Get-Content .\SHA256SUMS) -match "^$((Get-FileHash .\$f).Hash)\s+\*?$f$") { 'checksum ok' } else { 'checksum WRONG: delete the file' }
+   ```
 
-Type the line into the PowerShell session as it is. Wrapped in a new `powershell -ExecutionPolicy Bypass -c "..."`, Microsoft Defender reports the command line as a trojan (`Trojan:Win32/Commando.B!ml`) and nothing is installed.
+3. Install it from there: `& .\tasks-hub-windows-x86_64.exe install` (`install --shortcut` adds a link on the desktop).
 
-Or save `install.ps1` from this page and run `powershell -ExecutionPolicy Bypass -File .\install.ps1` (a plain `.\install.ps1` is blocked: by the execution policy, or by the mark a browser puts on a downloaded file). To register the hub with your login and add a link, run it as a script block in a PowerShell session instead: `& ([scriptblock]::Create((irm https://github.com/WKDSteve/tasks-desktop/releases/download/latest/install.ps1))) -InstallArgs '--shortcut'`.
+With the GitHub CLI, check the attestation too: `gh attestation verify .\tasks-hub-windows-x86_64.exe -R WKDSteve/tasks-desktop`. The Options menu of the page registers the hub with your login, if you want that. To update, install the newer build the same way.
 
-Run it again to update to the newest rolling build.
-
-Or take the file yourself: `tasks-hub-windows-x86_64.exe`. A double click starts the hub in the background and opens the browser (a second click finds the running hub). Windows SmartScreen warns about an unsigned program: "More info", then "Run anyway". `uninstall.ps1` removes it again; `SHA256SUMS` holds the checksums of all files.
+A double click on the file starts the hub in the background and opens the browser (a second click finds the running hub). Windows SmartScreen warns about an unsigned program: "More info", then "Run anyway". `tasks-hub uninstall` or `uninstall.ps1` removes it again; `SHA256SUMS` holds the checksums of all files.
 
 Every program carries its engine (Neovim, cut down, with `tasks.nvim` and `lib.nvim`), so Neovim and checkouts are not needed; what you set by hand (`TASKS_ENGINE_DIR`, `LIB_NVIM_DIR`, the settings file) goes first. Your vault is set with `TASKS_VAULT`. `tasks-hub --version` names the commit this file was built from; `tasks-hub stop` ends the hub.
