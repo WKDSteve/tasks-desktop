@@ -227,7 +227,16 @@ async fn a_target_that_follows_is_written_again_when_an_entry_changed_and_not_be
     keep(true).await.unwrap().unwrap();
     let first = holds(&file, |t| t.ends_with("END:VCALENDAR\r\n")).await;
     // nothing changed: the engine is not asked again, so a file taken away stays away
-    let told = export.last(&name)["at"].clone();
+    // the job records a writing only after the file is there
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let told = loop {
+        let at = export.last(&name)["at"].clone();
+        if !at.is_null() {
+            break at;
+        }
+        assert!(Instant::now() < deadline, "the writing was not recorded");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(export.last(&name)["at"], told, "written without a change");
 
