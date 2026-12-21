@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { bookOf, categoryLabel, colourClass, countsAsWork, FALLBACK_BOOK, reducesTarget, typeGroups, typeLabel } from './timeTypes';
+import de from './i18n-views-de';
+import en from './i18n-views-en';
+import { bookOf, categoryLabel, colourClass, countsAsWork, FALLBACK_BOOK, MARKED_TYPES, reducesTarget, typeGroups, typeLabel } from './timeTypes';
 
 describe('timeTypes', () => {
   it('groups the types by the categories of the engine, the rest last', () => {
     const groups = typeGroups(FALLBACK_BOOK);
     expect(groups.map((g) => g.category)).toEqual(['work_time', 'break', 'absence', null]);
-    expect(groups[0]!.types.map((x) => x.name)).toEqual(['work', 'meeting', 'customer_call', 'internal_call', 'online_meeting']);
+    expect(groups[0]!.types.map((x) => x.name)).toEqual(['work', 'meeting', 'customer_call', 'internal_call', 'online_meeting', 'training', 'online_training']);
     expect(groups[1]!.types.map((x) => x.name)).toEqual(['break', 'lunch_break']);
     expect(groups[2]!.types.map((x) => x.name)).toEqual(['absence', 'pto', 'vacation', 'paid_absence', 'unpaid']);
     expect(groups[3]!.types.map((x) => x.name)).toEqual(['away', 'travel', 'note']);
@@ -28,6 +30,28 @@ describe('timeTypes', () => {
     expect(countsAsWork(FALLBACK_BOOK, 'vacation')).toBe(false);
     expect(reducesTarget(FALLBACK_BOOK, 'pto')).toBe(true);
     expect(reducesTarget(FALLBACK_BOOK, 'unpaid')).toBe(false);
+  });
+
+  it('knows further training as work time, shown apart by its own mark', () => {
+    for (const [name, german, english] of [
+      ['training', 'Weiterbildung', 'Training'],
+      ['online_training', 'Online-Weiterbildung', 'Online training'],
+    ] as const) {
+      expect(countsAsWork(FALLBACK_BOOK, name)).toBe(true);
+      expect(reducesTarget(FALLBACK_BOOK, name)).toBe(false);
+      expect(colourClass(FALLBACK_BOOK, name)).toBe('tc-work_time');
+      expect(typeLabel(FALLBACK_BOOK, name, 'de')).toBe(german);
+      expect(typeLabel(FALLBACK_BOOK, name, 'en')).toBe(english);
+      expect(MARKED_TYPES.has(name)).toBe(true);
+    }
+  });
+
+  it('gives every marked type a mark, none twice in a language', () => {
+    for (const dict of [de, en]) {
+      const marks = [...MARKED_TYPES].map((name) => (dict as Record<string, string>)[`time.mark.${name}`]);
+      expect(marks.every((m) => m !== undefined && m !== '')).toBe(true);
+      expect(new Set(marks).size).toBe(marks.length);
+    }
   });
 
   it('gives one colour class per category, a type outside every category its own', () => {

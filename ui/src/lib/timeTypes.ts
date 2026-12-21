@@ -20,7 +20,7 @@ const type = (name: string, category: string | undefined, de: string, en: string
   label: { de, en },
 });
 
-/** The fallback (the engine of 9cf569d): used until an answer of the engine brings the real lists. */
+/** The fallback (the engine of 90d447c): used until an answer of the engine brings the real lists. */
 export const FALLBACK_BOOK: TimeBook = {
   types: [
     type('work', 'work_time', 'Arbeitszeit', 'Work', { work: true }),
@@ -28,6 +28,8 @@ export const FALLBACK_BOOK: TimeBook = {
     type('customer_call', 'work_time', 'Remote-Kundencall', 'Remote customer call', { work: true }),
     type('internal_call', 'work_time', 'Interner Call', 'Internal call', { work: true }),
     type('online_meeting', 'work_time', 'Online-Meeting', 'Online meeting', { work: true }),
+    type('training', 'work_time', 'Weiterbildung', 'Training', { work: true }),
+    type('online_training', 'work_time', 'Online-Weiterbildung', 'Online training', { work: true }),
     type('break', 'break', 'Kurze Pause', 'Short break', { work: true }),
     type('lunch_break', 'break', 'Mittagspause', 'Lunch break'),
     type('away', undefined, 'Weg', 'Away'),
@@ -115,6 +117,8 @@ export const MARKED_TYPES: ReadonlySet<string> = new Set([
   'customer_call',
   'internal_call',
   'online_meeting',
+  'training',
+  'online_training',
   'break',
   'lunch_break',
   'absence',

@@ -15,6 +15,8 @@ const viewsEn = {
   'time.mark.customer_call': 'C',
   'time.mark.internal_call': 'I',
   'time.mark.online_meeting': 'O',
+  'time.mark.training': 'T',
+  'time.mark.online_training': 'OT',
   'time.mark.break': 'B',
   'time.mark.lunch_break': 'L',
   'time.mark.absence': 'A',
