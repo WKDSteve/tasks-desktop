@@ -1336,7 +1336,7 @@ focus back. The numbers of the overview on the Today page (ready, doing, blocked
   you say otherwise. Others see only *busy* and the times; the titles go in only if you choose it (a title can name a
   customer), and tags, notes and people never. An entry without an end is left out, and the dialog says how many. The
   folder has to exist and lie outside the vault; the file is replaced in one step, so a failure leaves the one from
-  before, and a file that is no calendar is never replaced. *Write again when an entry changes* (off at first) makes the
+  before, and only an empty file or a calendar exported here is replaced: a document or another program’s calendar of that name stays as it is, and the page says so. *Write again when an entry changes* (off at first) makes the
   running hub look once a minute. The setting is kept per vault on this PC (`time_export` in `config.json`). The same
   from a terminal, without a running hub: `tasks-hub time export` writes the file set in the dialog,
   `tasks-hub time export <file.ics> [--titles=busy|full]` another one.
