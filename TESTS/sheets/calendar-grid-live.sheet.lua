@@ -9,7 +9,7 @@
 return {
   id = "tasks-desktop.calendar-grid-live",
   title = "Hour grid and Worktime by hand: grid and zoom, meetings side by side, end open and end now, entries dragged, all-day ones, the quick buttons",
-  task = "tasks-desktop/abnahme-kalender-raster-und-arbeitszeit-knoepfe-von-hand",
+  task = "tasks-desktop/abnahme-runde-kalender-und-arbeitszeit",
   engine = "manual",
   steps = {
     {

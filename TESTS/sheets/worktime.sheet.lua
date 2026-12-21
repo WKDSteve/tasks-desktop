@@ -7,7 +7,7 @@
 -- attributes of the view, not by its words: the page speaks the language of the browser. The same in a DOM is
 -- ui/src/views/WorktimeView.dom.test.ts, the real hub with axe ui/e2e/worktime.spec.ts, the page without a hub
 -- ui/e2e-web/worktime.spec.ts. Real data, a finger and a screen reader stay in the hand run
--- tasks-desktop/abnahme-worktime-eintragen-tagesplan-schnell-eingabe-und.
+-- tasks-desktop/abnahme-runde-kalender-und-arbeitszeit.
 
 --- The day `MM-DD` of the year of the run, as a JS expression.
 ---@param mmdd string

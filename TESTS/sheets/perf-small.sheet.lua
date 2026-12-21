@@ -325,7 +325,7 @@ local sheet = {
           -- same tab, its session kept, as a person opens the page while the hub runs (the cache of the browser is warm too: the
           -- chunks of the page come from it). The first start is the cold case (the
           -- vault written just before, read the first time under the virus scanner); this one is what a day with the app
-          -- looks like (tasks-desktop/startmessung-mit-warmem-vault).
+          -- looks like (tasks-desktop/perf-messungen-auf-ruhiger-maschine).
           {
             expect = "(setTimeout(() => location.reload(), 0), true)",
             note = "the page loaded again",

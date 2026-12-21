@@ -10,7 +10,7 @@
 -- the hub (`/api/tasks/path`, with the session of the page), which reads it with the engine.
 -- The DOM tests PathsViewOptional, PathsViewLinks and PathsViewExercise check the same against a hub in memory; what
 -- only eyes judge (the muted group and the chips in both themes, a real path with many reading points) stays in the
--- hand run tasks-desktop/abnahme-optionale-teilbaeume-link-chips-und-uebungen-eines.
+-- hand run tasks-desktop/abnahme-runde-tasks-desktop-lernpfade-und-barrierefreiheit.
 
 local PATH = "lib.nvim/marks-sheet"
 
@@ -43,7 +43,7 @@ local FLOAT = "dialog[data-exercise][open]"
 return {
   id = "tasks.path-marks",
   feature = "tasks.path-marks",
-  task = "tasks-desktop/abnahme-optionale-teilbaeume-link-chips-und-uebungen-eines",
+  task = "tasks-desktop/abnahme-runde-tasks-desktop-lernpfade-und-barrierefreiheit",
   title = "tasks-desktop: an optional group of a learning path, a reading point with many links as chips, an exercise that needs a result",
   engine = "browser",
   app = "levels-hub",
