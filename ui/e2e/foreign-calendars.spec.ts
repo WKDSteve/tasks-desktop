@@ -86,6 +86,7 @@ async function add(page: Page): Promise<void> {
   }
   await dialog.getByLabel('Name', { exact: true }).fill(NAME);
   await dialog.locator('[data-foreign-field="path"]').fill(file());
+  await dialog.locator('[data-foreign-field="icon"]').selectOption('outlook');
   await dialog.locator('[data-foreign-field="path"]').press('Enter');
   await expect(dialog.locator('[data-foreign-added]')).toContainText(NAME, { timeout: READ_BUDGET });
   await dialog.locator('[data-foreign-close]').click();
@@ -110,8 +111,16 @@ test('calendar: the events of an .ics file beside the own ones, hidden, stale an
   await page.locator('.calendar .mode.push select').selectOption('week');
   const grid = page.locator('[data-timegrid="week"]');
   const block = grid.locator('[data-col] [data-foreign-event]');
-  await expect(block).toHaveAccessibleName(`${TITLE}, 09:30 to 11:00, from the calendar ${NAME}`, { timeout: READ_BUDGET });
+  await expect(block).toHaveAccessibleName(`${TITLE}, 09:30 to 11:00, source: ${NAME}`, { timeout: READ_BUDGET });
   await expect(grid.locator('[data-allday] [data-foreign-event]')).toHaveCount(1);
+  // its symbol, and its link beside it, which lies on it and is hit where it is drawn
+  await expect(block.locator('[data-source-icon="outlook"]')).toBeVisible();
+  const out2 = grid.getByRole('link', { name: `Open ${TITLE} at calendar.example.org` });
+  await expect(out2).toHaveAttribute('href', 'https://calendar.example.org/event/1');
+  await out2.click({ trial: true });
+  const [linkBox, blockBox] = [await out2.boundingBox(), await block.boundingBox()];
+  expect(linkBox!.y + linkBox!.height).toBeLessThanOrEqual(blockBox!.y + blockBox!.height + 1);
+  expect(linkBox!.x).toBeGreaterThanOrEqual(blockBox!.x - 3);
   // it lies inside its column, on the right of it
   const [col, box] = [await block.locator('xpath=..').boundingBox(), await block.boundingBox()];
   expect(box!.x).toBeGreaterThan(col!.x + col!.width / 2);

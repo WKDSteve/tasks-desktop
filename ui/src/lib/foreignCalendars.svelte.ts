@@ -5,7 +5,7 @@
 
 import type { App } from './app.svelte';
 import type { TimeEntryItem } from './contract';
-import { formOfEvent, originOf, parseHidden, serializeHidden, takenKeys, takeProblem, type ForeignEvent, type ForeignRead } from './foreignCalendars';
+import { formOfEvent, originOf, parseHidden, serializeHidden, takenKeys, takeProblem, type ForeignEvent, type ForeignRead, type SourceIcon } from './foreignCalendars';
 import { chordWatch } from './keymap';
 
 const KEY = 'tasks-desktop.calendars-hidden';
@@ -22,6 +22,8 @@ export class ForeignCalendars {
 
   /** The keys of the events the entries on view were made from. */
   taken = $state.raw<ReadonlySet<string>>(new Set());
+  /** The symbol of each source, by its id. */
+  icons = $state.raw<ReadonlyMap<string, SourceIcon>>(new Map());
   private readonly ofChord = chordWatch();
 
   constructor(private readonly app: App) {
@@ -30,6 +32,10 @@ export class ForeignCalendars {
     } catch {
       // storage that cannot be read: every source is shown
     }
+  }
+
+  iconOf(e: ForeignEvent): SourceIcon {
+    return this.icons.get(e.source) ?? 'general';
   }
 
   /** The entries of the day of an event, asked now; null: they could not be read. */

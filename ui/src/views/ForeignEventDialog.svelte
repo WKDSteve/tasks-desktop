@@ -12,6 +12,7 @@
   import { foreignTexts, type ForeignKey } from '../lib/foreignTexts';
   import type { Key } from '../lib/i18n';
   import { markHidden } from '../lib/text';
+  import SourceIcon from './SourceIcon.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: ForeignKey | Key, params: Record<string, string | number> = {}) => foreignTexts.t(app.lang, key, params);
@@ -64,7 +65,7 @@
       <dt>{t('foreign.details.when')}</dt>
       <dd data-foreign-when>{day.format(parseDate(shown.date) ?? new Date())}, {whenOf(shown)}</dd>
       <dt>{t('foreign.details.from')}</dt>
-      <dd data-foreign-from>{shown.sourceName}</dd>
+      <dd><SourceIcon icon={foreign.iconOf(shown)} label={t('foreign.source', { name: shown.sourceName })} /> <span data-foreign-from>{shown.sourceName}</span></dd>
     </dl>
     <p class="muted">{t('foreign.details.read_only')}</p>
     {#if app.canEditTime}<p class="muted" role="status" data-foreign-why>{why === null ? '' : t(`foreign.take.${why}`)}</p>{/if}

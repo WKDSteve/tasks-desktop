@@ -6,9 +6,10 @@
   import { tick } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { floating } from '../lib/floating';
-  import { sourceProblem, type CalendarOrder, type CalendarSource, type CalendarsState } from '../lib/foreignCalendars';
+  import { SOURCE_ICONS, sourceProblem, type SourceIcon as Icon, type CalendarOrder, type CalendarSource, type CalendarsState } from '../lib/foreignCalendars';
   import { foreignTexts, type ForeignKey } from '../lib/foreignTexts';
   import type { Key } from '../lib/i18n';
+  import SourceIcon from './SourceIcon.svelte';
 
   let {
     app,
@@ -24,6 +25,7 @@
   let name = $state('');
   let path = $state('');
   let link = $state('');
+  let icon = $state<Icon>('general');
   let wrong = $state<ReturnType<typeof sourceProblem>>(null);
   let failed = $state<string | null>(null);
   let added = $state('');
@@ -74,14 +76,21 @@
       return;
     }
     const called = name.trim();
-    if (await tell(kind === 'file' ? { name: called, path: place.trim() } : { name: called, link: place.trim() })) {
+    if (await tell(kind === 'file' ? { name: called, path: place.trim(), icon } : { name: called, link: place.trim(), icon })) {
       name = '';
       path = '';
       link = '';
+      icon = 'general';
       added = called;
       await tick();
       form.querySelector<HTMLElement>('[data-foreign-field="name"]')?.focus();
     }
+  }
+
+  /** Another symbol for a source; one the hub did not take is set back. */
+  async function look(source: CalendarSource, field: HTMLSelectElement): Promise<void> {
+    const next = SOURCE_ICONS.find((i) => i === field.value);
+    if (busy || next === undefined || !(await tell({ set: source.id, icon: next }))) field.value = source.icon;
   }
 
   async function ask(source: CalendarSource): Promise<void> {
@@ -127,10 +136,21 @@
       {#each known.sources as s (s.id)}
         <li data-foreign-source={s.id}>
           <div class="what">
-            <strong>{s.name}</strong>
+            <strong><SourceIcon icon={s.icon} /> {s.name}</strong>
             <span class="muted">{s.kind === 'file' ? t('foreign.sources.file', { path: s.path ?? '' }) : t('foreign.sources.link', { hint: s.hint ?? '' })}</span>
             {#if s.error !== null}<span class="warn">{s.error}</span>{/if}
           </div>
+          <label class="choice" data-hint={t('foreign.icon.hint')}>
+            <span>{t('foreign.icon')}</span>
+            <select
+              value={s.icon}
+              aria-label={t('foreign.icon.of', { name: s.name })}
+              onchange={(e) => void look(s, e.currentTarget)}
+              data-foreign-icon={s.id}
+            >
+              {#each SOURCE_ICONS as i (i)}<option value={i}>{t(`foreign.icon.${i}`)}</option>{/each}
+            </select>
+          </label>
           {#if going === s.id}
             <div class="sure" role="group" aria-label={t('foreign.sources.sure', { name: s.name })}>
               <span>{t('foreign.sources.sure', { name: s.name })}</span>
@@ -165,6 +185,13 @@
           aria-invalid={wrong === 'name'}
           aria-describedby={wrong === 'name' ? 'calendar-sources-problem' : undefined}
         />
+      </label>
+      <label class="choice" data-hint={t('foreign.icon.hint')}>
+        <span>{t('foreign.icon')}</span>
+        <select bind:value={icon} data-foreign-field="icon">
+          {#each SOURCE_ICONS as i (i)}<option value={i}>{t(`foreign.icon.${i}`)}</option>{/each}
+        </select>
+        <SourceIcon {icon} />
       </label>
       <fieldset>
         <legend>{t('foreign.add.kind')}</legend>
@@ -311,6 +338,7 @@
     align-items: center;
     gap: 0.4rem;
   }
+  select,
   input:not([type='radio']) {
     font: inherit;
     background: var(--surface-2);

@@ -265,7 +265,28 @@ async fn the_events_of_a_source_are_read_by_the_engine_and_nothing_is_written() 
     let error = doc["sources"][0]["error"].as_str().unwrap();
     assert!(error.contains("too long to hand"), "{doc}");
 
+    // the symbol: general until the person chooses one of the page's own
     let id = own["id"].as_str().unwrap().to_owned();
+    let set = |body: Value| ask("POST", "/api/tasks/calendars".into(), body.to_string());
+    let (_, doc) = ask("GET", "/api/tasks/calendars".into(), String::new()).await;
+    assert_eq!(doc["sources"][0]["icon"], "general", "{doc}");
+    let (status, doc) = set(json!({ "set": id, "icon": "outlook" })).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["sources"][0]["icon"], "outlook", "{doc}");
+    assert_eq!(doc["sources"][1]["icon"], "general", "{doc}");
+    let path = file.to_str().unwrap();
+    for body in [
+        json!({ "set": id, "icon": "https://example.com/logo.png" }),
+        json!({ "set": id }),
+        json!({ "set": id, "icon": "zoom", "name": "Own" }),
+        json!({ "remove": id, "icon": "zoom" }),
+        json!({ "name": "Own", "path": path, "icon": "teams" }),
+    ] {
+        let (status, doc) = set(body).await;
+        assert_eq!(status, 400, "{doc}");
+    }
+    let (status, _) = set(json!({ "set": "0123456789abcdef", "icon": "zoom" })).await;
+    assert_eq!(status, 404);
     let (status, doc) = ask(
         "POST",
         "/api/tasks/calendars".into(),

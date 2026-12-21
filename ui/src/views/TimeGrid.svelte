@@ -17,6 +17,8 @@
   import { foreignOf } from '../lib/foreignCalendars.svelte';
   import { foreignLabel, foreignTexts } from '../lib/foreignTexts';
   import ForeignChip from './ForeignChip.svelte';
+  import ForeignLink from './ForeignLink.svelte';
+  import SourceIcon from './SourceIcon.svelte';
   import { drawnEnd, emptyForm, formOf, hoursText, layoutEntries, sumsOf, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
   import { coverWords } from '../lib/coverWords';
   import { colourClass, MARKED_TYPES, typeLabel, workMinutes } from '../lib/timeTypes';
@@ -104,6 +106,8 @@
   // The lane of the other calendars: the right part of a column that has some, wider where no meeting needs the room.
   const foreign = untrack(() => foreignOf(app));
   const foreignLayout = $derived(layoutEntries(foreign.shown, days, undefined, least));
+  /** How tall a block has to be, in px, for its link to stand in it below a line of its text. */
+  const LINK_FITS = 44;
   const foreignLaneOf = (day: string): string => ((foreignLayout.timed.get(day)?.length ?? 0) === 0 ? '0%' : blocksOnDay(day).length > 0 ? '22%' : '40%');
   const typeName = (type: string): string => typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
   /** The mark of a type (a letter that tells the types of one colour apart), none for the plain ones. */
@@ -621,12 +625,13 @@
           {#each foreignLayout.timed.get(day) ?? [] as p (p.entry.id)}
             {@const isTaken = foreign.taken.has(p.entry.key)}
             {@const name = foreignLabel(app.lang, p.entry, isTaken)}
+            {@const tall = top(drawnEnd(p.start, p.end, least) - p.start)}
             <button
               type="button"
               class="foreign"
               class:taken={isTaken}
               style:top="{top(p.start)}px"
-              style:height="{top(drawnEnd(p.start, p.end, least) - p.start)}px"
+              style:height="{tall}px"
               style:left="calc(100% - var(--foreign, 0%) * {1 - p.col / p.cols})"
               style:width="calc(var(--foreign, 0%) / {p.cols} - 2px)"
               aria-label={name}
@@ -637,8 +642,15 @@
               onkeydown={(e) => foreign.key(e, p.entry)}
               ondblclick={(e) => e.stopPropagation()}
             >
-              <span aria-hidden="true">{isTaken ? '✓' : '⧉'} {@render span(p.start, p.end)} {p.entry.title === '' ? foreignTexts.text(app.lang, 'foreign.untitled') : markHidden(p.entry.title)}</span>
+              <SourceIcon icon={foreign.iconOf(p.entry)} />
+              <span aria-hidden="true">{isTaken ? '✓ ' : ''}{@render span(p.start, p.end)} {p.entry.title === '' ? foreignTexts.text(app.lang, 'foreign.untitled') : markHidden(p.entry.title)}</span>
             </button>
+            {#if p.entry.link !== null && tall >= LINK_FITS && p.cols <= 2}
+              <!-- over the lower corner of the block, where its text seldom reaches; a shorter one has it in its details -->
+              <span class="foreign-link" style:top="{top(p.start) + tall - 25}px" style:left="calc(100% - var(--foreign, 0%) * {1 - (p.col + 1) / p.cols} - 28px)">
+                <ForeignLink {app} event={p.entry} link={p.entry.link} />
+              </span>
+            {/if}
           {/each}
           {#if drag !== null && drag.moved && drag.day === day && !blocksOnDay(day).some((b) => b.meeting.id === drag?.id)}
             {@const ghost = drag}
@@ -742,6 +754,12 @@
   .foreign.taken {
     color: var(--muted);
     background: transparent;
+  }
+  .foreign-link {
+    position: absolute;
+    display: flex;
+    z-index: 2;
+    font-size: 0.8rem;
   }
   .foreign:focus-visible {
     outline: 2px solid var(--focus);

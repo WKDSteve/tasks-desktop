@@ -5,6 +5,10 @@
 import type { TimeEntryItem } from './contract';
 import { emptyForm, minutesOf, type TimeEntryForm, type TimeOrigin } from './timeEntries';
 
+/** The symbols a source can have, all drawn by the page (`views/SourceIcon.svelte`). */
+export const SOURCE_ICONS = ['general', 'outlook', 'zoom', 'google'] as const;
+export type SourceIcon = (typeof SOURCE_ICONS)[number];
+
 /** A source as the hub names it; the link itself is never in an answer. */
 export interface CalendarSource {
   id: string;
@@ -17,6 +21,7 @@ export interface CalendarSource {
   /** When it was read last (RFC 3339); null: not yet. */
   readAt: string | null;
   error: string | null;
+  icon: SourceIcon;
 }
 
 export interface CalendarsState {
@@ -27,8 +32,8 @@ export interface CalendarsState {
   sources: CalendarSource[];
 }
 
-/** What the hub is told: add a file or a link, or take a source away. */
-export type CalendarOrder = { name: string; path: string } | { name: string; link: string } | { remove: string };
+/** What the hub is told: add a file or a link, give a source another symbol, or take it away. */
+export type CalendarOrder = { name: string; path: string; icon: SourceIcon } | { name: string; link: string; icon: SourceIcon } | { set: string; icon: SourceIcon } | { remove: string };
 
 /** An event of another calendar on one day (one over several days is one per day). */
 export interface ForeignEvent {
@@ -101,6 +106,7 @@ export function parseCalendars(doc: unknown): CalendarsState | null {
       hint: text(s['hint']),
       readAt: text(s['read_at']),
       error: text(s['error']),
+      icon: SOURCE_ICONS.find((icon) => icon === s['icon']) ?? 'general',
     });
   }
   return { keyring: d['keyring'] === true, reader: d['reader'] === true, sources };

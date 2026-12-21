@@ -24,7 +24,7 @@ const NOW = new Date('2026-11-20T10:00:00').getTime();
 const TODAY = '2026-11-20';
 const CAPS = ['meetings', 'meeting', 'meeting_ops', 'time_entries', 'time_ops', 'time_stats', 'time_read_ics'];
 
-const source = (id: string, name: string, more: Partial<CalendarSource> = {}): CalendarSource => ({ id, name, kind: 'file', path: `C:\\${name}.ics`, hint: null, readAt: null, error: null, ...more });
+const source = (id: string, name: string, more: Partial<CalendarSource> = {}): CalendarSource => ({ id, name, kind: 'file', path: `C:\\${name}.ics`, hint: null, readAt: null, error: null, icon: 'general', ...more });
 function event(id: string, key: string, more: Partial<ForeignEvent> = {}): ForeignEvent {
   return { id: `${id}/${key}`, source: id, sourceName: id === 'a1' ? 'Outlook' : 'Club', key, date: TODAY, all_day: false, start: '09:00', end: '10:00', minutes: 60, type: 'work', title: `Event ${key}`, tags: [], link: null, ...more };
 }
@@ -99,7 +99,7 @@ describe('the events of other calendars in the calendar', () => {
     expect(events(col)).toEqual(['a1/one', 'a1/two', 'b2/run']);
     expect(one(col, '[data-foreign-event="a1/one"]').style.width).toContain('/ 2');
     expect(events(one(root, `[data-allday="${TODAY}"]`))).toEqual(['a1/free']);
-    expect(one(col, '[data-foreign-event="b2/run"]').getAttribute('aria-label')).toBe('Event run, 18:00 bis 19:00, aus dem Kalender Club');
+    expect(one(col, '[data-foreign-event="b2/run"]').getAttribute('aria-label')).toBe('Event run, 18:00 bis 19:00, Quelle: Club');
     // the week on view was asked, in the zone of this page
     expect(m.hub.calendarAsked.at(-1)).toMatchObject({ from: '2026-11-16', to: '2026-11-22', tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
     // nothing was written
@@ -170,6 +170,63 @@ describe('the events of other calendars in the calendar', () => {
     await until(() => root.querySelector('[data-timegrid]') !== null);
     await settle();
     expect(events(one(root, `[data-col="${TODAY}"]`))).toEqual(['a1/one', 'a1/two', 'b2/run']);
+  });
+});
+
+describe('the symbol and the link of an event', () => {
+  const icon = (el: HTMLElement): string | undefined => el.querySelector<SVGElement>('[data-source-icon]')?.dataset.sourceIcon;
+  const marked = (m: Made): void => {
+    m.hub.calendarsDoc = { keyring: true, reader: true, sources: [source('a1', 'Outlook', { icon: 'outlook' }), source('b2', 'Club')] };
+  };
+
+  it('stands before every event, in the grid, the whole days and the month, and has a name of its own in the details', async () => {
+    const { root } = await show(CalendarView, TWO, CAPS, marked);
+    for (const id of ['a1/one', 'a1/free']) expect(icon(one(root, `[data-foreign-event="${id}"]`)), id).toBe('outlook');
+    root.querySelector(`td[data-day="${TODAY}"]`)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', bubbles: true, cancelable: true }));
+    await until(() => root.querySelector('[data-timegrid]') !== null);
+    for (const id of ['a1/one', 'a1/free']) expect(icon(one(root, `[data-foreign-event="${id}"]`)), id).toBe('outlook');
+    expect(icon(one(root, '[data-foreign-event="b2/run"]'))).toBe('general');
+    await click(root, '[data-foreign-event="a1/one"]');
+    const named = one(root, '[data-foreign-dialog] [data-source-icon]');
+    expect([named.getAttribute('role'), named.getAttribute('aria-label')]).toEqual(['img', 'Quelle: Outlook']);
+  });
+
+  it('is chosen per source, and set back when the hub does not take it', async () => {
+    const { m, root } = await show();
+    await click(root, '[data-foreign-manage]');
+    const field = one<HTMLSelectElement>(root, '[data-foreign-icon="b2"]');
+    const pick = async (value: string): Promise<void> => {
+      field.value = value;
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle();
+    };
+    await pick('zoom');
+    expect(m.hub.calendarOrders).toEqual([{ set: 'b2', icon: 'zoom' }]);
+    expect(icon(one(root, '[data-foreign-event="b2/run"]'))).toBe('zoom');
+    m.hub.setCalendars = () => Promise.reject(new Error('no'));
+    await pick('google');
+    expect(field.value).toBe('zoom');
+    expect(root.querySelector('[data-foreign-refused]')).not.toBeNull();
+  });
+
+  it('has the link beside it, named with its target; an event without one has none', async () => {
+    const { root } = await week();
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('[data-foreign-out]')];
+    expect(links.map((a) => a.dataset.foreignOut)).toEqual(['a1/one']);
+    expect([links[0]!.href, links[0]!.rel, links[0]!.target]).toEqual(['https://teams.example.com/l/1', 'noopener noreferrer', '_blank']);
+    expect(links[0]!.getAttribute('aria-label')).toBe('Event one bei teams.example.com öffnen');
+    expect(links[0]!.dataset.hint).toContain('teams.example.com');
+    // no link within a button
+    expect(links[0]!.closest('button')).toBeNull();
+  });
+
+  it('is not on an entry taken over', async () => {
+    const own = { id: `Zeit/${TODAY}#1`, day: `Zeit/${TODAY}`, area: 'Zeit', date: TODAY, all_day: false, start: '09:00', end: '10:00', minutes: 60, type: 'work', title: 'Event one', tags: [], source: 'ics.outlook', key: 'one', edited: false, etag: 't-1' } as unknown as TimeEntryItem;
+    const { root } = await week(CalendarView, TWO, CAPS, (m) => {
+      marked(m);
+      m.hub.timeItems = [own];
+    });
+    expect(one(root, '[data-time-entry]').querySelector('[data-source-icon]')).toBeNull();
   });
 });
 
@@ -302,7 +359,7 @@ describe('the dialog of the sources', () => {
     await type(box, 'path', 'C:\\cal\\team.ics');
     const asked = m.hub.calendarAsked.length;
     await click(box, '[data-foreign-add]');
-    expect(m.hub.calendarOrders).toEqual([{ name: 'Team', path: 'C:\\cal\\team.ics' }]);
+    expect(m.hub.calendarOrders).toEqual([{ name: 'Team', path: 'C:\\cal\\team.ics', icon: 'general' }]);
     expect(one(box, '[data-foreign-added]').textContent).toContain('Team');
     expect(box.querySelectorAll('[data-foreign-source]')).toHaveLength(3);
     expect(m.hub.calendarAsked.length).toBe(asked + 1);
@@ -315,7 +372,7 @@ describe('the dialog of the sources', () => {
     await type(box, 'name', 'Team');
     await type(box, 'link', 'webcal://calendar.example.org/secret.ics');
     await click(box, '[data-foreign-add]');
-    expect(m.hub.calendarOrders).toEqual([{ name: 'Team', link: 'webcal://calendar.example.org/secret.ics' }]);
+    expect(m.hub.calendarOrders).toEqual([{ name: 'Team', link: 'webcal://calendar.example.org/secret.ics', icon: 'general' }]);
     expect(one<HTMLInputElement>(box, '[data-foreign-field="link"]').value).toBe('');
     // typed and not added: gone when the dialog is closed
     await type(box, 'link', 'https://calendar.example.org/other.ics');

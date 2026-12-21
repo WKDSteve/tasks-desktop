@@ -1051,7 +1051,8 @@ memory only, so nothing of a foreign calendar is on disk or in git because of th
 - **A file** is an absolute path ending in `.ics`, read on each request, at most 240000 bytes.
 - **What the page does with an event:** its text is shown as text, hidden characters made visible. Its link is one only
   when it is an `https` address without a user name; the page opens nothing by itself, and the person's click opens it in
-  a tab of its own without `opener` and without a `Referer`.
+  a tab of its own without `opener` and without a `Referer`. The symbol of a source is one of four the page draws; no
+  picture is loaded for it.
 - **Not for devices:** no paired phone reaches these routes (guard, and the handlers refuse it too).
 - A debug build can be told to trust the certificate of a test server on this machine
   (`TASKS_DESKTOP_TEST_CALENDAR_ROOT`); a release build ignores it.

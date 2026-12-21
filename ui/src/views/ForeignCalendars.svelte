@@ -12,6 +12,7 @@
   import { everyVisibleMinute } from '../lib/minuteTick';
   import CalendarSources from './CalendarSources.svelte';
   import ForeignEventDialog from './ForeignEventDialog.svelte';
+  import SourceIcon from './SourceIcon.svelte';
 
   let { app, days, items = [] }: { app: App; days: readonly string[]; items?: readonly TimeEntryItem[] } = $props();
   const t = (key: ForeignKey | Key, params: Record<string, string | number> = {}) => foreignTexts.t(app.lang, key, params);
@@ -51,6 +52,9 @@
   });
 
   const sources = $derived(known?.sources ?? []);
+  $effect(() => {
+    foreign.icons = new Map(sources.map((s) => [s.id, s.icon]));
+  });
   const wanted = $derived(sources.some((s) => !foreign.hidden.has(s.id)));
   const first = $derived(days[0]);
   const last = $derived(days.at(-1));
@@ -116,6 +120,7 @@
         {@const at = moment(readOf(s.id)?.readAt ?? null)}
         <label class="source" data-hint={t('foreign.show.hint')}>
           <input type="checkbox" checked={!foreign.hidden.has(s.id)} onchange={(e) => foreign.show(s.id, e.currentTarget.checked)} data-foreign-show={s.id} />
+          <SourceIcon icon={s.icon} />
           <span class="name">{s.name}</span>
           {#if at !== '' && !foreign.hidden.has(s.id)}<small data-foreign-age={s.id}>{t('foreign.as_of', { at })}</small>{/if}
         </label>

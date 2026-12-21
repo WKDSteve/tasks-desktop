@@ -49,8 +49,8 @@ describe('a link of an event', () => {
 
 describe('the sources', () => {
   it('are read as the hub names them', () => {
-    const doc = { kind: 'hub.calendars', keyring: true, reader: true, sources: [{ id: 'a1', name: 'Team', kind: 'link', path: null, hint: 'calendar.example.org …abc123', read_at: null, error: 'no answer' }, { id: 4 }] };
-    expect(parseCalendars(doc)).toEqual({ keyring: true, reader: true, sources: [{ id: 'a1', name: 'Team', kind: 'link', path: null, hint: 'calendar.example.org …abc123', readAt: null, error: 'no answer' }] });
+    const doc = { kind: 'hub.calendars', keyring: true, reader: true, sources: [{ id: 'a1', name: 'Team', kind: 'link', path: null, hint: 'calendar.example.org …abc123', read_at: null, error: 'no answer', icon: 'zoom' }, { id: 'b2', name: 'Own', kind: 'file', path: '/a.ics', icon: 'https://example.com/logo.png' }, { id: 4 }] };
+    expect(parseCalendars(doc)).toEqual({ keyring: true, reader: true, sources: [{ id: 'a1', name: 'Team', kind: 'link', path: null, hint: 'calendar.example.org …abc123', readAt: null, error: 'no answer', icon: 'zoom' }, { id: 'b2', name: 'Own', kind: 'file', path: '/a.ics', hint: null, readAt: null, error: null, icon: 'general' }] });
     expect(parseCalendars({ kind: 'hub.calendars' })).toBeNull();
   });
 
@@ -75,7 +75,7 @@ it('puts whole days first, then the events by their beginning', () => {
 
 it('says an event with its time and its calendar, and shows a hidden character in a title', () => {
   const [plain, turned] = eventsOf([entry(), entry({ key: 'x', title: `a${String.fromCharCode(0x202e)}b` })]);
-  expect(foreignLabel('en', plain!)).toBe('Planning, 09:00 to 10:30, from the calendar Outlook');
+  expect(foreignLabel('en', plain!)).toBe('Planning, 09:00 to 10:30, source: Outlook');
   expect(foreignLabel('en', turned!)).not.toContain(String.fromCharCode(0x202e));
 });
 

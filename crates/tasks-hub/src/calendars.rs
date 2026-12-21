@@ -42,6 +42,25 @@ pub enum Kind {
     Link,
 }
 
+/// The symbol of a source on the page, the person's choice: one of the page's own, never a picture from elsewhere.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Icon {
+    #[default]
+    General,
+    Outlook,
+    Zoom,
+    Google,
+}
+
+impl Icon {
+    /// Not written into the settings, so that they stay as they were for a source without a choice.
+    #[allow(clippy::trivially_copy_pass_by_ref)] // the shape serde asks for
+    fn is_general(&self) -> bool {
+        *self == Icon::General
+    }
+}
+
 /// One source as the settings keep it. A link itself is not here.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -56,6 +75,8 @@ pub struct Source {
     /// The host and the last characters of the link of a `link` source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
+    #[serde(default, skip_serializing_if = "Icon::is_general")]
+    pub icon: Icon,
 }
 
 /// Is this a source the hub may keep (the settings are checked on load)?
@@ -491,6 +512,7 @@ impl Calendars {
         name: &str,
         path: Option<&str>,
         link: Option<&str>,
+        icon: Icon,
     ) -> Result<Source, Refused> {
         valid_name(name).map_err(Refused::Bad)?;
         let mut bytes = [0_u8; 8];
@@ -510,6 +532,7 @@ impl Calendars {
                         kind: Kind::File,
                         path: Some(path),
                         hint: None,
+                        icon,
                     },
                     None,
                 )
@@ -523,6 +546,7 @@ impl Calendars {
                         kind: Kind::Link,
                         path: None,
                         hint: Some(hint_of(&url)),
+                        icon,
                     },
                     Some(url.as_str().to_owned()),
                 )
@@ -555,6 +579,21 @@ impl Calendars {
             return Err(Refused::Failed(why));
         }
         Ok(source)
+    }
+
+    /// Give the source `id` of `vault` another symbol. Blocking.
+    pub fn set_icon(&self, vault: &str, id: &str, icon: Icon) -> Result<(), Refused> {
+        let _change = self
+            .change
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut sources = self.file.load(vault).map_err(Refused::Failed)?;
+        let source = sources
+            .iter_mut()
+            .find(|s| s.id == id)
+            .ok_or(Refused::Unknown)?;
+        source.icon = icon;
+        self.file.save(vault, &sources).map_err(Refused::Failed)
     }
 
     /// Take the source `id` of `vault` away, with its link in the keyring. Blocking.
@@ -838,6 +877,7 @@ impl Calendars {
                     "kind": s.kind,
                     "path": s.path,
                     "hint": s.hint,
+                    "icon": s.icon,
                     "read_at": state.and_then(|h| h.good.as_ref()).map(|(_, at)| at.to_string()),
                     "error": state.and_then(|h| h.error.clone()),
                 })
@@ -935,7 +975,9 @@ mod tests {
     ) -> Source {
         let calendars = Arc::clone(calendars);
         tokio::task::spawn_blocking(move || {
-            calendars.add(VAULT, name, path.as_deref(), link).unwrap()
+            calendars
+                .add(VAULT, name, path.as_deref(), link, Icon::General)
+                .unwrap()
         })
         .await
         .unwrap()
@@ -957,10 +999,25 @@ mod tests {
     }
 
     #[test]
+    fn the_symbol_is_kept_only_when_it_was_chosen() {
+        let plain = json!({ "id": "0123456789abcdef", "name": "Own", "kind": "link" });
+        let source: Source = serde_json::from_value(plain.clone()).unwrap();
+        assert_eq!(source.icon, Icon::General);
+        assert_eq!(serde_json::to_value(&source).unwrap(), plain);
+        let zoom = Source {
+            icon: Icon::Zoom,
+            ..source
+        };
+        assert_eq!(serde_json::to_value(&zoom).unwrap()["icon"], "zoom");
+    }
+
+    #[test]
     fn a_link_is_in_the_keyring_only_and_goes_with_its_source() {
         let dir = Scratch::new("cal-secret");
         let (calendars, store) = hub(dir.path(), Arc::default());
-        let source = calendars.add(VAULT, "Work", None, Some(LINK)).unwrap();
+        let source = calendars
+            .add(VAULT, "Work", None, Some(LINK), Icon::General)
+            .unwrap();
         let settings = std::fs::read_to_string(dir.path().join("config.json")).unwrap();
         let shown = calendars
             .view(&calendars.sources(VAULT).unwrap())
@@ -1074,7 +1131,9 @@ mod tests {
         let store = Arc::new(Ring::default());
         let calendars =
             Calendars::new(file.clone(), Some(store.clone()), Arc::new(Fake::default()));
-        let source = calendars.add(VAULT, "Work", None, Some(LINK)).unwrap();
+        let source = calendars
+            .add(VAULT, "Work", None, Some(LINK), Icon::General)
+            .unwrap();
         file.broken.store(true, std::sync::atomic::Ordering::SeqCst);
 
         let failed = Err(Refused::Failed("the disk is full".to_owned()));
@@ -1083,7 +1142,9 @@ mod tests {
         assert_eq!(calendars.link_of(&source.id).unwrap().as_str(), LINK);
 
         assert_eq!(
-            calendars.add(VAULT, "Second", None, Some(LINK)).map(|_| ()),
+            calendars
+                .add(VAULT, "Second", None, Some(LINK), Icon::General)
+                .map(|_| ()),
             failed
         );
         assert_eq!(
@@ -1102,7 +1163,9 @@ mod tests {
         });
         let calendars =
             Calendars::new(file.clone(), Some(store.clone()), Arc::new(Fake::default()));
-        let source = calendars.add(VAULT, "Work", None, Some(LINK)).unwrap();
+        let source = calendars
+            .add(VAULT, "Work", None, Some(LINK), Icon::General)
+            .unwrap();
         assert!(matches!(
             calendars.remove(VAULT, &source.id),
             Err(Refused::Failed(_))

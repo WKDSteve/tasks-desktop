@@ -8,7 +8,7 @@
 use serde::Deserialize;
 
 use super::*;
-use crate::calendars::{Calendars, Content, Refused, Verdict};
+use crate::calendars::{Calendars, Content, Icon, Refused, Verdict};
 use crate::engine::{Engine, EngineError};
 
 /// The longest window, in days (the engine's `MAX_DAYS`).
@@ -127,6 +127,11 @@ struct Change {
     /// The id of the source to take away; with it nothing else.
     #[serde(default)]
     remove: Option<String>,
+    /// The id of the source that gets another symbol; with it only `icon`.
+    #[serde(default)]
+    set: Option<String>,
+    #[serde(default)]
+    icon: Option<Icon>,
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
@@ -135,8 +140,8 @@ struct Change {
     link: Option<String>,
 }
 
-/// `POST /api/tasks/calendars` `{ "name", "path" | "link" }` or `{ "remove": <id> }`: add or take away a source of
-/// this vault. The answer is the list after the change.
+/// `POST /api/tasks/calendars` `{ "name", "path" | "link", "icon"? }`, `{ "set": <id>, "icon" }` or `{ "remove": <id> }`: add
+/// a source of this vault, change its symbol or take it away. The answer is the list after the change.
 pub(super) async fn calendars_set(
     State(st): State<Arc<Shared>>,
     caller: Option<axum::Extension<Caller>>,
@@ -149,7 +154,7 @@ pub(super) async fn calendars_set(
         error_body(
             StatusCode::BAD_REQUEST,
             "bad_request",
-            "the body is { name, path } or { name, link } or { remove }",
+            "the body is { name, path, icon? } or { name, link, icon? } or { set, icon } or { remove }, an icon general, outlook, zoom or google",
         )
     };
     let Ok(change) = serde_json::from_slice::<Change>(&body) else {
@@ -162,19 +167,32 @@ pub(super) async fn calendars_set(
     let done = match change {
         Change {
             remove: Some(id),
+            set: None,
+            icon: None,
             name: None,
             path: None,
             link: None,
         } => blocking(move || calendars.remove(&vault, &id)).await,
         Change {
             remove: None,
+            set: Some(id),
+            icon: Some(icon),
+            name: None,
+            path: None,
+            link: None,
+        } => blocking(move || calendars.set_icon(&vault, &id, icon)).await,
+        Change {
+            remove: None,
+            set: None,
+            icon,
             name: Some(name),
             path,
             link,
         } => {
+            let icon = icon.unwrap_or_default();
             blocking(move || {
                 calendars
-                    .add(&vault, &name, path.as_deref(), link.as_deref())
+                    .add(&vault, &name, path.as_deref(), link.as_deref(), icon)
                     .map(|_| ())
             })
             .await
@@ -458,7 +476,9 @@ mod tests {
         std::fs::write(&path, "first").unwrap();
         let (adding, name) = (Arc::clone(&calendars), path.to_str().unwrap().to_owned());
         let source = tokio::task::spawn_blocking(move || {
-            adding.add("E:/vault", "Own", Some(&name), None).unwrap()
+            adding
+                .add("E:/vault", "Own", Some(&name), None, Icon::General)
+                .unwrap()
         })
         .await
         .unwrap();

@@ -212,11 +212,12 @@ export class FakeHub {
     this.calendarOrders.push(order);
     const before = this.calendarsDoc ?? { keyring: true, reader: true, sources: [] };
     if ('remove' in order) this.calendarsDoc = { ...before, sources: before.sources.filter((s) => s.id !== order.remove) };
+    else if ('set' in order) this.calendarsDoc = { ...before, sources: before.sources.map((s) => (s.id === order.set ? { ...s, icon: order.icon } : s)) };
     else {
       if (order.name === 'FAILS') throw new ApiError(400, 'bad_request', 'a vault has 8 calendar sources at most');
       const id = String(this.calendarOrders.length).padStart(16, '0');
       const place = 'path' in order ? { kind: 'file' as const, path: order.path, hint: null } : { kind: 'link' as const, path: null, hint: 'calendar.example.org …abc123' };
-      this.calendarsDoc = { ...before, sources: [...before.sources, { id, name: order.name, ...place, readAt: null, error: null }] };
+      this.calendarsDoc = { ...before, sources: [...before.sources, { id, name: order.name, ...place, readAt: null, error: null, icon: order.icon }] };
     }
     return this.calendarsDoc;
   };

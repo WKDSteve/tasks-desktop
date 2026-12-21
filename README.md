@@ -1321,7 +1321,9 @@ focus back. The numbers of the overview on the Today page (ready, doing, blocked
 - **Other calendars** (hub only). *Other calendars ...* in the calendar and in the day plan of Worktime adds an `.ics`
   file or a published calendar link (for example the one Outlook makes under *Publish calendar*) as a source of the
   vault, on this PC. Its events stand beside your own entries: in the month, in the row of whole days and in the hour
-  grid of the week and the day (in Worktime in the hour grid only), dotted and with the name of their calendar. They are
+  grid of the week and the day (in Worktime in the hour grid only), dotted, with the name of their calendar and a symbol
+  you choose for it (Outlook, Zoom, Google or a plain calendar, drawn by the page itself). An event with an `https` link
+  (to join the meeting, or its page) has it beside it, in a short block of the hour grid only in its details. They are
   only shown: nothing of them is written into the vault. Each source has a switch, which this browser remembers, and
   says how old what you see is; one that cannot be read says why and keeps what was read before. The page looks again
   every 5 minutes, the hub asks a link every 15; *Read again* asks at once. A click on an event opens its details, with
