@@ -180,6 +180,16 @@ do
   end
 end
 
+-- `ci commit` runs vitest with fewer workers than vite.config.ts (four): under load the pool lost workers.
+do
+  local step = load_for("\\").ci.steps["ui-test"]
+  local workers = tonumber(step.env and step.env.TASKS_VITEST_WORKERS)
+  if not workers or workers >= 4 then
+    failures = failures + 1
+    io.stderr:write("step ui-test does not set TASKS_VITEST_WORKERS below 4\n")
+  end
+end
+
 if failures > 0 then
   os.exit(1)
 end

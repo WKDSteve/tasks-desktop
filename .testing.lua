@@ -140,7 +140,14 @@ return {
       ["ui-check"] = { run = { pnpm, "--dir", "ui", "check" }, timeout = "10m" },
       -- Biome useBaseline over the CSS of the page against .mwgrc (ui/biome.jsonc, ui/lint/baseline.check.mjs)
       ["ui-lint-css"] = { run = { pnpm, "--dir", "ui", "lint:css" }, timeout = "5m" },
-      ["ui-test"] = { run = { pnpm, "--dir", "ui", "test" }, timeout = "15m" },
+      -- Three vitest workers instead of the four of vite.config.ts: under `ci commit`, beside other runs of this machine,
+      -- the pool lost workers and one case of a changing file went red. The hosted CI and `pnpm test` keep four. Not two:
+      -- under full load the suite took 250 s with four, 350 s with three and 460 s with two, of the 15 m below.
+      ["ui-test"] = {
+        run = { pnpm, "--dir", "ui", "test" },
+        env = { TASKS_VITEST_WORKERS = "3" },
+        timeout = "15m",
+      },
       -- the interface is part of the hub binary (crates/tasks-hub/build.rs), so it is built before cargo reads it
       ["ui-build"] = { run = { pnpm, "--dir", "ui", "build" }, timeout = "10m" },
       clippy = {

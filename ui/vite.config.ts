@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vitest/config';
 import { entriesOf } from './src/lib/docTitles';
+import { vitestWorkers } from './src/lib/vitestWorkers';
 
 // The names of the project's documents for the Help menu, without their text (that is loaded when a document is opened).
 const read = (path: string): [string, string] => [path, readFileSync(path, 'utf8')];
@@ -29,8 +30,8 @@ const test = {
   testTimeout: 15_000,
   // Four workers, not one per core: on the busy runner eleven workers starting at once did not all answer within the
   // minute vitest gives a worker ("Timeout waiting for worker to respond", runs 41798163368 and 43630294438). Four
-  // are no slower: 16 s against 18 s for the whole suite on twelve cores.
-  maxWorkers: 4,
+  // are no slower: 16 s against 18 s for the whole suite on twelve cores. Under `ci commit` the step sets fewer.
+  maxWorkers: vitestWorkers(process.env['TASKS_VITEST_WORKERS']),
 };
 
 // The tests that mount a component in a DOM (`*.dom.test.ts`, jsdom, `// @vitest-environment jsdom`) need the browser
