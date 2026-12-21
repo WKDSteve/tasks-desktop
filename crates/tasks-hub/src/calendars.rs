@@ -6,7 +6,7 @@
 //! **A link is a secret** (whoever has it reads the calendar): it is in the keyring of the system, never in the settings,
 //! an answer or a log; the settings keep only the host and the last characters so that a person tells two apart.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -29,6 +29,8 @@ pub const REFRESH_EVERY: Duration = Duration::from_secs(15 * 60);
 pub const RETRY_AFTER: Duration = Duration::from_secs(60);
 /// The time one fetch may take, with its redirects.
 pub const FETCH_TIMEOUT: Duration = Duration::from_secs(20);
+/// The time one file may take: a folder of the network that is gone holds a read for minutes.
+pub const FILE_TIMEOUT: Duration = Duration::from_secs(10);
 /// The redirects a fetch follows, each to `https` again.
 const MAX_REDIRECTS: usize = 3;
 
@@ -110,22 +112,24 @@ pub fn normal_link(link: &str) -> Result<reqwest::Url, &'static str> {
     Ok(url)
 }
 
-/// What a person tells a link by: its host and the last characters before `.ics`.
+/// What a person tells a link by: its host and the last characters of its last part that is a key. Only a long part is
+/// one, so that six characters of it tell nothing; the file name after it (`calendar.ics`, `basic.ics`) is the same in
+/// every link of a service.
 fn hint_of(url: &reqwest::Url) -> String {
+    const KEY_LEN: usize = 20;
     let host = url.host_str().unwrap_or("");
-    let text = url.as_str();
-    let text = text.strip_suffix("/calendar.ics").unwrap_or(text);
-    let text = text.strip_suffix(".ics").unwrap_or(text);
-    // Only a long path holds a key long enough that six characters of it tell nothing.
-    if url.path().len() < 24 {
-        return host.to_owned();
+    let after = [url.path(), url.query().unwrap_or("")].join("?");
+    let key = after
+        .split(['/', '?', '&', '=', '#'])
+        // the id of a calendar is written like a mail address: what is before the `@` tells it apart
+        .map(|part| part.split_once("%40").map_or(part, |(name, _)| name))
+        .map(|part| part.split_once('@').map_or(part, |(name, _)| name))
+        .map(|part| part.strip_suffix(".ics").unwrap_or(part))
+        .rfind(|part| part.len() >= KEY_LEN && part.is_ascii());
+    match key {
+        Some(key) => format!("{host} …{}", &key[key.len() - 6..]),
+        None => host.to_owned(),
     }
-    let tail: String = {
-        let mut last: Vec<char> = text.chars().rev().take(6).collect();
-        last.reverse();
-        last.into_iter().collect()
-    };
-    format!("{host} …{tail}")
 }
 
 /// Where the sources are kept: the settings file.
@@ -225,6 +229,17 @@ fn literal_refused(url: &reqwest::Url, local: bool) -> bool {
             .is_some_and(|ip| !appkit_hub::push_net::is_public(ip))
 }
 
+/// Why a redirect to `url` after `before` addresses is not followed.
+fn redirect_refused(url: &reqwest::Url, before: usize, local: bool) -> Option<&'static str> {
+    if before > MAX_REDIRECTS {
+        Some("too many redirects")
+    } else if url.scheme() != "https" || literal_refused(url, local) {
+        Some("a redirect to an address that is not allowed")
+    } else {
+        None
+    }
+}
+
 /// The real network: `https` only, the roots of webpki, no proxy of the system, a time and a size limit, redirects to
 /// public `https` addresses only.
 pub struct NetFetch {
@@ -237,13 +252,9 @@ impl NetFetch {
     /// release build of the hub passes neither.
     pub fn new(roots: &[Vec<u8>], local: bool) -> Result<Self, String> {
         let redirects = reqwest::redirect::Policy::custom(move |attempt| {
-            let url = attempt.url();
-            if attempt.previous().len() > MAX_REDIRECTS {
-                attempt.error("too many redirects")
-            } else if url.scheme() != "https" || literal_refused(url, local) {
-                attempt.error("a redirect to an address that is not allowed")
-            } else {
-                attempt.follow()
+            match redirect_refused(attempt.url(), attempt.previous().len(), local) {
+                Some(why) => attempt.error(why),
+                None => attempt.follow(),
             }
         });
         let mut builder = reqwest::Client::builder()
@@ -397,13 +408,44 @@ pub enum Refused {
     Failed(String),
 }
 
+/// What the hub holds of the sources, by their id.
+#[derive(Default)]
+struct Memory {
+    held: HashMap<String, Held>,
+    /// The sources taken away (an id is never given twice): a read that was still on its way must not bring the text
+    /// of one back.
+    gone: HashSet<String>,
+}
+
+impl Memory {
+    /// Change what is held of the source `id`; of one that is gone nothing is kept.
+    fn with<T>(&mut self, id: &str, change: impl FnOnce(&mut Held) -> T) -> T {
+        if self.gone.contains(id) {
+            return change(&mut Held::default());
+        }
+        change(self.held.entry(id.to_owned()).or_default())
+    }
+}
+
+fn locked<T>(of: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    of.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// How the text of a file is read (the tests put a slow one in).
+type ReadFile = dyn Fn(&Path) -> Result<String, String> + Send + Sync;
+
 /// The calendar sources of a hub.
 pub struct Calendars {
     file: Arc<dyn SourcesFile>,
     secrets: Option<Arc<dyn SecretStore>>,
     fetch: Arc<dyn Fetch>,
     app: &'static str,
-    held: Mutex<HashMap<String, Held>>,
+    memory: Mutex<Memory>,
+    read_file: Arc<ReadFile>,
+    file_timeout: Duration,
+    /// The file sources whose read took too long and still runs: a folder that hangs holds one thread, not one per
+    /// question.
+    stuck: Arc<Mutex<HashSet<String>>>,
     /// One change of the sources at a time (the file and the keyring together).
     change: Mutex<()>,
 }
@@ -420,15 +462,16 @@ impl Calendars {
             secrets,
             fetch,
             app: crate::IDENTITY.app,
-            held: Mutex::new(HashMap::new()),
+            memory: Mutex::default(),
+            read_file: Arc::new(read_file),
+            file_timeout: FILE_TIMEOUT,
+            stuck: Arc::default(),
             change: Mutex::new(()),
         }
     }
 
-    fn held(&self) -> std::sync::MutexGuard<'_, HashMap<String, Held>> {
-        self.held
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    fn memory(&self) -> std::sync::MutexGuard<'_, Memory> {
+        locked(&self.memory)
     }
 
     fn key(&self, id: &str) -> Result<SecretKey, Refused> {
@@ -526,15 +569,27 @@ impl Calendars {
             .position(|s| s.id == id)
             .ok_or(Refused::Unknown)?;
         let source = sources.remove(at);
+        let mut taken = None;
         if source.kind == Kind::Link
             && let Some(store) = self.secrets.as_deref()
         {
+            let key = self.key(&source.id)?;
+            let link = store.get(&key).ok().flatten();
             store
-                .delete(&self.key(&source.id)?)
+                .delete(&key)
                 .map_err(|_| Refused::Failed("the keyring did not delete the link".to_owned()))?;
+            taken = link.map(|link| (store, key, link));
         }
-        self.file.save(vault, &sources).map_err(Refused::Failed)?;
-        self.held().remove(&source.id);
+        if let Err(why) = self.file.save(vault, &sources) {
+            // the source is still there, so its link must be too
+            if let Some((store, key, link)) = taken {
+                let _ = store.set(&key, &link);
+            }
+            return Err(Refused::Failed(why));
+        }
+        let mut memory = self.memory();
+        memory.held.remove(&source.id);
+        memory.gone.insert(source.id);
         Ok(())
     }
 
@@ -589,9 +644,27 @@ impl Calendars {
 
     async fn content_of_file(&self, source: Source) -> Content {
         let path = source.path.clone().unwrap_or_default();
-        let read = tokio::task::spawn_blocking(move || read_file(&path))
-            .await
-            .unwrap_or_else(|_| Err("reading the file stopped unexpectedly".to_owned()));
+        let slow = || "the file takes too long to read".to_owned();
+        // one that did not come back in time is not asked again before it does
+        if locked(&self.stuck).contains(&source.id) {
+            return self.keep_good(source, slow());
+        }
+        let read_file = Arc::clone(&self.read_file);
+        let mut work = tokio::task::spawn_blocking(move || read_file(&path));
+        let read = match tokio::time::timeout(self.file_timeout, &mut work).await {
+            Ok(done) => {
+                done.unwrap_or_else(|_| Err("reading the file stopped unexpectedly".to_owned()))
+            }
+            Err(_) => {
+                let (stuck, id) = (Arc::clone(&self.stuck), source.id.clone());
+                locked(&stuck).insert(id.clone());
+                tokio::spawn(async move {
+                    let _ = work.await;
+                    locked(&stuck).remove(&id);
+                });
+                Err(slow())
+            }
+        };
         match read {
             Ok(text) => self.offer(source, text.into(), None),
             Err(why) => self.keep_good(source, why),
@@ -599,7 +672,12 @@ impl Calendars {
     }
 
     async fn content_of_link(self: &Arc<Self>, source: Source, force: bool) -> Content {
-        let held = self.held().get(&source.id).cloned().unwrap_or_default();
+        let held = self
+            .memory()
+            .held
+            .get(&source.id)
+            .cloned()
+            .unwrap_or_default();
         let fresh = held.tried.is_some_and(|at| {
             at.elapsed()
                 < if held.error.is_some() {
@@ -634,21 +712,17 @@ impl Calendars {
         match result {
             Ok(Fetched::Body { text, tags }) => {
                 let text: Arc<str> = text.into();
-                {
-                    let mut map = self.held();
-                    let entry = map.entry(source.id.clone()).or_default();
+                self.memory().with(&source.id, |entry| {
                     entry.pending = Some((Arc::clone(&text), tags.clone()));
                     entry.tried = Some(Instant::now());
-                }
+                });
                 self.offer(source, text, Some(tags))
             }
             Ok(Fetched::NotModified) if held.good.is_none() => self.keep_good(
                 source,
                 "the server answered 304 without being asked".to_owned(),
             ),
-            Ok(Fetched::NotModified) => {
-                let mut map = self.held();
-                let entry = map.entry(source.id.clone()).or_default();
+            Ok(Fetched::NotModified) => self.memory().with(&source.id.clone(), |entry| {
                 entry.tried = Some(Instant::now());
                 entry.error = None;
                 // what is held still holds: a text not judged yet is an older one
@@ -657,7 +731,7 @@ impl Calendars {
                     *at = jiff::Timestamp::now();
                 }
                 Self::of_held(source, entry)
-            }
+            }),
             Err(why) => self.keep_good(source, why),
         }
     }
@@ -676,12 +750,12 @@ impl Calendars {
 
     /// The last good text with `why` the newest try failed.
     fn keep_good(&self, source: Source, why: String) -> Content {
-        let mut map = self.held();
-        let entry = map.entry(source.id.clone()).or_default();
-        entry.error = Some(why);
-        entry.pending = None;
-        entry.tried = Some(Instant::now());
-        Self::of_held(source, entry)
+        self.memory().with(&source.id.clone(), |entry| {
+            entry.error = Some(why);
+            entry.pending = None;
+            entry.tried = Some(Instant::now());
+            Self::of_held(source, entry)
+        })
     }
 
     fn of_held(source: Source, held: &Held) -> Content {
@@ -698,8 +772,12 @@ impl Calendars {
     /// What became of a candidate: a good one is the text from now on; a bad one is dropped, the one before is kept and
     /// the reason named; without a verdict it stays to be judged. The answer is what is shown then.
     pub fn judged(&self, content: Content, verdict: Verdict) -> Content {
-        let mut map = self.held();
-        let entry = map.entry(content.source.id.clone()).or_default();
+        self.memory().with(&content.source.id.clone(), |entry| {
+            Self::settle(entry, content, verdict)
+        })
+    }
+
+    fn settle(entry: &mut Held, content: Content, verdict: Verdict) -> Content {
         // only the text judged here is settled: a newer one of another request stays
         let settled = !matches!(verdict, Verdict::Unknown(_))
             && entry.pending.as_ref().is_some_and(|(of, _)| {
@@ -749,11 +827,11 @@ impl Calendars {
 
     /// The list the page shows, with what is known of each.
     pub fn view(&self, sources: &[Source]) -> Value {
-        let held = self.held();
+        let memory = self.memory();
         let rows: Vec<Value> = sources
             .iter()
             .map(|s| {
-                let state = held.get(&s.id);
+                let state = memory.held.get(&s.id);
                 json!({
                     "id": s.id,
                     "name": s.name,
@@ -894,7 +972,7 @@ mod tests {
             .hint
             .as_deref()
             .unwrap()
-            .starts_with("outlook.example.com "));
+            .starts_with("outlook.example.com"));
         let key = SecretKey::new(crate::IDENTITY.app, &format!("ics-{}", source.id)).unwrap();
         assert_eq!(store.get(&key).unwrap().unwrap().expose_for_use(), LINK);
 
@@ -906,12 +984,242 @@ mod tests {
 
     #[test]
     fn a_hint_never_tells_a_short_address() {
-        let hint = |link| hint_of(&normal_link(link).unwrap());
+        let hint = |link: &str| hint_of(&normal_link(link).unwrap());
         assert_eq!(hint("https://example.com/s3cret.ics"), "example.com");
         assert_eq!(
             hint("https://example.com/owa/calendar/0123456789abcdef0123/calendar.ics"),
             "example.com …ef0123"
         );
+        // the services end every link in the same file name: two of them must not look alike
+        let google = |key: &str| {
+            hint(&format!(
+                "https://calendar.google.com/calendar/ical/someone%40example.com/private-{key}/basic.ics"
+            ))
+        };
+        assert_eq!(
+            google("0123456789abcdef0123456789abcdef"),
+            "calendar.google.com …abcdef"
+        );
+        assert_eq!(
+            hint("https://calendar.google.com/calendar/ical/0123456789abcdef01234567%40group.calendar.google.com/public/basic.ics"),
+            "calendar.google.com …234567"
+        );
+        assert_eq!(
+            hint("https://example.com/ics?key=0123456789abcdef0123"),
+            "example.com …ef0123"
+        );
+        assert_eq!(
+            hint("https://example.com/a/quite/long/path/s3cret.ics"),
+            "example.com"
+        );
+    }
+
+    /// Settings that can be read and, when told so, not written.
+    #[derive(Default)]
+    struct FakeFile {
+        kept: Mutex<Vec<Source>>,
+        broken: std::sync::atomic::AtomicBool,
+    }
+
+    impl SourcesFile for FakeFile {
+        fn load(&self, _vault: &str) -> Result<Vec<Source>, String> {
+            Ok(self.kept.lock().unwrap().clone())
+        }
+        fn save(&self, _vault: &str, sources: &[Source]) -> Result<(), String> {
+            if self.broken.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err("the disk is full".to_owned());
+            }
+            *self.kept.lock().unwrap() = sources.to_vec();
+            Ok(())
+        }
+    }
+
+    /// A keyring that counts its secrets and, when it is sticky, deletes none.
+    #[derive(Default)]
+    struct Ring {
+        kept: appkit_keyring::MemoryStore,
+        count: std::sync::atomic::AtomicUsize,
+        sticky: bool,
+    }
+
+    impl SecretStore for Ring {
+        fn set(&self, key: &SecretKey, secret: &Secret) -> Result<(), appkit_keyring::Error> {
+            if self.kept.get(key)?.is_none() {
+                self.count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            self.kept.set(key, secret)
+        }
+        fn get(&self, key: &SecretKey) -> Result<Option<Secret>, appkit_keyring::Error> {
+            self.kept.get(key)
+        }
+        fn delete(&self, key: &SecretKey) -> Result<bool, appkit_keyring::Error> {
+            if self.sticky {
+                return Err(appkit_keyring::Error::NoAccess);
+            }
+            let was = self.kept.delete(key)?;
+            if was {
+                self.count.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            Ok(was)
+        }
+    }
+
+    fn key_of(source: &Source) -> SecretKey {
+        SecretKey::new(crate::IDENTITY.app, &format!("ics-{}", source.id)).unwrap()
+    }
+
+    #[test]
+    fn a_change_the_settings_do_not_take_leaves_no_link_behind_and_loses_none() {
+        let file = Arc::new(FakeFile::default());
+        let store = Arc::new(Ring::default());
+        let calendars =
+            Calendars::new(file.clone(), Some(store.clone()), Arc::new(Fake::default()));
+        let source = calendars.add(VAULT, "Work", None, Some(LINK)).unwrap();
+        file.broken.store(true, std::sync::atomic::Ordering::SeqCst);
+
+        let failed = Err(Refused::Failed("the disk is full".to_owned()));
+        assert_eq!(calendars.remove(VAULT, &source.id), failed);
+        // still a source, so its link is still there
+        assert_eq!(calendars.link_of(&source.id).unwrap().as_str(), LINK);
+
+        assert_eq!(
+            calendars.add(VAULT, "Second", None, Some(LINK)).map(|_| ()),
+            failed
+        );
+        assert_eq!(
+            store.count.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "the link of the source that was not kept"
+        );
+    }
+
+    #[test]
+    fn a_link_the_keyring_keeps_keeps_its_source() {
+        let file = Arc::new(FakeFile::default());
+        let store = Arc::new(Ring {
+            sticky: true,
+            ..Ring::default()
+        });
+        let calendars =
+            Calendars::new(file.clone(), Some(store.clone()), Arc::new(Fake::default()));
+        let source = calendars.add(VAULT, "Work", None, Some(LINK)).unwrap();
+        assert!(matches!(
+            calendars.remove(VAULT, &source.id),
+            Err(Refused::Failed(_))
+        ));
+        assert_eq!(
+            calendars.sources(VAULT).unwrap(),
+            std::slice::from_ref(&source)
+        );
+        assert!(store.get(&key_of(&source)).unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn a_source_taken_away_while_it_is_read_leaves_nothing() {
+        let dir = Scratch::new("cal-gone");
+        let fake = Arc::new(Fake::default());
+        fake.answers
+            .lock()
+            .unwrap()
+            .extend([body("one", "1"), body("two", "2")]);
+        let (calendars, _) = hub(dir.path(), fake);
+        let source = added(&calendars, "Work", None, Some(LINK)).await;
+        let first = calendars.content(source.clone(), true).await;
+        let (hub, id) = (Arc::clone(&calendars), source.id.clone());
+        tokio::task::spawn_blocking(move || hub.remove(VAULT, &id).unwrap())
+            .await
+            .unwrap();
+        // the verdict and another answer come after it
+        calendars.judged(first, Verdict::Good);
+        calendars.content(source.clone(), true).await;
+        calendars.keep_good(source.clone(), "late".to_owned());
+        assert!(calendars.memory().held.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_file_that_hangs_is_given_up_and_not_asked_again_before_it_answers() {
+        let dir = Scratch::new("cal-hang");
+        let file = Arc::new(SettingsFile::new(dir.path().to_path_buf(), Arc::default()));
+        let mut calendars = Calendars::new(file, None, Arc::new(Fake::default()));
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let (wait, asked) = (
+            Mutex::new(wait),
+            Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        );
+        let count = Arc::clone(&asked);
+        calendars.file_timeout = Duration::from_millis(50);
+        calendars.read_file = Arc::new(move |_| {
+            if count.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                let _ = wait.lock().unwrap().recv();
+            }
+            Ok("text".to_owned())
+        });
+        let calendars = Arc::new(calendars);
+        let path = dir.path().join("own.ics").to_str().unwrap().to_owned();
+        let source = added(&calendars, "Own", Some(path), None).await;
+        for _ in 0..3 {
+            let got = tokio::time::timeout(
+                Duration::from_secs(10),
+                calendars.content(source.clone(), true),
+            )
+            .await
+            .expect("the read is waited for");
+            assert_eq!(
+                got.error.as_deref(),
+                Some("the file takes too long to read")
+            );
+        }
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+        go.send(()).unwrap();
+        let mut last = None;
+        for _ in 0..200 {
+            last = calendars.content(source.clone(), true).await.text;
+            if last.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(last.as_deref(), Some("text"));
+    }
+
+    #[test]
+    fn a_redirect_goes_to_a_public_https_address_only_and_not_for_ever() {
+        let refused = |link: &str, before, local| {
+            redirect_refused(&reqwest::Url::parse(link).unwrap(), before, local)
+        };
+        assert_eq!(refused("https://example.com/a.ics", 1, false), None);
+        for link in [
+            "https://127.0.0.1/a.ics",
+            "https://10.0.0.1/a.ics",
+            "https://[::1]/a.ics",
+            "https://169.254.169.254/latest",
+            "http://example.com/a.ics",
+        ] {
+            assert!(refused(link, 1, false).is_some(), "{link}");
+        }
+        assert!(refused("https://example.com/a.ics", MAX_REDIRECTS + 1, false).is_some());
+    }
+
+    #[tokio::test]
+    async fn an_answer_without_a_length_is_cut_at_the_limit() {
+        // chunks: no `Content-Length` says beforehand that it is too much
+        let piece = "x".repeat(60_000);
+        let chunk = format!("{:x}\r\n{piece}\r\n", piece.len());
+        let answer = |n: usize| {
+            format!(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{}0\r\n\r\n",
+                chunk.repeat(n)
+            )
+        };
+        let (port, _) = tls_server(vec![answer(4), answer(5)]).await;
+        let ca = include_bytes!("../tests/fixtures/smtp-tls/ca.pem").to_vec();
+        let net = NetFetch::new(&[ca], true).unwrap();
+        let url = reqwest::Url::parse(&format!("https://localhost:{port}/a.ics")).unwrap();
+        let Ok(Fetched::Body { text, .. }) = net.get(&url, &Tags::default()).await else {
+            panic!("no body");
+        };
+        assert_eq!(text.len(), MAX_BYTES);
+        assert_eq!(net.get(&url, &Tags::default()).await, Err(too_big()));
     }
 
     #[tokio::test]

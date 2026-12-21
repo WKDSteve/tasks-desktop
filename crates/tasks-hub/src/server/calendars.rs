@@ -9,13 +9,21 @@ use serde::Deserialize;
 
 use super::*;
 use crate::calendars::{Calendars, Content, Refused, Verdict};
-use crate::engine::EngineError;
+use crate::engine::{Engine, EngineError};
 
 /// The longest window, in days (the engine's `MAX_DAYS`).
 const MAX_DAYS: i64 = 400;
 
 /// The longest request of the engine (`api.MAX_REQUEST_BYTES`; the kit holds it too, but not in public).
 const MAX_REQUEST_BYTES: usize = 256 * 1024;
+
+/// The longest the events may take, all sources together: the links (and files) at the same time, then the engine one
+/// source after the other. A source that has no time left says so and is read with the next question.
+const EVENTS_TIME: Duration = Duration::from_secs(50);
+
+/// The limit of the route in the guard, past its 30 s: a slow link (`calendars::FETCH_TIMEOUT`) and the engine behind it
+/// ended all sources with a 408.
+pub(super) const ROUTE_TIME: Duration = Duration::from_secs(60);
 
 fn not_for_devices() -> Response {
     error_body(
@@ -261,8 +269,13 @@ fn verdict_of(error: EngineError) -> Verdict {
     }
 }
 
-/// What the engine reads out of `text`, or why not.
-async fn read(st: &Shared, window: &Window, text: &str) -> Result<serde_json::Value, Verdict> {
+/// What the engine reads out of `text` before `until`, or why not.
+async fn read(
+    engine: Option<&Arc<dyn Engine>>,
+    until: tokio::time::Instant,
+    window: &Window,
+    text: &str,
+) -> Result<serde_json::Value, Verdict> {
     let unreadable = || Verdict::Unknown("the engine could not read the calendar".to_owned());
     let mut request = json!({ "text": text, "from": window.from, "to": window.to });
     if let Some(tz) = &window.tz {
@@ -277,39 +290,37 @@ async fn read(st: &Shared, window: &Window, text: &str) -> Result<serde_json::Va
             "the calendar is too long to hand to the engine (the request is limited to {MAX_REQUEST_BYTES} bytes)"
         )));
     }
-    let rt = st.rt();
-    let Some(engine) = &rt.engine else {
+    let Some(engine) = engine else {
         return Err(Verdict::Unknown("the engine is not there".to_owned()));
     };
-    let reply = engine
-        .call(Calls::TimeReadIcs, Some(&request))
+    let reply = tokio::time::timeout_at(until, engine.call(Calls::TimeReadIcs, Some(&request)))
         .await
+        .map_err(|_| Verdict::Unknown("the calendars take too long to read".to_owned()))?
         .map_err(verdict_of)?;
     serde_json::from_str(&reply.text).map_err(|_| unreadable())
 }
 
 /// One source of the answer: its events in the window, or why there are none.
 async fn row(
-    st: &Shared,
+    engine: Option<&Arc<dyn Engine>>,
+    until: tokio::time::Instant,
     calendars: &Arc<Calendars>,
     window: &Window,
     mut content: Content,
 ) -> serde_json::Value {
     let mut doc = None;
     if let Some(text) = content.text.clone() {
-        let answer = read(st, window, &text).await;
+        let answer = read(engine, until, window, &text).await;
         if content.candidate {
             let verdict = answer.as_ref().err().cloned().unwrap_or(Verdict::Good);
-            let bad = matches!(verdict, Verdict::Bad(_));
             content = calendars.judged(content, verdict);
             doc = match answer {
                 Ok(doc) => Some(doc),
-                // the text before is still there
-                Err(_) if bad => match content.text.clone() {
-                    Some(before) => read(st, window, &before).await.ok(),
+                // the text before is still there, whether this one is bad or only not judged yet
+                Err(_) => match content.text.clone() {
+                    Some(before) => read(engine, until, window, &before).await.ok(),
                     None => None,
                 },
-                Err(_) => None,
             };
         } else {
             match answer {
@@ -358,9 +369,11 @@ pub(super) async fn calendar_events(
         }
         Err(response) => return response,
     };
+    let until = tokio::time::Instant::now() + EVENTS_TIME;
+    let rt = st.rt();
     let mut rows = Vec::with_capacity(sources.len());
     for content in calendars.contents(sources, window.refresh).await {
-        rows.push(row(&st, &calendars, &window, content).await);
+        rows.push(row(rt.engine.as_ref(), until, &calendars, &window, content).await);
     }
     let doc = json!({
         "kind": "hub.calendar_events",
@@ -393,6 +406,104 @@ mod tests {
         ] {
             assert!(window(Some(bad)).is_err(), "{bad}");
         }
+    }
+
+    /// Reads every text into its own words, except the ones it was told to fail or hang on.
+    struct Reader;
+
+    impl Engine for Reader {
+        fn call<'a>(
+            &'a self,
+            _method: Method,
+            params: Option<&'a serde_json::Value>,
+        ) -> crate::engine::CallFuture<'a> {
+            let text = params.unwrap()["text"].as_str().unwrap().to_owned();
+            Box::pin(async move {
+                match text.as_str() {
+                    "busy" => Err(EngineError::Busy),
+                    "hangs" => std::future::pending().await,
+                    _ => Ok(crate::engine::Reply {
+                        kind: "tasks.time_ics".to_owned(),
+                        text: json!({ "blocks": text, "report": {} }).to_string(),
+                    }),
+                }
+            })
+        }
+    }
+
+    struct NoNet;
+
+    impl crate::calendars::Fetch for NoNet {
+        fn get<'a>(
+            &'a self,
+            _url: &'a reqwest::Url,
+            _tags: &'a crate::calendars::Tags,
+        ) -> appkit_hub::BoxFuture<'a, Result<crate::calendars::Fetched, String>> {
+            Box::pin(async { Err("no network".to_owned()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_text_the_engine_did_not_judge_leaves_the_events_before() {
+        let dir = hub_testkit::scratch::Scratch::new("cal-row");
+        let calendars = Arc::new(Calendars::new(
+            Arc::new(crate::calendars::SettingsFile::new(
+                dir.path().to_path_buf(),
+                Arc::default(),
+            )),
+            None,
+            Arc::new(NoNet),
+        ));
+        let path = dir.path().join("own.ics");
+        std::fs::write(&path, "first").unwrap();
+        let (adding, name) = (Arc::clone(&calendars), path.to_str().unwrap().to_owned());
+        let source = tokio::task::spawn_blocking(move || {
+            adding.add("E:/vault", "Own", Some(&name), None).unwrap()
+        })
+        .await
+        .unwrap();
+        let window = window(Some("from=2026-03-01&to=2026-03-02")).unwrap();
+        let engine: Arc<dyn Engine> = Arc::new(Reader);
+        let ask = |ms: u64| {
+            let (engine, calendars, source) = (&engine, &calendars, source.clone());
+            let window = &window;
+            async move {
+                let content = calendars.content(source, true).await;
+                let until = tokio::time::Instant::now() + Duration::from_millis(ms);
+                row(Some(engine), until, calendars, window, content).await
+            }
+        };
+        let good = ask(5000).await;
+        assert_eq!(
+            (&good["ok"], &good["blocks"]),
+            (&json!(true), &json!("first"))
+        );
+
+        std::fs::write(&path, "busy").unwrap();
+        let busy = ask(5000).await;
+        assert_eq!(
+            (&busy["ok"], &busy["blocks"]),
+            (&json!(false), &json!("first"))
+        );
+
+        // an engine that hangs ends with the time of the route, not with the engine's own
+        std::fs::write(&path, "hangs").unwrap();
+        let hung = tokio::time::timeout(Duration::from_secs(10), ask(100))
+            .await
+            .expect("the time of the route ends the read");
+        assert!(
+            hung["error"].as_str().unwrap().contains("too long"),
+            "{hung}"
+        );
+    }
+
+    #[test]
+    fn the_route_has_time_for_a_slow_link_and_the_engine_behind_it() {
+        let limit = super::super::routes::guard_rules()
+            .long_limit(&crate::IDENTITY.route("calendar_events"));
+        assert_eq!(limit, Some(ROUTE_TIME));
+        assert!(ROUTE_TIME > EVENTS_TIME);
+        assert!(EVENTS_TIME > crate::calendars::FETCH_TIMEOUT + Duration::from_secs(10));
     }
 
     #[test]

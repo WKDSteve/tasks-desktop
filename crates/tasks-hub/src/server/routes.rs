@@ -3539,6 +3539,10 @@ pub(super) fn guard_rules() -> GuardRules {
         crate::IDENTITY.route("activity"),
         crate::engine::SCAN_TIMEOUT + std::time::Duration::from_secs(30),
     )
+    .with_long_path(
+        crate::IDENTITY.route("calendar_events"),
+        super::calendars::ROUTE_TIME,
+    )
     // The phone page (tasks-mobile) under /m/, with its manifest, its worker and the Trusted Types policy it
     // registers the worker with (tasks-mobile/src/lib/worker.ts).
     .with_installable_page("/m", MOBILE_WORKER_POLICY)
