@@ -202,7 +202,7 @@ describe('a page whose hub is gone', () => {
     await vi.waitFor(() => expect(m.app.hubState).toBe('here'));
   });
 
-  it('a page that has the focus when it finds the new hub asks the other tabs at once, with one late listener', async () => {
+  it('a page that has the focus when it finds the new hub asks the other tabs at once, each question with a late listener', async () => {
     const lateAsked: boolean[] = [];
     const m = await page({
       hasFocus: () => true,
@@ -216,14 +216,14 @@ describe('a page whose hub is gone', () => {
     await vi.waitFor(() => expect(m.app.hubState).toBe('replaced'));
     // No focus event came: the question was asked anyway.
     await vi.waitFor(() => expect(lateAsked).toEqual([true]));
-    // Every further focus asks again, but no question listens for a late answer beside the first.
+    // Every further focus asks again, each with its own late listener: the kit ends the one before (app.test.ts).
     await m.app.focused();
     await m.app.focused();
     await settle();
-    expect(lateAsked).toEqual([true, false, false]);
+    expect(lateAsked).toEqual([true, true, true]);
   });
 
-  it('a question to the other tabs that could not be asked leaves no late listener behind', async () => {
+  it('a question to the other tabs that could not be asked is asked again at the next focus', async () => {
     const lateAsked: boolean[] = [];
     let fail = true;
     const m = await page({
@@ -241,7 +241,7 @@ describe('a page whose hub is gone', () => {
     fail = false;
     await m.app.focused();
     await settle();
-    // The question after the failed one listens for a late answer again.
+    // The question after the failed one is asked, with a late listener.
     expect(lateAsked).toEqual([true, true]);
   });
 

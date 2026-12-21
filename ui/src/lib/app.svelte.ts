@@ -7080,32 +7080,20 @@ export class App {
 
   /**
    * The tab got the focus while it waits for a new hub (or found it while it had the focus): an open tab of the page
-   * may hold a session of it by now. A late answer is listened for by one question at a time: the listener of a
-   * question stays until an answer comes, so each focus would leave one more.
+   * may hold a session of it by now. Every question listens for a late answer: the kit ends the listener of the one
+   * before when the next one starts, so a page that asks on each focus holds one late listener.
    */
   private async askForNewSession(): Promise<void> {
     if (this.hubState !== 'replaced' || !this.env.askSession) return;
     let token: string | null;
-    if (this.#lateListening) {
-      token = await this.env.askSession();
-    } else {
-      this.#lateListening = true;
-      try {
-        token = await this.env.askSession((late) => {
-          this.#lateListening = false;
-          void this.pairAgain({ token: late });
-        });
-      } catch {
-        // The question could not be asked: it listens for nothing, and the next focus asks with a listener again.
-        this.#lateListening = false;
-        return;
-      }
-      // Answered in time: the question listens no more.
-      if (token) this.#lateListening = false;
+    try {
+      token = await this.env.askSession((late) => void this.pairAgain({ token: late }));
+    } catch {
+      // The question could not be asked: the next focus asks again.
+      return;
     }
     if (token) await this.pairAgain({ token });
   }
-  #lateListening = false;
 
   /**
    * The hub refused the session (a 401). When another hub answers than the one of this page, that is `newHub` and the

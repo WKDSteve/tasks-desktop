@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ApiError, type FinishedQuery, type HubArea, type HubAreas, type OpsRequest, type VaultList } from './api';
 import { buildContextMenu } from 'appkit-ui/contextmenu';
+import { askForSession } from 'appkit-ui/handoff';
 import { createContextRegistry, tagTarget } from './context';
 import { App, EXCHANGE_RETRIES, FIRST_READ_RETRIES, LAYOUT_VIEWS, type Env } from './app.svelte';
 import type { CachedList } from './cache';
@@ -716,6 +717,45 @@ describe('App', () => {
     late('handed');
     expect(session.get('tasks-desktop.session')).toBe('handed');
     await vi.waitFor(() => expect(app.phase).not.toBe('needs_pairing'));
+    app.stop();
+  });
+
+  it('asking again on each focus holds one late listener, and the last question still takes its late answer', async () => {
+    const listeners = new Set<(event: { data: unknown }) => void>();
+    const posted: { ask: string }[] = [];
+    const channel = {
+      postMessage: (message: unknown) => void posted.push(message as { ask: string }),
+      addEventListener: (_type: 'message', listener: (event: { data: unknown }) => void) => void listeners.add(listener),
+      removeEventListener: (_type: 'message', listener: (event: { data: unknown }) => void) => void listeners.delete(listener),
+    };
+    let n = 0;
+    let waited = 0;
+    // The question of the kit as main.ts asks it; its wait ends at once.
+    const askSession = (onLate?: (token: string) => void): Promise<string | null> =>
+      askForSession({
+        channel,
+        random: () => new Uint8Array(16).fill(++n),
+        setTimeout: (run) => queueMicrotask(() => (run(), (waited += 1))),
+        clearTimeout: () => {},
+        ...(onLate ? { onLate } : {}),
+      });
+    const { app, hub } = make({ token: 't', askSession });
+    await app.start(null);
+    hub.instance = 'another';
+    hub.onUnauthorized();
+    await vi.waitFor(() => expect(app.hubState).toBe('replaced'));
+    for (let i = 1; i <= 3; i += 1) {
+      await app.focused();
+      await vi.waitFor(() => expect(waited).toBe(i));
+    }
+    expect(posted).toHaveLength(3);
+    expect(listeners.size).toBe(1);
+    // The kit takes a token of 16 characters or more only.
+    const shared = 'session-of-an-open-tab';
+    for (const listener of [...listeners]) listener({ data: { appkitSession: 1, answer: posted[2]!.ask, token: shared } });
+    await vi.waitFor(() => expect(app.hubState).toBe('here'));
+    expect(hub.token).toBe(shared);
+    expect(listeners.size).toBe(0);
     app.stop();
   });
 
