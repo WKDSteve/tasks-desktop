@@ -217,23 +217,25 @@ for (const theme of ['light', 'dark'] as const) {
     mkdirSync(dirname(dayFile()), { recursive: true });
     writeFileSync(
       dayFile(),
-      ['- all-day vacation', '- 09:00-10:00 meeting: Alpha', '- 10:00-11:00 internal_call: Beta', '- 12:00-12:30 lunch_break', ''].join('\n'),
+      ['- all-day vacation', '- 09:00-10:00 meeting: Alpha', '- 10:00-11:00 internal_call: Beta', '- 12:00-12:30 lunch_break', '- 13:00-13:30 online_training: Course', ''].join('\n'),
     );
     await page.addInitScript((th) => localStorage.setItem('tasks-desktop.theme', th), theme);
     const problems = await pair(page, '/#view=calendar');
     await page.getByRole('combobox', { name: 'Show' }).selectOption('day');
     await expect(page.locator('[data-timegrid="day"]')).toBeVisible();
     const entries = page.locator('[data-timegrid="day"] .entry[data-time-entry]');
-    await expect(entries).toHaveCount(3);
+    await expect(entries).toHaveCount(4);
     await expect(entries.nth(0)).toHaveClass(/tc-work_time/);
     await expect(entries.nth(1)).toHaveClass(/tc-work_time/);
     await expect(entries.nth(2)).toHaveClass(/tc-break/);
     await expect(entries.nth(0)).toContainText('M ');
     await expect(entries.nth(1)).toContainText('I ');
     await expect(entries.nth(2)).toContainText('L ');
+    await expect(entries.nth(3)).toHaveClass(/tc-work_time/);
+    await expect(entries.nth(3)).toContainText('OT ');
     await expect(page.locator('[data-time-legend]')).toContainText('Remote customer call');
     // the day view names every type of the day on its own (the week adds the types that count as work up)
-    await expect(page.locator('[data-time-sums]').first()).toContainText('Meeting: 1:00 h · Internal call: 1:00 h · Lunch break: 0:30 h');
+    await expect(page.locator('[data-time-sums]').first()).toContainText('Meeting: 1:00 h · Internal call: 1:00 h · Online training: 0:30 h · Lunch break: 0:30 h');
     await expectAccessible(page, `the types in the grid (${theme})`);
 
     await page.locator('[data-time-new]').click();
@@ -241,7 +243,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(form).toBeVisible();
     const choice = form.locator('[data-time-type]');
     await expect(choice.locator('optgroup')).toHaveCount(4);
-    await expect(choice.locator('optgroup').first().locator('option')).toHaveCount(5);
+    await expect(choice.locator('optgroup').first().locator('option')).toHaveCount(7);
     await choice.selectOption('customer_call');
     await form.locator('[data-time-start]').fill('15:00');
     await form.locator('[data-time-end]').fill('15:30');
