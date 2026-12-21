@@ -2,8 +2,10 @@
 //! the address. The address is a secret, so the state never holds it; it is told on the word of the person
 //! (`{ "address": true }`) and after it was made.
 //!
-//! Not for devices: the address leads to this PC only, and a phone has no business with its secret. The guard lets no
+//! Not for devices: a paired phone neither reads the secret nor opens the address to the network. The guard lets no
 //! paired phone through to this route; the handlers refuse one all the same (the second wall).
+
+use std::net::Ipv4Addr;
 
 use serde::Deserialize;
 
@@ -40,6 +42,8 @@ fn of_hub(st: &Shared) -> Result<(Arc<TimeFeed>, String), Response> {
 enum Order {
     /// Switch it on, or change what it shows.
     On(Wish),
+    /// Answer at this address of the PC in the local network too; `null`: on this PC only.
+    Net(Option<Ipv4Addr>),
     /// `true`: a new address; the old one is dead.
     Renew(bool),
     /// `true`: switch it off and forget the address.
@@ -61,7 +65,9 @@ async fn answer(
         let mut doc = feed.view(&vault)?;
         doc["kind"] = json!("hub.time_feed");
         if with_address {
-            doc["address"] = json!(feed.address(&vault)?);
+            let (here, net) = feed.address(&vault)?;
+            doc["address"] = json!(here);
+            doc["net_address"] = json!(net);
         }
         Ok(doc)
     })
@@ -95,8 +101,9 @@ pub(super) async fn time_feed_get(
     }
 }
 
-/// `POST /api/tasks/time_feed` `{ "on": { back, ahead, titles } }`, `{ "renew": true }`, `{ "off": true }` or
-/// `{ "address": true }`. The answer is the state afterwards, with the `address` unless it is off.
+/// `POST /api/tasks/time_feed` `{ "on": { back, ahead, titles } }`, `{ "net": "192.168.1.5" }` (one of the
+/// `choices` of the state; `null`: on this PC only), `{ "renew": true }`, `{ "off": true }` or `{ "address": true }`. The
+/// answer is the state afterwards, with the `address` (and the `net_address`) unless it is off.
 pub(super) async fn time_feed_set(
     State(st): State<Arc<Shared>>,
     caller: Option<axum::Extension<Caller>>,
@@ -111,13 +118,14 @@ pub(super) async fn time_feed_set(
     };
     match serde_json::from_slice::<Order>(&body) {
         Ok(Order::On(wish)) => answer(feed, vault, true, move |f, v| f.on(v, wish)).await,
+        Ok(Order::Net(net)) => answer(feed, vault, true, move |f, v| f.net(v, net)).await,
         Ok(Order::Renew(true)) => answer(feed, vault, true, TimeFeed::renew).await,
         Ok(Order::Off(true)) => answer(feed, vault, false, TimeFeed::off).await,
         Ok(Order::Address(true)) => answer(feed, vault, true, |_, _| Ok(())).await,
         _ => error_body(
             StatusCode::BAD_REQUEST,
             "bad_request",
-            "the body is { on } or { renew: true } or { off: true } or { address: true }",
+            "the body is { on } or { net } or { renew: true } or { off: true } or { address: true }",
         ),
     }
 }

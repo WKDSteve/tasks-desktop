@@ -60,6 +60,7 @@
   let shortcutOpen = $state(false);
   let installOpen = $state(false);
   let engineVarsOpen = $state(false);
+  let calendarAddressOpen = $state(false);
   /** The dialog Options is open on this tab; null: closed. */
   let optionsOpen = $state<OptionSection | null>(null);
   // These dialogs are loaded when they are first opened (the main chunk has a budget) and kept from then on (`Lazy`).
@@ -769,6 +770,17 @@
                   onselect: () => (app.mailAccountOpen = true),
                 },
               ]),
+          // the calendar entries under an address (not the web variant), and whether the local network reaches it
+          ...(app.canExportTime
+            ? [
+                {
+                  kind: 'action' as const,
+                  label: t('menu.calendar_address'),
+                  hint: t('hint.item.menu.calendar_address'),
+                  onselect: () => (calendarAddressOpen = true),
+                },
+              ]
+            : []),
           { kind: 'section', label: t('menu.sec.export') },
           { kind: 'info', label: t('menu.export_where') },
           ...(fromDisk
@@ -1190,6 +1202,13 @@
     load={() => import('./views/EngineVarsDialog.svelte')}
     extra={{ open: engineVarsOpen, onclose: () => (engineVarsOpen = false) }}
     onfailed={() => (engineVarsOpen = false)}
+  />
+  <Lazy
+    {app}
+    when={calendarAddressOpen}
+    load={() => import('./views/CalendarAddressDialog.svelte')}
+    extra={{ open: calendarAddressOpen, onclose: () => (calendarAddressOpen = false) }}
+    onfailed={() => (calendarAddressOpen = false)}
   />
   <Lazy
     {app}

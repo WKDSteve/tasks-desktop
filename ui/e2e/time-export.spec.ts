@@ -42,7 +42,7 @@ test.afterEach(async ({ request }) => {
   expect(forgotten.ok()).toBe(true);
 });
 
-async function open(page: Page): Promise<string[]> {
+async function open(page: Page, start = (): Promise<void> => page.locator('[data-worktime-export]').click()): Promise<string[]> {
   const problems: string[] = [];
   page.on('console', (m) => {
     if ((m.type() === 'error' || m.type() === 'warning') && !isMachineFault(m.text())) problems.push(`${m.type()}: ${m.text()}`);
@@ -51,7 +51,7 @@ async function open(page: Page): Promise<string[]> {
   await watchViolations(page);
   await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
   await page.goto('/#view=worktime');
-  await page.locator('[data-worktime-export]').click();
+  await start();
   return problems;
 }
 
@@ -108,7 +108,7 @@ test('worktime: the address on this PC gives a calendar program the entries, and
   const feed = page.getByRole('region', { name: 'As an address on this PC' });
   await expect(feed.locator('[data-time-feed-state]')).toContainText('The address is off', { timeout: WRITE_BUDGET });
   await feed.locator('[data-time-feed-on]').click();
-  const field = feed.locator('[data-time-feed-address]');
+  const field = feed.locator('[data-time-feed-address="here"]');
   await expect(field).toHaveValue(/^http:\/\/127\.0\.0\.1:\d+\/feed\/[0-9a-f]{64}\.ics$/, { timeout: WRITE_BUDGET });
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme });
@@ -149,6 +149,53 @@ test('worktime: the address on this PC gives a calendar program the entries, and
   await expect(feed.locator('[data-time-feed-state]')).toContainText('The address is off', { timeout: WRITE_BUDGET });
   await expect.poll(() => request.get(renewed).then(() => 'answers', () => 'gone'), { timeout: WRITE_BUDGET }).toBe('gone');
 
+  expect(await violations(page)).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+test('Options: the calendar address answers in the local network only when an address is chosen and confirmed', async ({ page }) => {
+  // Everything is the real hub but its addresses and the word that opens one: no test listens in the network of this machine.
+  const orders: unknown[] = [];
+  let at: string | null = null;
+  await page.route('**/api/tasks/time_feed', async (route) => {
+    const order = route.request().postDataJSON() as Record<string, unknown> | null;
+    if (order !== null) orders.push(order);
+    const isNet = order !== null && 'net' in order;
+    if (isNet) at = order['net'] as string | null;
+    const reply = await route.fetch(isNet ? { postData: JSON.stringify({ address: true }) } : {}).catch(() => null);
+    if (reply === null) return;
+    const doc = (await reply.json()) as Record<string, unknown>;
+    doc['net'] = { at, choices: [{ address: '192.168.1.5', name: 'WLAN' }], error: null };
+    if (at !== null && typeof doc['address'] === 'string') doc['net_address'] = doc['address'].replace('127.0.0.1', at);
+    await route.fulfill({ response: reply, json: doc }).catch(() => undefined);
+  });
+  const problems = await open(page, async () => {
+    await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Calendar address ...' }).click();
+  });
+  const dialog = page.getByRole('dialog', { name: 'Calendar address' });
+  await expect(dialog.locator('[data-time-feed-state]')).toContainText('The address is off', { timeout: WRITE_BUDGET });
+  await expect(dialog).toContainText('Switch the address on first');
+  await dialog.locator('[data-time-feed-on]').click();
+  const here = dialog.getByRole('radio', { name: 'Only on this PC' });
+  await expect(here).toBeChecked({ timeout: WRITE_BUDGET });
+  await expect(dialog.locator('[data-time-feed-address="net"]')).toHaveCount(0);
+
+  await dialog.getByRole('radio', { name: /192\.168\.1\.5 \(WLAN\)/ }).check();
+  expect(orders).toHaveLength(1);
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect(dialog.locator('[data-time-feed-address="net"]')).toHaveValue(/^http:\/\/192\.168\.1\.5:\d+\/feed\//, { timeout: WRITE_BUDGET });
+  expect(orders[1]).toEqual({ net: '192.168.1.5' });
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expectAccessible(page, `the calendar address in the network, ${colorScheme}`);
+  }
+
+  await here.check();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect(dialog.locator('[data-time-feed-address="net"]')).toHaveCount(0, { timeout: WRITE_BUDGET });
+  await dialog.locator('[data-calendar-address-close]').click();
+  await expect(dialog).toBeHidden();
   expect(await violations(page)).toEqual([]);
   expect(problems).toEqual([]);
 });

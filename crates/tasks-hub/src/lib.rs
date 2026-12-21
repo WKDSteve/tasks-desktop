@@ -27,6 +27,7 @@ pub mod keeprunning;
 pub mod loginentry;
 pub mod mail;
 pub mod meetings;
+pub mod net_address;
 pub mod newvault;
 pub mod notices;
 pub mod precompress;

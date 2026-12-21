@@ -663,6 +663,7 @@ const en = {
   'areas.row': 'Area {area}',
   'menu.save_manual': 'Save fields with a button',
   'menu.engine_vars': 'Engine variables ...',
+  'menu.calendar_address': 'Calendar address ...',
   'menu.mail_account': 'Mail account ...',
   'mail_account.saved': 'The mail account is saved.',
   'mail_account.password_removed': 'The password is deleted from the keyring.',

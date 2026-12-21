@@ -231,17 +231,20 @@ export class FakeHub {
     return { from: query.from, to: query.to, sources: this.calendarRead };
   };
   /** The calendar address (`time_feed`); null: the hub has none. Each new one counts up (`.../feed/1.ics`). */
-  timeFeedDoc: TimeFeedState | null = { feed: null, keyring: true, error: null, asked: null, address: null };
+  timeFeedDoc: TimeFeedState | null = { feed: null, keyring: true, error: null, asked: null, address: null, netAddress: null, net: { at: null, choices: [{ address: '192.168.1.5', name: 'WLAN' }], error: null } };
   timeFeedOrders: TimeFeedOrder[] = [];
   private timeFeeds = 0;
-  timeFeed = async (): Promise<TimeFeedState | null> => (this.timeFeedDoc ? { ...this.timeFeedDoc, address: null } : null);
+  timeFeed = async (): Promise<TimeFeedState | null> => (this.timeFeedDoc ? { ...this.timeFeedDoc, address: null, netAddress: null } : null);
   setTimeFeed = async (order: TimeFeedOrder): Promise<TimeFeedState> => {
     this.timeFeedOrders.push(order);
     if (!this.timeFeedDoc) throw new ApiError(404, 'no_time_feed', 'this hub has no calendar address');
     if ('renew' in order || ('on' in order && this.timeFeedDoc.feed === null)) this.timeFeeds += 1;
     if ('on' in order) this.timeFeedDoc = { ...this.timeFeedDoc, feed: order.on };
-    if ('off' in order) this.timeFeedDoc = { ...this.timeFeedDoc, feed: null };
-    return { ...this.timeFeedDoc, address: 'off' in order ? null : `http://127.0.0.1:41000/feed/${this.timeFeeds}.ics` };
+    const net = this.timeFeedDoc.net;
+    if ('net' in order && net) this.timeFeedDoc = { ...this.timeFeedDoc, net: { ...net, at: order.net, error: null } };
+    if ('off' in order) this.timeFeedDoc = { ...this.timeFeedDoc, feed: null, net: net && { ...net, at: null, error: null } };
+    const at = (ip: string | null | undefined): string | null => ('off' in order || !ip ? null : `http://${ip}:41000/feed/${this.timeFeeds}.ics`);
+    return { ...this.timeFeedDoc, address: at('127.0.0.1'), netAddress: at(this.timeFeedDoc.net?.at) };
   };
   /** The mail account (`mail_account`); null: the hub has none to offer. The passwords it was given, in order. */
   mailAccountDoc: MailAccount | null = null;

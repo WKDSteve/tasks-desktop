@@ -1,8 +1,9 @@
 //! The calendar entries under an address of this PC, against the real engine over a copy of the fixture vault: off at
 //! first, then a program that subscribes reads the entries (no title unasked), hears that nothing changed, and gets
-//! what changed; a wrong address, a renewed one, one switched off and another address of this machine get nothing.
+//! what changed; a wrong address, a renewed one, one switched off and another address of this machine get nothing. On a
+//! word of its own it answers at one more address (`127.0.0.2` here, so that no test listens in a real network).
 
-use std::net::{IpAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -13,6 +14,7 @@ use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
 use tasks_hub::classes::AreaPolicy;
 use tasks_hub::engine::Engine;
+use tasks_hub::net_address::NetAddress;
 use tasks_hub::server::{start_with, Extras, HubStatus, Limits, ServerConfig, WatchConfig};
 use tasks_hub::store::RefreshOptions;
 use tasks_hub::time_feed::TimeFeed;
@@ -49,6 +51,33 @@ fn other_address() -> Option<IpAddr> {
     (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
 }
 
+/// What stands for the address of this PC in the local network.
+const NET: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 2);
+
+fn net_addresses() -> Vec<NetAddress> {
+    vec![NetAddress {
+        address: NET,
+        name: "stub".to_owned(),
+    }]
+}
+
+/// The first line of the answer at `NET`; none: nothing listens there.
+async fn at_net(port: u16, path: &str, host: &str) -> Option<String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let work = async {
+        let mut stream = tokio::net::TcpStream::connect((NET, port)).await.ok()?;
+        let head = format!("GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\n\r\n");
+        stream.write_all(head.as_bytes()).await.ok()?;
+        let mut text = String::new();
+        stream.read_to_string(&mut text).await.ok()?;
+        text.lines().next().map(str::to_owned)
+    };
+    tokio::time::timeout(Duration::from_secs(10), work)
+        .await
+        .ok()
+        .flatten()
+}
+
 #[tokio::test]
 async fn a_program_reads_the_entries_at_the_address_and_nobody_without_it() {
     let dir = Scratch::new("real-time-feed");
@@ -64,7 +93,8 @@ async fn a_program_reads_the_entries_at_the_address_and_nobody_without_it() {
         dir.join("settings"),
         Arc::default(),
         Some(Arc::new(appkit_keyring::MemoryStore::new())),
-    );
+    )
+    .with_addresses(net_addresses);
     let server = start_with(
         ServerConfig {
             devices: None,
@@ -205,6 +235,47 @@ async fn a_program_reads_the_entries_at_the_address_and_nobody_without_it() {
         .await;
         assert!(!matches!(came, Ok(Ok(_))), "{ip} answers");
     }
+
+    // the network only on a word of its own, and only an address this PC has
+    let (feed_port, path) = parts(&address);
+    assert_eq!(at_net(feed_port, &path, "127.0.0.2").await, None);
+    for other in ["0.0.0.0", "127.0.0.1", "192.168.77.77", "::"] {
+        let (status, doc) = ask("POST", json!({ "net": other })).await;
+        assert_eq!(status, 400, "{other}: {doc}");
+    }
+    let (status, doc) = ask("POST", json!({ "net": "127.0.0.2" })).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["address"], address.as_str(), "{doc}");
+    assert_eq!(
+        doc["net_address"],
+        address.replace("127.0.0.1", "127.0.0.2"),
+        "{doc}"
+    );
+    // macOS has no 127.0.0.2 of its own to listen at
+    if !cfg!(target_os = "macos") {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let first = loop {
+            if let Some(line) = at_net(feed_port, &path, "127.0.0.2").await {
+                break line;
+            }
+            assert!(Instant::now() < deadline, "nothing answers at {NET}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        };
+        assert_eq!(first, "HTTP/1.1 200 OK");
+        for (path, host) in [(path.as_str(), "127.0.0.1"), ("/", "127.0.0.2")] {
+            let line = at_net(feed_port, path, host).await;
+            assert_eq!(line.as_deref(), Some("HTTP/1.1 404 Not Found"), "{host}");
+        }
+    }
+    assert_eq!(fetch(&address, "GET", &[]).await.status, 200);
+    let (_, doc) = ask("POST", json!({ "net": null })).await;
+    assert_eq!(doc["net_address"], Value::Null, "{doc}");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while at_net(feed_port, &path, "127.0.0.2").await.is_some() {
+        assert!(Instant::now() < deadline, "it still answers at {NET}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(fetch(&address, "GET", &[]).await.status, 200);
 
     // a new address, with the titles: the old one is dead
     let (_, doc) = ask("POST", json!({ "on": { "titles": "full" } })).await;

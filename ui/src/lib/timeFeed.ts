@@ -9,6 +9,16 @@ export interface TimeFeedWish {
   titles: 'busy' | 'full';
 }
 
+/** Where in the local network the address answers too; only when the person said so. */
+export interface TimeFeedNet {
+  /** The address of this PC it answers at; null: on this PC only. */
+  at: string | null;
+  /** The addresses of this PC in local networks now, with the name of the network card. */
+  choices: { address: string; name: string }[];
+  /** Why it does not answer there now. */
+  error: string | null;
+}
+
 export interface TimeFeedState {
   /** null: the address is off. */
   feed: TimeFeedWish | null;
@@ -20,13 +30,27 @@ export interface TimeFeedState {
   asked: string | null;
   /** Only in the answer that tells it. */
   address: string | null;
+  /** The same in the local network, where it answers there. */
+  netAddress: string | null;
+  /** null: a hub that answers on this PC only. */
+  net: TimeFeedNet | null;
 }
 
-/** What the hub is told: switch it on or change it, make a new address, switch it off, or tell the address. */
-export type TimeFeedOrder = { on: TimeFeedWish } | { renew: true } | { off: true } | { address: true };
+/** What the hub is told: switch it on or change it, answer in the local network too (null: no more), make a new address, switch it off, or tell the address. */
+export type TimeFeedOrder = { on: TimeFeedWish } | { net: string | null } | { renew: true } | { off: true } | { address: true };
 
 const record = (doc: unknown): Record<string, unknown> | null => (typeof doc === 'object' && doc !== null ? (doc as Record<string, unknown>) : null);
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+function parseNet(doc: unknown): TimeFeedNet | null {
+  const n = record(doc);
+  if (n === null) return null;
+  const choices = (Array.isArray(n['choices']) ? n['choices'] : []).flatMap((c: unknown) => {
+    const address = text(record(c)?.['address']);
+    return address === null ? [] : [{ address, name: text(record(c)?.['name']) ?? '' }];
+  });
+  return { at: text(n['at']), choices, error: text(n['error']) };
+}
 
 /** What the hub answers, or null for anything else. */
 export function parseTimeFeed(doc: unknown): TimeFeedState | null {
@@ -37,5 +61,5 @@ export function parseTimeFeed(doc: unknown): TimeFeedState | null {
     f !== null && typeof f['back'] === 'number' && typeof f['ahead'] === 'number'
       ? { back: f['back'], ahead: f['ahead'], titles: f['titles'] === 'full' ? 'full' : 'busy' }
       : null;
-  return { feed, keyring: d['keyring'] === true, error: text(d['error']), asked: text(d['asked']), address: text(d['address']) };
+  return { feed, keyring: d['keyring'] === true, error: text(d['error']), asked: text(d['asked']), address: text(d['address']), netAddress: text(d['net_address']), net: parseNet(d['net']) };
 }

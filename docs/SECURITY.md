@@ -27,7 +27,7 @@ Every request goes through one guard, in this order. A refusal stops there.
 | 8 | a mutation is `application/json` | 415 | no form posts |
 
 Around that: the server binds loopback only and refuses any other address (the one other listener, for a calendar
-program, is off by default and loopback only too, see `time_feed` below);
+program, is off by default and on loopback too, unless the person opens it to the local network, see `time_feed` below);
 at most 64 connections; a client has 10 s to send its request head; the
 request line and headers together are at most 8 KiB; a request has 30 s.
 
@@ -1079,14 +1079,21 @@ A calendar program has no session, so it cannot ask the hub. When the person swi
 entries as `.ics` at `http://127.0.0.1:<port>/feed/<token>.ics`. The guard of the hub is not opened for it, and nothing
 else can be reached there.
 
-- **Loopback only:** it binds `127.0.0.1` on a port of its own that stays the same. No setting makes it listen on
-  another address.
+- **Loopback:** it binds `127.0.0.1` on a port of its own that stays the same.
+- **The local network only on a second word** (Options › *Calendar address*, `net` in the settings of the feed; off by
+  default, and off again when the feed is switched off). Then a listener of its own binds **one** address of this PC that
+  the person chose, on the same port. Only a private IPv4 address (RFC 1918) that this PC has at that moment is taken,
+  checked again before every bind: never `0.0.0.0`, a public or a Tailscale address. A program that asks from an address
+  that is not private is hung up on. Its limits are its own, so nobody in the network uses up those of this PC. The rest of
+  the hub stays on loopback. **That way is plain `http`:** whoever reads along in that network learns the token and the
+  entries; the dialog says so, and *New address* ends a token that got around.
 - **The token** is 256 random bits, compared in constant time. It is kept in the keyring of the system only (account
   `feed-<id>`), never in the settings, a log or an error; a system without a keyring has no address. The state of the
   route does not hold the address; it is told when it was just made or on request. A new address ends the old one and
   its open connections at once, and so does switching off, which also deletes the token.
 - **Everything else gets the same `404`:** a wrong token, another path, a query, another `Host` than `127.0.0.1:<port>`
-  or `localhost:<port>` (DNS rebinding), a request with an `Origin` or from a page of another site.
+  or `localhost:<port>` (in the network: than the chosen address and port; DNS rebinding), a request with an
+  `Origin` or from a page of another site.
 - **Limits:** a head of at most 8 KiB within 10 s, 8 connections at a time, 60 answers a minute, and wrong requests are
   counted apart so that they do not use up those; the engine is asked only when an entry changed or an hour began.
   Only `GET` and `HEAD`; `ETag` and `Last-Modified` keep a program from fetching the same text again.

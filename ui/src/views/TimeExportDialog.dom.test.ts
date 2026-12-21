@@ -150,7 +150,7 @@ describe('the address on this PC', () => {
   it('does not show the address of a feed that was on before it is asked for', async () => {
     const m = make({ token: 't' });
     made = m;
-    m.hub.timeFeedDoc = { feed: { back: 1, ahead: 2, titles: 'full' }, keyring: true, error: 'the port is taken', asked: null, address: null };
+    m.hub.timeFeedDoc = { feed: { back: 1, ahead: 2, titles: 'full' }, keyring: true, error: 'the port is taken', asked: null, address: null, netAddress: null, net: null };
     await m.app.start(null);
     const root = document.createElement('div');
     document.body.append(root);
@@ -177,7 +177,7 @@ describe('the address on this PC', () => {
   it('has nothing to switch on without a keyring, and is not there without the route', async () => {
     const m = make({ token: 't' });
     made = m;
-    m.hub.timeFeedDoc = { feed: null, keyring: false, error: null, asked: null, address: null };
+    m.hub.timeFeedDoc = { feed: null, keyring: false, error: null, asked: null, address: null, netAddress: null, net: null };
     await m.app.start(null);
     const root = document.createElement('div');
     document.body.append(root);

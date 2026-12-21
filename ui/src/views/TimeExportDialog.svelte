@@ -191,7 +191,7 @@
     </div>
   </form>
   {#if open}
-    <TimeFeedSection {app} {moment} />
+    <TimeFeedSection {app} />
   {/if}
 </dialog>
 

@@ -666,6 +666,7 @@ const de: Record<MainKey, string> = {
   'areas.row': 'Bereich {area}',
   'menu.save_manual': 'Felder mit Knopf speichern',
   'menu.engine_vars': 'Engine-Variablen ...',
+  'menu.calendar_address': 'Kalender-Adresse ...',
   'menu.mail_account': 'Mail-Konto ...',
   'mail_account.saved': 'Das Mail-Konto ist gespeichert.',
   'mail_account.password_removed': 'Das Passwort ist aus dem Schlüsselbund gelöscht.',
