@@ -15,7 +15,7 @@
   import { gridOf, heatLevel, monthsOf, periodOf, stepPeriod } from '../lib/taskCalendar';
   import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries } from '../lib/timeEntries';
   import TimeLegend from './TimeLegend.svelte';
-  import { countsAsWork, infoOf, typeLabel } from '../lib/timeTypes';
+  import { categoryLabel, countsAsWork, infoOf, typeLabel } from '../lib/timeTypes';
   import { minDrawnMinutes, stepOf } from '../lib/gridStep';
   import { endNow, LUNCH_MAX, LUNCH_MIN, lunchBreak, lunchMinutesOf, openEnd, runningAt } from '../lib/timeEnd';
   import { lunchLength, setLunchLength } from '../lib/lunchLength.svelte';
@@ -83,6 +83,16 @@
   const workOf = (day: string): number => dayRows.get(day)?.work ?? 0;
   const most = $derived(Math.max(0, ...(stats?.days ?? []).map((d) => d.work)));
   const workTotal = $derived((stats?.totals ?? []).filter((x) => countsAsWork(app.timeBook, x.type)).reduce((n, x) => n + x.minutes, 0));
+  // the sums per category of the window, as the engine counted them (`by_category`): work time, breaks, absences
+  const categoryText = $derived(
+    (stats?.by_category ?? [])
+      .filter((x) => x.minutes > 0 || x.days > 0)
+      .map((x) => {
+        const type = categoryLabel(app.timeBook, x.category, app.lang) ?? x.category;
+        return x.minutes > 0 ? t('time.sum.minutes', { type, hours: hoursText(x.minutes) }) : t('time.sum.days', { type, n: x.days });
+      })
+      .join(' · '),
+  );
   // the days of the window the engine shows an absence on (day-long or timed), each day once
   const absentDays = $derived((stats?.days ?? []).filter((d) => absencesOf(d.period).length > 0).length);
   // the engine names a day file once per line it could not read
@@ -437,6 +447,7 @@
         {#if failed}<span data-worktime-failed> · {t('worktime.failed')}</span>{/if}
         {#if problemFiles > 0}<span data-worktime-problems> · {t('worktime.problems', { n: problemFiles })}</span>{/if}
       </p>
+      {#if categoryText !== ''}<p class="status" data-worktime-categories>{categoryText}</p>{/if}
     {/if}
   </header>
 

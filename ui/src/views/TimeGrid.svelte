@@ -442,7 +442,7 @@
         {#each time.allDay.get(day) ?? [] as e (e.id)}
           <li>
             <button type="button" class="chip time {colourClass(app.timeBook, e.type)}" data-time-entry={e.id} title={entryLabel(e)} onclick={() => openEntry(e)}>
-              <span class="sr-only">{entryLabel(e)}</span><span aria-hidden="true">▤ {e.reason ? t(`time.reason.${e.reason}` as Key) : typeName(e.type)}{e.title ? ` · ${e.title}` : ''}</span>
+              <span class="sr-only">{entryLabel(e)}</span><span aria-hidden="true">▤ {markOf(e.type) ? `${markOf(e.type)} ` : ''}{e.reason ? t(`time.reason.${e.reason}` as Key) : typeName(e.type)}{e.title ? ` · ${e.title}` : ''}</span>
             </button>
           </li>
         {/each}

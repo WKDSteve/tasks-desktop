@@ -36,7 +36,7 @@
   import type { MeetingEntry, TimeEntries, TimeEntryItem } from '../lib/contract';
   import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries, sumsOf, type TimeNear } from '../lib/timeEntries';
   import TimeLegend from './TimeLegend.svelte';
-  import { colourClass, typeGroups, typeLabel, workMinutes } from '../lib/timeTypes';
+  import { colourClass, MARKED_TYPES, typeGroups, typeLabel, workMinutes } from '../lib/timeTypes';
   import { GRIDS, minDrawnMinutes, type GridName } from '../lib/gridStep';
   import { calendarGrid, setCalendarGrid } from '../lib/calendarGrid.svelte';
   import { filterMeetings, meetingsByDay, NO_FILTER, placeSign, type MeetingFilter } from '../lib/timeGrid';
@@ -153,6 +153,7 @@
   /** The minutes of work of a day, as the engine counted them (the month shows this one sum). */
   const workOf = (day: string): number => workMinutes(app.timeBook, sumsOf(timeSums, day));
   const typeName = (type: string): string => typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
+  const markOf = (type: string): string => (MARKED_TYPES.has(type) ? t(`time.mark.${type}` as Key) : '');
   const near = (): TimeNear | null => (timeDoc === null ? null : { days, items: timeDoc.items });
   const openTime = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e, near());
   const newTime = (day: string): void => app.openTimeEntry(emptyForm(app.timeArea, day), null, near());
@@ -614,7 +615,7 @@
                       <li>
                         <button type="button" class="chip time {colourClass(app.timeBook, e.type)}" data-time-entry={e.id} onclick={() => openTime(e)}>
                           <span class="sr-only">{typeName(e.type)}: </span>
-                          <span aria-hidden="true">▤</span>
+                          <span aria-hidden="true">▤{markOf(e.type) ? ` ${markOf(e.type)}` : ''}</span>
                           <span class="chip-title">{e.reason ? t(`time.reason.${e.reason}` as Key) : typeName(e.type)}{e.title ? ` · ${e.title}` : ''}</span>
                         </button>
                       </li>

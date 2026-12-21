@@ -206,3 +206,28 @@ test('worktime: an open entry of today counts up to now, runs in the plan, and "
   expect(await violations(page)).toEqual([]);
   expect(problems).toEqual([]);
 });
+
+// The categories of the engine in the month: the total counts the types that count as work time (not the lunch break),
+// the sums per category stand under it, a day of PTO is marked as an absence; light and dark, no finding of axe.
+for (const theme of ['light', 'dark'] as const) {
+  test(`worktime: the sums per category and a day of PTO (${theme})`, async ({ page }) => {
+    mkdirSync(dirname(dayFile()), { recursive: true });
+    writeFileSync(
+      dayFile(),
+      ['---', `date: ${today()}`, '---', '', '- 09:00-10:00 meeting: Alpha', '- 10:00-11:00 customer_call: Beta', '- 12:00-12:30 lunch_break', '- all-day pto', ''].join('\n'),
+    );
+    await page.addInitScript((th) => localStorage.setItem('tasks-desktop.theme', th), theme);
+    const problems = await pair(page, '/#view=worktime');
+    const tile = page.locator(`td[data-day="${today()}"]`);
+    await expect(tile.locator('.hours')).toHaveText('2:00', { timeout: WRITE_BUDGET });
+    await expect(tile).toHaveAttribute('aria-label', /PTO/);
+    const sums = page.locator('[data-worktime-categories]');
+    await expect(sums).toContainText('Work time: 2:00 h');
+    await expect(sums).toContainText('Breaks: 0:30 h');
+    await expect(sums).toContainText('Absence: 1 d');
+    await expect(page.locator('[data-time-legend]')).toBeAttached();
+    await expectAccessible(page, `the month with the sums per category (${theme})`);
+    expect(await violations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+}
