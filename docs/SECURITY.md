@@ -247,6 +247,12 @@ it built the list. When the file in the folder changes (the page reads the folde
 classes are read again, the page asks for the areas again, and the record in IndexedDB follows; if the new classes cannot be
 read, the record is cleared. A folder that is forgotten ("Forget" in the list of folders used before) takes its record with it.
 
+The single file demands Trusted Types of the browser (`require-trusted-types-for 'script'`), as the hub's page does: no
+string reaches a sink that takes markup or a script. Two policies exist, `svelte-trusted-html` (Svelte's templates) and
+`tasks-web` (`ui/src/web/trusted-types.ts`), which accepts two things only: a blob URL it made itself, as the address of
+the engine's worker, and the one constant markup of the sandbox frame the picture library reads default styles in.
+`ui/e2e-web/trusted-types.spec.ts` opens the file and checks that a string is refused.
+
 **The web page is weaker than the hub in one respect.** The hub keeps the file outside the vault because the vault is
 synced and changed by pull requests; the page can only read the folder it was given, so a change to `areas.json` that
 arrives with a pull releases an area for this browser's cache and exports. What that can reach is the browser's own storage

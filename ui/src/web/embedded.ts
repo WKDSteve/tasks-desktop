@@ -3,6 +3,7 @@
 // of the page (never fetched: the CSP forbids every request) and unpacked here.
 
 import type { EngineBundle } from './engine.ts';
+import { pageTrust } from './trusted-types.ts';
 
 export interface Parts {
   /** The classic script of the worker (engine, worker, VM loader). */
@@ -105,6 +106,7 @@ export interface WorkerHost {
  * (probe 2026-10-28). The address of the blob stays: the browser fetches the script after the constructor returns.
  */
 export function startBlobWorker(source: string, host: WorkerHost): Worker {
-  const url = host.URL.createObjectURL(new host.Blob([source], { type: 'text/javascript' }));
+  // Under Trusted Types `Worker` takes the page's policy value, not the plain string of the address.
+  const url = pageTrust().workerUrl(new host.Blob([source], { type: 'text/javascript' }), host.URL);
   return new host.Worker(url, { type: 'classic' });
 }

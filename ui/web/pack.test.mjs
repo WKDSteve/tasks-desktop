@@ -33,6 +33,11 @@ test('the policy forbids every request and every outside source', () => {
   assert.ok(!CSP.includes("'unsafe-eval'"), 'wasm-unsafe-eval only');
 });
 
+test('the policy demands Trusted Types with the two policies of the page and no wider one', () => {
+  assert.ok(CSP.includes("require-trusted-types-for 'script'"), CSP);
+  assert.ok(CSP.split('; ').includes('trusted-types svelte-trusted-html tasks-web'), CSP);
+});
+
 test('a script cannot end its own element, a style cannot either', () => {
   const html = page({ js: 'const a = "</script><img src=x>"; const b = "<!-- x";' });
   assert.deepEqual(verifyShell(html), [], 'the end tag in the script does not become markup');

@@ -32,8 +32,11 @@ import { ui, wasmBytes, workerSource } from './worker-source.mjs';
 
 export { inlineScript, inlineStyle } from 'appkit-web/pack';
 
-/** Nothing may leave the page: no request of any kind; scripts and styles only inline; workers only from blob:. */
-export const CSP = CSP_WASM_WORKER;
+/**
+ * Nothing may leave the page: no request of any kind; scripts and styles only inline; workers only from blob:. A string
+ * reaches no HTML or script sink: Svelte's policy (its templates) and the page's own (src/web/trusted-types.ts).
+ */
+export const CSP = `${CSP_WASM_WORKER}; require-trusted-types-for 'script'; trusted-types svelte-trusted-html tasks-web`;
 
 export const PART_IDS = ['worker', 'wasm', 'bundle', 'shim'];
 

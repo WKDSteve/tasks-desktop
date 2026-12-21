@@ -5,6 +5,7 @@
 import { saveBlob } from './dailyExport';
 import type { PrintSheet } from './export';
 import { sheetElement } from './exportDom';
+import { pageTrust } from '../web/trusted-types';
 
 const WIDTH = 1100;
 const SCALE = 2;
@@ -37,21 +38,41 @@ function dress(page: HTMLElement): void {
   for (const p of page.querySelectorAll<HTMLElement>('p')) p.style.cssText = 'margin:0 0 4px';
 }
 
+/**
+ * The frame the library reads default styles in. The library would make it itself and write `srcdoc` as a string, which
+ * the Trusted Types of the page refuse; made here through the page's policy, it is taken over (`sandbox`), and removed
+ * by the library with the rest of its context.
+ */
+function sandboxFrame(doc: Document): HTMLIFrameElement {
+  const frame = doc.createElement('iframe');
+  frame.width = '0';
+  frame.height = '0';
+  frame.style.visibility = 'hidden';
+  frame.style.position = 'fixed';
+  doc.body.append(frame);
+  frame.srcdoc = pageTrust().sandboxMarkup();
+  return frame;
+}
+
 /** Draw `sheet` and save it as `name`. A sheet too long for a canvas is not drawn: it is for the printer. */
 export async function savePng(doc: Document, sheet: PrintSheet, name: string): Promise<PngResult> {
   const page = sheetElement(doc, sheet, 'view-png');
   dress(page);
   doc.body.append(page);
+  let sandbox: HTMLIFrameElement | null = null;
   try {
     if (!fitsCanvas(page.getBoundingClientRect().height)) return 'too_long';
     const { domToBlob } = await import('modern-screenshot');
     // No fonts of the page in the picture: the system's are enough for a table, and there is nothing to fetch.
-    const blob = await domToBlob(page, { type: 'image/png', scale: SCALE, backgroundColor: '#ffffff', font: false });
+    sandbox = sandboxFrame(doc);
+    // `sandbox` is read by the library but not named in its option types, hence the spread.
+    const blob = await domToBlob(page, { ...{ sandbox }, type: 'image/png', scale: SCALE, backgroundColor: '#ffffff', font: false });
     if (!isPicture(new Uint8Array(await blob.slice(0, 24).arrayBuffer()))) return 'failed';
     return saveBlob(doc, name, blob) ? 'saved' : 'failed';
   } catch {
     return 'failed';
   } finally {
+    sandbox?.remove();
     page.remove();
   }
 }

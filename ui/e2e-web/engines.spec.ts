@@ -2,8 +2,10 @@
 // of the README's table of browsers is this test, not a web page about them. Each project names what it must have;
 // the rest is written to the report (`engine-apis.json`) as found.
 
+import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { expect, isMachineFault, test } from './load-guard';
-import { pageUrl, violations, watchPage } from './page';
+import { FILE, pageUrl, violations, watchPage } from './page';
 
 interface Apis {
   userAgent: string;
@@ -21,12 +23,19 @@ interface Apis {
   blobWorkerWasm: string;
 }
 
-test('the browser APIs of the page, as this engine has them', async ({ page }, testInfo) => {
+test('the browser APIs of the page, as this engine has them', async ({ page, browser }, testInfo) => {
   // The same two rules as every test of the page: not one request, not one violation of its policy (in each engine).
   const seen = await watchPage(page);
   await page.goto(pageUrl());
   await expect(page.getByRole('heading', { name: /Open a vault|Vault öffnen/ })).toBeVisible();
-  const apis: Apis = await page.evaluate(async () => {
+  // The probes make a worker from a plain string, which the page's Trusted Types refuse (that is their point): they are
+  // asked in a copy of the same file without the policy (WebKit keeps Trusted Types with `bypassCSP`). The page above
+  // keeps its rules.
+  const bare = testInfo.outputPath('no-policy.html');
+  writeFileSync(bare, readFileSync(FILE, 'utf8').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''));
+  const probe = await browser.newPage();
+  await probe.goto(pathToFileURL(bare).href);
+  const apis: Apis = await probe.evaluate(async () => {
     const opfs = await (async () => {
       try {
         await navigator.storage.getDirectory();
@@ -66,6 +75,7 @@ test('the browser APIs of the page, as this engine has them', async ({ page }, t
       blobWorkerWasm,
     };
   });
+  await probe.close();
   await testInfo.attach('engine-apis.json', { body: JSON.stringify({ project: testInfo.project.name, ...apis }, null, 2), contentType: 'application/json' });
   console.log(`[engine-apis] ${testInfo.project.name} ${JSON.stringify(apis)}`);
 
