@@ -92,7 +92,10 @@ return {
       timeout = 15000,
       note = "its hour grid with the entries of the day",
     },
-    { expect = click_at(12 * 60 + 35), note = "a click at 12:35 on empty time (the gap between the two entries: the engine counts no minute twice)" },
+    {
+      expect = click_at(12 * 60 + 35),
+      note = "a click at 12:35 on empty time (the gap between the two entries: the engine counts no minute twice)",
+    },
     {
       wait = "document.querySelector('[data-time-dialog]')?.open === true && document.querySelector('[data-time-start]').value === '12:30' && document.querySelector('[data-time-end]').value === '12:45'",
       timeout = 10000,

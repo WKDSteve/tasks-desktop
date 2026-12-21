@@ -16,7 +16,8 @@ end
 local function text_of(sel)
   return "(document.querySelector('" .. sel .. "')?.textContent ?? '')"
 end
-local ROW = 'section[aria-labelledby="learnstats-paths"] tr[data-path="lib.nvim/learn-sheet-figures"]'
+local ROW =
+  'section[aria-labelledby="learnstats-paths"] tr[data-path="lib.nvim/learn-sheet-figures"]'
 -- the two days are date fields; a sheet has no step to type into one, so the expression sets them as a person would
 local DAYS = "(() => { const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); "
   .. "return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }; "
@@ -90,11 +91,16 @@ return {
       note = "the path learned 5 points in those days",
     },
     {
-      expect = "/^50[|]2[.,]5 h$/.test([...document.querySelectorAll('" .. ROW .. " td')].map((c) => c.textContent.trim()).slice(1, 3).join('|'))",
+      expect = "/^50[|]2[.,]5 h$/.test([...document.querySelectorAll('"
+        .. ROW
+        .. " td')].map((c) => c.textContent.trim()).slice(1, 3).join('|'))",
       note = "50 XP and 2.5 hours (2,5 in German)",
     },
     { shot = "stats", note = "the charts, the calendar and the row of the path" },
-    { click = 'button[aria-controls="learnstats-days-table"]', note = "the learning days as a table" },
+    {
+      click = 'button[aria-controls="learnstats-days-table"]',
+      note = "the learning days as a table",
+    },
     {
       wait = "document.querySelectorAll('#learnstats-days-table:not(.sr-only) tr[data-day]').length === 9",
       note = "a row per day the series knows, eight days back to today",

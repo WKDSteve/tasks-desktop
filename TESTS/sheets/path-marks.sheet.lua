@@ -69,7 +69,8 @@ return {
     {
       expect = count(point("books") .. " [data-optional-point]", 1)
         .. " && document.querySelectorAll('[data-optional-point]').length === 2"
-        .. " && " .. count(point("extras") .. " [data-optional-point]", 1)
+        .. " && "
+        .. count(point("extras") .. " [data-optional-point]", 1)
         .. " && document.querySelector('[data-optional-point]').type === 'button'"
         .. " && !document.querySelector('[data-optional-point]').hasAttribute('title')"
         .. " && document.querySelector('[data-optional-point]').dataset.hint.length > 0",

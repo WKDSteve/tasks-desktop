@@ -59,7 +59,8 @@ return {
     { shot = "rewards", note = "open, granted, still to come" },
     {
       -- A click that falls into a write on its way only says "busy" and writes nothing (RewardsView setGiven).
-      wait = q('[data-reward="' .. LEVELS .. '#1"] [data-reward-grant]:not([aria-disabled])') .. " !== null",
+      wait = q('[data-reward="' .. LEVELS .. '#1"] [data-reward-grant]:not([aria-disabled])')
+        .. " !== null",
       timeout = 15000,
       note = "the button of the reward is not locked by a write on its way",
     },

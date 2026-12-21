@@ -218,14 +218,14 @@ end
 -- measures, named "<label> - ...". `pairing`: the start that exchanges the code of the link for a session.
 local function start_steps(label, pairing)
   local steps = {
-      {
-        click = 'button.mb-trigger[data-for="project"]',
-        note = "the menu Project open while the page starts",
-      },
-      {
-        -- Each part is noted the first time it holds (the wait asks often): the list drawn, and the vault entries of the
-        -- menu, all three there and none disabled (they are disabled until the list is read).
-        wait = [==[(() => {
+    {
+      click = 'button.mb-trigger[data-for="project"]',
+      note = "the menu Project open while the page starts",
+    },
+    {
+      -- Each part is noted the first time it holds (the wait asks often): the list drawn, and the vault entries of the
+      -- menu, all three there and none disabled (they are disabled until the list is read).
+      wait = [==[(() => {
           const s = (window.__seen ??= {});
           const now = performance.now();
           if (s.list === undefined && document.querySelectorAll('.rows .line').length > 0) s.list = now;
@@ -233,26 +233,27 @@ local function start_steps(label, pairing)
           if (s.vaults === undefined && radios.length === 3 && radios.every((r) => !r.disabled)) s.vaults = now;
           return s.list !== undefined && s.vaults !== undefined;
         })()]==],
-        timeout = START,
-        note = "the list is drawn and the three vaults can be chosen in the menu",
-      },
-      { press = "Escape", note = "the menu closed" },
-      { expect = HELPERS, note = "the helpers of the measures" },
-      {
-        measure = "performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd",
-        name = label .. " - page loaded (DOMContentLoaded)",
-        unit = "ms",
-        max = START,
-      },
-      start(label, "hello answered (first)", "/\\/api\\/tasks\\/hello$/", "responseEnd"),
-      {
-        measure = "window.__perf.entries(/\\/api\\/tasks\\/hello$/).filter((e) => e.startTime < window.__seen.list).length",
-        name = label .. " - hello calls until the list",
-        unit = "calls",
-      },
-    }
+      timeout = START,
+      note = "the list is drawn and the three vaults can be chosen in the menu",
+    },
+    { press = "Escape", note = "the menu closed" },
+    { expect = HELPERS, note = "the helpers of the measures" },
+    {
+      measure = "performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd",
+      name = label .. " - page loaded (DOMContentLoaded)",
+      unit = "ms",
+      max = START,
+    },
+    start(label, "hello answered (first)", "/\\/api\\/tasks\\/hello$/", "responseEnd"),
+    {
+      measure = "window.__perf.entries(/\\/api\\/tasks\\/hello$/).filter((e) => e.startTime < window.__seen.list).length",
+      name = label .. " - hello calls until the list",
+      unit = "calls",
+    },
+  }
   if pairing then
-    steps[#steps + 1] = start(label, "paired (session exchanged)", "/\\/auth\\/exchange$/", "responseEnd")
+    steps[#steps + 1] =
+      start(label, "paired (session exchanged)", "/\\/auth\\/exchange$/", "responseEnd")
   else
     -- The page is loaded again with the code of the link still in its address: the kept session must win, or this would
     -- be a second pairing and no warm start.
@@ -264,21 +265,21 @@ local function start_steps(label, pairing)
     }
   end
   local rest = {
-      start(label, "snapshot answered", "/\\/api\\/tasks\\/snapshot$/", "responseEnd"),
-      {
-        measure = "(() => { const e = window.__perf.first(/\\/api\\/tasks\\/snapshot$/); return e.responseEnd - e.requestStart })()",
-        name = label .. " - snapshot request to answer",
-        unit = "ms",
-        max = START,
-      },
-      start(label, "vault list answered", "/\\/api\\/vaults$/", "responseEnd"),
-      { measure = "window.__seen.list", name = label .. " - list drawn", unit = "ms", max = START },
-      {
-        measure = "window.__seen.vaults",
-        name = label .. " - vault entries of the menu usable",
-        unit = "ms",
-        max = START,
-      },
+    start(label, "snapshot answered", "/\\/api\\/tasks\\/snapshot$/", "responseEnd"),
+    {
+      measure = "(() => { const e = window.__perf.first(/\\/api\\/tasks\\/snapshot$/); return e.responseEnd - e.requestStart })()",
+      name = label .. " - snapshot request to answer",
+      unit = "ms",
+      max = START,
+    },
+    start(label, "vault list answered", "/\\/api\\/vaults$/", "responseEnd"),
+    { measure = "window.__seen.list", name = label .. " - list drawn", unit = "ms", max = START },
+    {
+      measure = "window.__seen.vaults",
+      name = label .. " - vault entries of the menu usable",
+      unit = "ms",
+      max = START,
+    },
   }
   for i = 1, #rest do
     steps[#steps + 1] = rest[i]
@@ -304,160 +305,171 @@ local sheet = {
   engine = "browser",
   app = APP,
   sizes = { { cols = 1200, rows = 900 } },
-  steps = append(append(append(append({
-    -- the start: the link of the hub (a pairing code), the list with the target task open
+  steps = append(
+    append(
+      append(
+        append({
+          -- the start: the link of the hub (a pairing code), the list with the target task open
+          {
+            open = "${link}&view=list&open=" .. TARGET,
+            note = "the page, as a click in the hub opens it",
+          },
+          {
+            wait = "document.querySelector('button.mb-trigger[data-for=\"project\"]') !== null",
+            timeout = 30000,
+            note = "the menu bar is there",
+          },
+        }, start_steps("start", true)),
+        {
+          -- The start once more, with a vault the hub has read (the scan of the first start): the page loaded again in the
+          -- same tab, its session kept, as a person opens the page while the hub runs (the cache of the browser is warm too: the
+          -- chunks of the page come from it). The first start is the cold case (the
+          -- vault written just before, read the first time under the virus scanner); this one is what a day with the app
+          -- looks like (tasks-desktop/startmessung-mit-warmem-vault).
+          {
+            expect = "(setTimeout(() => location.reload(), 0), true)",
+            note = "the page loaded again",
+          },
+          {
+            wait = "window.__perf === undefined && document.querySelector('button.mb-trigger[data-for=\"project\"]') !== null",
+            timeout = 30000,
+            note = "the menu bar of the page loaded again is there",
+          },
+        }
+      ),
+      start_steps("start (warm)", false)
+    ),
     {
-      open = "${link}&view=list&open=" .. TARGET,
-      note = "the page, as a click in the hub opens it",
-    },
-    {
-      wait = "document.querySelector('button.mb-trigger[data-for=\"project\"]') !== null",
-      timeout = 30000,
-      note = "the menu bar is there",
-    },
-  }, start_steps("start", true)), {
-    -- The start once more, with a vault the hub has read (the scan of the first start): the page loaded again in the
-    -- same tab, its session kept, as a person opens the page while the hub runs (the cache of the browser is warm too: the
-    -- chunks of the page come from it). The first start is the cold case (the
-    -- vault written just before, read the first time under the virus scanner); this one is what a day with the app
-    -- looks like (tasks-desktop/startmessung-mit-warmem-vault).
-    { expect = "(setTimeout(() => location.reload(), 0), true)", note = "the page loaded again" },
-    {
-      wait = "window.__perf === undefined && document.querySelector('button.mb-trigger[data-for=\"project\"]') !== null",
-      timeout = 30000,
-      note = "the menu bar of the page loaded again is there",
-    },
-  }), start_steps("start (warm)", false)), {
-    -- the hub alone, from the page: how long a write takes until the hub answers (the engine writes; since 2b4ef69c
-    -- the scan runs behind the answer, so the names say "hub answer", no longer "engine and scan", from 2026-12-12 on)
-    api(
-      "api - write without a change (engine only)",
-      "const t = performance.now(); const d = await p.op([{ op: 'set', id: '"
-        .. TARGET
-        .. "', patch: { status: 'open' } }]); "
-        .. "if ((d.results[0].changed_ids ?? []).length > 0) throw new Error('it changed: ' + JSON.stringify(d.results[0])); "
-        .. "return performance.now() - t;"
-    ),
-    api(
-      "api - status change (hub answer)",
-      "return p.timed(async () => p.changed(await p.op([{ op: 'set', id: '"
-        .. OTHER
-        .. "', patch: { status: p.flip() } }])));"
-    ),
-    -- What the person waits for after a write: the answer and then the next read of the list that has the change (the
-    -- scan runs behind the answer, so a read right after it may still show the old status; it is asked again).
-    api(
-      "api - status change until a read of the list has it",
-      "const want = p.flip(); return p.timed(async () => { p.changed(await p.op([{ op: 'set', id: '"
-        .. OTHER
-        .. "', patch: { status: want } }])); "
-        .. "for (;;) { const s = await p.req('/api/tasks/snapshot'); "
-        .. "if ((s.tasks ?? []).some((t) => t.id === '"
-        .. OTHER
-        .. "' && t.status === want)) return; await p.sleep(20); } });"
-    ),
-    api(
-      "api - new task (hub answer)",
-      "return p.timed(async () => p.changed(await p.op([{ op: 'new', area: 'perf-00', title: 'Perf new ' + Date.now() }])));"
-    ),
-    api(
-      "api - task done (hub answer)",
-      "const made = await p.op([{ op: 'new', area: 'perf-00', title: 'Perf done ' + Date.now() }]); "
-        .. "const id = made.results[0].id; "
-        .. "const preview = await p.req('/api/tasks/done_preview?id=' + id); "
-        .. "return p.timed(async () => p.changed(await p.op([{ op: 'done', id, confirm: preview.confirm }])));"
-    ),
-    -- A task moved: to another place in its list (a drag in the list or on the board, `reorder`; TICK goes before and
-    -- after TARGET in turn, so every run writes), and to another area (`move_area`: the file is renamed and every place
-    -- that names the old id is written; a new task each run, so nothing names it and the vault does not fill up).
-    api(
-      "api - task reordered (hub answer)",
-      "window.__before = !window.__before; const where = window.__before ? { before: '"
-        .. TARGET
-        .. "' } : { after: '"
-        .. TARGET
-        .. "' }; "
-        .. "return p.timed(async () => p.changed(await p.op([{ op: 'reorder', id: '"
-        .. TICK
-        .. "', ...where }])));"
-    ),
-    api(
-      "api - task moved to another area (hub answer)",
-      "const made = await p.op([{ op: 'new', area: 'perf-00', title: 'Perf move ' + Date.now() }]); "
-        .. "const id = made.results[0].id; "
-        .. "return p.timed(async () => p.changed(await p.op([{ op: 'move_area', id, to_area: 'perf-01' }])));",
-      "ms",
-      -- a move writes every file that names the task: with 6000 tasks it took longer than a minute (2026-11-28)
-      5 * HANG
-    ),
-    api("api - small board saved", "return p.timed(() => p.saveBoard('" .. OTHER .. "', null));"),
-    api(
-      "api - board with a photo saved",
-      "const href = await p.picture('url', 6); window.__href = href; return p.timed(() => p.saveBoard('"
-        .. OTHER
-        .. "', href));"
-    ),
-    api(
-      "api - request size of the board with a photo",
-      "return p.boardBody('" .. OTHER .. "', window.__href).length / 1024;",
-      "KiB"
-    ),
-    api(
-      "api - engine read while idle",
-      "return p.timed(() => p.req('/api/tasks/done_preview?id=' + '" .. TARGET .. "'));"
-    ),
-    api(
-      "api - engine read while a photo board saves",
-      "const saving = p.saveBoard('"
-        .. OTHER
-        .. "', window.__href); await p.sleep(30); "
-        .. "const ms = await p.timed(() => p.req('/api/tasks/done_preview?id=' + '"
-        .. TARGET
-        .. "')); await saving; return ms;"
-    ),
-    -- A board whose request is larger than 1 MiB (a busy photo: the page lets its preview reach 2 MB): `board` is an
-    -- upload path with its own limit (crates/tasks-hub/src/server/boards.rs `within_board`), not the 1 MiB of the other
-    -- API bodies. The number is the HTTP status (200), 413 if the general limit caught it again, or 0 when the browser
-    -- saw the connection closed; `max` holds it to 200.
-    {
-      measure = "(async () => { const p = window.__perf; const href = await p.picture('url', 55); window.__bigHref = href; "
-        .. "return p.boardStatus('"
-        .. OTHER
-        .. "', href); })()",
-      name = "api - answer to a board over 1 MiB (HTTP status)",
-      unit = "status",
-      min = 200,
-      max = 200,
-    },
-    {
-      measure = "window.__perf.timed(() => window.__perf.saveBoard('"
-        .. OTHER
-        .. "', window.__bigHref))",
-      name = "api - board over 1 MiB saved",
-      unit = "ms",
-      max = HANG,
-    },
-    {
-      measure = "window.__boardBytes / 1024",
-      name = "api - request size of that board",
-      unit = "KiB",
-    },
+      -- the hub alone, from the page: how long a write takes until the hub answers (the engine writes; since 2b4ef69c
+      -- the scan runs behind the answer, so the names say "hub answer", no longer "engine and scan", from 2026-12-12 on)
+      api(
+        "api - write without a change (engine only)",
+        "const t = performance.now(); const d = await p.op([{ op: 'set', id: '"
+          .. TARGET
+          .. "', patch: { status: 'open' } }]); "
+          .. "if ((d.results[0].changed_ids ?? []).length > 0) throw new Error('it changed: ' + JSON.stringify(d.results[0])); "
+          .. "return performance.now() - t;"
+      ),
+      api(
+        "api - status change (hub answer)",
+        "return p.timed(async () => p.changed(await p.op([{ op: 'set', id: '"
+          .. OTHER
+          .. "', patch: { status: p.flip() } }])));"
+      ),
+      -- What the person waits for after a write: the answer and then the next read of the list that has the change (the
+      -- scan runs behind the answer, so a read right after it may still show the old status; it is asked again).
+      api(
+        "api - status change until a read of the list has it",
+        "const want = p.flip(); return p.timed(async () => { p.changed(await p.op([{ op: 'set', id: '"
+          .. OTHER
+          .. "', patch: { status: want } }])); "
+          .. "for (;;) { const s = await p.req('/api/tasks/snapshot'); "
+          .. "if ((s.tasks ?? []).some((t) => t.id === '"
+          .. OTHER
+          .. "' && t.status === want)) return; await p.sleep(20); } });"
+      ),
+      api(
+        "api - new task (hub answer)",
+        "return p.timed(async () => p.changed(await p.op([{ op: 'new', area: 'perf-00', title: 'Perf new ' + Date.now() }])));"
+      ),
+      api(
+        "api - task done (hub answer)",
+        "const made = await p.op([{ op: 'new', area: 'perf-00', title: 'Perf done ' + Date.now() }]); "
+          .. "const id = made.results[0].id; "
+          .. "const preview = await p.req('/api/tasks/done_preview?id=' + id); "
+          .. "return p.timed(async () => p.changed(await p.op([{ op: 'done', id, confirm: preview.confirm }])));"
+      ),
+      -- A task moved: to another place in its list (a drag in the list or on the board, `reorder`; TICK goes before and
+      -- after TARGET in turn, so every run writes), and to another area (`move_area`: the file is renamed and every place
+      -- that names the old id is written; a new task each run, so nothing names it and the vault does not fill up).
+      api(
+        "api - task reordered (hub answer)",
+        "window.__before = !window.__before; const where = window.__before ? { before: '"
+          .. TARGET
+          .. "' } : { after: '"
+          .. TARGET
+          .. "' }; "
+          .. "return p.timed(async () => p.changed(await p.op([{ op: 'reorder', id: '"
+          .. TICK
+          .. "', ...where }])));"
+      ),
+      api(
+        "api - task moved to another area (hub answer)",
+        "const made = await p.op([{ op: 'new', area: 'perf-00', title: 'Perf move ' + Date.now() }]); "
+          .. "const id = made.results[0].id; "
+          .. "return p.timed(async () => p.changed(await p.op([{ op: 'move_area', id, to_area: 'perf-01' }])));",
+        "ms",
+        -- a move writes every file that names the task: with 6000 tasks it took longer than a minute (2026-11-28)
+        5 * HANG
+      ),
+      api("api - small board saved", "return p.timed(() => p.saveBoard('" .. OTHER .. "', null));"),
+      api(
+        "api - board with a photo saved",
+        "const href = await p.picture('url', 6); window.__href = href; return p.timed(() => p.saveBoard('"
+          .. OTHER
+          .. "', href));"
+      ),
+      api(
+        "api - request size of the board with a photo",
+        "return p.boardBody('" .. OTHER .. "', window.__href).length / 1024;",
+        "KiB"
+      ),
+      api(
+        "api - engine read while idle",
+        "return p.timed(() => p.req('/api/tasks/done_preview?id=' + '" .. TARGET .. "'));"
+      ),
+      api(
+        "api - engine read while a photo board saves",
+        "const saving = p.saveBoard('"
+          .. OTHER
+          .. "', window.__href); await p.sleep(30); "
+          .. "const ms = await p.timed(() => p.req('/api/tasks/done_preview?id=' + '"
+          .. TARGET
+          .. "')); await saving; return ms;"
+      ),
+      -- A board whose request is larger than 1 MiB (a busy photo: the page lets its preview reach 2 MB): `board` is an
+      -- upload path with its own limit (crates/tasks-hub/src/server/boards.rs `within_board`), not the 1 MiB of the other
+      -- API bodies. The number is the HTTP status (200), 413 if the general limit caught it again, or 0 when the browser
+      -- saw the connection closed; `max` holds it to 200.
+      {
+        measure = "(async () => { const p = window.__perf; const href = await p.picture('url', 55); window.__bigHref = href; "
+          .. "return p.boardStatus('"
+          .. OTHER
+          .. "', href); })()",
+        name = "api - answer to a board over 1 MiB (HTTP status)",
+        unit = "status",
+        min = 200,
+        max = 200,
+      },
+      {
+        measure = "window.__perf.timed(() => window.__perf.saveBoard('"
+          .. OTHER
+          .. "', window.__bigHref))",
+        name = "api - board over 1 MiB saved",
+        unit = "ms",
+        max = HANG,
+      },
+      {
+        measure = "window.__boardBytes / 1024",
+        name = "api - request size of that board",
+        unit = "KiB",
+      },
 
-    -- as a person does it: from the action to what the page shows
-    {
-      expect = "(() => { const b = [...document.querySelectorAll('button.row')].find((r) => r.textContent.includes('"
-        .. TARGET
-        .. "')); if (b) b.dataset.perfTarget = ''; return b !== undefined; })()",
-      note = "the row of the target task",
-    },
-    { click = "button.row[data-perf-target]", note = "its detail opened, as a person does" },
-    {
-      wait = "document.querySelector('aside.detail select[data-field=\"status\"]') !== null",
-      timeout = 10000,
-      note = "the detail of the target task",
-    },
-    {
-      measure = [==[(async () => {
+      -- as a person does it: from the action to what the page shows
+      {
+        expect = "(() => { const b = [...document.querySelectorAll('button.row')].find((r) => r.textContent.includes('"
+          .. TARGET
+          .. "')); if (b) b.dataset.perfTarget = ''; return b !== undefined; })()",
+        note = "the row of the target task",
+      },
+      { click = "button.row[data-perf-target]", note = "its detail opened, as a person does" },
+      {
+        wait = "document.querySelector('aside.detail select[data-field=\"status\"]') !== null",
+        timeout = 10000,
+        note = "the detail of the target task",
+      },
+      {
+        measure = [==[(async () => {
         const select = document.querySelector('aside.detail select[data-field="status"]');
         const title = () => document.querySelector('aside.detail [data-field="title"]');
         const want = select.value === 'doing' ? 'open' : 'doing';
@@ -471,15 +483,15 @@ local sheet = {
         }
         return performance.now() - t;
       })()]==],
-      name = "ui - status changed in the detail",
-      unit = "ms",
-      max = HANG,
-    },
-    { click = 'aside.detail [data-attach="board"]', note = "a new board of the target task" },
-    { wait = "document.querySelector('" .. BOARD .. "')?.open === true", timeout = 10000 },
-    {
-      -- The picture through the file field of the board, as a person picks a photo.
-      expect = [==[(async () => {
+        name = "ui - status changed in the detail",
+        unit = "ms",
+        max = HANG,
+      },
+      { click = 'aside.detail [data-attach="board"]', note = "a new board of the target task" },
+      { wait = "document.querySelector('" .. BOARD .. "')?.open === true", timeout = 10000 },
+      {
+        -- The picture through the file field of the board, as a person picks a photo.
+        expect = [==[(async () => {
         const blob = await window.__perf.picture('blob', 6);
         const input = document.querySelector('dialog.board input[type="file"]');
         const dt = new DataTransfer();
@@ -488,15 +500,15 @@ local sheet = {
         input.dispatchEvent(new Event('change', { bubbles: true }));
         return true;
       })()]==],
-      note = "a photo behind the board",
-    },
-    {
-      wait = "document.querySelector('dialog.board svg[role=\"img\"] image') !== null",
-      timeout = 10000,
-      note = "the picture is on the board",
-    },
-    {
-      measure = [==[(async () => {
+        note = "a photo behind the board",
+      },
+      {
+        wait = "document.querySelector('dialog.board svg[role=\"img\"] image') !== null",
+        timeout = 10000,
+        note = "the picture is on the board",
+      },
+      {
+        measure = [==[(async () => {
         const d = document.querySelector('dialog.board');
         const surface = d.querySelector('svg[role="img"]');
         const box = surface.getBoundingClientRect();
@@ -525,37 +537,37 @@ local sheet = {
         window.__stall = stall;
         return ms;
       })()]==],
-      name = "ui - board with picture closed (saved)",
-      unit = "ms",
-      max = HANG,
-    },
-    {
-      measure = "window.__stall",
-      name = "ui - longest stall of the page while saving",
-      unit = "ms",
-    },
-    -- The write of the board settled (the title of the detail is read only until the list is read again, as
-    -- ui/e2e/app.spec.ts settled() asks): a task created while a write is on its way is not sent, and the capture
-    -- dialog closes all the same.
-    {
-      wait = "(() => { const t = document.querySelector('aside.detail [data-field=\"title\"]'); "
-        .. "return t !== null && !t.readOnly; })()",
-      timeout = HANG,
-      note = "the write of the board settled",
-    },
-    -- The float of the target task closed first, as ui/e2e/app.spec.ts capture() does (closeFloat).
-    {
-      click = "dialog.peek[open] button[data-close]",
-      note = "the float of the target task closed",
-    },
-    { wait = "document.querySelector('dialog.peek[open]') === null", timeout = 10000 },
-    { press = "c", note = "the capture dialog" },
-    {
-      wait = "document.querySelector('" .. CAPTURE .. "')?.open === true",
-      timeout = 10000,
-    },
-    {
-      measure = [==[(async () => {
+        name = "ui - board with picture closed (saved)",
+        unit = "ms",
+        max = HANG,
+      },
+      {
+        measure = "window.__stall",
+        name = "ui - longest stall of the page while saving",
+        unit = "ms",
+      },
+      -- The write of the board settled (the title of the detail is read only until the list is read again, as
+      -- ui/e2e/app.spec.ts settled() asks): a task created while a write is on its way is not sent, and the capture
+      -- dialog closes all the same.
+      {
+        wait = "(() => { const t = document.querySelector('aside.detail [data-field=\"title\"]'); "
+          .. "return t !== null && !t.readOnly; })()",
+        timeout = HANG,
+        note = "the write of the board settled",
+      },
+      -- The float of the target task closed first, as ui/e2e/app.spec.ts capture() does (closeFloat).
+      {
+        click = "dialog.peek[open] button[data-close]",
+        note = "the float of the target task closed",
+      },
+      { wait = "document.querySelector('dialog.peek[open]') === null", timeout = 10000 },
+      { press = "c", note = "the capture dialog" },
+      {
+        wait = "document.querySelector('" .. CAPTURE .. "')?.open === true",
+        timeout = 10000,
+      },
+      {
+        measure = [==[(async () => {
         const d = document.querySelector('dialog[aria-labelledby="capture-title"]');
         const title = d.querySelector('input[type="text"][maxlength="300"]');
         const name = 'Perf capture ' + Date.now();
@@ -572,40 +584,49 @@ local sheet = {
         if (!made()) throw new Error('not made in 30 s: ' + (d.isConnected && d.open ? d.textContent.slice(0, 200) : 'dialog closed') + '; connected ' + d.isConnected + ', open dialogs ' + document.querySelectorAll('dialog[open]').length + ', ops ' + window.__perf.entries(/\/api\/tasks\/ops$/).filter((e) => e.startTime >= t).length + ', title field ' + title.value);
         return performance.now() - t;
       })()]==],
-      name = "ui - new task (Create to dialog closed)",
-      unit = "ms",
-      max = HANG,
-    },
-    { press = "Escape", note = "the float of the new task closed" },
-    -- the tile Today: what the engine answers for the finished tasks of a day, a week and a month (one entry: the
-    -- figures are the engine's over all that match; the made-up tasks were finished in 2025 and 2026), also by the day
-    -- made, and how long the page takes to show the figure of a month turned to
-    api(
-      "api - finished of a day (limit 1)",
-      "return p.timed(() => p.req('/api/tasks/finished?since=2026-03-02&until=2026-03-02&limit=1&offset=0'));"
-    ),
-    api(
-      "api - finished of a week (limit 1)",
-      "return p.timed(() => p.req('/api/tasks/finished?since=2026-03-02&until=2026-03-08&limit=1&offset=0'));"
-    ),
-    api(
-      "api - finished of a month (limit 1)",
-      "return p.timed(() => p.req('/api/tasks/finished?since=2026-03-01&until=2026-03-31&limit=1&offset=0'));"
-    ),
-    api(
-      "api - made in a month and finished (limit 1)",
-      "return p.timed(() => p.req('/api/tasks/finished?window=created&since=2026-03-01&until=2026-03-31&limit=1&offset=0'));"
-    ),
-    {
-      expect = "(() => { location.hash = '#view=today'; return true; })()",
-      note = "the page Today, by its link in the same page",
-    },
-    { wait = "document.querySelector('section[data-tile=\"daily\"] [data-popup=\"period\"]') !== null", timeout = 30000 },
-    { click = 'section[data-tile="daily"] [data-popup="period"]', note = "the periods of the tile" },
-    { click = 'section[data-tile="daily"] input[name="daily-mode"][value="month"]', note = "a month" },
-    { press = "Escape", note = "the periods closed" },
-    {
-      measure = [==[(async () => {
+        name = "ui - new task (Create to dialog closed)",
+        unit = "ms",
+        max = HANG,
+      },
+      { press = "Escape", note = "the float of the new task closed" },
+      -- the tile Today: what the engine answers for the finished tasks of a day, a week and a month (one entry: the
+      -- figures are the engine's over all that match; the made-up tasks were finished in 2025 and 2026), also by the day
+      -- made, and how long the page takes to show the figure of a month turned to
+      api(
+        "api - finished of a day (limit 1)",
+        "return p.timed(() => p.req('/api/tasks/finished?since=2026-03-02&until=2026-03-02&limit=1&offset=0'));"
+      ),
+      api(
+        "api - finished of a week (limit 1)",
+        "return p.timed(() => p.req('/api/tasks/finished?since=2026-03-02&until=2026-03-08&limit=1&offset=0'));"
+      ),
+      api(
+        "api - finished of a month (limit 1)",
+        "return p.timed(() => p.req('/api/tasks/finished?since=2026-03-01&until=2026-03-31&limit=1&offset=0'));"
+      ),
+      api(
+        "api - made in a month and finished (limit 1)",
+        "return p.timed(() => p.req('/api/tasks/finished?window=created&since=2026-03-01&until=2026-03-31&limit=1&offset=0'));"
+      ),
+      {
+        expect = "(() => { location.hash = '#view=today'; return true; })()",
+        note = "the page Today, by its link in the same page",
+      },
+      {
+        wait = 'document.querySelector(\'section[data-tile="daily"] [data-popup="period"]\') !== null',
+        timeout = 30000,
+      },
+      {
+        click = 'section[data-tile="daily"] [data-popup="period"]',
+        note = "the periods of the tile",
+      },
+      {
+        click = 'section[data-tile="daily"] input[name="daily-mode"][value="month"]',
+        note = "a month",
+      },
+      { press = "Escape", note = "the periods closed" },
+      {
+        measure = [==[(async () => {
         const p = window.__perf;
         const tile = document.querySelector('section[data-tile="daily"]');
         const range = tile.querySelector('[data-range]').textContent;
@@ -619,28 +640,29 @@ local sheet = {
           await p.sleep(10);
         }
       })()]==],
-      name = "ui - tile Today figure of a month turned back",
-      unit = "ms",
-      max = HANG,
-    },
-    -- the time travel in the timeline "actual": how smoothly it plays over all the tasks of the vault
-    {
-      expect = "(() => { location.hash = '#view=timeline'; return true; })()",
-      note = "the timeline, by its link in the same page",
-    },
-    { wait = "document.querySelector('[data-timeline-mode]') !== null", timeout = 30000 },
-    {
-      expect = "(() => { const el = document.querySelector('[data-timeline-mode]'); el.value = 'actual'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()",
-      note = "the mode actual",
-    },
-    {
-      wait = "document.querySelector('[data-timetravel-date]') !== null && Number(document.querySelector('[data-timetravel-lanes]')?.dataset.timetravelLanes) > 0",
-      timeout = HANG,
-      note = "the player and its lanes are there",
-    },
-    travel("1"),
-    travel("8"),
-  }),
+        name = "ui - tile Today figure of a month turned back",
+        unit = "ms",
+        max = HANG,
+      },
+      -- the time travel in the timeline "actual": how smoothly it plays over all the tasks of the vault
+      {
+        expect = "(() => { location.hash = '#view=timeline'; return true; })()",
+        note = "the timeline, by its link in the same page",
+      },
+      { wait = "document.querySelector('[data-timeline-mode]') !== null", timeout = 30000 },
+      {
+        expect = "(() => { const el = document.querySelector('[data-timeline-mode]'); el.value = 'actual'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()",
+        note = "the mode actual",
+      },
+      {
+        wait = "document.querySelector('[data-timetravel-date]') !== null && Number(document.querySelector('[data-timetravel-lanes]')?.dataset.timetravelLanes) > 0",
+        timeout = HANG,
+        note = "the player and its lanes are there",
+      },
+      travel("1"),
+      travel("8"),
+    }
+  ),
 }
 
 -- Every measure may take as long as an action may before it hangs: the plan of the runner grows with it.

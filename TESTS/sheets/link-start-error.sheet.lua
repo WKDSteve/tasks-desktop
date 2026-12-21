@@ -18,5 +18,7 @@ return {
     { shot = "message" },
     { click = "OK", note = "the person closes it" },
   },
-  judge = { "The message is readable: the cause and hub.log are checked by the steps, the box must not cut them off" },
+  judge = {
+    "The message is readable: the cause and hub.log are checked by the steps, the box must not cut them off",
+  },
 }

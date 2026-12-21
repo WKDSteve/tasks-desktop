@@ -116,7 +116,7 @@ jobs:
       - if: ${{ !cancelled() }}
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
         with:
-          tool: cargo-audit,cargo-deny
+          tool: cargo-audit,cargo-deny,stylua@2.5.2
       - if: ${{ !cancelled() }}
         run: python3 -m unittest discover tools
       # The leftover check of the temp dir (tools/check-temp-leftovers.mjs) tests itself, and ci.yml is held to run it.
@@ -141,6 +141,9 @@ jobs:
       # The shell scripts of the repository (NREL-16).
       - if: ${{ !cancelled() }}
         run: shellcheck scripts/*.sh
+      # The test sheets keep the form of stylua.toml; nothing else formats them.
+      - if: ${{ !cancelled() }}
+        run: stylua --check TESTS/sheets
       - if: ${{ !cancelled() }}
         run: cargo fmt --all --check
       # The supply chain (concept 7.4): known advisories, licenses, sources.
