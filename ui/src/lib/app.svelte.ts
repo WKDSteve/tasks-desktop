@@ -6,6 +6,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { EngineVars } from './engineVars';
 import type { AccountSettings, MailAccount } from './mailAccount';
 import type { TimeExportOrder, TimeExportState } from './timeExport';
+import type { TimeFeedOrder, TimeFeedState } from './timeFeed';
 import { RESTART_ENGINE, type HubControl } from './hubControl';
 import type { CopyFormat, CopyPayload, CopyResult } from 'appkit-ui/copy';
 import { readCopyFormat } from './copyAs';
@@ -2467,6 +2468,14 @@ export class App {
   /** Change that, or have the file written; fails with what the hub said. */
   setTimeExport(order: TimeExportOrder): Promise<TimeExportState> {
     return this.env.hub.setTimeExport(order);
+  }
+  /** The same entries under an address of this PC (`lib/timeFeed`); null: the hub has none or could not say. */
+  timeFeed(): Promise<TimeFeedState | null> {
+    return this.env.hub.timeFeed();
+  }
+  /** Change that, or have the address told; fails with what the hub said. */
+  setTimeFeed(order: TimeFeedOrder): Promise<TimeFeedState> {
+    return this.env.hub.setTimeFeed(order);
   }
 
   /** The form of an entry while it is open: what it starts from, and the entry it changes (none: a new one). */

@@ -52,7 +52,7 @@ async function dialog(doc: TimeExportState | null = { target: null, last: null }
   return { m, root };
 }
 
-const field = (root: HTMLElement, name: string) => root.querySelector<HTMLInputElement>(`[data-time-export-field="${name}"]`)!;
+const field = (root: HTMLElement, name: string) => root.querySelector<HTMLInputElement>(`form [data-time-export-field="${name}"], form [data-time-window-field="${name}"]`)!;
 function type(root: HTMLElement, name: string, value: string): void {
   field(root, name).value = value;
   field(root, name).dispatchEvent(new Event('input', { bubbles: true }));
@@ -65,7 +65,7 @@ async function click(root: HTMLElement, name: string): Promise<void> {
 describe('the dialog of the calendar file', () => {
   it('starts with busy titles and writes after the target is kept', async () => {
     const { m, root } = await dialog();
-    expect(root.querySelector<HTMLInputElement>('[data-time-export-titles="busy"]')!.checked).toBe(true);
+    expect(root.querySelector<HTMLInputElement>('[data-time-window-titles="busy"]')!.checked).toBe(true);
     expect(root.querySelector('[data-time-export-remove]')).toBeNull();
     type(root, 'folder', ' C:\\Export ');
     await click(root, 'write');
@@ -85,7 +85,7 @@ describe('the dialog of the calendar file', () => {
     const { root } = await dialog(SET);
     expect(field(root, 'folder').value).toBe('C:\\Export');
     expect(field(root, 'back').value).toBe('5');
-    expect(root.querySelector<HTMLInputElement>('[data-time-export-titles="full"]')!.checked).toBe(true);
+    expect(root.querySelector<HTMLInputElement>('[data-time-window-titles="full"]')!.checked).toBe(true);
     expect(root.querySelector<HTMLInputElement>('[data-time-export-auto]')!.checked).toBe(true);
   });
 
@@ -124,6 +124,71 @@ describe('the dialog of the calendar file', () => {
     const { m, root } = await dialog(null);
     expect(root.querySelector<HTMLButtonElement>('[data-time-export-write]')!.disabled).toBe(true);
     expect(root.querySelector('[data-time-export-state]')!.textContent).toContain(timeExportTexts.t(m.app.lang, 'time_export.unread'));
+  });
+});
+
+describe('the address on this PC', () => {
+  const shown = (root: HTMLElement) => root.querySelector<HTMLInputElement>('[data-time-feed-address]')?.value ?? null;
+  const press = async (root: HTMLElement, name: string): Promise<void> => {
+    root.querySelector<HTMLButtonElement>(`[data-time-feed-${name}]`)!.click();
+    await settle();
+  };
+
+  it('is off, goes on with busy titles, and is shown then', async () => {
+    const { m, root } = await dialog();
+    expect(root.querySelector('[data-time-feed-state]')!.textContent).toContain(timeExportTexts.t(m.app.lang, 'time_feed.off'));
+    await press(root, 'on');
+    expect(m.hub.timeFeedOrders).toEqual([{ on: { back: 30, ahead: 90, titles: 'busy' } }]);
+    expect(shown(root)).toBe('http://127.0.0.1:41000/feed/1.ics');
+    await press(root, 'renew');
+    expect(shown(root)).toBe('http://127.0.0.1:41000/feed/2.ics');
+    await press(root, 'off');
+    expect(shown(root)).toBeNull();
+    expect(root.querySelector('[data-time-feed-on]')).not.toBeNull();
+  });
+
+  it('does not show the address of a feed that was on before it is asked for', async () => {
+    const m = make({ token: 't' });
+    made = m;
+    m.hub.timeFeedDoc = { feed: { back: 1, ahead: 2, titles: 'full' }, keyring: true, error: 'the port is taken', asked: null, address: null };
+    await m.app.start(null);
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted = mount(TimeExportDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+    await settle();
+    expect(shown(root)).toBeNull();
+    expect(root.querySelector('[data-time-feed-error]')!.textContent).toContain('the port is taken');
+    expect(root.querySelector<HTMLInputElement>('[data-time-feed] [data-time-window-field="back"]')!.value).toBe('1');
+    await press(root, 'show');
+    expect(shown(root)).toMatch(/^http:/);
+  });
+
+  it('says a wrong window and sends nothing', async () => {
+    const { m, root } = await dialog();
+    const back = root.querySelector<HTMLInputElement>('[data-time-feed] [data-time-window-field="back"]')!;
+    back.value = '400';
+    back.dispatchEvent(new Event('input', { bubbles: true }));
+    await press(root, 'on');
+    expect(m.hub.timeFeedOrders).toEqual([]);
+    expect(document.activeElement).toBe(back);
+    expect(root.querySelector('[data-time-feed-problem]')).not.toBeNull();
+  });
+
+  it('has nothing to switch on without a keyring, and is not there without the route', async () => {
+    const m = make({ token: 't' });
+    made = m;
+    m.hub.timeFeedDoc = { feed: null, keyring: false, error: null, asked: null, address: null };
+    await m.app.start(null);
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted = mount(TimeExportDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+    await settle();
+    expect(root.querySelector('[data-time-feed-on]')).toBeNull();
+    await unmount(mounted);
+    m.hub.timeFeedDoc = null;
+    mounted = mount(TimeExportDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+    await settle();
+    expect(root.querySelector('[data-time-feed]')).toBeNull();
   });
 });
 

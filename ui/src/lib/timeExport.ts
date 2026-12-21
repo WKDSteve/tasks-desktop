@@ -72,12 +72,16 @@ export function parseTimeExport(doc: unknown): TimeExportState | null {
   return { target: targetOf(d['target']), last: lastOf(d['last']) };
 }
 
+/** What is wrong with the days before and after today, or null. */
+export function windowProblem(back: number, ahead: number): 'back' | 'ahead' | null {
+  const days = (n: number): boolean => Number.isInteger(n) && n >= 0 && n < MAX_DAYS;
+  if (!days(back)) return 'back';
+  return !days(ahead) || back + ahead + 1 > MAX_DAYS ? 'ahead' : null;
+}
+
 /** The first field the page knows to be wrong (the hub checks again), or null. */
 export function targetProblem(t: TimeExportTarget): 'folder' | 'file' | 'back' | 'ahead' | null {
   if (!/^(?:[A-Za-z]:[\\/]|[\\/])/.test(t.folder)) return 'folder';
   if (!/^[^.\s\\/:*?"<>|][^\\/:*?"<>|]*\.ics$/i.test(t.file) || t.file.length > 100) return 'file';
-  const days = (n: number): boolean => Number.isInteger(n) && n >= 0 && n < MAX_DAYS;
-  if (!days(t.back)) return 'back';
-  if (!days(t.ahead) || t.back + t.ahead + 1 > MAX_DAYS) return 'ahead';
-  return null;
+  return windowProblem(t.back, t.ahead);
 }

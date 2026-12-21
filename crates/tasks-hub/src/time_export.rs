@@ -104,10 +104,7 @@ impl Target {
         {
             return Err("the file is a plain name that ends in .ics");
         }
-        if u32::from(self.back) + u32::from(self.ahead) + 1 > u32::from(MAX_DAYS) {
-            return Err("the days before and after today are 399 at most, together");
-        }
-        Ok(())
+        window(self.back, self.ahead)
     }
 
     /// The folder is there and not in the vault, whose git would take the file along.
@@ -126,19 +123,59 @@ impl Target {
         }
         Ok(())
     }
+}
 
-    /// The question to the engine, on the day `today`.
-    fn request(&self, today: jiff::civil::Date) -> Result<Value, String> {
-        let shift = |days: i64| {
-            today
-                .checked_add(jiff::Span::new().days(days))
-                .map_err(|_| "the days cannot be counted".to_owned())
-        };
-        Ok(json!({
-            "from": shift(-i64::from(self.back))?.to_string(),
-            "to": shift(i64::from(self.ahead))?.to_string(),
-            "titles": self.titles.word(),
-        }))
+/// May a window reach `back` days before today and `ahead` days after it?
+///
+/// # Errors
+///
+/// What is wrong, one line for the person.
+pub fn window(back: u16, ahead: u16) -> Result<(), &'static str> {
+    if u32::from(back) + u32::from(ahead) + 1 > u32::from(MAX_DAYS) {
+        return Err("the days before and after today are 399 at most, together");
+    }
+    Ok(())
+}
+
+/// The question to the engine, on the day `today`, for the `(back, ahead)` days around it.
+fn question(
+    today: jiff::civil::Date,
+    (back, ahead): (u16, u16),
+    titles: Titles,
+) -> Result<Value, String> {
+    let shift = |days: i64| {
+        today
+            .checked_add(jiff::Span::new().days(days))
+            .map_err(|_| "the days cannot be counted".to_owned())
+    };
+    Ok(json!({
+        "from": shift(-i64::from(back))?.to_string(),
+        "to": shift(i64::from(ahead))?.to_string(),
+        "titles": titles.word(),
+    }))
+}
+
+/// The entries of the days around `today` as the text of a calendar, and what the engine says about it.
+///
+/// # Errors
+///
+/// One line for the person.
+pub(crate) async fn ask(
+    engine: &dyn Engine,
+    today: jiff::civil::Date,
+    days: (u16, u16),
+    titles: Titles,
+) -> Result<(String, Value), String> {
+    let request = question(today, days, titles)?;
+    let reply = engine
+        .call(Calls::TimeExportIcs, Some(&request))
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut doc: Value =
+        serde_json::from_str(&reply.text).map_err(|_| "the engine answered no document")?;
+    match doc["text"].take() {
+        Value::String(text) => Ok((text, doc)),
+        _ => Err("the engine answered no calendar".to_owned()),
     }
 }
 
@@ -168,16 +205,13 @@ pub async fn write_now(
     let (checked, of) = (target.clone(), vault.to_path_buf());
     // the folder first: a stick that is not plugged in costs no question to the engine
     off_thread(move || checked.usable(&of)).await?;
-    let request = target.request(jiff::Zoned::now().date())?;
-    let reply = engine
-        .call(Calls::TimeExportIcs, Some(&request))
-        .await
-        .map_err(|e| e.to_string())?;
-    let mut doc: Value =
-        serde_json::from_str(&reply.text).map_err(|_| "the engine answered no document")?;
-    let Value::String(text) = doc["text"].take() else {
-        return Err("the engine answered no calendar".to_owned());
-    };
+    let (text, doc) = ask(
+        engine,
+        jiff::Zoned::now().date(),
+        (target.back, target.ahead),
+        target.titles,
+    )
+    .await?;
     let path = target.path();
     let unchanged = off_thread(move || replace(&path, &text)).await?;
     Ok(Written {
@@ -422,7 +456,7 @@ mod tests {
         let dir = Scratch::new("texp-default");
         let t = target(dir.path());
         assert_eq!((t.back, t.ahead, t.auto), (30, 90, false));
-        let request = t.request(jiff::civil::date(2026, 3, 1)).unwrap();
+        let request = question(jiff::civil::date(2026, 3, 1), (t.back, t.ahead), t.titles).unwrap();
         assert_eq!(
             request,
             json!({ "from": "2026-01-30", "to": "2026-05-30", "titles": "busy" })

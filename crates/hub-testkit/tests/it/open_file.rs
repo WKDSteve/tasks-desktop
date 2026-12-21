@@ -204,6 +204,7 @@ row two
             repos: None,
             calendars: None,
             time_export: None,
+            time_feed: None,
             mail: None,
             mail_account: None,
             meetings: None,

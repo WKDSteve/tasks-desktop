@@ -7,6 +7,7 @@ import type { SumsQuery } from './areaSums';
 import type { EngineVars } from './engineVars';
 import { sameLogin, type AccountSettings, type MailAccount } from './mailAccount';
 import type { TimeExportOrder, TimeExportState } from './timeExport';
+import type { TimeFeedOrder, TimeFeedState } from './timeFeed';
 import type { HubControl } from './hubControl';
 import type { IntentAnswer } from './intent';
 import { ApiError, type ActivityQuery, type AssetAnswer, type CodePlacesAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type PromoteAcross, type PromoteTargets, type SetupInfo, type SetupStep, type VaultList } from './api';
@@ -201,6 +202,19 @@ export class FakeHub {
     } else if ('remove' in order) this.timeExportDoc = { target: null, last: null };
     else this.timeExportDoc = { target, last: { at: '2026-03-02T08:00:00Z', error: null, count: 3, open: 1, truncated: false } };
     return this.timeExportDoc;
+  };
+  /** The calendar address (`time_feed`); null: the hub has none. Each new one counts up (`.../feed/1.ics`). */
+  timeFeedDoc: TimeFeedState | null = { feed: null, keyring: true, error: null, asked: null, address: null };
+  timeFeedOrders: TimeFeedOrder[] = [];
+  private timeFeeds = 0;
+  timeFeed = async (): Promise<TimeFeedState | null> => (this.timeFeedDoc ? { ...this.timeFeedDoc, address: null } : null);
+  setTimeFeed = async (order: TimeFeedOrder): Promise<TimeFeedState> => {
+    this.timeFeedOrders.push(order);
+    if (!this.timeFeedDoc) throw new ApiError(404, 'no_time_feed', 'this hub has no calendar address');
+    if ('renew' in order || ('on' in order && this.timeFeedDoc.feed === null)) this.timeFeeds += 1;
+    if ('on' in order) this.timeFeedDoc = { ...this.timeFeedDoc, feed: order.on };
+    if ('off' in order) this.timeFeedDoc = { ...this.timeFeedDoc, feed: null };
+    return { ...this.timeFeedDoc, address: 'off' in order ? null : `http://127.0.0.1:41000/feed/${this.timeFeeds}.ics` };
   };
   /** The mail account (`mail_account`); null: the hub has none to offer. The passwords it was given, in order. */
   mailAccountDoc: MailAccount | null = null;

@@ -83,6 +83,7 @@ mod setup;
 mod testing;
 mod time;
 mod time_export;
+mod time_feed;
 mod upload;
 pub use self::upload::DEFAULT_UPLOAD_MAX_BYTES;
 mod vaults;
@@ -176,6 +177,8 @@ pub struct Extras {
     pub calendars: Option<Arc<crate::calendars::Calendars>>,
     /// The calendar entries as an `.ics` file (`crate::time_export`); none: the route says this hub writes none.
     pub time_export: Option<Arc<crate::time_export::TimeExport>>,
+    /// The calendar entries under an address of this PC (`crate::time_feed`); none: the route says so.
+    pub time_feed: Option<Arc<crate::time_feed::TimeFeed>>,
     /// Where a mail with reminders leaves the hub (`crate::mail`); none: the route says this hub has no mail account.
     pub mail: Option<Arc<dyn crate::mail::Transport>>,
     /// The mail account of the settings (`crate::smtp`), for the routes that set it up; none: the page offers none. The
@@ -231,6 +234,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         repo_status,
         calendars,
         time_export,
+        time_feed,
         mail,
         mail_account,
         meetings,
@@ -284,6 +288,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         repo_status,
         calendars,
         time_export,
+        time_feed,
         mail,
         mail_account,
         meetings,
@@ -441,6 +446,12 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
                 .layer(DefaultBodyLimit::max(small)),
         )
         .route(&r("calendar_events"), get(self::calendars::calendar_events))
+        .route(
+            &r("time_feed"),
+            get(self::time_feed::time_feed_get)
+                .post(self::time_feed::time_feed_set)
+                .layer(DefaultBodyLimit::max(small)),
+        )
         .route(
             &r("time_export"),
             get(self::time_export::time_export_get)
@@ -827,6 +838,7 @@ mod tests {
                 repos: None,
                 calendars: None,
                 time_export: None,
+                time_feed: None,
                 mail: None,
                 mail_account: None,
                 meetings: None,

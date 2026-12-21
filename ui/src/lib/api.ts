@@ -2,6 +2,7 @@
 
 import { parseEngineVars, type EngineVars } from './engineVars';
 import { parseHubControl, RESTART_ENGINE, type HubControl } from './hubControl';
+import { parseTimeFeed, type TimeFeedOrder, type TimeFeedState } from './timeFeed';
 import { parseTimeExport, type TimeExportOrder, type TimeExportState } from './timeExport';
 import { parseMailAccount, type AccountSettings, type MailAccount } from './mailAccount';
 import type {
@@ -965,6 +966,22 @@ export class Hub extends HubClient<Snapshot> {
   async setTimeExport(order: TimeExportOrder): Promise<TimeExportState> {
     const doc = parseTimeExport(await this.postJson<unknown>('/api/tasks/time_export', order));
     if (!doc) throw new Error('the hub answered no calendar file');
+    return doc;
+  }
+
+  /** The calendar address, without the address itself; null: this hub has no such route or could not say. */
+  async timeFeed(): Promise<TimeFeedState | null> {
+    try {
+      return parseTimeFeed(await this.json<unknown>('/api/tasks/time_feed'));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Switch the calendar address on or off, make a new one, or have it told; the state afterwards. */
+  async setTimeFeed(order: TimeFeedOrder): Promise<TimeFeedState> {
+    const doc = parseTimeFeed(await this.postJson<unknown>('/api/tasks/time_feed', order));
+    if (!doc) throw new Error('the hub answered no calendar address');
     return doc;
   }
 

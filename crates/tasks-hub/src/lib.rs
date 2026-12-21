@@ -42,6 +42,7 @@ pub mod snapshots;
 pub mod store;
 pub mod testing_link;
 pub mod time_export;
+pub mod time_feed;
 pub mod ui;
 pub mod watch;
 

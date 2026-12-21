@@ -387,6 +387,8 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         // the calendar file: a phone names no folder of this machine
         ("GET", "/api/tasks/time_export"),
         ("POST", "/api/tasks/time_export"),
+        ("GET", "/api/tasks/time_feed"),
+        ("POST", "/api/tasks/time_feed"),
         ("POST", "/api/tasks/rescan"),
         ("POST", "/api/tasks/intent"),
         ("POST", "/api/tasks/estimate"),

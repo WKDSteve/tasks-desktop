@@ -10,6 +10,8 @@
   import { translate, type Key } from '../lib/i18n';
   import { NEW_TARGET, targetProblem, type TimeExportOrder, type TimeExportState, type TimeExportTarget } from '../lib/timeExport';
   import { timeExportTexts, type TimeExportKey } from '../lib/timeExportTexts';
+  import TimeFeedSection from './TimeFeedSection.svelte';
+  import TimeWindowFields from './TimeWindowFields.svelte';
 
   let { app, open, onclose }: { app: App; open: boolean; onclose: () => void } = $props();
   const t = (key: TimeExportKey, params: Record<string, string | number> = {}) => timeExportTexts.t(app.lang, key, params);
@@ -79,7 +81,7 @@
     failed = null;
     if (wrong !== null) {
       await tick();
-      form?.querySelector<HTMLElement>(`[data-time-export-field="${wrong}"]`)?.focus();
+      form?.querySelector<HTMLElement>(`[data-time-export-field="${wrong}"], [data-time-window-field="${wrong}"]`)?.focus();
       return;
     }
     busy = true;
@@ -165,46 +167,7 @@
         aria-describedby={wrong === 'file' ? 'time-export-problem' : undefined}
       />
     </label>
-    <div class="days">
-      <label data-hint={t('time_export.back.hint')}>
-        <span>{t('time_export.back')}</span>
-        <input
-          type="number"
-          inputmode="numeric"
-          min="0"
-          max="399"
-          step="1"
-          bind:value={back}
-          data-time-export-field="back"
-          aria-invalid={wrong === 'back'}
-          aria-describedby={wrong === 'back' ? 'time-export-problem' : undefined}
-        />
-      </label>
-      <label data-hint={t('time_export.ahead.hint')}>
-        <span>{t('time_export.ahead')}</span>
-        <input
-          type="number"
-          inputmode="numeric"
-          min="0"
-          max="399"
-          step="1"
-          bind:value={ahead}
-          data-time-export-field="ahead"
-          aria-invalid={wrong === 'ahead'}
-          aria-describedby={wrong === 'ahead' ? 'time-export-problem' : undefined}
-        />
-      </label>
-    </div>
-    <fieldset aria-describedby="time-export-titles-note">
-      <legend>{t('time_export.titles')}</legend>
-      {#each ['busy', 'full'] as const as kind (kind)}
-        <label class="choice" data-hint={t(`time_export.titles.${kind}.hint`)}>
-          <input type="radio" name="time-export-titles" value={kind} bind:group={titles} data-time-export-titles={kind} />
-          <span>{t(`time_export.titles.${kind}`)}</span>
-        </label>
-      {/each}
-      <p id="time-export-titles-note" class="muted">{t('time_export.titles.note')}</p>
-    </fieldset>
+    <TimeWindowFields lang={app.lang} name="time-export" {wrong} problem="time-export-problem" bind:back bind:ahead bind:titles />
     <label class="choice" data-hint={t('time_export.auto.hint')}>
       <input type="checkbox" bind:checked={auto} data-time-export-auto />
       <span>{t('time_export.auto')}</span>
@@ -227,6 +190,9 @@
       <button type="submit" class="primary" disabled={busy || !known} data-time-export-write>{t('time_export.write')}</button>
     </div>
   </form>
+  {#if open}
+    <TimeFeedSection {app} {moment} />
+  {/if}
 </dialog>
 
 <style>
@@ -261,32 +227,12 @@
     flex-direction: column;
     gap: 0.2rem;
   }
-  .days {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.6rem 1rem;
-  }
-  .days input {
-    width: 7rem;
-  }
-  fieldset {
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1rem;
-    padding: 0.4rem 0.6rem;
-  }
-  fieldset p {
-    flex-basis: 100%;
-    margin: 0;
-  }
   .choice {
     flex-direction: row;
     align-items: center;
     gap: 0.4rem;
   }
-  input:not([type='radio'], [type='checkbox']) {
+  input:not([type='checkbox']) {
     font: inherit;
     background: var(--surface-2);
     color: var(--text);

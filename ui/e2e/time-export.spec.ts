@@ -36,6 +36,7 @@ test.beforeEach(() => {
 
 test.afterEach(async ({ request }) => {
   const forgotten = await request.post('/api/tasks/time_export', { data: { remove: true }, headers: { authorization: `Bearer ${state().token}` } });
+  await request.post('/api/tasks/time_feed', { data: { off: true }, headers: { authorization: `Bearer ${state().token}` } });
   if (existsSync(dayFile())) removeFile(dayFile());
   removeTree(out);
   expect(forgotten.ok()).toBe(true);
@@ -59,7 +60,7 @@ test('worktime: the entries as a calendar file, busy first, titles on request, a
   const dialog = page.getByRole('dialog', { name: 'Calendar file' });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('[data-time-export-state]')).toContainText('No file is set yet', { timeout: WRITE_BUDGET });
-  await expect(dialog.locator('[data-time-export-titles="busy"]')).toBeChecked();
+  await expect(dialog.locator('form [data-time-window-titles="busy"]')).toBeChecked();
   await expect(dialog.locator('[data-time-export-auto]')).not.toBeChecked();
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme });
@@ -83,7 +84,7 @@ test('worktime: the entries as a calendar file, busy first, titles on request, a
   expect(busy).not.toContain('300877');
 
   // the titles, because the person says so; nothing but the file is left in the folder
-  await dialog.locator('[data-time-export-titles="full"]').check();
+  await dialog.locator('form [data-time-window-titles="full"]').check();
   await dialog.locator('[data-time-export-write]').click();
   await expect.poll(() => readFileSync(file, 'utf8'), { timeout: WRITE_BUDGET }).toContain(TITLE);
   expect(readdirSync(out)).toEqual(['worktime.ics']);
@@ -93,10 +94,60 @@ test('worktime: the entries as a calendar file, busy first, titles on request, a
   await page.reload();
   await page.locator('[data-worktime-export]').click();
   await expect(dialog.locator('[data-time-export-field="folder"]')).toHaveValue(out, { timeout: WRITE_BUDGET });
-  await expect(dialog.locator('[data-time-export-titles="full"]')).toBeChecked();
+  await expect(dialog.locator('form [data-time-window-titles="full"]')).toBeChecked();
   await dialog.locator('[data-time-export-remove]').click();
   await expect(dialog.locator('[data-time-export-state]')).toContainText('No file is set yet', { timeout: WRITE_BUDGET });
   expect(existsSync(file)).toBe(true);
+
+  expect(await violations(page)).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+test('worktime: the address on this PC gives a calendar program the entries, and nothing once it is renewed or off', async ({ page, request }) => {
+  const problems = await open(page);
+  const feed = page.getByRole('region', { name: 'As an address on this PC' });
+  await expect(feed.locator('[data-time-feed-state]')).toContainText('The address is off', { timeout: WRITE_BUDGET });
+  await feed.locator('[data-time-feed-on]').click();
+  const field = feed.locator('[data-time-feed-address]');
+  await expect(field).toHaveValue(/^http:\/\/127\.0\.0\.1:\d+\/feed\/[0-9a-f]{64}\.ics$/, { timeout: WRITE_BUDGET });
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expectAccessible(page, `the calendar address, ${colorScheme}`);
+  }
+
+  // the stub of a calendar program: a plain request without a session
+  const address = await field.inputValue();
+  let busy = '';
+  await expect
+    .poll(
+      async () => {
+        const reply = await request.get(address).catch(() => null);
+        busy = reply?.ok() ? await reply.text() : '';
+        return busy;
+      },
+      { timeout: WRITE_BUDGET },
+    )
+    .toMatch(/^BEGIN:VCALENDAR\r\n/);
+  expect(busy).toContain(day().replaceAll('-', ''));
+  expect(busy).not.toContain('300877');
+
+  await feed.locator('[data-time-feed-renew]').click();
+  await expect(field).not.toHaveValue(address, { timeout: WRITE_BUDGET });
+  const renewed = await field.inputValue();
+  await expect.poll(async () => (await request.get(renewed).catch(() => null))?.status(), { timeout: WRITE_BUDGET }).toBe(200);
+  expect((await request.get(address)).status()).toBe(404);
+
+  // opened again: on, asked, and the address only on request
+  await page.reload();
+  await page.locator('[data-worktime-export]').click();
+  await expect(feed.locator('[data-time-feed-state]')).toContainText('Last asked', { timeout: WRITE_BUDGET });
+  await expect(field).toHaveCount(0);
+  await feed.locator('[data-time-feed-show]').click();
+  await expect(field).toHaveValue(renewed, { timeout: WRITE_BUDGET });
+
+  await feed.locator('[data-time-feed-off]').click();
+  await expect(feed.locator('[data-time-feed-state]')).toContainText('The address is off', { timeout: WRITE_BUDGET });
+  await expect.poll(() => request.get(renewed).then(() => 'answers', () => 'gone'), { timeout: WRITE_BUDGET }).toBe('gone');
 
   expect(await violations(page)).toEqual([]);
   expect(problems).toEqual([]);

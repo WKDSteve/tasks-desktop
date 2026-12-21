@@ -20,10 +20,10 @@ use tasks_hub::time_export::TimeExport;
 
 use crate::real_calendars::{copy_dir, engine, fixture, session};
 
-const TITLE: &str = "Quartalsabschluss Muster";
+pub(crate) const TITLE: &str = "Quartalsabschluss Muster";
 
 /// One entry of today, 09:00 to `end`.
-fn day_file(vault: &Path, end: &str) {
+pub(crate) fn day_file(vault: &Path, end: &str) {
     let today = jiff::Zoned::now().date();
     let dir = vault.join("lib.nvim").join("TIME");
     std::fs::create_dir_all(&dir).unwrap();
@@ -33,7 +33,7 @@ fn day_file(vault: &Path, end: &str) {
 }
 
 /// The entries of today the reader of the engine finds in `text`.
-async fn read_back(engine: &dyn Engine, text: &str) -> Vec<Value> {
+pub(crate) async fn read_back(engine: &dyn Engine, text: &str) -> Vec<Value> {
     let today = jiff::Zoned::now().date().to_string();
     let request = json!({ "text": text, "from": today, "to": today, "tz": "Europe/Berlin" });
     let reply = engine

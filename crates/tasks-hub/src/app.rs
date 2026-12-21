@@ -1006,6 +1006,11 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         dir.clone(),
         Arc::clone(&settings_gate),
     ));
+    let time_feed = Arc::new(crate::time_feed::TimeFeed::new(
+        dir.clone(),
+        Arc::clone(&settings_gate),
+        mail_keyring(&env),
+    ));
     let calendars = Arc::new(crate::calendars::Calendars::new(
         Arc::new(crate::calendars::SettingsFile::new(
             dir.clone(),
@@ -1017,6 +1022,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
     let extras = || Extras {
         calendars: Some(Arc::clone(&calendars)),
         time_export: Some(Arc::clone(&time_export)),
+        time_feed: Some(Arc::clone(&time_feed)),
         look_at_areas: true,
         tailnet: tailnet.clone(),
         push: Some(push.clone()),
