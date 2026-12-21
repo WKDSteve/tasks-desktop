@@ -204,7 +204,7 @@ describe('the hour grid', () => {
     const { root } = await week();
     const left = (id: string) => (root.querySelector<HTMLElement>(`.block[data-meeting="${id}"]`)!.style.left);
     expect(left('pub/one')).toContain('0%');
-    expect(left('pub/two')).toContain('50%');
+    expect(left('pub/two')).toContain('* 0.5');
   });
 
   it('moves a meeting by a quarter hour with Shift+arrow, on the version it showed', async () => {

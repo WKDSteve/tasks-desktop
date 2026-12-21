@@ -6,14 +6,18 @@
   // the same without a pointer. The page lays out and writes; whether a time is valid is the engine's word. It is
   // loaded when the week or the day is first shown (the main chunk has a budget). As the day plan of Worktime
   // (`makes="time"`) empty time makes a calendar entry instead: a click the quarter hour, a drag the quarter hours it
-  // covers, both in the form of the entry.
-  import { tick } from 'svelte';
+  // covers, both in the form of the entry. The events of other calendars (`foreignOf`) have a lane of their own on the
+  // right: shown only, a click opens their details.
+  import { tick, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { parseDate, type Mark } from '../lib/calendar';
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
   import { liveEnd, runningAt, spanParts } from '../lib/timeEnd';
   import DurationMark from './DurationMark.svelte';
-  import { drawnEnd, emptyForm, formOf, hoursText, sumsOf, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
+  import { foreignOf } from '../lib/foreignCalendars.svelte';
+  import { foreignLabel, foreignTexts } from '../lib/foreignTexts';
+  import ForeignChip from './ForeignChip.svelte';
+  import { drawnEnd, emptyForm, formOf, hoursText, layoutEntries, sumsOf, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
   import { coverWords } from '../lib/coverWords';
   import { colourClass, MARKED_TYPES, typeLabel, workMinutes } from '../lib/timeTypes';
   import { lineOf, minDrawnMinutes, pxPerHour, stepOf } from '../lib/gridStep';
@@ -97,6 +101,10 @@
   // The lane of the calendar entries: the left part of a column that has some, the meetings beside it.
   const LANE = '30%';
   const laneOf = (day: string): string => ((time.timed.get(day)?.length ?? 0) > 0 ? LANE : '0%');
+  // The lane of the other calendars: the right part of a column that has some, wider where no meeting needs the room.
+  const foreign = untrack(() => foreignOf(app));
+  const foreignLayout = $derived(layoutEntries(foreign.shown, days, undefined, least));
+  const foreignLaneOf = (day: string): string => ((foreignLayout.timed.get(day)?.length ?? 0) === 0 ? '0%' : blocksOnDay(day).length > 0 ? '22%' : '40%');
   const typeName = (type: string): string => typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
   /** The mark of a type (a letter that tells the types of one colour apart), none for the plain ones. */
   const markOf = (type: string): string => (MARKED_TYPES.has(type) ? t(`time.mark.${type}` as Key) : '');
@@ -446,6 +454,9 @@
             </button>
           </li>
         {/each}
+        {#each foreignLayout.allDay.get(day) ?? [] as e (e.id)}
+          <li><ForeignChip {app} event={e} /></li>
+        {/each}
         {#each allDay.get(day) ?? [] as m (m.id)}
           <li>
             <button
@@ -492,6 +503,7 @@
           aria-label={t('calendar.hours', { date: nameOf(day, true) })}
           data-col={day}
           style:--lane={laneOf(day)}
+          style:--foreign={foreignLaneOf(day)}
           style:--row="{top(lineOf(calendarGrid(app)))}px"
           onpointerdown={(e) => sketchDown(e, day)}
           onpointermove={sketchMove}
@@ -560,8 +572,8 @@
                 class:dragging={drag?.id === b.meeting.id && drag.moved && drag.day !== day}
                 style:top="{top(at.start)}px"
                 style:height="{top(drawnEnd(at.start, at.end, least) - at.start)}px"
-                style:left="calc({(b.col / b.cols) * 100}% + var(--lane, 0%) * {1 - b.col / b.cols} + 1px)"
-                style:width="calc({100 / b.cols}% - var(--lane, 0%) / {b.cols} - 3px)"
+                style:left="calc(var(--lane, 0%) + (100% - var(--lane, 0%) - var(--foreign, 0%)) * {b.col / b.cols} + 1px)"
+                style:width="calc((100% - var(--lane, 0%) - var(--foreign, 0%)) / {b.cols} - 3px)"
                 data-meeting={b.meeting.id}
                 data-series={b.meeting.series}
               >
@@ -605,6 +617,24 @@
                 {/if}
               </div>
             {/if}
+          {/each}
+          {#each foreignLayout.timed.get(day) ?? [] as p (p.entry.id)}
+            {@const name = foreignLabel(app.lang, p.entry)}
+            <button
+              type="button"
+              class="foreign"
+              style:top="{top(p.start)}px"
+              style:height="{top(drawnEnd(p.start, p.end, least) - p.start)}px"
+              style:left="calc(100% - var(--foreign, 0%) * {1 - p.col / p.cols})"
+              style:width="calc(var(--foreign, 0%) / {p.cols} - 2px)"
+              aria-label={name}
+              title={name}
+              data-foreign-event={p.entry.id}
+              onclick={() => (foreign.open = p.entry)}
+              ondblclick={(e) => e.stopPropagation()}
+            >
+              <span aria-hidden="true">⧉ {@render span(p.start, p.end)} {p.entry.title === '' ? foreignTexts.text(app.lang, 'foreign.untitled') : markHidden(p.entry.title)}</span>
+            </button>
           {/each}
           {#if drag !== null && drag.moved && drag.day === day && !blocksOnDay(day).some((b) => b.meeting.id === drag?.id)}
             {@const ghost = drag}
@@ -684,6 +714,27 @@
     border-left-style: dotted;
   }
   .entry:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  /* An event of another calendar: dotted and in no colour of the own entries. */
+  .foreign {
+    position: absolute;
+    overflow: hidden;
+    padding: 0 0.2rem;
+    border: 1px dotted var(--muted);
+    border-left: 3px double var(--muted);
+    border-radius: 3px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.7rem;
+    line-height: 1.2;
+    text-align: start;
+    cursor: pointer;
+    z-index: 1;
+  }
+  .foreign:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
   }

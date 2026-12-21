@@ -3,6 +3,7 @@
 import { parseEngineVars, type EngineVars } from './engineVars';
 import { parseHubControl, RESTART_ENGINE, type HubControl } from './hubControl';
 import { parseTimeFeed, type TimeFeedOrder, type TimeFeedState } from './timeFeed';
+import { parseCalendarEvents, parseCalendars, type CalendarOrder, type CalendarsState, type ForeignRead } from './foreignCalendars';
 import { parseTimeExport, type TimeExportOrder, type TimeExportState } from './timeExport';
 import { parseMailAccount, type AccountSettings, type MailAccount } from './mailAccount';
 import type {
@@ -966,6 +967,31 @@ export class Hub extends HubClient<Snapshot> {
   async setTimeExport(order: TimeExportOrder): Promise<TimeExportState> {
     const doc = parseTimeExport(await this.postJson<unknown>('/api/tasks/time_export', order));
     if (!doc) throw new Error('the hub answered no calendar file');
+    return doc;
+  }
+
+  /** The calendars of other programs this PC has for the vault; null: this hub has none to offer or could not say. */
+  async calendars(): Promise<CalendarsState | null> {
+    try {
+      return parseCalendars(await this.json<unknown>('/api/tasks/calendars'));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Add or take away a source; the list afterwards. */
+  async setCalendars(order: CalendarOrder): Promise<CalendarsState> {
+    const doc = parseCalendars(await this.postJson<unknown>('/api/tasks/calendars', order));
+    if (!doc) throw new Error('the hub answered no calendars');
+    return doc;
+  }
+
+  /** The events of the sources in a window of days, in the zone `tz`; `refresh` asks the links now. */
+  async calendarEvents(query: { from: string; to: string; tz: string; refresh?: boolean }, signal?: AbortSignal): Promise<ForeignRead> {
+    const { from, to, tz, refresh } = query;
+    const path = `/api/tasks/calendar_events?from=${from}&to=${to}&tz=${encodeURIComponent(tz)}${refresh === true ? '&refresh=1' : ''}`;
+    const doc = parseCalendarEvents(await this.json<unknown>(path, signal ? { signal } : undefined));
+    if (!doc) throw new Error('the hub answered no events');
     return doc;
   }
 

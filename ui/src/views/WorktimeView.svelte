@@ -14,6 +14,7 @@
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import { gridOf, heatLevel, monthsOf, periodOf, stepPeriod } from '../lib/taskCalendar';
   import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries } from '../lib/timeEntries';
+  import ForeignCalendars from './ForeignCalendars.svelte';
   import TimeLegend from './TimeLegend.svelte';
   import { categoryLabel, countsAsWork, infoOf, typeLabel } from '../lib/timeTypes';
   import { minDrawnMinutes, stepOf } from '../lib/gridStep';
@@ -532,6 +533,7 @@
         {#if planSpan === 'month'}
           <WorktimeMonth {app} days={planDays} items={planDoc?.items ?? []} onday={openDay} />
         {:else}
+          <ForeignCalendars {app} days={planDays} />
           <Lazy
             {app}
             load={() => import('./TimeGrid.svelte')}

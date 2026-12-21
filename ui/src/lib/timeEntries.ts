@@ -82,9 +82,12 @@ export function hoursText(minutes: number): string {
   return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 }
 
+/** What the layout reads of an entry (an event of another calendar has it too, `foreignCalendars`). */
+export type Laid = Pick<TimeEntryItem, 'id' | 'date' | 'all_day' | 'minutes'> & { type: string; start?: string | undefined; end?: string | undefined; open?: boolean | undefined };
+
 /** A timed entry placed in its lane: minutes of the day, and its column among those it overlaps. */
-export interface PlacedEntry {
-  entry: TimeEntryItem;
+export interface PlacedEntry<E extends Laid = TimeEntryItem> {
+  entry: E;
   start: number;
   end: number;
   col: number;
@@ -92,9 +95,9 @@ export interface PlacedEntry {
 }
 
 /** The entries of the days on view: the day-long ones, and the timed ones placed in their lane. */
-export interface TimeLayout {
-  allDay: Map<string, TimeEntryItem[]>;
-  timed: Map<string, PlacedEntry[]>;
+export interface TimeLayout<E extends Laid = TimeEntryItem> {
+  allDay: Map<string, E[]>;
+  timed: Map<string, PlacedEntry<E>[]>;
 }
 
 /**
@@ -102,11 +105,11 @@ export interface TimeLayout {
  * many columns as it needs at most, each entry the first column free at its start. An entry of a type the filter leaves
  * out is not laid out (`types`: the types shown; none given: all).
  */
-export function layoutEntries(items: readonly TimeEntryItem[], days: readonly string[], types?: ReadonlySet<string>, least = MIN_DRAWN): TimeLayout {
-  const allDay = new Map<string, TimeEntryItem[]>();
-  const timed = new Map<string, PlacedEntry[]>();
+export function layoutEntries<E extends Laid = TimeEntryItem>(items: readonly E[], days: readonly string[], types?: ReadonlySet<string>, least = MIN_DRAWN): TimeLayout<E> {
+  const allDay = new Map<string, E[]>();
+  const timed = new Map<string, PlacedEntry<E>[]>();
   const wanted = new Set(days);
-  const byDay = new Map<string, PlacedEntry[]>();
+  const byDay = new Map<string, PlacedEntry<E>[]>();
   for (const e of items) {
     if (!wanted.has(e.date)) continue;
     if (types && !types.has(e.type)) continue;
@@ -128,7 +131,7 @@ export function layoutEntries(items: readonly TimeEntryItem[], days: readonly st
   for (const [day, list] of byDay) {
     list.sort((a, b) => a.start - b.start || a.end - b.end || a.entry.id.localeCompare(b.entry.id));
     // groups of entries that overlap one another, one after the other
-    let group: PlacedEntry[] = [];
+    let group: PlacedEntry<E>[] = [];
     let groupEnd = -1;
     const close = (): void => {
       const cols = group.reduce((n, p) => Math.max(n, p.col + 1), 1);

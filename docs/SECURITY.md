@@ -1044,9 +1044,14 @@ memory only, so nothing of a foreign calendar is on disk or in git because of th
   webpki, no proxy of the system, at most 3 redirects, each to `https`; only public addresses, for the name (resolved by
   the hub) as for a literal address, so that a link cannot reach a service of this machine or the local network. A
   redirect gets no `Referer`, so the next server does not learn the link.
-- **Limits:** 240000 bytes (the engine's limit), 20 s for a fetch, 8 sources per vault, a window of 400 days. A link is
+- **Limits:** 240000 bytes (the engine's limit), 20 s for a fetch, 10 s for a file (one that hangs, on a share that does
+  not answer, is not asked again before it does), 50 s for all sources together, 8 sources per vault, a window of 400
+  days. A link is
   asked again after 15 minutes (a failed one after a minute), with `If-None-Match` and `If-Modified-Since`.
 - **A file** is an absolute path ending in `.ics`, read on each request, at most 240000 bytes.
+- **What the page does with an event:** its text is shown as text, hidden characters made visible. Its link is one only
+  when it is an `https` address without a user name; the page opens nothing by itself, and the person's click opens it in
+  a tab of its own without `opener` and without a `Referer`.
 - **Not for devices:** no paired phone reaches these routes (guard, and the handlers refuse it too).
 - A debug build can be told to trust the certificate of a test server on this machine
   (`TASKS_DESKTOP_TEST_CALENDAR_ROOT`); a release build ignores it.

@@ -1,0 +1,267 @@
+// @vitest-environment jsdom
+// The calendars of other programs in a DOM: their events in the hour grid, the row of whole days and the month, a switch
+// per source that is remembered, what could not be read said with its calendar, the details with an https link only, the
+// dialog that adds a file or a link and asks before it takes one away, and nothing of it without the capability.
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { afterEach, describe, expect, it } from 'vitest';
+import { make, snapshot } from '../lib/appDouble';
+import type { CalendarSource, ForeignEvent, ForeignSource } from '../lib/foreignCalendars';
+import CalendarView from './CalendarView.svelte';
+import WorktimeView from './WorktimeView.svelte';
+
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.setAttribute('open', '');
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.removeAttribute('open');
+  this.dispatchEvent(new Event('close'));
+};
+
+type Made = ReturnType<typeof make>;
+const NOW = new Date('2026-11-20T10:00:00').getTime();
+const TODAY = '2026-11-20';
+const CAPS = ['meetings', 'meeting', 'meeting_ops', 'time_entries', 'time_ops', 'time_stats', 'time_read_ics'];
+
+const source = (id: string, name: string, more: Partial<CalendarSource> = {}): CalendarSource => ({ id, name, kind: 'file', path: `C:\\${name}.ics`, hint: null, readAt: null, error: null, ...more });
+function event(id: string, key: string, more: Partial<ForeignEvent> = {}): ForeignEvent {
+  return { id: `${id}/${key}`, source: id, sourceName: id === 'a1' ? 'Outlook' : 'Club', key, date: TODAY, all_day: false, start: '09:00', end: '10:00', minutes: 60, type: 'work', title: `Event ${key}`, tags: [], link: null, ...more };
+}
+const reading = (id: string, name: string, events: ForeignEvent[], more: Partial<ForeignSource> = {}): ForeignSource => ({ id, name, error: null, readAt: new Date('2026-11-20T09:55:00').toISOString(), messages: [], events, ...more });
+
+let mounted: ReturnType<typeof mount> | undefined;
+let made: Made | undefined;
+async function settle(): Promise<void> {
+  for (let i = 0; i < 4; i += 1) {
+    await tick();
+    flushSync();
+    await new Promise((r) => setTimeout(r, 0));
+  }
+}
+async function until(ok: () => boolean): Promise<void> {
+  for (let i = 0; i < 200 && !ok(); i += 1) await settle();
+  expect(ok()).toBe(true);
+}
+afterEach(() => {
+  if (mounted) void unmount(mounted);
+  mounted = undefined;
+  made?.app.stop();
+  made = undefined;
+  document.body.replaceChildren();
+});
+
+const TWO: ForeignSource[] = [
+  reading('a1', 'Outlook', [event('a1', 'one', { link: 'https://teams.example.com/l/1' }), event('a1', 'two', { start: '09:30', end: '11:00' }), event('a1', 'free', { all_day: true, title: 'Fair' })]),
+  reading('b2', 'Club', [event('b2', 'run', { start: '18:00', end: '19:00' })]),
+];
+
+async function show(View: typeof CalendarView | typeof WorktimeView = CalendarView, sources = TWO, caps = CAPS, before?: (m: Made) => void): Promise<{ m: Made; root: HTMLElement }> {
+  const m = make({ token: 't', now: NOW });
+  made = m;
+  m.hub.capabilities = caps;
+  m.hub.doc = snapshot([]);
+  m.hub.calendarsDoc = { keyring: true, reader: true, sources: sources.map((s) => source(s.id, s.name)) };
+  m.hub.calendarRead = sources;
+  before?.(m);
+  await m.app.start(null);
+  const root = document.createElement('div');
+  document.body.append(root);
+  mounted = mount(View, { target: root, props: { app: m.app } });
+  await settle();
+  return { m, root };
+}
+async function week(...args: Parameters<typeof show>): ReturnType<typeof show> {
+  const shown = await show(...args);
+  shown.root.querySelector(`td[data-day="${TODAY}"]`)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', bubbles: true, cancelable: true }));
+  await until(() => shown.root.querySelector('[data-timegrid]') !== null);
+  await settle();
+  return shown;
+}
+const one = <T extends HTMLElement = HTMLElement>(root: HTMLElement, what: string): T => root.querySelector<T>(what)!;
+const events = (root: HTMLElement): string[] => [...root.querySelectorAll<HTMLElement>('[data-foreign-event]')].map((e) => e.dataset.foreignEvent!);
+async function click(root: HTMLElement, what: string): Promise<void> {
+  one(root, what).click();
+  await settle();
+}
+async function type(root: HTMLElement, field: string, value: string): Promise<void> {
+  const input = one<HTMLInputElement>(root, `[data-foreign-field="${field}"]`);
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+}
+
+describe('the events of other calendars in the calendar', () => {
+  it('stand in a lane of their own, side by side where they overlap, whole days above, each with its calendar in its name', async () => {
+    const { m, root } = await week();
+    const col = one(root, `[data-col="${TODAY}"]`);
+    expect(col.style.getPropertyValue('--foreign')).toBe('40%');
+    expect(events(col)).toEqual(['a1/one', 'a1/two', 'b2/run']);
+    expect(one(col, '[data-foreign-event="a1/one"]').style.width).toContain('/ 2');
+    expect(events(one(root, `[data-allday="${TODAY}"]`))).toEqual(['a1/free']);
+    expect(one(col, '[data-foreign-event="b2/run"]').getAttribute('aria-label')).toBe('Event run, 18:00 bis 19:00, aus dem Kalender Club');
+    // the week on view was asked, in the zone of this page
+    expect(m.hub.calendarAsked.at(-1)).toMatchObject({ from: '2026-11-16', to: '2026-11-22', tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    // nothing was written
+    expect(m.hub.sent).toEqual([]);
+  });
+
+  it('stand in the month behind the own tasks and meetings, and count in "+n more"', async () => {
+    const many = [reading('a1', 'Outlook', Array.from({ length: 6 }, (_, i) => event('a1', `e${i}`, { start: `1${i}:00`, end: `1${i}:30` })))];
+    const { root } = await show(CalendarView, many);
+    const cell = one(root, `td[data-day="${TODAY}"]`);
+    expect(events(cell)).toEqual(['a1/e0', 'a1/e1', 'a1/e2', 'a1/e3']);
+    expect(one(cell, '.more').textContent).toContain('2');
+    await click(cell, '.more');
+    expect(events(cell)).toHaveLength(6);
+  });
+
+  it('go and come with the switch of their source, which is remembered', async () => {
+    const { m, root } = await week();
+    await click(root, '[data-foreign-show="a1"]');
+    expect(events(root)).toEqual(['b2/run']);
+    expect(m.app.env.prefs.getItem('tasks-desktop.calendars-hidden')).toBe('["a1"]');
+    await click(root, '[data-foreign-show="b2"]');
+    expect(events(root)).toEqual([]);
+    const asked = m.hub.calendarAsked.length;
+    await click(root, '[data-foreign-show="b2"]');
+    expect(events(root)).toEqual(['b2/run']);
+    // hidden at the start: nothing is asked for it
+    expect(m.hub.calendarAsked.length).toBe(asked + 1);
+  });
+
+  it('are not asked while every source is hidden', async () => {
+    const { m, root } = await show(CalendarView, TWO, CAPS, (x) => x.app.env.prefs.setItem('tasks-desktop.calendars-hidden', '["a1","b2"]'));
+    expect(one<HTMLInputElement>(root, '[data-foreign-show="a1"]').checked).toBe(false);
+    expect(m.hub.calendarAsked).toEqual([]);
+    expect(events(root)).toEqual([]);
+  });
+
+  it('say what could not be read, with the age of what is still shown, and what was left out', async () => {
+    const { root } = await week(CalendarView, [reading('a1', 'Outlook', [event('a1', 'one')], { error: 'no answer', messages: ['event 3: left out'] }), TWO[1]!]);
+    expect(one(root, '[data-foreign-error="a1"]').textContent).toMatch(/Outlook: no answer Du siehst, was .+ gelesen wurde\./);
+    expect(one(root, '[data-foreign-messages="a1"]').textContent).toContain('event 3: left out');
+    expect(root.querySelector('[data-foreign-error="b2"]')).toBeNull();
+    expect(one(root, '[data-foreign-age="b2"]').textContent).toMatch(/^Stand /);
+  });
+
+  it('keep what was shown when a reading fails, say so, and are read anew by the button', async () => {
+    const { m, root } = await week();
+    m.hub.calendarFails = true;
+    await click(root, '[data-foreign-again]');
+    expect(root.querySelector('[data-foreign-failed]')).not.toBeNull();
+    expect(events(root)).toContain('a1/one');
+    expect(m.hub.calendarAsked.at(-1)!.refresh).toBe(true);
+    m.hub.calendarFails = false;
+    await click(root, '[data-foreign-again]');
+    expect(root.querySelector('[data-foreign-failed]')).toBeNull();
+  });
+
+  it('are nowhere without the capability', async () => {
+    const { m, root } = await show(CalendarView, TWO, CAPS.filter((c) => c !== 'time_read_ics'));
+    expect(root.querySelector('[data-foreign]')).toBeNull();
+    expect(m.hub.calendarAsked).toEqual([]);
+  });
+
+  it('stand in the day plan of Worktime as well', async () => {
+    const { root } = await show(WorktimeView);
+    await until(() => root.querySelector(`[data-day="${TODAY}"]`) !== null);
+    if (root.querySelector('[data-worktime-plan]') === null) await click(root, `[data-day="${TODAY}"]`);
+    await until(() => root.querySelector('[data-timegrid]') !== null);
+    await settle();
+    expect(events(one(root, `[data-col="${TODAY}"]`))).toEqual(['a1/one', 'a1/two', 'b2/run']);
+  });
+});
+
+describe('the details of an event', () => {
+  it('open with a click, name the calendar and link only to an https address', async () => {
+    const { root } = await week();
+    await click(root, '[data-foreign-event="a1/one"]');
+    const dialog = one<HTMLDialogElement>(root, '[data-foreign-dialog]');
+    expect(dialog.open).toBe(true);
+    expect(one(dialog, '[data-foreign-from]').textContent).toBe('Outlook');
+    const link = one<HTMLAnchorElement>(dialog, '[data-foreign-link]');
+    expect([link.href, link.rel, link.target]).toEqual(['https://teams.example.com/l/1', 'noopener noreferrer', '_blank']);
+    expect(link.dataset.hint).toContain('teams.example.com');
+    await click(dialog, '[data-foreign-details-close]');
+    expect(dialog.open).toBe(false);
+    await click(root, '[data-foreign-event="b2/run"]');
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector('[data-foreign-link]')).toBeNull();
+  });
+});
+
+describe('the dialog of the sources', () => {
+  async function dialog(): Promise<{ m: Made; root: HTMLElement; box: HTMLDialogElement }> {
+    const shown = await show();
+    await click(shown.root, '[data-foreign-manage]');
+    const box = one<HTMLDialogElement>(shown.root, '[data-foreign-sources]');
+    expect(box.open).toBe(true);
+    return { ...shown, box };
+  }
+
+  it('adds a file, says a wrong field first and takes the focus there', async () => {
+    const { m, box } = await dialog();
+    await click(box, '[data-foreign-add]');
+    expect(document.activeElement).toBe(one(box, '[data-foreign-field="name"]'));
+    await type(box, 'name', ' Team ');
+    await type(box, 'path', 'team.ics');
+    await click(box, '[data-foreign-add]');
+    expect(document.activeElement).toBe(one(box, '[data-foreign-field="path"]'));
+    expect(one(box, '[data-foreign-problem]').getAttribute('role')).toBe('alert');
+    expect(m.hub.calendarOrders).toEqual([]);
+    await type(box, 'path', 'C:\\cal\\team.ics');
+    const asked = m.hub.calendarAsked.length;
+    await click(box, '[data-foreign-add]');
+    expect(m.hub.calendarOrders).toEqual([{ name: 'Team', path: 'C:\\cal\\team.ics' }]);
+    expect(one(box, '[data-foreign-added]').textContent).toContain('Team');
+    expect(box.querySelectorAll('[data-foreign-source]')).toHaveLength(3);
+    expect(m.hub.calendarAsked.length).toBe(asked + 1);
+  });
+
+  it('adds a link, which is gone from the page afterwards', async () => {
+    const { m, root, box } = await dialog();
+    await click(box, '[data-foreign-kind="link"]');
+    expect(one<HTMLInputElement>(box, '[data-foreign-field="link"]').autocomplete).toBe('off');
+    await type(box, 'name', 'Team');
+    await type(box, 'link', 'webcal://calendar.example.org/secret.ics');
+    await click(box, '[data-foreign-add]');
+    expect(m.hub.calendarOrders).toEqual([{ name: 'Team', link: 'webcal://calendar.example.org/secret.ics' }]);
+    expect(one<HTMLInputElement>(box, '[data-foreign-field="link"]').value).toBe('');
+    // typed and not added: gone when the dialog is closed
+    await type(box, 'link', 'https://calendar.example.org/other.ics');
+    await click(box, '[data-foreign-close]');
+    await click(root, '[data-foreign-manage]');
+    expect(one<HTMLInputElement>(box, '[data-foreign-field="link"]').value).toBe('');
+  });
+
+  it('shows what the hub refuses and keeps the fields', async () => {
+    const { box } = await dialog();
+    await type(box, 'name', 'FAILS');
+    await type(box, 'path', 'C:\\cal\\team.ics');
+    await click(box, '[data-foreign-add]');
+    expect(one(box, '[data-foreign-refused]').textContent).toContain('8 calendar sources');
+    expect(one<HTMLInputElement>(box, '[data-foreign-field="path"]').value).toBe('C:\\cal\\team.ics');
+  });
+
+  it('asks before it takes one away, and its events are gone at once', async () => {
+    const { m, root, box } = await dialog();
+    await click(box, '[data-foreign-remove="a1"]');
+    expect(document.activeElement).toBe(one(box, '[data-foreign-keep]'));
+    await click(box, '[data-foreign-keep]');
+    expect(m.hub.calendarOrders).toEqual([]);
+    expect(document.activeElement).toBe(one(box, '[data-foreign-remove="a1"]'));
+    await click(box, '[data-foreign-remove="a1"]');
+    m.hub.calendarFails = true;
+    await click(box, '[data-foreign-sure]');
+    expect(m.hub.calendarOrders).toEqual([{ remove: 'a1' }]);
+    expect(events(root)).toEqual(['b2/run']);
+  });
+
+  it('offers no link on a system without a keyring', async () => {
+    const { m, root } = await show(CalendarView, [], CAPS, (x) => (x.hub.calendarsDoc = { keyring: false, reader: true, sources: [] }));
+    await click(root, '[data-foreign-manage]');
+    expect(one<HTMLInputElement>(root, '[data-foreign-kind="link"]').disabled).toBe(true);
+    expect(root.querySelector('[data-foreign-no-keyring]')).not.toBeNull();
+    expect(root.querySelector('[data-foreign-none]')).not.toBeNull();
+    expect(m.hub.calendarAsked).toEqual([]);
+  });
+});

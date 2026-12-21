@@ -5,6 +5,7 @@ import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { EngineVars } from './engineVars';
 import type { AccountSettings, MailAccount } from './mailAccount';
+import type { CalendarOrder, CalendarsState, ForeignRead } from './foreignCalendars';
 import type { TimeExportOrder, TimeExportState } from './timeExport';
 import type { TimeFeedOrder, TimeFeedState } from './timeFeed';
 import { RESTART_ENGINE, type HubControl } from './hubControl';
@@ -2476,6 +2477,24 @@ export class App {
   /** Change that, or have the address told; fails with what the hub said. */
   setTimeFeed(order: TimeFeedOrder): Promise<TimeFeedState> {
     return this.env.hub.setTimeFeed(order);
+  }
+
+  /** The hub can show calendars of other programs (a file, a link): the engine reads them, and there is a hub. */
+  get canCalendars(): boolean {
+    return this.can('time_read_ics') && this.machineActions;
+  }
+  /** The calendars this PC has for the vault; null: the hub could not say. */
+  calendars(): Promise<CalendarsState | null> {
+    return this.env.hub.calendars();
+  }
+  /** Add or take away one; fails with what the hub said. */
+  setCalendars(order: CalendarOrder): Promise<CalendarsState> {
+    return this.env.hub.setCalendars(order);
+  }
+  /** Their events in a window of days, by the clock of this page; nothing of them is written anywhere. */
+  calendarEvents(from: string, to: string, refresh: boolean, signal?: AbortSignal): Promise<ForeignRead> {
+    const tz = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return this.env.hub.calendarEvents({ from, to, tz, refresh }, signal);
   }
 
   /** The form of an entry while it is open: what it starts from, and the entry it changes (none: a new one). */

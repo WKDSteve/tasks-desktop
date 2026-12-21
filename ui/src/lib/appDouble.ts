@@ -6,6 +6,7 @@ import type { CopyPayload } from 'appkit-ui/copy';
 import type { SumsQuery } from './areaSums';
 import type { EngineVars } from './engineVars';
 import { sameLogin, type AccountSettings, type MailAccount } from './mailAccount';
+import type { CalendarOrder, CalendarsState, ForeignRead } from './foreignCalendars';
 import type { TimeExportOrder, TimeExportState } from './timeExport';
 import type { TimeFeedOrder, TimeFeedState } from './timeFeed';
 import type { HubControl } from './hubControl';
@@ -202,6 +203,31 @@ export class FakeHub {
     } else if ('remove' in order) this.timeExportDoc = { target: null, last: null };
     else this.timeExportDoc = { target, last: { at: '2026-03-02T08:00:00Z', error: null, count: 3, open: 1, truncated: false } };
     return this.timeExportDoc;
+  };
+  /** The calendars of other programs; null: the hub could not say. A name `FAILS` is refused as the hub would. */
+  calendarsDoc: CalendarsState | null = { keyring: true, reader: true, sources: [] };
+  calendarOrders: CalendarOrder[] = [];
+  calendars = async (): Promise<CalendarsState | null> => this.calendarsDoc;
+  setCalendars = async (order: CalendarOrder): Promise<CalendarsState> => {
+    this.calendarOrders.push(order);
+    const before = this.calendarsDoc ?? { keyring: true, reader: true, sources: [] };
+    if ('remove' in order) this.calendarsDoc = { ...before, sources: before.sources.filter((s) => s.id !== order.remove) };
+    else {
+      if (order.name === 'FAILS') throw new ApiError(400, 'bad_request', 'a vault has 8 calendar sources at most');
+      const id = String(this.calendarOrders.length).padStart(16, '0');
+      const place = 'path' in order ? { kind: 'file' as const, path: order.path, hint: null } : { kind: 'link' as const, path: null, hint: 'calendar.example.org …abc123' };
+      this.calendarsDoc = { ...before, sources: [...before.sources, { id, name: order.name, ...place, readAt: null, error: null }] };
+    }
+    return this.calendarsDoc;
+  };
+  /** The events of the sources (`calendar_events`), and what was asked; `calendarFails` refuses. */
+  calendarRead: ForeignRead['sources'] = [];
+  calendarAsked: { from: string; to: string; tz: string; refresh?: boolean }[] = [];
+  calendarFails = false;
+  calendarEvents = async (query: { from: string; to: string; tz: string; refresh?: boolean }): Promise<ForeignRead> => {
+    this.calendarAsked.push(query);
+    if (this.calendarFails) throw new ApiError(500, 'not_read', 'no');
+    return { from: query.from, to: query.to, sources: this.calendarRead };
   };
   /** The calendar address (`time_feed`); null: the hub has none. Each new one counts up (`.../feed/1.ics`). */
   timeFeedDoc: TimeFeedState | null = { feed: null, keyring: true, error: null, asked: null, address: null };

@@ -9,7 +9,7 @@
   // the days, `m` picks a task up and Enter puts it on the day); the detail sets the dates as well. Overdue is shown
   // as the list shows it (`isOverdue`); the page works out nothing more than where a task stands.
   import type { App } from '../lib/app.svelte';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import {
     CALENDAR_MODES,
     cursorDay,
@@ -35,6 +35,10 @@
   import MeetingThumb from './MeetingThumb.svelte';
   import type { MeetingEntry, TimeEntries, TimeEntryItem } from '../lib/contract';
   import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries, sumsOf, type TimeNear } from '../lib/timeEntries';
+  import ForeignCalendars from './ForeignCalendars.svelte';
+  import ForeignChip from './ForeignChip.svelte';
+  import { foreignByDay } from '../lib/foreignCalendars';
+  import { foreignOf } from '../lib/foreignCalendars.svelte';
   import TimeLegend from './TimeLegend.svelte';
   import { colourClass, MARKED_TYPES, typeGroups, typeLabel, workMinutes } from '../lib/timeTypes';
   import { GRIDS, minDrawnMinutes, type GridName } from '../lib/gridStep';
@@ -150,6 +154,9 @@
     void app.findTimeSuppliers(abort.signal);
     return () => abort.abort();
   });
+  // The events of other calendars, read by `ForeignCalendars` and shown only.
+  const foreign = untrack(() => foreignOf(app));
+  const foreignDays = $derived(foreignByDay(foreign.shown));
   /** The minutes of work of a day, as the engine counted them (the month shows this one sum). */
   const workOf = (day: string): number => workMinutes(app.timeBook, sumsOf(timeSums, day));
   const typeName = (type: string): string => typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
@@ -558,6 +565,7 @@
         {/if}
       </div>
     {/if}
+    <ForeignCalendars {app} {days} />
     {#if showTime && app.canTimeEntries}<TimeLegend {app} />{/if}
     {#if showGaps && mode === 'day' && showTime && canGaps}
       <Lazy {app} load={() => import('./TimeGaps.svelte')} extra={{ day: anchor, items: timeDoc?.items ?? [], loaded: timeRead === `${days[0]}..${days[days.length - 1]}` }} />
@@ -596,7 +604,9 @@
               {#each week as day (day)}
                 {@const here = marks.get(day) ?? []}
                 {@const ms = meetingDays.get(day) ?? []}
-                {@const cap = limitOf(day, ms.length + here.length)}
+                {@const others = foreignDays.get(day) ?? []}
+                {@const all = ms.length + here.length + others.length}
+                {@const cap = limitOf(day, all)}
                 <td
                   role="gridcell"
                   tabindex={day === cursor ? 0 : -1}
@@ -648,13 +658,16 @@
                         {@render chip(m)}
                       </li>
                     {/each}
+                    {#each others.slice(0, Math.max(0, cap - ms.length - here.length)) as e (e.id)}
+                      <li><ForeignChip {app} event={e} /></li>
+                    {/each}
                   </ul>
                   {#if workOf(day) > 0}
                     <span class="time-sum" data-time-sum={day}>{t('time.sum.minutes', { type: typeName('work'), hours: hoursText(workOf(day)) })}</span>
                   {/if}
-                  {#if ms.length + here.length > cap}
+                  {#if all > cap}
                     <button type="button" class="more" onclick={() => (opened = day)}>
-                      {t('calendar.more', { n: ms.length + here.length - cap })}
+                      {t('calendar.more', { n: all - cap })}
                     </button>
                   {/if}
                 </td>
