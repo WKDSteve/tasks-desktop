@@ -92,48 +92,101 @@ impl Drop for StopHub {
     }
 }
 
+/// The wanted port went to a program outside this run between `free_port` and the bind of the hub: the hub says the
+/// port is in use and takes another one, and no hub of this run ever served the wanted one. A hub of this run on the
+/// wanted port together with that note would be two hubs, which stays a failure.
+fn taken_by_another(log: &str, port: u16) -> bool {
+    log.contains(&format!("note: port {port} is in use"))
+        && !log.contains(&format!("on http://127.0.0.1:{port}/"))
+}
+
+/// Starts `starts` shells at the same moment against one config folder, then one more: all name the same port, the
+/// wanted one, and `hub.json` names it. A port a stranger took says nothing about sharing: the next one is tried.
+fn share_one_hub(tag: &str, starts: usize, mut next_port: impl FnMut() -> u16) {
+    let shell = shell();
+    for _ in 0..3 {
+        let hub = hub_beside(&shell);
+        let scratch = Scratch::new(tag);
+        let config = scratch.path().join("config");
+        let port = next_port();
+        let _stop = StopHub {
+            hub,
+            config: config.clone(),
+            port,
+        };
+
+        let running: Vec<_> = (0..starts)
+            .map(|_| {
+                command(&shell, &config, port)
+                    .arg("--hub-only")
+                    .spawn()
+                    .unwrap()
+            })
+            .collect();
+        let outs: Vec<Output> = running
+            .into_iter()
+            .map(|child| child.wait_with_output().unwrap())
+            .collect();
+        for out in &outs {
+            assert!(out.status.success(), "{}", said(out));
+        }
+        let log = std::fs::read_to_string(config.join("hub.log")).unwrap_or_default();
+        if taken_by_another(&log, port) {
+            eprintln!("port {port} was taken by another program, trying the next one");
+            continue;
+        }
+        let port_of = |out: &Output| String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        for out in &outs {
+            assert_eq!(port_of(out), port.to_string(), "{}\n{log}", said(out));
+        }
+
+        // A later start finds the same hub again: the record names it.
+        let later = command(&shell, &config, port)
+            .arg("--hub-only")
+            .output()
+            .unwrap();
+        assert!(later.status.success(), "{}", said(&later));
+        assert_eq!(port_of(&later), port.to_string(), "{}", said(&later));
+        let record: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(config.join("hub.json")).unwrap())
+                .unwrap();
+        assert_eq!(record["port"], serde_json::json!(port), "{record}");
+        assert_eq!(
+            record["app"],
+            serde_json::json!("tasks-desktop"),
+            "{record}"
+        );
+        return;
+    }
+    panic!("another program took the wanted port three times in a row");
+}
+
 #[test]
 fn two_shells_started_at_once_share_one_hub() {
-    let shell = shell();
-    let hub = hub_beside(&shell);
-    let scratch = Scratch::new("tasks-app-one-hub");
-    let config = scratch.path().join("config");
-    let port = free_port();
-    let _stop = StopHub {
-        hub,
-        config: config.clone(),
-        port,
-    };
+    share_one_hub("tasks-app-one-hub", 2, free_port);
+}
 
-    let first = command(&shell, &config, port)
-        .arg("--hub-only")
-        .spawn()
-        .unwrap();
-    let second = command(&shell, &config, port)
-        .arg("--hub-only")
-        .spawn()
-        .unwrap();
-    let first = first.wait_with_output().unwrap();
-    let second = second.wait_with_output().unwrap();
-    assert!(first.status.success(), "{}", said(&first));
-    assert!(second.status.success(), "{}", said(&second));
-    let port_of = |out: &Output| String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    assert_eq!(port_of(&first), port.to_string(), "{}", said(&first));
-    assert_eq!(port_of(&second), port.to_string(), "{}", said(&second));
+/// The failure of CI run 50718592250: the wanted port is held by a stranger when the hub binds. One shell only, so
+/// that the run leaves no second hub behind.
+#[test]
+fn a_port_taken_before_the_hub_binds_is_not_a_failure() {
+    let held = TcpListener::bind("127.0.0.1:0").unwrap();
+    let taken = held.local_addr().unwrap().port();
+    let accepting = held.try_clone().unwrap();
+    // Answers nothing: the hub's question "are you one of mine" ends at once.
+    std::thread::spawn(move || accepting.incoming().for_each(drop));
+    let mut first = Some(taken);
+    share_one_hub("tasks-app-taken-port", 1, move || {
+        first.take().unwrap_or_else(free_port)
+    });
+}
 
-    // A third start finds the same hub again: the record names it.
-    let third = command(&shell, &config, port)
-        .arg("--hub-only")
-        .output()
-        .unwrap();
-    assert!(third.status.success(), "{}", said(&third));
-    assert_eq!(port_of(&third), port.to_string(), "{}", said(&third));
-    let record: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(config.join("hub.json")).unwrap()).unwrap();
-    assert_eq!(record["port"], serde_json::json!(port), "{record}");
-    assert_eq!(
-        record["app"],
-        serde_json::json!("tasks-desktop"),
-        "{record}"
-    );
+#[test]
+fn only_a_port_nobody_of_this_run_served_counts_as_taken() {
+    let note = "note: port 4000 is in use, using a free port; the origin changes\n";
+    let served = "tasks-desktop hub 0.0.0 on http://127.0.0.1:4000/\n";
+    assert!(taken_by_another(note, 4000));
+    assert!(!taken_by_another(&format!("{served}{note}"), 4000));
+    assert!(!taken_by_another(served, 4000));
+    assert!(!taken_by_another(note, 400));
 }
