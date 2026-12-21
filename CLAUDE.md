@@ -28,6 +28,12 @@ python tools/check-lock-age.py --min-days 7   # after cargo update: no crate you
 testing sheets run --all                # test sheets (TESTS/sheets, .testing.lua): the first start in the page against the example setup-hub, the levels form of a path against the same hub with a vault of the run (app levels-hub; the engine as the machine finds it), a folder of the run; Chrome; without the LIB_NVIM_DIR of the engine pin (testing.nvim needs a newer lib.nvim)
 ```
 
+**Lokal nacheinander:** `pnpm e2e` (auch `web:e2e`), `testing sheets run` und `cargo build/test/clippy` laufen lokal
+nie zu zweit, auch nicht neben denen einer anderen Sitzung. Am 2026-12-12 scheiterten so zwei Läufe an der Last statt am
+Code: ein Hub-Bau der Blätter lief neben `pnpm e2e` über seine 600 s, `cargo` brach mit `os error 1455`
+(Auslagerungsdatei zu klein) und `0xC0000142` ab. Bei Speichermangel mit `-j 2` bauen. Ein Fall, der nur neben einem Bau
+rot wird, ist kein Grund, eine Zeitgrenze anzuheben: Er wird allein wiederholt und im Bericht genannt.
+
 Die Integrationstests von hub-testkit sind **ein** Programm (`crates/hub-testkit/tests/it/`, Module in `main.rs`,
 geteilte Helfer `use crate::common;`): eine neue Testdatei kommt dorthin und als `mod <name>;` in `main.rs`, nie direkt
 nach `tests/` (jede Datei dort wäre ein eigenes Programm, das die ganze Bibliothek neu linkt). Ein Test, der einen
