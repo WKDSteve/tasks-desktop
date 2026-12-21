@@ -619,10 +619,12 @@
             {/if}
           {/each}
           {#each foreignLayout.timed.get(day) ?? [] as p (p.entry.id)}
-            {@const name = foreignLabel(app.lang, p.entry)}
+            {@const isTaken = foreign.taken.has(p.entry.key)}
+            {@const name = foreignLabel(app.lang, p.entry, isTaken)}
             <button
               type="button"
               class="foreign"
+              class:taken={isTaken}
               style:top="{top(p.start)}px"
               style:height="{top(drawnEnd(p.start, p.end, least) - p.start)}px"
               style:left="calc(100% - var(--foreign, 0%) * {1 - p.col / p.cols})"
@@ -630,10 +632,12 @@
               aria-label={name}
               title={name}
               data-foreign-event={p.entry.id}
+              aria-keyshortcuts={app.canEditTime ? 't' : undefined}
               onclick={() => (foreign.open = p.entry)}
+              onkeydown={(e) => foreign.key(e, p.entry)}
               ondblclick={(e) => e.stopPropagation()}
             >
-              <span aria-hidden="true">⧉ {@render span(p.start, p.end)} {p.entry.title === '' ? foreignTexts.text(app.lang, 'foreign.untitled') : markHidden(p.entry.title)}</span>
+              <span aria-hidden="true">{isTaken ? '✓' : '⧉'} {@render span(p.start, p.end)} {p.entry.title === '' ? foreignTexts.text(app.lang, 'foreign.untitled') : markHidden(p.entry.title)}</span>
             </button>
           {/each}
           {#if drag !== null && drag.moved && drag.day === day && !blocksOnDay(day).some((b) => b.meeting.id === drag?.id)}
@@ -733,6 +737,11 @@
     text-align: start;
     cursor: pointer;
     z-index: 1;
+  }
+  /* Already an entry of the person's own, which is drawn beside it: this one steps back. */
+  .foreign.taken {
+    color: var(--muted);
+    background: transparent;
   }
   .foreign:focus-visible {
     outline: 2px solid var(--focus);

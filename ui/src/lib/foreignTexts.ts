@@ -20,6 +20,7 @@ const EN = {
   'foreign.as_of': 'as of {at}',
   'foreign.left_out': '{name}: {n} notes on events left out or read in part.',
   'foreign.event': '{title}, {when}, from the calendar {name}',
+  'foreign.event_taken': '{event}, already one of your entries',
   'foreign.untitled': 'Without a title',
   'foreign.all_day': 'all day',
   'foreign.when': '{from} to {to}',
@@ -57,7 +58,14 @@ const EN = {
   'foreign.close': 'Close',
   'foreign.details.from': 'Calendar',
   'foreign.details.when': 'When',
-  'foreign.details.read_only': 'This event belongs to another program. It is only shown here and cannot be changed.',
+  'foreign.details.read_only': 'This event belongs to another program. It is only shown here and cannot be changed here.',
+  'foreign.take': 'Take over as an entry …',
+  'foreign.take.hint': 'Opens the form of a calendar entry with the title and the time of this event. Only when you save it is it written into the vault. The key T on an event does the same.',
+  'foreign.take.all_day': 'An event of a whole day has no time to take over.',
+  'foreign.take.no_end': 'This event has no end, so there is no time to take over.',
+  'foreign.take.taken': 'This event is already one of your entries of this day.',
+  'foreign.take.wait': 'Looking whether it is already one of your entries …',
+  'foreign.take.failed': 'Your entries of this day could not be read, so it is not known whether this event is one already. Close this and try again.',
   'foreign.details.link': 'Open the event',
   'foreign.details.link.hint': 'Opens {host} in the browser.',
 } as const;
@@ -76,6 +84,7 @@ const DE: Record<keyof typeof EN, string> = {
   'foreign.as_of': 'Stand {at}',
   'foreign.left_out': '{name}: {n} Hinweise zu Terminen, die fehlen oder nur zum Teil gelesen wurden.',
   'foreign.event': '{title}, {when}, aus dem Kalender {name}',
+  'foreign.event_taken': '{event}, schon einer deiner Einträge',
   'foreign.untitled': 'Ohne Titel',
   'foreign.all_day': 'ganztägig',
   'foreign.when': '{from} bis {to}',
@@ -114,6 +123,13 @@ const DE: Record<keyof typeof EN, string> = {
   'foreign.details.from': 'Kalender',
   'foreign.details.when': 'Wann',
   'foreign.details.read_only': 'Dieser Termin gehört einem anderen Programm. Er wird hier nur gezeigt und lässt sich nicht ändern.',
+  'foreign.take': 'Als Zeit-Eintrag übernehmen …',
+  'foreign.take.hint': 'Öffnet das Formular eines Kalendereintrags mit Titel und Zeit dieses Termins. Erst wenn du es speicherst, kommt er in den Vault. Die Taste T auf einem Termin tut dasselbe.',
+  'foreign.take.all_day': 'Ein ganztägiger Termin hat keine Zeit zum Übernehmen.',
+  'foreign.take.no_end': 'Dieser Termin hat kein Ende, also gibt es keine Zeit zum Übernehmen.',
+  'foreign.take.taken': 'Dieser Termin ist schon einer deiner Einträge an diesem Tag.',
+  'foreign.take.wait': 'Es wird nachgesehen, ob er schon einer deiner Einträge ist …',
+  'foreign.take.failed': 'Deine Einträge dieses Tages ließen sich nicht lesen, darum ist nicht klar, ob dieser Termin schon einer ist. Schließe das und versuche es noch einmal.',
   'foreign.details.link': 'Termin öffnen',
   'foreign.details.link.hint': 'Öffnet {host} im Browser.',
 };
@@ -122,8 +138,9 @@ export type ForeignKey = keyof typeof EN;
 export const foreignTexts = chunkTexts<ForeignKey>(EN, DE);
 
 /** An event in words, for a screen reader and the hint: its title, its time and the calendar it is from. */
-export function foreignLabel(lang: Lang, e: ForeignEvent): string {
+export function foreignLabel(lang: Lang, e: ForeignEvent, taken = false): string {
   const when = e.all_day ? foreignTexts.text(lang, 'foreign.all_day') : foreignTexts.text(lang, 'foreign.when', { from: e.start ?? '', to: e.end ?? '' });
   const title = e.title === '' ? foreignTexts.text(lang, 'foreign.untitled') : markHidden(e.title);
-  return foreignTexts.text(lang, 'foreign.event', { title, when, name: e.sourceName });
+  const event = foreignTexts.text(lang, 'foreign.event', { title, when, name: e.sourceName });
+  return taken ? foreignTexts.text(lang, 'foreign.event_taken', { event }) : event;
 }

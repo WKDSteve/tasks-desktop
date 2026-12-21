@@ -4,7 +4,8 @@
   // to the grids (`lib/foreignCalendars.svelte.ts`); nothing of them is written into the vault.
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import type { CalendarsState } from '../lib/foreignCalendars';
+  import type { TimeEntryItem } from '../lib/contract';
+  import { takenKeys, type CalendarsState } from '../lib/foreignCalendars';
   import { foreignOf } from '../lib/foreignCalendars.svelte';
   import { foreignTexts, type ForeignKey } from '../lib/foreignTexts';
   import type { Key } from '../lib/i18n';
@@ -12,7 +13,7 @@
   import CalendarSources from './CalendarSources.svelte';
   import ForeignEventDialog from './ForeignEventDialog.svelte';
 
-  let { app, days }: { app: App; days: readonly string[] } = $props();
+  let { app, days, items = [] }: { app: App; days: readonly string[]; items?: readonly TimeEntryItem[] } = $props();
   const t = (key: ForeignKey | Key, params: Record<string, string | number> = {}) => foreignTexts.t(app.lang, key, params);
   const foreign = untrack(() => foreignOf(app));
 
@@ -42,6 +43,11 @@
       if (here) known = found;
     });
     return () => (here = false);
+  });
+
+  // the own entries of these days: an event that is one of them already is drawn as such
+  $effect(() => {
+    foreign.taken = takenKeys(items);
   });
 
   const sources = $derived(known?.sources ?? []);

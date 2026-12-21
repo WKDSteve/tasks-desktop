@@ -565,7 +565,7 @@
         {/if}
       </div>
     {/if}
-    <ForeignCalendars {app} {days} />
+    <ForeignCalendars {app} {days} items={timeDoc?.items ?? []} />
     {#if showTime && app.canTimeEntries}<TimeLegend {app} />{/if}
     {#if showGaps && mode === 'day' && showTime && canGaps}
       <Lazy {app} load={() => import('./TimeGaps.svelte')} extra={{ day: anchor, items: timeDoc?.items ?? [], loaded: timeRead === `${days[0]}..${days[days.length - 1]}` }} />

@@ -10,11 +10,22 @@
 
   let { app, event }: { app: App; event: ForeignEvent } = $props();
   const foreign = untrack(() => foreignOf(app));
-  const label = $derived(foreignLabel(app.lang, event));
+  const taken = $derived(foreign.taken.has(event.key));
+  const label = $derived(foreignLabel(app.lang, event, taken));
 </script>
 
-<button type="button" class="foreign-chip" aria-label={label} title={label} data-foreign-event={event.id} onclick={() => (foreign.open = event)}>
-  <span aria-hidden="true">⧉ {event.all_day ? '' : `${event.start ?? ''} `}{event.title === '' ? foreignTexts.text(app.lang, 'foreign.untitled') : markHidden(event.title)}</span>
+<button
+  type="button"
+  class="foreign-chip"
+  class:taken
+  aria-label={label}
+  title={label}
+  aria-keyshortcuts={app.canEditTime ? 't' : undefined}
+  data-foreign-event={event.id}
+  onclick={() => (foreign.open = event)}
+  onkeydown={(e) => foreign.key(e, event)}
+>
+  <span aria-hidden="true">{taken ? '✓' : '⧉'} {event.all_day ? '' : `${event.start ?? ''} `}{event.title === '' ? foreignTexts.text(app.lang, 'foreign.untitled') : markHidden(event.title)}</span>
 </button>
 
 <style>
@@ -32,6 +43,11 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     cursor: pointer;
+  }
+  /* Already an entry of the person's own, which is drawn beside it: this one steps back. */
+  .taken {
+    color: var(--muted);
+    background: transparent;
   }
   button:focus-visible {
     outline: 2px solid var(--focus);

@@ -1,7 +1,8 @@
 // The calendars of other programs as the page reads them: what the hub answers is checked field by field (a calendar
 // comes from outside), only an https link is one, and what a new source has to look like. Every name is invented.
 import { describe, expect, it } from 'vitest';
-import { foreignByDay, parseCalendarEvents, parseCalendars, parseHidden, safeLink, serializeHidden, sourceProblem } from './foreignCalendars';
+import type { TimeEntryItem } from './contract';
+import { foreignByDay, formOfEvent, originOf, parseCalendarEvents, parseCalendars, parseHidden, safeLink, serializeHidden, sourceProblem, takenKeys, takeProblem } from './foreignCalendars';
 import { foreignLabel } from './foreignTexts';
 
 const entry = (more: Record<string, unknown> = {}) => ({ key: 'h-1:2026-03-02', date: '2026-03-02', start: '09:00', end: '10:30', type: 'work', title: 'Planning', ...more });
@@ -81,4 +82,34 @@ it('says an event with its time and its calendar, and shows a hidden character i
 it('remembers the hidden sources, and starts anew from damaged text', () => {
   expect(parseHidden(serializeHidden(new Set(['a1', 'b2'])))).toEqual(['a1', 'b2']);
   for (const bad of [null, '', '{', '{"a":1}', '[1,null]']) expect(parseHidden(bad)).toEqual([]);
+});
+
+describe('an entry made from an event', () => {
+  it('has the title and the time of the event, and leaves its tags behind', () => {
+    const [e] = eventsOf([entry({ tags: ['contoso'], type: 'online_meeting' })]);
+    expect(formOfEvent('Zeit', e!)).toEqual({ area: 'Zeit', date: '2026-03-02', allDay: false, start: '09:00', end: '10:30', type: 'online_meeting', reason: '', title: 'Planning', tags: '', note: '' });
+    // no category that is a type: work, not a note, which counts for nothing
+    expect(formOfEvent('Zeit', eventsOf([entry({ type: 'note' })])[0]!).type).toBe('work');
+    // the field of a time has no 24:00
+    expect(formOfEvent('Zeit', eventsOf([entry({ end: '24:00' })])[0]!).end).toBe('00:00');
+  });
+
+  it('names its calendar in the letters and the length the engine takes', () => {
+    const [e] = eventsOf([entry()]);
+    const from = (sourceName: string): string => originOf({ ...e!, sourceName }).source;
+    expect(originOf(e!)).toEqual({ source: 'ics.outlook', key: 'h-1:2026-03-02', date: '2026-03-02' });
+    expect(from('Büro: Contoso (Team)')).toBe('ics.buro-contoso-team');
+    expect(from('日本')).toBe('ics.calendar');
+    for (const name of ['x'.repeat(60), `${'x'.repeat(35)} y`, '__proto__', '-']) expect(from(name), name).toMatch(/^ics\.[a-z0-9](?:[a-z0-9-]{0,34}[a-z0-9])?$/);
+  });
+
+  it('is known again by its key, but only when it came from a calendar', () => {
+    const item = (more: object) => ({ id: 'Zeit/2026-03-02#1', ...more }) as TimeEntryItem;
+    expect([...takenKeys([item({ source: 'ics.outlook', key: 'a' }), item({ source: 'casedesk', key: 'b' }), item({ key: 'c' }), item({})])]).toEqual(['a']);
+  });
+
+  it('needs a time with an end', () => {
+    const [day, open, plain] = eventsOf([entry({ key: 'd', all_day: true }), entry({ key: 'o', end: undefined }), entry({ key: 'p' })]);
+    expect([takeProblem(day!), takeProblem(open!), takeProblem(plain!)]).toEqual(['all_day', 'no_end', null]);
+  });
 });

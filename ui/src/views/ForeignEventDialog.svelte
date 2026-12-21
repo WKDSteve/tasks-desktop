@@ -1,11 +1,12 @@
 <script lang="ts">
   // The details of an event of another calendar (`foreign.open`): what it says, which calendar it is from, and its link
-  // when it has one. It is only shown; the link is an address from outside, so nothing opens it but the person.
+  // when it has one. It is only shown; the link is an address from outside, so nothing opens it but the person. The one
+  // thing to do with it is to make an entry of the own calendar of it, by the form of an entry.
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
   import { tick, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { parseDate } from '../lib/calendar';
-  import type { ForeignEvent } from '../lib/foreignCalendars';
+  import { takenKeys, takeProblem, type ForeignEvent } from '../lib/foreignCalendars';
   import { foreignOf } from '../lib/foreignCalendars.svelte';
   import { floating } from '../lib/floating';
   import { foreignTexts, type ForeignKey } from '../lib/foreignTexts';
@@ -31,6 +32,20 @@
     } else if (dialog.open) dialog.close();
   });
 
+  // Whether it is an entry already is asked of its day now: the calendar beside may not show the entries.
+  let standing = $state<'wait' | 'free' | 'taken' | 'failed'>('wait');
+  $effect(() => {
+    const e = foreign.open;
+    standing = 'wait';
+    if (e === null || !app.canEditTime || takeProblem(e) !== null) return;
+    let here = true;
+    void foreign.dayOf(e).then((items) => {
+      if (here) standing = items === null ? 'failed' : takenKeys(items).has(e.key) ? 'taken' : 'free';
+    });
+    return () => (here = false);
+  });
+  const why = $derived(shown === null ? null : (takeProblem(shown) ?? (standing === 'free' ? null : standing)));
+
   const day = $derived(new Intl.DateTimeFormat(app.lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }));
   const whenOf = (e: ForeignEvent): string => (e.all_day ? t('foreign.all_day') : t('foreign.when', { from: e.start ?? '', to: e.end ?? '' }));
 </script>
@@ -52,6 +67,7 @@
       <dd data-foreign-from>{shown.sourceName}</dd>
     </dl>
     <p class="muted">{t('foreign.details.read_only')}</p>
+    {#if app.canEditTime}<p class="muted" role="status" data-foreign-why>{why === null ? '' : t(`foreign.take.${why}`)}</p>{/if}
     <div class="actions">
       {#if shown.link !== null}
         <a href={shown.link} target="_blank" rel="noopener noreferrer" data-hint={t('foreign.details.link.hint', { host: new URL(shown.link).host })} data-foreign-link
@@ -59,6 +75,15 @@
         >
       {/if}
       <span class="spacer"></span>
+      {#if app.canEditTime}
+        <button
+          type="button"
+          aria-disabled={why === null ? undefined : 'true'}
+          data-hint={t(why === null ? 'foreign.take.hint' : `foreign.take.${why}`)}
+          onclick={() => why === null && shown !== null && void foreign.take(shown)}
+          data-foreign-take>{t('foreign.take')}</button
+        >
+      {/if}
       <!-- first: the hint of the link would take the first Escape for itself -->
       <!-- svelte-ignore a11y_autofocus -->
       <button type="button" autofocus onclick={() => dialog?.close()} data-foreign-details-close>{t('foreign.close')}</button>
@@ -122,5 +147,9 @@
     padding: 0.3rem 0.7rem;
     font-size: 0.9rem;
     cursor: pointer;
+  }
+  button[aria-disabled='true'] {
+    opacity: 0.6;
+    cursor: default;
   }
 </style>

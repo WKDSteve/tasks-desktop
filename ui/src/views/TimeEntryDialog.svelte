@@ -145,7 +145,7 @@
     e.preventDefault();
     if (!form || !canSave) return;
     busy = true;
-    const done = await app.saveTimeEntry($state.snapshot(form) as TimeEntryForm, entry);
+    const done = await app.saveTimeEntry($state.snapshot(form) as TimeEntryForm, entry, draft?.origin ?? null);
     busy = false;
     if (done) app.closeTimeEntry();
   }
@@ -171,6 +171,7 @@
   {#if form}
     <form onsubmit={save}>
       <h2 id="time-entry-title">{t('time.form.heading')}</h2>
+      {#if draft?.origin}<p class="muted" data-time-origin>{t('time.source', { source: draft.origin.source })}</p>{/if}
       {#if entry && (entry.source || entry.edited)}
         <p class="muted" data-time-origin>
           {#if entry.source}{t('time.source', { source: entry.source })}{/if}{#if entry.edited} · {t('time.edited')}{/if}

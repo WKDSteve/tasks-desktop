@@ -533,7 +533,7 @@
         {#if planSpan === 'month'}
           <WorktimeMonth {app} days={planDays} items={planDoc?.items ?? []} onday={openDay} />
         {:else}
-          <ForeignCalendars {app} days={planDays} />
+          <ForeignCalendars {app} days={planDays} items={planDoc?.items ?? []} />
           <Lazy
             {app}
             load={() => import('./TimeGrid.svelte')}

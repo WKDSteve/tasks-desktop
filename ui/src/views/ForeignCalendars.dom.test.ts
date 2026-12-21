@@ -6,7 +6,9 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import type { CalendarSource, ForeignEvent, ForeignSource } from '../lib/foreignCalendars';
+import type { TimeEntryItem } from '../lib/contract';
 import CalendarView from './CalendarView.svelte';
+import TimeEntryDialog from './TimeEntryDialog.svelte';
 import WorktimeView from './WorktimeView.svelte';
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -186,6 +188,95 @@ describe('the details of an event', () => {
     await click(root, '[data-foreign-event="b2/run"]');
     expect(dialog.open).toBe(true);
     expect(dialog.querySelector('[data-foreign-link]')).toBeNull();
+  });
+});
+
+describe('an event taken over as an entry', () => {
+  const OWN = { id: `Zeit/${TODAY}#1`, day: `Zeit/${TODAY}`, area: 'Zeit', date: TODAY, all_day: false, start: '09:00', end: '10:00', minutes: 60, type: 'work', title: 'Event one', tags: [], source: 'ics.outlook', key: 'one', edited: false, etag: 't-1' } as unknown as TimeEntryItem;
+  const chip = (root: HTMLElement, id: string): HTMLElement => one(root, `[data-foreign-event="${id}"]`);
+  const button = (root: HTMLElement): HTMLElement => one(root, '[data-foreign-take]');
+  const pressT = async (el: HTMLElement, more: KeyboardEventInit = {}): Promise<void> => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true, cancelable: true, ...more }));
+    await settle();
+  };
+
+  it('opens the form filled, writes only when it is saved, and keeps the name of the event', async () => {
+    const { m, root } = await week();
+    await click(root, '[data-foreign-event="a1/one"]');
+    expect(button(root).getAttribute('aria-disabled')).toBeNull();
+    await click(root, '[data-foreign-take]');
+    expect(one<HTMLDialogElement>(root, '[data-foreign-dialog]').open).toBe(false);
+    expect(m.app.timeDraft).toMatchObject({ entry: null, form: { date: TODAY, start: '09:00', end: '10:00', title: 'Event one', allDay: false }, origin: { source: 'ics.outlook', key: 'one', date: TODAY } });
+    expect(m.hub.sent).toEqual([]);
+
+    const form = mount(TimeEntryDialog, { target: root, props: { app: m.app } });
+    await settle();
+    expect(one(root, '[data-time-origin]').textContent).toContain('ics.outlook');
+    m.app.timeDraft!.form.area = 'Zeit';
+    one(root, '[data-time-dialog] form').dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    void unmount(form);
+    expect(m.hub.sent).toHaveLength(1);
+    expect(m.hub.sent[0]!.ops).toEqual([expect.objectContaining({ op: 'time_add', date: TODAY, entry: { start: '09:00', end: '10:00', type: 'work', title: 'Event one', source: 'ics.outlook', key: 'one' } })]);
+  });
+
+  it('keeps no name of the event when it is saved for another day', async () => {
+    const { m, root } = await week();
+    await pressT(chip(root, 'a1/one'));
+    const { form, origin } = m.app.timeDraft!;
+    await m.app.saveTimeEntry({ ...form, area: 'Zeit', date: '2026-11-19' }, null, origin);
+    expect(m.hub.sent[0]!.ops[0]).toEqual({ op: 'time_add', area: 'Zeit', date: '2026-11-19', entry: { start: '09:00', end: '10:00', type: 'work', title: 'Event one' } });
+  });
+
+  it('goes by the key t on the event as well, not as the end of a chord of the page', async () => {
+    const { m, root } = await week();
+    chip(root, 'a1/one').dispatchEvent(new KeyboardEvent('keydown', { key: 'g', bubbles: true, cancelable: true }));
+    await pressT(chip(root, 'a1/one'));
+    await pressT(chip(root, 'a1/one'), { ctrlKey: true });
+    expect(m.app.timeDraft).toBeNull();
+    await pressT(chip(root, 'a1/one'));
+    expect(m.app.timeDraft?.origin?.key).toBe('one');
+  });
+
+  it('is refused for a whole day, with the reason where the keyboard reaches it', async () => {
+    const { m, root } = await week();
+    await pressT(chip(root, 'a1/free'));
+    expect(m.app.timeDraft).toBeNull();
+    expect(one<HTMLDialogElement>(root, '[data-foreign-dialog]').open).toBe(true);
+    expect(button(root).getAttribute('aria-disabled')).toBe('true');
+    expect((button(root) as HTMLButtonElement).disabled).toBe(false);
+    expect(button(root).dataset.hint).toContain('ganztägig');
+    expect(one(root, '[data-foreign-why]').textContent).toBe(button(root).dataset.hint);
+    await click(root, '[data-foreign-take]');
+    expect(m.app.timeDraft).toBeNull();
+  });
+
+  it('is not offered twice: drawn as taken, said, and refused', async () => {
+    const { m, root } = await week(CalendarView, TWO, CAPS, (x) => (x.hub.timeItems = [OWN]));
+    expect(chip(root, 'a1/one').classList.contains('taken')).toBe(true);
+    expect(chip(root, 'a1/one').getAttribute('aria-label')).toContain('schon einer deiner Einträge');
+    expect(chip(root, 'a1/two').classList.contains('taken')).toBe(false);
+    await pressT(chip(root, 'a1/one'));
+    expect(m.app.timeDraft).toBeNull();
+    expect(button(root).dataset.hint).toContain('schon einer deiner Einträge');
+    await click(root, '[data-foreign-take]');
+    expect(m.app.timeDraft).toBeNull();
+  });
+
+  it('waits for the entries of the day, and says when they cannot be read', async () => {
+    const { m, root } = await week();
+    m.hub.timeEntries = () => Promise.reject(new Error('no'));
+    await click(root, '[data-foreign-event="a1/one"]');
+    expect(button(root).getAttribute('aria-disabled')).toBe('true');
+    expect(one(root, '[data-foreign-why]').textContent).toContain('ließen sich nicht lesen');
+  });
+
+  it('is not there where entries cannot be written', async () => {
+    const { m, root } = await week(CalendarView, TWO, CAPS.filter((c) => c !== 'time_ops'));
+    await click(root, '[data-foreign-event="a1/one"]');
+    expect(root.querySelector('[data-foreign-take]')).toBeNull();
+    expect(chip(root, 'a1/one').getAttribute('aria-keyshortcuts')).toBeNull();
+    expect(m.app.timeDraft).toBeNull();
   });
 });
 

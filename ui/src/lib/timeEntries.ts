@@ -319,6 +319,13 @@ export interface TimeEntryForm {
   note: string;
 }
 
+/** The event of another calendar a new entry is made from: the engine keeps both, so that it is known again. */
+export interface TimeOrigin {
+  source: string;
+  key: string;
+  date: string;
+}
+
 /** An empty form for a day (and a time, from the grid). */
 export function emptyForm(area: string, date: string, start = '09:00', end = '10:00'): TimeEntryForm {
   return { area, date, allDay: false, start, end, type: 'work', reason: '', title: '', tags: '', note: '' };

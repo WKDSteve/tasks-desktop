@@ -81,7 +81,7 @@ import type {
   ViewSelect,
   Waits,
 } from './contract';
-import { entryOf, patchOf, type TimeEntryForm, type TimeNear } from './timeEntries';
+import { entryOf, patchOf, type TimeEntryForm, type TimeNear, type TimeOrigin } from './timeEntries';
 import { bookOf, FALLBACK_BOOK, type TimeBook } from './timeTypes';
 import { expandAreas, isAreaGroup, NO_AREA, type AreaGroupInfo } from './areaGroups';
 import type { AssetAnswer, AssetOwner, ReportFileAnswer, FinishedQuery, LearnEvidenceQuery, LearnHistoryQuery, LearnNextQuery, LearnNotesQuery, Op } from './api';
@@ -2498,7 +2498,7 @@ export class App {
   }
 
   /** The form of an entry while it is open: what it starts from, and the entry it changes (none: a new one). */
-  timeDraft = $state<{ form: TimeEntryForm; entry: TimeEntryItem | null; near: TimeNear | null } | null>(null);
+  timeDraft = $state<{ form: TimeEntryForm; entry: TimeEntryItem | null; near: TimeNear | null; origin: TimeOrigin | null } | null>(null);
   /** The import of a `time-blocks/1` file is open. */
   timeImportOpen = $state(false);
 
@@ -2541,11 +2541,12 @@ export class App {
   /**
    * Open the form of an entry: `entry` to change it, else a new one from `form`. `near` are the entries the page already
    * holds for the days on view (the form joins its neighbours with them); none given, the form asks for its day itself.
+   * `origin` says which event of another calendar a new one is made from.
    */
-  openTimeEntry(form: TimeEntryForm, entry: TimeEntryItem | null = null, near: TimeNear | null = null): void {
+  openTimeEntry(form: TimeEntryForm, entry: TimeEntryItem | null = null, near: TimeNear | null = null, origin: TimeOrigin | null = null): void {
     if (this.phase !== 'ready' || !this.canTimeEntries) return;
     if (entry === null && !this.canEditTime) return;
-    this.timeDraft = { form, entry, near };
+    this.timeDraft = { form, entry, near, origin };
   }
 
   closeTimeEntry(): void {
@@ -2594,13 +2595,15 @@ export class App {
   /**
    * Save the form: `time_add` for a new entry, `time_set` with what changed on the version of the day file the calendar
    * read (another change in between is refused by the engine and said). True when it was written (or nothing changed).
+   * A new one made from an event keeps that event's name (`origin`) while it stays on its day.
    */
-  async saveTimeEntry(form: TimeEntryForm, entry: TimeEntryItem | null): Promise<boolean> {
+  async saveTimeEntry(form: TimeEntryForm, entry: TimeEntryItem | null, origin: TimeOrigin | null = null): Promise<boolean> {
     if (!this.canEditTime) return false;
     this.lastTimeArea = form.area;
     let op: Op;
     if (entry === null) {
-      op = { op: 'time_add', area: form.area, date: form.date, entry: entryOf(form) };
+      const from = origin !== null && origin.date === form.date ? { source: origin.source, key: origin.key } : {};
+      op = { op: 'time_add', area: form.area, date: form.date, entry: { ...entryOf(form), ...from } };
     } else if (form.date !== entry.date || form.area !== entry.area) {
       // another day is another file: the entry moves there (added, then taken from its old day); moved by hand, it keeps
       // no source, so an import of its old day does not take it back

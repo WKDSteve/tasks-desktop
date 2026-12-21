@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
+import { removeFile } from './hub';
 import { removeTree, tempDir } from '../web/tmp.mjs';
 
 // The calendar of another program against the real hub and the real engine: an .ics file is added in the dialog, its
@@ -47,6 +48,8 @@ const calendar = (): string =>
 
 let out = '';
 const file = (): string => join(out, 'outlook.ics');
+/** The day file an event of today is taken over into (the area is chosen in the form). */
+const dayFile = (): string => join(state().vault, 'lib.nvim', 'TIME', `${today().replace(/(....)(..)(..)/, '$1-$2-$3')}.md`);
 const auth = () => ({ authorization: `Bearer ${state().token}` });
 
 test.beforeEach(() => {
@@ -57,6 +60,7 @@ test.afterEach(async ({ request }) => {
   const known = (await (await request.get('/api/tasks/calendars', { headers: auth() })).json()) as { sources: { id: string }[] };
   for (const { id } of known.sources) await request.post('/api/tasks/calendars', { data: { remove: id }, headers: auth() });
   removeTree(out);
+  removeFile(dayFile());
 });
 
 async function open(page: Page): Promise<string[]> {
@@ -156,6 +160,54 @@ test('calendar: the events of an .ics file beside the own ones, hidden, stale an
   await expect(page.locator('[data-foreign-event]')).toHaveCount(0);
 
   expect(filesWith(state().vault, 'Contoso')).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+test('calendar: an event is taken over as an entry of the own calendar, once and only when it is saved', async ({ page }) => {
+  test.slow();
+  const problems = await open(page);
+  await add(page);
+  await page.locator('.calendar .mode.push select').selectOption('day');
+  const grid = page.locator('[data-timegrid="day"]');
+  const block = grid.locator('[data-col] [data-foreign-event]');
+  await expect(block).toBeVisible({ timeout: READ_BUDGET });
+
+  // a whole day has no time: the details say so, and the key reaches the button
+  await grid.locator('[data-allday] [data-foreign-event]').press('t');
+  const details = page.locator('[data-foreign-dialog]');
+  await expect(details.locator('[data-foreign-why]')).toContainText('has no time to take over');
+  await expect(details.locator('[data-foreign-take]')).toHaveAttribute('aria-disabled', 'true');
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expectAccessible(page, `an event that cannot be taken over, ${colorScheme}`);
+  }
+  await details.locator('[data-foreign-details-close]').click();
+
+  // the form, filled; nothing is written before it is saved
+  await block.press('t');
+  const form = page.locator('[data-time-dialog]');
+  await expect(form.locator('[data-time-title]')).toHaveValue(TITLE, { timeout: READ_BUDGET });
+  await expect(form.locator('[data-time-start]')).toHaveValue('09:30');
+  await expect(form.locator('[data-time-end]')).toHaveValue('11:00');
+  await expect(form.locator('[data-time-origin]')).toContainText('ics.outlook-e2e');
+  expect(existsSync(dayFile())).toBe(false);
+  await form.locator('[data-time-area]').selectOption('lib.nvim');
+  await form.locator('[data-time-save]').click();
+  await expect(form).toBeHidden({ timeout: READ_BUDGET });
+  await expect.poll(() => (existsSync(dayFile()) ? readFileSync(dayFile(), 'utf8') : ''), { timeout: READ_BUDGET }).toMatch(/09:30-11:00 work: Quarterly fair with Contoso .*source=ics\.outlook-e2e/);
+
+  // an entry like any other, and the event is known as taken
+  await expect(grid.locator('[data-col] [data-time-entry]')).toHaveCount(1, { timeout: READ_BUDGET });
+  await expect(block).toHaveAccessibleName(/already one of your entries/, { timeout: READ_BUDGET });
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expectAccessible(page, `an event taken over, ${colorScheme}`);
+  }
+  await block.press('t');
+  await expect(details.locator('[data-foreign-why]')).toContainText('already one of your entries');
+  await expect(form).toBeHidden();
+
   expect(await violations(page)).toEqual([]);
   expect(problems).toEqual([]);
 });

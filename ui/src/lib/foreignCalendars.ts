@@ -2,7 +2,8 @@
 // /api/tasks/calendar_events`): the sources this PC has for the vault, and their events in a window of days, as the
 // engine read them. Shown while the page is open and nowhere kept: nothing of them goes into the vault. Pure.
 
-import { minutesOf } from './timeEntries';
+import type { TimeEntryItem } from './contract';
+import { emptyForm, minutesOf, type TimeEntryForm, type TimeOrigin } from './timeEntries';
 
 /** A source as the hub names it; the link itself is never in an answer. */
 export interface CalendarSource {
@@ -172,6 +173,43 @@ export function foreignByDay(events: readonly ForeignEvent[]): Map<string, Forei
   const at = (e: ForeignEvent): number => (e.all_day ? -1 : (minutesOf(e.start) ?? 0));
   for (const day of out.values()) day.sort((a, b) => at(a) - at(b) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
   return out;
+}
+
+/** The word before the name of a calendar in the `source` of an entry made from an event (the engine takes no colon). */
+const FROM_ICS = 'ics.';
+/** The longest `source` the engine takes, in bytes. */
+const MAX_SOURCE = 40;
+
+/** What an entry made from an event keeps: `ics.<name of its calendar>` in the letters the engine takes, and its key. */
+export function originOf(e: ForeignEvent): TimeOrigin {
+  const name = e.sourceName
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, MAX_SOURCE - FROM_ICS.length)
+    .replace(/^-+|-+$/g, '');
+  return { source: `${FROM_ICS}${name === '' ? 'calendar' : name}`, key: e.key, date: e.date };
+}
+
+/** The keys of the events that are entries already. */
+export function takenKeys(items: readonly TimeEntryItem[]): Set<string> {
+  return new Set(items.flatMap((x) => (x.key !== undefined && x.source?.startsWith(FROM_ICS) === true ? [x.key] : [])));
+}
+
+/** Why an event cannot become an entry, or null. */
+export function takeProblem(e: ForeignEvent): 'all_day' | 'no_end' | null {
+  if (e.all_day) return 'all_day';
+  return e.start === undefined || e.end === undefined ? 'no_end' : null;
+}
+
+/**
+ * The form of an entry made from an event: its title, its time and the type its category names; its tags stay behind.
+ * `note` is the engine's word for an event without such a category: it is taken over as work, which the form can change.
+ */
+export function formOfEvent(area: string, e: ForeignEvent): TimeEntryForm {
+  const end = e.end === '24:00' ? '00:00' : e.end;
+  return { ...emptyForm(area, e.date, e.start, end), type: e.type === 'note' ? 'work' : e.type, reason: e.reason ?? '', title: e.title };
 }
 
 /** The most hidden sources remembered (a hub keeps 8 per vault); the oldest go first. */
