@@ -55,6 +55,9 @@ struct Timing {
     /// The state of the vault when the hub starts (`.fake-n`): the hub reads once at its start, so a test that
     /// counts on a state from the first read sets it here, not after `rig` (that is a race with the start).
     n: u64,
+    /// Every `snapshot` takes that long (`.fake-snapshot-ms`), from the hub's own first one on. Written before the hub
+    /// starts: the indexer of the search reads right away, and a delay written after `rig` may miss that run.
+    slow_snapshot_ms: Option<u64>,
 }
 
 impl Default for Timing {
@@ -69,6 +72,7 @@ impl Default for Timing {
             areas_look: false,
             can_finish: false,
             n: 0,
+            slow_snapshot_ms: None,
         }
     }
 }
@@ -102,6 +106,9 @@ async fn rig(name: &str, timing: Timing) -> Rig {
     set_n(&vault, timing.n);
     if timing.empty_vault_look {
         std::fs::write(vault.join(".fake-areas-none"), "").unwrap();
+    }
+    if let Some(ms) = timing.slow_snapshot_ms {
+        std::fs::write(vault.join(".fake-snapshot-ms"), ms.to_string()).unwrap();
     }
     let engine: Arc<dyn Engine> = Arc::new(CliEngine::new(CliEngineConfig {
         dialect: tasks_hub::engine::DIALECT,
@@ -445,9 +452,16 @@ async fn a_slow_first_snapshot_holds_the_head_and_the_stream_still_opens() {
     let _one_at_a_time = ONE_AT_A_TIME.lock().await;
     // The first engine run of a fresh hub, slow as on a busy machine: longer than the five seconds the head used to be
     // given, shorter than the engine timeout of the rig (10 s). The stream opens once the snapshot is held.
-    let r = rig("slow-first", Timing::default()).await;
-    std::fs::write(r.vault.join(".fake-snapshot-ms"), "6000").unwrap();
+    // Timed from before the start: the hub's own first read begins the slow run, ahead of the stream.
     let opened = std::time::Instant::now();
+    let r = rig(
+        "slow-first",
+        Timing {
+            slow_snapshot_ms: Some(6000),
+            ..Timing::default()
+        },
+    )
+    .await;
     let mut sse = Sse::open(r.server.addr(), Some(&r.token)).await.unwrap();
     assert!(
         opened.elapsed() >= Duration::from_secs(5),
