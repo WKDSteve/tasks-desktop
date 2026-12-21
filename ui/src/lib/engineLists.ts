@@ -77,12 +77,18 @@ export function fromEngineList(list: EngineList, tasks: readonly TaskEntry[], co
   if (options.reminders === true) filter.reminder = 'set';
   // Past its due date and not parked: the page's own filter of that name says the same.
   if (options.overdue === true) filter.overdue = true;
-  // The engine's `--ready` is a task whose readiness is ready or decision, `--waiting` one that waits or is stuck: the
-  // states of the page's own choice of that name, so the words mean the same.
+  // The engine's `--ready` is a task whose readiness is ready or decision, `--waiting` one with an open blocker: the
+  // states waiting and stuck, and a parked task that has one (its state is `parked`, tasks.nvim dd8e4e9). The state
+  // alone does not tell that one from a task parked without a blocker, so it is named when the vault has one.
   const readiness = text('readiness');
   if (readiness === 'ready') filter.fields.state = ['ready', 'decision'];
-  else if (readiness === 'waiting') filter.fields.state = ['waiting', 'stuck'];
-  else if (readiness) unsupported.push(`readiness: ${readiness}`);
+  else if (readiness === 'waiting') {
+    filter.fields.state = ['waiting', 'stuck'];
+    const asked = filter.statuses.length === 0 || filter.statuses.includes('parked');
+    if (asked && tasks.some((x) => x.readiness?.state === 'parked' && x.readiness.open_blockers.length > 0)) {
+      unsupported.push('readiness: waiting (parked)');
+    }
+  } else if (readiness) unsupported.push(`readiness: ${readiness}`);
   // A quick win is the engine's own figure (its thresholds are its settings): the ids it counted, or it cannot be said.
   if (options.quick_win === true) {
     if (context.quickWins) filter.quickWin = true;

@@ -55,6 +55,19 @@ describe('a list of the engine on the page', () => {
     expect(odd.unsupported).toEqual(['readiness: soon']);
   });
 
+  it('names the parked tasks with an open blocker that waiting leaves out, and only when the vault has one', () => {
+    const parked = (open_blockers: string[]) =>
+      task('a/shelved', { status: 'parked', readiness: { state: 'parked', rank: 3, leverage: 0, open_blockers } });
+    const held = fromEngineList(list({ readiness: 'waiting' }), [...tasks, parked(['a/one'])]);
+    expect(held.filter.fields.state).toEqual(['waiting', 'stuck']);
+    expect(held.unsupported).toEqual(['readiness: waiting (parked)']);
+    expect(fromEngineList(list({ readiness: 'waiting' }), [...tasks, parked([])]).unsupported).toEqual([]);
+    expect(fromEngineList(list({ readiness: 'ready' }), [...tasks, parked(['a/one'])]).unsupported).toEqual([]);
+    // a list of other statuses leaves the parked ones out itself
+    const open = fromEngineList(list({ readiness: 'waiting', status: 'open,blocked' }), [...tasks, parked(['a/one'])]);
+    expect(open.unsupported).toEqual([]);
+  });
+
   it('says a quick win by the figure of the engine when it gave one, and names it when it did not', () => {
     const with_ = fromEngineList(list({ quick_win: true, sort: 'roi' }), tasks, { quickWins: true });
     expect(with_.filter.quickWin).toBe(true);

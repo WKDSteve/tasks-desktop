@@ -515,6 +515,58 @@ async fn a_write_through_the_host_is_seen_by_the_next_read() {
     assert_ne!(a["digest"], before["digest"]);
 }
 
+/// A task set aside is parked whatever it waits for (tasks.nvim dd8e4e9), in its state and in the counters the page
+/// shows; a task meant to move behind the same blocker stays stuck.
+#[tokio::test]
+async fn a_parked_task_with_an_open_blocker_is_parked_and_counted_so() {
+    let vault = copy_vault("parked");
+    let Some((_, engine)) = engines_on(&vault).await else {
+        return;
+    };
+    let snapshot = |text: String| -> Value { serde_json::from_str(&text).unwrap() };
+    let readiness = |doc: &Value| -> Value {
+        doc["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == "lib.nvim/epsilon")
+            .unwrap()["readiness"]
+            .clone()
+    };
+    let count = |doc: &Value, state: &str| doc["plan"]["summary"][state].as_u64().unwrap();
+
+    let before = snapshot(engine.call(Calls::Snapshot, None).await.unwrap().text);
+    assert_eq!(readiness(&before)["state"], "stuck");
+
+    let file = vault.join("lib.nvim/ROADMAP/tasks/epsilon.md");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("status: blocked"));
+    std::fs::write(&file, text.replace("status: blocked", "status: parked")).unwrap();
+
+    let after = snapshot(engine.call(Calls::Snapshot, None).await.unwrap().text);
+    assert_eq!(readiness(&after)["state"], "parked");
+    assert_eq!(
+        readiness(&after)["open_blockers"],
+        json!(["lib.nvim/delta"])
+    );
+    assert_eq!(count(&after, "stuck"), count(&before, "stuck") - 1);
+    assert_eq!(count(&after, "parked"), count(&before, "parked") + 1);
+
+    // The series of the figures says the same as the head of the plan.
+    let record = json!({ "client_op_id": "parked-1", "ops": [{ "op": "history_record" }] });
+    let done = snapshot(engine.call(Calls::Ops, Some(&record)).await.unwrap().text);
+    assert_eq!(done["ok"], true, "{done}");
+    let history = snapshot(engine.call(Calls::History, None).await.unwrap().text);
+    let point = history["points"].as_array().unwrap().last().unwrap();
+    for state in ["stuck", "parked"] {
+        assert_eq!(
+            point["by_state"][state].as_u64(),
+            Some(count(&after, state)),
+            "{state}: {point}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_patch_with_null_takes_a_key_away_through_the_host() {
     let vault = copy_vault("null");

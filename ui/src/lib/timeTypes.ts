@@ -20,7 +20,7 @@ const type = (name: string, category: string | undefined, de: string, en: string
   label: { de, en },
 });
 
-/** The fallback (the engine of 90d447c): used until an answer of the engine brings the real lists. */
+/** The fallback (the engine of 90d447c; 8af1b95 has the same): used until an answer of the engine brings the real lists. */
 export const FALLBACK_BOOK: TimeBook = {
   types: [
     type('work', 'work_time', 'Arbeitszeit', 'Work', { work: true }),

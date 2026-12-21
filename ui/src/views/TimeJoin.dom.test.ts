@@ -217,3 +217,20 @@ describe('join the one before and up to the next one', () => {
     expect(root.querySelector('[data-time-end-next]')).toBeNull();
   });
 });
+
+describe('the type of an entry the engine does not know', () => {
+  const type = (root: HTMLElement): HTMLSelectElement => root.querySelector<HTMLSelectElement>('[data-time-type]')!;
+
+  it('is named in the form and stays the chosen one', async () => {
+    const strange = entry(1, '10:00', '10:30', { type: 'flex_time' });
+    const root = await form('', '', true, [strange], strange);
+    expect(type(root).value).toBe('flex_time');
+    expect(type(root).selectedOptions[0]?.textContent).toBe('Unbekannt: flex_time');
+  });
+
+  it('is no choice for an entry of a known type', async () => {
+    const root = await form('', '', true, ITEMS, ITEMS[0]!);
+    expect(type(root).value).toBe('work');
+    expect([...type(root).options].some((o) => o.textContent?.startsWith('Unbekannt'))).toBe(false);
+  });
+});
