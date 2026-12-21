@@ -7,10 +7,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
+use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
 use tasks_hub::classes::{AreaPolicy, Class, Entry};
-use tasks_hub::client;
 use tasks_hub::config::Env;
 use tasks_hub::engine::{CliEngine, CliEngineConfig, Engine};
 use tasks_hub::server::{
@@ -213,7 +213,7 @@ beta.nvim/loose
             headers.push(("Origin", origin.as_str()));
             headers.push(("Content-Type", "application/json"));
         }
-        let reply = client::request(self.server.addr().port(), method, path, &headers, body)
+        let reply = patient::request(self.server.addr().port(), method, path, &headers, body)
             .await
             .unwrap();
         (
@@ -251,7 +251,7 @@ beta.nvim/loose
         let code = self.code().await;
         let body = json!({ "code": code, "name": "Phone", "key": DEVICE_KEY }).to_string();
         let origin = self.origin();
-        let reply = client::request(
+        let reply = patient::request(
             self.server.addr().port(),
             "POST",
             "/auth/device/pair",
@@ -272,7 +272,7 @@ beta.nvim/loose
     async fn pc(&self) -> String {
         let code = self.code().await;
         let origin = self.origin();
-        let reply = client::request(
+        let reply = patient::request(
             self.server.addr().port(),
             "POST",
             "/auth/exchange",

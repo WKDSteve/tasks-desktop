@@ -9,9 +9,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
+use hub_testkit::patient;
 use serde_json::Value;
 use tasks_hub::classes::{AreaPolicy, Class, Entry};
-use tasks_hub::client;
 use tasks_hub::config::Env;
 use tasks_hub::engine::{CallFuture, CliEngine, CliEngineConfig, Engine, EngineError, Method};
 use tasks_hub::server::{start, HubStatus, Limits, RunningServer, ServerConfig};
@@ -102,7 +102,7 @@ fn port(h: &Hub) -> u16 {
 
 async fn session(h: &Hub) -> String {
     let auth = format!("Bearer {}", h.control);
-    let r = client::request(
+    let r = patient::request(
         port(h),
         "POST",
         "/api/control/pair",
@@ -119,7 +119,7 @@ async fn session(h: &Hub) -> String {
         .unwrap()
         .to_owned();
     let origin = format!("http://127.0.0.1:{}", port(h));
-    let r = client::request(
+    let r = patient::request(
         port(h),
         "POST",
         "/auth/exchange",
@@ -134,11 +134,11 @@ async fn session(h: &Hub) -> String {
         .to_owned()
 }
 
-async fn get(h: &Hub, path: &str, extra: &[(&str, &str)]) -> client::Reply {
+async fn get(h: &Hub, path: &str, extra: &[(&str, &str)]) -> patient::Reply {
     let auth = format!("Bearer {}", h.token.as_ref().unwrap());
     let mut headers = vec![("Authorization", auth.as_str())];
     headers.extend_from_slice(extra);
-    client::request(port(h), "GET", path, &headers, "")
+    patient::request(port(h), "GET", path, &headers, "")
         .await
         .unwrap()
 }
@@ -189,7 +189,7 @@ async fn without_an_engine_the_data_routes_say_so_and_hello_still_answers() {
         assert_eq!(doc["error"]["code"], "engine_unavailable");
         assert_eq!(doc["error"]["problem"], "no_vault");
     }
-    let hello = client::request(port(&h), "GET", "/api/tasks/hello", &[], "")
+    let hello = patient::request(port(&h), "GET", "/api/tasks/hello", &[], "")
         .await
         .unwrap();
     assert_eq!(hello.status, 200);
@@ -213,7 +213,7 @@ async fn hello_tells_what_the_engine_can_do() {
         capabilities: vec!["hello".to_owned(), "reorder".to_owned()],
     };
     let h = hub(None, status).await;
-    let hello = client::request(port(&h), "GET", "/api/tasks/hello", &[], "")
+    let hello = patient::request(port(&h), "GET", "/api/tasks/hello", &[], "")
         .await
         .unwrap();
     let hello: Value = serde_json::from_str(&hello.body).unwrap();

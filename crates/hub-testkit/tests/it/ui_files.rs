@@ -6,9 +6,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
+use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use tasks_hub::classes::AreaPolicy;
-use tasks_hub::client;
 use tasks_hub::server::{start, HubStatus, Limits, RunningServer, ServerConfig};
 use tasks_hub::ui::UiFiles;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -54,7 +54,7 @@ async fn the_page_and_its_assets_are_served_with_the_page_headers() {
     let server = hub(UiFiles::load(&dir).unwrap()).await;
     let port = server.addr().port();
 
-    let page = client::request(port, "GET", "/", &[], "").await.unwrap();
+    let page = patient::request(port, "GET", "/", &[], "").await.unwrap();
     assert_eq!(page.status, 200);
     assert!(page.body.contains("<title>ui</title>"));
     let csp = page.header("content-security-policy").expect("a CSP");
@@ -73,7 +73,7 @@ async fn the_page_and_its_assets_are_served_with_the_page_headers() {
     );
     assert_eq!(page.header("cache-control"), Some("no-store"));
 
-    let js = client::request(port, "GET", "/assets/app-1.js", &[], "")
+    let js = patient::request(port, "GET", "/assets/app-1.js", &[], "")
         .await
         .unwrap();
     assert_eq!(js.status, 200);
@@ -85,7 +85,7 @@ async fn the_page_and_its_assets_are_served_with_the_page_headers() {
     // A hashed file too: the hub is local, so nothing is cached (docs/PERFORMANCE.md, "Caching of the page's files").
     assert_eq!(js.header("cache-control"), Some("no-store"));
 
-    let css = client::request(port, "GET", "/assets/app-1.css", &[], "")
+    let css = patient::request(port, "GET", "/assets/app-1.css", &[], "")
         .await
         .unwrap();
     assert_eq!(css.status, 200);
@@ -106,11 +106,11 @@ async fn nothing_outside_the_table_is_reachable() {
         "/assets/",
         "/index.htm",
     ] {
-        let r = client::request(port, "GET", path, &[], "").await.unwrap();
+        let r = patient::request(port, "GET", path, &[], "").await.unwrap();
         assert_eq!(r.status, 404, "{path}: {r:?}");
     }
     // A write to a file is not a thing.
-    let r = client::request(
+    let r = patient::request(
         port,
         "POST",
         "/assets/app-1.js",
@@ -126,10 +126,10 @@ async fn nothing_outside_the_table_is_reachable() {
 async fn without_an_interface_there_is_a_placeholder_and_no_assets() {
     let server = hub(UiFiles::none()).await;
     let port = server.addr().port();
-    let page = client::request(port, "GET", "/", &[], "").await.unwrap();
+    let page = patient::request(port, "GET", "/", &[], "").await.unwrap();
     assert_eq!(page.status, 200);
     assert!(page.body.contains("not built yet"));
-    let asset = client::request(port, "GET", "/assets/app.js", &[], "")
+    let asset = patient::request(port, "GET", "/assets/app.js", &[], "")
         .await
         .unwrap();
     assert_eq!(asset.status, 404);
@@ -160,7 +160,7 @@ fn the_interface_in_the_binary_is_the_build_there_is() {
     }
 }
 
-/// A GET with its own headers, the answer as bytes: a gzip body is no text, which `client::request` expects.
+/// A GET with its own headers, the answer as bytes: a gzip body is no text, which `patient::request` expects.
 async fn get_raw(port: u16, path: &str, headers: &[(&str, &str)]) -> (String, Vec<u8>) {
     let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
         .await

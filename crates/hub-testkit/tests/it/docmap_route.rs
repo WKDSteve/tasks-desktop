@@ -11,7 +11,6 @@ use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::Value;
 use tasks_hub::classes::AreaPolicy;
-use tasks_hub::client;
 use tasks_hub::config::Env;
 use tasks_hub::engine::{CliEngine, CliEngineConfig, Engine};
 use tasks_hub::family::{Discovered, FamilyApps};
@@ -180,7 +179,7 @@ async fn rig_with(name: &str, body: &str, refs: &str, kind: Family) -> Rig {
     .unwrap();
     let port = server.addr().port();
     let auth = format!("Bearer {}", control.to_hex());
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/api/control/pair",
@@ -197,7 +196,7 @@ async fn rig_with(name: &str, body: &str, refs: &str, kind: Family) -> Rig {
         .unwrap()
         .to_owned();
     let origin = format!("http://127.0.0.1:{port}");
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/auth/exchange",

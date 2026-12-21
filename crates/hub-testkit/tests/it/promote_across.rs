@@ -10,10 +10,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
+use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
 use tasks_hub::classes::AreaPolicy;
-use tasks_hub::client;
 use tasks_hub::engine::{CallFuture, Engine, Method, Reply};
 use tasks_hub::server::{
     start_with, BoxFuture, Extras, HubStatus, Limits, RunningServer, ServerConfig, WatchConfig,
@@ -315,7 +315,7 @@ async fn rig_with(
 async fn pair(addr: SocketAddr, control: &Secret) -> String {
     let port = addr.port();
     let auth = format!("Bearer {}", control.to_hex());
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/api/control/pair",
@@ -332,7 +332,7 @@ async fn pair(addr: SocketAddr, control: &Secret) -> String {
         .unwrap()
         .to_owned();
     let origin = format!("http://127.0.0.1:{port}");
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/auth/exchange",
@@ -351,7 +351,7 @@ async fn send(r: &Rig, method: &str, path: &str, body: &str) -> (u16, Value) {
     let port = r.server.addr().port();
     let auth = format!("Bearer {}", r.token);
     let origin = format!("http://127.0.0.1:{port}");
-    let reply = client::request(
+    let reply = patient::request(
         port,
         method,
         path,

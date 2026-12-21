@@ -6,10 +6,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
+use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
 use tasks_hub::classes::AreaPolicy;
-use tasks_hub::client;
 use tasks_hub::editor::FileOpener;
 use tasks_hub::repos::Store;
 use tasks_hub::server::{start_with, Extras, HubStatus, Limits, RunningServer, ServerConfig};
@@ -91,7 +91,7 @@ async fn rig_below(
     .unwrap();
     let port = server.addr().port();
     let auth = format!("Bearer {}", control.to_hex());
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/api/control/pair",
@@ -108,7 +108,7 @@ async fn rig_below(
         .unwrap()
         .to_owned();
     let origin = format!("http://127.0.0.1:{port}");
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/auth/exchange",
@@ -128,9 +128,9 @@ async fn rig_below(
     }
 }
 
-async fn get(r: &Rig, path: &str) -> client::Reply {
+async fn get(r: &Rig, path: &str) -> patient::Reply {
     let auth = format!("Bearer {}", r.token);
-    client::request(
+    patient::request(
         r.server.addr().port(),
         "GET",
         path,
@@ -144,7 +144,7 @@ async fn get(r: &Rig, path: &str) -> client::Reply {
 async fn post(r: &Rig, path: &str, body: &Value) -> (u16, Value, String) {
     let auth = format!("Bearer {}", r.token);
     let origin = format!("http://127.0.0.1:{}", r.server.addr().port());
-    let reply = client::request(
+    let reply = patient::request(
         r.server.addr().port(),
         "POST",
         path,

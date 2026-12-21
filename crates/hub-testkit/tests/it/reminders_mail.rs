@@ -10,10 +10,10 @@ use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
 use appkit_keyring::{MemoryStore, SecretKey, SecretStore};
+use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
 use tasks_hub::classes::{AreaPolicy, Class, Entry};
-use tasks_hub::client;
 use tasks_hub::config::Env;
 use tasks_hub::engine::{CliEngine, CliEngineConfig, Engine};
 use tasks_hub::mail::{Message, Transport};
@@ -167,7 +167,7 @@ impl Rig {
         let port = self.server.addr().port();
         let origin = self.origin();
         let auth = format!("Bearer {control}");
-        let reply = client::request(
+        let reply = patient::request(
             port,
             "POST",
             "/api/control/pair",
@@ -184,7 +184,7 @@ impl Rig {
             .as_str()
             .unwrap()
             .to_owned();
-        let reply = client::request(
+        let reply = patient::request(
             port,
             "POST",
             "/auth/exchange",
@@ -224,7 +224,7 @@ impl Rig {
         if let Some(auth) = &auth {
             headers.push(("Authorization", auth.as_str()));
         }
-        let reply = client::request(self.server.addr().port(), method, path, &headers, body)
+        let reply = patient::request(self.server.addr().port(), method, path, &headers, body)
             .await
             .unwrap();
         // Nothing the hub answers ever holds the password of the tests.

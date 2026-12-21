@@ -10,10 +10,10 @@ use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
 use common::Sse;
+use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::Value;
 use tasks_hub::classes::AreaPolicy;
-use tasks_hub::client;
 use tasks_hub::config::Env;
 use tasks_hub::engine::{CliEngine, CliEngineConfig, Engine};
 use tasks_hub::server::{
@@ -332,7 +332,7 @@ async fn rig(name: &str, with_admin: bool) -> Rig {
     };
     let port = server.addr().port();
     let auth = format!("Bearer {}", control.to_hex());
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/api/control/pair",
@@ -349,7 +349,7 @@ async fn rig(name: &str, with_admin: bool) -> Rig {
         .unwrap()
         .to_owned();
     let origin = format!("http://127.0.0.1:{port}");
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/auth/exchange",
@@ -381,7 +381,7 @@ async fn post(r: &Rig, path: &str, body: &str, session: bool) -> (u16, Value) {
     if session {
         headers.push(("Authorization", &auth));
     }
-    let reply = client::request(r.server.addr().port(), "POST", path, &headers, body)
+    let reply = patient::request(r.server.addr().port(), "POST", path, &headers, body)
         .await
         .unwrap();
     (
@@ -392,7 +392,7 @@ async fn post(r: &Rig, path: &str, body: &str, session: bool) -> (u16, Value) {
 
 async fn get(r: &Rig, path: &str) -> (u16, String) {
     let auth = format!("Bearer {}", r.token);
-    let reply = client::request(
+    let reply = patient::request(
         r.server.addr().port(),
         "GET",
         path,
@@ -450,7 +450,7 @@ async fn the_list_names_the_vaults_and_shows_no_path() {
     assert_eq!(names, ["main", "b"]);
     assert!(!body.contains(&r.folder), "the list names a folder: {body}");
     // No session, no list.
-    let reply = client::request(r.server.addr().port(), "GET", "/api/vaults", &[], "")
+    let reply = patient::request(r.server.addr().port(), "GET", "/api/vaults", &[], "")
         .await
         .unwrap();
     assert_eq!(reply.status, 401);

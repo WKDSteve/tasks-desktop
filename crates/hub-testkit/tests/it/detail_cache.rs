@@ -7,10 +7,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
+use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::Value;
 use tasks_hub::classes::AreaPolicy;
-use tasks_hub::client;
 use tasks_hub::config::Env;
 use tasks_hub::engine::{CliEngine, CliEngineConfig, Engine};
 use tasks_hub::server::{start, HubStatus, Limits, RunningServer, ServerConfig, WatchConfig};
@@ -106,7 +106,7 @@ async fn rig_with(name: &str, no_snapshot: bool) -> Rig {
     let addr: SocketAddr = server.addr();
     let port = addr.port();
     let auth = format!("Bearer {}", control.to_hex());
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/api/control/pair",
@@ -123,7 +123,7 @@ async fn rig_with(name: &str, no_snapshot: bool) -> Rig {
         .unwrap()
         .to_owned();
     let origin = format!("http://127.0.0.1:{port}");
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/auth/exchange",
@@ -146,7 +146,7 @@ async fn rig_with(name: &str, no_snapshot: bool) -> Rig {
 
 async fn task(r: &Rig, id: &str) -> (u16, Value) {
     let auth = format!("Bearer {}", r.token);
-    let reply = client::request(
+    let reply = patient::request(
         r.server.addr().port(),
         "GET",
         &format!("/api/tasks/task?id={id}"),
@@ -189,7 +189,7 @@ async fn a_second_look_at_a_task_costs_no_engine_question_until_the_vault_change
 
     // The page has its list before it opens a task; the hub holds that state.
     let auth = format!("Bearer {}", r.token);
-    let reply = client::request(
+    let reply = patient::request(
         r.server.addr().port(),
         "GET",
         "/api/tasks/snapshot",
@@ -312,7 +312,7 @@ async fn the_figures_of_the_calendar_are_held_until_a_day_file_changes_outside_t
 
 async fn get(r: &Rig, path: &str) -> (u16, Value) {
     let auth = format!("Bearer {}", r.token);
-    let reply = client::request(
+    let reply = patient::request(
         r.server.addr().port(),
         "GET",
         path,

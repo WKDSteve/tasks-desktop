@@ -8,10 +8,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
+use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::Value;
 use tasks_hub::classes::AreaPolicy;
-use tasks_hub::client;
 use tasks_hub::config::Env;
 use tasks_hub::engine::{CliEngine, CliEngineConfig, Engine};
 use tasks_hub::server::{
@@ -115,7 +115,7 @@ async fn rig_sized(
     let addr: SocketAddr = server.addr();
     let port = addr.port();
     let auth = format!("Bearer {}", control.to_hex());
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/api/control/pair",
@@ -132,7 +132,7 @@ async fn rig_sized(
         .unwrap()
         .to_owned();
     let origin = format!("http://127.0.0.1:{port}");
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/auth/exchange",
@@ -160,7 +160,7 @@ async fn post(r: &Rig, path: &str, body: &str, content_type: &str, session: bool
     if session {
         headers.push(("Authorization", &auth));
     }
-    let reply = client::request(r.server.addr().port(), "POST", path, &headers, body)
+    let reply = patient::request(r.server.addr().port(), "POST", path, &headers, body)
         .await
         .unwrap();
     (
@@ -171,7 +171,7 @@ async fn post(r: &Rig, path: &str, body: &str, content_type: &str, session: bool
 
 async fn get(r: &Rig, path: &str) -> (u16, Value) {
     let auth = format!("Bearer {}", r.token);
-    let reply = client::request(
+    let reply = patient::request(
         r.server.addr().port(),
         "GET",
         path,
@@ -1025,7 +1025,7 @@ async fn an_upload_needs_a_session_and_is_refused_at_the_door_when_it_is_no_requ
     let _one_at_a_time = ONE_AT_A_TIME.lock().await;
     let r = rig("upload-door").await;
     let origin = format!("http://127.0.0.1:{}", r.server.addr().port());
-    let reply = client::request(
+    let reply = patient::request(
         r.server.addr().port(),
         "POST",
         "/api/tasks/upload?id=alpha.nvim/t1",

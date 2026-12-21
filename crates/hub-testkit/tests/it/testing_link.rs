@@ -12,9 +12,9 @@ use appkit_mobile::link::AppRoutes;
 use appkit_mobile::way::{pair_link, HubAddress};
 use appkit_testkit::subject::{StartConfig, Subject};
 use appkit_testkit::subjects::DemoDevices;
+use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
-use tasks_hub::client;
 use tasks_hub::testing_link::{self, Target, TestingLink, KEYS_FILE, LINK_FILE};
 
 struct Other {
@@ -63,7 +63,7 @@ impl Other {
             ("Origin", origin.as_str()),
             ("Content-Type", "application/json"),
         ];
-        let reply = client::request(self.port(), "POST", path, &headers, &body.to_string())
+        let reply = patient::request(self.port(), "POST", path, &headers, &body.to_string())
             .await
             .unwrap();
         assert_eq!(reply.status, 200, "{path}: {}", reply.body);

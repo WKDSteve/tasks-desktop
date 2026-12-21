@@ -11,10 +11,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
+use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::Value;
 use tasks_hub::classes::AreaPolicy;
-use tasks_hub::client;
 use tasks_hub::config::Env;
 use tasks_hub::engine::{CliEngine, CliEngineConfig, Engine};
 use tasks_hub::server::{
@@ -177,7 +177,7 @@ fn port(r: &Rig) -> u16 {
 
 async fn session(r: &Rig) -> String {
     let auth = format!("Bearer {}", r.control);
-    let reply = client::request(
+    let reply = patient::request(
         port(r),
         "POST",
         "/api/control/pair",
@@ -194,7 +194,7 @@ async fn session(r: &Rig) -> String {
         .unwrap()
         .to_owned();
     let origin = format!("http://127.0.0.1:{}", port(r));
-    let reply = client::request(
+    let reply = patient::request(
         port(r),
         "POST",
         "/auth/exchange",
@@ -209,9 +209,9 @@ async fn session(r: &Rig) -> String {
         .to_owned()
 }
 
-async fn get(r: &Rig, path: &str) -> client::Reply {
+async fn get(r: &Rig, path: &str) -> patient::Reply {
     let auth = format!("Bearer {}", r.token);
-    client::request(port(r), "GET", path, &[("Authorization", &auth)], "")
+    patient::request(port(r), "GET", path, &[("Authorization", &auth)], "")
         .await
         .unwrap()
 }
@@ -236,7 +236,7 @@ async fn a_stream_starts_with_where_it_stands() {
 
 /// What `GET /api/tasks/hello` says of the engine: whether it is ready, and the problem.
 async fn engine_said(r: &Rig) -> (Value, Value) {
-    let reply = client::request(port(r), "GET", "/api/tasks/hello", &[], "")
+    let reply = patient::request(port(r), "GET", "/api/tasks/hello", &[], "")
         .await
         .unwrap();
     let doc: Value = serde_json::from_str(&reply.body).unwrap();
@@ -553,7 +553,7 @@ async fn a_stream_ends_when_its_session_signs_out() {
     let _hello = kept.next(WAIT).await.unwrap();
     let origin = format!("http://127.0.0.1:{}", port(&r));
     let auth = format!("Bearer {}", r.token);
-    let reply = client::request(
+    let reply = patient::request(
         port(&r),
         "POST",
         "/api/session/logout",
@@ -603,7 +603,7 @@ async fn a_client_can_ask_for_a_scan() {
     let _hello = sse.next(WAIT).await.unwrap();
     set_n(&r.vault, 4);
     let auth = format!("Bearer {}", r.token);
-    let reply = client::request(
+    let reply = patient::request(
         port(&r),
         "POST",
         "/api/tasks/rescan",

@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
 use appkit_hub::setup::InstallOffer;
+use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::Value;
 use tasks_hub::classes::AreaPolicy;
-use tasks_hub::client;
 use tasks_hub::config::Env;
 use tasks_hub::editor::{FileOpener, HubOpener};
 use tasks_hub::firststart::FirstStart;
@@ -196,7 +196,7 @@ async fn rig(
 async fn pair(server: &RunningServer, control: &Secret) -> String {
     let port = server.addr().port();
     let auth = format!("Bearer {}", control.to_hex());
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/api/control/pair",
@@ -213,7 +213,7 @@ async fn pair(server: &RunningServer, control: &Secret) -> String {
         .unwrap()
         .to_owned();
     let origin = format!("http://127.0.0.1:{port}");
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/auth/exchange",
@@ -238,7 +238,7 @@ async fn call(r: &Rig, method: &str, route: &str, body: &str, session: bool) -> 
     if session {
         headers.push(("Authorization", &auth));
     }
-    let reply = client::request(r.server.addr().port(), method, route, &headers, body)
+    let reply = patient::request(r.server.addr().port(), method, route, &headers, body)
         .await
         .unwrap();
     (

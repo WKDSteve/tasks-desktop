@@ -7,10 +7,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
+use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
 use tasks_hub::classes::AreaPolicy;
-use tasks_hub::client;
 use tasks_hub::repos::status::{Said, Silent, Status, Tool, Tools};
 use tasks_hub::repos::Store;
 use tasks_hub::server::{
@@ -96,7 +96,7 @@ async fn rig(name: &str, looks: bool) -> Rig {
     let port = server.addr().port();
     let origin = format!("http://127.0.0.1:{port}");
     let auth = format!("Bearer {}", control.to_hex());
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/api/control/pair",
@@ -112,7 +112,7 @@ async fn rig(name: &str, looks: bool) -> Rig {
         .as_str()
         .unwrap()
         .to_owned();
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/auth/exchange",
@@ -139,7 +139,7 @@ async fn get_as(r: &Rig, token: Option<&str>, path: &str) -> (u16, Value, String
         .as_deref()
         .map(|a| vec![("Authorization", a)])
         .unwrap_or_default();
-    let reply = client::request(r.server.addr().port(), "GET", path, &headers, "")
+    let reply = patient::request(r.server.addr().port(), "GET", path, &headers, "")
         .await
         .unwrap();
     (
@@ -156,7 +156,7 @@ async fn get(r: &Rig, path: &str) -> (u16, Value, String) {
 async fn post(r: &Rig, path: &str, body: &Value) -> Value {
     let auth = format!("Bearer {}", r.token);
     let origin = format!("http://127.0.0.1:{}", r.server.addr().port());
-    let reply = client::request(
+    let reply = patient::request(
         r.server.addr().port(),
         "POST",
         path,

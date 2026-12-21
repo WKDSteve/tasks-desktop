@@ -8,10 +8,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
+use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::Value;
 use tasks_hub::classes::AreaPolicy;
-use tasks_hub::client;
 use tasks_hub::config::Env;
 use tasks_hub::engine::{CliEngine, CliEngineConfig, Engine};
 use tasks_hub::server::{start, HubStatus, Limits, RunningServer, ServerConfig, WatchConfig};
@@ -77,7 +77,7 @@ async fn rig(name: &str) -> Rig {
     let addr: SocketAddr = server.addr();
     let port = addr.port();
     let auth = format!("Bearer {}", control.to_hex());
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/api/control/pair",
@@ -94,7 +94,7 @@ async fn rig(name: &str) -> Rig {
         .unwrap()
         .to_owned();
     let origin = format!("http://127.0.0.1:{port}");
-    let reply = client::request(
+    let reply = patient::request(
         port,
         "POST",
         "/auth/exchange",
@@ -108,7 +108,7 @@ async fn rig(name: &str) -> Rig {
         .unwrap()
         .to_owned();
     // The kit builds the index after the first snapshot (appkit v0.87.0): a page reads the list first, so does the test.
-    let first = client::request(
+    let first = patient::request(
         port,
         "GET",
         "/api/tasks/snapshot",
@@ -128,7 +128,7 @@ async fn rig(name: &str) -> Rig {
 
 async fn search(r: &Rig, query: &str) -> (u16, Value) {
     let auth = format!("Bearer {}", r.token);
-    let reply = client::request(
+    let reply = patient::request(
         r.server.addr().port(),
         "GET",
         &format!("/api/tasks/search?{query}"),
@@ -264,7 +264,7 @@ async fn a_bad_query_is_refused_and_a_session_is_needed() {
         let (status, doc) = search(&r, q).await;
         assert_eq!(status, 400, "{q:?}: {doc}");
     }
-    let reply = client::request(
+    let reply = patient::request(
         r.server.addr().port(),
         "GET",
         "/api/tasks/search?q=zebra",

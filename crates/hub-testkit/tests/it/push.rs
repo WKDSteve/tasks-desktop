@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
 use appkit_hub::push::{b64url, Push, PushRequest, PushTransport, Subscription};
+use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
 use tasks_hub::classes::{AreaPolicy, Class, Entry};
-use tasks_hub::client;
 use tasks_hub::config::Env;
 use tasks_hub::engine::{CliEngine, CliEngineConfig, Engine};
 use tasks_hub::notices::Notices;
@@ -215,7 +215,7 @@ impl Rig {
             headers.push(("Origin", origin.as_str()));
             headers.push(("Content-Type", "application/json"));
         }
-        let reply = client::request(self.server.addr().port(), method, path, &headers, body)
+        let reply = patient::request(self.server.addr().port(), method, path, &headers, body)
             .await
             .unwrap();
         (
@@ -234,7 +234,7 @@ impl Rig {
 
     async fn pc(&self) -> String {
         let code = self.code().await;
-        let reply = client::request(
+        let reply = patient::request(
             self.server.addr().port(),
             "POST",
             "/auth/exchange",
@@ -254,7 +254,7 @@ impl Rig {
     async fn phone(&self) -> (String, String) {
         let code = self.code().await;
         let body = json!({ "code": code, "name": "Phone", "key": DEVICE_KEY }).to_string();
-        let reply = client::request(
+        let reply = patient::request(
             self.server.addr().port(),
             "POST",
             "/auth/device/pair",

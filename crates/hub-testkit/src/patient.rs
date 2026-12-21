@@ -145,6 +145,26 @@ mod tests {
         assert!(err.to_string().contains("within 0 s"), "{err}");
     }
 
+    /// The kit's client gives up after 5 s, which a loaded machine exceeds: every test of the hub asks through
+    /// [`request`].
+    #[test]
+    fn no_hub_test_asks_with_the_five_second_client() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it");
+        let mut read = 0;
+        let mut hasty = Vec::new();
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            let text = std::fs::read_to_string(&path).unwrap();
+            read += 1;
+            if text.contains("client::request(") || text.contains("client::request_with(") {
+                hasty.push(path.file_name().unwrap().to_string_lossy().into_owned());
+            }
+        }
+        assert!(read > 20, "only {read} files in {}", folder.display());
+        hasty.sort();
+        assert!(hasty.is_empty(), "use patient::request in: {hasty:?}");
+    }
+
     #[test]
     fn nonsense_is_not_a_reply() {
         assert!(parse(b"").is_err());
