@@ -223,7 +223,7 @@ async fn rig(name: &str, prepare: impl FnOnce(&Path)) -> Option<Rig> {
     let mut sse = Sse::open(addr, Some(&token)).await.unwrap();
     let hello = sse.next(Duration::from_secs(20)).await.expect("a hello");
     assert!(hello.starts_with("event: hello"), "{hello:?}");
-    Some(Rig {
+    let rig = Rig {
         engine,
         meter,
         server,
@@ -232,7 +232,9 @@ async fn rig(name: &str, prepare: impl FnOnce(&Path)) -> Option<Rig> {
         sse,
         home,
         _dir: dir,
-    })
+    };
+    rig.wait_for_search_index().await;
+    Some(rig)
 }
 
 impl Rig {
@@ -242,6 +244,33 @@ impl Rig {
         drop(self.server);
         settle(&self.engine).await;
         settle(&self.meter).await;
+    }
+
+    /// The hub reads the texts for its search index a moment after the start, through the engine that also reads the
+    /// snapshot, one call at a time: a change made while it does waits behind those reads, which `bound` (one read)
+    /// does not allow for (seen as 4.4 s against 3.9 s with three suites at once). The tests measure a hub that runs,
+    /// so they begin once the index is there.
+    async fn wait_for_search_index(&self) {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            let doc = self.search_status().await;
+            if doc == "ready" {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the search index was not built: {doc}"
+            );
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    /// The `status` of the hub's search: `building`, `ready` or `failed`.
+    async fn search_status(&self) -> String {
+        let reply = self.get("/api/tasks/search?q=zz", &[]).await;
+        assert_eq!(reply.status, 200, "{}", reply.body);
+        let doc: Value = serde_json::from_str(&reply.body).expect("a search answer");
+        doc["status"].as_str().expect("a status").to_owned()
     }
 
     async fn get(&self, path: &str, headers: &[(&str, &str)]) -> patient::Reply {
@@ -367,6 +396,17 @@ impl Rig {
             }
         }
     }
+}
+
+#[tokio::test]
+async fn the_rig_hands_over_a_hub_that_has_built_its_search_index() {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    // The reads of the index (two seconds after the start) would otherwise fall into what a test measures.
+    let Some(r) = rig("ready", |_| {}).await else {
+        return;
+    };
+    assert_eq!(r.search_status().await, "ready");
+    r.end().await;
 }
 
 /// A folder task in `lib.nvim` with a file beside its task file.
