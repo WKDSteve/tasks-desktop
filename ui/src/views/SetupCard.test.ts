@@ -4,6 +4,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { ApiError, exampleOf } from '../lib/api';
 import { make } from '../lib/appDouble';
+import { translate } from '../lib/i18n';
 import SetupCard from './SetupCard.svelte';
 
 /** A page whose hub misses `problem`, with the setup read. */
@@ -96,6 +97,18 @@ describe('the first start in the page', () => {
       'setup',
       'decline',
     ]);
+  });
+
+  it('offers the start at login unticked: it is a choice, never made for the person', async () => {
+    const card = html((await page('no_vault')).app);
+    const box = (key: 'setup.page.install_autostart' | 'setup.page.install_shortcut'): string => {
+      const found = card.match(new RegExp(`<input type="checkbox"([^>]*)/> ${translate('de', key)}<`));
+      expect(found, key).not.toBeNull();
+      return found![1]!;
+    };
+    expect(box('setup.page.install_autostart')).not.toContain('checked');
+    // The shortcut is ticked: the rendering says `checked` for a box that is.
+    expect(box('setup.page.install_shortcut')).toContain('checked');
   });
 
   it('shows the step for what is missing, and nothing for what a person cannot choose here', async () => {
