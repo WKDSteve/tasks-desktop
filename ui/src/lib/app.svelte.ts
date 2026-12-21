@@ -5,6 +5,7 @@ import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { EngineVars } from './engineVars';
 import type { AccountSettings, MailAccount } from './mailAccount';
+import type { TimeExportOrder, TimeExportState } from './timeExport';
 import { RESTART_ENGINE, type HubControl } from './hubControl';
 import type { CopyFormat, CopyPayload, CopyResult } from 'appkit-ui/copy';
 import { readCopyFormat } from './copyAs';
@@ -2453,6 +2454,19 @@ export class App {
   /** The engine keeps an entry with a beginning and no end ("end open", way B of 2026-12-16) and counts it up to now. */
   get canOpenTime(): boolean {
     return this.canEditTime && this.can('time_open_entries');
+  }
+
+  /** The hub can write the entries as a calendar file on its machine: the engine makes the text, and there is a hub. */
+  get canExportTime(): boolean {
+    return this.canTimeEntries && this.can('time_export_ics') && this.machineActions && !this.readOnly;
+  }
+  /** Where the calendar file goes and what the last writing did; null: the hub could not say. */
+  timeExport(): Promise<TimeExportState | null> {
+    return this.env.hub.timeExport();
+  }
+  /** Change that, or have the file written; fails with what the hub said. */
+  setTimeExport(order: TimeExportOrder): Promise<TimeExportState> {
+    return this.env.hub.setTimeExport(order);
   }
 
   /** The form of an entry while it is open: what it starts from, and the entry it changes (none: a new one). */

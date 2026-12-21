@@ -82,6 +82,7 @@ mod settings;
 mod setup;
 mod testing;
 mod time;
+mod time_export;
 mod upload;
 pub use self::upload::DEFAULT_UPLOAD_MAX_BYTES;
 mod vaults;
@@ -173,6 +174,8 @@ pub struct Extras {
     pub repo_status: Option<Arc<crate::repos::status::Status>>,
     /// The other calendars of this device (`crate::calendars`); none: the routes say this hub keeps none.
     pub calendars: Option<Arc<crate::calendars::Calendars>>,
+    /// The calendar entries as an `.ics` file (`crate::time_export`); none: the route says this hub writes none.
+    pub time_export: Option<Arc<crate::time_export::TimeExport>>,
     /// Where a mail with reminders leaves the hub (`crate::mail`); none: the route says this hub has no mail account.
     pub mail: Option<Arc<dyn crate::mail::Transport>>,
     /// The mail account of the settings (`crate::smtp`), for the routes that set it up; none: the page offers none. The
@@ -227,6 +230,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         repos,
         repo_status,
         calendars,
+        time_export,
         mail,
         mail_account,
         meetings,
@@ -279,6 +283,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         repos,
         repo_status,
         calendars,
+        time_export,
         mail,
         mail_account,
         meetings,
@@ -436,6 +441,12 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
                 .layer(DefaultBodyLimit::max(small)),
         )
         .route(&r("calendar_events"), get(self::calendars::calendar_events))
+        .route(
+            &r("time_export"),
+            get(self::time_export::time_export_get)
+                .post(self::time_export::time_export_set)
+                .layer(DefaultBodyLimit::max(small)),
+        )
         .route(&r("contact"), get(self::contacts::contact))
         .route(&r("contacts_export"), get(self::contacts::contacts_export))
         // The checklists (tab "Lists"): the lists with their counts and one list through its filter; the writes are
@@ -815,6 +826,7 @@ mod tests {
                 upload_engine: None,
                 repos: None,
                 calendars: None,
+                time_export: None,
                 mail: None,
                 mail_account: None,
                 meetings: None,

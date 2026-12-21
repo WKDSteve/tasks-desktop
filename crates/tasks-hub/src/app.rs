@@ -1002,6 +1002,10 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         .await
         .map_err(|_| "mail account: the start stopped unexpectedly".to_owned())?
     };
+    let time_export = Arc::new(crate::time_export::TimeExport::new(
+        dir.clone(),
+        Arc::clone(&settings_gate),
+    ));
     let calendars = Arc::new(crate::calendars::Calendars::new(
         Arc::new(crate::calendars::SettingsFile::new(
             dir.clone(),
@@ -1012,6 +1016,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
     ));
     let extras = || Extras {
         calendars: Some(Arc::clone(&calendars)),
+        time_export: Some(Arc::clone(&time_export)),
         look_at_areas: true,
         tailnet: tailnet.clone(),
         push: Some(push.clone()),
@@ -1546,6 +1551,83 @@ pub async fn phone_export(target: &Path) -> Result<String, String> {
     Ok(format!(
         "written: {} ({tasks} tasks in {areas} released areas; private and unclassified areas are left out)",
         target.display()
+    ))
+}
+
+/// `tasks-hub time export [<file.ics>] [--titles=busy|full]`: write the calendar entries of the active vault as an
+/// `.ics` file: into the target of the settings, or into `file` with the days of the settings (none: the defaults) and
+/// busy titles unless `titles` says otherwise. Asks the engine directly; a running hub is not needed.
+///
+/// # Errors
+///
+/// No engine, one that writes no calendar, no target, or a file that cannot be written.
+pub async fn time_export(
+    file: Option<&Path>,
+    titles: Option<crate::time_export::Titles>,
+) -> Result<String, String> {
+    use crate::time_export::{write_now, Target, TimeExport, Titles, DEFAULT_AHEAD, DEFAULT_BACK};
+    let env = Env::from_process();
+    let dir = app_dir(&env)?;
+    let settings = config::load_file(&dir).map_err(|e| e.to_string())?;
+    let state = engine_state(&settings.effective(), &env, AreaCheck::Later).await;
+    let (Some(engine), Some(vault)) = (state.engine, state.vault) else {
+        return Err(format!(
+            "the engine is not ready: {}",
+            state.note.unwrap_or_default()
+        ));
+    };
+    if !state
+        .status
+        .capabilities
+        .iter()
+        .any(|c| c == "time_export_ics")
+    {
+        return Err("the engine writes no calendar: update tasks.nvim".to_owned());
+    }
+    let kept = TimeExport::new(dir, Arc::default()).target(&vault.display().to_string())?;
+    let mut target = match (file, kept) {
+        (None, Some(kept)) => kept,
+        (None, None) => {
+            return Err(
+                "no file is set for this vault: name one, or set it in the page (Worktime, Calendar file)"
+                    .to_owned(),
+            );
+        }
+        (Some(file), kept) => {
+            let whole = std::path::absolute(file).map_err(|e| e.to_string())?;
+            let (Some(folder), Some(name)) = (whole.parent(), whole.file_name()) else {
+                return Err(format!("not a file name: {}", file.display()));
+            };
+            Target {
+                folder: folder.to_path_buf(),
+                file: name.to_string_lossy().into_owned(),
+                back: kept.as_ref().map_or(DEFAULT_BACK, |k| k.back),
+                ahead: kept.as_ref().map_or(DEFAULT_AHEAD, |k| k.ahead),
+                // another file is another reader: what the settings allow theirs is not allowed here unasked
+                titles: Titles::Busy,
+                auto: false,
+            }
+        }
+    };
+    if let Some(titles) = titles {
+        target.titles = titles;
+    }
+    let done = write_now(engine.as_ref(), &vault, &target).await?;
+    let cut = if done.truncated {
+        "; there are more, only the first are in it"
+    } else {
+        ""
+    };
+    Ok(format!(
+        "{}: {} ({} entries, titles: {}{cut})",
+        if done.unchanged {
+            "unchanged"
+        } else {
+            "written"
+        },
+        target.path().display(),
+        done.count,
+        target.titles.word(),
     ))
 }
 

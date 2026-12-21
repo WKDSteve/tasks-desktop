@@ -1050,6 +1050,21 @@ memory only, so nothing of a foreign calendar is on disk or in git because of th
 - A debug build can be told to trust the certificate of a test server on this machine
   (`TASKS_DESKTOP_TEST_CALENDAR_ROOT`); a release build ignores it.
 
+## Calendar entries as a file (`GET` and `POST /api/tasks/time_export`)
+
+The one place where the hub writes a file outside the vault on the word of the page: the calendar entries as `.ics`, into
+a folder the person sets (per vault and per device, `time_export` in `config.json`).
+
+- **What goes in:** the engine makes the text (`time_export_ics`): times, and *busy* instead of the titles unless the
+  person chose the titles; never tags, notes or people. A file in a synchronised folder leaves this machine, so busy is
+  the default everywhere, also for `tasks-hub time export <file>`.
+- **Where to:** an absolute path of a folder that exists and lies outside the vault, and a plain name ending in `.ics`.
+  The content is never the page's, and a file of that name that is no calendar is not replaced, so the route cannot
+  overwrite a document. The text goes into a file beside it that is then renamed; a failure leaves the old file.
+- **How often:** on request, and with the switch on (off by default) at most once a minute, only when the text changed.
+- **Not for devices:** no paired phone reaches the route (guard, and the handlers refuse it too): it may not choose a
+  folder of this machine.
+
 ## Meetings (`GET /api/tasks/meetings`, `meeting`, `meeting/ics`, `meeting/thumb`, `meeting/transcript`)
 
 Five data routes, each behind a session (they are in the security matrix, `crates/hub-testkit/src/subjects/tasks.rs`).

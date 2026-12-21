@@ -2,6 +2,7 @@
 
 import { parseEngineVars, type EngineVars } from './engineVars';
 import { parseHubControl, RESTART_ENGINE, type HubControl } from './hubControl';
+import { parseTimeExport, type TimeExportOrder, type TimeExportState } from './timeExport';
 import { parseMailAccount, type AccountSettings, type MailAccount } from './mailAccount';
 import type {
   Activity,
@@ -948,6 +949,22 @@ export class Hub extends HubClient<Snapshot> {
   async setEngineVars(names: string[]): Promise<EngineVars> {
     const doc = parseEngineVars(await this.postJson<unknown>('/api/tasks/engine_vars', { vars: names }));
     if (!doc) throw new Error('the hub answered no list');
+    return doc;
+  }
+
+  /** Where the calendar entries go as an `.ics` file; null: this hub has no such route or could not say. */
+  async timeExport(): Promise<TimeExportState | null> {
+    try {
+      return parseTimeExport(await this.json<unknown>('/api/tasks/time_export'));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Keep a target, write its file now, or forget it; the state afterwards (a writing that failed is in it). */
+  async setTimeExport(order: TimeExportOrder): Promise<TimeExportState> {
+    const doc = parseTimeExport(await this.postJson<unknown>('/api/tasks/time_export', order));
+    if (!doc) throw new Error('the hub answered no calendar file');
     return doc;
   }
 

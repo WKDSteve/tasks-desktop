@@ -1461,3 +1461,65 @@ async fn a_hub_that_ends_leaves_the_files_of_a_next_hub() {
         "5ecre7"
     );
 }
+
+/// `time export <file>`: a calendar another program reads, busy titles unless the person says full; without a file and
+/// without one in the settings nothing is written, and a file in the vault is refused.
+#[test]
+fn time_export_writes_the_entries_as_a_calendar_file() {
+    let dir = temp_dir("time-export");
+    let config = dir.join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let vault = dir.join("vault");
+    std::fs::create_dir_all(vault.join("lib.nvim").join("ROADMAP").join("tasks")).unwrap();
+    let days = vault.join("lib.nvim").join("TIME");
+    std::fs::create_dir_all(&days).unwrap();
+    let today = jiff::Zoned::now().date();
+    std::fs::write(
+        days.join(format!("{today}.md")),
+        format!("---\ndate: {today}\n---\n\n- 09:00-10:15 work: Muster AG\n"),
+    )
+    .unwrap();
+    let export = |args: &[&str]| {
+        command(&config)
+            .env("TASKS_VAULT", &vault)
+            .args(["time", "export"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let said = |out: &std::process::Output| String::from_utf8_lossy(&out.stderr).into_owned();
+    let file = dir.join("work.ics");
+    let name = file.to_str().unwrap();
+
+    let out = export(&[name]);
+    if said(&out).contains("not ready")
+        && std::env::var_os("TASKS_DESKTOP_REQUIRE_ENGINE").is_none()
+    {
+        eprintln!("skipped: no engine on this machine");
+        return;
+    }
+    assert!(out.status.success(), "{}", said(&out));
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.starts_with("BEGIN:VCALENDAR\r\n"), "{text}");
+    assert!(!text.contains("Muster"), "{text}");
+
+    let out = export(&[name, "--titles=full"]);
+    assert!(out.status.success(), "{}", said(&out));
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("SUMMARY:Muster AG"), "{text}");
+
+    let out = export(&[]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        said(&out).contains("no file is set"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let inside = vault.join("work.ics");
+    let out = export(&[inside.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(!inside.exists());
+    for bad in [&["--titles=all"][..], &[name, name], &["--force"]] {
+        assert_eq!(export(bad).status.code(), Some(2), "{bad:?}");
+    }
+}

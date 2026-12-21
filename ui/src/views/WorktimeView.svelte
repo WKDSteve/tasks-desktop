@@ -31,6 +31,8 @@
 
   let { app }: { app: App } = $props();
   const t = (key: WorktimeKey | Key, params: Record<string, string | number> = {}) => worktimeTexts.t(app.lang, key, params);
+  /** The dialog of the calendar file (`TimeExportDialog`) is open. */
+  let exportOpen = $state(false);
 
   const span = $derived(app.worktimeSpan);
   const setSpan = (next: WorktimeSpan): void => app.setWorktimeSpan(next);
@@ -417,6 +419,11 @@
           <button type="button" onclick={toToday}>{t('calendar.today')}</button>
           <button type="button" onclick={() => go(1)}>{t('calendar.next')} ›</button>
         </div>
+        {#if app.canExportTime}
+          <button type="button" aria-haspopup="dialog" onclick={() => (exportOpen = true)} data-hint={t('worktime.export.hint')} data-worktime-export
+            >{t('worktime.export')}</button
+          >
+        {/if}
         <h3 class="when" aria-live="polite" data-worktime-heading>{heading}</h3>
         <label data-hint={t('hint.form.worktime.span')}>
           <span>{t('taskcal.span')}</span>
@@ -558,6 +565,14 @@
     </details>
   {/if}
 </section>
+
+<Lazy
+  {app}
+  when={exportOpen}
+  load={() => import('./TimeExportDialog.svelte')}
+  extra={{ open: exportOpen, onclose: () => (exportOpen = false) }}
+  onfailed={() => (exportOpen = false)}
+/>
 
 <style>
   .worktime {

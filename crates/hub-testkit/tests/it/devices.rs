@@ -384,6 +384,9 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
             "GET",
             "/api/tasks/calendar_events?from=2026-03-01&to=2026-03-31",
         ),
+        // the calendar file: a phone names no folder of this machine
+        ("GET", "/api/tasks/time_export"),
+        ("POST", "/api/tasks/time_export"),
         ("POST", "/api/tasks/rescan"),
         ("POST", "/api/tasks/intent"),
         ("POST", "/api/tasks/estimate"),

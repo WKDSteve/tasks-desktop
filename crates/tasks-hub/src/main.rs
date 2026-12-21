@@ -17,12 +17,13 @@ use appkit_hub::cli::{self, Parsed, Verb};
 use tasks_hub::app::{self, AreasCommand, ServeOptions};
 use tasks_hub::background::{self, Autostart, InstallOptions, UninstallOptions};
 use tasks_hub::setup;
+use tasks_hub::time_export::Titles;
 
 /// The command in the terminal (the program is `tasks-hub`).
 const COMMAND: &str = "tasks-desktop";
 
 /// The commands of tasks-desktop that are not common to the hub apps, by the name `help <command>` takes.
-const OWN_USAGE: [(&str, &str); 10] = [
+const OWN_USAGE: [(&str, &str); 11] = [
     (
         "setup",
         "  tasks-desktop setup                         ask the questions of the first start here (vault,
@@ -71,6 +72,14 @@ const OWN_USAGE: [(&str, &str); 10] = [
         "  tasks-desktop phone export <file>           write what a paired phone is given (public and internal
                                               areas only) as a file the phone opens, read only (no
                                               running hub needed)\n",
+    ),
+    (
+        "time",
+        "  tasks-desktop time export [<file.ics>] [--titles=busy|full]
+                                              write the calendar entries as a calendar file another
+                                              program can subscribe to (no running hub needed): the
+                                              file set in the page (Worktime), or the one named here;
+                                              a file named here shows no titles unless you say full\n",
     ),
     (
         "testing",
@@ -295,6 +304,38 @@ fn phone_export(
     })
 }
 
+/// `time export`, a task of the runtime like the one of the phone.
+fn time_export(
+    file: Option<std::path::PathBuf>,
+    titles: Option<Titles>,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send>> {
+    let task = tokio::spawn(async move { app::time_export(file.as_deref(), titles).await });
+    Box::pin(async move {
+        task.await
+            .map_err(|e| format!("the export stopped: {e}"))?
+            .map(|text| println!("{text}"))
+    })
+}
+
+/// The words after `time export`: a file at most, `--titles=` at most once.
+fn parse_time_export(
+    args: &[String],
+) -> Result<(Option<std::path::PathBuf>, Option<Titles>), String> {
+    let (mut file, mut titles) = (None, None);
+    for arg in args {
+        let word = arg.strip_prefix("--titles=");
+        match word {
+            Some("busy") if titles.is_none() => titles = Some(Titles::Busy),
+            Some("full") if titles.is_none() => titles = Some(Titles::Full),
+            None if file.is_none() && !arg.starts_with('-') => {
+                file = Some(std::path::PathBuf::from(arg));
+            }
+            _ => return Err(usage()),
+        }
+    }
+    Ok((file, titles))
+}
+
 /// `open --phone`, a task of the runtime like the export (it holds the code open until it is over).
 fn open_phone(
     window: bool,
@@ -459,6 +500,10 @@ async fn run_own(args: &[String]) -> Result<(), Failed> {
             print!("{}", app::usage(days)?);
         }
         Some("phone") if args.len() == 3 && args[1] == "export" => phone_export(&args[2]).await?,
+        Some("time") if args.get(1).is_some_and(|a| a == "export") => {
+            let (file, titles) = parse_time_export(&args[2..]).map_err(Failed::usage)?;
+            time_export(file, titles).await?;
+        }
         Some("testing") if args.len() == 3 && args[1] == "link" => testing_link(&args[2]).await?,
         Some("testing") if args.len() == 2 && args[1] == "unlink" => {
             println!("{}", app::testing_unlink()?);

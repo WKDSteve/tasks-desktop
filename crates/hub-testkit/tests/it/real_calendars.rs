@@ -19,7 +19,7 @@ use tasks_hub::engine::{probe, CliEngine, Engine};
 use tasks_hub::server::{start_with, Extras, HubStatus, Limits, ServerConfig, WatchConfig};
 use tasks_hub::store::RefreshOptions;
 
-fn copy_dir(from: &Path, to: &Path) {
+pub(crate) fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap() {
         let entry = entry.unwrap();
@@ -32,7 +32,7 @@ fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
-fn fixture() -> PathBuf {
+pub(crate) fn fixture() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
@@ -41,7 +41,7 @@ fn fixture() -> PathBuf {
         .join("vault")
 }
 
-async fn engine(vault: &Path, home: &Scratch) -> Option<Arc<CliEngine>> {
+pub(crate) async fn engine(vault: &Path, home: &Scratch, needed: &str) -> Option<Arc<CliEngine>> {
     let file = FileConfig {
         vault: Some(vault.to_path_buf()),
         app: TasksSettings {
@@ -76,18 +76,18 @@ async fn engine(vault: &Path, home: &Scratch) -> Option<Arc<CliEngine>> {
         engine_env(home),
     ));
     let info = probe(&engine).await.expect("the engine answers hello");
-    if !info.capabilities.iter().any(|c| c == "time_read_ics") {
+    if !info.capabilities.iter().any(|c| c == needed) {
         assert!(
             std::env::var_os("TASKS_DESKTOP_REQUIRE_ENGINE").is_none(),
-            "the engine has no time_read_ics: engine.lock names an older one than the checkout"
+            "the engine has no {needed}: engine.lock names an older one than the checkout"
         );
-        eprintln!("skipped: the engine has no time_read_ics");
+        eprintln!("skipped: the engine has no {needed}");
         return None;
     }
     Some(Arc::new(engine))
 }
 
-async fn session(port: u16, control: &Secret) -> String {
+pub(crate) async fn session(port: u16, control: &Secret) -> String {
     let origin = format!("http://127.0.0.1:{port}");
     let auth = format!("Bearer {}", control.to_hex());
     let reply = patient::request(
@@ -149,7 +149,7 @@ async fn the_events_of_a_source_are_read_by_the_engine_and_nothing_is_written() 
     let settings = dir.join("settings");
     std::fs::create_dir_all(&settings).unwrap();
     let home = Scratch::new("real-calendars-home");
-    let Some(engine) = engine(&vault, &home).await else {
+    let Some(engine) = engine(&vault, &home, "time_read_ics").await else {
         return;
     };
     let mut before = Vec::new();

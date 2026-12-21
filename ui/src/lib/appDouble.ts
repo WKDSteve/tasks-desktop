@@ -6,6 +6,7 @@ import type { CopyPayload } from 'appkit-ui/copy';
 import type { SumsQuery } from './areaSums';
 import type { EngineVars } from './engineVars';
 import { sameLogin, type AccountSettings, type MailAccount } from './mailAccount';
+import type { TimeExportOrder, TimeExportState } from './timeExport';
 import type { HubControl } from './hubControl';
 import type { IntentAnswer } from './intent';
 import { ApiError, type ActivityQuery, type AssetAnswer, type CodePlacesAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type PromoteAcross, type PromoteTargets, type SetupInfo, type SetupStep, type VaultList } from './api';
@@ -186,6 +187,20 @@ export class FakeHub {
     if (names.includes('FAILS')) throw new ApiError(409, 'engine_vars_refused', 'the engine does not start with these variables');
     this.engineVarsDoc = { vars: names.map((name) => ({ name, set: name === 'RULES_VAULT' })), defaults: ['RULES_VAULT'], max: 32 };
     return this.engineVarsDoc;
+  };
+  /** The calendar file (`time_export`); null: the hub could not say. The orders it was given; a folder `C:\\gone` is refused. */
+  timeExportDoc: TimeExportState | null = { target: null, last: null };
+  timeExportOrders: TimeExportOrder[] = [];
+  timeExport = async (): Promise<TimeExportState | null> => this.timeExportDoc;
+  setTimeExport = async (order: TimeExportOrder): Promise<TimeExportState> => {
+    this.timeExportOrders.push(order);
+    const target = this.timeExportDoc?.target ?? null;
+    if ('target' in order) {
+      if (order.target.folder === 'C:\\gone') throw new ApiError(400, 'bad_time_export', 'the folder is not there');
+      this.timeExportDoc = { target: order.target, last: null };
+    } else if ('remove' in order) this.timeExportDoc = { target: null, last: null };
+    else this.timeExportDoc = { target, last: { at: '2026-03-02T08:00:00Z', error: null, count: 3, open: 1, truncated: false } };
+    return this.timeExportDoc;
   };
   /** The mail account (`mail_account`); null: the hub has none to offer. The passwords it was given, in order. */
   mailAccountDoc: MailAccount | null = null;

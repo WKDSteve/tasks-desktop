@@ -1,0 +1,146 @@
+// @vitest-environment jsdom
+// The dialog "Calendar file" in a DOM: it starts with busy titles, says a wrong field before anything is sent and takes
+// the focus there, keeps the target before it has the file written, shows the refusal of the hub, writes nothing while
+// the target was refused, and forgets the target; the button of Worktime is there only where a hub can write.
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { afterEach, describe, expect, it } from 'vitest';
+import { make } from '../lib/appDouble';
+import { NEW_TARGET, type TimeExportState } from '../lib/timeExport';
+import { timeExportTexts } from '../lib/timeExportTexts';
+import TimeExportDialog from './TimeExportDialog.svelte';
+
+// jsdom has no modal dialog
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.setAttribute('open', '');
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.removeAttribute('open');
+};
+
+type Made = ReturnType<typeof make>;
+let mounted: ReturnType<typeof mount> | undefined;
+let made: Made | undefined;
+
+afterEach(() => {
+  if (mounted) void unmount(mounted);
+  mounted = undefined;
+  made?.app.stop();
+  made = undefined;
+  document.body.replaceChildren();
+});
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 4; i += 1) {
+    await tick();
+    await new Promise((r) => setTimeout(r, 0));
+    flushSync();
+  }
+}
+
+const SET: TimeExportState = { target: { folder: 'C:\\Export', file: 'w.ics', back: 5, ahead: 6, titles: 'full', auto: true }, last: null };
+
+async function dialog(doc: TimeExportState | null = { target: null, last: null }): Promise<{ m: Made; root: HTMLElement }> {
+  const m = make({ token: 't' });
+  made = m;
+  m.hub.timeExportDoc = doc;
+  await m.app.start(null);
+  await settle();
+  const root = document.createElement('div');
+  document.body.append(root);
+  mounted = mount(TimeExportDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+  await settle();
+  return { m, root };
+}
+
+const field = (root: HTMLElement, name: string) => root.querySelector<HTMLInputElement>(`[data-time-export-field="${name}"]`)!;
+function type(root: HTMLElement, name: string, value: string): void {
+  field(root, name).value = value;
+  field(root, name).dispatchEvent(new Event('input', { bubbles: true }));
+}
+async function click(root: HTMLElement, name: string): Promise<void> {
+  root.querySelector<HTMLButtonElement>(`[data-time-export-${name}]`)!.click();
+  await settle();
+}
+
+describe('the dialog of the calendar file', () => {
+  it('starts with busy titles and writes after the target is kept', async () => {
+    const { m, root } = await dialog();
+    expect(root.querySelector<HTMLInputElement>('[data-time-export-titles="busy"]')!.checked).toBe(true);
+    expect(root.querySelector('[data-time-export-remove]')).toBeNull();
+    type(root, 'folder', ' C:\\Export ');
+    await click(root, 'write');
+    expect(m.hub.timeExportOrders).toEqual([{ target: { ...NEW_TARGET, folder: 'C:\\Export' } }, { write: true }]);
+    expect(root.querySelector('[data-time-export-written]')!.textContent).toContain(timeExportTexts.t(m.app.lang, 'time_export.open', { n: 1 }));
+  });
+
+  it('keeps without writing', async () => {
+    const { m, root } = await dialog();
+    type(root, 'folder', '/home/me/out');
+    await click(root, 'save');
+    expect(m.hub.timeExportOrders).toHaveLength(1);
+    expect(root.querySelector('[data-time-export-written]')).toBeNull();
+  });
+
+  it('shows the target of the hub', async () => {
+    const { root } = await dialog(SET);
+    expect(field(root, 'folder').value).toBe('C:\\Export');
+    expect(field(root, 'back').value).toBe('5');
+    expect(root.querySelector<HTMLInputElement>('[data-time-export-titles="full"]')!.checked).toBe(true);
+    expect(root.querySelector<HTMLInputElement>('[data-time-export-auto]')!.checked).toBe(true);
+  });
+
+  it('says a wrong field, goes there and sends nothing; an emptied number is no zero', async () => {
+    const { m, root } = await dialog(SET);
+    type(root, 'back', '');
+    await click(root, 'write');
+    expect(m.hub.timeExportOrders).toEqual([]);
+    expect(document.activeElement).toBe(field(root, 'back'));
+    expect(field(root, 'back').getAttribute('aria-invalid')).toBe('true');
+    expect(root.querySelector('[role="alert"]')!.textContent).toBe(timeExportTexts.t(m.app.lang, 'time_export.bad.back'));
+  });
+
+  it('shows why the hub refused the target, and has nothing written then', async () => {
+    const { m, root } = await dialog();
+    type(root, 'folder', 'C:\\gone');
+    await click(root, 'write');
+    expect(m.hub.timeExportOrders).toHaveLength(1);
+    expect(root.querySelector('[data-time-export-failed]')!.textContent).toBe('the folder is not there');
+  });
+
+  it('shows a writing that failed as the hub says it', async () => {
+    const { root } = await dialog({ ...SET, last: { at: '2026-03-02T08:00:00Z', error: 'the folder is not there', count: 0, open: 0, truncated: false } });
+    expect(root.querySelector('[data-time-export-error]')!.textContent).toMatch(/the folder is not there/);
+  });
+
+  it('forgets the target', async () => {
+    const { m, root } = await dialog(SET);
+    await click(root, 'remove');
+    expect(m.hub.timeExportOrders).toEqual([{ remove: true }]);
+    expect(field(root, 'folder').value).toBe('');
+    expect(root.querySelector('[data-time-export-remove]')).toBeNull();
+  });
+
+  it('offers nothing to press when the hub could not say where the file goes', async () => {
+    const { m, root } = await dialog(null);
+    expect(root.querySelector<HTMLButtonElement>('[data-time-export-write]')!.disabled).toBe(true);
+    expect(root.querySelector('[data-time-export-state]')!.textContent).toContain(timeExportTexts.t(m.app.lang, 'time_export.unread'));
+  });
+});
+
+describe('the button of Worktime', () => {
+  it('is offered only with the capability of the engine, and never in the web variant', async () => {
+    const m = make({ token: 't' });
+    made = m;
+    m.hub.capabilities = ['time_entries', 'time_stats'];
+    await m.app.start(null);
+    expect(m.app.canExportTime).toBe(false);
+    m.app.stop();
+    const n = make({ token: 't' });
+    made = n;
+    n.hub.capabilities = ['time_entries', 'time_stats', 'time_export_ics'];
+    await n.app.start(null);
+    expect(n.app.canExportTime).toBe(true);
+    Object.defineProperty(n.app, 'mode', { value: 'web' });
+    expect(n.app.canExportTime).toBe(false);
+  });
+});

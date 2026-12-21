@@ -41,6 +41,8 @@ pub(super) struct VaultRuntime {
     pub(super) repo_status: Option<Arc<crate::repos::status::Status>>,
     /// The other calendars of this device; none: this hub keeps none.
     pub(super) calendars: Option<Arc<crate::calendars::Calendars>>,
+    /// The calendar entries as an `.ics` file; none: this hub writes none.
+    pub(super) time_export: Option<Arc<crate::time_export::TimeExport>>,
     /// Where a mail with reminders leaves the hub; none: this hub has no mail account.
     pub(super) mail: Option<Arc<dyn crate::mail::Transport>>,
     /// The mail account of the settings, for the routes that set it up; none: the page offers none.
@@ -123,6 +125,8 @@ pub(super) struct AppParts {
     pub(super) repos: Option<Arc<crate::repos::Store>>,
     pub(super) repo_status: Option<Arc<crate::repos::status::Status>>,
     pub(super) calendars: Option<Arc<crate::calendars::Calendars>>,
+    /// The calendar entries as an `.ics` file; none: this hub writes none.
+    pub(super) time_export: Option<Arc<crate::time_export::TimeExport>>,
     pub(super) mail: Option<Arc<dyn crate::mail::Transport>>,
     pub(super) mail_account: Option<Arc<crate::smtp::SmtpAccount>>,
     pub(super) meetings: Option<Arc<crate::meetings::MeetingFiles>>,
@@ -266,6 +270,17 @@ pub(super) fn build_runtime(
             self::history::HistoryTiming::default(),
         ));
     }
+    // The calendar file of this vault follows its entries, when the person wants it to.
+    if let (Some(export), Some(folder), Some(engine)) = (&app.time_export, &folder, &engine)
+        && self::time_export::can_export(&status.capabilities)
+    {
+        jobs.push(tokio::spawn(Arc::clone(export).follow(
+            Arc::clone(engine),
+            folder.display().to_string(),
+            Arc::clone(&time_seen),
+            crate::time_export::LOOK_EVERY,
+        )));
+    }
     // The calendar links of this vault are asked again from time to time, so that a page finds them fresh.
     if let (Some(calendars), Some(folder), Some(_)) = (&app.calendars, &folder, &engine) {
         jobs.push(self::calendars::spawn_refresh(
@@ -299,6 +314,7 @@ pub(super) fn build_runtime(
         repos: app.repos.clone(),
         repo_status: app.repo_status.clone(),
         calendars: app.calendars.clone(),
+        time_export: app.time_export.clone(),
         mail: app.mail.clone(),
         mail_account: app.mail_account.clone(),
         meetings: app.meetings.clone(),

@@ -51,6 +51,10 @@ pub struct TasksSettings {
     /// that is in the keyring of the system. Changed in the page.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub calendars: crate::calendars::SourcesByVault,
+    /// Where the calendar entries go as an `.ics` file (`crate::time_export`), per vault (its folder). Changed in the
+    /// page (Worktime, "Calendar file").
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub time_export: crate::time_export::TargetByVault,
 }
 
 /// The variables the engine gets when the settings name none: the rules-vault whose rule ids a report links
