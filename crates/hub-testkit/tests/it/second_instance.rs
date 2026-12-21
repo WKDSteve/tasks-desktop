@@ -207,6 +207,7 @@ fn the_folders_of_two_apps_are_two_folders() {
         },
         extra_files: &[],
         uninstall_script: "",
+        version: "0.0.0",
     };
     let (pa, pb) = (
         installed_program(&app(a), &env).unwrap(),
