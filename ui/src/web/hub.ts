@@ -647,25 +647,6 @@ export function meetingsParams(q: Map<string, string>): Record<string, unknown> 
   return params;
 }
 
-/** The types of a calendar entry the engine knows (`time_entries.TYPES`). */
-const TIME_TYPES = [
-  'work',
-  'meeting',
-  'customer_call',
-  'internal_call',
-  'online_meeting',
-  'break',
-  'lunch_break',
-  'away',
-  'absence',
-  'pto',
-  'vacation',
-  'paid_absence',
-  'unpaid',
-  'travel',
-  'note',
-];
-
 /** Whole days from one `YYYY-MM-DD` to another. */
 function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
@@ -691,12 +672,9 @@ export function timeEntriesParams(q: Map<string, string>): Record<string, unknow
     if (!validAreaName(area)) return 'area is not a name';
     params['area'] = area;
   }
-  const type = q.get('type');
-  if (type !== undefined) {
-    if (!TIME_TYPES.includes(type)) return 'type is one of the types the engine lists (time_types)';
-    params['type'] = type;
-  }
+  // Of `type` only the form is judged: which types there are is the engine's word, and it refuses one it does not know.
   for (const [key, max] of [
+    ['type', 40],
     ['tag', 60],
     ['source', 40],
   ] as const) {

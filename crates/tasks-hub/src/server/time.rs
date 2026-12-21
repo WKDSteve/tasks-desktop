@@ -12,25 +12,6 @@ use super::*;
 /// The keys of the query of `time_entries`.
 const TIME_QUERY: [&str; 6] = ["since", "until", "area", "type", "tag", "source"];
 
-/// The types the engine knows (`time_entries.TYPES`); another word is refused here, before an engine is asked.
-const TYPES: [&str; 15] = [
-    "work",
-    "meeting",
-    "customer_call",
-    "internal_call",
-    "online_meeting",
-    "break",
-    "lunch_break",
-    "away",
-    "absence",
-    "pto",
-    "vacation",
-    "paid_absence",
-    "unpaid",
-    "travel",
-    "note",
-];
-
 /// The longest window, in days (the engine's `MAX_DAYS`).
 const MAX_DAYS: i64 = 400;
 
@@ -89,8 +70,10 @@ pub(super) fn time_request(query: Option<&str>) -> Result<serde_json::Value, &'s
         request.insert("area".to_owned(), json!(area));
     }
     if let Some(kind) = params.get("type") {
-        if !TYPES.contains(&kind.as_str()) {
-            return Err("type is one of the types the engine lists (time_types)");
+        // Only the form is judged here: which types there are is the engine's word (`time_types`), and it refuses one
+        // it does not know.
+        if !plain_word(kind, 40) {
+            return Err("type holds letters, digits, _ . - only");
         }
         request.insert("type".to_owned(), json!(kind));
     }
@@ -309,10 +292,18 @@ mod tests {
             time_request(Some("since=2025-01-01&until=2026-12-01")),
             Err("a window holds 400 days at most")
         );
+        // A type the hub does not know goes to the engine, which refuses it or (a new one) answers.
         assert_eq!(
-            time_request(Some("since=2026-12-01&until=2026-12-01&type=holiday")),
-            Err("type is one of the types the engine lists (time_types)")
+            time_request(Some("since=2026-12-01&until=2026-12-01&type=flex_time")),
+            Ok(json!({ "since": "2026-12-01", "until": "2026-12-01", "type": "flex_time" }))
         );
+        for bad in ["type=a/b".to_owned(), format!("type={}", "a".repeat(41))] {
+            assert_eq!(
+                time_request(Some(&format!("since=2026-12-01&until=2026-12-01&{bad}"))),
+                Err("type holds letters, digits, _ . - only"),
+                "{bad}"
+            );
+        }
         for kind in [
             "meeting",
             "customer_call",

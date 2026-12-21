@@ -73,6 +73,8 @@ describe('judge', () => {
     // what the engine takes as well: a break without a title, a note with the line ends of Windows
     expect(judgeBlocks({ ...DOC, entries: [{ ...BLOCK, type: 'break', title: '' }] })).not.toBeTypeOf('string');
     expect(judgeBlocks({ ...DOC, entries: [{ ...BLOCK, note: 'first\r\nsecond' }] })).not.toBeTypeOf('string');
+    // a type this page does not know is the engine's to judge: a new one needs no change here
+    expect(judgeBlocks({ ...DOC, entries: [{ ...BLOCK, type: 'flex_time' }] })).not.toBeTypeOf('string');
     // a JSON null is a field not given, as for the engine; it is left out of what goes on
     expect(judgeBlocks({ ...DOC, tz: null, entries: [{ ...BLOCK, note: null, reason: null }] })).toEqual({
       schema: 'time-blocks/1',
@@ -97,7 +99,8 @@ describe('judge', () => {
     expect(entry({ end: '09:00' })).toBe('entries[0]: the end is not after the start');
     expect(entry({ start: '9:00' })).toBe('entries[0]: start and end');
     expect(entry({ all_day: true })).toBe('entries[0]: a day-long entry has no start or end');
-    expect(entry({ type: 'holiday' })).toBe('entries[0]: type');
+    expect(entry({ type: 'with blank' })).toBe('entries[0]: type');
+    expect(entry({ type: 3 })).toBe('entries[0]: type');
     expect(entry({ reason: 'vacation' })).toBe('entries[0]: reason');
     expect(entry({ title: 'two\nlines' })).toBe('entries[0]: title');
     expect(entry({ title: 'a {b}' })).toBe('entries[0]: title');

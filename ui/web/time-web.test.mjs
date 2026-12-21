@@ -30,7 +30,11 @@ test('the query of time_entries is judged as the hub judges it', () => {
   assert.equal(judge('since=2026-12-02&until=2026-12-01'), 'since is after until');
   assert.equal(judge('since=2025-01-01&until=2026-12-01'), 'a window holds 400 days at most');
   assert.deepEqual(judge('since=2025-11-01&until=2026-12-04'), { since: '2025-11-01', until: '2026-12-04' }, '399 days');
-  assert.equal(judge('since=2026-12-01&until=2026-12-01&type=holiday'), 'type is one of the types the engine lists (time_types)');
+  // a type the page does not know goes to the engine, which refuses it or (a new one) answers
+  assert.equal(judge('since=2026-12-01&until=2026-12-01&type=flex_time').type, 'flex_time');
+  for (const bad of ['type=a/b', `type=${'a'.repeat(41)}`]) {
+    assert.equal(judge(`since=2026-12-01&until=2026-12-01&${bad}`), 'type holds letters, digits, _ . - only', bad);
+  }
   for (const type of ['meeting', 'customer_call', 'internal_call', 'online_meeting', 'lunch_break', 'pto', 'vacation', 'paid_absence', 'unpaid']) {
     assert.equal(typeof judge(`since=2026-12-01&until=2026-12-01&type=${type}`), 'object', type);
   }
