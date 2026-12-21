@@ -4,7 +4,6 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
-import { localWall } from '../src/lib/zones';
 import { addDays, startOfWeek } from '../src/lib/calendar';
 import { removeFile } from './hub';
 
@@ -119,9 +118,21 @@ test('the page of a meeting closes on Escape and on its backdrop, the way of the
   }
 });
 
+/**
+ * 08:00 in New York on `date` as the wall time of Vienna (`HH:MM`). Not the page's own reckoning (`appkit-ui/zones`):
+ * Playwright loads no TypeScript of a package. New York is four or five hours behind UTC.
+ */
+function viennaTimeOfEightInNewYork(date: string): string {
+  const clock = (zone: string, at: Date) =>
+    new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
+  const eight = [12, 13].map((h) => new Date(`${date}T${h}:00:00Z`)).find((at) => clock('America/New_York', at) === '08:00');
+  if (!eight) throw new Error(`no 08:00 in New York on ${date}`);
+  return clock('Europe/Vienna', eight);
+}
+
 test.describe('a meeting of another zone', () => {
-  // the browser in Vienna: the expected times come from the same reckoning as the page (zones.ts), so the test holds
-  // on every day of the year, summer time or not
+  // the browser in Vienna: the expected times are reckoned here, so the test holds on every day of the year, summer
+  // time or not
   test.use({ timezoneId: 'Europe/Vienna' });
 
   // The page's today is fixed, once on a weekday and once on a Saturday: the meeting must stand in the week the view
@@ -139,13 +150,13 @@ test.describe('a meeting of another zone', () => {
       // days ahead leaves that week from Thursday or later on.
       const date = addDays(startOfWeek(today), 2);
       writeFileSync(file, `---\ntitle: Ext e2e m04\nstatus: planned\ndate: ${date}\ntime: "08:00"\nduration: 30m\ntz: America/New_York\n---\n\nAcross the ocean.\n`);
-      const here = localWall(`${date}T08:00`, 'America/New_York', 'Europe/Vienna');
+      const here = viennaTimeOfEightInNewYork(date);
       try {
         const problems = await pair(page, '/#view=calendar');
         await page.getByRole('combobox', { name: 'Show' }).selectOption('week');
         const block = page.locator('[data-timegrid="week"]').locator('.block[data-meeting="lib.nvim/ext-e2e-m04"]');
         await expect(block).toBeVisible();
-        await expect(block.locator('.time')).toContainText(here.slice(11, 16));
+        await expect(block.locator('.time')).toContainText(here);
         await expect(block.locator('.open')).toHaveAttribute('aria-label', /\(08:00 New York\)/);
         // a quarter later here is a quarter later in New York: the file keeps its zone
         await block.locator('.open').focus();

@@ -6,7 +6,7 @@
 import { addDays, parseDate } from './calendar';
 import type { MeetingEntry } from './contract';
 import { drawnEnd, MIN_DRAWN } from './timeEntries';
-import { wallMinutes, zoneWall } from './zones';
+import { wallMinutes, zoneWall } from 'appkit-ui/zones';
 
 /** The minutes of a day the grid shows without scrolling: 07:00 to 20:00 (it scrolls over the whole day). */
 export const VISIBLE_FROM = 7 * 60;

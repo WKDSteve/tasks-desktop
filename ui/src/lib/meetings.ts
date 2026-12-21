@@ -8,7 +8,8 @@ import type { Op } from './api';
 import { addDays } from './calendar';
 import type { MeetingEntry, MeetingParse } from './contract';
 import { DEFAULT_LENGTH, durationMinutes } from './timeGrid';
-import { instantOf, knownZone, localized, originalTime, wallMinutes, wallTime } from './zones';
+import { instantOf, knownZone, wallMinutes, wallTime } from 'appkit-ui/zones';
+import { localized, originalTime } from './zones';
 
 export { wallMinutes, wallTime };
 

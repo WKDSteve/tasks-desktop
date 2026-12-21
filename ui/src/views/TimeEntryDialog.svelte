@@ -24,7 +24,7 @@
     type TimeEntryForm,
   } from '../lib/timeEntries';
   import { typeGroups, typeLabel } from '../lib/timeTypes';
-  import { wallTime } from '../lib/zones';
+  import { wallTime } from 'appkit-ui/zones';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);

@@ -20,7 +20,7 @@
   import { minDrawnMinutes, stepOf } from '../lib/gridStep';
   import { endNow, LUNCH_MAX, LUNCH_MIN, lunchBreak, lunchMinutesOf, openEnd, runningAt } from '../lib/timeEnd';
   import { lunchLength, setLunchLength } from '../lib/lunchLength.svelte';
-  import { wallTime } from '../lib/zones';
+  import { wallTime } from 'appkit-ui/zones';
   import { everyVisibleMinute } from '../lib/minuteTick';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { PLAN_SPANS, WORKTIME_SPANS, planDaysOf, planStep, type PlanSpan, type WorktimeSpan } from '../lib/worktime';
