@@ -175,7 +175,13 @@ scan that did would wake itself again.
 `<config>/areas.json`, per device, never in the vault (the vault is synced
 and changed by pull requests). Each area is `public`, `internal` or
 `private`; an area with no entry is **unclassified**, and an unclassified
-area is released for nothing that leaves the hub.
+area is released for nothing in the table below.
+
+**The calendar entries are not filtered by these classes:** the calendar file
+(`time_export`) and the calendar address (`time_feed`, below) hold the entries of
+every area, the `private` and unclassified ones too. They hold times, and *busy*
+instead of the titles until the person chooses the titles; with titles chosen, the
+titles of those areas leave the hub as well.
 
 | Class | Another panel | A cloud runner | A cache of the client | An export of the page |
 |---|---|---|---|---|
@@ -1066,8 +1072,10 @@ a folder the person sets (per vault and per device, `time_export` in `config.jso
   person chose the titles; never tags, notes or people. A file in a synchronised folder leaves this machine, so busy is
   the default everywhere, also for `tasks-hub time export <file>`.
 - **Where to:** an absolute path of a folder that exists and lies outside the vault, and a plain name ending in `.ics`.
-  The content is never the page's, and a file of that name that is no calendar is not replaced, so the route cannot
-  overwrite a document. The text goes into a file beside it that is then renamed; a failure leaves the old file.
+  The content is never the page's. A file of that name is replaced only when it is empty or a calendar exported from
+  here (by the `PRODID` line the engine writes); a document and a calendar of another program are left as they are and
+  named, so the route cannot overwrite them. The text goes into a file beside it that is then renamed; a failure leaves
+  the old file.
 - **How often:** on request, and with the switch on (off by default) at most once a minute, only when the text changed.
 - **Not for devices:** no paired phone reaches the route (guard, and the handlers refuse it too): it may not choose a
   folder of this machine.

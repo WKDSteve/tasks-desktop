@@ -26,8 +26,10 @@ const MAX_DAYS: u16 = 400;
 const MAX_FILE: usize = 100;
 /// How often the hub looks whether the entries changed, and so the most often it writes the file on its own.
 pub const LOOK_EVERY: Duration = Duration::from_secs(60);
-/// What an iCalendar file begins with: a file that begins otherwise is not replaced.
+/// What an iCalendar file begins with.
 const HEAD: &[u8] = b"BEGIN:VCALENDAR";
+/// The line by which the engine marks the calendar of the entries (`time_export_ics`): only a file with it is replaced.
+const OURS: &[u8] = b"PRODID:-//tasks.nvim//time entries//EN";
 
 /// What is said of an entry besides its time.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -231,12 +233,19 @@ async fn off_thread<T: Send + 'static>(
 }
 
 /// Put `text` at `path`, whole or not at all; `true`: it was there already and nothing was written (a synchronised
-/// folder has nothing to send then). A file that is no calendar is never replaced.
+/// folder has nothing to send then). Only an empty file and a calendar written here are replaced: whatever else has
+/// this name, a calendar of another program too, stays.
 fn replace(path: &Path, text: &str) -> Result<bool, String> {
     match std::fs::read(path) {
         Ok(before) if before == text.as_bytes() => return Ok(true),
         Ok(before) if !before.is_empty() && !before.starts_with(HEAD) => {
             return Err("a file that is no calendar has this name: choose another".to_owned());
+        }
+        Ok(before) if !before.is_empty() && !is_ours(&before) => {
+            return Err(
+                "a calendar that was not exported here has this name: choose another, or remove that file first"
+                    .to_owned(),
+            );
         }
         Ok(_) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -245,6 +254,16 @@ fn replace(path: &Path, text: &str) -> Result<bool, String> {
     swap(path, text)
         .map(|()| false)
         .map_err(|e| format!("the file cannot be written: {e}"))
+}
+
+/// Is `file` a calendar of the entries? Its mark is one of the lines of the calendar itself, before the first
+/// component in it (an entry that only holds the words is none).
+fn is_ours(file: &[u8]) -> bool {
+    file.split(|b| *b == b'\n')
+        .map(|line| line.strip_suffix(b"\r").unwrap_or(line))
+        .skip(1)
+        .take_while(|line| !line.starts_with(b"BEGIN:"))
+        .any(|line| line == OURS)
 }
 
 /// Write `text` beside `path` and rename it there; what fails leaves nothing behind.
@@ -437,8 +456,10 @@ mod tests {
 
     use super::*;
 
-    const ONE: &str = "BEGIN:VCALENDAR\r\nX-ONE:1\r\nEND:VCALENDAR\r\n";
-    const TWO: &str = "BEGIN:VCALENDAR\r\nX-TWO:2\r\nEND:VCALENDAR\r\n";
+    const ONE: &str =
+        "BEGIN:VCALENDAR\r\nPRODID:-//tasks.nvim//time entries//EN\r\nX-ONE:1\r\nEND:VCALENDAR\r\n";
+    const TWO: &str =
+        "BEGIN:VCALENDAR\r\nPRODID:-//tasks.nvim//time entries//EN\r\nX-TWO:2\r\nEND:VCALENDAR\r\n";
 
     fn target(folder: &Path) -> Target {
         serde_json::from_value(json!({ "folder": folder, "file": "work.ics" })).unwrap()
@@ -512,6 +533,29 @@ mod tests {
         assert!(target(&beside).usable(&vault).is_ok());
         let why = target(&dir.join("gone")).usable(&vault).unwrap_err();
         assert!(why.contains("not there"), "{why}");
+    }
+
+    /// Another program's calendar under this name stays, whatever it holds; an empty file is taken.
+    #[test]
+    fn a_calendar_of_another_program_is_not_replaced() {
+        let dir = Scratch::new("texp-foreign");
+        let path = dir.join("work.ics");
+        let foreign = [
+            "BEGIN:VCALENDAR\r\nPRODID:-//Microsoft Corporation//Outlook 16.0 MIMEDIR//EN\r\nEND:VCALENDAR\r\n",
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n",
+            "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nPRODID:-//tasks.nvim//time entries//EN\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        ];
+        for other in foreign {
+            std::fs::write(&path, other).unwrap();
+            let why = replace(&path, ONE).unwrap_err();
+            assert!(why.contains("not exported here"), "{why}");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), other);
+        }
+        // the mark with bare line ends, as an editor may save it
+        std::fs::write(&path, ONE.replace("\r\n", "\n")).unwrap();
+        assert_eq!(replace(&path, TWO), Ok(false));
+        std::fs::write(&path, "").unwrap();
+        assert_eq!(replace(&path, ONE), Ok(false));
     }
 
     #[test]
