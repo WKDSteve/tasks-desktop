@@ -56,8 +56,9 @@ test('a video is recorded with the camera of the browser and attached, and a pho
 });
 
 test('the buttons that attach stay where they are once the task is open, also when the meetings come late', async ({ page }) => {
-  // The chunk of the meetings as on a busy machine: it came after the buttons, pushed them down, and a click on Video
-  // that was checked before it came landed beside the button (the popup never opened, the test waited 90 s for it).
+  // The chunk of the meetings as on a busy machine: when the section stood above the buttons, it came after them,
+  // pushed them down, and a click on Video that was checked before it came landed beside the button (the popup never
+  // opened, the test waited 90 s for it).
   let held = 0;
   await page.route('**/assets/TaskMeetings-*.js', async (route) => {
     held += 1;

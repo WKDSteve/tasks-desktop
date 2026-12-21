@@ -1468,9 +1468,6 @@
       {/if}
     {/if}
 
-    <!-- The meetings of the task: loaded once an engine that has meetings is there (most vaults have none yet). -->
-    {#if app.canMeetings}<Lazy {app} load={() => import('./TaskMeetings.svelte')} extra={{ task }} />{/if}
-
     {#if app.findingsFor(task.id).length > 0}
       <h3>{t('check.section')}</h3>
       <ul class="findings">
@@ -1532,6 +1529,10 @@
         <button type="button" class="open-editor" onclick={() => void copyLink(link)}>{t('attach.copy')}</button>
       </p>
     {/if}
+
+    <!-- The meetings of the task: loaded once an engine that has meetings is there (most vaults have none yet). Below the
+         buttons of the file, since the chunk and the list come late: above them they would push the buttons down. -->
+    {#if app.canMeetings}<Lazy {app} load={() => import('./TaskMeetings.svelte')} extra={{ task }} />{/if}
   {/if}
   </div>
   {#if task}
