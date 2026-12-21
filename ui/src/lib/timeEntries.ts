@@ -5,7 +5,7 @@
 // the engine's word. Pure.
 
 import type { TimeEntryItem, TimeSum } from './contract';
-import { TIME_TYPES } from './timeTypes';
+import { FALLBACK_BOOK, infoOf, TIME_TYPES, type TimeBook } from './timeTypes';
 
 /** The reasons of an absence (`time_entries.REASONS`). */
 export const TIME_REASONS = ['vacation', 'sick', 'holiday', 'comp_time'] as const;
@@ -189,8 +189,15 @@ export function gaps(placed: readonly (Pick<PlacedEntry, 'start' | 'end'> & { en
   return out;
 }
 
-/** The types of the entries that cover imported ones (the engine's `time_entries`); only used to name them. */
-const COVERING: ReadonlySet<string> = new Set(['work', 'break', 'away', 'travel']);
+/**
+ * The group a type shares its minutes with (the engine's `overlap_group`): the types that count as work time are one,
+ * else the category, else the type alone. Null for a type that covers nothing (a note, an absence).
+ */
+function coverGroup(book: TimeBook, type: string): string | null {
+  const info = infoOf(book, type);
+  if (type === 'note' || info?.category === 'absence') return null;
+  return info?.counts_as_work === true ? 'work_time' : (info?.category ?? type);
+}
 
 /** How much of an entry counts, as the engine said (`counted`, `covered`), and the entries over its minutes. */
 export interface Cover {
@@ -205,10 +212,12 @@ export interface Cover {
 /**
  * What of a timed entry does not count in the sums, or null when all of it counts. Whether and how much counts is the
  * engine's word (`covered`, `counted`; WEB-13): the page only looks for the entries of the same day whose times lie over
- * it, to name them ("covered by ..."). Those are timed entries of a covering type that count at least a minute
- * themselves; hand-made ones (no `source`, or `edited`) come first, then by their beginning.
+ * it, to name them ("covered by ..."), and only among those that can take minutes from it (the engine's
+ * `apply_priority`): a hand-made entry (no `source`, or `edited`) from an imported one, whatever its type; else one of
+ * the same group and the same origin that comes before it. They count at least a minute themselves; hand-made ones come
+ * first, then by their beginning.
  */
-export function coverOf(e: TimeEntryItem, items: readonly TimeEntryItem[]): Cover | null {
+export function coverOf(e: TimeEntryItem, items: readonly TimeEntryItem[], book: TimeBook = FALLBACK_BOOK): Cover | null {
   if (e.all_day || e.counted === undefined) return null;
   const covered = e.covered === true;
   if (!covered && e.counted >= e.minutes) return null;
@@ -219,12 +228,23 @@ export function coverOf(e: TimeEntryItem, items: readonly TimeEntryItem[]): Cove
   };
   const own = span(e);
   const hand = (x: TimeEntryItem): boolean => x.source === undefined || x.edited;
+  const group = coverGroup(book, e.type);
+  const line = (x: TimeEntryItem): number => Number(x.id.slice(x.id.lastIndexOf('#') + 1));
+  // the order the engine gives the minutes out in, among entries of one origin
+  const before = (x: TimeEntryItem): boolean =>
+    ((x.start ?? '').localeCompare(e.start ?? '') || (x.area < e.area ? -1 : x.area > e.area ? 1 : 0) || line(x) - line(e)) < 0;
+  const takes = (x: TimeEntryItem): boolean => {
+    const its = coverGroup(book, x.type);
+    if (its === null || group === null) return false;
+    if (hand(x) !== hand(e)) return hand(x);
+    return its === group && before(x);
+  };
   const by =
     own === null
       ? []
       : items
           .filter((x) => {
-            if (x.id === e.id || x.date !== e.date || x.all_day || !COVERING.has(x.type) || x.covered === true) return false;
+            if (x.id === e.id || x.date !== e.date || x.all_day || x.covered === true || !takes(x)) return false;
             if (x.counted !== undefined && x.counted <= 0) return false;
             const at = span(x);
             return at !== null && at[0] < own[1] && at[1] > own[0];

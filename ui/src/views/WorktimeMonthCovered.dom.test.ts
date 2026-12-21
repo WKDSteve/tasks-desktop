@@ -68,7 +68,7 @@ describe('covered imported time in the month of Worktime', () => {
     const covered = block(root, 2);
     expect(covered.classList.contains('covered')).toBe(true);
     expect(covered.dataset.covered).toBe('');
-    expect(covered.dataset.hint).toBe('überdeckt von 09:00–12:00 Review: zählt keine Minute');
+    expect(covered.dataset.hint).toBe('Arbeitszeit · 10:00–11:00 · Block 2 · überdeckt von 09:00–12:00 Review: zählt keine Minute');
     expect(covered.getAttribute('aria-label')).toContain('überdeckt von 09:00–12:00 Review');
   });
 

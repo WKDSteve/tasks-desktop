@@ -4,6 +4,7 @@
 
 import type { TimeEntryItem } from './contract';
 import { coverOf, hoursText } from './timeEntries';
+import type { TimeBook } from './timeTypes';
 
 /** The keys of the words that say what of an entry counts (`i18n-views-*`). */
 export type CoverKey = 'time.covered' | 'time.covered.by' | 'time.counted.part' | 'time.counted.part_by' | 'time.open';
@@ -18,8 +19,9 @@ export function coverWords(
   items: readonly TimeEntryItem[],
   say: (key: CoverKey, params?: Record<string, string>) => string,
   nameOf: (x: TimeEntryItem) => string,
+  book?: TimeBook,
 ): string {
-  const c = coverOf(e, items);
+  const c = coverOf(e, items, book);
   if (c === null) return '';
   const by = c.by.map((x) => `${x.start ?? ''}–${x.open === true ? say('time.open') : (x.end ?? '')} ${x.title || nameOf(x)}`).join(', ');
   if (c.covered) return by === '' ? say('time.covered') : say('time.covered.by', { by });

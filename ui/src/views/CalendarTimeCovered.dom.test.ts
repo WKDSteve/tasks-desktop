@@ -91,7 +91,9 @@ describe('covered imported time in the hour grid', () => {
     expect(covered.classList.contains('covered')).toBe(true);
     expect(covered.dataset.covered).toBe('');
     expect(covered.getAttribute('aria-label')).toContain('überdeckt von 09:00–12:00 Review: zählt keine Minute');
-    expect(covered.dataset.hint).toBe('überdeckt von 09:00–12:00 Review: zählt keine Minute');
+    // one tooltip, not two: the hint says what the title of the other blocks says
+    expect(covered.dataset.hint).toBe(covered.getAttribute('aria-label'));
+    expect(covered.hasAttribute('title')).toBe(false);
   });
 
   it('says how much of a partly covered import counts, and leaves the hand-made one as it is', async () => {
@@ -103,6 +105,7 @@ describe('covered imported time in the hour grid', () => {
     const hand = block(root, 1);
     expect(hand.classList.contains('covered') || hand.classList.contains('partial')).toBe(false);
     expect(hand.dataset.hint).toBeUndefined();
+    expect(hand.title).toBe(hand.getAttribute('aria-label'));
   });
 
   it('names the sum of the day the engine counted', async () => {

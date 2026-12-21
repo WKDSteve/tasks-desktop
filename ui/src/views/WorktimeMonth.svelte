@@ -48,7 +48,7 @@
   const markOf = (type: string): string => (MARKED_TYPES.has(type) ? t(`time.mark.${type}` as Key) : '');
   const whenOf = (e: TimeEntryItem): string => (e.all_day ? t('time.form.all_day') : `${e.start ?? ''}–${e.open === true ? t('time.open') : (e.end ?? '')}`);
   // What of an entry does not count, as the engine said (`covered`, `counted`): the same words as the hour grid.
-  const coverText = (e: TimeEntryItem): string => coverWords(e, items, t, (x) => typeName(x.type));
+  const coverText = (e: TimeEntryItem): string => coverWords(e, items, t, (x) => typeName(x.type), app.timeBook);
   const entryLabel = (e: TimeEntryItem, cover = ''): string => {
     const what = e.reason ? `${typeName(e.type)} (${t(`time.reason.${e.reason}` as Key)})` : typeName(e.type);
     return [what, whenOf(e), e.title, cover].filter((x) => x !== '').join(' · ');
@@ -116,9 +116,9 @@
                           class:covered={e.covered === true}
                           class:partial={cover !== '' && e.covered !== true}
                           tabindex="-1"
-                          title={entryLabel(e, cover)}
+                          title={cover === '' ? entryLabel(e) : undefined}
                           aria-label={entryLabel(e, cover)}
-                          data-hint={cover === '' ? undefined : cover}
+                          data-hint={cover === '' ? undefined : entryLabel(e, cover)}
                           data-time-entry={e.id}
                           data-covered={e.covered === true ? '' : undefined}
                           onclick={() => app.openTimeEntry(formOf(e), e)}

@@ -333,6 +333,30 @@ describe('what of an entry does not count (coverOf)', () => {
     expect(coverOf(e, [other, alsoCovered, note, later, elsewhere, e, hand])?.by).toEqual([hand, other]);
   });
 
+  it('names only what can take minutes from it', () => {
+    // a hand-made entry: an import over it takes nothing, nor does another type, nor one of its kind that comes after it
+    const e = item('Zeit/2026-12-01#2', D, '10:00', '12:00', { minutes: 120, counted: 60 });
+    const imported = imp({ id: 'Zeit/2026-12-01#3', counted: 60 });
+    const away = item('Zeit/2026-12-01#4', D, '10:00', '11:00', { minutes: 60, counted: 60, type: 'away' });
+    const after = item('Zeit/2026-12-01#5', D, '10:00', '11:00', { minutes: 60, counted: 60 });
+    // work time is one group: a customer call before it takes minutes from it
+    const call = item('Zeit/2026-12-01#1', D, '10:00', '11:00', { minutes: 60, counted: 60, type: 'customer_call' });
+    expect(coverOf(e, [imported, away, after, call, e])?.by).toEqual([call]);
+  });
+
+  it('names a short break, which counts as work time, and no lunch break', () => {
+    const e = item('Zeit/2026-12-01#3', D, '10:00', '12:00', { minutes: 120, counted: 60 });
+    const pause = item('Zeit/2026-12-01#1', D, '10:00', '10:30', { minutes: 30, counted: 30, type: 'break' });
+    const lunch = item('Zeit/2026-12-01#2', D, '10:00', '10:30', { minutes: 30, counted: 30, type: 'lunch_break' });
+    expect(coverOf(e, [pause, lunch, e])?.by).toEqual([pause]);
+  });
+
+  it('names a hand-made call over an import, whatever its type', () => {
+    const e = imp({ counted: 0, covered: true, type: 'travel' });
+    const call = item('Zeit/2026-12-01#1', D, '10:00', '11:00', { minutes: 60, counted: 60, type: 'online_meeting' });
+    expect(coverOf(e, [call, e])?.by).toEqual([call]);
+  });
+
   it('finds the open entry still running over it', () => {
     const open = item('Zeit/2026-12-01#1', D, '09:30', undefined as unknown as null, { minutes: 120, counted: 120, open: true });
     const e = imp({ counted: 0, covered: true });

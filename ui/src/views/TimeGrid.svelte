@@ -123,7 +123,7 @@
   const running = (p: PlacedEntry): boolean => runningAt(p.entry, nowAt);
   // What of an entry does not count, as the engine said (`covered`, `counted`), with the entries over it named.
   const coverText = (e: TimeEntryItem): string =>
-    coverWords(e, timeItems ?? [...time.timed.values()].flat().map((p) => p.entry), t, (x) => typeName(x.type));
+    coverWords(e, timeItems ?? [...time.timed.values()].flat().map((p) => p.entry), t, (x) => typeName(x.type), app.timeBook);
   const placedLabel = (p: PlacedEntry, cover: string): string =>
     [entryLabel(p.entry), running(p) ? t('time.running') : '', cover].filter((x) => x !== '').join(' · ');
 
@@ -517,9 +517,9 @@
               style:height="{top(drawnEnd(at.start, at.end, least) - at.start)}px"
               style:left="calc(var(--lane) * {p.col / p.cols})"
               style:width="calc(var(--lane) / {p.cols} - 2px)"
-              title={placedLabel(p, cover)}
+              title={cover === '' ? placedLabel(p, '') : undefined}
               aria-label={placedLabel(p, cover)}
-              data-hint={cover === '' ? undefined : cover}
+              data-hint={cover === '' ? undefined : placedLabel(p, cover)}
               data-time-entry={p.entry.id}
               data-covered={p.entry.covered === true ? '' : undefined}
               data-counted={cover === '' ? undefined : p.entry.counted}

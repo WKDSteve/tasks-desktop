@@ -72,7 +72,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     const covered = page.locator(id(2));
     await expect(covered).toHaveClass(/\bcovered\b/);
-    await expect(covered).toHaveAttribute('data-hint', 'covered by 09:00–12:00 Covering review: counts no minute');
+    await expect(covered).toHaveAttribute('data-hint', /covered by 09:00–12:00 Covering review: counts no minute$/);
     const partial = page.locator(id(3));
     await expect(partial).toHaveClass(/\bpartial\b/);
     await expect(partial).toHaveAttribute('aria-label', /counts 1:00 of 1:30 h, 09:00–12:00 Covering review lies over it/);
@@ -109,7 +109,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.locator('[data-worktime-plan-span-choice="month"]').check();
     const covered = page.locator(`[data-month-cell="${yesterday()}"] [data-time-entry="lib.nvim/${yesterday()}#2"]`);
     await expect(covered).toHaveClass(/\bcovered\b/);
-    await expect(covered).toHaveAttribute('data-hint', 'covered by 09:00–12:00 Covering review: counts no minute');
+    await expect(covered).toHaveAttribute('data-hint', /covered by 09:00–12:00 Covering review: counts no minute$/);
     // the text of a month entry is not aria-hidden: axe measures its contrast on the stripes
     await expectAccessible(page, `covered imported time in the month (${theme})`);
     expect(await violations(page)).toEqual([]);
