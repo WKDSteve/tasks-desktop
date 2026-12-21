@@ -59,6 +59,39 @@ pub(crate) async fn running_hub(dir: &std::path::Path) -> Option<HubRecord> {
     appkit_hub::instance::running_hub(dir, &crate::IDENTITY).await
 }
 
+/// How long a start waits for another one to get its hub up (or to give up) before it gives up itself.
+const START_LOCK_WAIT: Duration = Duration::from_secs(60);
+
+/// The lock of the start of a hub in `dir`, held from the question "does a hub run already?" until the record of the
+/// new one is written. Without it two starts at the same moment both pass the question, and with the wanted port taken
+/// by a stranger the bind stops neither: each takes a free port of its own. The system frees it with the file (also
+/// when the process dies); the file stays, so that nobody locks a new one while another still holds the old.
+async fn start_lock(dir: &Path) -> Result<std::fs::File, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("cannot create the config folder: {e}"))?;
+    let path = dir.join("hub.start.lock");
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+    let deadline = tokio::time::Instant::now() + START_LOCK_WAIT;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(std::fs::TryLockError::WouldBlock) if tokio::time::Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err("another start of the hub is still in progress".to_owned());
+            }
+            Err(std::fs::TryLockError::Error(e)) => {
+                return Err(format!("cannot lock {}: {e}", path.display()));
+            }
+        }
+    }
+}
+
 /// Wait for Ctrl-C, or for SIGTERM where there is one.
 async fn wait_for_stop() {
     #[cfg(unix)]
@@ -834,6 +867,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
     let file = config::load_file(&dir).map_err(|e| e.to_string())?;
     let want = wanted_port(&opts, &file, &env)?;
 
+    let starting = start_lock(&dir).await?;
     if let Some(other) = running_hub(&dir).await {
         return Err(format!(
             "a hub is already running (port {}, process {})",
@@ -1060,9 +1094,9 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
     let running = match server::start_with(make_cfg(want), extras()).await {
         Ok(r) => r,
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-            // Two hubs that start at the same moment both passed the check
-            // above; the bind is what decides. Another hub of this app on
-            // the port is "already running", not a reason for a second one.
+            // Another hub of this app on the port is "already running", not a
+            // reason for a second one: one the check above does not know of
+            // (it was started against another config folder).
             if appkit_hub::instance::hello_of(want, &crate::IDENTITY)
                 .await
                 .is_some()
@@ -1094,6 +1128,8 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         running.shutdown().await;
         return Err(e.to_string());
     }
+    // A later start now finds this hub through its record.
+    drop(starting);
 
     println!(
         "{} hub {} on http://127.0.0.1:{port}/",

@@ -181,6 +181,49 @@ fn a_port_taken_before_the_hub_binds_is_not_a_failure() {
     });
 }
 
+/// Two shells at the same moment while a stranger holds the wanted port: the bind stops neither, so without the lock
+/// of the start both hubs came up, each on a free port of its own.
+#[test]
+fn two_shells_started_at_once_with_a_taken_port_share_one_hub() {
+    let held = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+    let accepting = held.try_clone().unwrap();
+    std::thread::spawn(move || accepting.incoming().for_each(drop));
+
+    let shell = shell();
+    let scratch = Scratch::new("tasks-app-taken-port-two");
+    let config = scratch.path().join("config");
+    let _stop = StopHub {
+        hub: hub_beside(&shell),
+        config: config.clone(),
+        port,
+    };
+    let running: Vec<_> = (0..2)
+        .map(|_| {
+            command(&shell, &config, port)
+                .arg("--hub-only")
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let outs: Vec<Output> = running
+        .into_iter()
+        .map(|child| child.wait_with_output().unwrap())
+        .collect();
+    for out in &outs {
+        assert!(out.status.success(), "{}", said(out));
+    }
+    // A second hub may still be on its way up when the first shell has its answer.
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    let log = std::fs::read_to_string(config.join("hub.log")).unwrap_or_default();
+    assert_eq!(log.matches("on http://127.0.0.1:").count(), 1, "{log}");
+    let ports: Vec<_> = outs
+        .iter()
+        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        .collect();
+    assert_eq!(ports[0], ports[1], "{log}");
+}
+
 #[test]
 fn only_a_port_nobody_of_this_run_served_counts_as_taken() {
     let note = "note: port 4000 is in use, using a free port; the origin changes\n";
