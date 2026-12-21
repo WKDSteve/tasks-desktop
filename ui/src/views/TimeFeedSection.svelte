@@ -104,8 +104,10 @@
       {#if known.feed !== null && known.net && known.net.at !== null}
         {#if known.net.error !== null}
           <p class="warn" data-time-feed-net-error>{t('time_feed.net.error', { why: known.net.error })}</p>
-        {:else}
+        {:else if known.net.listening}
           <p data-time-feed-net-on>{t('time_feed.net.on', { at: known.net.at })}</p>
+        {:else}
+          <p data-time-feed-net-wait>{t('time_feed.net.wait')}</p>
         {/if}
       {/if}
     </div>

@@ -103,6 +103,8 @@ struct Told {
     error: Option<String>,
     /// Why it does not answer in the local network now, where it should.
     net_error: Option<String>,
+    /// Its listener in the local network holds the port now.
+    net_up: bool,
     /// When a program last got the calendar (or heard that it is unchanged).
     asked: Option<jiff::Timestamp>,
 }
@@ -192,6 +194,26 @@ impl TimeFeed {
 
     fn tell_net(&self, vault: &str, error: Option<String>) {
         self.told().entry(vault.to_owned()).or_default().net_error = error;
+    }
+
+    fn net_up(&self, vault: &str, up: bool) {
+        self.told().entry(vault.to_owned()).or_default().net_up = up;
+    }
+
+    /// Is it known whether `vault` answers in the local network: its listener holds the port, or it is said why not?
+    /// Also so when no network is wanted. Blocking.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::feed`].
+    pub fn net_settled(&self, vault: &str) -> Result<bool, Refused> {
+        if self.feed(vault)?.and_then(|f| f.net).is_none() {
+            return Ok(true);
+        }
+        Ok(self
+            .told()
+            .get(vault)
+            .is_some_and(|t| t.net_up || t.net_error.is_some()))
     }
 
     fn load(&self) -> Result<crate::config::FileConfig, Refused> {
@@ -381,7 +403,12 @@ impl TimeFeed {
             }
         });
         Ok(json!({
-            "net": { "at": net, "choices": choices, "error": net_error },
+            "net": {
+                "at": net,
+                "choices": choices,
+                "listening": net.is_some() && told.net_up && net_error.is_none(),
+                "error": net_error,
+            },
             "feed": feed.map(|f| f.wish),
             "keyring": self.has_keyring(),
             "error": told.error,
@@ -426,13 +453,18 @@ impl TimeFeed {
                     });
                     // a change of the settings ends the listeners and every connection they have
                     tokio::select! {
-                        why = listen(Arc::clone(&desk), Ipv4Addr::LOCALHOST) => self.tell(&vault, Some(why)),
+                        why = listen(Arc::clone(&desk), Ipv4Addr::LOCALHOST) => {
+                            // the listener in the network went with it
+                            self.tell_net(&vault, Some(why.clone()));
+                            self.tell(&vault, Some(why));
+                        }
                         () = listen_net(desk, net) => {}
                         _ = changes.changed() => continue,
                     }
                     Some(AGAIN)
                 }
                 Err(why) => {
+                    self.tell_net(&vault, Some(say(&why)));
                     self.tell(&vault, Some(say(&why)));
                     Some(AGAIN)
                 }
@@ -539,11 +571,14 @@ async fn listen(desk: Arc<Desk>, ip: Ipv4Addr) -> String {
         Ok(listener) => listener,
         Err(_) => return format!("the port {port} is taken by another program: switch the address off and on again for another one"),
     };
-    if ip == Ipv4Addr::LOCALHOST {
+    // said as long as the listener is held: whatever ends it, the page no longer says that it answers
+    let _up = if ip == Ipv4Addr::LOCALHOST {
         desk.owner.tell(&desk.vault, None);
+        None
     } else {
         desk.owner.tell_net(&desk.vault, None);
-    }
+        Some(Up::new(&desk))
+    };
     let door = Arc::new(Door::new(ip));
     let places = Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS));
     // dropped with this future: no connection outlives its token
@@ -570,6 +605,22 @@ async fn listen(desk: Arc<Desk>, ip: Ipv4Addr) -> String {
             }
             Some(_) = open.join_next() => {}
         }
+    }
+}
+
+/// That the listener in the local network holds its port, for as long as this lives.
+struct Up<'a>(&'a Desk);
+
+impl<'a> Up<'a> {
+    fn new(desk: &'a Desk) -> Self {
+        desk.owner.net_up(&desk.vault, true);
+        Self(desk)
+    }
+}
+
+impl Drop for Up<'_> {
+    fn drop(&mut self) {
+        self.0.owner.net_up(&self.0.vault, false);
     }
 }
 
@@ -950,6 +1001,89 @@ mod tests {
             None,
             "asked for again"
         );
+    }
+
+    /// An engine nobody asks: these listeners get no request.
+    struct NoEngine;
+
+    impl Engine for NoEngine {
+        fn call<'a>(
+            &'a self,
+            _: crate::engine::Method,
+            _: Option<&'a Value>,
+        ) -> crate::engine::CallFuture<'a> {
+            Box::pin(async { Err(crate::engine::EngineError::Timeout) })
+        }
+    }
+
+    fn loopback_as_network() -> Vec<NetAddress> {
+        vec![NetAddress {
+            address: Ipv4Addr::new(127, 0, 0, 2),
+            name: "card".to_owned(),
+        }]
+    }
+
+    /// The `net` part of the state once it says why the network gets no answer (10 s at most).
+    async fn told_net(feed: &Arc<TimeFeed>) -> Value {
+        let running = tokio::spawn(Arc::clone(feed).serve(
+            Arc::new(NoEngine),
+            "v".to_owned(),
+            Arc::default(),
+        ));
+        let mut net = Value::Null;
+        for _ in 0..200 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let of = Arc::clone(feed);
+            net = tokio::task::spawn_blocking(move || of.view("v").unwrap()["net"].clone())
+                .await
+                .unwrap();
+            if !net["error"].is_null() {
+                break;
+            }
+        }
+        running.abort();
+        net
+    }
+
+    /// Without the listener on this PC there is none in the network either: the page must not say that it answers.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_network_that_never_listens_is_not_said_to_answer() {
+        let dir = Scratch::new("feed-up");
+        let store = Arc::new(MemoryStore::new());
+        let feed = Arc::new(
+            TimeFeed::new(
+                dir.path().to_path_buf(),
+                Arc::default(),
+                Some(Arc::clone(&store) as Arc<dyn SecretStore>),
+            )
+            .with_addresses(loopback_as_network),
+        );
+        let of = Arc::clone(&feed);
+        let (port, id) = tokio::task::spawn_blocking(move || {
+            of.on("v", wish()).unwrap();
+            of.net("v", Some(Ipv4Addr::new(127, 0, 0, 2))).unwrap();
+            assert!(!of.net_settled("v").unwrap(), "nothing was tried yet");
+            let kept = of.feed("v").unwrap().unwrap();
+            (kept.port, kept.id)
+        })
+        .await
+        .unwrap();
+
+        // another program has the port of this PC
+        let held = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+        let net = told_net(&feed).await;
+        assert_eq!(net["listening"], false, "{net}");
+        let why = net["error"].as_str().unwrap_or_default();
+        assert!(why.contains(&format!("the port {port} is taken")), "{net}");
+        drop(held);
+
+        // the token is gone from the keyring
+        store.delete(&TimeFeed::key(&id).unwrap()).unwrap();
+        feed.changed("v");
+        let net = told_net(&feed).await;
+        assert_eq!(net["listening"], false, "{net}");
+        let why = net["error"].as_str().unwrap_or_default();
+        assert!(why.contains("the token is gone"), "{net}");
     }
 
     #[test]

@@ -262,6 +262,7 @@ async fn a_program_reads_the_entries_at_the_address_and_nobody_without_it() {
             tokio::time::sleep(Duration::from_millis(50)).await;
         };
         assert_eq!(first, "HTTP/1.1 200 OK");
+        assert_eq!(doc["net"]["listening"], true, "{doc}");
         for (path, host) in [(path.as_str(), "127.0.0.1"), ("/", "127.0.0.2")] {
             let line = at_net(feed_port, path, host).await;
             assert_eq!(line.as_deref(), Some("HTTP/1.1 404 Not Found"), "{host}");

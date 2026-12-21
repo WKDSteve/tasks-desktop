@@ -20,7 +20,7 @@ describe('the calendar address as the hub answers it', () => {
     const net = { at: '192.168.1.5', choices: [{ address: '192.168.1.5', name: 'WLAN' }, { name: 'x' }, null], error: 'gone' };
     const doc = { kind: 'hub.time_feed', feed: null, net, net_address: 'http://192.168.1.5:20001/feed/1.ics' };
     expect(parseTimeFeed(doc)).toMatchObject({
-      net: { at: '192.168.1.5', choices: [{ address: '192.168.1.5', name: 'WLAN' }], error: 'gone' },
+      net: { at: '192.168.1.5', choices: [{ address: '192.168.1.5', name: 'WLAN' }], error: 'gone', listening: false },
       netAddress: 'http://192.168.1.5:20001/feed/1.ics',
     });
   });

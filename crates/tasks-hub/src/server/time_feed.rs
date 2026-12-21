@@ -60,8 +60,19 @@ async fn answer(
     with_address: bool,
     work: impl FnOnce(&TimeFeed, &str) -> Result<(), Refused> + Send + 'static,
 ) -> Response {
-    let done = tokio::task::spawn_blocking(move || {
-        work(&feed, &vault)?;
+    let (of, at) = (Arc::clone(&feed), vault.clone());
+    if let Err(why) = blocking(move || work(&of, &at)).await {
+        return refused(&why);
+    }
+    // the listener in the network is opened beside this request: its state is told once it is known
+    for _ in 0..SETTLE_STEPS {
+        let (of, at) = (Arc::clone(&feed), vault.clone());
+        if blocking(move || of.net_settled(&at)).await.unwrap_or(true) {
+            break;
+        }
+        tokio::time::sleep(SETTLE_STEP).await;
+    }
+    let done = blocking(move || {
         let mut doc = feed.view(&vault)?;
         doc["kind"] = json!("hub.time_feed");
         if with_address {
@@ -71,20 +82,33 @@ async fn answer(
         }
         Ok(doc)
     })
-    .await
-    .unwrap_or_else(|_| Err(Refused::Failed("the hub stopped unexpectedly".to_owned())));
+    .await;
     match done {
         Ok(doc) => json_response(StatusCode::OK, doc.to_string(), None),
-        Err(why) => {
-            let (status, code) = match &why {
-                Refused::Bad(_) => (StatusCode::BAD_REQUEST, "bad_time_feed"),
-                Refused::NoKeyring => (StatusCode::CONFLICT, "no_keyring"),
-                Refused::Off => (StatusCode::CONFLICT, "off"),
-                Refused::Failed(_) => (StatusCode::INTERNAL_SERVER_ERROR, "failed"),
-            };
-            error_body(status, code, &say(&why))
-        }
+        Err(why) => refused(&why),
     }
+}
+
+/// How long an answer waits for the listener in the network: this many times this long.
+const SETTLE_STEPS: u32 = 40;
+const SETTLE_STEP: std::time::Duration = std::time::Duration::from_millis(50);
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Refused> + Send + 'static,
+) -> Result<T, Refused> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|_| Err(Refused::Failed("the hub stopped unexpectedly".to_owned())))
+}
+
+fn refused(why: &Refused) -> Response {
+    let (status, code) = match why {
+        Refused::Bad(_) => (StatusCode::BAD_REQUEST, "bad_time_feed"),
+        Refused::NoKeyring => (StatusCode::CONFLICT, "no_keyring"),
+        Refused::Off => (StatusCode::CONFLICT, "off"),
+        Refused::Failed(_) => (StatusCode::INTERNAL_SERVER_ERROR, "failed"),
+    };
+    error_body(status, code, &say(why))
 }
 
 /// `GET /api/tasks/time_feed`: whether the address is on, what it shows, and whether it answers (`hub.time_feed`).

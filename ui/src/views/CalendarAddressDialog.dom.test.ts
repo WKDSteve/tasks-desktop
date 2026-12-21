@@ -81,9 +81,15 @@ describe('the calendar address in the local network', () => {
   });
 
   it('keeps an address this PC does not have now as the choice, and says why it does not answer', async () => {
-    const { root } = await show({ feed, net: { at: '10.0.0.7', choices: [], error: 'this PC does not have it' } });
+    const { root } = await show({ feed, net: { at: '10.0.0.7', choices: [], error: 'this PC does not have it', listening: false } });
     expect(root.querySelector<HTMLInputElement>('[data-time-feed-net-choice="10.0.0.7"]')!.checked).toBe(true);
     expect(root.querySelector('[data-time-feed-net-error]')!.textContent).toContain('this PC does not have it');
+  });
+
+  it('is not said to answer while its listener holds no port', async () => {
+    const { root } = await show({ feed, net: { at: '192.168.1.5', choices: [{ address: '192.168.1.5', name: 'WLAN' }], error: null, listening: false } });
+    expect(root.querySelector('[data-time-feed-net-on]')).toBeNull();
+    expect(root.querySelector('[data-time-feed-net-wait]')).not.toBeNull();
   });
 
   it('is not offered by a hub that answers on this PC only, nor in the dialog of Worktime', async () => {
