@@ -1291,6 +1291,10 @@ mod tests {
 
     /// One device that opens connections and says nothing keeps no other device out.
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(
+        target_os = "macos",
+        ignore = "macOS has no 127.0.0.2 of its own to listen at"
+    )]
     async fn one_sender_cannot_take_every_place_in_the_network() {
         let dir = Scratch::new("feed-places");
         let (feed, port) = feed_in_the_network(&dir, loopback_as_network).await;
@@ -1354,6 +1358,10 @@ mod tests {
     /// The same address in another network opens nothing there: not at a request, not after a start of the hub, and
     /// back at home it answers again. A word of the person opens it where the PC is now, and only there.
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(
+        target_os = "macos",
+        ignore = "macOS has no 127.0.0.2 of its own to listen at"
+    )]
     async fn the_same_address_in_another_network_is_not_answered_without_a_new_word() {
         let dir = Scratch::new("feed-travel");
         let (feed, port) = feed_in_the_network(&dir, travelling).await;
@@ -1417,6 +1425,10 @@ mod tests {
 
     /// The listener is closed in another network, not only silent, and opens again at home. The clock of the test runs.
     #[tokio::test(start_paused = true)]
+    #[cfg_attr(
+        target_os = "macos",
+        ignore = "macOS has no 127.0.0.2 of its own to listen at"
+    )]
     async fn who_leaves_the_network_is_noticed_without_a_request() {
         static HOME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
         fn addresses() -> Vec<NetAddress> {
