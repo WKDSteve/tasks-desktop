@@ -37,9 +37,9 @@ async function settle(): Promise<void> {
   }
 }
 
-const SET: TimeExportState = { target: { folder: 'C:\\Export', file: 'w.ics', back: 5, ahead: 6, titles: 'full', auto: true }, last: null };
+const SET: TimeExportState = { target: { folder: 'C:\\Export', file: 'w.ics', back: 5, ahead: 6, titles: 'full', auto: true }, last: null, chosen: [] };
 
-async function dialog(doc: TimeExportState | null = { target: null, last: null }): Promise<{ m: Made; root: HTMLElement }> {
+async function dialog(doc: TimeExportState | null = { target: null, last: null, chosen: [] }): Promise<{ m: Made; root: HTMLElement }> {
   const m = make({ token: 't' });
   made = m;
   m.hub.timeExportDoc = doc;
@@ -150,7 +150,7 @@ describe('the address on this PC', () => {
   it('does not show the address of a feed that was on before it is asked for', async () => {
     const m = make({ token: 't' });
     made = m;
-    m.hub.timeFeedDoc = { feed: { back: 1, ahead: 2, titles: 'full' }, keyring: true, error: 'the port is taken', asked: null, address: null, netAddress: null, net: null };
+    m.hub.timeFeedDoc = { feed: { back: 1, ahead: 2, titles: 'full' }, keyring: true, error: 'the port is taken', asked: null, address: null, netAddress: null, net: null, chosen: [] };
     await m.app.start(null);
     const root = document.createElement('div');
     document.body.append(root);
@@ -177,7 +177,7 @@ describe('the address on this PC', () => {
   it('has nothing to switch on without a keyring, and is not there without the route', async () => {
     const m = make({ token: 't' });
     made = m;
-    m.hub.timeFeedDoc = { feed: null, keyring: false, error: null, asked: null, address: null, netAddress: null, net: null };
+    m.hub.timeFeedDoc = { feed: null, keyring: false, error: null, asked: null, address: null, netAddress: null, net: null, chosen: [] };
     await m.app.start(null);
     const root = document.createElement('div');
     document.body.append(root);
@@ -189,6 +189,90 @@ describe('the address on this PC', () => {
     mounted = mount(TimeExportDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
     await settle();
     expect(root.querySelector('[data-time-feed]')).toBeNull();
+  });
+});
+
+describe('the choice of the calendar', () => {
+  const withCalendars = async (): Promise<{ m: Made; root: HTMLElement }> => {
+    const m = make({ token: 't' });
+    made = m;
+    m.hub.capabilities = ['time_entries', 'time_export_ics', 'time_export_calendars'];
+    m.hub.timeExportDoc = SET;
+    await m.app.start(null);
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted = mount(TimeExportDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+    await settle();
+    return { m, root };
+  };
+  const pick = (root: HTMLElement, calendar: string): void => root.querySelector<HTMLInputElement>(`[data-calendar-choice="${calendar}"]`)!.click();
+  const said = (root: HTMLElement, calendar: string): string => root.querySelector(`[data-calendar-state="${calendar}"]`)?.textContent ?? '';
+
+  it('is there only where the engine writes the others', async () => {
+    const { root } = await dialog();
+    expect(root.querySelector('[data-calendar-choice]')).toBeNull();
+  });
+
+  it('begins with the work time as it is set, and every other calendar is off, busy and in a file of its own', async () => {
+    const { m, root } = await withCalendars();
+    expect(root.querySelector<HTMLInputElement>('[data-calendar-choice="work"]')!.checked).toBe(true);
+    expect(field(root, 'folder').value).toBe('C:\\Export');
+    expect(said(root, 'work')).toContain(timeExportTexts.t(m.app.lang, 'calendar.state.file'));
+    for (const calendar of ['tasks', 'meetings', 'study']) {
+      expect(said(root, calendar)).toBe('');
+      pick(root, calendar);
+      await settle();
+      expect(field(root, 'folder').value).toBe('');
+      expect(field(root, 'file').value).toBe(`${calendar}.ics`);
+      expect(root.querySelector<HTMLInputElement>('form [data-time-window-titles="busy"]')!.checked).toBe(true);
+      expect(root.querySelector('[data-time-feed-on]')).not.toBeNull();
+    }
+    expect(m.hub.timeExportOrders).toEqual([]);
+    expect(m.hub.timeFeedOrders).toEqual([]);
+  });
+
+  it('sets up the calendar that is picked and says it beside its name', async () => {
+    const { m, root } = await withCalendars();
+    pick(root, 'tasks');
+    await settle();
+    type(root, 'folder', 'C:\\Export');
+    await click(root, 'write');
+    root.querySelector<HTMLButtonElement>('[data-time-feed-on]')!.click();
+    await settle();
+    expect(m.hub.timeExportCalendars).toEqual(['tasks', 'tasks']);
+    expect(m.hub.timeFeedCalendars).toEqual(['tasks']);
+    expect(said(root, 'tasks')).toContain(timeExportTexts.t(m.app.lang, 'calendar.state.file'));
+    expect(said(root, 'tasks')).toContain(timeExportTexts.t(m.app.lang, 'calendar.state.address'));
+    // the address of one calendar is not shown under another
+    pick(root, 'study');
+    await settle();
+    expect(root.querySelector('[data-time-feed-address]')).toBeNull();
+    expect(said(root, 'study')).toBe('');
+    expect(m.hub.timeExportDoc).toEqual(SET);
+  });
+
+  it('leaves an order that is on its way with the calendar it was given for', async () => {
+    const { m, root } = await withCalendars();
+    pick(root, 'meetings');
+    await settle();
+    type(root, 'folder', 'C:\\Export');
+    const set = m.hub.setTimeExport;
+    let go: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (go = resolve));
+    m.hub.setTimeExport = async (...order) => {
+      if (m.hub.timeExportOrders.length === 0) await held;
+      return set(...order);
+    };
+    root.querySelector<HTMLButtonElement>('[data-time-export-write]')!.click();
+    await settle();
+    pick(root, 'study');
+    await settle();
+    go();
+    await settle();
+    expect(m.hub.timeExportOrders.map((o) => Object.keys(o)[0])).toEqual(['target', 'write']);
+    expect(m.hub.timeExportCalendars).toEqual(['meetings', 'meetings']);
+    expect(field(root, 'file').value).toBe('study.ics');
+    expect(said(root, 'meetings')).not.toBe('');
   });
 });
 

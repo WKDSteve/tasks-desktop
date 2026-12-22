@@ -115,4 +115,26 @@ describe('the calendar address in the local network', () => {
     expect(other.root.querySelector('[data-time-feed]')).not.toBeNull();
     expect(other.root.querySelector('[data-time-feed-net]')).toBeNull();
   });
+
+  it('is opened for one calendar, and the others stay on this PC', async () => {
+    const m = make({ token: 't' });
+    made = m;
+    m.hub.capabilities = ['time_entries', 'time_export_ics', 'time_export_calendars'];
+    m.hub.timeFeedDoc = { ...m.hub.timeFeedDoc!, feed };
+    await m.app.start(null);
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted = mount(CalendarAddressDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+    await settle();
+    await press(root, '[data-calendar-choice="meetings"]');
+    expect(root.querySelector('[data-time-feed-net-choice]')).toBeNull();
+    await press(root, '[data-time-feed-on]');
+    await press(root, '[data-time-feed-net-choice="192.168.1.5"]');
+    await press(root, '[data-time-feed-net-save]');
+    expect(m.hub.timeFeedCalendars).toEqual(['meetings', 'meetings']);
+    expect(net(root)).toMatch(/^http:\/\/192\.168\.1\.5:/);
+    await press(root, '[data-calendar-choice="work"]');
+    expect(root.querySelector<HTMLInputElement>('[data-time-feed-net-choice=""]')!.checked).toBe(true);
+    expect(net(root)).toBeNull();
+  });
 });

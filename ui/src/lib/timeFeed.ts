@@ -1,6 +1,8 @@
-// The calendar entries under an address of this PC (`GET/POST /api/tasks/time_feed`), for a calendar program that
-// subscribes to addresses. The address is a secret: the state never holds it, the hub tells it only when it was just
+// The calendars of a vault under addresses of this PC (`GET/POST /api/tasks/time_feed?calendar=`), for a calendar program
+// that subscribes to addresses. The address is a secret: the state never holds it, the hub tells it only when it was just
 // made or the person asks for it, and the page keeps it no longer than the dialog is open.
+
+import { chosenOf, type TimeCalendar } from './timeExport';
 
 /** Which days the address shows, and whether titles. */
 export interface TimeFeedWish {
@@ -38,6 +40,8 @@ export interface TimeFeedState {
   netAddress: string | null;
   /** null: a hub that answers on this PC only. */
   net: TimeFeedNet | null;
+  /** All calendars of the vault whose address is on. */
+  chosen: TimeCalendar[];
 }
 
 /** What the hub is told: switch it on or change it, answer in the local network too (null: no more), make a new address, switch it off, or tell the address. */
@@ -65,5 +69,5 @@ export function parseTimeFeed(doc: unknown): TimeFeedState | null {
     f !== null && typeof f['back'] === 'number' && typeof f['ahead'] === 'number'
       ? { back: f['back'], ahead: f['ahead'], titles: f['titles'] === 'full' ? 'full' : 'busy' }
       : null;
-  return { feed, keyring: d['keyring'] === true, error: text(d['error']), asked: text(d['asked']), address: text(d['address']), netAddress: text(d['net_address']), net: parseNet(d['net']) };
+  return { feed, keyring: d['keyring'] === true, error: text(d['error']), asked: text(d['asked']), address: text(d['address']), netAddress: text(d['net_address']), net: parseNet(d['net']), chosen: chosenOf(d['chosen']) };
 }

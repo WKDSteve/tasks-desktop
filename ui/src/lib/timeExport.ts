@@ -1,6 +1,16 @@
-// The calendar entries as an `.ics` file on the machine of the hub (`GET/POST /api/tasks/time_export`): where it goes,
-// which days, whether titles are shown, and what the last writing did. The hub judges every field again and writes the
-// file; the page only sets the target and says "write".
+// The calendars of a vault as `.ics` files on the machine of the hub (`GET/POST /api/tasks/time_export?calendar=`): where
+// one goes, which days, whether titles are shown, and what the last writing did. The hub judges every field again and
+// writes the file; the page only sets the target and says "write".
+
+/** The calendars the hub can give to another program, each a file and an address of its own; the first is the work time. */
+export const CALENDARS = ['work', 'tasks', 'meetings', 'study'] as const;
+export type TimeCalendar = (typeof CALENDARS)[number];
+
+/** The query that names a calendar; the work time has none (a hub from before the others knows no such parameter). */
+export const calendarQuery = (calendar: TimeCalendar): string => (calendar === 'work' ? '' : `?calendar=${calendar}`);
+
+/** The calendars a document of the hub names as chosen (a file is set, an address is on). */
+export const chosenOf = (value: unknown): TimeCalendar[] => (Array.isArray(value) ? CALENDARS.filter((c) => value.includes(c)) : []);
 
 /** Where the file goes. */
 export interface TimeExportTarget {
@@ -29,6 +39,8 @@ export interface TimeExportLast {
 export interface TimeExportState {
   target: TimeExportTarget | null;
   last: TimeExportLast | null;
+  /** All calendars of the vault a file is set for. */
+  chosen: TimeCalendar[];
 }
 
 /** What the hub is told: keep a target, write its file now, or forget it. */
@@ -39,6 +51,11 @@ const MAX_DAYS = 400;
 
 /** What a new target starts from: busy titles, 30 days back and 90 ahead (the hub's defaults). */
 export const NEW_TARGET: TimeExportTarget = { folder: '', file: 'worktime.ics', back: 30, ahead: 90, titles: 'busy', auto: false };
+
+const FILES: Record<TimeCalendar, string> = { work: NEW_TARGET.file, tasks: 'tasks.ics', meetings: 'meetings.ics', study: 'study.ics' };
+
+/** The same for one calendar: two never go into one file. */
+export const newTarget = (calendar: TimeCalendar): TimeExportTarget => ({ ...NEW_TARGET, file: FILES[calendar] });
 
 const record = (doc: unknown): Record<string, unknown> | null => (typeof doc === 'object' && doc !== null ? (doc as Record<string, unknown>) : null);
 
@@ -69,7 +86,7 @@ function lastOf(doc: unknown): TimeExportLast | null {
 export function parseTimeExport(doc: unknown): TimeExportState | null {
   const d = record(doc);
   if (d === null || d['kind'] !== 'hub.time_export') return null;
-  return { target: targetOf(d['target']), last: lastOf(d['last']) };
+  return { target: targetOf(d['target']), last: lastOf(d['last']), chosen: chosenOf(d['chosen']) };
 }
 
 /** What is wrong with the days before and after today, or null. */

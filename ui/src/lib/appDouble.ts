@@ -7,7 +7,7 @@ import type { SumsQuery } from './areaSums';
 import type { EngineVars } from './engineVars';
 import { sameLogin, type AccountSettings, type MailAccount } from './mailAccount';
 import type { CalendarOrder, CalendarsState, ForeignRead } from './foreignCalendars';
-import type { TimeExportOrder, TimeExportState } from './timeExport';
+import { CALENDARS, type TimeCalendar, type TimeExportOrder, type TimeExportState } from './timeExport';
 import type { TimeFeedOrder, TimeFeedState } from './timeFeed';
 import type { HubControl } from './hubControl';
 import type { IntentAnswer } from './intent';
@@ -192,18 +192,29 @@ export class FakeHub {
     return this.engineVarsDoc;
   };
   /** The calendar file (`time_export`); null: the hub could not say. The orders it was given; a folder `C:\\gone` is refused. */
-  timeExportDoc: TimeExportState | null = { target: null, last: null };
+  timeExportDoc: TimeExportState | null = { target: null, last: null, chosen: [] };
   timeExportOrders: TimeExportOrder[] = [];
-  timeExport = async (): Promise<TimeExportState | null> => this.timeExportDoc;
-  setTimeExport = async (order: TimeExportOrder): Promise<TimeExportState> => {
+  /** The calendars beside the work time, and which one each order was for. */
+  timeExportOthers = new Map<TimeCalendar, TimeExportState>();
+  timeExportCalendars: TimeCalendar[] = [];
+  private exportOf = (calendar: TimeCalendar): TimeExportState | null => {
+    const own = calendar === 'work' ? this.timeExportDoc : (this.timeExportOthers.get(calendar) ?? { target: null, last: null, chosen: [] });
+    const isSet = (c: TimeCalendar): boolean => (c === 'work' ? this.timeExportDoc : this.timeExportOthers.get(c))?.target != null;
+    return own && { ...own, chosen: CALENDARS.filter(isSet) };
+  };
+  timeExport = async (calendar: TimeCalendar = 'work'): Promise<TimeExportState | null> => this.exportOf(calendar);
+  setTimeExport = async (order: TimeExportOrder, calendar: TimeCalendar = 'work'): Promise<TimeExportState> => {
     this.timeExportOrders.push(order);
-    const target = this.timeExportDoc?.target ?? null;
+    this.timeExportCalendars.push(calendar);
+    let doc: TimeExportState = { target: this.exportOf(calendar)?.target ?? null, last: null, chosen: [] };
     if ('target' in order) {
       if (order.target.folder === 'C:\\gone') throw new ApiError(400, 'bad_time_export', 'the folder is not there');
-      this.timeExportDoc = { target: order.target, last: null };
-    } else if ('remove' in order) this.timeExportDoc = { target: null, last: null };
-    else this.timeExportDoc = { target, last: { at: '2026-03-02T08:00:00Z', error: null, count: 3, open: 1, truncated: false } };
-    return this.timeExportDoc;
+      doc.target = order.target;
+    } else if ('remove' in order) doc.target = null;
+    else doc = { ...doc, last: { at: '2026-03-02T08:00:00Z', error: null, count: 3, open: 1, truncated: false } };
+    if (calendar === 'work') this.timeExportDoc = doc;
+    else this.timeExportOthers.set(calendar, doc);
+    return this.exportOf(calendar)!;
   };
   /** The calendars of other programs; null: the hub could not say. A name `FAILS` is refused as the hub would. */
   calendarsDoc: CalendarsState | null = { keyring: true, reader: true, sources: [] };
@@ -232,20 +243,43 @@ export class FakeHub {
     return { from: query.from, to: query.to, sources: this.calendarRead };
   };
   /** The calendar address (`time_feed`); null: the hub has none. Each new one counts up (`.../feed/1.ics`). */
-  timeFeedDoc: TimeFeedState | null = { feed: null, keyring: true, error: null, asked: null, address: null, netAddress: null, net: { at: null, choices: [{ address: '192.168.1.5', name: 'WLAN' }], error: null, elsewhere: false, listening: false } };
+  timeFeedDoc: TimeFeedState | null = {
+    feed: null,
+    keyring: true,
+    error: null,
+    asked: null,
+    address: null,
+    netAddress: null,
+    net: { at: null, choices: [{ address: '192.168.1.5', name: 'WLAN' }], error: null, elsewhere: false, listening: false },
+    chosen: [],
+  };
   timeFeedOrders: TimeFeedOrder[] = [];
+  /** The addresses beside the work time, and which calendar each order was for. */
+  timeFeedOthers = new Map<TimeCalendar, TimeFeedState>();
+  timeFeedCalendars: TimeCalendar[] = [];
   private timeFeeds = 0;
-  timeFeed = async (): Promise<TimeFeedState | null> => (this.timeFeedDoc ? { ...this.timeFeedDoc, address: null, netAddress: null } : null);
-  setTimeFeed = async (order: TimeFeedOrder): Promise<TimeFeedState> => {
+  private feedOf = (calendar: TimeCalendar): TimeFeedState | null => {
+    if (!this.timeFeedDoc) return null;
+    const net = this.timeFeedDoc.net && { ...this.timeFeedDoc.net, at: null, error: null, elsewhere: false, listening: false };
+    const own = calendar === 'work' ? this.timeFeedDoc : (this.timeFeedOthers.get(calendar) ?? { ...this.timeFeedDoc, feed: null, error: null, asked: null, net });
+    const isOn = (c: TimeCalendar): boolean => (c === 'work' ? this.timeFeedDoc : this.timeFeedOthers.get(c))?.feed != null;
+    return { ...own, address: null, netAddress: null, chosen: CALENDARS.filter(isOn) };
+  };
+  timeFeed = async (calendar: TimeCalendar = 'work'): Promise<TimeFeedState | null> => this.feedOf(calendar);
+  setTimeFeed = async (order: TimeFeedOrder, calendar: TimeCalendar = 'work'): Promise<TimeFeedState> => {
     this.timeFeedOrders.push(order);
-    if (!this.timeFeedDoc) throw new ApiError(404, 'no_time_feed', 'this hub has no calendar address');
-    if ('renew' in order || ('on' in order && this.timeFeedDoc.feed === null)) this.timeFeeds += 1;
-    if ('on' in order) this.timeFeedDoc = { ...this.timeFeedDoc, feed: order.on };
-    const net = this.timeFeedDoc.net;
-    if ('net' in order && net) this.timeFeedDoc = { ...this.timeFeedDoc, net: { ...net, at: order.net, error: null, elsewhere: false, listening: order.net !== null } };
-    if ('off' in order) this.timeFeedDoc = { ...this.timeFeedDoc, feed: null, net: net && { ...net, at: null, error: null, elsewhere: false, listening: false } };
+    this.timeFeedCalendars.push(calendar);
+    let doc = this.feedOf(calendar);
+    if (!doc) throw new ApiError(404, 'no_time_feed', 'this hub has no calendar address');
+    if ('renew' in order || ('on' in order && doc.feed === null)) this.timeFeeds += 1;
+    if ('on' in order) doc = { ...doc, feed: order.on };
+    const net = doc.net;
+    if ('net' in order && net) doc = { ...doc, net: { ...net, at: order.net, error: null, elsewhere: false, listening: order.net !== null } };
+    if ('off' in order) doc = { ...doc, feed: null, net: net && { ...net, at: null, error: null, elsewhere: false, listening: false } };
+    if (calendar === 'work') this.timeFeedDoc = doc;
+    else this.timeFeedOthers.set(calendar, doc);
     const at = (ip: string | null | undefined): string | null => ('off' in order || !ip ? null : `http://${ip}:41000/feed/${this.timeFeeds}.ics`);
-    return { ...this.timeFeedDoc, address: at('127.0.0.1'), netAddress: at(this.timeFeedDoc.net?.at) };
+    return { ...this.feedOf(calendar)!, address: at('127.0.0.1'), netAddress: at(doc.net?.at) };
   };
   /** The mail account (`mail_account`); null: the hub has none to offer. The passwords it was given, in order. */
   mailAccountDoc: MailAccount | null = null;

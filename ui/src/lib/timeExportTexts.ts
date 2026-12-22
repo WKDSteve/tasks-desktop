@@ -1,11 +1,23 @@
-// The words of the dialog "Calendar file" (`views/TimeExportDialog.svelte`), English and German; they come with its
+// The words of the dialogs "Calendar file" and "Calendar address" (`views/TimeExportDialog.svelte`), English and German; they come with its
 // chunk (lib/chunkTexts.ts).
 
 import { chunkTexts } from './chunkTexts';
 
 const EN = {
   'time_export.title': 'Calendar file',
-  'time_export.info': 'The hub writes the calendar entries of this vault into an .ics file on this PC, which Outlook or another calendar can open or subscribe to. Only times go into it, and titles if you say so; no tags, notes or people. An entry without an end is left out. The folder has to be there and lie outside the vault. The settings are kept on this PC, per vault.',
+  'time_export.info': 'The hub writes a calendar of this vault into an .ics file on this PC, which Outlook or another calendar can open or subscribe to. Only times go into it, and titles if you say so; no tags, notes or people. An entry without an end is left out. The folder has to be there and lie outside the vault. The settings are kept on this PC, per vault and calendar.',
+  'calendar.which': 'Which calendar',
+  'calendar.which.hint': 'The file and the address below are those of this calendar alone.',
+  'calendar.work': 'Work time',
+  'calendar.tasks': 'Tasks with a date',
+  'calendar.meetings': 'Meetings',
+  'calendar.study': 'Study time',
+  'calendar.work.note': 'The calendar entries of this vault. Each calendar has a file and an address of its own, and is off until you set it up.',
+  'calendar.tasks.note': 'Open tasks: a due date is a whole day, a reminder with a time is a quarter of an hour. Both leave the time free.',
+  'calendar.meetings.note': 'The meetings of this vault, each date of a series on its own. Cancelled ones are left out.',
+  'calendar.study.note': 'Your private study time. It is never part of the work time; whoever can read this calendar sees when you study.',
+  'calendar.state.file': 'file',
+  'calendar.state.address': 'address',
   'time_export.folder': 'Folder',
   'time_export.folder.hint': 'The whole path of a folder on this PC, for example one that is synchronised. What lies there can be read by whoever reads that folder.',
   'time_export.file': 'File name',
@@ -51,7 +63,7 @@ const EN = {
   'time_feed.copy': 'Copy',
   'time_feed.copy.what': 'Copy: {what}',
   'time_feed.dialog': 'Calendar address',
-  'time_feed.dialog.info': 'The calendar entries of this vault under a secret address, for a calendar program that subscribes to addresses. Off until you switch it on, and on this PC only until you choose an address of the local network.',
+  'time_feed.dialog.info': 'A calendar of this vault under a secret address of its own, for a calendar program that subscribes to addresses. Off until you switch it on, and on this PC only until you choose an address of the local network.',
   'time_feed.net.title': 'In the local network',
   'time_feed.net.info': 'For a phone or another PC in the same network. The way there is not encrypted (http): whoever reads along in that network learns the address and the entries, so only choose a network you trust. Your choice holds for this network only: in another one you are asked again. The firewall of this PC may ask whether the hub may be reached.',
   'time_feed.net.first': 'Switch the address on first.',
@@ -81,7 +93,19 @@ const EN = {
 
 const DE: typeof EN = {
   'time_export.title': 'Kalenderdatei',
-  'time_export.info': 'Der Hub schreibt die Kalendereinträge dieses Vaults in eine .ics-Datei auf diesem PC, die Outlook oder ein anderer Kalender öffnen oder abonnieren kann. Hinein kommen nur Zeiten, und Titel nur, wenn du es sagst; keine Tags, Notizen oder Personen. Ein Eintrag ohne Ende bleibt draußen. Der Ordner muss da sein und außerhalb des Vaults liegen. Die Einstellung gilt auf diesem PC, je Vault.',
+  'time_export.info': 'Der Hub schreibt einen Kalender dieses Vaults in eine .ics-Datei auf diesem PC, die Outlook oder ein anderer Kalender öffnen oder abonnieren kann. Hinein kommen nur Zeiten, und Titel nur, wenn du es sagst; keine Tags, Notizen oder Personen. Ein Eintrag ohne Ende bleibt draußen. Der Ordner muss da sein und außerhalb des Vaults liegen. Die Einstellung gilt auf diesem PC, je Vault und Kalender.',
+  'calendar.which': 'Welcher Kalender',
+  'calendar.which.hint': 'Die Datei und die Adresse darunter sind allein die dieses Kalenders.',
+  'calendar.work': 'Arbeitszeit',
+  'calendar.tasks': 'Aufgaben mit Termin',
+  'calendar.meetings': 'Meetings',
+  'calendar.study': 'Lernzeit',
+  'calendar.work.note': 'Die Kalendereinträge dieses Vaults. Jeder Kalender hat seine eigene Datei und Adresse und ist aus, bis du ihn einrichtest.',
+  'calendar.tasks.note': 'Offene Aufgaben: ein Fälligkeitstag ist ein ganzer Tag, eine Erinnerung mit Uhrzeit eine Viertelstunde. Beides lässt die Zeit frei.',
+  'calendar.meetings.note': 'Die Meetings dieses Vaults, jeder Termin einer Serie für sich. Abgesagte fehlen.',
+  'calendar.study.note': 'Deine private Lernzeit. Sie steht nie in der Arbeitszeit; wer diesen Kalender lesen kann, sieht, wann du lernst.',
+  'calendar.state.file': 'Datei',
+  'calendar.state.address': 'Adresse',
   'time_export.folder': 'Ordner',
   'time_export.folder.hint': 'Der ganze Pfad eines Ordners auf diesem PC, etwa eines synchronisierten. Was dort liegt, kann lesen, wer diesen Ordner liest.',
   'time_export.file': 'Dateiname',
@@ -127,7 +151,7 @@ const DE: typeof EN = {
   'time_feed.copy': 'Kopieren',
   'time_feed.copy.what': 'Kopieren: {what}',
   'time_feed.dialog': 'Kalender-Adresse',
-  'time_feed.dialog.info': 'Die Kalendereinträge dieses Vaults unter einer geheimen Adresse, für ein Kalenderprogramm, das Adressen abonniert. Aus, bis du sie einschaltest, und nur auf diesem PC, bis du eine Adresse des lokalen Netzes wählst.',
+  'time_feed.dialog.info': 'Ein Kalender dieses Vaults unter einer eigenen geheimen Adresse, für ein Kalenderprogramm, das Adressen abonniert. Aus, bis du sie einschaltest, und nur auf diesem PC, bis du eine Adresse des lokalen Netzes wählst.',
   'time_feed.net.title': 'Im lokalen Netz',
   'time_feed.net.info': 'Für ein Handy oder einen anderen PC im selben Netz. Der Weg dorthin ist nicht verschlüsselt (http): Wer in dem Netz mitliest, erfährt die Adresse und die Einträge. Wähle darum nur ein Netz, dem du vertraust. Deine Wahl gilt nur für dieses Netz: in einem anderen wirst du neu gefragt. Die Firewall dieses PCs fragt vielleicht, ob der Hub erreichbar sein darf.',
   'time_feed.net.first': 'Schalte zuerst die Adresse ein.',

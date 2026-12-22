@@ -35,11 +35,16 @@ test.beforeEach(() => {
 });
 
 test.afterEach(async ({ request }) => {
-  const forgotten = await request.post('/api/tasks/time_export', { data: { remove: true }, headers: { authorization: `Bearer ${state().token}` } });
-  await request.post('/api/tasks/time_feed', { data: { off: true }, headers: { authorization: `Bearer ${state().token}` } });
+  // the work time and every other calendar: nothing of a test stays set up
+  const headers = { authorization: `Bearer ${state().token}` };
+  const forgotten: boolean[] = [];
+  for (const query of ['', '?calendar=tasks', '?calendar=meetings', '?calendar=study']) {
+    forgotten.push((await request.post(`/api/tasks/time_export${query}`, { data: { remove: true }, headers })).ok());
+    await request.post(`/api/tasks/time_feed${query}`, { data: { off: true }, headers });
+  }
   if (existsSync(dayFile())) removeFile(dayFile());
   removeTree(out);
-  expect(forgotten.ok()).toBe(true);
+  expect(forgotten).toEqual([true, true, true, true]);
 });
 
 async function open(page: Page, start = (): Promise<void> => page.locator('[data-worktime-export]').click()): Promise<string[]> {
@@ -211,6 +216,69 @@ test('Options: the calendar address answers in the local network only when an ad
   await expect(dialog).toBeHidden();
   expect(await violations(page)).toEqual([]);
   expect(problems).toEqual([]);
+});
+
+test('worktime: the tasks with a date are a calendar of their own, off at first, and the work time stays as it is set', async ({ page, request }) => {
+  const title = 'Calendar choice delivery';
+  const task = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'calendar-choice-delivery.md');
+  writeFileSync(task, ['---', `title: ${title}`, 'status: open', `due: ${day()}`, '---', ''].join('\n'));
+  const problems = await open(page);
+  const dialog = page.getByRole('dialog', { name: 'Calendar file' });
+  const folder = dialog.locator('[data-time-export-field="folder"]');
+  const file = dialog.locator('[data-time-export-field="file"]');
+  await expect(dialog.getByRole('radio', { name: 'Work time' })).toBeChecked();
+  await expect(dialog.locator('[data-time-export-state]')).toContainText('No file is set yet', { timeout: WRITE_BUDGET });
+  await folder.fill(out);
+  await dialog.locator('[data-time-export-write]').click();
+  await expect(dialog.locator('[data-time-export-written]')).toBeVisible({ timeout: WRITE_BUDGET });
+  await expect(dialog.locator('[data-calendar-state="work"]')).toContainText('file');
+
+  // the arrow key moves to the next calendar, and the focus stays in the group
+  await dialog.getByRole('radio', { name: 'Work time' }).focus();
+  await page.keyboard.press('ArrowRight');
+  const tasks = dialog.getByRole('radio', { name: 'Tasks with a date' });
+  await expect(tasks).toBeChecked();
+  await expect(dialog.locator('[data-time-export-state]')).toContainText('No file is set yet', { timeout: WRITE_BUDGET });
+  await expect(tasks).toBeFocused();
+  await expect(folder).toHaveValue('');
+  await expect(file).toHaveValue('tasks.ics');
+  await expect(dialog.locator('form [data-time-window-titles="busy"]')).toBeChecked();
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expectAccessible(page, `the choice of the calendar, ${colorScheme}`);
+  }
+
+  // not into the file of the work time
+  await folder.fill(out);
+  await file.fill('worktime.ics');
+  await dialog.locator('[data-time-export-write]').click();
+  await expect(dialog.locator('[data-time-export-failed]')).toContainText('another calendar', { timeout: WRITE_BUDGET });
+  await file.fill('tasks.ics');
+  await dialog.locator('form [data-time-window-titles="full"]').check();
+  await dialog.locator('[data-time-export-write]').click();
+  await expect(dialog.locator('[data-time-export-written]')).toBeVisible({ timeout: WRITE_BUDGET });
+  expect(readFileSync(join(out, 'tasks.ics'), 'utf8')).toContain(title);
+  const work = readFileSync(join(out, 'worktime.ics'), 'utf8');
+  expect(work).not.toContain(title);
+  expect(work).not.toContain('300877');
+
+  // its address holds the tasks, too, and the one of the work time stays off
+  const feed = page.getByRole('region', { name: 'As an address on this PC' });
+  await feed.locator('[data-time-window-titles="full"]').check();
+  await feed.locator('[data-time-feed-on]').click();
+  const address = feed.locator('[data-time-feed-address="here"]');
+  await expect(address).toHaveValue(/^http:/, { timeout: WRITE_BUDGET });
+  const url = await address.inputValue();
+  await expect.poll(async () => (await request.get(url).catch(() => null))?.text(), { timeout: WRITE_BUDGET }).toContain(title);
+  await expect(dialog.locator('[data-calendar-state="tasks"]')).toContainText('file, address');
+  await dialog.getByRole('radio', { name: 'Work time' }).check();
+  await expect(feed.locator('[data-time-feed-state]')).toContainText('The address is off', { timeout: WRITE_BUDGET });
+  await expect(address).toHaveCount(0);
+  await expect(folder).toHaveValue(out);
+
+  expect(await violations(page)).toEqual([]);
+  // the one refusal above, as the browser logs it
+  expect(problems).toEqual([expect.stringContaining('400')]);
 });
 
 test('worktime: a folder that is not there is refused in the dialog, in the words of the hub', async ({ page }) => {

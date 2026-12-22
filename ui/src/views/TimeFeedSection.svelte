@@ -4,15 +4,29 @@
   // only when it was just made or on request, and gone with the dialog. A hub without the route shows nothing here.
   // With `network` (the dialog of the menu Options) the person can let it answer in the local network too: an address of
   // this PC is chosen and confirmed with a button, so no arrow key opens anything.
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { NEW_TARGET, windowProblem } from '../lib/timeExport';
+  import { NEW_TARGET, windowProblem, type TimeCalendar } from '../lib/timeExport';
   import { timeExportTexts, type TimeExportKey } from '../lib/timeExportTexts';
   import type { TimeFeedOrder, TimeFeedState, TimeFeedWish } from '../lib/timeFeed';
   import TimeWindowFields from './TimeWindowFields.svelte';
 
-  let { app, network = false }: { app: App; network?: boolean } = $props();
+  let {
+    app,
+    calendar,
+    network = false,
+    onchosen,
+  }: {
+    app: App;
+    calendar: TimeCalendar;
+    network?: boolean;
+    /** The calendars whose address is on, as the hub says them with every answer. */
+    onchosen: (chosen: TimeCalendar[]) => void;
+  } = $props();
   const t = (key: TimeExportKey, params: Record<string, string | number> = {}) => timeExportTexts.t(app.lang, key, params);
+
+  // Fixed: an order that is still on its way when the person picks another calendar stays with this one.
+  const own = untrack(() => calendar);
 
   let known = $state<TimeFeedState | null>(null);
   let back = $state<number | null>(NEW_TARGET.back);
@@ -27,7 +41,8 @@
   let section: HTMLElement | undefined = $state();
 
   onMount(async () => {
-    known = await app.timeFeed();
+    known = await app.timeFeed(own);
+    if (known) onchosen(known.chosen);
     if (known?.feed) ({ back, ahead, titles } = known.feed);
     chosen = known?.net?.at ?? '';
   });
@@ -51,7 +66,8 @@
     failed = null;
     copied = null;
     try {
-      known = await app.setTimeFeed(order);
+      known = await app.setTimeFeed(order, own);
+      onchosen(known.chosen);
       chosen = known.net?.at ?? '';
     } catch (error) {
       failed = error instanceof Error && error.message !== '' ? error.message : t('time_export.failed');

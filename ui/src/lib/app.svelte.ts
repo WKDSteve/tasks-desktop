@@ -6,7 +6,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { EngineVars } from './engineVars';
 import type { AccountSettings, MailAccount } from './mailAccount';
 import type { CalendarOrder, CalendarsState, ForeignRead } from './foreignCalendars';
-import type { TimeExportOrder, TimeExportState } from './timeExport';
+import type { TimeCalendar, TimeExportOrder, TimeExportState } from './timeExport';
 import type { TimeFeedOrder, TimeFeedState } from './timeFeed';
 import { RESTART_ENGINE, type HubControl } from './hubControl';
 import type { CopyFormat, CopyPayload, CopyResult } from 'appkit-ui/copy';
@@ -2469,21 +2469,25 @@ export class App {
   get canExportTime(): boolean {
     return this.canTimeEntries && this.can('time_export_ics') && this.machineActions && !this.readOnly;
   }
-  /** Where the calendar file goes and what the last writing did; null: the hub could not say. */
-  timeExport(): Promise<TimeExportState | null> {
-    return this.env.hub.timeExport();
+  /** The engine writes the meetings, the tasks with a date and the private study time as calendars of their own, too. */
+  get canExportCalendars(): boolean {
+    return this.canExportTime && this.can('time_export_calendars');
+  }
+  /** Where the file of a calendar goes and what the last writing did; null: the hub could not say. */
+  timeExport(calendar?: TimeCalendar): Promise<TimeExportState | null> {
+    return this.env.hub.timeExport(calendar);
   }
   /** Change that, or have the file written; fails with what the hub said. */
-  setTimeExport(order: TimeExportOrder): Promise<TimeExportState> {
-    return this.env.hub.setTimeExport(order);
+  setTimeExport(order: TimeExportOrder, calendar?: TimeCalendar): Promise<TimeExportState> {
+    return this.env.hub.setTimeExport(order, calendar);
   }
-  /** The same entries under an address of this PC (`lib/timeFeed`); null: the hub has none or could not say. */
-  timeFeed(): Promise<TimeFeedState | null> {
-    return this.env.hub.timeFeed();
+  /** The same calendar under an address of this PC (`lib/timeFeed`); null: the hub has none or could not say. */
+  timeFeed(calendar?: TimeCalendar): Promise<TimeFeedState | null> {
+    return this.env.hub.timeFeed(calendar);
   }
   /** Change that, or have the address told; fails with what the hub said. */
-  setTimeFeed(order: TimeFeedOrder): Promise<TimeFeedState> {
-    return this.env.hub.setTimeFeed(order);
+  setTimeFeed(order: TimeFeedOrder, calendar?: TimeCalendar): Promise<TimeFeedState> {
+    return this.env.hub.setTimeFeed(order, calendar);
   }
 
   /** The hub can show calendars of other programs (a file, a link): the engine reads them, and there is a hub. */

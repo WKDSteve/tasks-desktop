@@ -179,7 +179,8 @@ area is released for nothing in the table below.
 
 **The calendar entries are not filtered by these classes:** the calendar file
 (`time_export`) and the calendar address (`time_feed`, below) hold the entries of
-every area, the `private` and unclassified ones too. They hold times, and *busy*
+every area, the `private` and unclassified ones too, and so do the calendars of the
+tasks, the meetings and the private study time. They hold times, and *busy*
 instead of the titles until the person chooses the titles; with titles chosen, the
 titles of those areas leave the hub as well.
 
@@ -1101,15 +1102,18 @@ memory only, so nothing of a foreign calendar is on disk or in git because of th
 ## Calendar entries as a file (`GET` and `POST /api/tasks/time_export`)
 
 The one place where the hub writes a file outside the vault on the word of the page: the calendar entries as `.ics`, into
-a folder the person sets (per vault and per device, `time_export` in `config.json`).
+a folder the person sets (per vault and per device, `time_export` in `config.json`). The private study time, the meetings
+and the open tasks with a date are calendars of their own (`?calendar=study|meetings|tasks`, kept in
+`time_export_calendars`): each is off until the person sets it, with *busy* titles, and nothing of one goes into another.
 
 - **What goes in:** the engine makes the text (`time_export_ics`): times, and *busy* instead of the titles unless the
   person chose the titles; never tags, notes or people. A file in a synchronised folder leaves this machine, so busy is
-  the default everywhere, also for `tasks-hub time export <file>`.
+  the default everywhere, also for `tasks-hub time export <file>`. The document of the engine names its calendar: one
+  that is not the calendar asked for is refused, so the study time cannot end up in the file of the work time.
 - **Where to:** an absolute path of a folder that exists and lies outside the vault, and a plain name ending in `.ics`.
   The content is never the page's. A file of that name is replaced only when it is empty or a calendar exported from
-  here (by the `PRODID` line the engine writes); a document and a calendar of another program are left as they are and
-  named, so the route cannot overwrite them. The text goes into a file beside it that is then renamed; a failure leaves
+  here (by the `PRODID` line the engine writes for this calendar); a document, a calendar of another program and another
+  calendar of the vault are left as they are and named, and two calendars cannot be set to one file, so the route cannot overwrite them. The text goes into a file beside it that is then renamed; a failure leaves
   the old file.
 - **How often:** on request, and with the switch on (off by default) at most once a minute, only when the text changed.
 - **Not for devices:** no paired phone reaches the route (guard, and the handlers refuse it too): it may not choose a
@@ -1121,6 +1125,11 @@ A calendar program has no session, so it cannot ask the hub. When the person swi
 `time_feed` in `config.json`; off by default), the hub opens **a second listener that serves one document**: the calendar
 entries as `.ics` at `http://127.0.0.1:<port>/feed/<token>.ics`. The guard of the hub is not opened for it, and nothing
 else can be reached there.
+
+The private study time, the meetings and the open tasks with a date have **an address each** (`?calendar=`, kept in
+`time_feed_calendars`), each off by default, with a port, a token in the keyring, a choice of titles and a word for the local network
+of its own: an address given away tells nothing of the other calendars, and one is renewed or taken back while the others
+answer on. All points below hold for each of them.
 
 - **Loopback:** it binds `127.0.0.1` on a port of its own that stays the same.
 - **The local network only on a second word** (Options › *Calendar address*, `net` in the settings of the feed; off by
@@ -1146,7 +1155,9 @@ else can be reached there.
   `Origin` or from a page of another site.
 - **Limits:** a head of at most 8 KiB within 10 s, 8 connections at a time, in the local network at most 2 of them
   for one sender (one device that says nothing leaves the others 6; four of them, or one device with four addresses, still take all), 60 answers
-  a minute, and wrong requests are counted apart so that they do not use up those; the engine is asked only when an entry changed or an hour began.
+  a minute, and wrong requests are counted apart so that they do not use up those. All addresses of a vault share these
+  limits (those of this PC and those of the network apart), so four calendars open no more to anybody than one; a
+  device that fetches all four at the same moment gets two of them and the others when it asks again. The engine is asked only when an entry changed or an hour began.
   Only `GET` and `HEAD`; `ETag` and `Last-Modified` keep a program from fetching the same text again.
 - **What goes in** is the text of the calendar file above: times, and *busy* instead of the titles by default.
 - **What it does not protect against:** the calendar program keeps the address and the entries as it likes, and may

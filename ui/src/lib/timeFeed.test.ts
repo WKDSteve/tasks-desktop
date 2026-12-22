@@ -12,6 +12,7 @@ describe('the calendar address as the hub answers it', () => {
       address: null,
       netAddress: null,
       net: null,
+      chosen: [],
     });
     expect(parseTimeFeed({ kind: 'hub.time_feed', feed: null, keyring: false })).toMatchObject({ feed: null, keyring: false });
   });

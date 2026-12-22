@@ -4,7 +4,7 @@ import { parseEngineVars, type EngineVars } from './engineVars';
 import { parseHubControl, RESTART_ENGINE, type HubControl } from './hubControl';
 import { parseTimeFeed, type TimeFeedOrder, type TimeFeedState } from './timeFeed';
 import { parseCalendarEvents, parseCalendars, type CalendarOrder, type CalendarsState, type ForeignRead } from './foreignCalendars';
-import { parseTimeExport, type TimeExportOrder, type TimeExportState } from './timeExport';
+import { calendarQuery, parseTimeExport, type TimeCalendar, type TimeExportOrder, type TimeExportState } from './timeExport';
 import { parseMailAccount, type AccountSettings, type MailAccount } from './mailAccount';
 import type {
   Activity,
@@ -961,18 +961,18 @@ export class Hub extends HubClient<Snapshot> {
     return doc;
   }
 
-  /** Where the calendar entries go as an `.ics` file; null: this hub has no such route or could not say. */
-  async timeExport(): Promise<TimeExportState | null> {
+  /** Where a calendar goes as an `.ics` file; null: this hub has no such route or could not say. */
+  async timeExport(calendar: TimeCalendar = 'work'): Promise<TimeExportState | null> {
     try {
-      return parseTimeExport(await this.json<unknown>('/api/tasks/time_export'));
+      return parseTimeExport(await this.json<unknown>(`/api/tasks/time_export${calendarQuery(calendar)}`));
     } catch {
       return null;
     }
   }
 
   /** Keep a target, write its file now, or forget it; the state afterwards (a writing that failed is in it). */
-  async setTimeExport(order: TimeExportOrder): Promise<TimeExportState> {
-    const doc = parseTimeExport(await this.postJson<unknown>('/api/tasks/time_export', order));
+  async setTimeExport(order: TimeExportOrder, calendar: TimeCalendar = 'work'): Promise<TimeExportState> {
+    const doc = parseTimeExport(await this.postJson<unknown>(`/api/tasks/time_export${calendarQuery(calendar)}`, order));
     if (!doc) throw new Error('the hub answered no calendar file');
     return doc;
   }
@@ -1002,18 +1002,18 @@ export class Hub extends HubClient<Snapshot> {
     return doc;
   }
 
-  /** The calendar address, without the address itself; null: this hub has no such route or could not say. */
-  async timeFeed(): Promise<TimeFeedState | null> {
+  /** The address of a calendar, without the address itself; null: this hub has no such route or could not say. */
+  async timeFeed(calendar: TimeCalendar = 'work'): Promise<TimeFeedState | null> {
     try {
-      return parseTimeFeed(await this.json<unknown>('/api/tasks/time_feed'));
+      return parseTimeFeed(await this.json<unknown>(`/api/tasks/time_feed${calendarQuery(calendar)}`));
     } catch {
       return null;
     }
   }
 
   /** Switch the calendar address on or off, make a new one, or have it told; the state afterwards. */
-  async setTimeFeed(order: TimeFeedOrder): Promise<TimeFeedState> {
-    const doc = parseTimeFeed(await this.postJson<unknown>('/api/tasks/time_feed', order));
+  async setTimeFeed(order: TimeFeedOrder, calendar: TimeCalendar = 'work'): Promise<TimeFeedState> {
+    const doc = parseTimeFeed(await this.postJson<unknown>(`/api/tasks/time_feed${calendarQuery(calendar)}`, order));
     if (!doc) throw new Error('the hub answered no calendar address');
     return doc;
   }
