@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import de from './i18n-views-de';
 import en from './i18n-views-en';
-import { bookOf, categoryLabel, colourClass, countsAsWork, FALLBACK_BOOK, MARKED_TYPES, reducesTarget, typeGroups, typeLabel } from './timeTypes';
+import { bookOf, categoryLabel, colourClass, countsAsWork, entryColour, FALLBACK_BOOK, isStudy, LEARNING, LEARNING_TYPES, MARKED_TYPES, reducesTarget, typeGroups, typeLabel } from './timeTypes';
 
 describe('timeTypes', () => {
   it('groups the types by the categories of the engine, the rest last', () => {
@@ -46,10 +46,25 @@ describe('timeTypes', () => {
     }
   });
 
-  it('gives every marked type a mark, none twice in a language', () => {
+  it('knows private study time by the id of an entry, not by an area of that name', () => {
+    expect(isStudy({ id: 'Zeit/STUDY/2026-12-01#1' })).toBe(true);
+    expect(isStudy({ id: 'Zeit/2026-12-01#1' })).toBe(false);
+    expect(isStudy({ id: 'STUDY/2026-12-01#1' })).toBe(false);
+    expect(entryColour(FALLBACK_BOOK, { id: 'Zeit/STUDY/2026-12-01#1', type: 'work' })).toBe('tc-study');
+    expect(entryColour(FALLBACK_BOOK, { id: 'Zeit/2026-12-01#1', type: 'work' })).toBe('tc-work_time');
+  });
+
+  it('the filter of further training is no type, and names types there are', () => {
+    const names = FALLBACK_BOOK.types.map((x) => x.name);
+    expect(names).not.toContain(LEARNING);
+    expect([...LEARNING_TYPES].every((x) => names.includes(x))).toBe(true);
+  });
+
+  it('gives every marked type a mark, none twice in a language, nor that of the study time', () => {
     for (const dict of [de, en]) {
       const marks = [...MARKED_TYPES].map((name) => (dict as Record<string, string>)[`time.mark.${name}`]);
       expect(marks.every((m) => m !== undefined && m !== '')).toBe(true);
+      marks.push((dict as Record<string, string>)['time.mark.study']);
       expect(new Set(marks).size).toBe(marks.length);
     }
   });

@@ -21,7 +21,7 @@
   import SourceIcon from './SourceIcon.svelte';
   import { drawnEnd, emptyForm, formOf, hoursText, layoutEntries, sumsOf, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
   import { coverWords } from '../lib/coverWords';
-  import { colourClass, MARKED_TYPES, typeLabel, workMinutes } from '../lib/timeTypes';
+  import { entryColour, isStudy, MARKED_TYPES, typeLabel, workMinutes } from '../lib/timeTypes';
   import { lineOf, minDrawnMinutes, openLineMinutes, pxPerHour, stepOf } from '../lib/gridStep';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { translate, type Key } from '../lib/i18n';
@@ -61,6 +61,7 @@
     marks,
     time = { allDay: new Map(), timed: new Map() },
     timeSums = [],
+    studyMinutes = new Map(),
     timeItems = null,
     makes = 'meeting',
     opensAt,
@@ -72,7 +73,9 @@
     /** The calendar entries that are no meetings, laid out (`layoutEntries`); none: the layer is off. */
     time?: TimeLayout;
     timeSums?: TimeSum[];
-    /** The entries of the days on view whatever type the filter shows, for the form to join its neighbours; none: the form asks. */
+    /** The minutes of private study time per day, which are no work time: a sum of their own. */
+    studyMinutes?: ReadonlyMap<string, number>;
+    /** The entries of the days on view whatever type the filter shows, the study time shown among them, for the form to join its neighbours; none: the form asks. */
     timeItems?: readonly TimeEntryItem[] | null;
     /** What a click or a drag over empty time makes: a meeting (the calendar) or a calendar entry (the day plan). */
     makes?: 'meeting' | 'time';
@@ -142,10 +145,12 @@
   const entryLabel = (e: TimeEntryItem): string => {
     const what = e.reason ? `${typeName(e.type)} (${t(`time.reason.${e.reason}` as Key)})` : typeName(e.type);
     const when = e.all_day ? t('time.form.all_day') : `${e.start ?? ''}–${e.open === true ? t('time.open') : (e.end ?? '')}`;
-    return [what, when, e.title, e.edited ? t('time.edited') : ''].filter((x) => x !== '').join(' · ');
+    return [isStudy(e) ? t('time.study') : '', what, when, e.title, e.edited ? t('time.edited') : ''].filter((x) => x !== '').join(' · ');
   };
-  const near = (): TimeNear | null => (timeItems === null ? null : { days, items: timeItems });
-  const openEntry = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e, near());
+  const near = (study: boolean): TimeNear | null => (timeItems === null ? null : { days, items: timeItems.filter((x) => isStudy(x) === study), study });
+  const openEntry = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e, near(isStudy(e)));
+  /** The marks before the text of an entry: that it is study time, and its type. */
+  const marksOf = (e: TimeEntryItem): string => [isStudy(e) ? t('time.mark.study') : '', markOf(e.type)].map((m) => (m === '' ? '' : `${m} `)).join('');
   /** The sums under the name of a day: in a week the work only, in a day every type. */
   const sumsShown = (day: string): TimeSum[] => {
     const all = sumsOf(timeSums, day);
@@ -153,6 +158,11 @@
     // the types that count as work time (the engine's flag per type) are one line, "Work"
     const minutes = workMinutes(app.timeBook, all);
     return minutes > 0 ? [{ date: day, type: 'work', minutes, days: 0, count: 0 }] : all.filter((x) => x.type === 'work');
+  };
+  /** The sums under the name of a day as text, the study time last. */
+  const sumWords = (day: string): string => {
+    const study = studyMinutes.get(day) ?? 0;
+    return [...sumsShown(day).map(sumText), ...(study > 0 ? [t('time.sum.minutes', { type: t('time.study'), hours: hoursText(study) })] : [])].join(' · ');
   };
   const sumText = (x: TimeSum): string =>
     x.minutes > 0
@@ -414,7 +424,7 @@
       }
       const q = click ? quarterRange(s.from, s.from, step ?? SNAP_MIN) : quarterRange(s.from, s.to, step ?? SNAP_MIN);
       const end = q.end === DAY_MIN ? '00:00' : hhmm(q.end);
-      app.openTimeEntry(emptyForm(app.timeArea, s.day, hhmm(q.start), end), null, near());
+      app.openTimeEntry(emptyForm(app.timeArea, s.day, hhmm(q.start), end), null, near(false));
       return;
     }
     if (click) return;
@@ -475,8 +485,8 @@
     {#each days as day (day)}
       <h4 class:today={day === app.today} data-head={day}>
         {nameOf(day, single)}
-        {#if sumsShown(day).length > 0}
-          <span class="sums" data-time-sums={day}>{sumsShown(day).map(sumText).join(' · ')}</span>
+        {#if sumWords(day) !== ''}
+          <span class="sums" data-time-sums={day}>{sumWords(day)}</span>
         {/if}
       </h4>
     {/each}
@@ -494,8 +504,8 @@
       >
         {#each time.allDay.get(day) ?? [] as e (e.id)}
           <li>
-            <button type="button" class="chip time {colourClass(app.timeBook, e.type)}" data-time-entry={e.id} title={entryLabel(e)} onclick={() => openEntry(e)}>
-              <span class="sr-only">{entryLabel(e)}</span><span aria-hidden="true">▤ {markOf(e.type) ? `${markOf(e.type)} ` : ''}{e.reason ? t(`time.reason.${e.reason}` as Key) : typeName(e.type)}{e.title ? ` · ${e.title}` : ''}</span>
+            <button type="button" class="chip time {entryColour(app.timeBook, e)}" data-time-entry={e.id} title={entryLabel(e)} onclick={() => openEntry(e)}>
+              <span class="sr-only">{entryLabel(e)}</span><span aria-hidden="true">▤ {marksOf(e)}{e.reason ? t(`time.reason.${e.reason}` as Key) : typeName(e.type)}{e.title ? ` · ${e.title}` : ''}</span>
             </button>
           </li>
         {/each}
@@ -563,7 +573,7 @@
             {@const cover = coverText(p.entry)}
             <button
               type="button"
-              class="entry {colourClass(app.timeBook, p.entry.type)}"
+              class="entry {entryColour(app.timeBook, p.entry)}"
               class:faint={p.entry.type === 'away' || p.entry.type === 'break' || p.entry.type === 'lunch_break'}
               class:edited={p.entry.edited}
               class:covered={p.entry.covered === true}
@@ -592,7 +602,7 @@
               ondblclick={(e) => e.stopPropagation()}
               onclick={() => openEntryOf(p.entry)}
             >
-              <span aria-hidden="true">{markOf(p.entry.type) ? `${markOf(p.entry.type)} ` : ''}{#if p.entry.open === true}{@render parts(openParts(at.start, runTo(p, at.start), single, partOf(p, cover)))}{:else}{@render span(at.start, at.end, partOf(p, cover))}{/if} {p.entry.title || typeName(p.entry.type)}</span>
+              <span aria-hidden="true">{marksOf(p.entry)}{#if p.entry.open === true}{@render parts(openParts(at.start, runTo(p, at.start), single, partOf(p, cover)))}{:else}{@render span(at.start, at.end, partOf(p, cover))}{/if} {p.entry.title || typeName(p.entry.type)}</span>
               {#if canMoveTime && !byDay && p.entry.open !== true}
                 <span
                   class="edge"

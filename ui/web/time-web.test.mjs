@@ -10,7 +10,7 @@ import { checkOpsRequest, createWebHub, parseQuery, timeEntriesParams, timeStats
 
 /** The answer of the web hub to a query string, as the hub would give it. */
 function judge(query) {
-  const q = parseQuery(query, ['since', 'until', 'area', 'type', 'tag', 'source']);
+  const q = parseQuery(query, ['since', 'until', 'area', 'type', 'tag', 'source', 'calendar']);
   return typeof q === 'string' ? q : timeEntriesParams(q);
 }
 
@@ -41,6 +41,13 @@ test('the query of time_entries is judged as the hub judges it', () => {
   assert.equal(judge(`since=2026-12-01&until=2026-12-01&tag=${'a'.repeat(61)}`), 'tag holds letters, digits, _ . - only');
   assert.equal(judge('since=2026-12-01&until=2026-12-01&area=..'), 'area is not a name');
   assert.equal(typeof judge('since=2026-12-01&until=2026-12-01&limit=5'), 'string', 'an unknown key');
+  // the private study time is asked for by its name, and only the two calendars of the engine are
+  for (const calendar of ['work', 'study']) {
+    assert.deepEqual(judge(`since=2026-12-01&until=2026-12-01&calendar=${calendar}`), { since: '2026-12-01', until: '2026-12-01', calendar });
+  }
+  for (const bad of ['calendar=meetings', 'calendar=Study']) {
+    assert.equal(judge(`since=2026-12-01&until=2026-12-01&${bad}`), 'calendar is work or study', bad);
+  }
 });
 
 test('the query of time_stats is a window and an area, judged as the hub judges it', () => {
@@ -52,7 +59,26 @@ test('the query of time_stats is a window and an area, judged as the hub judges 
   assert.equal(timeStatsQuery('since=2026-12-01&until=2026-12-01&area=..'), 'area is not a name');
   // the filters of the entries are no keys of the figures
   assert.equal(timeStatsQuery('since=2026-12-01&until=2026-12-01&type=work'), 'unknown query parameter');
+  assert.equal(timeStatsQuery('since=2026-12-01&until=2026-12-01&calendar=study'), 'unknown query parameter');
   assert.equal(timeStatsQuery('since=2026-12-01%26type%3Dwork&until=2026-12-01'), 'a query value is not plain text');
+});
+
+test('the study time is read from the engine through the route of the entries', async () => {
+  const calls = [];
+  const api = createWebHub({
+    version: '9.9.9',
+    build: null,
+    pinned: { engine: null, lib: null },
+    async call(method, request) {
+      calls.push([method, request === null ? null : JSON.parse(request)]);
+      return { text: JSON.stringify({ kind: 'tasks.time_entries', calendar: 'study', items: [] }), code: null };
+    },
+  });
+  const answer = await api.fetch('/api/tasks/time_entries?since=2026-12-01&until=2026-12-01&calendar=study');
+  assert.equal(answer.status, 200);
+  assert.deepEqual(calls, [['time_entries', { params: { since: '2026-12-01', until: '2026-12-01', calendar: 'study' } }]]);
+  assert.equal((await api.fetch('/api/tasks/time_entries?since=2026-12-01&until=2026-12-01&calendar=x')).status, 400);
+  assert.equal(calls.length, 1);
 });
 
 test('the time per learning path is asked with the window of time_stats and passed on as the engine gave it', async () => {

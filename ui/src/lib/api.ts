@@ -242,7 +242,7 @@ export type Op =
    * names the day by `area` and `date` or by `id` (as its inverse does). `time_import` takes a `time-blocks/1` document
    * of another program by key; a dry run is the preview.
    */
-  | { op: 'time_add'; area?: string; date?: string; id?: string; entry: TimeEntryInput; tz?: string; if_match?: string }
+  | { op: 'time_add'; area?: string; date?: string; id?: string; entry: TimeEntryInput; calendar?: 'study'; tz?: string; if_match?: string }
   | { op: 'time_set'; id: string; patch: Partial<Record<keyof TimeEntryInput, unknown>>; if_match?: string }
   | { op: 'time_remove'; id: string; if_match?: string }
   | { op: 'time_import'; area: string; doc: Record<string, unknown> }
@@ -1191,9 +1191,12 @@ export class Hub extends HubClient<Snapshot> {
     return this.json<Meetings>(this.listPath('meetings', query), signal ? { signal } : undefined);
   }
 
-  /** The calendar entries that are no meetings of a window of days, with their sums (`tasks.time_entries`). */
+  /**
+   * The calendar entries that are no meetings of a window of days, with their sums (`tasks.time_entries`): the work time,
+   * or with `calendar: 'study'` the private study time instead (capability `time_study`).
+   */
   timeEntries(
-    query: { since: string; until: string; area?: string; type?: string; tag?: string; source?: string },
+    query: { since: string; until: string; area?: string; type?: string; tag?: string; source?: string; calendar?: 'study' },
     signal?: AbortSignal,
   ): Promise<TimeEntries> {
     return this.json<TimeEntries>(this.listPath('time_entries', query), signal ? { signal } : undefined);

@@ -5,7 +5,7 @@
 // the engine's word. Pure.
 
 import type { TimeEntryItem, TimeSum } from './contract';
-import { FALLBACK_BOOK, infoOf, TIME_TYPES, type TimeBook } from './timeTypes';
+import { FALLBACK_BOOK, infoOf, isStudy, TIME_TYPES, type TimeBook } from './timeTypes';
 
 /** The reasons of an absence (`time_entries.REASONS`). */
 export const TIME_REASONS = ['vacation', 'sick', 'holiday', 'comp_time'] as const;
@@ -32,6 +32,8 @@ export interface TimeEntryInput {
   key?: string;
   certainty?: string;
   sum?: string;
+  /** The learning path it was spent on, or a point of it (`<area>/<slug>#<key>`, capability `time_path`). */
+  path?: string;
 }
 
 /**
@@ -242,7 +244,7 @@ export interface Cover {
  * it, to name them ("covered by ..."), and only among those that can take minutes from it (the engine's
  * `apply_priority`): a hand-made entry (no `source`, or `edited`) from an imported one, whatever its type; else one of
  * the same group and the same origin that comes before it. They count at least a minute themselves; hand-made ones come
- * first, then by their beginning.
+ * first, then by their beginning. Work time and private study time take nothing from one another.
  */
 export function coverOf(e: TimeEntryItem, items: readonly TimeEntryItem[], book: TimeBook = FALLBACK_BOOK): Cover | null {
   if (e.all_day || e.counted === undefined) return null;
@@ -271,7 +273,7 @@ export function coverOf(e: TimeEntryItem, items: readonly TimeEntryItem[], book:
       ? []
       : items
           .filter((x) => {
-            if (x.id === e.id || x.date !== e.date || x.all_day || x.covered === true || !takes(x)) return false;
+            if (x.id === e.id || x.date !== e.date || isStudy(x) !== isStudy(e) || x.all_day || x.covered === true || !takes(x)) return false;
             if (x.counted !== undefined && x.counted <= 0) return false;
             const at = span(x);
             return at !== null && at[0] < own[1] && at[1] > own[0];
@@ -282,6 +284,8 @@ export function coverOf(e: TimeEntryItem, items: readonly TimeEntryItem[], book:
 
 /** The entries the page holds for the days it shows: what the form of an entry joins its neighbours from. */
 export interface TimeNear {
+  /** They are the private study time, else the work time: a form joins its neighbours in its own calendar. */
+  study?: boolean;
   days: readonly string[];
   items: readonly TimeEntryItem[];
 }
@@ -341,6 +345,10 @@ export interface TimeEntryForm {
   /** Comma separated, as in the task form. */
   tags: string;
   note: string;
+  /** Private study time (`time_study`), else the work time. */
+  study?: boolean;
+  /** The learning path, or a point of it (`<area>/<slug>#<key>`, `time_path`); empty or absent: none. */
+  path?: string;
 }
 
 /** The event of another calendar a new entry is made from: the engine keeps both, so that it is known again. */
@@ -354,6 +362,12 @@ export interface TimeOrigin {
 export function emptyForm(area: string, date: string, start = '09:00', end = '10:00'): TimeEntryForm {
   return { area, date, allDay: false, start, end, type: 'work', reason: '', title: '', tags: '', note: '' };
 }
+
+/** The type a new entry of the private study time starts with: "Work" would say the opposite of what it is. */
+export const STUDY_TYPE = 'training';
+
+/** An empty form for a day of the private study time. */
+export const emptyStudyForm = (area: string, date: string): TimeEntryForm => ({ ...emptyForm(area, date), type: STUDY_TYPE, study: true });
 
 /** The form of an existing entry. */
 export function formOf(e: TimeEntryItem): TimeEntryForm {
@@ -371,6 +385,8 @@ export function formOf(e: TimeEntryItem): TimeEntryForm {
     title: e.title,
     tags: e.tags.join(', '),
     note: e.note ?? '',
+    ...(isStudy(e) ? { study: true } : {}),
+    ...(e.path === undefined ? {} : { path: e.path }),
   };
 }
 
@@ -401,12 +417,13 @@ export function entryOf(form: TimeEntryForm): TimeEntryInput {
   const tags = tagsOf(form.tags);
   if (tags.length > 0) entry.tags = tags;
   if (form.note.trim() !== '') entry.note = form.note.replace(/\s+$/, '');
+  if (form.path) entry.path = form.path;
   return entry;
 }
 
 /**
- * The patch of `time_set` from an entry to a form: the fields that differ; `null` takes a reason, a title, the tags or
- * the note away. Nothing when nothing changed (no write).
+ * The patch of `time_set` from an entry to a form: the fields that differ; `null` takes a reason, a title, the tags, the
+ * note or the learning path away. Nothing when nothing changed (no write).
  */
 export function patchOf(e: TimeEntryItem, form: TimeEntryForm): Record<string, unknown> | null {
   const patch: Record<string, unknown> = {};
@@ -429,6 +446,7 @@ export function patchOf(e: TimeEntryItem, form: TimeEntryForm): Record<string, u
   const tags = next.tags ?? [];
   if (tags.join('\n') !== e.tags.join('\n')) patch['tags'] = tags.length > 0 ? tags : null;
   if ((next.note ?? '') !== (e.note ?? '')) patch['note'] = next.note ?? null;
+  if ((next.path ?? '') !== (e.path ?? '')) patch['path'] = next.path ?? null;
   return Object.keys(patch).length > 0 ? patch : null;
 }
 

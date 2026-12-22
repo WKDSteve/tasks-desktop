@@ -4,7 +4,7 @@
 // of them (WEB-13); the list below is only the fallback for an engine that does not send them yet, and the one place
 // that holds the colour class of a type. Pure.
 
-import type { TimeCategoryInfo, TimeTypeInfo } from './contract';
+import type { TimeCategoryInfo, TimeEntryItem, TimeTypeInfo } from './contract';
 
 /** What the page knows of the types and categories: the engine's lists, or the fallback. */
 export interface TimeBook {
@@ -107,6 +107,21 @@ export function colourClass(book: TimeBook, name: string): string {
   if (info === undefined) return 'tc-unknown';
   return `tc-${info.category ?? info.name}`;
 }
+
+/**
+ * Whether an entry is private study time (`<area>/STUDY/<date>#<n>`, capability `time_study`) and not of the work time:
+ * its id names its calendar.
+ */
+export const isStudy = (e: Pick<TimeEntryItem, 'id'>): boolean => /[/]STUDY[/][^/]+$/.test(e.id);
+
+/** The colour of an entry: private study time has one of its own, whatever its type (it is no work time). */
+export const entryColour = (book: TimeBook, e: Pick<TimeEntryItem, 'id' | 'type'>): string => (isStudy(e) ? 'tc-study' : colourClass(book, e.type));
+
+/** The value of the type filter that is no type: further training, the types below and the private study time together. */
+export const LEARNING = '+learning';
+
+/** The types of the work time that are further training (Stefan, 2026-12-21). */
+export const LEARNING_TYPES: ReadonlySet<string> = new Set(['training', 'online_training']);
 
 /**
  * The types that carry a mark (a letter in the block, the month cell and the legend): the marks are words of the page

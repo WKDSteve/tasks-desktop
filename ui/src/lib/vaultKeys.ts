@@ -3,8 +3,9 @@
 
 /**
  * The keys of the preferences that belong to a vault: the filter, the order, the view (and the task open in it), the
- * named lists, the folded groups, the order of the graph, what the palette ranks (task ids among it), the start view and
- * the entries of the minutes not written yet (kept by meeting id, and another vault may hold a meeting of the same id).
+ * named lists, the folded groups, the order of the graph, what the palette ranks (task ids among it), the start view,
+ * the entries of the minutes not written yet (kept by meeting id, and another vault may hold a meeting of the same id)
+ * and the layer of the private study time in the calendar (one vault holds it, another is for work).
  * Everything else (language, theme, columns, sizes) is the person's, the same in every vault.
  */
 export const VAULT_KEYS: readonly string[] = [
@@ -18,6 +19,7 @@ export const VAULT_KEYS: readonly string[] = [
   'tasks-desktop.frecency',
   'tasks-desktop.defaults',
   'tasks-desktop.minutes-drafts',
+  'tasks-desktop.calendar-study',
 ];
 
 /** The key a preference of the vault `vault` is kept under. */

@@ -5,7 +5,7 @@
   // form out. An imported entry changed here counts as changed by hand: an import of its day leaves it.
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
   import type { App } from '../lib/app.svelte';
-  import type { TimeEntryItem } from '../lib/contract';
+  import type { PathDocument, Paths, TimeEntryItem } from '../lib/contract';
   import { areaLabel } from '../lib/filter';
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
@@ -19,10 +19,13 @@
     minutesOf,
     nextStart,
     previousEnd,
+    STUDY_TYPE,
     TIME_REASONS,
     type Joint,
     type TimeEntryForm,
   } from '../lib/timeEntries';
+  import { labelText } from '../lib/paths';
+  import { markHidden } from '../lib/text';
   import { typeGroups, typeLabel } from '../lib/timeTypes';
   import { wallTime } from 'appkit-ui/zones';
 
@@ -100,28 +103,35 @@
   // that ends last before it, the end at the beginning of the entry that begins next, with no minute between. The
   // neighbours are the entries of the day the page already shows (the calendar hands them over; a day it did not show,
   // or a form opened elsewhere, asks for its day once): display, the engine still judges the span.
-  let asked = $state<{ date: string; items: readonly TimeEntryItem[] } | null>(null);
+  // A neighbour is one of the same calendar: study time joins study time.
+  const study = $derived(form?.study === true);
+  /** The day the neighbours are of, and its calendar. */
+  const place = $derived(form === null || form.date === '' ? '' : `${study ? 'study ' : ''}${form.date}`);
+  let asked = $state<{ place: string; items: readonly TimeEntryItem[] } | null>(null);
   let unread = $state<string | null>(null);
-  const handed = $derived(draft?.near !== null && draft?.near !== undefined && form !== null && draft.near.days.includes(form.date) ? draft.near.items : null);
+  const handed = $derived(
+    draft?.near !== null && draft?.near !== undefined && form !== null && (draft.near.study === true) === study && draft.near.days.includes(form.date) ? draft.near.items : null,
+  );
   $effect(() => {
     const date = form !== null && !form.allDay ? form.date : '';
-    if (date === '' || handed !== null || asked?.date === date || !app.canTimeEntries) return;
+    const of = place;
+    if (date === '' || handed !== null || asked?.place === of || !app.canTimeEntries) return;
     const abort = new AbortController();
-    app.timeEntriesIn(date, date, abort.signal).then(
+    (study ? app.studyEntriesIn(date, date, abort.signal) : app.timeEntriesIn(date, date, abort.signal)).then(
       (read) => {
-        if (!abort.signal.aborted) asked = { date, items: read.items };
+        if (!abort.signal.aborted) asked = { place: of, items: read.items };
       },
       () => {
         // the day could not be read: the buttons say so instead of waiting for ever
-        if (!abort.signal.aborted) unread = date;
+        if (!abort.signal.aborted) unread = of;
       },
     );
     return () => abort.abort();
   });
-  const dayItems = $derived(handed ?? (asked !== null && asked.date === form?.date ? asked.items : null));
+  const dayItems = $derived(handed ?? (asked !== null && asked.place === place ? asked.items : null));
   const placed = $derived(form !== null && dayItems !== null ? (layoutEntries(dayItems, [form.date]).timed.get(form.date) ?? []) : null);
   type Reason = 'none' | 'inside' | 'open' | 'start' | 'wait' | 'failed';
-  const waiting = $derived<{ why: 'wait' | 'failed' }>({ why: unread !== null && unread === form?.date ? 'failed' : 'wait' });
+  const waiting = $derived<{ why: 'wait' | 'failed' }>({ why: unread !== null && unread === place ? 'failed' : 'wait' });
   const before = $derived<Joint | { why: 'wait' | 'failed' }>(placed === null || form === null ? waiting : previousEnd(placed, entry?.id ?? null, minutesOf(form.start)));
   const after = $derived<Joint | { why: 'wait' | 'failed' }>(placed === null || form === null ? waiting : nextStart(placed, entry?.id ?? null, minutesOf(form.start)));
   const joinHint = (side: 'start_prev' | 'end_next', joint: Joint | { why: 'wait' | 'failed' }): string =>
@@ -140,6 +150,55 @@
     form.open = false;
     provisional = null;
   }
+
+  // The calendar an entry is of: the work time or the private study time (capability `time_study`). An event of another
+  // calendar is taken over into the work time, where its key is looked for.
+  const canChoose = $derived(app.canStudyTime && !draft?.origin);
+  function toCalendar(next: boolean): void {
+    if (!form) return;
+    form.study = next;
+    // the type a new entry of the work time starts with says "work": not of study time
+    if (next && form.type === 'work') form.type = STUDY_TYPE;
+  }
+
+  // The learning path the time was spent on, and, if wanted, one point of it (capability `time_path`). The paths are read
+  // when the form opens, the points of one when it is chosen. Only a point with a key can be named; a path that is no
+  // longer listed (finished, gone) stays as it is written until another is chosen.
+  let paths = $state.raw<Paths | null>(null);
+  let pathDoc = $state.raw<PathDocument | null>(null);
+  let pathsFailed = $state(false);
+  const pathId = $derived((form?.path ?? '').split('#')[0] ?? '');
+  const pointKey = $derived((form?.path ?? '').slice(pathId.length + 1));
+  $effect(() => {
+    if (draft === null || !app.canPathTime) return;
+    const abort = new AbortController();
+    pathsFailed = false;
+    app.paths(abort.signal).then(
+      (read) => {
+        if (!abort.signal.aborted) paths = read;
+      },
+      () => {
+        if (!abort.signal.aborted) pathsFailed = true;
+      },
+    );
+    return () => abort.abort();
+  });
+  $effect(() => {
+    const id = pathId;
+    pathDoc = null;
+    if (draft === null || id === '' || !app.canPathTime) return;
+    const abort = new AbortController();
+    app.path(id, abort.signal).then(
+      (read) => {
+        if (!abort.signal.aborted) pathDoc = read;
+      },
+      // a path that is gone has no points to offer; the one written stays in the choice
+      () => undefined,
+    );
+    return () => abort.abort();
+  });
+  const pathItems = $derived(paths?.items ?? []);
+  const points = $derived((pathDoc?.nodes ?? []).flatMap((n) => (n.key ? [{ key: n.key, label: `${'· '.repeat(n.depth)}${markHidden(labelText(n))}` }] : [])));
 
   async function save(e: SubmitEvent): Promise<void> {
     e.preventDefault();
@@ -179,6 +238,16 @@
       {/if}
       {#if !editable}<p class="muted">{t('time.form.read_only')}</p>{/if}
       <fieldset disabled={!editable}>
+        {#if canChoose}
+          <label data-hint={t('hint.form.time.calendar')}>
+            <span>{t('time.form.calendar')}</span>
+            <select value={study ? 'study' : 'work'} onchange={(e) => toCalendar(e.currentTarget.value === 'study')} aria-describedby="time-entry-study" data-time-calendar>
+              <option value="work">{t('time.form.calendar.work')}</option>
+              <option value="study">{t('time.study')}</option>
+            </select>
+          </label>
+          <p id="time-entry-study" class="note" role="status" data-time-study-note>{study ? t('time.form.calendar.note') : ''}</p>
+        {/if}
         <div class="row">
           <label data-hint={t('hint.form.time.area')}>
             <span>{t('time.form.area')}</span>
@@ -289,6 +358,41 @@
             </label>
           {/if}
         </div>
+        {#if app.canPathTime}
+          <div class="row">
+            <label data-hint={t('hint.form.time.path')}>
+              <span>{t('time.form.path')}</span>
+              <select
+                value={pathId}
+                onchange={(e) => {
+                  if (form) form.path = e.currentTarget.value;
+                }}
+                data-time-path
+              >
+                <option value="">{t('time.form.path.none')}</option>
+                {#if pathId !== '' && !pathItems.some((p) => p.id === pathId)}<option value={pathId}>{pathId}</option>{/if}
+                {#each pathItems as p (p.id)}<option value={p.id}>{markHidden(p.title)}</option>{/each}
+              </select>
+            </label>
+            {#if pathId !== '' && (points.length > 0 || pointKey !== '')}
+              <label data-hint={t('hint.form.time.point')}>
+                <span>{t('time.form.point')}</span>
+                <select
+                  value={pointKey}
+                  onchange={(e) => {
+                    if (form) form.path = e.currentTarget.value === '' ? pathId : `${pathId}#${e.currentTarget.value}`;
+                  }}
+                  data-time-point
+                >
+                  <option value="">{t('time.form.point.whole')}</option>
+                  {#if pointKey !== '' && !points.some((p) => p.key === pointKey)}<option value={pointKey}>{pointKey}</option>{/if}
+                  {#each points as p (p.key)}<option value={p.key}>{p.label}</option>{/each}
+                </select>
+              </label>
+            {/if}
+          </div>
+          {#if pathsFailed}<p class="note" role="status">{t('time.form.path.failed')}</p>{/if}
+        {/if}
         <label data-hint={t('hint.form.time.title')}>
           <span>{t('time.form.title')}</span>
           <!-- svelte-ignore a11y_autofocus -->

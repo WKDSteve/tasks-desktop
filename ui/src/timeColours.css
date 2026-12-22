@@ -2,7 +2,8 @@
    month of the calendar and the legend read them). One colour per category of the engine (`time_categories`), the
    tokens of the palette; the types of a category differ by their mark, not by a further colour. A type outside every
    category (`away`, `travel`, `note`) has its own, an unknown one the muted text colour. `--time-open` is no type but a
-   state: an entry whose end is missing, in the hour grid and the legend. */
+   state: an entry whose end is missing, in the hour grid and the legend. `--time-study` is no type either: the private
+   study time, whatever the type of its entry. */
 :root {
   --time-work_time: var(--chart-1);
   --time-break: var(--chart-5);
@@ -11,6 +12,7 @@
   --time-note: var(--chart-4);
   --time-away: var(--chart-6);
   --time-open: var(--warn);
+  --time-study: var(--tertiary);
 }
 .tc-work_time {
   --time-color: var(--time-work_time);
@@ -29,6 +31,9 @@
 }
 .tc-away {
   --time-color: var(--time-away);
+}
+.tc-study {
+  --time-color: var(--time-study);
 }
 .tc-unknown {
   --time-color: var(--muted);

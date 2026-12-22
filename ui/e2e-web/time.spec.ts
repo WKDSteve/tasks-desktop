@@ -55,3 +55,41 @@ test('a day file of calendar entries stands in the lane of the week, and a chang
   expect(await violations(page)).toEqual([]);
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
+
+test('the private study time of the disk is a layer of its own, and what is entered in it is written beside the work', async ({ page }) => {
+  const seen = await watchPage(page);
+  const work = `lib.nvim/TIME/${today()}.md`;
+  const study = `lib.nvim/STUDY/${today()}.md`;
+  const day = (line: string) => ['---', `date: ${today()}`, '---', '', line, ''].join('\n');
+  await openVault(page, {
+    ...vaultFiles(),
+    'lib.nvim/ROADMAP/paths/web-study.md': '---\ntitle: Web study\nstatus: doing\ncreated: 2026-11-20\nupdated: 2026-11-20\n---\n\n## Lernpunkte\n\n- [ ] Basics {#basics}\n',
+    [work]: day('- 09:00-10:00 training: Course'),
+    [study]: day('- 18:00-19:30 training: Reading'),
+  });
+  await calendar(page);
+  await expect(page.locator(`[data-time-sum="${today()}"]`)).toContainText('1:00', { timeout: 30_000 });
+  await expect(page.locator('[data-study-sum]')).toHaveCount(0);
+  await page.locator('[data-calendar-study]').check();
+  await expect(page.locator(`[data-study-sum="${today()}"]`)).toContainText('1:30', { timeout: 30_000 });
+  await expect(page.locator(`[data-time-sum="${today()}"]`)).toContainText('1:00');
+
+  const before = (await disk(page))[work];
+  await page.locator('[data-study-new]').click();
+  const form = page.locator('[data-time-dialog]');
+  await expect(form.locator('[data-time-calendar]')).toHaveValue('study');
+  await form.locator('[data-time-area]').selectOption('lib.nvim');
+  await form.locator('[data-time-start]').fill('20:00');
+  await form.locator('[data-time-end]').fill('20:45');
+  await form.locator('[data-time-title]').fill('Exercise');
+  await form.locator('[data-time-path]').selectOption('lib.nvim/web-study');
+  await form.locator('[data-time-point]').selectOption('basics');
+  await form.locator('[data-time-save]').click();
+  await expect(form).toBeHidden({ timeout: 30_000 });
+  await expect.poll(async () => (await disk(page))[study]).toContain('20:00-20:45 training: Exercise {path=lib.nvim/web-study#basics}');
+  expect((await disk(page))[work]).toBe(before);
+  await expect(page.locator(`[data-study-sum="${today()}"]`)).toContainText('2:15', { timeout: 30_000 });
+
+  expect(await violations(page)).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+});

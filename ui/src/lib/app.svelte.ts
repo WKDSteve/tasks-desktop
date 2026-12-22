@@ -83,7 +83,7 @@ import type {
   Waits,
 } from './contract';
 import { entryOf, patchOf, type TimeEntryForm, type TimeNear, type TimeOrigin } from './timeEntries';
-import { bookOf, FALLBACK_BOOK, type TimeBook } from './timeTypes';
+import { bookOf, FALLBACK_BOOK, isStudy, type TimeBook } from './timeTypes';
 import { expandAreas, isAreaGroup, NO_AREA, type AreaGroupInfo } from './areaGroups';
 import type { AssetAnswer, AssetOwner, ReportFileAnswer, FinishedQuery, LearnEvidenceQuery, LearnHistoryQuery, LearnNextQuery, LearnNotesQuery, Op } from './api';
 import { adoptOps, followUpOp, runAnswer, type Answer, type AnswerKind } from './agentAnswer';
@@ -1427,6 +1427,7 @@ export class App {
     this.graphOrder = parseGraphOrder(kept('tasks-desktop.graph-order'));
     this.frecency = parseFrecency(kept('tasks-desktop.frecency'));
     this.defaults = parseDefaults(kept(DEFAULTS_KEY));
+    this.studyShown = kept('tasks-desktop.calendar-study') === 'on';
     // The filter and the order used last, or the defaults where there are none (or when the person starts with them).
     const start = startChoice(this.defaults, { filter: kept('tasks-desktop.filter'), sort: kept('tasks-desktop.sort') });
     this.#filter = parseFilter(start.filter);
@@ -1993,6 +1994,16 @@ export class App {
     safe(() => this.env.prefs.setItem('tasks-desktop.worktime', span));
   }
 
+  /**
+   * The calendar shows the private study time (capability `time_study`). Off until the person switches it on or enters
+   * some; kept per vault, as only one of them may hold it.
+   */
+  studyShown = $state(false);
+  setStudyShown(on: boolean): void {
+    this.studyShown = on;
+    safe(() => this.env.prefs.setItem('tasks-desktop.calendar-study', on ? 'on' : 'off'));
+  }
+
   setFinishedPrefs(prefs: FinishedPrefs): void {
     this.finishedPrefs = prefs;
     safe(() => this.env.prefs.setItem('tasks-desktop.finished', JSON.stringify(prefs)));
@@ -2501,6 +2512,15 @@ export class App {
     return this.canEditTime && this.can('time_open_entries');
   }
 
+  /** The engine keeps private study time beside the work time (`<area>/STUDY/`): the calendar offers it as a layer. */
+  get canStudyTime(): boolean {
+    return this.canTimeEntries && this.can('time_study');
+  }
+  /** An entry can name the learning path it was spent on, or a point of it. */
+  get canPathTime(): boolean {
+    return this.canTimeEntries && this.can('time_path') && this.can('paths');
+  }
+
   /** The hub can write the entries as a calendar file on its machine: the engine makes the text, and there is a hub. */
   get canExportTime(): boolean {
     return this.canTimeEntries && this.can('time_export_ics') && this.machineActions && !this.readOnly;
@@ -2563,6 +2583,14 @@ export class App {
   /** The entries of a window of days, with the engine's sums. */
   timeEntriesIn(since: string, until: string, signal?: AbortSignal): Promise<TimeEntries> {
     return this.env.hub.timeEntries({ since, until }, signal).then((doc) => this.learnTimeBook(doc));
+  }
+
+  /**
+   * The private study time of a window of days, with the engine's sums. Its lists of types say of every type that it
+   * counts as no work time: true of this calendar only, so they are not kept as those of the page (`timeBook`).
+   */
+  studyEntriesIn(since: string, until: string, signal?: AbortSignal): Promise<TimeEntries> {
+    return this.env.hub.timeEntries({ since, until, calendar: 'study' }, signal);
   }
 
   /** The types and categories of the entries, as the last answer of the engine named them (the fallback before one). */
@@ -2647,30 +2675,37 @@ export class App {
   /**
    * Save the form: `time_add` for a new entry, `time_set` with what changed on the version of the day file the calendar
    * read (another change in between is refused by the engine and said). True when it was written (or nothing changed).
-   * A new one made from an event keeps that event's name (`origin`) while it stays on its day.
+   * A new one made from an event keeps that event's name (`origin`) while it stays on its day. Study time that was
+   * written is shown: its layer goes on.
    */
   async saveTimeEntry(form: TimeEntryForm, entry: TimeEntryItem | null, origin: TimeOrigin | null = null): Promise<boolean> {
     if (!this.canEditTime) return false;
     this.lastTimeArea = form.area;
+    const study = form.study === true;
+    const calendar = study ? { calendar: 'study' as const } : {};
+    const written = (ok: boolean): boolean => {
+      if (ok && study && !this.studyShown) this.setStudyShown(true);
+      return ok;
+    };
     let op: Op;
     if (entry === null) {
       const from = origin !== null && origin.date === form.date ? { source: origin.source, key: origin.key } : {};
-      op = { op: 'time_add', area: form.area, date: form.date, entry: { ...entryOf(form), ...from } };
-    } else if (form.date !== entry.date || form.area !== entry.area) {
-      // another day is another file: the entry moves there (added, then taken from its old day); moved by hand, it keeps
-      // no source, so an import of its old day does not take it back
+      op = { op: 'time_add', area: form.area, date: form.date, ...calendar, entry: { ...entryOf(form), ...from } };
+    } else if (form.date !== entry.date || form.area !== entry.area || study !== isStudy(entry)) {
+      // another day (or the other calendar) is another file: the entry moves there (added, then taken from its old day);
+      // moved by hand, it keeps no source, so an import of its old day does not take it back
       const result = await this.write([
-        { op: 'time_add', area: form.area, date: form.date, entry: entryOf(form) },
+        { op: 'time_add', area: form.area, date: form.date, ...calendar, entry: entryOf(form) },
         { op: 'time_remove', id: entry.id, if_match: entry.etag },
       ]);
-      return result?.results.every((r) => r.ok) === true;
+      return written(result?.results.every((r) => r.ok) === true);
     } else {
       const patch = patchOf(entry, form);
       if (patch === null) return true;
       op = { op: 'time_set', id: entry.id, patch, if_match: entry.etag };
     }
     const result = await this.write([op]);
-    return result?.results.every((r) => r.ok) === true;
+    return written(result?.results.every((r) => r.ok) === true);
   }
 
   /** Remove an entry, on the version the calendar read; the toast offers the way back. */

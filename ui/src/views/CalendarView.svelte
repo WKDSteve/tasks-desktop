@@ -34,13 +34,13 @@
   import Lazy from './Lazy.svelte';
   import MeetingThumb from './MeetingThumb.svelte';
   import type { MeetingEntry, TimeEntries, TimeEntryItem } from '../lib/contract';
-  import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries, sumsOf, type TimeNear } from '../lib/timeEntries';
+  import { emptyForm, emptyStudyForm, formOf, holdsOpen, hoursText, layoutEntries, sumsOf, type TimeNear } from '../lib/timeEntries';
   import ForeignCalendars from './ForeignCalendars.svelte';
   import ForeignChip from './ForeignChip.svelte';
   import { foreignByDay } from '../lib/foreignCalendars';
   import { foreignOf } from '../lib/foreignCalendars.svelte';
   import TimeLegend from './TimeLegend.svelte';
-  import { colourClass, MARKED_TYPES, typeGroups, typeLabel, workMinutes } from '../lib/timeTypes';
+  import { bookOf, countsAsWork, entryColour, isStudy, LEARNING, LEARNING_TYPES, MARKED_TYPES, typeGroups, typeLabel, workMinutes } from '../lib/timeTypes';
   import { GRIDS, minDrawnMinutes, openLineMinutes, type GridName } from '../lib/gridStep';
   import { calendarGrid, setCalendarGrid } from '../lib/calendarGrid.svelte';
   import { filterMeetings, meetingsByDay, NO_FILTER, placeSign, type MeetingFilter } from '../lib/timeGrid';
@@ -139,9 +139,53 @@
       });
     return () => abort.abort();
   });
-  const timeTypes = $derived(timeType === '' ? undefined : new Set([timeType]));
-  const timeLayout = $derived(layoutEntries(timeDoc?.items ?? [], days, timeTypes, minDrawnMinutes(calendarGrid(app)), openLineMinutes(calendarGrid(app))));
-  const timeSums = $derived((timeDoc?.sums ?? []).filter((x) => timeTypes === undefined || timeTypes.has(x.type)));
+  // The private study time (capability `time_study`), a layer and a read of its own: off until the person switches it on
+  // (`App.studyShown`), and there while the filter asks for all further training.
+  const learning = $derived(showTime && timeType === LEARNING);
+  const studyOn = $derived(app.canStudyTime && (app.studyShown || learning));
+  let studyDoc = $state<TimeEntries | null>(null);
+  const studyTick = $derived(holdsOpen(studyDoc) ? minute : -1);
+  $effect(() => {
+    void app.writes;
+    void app.snapshot?.rev;
+    void studyTick;
+    const first = days[0];
+    const last = days[days.length - 1];
+    if (!studyOn || first === undefined || last === undefined) {
+      studyDoc = null;
+      return;
+    }
+    const abort = new AbortController();
+    app.studyEntriesIn(first, last, abort.signal).then(
+      (read) => {
+        if (!abort.signal.aborted) studyDoc = read;
+      },
+      () => {
+        if (!abort.signal.aborted) studyDoc = null;
+      },
+    );
+    return () => abort.abort();
+  });
+  const timeTypes = $derived(timeType === '' ? undefined : timeType === LEARNING ? LEARNING_TYPES : new Set([timeType]));
+  const ofFilter = (x: { type: string }): boolean => timeTypes === undefined || timeTypes.has(x.type);
+  const studyItems = $derived(studyDoc?.items ?? []);
+  const allItems = $derived([...(timeDoc?.items ?? []), ...studyItems]);
+  const timeLayout = $derived(
+    layoutEntries([...(timeDoc?.items ?? []).filter(ofFilter), ...studyItems], days, undefined, minDrawnMinutes(calendarGrid(app)), openLineMinutes(calendarGrid(app))),
+  );
+  // Whether study time counts as work time is the engine's word, per type of that read (`counts_as_work`): what does
+  // not is summed apart, never with the work.
+  const studyBook = $derived(bookOf(studyDoc));
+  const timeSums = $derived([...(timeDoc?.sums ?? []).filter(ofFilter), ...(studyDoc?.sums ?? []).filter((x) => countsAsWork(studyBook, x.type))]);
+  const studyMinutes = $derived.by(() => {
+    const out = new Map<string, number>();
+    for (const x of studyDoc?.sums ?? []) {
+      if (x.date !== undefined && x.minutes > 0 && !countsAsWork(studyBook, x.type)) out.set(x.date, (out.get(x.date) ?? 0) + x.minutes);
+    }
+    return out;
+  });
+  /** What the reads could not take in whole. */
+  const problems = $derived([...(timeDoc?.problems ?? []), ...(studyDoc?.problems ?? [])]);
   const canNewTime = $derived(app.canEditTime && !app.locked);
   // not `locked`: the list of gaps stays on view while a write of it runs (it would be torn down and drawn anew, with the
   // text of the other rows and the focus gone)
@@ -161,9 +205,13 @@
   const workOf = (day: string): number => workMinutes(app.timeBook, sumsOf(timeSums, day));
   const typeName = (type: string): string => typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
   const markOf = (type: string): string => (MARKED_TYPES.has(type) ? t(`time.mark.${type}` as Key) : '');
-  const near = (): TimeNear | null => (timeDoc === null ? null : { days, items: timeDoc.items });
-  const openTime = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e, near());
-  const newTime = (day: string): void => app.openTimeEntry(emptyForm(app.timeArea, day), null, near());
+  const near = (study: boolean): TimeNear | null => {
+    const doc = study ? studyDoc : timeDoc;
+    return doc === null ? null : { days, items: doc.items, study };
+  };
+  const openTime = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e, near(isStudy(e)));
+  const newTime = (day: string): void => app.openTimeEntry(emptyForm(app.timeArea, day), null, near(false));
+  const newStudy = (day: string): void => app.openTimeEntry(emptyStudyForm(app.timeArea, day), null, near(true));
   const hourly = $derived(mode !== 'month');
   const canNew = $derived(app.canMakeMeetings && !app.locked);
 
@@ -542,6 +590,7 @@
           <span>{t('time.filter')}</span>
           <select bind:value={timeType} disabled={!showTime} data-calendar-time-type>
             <option value="">{t('time.filter.all')}</option>
+            {#if app.canStudyTime}<option value={LEARNING}>{t('time.filter.learning')}</option>{/if}
             {#each typeGroups(app.timeBook) as group (group.category ?? '')}
               <optgroup label={t(`time.group.${group.category ?? 'other'}` as Key)}>
                 {#each group.types as info (info.name)}<option value={info.name}>{typeName(info.name)}</option>{/each}
@@ -565,16 +614,28 @@
         {/if}
       </div>
     {/if}
+    {#if app.canStudyTime}
+      <div class="bar filters" role="group" aria-label={t('time.study')}>
+        <!-- while the filter of the row above asks for all further training the layer is on, and only that filter ends it -->
+        <label class="mode layer" data-hint={t(learning ? 'hint.form.calendar.study.filter' : 'hint.form.calendar.study')}>
+          <input type="checkbox" checked={studyOn} disabled={learning} onchange={(e) => app.setStudyShown(e.currentTarget.checked)} data-calendar-study />
+          <span>{t('time.study')}</span>
+        </label>
+        {#if canNewTime}
+          <button type="button" data-study-new onclick={() => newStudy(mode === 'month' ? (chosen ?? app.today) : anchor)}>{t('time.study.new')}</button>
+        {/if}
+      </div>
+    {/if}
     <ForeignCalendars {app} {days} items={timeDoc?.items ?? []} />
-    {#if showTime && app.canTimeEntries}<TimeLegend {app} />{/if}
+    {#if (showTime || studyOn) && app.canTimeEntries}<TimeLegend {app} study={studyOn} />{/if}
     {#if showGaps && mode === 'day' && showTime && canGaps}
       <Lazy {app} load={() => import('./TimeGaps.svelte')} extra={{ day: anchor, items: timeDoc?.items ?? [], loaded: timeRead === `${days[0]}..${days[days.length - 1]}` }} />
     {/if}
     <p class="help">{hourly ? t('calendar.grid_help') : t('calendar.help')}</p>
-    {#if timeDoc?.truncated}<p class="help cut" data-time-cut>{t('time.cut')}</p>{/if}
-    {#if (timeDoc?.problems.length ?? 0) > 0}
-      <p class="help cut" data-time-problems title={timeDoc?.problems.map((p) => `${p.file}: ${p.msg}`).join('\n')}>
-        {t('time.problems', { n: new Set(timeDoc?.problems.map((p) => p.id)).size })}
+    {#if timeDoc?.truncated || studyDoc?.truncated}<p class="help cut" data-time-cut>{t('time.cut')}</p>{/if}
+    {#if problems.length > 0}
+      <p class="help cut" data-time-problems title={problems.map((p) => `${p.file}: ${p.msg}`).join('\n')}>
+        {t('time.problems', { n: new Set(problems.map((p) => p.id)).size })}
       </p>
     {/if}
     {#if foundTotal > found.length}
@@ -591,7 +652,7 @@
 
   <div class="layout">
     {#if hourly}
-      <Lazy {app} load={() => import('./TimeGrid.svelte')} extra={{ days, meetings: shownMeetings, marks, time: timeLayout, timeSums, timeItems: timeDoc?.items ?? [] }} />
+      <Lazy {app} load={() => import('./TimeGrid.svelte')} extra={{ days, meetings: shownMeetings, marks, time: timeLayout, timeSums, studyMinutes, timeItems: allItems }} />
     {:else}
       <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
       <table class="grid" class:week={mode === 'week'} role="grid" aria-label={heading} onkeydown={onGridKey}>
@@ -623,9 +684,9 @@
                   <ul>
                     {#each timeLayout.allDay.get(day) ?? [] as e (e.id)}
                       <li>
-                        <button type="button" class="chip time {colourClass(app.timeBook, e.type)}" data-time-entry={e.id} onclick={() => openTime(e)}>
-                          <span class="sr-only">{typeName(e.type)}: </span>
-                          <span aria-hidden="true">▤{markOf(e.type) ? ` ${markOf(e.type)}` : ''}</span>
+                        <button type="button" class="chip time {entryColour(app.timeBook, e)}" data-time-entry={e.id} onclick={() => openTime(e)}>
+                          <span class="sr-only">{isStudy(e) ? `${t('time.study')}, ` : ''}{typeName(e.type)}: </span>
+                          <span aria-hidden="true">▤{isStudy(e) ? ` ${t('time.mark.study')}` : ''}{markOf(e.type) ? ` ${markOf(e.type)}` : ''}</span>
                           <span class="chip-title">{e.reason ? t(`time.reason.${e.reason}` as Key) : typeName(e.type)}{e.title ? ` · ${e.title}` : ''}</span>
                         </button>
                       </li>
@@ -664,6 +725,12 @@
                   </ul>
                   {#if workOf(day) > 0}
                     <span class="time-sum" data-time-sum={day}>{t('time.sum.minutes', { type: typeName('work'), hours: hoursText(workOf(day)) })}</span>
+                  {/if}
+                  {#if studyMinutes.has(day)}
+                    <span class="time-sum tc-study" data-study-sum={day}
+                      ><span class="study-mark" aria-hidden="true">{t('time.mark.study')}</span>
+                      {t('time.sum.minutes', { type: t('time.study'), hours: hoursText(studyMinutes.get(day) ?? 0) })}</span
+                    >
                   {/if}
                   {#if all > cap}
                     <button type="button" class="more" onclick={() => (opened = day)}>
@@ -898,6 +965,12 @@
     display: block;
     font-size: 0.75rem;
     color: var(--muted);
+  }
+  /* The study time of a day: its colour and its mark, so that it does not read as a second sum of work. */
+  .study-mark {
+    border-inline-start: 3px solid var(--time-color);
+    padding-inline-start: 0.2rem;
+    font-weight: 600;
   }
   .chip.meeting {
     border-color: var(--accent);

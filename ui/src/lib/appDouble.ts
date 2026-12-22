@@ -856,21 +856,26 @@ export class FakeHub {
   /** The calendar entries that are no meetings the double holds, and the sums it answers with (as the engine counted). */
   timeItems: TimeEntryItem[] = [];
   timeSums: TimeSum[] = [];
-  timeQueries: Array<{ since: string; until: string }> = [];
-  async timeEntries(query: { since: string; until: string }): Promise<TimeEntries> {
+  /** The same of the private study time (`calendar: 'study'`), of which no type counts as work time. */
+  studyItems: TimeEntryItem[] = [];
+  studySums: TimeSum[] = [];
+  timeQueries: Array<{ since: string; until: string; calendar?: 'study' }> = [];
+  async timeEntries(query: { since: string; until: string; calendar?: 'study' }): Promise<TimeEntries> {
     this.timeQueries.push({ ...query });
-    const items = this.timeItems.filter((e) => e.date >= query.since && e.date <= query.until);
+    const study = query.calendar === 'study';
+    const items = (study ? this.studyItems : this.timeItems).filter((e) => e.date >= query.since && e.date <= query.until);
     return {
       kind: 'tasks.time_entries',
       schema: 1,
       since: query.since,
       until: query.until,
+      ...(study ? { calendar: 'study' } : {}),
       types: FALLBACK_BOOK.types.map((x) => x.name),
-      time_types: [...FALLBACK_BOOK.types],
+      time_types: FALLBACK_BOOK.types.map((x) => (study ? { ...x, counts_as_work: false, reduces_target: false } : x)),
       time_categories: [...FALLBACK_BOOK.categories],
       reasons: ['vacation', 'sick', 'holiday', 'comp_time'],
       items,
-      sums: this.timeSums.filter((x) => (x.date ?? '') >= query.since && (x.date ?? '') <= query.until),
+      sums: (study ? this.studySums : this.timeSums).filter((x) => (x.date ?? '') >= query.since && (x.date ?? '') <= query.until),
       totals: [],
       problems: [],
       incomplete: [],

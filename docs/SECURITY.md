@@ -1060,8 +1060,8 @@ Tested in `device_cut.rs` (`touches_reach_a_phone_with_only_the_plans_and_tasks_
 One data route behind a session (in the security matrix, `crates/hub-testkit/src/subjects/tasks.rs`). It is not released
 for a paired phone: the guard keeps it from a device, and the handler refuses one again with `403 not_for_devices`
 (`server/time.rs`). The query is plain (`parse_query`): two days `YYYY-MM-DD`, both needed and at most 400 apart, an
-area name, one type word of the engine's six, a tag and a source of letters, digits, `_ . -`; anything else is `400`
-before the engine is asked. The answer is the engine's document as it is. The operations `time_add`, `time_set`,
+area name, one type word, a tag and a source of letters, digits, `_ . -`, and the calendar (`work` or `study`, the private
+study time, as closed to a phone as the rest); anything else is `400` before the engine is asked. The answer is the engine's document as it is. The operations `time_add`, `time_set`,
 `time_remove` and `time_import` are in the list of `ops` (`OPS_ALLOWED`) and refused to a phone like every operation it
 is not released for. `time_import` carries a `time-blocks/1` document the person picked: the page reads the file as text
 and checks only its shape (`readBlocksFile`, at most 240 000 bytes); the engine checks every entry (types, times, keys,

@@ -685,6 +685,12 @@ export function timeEntriesParams(q: Map<string, string>): Record<string, unknow
     }
     params[key] = word;
   }
+  // The private study time instead of the work time (capability `time_study`); one read never holds both.
+  const calendar = q.get('calendar');
+  if (calendar !== undefined) {
+    if (calendar !== 'work' && calendar !== 'study') return 'calendar is work or study';
+    params['calendar'] = calendar;
+  }
   return params;
 }
 
@@ -910,7 +916,7 @@ export function createWebHub(deps: HubDeps): WebHub {
       }
       case 'time_entries': {
         // The calendar entries of a window of days (`GET /api/tasks/time_entries`), judged as the hub judges the query.
-        const q = parseQuery(query, ['since', 'until', 'area', 'type', 'tag', 'source']);
+        const q = parseQuery(query, ['since', 'until', 'area', 'type', 'tag', 'source', 'calendar']);
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);
         const params = timeEntriesParams(q);
         return typeof params === 'string' ? errorBody(400, 'bad_query', params) : passOn('time_entries', params);

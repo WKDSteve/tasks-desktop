@@ -5,7 +5,8 @@
   import { translate, type Key } from '../lib/i18n';
   import { categoryLabel, colourClass, MARKED_TYPES, typeGroups, typeLabel } from '../lib/timeTypes';
 
-  let { app }: { app: App } = $props();
+  // `study`: the private study time is on view too
+  let { app, study = false }: { app: App; study?: boolean } = $props();
   const t = (key: Key) => translate(app.lang, key);
   const groups = $derived(typeGroups(app.timeBook).filter((g) => g.category !== null));
 </script>
@@ -25,6 +26,12 @@
       {/each}
     </span>
   {/each}
+  {#if study}
+    <span class="group tc-study" data-time-legend-study>
+      <span class="swatch" aria-hidden="true"></span>
+      <span class="item"><b class="mark" aria-hidden="true">{t('time.mark.study')}</b> {t('time.legend.study')}</span>
+    </span>
+  {/if}
   {#if app.canOpenTime}
     <span class="group" data-time-legend-open>
       <span class="swatch open" aria-hidden="true"></span>

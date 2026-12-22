@@ -10,7 +10,9 @@
 use super::*;
 
 /// The keys of the query of `time_entries`.
-const TIME_QUERY: [&str; 6] = ["since", "until", "area", "type", "tag", "source"];
+const TIME_QUERY: [&str; 7] = [
+    "since", "until", "area", "type", "tag", "source", "calendar",
+];
 
 /// The longest window, in days (the engine's `MAX_DAYS`).
 const MAX_DAYS: i64 = 400;
@@ -89,6 +91,13 @@ pub(super) fn time_request(query: Option<&str>) -> Result<serde_json::Value, &'s
         }
         request.insert("source".to_owned(), json!(source));
     }
+    if let Some(calendar) = params.get("calendar") {
+        // the private study time instead of the work time (capability `time_study`); one read never holds both
+        if calendar != "work" && calendar != "study" {
+            return Err("calendar is work or study");
+        }
+        request.insert("calendar".to_owned(), json!(calendar));
+    }
     Ok(serde_json::Value::Object(request))
 }
 
@@ -118,7 +127,7 @@ fn live_minute(request: &serde_json::Value, today: &str, minute: &str) -> String
     }
 }
 
-/// `GET /api/tasks/time_entries?since=&until=&area=&type=&tag=&source=`: the calendar entries of the window
+/// `GET /api/tasks/time_entries?since=&until=&area=&type=&tag=&source=&calendar=`: the calendar entries of the window
 /// (`tasks.time_entries`). A window is always named on both ends, so the answer is held for the state of the vault and
 /// the changes of the day files seen ([`time_key`]).
 pub(super) async fn time_entries(
@@ -279,6 +288,8 @@ mod tests {
         );
         // the filters of the entries are no keys of the figures
         assert!(stats_request(Some("since=2026-12-01&until=2026-12-01&type=work")).is_err());
+        // the figures know the work time only: no calendar is chosen for them
+        assert!(stats_request(Some("since=2026-12-01&until=2026-12-01&calendar=study")).is_err());
         // a value that would smuggle a key of its own in is refused before a query is made of it
         assert_eq!(
             stats_request(Some("since=2026-12-01%26type%3Dwork&until=2026-12-01")),
@@ -326,6 +337,21 @@ mod tests {
             time_request(Some("since=2026-12-01&until=2026-12-01&type=flex_time")),
             Ok(json!({ "since": "2026-12-01", "until": "2026-12-01", "type": "flex_time" }))
         );
+        // the private study time is asked for by its name, and only the two calendars of the engine are
+        for calendar in ["work", "study"] {
+            assert_eq!(
+                time_request(Some(&format!(
+                    "since=2026-12-01&until=2026-12-01&calendar={calendar}"
+                ))),
+                Ok(json!({ "since": "2026-12-01", "until": "2026-12-01", "calendar": calendar }))
+            );
+        }
+        for bad in ["calendar=meetings", "calendar=Study", "calendar="] {
+            assert!(
+                time_request(Some(&format!("since=2026-12-01&until=2026-12-01&{bad}"))).is_err(),
+                "{bad}"
+            );
+        }
         for bad in ["type=a/b".to_owned(), format!("type={}", "a".repeat(41))] {
             assert_eq!(
                 time_request(Some(&format!("since=2026-12-01&until=2026-12-01&{bad}"))),

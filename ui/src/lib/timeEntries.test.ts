@@ -4,6 +4,7 @@ import { coverWords } from './coverWords';
 import {
   coverOf,
   emptyForm,
+  emptyStudyForm,
   endFollowingStart,
   entryOf,
   formOf,
@@ -221,6 +222,31 @@ describe('the form of an entry', () => {
   });
 });
 
+describe('the form of private study time and of a learning path', () => {
+  const D = '2026-12-01';
+  const study = item(`Zeit/STUDY/${D}#1`, D, '18:00', '19:00', { type: 'training', path: 'pub/os#fork' });
+
+  it('starts as further training in the study time', () => {
+    expect(emptyStudyForm('Zeit', D)).toEqual({ ...emptyForm('Zeit', D), type: 'training', study: true });
+  });
+
+  it('reads the calendar from the id and keeps the path, also for an entry added anew on another day', () => {
+    expect(formOf(study)).toMatchObject({ study: true, path: 'pub/os#fork' });
+    expect(entryOf(formOf(study))).toMatchObject({ path: 'pub/os#fork' });
+    const work = formOf(item(`Zeit/${D}#1`, D, '09:00', '10:00'));
+    expect(work).not.toHaveProperty('study');
+    expect(work).not.toHaveProperty('path');
+    expect(entryOf({ ...work, path: '' })).not.toHaveProperty('path');
+  });
+
+  it('patches the path only when it changed, null takes it away', () => {
+    const form = formOf(study);
+    expect(patchOf(study, form)).toBeNull();
+    expect(patchOf(study, { ...form, path: 'pub/os' })).toEqual({ path: 'pub/os' });
+    expect(patchOf(study, { ...form, path: '' })).toEqual({ path: null });
+  });
+});
+
 describe('readBlocksFile', () => {
   it('takes a time-blocks/1 document and counts its days and entries', () => {
     const text = JSON.stringify({
@@ -344,6 +370,14 @@ describe('what of an entry does not count (coverOf)', () => {
 
   it('takes the word of the engine, not the overlap: an import over a hand entry it does not cover is not covered', () => {
     expect(coverOf(imp({ counted: 60 }), [hand])).toBeNull();
+  });
+
+  it('never names an entry of the other calendar: study time takes nothing from work time', () => {
+    const date = '2026-12-01';
+    const e = item(`Zeit/${date}#1`, date, '10:00', '11:00', { minutes: 60, counted: 30, source: 'x' });
+    const hand = { minutes: 60, counted: 60 };
+    expect(coverOf(e, [e, item(`Zeit/${date}#2`, date, '10:30', '11:30', hand)])?.by).toHaveLength(1);
+    expect(coverOf(e, [e, item(`Zeit/STUDY/${date}#1`, date, '10:30', '11:30', hand)])?.by).toHaveLength(0);
   });
 
   it('says how much of a partly covered entry counts', () => {
