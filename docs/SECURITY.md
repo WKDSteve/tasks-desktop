@@ -1396,6 +1396,18 @@ generated `index.html` (`appkit_hub::browser::open_index_html`: the fixed file n
 it, the link built there; the node only as the fragment `#tab=tree&id=<node>`, at most 128 bytes, encoded). Not for a
 phone (`403 not_for_devices`, `hub-testkit/tests/it/devices.rs`), not on the work machine.
 
+## Reports (`GET /api/tasks/reports`, `report`)
+
+Two data routes behind a session. A paired phone (`MOB-02`, released at `read`, for the reader of the phone page) gets
+them cut (`device_cut::reports`, `device_cut::report`): the list holds only the reports and reference works of a `public`
+or `internal` area, each with its id, area, kind, title and day, no path and no files, and says only that a folder
+could not be read (`partial`), not which. One report of another area, or a list asked for such an area, is `404` before
+the engine is asked. The engine's table of references names ids of every area and says of each that it exists: of it a
+phone gets the tasks and reports of released areas, nothing else (no file, no rule, no commit). The text is given as it
+is, like the text of a task: what somebody wrote there about another area is in it. The files of a report and the rules
+stay on the PC. Tested in `devices.rs`,
+`a_phone_reads_the_reports_of_released_areas_without_the_references_it_may_not_know`.
+
 ## Files of a report (`GET /api/tasks/report_file`, `POST /api/tasks/report_file_reveal`)
 
 The file view of the tab Documents. A data route behind a session, not for a paired phone (the guard keeps it from a

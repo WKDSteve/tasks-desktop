@@ -1515,8 +1515,13 @@ pub(super) async fn activity(State(st): State<Arc<Shared>>, RawQuery(query): Raw
 }
 
 /// `GET /api/tasks/reports?area=&kind=`: the reports and reference works of the vault or an area, by area and newest
-/// first (capability `reports`). The page of the PC only: a phone has no route to them.
-pub(super) async fn reports(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+/// first (capability `reports`). A phone gets those of the released areas, cut (`device_cut::reports`).
+pub(super) async fn reports(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    let device = is_device(caller.as_deref());
     let params = match parse_query(query.as_deref(), &["area", "kind"]) {
         Ok(p) => p,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
@@ -1536,6 +1541,14 @@ pub(super) async fn reports(State(st): State<Arc<Shared>>, RawQuery(query): RawQ
             "kind is report or reference",
         );
     }
+    // An area a phone may not see is no area at all, and the engine is not asked: its empty list would tell it is there.
+    if device
+        && params
+            .get("area")
+            .is_some_and(|area| !device_cut::released(&st.rt().classes, area))
+    {
+        return not_found();
+    }
     let mut request = serde_json::Map::new();
     for key in ["area", "kind"] {
         if let Some(value) = params.get(key) {
@@ -1543,7 +1556,12 @@ pub(super) async fn reports(State(st): State<Arc<Shared>>, RawQuery(query): RawQ
         }
     }
     let request = serde_json::Value::Object(request);
-    match ask(&st, Calls::Reports, Some(&request)).await {
+    match ask_as(&st, device, Calls::Reports, Some(&request)).await {
+        Ok(reply) if device => {
+            let doc = serde_json::from_str::<serde_json::Value>(&reply.text).unwrap_or_default();
+            let cut = device_cut::reports(&st.rt().classes, &doc);
+            json_response(StatusCode::OK, cut.to_string(), None)
+        }
         Ok(reply) => json_response(StatusCode::OK, reply.text, None),
         Err(response) => response,
     }
@@ -1566,8 +1584,14 @@ pub(super) fn valid_report_id(id: &str) -> bool {
 }
 
 /// `GET /api/tasks/report?id=<area>/<name>`: one report or reference work with its text and the table of its references
-/// that lead somewhere (capability `reports`). The page of the PC only.
-pub(super) async fn report(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+/// that lead somewhere (capability `reports`). A phone gets one of a released area, cut (`device_cut::report`): another
+/// one is not there, and the engine is not asked for it.
+pub(super) async fn report(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    let device = is_device(caller.as_deref());
     let params = match parse_query(query.as_deref(), &["id"]) {
         Ok(p) => p,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
@@ -1579,7 +1603,16 @@ pub(super) async fn report(State(st): State<Arc<Shared>>, RawQuery(query): RawQu
             "id must be <area>/<name>",
         );
     };
-    match ask(&st, Calls::Report, Some(&json!({ "id": id }))).await {
+    if device && !device_cut::released_id(&st.rt().classes, id) {
+        return not_found();
+    }
+    match ask_as(&st, device, Calls::Report, Some(&json!({ "id": id }))).await {
+        Ok(reply) if device => {
+            let doc = serde_json::from_str::<serde_json::Value>(&reply.text).unwrap_or_default();
+            device_cut::report(&st.rt().classes, &doc).map_or_else(not_found, |cut| {
+                json_response(StatusCode::OK, cut.to_string(), None)
+            })
+        }
         Ok(reply) => json_response(StatusCode::OK, reply.text, None),
         Err(response) => response,
     }
@@ -3583,6 +3616,10 @@ pub(super) fn guard_rules() -> GuardRules {
     .with_device_route(crate::IDENTITY.route("contacts"), Level::Read)
     .with_device_route(crate::IDENTITY.route("contact"), Level::Read)
     .with_device_route(crate::IDENTITY.route("path"), Level::Read)
+    // The reports and reference works of the released areas, cut for a phone (`device_cut::reports`,
+    // `device_cut::report`): the list and the reader, not the files beside a report nor the rules.
+    .with_device_route(crate::IDENTITY.route("reports"), Level::Read)
+    .with_device_route(crate::IDENTITY.route("report"), Level::Read)
     // The milestone a notice `milestone` names, of a released area, cut (`device_cut::milestone`).
     .with_device_route(crate::IDENTITY.route("milestone"), Level::Read)
     // The page Lernen of the phone: the next steps and the series of the released areas (`learn::read_for`).

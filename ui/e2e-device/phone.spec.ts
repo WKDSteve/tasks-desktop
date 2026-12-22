@@ -456,6 +456,40 @@ test('a milestone opened as from its notice: the congratulation with its title a
   }
 });
 
+test('a report: found in the list, its text with a table, an open task it names opens here', async () => {
+  const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'reports', '2026-12-20_device-report-d001.md');
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    [
+      '# Device report d001',
+      '',
+      'Next is `lib.nvim/device-capture-d001`.',
+      '',
+      '| Step | ms |',
+      '| --- | --- |',
+      '| read | 12 |',
+      '',
+    ].join('\n'),
+  );
+  try {
+    await page.getByRole('button', { name: 'Today', exact: true }).click();
+    await page.getByTestId('open-reports').click();
+    await page.getByTestId('reports-search').fill('d001');
+    await page.locator('[data-report="lib.nvim/2026-12-20_device-report-d001"]').click();
+    await expect(page.getByTestId('report-title')).toHaveText('Device report d001');
+    const text = page.getByTestId('report-text');
+    await expect(text.getByRole('cell', { name: '12' })).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await text.locator('a[data-ref-kind="task"]').click();
+    await expect(page.getByTestId('task-title')).toHaveText('Device capture d001');
+    await page.getByRole('button', { name: /^←/ }).click();
+    await expect(page.getByTestId('report-title')).toHaveText('Device report d001');
+  } finally {
+    await removeFile(file);
+  }
+});
+
 test('offline, a new task waits and is sent when the PC is back', async () => {
   await reachable(false);
   await create('Device offline d004');

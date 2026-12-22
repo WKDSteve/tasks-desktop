@@ -341,6 +341,8 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         "/api/tasks/done_preview?id=alpha.nvim/t1",
         "/api/tasks/device",
         "/api/tasks/finished",
+        "/api/tasks/reports",
+        "/api/tasks/report?id=alpha.nvim/x",
     ] {
         let (status, doc) = r.send("GET", path, &phone, "").await;
         assert_eq!(status, 200, "{path}: {doc}");
@@ -363,8 +365,7 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         ("GET", "/api/tasks/search?q=a"),
         ("GET", "/api/tasks/history"),
         ("GET", "/api/tasks/activity"),
-        ("GET", "/api/tasks/reports"),
-        ("GET", "/api/tasks/report"),
+        ("GET", "/api/tasks/report_file?id=alpha.nvim/x&file=a.csv"),
         ("GET", "/api/tasks/rule"),
         ("GET", "/api/tasks/engine_vars"),
         ("POST", "/api/tasks/engine_vars"),
@@ -874,6 +875,99 @@ async fn a_phone_reads_the_contacts_of_released_areas_and_writes_them_only_where
     }
     let (status, doc) = r.op(&phone, &new("secret-area")).await;
     assert_eq!(status, 404, "{doc}");
+}
+
+/// The reports reach a phone cut: those of released areas, without paths and files; the table of references of one names
+/// ids of every area, so only the tasks and reports of released areas stay in it.
+#[tokio::test]
+async fn a_phone_reads_the_reports_of_released_areas_without_the_references_it_may_not_know() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let entry = |id: &str, area: &str| {
+        json!({ "id": id, "area": area, "kind": "report", "title": "Spike", "date": "2026-01-10",
+                "file": format!("{area}/ROADMAP/reports/x.md"), "files": ["x-data/a.csv"] })
+    };
+    let list = json!({ "items": [entry("alpha.nvim/r1", "alpha.nvim"), entry("secret-area/r2", "secret-area"),
+                                 entry("secret-area/r3", "alpha.nvim"), entry("alpha.nvim/r4", "secret-area"),
+                                 entry("beta.nvim/r5", "beta.nvim")],
+                       "incomplete": ["secret-area/ROADMAP/reports"] });
+    let one = |id: &str, area: &str| {
+        json!({ "report": entry(id, area), "text": "# Spike\n\nSee `alpha.nvim/t1`.\n", "text_truncated": false,
+                "refs": [
+                    { "raw": "alpha.nvim/t1", "kind": "task", "target": "alpha.nvim/t1", "done": true },
+                    { "raw": "secret-area/plan", "kind": "task", "target": "secret-area/plan" },
+                    { "raw": "../x.md", "kind": "report", "target": "secret-area/r2" },
+                    { "raw": "beta.nvim/loose", "kind": "task", "target": "beta.nvim/loose" },
+                    { "raw": "alpha.nvim/r4", "kind": "report", "target": "alpha.nvim/r4" },
+                    { "raw": "x-data/a.csv", "kind": "file", "target": "alpha.nvim/ROADMAP/reports/x-data/a.csv" },
+                    { "raw": "ABC-12", "kind": "rule", "target": "ABC-12", "ruleset": "work" },
+                    { "raw": "x@abcdef1", "kind": "commit", "repo": "x", "sha": "abcdef1" } ] })
+    };
+    let r = Rig::new("reports").await;
+    r.merge("reports", &list);
+    r.merge("report", &one("alpha.nvim/r1", "alpha.nvim"));
+    let (_, phone) = r.phone().await;
+    let (status, doc) = r.send("GET", "/api/tasks/reports", &phone, "").await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(
+        doc["items"],
+        json!([{ "id": "alpha.nvim/r1", "area": "alpha.nvim", "kind": "report", "title": "Spike", "date": "2026-01-10" }]),
+        "{doc}"
+    );
+    assert_eq!(doc["partial"], true, "{doc}");
+    assert_eq!(tells_secret(&doc), None, "{doc}");
+
+    let (status, doc) = r
+        .send("GET", "/api/tasks/report?id=alpha.nvim/r1", &phone, "")
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(tells_secret(&doc), None, "{doc}");
+    assert_eq!(doc["text"], "# Spike\n\nSee `alpha.nvim/t1`.\n", "{doc}");
+    assert_eq!(
+        doc["refs"],
+        json!([{ "raw": "alpha.nvim/t1", "kind": "task", "target": "alpha.nvim/t1", "done": true },
+               { "raw": "alpha.nvim/r4", "kind": "report", "target": "alpha.nvim/r4" }]),
+        "{doc}"
+    );
+    for word in ["ROADMAP", "a.csv", "ABC-12", "beta.nvim"] {
+        assert!(!doc.to_string().contains(word), "{word} in {doc}");
+    }
+
+    // A report or an area it may not see is one that is not there, and the engine is not asked.
+    let calls = |method: &str| {
+        std::fs::read_to_string(r._dir.join("vault").join(format!(".fake-calls-{method}")))
+            .unwrap_or_default()
+    };
+    let before = (calls("reports"), calls("report"));
+    for path in [
+        "report?id=secret-area/r2",
+        "report?id=beta.nvim/r5",
+        "report?id=nope/r1",
+        "reports?area=secret-area",
+        "reports?area=nope",
+    ] {
+        let (status, doc) = r
+            .send("GET", &format!("/api/tasks/{path}"), &phone, "")
+            .await;
+        assert_eq!(
+            (status, doc["error"]["code"].clone()),
+            (404, json!("not_found")),
+            "{path}: {doc}"
+        );
+    }
+    assert!(
+        !before.0.is_empty() && !before.1.is_empty(),
+        "they are counted"
+    );
+    assert_eq!((calls("reports"), calls("report")), before);
+
+    // The page of the PC reads them whole.
+    let pc = r.pc().await;
+    let (_, doc) = r.send("GET", "/api/tasks/reports", &pc, "").await;
+    assert_eq!(doc["items"].as_array().unwrap().len(), 5, "{doc}");
+    let (_, doc) = r
+        .send("GET", "/api/tasks/report?id=alpha.nvim/r1", &pc, "")
+        .await;
+    assert_eq!(doc["refs"].as_array().unwrap().len(), 8, "{doc}");
 }
 
 /// A phone pages the contacts after the cut, not the engine's list over all areas: 150 contacts of a private area that

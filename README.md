@@ -316,8 +316,9 @@ paths (`paths`, `path`, cut to what is a path's own, with its stage and what it 
 without its id; a point is ticked with `node_set`), the next learning steps and
 the series of the learning figures for its page Lernen (`learn_next`, `learn_history`, asked of the engine for the
 released areas alone and cut), the meetings (`meetings`,
-`meeting`, cut by the class of their area; a line of the minutes is written with `meeting_capture`) and the milestone a
-notice names (`milestone`, its released members by name, any other as `hidden` with its state; its `## Verlauf` stays
+`meeting`, cut by the class of their area; a line of the minutes is written with `meeting_capture`), the reports and
+reference works of the released areas (`reports`, `report`, without files, rules, commits and references into another
+area) and the milestone a notice names (`milestone`, its released members by name, any other as `hidden` with its state; its `## Verlauf` stays
 on the PC). Everything else, the choice of vault among it, answers a phone `403 not_for_devices`.
 
 The hub also cuts what these routes tell a phone (`MOB-02`, the hub cuts, never the phone): only the areas of the
@@ -577,8 +578,9 @@ own, a CSP that lets it run no script and fetch nothing. Office files and archiv
 the hub, *Show in folder*. A code block of a report or of a task's text (` ```json `, ` ```lua `, ...) is coloured the
 same way. The engine finds the rules-vault by its setting `reports.rules_vault` or by
 `RULES_VAULT`, which the hub passes on (Options > *Engine variables ...*). Both views are in the web variant too; there
-a rule id stays text (the browser has no rules-vault). The page reads them through these routes (a session needed, not
-for a paired phone):
+a rule id stays text (the browser has no rules-vault). The page reads them through these routes (a session needed; a
+paired phone gets the first two, cut to the released areas and without files, rules and commits, for its own reader, and
+not the rest):
 
 - `GET /api/tasks/reports?area=&kind=report|reference`: the documents of the vault or of an area.
 - `GET /api/tasks/report?id=<area>/<name>` (a reference work: `<area>/ref/<name>`): one document with its text, its

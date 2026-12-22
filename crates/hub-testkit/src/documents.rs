@@ -26,8 +26,8 @@
 //! * `agent_answer`: one section `## Prüfung` whose text is the `output` it was given, and a follow-up when the output
 //!   says `follow-up`; an output `broken` is refused (`invalid_argument`);
 //! * `.fake-calls-areas`, `.fake-calls-next`, `.fake-calls-contacts`, `.fake-calls-finished`, `.fake-calls-time_stats`,
-//!   `.fake-calls-time_by_path`, `.fake-calls-time_entries`: every question of that name is counted, one line
-//!   each with what it was asked (only in a vault with `.fake-n`);
+//!   `.fake-calls-time_by_path`, `.fake-calls-time_entries`, `.fake-calls-reports`, `.fake-calls-report`:
+//!   every question of that name is counted, one line each with what it was asked (only in a vault with `.fake-n`);
 //! * `.fake-check-ms`, `.fake-check-done`, `.fake-check-fail`: a `check` takes that long, leaves a
 //!   note when it ran to its end, or fails;
 //! * `.fake-ops-conflict`: every operation of `ops` is refused with `conflict` (the file changed
@@ -109,6 +109,8 @@ fn tasks_before(call: &Call<'_>) {
             | "learn_next"
             | "learn_history"
             | "contacts"
+            | "reports"
+            | "report"
             | "finished"
             | "time_stats"
             | "time_by_path"

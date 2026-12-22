@@ -549,6 +549,65 @@ pub(crate) fn code_places(doc: &Value) -> Value {
     Value::Object(out)
 }
 
+/// The fields of a report in the list: no path of the vault, no files beside it (a phone has no file view).
+const REPORT_FIELDS: &[&str] = &["id", "area", "kind", "title", "date"];
+
+/// A report of a released area, cut to what the phone shows. The area is the one of the id; an entry that names another
+/// one is not given.
+fn report_entry(classes: &AreaPolicy, entry: &Value) -> Option<Value> {
+    let id = entry["id"].as_str()?;
+    if !released_id(classes, id) || entry["area"].as_str() != area_of(id) {
+        return None;
+    }
+    Some(Value::Object(copy(entry, REPORT_FIELDS)))
+}
+
+/// `tasks.reports` for a phone: the reports and reference works of the released areas, in the order of the engine.
+/// `partial` says that a folder could not be read, not which one.
+pub(crate) fn reports(classes: &AreaPolicy, doc: &Value) -> Value {
+    let mut out = copy(doc, HEAD_FIELDS);
+    let items: Vec<Value> = doc["items"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter_map(|entry| report_entry(classes, entry))
+        .collect();
+    out.insert("items".to_owned(), Value::Array(items));
+    let partial = doc["incomplete"]
+        .as_array()
+        .is_some_and(|list| !list.is_empty());
+    out.insert("partial".to_owned(), Value::Bool(partial));
+    Value::Object(out)
+}
+
+/// `tasks.report` for a phone, or `None` (the hub answers `not_found`) when it is not of a released area. Of its table
+/// of references only the tasks and reports of released areas: the table names ids of every area, and says of each that
+/// it exists. A file, a rule or a commit leads nowhere on a phone. The text is the report's own, as the text of a task.
+pub(crate) fn report(classes: &AreaPolicy, doc: &Value) -> Option<Value> {
+    let entry = report_entry(classes, &doc["report"])?;
+    let mut out = copy(doc, HEAD_FIELDS);
+    out.insert("report".to_owned(), entry);
+    for field in ["text", "text_truncated", "refs_truncated"] {
+        if let Some(value) = doc.get(field) {
+            out.insert(field.to_owned(), value.clone());
+        }
+    }
+    let refs: Vec<Value> = doc["refs"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter(|r| {
+            matches!(r["kind"].as_str(), Some("task" | "report"))
+                && r["target"]
+                    .as_str()
+                    .is_some_and(|id| released_id(classes, id))
+        })
+        .map(|r| Value::Object(copy(r, &["raw", "kind", "target", "done"])))
+        .collect();
+    out.insert("refs".to_owned(), Value::Array(refs));
+    Some(Value::Object(out))
+}
+
 /// `tasks.donepreview` for a phone, or `None` when the task is not of a released area. What finishing it frees is told
 /// only for released areas; a plan or project it closes only when every area of it is released (the snapshot of the
 /// phone names those).
