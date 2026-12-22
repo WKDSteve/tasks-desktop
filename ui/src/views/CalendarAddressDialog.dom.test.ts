@@ -81,13 +81,26 @@ describe('the calendar address in the local network', () => {
   });
 
   it('keeps an address this PC does not have now as the choice, and says why it does not answer', async () => {
-    const { root } = await show({ feed, net: { at: '10.0.0.7', choices: [], error: 'this PC does not have it', listening: false } });
+    const { root } = await show({ feed, net: { at: '10.0.0.7', choices: [], error: 'this PC does not have it', elsewhere: false, listening: false } });
     expect(root.querySelector<HTMLInputElement>('[data-time-feed-net-choice="10.0.0.7"]')!.checked).toBe(true);
     expect(root.querySelector('[data-time-feed-net-error]')!.textContent).toContain('this PC does not have it');
   });
 
+  it('says that it was chosen in another network, and is opened to this one with the button alone', async () => {
+    const { m, root } = await show({
+      feed,
+      net: { at: '192.168.1.5', choices: [{ address: '192.168.1.5', name: 'WLAN' }], error: 'not chosen here', elsewhere: true, listening: false },
+    });
+    expect(root.querySelector('[data-time-feed-net-elsewhere]')!.textContent).toContain('192.168.1.5');
+    expect(root.querySelector('[data-time-feed-net-error]')).toBeNull();
+    await press(root, '[data-time-feed-net-save]');
+    expect(m.hub.timeFeedOrders).toEqual([{ net: '192.168.1.5' }]);
+    expect(root.querySelector('[data-time-feed-net-elsewhere]')).toBeNull();
+    expect(root.querySelector<HTMLButtonElement>('[data-time-feed-net-save]')!.disabled).toBe(true);
+  });
+
   it('is not said to answer while its listener holds no port', async () => {
-    const { root } = await show({ feed, net: { at: '192.168.1.5', choices: [{ address: '192.168.1.5', name: 'WLAN' }], error: null, listening: false } });
+    const { root } = await show({ feed, net: { at: '192.168.1.5', choices: [{ address: '192.168.1.5', name: 'WLAN' }], error: null, elsewhere: false, listening: false } });
     expect(root.querySelector('[data-time-feed-net-on]')).toBeNull();
     expect(root.querySelector('[data-time-feed-net-wait]')).not.toBeNull();
   });

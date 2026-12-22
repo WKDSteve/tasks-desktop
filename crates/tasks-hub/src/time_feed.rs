@@ -8,13 +8,15 @@
 //!
 //! - it binds `127.0.0.1` only (`SRV-01`); another machine cannot reach it. **On a second word of the person** it answers
 //!   at one address of this PC in the local network too (`crate::net_address`), the one that was chosen: never at
-//!   `0.0.0.0` or a public address, and only programs that ask from a private address. That way is plain `http`, so
-//!   the page says that whoever reads along in that network learns the address;
+//!   `0.0.0.0` or a public address, and only programs that ask from a private address. The word holds for the network
+//!   it was given in: with the same address in another one, or in one that cannot be told, it does not answer there until
+//!   the person chooses again. That way is plain `http`, so the page says that whoever reads along in that network learns
+//!   the address;
 //! - the address holds a token of 256 random bits. The token is a secret: it is in the keyring of the system only, never
 //!   in the settings, a log or an error; a new one makes the old address dead at once;
 //! - whatever is not the address (another path, another `Host`, a page of another site) gets the same `404`;
-//! - a request is one head of at most 8 KiB within 10 s, at most 8 connections at a time, at most 60 answers a minute,
-//!   and the engine is asked only when an entry changed or an hour began.
+//! - a request is one head of at most 8 KiB within 10 s, at most 8 connections at a time (2 of them for one device of the
+//!   network), at most 60 answers a minute, and the engine is asked only when an entry changed or an hour began.
 
 use std::collections::{BTreeMap, HashMap};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -41,10 +43,15 @@ const HEAD_TIME: Duration = Duration::from_secs(10);
 /// How long a program may take to read the answer.
 const WRITE_TIME: Duration = Duration::from_secs(30);
 const MAX_CONNECTIONS: usize = 8;
+/// How many of these one sender in the local network may hold. A calendar program needs one at a time (each answer ends
+/// its connection); the second is for another program of the same device, or for one whose old connection still hangs.
+/// So one device that says nothing leaves six places to the others.
+const MAX_PER_SENDER: usize = 2;
 /// Answers a minute; what is refused for its address is counted apart, so that it does not use up those of the program
 /// that subscribed.
 const MAX_ANSWERS: usize = 60;
-/// How long until a port that was taken is tried again.
+/// How long until a port that was taken is tried again, and how often it is looked whether the network is still the one
+/// that was chosen.
 const AGAIN: Duration = Duration::from_secs(15);
 
 /// What the person chooses; the rest of the address is the hub's.
@@ -76,6 +83,10 @@ pub struct Feed {
     /// The address of this PC in the local network where it answers too; none (as at first): on this PC only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub net: Option<Ipv4Addr>,
+    /// The mark of the network that address was chosen in (`mark`); none beside a `net`: chosen by a hub that did not
+    /// tell networks apart, so it has to be chosen again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub net_mark: Option<String>,
     #[serde(flatten)]
     pub wish: Wish,
 }
@@ -153,6 +164,50 @@ fn gone(ip: Ipv4Addr) -> String {
     format!("this PC does not have the address {ip} in a local network now")
 }
 
+/// What the settings keep of a network, for the feed `id`: a hash, so that they do not name the router.
+fn mark(id: &str, network: &str) -> String {
+    hex(&Sha256::digest(format!("{id} {network}"))[..16])
+}
+
+/// Why the feed does not answer in the local network it is asked to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Astray {
+    /// This PC does not have the address now.
+    Gone(Ipv4Addr),
+    /// It has it, but which network that is cannot be told.
+    Unknown(Ipv4Addr),
+    /// It has it in another network than the one it was chosen in.
+    Elsewhere(Ipv4Addr),
+}
+
+impl Astray {
+    fn say(self) -> String {
+        match self {
+            Self::Gone(ip) => gone(ip),
+            Self::Unknown(ip) => format!(
+                "the network of {ip} is not recognised now (its router does not say who it is), so nothing is opened there"
+            ),
+            Self::Elsewhere(ip) => format!(
+                "{ip} was not chosen in this network: choose it again to let the address answer here"
+            ),
+        }
+    }
+}
+
+/// Is this PC, with the addresses `now`, at `ip` in the network with this `mark`?
+fn stands(id: &str, ip: Ipv4Addr, kept: Option<&str>, now: &[NetAddress]) -> Result<(), Astray> {
+    let here = now
+        .iter()
+        .find(|a| a.address == ip)
+        .ok_or(Astray::Gone(ip))?;
+    let network = here.network.as_deref().ok_or(Astray::Unknown(ip))?;
+    if kept == Some(mark(id, network).as_str()) {
+        Ok(())
+    } else {
+        Err(Astray::Elsewhere(ip))
+    }
+}
+
 impl TimeFeed {
     #[must_use]
     pub fn new(
@@ -177,9 +232,12 @@ impl TimeFeed {
         self
     }
 
-    /// Is `ip` an address of this PC in a local network now? Blocking.
-    fn has(&self, ip: Ipv4Addr) -> bool {
-        (self.addresses)().iter().any(|a| a.address == ip)
+    /// Is this PC now in the network `feed` was opened to, with that address? Also so when it was opened to none.
+    /// Blocking.
+    fn at_home(&self, feed: &Feed) -> Result<(), Astray> {
+        feed.net.map_or(Ok(()), |ip| {
+            stands(&feed.id, ip, feed.net_mark.as_deref(), &(self.addresses)())
+        })
     }
 
     fn told(&self) -> std::sync::MutexGuard<'_, HashMap<String, Told>> {
@@ -298,6 +356,7 @@ impl TimeFeed {
                 id,
                 port,
                 net: None,
+                net_mark: None,
                 wish,
             };
             file.app.time_feed.insert(vault.to_owned(), feed);
@@ -314,24 +373,37 @@ impl TimeFeed {
         Ok(())
     }
 
-    /// Let the feed of `vault` answer at `net` of the local network too, or on this PC only (none). Blocking.
+    /// Let the feed of `vault` answer at `net` too, in the local network this PC has that address in now, or on this PC
+    /// only (none). Blocking.
     ///
     /// # Errors
     ///
-    /// Nothing was changed: the feed is off, or this PC has no such address in a local network.
+    /// Nothing was changed: the feed is off, this PC has no such address in a local network, or that network cannot be
+    /// told from others.
     pub fn net(&self, vault: &str, net: Option<Ipv4Addr>) -> Result<(), Refused> {
-        if net.is_some_and(|ip| !self.has(ip)) {
-            return Err(Refused::Bad(
-                "this PC has no such address in a local network",
-            ));
-        }
+        let network = match net {
+            None => None,
+            Some(ip) => {
+                let here = (self.addresses)()
+                    .into_iter()
+                    .find(|a| a.address == ip)
+                    .ok_or(Refused::Bad(
+                        "this PC has no such address in a local network",
+                    ))?;
+                Some(here.network.ok_or(Refused::Bad(
+                    "this network is not recognised (it has no router, or one that does not say who it is), so the address cannot be opened to it alone",
+                ))?)
+            }
+        };
         let _gate = self.gate.blocking_lock();
         let mut file = self.load()?;
         let feed = file.app.time_feed.get_mut(vault).ok_or(Refused::Off)?;
-        if feed.net == net {
+        let net_mark = network.map(|n| mark(&feed.id, &n));
+        if feed.net == net && feed.net_mark == net_mark {
             return Ok(());
         }
         feed.net = net;
+        feed.net_mark = net_mark;
         crate::config::save_file(&self.dir, &file).map_err(Refused::Failed)?;
         self.changed(vault);
         Ok(())
@@ -394,20 +466,18 @@ impl TimeFeed {
         let told = self.told().get(vault).cloned().unwrap_or_default();
         let choices = (self.addresses)();
         let net = feed.as_ref().and_then(|f| f.net);
-        // an address the router gave to this PC once, and now another one: said at once, not at the next try
-        let net_error = net.and_then(|ip| {
-            if choices.iter().any(|c| c.address == ip) {
-                told.net_error
-            } else {
-                Some(gone(ip))
-            }
-        });
+        // another address or another network than the one that was chosen: said at once, not at the next try
+        let astray = feed
+            .as_ref()
+            .and_then(|f| stands(&f.id, f.net?, f.net_mark.as_deref(), &choices).err());
+        let net_error = net.and_then(|_| astray.map(Astray::say).or(told.net_error));
         Ok(json!({
             "net": {
                 "at": net,
                 "choices": choices,
                 "listening": net.is_some() && told.net_up && net_error.is_none(),
                 "error": net_error,
+                "elsewhere": matches!(astray, Some(Astray::Elsewhere(_))),
             },
             "feed": feed.map(|f| f.wish),
             "keyring": self.has_keyring(),
@@ -441,7 +511,6 @@ impl TimeFeed {
             let again = match plan {
                 Ok(None) => None,
                 Ok(Some((feed, token))) => {
-                    let net = feed.net;
                     let desk = Arc::new(Desk {
                         owner: Arc::clone(&self),
                         engine: Arc::clone(&engine),
@@ -458,7 +527,7 @@ impl TimeFeed {
                             self.tell_net(&vault, Some(why.clone()));
                             self.tell(&vault, Some(why));
                         }
-                        () = listen_net(desk, net) => {}
+                        () = listen_net(desk) => {}
                         _ = changes.changed() => continue,
                     }
                     Some(AGAIN)
@@ -542,25 +611,89 @@ fn is_near(peer: SocketAddr) -> bool {
     matches!(peer.ip(), IpAddr::V4(ip) if ip.is_loopback() || ip.is_private())
 }
 
-/// Listen at `net` for as long as this runs, tried again when it fails: the network may come later than the hub, or be
-/// another one for a while. Without `net` it waits for ever.
-async fn listen_net(desk: Arc<Desk>, net: Option<Ipv4Addr>) {
-    let Some(ip) = net else {
+/// Listen in the local network that was chosen for as long as this runs, tried again when it fails: the network may come
+/// later than the hub, or be another one for a while. When none was chosen it waits for ever.
+async fn listen_net(desk: Arc<Desk>) {
+    let Some(ip) = desk.feed.net else {
         return std::future::pending().await;
     };
     loop {
         // asked before every try: the settings may name what this PC does not have, or no address of a local network
-        let owner = Arc::clone(&desk.owner);
-        let has = tokio::task::spawn_blocking(move || owner.has(ip))
-            .await
-            .unwrap_or(false);
-        let why = if has {
-            listen(Arc::clone(&desk), ip).await
-        } else {
-            gone(ip)
+        let why = match desk.at_home().await {
+            Ok(()) => tokio::select! {
+                why = listen(Arc::clone(&desk), ip) => why,
+                why = left(&desk) => why,
+            },
+            Err(why) => why,
         };
         desk.owner.tell_net(&desk.vault, Some(why));
         tokio::time::sleep(AGAIN).await;
+    }
+}
+
+/// Wait until this PC is no longer in the network that was chosen; the answer is why. A listener is bound to an address
+/// and stays when the PC wakes up elsewhere with the same one.
+async fn left(desk: &Arc<Desk>) -> String {
+    loop {
+        tokio::time::sleep(AGAIN).await;
+        if let Err(why) = desk.at_home().await {
+            return why;
+        }
+    }
+}
+
+/// The connections a listener holds, by their sender.
+struct Places {
+    /// How many one sender may hold.
+    each: usize,
+    held: Mutex<HashMap<IpAddr, usize>>,
+}
+
+impl Places {
+    fn new(each: usize) -> Arc<Self> {
+        Arc::new(Self {
+            each,
+            held: Mutex::default(),
+        })
+    }
+
+    fn held(&self) -> std::sync::MutexGuard<'_, HashMap<IpAddr, usize>> {
+        self.held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// A place for `sender`, until it is dropped; none: all are taken, or the sender has its part.
+    fn take(self: &Arc<Self>, sender: IpAddr) -> Option<Place> {
+        let mut held = self.held();
+        let own = held.get(&sender).copied().unwrap_or(0);
+        if own >= self.each || held.values().sum::<usize>() >= MAX_CONNECTIONS {
+            return None;
+        }
+        held.insert(sender, own + 1);
+        Some(Place {
+            of: Arc::clone(self),
+            sender,
+        })
+    }
+}
+
+/// One connection of `sender` that is held.
+struct Place {
+    of: Arc<Places>,
+    sender: IpAddr,
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut held = self.of.held();
+        if let Some(own) = held.get_mut(&self.sender) {
+            *own -= 1;
+            // no list of everyone who ever asked
+            if *own == 0 {
+                held.remove(&self.sender);
+            }
+        }
     }
 }
 
@@ -580,7 +713,12 @@ async fn listen(desk: Arc<Desk>, ip: Ipv4Addr) -> String {
         Some(Up::new(&desk))
     };
     let door = Arc::new(Door::new(ip));
-    let places = Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS));
+    // on this PC every program is the same sender
+    let places = Places::new(if ip == Ipv4Addr::LOCALHOST {
+        MAX_CONNECTIONS
+    } else {
+        MAX_PER_SENDER
+    });
     // dropped with this future: no connection outlives its token
     let mut open = tokio::task::JoinSet::new();
     loop {
@@ -594,7 +732,7 @@ async fn listen(desk: Arc<Desk>, ip: Ipv4Addr) -> String {
                 if !is_near(peer) {
                     continue;
                 }
-                let Ok(place) = Arc::clone(&places).try_acquire_owned() else {
+                let Some(place) = places.take(peer.ip()) else {
                     continue;
                 };
                 let (desk, door) = (Arc::clone(&desk), Arc::clone(&door));
@@ -624,7 +762,7 @@ impl Drop for Up<'_> {
     }
 }
 
-async fn serve_one(desk: &Desk, door: &Door, mut stream: TcpStream) {
+async fn serve_one(desk: &Arc<Desk>, door: &Door, mut stream: TcpStream) {
     let head = tokio::time::timeout(HEAD_TIME, read_head(&mut stream)).await;
     let Ok(Some(head)) = head else {
         return;
@@ -756,7 +894,16 @@ fn reply(status: &str, headers: &[(&str, &str)], body: &str, send_body: bool) ->
 }
 
 impl Desk {
-    async fn answer(&self, door: &Door, head: &str) -> Vec<u8> {
+    /// Is this PC in the network that was chosen? `Err`: why not.
+    async fn at_home(self: &Arc<Self>) -> Result<(), String> {
+        let desk = Arc::clone(self);
+        tokio::task::spawn_blocking(move || desk.owner.at_home(&desk.feed))
+            .await
+            .map_err(|_| "the hub stopped unexpectedly".to_owned())?
+            .map_err(Astray::say)
+    }
+
+    async fn answer(self: &Arc<Self>, door: &Door, head: &str) -> Vec<u8> {
         let head = Head::parse(head);
         let Some(head) = head.filter(|h| h.is_for(door.ip, self.feed.port, &self.token)) else {
             return if door.bad.allow() {
@@ -780,6 +927,10 @@ impl Desk {
                 )
             }
         };
+        // the listener may still stand in a network this PC came to a moment ago: nothing leaves there
+        if door.ip != Ipv4Addr::LOCALHOST && self.at_home().await.is_err() {
+            return reply("404 Not Found", &[], "", true);
+        }
         let (text, etag, modified) = match self.calendar().await {
             Ok(made) => made,
             Err(why) => {
@@ -945,6 +1096,7 @@ mod tests {
         vec![NetAddress {
             address: Ipv4Addr::new(192, 168, 1, 5),
             name: "card".to_owned(),
+            network: Some("home".to_owned()),
         }]
     }
 
@@ -1020,6 +1172,7 @@ mod tests {
         vec![NetAddress {
             address: Ipv4Addr::new(127, 0, 0, 2),
             name: "card".to_owned(),
+            network: Some("home".to_owned()),
         }]
     }
 
@@ -1084,6 +1237,229 @@ mod tests {
         assert_eq!(net["listening"], false, "{net}");
         let why = net["error"].as_str().unwrap_or_default();
         assert!(why.contains("the token is gone"), "{net}");
+    }
+
+    const NET: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 2);
+
+    /// A feed that is on and chosen for the network at `NET`, and the port it has.
+    async fn feed_in_the_network(
+        dir: &Scratch,
+        addresses: fn() -> Vec<NetAddress>,
+    ) -> (Arc<TimeFeed>, u16) {
+        let feed = TimeFeed::new(
+            dir.path().to_path_buf(),
+            Arc::default(),
+            Some(Arc::new(MemoryStore::new())),
+        )
+        .with_addresses(addresses);
+        let feed = Arc::new(feed);
+        let of = Arc::clone(&feed);
+        let port = tokio::task::spawn_blocking(move || {
+            of.on("v", wish()).unwrap();
+            of.net("v", Some(NET)).unwrap();
+            of.feed("v").unwrap().unwrap().port
+        })
+        .await
+        .unwrap();
+        (feed, port)
+    }
+
+    /// A connection to `NET` from the address `from` of this machine, tried until something listens (10 s at most).
+    async fn connect(from: Ipv4Addr, port: u16) -> TcpStream {
+        for _ in 0..200 {
+            let socket = tokio::net::TcpSocket::new_v4().unwrap();
+            socket.bind((from, 0).into()).unwrap();
+            if let Ok(stream) = socket.connect((NET, port).into()).await {
+                return stream;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("nothing listens at {NET}:{port}");
+    }
+
+    /// The first line the feed answers `path` with on `stream`; empty: it hung up.
+    async fn ask_on(mut stream: TcpStream, port: u16, path: &str) -> String {
+        let head = format!("GET {path} HTTP/1.1\r\nHost: {NET}:{port}\r\n\r\n");
+        let mut text = Vec::new();
+        if stream.write_all(head.as_bytes()).await.is_ok() {
+            let read = stream.read_to_end(&mut text);
+            let _ = tokio::time::timeout(Duration::from_secs(5), read).await;
+        }
+        let text = String::from_utf8_lossy(&text).into_owned();
+        text.lines().next().unwrap_or_default().to_owned()
+    }
+
+    /// One device that opens connections and says nothing keeps no other device out.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn one_sender_cannot_take_every_place_in_the_network() {
+        let dir = Scratch::new("feed-places");
+        let (feed, port) = feed_in_the_network(&dir, loopback_as_network).await;
+        let running = tokio::spawn(Arc::clone(&feed).serve(
+            Arc::new(NoEngine),
+            "v".to_owned(),
+            Arc::default(),
+        ));
+        let mut silent = Vec::new();
+        for _ in 0..MAX_CONNECTIONS {
+            silent.push(connect(Ipv4Addr::new(127, 0, 0, 3), port).await);
+        }
+        let other = connect(Ipv4Addr::new(127, 0, 0, 4), port).await;
+        assert_eq!(ask_on(other, port, "/").await, "HTTP/1.1 404 Not Found");
+        drop(silent);
+        running.abort();
+    }
+
+    /// Its places are free again when its connections end, and all of them together are no more than before.
+    #[test]
+    fn a_sender_holds_a_part_of_the_places_and_gives_them_back() {
+        let ip = |n: u8| IpAddr::V4(Ipv4Addr::new(192, 168, 1, n));
+        let places = Places::new(MAX_PER_SENDER);
+        let one: Vec<_> = (0..MAX_PER_SENDER)
+            .filter_map(|_| places.take(ip(1)))
+            .collect();
+        assert_eq!(one.len(), MAX_PER_SENDER);
+        assert!(places.take(ip(1)).is_none());
+        let others: Vec<_> = (2..=20).filter_map(|n| places.take(ip(n))).collect();
+        assert_eq!(one.len() + others.len(), MAX_CONNECTIONS);
+        drop(one);
+        assert!(places.take(ip(1)).is_some());
+        drop(others);
+        assert!(places.held().is_empty(), "nobody is remembered");
+    }
+
+    /// `loopback_as_network` in the network the test says: 0 home, 1 another one, 2 one that is not recognised.
+    static WHERE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+    fn travelling() -> Vec<NetAddress> {
+        let network = match WHERE.load(Ordering::SeqCst) {
+            0 => Some("home".to_owned()),
+            1 => Some("cafe".to_owned()),
+            _ => None,
+        };
+        let mut found = loopback_as_network();
+        found[0].network = network;
+        found
+    }
+
+    async fn on_a_thread<T: Send + 'static>(
+        feed: &Arc<TimeFeed>,
+        work: impl FnOnce(&TimeFeed) -> T + Send + 'static,
+    ) -> T {
+        let feed = Arc::clone(feed);
+        tokio::task::spawn_blocking(move || work(&feed))
+            .await
+            .unwrap()
+    }
+
+    /// The same address in another network opens nothing there: not at a request, not after a start of the hub, and
+    /// back at home it answers again. A word of the person opens it where the PC is now, and only there.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_same_address_in_another_network_is_not_answered_without_a_new_word() {
+        let dir = Scratch::new("feed-travel");
+        let (feed, port) = feed_in_the_network(&dir, travelling).await;
+        let serve = |feed: &Arc<TimeFeed>| {
+            tokio::spawn(Arc::clone(feed).serve(Arc::new(NoEngine), "v".to_owned(), Arc::default()))
+        };
+        let near = Ipv4Addr::new(127, 0, 0, 3);
+        let path = on_a_thread(&feed, |f| {
+            let address = f.address("v").unwrap().0;
+            format!("/feed/{}", address.rsplit('/').next().unwrap())
+        })
+        .await;
+        // the engine of this test makes no calendar: 503 is the answer to whoever may ask
+        let (may, may_not) = ("HTTP/1.1 503 Service Unavailable", "HTTP/1.1 404 Not Found");
+        let mut running = serve(&feed);
+        assert_eq!(ask_on(connect(near, port).await, port, &path).await, may);
+
+        for (place, elsewhere) in [(1, true), (2, false)] {
+            // the PC wakes up elsewhere: the listener still stands
+            WHERE.store(place, Ordering::SeqCst);
+            assert_eq!(
+                ask_on(connect(near, port).await, port, &path).await,
+                may_not
+            );
+            let net = on_a_thread(&feed, |f| f.view("v").unwrap()["net"].clone()).await;
+            assert_eq!(net["elsewhere"], elsewhere, "{net}");
+            assert_eq!(net["listening"], false, "{net}");
+            assert!(net["error"].is_string(), "{net}");
+
+            // a hub that starts there does not even listen
+            running.abort();
+            assert!(running.await.unwrap_err().is_cancelled());
+            on_a_thread(&feed, |f| f.changed("v")).await;
+            running = serve(&feed);
+            for _ in 0..200 {
+                if on_a_thread(&feed, |f| f.net_settled("v").unwrap()).await {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            assert!(TcpStream::connect((NET, port)).await.is_err());
+
+            WHERE.store(0, Ordering::SeqCst);
+            on_a_thread(&feed, |f| f.changed("v")).await;
+            assert_eq!(ask_on(connect(near, port).await, port, &path).await, may);
+        }
+
+        WHERE.store(2, Ordering::SeqCst);
+        let refused = on_a_thread(&feed, |f| f.net("v", Some(NET))).await;
+        assert!(matches!(refused, Err(Refused::Bad(_))), "{refused:?}");
+        WHERE.store(1, Ordering::SeqCst);
+        on_a_thread(&feed, |f| f.net("v", Some(NET)).unwrap()).await;
+        assert_eq!(ask_on(connect(near, port).await, port, &path).await, may);
+        WHERE.store(0, Ordering::SeqCst);
+        assert_eq!(
+            ask_on(connect(near, port).await, port, &path).await,
+            may_not
+        );
+        running.abort();
+    }
+
+    /// The listener is closed in another network, not only silent, and opens again at home. The clock of the test runs.
+    #[tokio::test(start_paused = true)]
+    async fn who_leaves_the_network_is_noticed_without_a_request() {
+        static HOME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+        fn addresses() -> Vec<NetAddress> {
+            let mut found = loopback_as_network();
+            if !HOME.load(Ordering::SeqCst) {
+                found[0].network = Some("cafe".to_owned());
+            }
+            found
+        }
+        let dir = Scratch::new("feed-left");
+        let (feed, _) = feed_in_the_network(&dir, addresses).await;
+        let running = tokio::spawn(Arc::clone(&feed).serve(
+            Arc::new(NoEngine),
+            "v".to_owned(),
+            Arc::default(),
+        ));
+        for home in [true, false, true] {
+            HOME.store(home, Ordering::SeqCst);
+            tokio::time::sleep(3 * AGAIN).await;
+            let told = feed.told().get("v").cloned().unwrap_or_default();
+            assert_eq!(
+                (told.net_up, told.net_error.is_none()),
+                (home, home),
+                "{told:?}"
+            );
+        }
+        running.abort();
+    }
+
+    /// A choice from before the hub told networks apart, or in the hands of another feed, opens nothing.
+    #[test]
+    fn a_choice_without_the_mark_of_this_network_has_to_be_made_again() {
+        let ip = Ipv4Addr::new(192, 168, 1, 5);
+        let now = one_address();
+        assert_eq!(stands("a", ip, None, &now), Err(Astray::Elsewhere(ip)));
+        let kept = mark("a", "home");
+        assert!(!kept.contains("home"));
+        assert_eq!(stands("a", ip, Some(&kept), &now), Ok(()));
+        assert_eq!(
+            stands("b", ip, Some(&kept), &now),
+            Err(Astray::Elsewhere(ip))
+        );
+        assert_eq!(stands("a", ip, Some(&kept), &[]), Err(Astray::Gone(ip)));
     }
 
     #[test]

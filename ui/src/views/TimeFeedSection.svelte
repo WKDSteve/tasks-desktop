@@ -102,7 +102,9 @@
         <p>{known.asked === null ? t('time_feed.unasked') : t('time_feed.asked', { at: moment(known.asked) })}</p>
       {/if}
       {#if known.feed !== null && known.net && known.net.at !== null}
-        {#if known.net.error !== null}
+        {#if known.net.elsewhere}
+          <p class="warn" data-time-feed-net-elsewhere>{t('time_feed.net.elsewhere', { at: known.net.at })}</p>
+        {:else if known.net.error !== null}
           <p class="warn" data-time-feed-net-error>{t('time_feed.net.error', { why: known.net.error })}</p>
         {:else if known.net.listening}
           <p data-time-feed-net-on>{t('time_feed.net.on', { at: known.net.at })}</p>
@@ -172,7 +174,7 @@
               {/each}
             </fieldset>
             <div class="actions">
-              <button type="submit" disabled={busy || chosen === (known.net.at ?? '')} data-time-feed-net-save>{t('time_feed.net.save')}</button>
+              <button type="submit" disabled={busy || (chosen === (known.net.at ?? '') && !known.net.elsewhere)} data-time-feed-net-save>{t('time_feed.net.save')}</button>
             </div>
           {/if}
         </form>

@@ -17,6 +17,8 @@ export interface TimeFeedNet {
   choices: { address: string; name: string }[];
   /** Why it does not answer there now. */
   error: string | null;
+  /** This PC has the address, but in another network than the one it was chosen in: it answers there after a new word only. */
+  elsewhere: boolean;
   /** Its listener there holds the port: only then is it said to answer. */
   listening: boolean;
 }
@@ -51,7 +53,7 @@ function parseNet(doc: unknown): TimeFeedNet | null {
     const address = text(record(c)?.['address']);
     return address === null ? [] : [{ address, name: text(record(c)?.['name']) ?? '' }];
   });
-  return { at: text(n['at']), choices, error: text(n['error']), listening: n['listening'] === true };
+  return { at: text(n['at']), choices, error: text(n['error']), elsewhere: n['elsewhere'] === true, listening: n['listening'] === true };
 }
 
 /** What the hub answers, or null for anything else. */

@@ -1092,7 +1092,14 @@ else can be reached there.
   default, and off again when the feed is switched off). Then a listener of its own binds **one** address of this PC that
   the person chose, on the same port. Only a private IPv4 address (RFC 1918) that this PC has at that moment is taken,
   checked again before every bind: never `0.0.0.0`, a public or a Tailscale address. A program that asks from an address
-  that is not private is hung up on. Its limits are its own, so nobody in the network uses up those of this PC. The rest of
+  that is not private is hung up on. **The choice holds for the network it was made in**, told by its router: the
+  address and the hardware address of the default gateway of that network card, as the system knows them from its own
+  traffic (no right is needed and nothing is scanned; Windows may ask that one router for its hardware address). The
+  settings keep a hash of them (`net_mark`). In another network with the same address, or in one that cannot be told (no
+  router, or a hardware address many networks share, as of VRRP), nothing is answered until the person chooses again:
+  looked at before every bind, every 15 s while it listens (then the listener is closed), and before the calendar leaves.
+  A choice from before that has no `net_mark` and has to be made once more. It does not protect from somebody in the
+  strange network who gives his router the hardware address of yours. Its limits are its own, so nobody in the network uses up those of this PC. The rest of
   the hub stays on loopback. **That way is plain `http`:** whoever reads along in that network learns the token and the
   entries; the dialog says so, and *New address* ends a token that got around.
 - **The token** is 256 random bits, compared in constant time. It is kept in the keyring of the system only (account
@@ -1102,8 +1109,9 @@ else can be reached there.
 - **Everything else gets the same `404`:** a wrong token, another path, a query, another `Host` than `127.0.0.1:<port>`
   or `localhost:<port>` (in the network: than the chosen address and port; DNS rebinding), a request with an
   `Origin` or from a page of another site.
-- **Limits:** a head of at most 8 KiB within 10 s, 8 connections at a time, 60 answers a minute, and wrong requests are
-  counted apart so that they do not use up those; the engine is asked only when an entry changed or an hour began.
+- **Limits:** a head of at most 8 KiB within 10 s, 8 connections at a time, in the local network at most 2 of them
+  for one sender (one device that says nothing leaves the others 6; four of them, or one device with four addresses, still take all), 60 answers
+  a minute, and wrong requests are counted apart so that they do not use up those; the engine is asked only when an entry changed or an hour began.
   Only `GET` and `HEAD`; `ETag` and `Last-Modified` keep a program from fetching the same text again.
 - **What goes in** is the text of the calendar file above: times, and *busy* instead of the titles by default.
 - **What it does not protect against:** the calendar program keeps the address and the entries as it likes, and may

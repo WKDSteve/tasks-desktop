@@ -58,6 +58,7 @@ fn net_addresses() -> Vec<NetAddress> {
     vec![NetAddress {
         address: NET,
         name: "stub".to_owned(),
+        network: Some("stub".to_owned()),
     }]
 }
 

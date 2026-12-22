@@ -157,15 +157,16 @@ test('Options: the calendar address answers in the local network only when an ad
   // Everything is the real hub but its addresses and the word that opens one: no test listens in the network of this machine.
   const orders: unknown[] = [];
   let at: string | null = null;
+  let elsewhere = false;
   await page.route('**/api/tasks/time_feed', async (route) => {
     const order = route.request().postDataJSON() as Record<string, unknown> | null;
     if (order !== null) orders.push(order);
     const isNet = order !== null && 'net' in order;
-    if (isNet) at = order['net'] as string | null;
+    if (isNet) [at, elsewhere] = [order['net'] as string | null, false];
     const reply = await route.fetch(isNet ? { postData: JSON.stringify({ address: true }) } : {}).catch(() => null);
     if (reply === null) return;
     const doc = (await reply.json()) as Record<string, unknown>;
-    doc['net'] = { at, choices: [{ address: '192.168.1.5', name: 'WLAN' }], error: null };
+    doc['net'] = { at, choices: [{ address: '192.168.1.5', name: 'WLAN' }], error: elsewhere ? 'not chosen here' : null, elsewhere, listening: at !== null && !elsewhere };
     if (at !== null && typeof doc['address'] === 'string') doc['net_address'] = doc['address'].replace('127.0.0.1', at);
     await route.fulfill({ response: reply, json: doc }).catch(() => undefined);
   });
@@ -190,6 +191,18 @@ test('Options: the calendar address answers in the local network only when an ad
     await page.emulateMedia({ colorScheme });
     await expectAccessible(page, `the calendar address in the network, ${colorScheme}`);
   }
+
+  // the PC is in another network with the same address: said, and opened again with the button alone
+  elsewhere = true;
+  await dialog.locator('[data-calendar-address-close]').click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Calendar address ...' }).click();
+  await expect(dialog.locator('[data-time-feed-net-elsewhere]')).toContainText('192.168.1.5', { timeout: WRITE_BUDGET });
+  await expectAccessible(page, 'the calendar address in another network');
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect(dialog.locator('[data-time-feed-net-on]')).toBeVisible({ timeout: WRITE_BUDGET });
+  await expect(dialog.locator('[data-time-feed-net-elsewhere]')).toHaveCount(0);
 
   await here.check();
   await dialog.getByRole('button', { name: 'Apply' }).click();

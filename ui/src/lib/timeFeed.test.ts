@@ -17,10 +17,10 @@ describe('the calendar address as the hub answers it', () => {
   });
 
   it('reads where in the local network it answers, and drops a choice without an address', () => {
-    const net = { at: '192.168.1.5', choices: [{ address: '192.168.1.5', name: 'WLAN' }, { name: 'x' }, null], error: 'gone' };
+    const net = { at: '192.168.1.5', choices: [{ address: '192.168.1.5', name: 'WLAN' }, { name: 'x' }, null], error: 'gone', elsewhere: true };
     const doc = { kind: 'hub.time_feed', feed: null, net, net_address: 'http://192.168.1.5:20001/feed/1.ics' };
     expect(parseTimeFeed(doc)).toMatchObject({
-      net: { at: '192.168.1.5', choices: [{ address: '192.168.1.5', name: 'WLAN' }], error: 'gone', listening: false },
+      net: { at: '192.168.1.5', choices: [{ address: '192.168.1.5', name: 'WLAN' }], error: 'gone', elsewhere: true, listening: false },
       netAddress: 'http://192.168.1.5:20001/feed/1.ics',
     });
   });
