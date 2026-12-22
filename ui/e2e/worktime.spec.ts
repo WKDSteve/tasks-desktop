@@ -9,7 +9,7 @@ import { removeFile } from './hub';
 // The view Worktime of the tab Office against the real hub and the real engine: a day file of calendar entries gives
 // the hours of the day in the month (the engine's `time_stats`), a day opens its plan in quarter hours, a click there
 // makes an entry of a quarter hour through the form (the test reads the day file the engine wrote), a drag the quarter
-// hours it covers, and the year is a heatmap. The case numbers and titles are invented.
+// hours it covers, an open entry is dragged with the pointer, and the year is a heatmap. The case numbers and titles are invented.
 
 test.use({ locale: 'en-US' });
 test.describe.configure({ mode: 'serial' });
@@ -206,6 +206,88 @@ test('worktime: an open entry of today counts up to now, runs in the plan, and "
   expect(await violations(page)).toEqual([]);
   expect(problems).toEqual([]);
 });
+
+// An open entry dragged with the pointer late in the day: begun at 18:30, it is 23:50 on the clock of the page. The block
+// has grown to 5 h 20 min, which would not fit below 18:40 if its length held it; only its beginning is written and it
+// stays open. While it is dragged it is drawn as it stands after the drop: up to now on its own day, and in the week over
+// another day a block in the lane of that day. Put back where it was, it writes nothing. Light and dark, no finding of
+// axe during the drag and after it.
+for (const theme of ['light', 'dark'] as const) {
+  test(`worktime: an open entry is dragged late in the day, its beginning moves and it stays open (${theme})`, async ({ page }) => {
+    mkdirSync(dirname(dayFile()), { recursive: true });
+    writeFileSync(dayFile(), ['---', `date: ${today()}`, '---', '', '- 18:30- work: SAP 300005 late #sap-300005', ''].join('\n'));
+    const late = new Date();
+    late.setHours(23, 50, 0, 0);
+    await page.clock.setFixedTime(late);
+    await page.addInitScript((th) => localStorage.setItem('tasks-desktop.theme', th), theme);
+    const problems = await pair(page, '/#view=worktime');
+    const writes: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/tasks/ops') writes.push(r.postData() ?? '');
+    });
+
+    await page.locator(`td[data-day="${today()}"]`).click();
+    const plan = page.locator(`[data-worktime-plan="${today()}"]`);
+    const entry = plan.locator(`.entry[data-time-entry="lib.nvim/${today()}#1"]`);
+    await expect(entry).toHaveAttribute('data-open', '');
+    // the whole block in view, in the grid and in the window (the plan stands below the month)
+    await entry.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const px = (minutes: number): string => `${minutes * PX_PER_MIN}px`;
+    await expect(entry).toHaveCSS('top', px(18 * 60 + 30));
+    await expect(entry).toHaveCSS('height', px(5 * 60 + 20));
+
+    // half an hour down: past 18:40, where the grown length would have stopped it
+    const box = (await entry.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + 8;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 30 * PX_PER_MIN, { steps: 5 });
+    // on its way: from the new beginning up to now, as it is drawn after the drop
+    await expect(entry).toHaveCSS('top', px(19 * 60));
+    await expect(entry).toHaveCSS('height', px(4 * 60 + 50));
+    await expectAccessible(page, `an open entry on its way (${theme})`);
+    await page.mouse.up();
+    await expect.poll(() => readFileSync(dayFile(), 'utf8'), { timeout: WRITE_BUDGET }).toContain('- 19:00- work: SAP 300005 late #sap-300005');
+    await expect(entry).toHaveAccessibleName(/19:00–open/, { timeout: WRITE_BUDGET });
+    await expect(entry).toHaveCSS('top', px(19 * 60));
+    await expect(entry).toHaveCSS('height', px(4 * 60 + 50));
+    await expectAccessible(page, `an open entry after its drag (${theme})`);
+    expect(writes).toHaveLength(1);
+
+    // the week of the calendar: over a day without entries it is drawn in the lane it would open there
+    await page.goto('/#view=calendar');
+    await page.getByRole('combobox', { name: 'Show' }).selectOption('week');
+    const grid = page.locator('[data-timegrid="week"]');
+    const block = grid.locator(`.entry[data-time-entry="lib.nvim/${today()}#1"]`);
+    await expect(block).toBeVisible();
+    await block.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    // by its date: the block on its way over the column is an `.entry` too
+    const empty = await grid.locator(`[data-col]:not([data-col="${today()}"]):not(:has(.entry))`).first().getAttribute('data-col');
+    const other = grid.locator(`[data-col="${empty}"]`);
+    const from = (await block.boundingBox())!;
+    const to = (await other.boundingBox())!;
+    const start = { x: from.x + from.width / 2, y: from.y + 8 };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, start.y, { steps: 5 });
+    const ghost = other.locator('[data-time-ghost]');
+    await expect(ghost).toBeVisible();
+    expect((await ghost.boundingBox())!.width).toBeGreaterThan(to.width * 0.25);
+    // back to where it was picked up: nothing to write, and no click that opens the form
+    await page.mouse.move(start.x, start.y, { steps: 5 });
+    await expect(ghost).toHaveCount(0);
+    await page.mouse.up();
+    await expect(page.getByRole('dialog', { name: 'Calendar entry' })).toBeHidden();
+    await expect(block).toHaveAccessibleName(/19:00–open/);
+    // a write goes out in the same turn as the release: a round trip to the page is after it
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
+    expect(writes).toHaveLength(1);
+
+    expect(await violations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+}
 
 // The categories of the engine in the month: the total counts the types that count as work time (not the lunch break),
 // the sums per category stand under it, a day of PTO is marked as an absence; light and dark, no finding of axe.

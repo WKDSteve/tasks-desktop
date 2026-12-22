@@ -103,7 +103,12 @@
   // The lane of the calendar entries: the left part of a column that has some, the meetings beside it. The plan of
   // Worktime has no meetings: there it is the whole column, up to the lane of the other calendars.
   const LANE = '30%';
-  const laneOf = (day: string): string => (makes === 'time' ? 'calc(100% - var(--foreign, 0%))' : (time.timed.get(day)?.length ?? 0) > 0 ? LANE : '0%');
+  const laneOf = (day: string): string => {
+    if (makes === 'time') return 'calc(100% - var(--foreign, 0%))';
+    // an entry dragged over a day without one opens the lane there, as it will stand after the drop
+    const over = entryDrag !== null && entryDrag.moved && entryDrag.day === day;
+    return over || (time.timed.get(day)?.length ?? 0) > 0 ? LANE : '0%';
+  };
   // The lane of the other calendars: the right part of a column that has some, wider where no meeting needs the room.
   const foreign = untrack(() => foreignOf(app));
   const foreignLayout = $derived(layoutEntries(foreign.shown, days, undefined, least));
