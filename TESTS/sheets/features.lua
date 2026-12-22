@@ -99,6 +99,11 @@ return {
     docs = "README.md",
   },
   {
+    id = "tasks.stats-tiles",
+    title = "The statistics in use: the filter bar folded, a status chosen, the cut by tag with the further tags, a stack opened in the list, a tile hidden and brought back",
+    docs = "README.md",
+  },
+  {
     id = "tasks.saved-filters",
     title = "Saved filters: the whole filter of the bar (with the search words) kept under a name in one tab, loaded in another (the board's strip), the address carrying the same filter, deleted after asking",
     docs = "README.md",

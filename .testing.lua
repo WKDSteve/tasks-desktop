@@ -455,6 +455,35 @@ return {
         },
         ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=", as = "link" },
       },
+      -- The same hub with a vault for the statistics (tools/sheet-stats-vault.mjs: more tags than get a stack of their own,
+      -- plans in two projects, efforts and severities), for TESTS/sheets/stats-tiles.sheet.lua; everything else as
+      -- `levels-hub`.
+      ["stats-hub"] = {
+        build = {
+          { "pnpm", "--dir", "ui", "build" },
+          { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
+        },
+        prepare = { "node", "tools/sheet-stats-vault.mjs", "${temp}" },
+        run = { setup_hub },
+        env = {
+          TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
+          TASKS_VAULT = "${temp}/vault",
+          TASKS_MARKER_DOCS = "",
+          TASKS_EXTRA_AREAS = "",
+          TASKS_LISTS_FILE = "${temp}/lists.json",
+          TASKS_FRECENCY_FILE = "${temp}/frecency.json",
+          TASKS_LINKS = "",
+          TASKS_TRUST_VAULT_LINT = "",
+          TASKS_DESKTOP_TAILNET = "",
+          NVIM_CONFIG_DIR = "",
+          TASKS_DESKTOP_NO_GH = "1",
+          TASKS_DESKTOP_EDITOR_LOG = "${temp}/editor.log",
+          TASKS_DESKTOP_PICK_RESULT = "${temp}/picked",
+          APPKIT_FAMILY_DIR = "${temp}/family",
+          AI_DESKTOP_CONFIG_DIR = "${temp}/ai-desktop",
+        },
+        ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=", as = "link" },
+      },
       -- The same hub with the reports and reference works of the tab Documents (tools/sheet-reports-vault.mjs: two
       -- areas, two months, a reference work, a data file), for TESTS/sheets/reports.sheet.lua. The engine must know
       -- `reports` and `report`.
