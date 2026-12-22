@@ -76,6 +76,8 @@ for (const theme of ['light', 'dark'] as const) {
     const partial = page.locator(id(3));
     await expect(partial).toHaveClass(/\bpartial\b/);
     await expect(partial).toHaveAttribute('aria-label', /counts 1:00 of 1:30 h, 09:00–12:00 Covering review lies over it/);
+    await expect(partial.locator('[data-span]')).toHaveText(/^11:30→13:00\s*1:00\/1:30$/);
+    await expect(covered.locator('[data-span]')).toHaveText(/^10:00→11:00\s*1:00$/);
     await expect(page.locator(id(1))).not.toHaveClass(/\b(covered|partial)\b/);
     // a covered break is faint and covered at once: its text still has to be readable
     await expect(page.locator(id(5))).toHaveClass(/\bcovered\b/);

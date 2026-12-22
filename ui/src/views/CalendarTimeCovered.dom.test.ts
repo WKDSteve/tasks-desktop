@@ -94,6 +94,8 @@ describe('covered imported time in the hour grid', () => {
     // one tooltip, not two: the hint says what the title of the other blocks says
     expect(covered.dataset.hint).toBe(covered.getAttribute('aria-label'));
     expect(covered.hasAttribute('title')).toBe(false);
+    // the hatching says that nothing counts; its text keeps the length of the file
+    expect(covered.querySelector('[data-span]')?.textContent).toBe('10:00 1:00');
   });
 
   it('says how much of a partly covered import counts, and leaves the hand-made one as it is', async () => {
@@ -102,7 +104,10 @@ describe('covered imported time in the hour grid', () => {
     expect(part.classList.contains('partial')).toBe(true);
     expect(part.classList.contains('covered')).toBe(false);
     expect(part.getAttribute('aria-label')).toContain('zählt 1:00 von 1:30 h, darüber liegt 09:00–12:00 Review');
+    // in the block itself what counts and the whole, as the engine gave them
+    expect(part.querySelector('[data-span]')?.textContent).toBe('11:30 1:00/1:30');
     const hand = block(root, 1);
+    expect(hand.querySelector('[data-span]')?.textContent).toBe('09:00 3:00');
     expect(hand.classList.contains('covered') || hand.classList.contains('partial')).toBe(false);
     expect(hand.dataset.hint).toBeUndefined();
     expect(hand.title).toBe(hand.getAttribute('aria-label'));

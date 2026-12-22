@@ -57,11 +57,13 @@ export function liveEnd(entry: Pick<TimeEntryItem, 'date' | 'open'>, start: numb
  * The span of a block in the hour grid (Stefan's wish of 2026-12-14: seen at a glance, not only in the tooltip; his choice
  * of the same day: the beginning, an arrow to the end, then the length behind an hourglass). `withEnd` is the day, where
  * there is room: `09:30→10:15`; the week shows the beginning only: `09:30`. The end of the day is `00:00`, as the fields
- * show it. `length` is the text behind the hourglass, `0:45`.
+ * show it. `length` is the text behind the hourglass, `0:45`; of an entry of which only a part counts (`part`, both
+ * figures as the engine gave them) what counts and the whole, `1:00/1:30` (Stefan's choice of 2026-12-20).
  */
-export function spanParts(start: number, end: number, withEnd: boolean): { at: string; length: string } {
+export function spanParts(start: number, end: number, withEnd: boolean, part?: { counted: number; minutes: number }): { at: string; length: string } {
   const to = end >= 24 * 60 ? 0 : end;
-  return { at: withEnd ? `${clockOf(start)}→${clockOf(to)}` : clockOf(start), length: hoursText(end - start) };
+  const length = part ? `${hoursText(part.counted)}/${hoursText(part.minutes)}` : hoursText(end - start);
+  return { at: withEnd ? `${clockOf(start)}→${clockOf(to)}` : clockOf(start), length };
 }
 
 /** The length of a lunch break, in minutes, until one is chosen (Stefan's wish of 2026-12-14: "30 minutes, right now"). */

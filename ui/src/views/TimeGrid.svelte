@@ -100,9 +100,10 @@
   const longDay = $derived(new Intl.DateTimeFormat(app.lang, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }));
   const nameOf = (day: string, long = false): string => (long ? longDay : weekday).format(parseDate(day) ?? new Date());
 
-  // The lane of the calendar entries: the left part of a column that has some, the meetings beside it.
+  // The lane of the calendar entries: the left part of a column that has some, the meetings beside it. The plan of
+  // Worktime has no meetings: there it is the whole column, up to the lane of the other calendars.
   const LANE = '30%';
-  const laneOf = (day: string): string => ((time.timed.get(day)?.length ?? 0) > 0 ? LANE : '0%');
+  const laneOf = (day: string): string => (makes === 'time' ? 'calc(100% - var(--foreign, 0%))' : (time.timed.get(day)?.length ?? 0) > 0 ? LANE : '0%');
   // The lane of the other calendars: the right part of a column that has some, wider where no meeting needs the room.
   const foreign = untrack(() => foreignOf(app));
   const foreignLayout = $derived(layoutEntries(foreign.shown, days, undefined, least));
@@ -136,6 +137,15 @@
   // What of an entry does not count, as the engine said (`covered`, `counted`), with the entries over it named.
   const coverText = (e: TimeEntryItem): string =>
     coverWords(e, timeItems ?? [...time.timed.values()].flat().map((p) => p.entry), t, (x) => typeName(x.type), app.timeBook);
+  /**
+   * What counts of a partly covered entry and its whole length, both the engine's, for the text of its block. None for a
+   * covered one (the hatching says that nothing counts) and for one being dragged (its length is the drag's).
+   */
+  const partOf = (p: PlacedEntry, cover: string): { counted: number; minutes: number } | undefined => {
+    const { covered, counted, minutes } = p.entry;
+    if (cover === '' || covered === true || counted === undefined || (entryDrag?.moved && entryDrag.id === p.entry.id)) return undefined;
+    return { counted, minutes };
+  };
   const placedLabel = (p: PlacedEntry, cover: string): string =>
     [entryLabel(p.entry), running(p) ? t('time.running') : '', cover].filter((x) => x !== '').join(' · ');
 
@@ -423,8 +433,8 @@
   const columns = $derived(`3rem repeat(${days.length}, minmax(0, 1fr))`);
 </script>
 
-{#snippet span(start: number, end: number)}
-  {@const parts = spanParts(start, end, single)}
+{#snippet span(start: number, end: number, part?: { counted: number; minutes: number })}
+  {@const parts = spanParts(start, end, single, part)}
   <span class="span" data-span>{parts.at} <DurationMark {app} />{parts.length}</span>
 {/snippet}
 
@@ -549,7 +559,7 @@
               ondblclick={(e) => e.stopPropagation()}
               onclick={() => openEntryOf(p.entry)}
             >
-              <span aria-hidden="true">{markOf(p.entry.type) ? `${markOf(p.entry.type)} ` : ''}{@render span(at.start, at.end)} {p.entry.title || typeName(p.entry.type)}</span>
+              <span aria-hidden="true">{markOf(p.entry.type) ? `${markOf(p.entry.type)} ` : ''}{@render span(at.start, at.end, partOf(p, cover))} {p.entry.title || typeName(p.entry.type)}</span>
               {#if canMoveTime && !byDay}
                 <span
                   class="edge"

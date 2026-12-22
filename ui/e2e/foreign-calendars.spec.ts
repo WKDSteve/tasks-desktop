@@ -217,6 +217,21 @@ test('calendar: an event is taken over as an entry of the own calendar, once and
   await expect(details.locator('[data-foreign-why]')).toContainText('already one of your entries');
   await expect(form).toBeHidden();
 
+  // the plan of Worktime: the entry takes the column up to the lane of the other calendars, neither lies over the other
+  await details.locator('[data-foreign-details-close]').click();
+  await page.goto('/#view=worktime');
+  await page.reload();
+  const day = today().replace(/(....)(..)(..)/, '$1-$2-$3');
+  await page.locator(`td[data-day="${day}"]`).click();
+  const plan = page.locator(`[data-worktime-plan="${day}"]`);
+  const own = plan.locator('[data-col] .entry[data-time-entry]');
+  const other = plan.locator('[data-col] [data-foreign-event]');
+  await expect(own).toHaveCount(1, { timeout: READ_BUDGET });
+  await expect(other).toHaveCount(1, { timeout: READ_BUDGET });
+  const [a, b, col] = [(await own.boundingBox())!, (await other.boundingBox())!, (await plan.locator('[data-col]').boundingBox())!];
+  expect(a.x + a.width).toBeLessThanOrEqual(b.x);
+  expect(a.width + b.width).toBeGreaterThan(col.width - 8);
+
   expect(await violations(page)).toEqual([]);
   expect(problems).toEqual([]);
 });

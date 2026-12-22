@@ -1,7 +1,8 @@
 // The view Worktime in the single-file page, opened from disk in Chrome, with the engine in the page: a day file of
 // calendar entries on the fake disk gives the hours of the day in the month (`time_stats` of the engine in the page),
 // a day opens its plan, a click there makes an entry of a quarter hour through the form, and the day file on the disk
-// has it. The case numbers and titles are invented.
+// has it. The entries take the whole width of a day in the plan, and a partly covered one says in its block what counts.
+// The case numbers and titles are invented.
 
 import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
@@ -38,10 +39,16 @@ test('the hours of a day file stand on its day in the month, and a click in its 
   await entry.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   const e = (await entry.boundingBox())!;
   const c = (await plan.locator(`[data-col="${today()}"]`).boundingBox())!;
-  // 11:05, in the empty right part of the column: the quarter hour 11:00-11:15
-  await page.mouse.click(c.x + c.width * 0.8, e.y + (2 * 60 + 5) * PX_PER_MIN + 2);
-
+  // the entry takes the whole width of the day: a click far right on it opens it
+  expect(e.width).toBeGreaterThan(c.width * 0.95);
   const form = page.locator('[data-time-dialog]');
+  await page.mouse.click(c.x + c.width * 0.8, e.y + 30 * PX_PER_MIN);
+  await expect(form.locator('[data-time-title]')).toHaveValue('SAP 400004');
+  await form.locator('[data-time-cancel]').click();
+  await expect(form).toBeHidden();
+  // 11:05, a time without an entry, at the left where a lane was before: the quarter hour 11:00-11:15
+  await page.mouse.click(c.x + c.width * 0.1, e.y + (2 * 60 + 5) * PX_PER_MIN + 2);
+
   await expect(form).toBeVisible();
   await expect(form.locator('[data-time-start]')).toHaveValue('11:00');
   await expect(form.locator('[data-time-end]')).toHaveValue('11:15');
@@ -51,6 +58,45 @@ test('the hours of a day file stand on its day in the month, and a click in its 
   await expect(form).toBeHidden({ timeout: 30_000 });
   await expect.poll(async () => (await disk(page))[file]).toContain('- 11:00-11:15 work: SAP 400004 call');
   await expect(tile.locator('.hours')).toHaveText('1:45', { timeout: 30_000 });
+
+  expect(await violations(page)).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+});
+
+test('a partly covered entry says what counts of it, in the day and in the week over the whole width of its column', async ({ page }) => {
+  const seen = await watchPage(page);
+  const day = today();
+  await openVault(page, {
+    ...vaultFiles(),
+    [`lib.nvim/TIME/${day}.md`]: [
+      '---',
+      `date: ${day}`,
+      '---',
+      '',
+      '- 09:00-10:00 work: Covering review',
+      '- 09:30-11:00 work: Imported overlap {source=casedesk key=web:1 certainty=likely}',
+      '- 12:00-13:00 work: Alone',
+      '',
+    ].join('\n'),
+  });
+  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
+  await page.getByRole('menuitemradio', { name: /^(Worktime|Arbeitszeit)$/ }).click();
+  await page.locator(`td[data-day="${day}"]`).click();
+  const plan = page.locator('[data-worktime-plan]');
+  const block = (n: number) => plan.locator(`.entry[data-time-entry="lib.nvim/${day}#${n}"]`);
+
+  await expect(block(2).locator('[data-span]')).toHaveText(/^09:30→11:00\s*1:00\/1:30$/, { timeout: 30_000 });
+  await expect(block(1).locator('[data-span]')).toHaveText(/^09:00→10:00\s*1:00$/);
+  for (const span of ['day', 'week'] as const) {
+    if (span === 'week') await plan.locator('[data-worktime-plan-span-choice="week"]').check();
+    await expect(plan.locator(`[data-timegrid="${span}"]`)).toBeVisible({ timeout: 30_000 });
+    await expect(block(2).locator('[data-span]')).toContainText('1:00/1:30');
+    const c = (await plan.locator(`[data-col="${day}"]`).boundingBox())!;
+    const [first, second, alone] = [(await block(1).boundingBox())!, (await block(2).boundingBox())!, (await block(3).boundingBox())!];
+    // one alone has the column, two at the same time share it
+    expect(alone.width, span).toBeGreaterThan(c.width - 6);
+    expect(first.width + second.width, span).toBeGreaterThan(c.width - 10);
+  }
 
   expect(await violations(page)).toEqual([]);
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);

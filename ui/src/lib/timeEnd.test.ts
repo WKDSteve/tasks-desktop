@@ -49,6 +49,10 @@ describe('the span of a block in the hour grid', () => {
     // the week: the beginning and the length only
     expect(spanParts(9 * 60 + 30, 10 * 60 + 15, false)).toEqual({ at: '09:30', length: '0:45' });
   });
+  it('an entry of which only a part counts: what counts and the whole, as given', () => {
+    expect(spanParts(690, 780, true, { counted: 60, minutes: 90 })).toEqual({ at: '11:30→13:00', length: '1:00/1:30' });
+    expect(spanParts(690, 780, false, { counted: 5, minutes: 90 })).toEqual({ at: '11:30', length: '0:05/1:30' });
+  });
 });
 
 describe('a lunch break from now', () => {

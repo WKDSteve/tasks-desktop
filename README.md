@@ -481,7 +481,7 @@ the entries of a window of at most 400 days with the engine's sums per day and t
 changed by hand stays). A hand-made entry has priority over imported ones: the engine counts each minute of a type once
 and says per entry how much of it counts (`counted`, `covered`). In the hour grid of the calendar and of Worktime a
 covered imported entry is hatched and names what lies over it (*covered by 09:00–12:00 Review: counts no minute*), a
-partly covered one says how much of it counts; the sums are the engine's. The hub holds the answers of a window for the state of the vault and counts every change of a
+partly covered one says how much of it counts, in its block too (`1:00/1:30`: what counts and the whole); the sums are the engine's. The hub holds the answers of a window for the state of the vault and counts every change of a
 day file its watcher sees: a day file written or removed outside the hub (Neovim, the CLI, a sync) is read again at the
 next question. A window that holds today is held for the minute only: an **open entry** (`- 09:00- work: Title`, an engine with
 the capability `time_open_entries`) counts up to now, and the calendar and Worktime read such figures again every minute
@@ -493,7 +493,7 @@ a plain range, said under the field. *Start now*, *End now* and *End open* are a
 sets only the time of its field (the day stays), and a span that is none says so like a typed one. *End now* in the bar
 of Worktime is always there too: it ends the running entry (an open one first), and while nothing runs it sets the end
 of the entry of today begun last. The calendar shows them as the layer **Time** (a switch and a type filter in its bar): in the week
-and the day a lane at the left of each column beside the meetings (away and breaks dashed), the day-long ones in the bar
+and the day a lane at the left of each column beside the meetings (in the plan of Worktime the whole column; away and breaks dashed), the day-long ones in the bar
 above, the sums under the name of the day; in the month a chip of a day-long entry and the work of the day. *New entry*
 opens the form of an entry, *Import entries ...* the import of a file (casedesk writes one with
 `:Cases worklog blocks`). Not for a phone. In the page opened from disk, casedesk-web (its view of the work time)

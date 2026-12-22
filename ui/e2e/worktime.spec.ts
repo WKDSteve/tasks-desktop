@@ -68,7 +68,7 @@ test('worktime: the hours of a day in the month, a click in its plan makes a qua
   await entry.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   const col = plan.locator(`[data-col="${today()}"]`);
   const at = async (minutes: number): Promise<{ x: number; y: number }> => {
-    // the top of the entry is 09:00; the right part of the column is empty time (the entries stand in a lane on the left)
+    // the top of the entry is 09:00; an hour without an entry is empty time over the whole width of the column
     const e = (await entry.boundingBox())!;
     const c = (await col.boundingBox())!;
     return { x: c.x + c.width * 0.8, y: e.y + (minutes - 9 * 60) * PX_PER_MIN + 2 };
