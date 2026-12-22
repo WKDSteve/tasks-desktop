@@ -373,7 +373,7 @@ test('a month over the cap, an unreadable one and the oldest over the common bud
   });
   disk.failOn = (op, path) => op === 'getFile' && path === month('learn-2026-12');
   // the vault itself is as large as it may be: the series has a budget of its own and never refuses the folder
-  const got = await readVaultFolder(disk.root, { maxSeriesFileBytes: 10, maxSeriesBytes: 20, maxTotalBytes: 4 });
+  const got = await readVaultFolder(disk.root, { maxSeriesFileBytes: 10, maxSeriesBytes: 21, maxTotalBytes: 4 });
   assert.deepEqual([...got.files.keys()], ['A/a.md', month('2026-12'), month('learn-2026-11'), month('2026-10')]);
   assert.deepEqual(got.seriesLeft, [
     { path: month('learn-2026-12'), reason: 'unreadable' },
