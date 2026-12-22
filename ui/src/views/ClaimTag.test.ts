@@ -37,4 +37,10 @@ describe('the mark of a claim', () => {
     expect(tag({ by: 'me@pc', since, until, expired: false })).toContain('⚑ mine</span>');
     expect(tag(undefined)).toBe('');
   });
+
+  it('names the machine of the claim in the hint, where the claim says one', () => {
+    expect(tag({ by: 'cdx:abc', since, until, expired: false, host: 'STEVESPC', role: 'private' })).toContain('(UTC) · STEVESPC (private)"');
+    expect(tag({ by: 'ai-desktop:j1', since, until, expired: false, host: 'OHANA' })).toContain('(UTC) · OHANA"');
+    expect(tag({ by: 'cdx:abc', since, until, expired: false })).toContain('(UTC)"');
+  });
 });

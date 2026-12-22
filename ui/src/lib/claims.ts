@@ -4,6 +4,7 @@
 // without one, every valid claim is somebody else's.
 
 import type { TaskEntry } from './contract';
+import { translate, type Lang } from './i18n';
 
 /** The classes of the claim filter: a claim under this browser's name, one of somebody else, none (free or expired). */
 export const CLAIM_CLASSES = ['own', 'foreign', 'none'] as const;
@@ -115,4 +116,40 @@ export function claimStep(task: Pick<TaskEntry, 'claim'>, me: string): ClaimStep
   if (kind === 'own') return 'release';
   if (kind === 'foreign') return 'foreign';
   return me === '' ? 'no_name' : 'claim';
+}
+
+type Claim = NonNullable<TaskEntry['claim']>;
+
+/** The machine of a claim with its role, `STEVESPC (private)`; the one of the two that is known, `''` for neither. */
+export function claimMachine(claim: Claim, lang: Lang): string {
+  const role = claim.role === undefined ? '' : translate(lang, `claim.role.${claim.role}`);
+  if (!claim.host) return role;
+  return role === '' ? claim.host : `${claim.host} (${role})`;
+}
+
+/** Where the work of a claim happens: the words said by hand, else repository, worktree and branch; `''` for nothing. */
+export function claimWhere(claim: Claim, lang: Lang): string {
+  const where = claim.where;
+  if (!where) return '';
+  if (where.text) return where.text;
+  const parts: string[] = [];
+  if (where.repo) parts.push(where.repo);
+  if (where.worktree) parts.push(translate(lang, 'claim.worktree', { name: where.worktree }));
+  if (where.branch) parts.push(translate(lang, 'claim.branch', { name: where.branch }));
+  return parts.join(', ');
+}
+
+/** The end of a claim (UTC in the document) as the local time of the page; a text that is no time stays as it is. */
+export function claimUntil(until: string, lang: Lang, timeZone?: string): string {
+  const at = new Date(until);
+  if (Number.isNaN(at.getTime())) return until;
+  return new Intl.DateTimeFormat(lang, { dateStyle: 'short', timeStyle: 'short', ...(timeZone ? { timeZone } : {}) }).format(at);
+}
+
+/**
+ * The command that goes on with the chat of a claim. Only for an id in the form Claude Code gives (a UUID): the id
+ * comes from a file and ends up in a terminal, so no other text is put into a command.
+ */
+export function chatCommand(id: string): string | null {
+  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? `claude --resume ${id}` : null;
 }

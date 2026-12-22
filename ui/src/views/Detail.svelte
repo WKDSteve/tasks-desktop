@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ClaimPlace from './ClaimPlace.svelte';
   import ClaimTag from './ClaimTag.svelte';
   import { agentJob, claimClass, shownStatus } from '../lib/claims';
   import { contextTarget } from 'appkit-ui/contextmenu';
@@ -1068,7 +1069,7 @@
         <dt>{t('prop.claim')}</dt>
         <dd data-testid="detail-claim">
           <ClaimTag {task} lang={app.lang} me={app.claimName} />
-          {t('claim.detail', { by: task.claim.by, until: task.claim.until })}
+          <ClaimPlace claim={task.claim} lang={app.lang} copy={(text) => app.copyText(text)} />
           {#if job !== null && jobUrl !== null}
             <!-- The run of the agent in ai-desktop, where it can be followed: only while ai-desktop runs and the AI
                  functions are on. A link like any other of the page, in a tab of its own. -->

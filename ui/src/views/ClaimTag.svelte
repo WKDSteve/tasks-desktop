@@ -4,14 +4,17 @@
   // A claim of an agent of ai-desktop (`ai-desktop:<job>`) reads "agent", in the same look as any other claim (no
   // highlight), and stays named when it ran out: the agent stopped without giving the task back.
   import type { TaskEntry } from '../lib/contract';
-  import { agentJob, claimClass } from '../lib/claims';
+  import { agentJob, claimClass, claimMachine } from '../lib/claims';
   import { translate, type Lang } from '../lib/i18n';
 
   let { task, lang, me }: { task: Pick<TaskEntry, 'claim'>; lang: Lang; me: string } = $props();
   const cls = $derived(claimClass(task, me));
   const job = $derived(agentJob(task.claim?.by));
   const ranOut = $derived(job !== null && task.claim?.expired === true);
-  const hint = $derived.by(() => {
+  // The machine behind the sentence, when the claim names one (an older claim does not).
+  const machine = $derived(task.claim ? claimMachine(task.claim, lang) : '');
+  const hint = $derived(machine === '' ? sentence() : `${sentence()} · ${machine}`);
+  function sentence(): string {
     const claim = task.claim;
     if (!claim) return '';
     if (job !== null) {
@@ -20,7 +23,7 @@
         : translate(lang, 'claim.agent_hint', { job, since: claim.since, until: claim.until });
     }
     return translate(lang, 'claim.hint', { by: claim.by, since: claim.since, until: claim.until });
-  });
+  }
   const label = $derived(
     cls === 'own'
       ? translate(lang, 'claim.mine')

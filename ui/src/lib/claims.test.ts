@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { columnsOf } from './board';
-import { agentJob, agentNews, claimClass, cleanClaimName, shownCounts, shownStatus, validClaim } from './claims';
+import { agentJob, agentNews, chatCommand, claimClass, claimMachine, claimUntil, claimWhere, cleanClaimName, shownCounts, shownStatus, validClaim } from './claims';
 import { tasksOf } from './counts';
 import { figuresOf, valuesOf } from './stats';
 import { activeFilters, applyFilter, filterOfText, filterText, freshFilter, without } from './filter';
@@ -148,5 +148,35 @@ describe('the status a task shows', () => {
     const tasks = [held('open'), held('decision'), held('blocked', true), task('s/x', { status: 'open' })];
     expect(shownCounts({ open: 2, decision: 1, blocked: 1 }, tasks)).toEqual({ open: 1, decision: 1, blocked: 1, doing: 1 });
     expect(shownCounts({}, [held('parked')])).toEqual({ parked: 0, doing: 1 });
+  });
+});
+
+describe('where the work of a claim happens', () => {
+  const claim = { by: 'cdx:abc', since: '2026-01-01T00:00:00Z', until, expired: false };
+
+  it('names the machine with its role, in the language of the page, and only what is known', () => {
+    expect(claimMachine({ ...claim, host: 'STEVESPC', role: 'private' }, 'de')).toBe('STEVESPC (privat)');
+    expect(claimMachine({ ...claim, host: 'OHANA' }, 'en')).toBe('OHANA');
+    expect(claimMachine({ ...claim, role: 'workstation' }, 'en')).toBe('workstation');
+    expect(claimMachine(claim, 'en')).toBe('');
+  });
+
+  it('names repository, worktree and branch without gaps, or the words said by hand', () => {
+    expect(claimWhere({ ...claim, where: { repo: 'r', worktree: 'w', branch: 'b' } }, 'en')).toBe('r, worktree w, branch b');
+    expect(claimWhere({ ...claim, where: { branch: 'b' } }, 'de')).toBe('Branch b');
+    expect(claimWhere({ ...claim, where: { repo: 'r', text: 'on paper' } }, 'en')).toBe('on paper');
+    expect(claimWhere({ ...claim, where: {} }, 'en')).toBe('');
+    expect(claimWhere(claim, 'en')).toBe('');
+  });
+
+  it('tells the end in local time, and a text that is no time as it is', () => {
+    expect(claimUntil('2026-12-15T22:04:15Z', 'de', 'Europe/Vienna')).toBe('15.12.26, 23:04');
+    expect(claimUntil('2026-12-15T23:30:00Z', 'de', 'Europe/Vienna')).toBe('16.12.26, 00:30');
+    expect(claimUntil('soon', 'de')).toBe('soon');
+  });
+
+  it('makes a command of a chat id only when it is one of Claude Code, never of other text', () => {
+    expect(chatCommand('b15f4b06-f84b-4cea-b8c6-5b79c47e7039')).toBe('claude --resume b15f4b06-f84b-4cea-b8c6-5b79c47e7039');
+    for (const id of ['--dangerously-skip-permissions', 'b15f4b06', 'b15f4b06-f84b-4cea-b8c6-5b79c47e7039; calc', '']) expect(chatCommand(id)).toBeNull();
   });
 });

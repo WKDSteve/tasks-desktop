@@ -9581,7 +9581,8 @@ test('an agent that claims a task and finishes it is seen: the mark, the job in 
     // The detail names the job and leads to its run in ai-desktop.
     await open(page, id);
     const claim = page.getByTestId('detail-claim');
-    await expect(claim).toContainText(`${by} until`);
+    await expect(claim).toContainText(by);
+    await expect(claim).toContainText(/until \d/);
     await expect(claim.getByRole('link', { name: 'Open the job in ai-desktop' })).toHaveAttribute('href', `http://127.0.0.1:${ai.port}/#job=job-e2e-7`);
     await expectAccessible(page, 'the claim of an agent in the detail');
     await closeFloat(page);
@@ -10587,8 +10588,14 @@ test('a claimed task carries a mark in the list, the board and the detail, and t
   const until = '2099-01-01T00:00:00Z';
   const task = (slug: string, title: string) =>
     [join(vault, 'nvim-config', 'ROADMAP', 'tasks', `${slug}.md`), `---\ntitle: ${title}\nstatus: doing\nkind: task\ncreated: 2026-11-11\nupdated: 2026-11-11\n---\n\nA task somebody works on.\n`] as const;
+  // Where, on which machine and from which chat the other one works, as the engine keeps it.
+  const chat = 'b15f4b06-f84b-4cea-b8c6-5b79c47e7039';
+  const place = { host: 'E2EPC', role: 'private', where: { repo: 'e2e-repo', branch: 'e2e-branch' }, session: { id: chat, title: 'E2E chat' }, on: 'E2EPOOL' };
   const claim = (slug: string, by: string) =>
-    [join(vault, '.claims', 'nvim-config', `${slug}.json`), JSON.stringify({ by, since: '2026-11-11T08:00:00Z', until })] as const;
+    [
+      join(vault, '.claims', 'nvim-config', `${slug}.json`),
+      JSON.stringify({ by, since: '2026-11-11T08:00:00Z', until, ...(by === 'cdx:e2eother' ? place : {}) }),
+    ] as const;
   const files = [
     task('e2e-claimed-m001', 'Claimed m001'),
     task('e2e-claimed-t001', 'Claimed t001'),
@@ -10631,7 +10638,11 @@ test('a claimed task carries a mark in the list, the board and the detail, and t
     await expect(rowOf('Claimed m001')).toHaveCount(0);
     // the detail says who and until when
     await rowOf('Claimed t001').click();
-    await expect(page.getByTestId('detail-claim')).toContainText('cdx:e2eother until 2099-01-01T00:00:00Z');
+    const detail = page.getByTestId('detail-claim');
+    await expect(detail).toContainText(/cdx:e2eother · E2EPC \(private\) · e2e-repo, branch e2e-branch · until [^·]+ · runs on E2EPOOL · chat E2E chat/);
+    await expect(detail.locator('time')).toHaveAttribute('datetime', '2099-01-01T00:00:00Z');
+    await expect(detail.getByRole('button', { name: 'Copy command' })).toHaveAttribute('data-hint', new RegExp(`claude --resume ${chat}`));
+    await expectAccessible(page, 'the claim of the detail with its machine and chat');
     expect(consoleProblems.get(page) ?? []).toEqual([]);
   } finally {
     for (const [path] of files) removeFile(path);
