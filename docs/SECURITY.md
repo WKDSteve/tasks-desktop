@@ -316,6 +316,17 @@ time away, no break and no note unless asked. It goes to the engine as a dry run
 written only after *Import*. These answers are never answered back (`judge` leaves `here` and `answer` alone). The page
 opened read-only, and the hub's page (another origin), ask nothing.
 
+### The history of the figures in the web variant
+
+Of `_Telemetry/` the page takes exactly `history/<yyyy>-<mm>.jsonl` and `history/learn-<yyyy>-<mm>.jsonl` with a month
+from 01 to 12 (`isSeriesPath` in `ui/src/web/vault-files.ts`), to read and to write: no other name, no folder below, no
+`.md` there. A file is at most 1 MiB, all of them 8 MiB, and they do not count against the budget of the vault, so a
+series can neither refuse the folder nor stop the writes of the tasks. A month that was not read is named in the history,
+and `history_record` is refused before the engine is asked, because the engine would start that month anew. The
+write-back holds the same line by itself: a file on disk the page did not read is a conflict, a month changed since it
+was read too (rows of the hub, the command line or git are never overwritten), a month that would grow over the limits or
+go is refused (`web/vault-files.test.mjs`, `web/write-back.test.mjs`, `web/vault-session.test.mjs`).
+
 ## The interface
 
 The page and its files are embedded in the binary (`build.rs`) into a table

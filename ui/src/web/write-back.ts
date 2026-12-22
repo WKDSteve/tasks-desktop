@@ -27,6 +27,8 @@
 
 import type { WritableDirHandle, WritableFileHandle } from 'appkit-web/folder';
 import {
+  DEFAULT_LIMITS,
+  isSeriesPath,
   placeholderPath,
   safeName,
   wantedDir,
@@ -144,6 +146,31 @@ export function refusalOfPath(path: string): string | null {
     return `${path} is not a place this page reads or writes`;
   }
   return null;
+}
+
+/**
+ * Why the change to the series of the figures is not written, or null: a month that would grow over what the page reads
+ * (the next read would leave it out), or one that would go (the engine only ever adds to a series).
+ */
+function refusalOfSeries(
+  baseline: Baseline,
+  written: readonly string[],
+  removed: readonly string[],
+  files: ReadonlyMap<string, Uint8Array>,
+): string | null {
+  const gone = removed.find(isSeriesPath);
+  if (gone !== undefined) return `${gone} is a month of the history, this page never removes one`;
+  const months = written.filter(isSeriesPath);
+  if (months.length === 0) return null;
+  const sizes = new Map<string, number>();
+  for (const [path, entry] of baseline) if (isSeriesPath(path)) sizes.set(path, entry.size);
+  for (const path of months) {
+    const size = (files.get(path) as Uint8Array).byteLength;
+    if (size > DEFAULT_LIMITS.maxSeriesFileBytes) return `${path} would be larger than this page reads (${DEFAULT_LIMITS.maxSeriesFileBytes} bytes)`;
+    sizes.set(path, size);
+  }
+  const total = [...sizes.values()].reduce((sum, size) => sum + size, 0);
+  return total > DEFAULT_LIMITS.maxSeriesBytes ? `the history would be larger than this page reads (${DEFAULT_LIMITS.maxSeriesBytes} bytes)` : null;
 }
 
 /** The folder changed under the write, between the check and the turn of one file: a conflict, found late. */
@@ -294,6 +321,9 @@ async function run(input: WriteBackInput): Promise<WriteBackResult> {
     }
     placeholders.set(path, from);
   }
+
+  const series = refusalOfSeries(baseline, [...added, ...modified], removed, files);
+  if (series) return { status: 'refused', message: series };
 
   const conflicts: Conflict[] = [];
   const old = new Map<string, Uint8Array>();

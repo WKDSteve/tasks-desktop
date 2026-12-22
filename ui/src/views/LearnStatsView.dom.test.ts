@@ -150,6 +150,16 @@ describe('LearnStatsView', () => {
     expect(text(page.querySelector('[role="note"]'))).toContain('Before 9 November 2026 there is no series');
   });
 
+  it('names a month of the series that could not be read', async () => {
+    const { m, page } = await show();
+    expect(page.querySelector('[data-history-unread]')).toBeNull();
+    m.hub.learnDocs.learn_history = { ...HISTORY, incomplete: ['_Telemetry/history/learn-2026-11.jsonl: too large to be read'] };
+    m.hub.doc = snapshot([], 'rev:2');
+    await m.app.focused();
+    await settle();
+    expect(text(page.querySelector('[data-history-unread]'))).toBe('Missing from the history, because too large or not readable: learn-2026-11.jsonl.');
+  });
+
   it('reads the finished tasks page by page, as long as a page is full', async () => {
     const { m } = await show();
     const many = Array.from({ length: 150 }, (_, i) => ({ ...FINISHED.items[0], id: `lib/m${i}`, slug: `m${i}` }));

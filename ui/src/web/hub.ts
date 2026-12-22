@@ -64,6 +64,8 @@ export interface HubDeps {
    * every asset is missing.
    */
   asset?(path: string, maxBytes: number, head?: boolean): Promise<AssetRead>;
+  /** The months of the history that are in the folder and were not read (`VaultSession.unreadSeries`). */
+  unreadSeries?(): ReadonlyArray<{ path: string; reason: string }>;
   /**
    * The write path for a request that takes files the page sent (`attach` of an upload, `board_save`): the files (name
    * -> bytes) go to the engine's upload folder, `request` is the JSON of `ops` with `upload_dir` set by this hub.
@@ -838,6 +840,21 @@ export function createWebHub(deps: HubDeps): WebHub {
   }
 
   /**
+   * Pass a document of the history on. The engine does not know of a month the page did not read, so the hub names it in
+   * `incomplete`, in the form the engine has for a file it cannot read (`<file>: <why>`, no line).
+   */
+  async function passHistory(method: string, params: Record<string, unknown>): Promise<Response> {
+    const r = await engine(method, params);
+    if (r instanceof Response) return r;
+    const left = deps.unreadSeries?.() ?? [];
+    if (left.length === 0) return respond(200, r.text);
+    const doc = JSON.parse(r.text) as { incomplete?: unknown };
+    const known = Array.isArray(doc.incomplete) ? (doc.incomplete as unknown[]) : [];
+    doc.incomplete = [...known, ...left.map((s) => `${s.path}: ${s.reason === 'too-large' ? 'too large to be read' : 'cannot be read'}`)];
+    return respond(200, JSON.stringify(doc));
+  }
+
+  /**
    * The file of a container in its folder form, relative to the vault (`container_file` of the hub); null when it has
    * no folder or is not there; a Response when the engine failed.
    */
@@ -1076,7 +1093,7 @@ export function createWebHub(deps: HubDeps): WebHub {
           const v = q.get(key);
           if (v !== undefined) params[key] = v;
         }
-        return passOn('history', params);
+        return passHistory('history', params);
       }
       case 'activity': {
         // created and finished per day or week of a window (capability `activity`); the engine checks the days, `by`
@@ -1261,7 +1278,8 @@ export function createWebHub(deps: HubDeps): WebHub {
       case 'competences': {
         // The reads of the tab "Lernpläne" over all paths (`server/learn.rs` of the hub): the engine's documents.
         const params = learnRequest({ parseQuery, validAreaName, validTaskId }, name as LearnRead, query);
-        return typeof params === 'string' ? errorBody(400, 'bad_query', params) : passOn(name, params);
+        if (typeof params === 'string') return errorBody(400, 'bad_query', params);
+        return name === 'learn_history' ? passHistory(name, params) : passOn(name, params);
       }
       case 'asset': {
         // An image below `assets/` of a container's folder (`GET /api/tasks/asset` of the hub): the folder comes from

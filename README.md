@@ -953,7 +953,7 @@ and used as described under "In the browser, without installing". Its built file
 - **The vault folder.** `ui/src/web/vault-files.ts` reads a picked folder (`showDirectoryPicker`) into memory and
   `VaultMount` puts it into the VM's file system. Names from the folder are untrusted: a separator, a NUL or a dot
   segment never becomes a path; only `*.md` and, at the root, `areas.json`, `area-groups.json` and the marker
-  `tasks-vault.json` are read; a folder with no area and no marker is refused on the first read (`NoAreasError`, as
+  `tasks-vault.json` are read, and of `_Telemetry/` nothing but the months of the history (see *Writing*); a folder with no area and no marker is refused on the first read (`NoAreasError`, as
   the Rust hub's `vault_empty`); hidden folders
   (`.git`) and `node_modules` are left out; a file over 4 MiB is skipped and reported; a folder over a budget
   (20 000 files, 256 MiB, 32 levels) is refused as a whole, because a vault read in part would show wrong data.
@@ -1015,7 +1015,10 @@ and used as described under "In the browser, without installing". Its built file
   that holds files the page does not read (an image) is not moved by halves but refused; the clipboard attach is not
   available. While the reader skipped a file (over 4 MiB, unreadable, a name that is not plain) the page does not
   write, because the engine cannot see that file and would rebuild the generated index without it; a dry run still
-  works. The watcher is told what the page knows of the folder (the scan taken before the read, moved on only for
+  works. **The history of the figures** is apart from that: of `_Telemetry/` the page reads and writes only the months of
+  the two series (`history/<yyyy>-<mm>.jsonl` and `history/learn-<yyyy>-<mm>.jsonl`), 1 MiB each and 8 MiB together, the
+  newest first. A month over that, or one that cannot be read, is named in the history and left as it is; until it can be
+  read again only the writing of the history is refused, never that of the tasks. The watcher is told what the page knows of the folder (the scan taken before the read, moved on only for
   the files the write touched), so a change from outside to any other file is still found and read.
   `web/write-back.test.mjs`, `web/vault-session.test.mjs` and `web/ops.test.mjs` run it on a fake folder (the last
   with the real engine); `ui/e2e-web/writes.spec.ts` in Chrome.

@@ -18,7 +18,10 @@ import {
   VaultMount,
   wantedDir,
   wantedFile,
+  wantedPath,
+  vaultStamps,
 } from '../src/web/vault-files.ts';
+import { fakeDisk } from './fake-folder.mjs';
 
 const enc = (s) => new TextEncoder().encode(s);
 const dec = (b) => new TextDecoder().decode(b);
@@ -322,4 +325,88 @@ test('a folder with no area and no marker is refused, and says where the vault m
     () => assertVault(files(['tricentis-vault/CS/ROADMAP/tasks/a.md'])),
     (e) => e instanceof NoAreasError && e.below === 'tricentis-vault' && /tricentis-vault/.test(e.message),
   );
+});
+
+test('of the telemetry folder only the months of the two series are read, right in their folder', async () => {
+  const good = ['_Telemetry/history/2026-12.jsonl', '_Telemetry/history/learn-2026-01.jsonl'];
+  const bad = [
+    '_Telemetry/history/2026-13.jsonl',
+    '_Telemetry/history/2026-00.jsonl',
+    '_Telemetry/history/26-12.jsonl',
+    '_Telemetry/history/2026-12.jsonl.bak',
+    '_Telemetry/history/.2026-12.jsonl.lock',
+    '_Telemetry/history/x2026-12.jsonl',
+    '_Telemetry/history/learn-learn-2026-12.jsonl',
+    '_Telemetry/history/LEARN-2026-12.jsonl',
+    '_Telemetry/history/2026-12.jsonl\n',
+    '_Telemetry/history/notes.md',
+    '_Telemetry/history/old/2026-12.jsonl',
+    '_Telemetry/history/assets/2026-12.jsonl',
+    '_Telemetry/2026-12.jsonl',
+    '_Telemetry/README.md',
+    '_Telemetry/PC/assets/x.png',
+    '_telemetry/history/2026-12.jsonl',
+    'A/_Telemetry/history/2026-12.jsonl',
+    'history/2026-12.jsonl',
+    '2026-12.jsonl',
+  ];
+  for (const path of good) assert.equal(wantedPath(path), true, path);
+  for (const path of bad) assert.equal(wantedPath(path), false, JSON.stringify(path));
+  const disk = fakeDisk(Object.fromEntries([...good, ...bad, 'A/a.md', 'A/_Telemetry/x.md'].map((p) => [p, 'x'])));
+  const got = await readVaultFolder(disk.root);
+  assert.deepEqual([...got.files.keys()].sort(), ['A/_Telemetry/x.md', 'A/a.md', ...good].sort());
+  assert.deepEqual([got.skipped, got.seriesLeft], [[], []]);
+  assert.deepEqual([...(await vaultStamps(disk.root)).keys()].sort(), [...got.files.keys()].sort(), 'the watcher looks at the same files');
+});
+
+test('a month over the cap, an unreadable one and the oldest over the common budget are left out, the rest is read', async () => {
+  const month = (m) => `_Telemetry/history/${m}.jsonl`;
+  const disk = fakeDisk({
+    'A/a.md': 'task',
+    [month('2026-08')]: 'x',
+    [month('2026-09')]: 'x'.repeat(8),
+    [month('2026-10')]: 'x'.repeat(8),
+    [month('learn-2026-11')]: 'x'.repeat(4),
+    [month('2026-11')]: 'x'.repeat(11),
+    [month('2026-12')]: 'x'.repeat(8),
+    [month('learn-2026-12')]: 'x',
+  });
+  disk.failOn = (op, path) => op === 'getFile' && path === month('learn-2026-12');
+  // the vault itself is as large as it may be: the series has a budget of its own and never refuses the folder
+  const got = await readVaultFolder(disk.root, { maxSeriesFileBytes: 10, maxSeriesBytes: 20, maxTotalBytes: 4 });
+  assert.deepEqual([...got.files.keys()], ['A/a.md', month('2026-12'), month('learn-2026-11'), month('2026-10')]);
+  assert.deepEqual(got.seriesLeft, [
+    { path: month('learn-2026-12'), reason: 'unreadable' },
+    { path: month('2026-11'), reason: 'too-large' },
+    { path: month('2026-09'), reason: 'too-large' },
+    // small enough by itself, but older than the first one left out for the budget
+    { path: month('2026-08'), reason: 'too-large' },
+  ]);
+  assert.deepEqual(got.skipped, [], 'nothing of it stops the writes');
+  assert.equal((await vaultStamps(disk.root)).get(month('learn-2026-12')), 'unreadable', 'the watcher sees when it can be read again');
+});
+
+test('the size a month announces is not believed, and a series that cannot be listed is told, not thrown', async () => {
+  const path = '_Telemetry/history/2026-12.jsonl';
+  const liar = await readVaultFolder(folder({ _Telemetry: { history: { '2026-12.jsonl': 'x'.repeat(20) } } }, 'vault', { [path]: 1 }), { maxSeriesFileBytes: 10 });
+  assert.deepEqual(liar.seriesLeft, [{ path, reason: 'too-large' }]);
+  const broken = {
+    kind: 'directory',
+    name: 'vault',
+    async *values() {
+      yield* folder({ 'a.md': 'x' }).values();
+      yield {
+        kind: 'directory',
+        name: '_Telemetry',
+        // eslint-disable-next-line require-yield
+        async *values() {
+          throw new Error('no access');
+        },
+      };
+    },
+  };
+  const got = await readVaultFolder(broken);
+  assert.deepEqual([...got.files.keys()], ['a.md']);
+  assert.deepEqual([got.skipped, got.seriesLeft], [[], [{ path: '_Telemetry/history', reason: 'unreadable' }]]);
+  assert.equal((await vaultStamps(broken)).get('_Telemetry/history'), 'unreadable');
 });

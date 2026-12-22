@@ -21,6 +21,9 @@
 // The engine cannot see a file the reader skipped (over the size cap, unreadable, a name that is not plain). A write
 // then would rebuild the generated index without it and could pick the name of the skipped file for a new one, so while
 // anything is skipped the session does not write.
+//
+// The series of the figures (`_Telemetry/history`) is apart from that: a month that was not read (`seriesLeft`) stops
+// only the request that writes the series (`history_record`), because the engine would start that month anew.
 
 import { classesOfVault, NO_CLASSES, type AreaClasses } from './classes.ts';
 import type { CallResult } from './engine.ts';
@@ -120,6 +123,12 @@ function describe(error: unknown): string {
   return text.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').trim().slice(0, 160);
 }
 
+/** The first files of a list with the reason each was left out, and how many more there are. */
+function named(list: readonly Skipped[]): string {
+  const shown = list.slice(0, 3).map((s) => `${describe(s.path)} (${s.reason})`);
+  return shown.join(', ') + (list.length > shown.length ? ` and ${list.length - shown.length} more` : '');
+}
+
 const nothing = () => {};
 
 export class VaultSession {
@@ -129,6 +138,7 @@ export class VaultSession {
   // Sizes and times of the folder as the page knows them (null: the scan before the last read failed).
   private seen: VaultStamps | null = null;
   private skipped: Skipped[] = [];
+  private seriesLeft: Skipped[] = [];
   private classes: AreaClasses = NO_CLASSES;
   private stale = true;
   private tail: Promise<void> = Promise.resolve();
@@ -178,6 +188,11 @@ export class VaultSession {
   /** The files the last read left out (too large, unreadable, a name that is not plain). Writes are off while any. */
   skippedFiles(): Skipped[] {
     return [...this.skipped];
+  }
+
+  /** The months of the history the last read left out: the history names them, and nothing is added to it while any. */
+  unreadSeries(): Skipped[] {
+    return [...this.seriesLeft];
   }
 
   private exclusive<T>(fn: () => Promise<T>): Promise<T> {
@@ -243,6 +258,7 @@ export class VaultSession {
       this.baseline = baseline;
       this.seen = before;
       this.skipped = vault.skipped;
+      this.seriesLeft = vault.seriesLeft;
       this.stale = false;
       this.setClasses(classesOfVault(vault.files, vault.skipped));
       return { files, skipped: vault.skipped };
@@ -336,14 +352,21 @@ export class VaultSession {
         return { kind: 'failed', code: 'io', message: `the folder could not be read: ${describe(error)}` };
       }
     }
-    const dry = (JSON.parse(request) as { dry_run?: unknown }).dry_run === true;
-    if (!dry && this.skipped.length > 0) {
-      const shown = this.skipped.slice(0, 3).map((s) => `${describe(s.path)} (${s.reason})`);
-      const more = this.skipped.length > shown.length ? ` and ${this.skipped.length - shown.length} more` : '';
+    const asked = JSON.parse(request) as { dry_run?: unknown; ops?: unknown };
+    const dry = asked.dry_run === true;
+    const records = Array.isArray(asked.ops) && asked.ops.some((op) => (op as { op?: unknown } | null)?.op === 'history_record');
+    if (records && this.seriesLeft.length > 0) {
       return {
         kind: 'failed',
         code: 'forbidden',
-        message: `nothing was written: the page could not read ${shown.join(', ')}${more}, so it does not see the whole vault; change tasks in Neovim or the app`,
+        message: `nothing was written: the page could not read ${named(this.seriesLeft)}, so it adds nothing to the history; write it in Neovim or the app`,
+      };
+    }
+    if (!dry && this.skipped.length > 0) {
+      return {
+        kind: 'failed',
+        code: 'forbidden',
+        message: `nothing was written: the page could not read ${named(this.skipped)}, so it does not see the whole vault; change tasks in Neovim or the app`,
       };
     }
 

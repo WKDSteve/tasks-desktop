@@ -20,6 +20,7 @@
   import { addDays } from '../lib/calendar';
   import { learnStatsTexts as texts, type LearnStatsKey } from '../lib/learnStatsTexts';
   import { learnOverviewTexts } from '../lib/learnOverviewTexts';
+  import { historyGaps, historyGapsText } from '../lib/historyGaps';
   import {
     barsOf,
     byDate,
@@ -88,6 +89,8 @@
   let got = $state<{ key: string; doc: LearnHistory } | null>(null);
   const askKey = $derived(`${frame.ask.since}..${frame.ask.until}|${path}`);
   const history = $derived(got !== null && got.key === askKey ? got.doc : null);
+  /** The months of the series that could not be read. */
+  const unread = $derived(historyGaps(history?.incomplete ?? []).files);
   /** A window that has not begun yet: nothing to ask. */
   const notBegun = $derived(frame.ask.since > frame.ask.until);
   let problem = $state(false);
@@ -408,6 +411,9 @@
       {/if}
       {#if problem}
         <p class="note" role="alert">{t('learnstats.failed')} <button type="button" class="link" onclick={readHistory}>{t('learnstats.retry')}</button></p>
+      {/if}
+      {#if unread.length > 0}
+        <p class="note" role="note" data-history-unread>{historyGapsText(app.lang, unread)}</p>
       {/if}
       {#if first === undefined}
         <p class="note" role="note">{t('learnstats.series_none')}</p>

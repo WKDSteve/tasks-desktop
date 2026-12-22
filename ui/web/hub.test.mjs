@@ -805,3 +805,21 @@ test('the web variant opens no file in an editor, neither of a task nor of a fie
   }
   assert.deepEqual(h.calls, [], 'the engine was not asked');
 });
+
+test('the two reads of the history name the months the page did not read, and are the bytes of the engine when there are none', async () => {
+  const text = '{ "points": [], "incomplete": ["_Telemetry/history/2026-12.jsonl:3: no JSON object"] }';
+  let left = [];
+  const h = hub({ history: text, learn_history: text, learn_next: text }, {}, { unreadSeries: () => left });
+  assert.equal(await (await h.get('history')).text(), text);
+  left = [
+    { path: '_Telemetry/history/2026-11.jsonl', reason: 'too-large' },
+    { path: '_Telemetry/history', reason: 'unreadable' },
+  ];
+  const named = [
+    '_Telemetry/history/2026-12.jsonl:3: no JSON object',
+    '_Telemetry/history/2026-11.jsonl: too large to be read',
+    '_Telemetry/history: cannot be read',
+  ];
+  for (const method of ['history', 'learn_history']) assert.deepEqual(await (await h.get(method)).json(), { points: [], incomplete: named }, method);
+  assert.equal(await (await h.get('learn_next')).text(), text, 'no other read');
+});

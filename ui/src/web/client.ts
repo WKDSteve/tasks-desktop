@@ -161,6 +161,8 @@ export interface BrowserHubOptions {
   idle?: HubDeps['idle'];
   /** The image files of the folder (`VaultSession.asset`). Without it every asset is missing. */
   asset?: HubDeps['asset'];
+  /** The months of the history the last read left out (`VaultSession.unreadSeries`). */
+  unreadSeries?: HubDeps['unreadSeries'];
   /** A request that takes files of the page (`VaultSession.upload`). Without it the page takes no files. */
   upload?: HubDeps['upload'];
   /** The other folders used before, as targets of "Make it a task" (web/other-folders.ts). */
@@ -181,6 +183,7 @@ export function createBrowserHub(client: WorkerClient, opts: BrowserHubOptions):
     ops: opts.ops,
     idle: opts.idle,
     asset: opts.asset,
+    unreadSeries: opts.unreadSeries,
     upload: opts.upload,
     otherVaults: opts.otherVaults,
     today: opts.today,

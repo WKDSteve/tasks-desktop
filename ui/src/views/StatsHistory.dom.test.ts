@@ -143,4 +143,36 @@ describe('StatsHistory', () => {
     await settle();
     await vi.waitFor(() => expect(m.app.statsFolded).toEqual([]));
   });
+
+  it('names the months of the series that could not be read, apart from the lines, and starts nothing over them', async () => {
+    const { m, page } = await show();
+    m.app.setLang('en');
+    const line = '_Telemetry/history/2026-12.jsonl:3: no JSON object';
+    const unread = ['_Telemetry/history/2026-11.jsonl: too large to be read', '_Telemetry/history/learn-2026-11.jsonl: cannot be read'];
+    const period = async (next: '7d' | '90d' | '30d', doc: object): Promise<void> => {
+      m.hub.historyDoc = { ...(m.hub.historyDoc as object), ...doc };
+      const asked = m.hub.historyCalls.length;
+      m.app.setStatsHistory({ ...m.app.statsHistory, period: next });
+      await vi.waitFor(() => expect(m.hub.historyCalls.length).toBeGreaterThan(asked));
+      await settle();
+      await settle();
+    };
+    await period('7d', { incomplete: [line, ...unread] });
+    expect(page.querySelector('[data-history-unread]')?.textContent).toBe(
+      'Missing from the history, because too large or not readable: 2026-11.jsonl, learn-2026-11.jsonl.',
+    );
+    expect(page.querySelector('[data-history-incomplete]')?.textContent).toMatch(/^1 line/);
+    expect(page.querySelector('svg')).not.toBeNull();
+
+    // nothing of the series could be read: it is not "no history", and there is no button to start one
+    await period('90d', { first: undefined, last: undefined, points: [], incomplete: unread });
+    expect(page.querySelector('[data-history-unread]')).not.toBeNull();
+    expect(page.querySelector('[data-history-empty]')).toBeNull();
+    expect(page.querySelector('button.start')).toBeNull();
+
+    // a vault that keeps none offers the start as before
+    await period('30d', { incomplete: [] });
+    expect(page.querySelector('[data-history-unread]')).toBeNull();
+    expect(page.querySelector('button.start')).not.toBeNull();
+  });
 });

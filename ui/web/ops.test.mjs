@@ -78,6 +78,7 @@ async function page(extra = {}, options = {}) {
     ops: (request) => session.ops(request),
     idle: () => session.idle(),
     upload: (files, request) => session.upload(files, request),
+    unreadSeries: () => session.unreadSeries(),
   });
   const send = async (request) => {
     const response = await hub.fetch('/api/tasks/ops', { method: 'POST', body: JSON.stringify(request) });
@@ -517,4 +518,50 @@ test('a file of the page is judged before the engine sees it: kind, name, ending
   assert.equal((await send('id=lib.nvim/alpha', encodeURIComponent('a\u0007.pdf'))).status, 400);
   assert.equal((await send('id=lib.nvim/alpha&kind=image', 'a.pdf')).status, 415);
   assert.equal((await send('id=lib.nvim/alpha', 'run.exe')).status, 415);
+});
+
+test('the history of the figures is started in the folder, read again by a fresh page, and never written over a row of someone else', async () => {
+  const month = `_Telemetry/history/${TODAY.slice(0, 7)}.jsonl`;
+  const record = ops({ op: 'history_record' });
+  const p = await page();
+  const before = p.disk.files();
+  assert.equal((await p.get(`history?since=${TODAY}&until=${TODAY}`)).first, undefined, 'the vault keeps no history');
+  const { status, body } = await p.send(record);
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.equal(body.ok, true, JSON.stringify(body));
+  const made = changedPaths(before, p.disk.files());
+  assert.ok(made.includes(month), made.join(', '));
+  for (const path of made) assert.match(path, /^_Telemetry\/history\/(learn-)?2026-10\.jsonl$/);
+
+  // a fresh page on the same folder reads it, and has nothing to add the same day
+  const written = Object.fromEntries(made.map((path) => [path, p.disk.read(path)]));
+  const again = await page(written);
+  const doc = await again.get(`history?since=${TODAY}&until=${TODAY}`);
+  assert.equal(doc.first, TODAY);
+  assert.deepEqual(doc.incomplete, []);
+  const same = again.disk.snapshot();
+  assert.equal((await again.send(record)).status, 200);
+  assert.equal(again.disk.snapshot(), same);
+
+  // someone else (the hub, git) adds a row (of an earlier day) after the page read the month: a conflict, and both rows once it is read again
+  assert.equal((await again.send(ops({ op: 'set', id: 'lib.nvim/alpha', patch: { status: 'parked' } }))).status, 200);
+  const theirs = JSON.stringify({ ...JSON.parse(written[month].split('\n')[0]), day: '2026-10-02' });
+  again.disk.write(month, `${written[month]}${theirs}\n`);
+  assert.equal((await again.send(record)).status, 409);
+  assert.equal(again.disk.read(month), `${written[month]}${theirs}\n`);
+  assert.equal((await again.send(record)).status, 200);
+  assert.ok(again.disk.read(month).split('\n').includes(theirs), 'the row of the other is kept');
+  assert.notEqual(again.disk.read(month), `${written[month]}${theirs}\n`, 'and the row of the page is there');
+});
+
+test('a month of the history that is too large: tasks are written, the history says so and stays as it is', async () => {
+  const month = `_Telemetry/history/${TODAY.slice(0, 7)}.jsonl`;
+  const large = 'x'.repeat(1024 * 1024 + 1);
+  const p = await page({ [month]: large });
+  const refused = await p.send(ops({ op: 'history_record' }));
+  assert.equal(refused.body.error.code, 'forbidden');
+  const doc = await p.get(`history?since=${TODAY}&until=${TODAY}`);
+  assert.deepEqual(doc.incomplete, [`${month}: too large to be read`]);
+  assert.equal((await p.send(ops({ op: 'set', id: 'lib.nvim/alpha', patch: { prio: 3 } }))).status, 200);
+  assert.ok(p.disk.read(month) === large);
 });

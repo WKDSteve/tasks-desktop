@@ -585,3 +585,33 @@ test('with checkVault, a first read of a folder with no area is refused before t
   await ok.reload();
   assert.deepEqual(c2.log, ['mount 0'], 'a vault that lost its last task is read as it is');
 });
+
+test('a month of the history that was not read stops only the request that writes the history', async () => {
+  const path = '_Telemetry/history/2026-10.jsonl';
+  const { disk, c, session } = await open({ 'A/a.md': 'task a', [path]: 'x'.repeat(40) }, {}, { limits: { maxSeriesFileBytes: 20 } });
+  assert.deepEqual(session.unreadSeries(), [{ path, reason: 'too-large' }]);
+  assert.deepEqual(session.skippedFiles(), []);
+
+  const record = JSON.stringify({ ops: [{ op: 'history_record' }] });
+  for (const request of [record, JSON.stringify({ dry_run: true, ops: [{ op: 'history_record' }] })]) {
+    const refused = await session.ops(request);
+    assert.deepEqual([refused.kind, refused.code], ['failed', 'forbidden']);
+    assert.match(refused.message, /2026-10\.jsonl \(too-large\)/);
+  }
+  assert.deepEqual(c.log, [], 'the engine was not asked');
+
+  c.pending = { changes: { ...NONE, modified: ['A/a.md'] }, files: new Map([['A/a.md', enc('changed')]]) };
+  assert.equal((await session.ops(REQUEST)).kind, 'done', 'a task is written all the same');
+  assert.equal(disk.read('A/a.md'), 'changed');
+  assert.equal(disk.read(path), 'x'.repeat(40));
+
+  // the month is mended: the watcher sees it, and the history is written again
+  const before = session.knownSignature();
+  disk.write(path, 'small');
+  assert.notEqual(await session.signature(), before);
+  await session.reload();
+  assert.deepEqual(session.unreadSeries(), []);
+  c.pending = { changes: { ...NONE, modified: [path] }, files: new Map([[path, enc('small and more')]]) };
+  assert.equal((await session.ops(record)).kind, 'done');
+  assert.equal(disk.read(path), 'small and more');
+});

@@ -35,6 +35,7 @@
   import Info from 'appkit-ui/Info.svelte';
   import StatsCard from './StatsCard.svelte';
   import { decimalText } from '../lib/numbers';
+  import { historyGaps, historyGapsText } from '../lib/historyGaps';
 
   let {
     app,
@@ -114,6 +115,8 @@
       value: p.values === null ? null : parts.buckets.filter((b) => !hidden.has(b)).reduce((sum, b) => sum + (p.values?.[b] ?? 0), 0),
     }));
   });
+  /** What of the series could not be read: whole months, and lines of the others. */
+  const gaps = $derived(historyGaps(doc?.incomplete ?? []));
   const empty = $derived(doc ? emptyReason(doc, prefs.metric) : null);
   const change = $derived(changeOf(series));
 
@@ -251,7 +254,9 @@
       {#if problem}
         <p class="problem" role="alert">{problem}</p>
       {:else if doc}
-        {#if empty === 'no-series'}
+        {#if empty === 'no-series' && gaps.files.length > 0}
+          <!-- The vault keeps a history that was not read (named below): nothing is started over it. -->
+        {:else if empty === 'no-series'}
           <div class="empty" data-history-empty="no-series">
             <p>{t('stats.history.none')}</p>
             {#if !app.readOnly}
@@ -351,8 +356,11 @@
             </table>
           </div>
         {/if}
-        {#if doc.incomplete.length > 0}
-          <p class="muted" data-history-incomplete>{t('stats.history.incomplete', { n: doc.incomplete.length })}</p>
+        {#if gaps.files.length > 0}
+          <p class="problem" role="note" data-history-unread>{historyGapsText(app.lang, gaps.files)}</p>
+        {/if}
+        {#if gaps.lines > 0}
+          <p class="muted" data-history-incomplete>{t('stats.history.incomplete', { n: gaps.lines })}</p>
         {/if}
       {/if}
     </div>

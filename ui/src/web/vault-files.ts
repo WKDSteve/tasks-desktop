@@ -33,6 +33,10 @@ export interface LoadLimits {
   maxFileBytes: number;
   maxTotalBytes: number;
   maxDepth: number;
+  /** The largest file of the series of the figures (`isSeriesPath`) that is read and written. */
+  maxSeriesFileBytes: number;
+  /** All files of the series together; the newest months are read first. */
+  maxSeriesBytes: number;
 }
 
 export const DEFAULT_LIMITS: Readonly<LoadLimits> = {
@@ -40,6 +44,8 @@ export const DEFAULT_LIMITS: Readonly<LoadLimits> = {
   maxFileBytes: 4 * 1024 * 1024,
   maxTotalBytes: 256 * 1024 * 1024,
   maxDepth: 32,
+  maxSeriesFileBytes: 1024 * 1024,
+  maxSeriesBytes: 8 * 1024 * 1024,
 };
 
 /**
@@ -79,6 +85,11 @@ export interface LoadedVault {
   /** The stamp each file of `files` had when it was read. */
   stamps: Map<string, FileStamp>;
   skipped: Skipped[];
+  /**
+   * The files of the series of the figures that are there and were not read (or its folder, when it could not be
+   * listed). Apart from `skipped`: a series that is missing costs the history, never the writes of the tasks.
+   */
+  seriesLeft: Skipped[];
   totalBytes: number;
 }
 
@@ -141,8 +152,24 @@ export function itemAssets(name: string, parent: string, siblings: readonly { ki
   return name === 'assets' && parent !== '' && siblings.some((e) => e.kind === 'file' && e.name === `${parent}.md`);
 }
 
-/** Whether the reader takes the file at `path`: a task file or a root file (`wantedFile`), or an attachment. */
+/** The folder of the engine's telemetry at the root of the vault. The page reads nothing in it but the series below. */
+const TELEMETRY_DIR = '_Telemetry';
+/** The folder of the series of the figures (tasks.nvim `history.DIR`). */
+export const SERIES_DIR = `${TELEMETRY_DIR}/history`;
+/** A month of the figures of the overview (tasks.nvim `history`) or of the learning figures (`learn_history`). */
+const SERIES_FILE = /^(?:learn-)?([0-9]{4}-(?:0[1-9]|1[0-2]))\.jsonl$/;
+
+/** Whether `path` is a file of the series of the figures: exactly the names the engine writes, right in their folder. */
+export function isSeriesPath(path: string): boolean {
+  return path.startsWith(`${SERIES_DIR}/`) && SERIES_FILE.test(path.slice(SERIES_DIR.length + 1));
+}
+
+/**
+ * Whether the reader takes the file at `path`: a task file or a root file (`wantedFile`), an attachment, or a month of
+ * the series of the figures, the one thing it takes below `_Telemetry/`.
+ */
 export function wantedPath(path: string): boolean {
+  if (path.startsWith(`${TELEMETRY_DIR}/`)) return isSeriesPath(path);
   const segments = path.split('/');
   const name = segments[segments.length - 1] as string;
   return wantedFile(name, segments.length === 1) || isAssetPath(path);
@@ -249,10 +276,30 @@ export function wantedDir(name: string): boolean {
   return !name.startsWith('.') && !SKIPPED_DIRS.has(name);
 }
 
+/**
+ * The files of the series of the figures below `root`, the newest month first (what does not fit the budget is then the
+ * oldest). None when the vault keeps no series; throws when a folder on the way cannot be listed.
+ */
+async function seriesFiles(root: DirHandleLike): Promise<Array<{ path: string; handle: FileHandleLike }>> {
+  let dir = root;
+  for (const name of SERIES_DIR.split('/')) {
+    let next: DirHandleLike | undefined;
+    for await (const entry of dir.values()) if (entry.kind === 'directory' && entry.name === name) next = entry;
+    if (!next) return [];
+    dir = next;
+  }
+  const found: Array<{ path: string; handle: FileHandleLike; month: string }> = [];
+  for await (const entry of dir.values()) {
+    const month = entry.kind === 'file' ? SERIES_FILE.exec(entry.name)?.[1] : undefined;
+    if (entry.kind === 'file' && month !== undefined) found.push({ path: `${SERIES_DIR}/${entry.name}`, handle: entry, month });
+  }
+  return found.sort((a, b) => (a.month !== b.month ? (a.month < b.month ? 1 : -1) : a.path < b.path ? -1 : 1));
+}
+
 /** Read the vault in `root` into memory. Throws `VaultLimitError` when it is over a budget. */
 export async function readVaultFolder(root: DirHandleLike, limits: Partial<LoadLimits> = {}): Promise<LoadedVault> {
   const lim = { ...DEFAULT_LIMITS, ...limits };
-  const out: LoadedVault = { files: new Map(), stamps: new Map(), skipped: [], totalBytes: 0 };
+  const out: LoadedVault = { files: new Map(), stamps: new Map(), skipped: [], seriesLeft: [], totalBytes: 0 };
 
   // `assets`: the walk is below the `assets/` folder of an item, where every file is an attachment.
   async function walk(dir: DirHandleLike, prefix: string, depth: number, assets = false): Promise<void> {
@@ -270,7 +317,7 @@ export async function readVaultFolder(root: DirHandleLike, limits: Partial<LoadL
         continue;
       }
       if (entry.kind === 'directory') {
-        if (wantedDir(entry.name)) await walk(entry, `${path}/`, depth + 1, assets || itemAssets(entry.name, depth === 0 ? '' : dir.name, entries));
+        if (path !== TELEMETRY_DIR && wantedDir(entry.name)) await walk(entry, `${path}/`, depth + 1, assets || itemAssets(entry.name, depth === 0 ? '' : dir.name, entries));
       } else if (entry.kind === 'file' && (wantedFile(entry.name, depth === 0) || assets)) {
         await take(entry, path, assets);
       }
@@ -332,7 +379,52 @@ export async function readVaultFolder(root: DirHandleLike, limits: Partial<LoadL
     out.stamps.set(path, { size: bytes.byteLength, lastModified });
   }
 
+  /**
+   * The series of the figures, after everything else and within limits of its own: whatever is wrong with it is noted in
+   * `seriesLeft`, and never a reason to refuse the folder or its writes.
+   */
+  async function takeSeries(): Promise<void> {
+    let list: Awaited<ReturnType<typeof seriesFiles>>;
+    try {
+      list = await seriesFiles(root);
+    } catch {
+      out.seriesLeft.push({ path: SERIES_DIR, reason: 'unreadable' });
+      return;
+    }
+    let total = 0;
+    let full = false;
+    for (const { path, handle } of list) {
+      full ||= out.files.size >= lim.maxFiles;
+      if (full) {
+        out.seriesLeft.push({ path, reason: 'too-large' });
+        continue;
+      }
+      try {
+        const file = await handle.getFile();
+        const bytes = file.size > lim.maxSeriesFileBytes ? null : new Uint8Array(await file.arrayBuffer());
+        // The size the handle announced is not the size that came, as for any other file.
+        if (bytes === null || bytes.byteLength > lim.maxSeriesFileBytes) {
+          out.seriesLeft.push({ path, reason: 'too-large' });
+          continue;
+        }
+        if (total + bytes.byteLength > lim.maxSeriesBytes) {
+          // every older month stays out too: a gap in the middle of the line would be harder to see than a late start
+          full = true;
+          out.seriesLeft.push({ path, reason: 'too-large' });
+          continue;
+        }
+        total += bytes.byteLength;
+        out.files.set(path, bytes);
+        out.stamps.set(path, { size: bytes.byteLength, lastModified: file.lastModified });
+      } catch {
+        out.seriesLeft.push({ path, reason: 'unreadable' });
+      }
+    }
+    out.totalBytes += total;
+  }
+
   await walk(root, '', 0);
+  await takeSeries();
   return out;
 }
 
@@ -452,7 +544,7 @@ export async function vaultStamps(root: DirHandleLike, limits: Partial<LoadLimit
       if (!safeName(entry.name)) continue;
       const path = prefix + entry.name;
       if (entry.kind === 'directory') {
-        if (wantedDir(entry.name)) await walk(entry, `${path}/`, depth + 1, assets || itemAssets(entry.name, depth === 0 ? '' : dir.name, entries));
+        if (path !== TELEMETRY_DIR && wantedDir(entry.name)) await walk(entry, `${path}/`, depth + 1, assets || itemAssets(entry.name, depth === 0 ? '' : dir.name, entries));
       } else if (entry.kind === 'file' && (wantedFile(entry.name, depth === 0) || assets)) {
         try {
           const file = await entry.getFile();
@@ -465,6 +557,20 @@ export async function vaultStamps(root: DirHandleLike, limits: Partial<LoadLimit
   }
 
   await walk(root, '', 0);
+  // The series too, also a file the reader leaves out: when it is mended, the page reads it.
+  try {
+    for (const { path, handle } of await seriesFiles(root)) {
+      if (stamps.size > lim.maxFiles) break;
+      try {
+        const file = await handle.getFile();
+        stamps.set(path, stampText(file.size, file.lastModified));
+      } catch {
+        stamps.set(path, 'unreadable');
+      }
+    }
+  } catch {
+    stamps.set(SERIES_DIR, 'unreadable');
+  }
   return stamps;
 }
 

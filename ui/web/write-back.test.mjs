@@ -425,6 +425,11 @@ test('hostile or unplain paths are refused before anything is written', async ()
     '',
     '..',
     'A/' + 'x'.repeat(300) + '.md',
+    '_Telemetry/notes.md',
+    '_Telemetry/history/2026-13.jsonl',
+    '_Telemetry/history/other.jsonl',
+    '_Telemetry/history/old/2026-12.jsonl',
+    'A/_Telemetry/history/2026-12.jsonl',
   ];
   for (const path of bad) {
     const { disk, baseline } = await opened();
@@ -440,6 +445,8 @@ test('hostile or unplain paths are refused before anything is written', async ()
   // and the reasons are the same function the tests above rely on
   assert.equal(refusalOfPath('A/ROADMAP/tasks/x.md'), null);
   assert.equal(refusalOfPath('areas.json'), null);
+  assert.equal(refusalOfPath('_Telemetry/history/2026-12.jsonl'), null);
+  assert.equal(refusalOfPath('_Telemetry/history/learn-2026-12.jsonl'), null);
   assert.match(refusalOfPath('A/.git/x.md'), /not a place/);
   assert.match(refusalOfPath('a/../b.md'), /not a plain path/);
 });
@@ -603,4 +610,45 @@ test('the files are written in a fixed order, sorted by path: new ones, changed 
     'r A/ROADMAP/tasks/b.md',
     'r A/ROADMAP/tasks/d.md',
   ]);
+});
+
+test('a month of the history is written like any file: started, continued, and a conflict when someone else added a row', async () => {
+  const path = '_Telemetry/history/2026-12.jsonl';
+  const { disk, baseline } = await opened();
+  const write = (kind, text) => writeBack({ root: disk.root, baseline, changes: changes({ [kind]: [path] }), files: filesOf({ [path]: text }) });
+  assert.equal((await write('added', 'one\n')).status, 'written');
+  assert.equal((await write('modified', 'one\ntwo\n')).status, 'written');
+  assert.equal(disk.read(path), 'one\ntwo\n');
+  disk.write(path, 'one\ntwo\ntheirs\n');
+  const late = await write('modified', 'one\ntwo\nours\n');
+  assert.equal(late.status, 'conflict');
+  assert.equal(disk.read(path), 'one\ntwo\ntheirs\n', 'their row is still there');
+  // a month the page never read (left out) is not made anew over the one on disk
+  const other = '_Telemetry/history/2026-11.jsonl';
+  disk.write(other, 'unread');
+  const over = await writeBack({ root: disk.root, baseline, changes: changes({ added: [other] }), files: filesOf({ [other]: 'new' }) });
+  assert.deepEqual([over.status, disk.read(other)], ['conflict', 'unread']);
+});
+
+test('a month that would grow over what the page reads, a history that would, and a month that would go are refused', async () => {
+  const month = (m) => `_Telemetry/history/2026-${m}.jsonl`;
+  const MiB = 1024 * 1024;
+  const { disk, baseline } = await opened();
+  const before = disk.snapshot();
+  const add = (path, size) => writeBack({ root: disk.root, baseline, changes: changes({ added: [path] }), files: new Map([[path, new Uint8Array(size)]]) });
+  const large = await add(month('12'), MiB + 1);
+  assert.equal(large.status, 'refused');
+  assert.match(large.message, /2026-12\.jsonl would be larger/);
+  for (let i = 1; i <= 7; i++) baseline.set(month(`0${i}`), { size: MiB, lastModified: 1, digest: 'd' });
+  baseline.set(month('08'), { size: 1, lastModified: 1, digest: 'd' });
+  const all = await add(month('12'), MiB);
+  assert.equal(all.status, 'refused');
+  assert.match(all.message, /the history would be larger/);
+  const gone = await writeBack({ root: disk.root, baseline, changes: changes({ removed: [month('08')] }), files: new Map() });
+  assert.equal(gone.status, 'refused');
+  assert.match(gone.message, /never removes one/);
+  assert.equal(disk.snapshot(), before);
+  // exactly at both limits it is written
+  baseline.delete(month('08'));
+  assert.equal((await add(month('12'), MiB)).status, 'written');
 });
