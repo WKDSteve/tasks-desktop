@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { openStartAddress, type StartApp } from './startAddress';
+
+/** The calls the address leads to, in order. */
+function opened(hash: string): unknown[][] {
+  const calls: unknown[][] = [];
+  const app: StartApp = {
+    openPlace: (...args) => void calls.push(['place', ...args]),
+    openMissingLearnView: (view) => void calls.push(['missing', view]),
+    openRoute: (id) => void calls.push(['task', id]),
+    openCardRoute: (route) => void calls.push(['card', route]),
+  };
+  openStartAddress(app, { pathname: '/', search: '', hash });
+  return calls;
+}
+
+describe('the address the page opens on', () => {
+  it('opens a view with its task, its filter and what the place keeps', () => {
+    expect(opened('#view=list&open=pub%2Fa&sort=roi')).toEqual([['place', 'list', 'pub/a', undefined, { sort: 'roi' }]]);
+    expect(opened('#view=plan&plan=pub%2Fp&filter=%7B%22query%22%3A%22x%22%7D')).toEqual([
+      ['place', 'plan', null, '{"query":"x"}', { plan: 'pub/p' }],
+    ]);
+  });
+
+  it('opens a document with its rule and its file', () => {
+    expect(opened('#view=reports&report=pub%2Fr&rule=GIT-05&file=pub%2Fx.csv')).toEqual([
+      ['place', 'reports', null, undefined, { report: 'pub/r', rule: 'GIT-05', file: 'pub/x.csv' }],
+    ]);
+  });
+
+  it('opens a task alone, and a card alone over its view', () => {
+    expect(opened('#task=pub%2Fa')).toEqual([['task', 'pub/a']]);
+    expect(opened('#view=stats&card=chart').map((c) => c[0])).toEqual(['place', 'card']);
+  });
+
+  it('leaves the app as it is for an address that names nothing, and for a pairing link', () => {
+    for (const hash of ['', '#', '#view=nothing', `#pair=${'ab'.repeat(16)}`, `#pair=${'ab'.repeat(16)}&view=list`]) {
+      expect(opened(hash), hash).toEqual([]);
+    }
+  });
+});

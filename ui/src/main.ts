@@ -12,13 +12,10 @@ import { copyText, printSheet, saveText } from './lib/exportDom';
 import { loadLang, translate } from './lib/i18n';
 import { trackHistory } from './lib/trackHistory.svelte';
 import { followTaskRoute } from './lib/followRoute.svelte';
-import { placeAddress } from './lib/history';
 import { takeInjected } from './lib/inject';
-import { routedTask } from './lib/route';
 import { missingLearnView } from './lib/learnViews';
-import { routedCard } from './lib/statsCards';
+import { openStartAddress } from './lib/startAddress';
 import { askForSession, shareSession, type ChannelLike } from 'appkit-ui/handoff';
-import { placeOf } from 'appkit-ui/nav';
 import { takePairingCode } from 'appkit-ui/pair';
 import { installTooltips } from 'appkit-ui/tooltip';
 
@@ -29,12 +26,6 @@ const injected = takeInjected(window, '__TASKS_PAIR');
 // The code leaves the address bar before anything else happens; the place of the page in the fragment stays (a reload,
 // a link opened in a new tab: history.ts).
 const code = takePairingCode(window.location, window.history, injected, { keepRoute: true });
-// A window a task was detached into names the task in the fragment (route.ts).
-const routed = routedTask(window.location.hash);
-// A window a card of the statistics was opened in names the card in the fragment (statsCards.ts).
-const routedStats = routedCard(window.location.hash);
-// A view (and the task open in it) named by the address: a link opened in a new tab, a reload.
-const place = placeOf(placeAddress(window.location, () => false));
 
 // The tabs of the page hand their session to a new one (appkit-ui/handoff). A browser without the channel pairs as before.
 let channel: ChannelLike | null = null;
@@ -83,18 +74,6 @@ const env: Env = {
 };
 
 const state = new AppState(env);
-if (place !== null) state.openPlace(place.view, place.selectedId, place.filter, {
-    ...(place.plan !== undefined ? { plan: place.plan } : {}),
-    ...(place.sort !== undefined ? { sort: place.sort } : {}),
-    ...(place.report !== undefined ? { report: place.report } : {}),
-    ...(place.rule !== undefined ? { rule: place.rule } : {}),
-    ...(place.file !== undefined ? { file: place.file } : {}),
-  });
-// A view of the tab Learning plans that is planned but not built yet: the page shows where such a link lands.
-const missingLearn = place === null ? missingLearnView(window.location.hash) : null;
-if (missingLearn !== null) state.openMissingLearnView(missingLearn);
-if (routed !== null) state.openRoute(routed);
-if (routedStats !== null) state.openCardRoute(routedStats);
 if (channel) {
   shareSession({
     channel,
@@ -119,6 +98,9 @@ void loadLang(state.lang)
   .then(() => {
     // The popup is the kit's; the name of its region is this page's word, in the page's language.
     installTooltips(document, window, { regionLabel: () => translate(state.lang, 'hint.region') });
+    // The place the address names now, not when the script started: a link opened in the tab, or Back, while the words
+    // were loading counts. From here to `trackHistory` nothing else runs, so no change of the address falls in between.
+    openStartAddress(state, window.location);
     mount(App, { target: document.getElementById('app') as HTMLElement, props: { app: state, code } });
     // the explanations of the popups after the first paint; a failed load tries again when the connection or the tab is back
     state.loadHints();
@@ -129,14 +111,18 @@ void loadLang(state.lang)
     trackHistory(state, window);
     // A window of one task lets go of its fragment when it lets go of the task.
     followTaskRoute(state, window);
+    // A link to a view of the tab Learning plans not built yet: the history knows no such place and leaves it. Listened
+    // for from here on: before, the address is read above, and a view named and left again would still be told missing.
+    window.addEventListener('hashchange', () => {
+      const missing = missingLearnView(window.location.hash);
+      if (missing !== null) state.openMissingLearnView(missing);
+    });
   });
 
 // A link from `tasks-desktop link` pasted into a tab that is already open changes only the fragment: no reload.
+// Listened for from the start of the script: the code leaves the address at once, also before the page is drawn.
 window.addEventListener('hashchange', () => {
   // A place typed into the address is not the pairing's: it stays (the history goes to it).
   const later = takePairingCode(window.location, window.history, undefined, { keepRoute: true });
   if (later) state.offerCode(later);
-  // A link to a view of the tab Learning plans not built yet: the history knows no such place and leaves it.
-  const missing = missingLearnView(window.location.hash);
-  if (missing !== null) state.openMissingLearnView(missing);
 });

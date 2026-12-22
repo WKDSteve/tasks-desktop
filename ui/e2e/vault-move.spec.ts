@@ -57,9 +57,8 @@ test('the vault that is read gets a new folder: a network folder is refused, the
 
     // the new folder: the page loads again and reads the vault from there
     await field.fill(moved);
-    // The page reads the place in its address once, when its script starts, and follows a change of it only once it is
-    // drawn (main.ts: `trackHistory` after the words of its language): a view named in the address between the two is
-    // lost. The words held as on a busy machine, the view is named only once the page that loaded again is drawn.
+    // The words held as on a busy machine: the view is named only once the page that loaded again is drawn (a view named
+    // before that is the matter of start-address.spec.ts).
     let held = 0;
     await page.route('**/assets/i18n-en-*.js', async (route) => {
       held += 1;

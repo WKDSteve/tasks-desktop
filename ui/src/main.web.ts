@@ -17,11 +17,8 @@ import { copyText, printSheet, saveText } from './lib/exportDom';
 import { detectLang, loadHints, loadLang, translate, type Key } from './lib/i18n';
 import { logo } from './lib/logo';
 import { trackHistory } from './lib/trackHistory.svelte';
-import { routedTask } from './lib/route';
 import { missingLearnView } from './lib/learnViews';
-import { routedCard } from './lib/statsCards';
-import { placeAddress } from './lib/history';
-import { placeOf } from 'appkit-ui/nav';
+import { openStartAddress } from './lib/startAddress';
 import { followTaskRoute } from './lib/followRoute.svelte';
 import { installTooltips } from 'appkit-ui/tooltip';
 import { createBrowserHub, WorkerClient, type PortLike } from './web/client';
@@ -50,15 +47,6 @@ document.head.append(Object.assign(document.createElement('link'), { rel: 'icon'
 
 const target = document.getElementById('app') as HTMLElement;
 const lang = detectLang(navigator.languages);
-// A window a task was detached into names the task in the fragment (route.ts). It stays in the address while the window
-// shows that task alone: there is no code to hide here, and a reload of that window opens the task again (once the
-// folder is open). It leaves the address when the window lets go of the task (followRoute.svelte.ts).
-const routed = routedTask(window.location.hash);
-// A window a card of the statistics was opened in names the card in the fragment (statsCards.ts).
-const routedStats = routedCard(window.location.hash);
-// A view (and the task open in it) named by the address: a link opened in a new tab, a reload. The history keeps the
-// place in the address from here on (history.ts).
-const place = placeOf(placeAddress(window.location, () => false));
 
 // What the page keeps in the browser is decided by the data classes of the folder (`areas.json`, web/classes.ts, wired in
 // web/page-cache.ts). The app is made only after the folder and its classes were read (Entry.open, then `begin`), so
@@ -326,17 +314,12 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
   void state.loadFolderVaults();
   // What hangs on the vault besides its files (the calendars shown with it) is told here.
   vaultOpened({ folder, name });
-  if (place !== null) state.openPlace(place.view, place.selectedId, place.filter, {
-    ...(place.plan !== undefined ? { plan: place.plan } : {}),
-    ...(place.sort !== undefined ? { sort: place.sort } : {}),
-    ...(place.report !== undefined ? { report: place.report } : {}),
-    ...(place.rule !== undefined ? { rule: place.rule } : {}),
-  });
-  // A view of the tab Learning plans that is planned but not built yet: the page shows where such a link lands.
-  const missingLearn = place === null ? missingLearnView(window.location.hash) : null;
-  if (missingLearn !== null) state.openMissingLearnView(missingLearn);
-  if (routed !== null) state.openRoute(routed);
-  if (routedStats !== null) state.openCardRoute(routedStats);
+  // The place the address names now, not when the script started: a link opened in the window while the folder was not
+  // open yet counts. From here to `trackHistory` nothing else runs, so no change of the address falls in between. The
+  // fragment of a window of one task (`#task=<id>`) stays in the address while the window shows that task alone: there
+  // is no code to hide here, and a reload of that window opens the task again (once the folder is open). It leaves the
+  // address when the window lets go of the task (followRoute.svelte.ts).
+  openStartAddress(state, window.location);
   installTooltips(document, window, { regionLabel: () => translate(state.lang, 'hint.region') });
   void unmount(entryUi);
   target.replaceChildren();

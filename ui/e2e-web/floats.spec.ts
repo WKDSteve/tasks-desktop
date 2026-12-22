@@ -261,3 +261,20 @@ test('the file opened at a view shows that view once the folder is open, and the
   expect(await violations(page)).toEqual([]);
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
+
+test('a link opened in the window while the folder is not open yet is where the page opens, not the place it started on', async ({
+  page,
+}) => {
+  const seen = await watchPage(page);
+  await fakePicker(page, vaultFiles());
+  await page.goto(`${pageUrl()}#view=list`);
+  const choose = page.getByRole('button', { name: /Choose folder/ });
+  await expect(choose).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => (location.hash = '#view=plan'));
+  await choose.click();
+  await expect(page.locator('.stage-list').first()).toBeVisible({ timeout: 30_000 });
+  expect(page.url()).toContain('#view=plan');
+  expect(seen.requests).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+});
