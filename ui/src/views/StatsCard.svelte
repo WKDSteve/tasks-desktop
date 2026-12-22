@@ -12,6 +12,7 @@
   import type { StatsCard } from '../lib/statsCards';
   import { CARD_FILES, cardFileName, cardText, type CardFormat, type CardTable } from '../lib/statsExport';
   import { printCard } from '../lib/statsSvg';
+  import { tooltip } from 'appkit-ui/tooltip';
 
   let {
     app,
@@ -125,11 +126,12 @@
       {/if}
       {#if tablesOffered}
         <details class="menu" bind:open={menuOpen} bind:this={details}>
+          <!-- No hint while it is open: it would lie over the entries and catch their clicks (ChoiceMenu.svelte). -->
           <summary
             class="tool"
             data-tool="menu"
             aria-label={t('stats.card.menu', { card: title })}
-            data-hint={t('hint.stats.card.menu')}
+            use:tooltip={menuOpen ? '' : t('hint.stats.card.menu')}
             bind:this={summary}
             onkeydown={onKey}><span aria-hidden="true">⤓</span></summary
           >

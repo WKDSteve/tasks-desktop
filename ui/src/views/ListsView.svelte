@@ -36,6 +36,7 @@
   import type { CopyFormat } from 'appkit-ui/copy';
   import { markHidden } from '../lib/text';
   import ChecklistItem from './ChecklistItem.svelte';
+  import { tooltip } from 'appkit-ui/tooltip';
 
   let { app }: { app: App } = $props();
   const t = (key: Key | ListsKey, params: Record<string, string | number> = {}) =>
@@ -45,6 +46,8 @@
   let lists = $state<ListInfo[]>([]);
   let phase = $state<'loading' | 'ready' | 'failed'>('loading');
   let doc = $state<ChecklistDocument | null>(null);
+  /** Whether the export menu of the list is open: its hint is gone then. */
+  let exportOpen = $state(false);
   /** The entries shown: the first page of the filter, and the pages "Show more" read after it. */
   let entries = $state<ChecklistDocument['items']>([]);
   let nextOffset = $state<number | undefined>(undefined);
@@ -680,8 +683,9 @@
           disabled={!canWrite || currentList.total > 0}
           onclick={() => void deleteList()}>{t('lists.delete')}</button
         >
-        <details class="export" data-lists-export ontoggle={(e) => e.currentTarget.open && void app.preloadCopy().catch(() => undefined)}>
-          <summary data-hint={t('lists.export.hint')}>{t('lists.export')}</summary>
+        <details class="export" data-lists-export bind:open={exportOpen} ontoggle={(e) => e.currentTarget.open && void app.preloadCopy().catch(() => undefined)}>
+          <!-- No hint while it is open: it would lie over the entries and catch their clicks (ChoiceMenu.svelte). -->
+          <summary use:tooltip={exportOpen ? '' : t('lists.export.hint')}>{t('lists.export')}</summary>
           <div class="menu" role="group" aria-label={t('lists.export')}>
             <button type="button" data-export="markdown" onclick={() => void exportAs('markdown')}>{t('lists.export.markdown')}</button>
             <button type="button" data-export="csv" onclick={() => void exportAs('csv')}>{t('lists.export.csv')}</button>

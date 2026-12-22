@@ -7,6 +7,7 @@
   import { MARKDOWN_COPIES } from '../lib/copyAs';
   import type { ExportFormat } from '../lib/export';
   import { translate, type Key } from '../lib/i18n';
+  import { tooltip } from 'appkit-ui/tooltip';
 
   let { app }: { app: App } = $props();
 
@@ -124,7 +125,8 @@
 <svelte:document onpointerdown={closeOutside} onfocusin={closeOutside} />
 
 <details class="export" bind:open bind:this={details}>
-  <summary bind:this={summary} aria-label={t('export.label')} data-hint={t('export.hint')} onkeydown={closeOnEscape}>
+  <!-- No hint while it is open: it would lie over the entries and catch their clicks (ChoiceMenu.svelte). -->
+  <summary bind:this={summary} aria-label={t('export.label')} use:tooltip={open ? '' : t('export.hint')} onkeydown={closeOnEscape}>
     <span aria-hidden="true">⤓</span> {t('export.button')}
   </summary>
   <div

@@ -7,7 +7,7 @@
   import { tick, type Snippet } from 'svelte';
   import ClearSelect from 'appkit-ui/ClearSelect.svelte';
   import MultiSelect from 'appkit-ui/MultiSelect.svelte';
-  import { TIP_ID } from 'appkit-ui/tooltip';
+  import { TIP_ID, tooltip } from 'appkit-ui/tooltip';
   import type { App } from '../lib/app.svelte';
   import { CLAIM_CLASSES, isClaimClass } from '../lib/claims';
   import {
@@ -247,7 +247,8 @@
   <SavedFilters {app} />
 </div>
 <details class="more" open={moreOpen} ontoggle={(e) => (moreOpen = e.currentTarget.open)}>
-  <summary bind:this={moreSummary} data-hint={t('hint.ui.list.more')}>{t('filter.more')}{extraOn > 0 ? ` (${extraOn})` : ''}</summary>
+  <!-- No hint while it is open: it would lie over the fields and catch their clicks (ChoiceMenu.svelte). -->
+  <summary bind:this={moreSummary} use:tooltip={moreOpen ? '' : t('hint.ui.list.more')}>{t('filter.more')}{extraOn > 0 ? ` (${extraOn})` : ''}</summary>
   <div class="more-body">
     {#each fieldChoices as f (f.key)}
       <MultiSelect

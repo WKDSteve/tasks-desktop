@@ -8,6 +8,7 @@
   import { translate, type Key } from '../lib/i18n';
   import FieldError from 'appkit-ui/FieldError.svelte';
   import { Incomplete, invalidAttrs } from '../lib/incomplete.svelte';
+  import { tooltip } from 'appkit-ui/tooltip';
 
   // `loadOnly`: only the choice to load one, for the strip of the views without the filter bar (FilterNote: the board,
   // the inbox, the overview, a folded filter); saving and deleting are where the filter is made.
@@ -116,7 +117,8 @@
     {/if}
   {/if}
   <details class="save-list" bind:open={saveListOpen}>
-    <summary data-hint={t('hint.ui.list.save')}>{t('lists.save')}</summary>
+    <!-- No hint while it is open: it would lie over the field and catch its clicks (ChoiceMenu.svelte). -->
+    <summary use:tooltip={saveListOpen ? '' : t('hint.ui.list.save')}>{t('lists.save')}</summary>
     <!-- Not a form: a page of tasks has none (the tests of markup count them), and Enter does the same. -->
     <div class="save-row" role="group" aria-label={t('lists.save')}>
       <input spellcheck="true"
