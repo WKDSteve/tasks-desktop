@@ -1,12 +1,13 @@
 <script lang="ts">
   // The tree of the projects (capability `projects`): project > stage > plan > open task, each project and plan opened
   // and closed in place. A click on a name goes to its page (project, plan, task); the arrow beside it opens or closes.
-  // Nothing is reckoned here: the rows are `treeRows`, the figures the engine's rollup.
+  // Nothing is reckoned here: the rows are `treeRows`, the figures the engine's rollup. A learning project is not here but
+  // in the tab "Learning plans", above its paths (PathsView.svelte).
   import Info from 'appkit-ui/Info.svelte';
   import type { App } from '../lib/app.svelte';
   import { formatNumber, labelOf, translate, type Key } from '../lib/i18n';
   import { allKeys, treeRows, type TreeRow } from '../lib/projectTree';
-  import { subtaskCount } from '../lib/projects';
+  import { subtaskCount, workProjects } from '../lib/projects';
   import { markHidden } from '../lib/text';
 
   let { app }: { app: App } = $props();
@@ -14,7 +15,8 @@
 
   const plans = $derived(app.snapshot?.plans ?? []);
   let opened = $state<ReadonlySet<string>>(new Set());
-  const rows = $derived(treeRows(app.projects, plans, app.tasks, opened));
+  const projects = $derived(workProjects(app.projects));
+  const rows = $derived(treeRows(projects, plans, app.tasks, opened));
 
   function flip(key: string, on: boolean): void {
     const next = new Set(opened);
@@ -23,7 +25,7 @@
     opened = next;
   }
   function openAll(): void {
-    opened = allKeys(app.projects, plans, app.tasks);
+    opened = allKeys(projects, plans, app.tasks);
   }
   // Right opens a node, Left closes it; Up and Down move between the rows.
   function onKey(event: KeyboardEvent, row: TreeRow): void {
@@ -54,7 +56,7 @@
       <button type="button" data-tree="close-all" onclick={() => (opened = new Set())}>{t('tree.close_all')}</button>
     </span>
   </header>
-  {#if app.projects.length === 0}
+  {#if projects.length === 0}
     <p class="muted">{t('tree.none')}</p>
   {:else}
     <ul role="tree" aria-label={t('nav.tree')}>

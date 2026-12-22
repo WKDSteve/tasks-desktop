@@ -21,17 +21,17 @@ afterEach(() => {
 
 const rollup = { plans_total: 1, plans_done: 0, plans_parked: 0, tasks_open: 2, tasks_done: 0, own_open: 0, days_open: 1 };
 
-async function shown(): Promise<HTMLElement> {
+async function shown(more: object[] = []): Promise<HTMLElement> {
   const m = make({ token: 't', now: new Date('2026-11-21T10:00:00').getTime() });
   made = m;
   m.hub.capabilities = ['projects'];
   m.hub.doc = {
     ...snapshot([task('a/one', { title: 'First task', plan: 'a/app' }), task('a/two', { title: 'Second task', plan: 'a/app' })]),
     plans: [{ id: 'a/app', title: 'App plan', status: 'doing', areas: [], phase_order: [], valid: true, project: 'ALL/mobile' }],
-    projects: [{ id: 'ALL/mobile', title: 'Mobile project', status: 'doing', areas: ['ALL'], phase_order: [], valid: true, plans: ['a/app'], rollup }],
+    projects: [{ id: 'ALL/mobile', title: 'Mobile project', status: 'doing', areas: ['ALL'], phase_order: [], valid: true, plans: ['a/app'], rollup }, ...more],
   } as unknown as Snapshot;
   await m.app.start(null);
-  await vi.waitFor(() => expect(m.app.projects.length).toBe(1));
+  await vi.waitFor(() => expect(m.app.projects.length).toBe(1 + more.length));
   const root = document.createElement('div');
   document.body.append(root);
   mounted.push(mount(ProjectTree, { target: root, props: { app: m.app } }));
@@ -76,5 +76,14 @@ describe('the project tree', () => {
     root.querySelector<HTMLButtonElement>('[data-row="project"] .name')!.click();
     expect(made?.app.view).toBe('plan');
     expect(made?.app.projectChoice).toBe('ALL/mobile');
+  });
+
+  it('leaves a learning project to the tab of the learning plans', async () => {
+    const course = { id: 'ALL/net', title: 'Course', status: 'doing', areas: [], phase_order: [], valid: true, plans: [], rollup };
+    const root = await shown([{ ...course, project_kind: 'learning' }, { ...course, id: 'ALL/plain', title: 'Plain project' }]);
+    expect([...root.querySelectorAll('[data-row="project"] .name')].map((n) => n.textContent)).toEqual(['Mobile project', 'Plain project']);
+    root.querySelector<HTMLButtonElement>('[data-tree="open-all"]')!.click();
+    flushSync();
+    expect(root.textContent).not.toContain('Course');
   });
 });

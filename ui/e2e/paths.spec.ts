@@ -626,3 +626,39 @@ test('the page of a book a reading point names and what optional means are reach
     removeFile(file);
   }
 });
+
+test('a learning project stands above its paths in the learning plans and not in the project tree', async ({ page }) => {
+  const roadmap = join(state().vault, 'lib.nvim', 'ROADMAP');
+  const files: Record<string, string> = {
+    [join(roadmap, 'projects', 'paths-e2e-course.md')]: '---\ntitle: Course e2e g01\nstatus: doing\nproject_kind: learning\n---\n\nA curriculum.\n\n## Lernpfade\n',
+    [join(roadmap, 'projects', 'paths-e2e-work.md')]: '---\ntitle: Work e2e g01\nstatus: planning\n---\n\nA project of work.\n',
+    [join(roadmap, 'paths', 'paths-e2e-g01.md')]: PATH('paths-e2e-g01', 'Path e2e g01').replace('status: doing\n', 'status: doing\nproject: lib.nvim/paths-e2e-course\n'),
+  };
+  mkdirSync(join(roadmap, 'projects'), { recursive: true });
+  mkdirSync(join(roadmap, 'paths'), { recursive: true });
+  try {
+    for (const [file, text] of Object.entries(files)) writeFileSync(file, text);
+    const problems = await pair(page, '/#view=paths');
+    const group = page.locator('[data-path-group="lib.nvim/paths-e2e-course"]');
+    const pick = group.locator('button[data-path="lib.nvim/paths-e2e-g01"]');
+    await expect(pick).toBeVisible();
+    await expect(group.locator('summary')).toContainText('Course e2e g01');
+    await expect(group.locator('summary')).toContainText('0 of 1 paths finished');
+    await expectAccessible(page, 'a learning project above its paths');
+    // the keyboard folds the project
+    await group.locator('summary').focus();
+    await page.keyboard.press('Enter');
+    await expect(pick).toBeHidden();
+    await page.keyboard.press('Enter');
+    await expect(pick).toBeVisible();
+
+    await page.goto('/#view=tree');
+    const tree = page.getByRole('tree', { name: 'Project tree' });
+    await expect(tree.getByRole('button', { name: 'Work e2e g01' })).toBeVisible();
+    await expect(tree.getByRole('button', { name: 'Course e2e g01' })).toHaveCount(0);
+    expect(problems).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    for (const file of Object.keys(files)) removeFile(file);
+  }
+});

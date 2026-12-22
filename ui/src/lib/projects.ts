@@ -13,6 +13,16 @@ export function projectsOf(snapshot: Snapshot | null | undefined): Project[] {
   return snapshot?.projects ?? [];
 }
 
+/** Whether the engine calls it a project of learning paths (capability `project_kind`; an older engine calls none so). */
+export function isLearningProject(project: Project): boolean {
+  return project.project_kind === 'learning';
+}
+
+/** The projects of work: all but the learning projects, which stand above their paths in the tab "Learning plans". */
+export function workProjects(projects: readonly Project[]): Project[] {
+  return projects.filter((p) => !isLearningProject(p));
+}
+
 /** For every plan that names a project: the project's id. */
 export function planProjects(plans: readonly PlanInfo[]): Map<string, string> {
   const out = new Map<string, string>();

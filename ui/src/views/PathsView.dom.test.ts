@@ -671,4 +671,88 @@ describe('PathsView', () => {
     await settle();
     expect(m.app.pathChoice).toBe('lib/lua');
   });
+
+  it('puts the paths under their learning project, with the figures of the engine and the way to its page', async () => {
+    const { m, page } = await show();
+    expect(page.querySelector('[data-path-group]')).toBeNull();
+    const rollup = { plans_total: 0, plans_done: 0, plans_parked: 0, tasks_open: 0, tasks_done: 0, own_open: 0, days_open: 0 };
+    const project = (id: string, title: string, extra: object = {}) => ({
+      id,
+      title,
+      status: 'doing',
+      areas: [],
+      phase_order: [],
+      valid: true,
+      plans: [],
+      rollup,
+      ...extra,
+    });
+    m.hub.pathsDoc = {
+      kind: 'tasks.paths',
+      rev: 'p2',
+      digest: 'd',
+      items: [
+        { ...ENTRY, id: 'lib/free', slug: 'free', title: 'Frei' },
+        { ...ENTRY, project: 'lib/kurs' },
+      ],
+      incomplete: [],
+    };
+    m.hub.doc = {
+      ...snapshot([], 'rev:2'),
+      projects: [
+        project('lib/arbeit', 'Arbeit'),
+        project('lib/kurs', 'Kurs', { project_kind: 'learning', rollup: { ...rollup, paths_total: 4, paths_done: 1, paths_percent: 40 } }),
+        project('lib/leer', 'Leer', { project_kind: 'learning' }),
+      ],
+    } as unknown as typeof m.hub.doc;
+    await m.app.refresh();
+    await settle();
+    await vi.waitFor(() => expect(page.querySelectorAll('[data-path-group]').length).toBe(3));
+    const groups = [...page.querySelectorAll<HTMLElement>('[data-path-group]')];
+    expect(groups.map((g) => g.dataset['pathGroup'])).toEqual(['lib/kurs', 'lib/leer', '']);
+    expect(groups.map((g) => [...g.querySelectorAll<HTMLElement>('button.pick')].map((b) => b.dataset['path']))).toEqual([['lib/lua'], [], ['lib/free']]);
+    expect(groups.map((g) => g.querySelector('summary .sub')?.textContent)).toEqual(['1 von 4 Pfaden erledigt · 40 %', 'Noch kein Lernpfad', undefined]);
+    expect(groups[2]!.querySelector('summary')!.textContent!.trim()).toBe('Ohne Lernprojekt');
+    // open at first, and the chosen path stays chosen under its project
+    expect(groups.every((g) => g.querySelector('details')!.open)).toBe(true);
+    expect(groups[0]!.querySelector('button.pick')!.getAttribute('aria-current')).toBe('true');
+    const way = groups[1]!.querySelector<HTMLButtonElement>('button.project-page')!;
+    expect(way.getAttribute('aria-label')).toBe('Projektseite von Leer');
+    way.click();
+    expect(m.app.view).toBe('plan');
+    expect(m.app.projectChoice).toBe('lib/leer');
+  });
+
+  it('shows a learning project also in a vault without a learning path', async () => {
+    const { m, page } = await show();
+    m.hub.pathsDoc = { kind: 'tasks.paths', rev: 'p2', digest: 'd', items: [], incomplete: [] };
+    const rollup = { plans_total: 0, plans_done: 0, plans_parked: 0, tasks_open: 0, tasks_done: 0, own_open: 0, days_open: 0 };
+    m.hub.doc = {
+      ...snapshot([], 'rev:2'),
+      projects: [{ id: 'lib/leer', title: 'Leer', status: 'doing', areas: [], phase_order: [], valid: true, plans: [], rollup, project_kind: 'learning' }],
+    } as unknown as typeof m.hub.doc;
+    await m.app.refresh();
+    await settle();
+    await vi.waitFor(() => expect(page.querySelector('[data-path-group="lib/leer"]')).not.toBeNull());
+    expect(page.querySelector('button.pick')).toBeNull();
+  });
+
+  it('goes to a point asked for while the filter leaves only a learning project without a path', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const { m, page } = await show();
+    const rollup = { plans_total: 0, plans_done: 0, plans_parked: 0, tasks_open: 0, tasks_done: 0, own_open: 0, days_open: 0 };
+    m.hub.doc = {
+      ...snapshot([], 'rev:2'),
+      projects: [{ id: 'ops/leer', title: 'Leer', status: 'doing', areas: [], phase_order: [], valid: true, plans: [], rollup, project_kind: 'learning' }],
+    } as unknown as typeof m.hub.doc;
+    await m.app.refresh();
+    m.app.filter = { ...m.app.filter, areas: ['ops'] };
+    await settle();
+    await vi.waitFor(() => expect(page.querySelector('[data-path-group="ops/leer"]')).not.toBeNull());
+    expect(page.querySelector('button.pick')).toBeNull();
+    m.app.openPath('lib/lua', 'manual');
+    await settle();
+    await vi.waitFor(() => expect(document.activeElement?.closest('[data-point]')?.getAttribute('data-point')).toBe('manual'));
+    expect(m.app.pathPoint).toBeNull();
+  });
 });

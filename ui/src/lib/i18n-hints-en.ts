@@ -15,7 +15,7 @@ const hintsEn = {
   'hint.defaults.claim_name': 'The name you claim tasks under (claim --by=..., in Neovim the default user@host): its claims are marked as yours and the filter "by me" finds them.',
   'hint.overdue': 'Only the tasks past their due date. A parked task waits on purpose and is never late.',
   'hint.quick_win': 'The tasks the engine counts as quick wins: a value at its threshold or above and an effort at its threshold or below, both written.',
-  'hint.tree': 'Each project with its stages, its plans and the open tasks in them. The arrow opens or closes a node (Right and Left do the same on the keyboard, Up and Down move between the rows); a click on a name goes to its page. The figures are those of the engine.',
+  'hint.tree': 'Each project with its stages, its plans and the open tasks in them. The arrow opens or closes a node (Right and Left do the same on the keyboard, Up and Down move between the rows); a click on a name goes to its page. The figures are those of the engine. Learning projects are in the tab Learning plans.',
   'hint.form.calendar.time_type': 'Show the entries of one type only; the sums follow the filter.',
   'hint.form.time.area': 'The area whose folder TIME/ holds the entry.',
   'hint.form.time.date': 'The day of the entry: one file per day.',

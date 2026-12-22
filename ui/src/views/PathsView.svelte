@@ -20,6 +20,8 @@
   import Lazy from './Lazy.svelte';
   import LearnScopeNote from './LearnScopeNote.svelte';
   import { scopeOf } from '../lib/learnScope';
+  import { pathGroups } from '../lib/pathGroups';
+  import { groupWord, type GroupWord } from './pathGroupWords';
   import { AssetImages } from '../lib/assetImages.svelte';
   import { shownIcon } from '../lib/icons';
   import { markHidden } from '../lib/text';
@@ -69,6 +71,9 @@
   const ts = (key: PathSafetyKey, params: Record<string, string | number> = {}) => pathSafetyText(app.lang, key, params);
   // The words of the task float come with its chunk (views/pathExerciseWords.ts).
   const tx = (key: ExerciseWord, params: Record<string, string | number> = {}) => exerciseWord(app.lang, key, params);
+
+  // The words of the learning projects above the list come with this chunk, too (views/pathGroupWords.ts).
+  const tg = (key: GroupWord, params: Record<string, string | number> = {}) => groupWord(app.lang, key, params);
 
   const MARKS: Record<PathNode['derived'], string> = { open: ' ', learned: '✓', seen: '~', dropped: '–', blocked: '!', partial: '◐' };
 
@@ -203,13 +208,16 @@
   // The paths of the areas the area filter of the page shows (lib/learnScope.ts).
   const scope = $derived(scopeOf(app));
   const shownList = $derived(list === null ? null : scope.keep(list));
+  // The same paths under their learning projects (lib/pathGroups.ts); without one, a single group without a head.
+  const groups = $derived(list === null || shownList === null ? [] : pathGroups(app.projects, list, shownList, scope.has));
+  const headed = $derived(groups.some((g) => g.project !== null));
   /** Whether the list and with it the tree of the chosen path are drawn (the branches of the markup below). */
-  const treeDrawn = $derived(shownList !== null && shownList.length > 0);
+  const treeDrawn = $derived(groups.length > 0);
   // Nothing chosen yet (or the chosen one is gone): the first path shown, so the view never stands empty beside a list.
   // A path chosen on purpose (`App.openPath` from the catalogue, a link, the history) stays, also when the filter hides
   // it from the list: it is shown beside the list of the others.
   $effect(() => {
-    const first = shownList?.[0];
+    const first = groups.find((g) => g.paths.length > 0)?.paths[0];
     if (first && !list?.some((p) => p.id === app.pathChoice)) untrack(() => (app.pathChoice = first.id));
   });
   $effect(() => {
@@ -317,7 +325,7 @@
   $effect(() => {
     const read = doc;
     if (app.pathPoint === null) return;
-    if (shownList !== null && shownList.length === 0) {
+    if (shownList !== null && groups.length === 0) {
       untrack(() => (app.pathPoint = null));
       return;
     }
@@ -698,6 +706,29 @@
   }
 </script>
 
+{#snippet pathItem(entry: PathEntry)}
+  <li>
+    <button
+      type="button"
+      class="pick"
+      class:chosen={entry.id === chosen}
+      aria-current={entry.id === chosen ? 'true' : undefined}
+      data-path={entry.id}
+      onclick={() => choose(entry.id)}
+    >
+      <span class="name"
+        ><ItemIcon {app} shown={shownIcon({ kind: 'path', id: entry.id, icon: entry.icon })} />{markHidden(entry.title)}</span
+      >
+      <span class="sub"
+        >{markHidden(entry.area)} · {progressText(entry.progress)}{#if game && entry.xp}{` · ${t('paths.xp', {
+            earned: entry.xp.earned,
+            possible: entry.xp.possible,
+          })}`}{/if}{#if entry.optional}{` · ${optionalText(entry.optional)}`}{/if}{#if game && entry.level && entry.level.level > 0}{` · ${t('paths.level', { n: entry.level.level })}`}{/if}</span
+      >
+    </button>
+  </li>
+{/snippet}
+
 <section class="paths" aria-label={t('nav.paths')} bind:this={root}>
   <header class="intro">
     <div class="head">
@@ -712,36 +743,60 @@
     <p class="none" role="alert">{t('paths.failed')} <button type="button" onclick={() => void readList()}>{t('paths.retry')}</button></p>
   {:else if list === null}
     <p class="none" role="status">{t('paths.loading')}</p>
-  {:else if list.length === 0}
+  {:else if list.length === 0 && groups.length === 0}
     <p class="none">{t('paths.none')}</p>
-  {:else if shownList === null || shownList.length === 0}
+  {:else if groups.length === 0}
     <LearnScopeNote {app} {scope} />
   {:else}
     <div class="split">
       <nav class="list" aria-label={t('paths.list')}>
         <ul>
-          {#each shownList as entry (entry.id)}
-            <li>
-              <button
-                type="button"
-                class="pick"
-                class:chosen={entry.id === chosen}
-                aria-current={entry.id === chosen ? 'true' : undefined}
-                data-path={entry.id}
-                onclick={() => choose(entry.id)}
-              >
-                <span class="name"
-                  ><ItemIcon {app} shown={shownIcon({ kind: 'path', id: entry.id, icon: entry.icon })} />{markHidden(entry.title)}</span
-                >
-                <span class="sub"
-                  >{markHidden(entry.area)} · {progressText(entry.progress)}{#if game && entry.xp}{` · ${t('paths.xp', {
-                      earned: entry.xp.earned,
-                      possible: entry.xp.possible,
-                    })}`}{/if}{#if entry.optional}{` · ${optionalText(entry.optional)}`}{/if}{#if game && entry.level && entry.level.level > 0}{` · ${t('paths.level', { n: entry.level.level })}`}{/if}</span
-                >
-              </button>
-            </li>
-          {/each}
+          {#if headed}
+            {#each groups as group (group.project?.id ?? '')}
+              {@const project = group.project}
+              <li class="group" data-path-group={project?.id ?? ''}>
+                <details open>
+                  <summary>
+                    {#if project}
+                      <span class="name"
+                        ><ItemIcon {app} shown={shownIcon({ kind: 'project', id: project.id, icon: project.icon })} />{markHidden(project.title)}</span
+                      >
+                      <span class="sub"
+                        >{project.rollup.paths_total
+                          ? tg('progress', {
+                              done: project.rollup.paths_done ?? 0,
+                              total: project.rollup.paths_total,
+                              percent: project.rollup.paths_percent ?? 0,
+                            })
+                          : tg('empty')}</span
+                      >
+                    {:else}
+                      <span class="name">{tg('rest')}</span>
+                    {/if}
+                  </summary>
+                  {#if group.paths.length > 0}
+                    <ul>
+                      {#each group.paths as entry (entry.id)}
+                        {@render pathItem(entry)}
+                      {/each}
+                    </ul>
+                  {/if}
+                  {#if project && app.can('projects')}
+                    <button
+                      type="button"
+                      class="link project-page"
+                      aria-label={tg('page_of', { title: markHidden(project.title) })}
+                      onclick={() => app.openProject(project.id)}>{tg('page')}</button
+                    >
+                  {/if}
+                </details>
+              </li>
+            {/each}
+          {:else}
+            {#each shownList ?? [] as entry (entry.id)}
+              {@render pathItem(entry)}
+            {/each}
+          {/if}
         </ul>
       </nav>
 
@@ -1311,6 +1366,28 @@
   }
   .list li + li {
     margin-top: 0.3rem;
+  }
+  .list li.group + li.group {
+    margin-top: 0.8rem;
+  }
+  .group summary {
+    cursor: pointer;
+    padding-block: 0.2rem;
+  }
+  .group summary .name {
+    font-weight: 600;
+  }
+  .group summary .sub {
+    display: block;
+    font-size: 0.85em;
+  }
+  .group ul {
+    margin: 0.3rem 0 0;
+    padding-inline-start: 0.8rem;
+  }
+  .project-page {
+    margin: 0.3rem 0 0 0.8rem;
+    font-size: 0.85em;
   }
   .pick {
     display: flex;

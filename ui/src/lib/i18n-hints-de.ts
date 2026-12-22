@@ -15,7 +15,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.defaults.claim_name': 'Der Name, unter dem du Tasks belegst (claim --by=..., in Neovim standardmäßig user@host): seine Claims sind als deine markiert, und der Filter „von mir“ findet sie.',
   'hint.overdue': 'Nur die Tasks, deren Fälligkeitsdatum vorbei ist. Ein geparkter Task wartet absichtlich und ist nie zu spät.',
   'hint.quick_win': 'Die Tasks, die die Engine als Quick Wins zählt: ein Wert auf der Schwelle oder darüber und ein Aufwand auf der Schwelle oder darunter, beide eingetragen.',
-  'hint.tree': 'Jedes Projekt mit seinen Etappen, seinen Plänen und den offenen Tasks darin. Der Pfeil klappt einen Knoten auf oder zu (mit der Tastatur Rechts und Links, Hoch und Runter wechseln die Zeile); ein Klick auf einen Namen öffnet dessen Seite. Die Zahlen sind die der Engine.',
+  'hint.tree': 'Jedes Projekt mit seinen Etappen, seinen Plänen und den offenen Tasks darin. Der Pfeil klappt einen Knoten auf oder zu (mit der Tastatur Rechts und Links, Hoch und Runter wechseln die Zeile); ein Klick auf einen Namen öffnet dessen Seite. Die Zahlen sind die der Engine. Lernprojekte stehen im Reiter Lernpläne.',
   'hint.form.calendar.time_type': 'Nur die Einträge eines Typs zeigen; die Summen folgen dem Filter.',
   'hint.form.time.area': 'Der Bereich, in dessen Ordner TIME/ der Eintrag liegt.',
   'hint.form.time.date': 'Der Tag des Eintrags: eine Datei je Tag.',

@@ -102,7 +102,7 @@ const de: Record<MainKey, string> = {
   'tree.close_all': 'Alle zuklappen',
   'tree.open': 'Aufklappen',
   'tree.close': 'Zuklappen',
-  'tree.none': 'Es gibt noch kein Projekt.',
+  'tree.none': 'Es gibt noch kein Arbeitsprojekt.',
   'tree.open_tasks': '{n} offen',
   'nav.meetings': 'Meetings',
   'nav.contacts': 'Kontakte',
