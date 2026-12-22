@@ -626,3 +626,51 @@ test('the page of a book a reading point names and what optional means are reach
     removeFile(file);
   }
 });
+
+test('a learning project stands above its paths in the learning plans and not in the project tree', async ({ page }) => {
+  const roadmap = join(state().vault, 'lib.nvim', 'ROADMAP');
+  const files: Record<string, string> = {
+    [join(roadmap, 'projects', 'paths-e2e-course.md')]: '---\ntitle: Course e2e g01\nstatus: doing\nproject_kind: learning\n---\n\nA curriculum.\n\n## Lernpfade\n',
+    [join(roadmap, 'projects', 'paths-e2e-work.md')]: '---\ntitle: Work e2e g01\nstatus: planning\n---\n\nA project of work.\n',
+    [join(roadmap, 'paths', 'paths-e2e-g01.md')]: PATH('paths-e2e-g01', 'Path e2e g01').replace('status: doing\n', 'status: doing\nproject: lib.nvim/paths-e2e-course\n'),
+    [join(roadmap, 'plans', 'paths-e2e-plan.md')]: '---\ntitle: Plan e2e g01\nstatus: doing\nproject: lib.nvim/paths-e2e-course\n---\n\nA plan of the course.\n',
+    [join(roadmap, 'tasks', 'paths-e2e-own.md')]: '---\ntitle: Own e2e g01\nstatus: open\nproject: lib.nvim/paths-e2e-course\n---\n\nA task of the course itself.\n',
+  };
+  for (const folder of ['projects', 'paths', 'plans', 'tasks']) mkdirSync(join(roadmap, folder), { recursive: true });
+  try {
+    for (const [file, text] of Object.entries(files)) writeFileSync(file, text);
+    const problems = await pair(page, '/#view=paths');
+    const group = page.locator('[data-path-group="lib.nvim/paths-e2e-course"]');
+    const pick = group.locator('button[data-path="lib.nvim/paths-e2e-g01"]');
+    // The projects come with the snapshot: the watcher of the hub sees the new files, then the engine reads them.
+    await expect(pick).toBeVisible({ timeout: WRITE_BUDGET });
+    await expect(group.locator('summary')).toContainText('Course e2e g01');
+    await expect(group.locator('summary')).toContainText('0 of 1 paths finished');
+    await expectAccessible(page, 'a learning project above its paths');
+    // the keyboard folds the project
+    await group.locator('summary').focus();
+    await page.keyboard.press('Enter');
+    await expect(pick).toBeHidden();
+    await page.keyboard.press('Enter');
+    await expect(pick).toBeVisible();
+
+    await page.goto('/#view=tree');
+    const tree = page.getByRole('tree', { name: 'Project tree' });
+    await expect(tree.getByRole('treeitem', { name: 'Work e2e g01' })).toBeVisible();
+    await expect(tree.getByRole('treeitem', { name: 'Course e2e g01' })).toHaveCount(0);
+
+    // its plan and its own task left the tree with it: the way to them is the page of the project
+    await page.goto('/#view=paths');
+    await group.getByRole('button', { name: 'Course e2e g01' }).click();
+    await expect(page.locator('[data-project="lib.nvim/paths-e2e-course"]')).toBeVisible();
+    await expect(page.locator('li[data-id="lib.nvim/paths-e2e-own"]').getByRole('button', { name: 'Own e2e g01' })).toBeVisible();
+    const plan = page.locator('[data-plan="lib.nvim/paths-e2e-plan"]');
+    await plan.getByRole('button', { name: 'Plan e2e g01', exact: true }).click();
+    const chooser = page.locator('select').filter({ has: page.locator('option[value="lib.nvim/paths-e2e-plan"]') });
+    await expect(chooser).toHaveValue('lib.nvim/paths-e2e-plan');
+    expect(problems).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    for (const file of Object.keys(files)) removeFile(file);
+  }
+});

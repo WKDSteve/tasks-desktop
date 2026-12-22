@@ -113,7 +113,7 @@ const en = {
   'tree.close_all': 'Close all',
   'tree.open': 'Open',
   'tree.close': 'Close',
-  'tree.none': 'There is no project yet.',
+  'tree.none': 'There is no project of work yet.',
   'tree.open_tasks': '{n} open',
   'nav.meetings': 'Meetings',
   'nav.contacts': 'Contacts',

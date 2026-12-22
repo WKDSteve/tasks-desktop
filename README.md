@@ -682,6 +682,10 @@ with gamification on):
 
 The view **Learning plans › Learning paths** (also in the web variant, `#view=paths`) shows them: the paths with their progress
 on the left, the chosen one as a tree on the right, with a bar counted apart (learned, seen, not applicable, open).
+A learning project (`project_kind: learning` in the project file, an engine with `project_kind`) stands above its paths:
+its name opens and closes them, beside it how many are finished and the mean progress, below them the way to its page.
+Paths of no learning project follow under a head of their own; without a learning project the list is plain. The project
+tree of the tab *Plan* leaves learning projects out.
 A click (or a tap) on the mark of a point ticks it as learned or sets it open again; its menu **More** sets it seen,
 not applicable or blocked, each with a reason it asks for first (the key it waits for, for blocked), writes its note
 (an engine with `node_note`) and promotes it: the task is made and opened. A parent has no mark of its own, and a
