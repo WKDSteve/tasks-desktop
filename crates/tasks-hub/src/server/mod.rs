@@ -998,6 +998,82 @@ mod tests {
         );
     }
 
+    /// An engine whose scan never ends: how often it was asked, and how many of its calls are still held by somebody.
+    #[derive(Default)]
+    struct EndlessScan {
+        asked: std::sync::atomic::AtomicUsize,
+        held: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    struct Held(Arc<std::sync::atomic::AtomicUsize>);
+
+    impl Drop for Held {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    impl Engine for EndlessScan {
+        fn call<'a>(
+            &'a self,
+            _method: Method,
+            _params: Option<&'a serde_json::Value>,
+        ) -> crate::engine::CallFuture<'a> {
+            Box::pin(async move {
+                self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                self.held.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _held = Held(Arc::clone(&self.held));
+                std::future::pending().await
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_scan_under_way_ends_with_the_runtime_and_none_is_started_after_it() {
+        let engine = Arc::new(EndlessScan::default());
+        let rt = runtime_over(Some(engine.clone()));
+        let asked = || engine.asked.load(std::sync::atomic::Ordering::SeqCst);
+        let held = || engine.held.load(std::sync::atomic::Ordering::SeqCst);
+        // The first look of the page at a large vault: the store reads on a task of its own.
+        let first = tokio::spawn({
+            let store = Arc::clone(&rt.store);
+            async move { store.current().await.is_err() }
+        });
+        for _ in 0..500 {
+            if held() == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!((asked(), held()), (1, 1), "the scan is under way");
+        // Another vault is chosen.
+        rt.stop();
+        let failed = tokio::time::timeout(Duration::from_secs(10), first)
+            .await
+            .expect("who waited for the scan is let go")
+            .unwrap();
+        assert!(failed);
+        for _ in 0..500 {
+            if held() == 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(held(), 0, "the call of the engine was given up");
+        // The indexer of the search waited at the gate of the store for the same scan: when the stop frees the gate it
+        // may ask once before it sees the stop, and gives that up at once (`held` above). From here on nobody asks.
+        let before = asked();
+        assert!(before <= 2, "{before} questions");
+        assert!(rt.store.current().await.is_err());
+        rt.store.refresh_soon("ops");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(
+            (asked(), held()),
+            (before, 0),
+            "nothing is asked after the stop"
+        );
+    }
+
     #[tokio::test]
     async fn a_check_that_is_running_when_the_runtime_is_stopped_is_stopped_with_it() {
         let rt = bare_runtime();

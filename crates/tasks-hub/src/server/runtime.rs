@@ -162,8 +162,11 @@ impl VaultRuntime {
         }
     }
 
-    /// Stop the refresher and the indexer.
+    /// Stop the refresher, the indexer and the reads of the store. Those run on tasks of their own that no handle here
+    /// ends: without the stop a first scan of the old vault went on beside the one of the new vault, up to the limit
+    /// of a scan, and kept the old host alive.
     pub(super) fn stop(&self) {
+        self.store.stop();
         if let Ok(mut jobs) = self.jobs.lock() {
             // Under the lock the jobs are kept in: a start that took the lock first has its handle drained below, one
             // that takes it after sees the flag.
