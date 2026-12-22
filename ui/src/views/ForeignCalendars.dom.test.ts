@@ -3,7 +3,7 @@
 // per source that is remembered, what could not be read said with its calendar, the details with an https link only, the
 // dialog that adds a file or a link and asks before it takes one away, and nothing of it without the capability.
 import { flushSync, mount, tick, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import type { CalendarSource, ForeignEvent, ForeignSource } from '../lib/foreignCalendars';
 import type { TimeEntryItem } from '../lib/contract';
@@ -128,6 +128,48 @@ describe('the events of other calendars in the calendar', () => {
     expect(events(root)).toEqual(['b2/run']);
     // hidden at the start: nothing is asked for it
     expect(m.hub.calendarAsked.length).toBe(asked + 1);
+  });
+
+  it('follow the switch and the days on view after a change of the view, there and back', async () => {
+    // one app, as in the page: the state the first view made outlives it (a `$derived` of that view would be dead)
+    const warned: string[] = [];
+    const warn = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => void warned.push(args.join(' ')));
+    try {
+      let { m, root } = await week();
+      const change = async (View: typeof CalendarView | typeof WorktimeView): Promise<void> => {
+        await unmount(mounted!);
+        root.remove();
+        root = document.createElement('div');
+        document.body.append(root);
+        mounted = mount(View, { target: root, props: { app: m.app } });
+        await settle();
+      };
+      await change(WorktimeView);
+      await click(root, `td[data-day="${TODAY}"]`);
+      await until(() => root.querySelector('[data-worktime-plan] [data-timegrid]') !== null);
+      await settle();
+      const plan = (): string[] => events(one(root, '[data-worktime-plan] [data-timegrid]')).toSorted();
+      expect(plan()).toEqual(['a1/free', 'a1/one', 'a1/two', 'b2/run']);
+      await click(root, '[data-foreign-show="a1"]');
+      expect(plan()).toEqual(['b2/run']);
+      // another reading: the events of the day shown now, not those read before
+      const next = '2026-11-21';
+      m.hub.calendarRead = [TWO[0]!, reading('b2', 'Club', [event('b2', 'later', { date: next })])];
+      await click(root, '[data-worktime-plan-next]');
+      await until(() => root.querySelector(`[data-worktime-plan="${next}"] [data-timegrid]`) !== null);
+      await click(root, '[data-foreign-again]');
+      expect(plan()).toEqual(['b2/later']);
+
+      await change(CalendarView);
+      expect(events(one(root, `td[data-day="${next}"]`))).toEqual(['b2/later']);
+      await click(root, '[data-foreign-show="b2"]');
+      expect(events(root)).toEqual([]);
+      await click(root, '[data-foreign-show="a1"]');
+      expect(events(one(root, `td[data-day="${TODAY}"]`)).toSorted()).toEqual(['a1/free', 'a1/one', 'a1/two']);
+      expect(warned.filter((w) => w.includes('derived_inert'))).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('are not asked while every source is hidden', async () => {

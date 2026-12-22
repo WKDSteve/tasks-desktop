@@ -17,8 +17,14 @@ export class ForeignCalendars {
   read = $state.raw<ForeignRead | null>(null);
   /** The event whose details are open. */
   open = $state.raw<ForeignEvent | null>(null);
-  /** The events of the sources that are shown. */
-  readonly shown = $derived((this.read?.sources ?? []).filter((s) => !this.hidden.has(s.id)).flatMap((s) => s.events));
+  /**
+   * The events of the sources that are shown. A getter, not a `$derived`: this object is made by the first view that asks
+   * and outlives it, and a `$derived` belongs to that view, so it keeps its last value for good once the view is gone
+   * (`derived_inert`). The views derive from it themselves.
+   */
+  get shown(): ForeignEvent[] {
+    return (this.read?.sources ?? []).filter((s) => !this.hidden.has(s.id)).flatMap((s) => s.events);
+  }
 
   /** The keys of the events the entries on view were made from. */
   taken = $state.raw<ReadonlySet<string>>(new Set());

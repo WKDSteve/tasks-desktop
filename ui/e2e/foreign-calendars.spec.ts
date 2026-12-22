@@ -219,8 +219,8 @@ test('calendar: an event is taken over as an entry of the own calendar, once and
 
   // the plan of Worktime: the entry takes the column up to the lane of the other calendars, neither lies over the other
   await details.locator('[data-foreign-details-close]').click();
+  // in the same page, without loading it again: what the calendar read goes on in the other view
   await page.goto('/#view=worktime');
-  await page.reload();
   const day = today().replace(/(....)(..)(..)/, '$1-$2-$3');
   await page.locator(`td[data-day="${day}"]`).click();
   const plan = page.locator(`[data-worktime-plan="${day}"]`);
