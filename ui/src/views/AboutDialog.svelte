@@ -6,7 +6,7 @@
   // person reads here, copies, or takes to a new issue in the browser. The page sends nothing.
   import { tick } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { REPORT_REPOS, engineMatchesPin, isWebMode, issueUrl, reportText } from '../lib/about';
+  import { NO_VERSION, REPORT_REPOS, engineMatchesPin, isWebMode, issueUrl, reportText } from '../lib/about';
   import AboutLinks from 'appkit-ui/AboutLinks.svelte';
   import { LICENSE, REPO_URL } from '../lib/docs';
   import { hintOf, translate, type Key } from '../lib/i18n';
@@ -26,6 +26,8 @@
   // The web variant has no Neovim: the engine runs in the page, and what it names is that runtime.
   const web = $derived(doc ? isWebMode(doc) : false);
   const unknown = $derived(t('about.unknown'));
+  // The name of the variant is known before the hub answers (`App.mode`), so the title never changes while it loads.
+  const title = $derived(t(reporting ? 'about.report_title' : app.mode === 'web' ? 'about.title.web' : 'about.title'));
 
   $effect(() => {
     if (!dialog) return;
@@ -60,8 +62,8 @@
   }}
 >
   <div class="dialog-head">
-    <h2 id="about-title">{reporting ? t('about.report_title') : t('about.title')}</h2>
-    <Info hint={t('hint.dialog.about')} label={t('hint.about', { what: reporting ? t('about.report_title') : t('about.title') })} />
+    <h2 id="about-title">{title}</h2>
+    <Info hint={t('hint.dialog.about')} label={t('hint.about', { what: title })} />
   </div>
   {#if app.about.state === 'loading'}
     <p class="muted" role="status">{t('about.loading')}</p>
@@ -81,8 +83,11 @@
     </ul>
   {:else if doc}
     <dl>
-      <dt>{t('about.version')}</dt>
-      <dd><code translate="no">{doc.version}</code></dd>
+      <!-- the web variant has no releases of its own: a version that was never given is left out, the build names it -->
+      {#if !web || doc.version !== NO_VERSION}
+        <dt>{t('about.version')}</dt>
+        <dd><code translate="no">{doc.version}</code></dd>
+      {/if}
       <dt><!-- svelte-ignore a11y_no_noninteractive_tabindex --><span tabindex="0" data-hint={hintOf(app.lang, 'hint.about', 'build')}>{t('about.build')}</span></dt>
       <dd>{#if doc.build}<code translate="no">{doc.build}</code>{:else}{t('about.build_release')}{/if}</dd>
       <dt>{t('about.platform')}</dt>

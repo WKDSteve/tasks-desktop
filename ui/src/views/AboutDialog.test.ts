@@ -21,10 +21,30 @@ const web: About = { ...hub, os: 'web', arch: 'wasm', mode: 'web', engine: { ver
 /** The dialog over a page whose `about` answered `doc`. */
 const html = (doc: About, lang: 'en' | 'de' = 'en', focus: 'info' | 'report' = 'info') =>
   render(AboutDialog, {
-    props: { app: { lang, about: { state: 'ok', doc, focus }, closeAbout() {}, tell() {} } } as never,
+    props: { app: { lang, mode: doc.mode, about: { state: 'ok', doc, focus }, closeAbout() {}, tell() {} } } as never,
   }).body.replace(/<!--.*?-->/g, '');
 
 describe('the Info dialog', () => {
+  const titleOf = (out: string) => /<h2 id="about-title"[^>]*>([^<]*)<\/h2>/.exec(out)?.[1];
+
+  it('is named after the variant, also while it still loads', () => {
+    expect(titleOf(html(hub))).toBe('About tasks-desktop');
+    expect(titleOf(html(web))).toBe('About tasks-web');
+    expect(titleOf(html(web, 'de'))).toBe('Über tasks-web');
+    expect(titleOf(html(web, 'en', 'report'))).toBe('Report a problem');
+    const loading = (mode: 'web' | null) =>
+      titleOf(render(AboutDialog, { props: { app: { lang: 'en', mode, about: { state: 'loading', focus: 'info' }, closeAbout() {}, tell() {} } } as never }).body.replace(/<!--.*?-->/g, ''));
+    expect(loading(null)).toBe('About tasks-desktop');
+    expect(loading('web')).toBe('About tasks-web');
+  });
+
+  it('leaves a version that was never given out in the web variant, and names one that was', () => {
+    const none = { version: '0.0.0' };
+    expect(html({ ...web, ...none })).not.toContain('0.0.0');
+    expect(html(web)).toContain('0.4.1');
+    expect(html({ ...hub, ...none })).toContain('0.0.0');
+  });
+
   it('names the Neovim the engine runs in, with the hub', () => {
     const out = html(hub);
     expect(out).toContain('Neovim 0.12.2');

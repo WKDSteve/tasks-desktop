@@ -2,6 +2,7 @@
 // own policy, and with a folder chosen it shows the tasks of the vault. The folder is a fake one (the real picker needs a
 // person); its files are the fixture vault of the hub's tests.
 
+import { readFileSync } from 'node:fs';
 import { expect, isMachineFault, test } from './load-guard';
 import { closeFloat, fakePicker, pageUrl, vaultFiles, violations, watchPage } from './page';
 
@@ -117,8 +118,13 @@ test('the search finds a word only the text holds, and the page names the web mo
   // About names the web mode and the runtime in the browser, no Neovim.
   await page.getByRole('menuitem', { name: /^(Help|Hilfe)$/ }).click();
   await page.getByRole('menuitem', { name: /^(About|Über) \.\.\.$/ }).click();
-  const about = page.getByRole('dialog');
+  const about = page.getByRole('dialog', { name: /^(About|Über) tasks-web$/ });
   await expect(about).toContainText(/web variant|Web-Variante/);
+  // The engine is named with the commit it was packed from, and no version that was never given.
+  const pin = /^commit\s*=\s*([0-9a-f]{40})/m.exec(readFileSync(new URL('../../engine.lock', import.meta.url), 'utf8'))![1]!;
+  await expect(about).toContainText(`${pin.slice(0, 7)}, `);
+  await expect(about).not.toContainText(/unknown|unbekannt/);
+  await expect(about).not.toContainText('0.0.0');
   await expect(about).toContainText('web+Lua5.4');
   await expect(about).not.toContainText('Neovim');
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);

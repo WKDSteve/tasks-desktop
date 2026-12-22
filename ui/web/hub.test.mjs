@@ -300,6 +300,12 @@ test('about names the web mode and the pins, and nothing of the machine', async 
   });
 });
 
+test('about names the commit the engine of the page was packed from, as the engine cannot read it there', async () => {
+  const h = hub({ hello: '{"engine":{"version":"0.1.0-dev","git":"unknown","nvim":"web+Lua5.4"}}' });
+  const doc = await (await h.get('about')).json();
+  assert.deepEqual(doc.engine, { version: '0.1.0-dev', git: 'e1', nvim: 'web+Lua5.4' });
+});
+
 test('enums are the ranges of the engine hello, or a failure when it names none', async () => {
   const h = hub({ hello: '{"enums":{"status":["open","done"]}}' });
   assert.deepEqual(await (await h.get('enums')).json(), { kind: 'hub.enums', enums: { status: ['open', 'done'] } });

@@ -1013,7 +1013,10 @@ export function createWebHub(deps: HubDeps): WebHub {
         const refused = noQuery(query);
         if (refused) return refused;
         const r = await engine('hello');
-        const engineDoc = r instanceof Response ? null : (JSON.parse(r.text) as { engine?: unknown }).engine ?? null;
+        const said = r instanceof Response ? null : (JSON.parse(r.text) as { engine?: Record<string, unknown> | null }).engine ?? null;
+        // The engine reads its commit with git, which a page has not (it says "unknown"). The page knows it: the engine in
+        // it is packed from the commit of `engine.lock` (`web/engine-bundle.mjs`), never from a working tree.
+        const engineDoc = said !== null && said['git'] === 'unknown' && deps.pinned.engine !== null ? { ...said, git: deps.pinned.engine.slice(0, 7) } : said;
         return respond(
           200,
           JSON.stringify({

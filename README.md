@@ -967,8 +967,9 @@ and used as described under "In the browser, without installing". Its built file
   *Writing* below); `open` and the vault routes answer a refusal (`not_available`); `search` (`ui/src/web/search.ts`) reads the task
   texts once through the engine's `bodies` (kept until the vault is read again) and ranks and marks matches as the
   Rust hub does; `partial` is true only when the texts exceed 64 MiB. In the web mode the page hides what needs the
-  machine ("open in Neovim", "show vault folder", attaching a screenshot), and "About" names the engine in the
-  browser. `web/hub.test.mjs` runs it over a stand-in for the engine.
+  machine ("open in Neovim", "show vault folder", attaching a screenshot), and "About" (called
+  *About tasks-web* there) names the engine in the browser, by the commit of `engine.lock` it was packed from (a page has
+  no git to ask), and no version while none was given. `web/hub.test.mjs` runs it over a stand-in for the engine.
 - **The page and the worker.** `ui/src/web/client.ts` is the page's side of the worker: `WorkerClient` matches each
   question to its answer by an id (`init`, `mount`, `call`, `changes`), `createBrowserHub` joins it to the hub. The
   worker mounts a vault with `mount` (a new mount replaces the old one; a path that is not plain, or a root that is

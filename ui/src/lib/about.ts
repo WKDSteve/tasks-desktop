@@ -17,6 +17,9 @@ export const REPORT_REPOS = [
   { name: 'appkit', url: 'https://github.com/WKDSteve/appkit/issues', note: 'about.repo.appkit' },
 ] as const;
 
+/** What a program says as long as no release gave it a version. */
+export const NO_VERSION = '0.0.0';
+
 /** What the hub says about the build and the engine: versions and commits only, never a path (ENG-06). */
 export interface About {
   app: string;

@@ -1357,6 +1357,7 @@ const en = {
   'setup.page.close': 'Close',
   'menu.report': 'Report a problem ...',
   'about.title': 'About tasks-desktop',
+  'about.title.web': 'About tasks-web',
   'about.loading': 'Asking the hub ...',
   'about.failed': 'The hub did not answer: {message}',
   'about.version': 'Version',

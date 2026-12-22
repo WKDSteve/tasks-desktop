@@ -1359,6 +1359,7 @@ const de: Record<MainKey, string> = {
   'menu.about': 'Über ...',
   'menu.report': 'Fehler melden ...',
   'about.title': 'Über tasks-desktop',
+  'about.title.web': 'Über tasks-web',
   'about.loading': 'Frage den Hub ...',
   'about.failed': 'Der Hub hat nicht geantwortet: {message}',
   'about.version': 'Version',
