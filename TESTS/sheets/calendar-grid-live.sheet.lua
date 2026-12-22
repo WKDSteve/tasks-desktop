@@ -28,12 +28,18 @@ return {
     },
     {
       ask = "A calendar entry made with 'End open', later its form with 'End now' and Save: the day file has the end of"
-        .. " now, and the block while it ran had the dashed lower edge?",
+        .. " now, and while it ran it was one dashed line at its beginning, on the right of the column?",
     },
     {
       ask = "With an engine that keeps open entries (way B): 'End open' and Save writes '- HH:MM- work' (no end) into the"
-        .. " day file; the block of today grows with the line of now, minute by minute, and the sum of the day and Worktime"
-        .. " grow with it; the tab in the background for a few minutes and back: it shows the right length at once?",
+        .. " day file; its line stays one line at its beginning, and the length it says and the sums of the day and of"
+        .. " Worktime grow minute by minute; the tab in the background for a few minutes and back: it shows the right"
+        .. " length at once?",
+    },
+    {
+      ask = "The line of an open entry, light and dark, in the week and in the day, a meeting beside it: its colour, its"
+        .. " width and its place on the right are pleasant, and its text can be read in a narrow week? Dragged, its"
+        .. " beginning moves and it stays open; it has no lower edge to pull, and its end comes from 'End now' or the form?",
     },
     {
       ask = "The form of a timed entry, on today, on another day and before its beginning: 'Start now', 'End now' and"
