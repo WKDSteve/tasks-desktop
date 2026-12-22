@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GRID, GRIDS, lineOf, MIN_DRAWN_PX, minDrawnMinutes, parseGridMemory, pxPerHour, serializeGridMemory, stepOf } from './gridStep';
+import { DEFAULT_GRID, GRIDS, lineOf, MIN_DRAWN_PX, minDrawnMinutes, openLineMinutes, parseGridMemory, pxPerHour, serializeGridMemory, stepOf } from './gridStep';
 import { MIN_DRAWN } from './timeEntries';
 
 describe('the grid of the hour grid', () => {
@@ -27,5 +27,17 @@ describe('the grid of the hour grid', () => {
     expect(parseGridMemory('{"__proto__":"hour"}')).toEqual(new Map());
     expect(parseGridMemory('not json')).toEqual(new Map());
     expect(parseGridMemory(null)).toEqual(new Map());
+  });
+});
+
+describe('the line of an open entry', () => {
+  it('is a step of the grid, but at least as high as a button', () => {
+    expect(GRIDS.map((g) => [g, openLineMinutes(g)])).toEqual([
+      ['minute', 7.5],
+      ['quarter', 30],
+      ['half', 36],
+      ['hour', 60],
+      ['day', 60],
+    ]);
   });
 });

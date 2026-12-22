@@ -177,6 +177,27 @@ describe('the form of an entry', () => {
     expect(lay.timed.get('2026-12-15')?.map((p) => [p.start, p.end])).toEqual([[960, 961]]);
   });
 
+  it('puts an open entry in columns of its own, one line high, and says which ended ones stand beside it', () => {
+    const day = '2026-12-16';
+    const open = (n: number, start: string) => item(`Zeit/${day}#${n}`, day, start, null, { all_day: false, open: true, minutes: 300 });
+    const lay = layoutEntries(
+      // 08:00 runs over all the others, but is one line (60 minutes) only: 09:30 is not beside it
+      [open(1, '08:00'), item(`Zeit/${day}#2`, day, '08:30', '09:15'), item(`Zeit/${day}#3`, day, '09:00', '09:20'), item(`Zeit/${day}#4`, day, '09:30', '10:00'), open(5, '08:15')],
+      [day],
+      undefined,
+      25,
+      60,
+    );
+    expect(lay.timed.get(day)?.map((p) => [p.entry.id.slice(-1), p.col, p.cols, p.beside ?? false])).toEqual([
+      ['1', 0, 2, false],
+      ['5', 1, 2, false],
+      // the whole group of an entry beside it, so that its columns stay equally wide
+      ['2', 0, 2, true],
+      ['3', 1, 2, true],
+      ['4', 0, 1, false],
+    ]);
+  });
+
   it('tells figures that grow with the clock', () => {
     expect(holdsOpen(null)).toBe(false);
     expect(holdsOpen({ totals: [{}, {}] })).toBe(false);

@@ -17,7 +17,7 @@
   import ForeignCalendars from './ForeignCalendars.svelte';
   import TimeLegend from './TimeLegend.svelte';
   import { categoryLabel, countsAsWork, infoOf, typeLabel } from '../lib/timeTypes';
-  import { minDrawnMinutes, stepOf } from '../lib/gridStep';
+  import { minDrawnMinutes, openLineMinutes, stepOf } from '../lib/gridStep';
   import { endNow, LUNCH_MAX, LUNCH_MIN, lunchBreak, lunchMinutesOf, openEnd, runningAt } from '../lib/timeEnd';
   import { lunchLength, setLunchLength } from '../lib/lunchLength.svelte';
   import { wallTime } from 'appkit-ui/zones';
@@ -232,7 +232,7 @@
   });
   // The plan opens at office hours, also for today late in the evening or after midnight: the night is a scroll up.
   const PLAN_OPENS_AT = 8 * 60;
-  const planLayout = $derived(layoutEntries(planDoc?.items ?? [], planDays, undefined, minDrawnMinutes(calendarGrid(app))));
+  const planLayout = $derived(layoutEntries(planDoc?.items ?? [], planDays, undefined, minDrawnMinutes(calendarGrid(app)), openLineMinutes(calendarGrid(app))));
   const canNew = $derived(app.canEditTime && !app.locked);
   // The buttons of the bar stay while a write is on its way, only disabled (`locked`): a button taken away would take
   // the focus of the one just pressed with it.
@@ -256,7 +256,7 @@
   };
   const lunch = $derived((void minute, lunchNow()));
   // "Work from now" (Stefan's choice of 2026-12-14): an entry of work today from the minute of now, set later with "end
-  // now". With the capability `time_open_entries` it is open (way B, 2026-12-16: no end, it grows up to now); without it
+  // now". With the capability `time_open_entries` it is open (way B, 2026-12-16: no end, it counts up to now); without it
   // one step of the grid (a quarter hour when it has none), never past midnight (`openEnd` stops at 00:00, so at 23:55
   // it is shorter).
   const workNow = () => {

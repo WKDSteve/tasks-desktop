@@ -80,6 +80,53 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+describe('an open entry in the week of the calendar', () => {
+  it('is one line at its beginning on the right of the column, however long it runs, never in the row of whole days', async () => {
+    const open = { ...ENTRY, start: '06:00', minutes: 240, open: true } as TimeEntryItem;
+    delete open.end;
+    const { m, root } = await week([...CAPS, 'time_open_entries'], open);
+    const el = entryEl(root);
+    // 06:00 at 0.8 px a minute; it runs since four hours
+    expect([el.style.top, el.style.height]).toEqual(['288px', '24px']);
+    expect(el.classList.contains('unended')).toBe(true);
+    expect(el.dataset.running).toBe('');
+    expect(el.getAttribute('aria-label')).toBe('Arbeitszeit · 06:00–Ende offen · Case m001 · läuft');
+    expect(el.querySelector('[data-span]')!.textContent).toMatch(/^06:00.*4:00$/);
+    // a part of the column of its own, at its right end: the lane of the ended entries is not opened for it
+    const col = root.querySelector<HTMLElement>(`[data-col="${TODAY}"]`)!;
+    expect(col.style.getPropertyValue('--open-lane')).toBe('30%');
+    expect(col.style.getPropertyValue('--lane')).toBe('0%');
+    expect(el.style.left).toBe('calc(100% - var(--foreign, 0%) - var(--open-lane) * 1)');
+    expect(root.querySelector(`[data-allday="${TODAY}"] [data-time-entry]`)).toBeNull();
+    expect(root.querySelector('[data-time-legend-open]')!.textContent).toContain('Ende offen');
+    // a coarser grid: one of its steps
+    setCalendarGrid(m.app, 'hour');
+    await settle();
+    expect(entryEl(root).style.height).toBe('32px');
+  });
+
+  it('on a day gone by stands at its beginning as well and names no length', async () => {
+    const day = '2026-11-18';
+    const gone = { ...ENTRY, id: `Zeit/${day}#1`, day: `Zeit/${day}`, date: day, minutes: 0, open: true } as TimeEntryItem;
+    delete gone.end;
+    const { root } = await week([...CAPS, 'time_open_entries'], gone);
+    const el = root.querySelector<HTMLElement>(`.entry[data-time-entry="${gone.id}"]`)!;
+    expect([el.style.top, el.style.height]).toEqual(['432px', '24px']);
+    expect(el.dataset.running).toBeUndefined();
+    expect(el.querySelector('[data-span]')!.textContent).toBe('09:00');
+  });
+
+  it('an ended entry stays in its lane on the left; without the capability the legend names no open one', async () => {
+    const { root } = await week();
+    const col = root.querySelector<HTMLElement>(`[data-col="${TODAY}"]`)!;
+    expect(col.style.getPropertyValue('--open-lane')).toBe('0%');
+    expect([entryEl(root).style.left, entryEl(root).style.height]).toEqual(['calc(var(--lane) * 0)', '48px']);
+    expect(entryEl(root).classList.contains('unended')).toBe(false);
+    expect(root.querySelector('[data-time-legend]')).not.toBeNull();
+    expect(root.querySelector('[data-time-legend-open]')).toBeNull();
+  });
+});
+
 describe('a calendar entry moved in the hour grid', () => {
   it('Shift with down moves it by a quarter hour, on the version read', async () => {
     const { m, root } = await week();
@@ -111,8 +158,8 @@ describe('a calendar entry moved in the hour grid', () => {
     expect(m.app.toast?.undo?.map((op) => op.op).toSorted()).toEqual(['time_add', 'time_remove']);
   });
 
-  it('moves an open entry that has grown long late in the day: only its beginning counts, it stays open', async () => {
-    // begun 18:30, it is 23:50 now: grown to 5 h 20 min, which would not fit below 18:40 if the length held it
+  it('moves an open entry late in the day: only its beginning counts, it stays open', async () => {
+    // begun 18:30, it is 23:50 now: it runs for 5 h 20 min, which would not fit below 18:40 if its length held it
     const open = { ...ENTRY, start: '18:30', end: '23:50', minutes: 320, open: true } as TimeEntryItem;
     const { m, root } = await week([...CAPS, 'time_open_entries'], open, new Date('2026-11-20T23:50:00').getTime());
     press(entryEl(root), 'ArrowDown', { shiftKey: true });
@@ -124,29 +171,38 @@ describe('a calendar entry moved in the hour grid', () => {
     expect(JSON.stringify(ops[0])).toContain('"open":true');
   });
 
-  it('a new length closes an open entry: from its end of now, by the key and by the edge', async () => {
-    // begun 09:00, it is 10:00 now: a quarter hour more ends it at 10:15
+  it('an open entry has no length to change: no edge to pull, and Ctrl+Shift with an arrow leaves it open', async () => {
     const open = { ...ENTRY, minutes: 60, open: true } as TimeEntryItem;
     delete open.end;
-    const closed = { op: 'time_set', id: ENTRY.id, patch: { start: '09:00', end: '10:15' }, if_match: ETAG };
-    let { m, root } = await week([...CAPS, 'time_open_entries'], open);
+    const { m, root } = await week([...CAPS, 'time_open_entries'], open);
+    expect(entryEl(root).querySelector('[data-time-resize]')).toBeNull();
     press(entryEl(root), 'ArrowDown', { shiftKey: true, ctrlKey: true });
+    press(entryEl(root), 'ArrowUp', { shiftKey: true, ctrlKey: true });
     await settle();
-    expect(sent(m)).toEqual([closed]);
+    expect(sent(m)).toEqual([]);
+  });
 
-    void unmount(mounted!);
-    mounted = undefined;
-    m.app.stop();
-    document.body.replaceChildren();
-    ({ m, root } = await week([...CAPS, 'time_open_entries'], open));
-    const edge = entryEl(root).querySelector(`[data-time-resize="${ENTRY.id}"]`)!;
-    // 12 px are a quarter hour at the zoom of the quarter hours
-    const point = (type: string, y: number): boolean => edge.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 5, clientY: y }));
+  it('a drag moves the beginning of an open entry and leaves it open; put back where it was it writes nothing', async () => {
+    const open = { ...ENTRY, minutes: 60, open: true } as TimeEntryItem;
+    delete open.end;
+    const { m, root } = await week([...CAPS, 'time_open_entries'], open);
+    const point = (type: string, y: number): boolean => entryEl(root).dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 5, clientY: y }));
+    // jsdom has no layout: no column under the pointer, so the entry stays in its own
+    document.elementsFromPoint = () => [];
     point('pointerdown', 100);
-    point('pointermove', 112);
-    point('pointerup', 112);
+    point('pointermove', 124);
+    point('pointermove', 100);
+    point('pointerup', 100);
     await settle();
-    expect(sent(m)).toEqual([closed]);
+    expect(sent(m)).toEqual([]);
+    point('pointerdown', 100);
+    // 24 px are half an hour at the zoom of the quarter hours; on its way it is one line high too
+    point('pointermove', 124);
+    await settle();
+    expect([entryEl(root).style.top, entryEl(root).style.height]).toEqual(['456px', '24px']);
+    point('pointerup', 124);
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'time_set', id: ENTRY.id, patch: { start: '09:30', open: true }, if_match: ETAG }]);
   });
 
   it('has an edge to pull; without time_ops neither the edge nor a key moves it', async () => {

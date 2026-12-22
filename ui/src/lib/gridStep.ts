@@ -27,6 +27,12 @@ export const MIN_DRAWN_PX = 20;
 /** The minutes `MIN_DRAWN_PX` stands for in a grid: what the layout puts side by side by (`drawnEnd`). */
 export const minDrawnMinutes = (grid: GridName): number => (MIN_DRAWN_PX * 60) / pxPerHour(grid);
 
+/** The least height of the line of an open entry: that of any button of the page (the size of a target, basic rules). */
+export const OPEN_LINE_PX = 24;
+
+/** The minutes the line of an open entry stands for: one step of the grid, but at least `OPEN_LINE_PX`. */
+export const openLineMinutes = (grid: GridName): number => Math.max((OPEN_LINE_PX * 60) / pxPerHour(grid), stepOf(grid) ?? 0);
+
 /** The minutes between two lines of the grid: the step, but at least a quarter hour (a line a minute is no line). */
 export function lineOf(grid: GridName): number {
   const step = stepOf(grid);

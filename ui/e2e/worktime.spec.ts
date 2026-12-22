@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
@@ -14,12 +14,20 @@ import { removeFile } from './hub';
 test.use({ locale: 'en-US' });
 test.describe.configure({ mode: 'serial' });
 
+/** Where a block lies in its column, in px from the top: as drawn, not as its style says. */
+async function placeOf(block: Locator): Promise<number> {
+  const [box, col] = [(await block.boundingBox())!, (await block.locator('xpath=ancestor::*[@data-col][1]').boundingBox())!];
+  return box.y - col.y;
+}
+
 const state = (): { token: string; vault: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; vault: string };
 
 /** How long a write may take to be answered (the engine's 5 s for a call, and a call it may wait behind). */
 const WRITE_BUDGET = 15_000;
 /** The height of a minute in the hour grid (24 px a half hour). */
 const PX_PER_MIN = 24 / 30;
+/** The height of an open entry: one line, as high as any button (a quarter hour of the grid is lower). */
+const LINE = 24;
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
 function today(): string {
@@ -191,9 +199,14 @@ test('worktime: an open entry of today counts up to now, runs in the plan, and "
   const entry = plan.locator(`.entry[data-time-entry="lib.nvim/${today()}#1"]`);
   await expect(entry).toHaveAttribute('data-open', '');
   await expect(entry).toHaveAttribute('data-running', '');
-  await expect(entry).toHaveAccessibleName(new RegExp(`${start}–open`));
-  // as high as an hour (24 px a half hour), not one line
-  expect((await entry.boundingBox())!.height).toBeGreaterThan(40);
+  await expect(entry).toHaveAccessibleName(new RegExp(`${start}–end open`));
+  // one line at its beginning, however long it runs, at the right of the column; the line says how long
+  await expect(entry).toHaveCSS('height', `${LINE}px`);
+  expect(Math.abs((await placeOf(entry)) - (minutes - 60) * PX_PER_MIN)).toBeLessThan(1);
+  await expect(entry.locator('[data-span]')).toHaveText(new RegExp(`^${start}→….*1:0[0-2]$`));
+  const [box, col] = [(await entry.boundingBox())!, (await plan.locator('[data-col]').boundingBox())!];
+  expect(Math.abs(box.x + box.width - (col.x + col.width))).toBeLessThan(4);
+  expect(box.x).toBeGreaterThan(col.x + col.width / 2);
   await expectAccessible(page, 'an open entry in the plan of a day');
 
   // "End now": the end of now, the entry is closed
@@ -207,10 +220,10 @@ test('worktime: an open entry of today counts up to now, runs in the plan, and "
   expect(problems).toEqual([]);
 });
 
-// An open entry dragged with the pointer late in the day: begun at 18:30, it is 23:50 on the clock of the page. The block
-// has grown to 5 h 20 min, which would not fit below 18:40 if its length held it; only its beginning is written and it
-// stays open. While it is dragged it is drawn as it stands after the drop: up to now on its own day, and in the week over
-// another day a block in the lane of that day. Put back where it was, it writes nothing. Light and dark, no finding of
+// An open entry dragged with the pointer late in the day: begun at 18:30, it is 23:50 on the clock of the page. It runs for
+// 5 h 20 min, which would not fit below 18:40 if its length held it; only its beginning is written and it stays open.
+// While it is dragged it is drawn as it stands after the drop: one line on its own day, and in the week over another day
+// one at the right of that day. Put back where it was, it writes nothing. Light and dark, no finding of
 // axe during the drag and after it.
 for (const theme of ['light', 'dark'] as const) {
   test(`worktime: an open entry is dragged late in the day, its beginning moves and it stays open (${theme})`, async ({ page }) => {
@@ -234,33 +247,38 @@ for (const theme of ['light', 'dark'] as const) {
     await entry.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const px = (minutes: number): string => `${minutes * PX_PER_MIN}px`;
     await expect(entry).toHaveCSS('top', px(18 * 60 + 30));
-    await expect(entry).toHaveCSS('height', px(5 * 60 + 20));
+    expect(Math.abs((await placeOf(entry)) - (18 * 60 + 30) * PX_PER_MIN)).toBeLessThan(1);
+    await expect(entry).toHaveCSS('height', `${LINE}px`);
+    // dashed all round, but for the edge with the colour of its type; no edge to pull
+    await expect(entry).toHaveCSS('border-style', 'dashed dashed dashed solid');
+    await expect(entry.locator('[data-time-resize]')).toHaveCount(0);
 
-    // half an hour down: past 18:40, where the grown length would have stopped it
+    // half an hour down: past 18:40, where the length it runs for would have stopped it
     const box = (await entry.boundingBox())!;
     const x = box.x + box.width / 2;
     const y = box.y + 8;
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x, y + 30 * PX_PER_MIN, { steps: 5 });
-    // on its way: from the new beginning up to now, as it is drawn after the drop
+    // on its way: one line at the new beginning, as it is drawn after the drop
     await expect(entry).toHaveCSS('top', px(19 * 60));
-    await expect(entry).toHaveCSS('height', px(4 * 60 + 50));
+    await expect(entry).toHaveCSS('height', `${LINE}px`);
     await expectAccessible(page, `an open entry on its way (${theme})`);
     await page.mouse.up();
     await expect.poll(() => readFileSync(dayFile(), 'utf8'), { timeout: WRITE_BUDGET }).toContain('- 19:00- work: SAP 300005 late #sap-300005');
-    await expect(entry).toHaveAccessibleName(/19:00–open/, { timeout: WRITE_BUDGET });
+    await expect(entry).toHaveAccessibleName(/19:00–end open/, { timeout: WRITE_BUDGET });
     await expect(entry).toHaveCSS('top', px(19 * 60));
-    await expect(entry).toHaveCSS('height', px(4 * 60 + 50));
+    await expect(entry).toHaveCSS('height', `${LINE}px`);
     await expectAccessible(page, `an open entry after its drag (${theme})`);
     expect(writes).toHaveLength(1);
 
-    // the week of the calendar: over a day without entries it is drawn in the lane it would open there
+    // the week of the calendar: over a day without entries it is drawn at the right, where it would stand
     await page.goto('/#view=calendar');
     await page.getByRole('combobox', { name: 'Show' }).selectOption('week');
     const grid = page.locator('[data-timegrid="week"]');
     const block = grid.locator(`.entry[data-time-entry="lib.nvim/${today()}#1"]`);
     await expect(block).toBeVisible();
+    expect(Math.abs((await placeOf(block)) - 19 * 60 * PX_PER_MIN)).toBeLessThan(1);
     await block.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     // by its date: the block on its way over the column is an `.entry` too
     const empty = await grid.locator(`[data-col]:not([data-col="${today()}"]):not(:has(.entry))`).first().getAttribute('data-col');
@@ -273,13 +291,16 @@ for (const theme of ['light', 'dark'] as const) {
     await page.mouse.move(to.x + to.width / 2, start.y, { steps: 5 });
     const ghost = other.locator('[data-time-ghost]');
     await expect(ghost).toBeVisible();
-    expect((await ghost.boundingBox())!.width).toBeGreaterThan(to.width * 0.25);
+    const way = (await ghost.boundingBox())!;
+    expect(way.width).toBeGreaterThan(to.width * 0.25);
+    expect(Math.abs(way.x + way.width - (to.x + to.width))).toBeLessThan(4);
+    expect(way.height).toBeLessThan(LINE + 2);
     // back to where it was picked up: nothing to write, and no click that opens the form
     await page.mouse.move(start.x, start.y, { steps: 5 });
     await expect(ghost).toHaveCount(0);
     await page.mouse.up();
     await expect(page.getByRole('dialog', { name: 'Calendar entry' })).toBeHidden();
-    await expect(block).toHaveAccessibleName(/19:00–open/);
+    await expect(block).toHaveAccessibleName(/19:00–end open/);
     // a write goes out in the same turn as the release: a round trip to the page is after it
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
     expect(writes).toHaveLength(1);

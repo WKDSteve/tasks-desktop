@@ -25,6 +25,12 @@
       {/each}
     </span>
   {/each}
+  {#if app.canOpenTime}
+    <span class="group" data-time-legend-open>
+      <span class="swatch open" aria-hidden="true"></span>
+      <span class="item">{t('time.legend.open')}</span>
+    </span>
+  {/if}
   </div>
 </details>
 
@@ -55,6 +61,10 @@
     align-self: center;
     border: 1px solid var(--time-color, var(--muted));
     background: color-mix(in srgb, var(--time-color, var(--muted)) 40%, var(--surface));
+  }
+  .swatch.open {
+    border: 2px dashed var(--time-open);
+    background: color-mix(in srgb, var(--time-open) 16%, var(--surface));
   }
   .gname {
     font-weight: 600;

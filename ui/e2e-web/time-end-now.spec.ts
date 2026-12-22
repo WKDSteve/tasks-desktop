@@ -46,10 +46,11 @@ test('an entry running now is marked, and "end now" writes the minute of now', a
   const open = grid.locator(`.entry[data-open]`);
   await expect(open).toHaveCount(1);
   await expect(open).toHaveAttribute('data-running', '');
-  await expect(open).toHaveAccessibleName(/09:30–(open|offen)/);
-  // its block reaches the line of now: 09:30 to 10:07 at least as high as a closed one of 37 minutes would be
+  await expect(open).toHaveAccessibleName(/09:30–(end open|Ende offen)/);
+  // one line at its beginning, not up to the line of now: lower than a closed one of 37 minutes (29.6 px); it says how long it runs
   const height = await open.evaluate((el) => el.getBoundingClientRect().height);
-  expect(height).toBeGreaterThan(20);
+  expect(height).toBeLessThan(26);
+  await expect(open.locator('[data-span]')).toHaveText(/^09:30.*0:37$/);
 
   // end now: the form of the open entry closes it at the minute of now
   await open.click();

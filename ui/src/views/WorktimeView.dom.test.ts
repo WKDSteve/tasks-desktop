@@ -724,6 +724,20 @@ describe('Worktime: an open entry (way B, capability time_open_entries)', () => 
     expect(op.entry).toEqual({ type: 'work', start: '10:00', open: true });
   });
 
+  it('stands on the right in the plan of its day; only an ended entry beside it makes room', async () => {
+    const at = (n: number, start: string, end: string): TimeEntryItem => ({ ...ITEM, id: `Zeit/${TODAY}#${n}`, start, end });
+    const { root } = await show(OPEN_CAPS, new Map(), NOW, [OPEN, at(2, '08:30', '09:15'), at(3, '09:40', '10:00')]);
+    cell(root, TODAY).click();
+    const block = (id: string): HTMLElement => root.querySelector<HTMLElement>(`[data-worktime-plan] .entry[data-time-entry="${id}"]`)!;
+    await until(() => block(OPEN.id) !== null);
+    await settle();
+    expect(block(OPEN.id).style.height).toBe('24px');
+    expect(block(OPEN.id).style.left).toContain('100% - var(--foreign, 0%) - var(--open-lane)');
+    expect(block(`Zeit/${TODAY}#2`).style.width).toBe('calc((var(--lane) - var(--open-lane)) / 1 - 2px)');
+    // it runs over the third as well, but its line does not reach it
+    expect(block(`Zeit/${TODAY}#3`).style.width).toBe('calc(var(--lane) / 1 - 2px)');
+  });
+
   it('end now closes the open entry at the minute of now', async () => {
     const { m, root } = await show(OPEN_CAPS, new Map(), NOW, [OPEN]);
     await until(() => root.querySelector('[data-worktime-end]') !== null);

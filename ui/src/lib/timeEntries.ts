@@ -92,6 +92,8 @@ export interface PlacedEntry<E extends Laid = TimeEntryItem> {
   end: number;
   col: number;
   cols: number;
+  /** An ended entry whose group an open one stands beside: in the plan of Worktime it leaves the right part to it. */
+  beside?: true;
 }
 
 /** The entries of the days on view: the day-long ones, and the timed ones placed in their lane. */
@@ -101,11 +103,45 @@ export interface TimeLayout<E extends Laid = TimeEntryItem> {
 }
 
 /**
+ * Give the entries of a day (in the order of their beginnings) their columns: groups of entries that overlap one another,
+ * one after the other, each entry the first column free at its start.
+ */
+function inColumns<P extends { start: number; col: number; cols: number }>(list: readonly P[], drawn: (p: P) => number): { start: number; end: number; members: P[] }[] {
+  const groups: { start: number; end: number; members: P[] }[] = [];
+  for (const p of list) {
+    let group = groups.at(-1);
+    if (group === undefined || p.start >= group.end) {
+      group = { start: p.start, end: p.start, members: [] };
+      groups.push(group);
+    }
+    const busy = new Set(group.members.filter((q) => drawn(q) > p.start).map((q) => q.col));
+    let col = 0;
+    while (busy.has(col)) col += 1;
+    p.col = col;
+    group.members.push(p);
+    group.end = Math.max(group.end, drawn(p));
+  }
+  for (const { members } of groups) {
+    const cols = members.reduce((n, p) => Math.max(n, p.col + 1), 1);
+    for (const p of members) p.cols = cols;
+  }
+  return groups;
+}
+
+/**
  * Lay out the entries of `days`. Entries whose times overlap stand side by side: a group of overlapping entries gets as
  * many columns as it needs at most, each entry the first column free at its start. An entry of a type the filter leaves
- * out is not laid out (`types`: the types shown; none given: all).
+ * out is not laid out (`types`: the types shown; none given: all). An open entry is drawn one line high (`line`, in
+ * minutes) at its beginning, on the right of the column: the open ones share columns only among themselves, and an ended
+ * one that stands beside such a line says so (`beside`).
  */
-export function layoutEntries<E extends Laid = TimeEntryItem>(items: readonly E[], days: readonly string[], types?: ReadonlySet<string>, least = MIN_DRAWN): TimeLayout<E> {
+export function layoutEntries<E extends Laid = TimeEntryItem>(
+  items: readonly E[],
+  days: readonly string[],
+  types?: ReadonlySet<string>,
+  least = MIN_DRAWN,
+  line = least,
+): TimeLayout<E> {
   const allDay = new Map<string, E[]>();
   const timed = new Map<string, PlacedEntry<E>[]>();
   const wanted = new Set(days);
@@ -121,7 +157,7 @@ export function layoutEntries<E extends Laid = TimeEntryItem>(items: readonly E[
     }
     const start = minutesOf(e.start);
     // an open entry (no end, capability `time_open_entries`) lasts as far as the engine counted it: up to now on its
-    // own day, nothing on another (drawn one line high); the grid lets it grow with the clock (`liveEnd`)
+    // own day, nothing on another; the gaps and the joints of the form ask for it, the grid draws one line (`line`)
     const end = e.open === true && start !== null ? Math.min(24 * 60, start + Math.max(1, e.minutes)) : minutesOf(e.end);
     if (start === null || end === null || end <= start) continue;
     const list = byDay.get(e.date) ?? [];
@@ -130,25 +166,13 @@ export function layoutEntries<E extends Laid = TimeEntryItem>(items: readonly E[
   }
   for (const [day, list] of byDay) {
     list.sort((a, b) => a.start - b.start || a.end - b.end || a.entry.id.localeCompare(b.entry.id));
-    // groups of entries that overlap one another, one after the other
-    let group: PlacedEntry<E>[] = [];
-    let groupEnd = -1;
-    const close = (): void => {
-      const cols = group.reduce((n, p) => Math.max(n, p.col + 1), 1);
-      for (const p of group) p.cols = cols;
-      group = [];
-    };
-    // by the span drawn, not the time: a short entry is drawn longer than it lasts (`MIN_DRAWN`)
-    for (const p of list) {
-      if (group.length > 0 && p.start >= groupEnd) close();
-      const busy = new Set(group.filter((q) => drawnEnd(q.start, q.end, least) > p.start).map((q) => q.col));
-      let col = 0;
-      while (busy.has(col)) col += 1;
-      p.col = col;
-      group.push(p);
-      groupEnd = Math.max(groupEnd, drawnEnd(p.start, p.end, least));
+    // by the span drawn, not the time: a short entry is drawn longer than it lasts (`MIN_DRAWN`), an open one one line
+    const drawn = (p: PlacedEntry<E>): number => (p.entry.open === true ? drawnEnd(p.start, p.start, line) : drawnEnd(p.start, p.end, least));
+    const open = list.filter((p) => p.entry.open === true);
+    inColumns(open, drawn);
+    for (const g of inColumns(list.filter((p) => p.entry.open !== true), drawn)) {
+      if (open.some((o) => o.start < g.end && drawn(o) > g.start)) for (const p of g.members) p.beside = true;
     }
-    close();
     timed.set(day, list);
   }
   return { allDay, timed };

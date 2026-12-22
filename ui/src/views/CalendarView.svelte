@@ -41,7 +41,7 @@
   import { foreignOf } from '../lib/foreignCalendars.svelte';
   import TimeLegend from './TimeLegend.svelte';
   import { colourClass, MARKED_TYPES, typeGroups, typeLabel, workMinutes } from '../lib/timeTypes';
-  import { GRIDS, minDrawnMinutes, type GridName } from '../lib/gridStep';
+  import { GRIDS, minDrawnMinutes, openLineMinutes, type GridName } from '../lib/gridStep';
   import { calendarGrid, setCalendarGrid } from '../lib/calendarGrid.svelte';
   import { filterMeetings, meetingsByDay, NO_FILTER, placeSign, type MeetingFilter } from '../lib/timeGrid';
   import { seriesNote } from '../lib/series';
@@ -140,7 +140,7 @@
     return () => abort.abort();
   });
   const timeTypes = $derived(timeType === '' ? undefined : new Set([timeType]));
-  const timeLayout = $derived(layoutEntries(timeDoc?.items ?? [], days, timeTypes, minDrawnMinutes(calendarGrid(app))));
+  const timeLayout = $derived(layoutEntries(timeDoc?.items ?? [], days, timeTypes, minDrawnMinutes(calendarGrid(app)), openLineMinutes(calendarGrid(app))));
   const timeSums = $derived((timeDoc?.sums ?? []).filter((x) => timeTypes === undefined || timeTypes.has(x.type)));
   const canNewTime = $derived(app.canEditTime && !app.locked);
   // not `locked`: the list of gaps stays on view while a write of it runs (it would be torn down and drawn anew, with the

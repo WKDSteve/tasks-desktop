@@ -44,8 +44,8 @@ export function runningAt(entry: Pick<TimeEntryItem, 'date' | 'all_day' | 'start
 }
 
 /**
- * Where the block of an open entry ends at the wall time `at`: on its day the minute of now once it has begun (it grows
- * with the clock between two reads of the engine), else where it was laid out (`end`, as far as the engine counted).
+ * How far an open entry begun at `start` has come at the wall time `at`: on its day the minute of now once it has begun
+ * (it goes on with the clock between two reads of the engine), else `end`. Its block says so, it is not drawn as long.
  */
 export function liveEnd(entry: Pick<TimeEntryItem, 'date' | 'open'>, start: number, end: number, at: string): number {
   if (entry.open !== true || entry.date !== at.slice(0, 10)) return end;
@@ -64,6 +64,15 @@ export function spanParts(start: number, end: number, withEnd: boolean, part?: {
   const to = end >= 24 * 60 ? 0 : end;
   const length = part ? `${hoursText(part.counted)}/${hoursText(part.minutes)}` : hoursText(end - start);
   return { at: withEnd ? `${clockOf(start)}→${clockOf(to)}` : clockOf(start), length };
+}
+
+/**
+ * The span of the block of an open entry, one line at its beginning: `09:30→…` in the day, `09:30` in the week, then the
+ * length up to now (`now`, a minute of the day; with `part` as in `spanParts`), none where nothing runs (a day gone by).
+ */
+export function openParts(start: number, now: number | null, withEnd: boolean, part?: { counted: number; minutes: number }): { at: string; length: string } {
+  const at = withEnd ? `${clockOf(start)}→…` : clockOf(start);
+  return { at, length: now === null ? '' : spanParts(start, now, false, part).length };
 }
 
 /** The length of a lunch break, in minutes, until one is chosen (Stefan's wish of 2026-12-14: "30 minutes, right now"). */
