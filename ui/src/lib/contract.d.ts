@@ -36,6 +36,7 @@ export type TasksExport =
   | ContactsExport
   | TimeEntries
   | TimeStats
+  | TimeByPath
   | Reports
   | ReportDocument
   | RuleDocument
@@ -1342,6 +1343,10 @@ export type TimeEntries = Head & {
   tag?: string;
   source?: string;
   /**
+   * The read was of the private study time (`<area>/STUDY/`, param `calendar`; capability `time_study`), which is no work time: no type of `time_types` counts as work time or lowers the target here, and `gaps` is empty. Absent for the work time.
+   */
+  calendar?: "study";
+  /**
    * The types this engine knows, in its order.
    */
   types: string[];
@@ -1364,6 +1369,10 @@ export type TimeEntries = Head & {
   truncated?: true;
   sums: TimeSum[];
   totals: TimeSum[];
+  /**
+   * The stretches between two timed entries of a date that no entry covers, by date and beginning (capability `time_gaps`; an older engine gives none): over every entry of the window and area, whatever `type`, `tag` and `source` leave out of `items`. None before the first entry of a date, after its last, or after the beginning of an open one.
+   */
+  gaps?: TimeGap[];
   problems: {
     id: string;
     file: string;
@@ -1404,6 +1413,10 @@ export type TimeStats = Head & {
    * An open entry of today counts in the figures, with its minutes up to now: they grow until it has its end (capability `time_open_entries`).
    */
   open?: true;
+  /**
+   * An entry with an open beginning is in the window: its length is not known and missing in the minutes (capability `time_open_start`).
+   */
+  open_start?: true;
   totals: TimeStatsSum[];
   /**
    * The totals per category, in the order of `time_categories`.
@@ -1444,6 +1457,36 @@ export type TimeStats = Head & {
     last: number;
     by_type: TimeStatsSum[];
   }[];
+  problems: {
+    id: string;
+    file: string;
+    code: string;
+    msg: string;
+  }[];
+  incomplete: string[];
+};
+/**
+ * tasks.time_by_path: the recorded time per learning path over a window of days (at most 400) and per point of it, from the work time and from the private study time apart, and their sum. Only entries that name a path (`path`, capability `time_path`) are in it, whatever their type: the calendar an entry stands in decides between `work` and `study`. The hours noted by hand at the points (`{done_h=N}`) are not in it, `tasks.path` has them. Capability `time_by_path`.
+ */
+export type TimeByPath = Head & {
+  kind: "tasks.time_by_path";
+  rev: Rev;
+  digest: Digest;
+  since: Date;
+  until: Date;
+  /**
+   * The area (or group) of the day files read; the paths may be of any area.
+   */
+  area?: string;
+  totals: TimeByPathTotals;
+  /**
+   * Most minutes first, then most days, then by id.
+   */
+  paths: TimeByPathRow[];
+  /**
+   * More than 500 paths: the ones with the least time are left out (`totals` counts them).
+   */
+  truncated?: true;
   problems: {
     id: string;
     file: string;
@@ -3227,14 +3270,14 @@ export interface TimeCategoryInfo {
 export interface TimeEntryItem {
   id: string;
   /**
-   * The day file, `<area>/<date>`.
+   * The day file, `<area>/<date>`, of study time `<area>/STUDY/<date>`.
    */
   day: string;
   area: string;
   date: Date;
   all_day: boolean;
   /**
-   * Absent for a day-long entry. The wall time of the day's `tz`, else of the reader's zone.
+   * Absent for a day-long entry and for one with an open beginning (`open_start`). The wall time of the day's `tz`, else of the reader's zone.
    */
   start?: string;
   /**
@@ -3246,7 +3289,11 @@ export interface TimeEntryItem {
    */
   open?: true;
   /**
-   * Length; 0 for a day-long entry; for an open entry the minutes up to now on its own day, else 0.
+   * An entry of which only the end is known (`- -HH:MM type: title`; capability `time_open_start`): it has an `end` and no `start`, never together with `open`. It stands at its end, counts nothing on any day (`minutes` is 0, its length is not known), and check names it when its day is gone.
+   */
+  open_start?: true;
+  /**
+   * Length; 0 for a day-long entry; for an open entry the minutes up to now on its own day, else 0; 0 for an open beginning.
    */
   minutes: number;
   /**
@@ -3278,6 +3325,10 @@ export interface TimeEntryItem {
   key?: string;
   certainty?: "measured" | "likely" | "manual";
   /**
+   * The learning path the time was spent on, `<area>/<slug>`, or one point of it, `<area>/<slug>#<key>` (capability `time_path`). It may name a path that is gone: `check` says so.
+   */
+  path?: string;
+  /**
    * Imported and changed by hand since: an import leaves it as it is.
    */
   edited: boolean;
@@ -3303,6 +3354,25 @@ export interface TimeSum {
    * An open entry of today counts in here, with its minutes up to now: they grow until it has its end.
    */
   open?: true;
+  /**
+   * An entry with an open beginning is in here, of any day: its length is not known and missing in the minutes (capability `time_open_start`).
+   */
+  open_start?: true;
+}
+/**
+ * A stretch of a date between two timed calendar entries that no entry covers (capability `time_gaps`).
+ */
+export interface TimeGap {
+  date: Date;
+  /**
+   * The end of what came before.
+   */
+  start: string;
+  /**
+   * The beginning of the next entry.
+   */
+  end: string;
+  minutes: number;
 }
 /**
  * The entries of one type in a row of `tasks.time_stats` (an absence per `reason`): the minutes of the timed entries and the day-long ones as days. In `quarters` the minutes are the ones the entries cover in that quarter hour.
@@ -3320,6 +3390,10 @@ export interface TimeStatsSum {
    * An open entry of today counts in here, with its minutes up to now: they grow until it has its end.
    */
   open?: true;
+  /**
+   * An entry with an open beginning is in here, of any day: its length is not known and missing in the minutes (capability `time_open_start`).
+   */
+  open_start?: true;
 }
 /**
  * The entries of one category (`time_categories`) in a row of `tasks.time_stats`: the minutes of the timed entries and the day-long ones as days. A type outside every category is in none.
@@ -3330,6 +3404,10 @@ export interface TimeStatsCategorySum {
   days: number;
   count: number;
   open?: true;
+  /**
+   * An entry with an open beginning is in here, of any day: its length is not known and missing in the minutes (capability `time_open_start`).
+   */
+  open_start?: true;
 }
 /**
  * A day, ISO week (`YYYY-Www`, Monday to Sunday), month (`YYYY-MM`) or year (`YYYY`) of `tasks.time_stats`, cut to the window: `from` and `to` are its days inside the window, `dates` how many, `partial` when the period reaches beyond it. Every period of the window is a row, also without entries.
@@ -3345,11 +3423,15 @@ export interface TimeStatsPeriod {
    */
   open?: true;
   /**
+   * An entry with an open beginning is in the period: its length is not known and missing in the minutes (capability `time_open_start`).
+   */
+  open_start?: true;
+  /**
    * The minutes of the types that count as work time (`time_types[].counts_as_work`).
    */
   work: number;
   /**
-   * A day only: the beginning of its first `work` entry (wall time as written).
+   * A day only: the beginning of its first `work` entry (wall time as written); an entry with an open beginning stands with its end. Absent when all the day has is such an end at 24:00.
    */
   first?: string;
   /**
@@ -3371,6 +3453,81 @@ export interface TimeStatsPeriod {
     reason?: string;
     title: string;
   }[];
+}
+/**
+ * The time of every entry of the window that names a learning path, also of the paths a truncated list leaves out.
+ */
+export interface TimeByPathTotals {
+  work: TimeByPathSum;
+  study: TimeByPathSum;
+  total: TimeByPathSum;
+  overlap: number;
+}
+/**
+ * Recorded time in a row of `tasks.time_by_path`: the minutes that count of the timed entries (as in `tasks.time_stats`) and the day-long ones as days.
+ */
+export interface TimeByPathSum {
+  minutes: number;
+  /**
+   * The day-long entries; they never count as minutes.
+   */
+  days: number;
+  /**
+   * The entries, also those that count no minute.
+   */
+  count: number;
+  /**
+   * An open entry of today counts in here, with its minutes up to now: they grow until it has its end.
+   */
+  open?: true;
+  /**
+   * An entry with an open beginning is in here, of any day: its length is not known and missing in the minutes.
+   */
+  open_start?: true;
+}
+/**
+ * The recorded time of one learning path: `work` from the work time (`<area>/TIME/`), `study` from the private study time (`<area>/STUDY/`), `total` always the sum of the two. `overlap` are the minutes the path has in both calendars at the same time: they are in `total` twice.
+ */
+export interface TimeByPathRow {
+  id: string;
+  /**
+   * `done`: finished, its points are not looked up. `missing`: no learning path of that id; its time counts as before.
+   */
+  state: "open" | "done" | "missing";
+  /**
+   * Absent for a missing path.
+   */
+  title?: string;
+  work: TimeByPathSum;
+  study: TimeByPathSum;
+  total: TimeByPathSum;
+  overlap: number;
+  /**
+   * The points with time, most minutes first, then the time without a point. Their sums add up to those of the path.
+   */
+  points: TimeByPathPoint[];
+  /**
+   * More than 500 points: the ones with the least time are left out.
+   */
+  points_truncated?: true;
+}
+/**
+ * The recorded time at one point of a learning path; the row without `key` (the last one) is the time at the path that names no point.
+ */
+export interface TimeByPathPoint {
+  key?: string;
+  /**
+   * The text of the point; absent when it does not exist and when the path is not open.
+   */
+  label?: string;
+  /**
+   * The open path has no point of that key (any more). Its time counts as before.
+   */
+  missing?: true;
+  work: TimeByPathSum;
+  study: TimeByPathSum;
+  total: TimeByPathSum;
+  overlap: number;
 }
 /**
  * A report (`<area>/ROADMAP/reports/`) or reference work (`<area>/ROADMAP/nachschlagewerke/`). A file that does not follow the form is listed all the same.
