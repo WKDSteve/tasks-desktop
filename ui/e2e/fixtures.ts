@@ -30,12 +30,13 @@ import { joinVault, registryOf, vaultTasks } from './vault-share';
 export { vaultTasks };
 
 /**
- * A request the machine could not make, whatever the page asked: Windows was out of socket buffers, or the network
+ * A request the machine could not make, whatever the page asked: Windows was out of socket buffers or of free ports
+ * (`ERR_ADDRESS_IN_USE`, seen 2026-11-13 and 2026-12-22; Stefan's decision of 2026-12-22), or the network
  * interfaces of the machine changed (Chrome then drops every connection, those to 127.0.0.1 too; on the runner a Wi-Fi
  * adapter that came and went beside the cable, 2026-11-16). Only what was seen on the runner is here; a request the
  * policy blocks or a missing file is a finding of the page and must stay one.
  */
-export const MACHINE_FAULTS = ['net::ERR_NO_BUFFER_SPACE', 'net::ERR_NETWORK_CHANGED'];
+export const MACHINE_FAULTS = ['net::ERR_NO_BUFFER_SPACE', 'net::ERR_NETWORK_CHANGED', 'net::ERR_ADDRESS_IN_USE'];
 
 /**
  * Whether a line of the console only reports such a fault. A test that takes every line for a finding must not count it:

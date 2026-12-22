@@ -26,6 +26,10 @@ test('a change of the network interfaces is a fault of the machine', () => {
   expect(isMachineFault('Failed to load resource: net::ERR_NETWORK_CHANGED')).toBe(true);
 });
 
+test('a machine out of free ports is a fault of the machine', () => {
+  expect(isMachineFault('Failed to load resource: net::ERR_ADDRESS_IN_USE')).toBe(true);
+});
+
 test('a retry runs only after an attempt that left the note of a fault of the machine', () => {
   const dir = tempDir('e2e-retry');
   try {
