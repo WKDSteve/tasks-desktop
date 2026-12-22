@@ -182,6 +182,73 @@ impl Drop for VaultRuntime {
     }
 }
 
+/// The jobs of the calendars other programs read, one per calendar the engine writes: its file follows what it is made
+/// of when the person wants it to, and its address answers while it is switched on. All addresses share one set of
+/// limits.
+fn spawn_calendars(
+    app: &AppParts,
+    engine: &Arc<dyn Engine>,
+    vault: &str,
+    capabilities: &[String],
+    time_seen: &Arc<std::sync::atomic::AtomicU64>,
+    store: &Arc<SnapshotStore>,
+) -> Vec<JoinHandle<()>> {
+    use crate::time_export::{Calendar, Of};
+    let mut jobs = Vec::new();
+    let offered = || {
+        Calendar::ALL
+            .into_iter()
+            .filter(|c| c.offered(capabilities))
+    };
+    // The tasks and the meetings are in the `rev` of the snapshot: its changes are counted like those of the day files.
+    let vault_seen = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    if offered().any(|c| c != Calendar::Work) {
+        jobs.push(tokio::spawn(count_changes(
+            store.subscribe_quiet(),
+            Arc::clone(&vault_seen),
+        )));
+    }
+    let bounds = Arc::new(crate::time_feed::Bounds::new());
+    for calendar in offered() {
+        let of = Of::new(vault, calendar);
+        let seen = match calendar {
+            Calendar::Work | Calendar::Study => time_seen,
+            Calendar::Meetings | Calendar::Tasks => &vault_seen,
+        };
+        if let Some(export) = &app.time_export {
+            jobs.push(tokio::spawn(Arc::clone(export).follow(
+                Arc::clone(engine),
+                of.clone(),
+                Arc::clone(seen),
+                crate::time_export::LOOK_EVERY,
+            )));
+        }
+        if let Some(feed) = &app.time_feed {
+            jobs.push(tokio::spawn(Arc::clone(feed).serve(
+                Arc::clone(engine),
+                of,
+                Arc::clone(seen),
+                Arc::clone(&bounds),
+            )));
+        }
+    }
+    jobs
+}
+
+/// Count every change of the snapshot in `seen`, until its store is gone.
+async fn count_changes(
+    mut changes: broadcast::Receiver<Arc<store::Change>>,
+    seen: Arc<std::sync::atomic::AtomicU64>,
+) {
+    // one that was missed counts as well: something changed
+    while !matches!(
+        changes.recv().await,
+        Err(broadcast::error::RecvError::Closed)
+    ) {
+        seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 /// The state for one vault, with the watcher and the jobs that keep it fresh.
 pub(super) fn build_runtime(
     engine: Option<Arc<dyn Engine>>,
@@ -287,26 +354,15 @@ pub(super) fn build_runtime(
             self::history::HistoryTiming::default(),
         ));
     }
-    // The calendar file of this vault follows its entries, when the person wants it to.
-    if let (Some(export), Some(folder), Some(engine)) = (&app.time_export, &folder, &engine)
-        && self::time_export::can_export(&status.capabilities)
-    {
-        jobs.push(tokio::spawn(Arc::clone(export).follow(
-            Arc::clone(engine),
-            folder.display().to_string(),
-            Arc::clone(&time_seen),
-            crate::time_export::LOOK_EVERY,
-        )));
-    }
-    // The calendar address of this vault, while the person has it switched on.
-    if let (Some(feed), Some(folder), Some(engine)) = (&app.time_feed, &folder, &engine)
-        && self::time_export::can_export(&status.capabilities)
-    {
-        jobs.push(tokio::spawn(Arc::clone(feed).serve(
-            Arc::clone(engine),
-            folder.display().to_string(),
-            Arc::clone(&time_seen),
-        )));
+    if let (Some(folder), Some(engine)) = (&folder, &engine) {
+        jobs.extend(spawn_calendars(
+            app,
+            engine,
+            &folder.display().to_string(),
+            &status.capabilities,
+            &time_seen,
+            &store,
+        ));
     }
     // The calendar links of this vault are asked again from time to time, so that a page finds them fresh.
     if let (Some(calendars), Some(folder), Some(_)) = (&app.calendars, &folder, &engine) {

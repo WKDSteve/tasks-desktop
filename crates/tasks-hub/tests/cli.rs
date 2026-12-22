@@ -1515,11 +1515,32 @@ fn time_export_writes_the_entries_as_a_calendar_file() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
+    // another calendar by its word, never into the file of the first
+    std::fs::write(
+        vault.join("lib.nvim/ROADMAP/tasks/muster.md"),
+        format!("---\ntitle: Muster GmbH\nstatus: open\ndue: {today}\n---\n"),
+    )
+    .unwrap();
+    let out = export(&[name, "--calendar=tasks", "--titles=full"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(said(&out).contains("another calendar"), "{}", said(&out));
+    let tasks = dir.join("tasks.ics");
+    let out = export(&["--calendar=tasks", tasks.to_str().unwrap()]);
+    assert!(out.status.success(), "{}", said(&out));
+    let text = std::fs::read_to_string(&tasks).unwrap();
+    assert!(text.contains("BEGIN:VEVENT"), "{text}");
+    assert!(!text.contains("Muster"), "{text}");
     let inside = vault.join("work.ics");
     let out = export(&[inside.to_str().unwrap()]);
     assert_eq!(out.status.code(), Some(1));
     assert!(!inside.exists());
-    for bad in [&["--titles=all"][..], &[name, name], &["--force"]] {
+    for bad in [
+        &["--titles=all"][..],
+        &[name, name],
+        &["--force"],
+        &[name, "--calendar=all"],
+        &[name, "--calendar=work", "--calendar=tasks"],
+    ] {
         assert_eq!(export(bad).status.code(), Some(2), "{bad:?}");
     }
 }

@@ -1,6 +1,7 @@
-//! The calendar entries of a vault under an address of this PC (`http://127.0.0.1:<port>/feed/<token>.ics`), for a
-//! calendar program that subscribes to addresses instead of files. The text is the one of the calendar file
-//! (`crate::time_export`): times, and "busy" for the titles unless the person says otherwise.
+//! The calendars of a vault under addresses of this PC (`http://127.0.0.1:<port>/feed/<token>.ics`), for a calendar
+//! program that subscribes to addresses instead of files. The text is the one of the calendar file
+//! (`crate::time_export`): times, and "busy" for the titles unless the person says otherwise. Each calendar (`Calendar`)
+//! has an address of its own, with its own port, token and word for the network: one is taken back without the others.
 //!
 //! It is a listener of its own, not a route of the hub: the guard of the hub answers nobody without a session, and a
 //! calendar program has none. So nothing but this one document can be reached here. **Off until the person switches it
@@ -16,9 +17,10 @@
 //!   in the settings, a log or an error; a new one makes the old address dead at once;
 //! - whatever is not the address (another path, another `Host`, a page of another site) gets the same `404`;
 //! - a request is one head of at most 8 KiB within 10 s, at most 8 connections at a time (2 of them for one device of the
-//!   network), at most 60 answers a minute, and the engine is asked only when an entry changed or an hour began.
+//!   network), at most 60 answers a minute, **for all addresses of the vault together** (`Bounds`), and the engine is
+//!   asked only when an entry changed or an hour began.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -35,7 +37,9 @@ use tokio::net::{TcpListener, TcpStream};
 
 use crate::engine::Engine;
 use crate::net_address::{addresses, NetAddress};
-use crate::time_export::{ask, window, Titles, DEFAULT_AHEAD, DEFAULT_BACK};
+use crate::time_export::{
+    ask, keep, kept, window, Calendar, Of, Titles, DEFAULT_AHEAD, DEFAULT_BACK,
+};
 
 /// The longest head of a request, in bytes, and how long a program may take to send it.
 const MAX_HEAD: usize = 8 * 1024;
@@ -91,6 +95,13 @@ pub struct Feed {
     pub wish: Wish,
 }
 
+impl Feed {
+    /// Is this what a hub would have kept? Another entry of the settings is as good as none.
+    fn usable(&self) -> bool {
+        window(self.wish.back, self.wish.ahead).is_ok() && self.port != 0
+    }
+}
+
 /// The feeds of the settings, by the folder of the vault.
 pub type FeedByVault = BTreeMap<String, Feed>;
 
@@ -128,9 +139,9 @@ pub struct TimeFeed {
     secrets: Option<Arc<dyn SecretStore>>,
     /// The addresses that may be chosen; the tests have their own.
     addresses: fn() -> Vec<NetAddress>,
-    told: Mutex<HashMap<String, Told>>,
-    /// Counts the changes of the settings: whoever listens looks at them again.
-    changes: tokio::sync::watch::Sender<u64>,
+    told: Mutex<HashMap<Of, Told>>,
+    /// Counts the changes of the settings of each feed: its listener looks at them again, those of the others stand.
+    changes: Mutex<HashMap<Of, tokio::sync::watch::Sender<u64>>>,
 }
 
 fn failed(why: &str) -> Refused {
@@ -141,14 +152,15 @@ fn failed(why: &str) -> Refused {
 /// macOS), so that the address is not taken by a connection of another program after the next start.
 const PORTS: std::ops::Range<u16> = 20_000..32_000;
 
-/// A port of the loopback that is free now. The feed keeps it, so that the address stays the same.
-fn free_port() -> Result<u16, Refused> {
+/// A port of the loopback that is free now and none of `taken` (the other feeds, which may not listen yet). The feed
+/// keeps it, so that the address stays the same.
+fn free_port(taken: &BTreeSet<u16>) -> Result<u16, Refused> {
     for _ in 0..50 {
         let mut bytes = [0_u8; 2];
         getrandom::fill(&mut bytes).map_err(|_| failed("no random number for the port"))?;
         let port = PORTS.start + u16::from_le_bytes(bytes) % (PORTS.end - PORTS.start);
         // one that another program has, or the system keeps for itself, is refused here
-        if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+        if !taken.contains(&port) && std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
             return Ok(port);
         }
     }
@@ -221,7 +233,7 @@ impl TimeFeed {
             secrets,
             addresses,
             told: Mutex::default(),
-            changes: tokio::sync::watch::Sender::new(0),
+            changes: Mutex::default(),
         }
     }
 
@@ -240,37 +252,37 @@ impl TimeFeed {
         })
     }
 
-    fn told(&self) -> std::sync::MutexGuard<'_, HashMap<String, Told>> {
+    fn told(&self) -> std::sync::MutexGuard<'_, HashMap<Of, Told>> {
         self.told
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    fn tell(&self, vault: &str, error: Option<String>) {
-        self.told().entry(vault.to_owned()).or_default().error = error;
+    fn tell(&self, of: &Of, error: Option<String>) {
+        self.told().entry(of.clone()).or_default().error = error;
     }
 
-    fn tell_net(&self, vault: &str, error: Option<String>) {
-        self.told().entry(vault.to_owned()).or_default().net_error = error;
+    fn tell_net(&self, of: &Of, error: Option<String>) {
+        self.told().entry(of.clone()).or_default().net_error = error;
     }
 
-    fn net_up(&self, vault: &str, up: bool) {
-        self.told().entry(vault.to_owned()).or_default().net_up = up;
+    fn net_up(&self, of: &Of, up: bool) {
+        self.told().entry(of.clone()).or_default().net_up = up;
     }
 
-    /// Is it known whether `vault` answers in the local network: its listener holds the port, or it is said why not?
+    /// Is it known whether `of` answers in the local network: its listener holds the port, or it is said why not?
     /// Also so when no network is wanted. Blocking.
     ///
     /// # Errors
     ///
     /// As [`Self::feed`].
-    pub fn net_settled(&self, vault: &str) -> Result<bool, Refused> {
-        if self.feed(vault)?.and_then(|f| f.net).is_none() {
+    pub fn net_settled(&self, of: &Of) -> Result<bool, Refused> {
+        if self.feed(of)?.and_then(|f| f.net).is_none() {
             return Ok(true);
         }
         Ok(self
             .told()
-            .get(vault)
+            .get(of)
             .is_some_and(|t| t.net_up || t.net_error.is_some()))
     }
 
@@ -278,19 +290,36 @@ impl TimeFeed {
         crate::config::load_file(&self.dir).map_err(|_| failed("the settings file cannot be read"))
     }
 
-    /// The feed of `vault`; none: it is off. Blocking.
+    /// The feed of `of`; none: it is off. Blocking.
     ///
     /// # Errors
     ///
     /// The settings file cannot be read.
-    pub fn feed(&self, vault: &str) -> Result<Option<Feed>, Refused> {
-        Ok(self
-            .load()?
-            .app
-            .time_feed
-            .get(vault)
-            .filter(|f| window(f.wish.back, f.wish.ahead).is_ok() && f.port != 0)
+    pub fn feed(&self, of: &Of) -> Result<Option<Feed>, Refused> {
+        let app = self.load()?.app;
+        Ok(kept(&app.time_feed, &app.time_feed_calendars, of)
+            .filter(|f| f.usable())
             .cloned())
+    }
+
+    /// The calendars of `vault` whose address is on. Blocking.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::feed`].
+    pub fn chosen(&self, vault: &str) -> Result<Vec<Calendar>, Refused> {
+        let app = self.load()?.app;
+        Ok(Calendar::ALL
+            .into_iter()
+            .filter(|c| {
+                kept(
+                    &app.time_feed,
+                    &app.time_feed_calendars,
+                    &Of::new(vault, *c),
+                )
+                .is_some_and(Feed::usable)
+            })
+            .collect())
     }
 
     fn key(id: &str) -> Result<SecretKey, Refused> {
@@ -327,29 +356,49 @@ impl TimeFeed {
             .ok_or_else(|| failed("the token is gone from the keyring: make a new address"))
     }
 
-    fn changed(&self, vault: &str) {
-        self.told().remove(vault);
-        self.changes.send_modify(|n| *n = n.wrapping_add(1));
+    fn senders(&self) -> std::sync::MutexGuard<'_, HashMap<Of, tokio::sync::watch::Sender<u64>>> {
+        self.changes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Switch the feed of `vault` on with `wish`; one that is on keeps its address. Blocking.
+    /// Hear of every change of the settings of `of` from now on.
+    fn changes(&self, of: &Of) -> tokio::sync::watch::Receiver<u64> {
+        self.senders()
+            .entry(of.clone())
+            .or_insert_with(|| tokio::sync::watch::Sender::new(0))
+            .subscribe()
+    }
+
+    fn changed(&self, of: &Of) {
+        self.told().remove(of);
+        // nobody asked for the changes yet: whoever listens later reads the settings first
+        if let Some(changes) = self.senders().get(of) {
+            changes.send_modify(|n| *n = n.wrapping_add(1));
+        }
+    }
+
+    /// Switch the feed of `of` on with `wish`; one that is on keeps its address. Blocking.
     ///
     /// # Errors
     ///
     /// Nothing was changed.
-    pub fn on(&self, vault: &str, wish: Wish) -> Result<(), Refused> {
+    pub fn on(&self, of: &Of, wish: Wish) -> Result<(), Refused> {
         window(wish.back, wish.ahead).map_err(Refused::Bad)?;
         let store = self.store()?;
         let _gate = self.gate.blocking_lock();
         let mut file = self.load()?;
-        let made = if let Some(feed) = file.app.time_feed.get_mut(vault) {
-            feed.wish = wish;
-            None
+        let app = &mut file.app;
+        let before = kept(&app.time_feed, &app.time_feed_calendars, of).cloned();
+        let (feed, made) = if let Some(feed) = before {
+            (Feed { wish, ..feed }, None)
         } else {
             let id = Secret::generate(8)
                 .map_err(|_| failed("no random number for the id"))?
                 .to_hex();
-            let port = free_port()?;
+            let others = app.time_feed_calendars.values().flat_map(BTreeMap::values);
+            let taken = app.time_feed.values().chain(others).map(|f| f.port);
+            let port = free_port(&taken.collect())?;
             self.new_token(&id)?;
             let key = Self::key(&id)?;
             let feed = Feed {
@@ -359,9 +408,14 @@ impl TimeFeed {
                 net_mark: None,
                 wish,
             };
-            file.app.time_feed.insert(vault.to_owned(), feed);
-            Some(key)
+            (feed, Some(key))
         };
+        keep(
+            &mut app.time_feed,
+            &mut app.time_feed_calendars,
+            of,
+            Some(feed),
+        );
         if let Err(why) = crate::config::save_file(&self.dir, &file) {
             // the token of a feed that is not kept must not stay
             if let Some(key) = made {
@@ -369,18 +423,18 @@ impl TimeFeed {
             }
             return Err(Refused::Failed(why));
         }
-        self.changed(vault);
+        self.changed(of);
         Ok(())
     }
 
-    /// Let the feed of `vault` answer at `net` too, in the local network this PC has that address in now, or on this PC
+    /// Let the feed of `of` answer at `net` too, in the local network this PC has that address in now, or on this PC
     /// only (none). Blocking.
     ///
     /// # Errors
     ///
     /// Nothing was changed: the feed is off, this PC has no such address in a local network, or that network cannot be
     /// told from others.
-    pub fn net(&self, vault: &str, net: Option<Ipv4Addr>) -> Result<(), Refused> {
+    pub fn net(&self, of: &Of, net: Option<Ipv4Addr>) -> Result<(), Refused> {
         let network = match net {
             None => None,
             Some(ip) => {
@@ -397,44 +451,54 @@ impl TimeFeed {
         };
         let _gate = self.gate.blocking_lock();
         let mut file = self.load()?;
-        let feed = file.app.time_feed.get_mut(vault).ok_or(Refused::Off)?;
+        let app = &mut file.app;
+        let mut feed = kept(&app.time_feed, &app.time_feed_calendars, of)
+            .cloned()
+            .ok_or(Refused::Off)?;
         let net_mark = network.map(|n| mark(&feed.id, &n));
         if feed.net == net && feed.net_mark == net_mark {
             return Ok(());
         }
         feed.net = net;
         feed.net_mark = net_mark;
+        keep(
+            &mut app.time_feed,
+            &mut app.time_feed_calendars,
+            of,
+            Some(feed),
+        );
         crate::config::save_file(&self.dir, &file).map_err(Refused::Failed)?;
-        self.changed(vault);
+        self.changed(of);
         Ok(())
     }
 
-    /// Give the feed of `vault` a new address; the old one is dead at once. Blocking.
+    /// Give the feed of `of` a new address; the old one is dead at once. Blocking.
     ///
     /// # Errors
     ///
     /// The old address holds.
-    pub fn renew(&self, vault: &str) -> Result<(), Refused> {
+    pub fn renew(&self, of: &Of) -> Result<(), Refused> {
         let _gate = self.gate.blocking_lock();
-        let feed = self.feed(vault)?.ok_or(Refused::Off)?;
+        let feed = self.feed(of)?.ok_or(Refused::Off)?;
         self.new_token(&feed.id)?;
-        self.changed(vault);
+        self.changed(of);
         Ok(())
     }
 
-    /// Switch the feed of `vault` off and forget its address. Blocking.
+    /// Switch the feed of `of` off and forget its address. Blocking.
     ///
     /// # Errors
     ///
     /// The settings cannot be written: it is still on.
-    pub fn off(&self, vault: &str) -> Result<(), Refused> {
+    pub fn off(&self, of: &Of) -> Result<(), Refused> {
         let _gate = self.gate.blocking_lock();
         let mut file = self.load()?;
-        let Some(feed) = file.app.time_feed.remove(vault) else {
+        let app = &mut file.app;
+        let Some(feed) = keep(&mut app.time_feed, &mut app.time_feed_calendars, of, None) else {
             return Ok(());
         };
         crate::config::save_file(&self.dir, &file).map_err(Refused::Failed)?;
-        self.changed(vault);
+        self.changed(of);
         // off either way: without its entry in the settings the token opens nothing
         if let (Some(store), Ok(key)) = (self.secrets.as_deref(), Self::key(&feed.id)) {
             let _ = store.delete(&key);
@@ -447,8 +511,8 @@ impl TimeFeed {
     /// # Errors
     ///
     /// The feed is off, or the keyring has no token for it.
-    pub fn address(&self, vault: &str) -> Result<(String, Option<String>), Refused> {
-        let feed = self.feed(vault)?.ok_or(Refused::Off)?;
+    pub fn address(&self, of: &Of) -> Result<(String, Option<String>), Refused> {
+        let feed = self.feed(of)?.ok_or(Refused::Off)?;
         let token = self.token(&feed.id)?;
         Ok((
             address(Ipv4Addr::LOCALHOST, feed.port, &token),
@@ -461,9 +525,9 @@ impl TimeFeed {
     /// # Errors
     ///
     /// As [`Self::feed`].
-    pub fn view(&self, vault: &str) -> Result<Value, Refused> {
-        let feed = self.feed(vault)?;
-        let told = self.told().get(vault).cloned().unwrap_or_default();
+    pub fn view(&self, of: &Of) -> Result<Value, Refused> {
+        let feed = self.feed(of)?;
+        let told = self.told().get(of).cloned().unwrap_or_default();
         let choices = (self.addresses)();
         let net = feed.as_ref().and_then(|f| f.net);
         // another address or another network than the one that was chosen: said at once, not at the next try
@@ -486,21 +550,22 @@ impl TimeFeed {
         }))
     }
 
-    /// Answer at the address of `vault` for as long as this runs, by the settings as they are at any moment (`seen`
-    /// counts the changes of the day files).
+    /// Answer at the address of `of` for as long as this runs, by the settings as they are at any moment (`seen` counts
+    /// the changes of what the calendar is made of). `bounds` are shared by all calendars of the vault.
     pub async fn serve(
         self: Arc<Self>,
         engine: Arc<dyn Engine>,
-        vault: String,
+        of: Of,
         seen: Arc<AtomicU64>,
+        bounds: Arc<Bounds>,
     ) {
-        let mut changes = self.changes.subscribe();
+        let mut changes = self.changes(&of);
         loop {
             // marked as seen before the settings are read: a change that comes while they are is another turn
             changes.borrow_and_update();
-            let (this, of) = (Arc::clone(&self), vault.clone());
+            let (this, mine) = (Arc::clone(&self), of.clone());
             let plan = tokio::task::spawn_blocking(move || {
-                let Some(feed) = this.feed(&of)? else {
+                let Some(feed) = this.feed(&mine)? else {
                     return Ok(None);
                 };
                 let token = this.token(&feed.id)?;
@@ -514,8 +579,9 @@ impl TimeFeed {
                     let desk = Arc::new(Desk {
                         owner: Arc::clone(&self),
                         engine: Arc::clone(&engine),
-                        vault: vault.clone(),
+                        of: of.clone(),
                         seen: Arc::clone(&seen),
+                        bounds: Arc::clone(&bounds),
                         held: tokio::sync::Mutex::default(),
                         feed,
                         token,
@@ -524,8 +590,8 @@ impl TimeFeed {
                     tokio::select! {
                         why = listen(Arc::clone(&desk), Ipv4Addr::LOCALHOST) => {
                             // the listener in the network went with it
-                            self.tell_net(&vault, Some(why.clone()));
-                            self.tell(&vault, Some(why));
+                            self.tell_net(&of, Some(why.clone()));
+                            self.tell(&of, Some(why));
                         }
                         () = listen_net(desk) => {}
                         _ = changes.changed() => continue,
@@ -533,8 +599,8 @@ impl TimeFeed {
                     Some(AGAIN)
                 }
                 Err(why) => {
-                    self.tell_net(&vault, Some(say(&why)));
-                    self.tell(&vault, Some(say(&why)));
+                    self.tell_net(&of, Some(say(&why)));
+                    self.tell(&of, Some(say(&why)));
                     Some(AGAIN)
                 }
             };
@@ -581,29 +647,67 @@ struct Held {
 struct Desk {
     owner: Arc<TimeFeed>,
     engine: Arc<dyn Engine>,
-    vault: String,
+    of: Of,
     seen: Arc<AtomicU64>,
+    bounds: Arc<Bounds>,
     feed: Feed,
     token: Secret,
     held: tokio::sync::Mutex<Option<Held>>,
 }
 
-/// One listener: its address and what it still answers. Each has its own limits, so nobody in the network uses up those
-/// of the calendar program on this PC.
-struct Door {
-    ip: Ipv4Addr,
+/// What may be asked and held from one side: this PC, or the local network.
+struct Side {
     good: RateLimiter,
     bad: RateLimiter,
+    places: Arc<Places>,
 }
 
-impl Door {
-    fn new(ip: Ipv4Addr) -> Self {
-        Self {
-            ip,
+impl Side {
+    fn new(each: usize) -> Arc<Self> {
+        Arc::new(Self {
             good: limiter(),
             bad: limiter(),
+            places: Places::new(each),
+        })
+    }
+}
+
+/// The limits of a vault, for all its addresses together: four calendars open no more to anybody than one. Each side has
+/// its own, so nobody in the network uses up those of the calendar program on this PC.
+pub struct Bounds {
+    here: Arc<Side>,
+    network: Arc<Side>,
+}
+
+impl Bounds {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            // on this PC every program is the same sender
+            here: Side::new(MAX_CONNECTIONS),
+            network: Side::new(MAX_PER_SENDER),
         }
     }
+
+    fn of(&self, ip: Ipv4Addr) -> Arc<Side> {
+        Arc::clone(if ip == Ipv4Addr::LOCALHOST {
+            &self.here
+        } else {
+            &self.network
+        })
+    }
+}
+
+impl Default for Bounds {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// One listener: its address and the limits of its side.
+struct Door {
+    ip: Ipv4Addr,
+    side: Arc<Side>,
 }
 
 /// May a program at `peer` ask? This PC and the local network; what a router lets in from the internet not.
@@ -626,7 +730,7 @@ async fn listen_net(desk: Arc<Desk>) {
             },
             Err(why) => why,
         };
-        desk.owner.tell_net(&desk.vault, Some(why));
+        desk.owner.tell_net(&desk.of, Some(why));
         tokio::time::sleep(AGAIN).await;
     }
 }
@@ -642,7 +746,7 @@ async fn left(desk: &Arc<Desk>) -> String {
     }
 }
 
-/// The connections a listener holds, by their sender.
+/// The connections the listeners of one side hold, by their sender.
 struct Places {
     /// How many one sender may hold.
     each: usize,
@@ -706,18 +810,15 @@ async fn listen(desk: Arc<Desk>, ip: Ipv4Addr) -> String {
     };
     // said as long as the listener is held: whatever ends it, the page no longer says that it answers
     let _up = if ip == Ipv4Addr::LOCALHOST {
-        desk.owner.tell(&desk.vault, None);
+        desk.owner.tell(&desk.of, None);
         None
     } else {
-        desk.owner.tell_net(&desk.vault, None);
+        desk.owner.tell_net(&desk.of, None);
         Some(Up::new(&desk))
     };
-    let door = Arc::new(Door::new(ip));
-    // on this PC every program is the same sender
-    let places = Places::new(if ip == Ipv4Addr::LOCALHOST {
-        MAX_CONNECTIONS
-    } else {
-        MAX_PER_SENDER
+    let door = Arc::new(Door {
+        ip,
+        side: desk.bounds.of(ip),
     });
     // dropped with this future: no connection outlives its token
     let mut open = tokio::task::JoinSet::new();
@@ -732,7 +833,7 @@ async fn listen(desk: Arc<Desk>, ip: Ipv4Addr) -> String {
                 if !is_near(peer) {
                     continue;
                 }
-                let Some(place) = places.take(peer.ip()) else {
+                let Some(place) = door.side.places.take(peer.ip()) else {
                     continue;
                 };
                 let (desk, door) = (Arc::clone(&desk), Arc::clone(&door));
@@ -751,14 +852,14 @@ struct Up<'a>(&'a Desk);
 
 impl<'a> Up<'a> {
     fn new(desk: &'a Desk) -> Self {
-        desk.owner.net_up(&desk.vault, true);
+        desk.owner.net_up(&desk.of, true);
         Self(desk)
     }
 }
 
 impl Drop for Up<'_> {
     fn drop(&mut self) {
-        self.0.owner.net_up(&self.0.vault, false);
+        self.0.owner.net_up(&self.0.of, false);
     }
 }
 
@@ -906,13 +1007,13 @@ impl Desk {
     async fn answer(self: &Arc<Self>, door: &Door, head: &str) -> Vec<u8> {
         let head = Head::parse(head);
         let Some(head) = head.filter(|h| h.is_for(door.ip, self.feed.port, &self.token)) else {
-            return if door.bad.allow() {
+            return if door.side.bad.allow() {
                 reply("404 Not Found", &[], "", true)
             } else {
                 reply("429 Too Many Requests", &[("Retry-After", "60")], "", true)
             };
         };
-        if !door.good.allow() {
+        if !door.side.good.allow() {
             return reply("429 Too Many Requests", &[("Retry-After", "60")], "", true);
         }
         let with_body = match head.method {
@@ -935,7 +1036,7 @@ impl Desk {
             Ok(made) => made,
             Err(why) => {
                 // the program keeps the calendar it has; the person reads why in the page
-                self.owner.tell(&self.vault, Some(why));
+                self.owner.tell(&self.of, Some(why));
                 return reply(
                     "503 Service Unavailable",
                     &[("Retry-After", "300")],
@@ -946,7 +1047,7 @@ impl Desk {
         };
         {
             let mut told = self.owner.told();
-            let told = told.entry(self.vault.clone()).or_default();
+            let told = told.entry(self.of.clone()).or_default();
             told.error = None;
             told.asked = Some(jiff::Timestamp::now());
         }
@@ -971,6 +1072,7 @@ impl Desk {
             let wish = &self.feed.wish;
             let (text, _) = ask(
                 self.engine.as_ref(),
+                self.of.calendar,
                 of.1,
                 (wish.back, wish.ahead),
                 wish.titles,
@@ -1006,6 +1108,11 @@ mod tests {
     use super::*;
 
     const PORT: u16 = 41234;
+
+    /// The work time of the vault of these tests.
+    fn v() -> Of {
+        Of::new("v", Calendar::Work)
+    }
 
     fn wish() -> Wish {
         serde_json::from_value(json!({})).unwrap()
@@ -1111,45 +1218,45 @@ mod tests {
         )
         .with_addresses(one_address);
         let ip = Ipv4Addr::new(192, 168, 1, 5);
-        assert_eq!(feed.net("v", Some(ip)), Err(Refused::Off));
-        feed.on("v", wish()).unwrap();
-        assert_eq!(feed.address("v").unwrap().1, None);
-        assert_eq!(feed.view("v").unwrap()["net"]["at"], Value::Null);
+        assert_eq!(feed.net(&v(), Some(ip)), Err(Refused::Off));
+        feed.on(&v(), wish()).unwrap();
+        assert_eq!(feed.address(&v()).unwrap().1, None);
+        assert_eq!(feed.view(&v()).unwrap()["net"]["at"], Value::Null);
         for other in [
             Ipv4Addr::UNSPECIFIED,
             Ipv4Addr::LOCALHOST,
             Ipv4Addr::new(192, 168, 1, 6),
         ] {
-            assert!(matches!(feed.net("v", Some(other)), Err(Refused::Bad(_))));
+            assert!(matches!(feed.net(&v(), Some(other)), Err(Refused::Bad(_))));
         }
-        assert_eq!(feed.feed("v").unwrap().unwrap().net, None);
+        assert_eq!(feed.feed(&v()).unwrap().unwrap().net, None);
 
-        feed.net("v", Some(ip)).unwrap();
-        let (here, there) = feed.address("v").unwrap();
+        feed.net(&v(), Some(ip)).unwrap();
+        let (here, there) = feed.address(&v()).unwrap();
         assert_eq!(there, Some(here.replace("127.0.0.1", "192.168.1.5")));
         // other days keep it, a new address too
-        feed.on("v", Wish { back: 1, ..wish() }).unwrap();
-        feed.renew("v").unwrap();
-        assert_eq!(feed.feed("v").unwrap().unwrap().net, Some(ip));
-        assert_eq!(feed.view("v").unwrap()["net"]["error"], Value::Null);
+        feed.on(&v(), Wish { back: 1, ..wish() }).unwrap();
+        feed.renew(&v()).unwrap();
+        assert_eq!(feed.feed(&v()).unwrap().unwrap().net, Some(ip));
+        assert_eq!(feed.view(&v()).unwrap()["net"]["error"], Value::Null);
 
         // this PC got another address: said, and the choice is kept for when it is back
         let feed = feed.with_addresses(Vec::new);
-        let doc = feed.view("v").unwrap();
+        let doc = feed.view(&v()).unwrap();
         assert_eq!(doc["net"]["at"], "192.168.1.5");
         assert!(doc["net"]["error"]
             .as_str()
             .unwrap()
             .contains("192.168.1.5"));
-        feed.net("v", None).unwrap();
-        assert_eq!(feed.address("v").unwrap().1, None);
+        feed.net(&v(), None).unwrap();
+        assert_eq!(feed.address(&v()).unwrap().1, None);
 
         let feed = feed.with_addresses(one_address);
-        feed.net("v", Some(ip)).unwrap();
-        feed.off("v").unwrap();
-        feed.on("v", wish()).unwrap();
+        feed.net(&v(), Some(ip)).unwrap();
+        feed.off(&v()).unwrap();
+        feed.on(&v(), wish()).unwrap();
         assert_eq!(
-            feed.feed("v").unwrap().unwrap().net,
+            feed.feed(&v()).unwrap().unwrap().net,
             None,
             "asked for again"
         );
@@ -1180,14 +1287,15 @@ mod tests {
     async fn told_net(feed: &Arc<TimeFeed>) -> Value {
         let running = tokio::spawn(Arc::clone(feed).serve(
             Arc::new(NoEngine),
-            "v".to_owned(),
+            v(),
+            Arc::default(),
             Arc::default(),
         ));
         let mut net = Value::Null;
         for _ in 0..200 {
             tokio::time::sleep(Duration::from_millis(50)).await;
             let of = Arc::clone(feed);
-            net = tokio::task::spawn_blocking(move || of.view("v").unwrap()["net"].clone())
+            net = tokio::task::spawn_blocking(move || of.view(&v()).unwrap()["net"].clone())
                 .await
                 .unwrap();
             if !net["error"].is_null() {
@@ -1213,10 +1321,10 @@ mod tests {
         );
         let of = Arc::clone(&feed);
         let (port, id) = tokio::task::spawn_blocking(move || {
-            of.on("v", wish()).unwrap();
-            of.net("v", Some(Ipv4Addr::new(127, 0, 0, 2))).unwrap();
-            assert!(!of.net_settled("v").unwrap(), "nothing was tried yet");
-            let kept = of.feed("v").unwrap().unwrap();
+            of.on(&v(), wish()).unwrap();
+            of.net(&v(), Some(Ipv4Addr::new(127, 0, 0, 2))).unwrap();
+            assert!(!of.net_settled(&v()).unwrap(), "nothing was tried yet");
+            let kept = of.feed(&v()).unwrap().unwrap();
             (kept.port, kept.id)
         })
         .await
@@ -1232,7 +1340,7 @@ mod tests {
 
         // the token is gone from the keyring
         store.delete(&TimeFeed::key(&id).unwrap()).unwrap();
-        feed.changed("v");
+        feed.changed(&v());
         let net = told_net(&feed).await;
         assert_eq!(net["listening"], false, "{net}");
         let why = net["error"].as_str().unwrap_or_default();
@@ -1255,9 +1363,9 @@ mod tests {
         let feed = Arc::new(feed);
         let of = Arc::clone(&feed);
         let port = tokio::task::spawn_blocking(move || {
-            of.on("v", wish()).unwrap();
-            of.net("v", Some(NET)).unwrap();
-            of.feed("v").unwrap().unwrap().port
+            of.on(&v(), wish()).unwrap();
+            of.net(&v(), Some(NET)).unwrap();
+            of.feed(&v()).unwrap().unwrap().port
         })
         .await
         .unwrap();
@@ -1300,7 +1408,8 @@ mod tests {
         let (feed, port) = feed_in_the_network(&dir, loopback_as_network).await;
         let running = tokio::spawn(Arc::clone(&feed).serve(
             Arc::new(NoEngine),
-            "v".to_owned(),
+            v(),
+            Arc::default(),
             Arc::default(),
         ));
         let mut silent = Vec::new();
@@ -1366,11 +1475,16 @@ mod tests {
         let dir = Scratch::new("feed-travel");
         let (feed, port) = feed_in_the_network(&dir, travelling).await;
         let serve = |feed: &Arc<TimeFeed>| {
-            tokio::spawn(Arc::clone(feed).serve(Arc::new(NoEngine), "v".to_owned(), Arc::default()))
+            tokio::spawn(Arc::clone(feed).serve(
+                Arc::new(NoEngine),
+                v(),
+                Arc::default(),
+                Arc::default(),
+            ))
         };
         let near = Ipv4Addr::new(127, 0, 0, 3);
         let path = on_a_thread(&feed, |f| {
-            let address = f.address("v").unwrap().0;
+            let address = f.address(&v()).unwrap().0;
             format!("/feed/{}", address.rsplit('/').next().unwrap())
         })
         .await;
@@ -1386,7 +1500,7 @@ mod tests {
                 ask_on(connect(near, port).await, port, &path).await,
                 may_not
             );
-            let net = on_a_thread(&feed, |f| f.view("v").unwrap()["net"].clone()).await;
+            let net = on_a_thread(&feed, |f| f.view(&v()).unwrap()["net"].clone()).await;
             assert_eq!(net["elsewhere"], elsewhere, "{net}");
             assert_eq!(net["listening"], false, "{net}");
             assert!(net["error"].is_string(), "{net}");
@@ -1394,10 +1508,10 @@ mod tests {
             // a hub that starts there does not even listen
             running.abort();
             assert!(running.await.unwrap_err().is_cancelled());
-            on_a_thread(&feed, |f| f.changed("v")).await;
+            on_a_thread(&feed, |f| f.changed(&v())).await;
             running = serve(&feed);
             for _ in 0..200 {
-                if on_a_thread(&feed, |f| f.net_settled("v").unwrap()).await {
+                if on_a_thread(&feed, |f| f.net_settled(&v()).unwrap()).await {
                     break;
                 }
                 tokio::time::sleep(Duration::from_millis(50)).await;
@@ -1405,15 +1519,15 @@ mod tests {
             assert!(TcpStream::connect((NET, port)).await.is_err());
 
             WHERE.store(0, Ordering::SeqCst);
-            on_a_thread(&feed, |f| f.changed("v")).await;
+            on_a_thread(&feed, |f| f.changed(&v())).await;
             assert_eq!(ask_on(connect(near, port).await, port, &path).await, may);
         }
 
         WHERE.store(2, Ordering::SeqCst);
-        let refused = on_a_thread(&feed, |f| f.net("v", Some(NET))).await;
+        let refused = on_a_thread(&feed, |f| f.net(&v(), Some(NET))).await;
         assert!(matches!(refused, Err(Refused::Bad(_))), "{refused:?}");
         WHERE.store(1, Ordering::SeqCst);
-        on_a_thread(&feed, |f| f.net("v", Some(NET)).unwrap()).await;
+        on_a_thread(&feed, |f| f.net(&v(), Some(NET)).unwrap()).await;
         assert_eq!(ask_on(connect(near, port).await, port, &path).await, may);
         WHERE.store(0, Ordering::SeqCst);
         assert_eq!(
@@ -1442,13 +1556,14 @@ mod tests {
         let (feed, _) = feed_in_the_network(&dir, addresses).await;
         let running = tokio::spawn(Arc::clone(&feed).serve(
             Arc::new(NoEngine),
-            "v".to_owned(),
+            v(),
+            Arc::default(),
             Arc::default(),
         ));
         for home in [true, false, true] {
             HOME.store(home, Ordering::SeqCst);
             tokio::time::sleep(3 * AGAIN).await;
-            let told = feed.told().get("v").cloned().unwrap_or_default();
+            let told = feed.told().get(&v()).cloned().unwrap_or_default();
             assert_eq!(
                 (told.net_up, told.net_error.is_none()),
                 (home, home),
@@ -1517,15 +1632,19 @@ mod tests {
             Arc::default(),
             Some(Arc::clone(&store) as Arc<dyn SecretStore>),
         );
-        assert_eq!(feed.feed("v").unwrap(), None, "off until it is switched on");
-        assert_eq!(feed.address("v"), Err(Refused::Off));
-        assert_eq!(feed.renew("v"), Err(Refused::Off));
+        assert_eq!(
+            feed.feed(&v()).unwrap(),
+            None,
+            "off until it is switched on"
+        );
+        assert_eq!(feed.address(&v()), Err(Refused::Off));
+        assert_eq!(feed.renew(&v()), Err(Refused::Off));
 
-        feed.on("v", wish()).unwrap();
-        let kept = feed.feed("v").unwrap().unwrap();
+        feed.on(&v(), wish()).unwrap();
+        let kept = feed.feed(&v()).unwrap().unwrap();
         assert_eq!(kept.wish.titles, Titles::Busy);
         assert!(PORTS.contains(&kept.port), "{}", kept.port);
-        let first = feed.address("v").unwrap().0;
+        let first = feed.address(&v()).unwrap().0;
         let token = first.rsplit('/').next().unwrap().trim_end_matches(".ics");
         assert_eq!(token.len(), 64);
         assert!(first.starts_with(&format!("http://127.0.0.1:{}/feed/", kept.port)));
@@ -1533,30 +1652,30 @@ mod tests {
             let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
             assert!(!text.contains(token), "{text}");
         }
-        assert!(!feed.view("v").unwrap().to_string().contains(token));
+        assert!(!feed.view(&v()).unwrap().to_string().contains(token));
 
         // another window keeps the address
         let full = Wish {
             titles: Titles::Full,
             ..wish()
         };
-        feed.on("v", full).unwrap();
-        assert_eq!(feed.address("v").unwrap().0, first);
-        feed.renew("v").unwrap();
-        assert_ne!(feed.address("v").unwrap().0, first);
+        feed.on(&v(), full).unwrap();
+        assert_eq!(feed.address(&v()).unwrap().0, first);
+        feed.renew(&v()).unwrap();
+        assert_ne!(feed.address(&v()).unwrap().0, first);
 
         let key = TimeFeed::key(&kept.id).unwrap();
         assert!(store.get(&key).unwrap().is_some());
-        feed.off("v").unwrap();
+        feed.off(&v()).unwrap();
         assert!(store.get(&key).unwrap().is_none());
-        assert_eq!(feed.address("v"), Err(Refused::Off));
+        assert_eq!(feed.address(&v()), Err(Refused::Off));
     }
 
     #[test]
     fn no_feed_without_a_keyring_or_with_a_window_too_long() {
         let dir = Scratch::new("feed-refused");
         let none = TimeFeed::new(dir.path().to_path_buf(), Arc::default(), None);
-        assert_eq!(none.on("v", wish()), Err(Refused::NoKeyring));
+        assert_eq!(none.on(&v(), wish()), Err(Refused::NoKeyring));
         let feed = TimeFeed::new(
             dir.path().to_path_buf(),
             Arc::default(),
@@ -1567,7 +1686,197 @@ mod tests {
             ahead: 100,
             ..wish()
         };
-        assert!(matches!(feed.on("v", long), Err(Refused::Bad(_))));
-        assert_eq!(feed.feed("v").unwrap(), None);
+        assert!(matches!(feed.on(&v(), long), Err(Refused::Bad(_))));
+        assert_eq!(feed.feed(&v()).unwrap(), None);
+    }
+
+    /// A hub from before the other calendars kept one feed per vault: it stands, and every other calendar has an address
+    /// and a token of its own that comes and goes without it.
+    #[test]
+    fn every_calendar_has_its_own_address_and_the_first_one_stays() {
+        let dir = Scratch::new("feed-calendars");
+        let store = Arc::new(MemoryStore::new());
+        let feed = TimeFeed::new(
+            dir.path().to_path_buf(),
+            Arc::default(),
+            Some(Arc::clone(&store) as Arc<dyn SecretStore>),
+        );
+        let token = "ab".repeat(TOKEN_BYTES);
+        let old = json!({ "time_feed": { "v": {
+            "id": "00112233445566aa", "port": 20_001, "back": 5, "ahead": 6, "titles": "full",
+        } } });
+        std::fs::write(dir.join("config.json"), old.to_string()).unwrap();
+        store
+            .set(
+                &TimeFeed::key("00112233445566aa").unwrap(),
+                &appkit_keyring::Secret::new(token.clone()).unwrap(),
+            )
+            .unwrap();
+        let work = format!("http://127.0.0.1:20001/feed/{token}.ics");
+        assert_eq!(feed.address(&v()).unwrap().0, work);
+        assert_eq!(feed.chosen("v"), Ok(vec![Calendar::Work]));
+
+        let others = [Calendar::Study, Calendar::Meetings, Calendar::Tasks];
+        let of = |calendar| Of::new("v", calendar);
+        let mut seen = vec![work.clone()];
+        for calendar in others {
+            assert_eq!(
+                feed.address(&of(calendar)),
+                Err(Refused::Off),
+                "asked first"
+            );
+            feed.on(&of(calendar), wish()).unwrap();
+            let address = feed.address(&of(calendar)).unwrap().0;
+            for other in &seen {
+                let parts = |a: &str| {
+                    let (host, path) = a.rsplit_once('/').unwrap();
+                    (host.to_owned(), path.to_owned())
+                };
+                let (mine, theirs) = (parts(&address), parts(other));
+                assert!(mine.0 != theirs.0 && mine.1 != theirs.1, "shared");
+            }
+            seen.push(address);
+        }
+        assert_eq!(feed.chosen("v"), Ok(Calendar::ALL.to_vec()));
+        assert!(feed.chosen("another").unwrap().is_empty());
+
+        // one is renewed, one is taken back: the others hold
+        feed.renew(&of(Calendar::Meetings)).unwrap();
+        assert_ne!(feed.address(&of(Calendar::Meetings)).unwrap().0, seen[2]);
+        feed.off(&of(Calendar::Study)).unwrap();
+        assert_eq!(feed.address(&of(Calendar::Study)), Err(Refused::Off));
+        assert_eq!(feed.address(&v()).unwrap().0, work);
+        assert_eq!(feed.address(&of(Calendar::Tasks)).unwrap().0, seen[3]);
+        let text = std::fs::read_to_string(dir.join("config.json")).unwrap();
+        let doc: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(doc["time_feed"], old["time_feed"], "{text}");
+
+        // the word for the network is given for one calendar
+        let feed = feed.with_addresses(one_address);
+        let ip = Ipv4Addr::new(192, 168, 1, 5);
+        feed.net(&of(Calendar::Tasks), Some(ip)).unwrap();
+        assert!(feed.address(&of(Calendar::Tasks)).unwrap().1.is_some());
+        assert_eq!(feed.address(&v()).unwrap().1, None);
+    }
+
+    /// The listener of one calendar does not end because of another one: a connection it holds stays open.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_change_of_one_calendar_leaves_the_connections_of_another() {
+        let dir = Scratch::new("feed-apart");
+        let feed = Arc::new(TimeFeed::new(
+            dir.path().to_path_buf(),
+            Arc::default(),
+            Some(Arc::new(MemoryStore::new())),
+        ));
+        let bounds = Arc::new(Bounds::new());
+        let tasks = Of::new("v", Calendar::Tasks);
+        let of = tasks.clone();
+        let port = on_a_thread(&feed, move |f| {
+            f.on(&v(), wish()).unwrap();
+            f.on(&of, wish()).unwrap();
+            f.feed(&v()).unwrap().unwrap().port
+        })
+        .await;
+        let running = [v(), tasks.clone()].map(|of| {
+            tokio::spawn(Arc::clone(&feed).serve(
+                Arc::new(NoEngine),
+                of,
+                Arc::default(),
+                Arc::clone(&bounds),
+            ))
+        });
+        let mut held = None;
+        for _ in 0..200 {
+            if let Ok(stream) = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await {
+                held = Some(stream);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let mut held = held.expect("the work time listens");
+        let of = tasks.clone();
+        on_a_thread(&feed, move |f| {
+            f.renew(&of).unwrap();
+            f.off(&of).unwrap();
+        })
+        .await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let head = format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n");
+        held.write_all(head.as_bytes()).await.unwrap();
+        let mut text = String::new();
+        held.read_to_string(&mut text).await.unwrap();
+        assert!(text.starts_with("HTTP/1.1 404 Not Found"), "{text}");
+        for job in running {
+            job.abort();
+        }
+    }
+
+    /// Four addresses give nobody four times the connections or the guesses.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_limits_hold_for_all_calendars_together() {
+        let dir = Scratch::new("feed-bounds");
+        let feed = Arc::new(TimeFeed::new(
+            dir.path().to_path_buf(),
+            Arc::default(),
+            Some(Arc::new(MemoryStore::new())),
+        ));
+        let bounds = Arc::new(Bounds::new());
+        let ports = on_a_thread(&feed, |f| {
+            Calendar::ALL.map(|c| {
+                let of = Of::new("v", c);
+                f.on(&of, wish()).unwrap();
+                f.feed(&of).unwrap().unwrap().port
+            })
+        })
+        .await;
+        let running = Calendar::ALL.map(|c| {
+            tokio::spawn(Arc::clone(&feed).serve(
+                Arc::new(NoEngine),
+                Of::new("v", c),
+                Arc::default(),
+                Arc::clone(&bounds),
+            ))
+        });
+        let line = |port: u16| async move {
+            for _ in 0..200 {
+                if let Ok(mut stream) = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await {
+                    let head = format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n");
+                    let mut text = String::new();
+                    let _ = stream.write_all(head.as_bytes()).await;
+                    let _ = stream.read_to_string(&mut text).await;
+                    return text.lines().next().unwrap_or_default().to_owned();
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            panic!("nothing listens at {port}");
+        };
+        let mut refused = 0;
+        for n in 0..MAX_ANSWERS + 8 {
+            let said = line(ports[n % ports.len()]).await;
+            refused += usize::from(said.contains("429"));
+        }
+        // a slow machine may see the first of them leave the minute
+        assert!(refused >= 1, "wrong addresses are counted per calendar");
+
+        // silent connections at two of the calendars take the places of all
+        let mut silent = Vec::new();
+        for n in 0..MAX_CONNECTIONS {
+            silent.push(
+                TcpStream::connect((Ipv4Addr::LOCALHOST, ports[n % 2]))
+                    .await
+                    .unwrap(),
+            );
+        }
+        for _ in 0..100 {
+            if bounds.here.places.held().values().sum::<usize>() == MAX_CONNECTIONS {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(line(ports[3]).await, "", "a place was left");
+        drop(silent);
+        for job in running {
+            job.abort();
+        }
     }
 }

@@ -1568,18 +1568,22 @@ pub async fn phone_export(target: &Path) -> Result<String, String> {
     ))
 }
 
-/// `tasks-hub time export [<file.ics>] [--titles=busy|full]`: write the calendar entries of the active vault as an
-/// `.ics` file: into the target of the settings, or into `file` with the days of the settings (none: the defaults) and
-/// busy titles unless `titles` says otherwise. Asks the engine directly; a running hub is not needed.
+/// `tasks-hub time export [<file.ics>] [--calendar=work|study|meetings|tasks] [--titles=busy|full]`: write a calendar of
+/// the active vault (the work time unless another one is named) as an `.ics` file: into its target of the settings, or
+/// into `file` with the days of the settings (none: the defaults) and busy titles unless `titles` says otherwise. Asks
+/// the engine directly; a running hub is not needed.
 ///
 /// # Errors
 ///
 /// No engine, one that writes no calendar, no target, or a file that cannot be written.
 pub async fn time_export(
+    calendar: crate::time_export::Calendar,
     file: Option<&Path>,
     titles: Option<crate::time_export::Titles>,
 ) -> Result<String, String> {
-    use crate::time_export::{write_now, Target, TimeExport, Titles, DEFAULT_AHEAD, DEFAULT_BACK};
+    use crate::time_export::{
+        write_now, Of, Target, TimeExport, Titles, DEFAULT_AHEAD, DEFAULT_BACK,
+    };
     let env = Env::from_process();
     let dir = app_dir(&env)?;
     let settings = config::load_file(&dir).map_err(|e| e.to_string())?;
@@ -1590,20 +1594,16 @@ pub async fn time_export(
             state.note.unwrap_or_default()
         ));
     };
-    if !state
-        .status
-        .capabilities
-        .iter()
-        .any(|c| c == "time_export_ics")
-    {
-        return Err("the engine writes no calendar: update tasks.nvim".to_owned());
+    if !calendar.offered(&state.status.capabilities) {
+        return Err("the engine does not write this calendar: update tasks.nvim".to_owned());
     }
-    let kept = TimeExport::new(dir, Arc::default()).target(&vault.display().to_string())?;
+    let of = Of::new(vault.display().to_string(), calendar);
+    let kept = TimeExport::new(dir, Arc::default()).target(&of)?;
     let mut target = match (file, kept) {
         (None, Some(kept)) => kept,
         (None, None) => {
             return Err(
-                "no file is set for this vault: name one, or set it in the page (Worktime, Calendar file)"
+                "no file is set for this calendar of the vault: name one, or set it in the page (Worktime, Calendar file)"
                     .to_owned(),
             );
         }
@@ -1626,20 +1626,21 @@ pub async fn time_export(
     if let Some(titles) = titles {
         target.titles = titles;
     }
-    let done = write_now(engine.as_ref(), &vault, &target).await?;
+    let done = write_now(engine.as_ref(), &vault, calendar, &target).await?;
     let cut = if done.truncated {
         "; there are more, only the first are in it"
     } else {
         ""
     };
     Ok(format!(
-        "{}: {} ({} entries, titles: {}{cut})",
+        "{}: {} ({}: {} entries, titles: {}{cut})",
         if done.unchanged {
             "unchanged"
         } else {
             "written"
         },
         target.path().display(),
+        calendar.word(),
         done.count,
         target.titles.word(),
     ))

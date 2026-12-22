@@ -16,7 +16,7 @@ use tasks_hub::classes::AreaPolicy;
 use tasks_hub::engine::{Calls, Engine};
 use tasks_hub::server::{start_with, Extras, HubStatus, Limits, ServerConfig, WatchConfig};
 use tasks_hub::store::RefreshOptions;
-use tasks_hub::time_export::TimeExport;
+use tasks_hub::time_export::{Calendar, Of, TimeExport};
 
 use crate::real_calendars::{copy_dir, engine, fixture, session};
 
@@ -201,7 +201,7 @@ async fn a_target_that_follows_is_written_again_when_an_entry_changed_and_not_be
         return;
     };
     let export = Arc::new(TimeExport::new(dir.join("settings"), Arc::default()));
-    let name = vault.display().to_string();
+    let name = Of::new(vault.display().to_string(), Calendar::Work);
     let keep = |auto: bool| {
         let (export, name) = (Arc::clone(&export), name.clone());
         let target = json!({ "folder": out, "file": "work.ics", "auto": auto });
