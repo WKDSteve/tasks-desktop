@@ -5,6 +5,7 @@
   // snapshot; the finished ones and what is derived from them are asked of the engine (the Backlogs). The filter of the
   // list holds here too: the open tasks are those the list shows, the finished ones are narrowed the same way by the
   // parts of the filter a finished task carries, and the tile names the parts it could not take for them.
+  import { tick } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import type { Finished } from '../lib/contract';
   import {
@@ -14,6 +15,7 @@
     FINISHED_READ,
     finishedFilter,
     finishedOf,
+    holdsDay,
     listIsPart,
     METRICS,
     metricValues,
@@ -38,7 +40,7 @@
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
   const prefs = $derived(app.dailyPrefs);
-  /** The day the period is turned to; it falls back to today whenever the mode is chosen anew. */
+  /** The day the period is turned to; `null` follows today, over midnight too: whenever the mode is chosen anew, and on the period that holds today. */
   let anchor = $state<string | null>(null);
   // A custom period carries its own days (kept in the profile); the others are the one around the anchor.
   const period = $derived<Period>(
@@ -67,7 +69,23 @@
   function turn(direction: -1 | 1): void {
     const moved = shiftPeriod(period, direction);
     if (moved.mode === 'custom') choose({ from: moved.from, to: moved.to });
-    else anchor = moved.anchor;
+    else anchor = holdsDay(moved, app.today) ? null : moved.anchor;
+  }
+
+  /** The person turned away from today: the way back is offered. */
+  const away = $derived(!holdsDay(period, app.today));
+  let prevButton = $state<HTMLButtonElement | undefined>();
+
+  /**
+   * Back to the period that holds today, as long as the one shown. Days that were named have no such period: the tile
+   * goes to the day of today and follows it, and the named days stay for the next time "Period" is chosen.
+   */
+  async function backToToday(): Promise<void> {
+    if (prefs.mode === 'custom') pickMode('day');
+    else anchor = null;
+    // the button is gone with the next drawing: the focus goes to its neighbour, not to the page's body
+    await tick();
+    prevButton?.focus();
   }
 
   function toggleMetric(metric: Metric, on: boolean): void {
@@ -292,7 +310,8 @@
   }
 
   function onWindowClick(event: MouseEvent): void {
-    if (open !== null && card && event.target instanceof Node && !card.contains(event.target)) open = null;
+    // the way the click took, not where its target is now: "Back to today" is gone from the tile by the time this runs
+    if (open !== null && card && !event.composedPath().includes(card)) open = null;
   }
   function onKey(event: KeyboardEvent): void {
     if (event.key === 'Escape' && open !== null) {
@@ -313,7 +332,13 @@
       >
     </h2>
     <div class="icons">
-      <button type="button" class="icon" data-turn="prev" aria-label={t('daily.prev')} data-hint={t('daily.prev')} disabled={!canPage(period, -1, app.today)} onclick={() => turn(-1)}>
+      <!-- before the arrows: the row is held at its right end, so they stay where they are when it comes and goes -->
+      {#if away}
+        <button type="button" class="icon" data-today aria-label={t('daily.today')} data-hint={t('hint.ui.daily.today')} onclick={() => void backToToday()}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3M7 10h2" /></svg>
+        </button>
+      {/if}
+      <button type="button" class="icon" data-turn="prev" bind:this={prevButton} aria-label={t('daily.prev')} data-hint={t('daily.prev')} disabled={!canPage(period, -1, app.today)} onclick={() => turn(-1)}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
       </button>
       <button type="button" class="icon" data-turn="next" aria-label={t('daily.next')} data-hint={t('daily.next')} disabled={!canPage(period, 1, app.today)} onclick={() => turn(1)}>

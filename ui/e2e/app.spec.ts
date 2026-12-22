@@ -2957,8 +2957,10 @@ test('the tile Today turns to a week, a month and days that are named, counts wh
   const range = card.locator('[data-range]');
   const today = (await range.textContent())?.trim() ?? '';
   expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  // Today is the last period: there is no page after it.
+  // Today is the last period: there is no page after it, and no way back is needed.
   await expect(card.locator('button[data-turn="next"]')).toBeDisabled();
+  const back = card.getByRole('button', { name: 'Back to today' });
+  await expect(back).toHaveCount(0);
 
   // The week: Monday to Sunday around today, and back one week.
   await card.locator('button[data-popup="period"]').click();
@@ -2969,6 +2971,20 @@ test('the tile Today turns to a week, a month and days that are named, counts wh
   await card.locator('button[data-turn="prev"]').click();
   const lastWeek = (await range.textContent()) ?? '';
   expect(lastWeek).not.toBe(thisWeek);
+  // The way back to today stands before the arrows and moves them nowhere; the focus stays in the row when it is gone.
+  await expect(back).toBeVisible();
+  const prev = card.locator('button[data-turn="prev"]');
+  const away = await prev.boundingBox();
+  expect((await back.boundingBox())!.x).toBeLessThan(away!.x);
+  await expectAccessible(page, 'the tile Today turned to another week');
+  await back.click();
+  await expect(range).toHaveText(thisWeek);
+  await expect(back).toHaveCount(0);
+  await expect(prev).toBeFocused();
+  // An open popup stays open, as with the arrows.
+  await expect(card.getByRole('radio', { name: 'Week' })).toBeChecked();
+  expect((await prev.boundingBox())!.x).toBeCloseTo(away!.x, 0);
+  await prev.click();
   await expect(card.locator('button[data-turn="next"]')).toBeEnabled();
   await card.locator('button[data-turn="next"]').click();
   await expect(range).toHaveText(thisWeek);

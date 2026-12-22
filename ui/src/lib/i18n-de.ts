@@ -562,6 +562,7 @@ const de: Record<MainKey, string> = {
   'daily.mode.week': 'Woche',
   'daily.mode.month': 'Monat',
   'daily.mode.custom': 'Zeitraum',
+  'daily.today': 'Zurück zu heute',
   'daily.prev': 'Früherer Zeitraum',
   'daily.next': 'Späterer Zeitraum',
   'daily.period': 'Zeitraum ändern',

@@ -83,6 +83,12 @@ export function canPage(period: Period, direction: -1 | 1, today: string): boole
   return direction < 0 || periodDays(period).until < today;
 }
 
+/** Whether `today` is a day of the period. */
+export function holdsDay(period: Period, today: string): boolean {
+  const { since, until } = periodDays(period);
+  return since <= today && today <= until;
+}
+
 /** The period of today in a mode; a custom one starts as the named days, or today alone. */
 export function currentPeriod(mode: PeriodMode, today: string, custom?: { from?: string; to?: string }): Period {
   return { mode, anchor: today, ...(custom?.from ? { from: custom.from } : {}), ...(custom?.to ? { to: custom.to } : {}) };

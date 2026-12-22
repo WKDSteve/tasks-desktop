@@ -286,6 +286,7 @@ const hintsEn = {
   'hint.ui.daily': 'What happened to the tasks in this period: the numbers you chose. Click a number for its tasks, the title for all of the period.',
   'hint.ui.daily.failed': 'Asking the engine for the finished tasks failed, so the numbers affected show a !. Asking again fetches them without reloading the page.',
   'hint.ui.daily.filtered': 'The filter of the list holds here too: the numbers count only the tasks it keeps. A part a finished task does not carry (its status, who, its dates, its project) is not taken for the finished ones.',
+  'hint.ui.daily.today': 'Back to the day, week or month of today. From days you named it goes to the day of today; your days are kept.',
   'hint.ui.daily.period': 'Turn the page: a day, a week, a month, or days you name. The arrows go back and forth.',
   'hint.ui.daily.print': 'Save the tile as an image, or print it (also as a PDF).',
   'hint.ui.daily.metrics': 'Choose what is counted: tick or untick each evaluation.',

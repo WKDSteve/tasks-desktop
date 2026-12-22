@@ -559,6 +559,7 @@ const en = {
   'daily.mode.week': 'Week',
   'daily.mode.month': 'Month',
   'daily.mode.custom': 'Period',
+  'daily.today': 'Back to today',
   'daily.prev': 'Earlier period',
   'daily.next': 'Later period',
   'daily.period': 'Change the period',
