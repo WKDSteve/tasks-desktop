@@ -90,10 +90,11 @@ export function currentPeriod(mode: PeriodMode, today: string, custom?: { from?:
 
 // ── the evaluations ───────────────────────────────────────────────────────────────────────────────────────────────
 
-/** What can be counted. The first three are the ones shown until the person chooses. */
+/** What can be counted, in the order of the tile. */
 export const METRICS = ['finished', 'created', 'changed', 'quick', 'effort', 'commits', 'bugs', 'prio1', 'balance'] as const;
 export type Metric = (typeof METRICS)[number];
-export const DEFAULT_METRICS: readonly Metric[] = ['finished', 'created', 'changed'];
+/** The ones shown until the person chooses: what happened, and how the pile of open tasks changed by it. */
+export const DEFAULT_METRICS: readonly Metric[] = ['finished', 'created', 'changed', 'balance'];
 
 /** A task of 0.5 days or less counts as a quick win. */
 export const QUICK_DAYS = 0.5;

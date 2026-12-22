@@ -2987,14 +2987,32 @@ test('the tile Today turns to a week, a month and days that are named, counts wh
   await expect(page.locator('section[data-tile="daily"] [data-range]')).toHaveText('2025-12-01 – 2025-12-31');
   const again = page.locator('section[data-tile="daily"]');
 
-  // What is counted: three at first, nine to choose from (the open balance is the ninth), each one ticked or unticked.
-  await expect(again.locator('li[data-figure]')).toHaveCount(3);
+  // What is counted: four at first (the open balance among them), nine to choose from, each one ticked or unticked.
+  await expect(again.locator('li[data-figure]')).toHaveCount(4);
+  await expect(again.locator('li[data-figure="balance"] .num')).toHaveText(/^(≥ )?[+-]?\d+$/);
+  // They fit on the narrowest phone: nothing sticks out of the tile or of the page.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 700 });
+  const sticksOut = () =>
+    again.evaluate((tile) => {
+      const right = tile.getBoundingClientRect().right;
+      const figures = [...tile.querySelectorAll('li[data-figure]')];
+      return figures.filter((f) => f.getBoundingClientRect().right > Math.min(right, document.documentElement.clientWidth) + 0.5).length;
+    });
+  await expect.poll(sticksOut).toBe(0);
+  if (size) await page.setViewportSize(size);
   await again.locator('button[data-popup="metrics"]').click();
   await expect(again.locator('input[data-metric]')).toHaveCount(9);
   await again.locator('input[data-metric="quick"]').check();
   await again.locator('input[data-metric="commits"]').check();
   await again.locator('input[data-metric="changed"]').uncheck();
+  await again.locator('input[data-metric="balance"]').uncheck();
   await expect(again.locator('li[data-figure]')).toHaveCount(4);
+  // The balance that was ticked off stays off when the page is read again.
+  await page.reload();
+  await expect(again.locator('li[data-figure]')).toHaveCount(4);
+  await expect(again.locator('li[data-figure="balance"]')).toHaveCount(0);
+  await again.locator('button[data-popup="metrics"]').click();
   await expect(again.locator('li[data-figure="changed"]')).toHaveCount(0);
   await expect(again.locator('li[data-figure="quick"] .num')).toHaveText(/^(≥ )?\d+$/);
   for (const metric of await again.locator('input[data-metric]').all()) await metric.uncheck();

@@ -76,6 +76,29 @@ describe('the tile Today, the finished tasks', () => {
   });
 });
 
+describe('the tile Today, before the person chose anything', () => {
+  it('shows the open balance beside finished, new and changed, with the two questions those need anyway', async () => {
+    const m = make({ token: 't', now: new Date('2026-11-21T10:00:00').getTime() });
+    made = m;
+    m.hub.capabilities = ['finished', 'finished_created', 'finished_window'];
+    m.hub.finishedDoc = (query: FinishedQuery) => ({ ...finishedFor(query), total: query.window === 'created' ? 5 : 2, items: [] });
+    m.hub.doc = { ...snapshot([task('pub/open', { title: 'Open one', created: '2026-11-21' })]), plans: [], projects: [] } as unknown as Snapshot;
+    await m.app.start(null);
+    await vi.waitFor(() => expect(m.app.snapshot).not.toBeNull());
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted.push(mount(DailyTile, { target: root, props: { app: m.app } }));
+    flushSync();
+    await vi.waitFor(() => expect(root.querySelector('[data-figure="balance"] .num')?.textContent).toBe('+4'));
+    const shown = [...root.querySelectorAll('[data-figure]')].map((li) => li.getAttribute('data-figure'));
+    expect(shown).toEqual(['finished', 'created', 'changed', 'balance']);
+    expect(m.hub.finishedQueries.map((q) => [q.window ?? 'finished', q.limit]).toSorted()).toEqual([
+      ['created', 1],
+      ['finished', 1],
+    ]);
+  });
+});
+
 describe('the tile Today, the tasks made in the period', () => {
   async function madeTile(capabilities: string[]) {
     const m = make({ token: 't', now: new Date('2026-12-10T10:00:00').getTime() });

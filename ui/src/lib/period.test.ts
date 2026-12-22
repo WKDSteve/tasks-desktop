@@ -126,9 +126,9 @@ describe('the evaluations of a period', () => {
     expect(v.bugs.partial).toBe(false);
   });
 
-  it('knows eight evaluations, and shows three until the person chooses', () => {
+  it('knows nine evaluations, and shows four until the person chooses, the open balance among them', () => {
     expect(METRICS).toHaveLength(9);
-    expect(DEFAULT_METRICS).toEqual(['finished', 'created', 'changed']);
+    expect(DEFAULT_METRICS).toEqual(['finished', 'created', 'changed', 'balance']);
   });
 });
 
@@ -139,9 +139,15 @@ describe('what the person chose', () => {
   });
 
   it('gives the default for anything else, and keeps an empty choice empty', () => {
-    const base = { mode: 'day', metrics: ['finished', 'created', 'changed'] };
+    const base = { mode: 'day', metrics: ['finished', 'created', 'changed', 'balance'] };
     for (const text of [null, '', 'x', '[]', '7', '{"mode":"year"}']) expect(parseDailyPrefs(text), String(text)).toEqual(base);
     expect(parseDailyPrefs('{"mode":"week","metrics":[]}')).toEqual({ mode: 'week', metrics: [] });
     expect(parseDailyPrefs('{"from":"2026-02-30","metrics":"all"}')).toEqual(base);
+  });
+
+  it('leaves a choice without the open balance as it is: the default is only for who chose nothing', () => {
+    for (const metrics of [['finished', 'created', 'changed'], ['bugs'], []]) {
+      expect(parseDailyPrefs(JSON.stringify({ mode: 'day', metrics })).metrics).toEqual(metrics);
+    }
   });
 });

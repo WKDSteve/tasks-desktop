@@ -139,8 +139,10 @@
   // The entries are read (pages of the engine, several questions) only for what is counted from them: the quick wins
   // and the commits, a filter the page applies, or the list of tasks behind a figure. The other figures are the engine's.
   const rest = $derived(area !== undefined ? { ...forFinished.filter, areas: [] } : forFinished.filter);
+  // A plain yes or no: `rest` is a new object whenever the filter is worked out anew, which is no reason to ask again.
+  const restNarrows = $derived(narrows(rest));
   const needsItems = $derived(
-    needsFinished && (narrows(rest) || prefs.metrics.some((m) => m === 'quick' || m === 'commits') || listed !== null),
+    needsFinished && (restNarrows || prefs.metrics.some((m) => m === 'quick' || m === 'commits') || listed !== null),
   );
   $effect(() => {
     const { since, until } = days;
@@ -163,7 +165,7 @@
   });
   // What is left to narrow by on the page: the areas are not, when the engine was asked for them. Nothing left, the
   // engine's figures stand as they are (exact, also beyond what was read).
-  const narrowed = $derived(read !== null && narrows(rest) ? narrowFinished(read, rest) : null);
+  const narrowed = $derived(read !== null && restNarrows ? narrowFinished(read, rest) : null);
   const finished = $derived(narrowed?.doc ?? read);
 
   // The finished tasks made in the period, whenever finished: their number, asked by the day made. The entries are read
@@ -172,7 +174,7 @@
   $effect(() => {
     const { since, until } = days;
     const name = area;
-    const items = narrows(rest);
+    const items = restNarrows;
     void app.snapshot?.rev;
     void retries;
     madeFailed = false;
@@ -192,7 +194,7 @@
     if (!needsMade) return undefined;
     const a = madeAnswer;
     // An answer of one entry cannot be narrowed on the page: it counts only once the entries are there.
-    const items = narrows(rest);
+    const items = restNarrows;
     if (a === null || a.since !== days.since || a.until !== days.until || a.area !== area || a.items !== items) return null;
     if (!items) return { total: a.doc.total, partial: false };
     const n = narrowFinished(a.doc, rest);
