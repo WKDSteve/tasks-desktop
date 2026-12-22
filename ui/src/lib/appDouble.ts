@@ -25,6 +25,7 @@ import type {
   ContactEntry,
   Contacts, ReportDocument, ReportEntry, Reports, RuleDocument, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, TimeEntries, TimeEntryItem, TimeByPath, TimeStats, TimeStatsPeriod, TimeSum, View, Views } from './contract';
 import { task } from './fixtures';
+import { HubPrefs } from './hubPrefs';
 import type { PrintSheet } from './export';
 import type { RemindersMail } from './reminders';
 import { localToday } from './remind';
@@ -1398,6 +1399,8 @@ export function make(
     token?: string;
     cached?: CachedList | null;
     prefs?: Map<string, string>;
+    /** Keep what belongs to a vault per vault of the hub, as the page of the hub does (hubPrefs.ts). */
+    perVault?: boolean;
     now?: number;
     mode?: 'web';
     readOnly?: boolean;
@@ -1430,6 +1433,12 @@ export function make(
   };
   const session = new Map<string, string>();
   if (overrides.token) session.set('tasks-desktop.session', overrides.token);
+  const store = {
+    getItem: (k: string) => prefs.get(k) ?? null,
+    setItem: (k: string, v: string) => void prefs.set(k, v),
+    removeItem: (k: string) => void prefs.delete(k),
+  };
+  const hubPrefs = overrides.perVault ? new HubPrefs(store) : null;
   const env: Env = {
     hub: hub as unknown as Hub,
     cache,
@@ -1438,10 +1447,8 @@ export function make(
       setItem: (k, v) => void session.set(k, v),
       removeItem: (k) => void session.delete(k),
     },
-    prefs: {
-      getItem: (k) => prefs.get(k) ?? null,
-      setItem: (k, v) => void prefs.set(k, v),
-    },
+    prefs: hubPrefs ?? store,
+    ...(hubPrefs ? { vaultScope: hubPrefs } : {}),
     preferredLanguages: ['de'],
     now: () => overrides.now ?? 1000,
     // The stream is not under test here: it is refused, and the loop stops

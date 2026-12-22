@@ -371,8 +371,8 @@ Saved views are files of the vault (`<area>/ROADMAP/views/<slug>.md`, read with
 `view_save` and `view_delete`, both on the version read: the engine replaces or
 deletes a view only with `if_match`, so a change made on another machine is not
 taken away unseen); the browser keeps none of them. What it keeps of
-them is one id, the view that was open last (`tasks-desktop.view-open` in
-`localStorage`), and the choice of a view in the palette (its frecency) - both
+them is one id, the view that was open last (`tasks-desktop.view-open@<vault>` in
+`localStorage`, `<vault>` the name the hub has for the vault), and the choice of a view in the palette (its frecency) - both
 only for an area that is `public` or `internal`, as the cache: the id names its
 area. A view to try (opened from a context menu) lives in the page only and is
 written nowhere until it is saved.

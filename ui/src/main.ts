@@ -10,6 +10,7 @@ import { indexedDbStore } from './lib/cache';
 import { browserNotifier } from './lib/deskNotice';
 import { copyText, printSheet, saveText } from './lib/exportDom';
 import { loadLang, translate } from './lib/i18n';
+import { HubPrefs } from './lib/hubPrefs';
 import { trackHistory } from './lib/trackHistory.svelte';
 import { followTaskRoute } from './lib/followRoute.svelte';
 import { takeInjected } from './lib/inject';
@@ -36,16 +37,24 @@ try {
 }
 
 const fetchFn: typeof fetch = (input, init) => window.fetch(input, init);
+// The view, the order, the folds and so on are kept per vault of the hub, the rest is the person's.
+const prefs = new HubPrefs(window.localStorage);
 const env: Env = {
   hub: new Hub(fetchFn),
   cache: indexedDbStore(window.indexedDB),
   session: window.sessionStorage,
-  prefs: window.localStorage,
+  prefs,
+  vaultScope: prefs,
   preferredLanguages: navigator.languages,
   now: () => Date.now(),
   fetchFn,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  reload: () => window.location.reload(),
+  // For another vault without the fragment: it names the view, the order and the filter of the one that is left. Replaced,
+  // so that Back does not come to that place either.
+  reload: (elsewhere) => {
+    if (elsewhere) window.location.replace(`${window.location.pathname}${window.location.search}`);
+    else window.location.reload();
+  },
   visible: () => document.visibilityState !== 'hidden',
   hasFocus: () => document.hasFocus(),
   notify: browserNotifier(window),

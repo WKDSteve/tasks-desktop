@@ -5,6 +5,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { vaultPref } from './vault-prefs';
 
 // The views of the tab Lernpläne follow the area filter of the page (lib/learnScope.ts) against the real hub and the
 // real engine: the notes are asked for the area of the filter (`area`), an area without notes leaves the view a note
@@ -80,7 +81,7 @@ test('notes and sources follow the area filter: asked for its area, an empty one
     await expect(note).toBeHidden();
     await expect(page.getByText('lsscopeneedle', { exact: false })).toBeVisible();
     expect(asked.at(-1)).toBe('');
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('tasks-desktop.filter') ?? '{}').areas)).toEqual([]);
+    expect(JSON.parse((await vaultPref(page, 'filter')) ?? '{}').areas).toEqual([]);
     expect(problems).toEqual([]);
   } finally {
     removeFile(file);

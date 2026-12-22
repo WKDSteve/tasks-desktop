@@ -126,6 +126,7 @@ import { finishedItemOf } from './finishedRead';
 import { groupedByArea } from './areaBands';
 import { kindOfFile, type AssetKind, type Taken } from './capture';
 import { activeFilters, applyFilter, areaCounts, fieldValues, filterOfText, filterText, filterVaultOf, freshFilter, moveSelection, NONE as NO_VALUE, parseFilter, serializeFilter, type FieldKey, type Filter } from './filter';
+import type { VaultScope } from './hubPrefs';
 import { chipLabel } from './filter-chips';
 import { inboxOf, triageKey } from './inbox';
 import type { Finding } from './check';
@@ -412,13 +413,18 @@ export interface Env {
   session: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   /** Per-browser storage for language and theme. */
   prefs: Pick<Storage, 'getItem' | 'setItem'>;
+  /** Where `prefs` keep what belongs to a vault per vault of the hub (hubPrefs.ts): told which one it reads. */
+  vaultScope?: VaultScope;
   preferredLanguages: readonly string[];
   now(): number;
   fetchFn: typeof fetch;
   /** Wait; replaced in tests. */
   sleep(ms: number): Promise<void>;
-  /** Load the page again (after another vault was chosen); replaced in tests. */
-  reload?(): void;
+  /**
+   * Load the page again; `elsewhere`: for another vault, so without the place in the address, which is one of the vault
+   * that is left. Replaced in tests.
+   */
+  reload?(elsewhere?: boolean): void;
   /**
    * Go back to the way in, where another folder is chosen (the web variant: it reads one folder and has no hub with a
    * list of vaults). Left out where the hub manages the vaults.
@@ -1391,7 +1397,6 @@ export class App {
     this.statsHistory = parseHistoryPrefs(safe(() => env.prefs.getItem('tasks-desktop.stats-history')));
     this.saveMode = safe(() => env.prefs.getItem('tasks-desktop.save-mode')) === 'manual' ? 'manual' : 'auto';
     this.listColumns = parseColumns(safe(() => env.prefs.getItem('tasks-desktop.list-columns')));
-    this.folds = parseFolds(safe(() => env.prefs.getItem('tasks-desktop.folds')));
     const display = safe(() => env.prefs.getItem('tasks-desktop.plan-display'));
     this.planDisplay = display === 'graph' || display === 'compare' ? display : 'stages';
     this.compareSort = parseCompareSort(safe(() => env.prefs.getItem('tasks-desktop.compare-sort')) ?? null);
@@ -1400,27 +1405,58 @@ export class App {
     const mapMode = safe(() => env.prefs.getItem('tasks-desktop.pathmap-mode'));
     this.pathMapMode = mapMode === 'map' || mapMode === 'list' ? mapMode : null;
     this.pathMapHideDone = safe(() => env.prefs.getItem('tasks-desktop.pathmap-hide-done')) === '1';
-    this.graphOrder = parseGraphOrder(safe(() => env.prefs.getItem('tasks-desktop.graph-order')));
     this.tileSizes = parseSizes(safe(() => env.prefs.getItem('tasks-desktop.sizes')));
-    this.defaults = parseDefaults(safe(() => env.prefs.getItem(DEFAULTS_KEY)));
-    // The filter and the order used last, or the defaults where there are none (or when the person starts with them).
-    const start = startChoice(this.defaults, {
-      filter: safe(() => env.prefs.getItem('tasks-desktop.filter')) ?? null,
-      sort: safe(() => env.prefs.getItem('tasks-desktop.sort')) ?? null,
-    });
-    this.sort = start.sort;
+    this.sort = this.#readVaultPrefs();
     this.listMemory = parseListMemory(safe(() => env.prefs.getItem('tasks-desktop.lists')));
-    const remembered = start.filter;
-    this.#filter = parseFilter(remembered);
-    this.#filterVault = filterVaultOf(remembered);
-    this.frecency = parseFrecency(safe(() => env.prefs.getItem('tasks-desktop.frecency')));
     this.conflictsState.mode = parseConflictMode(safe(() => env.prefs.getItem('tasks-desktop.conflict-mode')));
     this.finishedPrefs = parsePrefs(safe(() => env.prefs.getItem('tasks-desktop.finished')));
     this.timelinePrefs = parseTimelinePrefs(safe(() => env.prefs.getItem('tasks-desktop.timeline')));
     this.taskCalendarPrefs = parseCalendarPrefs(safe(() => env.prefs.getItem('tasks-desktop.task-calendar')));
     this.worktimeSpan = worktimeSpan(safe(() => env.prefs.getItem('tasks-desktop.worktime')) ?? null);
     // The page opens on the view it was left on, or on the one the defaults name.
-    this.view = startView(this.defaults, safe(() => env.prefs.getItem('tasks-desktop.view')) ?? null);
+    this.view = this.#openedOn = startView(this.defaults, safe(() => env.prefs.getItem('tasks-desktop.view')) ?? null);
+  }
+
+  /** The view the start chose of its own (what the page was left on, or the default); null once a view was asked for. */
+  #openedOn: View | null = null;
+
+  /** Read what is kept per vault, the view aside; answers the order to start with. */
+  #readVaultPrefs(): SortWord {
+    const kept = (key: string): string | null => safe(() => this.env.prefs.getItem(key)) ?? null;
+    this.folds = parseFolds(kept('tasks-desktop.folds'));
+    this.graphOrder = parseGraphOrder(kept('tasks-desktop.graph-order'));
+    this.frecency = parseFrecency(kept('tasks-desktop.frecency'));
+    this.defaults = parseDefaults(kept(DEFAULTS_KEY));
+    // The filter and the order used last, or the defaults where there are none (or when the person starts with them).
+    const start = startChoice(this.defaults, { filter: kept('tasks-desktop.filter'), sort: kept('tasks-desktop.sort') });
+    this.#filter = parseFilter(start.filter);
+    this.#filterVault = filterVaultOf(start.filter);
+    return start.sort;
+  }
+
+  /**
+   * The hub reads another vault than the one this page started with (chosen in another tab or browser): what is kept per
+   * vault is read again for it. The view follows only before the first list and while it is the one the start chose: a
+   * page somebody reads, or an address that names its view, is not taken elsewhere.
+   */
+  #takeVaultPrefs(): void {
+    const sort = this.#readVaultPrefs();
+    // the words of the search are gone with the filter
+    this.scheduleTextSearch('', 0);
+    this.viewsState.openId = safe(() => this.env.prefs.getItem(OPEN_VIEW_KEY)) || null;
+    if (sort !== this.sort) {
+      this.sort = sort;
+      this.#order = null;
+      // before the first list the order is read with it (`readOnce`)
+      if (this.snapshot) void this.readOrder();
+    }
+    if (this.snapshot || this.oneTask || this.statsCard !== null || this.view !== this.#openedOn) return;
+    const view = startView(this.defaults, safe(() => this.env.prefs.getItem('tasks-desktop.view')) ?? null);
+    if (view === this.view) return;
+    this.view = this.#openedOn = view;
+    // no step of the person's: the history takes it in the entry of the place
+    this.#fellBack = true;
+    this.#leaveViewsNotThere();
   }
 
   /** Change the defaults; kept in this browser at once. */
@@ -6531,6 +6567,7 @@ export class App {
     kept: { plan?: string; sort?: string; report?: string; rule?: string; file?: string } = {},
   ): void {
     this.view = view;
+    this.#openedOn = null;
     // The filter the address names (a link, a new tab, a reload); an address without one keeps the remembered filter.
     if (filter !== undefined) this.filter = filterOfText(filter);
     // The plan and the order the address names, as for the filter; an order this page does not know is left out. The
@@ -6568,6 +6605,7 @@ export class App {
       return;
     }
     this.view = learnFallback() as View;
+    this.#openedOn = null;
     this.#learnMissing = view;
   }
 
@@ -6809,14 +6847,7 @@ export class App {
         }
         // An engine that is not there says nothing about what it can do.
         this.capabilities = hello.engine.capabilities;
-        // A board left open by an older engine would offer what it refuses.
-        if (this.view === 'board' && !this.can('reorder')) this.#fallBack('today');
-        if (this.view === 'done' && !this.can('finished')) this.#fallBack('today');
-        if (this.view === 'views' && !this.can('views')) this.#fallBack('today');
-        // The project tree as the start view (kept, or of the defaults) where this engine knows no projects.
-        if (this.view === 'tree' && !this.can('projects')) this.#fallBack('today');
-        // The history of the statistics where this engine keeps no series: the overview of the same family.
-        if (this.view === 'statshistory' && !this.can('history')) this.#fallBack('stats');
+        this.#leaveViewsNotThere();
         break;
       } catch {
         this.connection = 'offline';
@@ -7444,15 +7475,24 @@ export class App {
   async loadVaults(): Promise<void> {
     const read = await this.vaultsState.read();
     // A hub with one vault and no list names none: the remembered filter stays as it is.
-    if (read === 'none') this.#hubVault = null;
+    if (read === 'none') {
+      this.#hubVault = null;
+      this.#nameVault(null);
+    }
     if (read !== 'ok' || this.vaultList === null) return;
     // A filter made in another vault (chosen in another tab, or in the settings of the hub) is not taken over: its
     // areas, tags and plans are not those of this one. A filter that does not say its vault is now of this one.
     const active = this.vaultList.active;
     this.#hubVault = active;
+    this.#nameVault(active);
     this.keepDraftsFor(active);
     if (this.#filterVault !== undefined && this.#filterVault !== active) this.forgetFilterOfAnotherVault(active);
     else if (this.#filterVault === undefined) this.filter = { ...this.#filter };
+  }
+
+  /** The hub named the vault it reads (`null`: it has no list): what is kept per vault is that one's from now on. */
+  #nameVault(vault: string | null): void {
+    if (safe(() => this.env.vaultScope?.read(vault))) this.#takeVaultPrefs();
   }
 
   /**
@@ -7553,6 +7593,9 @@ export class App {
       done = await this.vaultsState.select(name, async () => {
         // The list that is cached belongs to the vault that was left.
         await this.env.cache.clear();
+        // The page that loads next starts with what is kept for that vault; what is kept for this one stays.
+        const scope = this.env.vaultScope;
+        if (scope) return void safe(() => scope.next(name));
         // The areas, tags and plans of a filter are those of the vault that was left; the empty one is the new vault's.
         this.#hubVault = name;
         this.filter = freshFilter();
@@ -7561,7 +7604,7 @@ export class App {
       // Not switched: the entries take input again. Switched: the page loads again, they stay as they are.
       if (!done) this.switchingVault = false;
     }
-    if (done) (this.env.reload ?? (() => undefined))();
+    if (done) this.env.reload?.(true);
   }
 
   addVault(name: string, path: string): Promise<boolean> {
@@ -7703,6 +7746,17 @@ export class App {
     safe(() => this.env.prefs.setItem('tasks-desktop.view', view));
   }
 
+  /** The view of the start (kept, or of the defaults) is left where this engine cannot show it. */
+  #leaveViewsNotThere(): void {
+    // A board left open by an older engine would offer what it refuses.
+    if (this.view === 'board' && !this.can('reorder')) this.#fallBack('today');
+    if (this.view === 'done' && !this.can('finished')) this.#fallBack('today');
+    if (this.view === 'views' && !this.can('views')) this.#fallBack('today');
+    if (this.view === 'tree' && !this.can('projects')) this.#fallBack('today');
+    // The history of the statistics where this engine keeps no series: the overview of the same family.
+    if (this.view === 'statshistory' && !this.can('history')) this.#fallBack('stats');
+  }
+
   /** Whether the view changed by a fall back of the start since the last call (history.ts asks at each record). */
   takeFallBack(): boolean {
     const fell = this.#fellBack;
@@ -7729,6 +7783,7 @@ export class App {
     // the way back from the history belongs to the visit it was opened for: leaving the statistics another way ends it
     if (!isStatsView(view)) this.historyFrom = null;
     this.view = view;
+    this.#openedOn = null;
     if (view === 'inbox') this.ensureInboxSelection(true);
     // The board is the built-in view of the tab: its bar makes views, which need the fields of the engine.
     if (view === 'board' && this.phase === 'ready' && this.can('views')) void this.viewsState.loadGroupings();

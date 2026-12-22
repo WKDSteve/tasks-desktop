@@ -12,6 +12,7 @@ import { ABNAHME_SLUG, HAND_KEYS_SLUG, HAND_SLUG, MIXED_SLUG, origin, pairingLin
 import { chooseFromMenu, openExportMenu } from './menu';
 import { logLines } from './lines';
 import { closeOptions, openOptions, optionSwitch, setOption, toggleOption } from './options';
+import { vaultPref } from './vault-prefs';
 
 test.use({ locale: 'en-US' });
 
@@ -8989,7 +8990,7 @@ test('a middle click on a view of the menu opens it in a new tab, paired; this t
   expect(new URL(tab.url()).hash).toBe('#view=plan');
   await tab.close();
   await expect(page.locator('button.row').first()).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('tasks-desktop.view'))).toBe('list');
+  expect(await vaultPref(page, 'view')).toBe('list');
   // Ctrl+Enter does the same from the keyboard.
   await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
   await page.getByRole('menuitemradio', { name: 'Inbox', exact: true }).focus();
@@ -9054,7 +9055,7 @@ test('the choice of the areas shows beside each how many tasks it keeps under th
 test('Defaults: start view, order and filter are set in a dialog, hold after a reload, and are reset', async ({ page }) => {
   await pair(page);
   await showList(page);
-  const prefsOf = () => page.evaluate(() => ({ defaults: localStorage.getItem('tasks-desktop.defaults'), filter: localStorage.getItem('tasks-desktop.filter') }));
+  const prefsOf = async () => ({ defaults: await vaultPref(page, 'defaults'), filter: await vaultPref(page, 'filter') });
   // A filter to take over: one status.
   await page.getByRole('button', { name: /^Status/ }).click();
   await page.getByRole('group', { name: 'Status' }).getByRole('checkbox', { name: /^open/ }).check();
@@ -10262,14 +10263,14 @@ test('the statistics count the open tasks per area, cut up by a field, and a num
   await page.getByRole('button', { name: /^lib\.nvim: \d+ open tasks - show in the list$/ }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('List');
   await expect(page.locator('button.row').first()).toBeVisible();
-  const filter = await page.evaluate(() => JSON.parse(localStorage.getItem('tasks-desktop.filter') ?? '{}'));
+  const filter = JSON.parse((await vaultPref(page, 'filter')) ?? '{}');
   expect(filter.areas).toEqual(['lib.nvim']);
   // A cell sets the field too.
   await page.keyboard.press('g');
   await page.keyboard.press('s');
   await page.getByRole('button', { name: /^lib\.nvim, [^:]+: \d+ - show in the list$/ }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('List');
-  const cell = await page.evaluate(() => JSON.parse(localStorage.getItem('tasks-desktop.filter') ?? '{}'));
+  const cell = JSON.parse((await vaultPref(page, 'filter')) ?? '{}');
   expect(cell.areas).toEqual(['lib.nvim']);
   expect(cell.fields.kind).toHaveLength(1);
   await page.evaluate(() => localStorage.removeItem('tasks-desktop.stats'));

@@ -10,6 +10,7 @@ import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
 import { chooseFromMenu } from './menu';
+import { setVaultPref } from './vault-prefs';
 
 test.use({ locale: 'en-US' });
 
@@ -346,7 +347,7 @@ test('the plan, the order of the list and the field of the statistics belong to 
   // A link with plan and order: a new tab shows them (from the address: the order remembered in this browser is the
   // plan's order meanwhile).
   await page.goBack();
-  await page.evaluate(() => localStorage.setItem('tasks-desktop.sort', 'default'));
+  await setVaultPref(page, 'sort', 'default');
   const tab = await context.newPage();
   await tab.goto(page.url());
   await expect(tab.locator('select[data-sort]')).toHaveValue('roi');

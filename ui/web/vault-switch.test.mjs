@@ -13,11 +13,10 @@ import {
   SWITCH_KEY,
   takeSwitch,
   UNREMEMBERED,
-  VAULT_KEYS,
-  vaultKeyOf,
   vaultOpened,
   vaultPrefs,
 } from '../src/web/vault-switch.ts';
+import { VAULT_KEYS, vaultKeyOf } from '../src/lib/vaultKeys.ts';
 
 function storage() {
   const map = new Map();

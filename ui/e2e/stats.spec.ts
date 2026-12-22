@@ -5,6 +5,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { vaultPref } from './vault-prefs';
 
 // The statistics view (`StatsView`): what the pointer and the keyboard do in it. The counting itself and the way from a
 // number into the list are in app.spec.ts ("the statistics count the open tasks per area ...").
@@ -109,7 +110,7 @@ test('cut up by who: the stacks are the people, a number opens exactly those tas
   expect(word, label).toBeDefined();
   await sum.click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('List');
-  const filter = await page.evaluate(() => JSON.parse(localStorage.getItem('tasks-desktop.filter') ?? '{}') as { actors?: string[] });
+  const filter = JSON.parse((await vaultPref(page, 'filter')) ?? '{}') as { actors?: string[] };
   expect(filter.actors).toEqual([word]);
   await expect(page.locator('.count [role="status"]')).toHaveText(new RegExp(`^${n} of \\d+$`));
 
@@ -201,9 +202,7 @@ test('the stack "further" of the tags opens the list with one chip, not one per 
   await further.click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('List');
   // One entry in the remembered filter, one chip, and the list counts what the stack counted.
-  const filter = await page.evaluate(
-    () => JSON.parse(localStorage.getItem('tasks-desktop.filter') ?? '{}') as { fields?: { tag?: string[] }; others?: { tag?: string[] } },
-  );
+  const filter = JSON.parse((await vaultPref(page, 'filter')) ?? '{}') as { fields?: { tag?: string[] }; others?: { tag?: string[] } };
   expect(filter.fields?.tag).toBeUndefined();
   expect(filter.others?.tag).toHaveLength(10);
   // The chips are the switches in the list of the filters that are on (beside them stands "Clear all filters").
@@ -345,7 +344,7 @@ test('the tiles of the vault in numbers: one is hidden with its x, the choice br
   await value.click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('List');
   await expect(page.locator('.count [role="status"]')).toHaveText(new RegExp(`^${n} of \\d+$`));
-  const filter = await page.evaluate(() => JSON.parse(localStorage.getItem('tasks-desktop.filter') ?? '{}') as { statuses?: string[] });
+  const filter = JSON.parse((await vaultPref(page, 'filter')) ?? '{}') as { statuses?: string[] };
   expect(filter.statuses).toHaveLength(1);
 
   // The reset of the choice shows the tiles as they came.
@@ -411,7 +410,7 @@ test('the filter bar of the list stands over the statistics: a status chosen the
   // The bar names what is on, once (the strip of the other views is for the folded bar).
   await expect(bar.getByRole('list', { name: 'Filters that are on' })).toBeVisible();
   await expect(page.getByTestId('filter-note')).toHaveCount(0);
-  const status = await page.evaluate(() => (JSON.parse(localStorage.getItem('tasks-desktop.filter') ?? '{}') as { statuses?: string[] }).statuses);
+  const status = (JSON.parse((await vaultPref(page, 'filter')) ?? '{}') as { statuses?: string[] }).statuses;
   expect(status).toHaveLength(1);
 
   // It is the filter of the list: the list shows as many, with the same status chosen.

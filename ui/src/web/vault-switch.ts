@@ -11,6 +11,7 @@
 // (`vaultPrefs`), so that a vault opens with the filter and the view it was left with. The id is the one the folders
 // used before give each folder; it says nothing of the vault.
 
+import { VAULT_KEYS, vaultKeyOf } from '../lib/vaultKeys.ts';
 import { grantAccess, LOOK_WAIT_MS, permissionOf, within, type DirHandle, type Recent, type RecentFolders } from './folder.ts';
 
 /** The key in the tab's session storage under which the next page finds the folder to open. */
@@ -139,35 +140,11 @@ export function takeSwitch(tab: TabStorage): string | null {
   }
 }
 
-/**
- * The keys of the preferences that belong to a vault: the filter, the order, the view (and the task open in it), the
- * named lists, the folded groups, the order of the graph, what the palette ranks (task ids among it), the start view and
- * the entries of the minutes not written yet (kept by meeting id, and another vault may hold a meeting of the same id).
- * Everything else (language, theme, columns, sizes) is the person's, the same in every vault.
- */
-export const VAULT_KEYS: readonly string[] = [
-  'tasks-desktop.filter',
-  'tasks-desktop.sort',
-  'tasks-desktop.view',
-  'tasks-desktop.view-open',
-  'tasks-desktop.lists',
-  'tasks-desktop.folds',
-  'tasks-desktop.graph-order',
-  'tasks-desktop.frecency',
-  'tasks-desktop.defaults',
-  'tasks-desktop.minutes-drafts',
-];
-
 type Prefs = Pick<Storage, 'getItem' | 'setItem'>;
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** The scope of a folder the browser could not remember (no id): one for all such folders, apart from the others. */
 export const UNREMEMBERED = '-';
-
-/** The key a preference of the vault `folder` is kept under. */
-export function vaultKeyOf(key: string, folder: string): string {
-  return `${key}@${folder}`;
-}
 
 /**
  * The preferences of the page for the vault `folder`: the keys of `VAULT_KEYS` are kept per folder, the rest as they
