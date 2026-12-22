@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { LearnHistory, PathEntry } from './contract';
-import { forecastWeeks, rowProjects, span, timeRows } from './learnTime';
+import type { LearnHistory, PathEntry, TimeByPath } from './contract';
+import { forecastWeeks, otherRecorded, rowProjects, span, timeRows } from './learnTime';
 import { isLearnTimeKey, learnTimeText } from './learnTimeTexts';
 
 const hours = (planned_min: number, planned_max: number, done: number) => ({
@@ -24,6 +24,23 @@ describe('the learning time', () => {
     // Done without a plan: a full bar, no overrun to name (there is no plan to be over).
     expect(rows[2]).toMatchObject({ share: 1, over: 0 });
     expect(rows[1]!.forecast).toBeUndefined();
+  });
+
+  it('puts the recorded time beside the hours done, and lists a path that has only that', () => {
+    const sum = (minutes: number) => ({ minutes, days: 0, count: minutes > 0 ? 1 : 0 });
+    const time = (id: string, work: number, study: number) => ({ id, state: 'open', title: id, work: sum(work), study: sum(study), total: sum(work + study), overlap: 0, points: [] });
+    const recorded = { paths: [time('a/half', 60, 45), time('a/none', 0, 30), time('b/gone', 10, 0)] } as unknown as TimeByPath;
+    const paths = [entry('a/none'), entry('a/half', { hours: hours(8, 10, 5) }), entry('a/bare')];
+    const rows = timeRows(paths, null, recorded);
+    expect(rows.map((r) => r.id)).toEqual(['a/none', 'a/half']);
+    expect(rows[0]!.hours).toBeUndefined();
+    expect(rows[0]).toMatchObject({ share: 0, over: 0, recorded: { total: { minutes: 30 } } });
+    // the share of the plan is of the hours done, never of the recorded time
+    expect(rows[1]).toMatchObject({ share: 0.5, hours: { done: 5 }, recorded: { work: { minutes: 60 }, study: { minutes: 45 } } });
+    // what the table has no row for, of the areas shown
+    expect(otherRecorded(paths, recorded).map((r) => r.id)).toEqual(['b/gone']);
+    expect(otherRecorded(paths, recorded, (area) => area === 'a')).toEqual([]);
+    expect(otherRecorded(paths, null)).toEqual([]);
   });
 
   it('takes the forecast of the series by path, and rounds the overrun to two places', () => {

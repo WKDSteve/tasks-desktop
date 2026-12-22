@@ -147,7 +147,7 @@ pub(super) async fn time_entries(
     }
 }
 
-/// The keys of the query of `time_stats`.
+/// The keys of the query of `time_stats` and `time_by_path`.
 const STATS_QUERY: [&str; 3] = ["since", "until", "area"];
 
 /// The question of `time_stats` from its query: a window named on both ends (at most 400 days, as `time_entries`) and
@@ -190,6 +190,35 @@ pub(super) async fn time_stats(
         false,
         &time_key(&st, "time_stats", &request),
         Calls::TimeStats,
+        Some(&request),
+    )
+    .await
+    {
+        Ok(text) => json_response(StatusCode::OK, text, None),
+        Err(response) => response,
+    }
+}
+
+/// `GET /api/tasks/time_by_path?since=&until=&area=`: the recorded time per learning path of the window
+/// (`tasks.time_by_path`), from the work time and from the private study time apart. Asked, judged and held as
+/// `time_stats`. Not for a paired phone.
+pub(super) async fn time_by_path(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    if is_device(caller.as_deref()) {
+        return not_for_devices();
+    }
+    let request = match stats_request(query.as_deref()) {
+        Ok(r) => r,
+        Err(why) => return bad_query(why),
+    };
+    match ask_held(
+        &st,
+        false,
+        &time_key(&st, "time_by_path", &request),
+        Calls::TimeByPath,
         Some(&request),
     )
     .await

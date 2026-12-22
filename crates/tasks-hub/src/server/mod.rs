@@ -444,6 +444,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("contacts"), get(self::contacts::contacts))
         .route(&r("time_entries"), get(self::time::time_entries))
         .route(&r("time_stats"), get(self::time::time_stats))
+        .route(&r("time_by_path"), get(self::time::time_by_path))
         .route(
             &r("calendars"),
             get(self::calendars::calendars_get)

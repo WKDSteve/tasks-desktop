@@ -83,8 +83,9 @@ pub(super) struct VaultRuntime {
     /// Every signal of a change of the finished tasks, counted at once (the event above waits for a quiet time): what
     /// the hub holds of the finished tasks is held for one value of it (`device_finished`).
     pub(super) finished_seen: Arc<std::sync::atomic::AtomicU64>,
-    /// Every change of the calendar entries (`<area>/TIME/*.md`) the watcher saw, counted at once: they are in no `rev`,
-    /// so what the hub holds of them (`time_stats`, `time_entries`) is held for one value of it (`fswatch::time_file`).
+    /// Every change of the calendar entries (`<area>/TIME/*.md`, private study time `<area>/STUDY/*.md`) the watcher
+    /// saw, counted at once: they are in no `rev`, so what the hub holds of them (`time_stats`, `time_entries`,
+    /// `time_by_path`) is held for one value of it (`fswatch::time_file`).
     pub(super) time_seen: Arc<std::sync::atomic::AtomicU64>,
 }
 

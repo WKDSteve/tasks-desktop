@@ -243,9 +243,9 @@ async fn a_hub_that_holds_no_snapshot_keeps_nothing_and_fetches_no_scan_for_a_ta
     );
 }
 
-/// The `time_stats` and `time_entries` questions that reached the engine.
+/// The `time_stats`, `time_by_path` and `time_entries` questions that reached the engine.
 fn time_calls(vault: &Path) -> usize {
-    ["time_stats", "time_entries"]
+    ["time_stats", "time_by_path", "time_entries"]
         .iter()
         .map(|m| {
             std::fs::read_to_string(vault.join(format!(".fake-calls-{m}")))
@@ -271,6 +271,7 @@ async fn the_figures_of_the_calendar_are_held_until_a_day_file_changes_outside_t
     std::fs::write(&day, "- 09:00-10:15 work: a\n").unwrap();
     let paths = [
         "/api/tasks/time_stats?since=2026-12-01&until=2026-12-31",
+        "/api/tasks/time_by_path?since=2026-12-01&until=2026-12-31",
         "/api/tasks/time_entries?since=2026-12-01&until=2026-12-31",
     ];
     // The day file written above may still reach the watcher: asked until both are held, then counted.
@@ -299,7 +300,7 @@ async fn the_figures_of_the_calendar_are_held_until_a_day_file_changes_outside_t
         for path in paths {
             get(&r, path).await;
         }
-        if time_calls(&r.vault) >= held + 2 {
+        if time_calls(&r.vault) >= held + paths.len() {
             break;
         }
         assert!(

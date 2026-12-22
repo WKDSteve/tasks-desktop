@@ -109,7 +109,7 @@ pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of the contract `tasks-export/1` and `tasks-ops/1`: the table of this app. The seam
 /// reads the flags of each entry; it knows no call by name.
-static SPECS: [MethodSpec; 50] = [
+static SPECS: [MethodSpec; 51] = [
     MethodSpec::bare("hello", "tasks.hello"),
     MethodSpec::bare("snapshot", "tasks.snapshot"),
     MethodSpec::read("list", "tasks.list"),
@@ -192,6 +192,9 @@ static SPECS: [MethodSpec; 50] = [
     // The calendar entries of a window as one iCalendar text (capability `time_export_ics`), which the hub writes into
     // the file the person chose (`crate::time_export`). Never for a phone.
     MethodSpec::read("time_export_ics", "tasks.time_export_ics"),
+    // The recorded time per learning path over a window of days (capability `time_by_path`): work and private study
+    // apart, and their sum, as the engine counts them. The view Learning time. Never for a phone.
+    MethodSpec::read("time_by_path", "tasks.time_by_path"),
 ];
 
 /// The calls of the tasks engine, by name.
@@ -249,9 +252,10 @@ impl Calls {
     pub const TimeStats: Method = Method::new(&SPECS[47]);
     pub const TimeReadIcs: Method = Method::new(&SPECS[48]);
     pub const TimeExportIcs: Method = Method::new(&SPECS[49]);
+    pub const TimeByPath: Method = Method::new(&SPECS[50]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 50] = [
+    pub const ALL: [Method; 51] = [
         Self::Hello,
         Self::Snapshot,
         Self::List,
@@ -302,6 +306,7 @@ impl Calls {
         Self::TimeStats,
         Self::TimeReadIcs,
         Self::TimeExportIcs,
+        Self::TimeByPath,
     ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.
@@ -354,6 +359,6 @@ mod table_tests {
             assert_eq!(Calls::parse(m.as_str()), Some(m));
             assert!(m.reply_kind().starts_with("tasks."), "{}", m.as_str());
         }
-        assert_eq!(Calls::ALL.len(), 50);
+        assert_eq!(Calls::ALL.len(), 51);
     }
 }

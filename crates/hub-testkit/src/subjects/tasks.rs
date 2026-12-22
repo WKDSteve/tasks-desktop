@@ -80,7 +80,7 @@ fn start_phone_hub(
     })
 }
 
-const DATA_ROUTES: [&str; 51] = [
+const DATA_ROUTES: [&str; 52] = [
     "snapshot",
     "task",
     "next",
@@ -123,6 +123,7 @@ const DATA_ROUTES: [&str; 51] = [
     "competences",
     "time_entries",
     "time_stats",
+    "time_by_path",
     "calendars",
     "calendar_events",
     "time_export",

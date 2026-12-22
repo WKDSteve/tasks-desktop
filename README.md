@@ -483,7 +483,7 @@ changed by hand stays). A hand-made entry has priority over imported ones: the e
 and says per entry how much of it counts (`counted`, `covered`). In the hour grid of the calendar and of Worktime a
 covered imported entry is hatched and names what lies over it (*covered by 09:00–12:00 Review: counts no minute*), a
 partly covered one says how much of it counts, in its block too (`1:00/1:30`: what counts and the whole); the sums are the engine's. The hub holds the answers of a window for the state of the vault and counts every change of a
-day file its watcher sees: a day file written or removed outside the hub (Neovim, the CLI, a sync) is read again at the
+day file its watcher sees (those of private study time in `<area>/STUDY/` too): a day file written or removed outside the hub (Neovim, the CLI, a sync) is read again at the
 next question. A window that holds today is held for the minute only: an **open entry** (`- 09:00- work: Title`, an engine with
 the capability `time_open_entries`) counts up to now, and the calendar and Worktime read such figures again every minute
 (not while the tab is hidden; once when it is shown again).
@@ -698,7 +698,10 @@ yes sends it. **Project** and **Machine** narrow the list (the engine leaves out
 The view **Learning plans › Learning time** (`#view=learntime`, an engine with `path_hours`) lists the paths that plan
 hours (`{h=N}`, `{h=N-M}`) or record them (`{done_h=N}`): planned, done, left, a bar of done against planned (more than
 planned in the warning colour and as "+3 h") and, once the series of the learning figures reaches four weeks back, the
-weeks until done at that pace. A row unfolds the sessions of its path (as `tasks path --schedule` lists them); a narrow
+weeks until done at that pace. With an engine that counts it (`time_by_path`), three columns show the time recorded in
+the calendars for the path over the last 365 days: work, private study and their sum (as `tasks time paths`), beside the
+hours done, which are noted by hand, and never added to them; time recorded for a finished path or one that is gone is
+named below the table. Private study never counts as work time. A row unfolds the sessions of its path (as `tasks path --schedule` lists them); a narrow
 window draws each row as a card.
 
 The view **Learning plans › Notes & sources** (`#view=learnnotes`, an engine with `learn_notes`) finds the notes (the

@@ -49,6 +49,7 @@ import type {
   Snapshot,
   TaskDocument,
   TimeEntries,
+  TimeByPath,
   TimeStats,
   Views,
   Waits,
@@ -1201,6 +1202,11 @@ export class Hub extends HubClient<Snapshot> {
   /** The figures of the calendar entries of a window of days: sums per day, week, month, year, tag, weekday (`tasks.time_stats`). */
   timeStats(query: { since: string; until: string; area?: string }, signal?: AbortSignal): Promise<TimeStats> {
     return this.json<TimeStats>(this.listPath('time_stats', query), signal ? { signal } : undefined);
+  }
+
+  /** The recorded time per learning path of a window of days, work and private study apart (`tasks.time_by_path`). */
+  timeByPath(query: { since: string; until: string; area?: string }, signal?: AbortSignal): Promise<TimeByPath> {
+    return this.json<TimeByPath>(this.listPath('time_by_path', query), signal ? { signal } : undefined);
   }
 
   /** The checklists of the vault by title, with how many entries each holds and how many are open (`tasks.checklists`). */

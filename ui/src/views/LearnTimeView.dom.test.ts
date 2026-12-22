@@ -4,8 +4,10 @@
 // a guide when no path plans hours.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../lib/api';
 import { make, snapshot } from '../lib/appDouble';
-import type { PathDocument } from '../lib/contract';
+import { addDays } from '../lib/calendar';
+import type { PathDocument, TimeByPath } from '../lib/contract';
 import LearnTimeView from './LearnTimeView.svelte';
 
 type Made = ReturnType<typeof make>;
@@ -44,7 +46,7 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-async function show(items: unknown[] = [LUA, SHELL, BARE], withHistory = true): Promise<{ m: Made; page: HTMLElement }> {
+async function show(items: unknown[] = [LUA, SHELL, BARE], withHistory = true, before: (m: Made) => void = () => undefined): Promise<{ m: Made; page: HTMLElement }> {
   const m = make({ token: 't' });
   made = m;
   m.hub.capabilities = withHistory ? null : ['paths', 'path', 'path_hours'];
@@ -56,6 +58,7 @@ async function show(items: unknown[] = [LUA, SHELL, BARE], withHistory = true): 
     points: [],
     incomplete: [],
   };
+  before(m);
   await m.app.start(null);
   await m.app.setLang('en');
   const page = document.createElement('div');
@@ -80,8 +83,81 @@ describe('LearnTimeView', () => {
   it('draws a row per path with hours: planned span, done, left, the share of the plan and the forecast', async () => {
     const { m, page } = await show();
     expect(page.querySelectorAll('tr[data-path]')).toHaveLength(2);
-    expect(cells(row(page, 'lib/lua'))).toEqual(['8–10 h', '5 h', '3–5 h', '50 % of the plan', '~2–3 weeks']);
+    expect(cells(row(page, 'lib/lua'))).toEqual(['8–10 h', '5 h', '–', '–', '–', '3–5 h', '50 % of the plan', '~2–3 weeks']);
     expect(m.hub.learnQueries).toEqual([['learn_history', { step: 'week' }]]);
+  });
+
+  const sum = (minutes: number, more: object = {}) => ({ minutes, days: 0, count: minutes > 0 ? 1 : 0, ...more });
+  const RECORDED = {
+    paths: [
+      { id: 'lib/lua', state: 'open', title: 'Lua lernen', work: sum(60), study: sum(45, { days: 1 }), total: sum(105, { days: 1, open: true }), overlap: 15, points: [] },
+      { id: 'ops/bare', state: 'open', title: 'Ohne Stunden', work: sum(0), study: sum(20), total: sum(20), overlap: 0, points: [] },
+      { id: 'lib/rust', state: 'done', title: 'Rust', work: sum(30), study: sum(0), total: sum(30), overlap: 0, points: [] },
+      { id: 'ops/gone', state: 'missing', work: sum(0), study: sum(0, { count: 1, open_start: true }), total: sum(0, { count: 1, open_start: true }), overlap: 0, points: [] },
+    ],
+  } as unknown as Partial<TimeByPath>;
+
+  it('shows the recorded time per path, work and private apart, beside the plan and the hours done', async () => {
+    const { m, page } = await show(undefined, true, (x) => (x.hub.byPathRest = RECORDED));
+    expect([...page.querySelectorAll('thead th')].slice(1, 7).map((th) => th.textContent)).toEqual([
+      'Planned',
+      'Done',
+      'Recorded: work',
+      'Recorded: private',
+      'Recorded: total',
+      'Left',
+    ]);
+    expect(cells(row(page, 'lib/lua')).slice(0, 6)).toEqual([
+      '8–10 h',
+      '5 h',
+      '1:00 h',
+      '0:45 h + 1 whole day',
+      '1:45 h + 1 whole day 0:15 h in both at once still running',
+      '3–5 h',
+    ]);
+    // Only recorded, nothing planned or noted: a row all the same, without a bar.
+    expect(cells(row(page, 'ops/bare'))).toEqual(['–', '–', '–', '0:20 h', '0:20 h', '–', 'no hours planned', 'no pace yet']);
+    // The window is named: a year up to today.
+    expect(m.hub.byPathQueries).toEqual([{ since: addDays(m.app.today, -364), until: m.app.today }]);
+    expect(page.querySelector('[data-recorded]')?.textContent).toContain('the last 365 days');
+    // A finished path and one that is gone keep their time, below the table.
+    const others = [...page.querySelectorAll('[data-other]')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
+    expect(others).toEqual([
+      'Rust (finished): work 0:30 h, private –, total 0:30 h',
+      'ops/gone (gone): work –, private 0:00 h, total 0:00 h (entries without a beginning are not counted)',
+    ]);
+    expect(page.querySelector('[data-recorded-gaps]')).toBeNull();
+  });
+
+  it('stays as it was with an engine that does not count it: no question, no column, no word', async () => {
+    const { m, page } = await show([LUA, BARE], false, (x) => (x.hub.byPathRest = RECORDED));
+    expect(m.hub.byPathQueries).toEqual([]);
+    expect(page.querySelectorAll('thead th')).toHaveLength(6);
+    expect(cells(row(page, 'lib/lua'))).toEqual(['8–10 h', '5 h', '3–5 h', '50 % of the plan', 'no pace yet']);
+    expect(page.querySelectorAll('tr[data-path]')).toHaveLength(1);
+    expect(page.querySelector('[data-recorded], [data-recorded-others], [role="alert"]')).toBeNull();
+  });
+
+  it('keeps the table when the recorded time cannot be read, and says so', async () => {
+    const { m, page } = await show(undefined, true, (x) => (x.hub.byPathError = new ApiError(500, 'internal', 'no')));
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain('The recorded time could not be read.');
+    expect(page.querySelectorAll('thead th')).toHaveLength(6);
+    expect(cells(row(page, 'lib/lua'))[1]).toBe('5 h');
+    m.hub.byPathError = null;
+    m.hub.byPathRest = { ...RECORDED, problems: [{ id: 'lib/2026-12-01', file: 'lib/TIME/2026-12-01.md', code: 'time-bad-time', msg: 'x' }] };
+    page.querySelector<HTMLButtonElement>('[role="alert"] button')!.click();
+    await settle();
+    await vi.waitFor(() => expect(page.querySelector('[role="alert"]')).toBeNull());
+    expect(cells(row(page, 'lib/lua'))[2]).toBe('1:00 h');
+    expect(page.querySelector('[data-recorded-gaps]')?.textContent).toContain('recorded time may be missing');
+  });
+
+  it('says it in German with the same figures', async () => {
+    const { m, page } = await show(undefined, true, (x) => (x.hub.byPathRest = RECORDED));
+    await m.app.setLang('de');
+    await settle();
+    expect([...page.querySelectorAll('thead th')].slice(3, 6).map((th) => th.textContent)).toEqual(['Erfasst: Arbeit', 'Erfasst: privat', 'Erfasst: Summe']);
+    expect(cells(row(page, 'lib/lua'))[4]).toBe('1:45 h + 1 ganzer Tag 0:15 h in beiden zugleich läuft noch');
   });
 
   it('says an overrun in words beside the bar, never by colour alone', async () => {

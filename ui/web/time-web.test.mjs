@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkOpsRequest, parseQuery, timeEntriesParams, timeStatsQuery } from '../src/web/hub.ts';
+import { checkOpsRequest, createWebHub, parseQuery, timeEntriesParams, timeStatsQuery } from '../src/web/hub.ts';
 
 /** The answer of the web hub to a query string, as the hub would give it. */
 function judge(query) {
@@ -53,6 +53,27 @@ test('the query of time_stats is a window and an area, judged as the hub judges 
   // the filters of the entries are no keys of the figures
   assert.equal(timeStatsQuery('since=2026-12-01&until=2026-12-01&type=work'), 'unknown query parameter');
   assert.equal(timeStatsQuery('since=2026-12-01%26type%3Dwork&until=2026-12-01'), 'a query value is not plain text');
+});
+
+test('the time per learning path is asked with the window of time_stats and passed on as the engine gave it', async () => {
+  const calls = [];
+  const api = createWebHub({
+    version: '9.9.9',
+    build: null,
+    pinned: { engine: null, lib: null },
+    async call(method, request) {
+      calls.push([method, request === null ? null : JSON.parse(request)]);
+      return { text: JSON.stringify({ kind: 'tasks.time_by_path', paths: [] }), code: null };
+    },
+  });
+  const answer = await api.fetch('/api/tasks/time_by_path?since=2026-01-01&until=2026-12-31');
+  assert.equal(answer.status, 200);
+  assert.equal((await answer.json()).kind, 'tasks.time_by_path');
+  assert.deepEqual(calls, [['time_by_path', { params: { since: '2026-01-01', until: '2026-12-31' } }]]);
+  for (const query of ['', '?since=2026-01-01', '?since=2025-01-01&until=2026-12-31', '?since=2026-01-01&until=2026-01-02&type=work']) {
+    assert.equal((await api.fetch(`/api/tasks/time_by_path${query}`)).status, 400, query);
+  }
+  assert.equal(calls.length, 1);
 });
 
 test('the time operations pass the shape check of ops', () => {

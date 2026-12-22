@@ -23,7 +23,7 @@ import type {
   ContactDocument,
   ContactsExport,
   ContactEntry,
-  Contacts, ReportDocument, ReportEntry, Reports, RuleDocument, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, TimeEntries, TimeEntryItem, TimeStats, TimeStatsPeriod, TimeSum, View, Views } from './contract';
+  Contacts, ReportDocument, ReportEntry, Reports, RuleDocument, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, TimeEntries, TimeEntryItem, TimeByPath, TimeStats, TimeStatsPeriod, TimeSum, View, Views } from './contract';
 import { task } from './fixtures';
 import type { PrintSheet } from './export';
 import type { RemindersMail } from './reminders';
@@ -880,6 +880,26 @@ export class FakeHub {
       problems: [],
       ...this.statsRest,
     } as unknown as TimeStats;
+  }
+  /** What `timeByPath` answers beside its window: the rows of the paths and the problems (as the engine counted them). */
+  byPathRest: Partial<TimeByPath> = {};
+  byPathQueries: Array<{ since: string; until: string }> = [];
+  byPathError: ApiError | null = null;
+  async timeByPath(query: { since: string; until: string }): Promise<TimeByPath> {
+    this.byPathQueries.push({ ...query });
+    if (this.byPathError) throw this.byPathError;
+    const none = { minutes: 0, days: 0, count: 0 };
+    return {
+      kind: 'tasks.time_by_path',
+      schema: 1,
+      since: query.since,
+      until: query.until,
+      totals: { work: none, study: none, total: none, overlap: 0 },
+      paths: [],
+      problems: [],
+      incomplete: [],
+      ...this.byPathRest,
+    } as unknown as TimeByPath;
   }
   async meetings(query: { task?: string; area?: string; since?: string; until?: string; limit?: number; offset?: number }): Promise<Meetings> {
     this.meetingQueries.push({ ...query });

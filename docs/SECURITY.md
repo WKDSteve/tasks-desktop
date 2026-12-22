@@ -1068,6 +1068,10 @@ the source) and writes nothing of a document it refuses. A note of an entry is u
 never as markup. The web variant judges the query the same way (`timeEntriesParams` in `ui/src/web/hub.ts`, tested
 against the same cases).
 
+The recorded time per learning path (`GET /api/tasks/time_by_path?since=&until=&area=`, view Learning time) is guarded
+the same way: a route behind a session, `403 not_for_devices` for a paired phone, the same window and area judged before
+the engine is asked. It tells private study time (`<area>/STUDY/`) beside work, so no phone view may ask for it.
+
 ## Other calendars (`GET` and `POST /api/tasks/calendars`, `GET /api/tasks/calendar_events`)
 
 A source is an `.ics` file of this machine or a published calendar link, per vault and per device (`calendars` in

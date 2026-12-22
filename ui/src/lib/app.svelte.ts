@@ -74,6 +74,7 @@ import type {
   TaskDocument,
   TaskEntry,
   TimeEntries,
+  TimeByPath,
   TimeStats,
   TimeEntryItem,
   TimeImportReport,
@@ -2542,6 +2543,11 @@ export class App {
   /** The figures of the entries of a window of days (`tasks.time_stats`). */
   timeStatsIn(since: string, until: string, signal?: AbortSignal): Promise<TimeStats> {
     return this.env.hub.timeStats({ since, until }, signal).then((doc) => this.learnTimeBook(doc));
+  }
+
+  /** The recorded time per learning path of a window of days (`tasks.time_by_path`, capability `time_by_path`). */
+  timeByPathIn(since: string, until: string, signal?: AbortSignal): Promise<TimeByPath> {
+    return this.env.hub.timeByPath({ since, until }, signal);
   }
 
   /**

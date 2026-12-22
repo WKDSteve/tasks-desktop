@@ -71,6 +71,12 @@ function write(): string[] {
   }
   return made;
 }
+/** Yesterday on the wall of this machine: a day whose entries do not change with the clock. */
+function yesterday(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 const read = (path: string) => readFileSync(join(state().vault, path), 'utf8');
 
 test('next learning step: a card per running path, the safety question, the keys of a card, a mark written to the file', async ({ page }) => {
@@ -139,6 +145,48 @@ test('learning time: planned against done hours, an overrun in words, the sessio
     await expect(os.locator('td').nth(0)).toBeVisible();
     await expectAccessible(page, 'learning time, narrow');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    expect(problems).toEqual([]);
+  } finally {
+    for (const file of made) removeFile(file);
+  }
+});
+
+test('learning time: the recorded time of a path, work and private apart; study time written outside the hub is read again', async ({ page }) => {
+  const made = write();
+  const day = (calendar: 'TIME' | 'STUDY', lines: string[]) => {
+    const file = join(state().vault, A, calendar, `${yesterday()}.md`);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, ['---', `date: ${yesterday()}`, '---', '', ...lines, ''].join('\n'));
+    if (!made.includes(file)) made.push(file);
+  };
+  try {
+    day('TIME', [`- 09:00-10:00 training: LV course {path=${A}/lv-e2e-os#w1}`, '- 10:00-12:00 work: LV other work']);
+    day('STUDY', [`- 09:45-10:30 work: LV reading {path=${A}/lv-e2e-os}`]);
+    const problems = await pair(page, '/#view=learntime');
+    const os = page.locator(`tr[data-path="${A}/lv-e2e-os"]`);
+    const shell = page.locator(`tr[data-path="${A}/lv-e2e-shell"]`);
+    await expect(os.locator('[data-recorded-work]')).toHaveText('1:00 h');
+    await expect(os.locator('[data-recorded-study]')).toHaveText('0:45 h');
+    await expect(os.locator('[data-recorded-total]')).toHaveText(/^1:45 h\s+0:15 h in both at once$/);
+    // the hours done are the ones noted by hand, untouched by the recorded ones
+    await expect(os.locator('td').nth(1)).toHaveText('2 h');
+    await expect(shell.locator('[data-recorded-total]')).toHaveText('–');
+    await expectAccessible(page, 'recorded learning time, light');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expectAccessible(page, 'recorded learning time, dark');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.setViewportSize({ width: 420, height: 900 });
+    await expect(os.locator('[data-recorded-study]')).toBeVisible();
+    await expectAccessible(page, 'recorded learning time, narrow');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    // The study time is in no `rev` of the vault: the hub must see its file change, or it answers with the time it holds.
+    day('STUDY', [`- 09:45-10:30 work: LV reading {path=${A}/lv-e2e-os}`, `- 20:00-20:30 work: LV quoting {path=${A}/lv-e2e-shell}`]);
+    await expect(async () => {
+      await page.reload();
+      await expect(shell.locator('[data-recorded-study]')).toHaveText('0:30 h', { timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
     expect(problems).toEqual([]);
   } finally {
     for (const file of made) removeFile(file);

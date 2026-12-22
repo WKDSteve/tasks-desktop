@@ -689,7 +689,7 @@ export function timeEntriesParams(q: Map<string, string>): Record<string, unknow
 }
 
 /**
- * The question of `time_stats` from its query string (`stats_request` of the hub), or why it is refused: the window of
+ * The question of `time_stats` and `time_by_path` from its query string (`stats_request` of the hub), or why it is refused: the window of
  * `time_entries` and an area, no filter of the entries.
  */
 export function timeStatsQuery(query: string): Record<string, unknown> | string {
@@ -919,6 +919,11 @@ export function createWebHub(deps: HubDeps): WebHub {
         // The figures of the calendar entries of a window (`GET /api/tasks/time_stats`), judged as the hub judges it.
         const params = timeStatsQuery(query);
         return typeof params === 'string' ? errorBody(400, 'bad_query', params) : passOn('time_stats', params);
+      }
+      case 'time_by_path': {
+        // The recorded time per learning path of a window (`GET /api/tasks/time_by_path`), the query as of `time_stats`.
+        const params = timeStatsQuery(query);
+        return typeof params === 'string' ? errorBody(400, 'bad_query', params) : passOn('time_by_path', params);
       }
       case 'meeting': {
         const q = parseQuery(query, ['id']);

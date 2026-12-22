@@ -236,19 +236,21 @@ pub fn touches_backlog(event: &Event, bases: &[PathBuf]) -> bool {
     appkit_hub::fs_watch::hint_for(event, bases, backlog_filter).is_some()
 }
 
-/// Is a change at this path one of the calendar entries (`<area>/TIME/<YYYY-MM-DD>.md`, one file per day, or the folder
-/// `TIME` of an area as a whole)? They are in no `rev` of the engine: a day file written or removed outside the hub
-/// (Neovim, the CLI, a sync, a test) leaves the state of the vault as it was, while the hub holds the figures and the
-/// entries of a window for that state (`time_stats`, `time_entries`). The hub counts such changes and holds those
-/// answers for one count ([`start`], `times`).
+/// Is a change at this path one of the calendar entries (`<area>/TIME/<YYYY-MM-DD>.md`, one file per day, those of the
+/// private study time in `<area>/STUDY/`, or either folder of an area as a whole)? They are in no `rev` of the engine:
+/// a day file written or removed outside the hub (Neovim, the CLI, a sync, a test) leaves the state of the vault as it
+/// was, while the hub holds the figures and the entries of a window for that state (`time_stats`, `time_entries`,
+/// `time_by_path`). The hub counts such changes and holds those answers for one count ([`start`], `times`).
 #[must_use]
 pub fn time_file(relative: &Path, entry: impl FnOnce() -> Entry) -> bool {
     let Some(parts) = parts_of(relative) else {
         return false;
     };
     match parts.as_slice() {
-        [area, "TIME"] => !area.starts_with('.') && entry() != Entry::File,
-        [area, "TIME", name] => !area.starts_with('.') && is_markdown(name) && !ignored_name(name),
+        [area, "TIME" | "STUDY"] => !area.starts_with('.') && entry() != Entry::File,
+        [area, "TIME" | "STUDY", name] => {
+            !area.starts_with('.') && is_markdown(name) && !ignored_name(name)
+        }
         _ => false,
     }
 }
@@ -1007,6 +1009,7 @@ mod tests {
             "lib.nvim/TIME/2026-12-15.md",
             "ALL/TIME/2026-01-01.md",
             "lib.nvim/TIME/UPPER.MD",
+            "lib.nvim/STUDY/2026-12-15.md",
         ] {
             assert!(time_file(Path::new(yes), || Entry::File), "{yes}");
         }
@@ -1014,6 +1017,8 @@ mod tests {
         assert!(time_file(Path::new("lib.nvim/TIME"), || Entry::Gone));
         assert!(time_file(Path::new("lib.nvim/TIME"), || Entry::Folder));
         assert!(!time_file(Path::new("lib.nvim/TIME"), || Entry::File));
+        assert!(time_file(Path::new("lib.nvim/STUDY"), || Entry::Gone));
+        assert!(!time_file(Path::new("lib.nvim/STUDY"), || Entry::File));
         for no in [
             "TIME",
             "TIME/2026-12-15.md",
@@ -1021,6 +1026,8 @@ mod tests {
             "lib.nvim/TIME/notes.txt",
             "lib.nvim/TIME/2026/2026-12-15.md",
             "lib.nvim/ROADMAP/TIME/2026-12-15.md",
+            "lib.nvim/STUDY/notes.txt",
+            "STUDY/2026-12-15.md",
             ".git/TIME/2026-12-15.md",
             "lib.nvim/ROADMAP/tasks/alpha.md",
         ] {
