@@ -140,6 +140,8 @@ describe('the address on this PC', () => {
     await press(root, 'on');
     expect(m.hub.timeFeedOrders).toEqual([{ on: { back: 30, ahead: 90, titles: 'busy' } }]);
     expect(shown(root)).toBe('http://127.0.0.1:41000/feed/1.ics');
+    // what to do with it is said where it is shown
+    expect(root.querySelector('[data-time-feed-outlook]')!.textContent).toBe(timeExportTexts.t(m.app.lang, 'time_feed.outlook'));
     await press(root, 'renew');
     expect(shown(root)).toBe('http://127.0.0.1:41000/feed/2.ics');
     await press(root, 'off');

@@ -136,6 +136,7 @@
           {@render secret(known.netAddress, t('time_feed.net.address'), 'net')}
         {/if}
         <p role="status" data-time-feed-copied>{copied === null ? '' : t(copied === 'yes' ? 'time_feed.copied' : 'time_feed.not_copied')}</p>
+        <p class="muted" data-time-feed-outlook>{t('time_feed.outlook')}</p>
       {/if}
       <TimeWindowFields lang={app.lang} name="time-feed" {wrong} problem="time-feed-problem" bind:back bind:ahead bind:titles />
       {#if wrong !== null}

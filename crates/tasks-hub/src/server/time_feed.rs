@@ -1,6 +1,6 @@
 //! The route of the calendar addresses (`crate::time_feed`): switch the one of a calendar (`?calendar=`; without it the
-//! work time) on or off for the vault the hub reads, and ask for the address. The address is a secret, so the state never holds it; it is told on the word of the person
-//! (`{ "address": true }`) and after it was made.
+//! work time) on or off for the vault the hub reads, and ask for the address. The address is a secret, so the state never
+//! holds it; it is told on the word of the person (`{ "address": true }`) and after it was made.
 //!
 //! Not for devices: a paired phone neither reads the secret nor opens the address to the network. The guard lets no
 //! paired phone through to this route; the handlers refuse one all the same (the second wall).

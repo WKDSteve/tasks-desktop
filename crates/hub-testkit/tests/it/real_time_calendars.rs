@@ -271,10 +271,13 @@ async fn every_calendar_has_a_file_and_an_address_of_its_own_and_follows_the_vau
         "{doc}"
     );
 
-    // a new task and a new meeting arrive at the address and in the file that follows
-    task(&vault, "muster-spaeter", LATER);
-    meeting(&vault, "muster-spaeter", LATER);
+    // a new meeting, then a new task: each alone arrives at its address and in its file that follows
     for (word, address) in [("meetings", &addresses[1]), ("tasks", &addresses[2])] {
+        if word == "meetings" {
+            meeting(&vault, "muster-spaeter", LATER);
+        } else {
+            task(&vault, "muster-spaeter", LATER);
+        }
         fetch_until(address, |t| unfolded(t).contains(LATER)).await;
         let file = out.join(format!("{word}.ics"));
         let deadline = Instant::now() + Duration::from_secs(60);

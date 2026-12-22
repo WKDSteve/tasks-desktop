@@ -1157,7 +1157,8 @@ answer on. All points below hold for each of them.
   for one sender (one device that says nothing leaves the others 6; four of them, or one device with four addresses, still take all), 60 answers
   a minute, and wrong requests are counted apart so that they do not use up those. All addresses of a vault share these
   limits (those of this PC and those of the network apart), so four calendars open no more to anybody than one; a
-  device that fetches all four at the same moment gets two of them and the others when it asks again. The engine is asked only when an entry changed or an hour began.
+  device that fetches all four at the same moment gets two of them and the others when it asks again, and whoever has the address of one can use up the answers of the
+  others there for that minute. The engine is asked only when an entry changed or an hour began.
   Only `GET` and `HEAD`; `ETag` and `Last-Modified` keep a program from fetching the same text again.
 - **What goes in** is the text of the calendar file above: times, and *busy* instead of the titles by default.
 - **What it does not protect against:** the calendar program keeps the address and the entries as it likes, and may
