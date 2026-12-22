@@ -23,6 +23,7 @@ use tasks_hub::server::{
 use tasks_hub::store::RefreshOptions;
 
 use crate::common;
+use crate::vault_sync::{commit_all, git, with_server};
 use common::Sse;
 
 /// The tests of this file run one after the other. Each starts a hub (and an engine, real or fake) of its own and waits
@@ -58,6 +59,8 @@ struct Timing {
     /// Every `snapshot` takes that long (`.fake-snapshot-ms`), from the hub's own first one on. Written before the hub
     /// starts: the indexer of the search reads right away, and a delay written after `rig` may miss that run.
     slow_snapshot_ms: Option<u64>,
+    /// The vault is a git repository with a server and another machine beside it, and the hub follows it.
+    follows: bool,
 }
 
 impl Default for Timing {
@@ -73,6 +76,7 @@ impl Default for Timing {
             can_finish: false,
             n: 0,
             slow_snapshot_ms: None,
+            follows: false,
         }
     }
 }
@@ -102,8 +106,24 @@ fn touch_task(vault: &Path, file: &str) {
 
 async fn rig(name: &str, timing: Timing) -> Rig {
     let dir = unique(name);
-    let vault = dir.to_path_buf();
+    let vault = if timing.follows {
+        dir.join("vault")
+    } else {
+        dir.to_path_buf()
+    };
+    std::fs::create_dir_all(&vault).unwrap();
     set_n(&vault, timing.n);
+    let vault_sync = timing.follows.then(|| {
+        // What the fake engine writes down of its calls is no file of the person.
+        std::fs::write(vault.join(".gitignore"), ".fake-calls*\n").unwrap();
+        with_server(&dir, &vault);
+        let quick = tasks_hub::vault_sync::Timing {
+            every: Duration::from_millis(200),
+            retry: Duration::from_millis(200),
+        };
+        let env = Env::from_pairs([("PATH", std::env::var("PATH").unwrap())]);
+        Arc::new(tasks_hub::vault_sync::VaultSync::from_env(&env).with_timing(quick))
+    });
     if timing.empty_vault_look {
         std::fs::write(vault.join(".fake-areas-none"), "").unwrap();
     }
@@ -125,6 +145,7 @@ async fn rig(name: &str, timing: Timing) -> Rig {
     let control = Secret::generate(TOKEN_BYTES).unwrap();
     let extras = Extras {
         look_at_areas: timing.empty_vault_look || timing.areas_look,
+        vault_sync,
         ..Extras::default()
     };
     let server = start_with(
@@ -239,6 +260,81 @@ async fn a_stream_starts_with_where_it_stands() {
     assert_eq!(doc["seq"], 0);
     assert_eq!(doc["rev"], "rev:000000");
     assert_eq!(doc["instance"], r.server.instance());
+}
+
+/// The whole way of a commit of another machine: the hub fetches it, the files of the vault change, the watcher sees it,
+/// the page is told, and the list is the new one. No restart, no question. A vault that cannot follow says so on the
+/// stream, and the route says why without a folder.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_commit_on_the_server_reaches_the_page_without_a_restart() {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    // The heartbeats of the stream go on whatever happens: the end is a time, not a number of events.
+    let until = tokio::time::Instant::now() + Duration::from_secs(40);
+    let left = || until - tokio::time::Instant::now();
+    let r = rig(
+        "follows",
+        Timing {
+            follows: true,
+            n: 1,
+            ..Timing::default()
+        },
+    )
+    .await;
+    let other = r.vault.with_file_name("other");
+    let mut sse = Sse::open(r.server.addr(), Some(&r.token)).await.unwrap();
+    let first = sse.next(WAIT).await.expect("a hello");
+    assert!(first.starts_with("event: hello\n"), "{first:?}");
+
+    set_n(&other, 2);
+    // What the watcher looks for is a task file.
+    std::fs::create_dir_all(other.join("a.nvim").join("ROADMAP").join("tasks")).unwrap();
+    touch_task(&other, "of-another-machine.md");
+    commit_all(&other, "a task of another machine");
+    git(&other, &["push", "--quiet", "origin", "main"]);
+    loop {
+        let event = sse.next(left()).await.expect("the change reaches the page");
+        if event.starts_with("event: tasks\n") {
+            break;
+        }
+    }
+    let list: Value = serde_json::from_str(&get(&r, "/api/tasks/snapshot").await.body).unwrap();
+    assert_eq!(list["rev"], "rev:000002", "{list}");
+
+    std::fs::write(r.vault.join("mine.md"), "mine\n").unwrap();
+    set_n(&other, 3);
+    commit_all(&other, "another task");
+    git(&other, &["push", "--quiet", "origin", "main"]);
+    let doc = loop {
+        let event = sse.next(left()).await.expect("the page is told");
+        if event.starts_with("event: vault_sync\n") {
+            let reply = get(&r, "/api/tasks/vault_sync").await;
+            assert_eq!(reply.status, 200);
+            let doc: Value = serde_json::from_str(&reply.body).unwrap();
+            if doc["behind"] != 0 {
+                break doc;
+            }
+        }
+    };
+    assert_eq!(doc["state"], "known");
+    assert_eq!(
+        doc["held"],
+        serde_json::json!({ "reason": "changed", "count": 1 })
+    );
+    assert!(doc["looked_at"].as_u64().is_some_and(|at| at > 0), "{doc}");
+    assert_eq!(
+        std::fs::read_to_string(r.vault.join(".fake-n")).unwrap(),
+        "2"
+    );
+}
+
+/// A hub that does not look (or a vault without git) says that there is nothing to follow.
+#[tokio::test]
+async fn a_hub_that_does_not_follow_says_nothing_to_follow() {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    let r = rig("no-follow", Timing::default()).await;
+    let doc: Value = serde_json::from_str(&get(&r, "/api/tasks/vault_sync").await.body).unwrap();
+    assert_eq!(doc["state"], "none");
+    assert_eq!(get(&r, "/api/tasks/vault_sync?x=1").await.status, 400);
 }
 
 /// What `GET /api/tasks/hello` says of the engine: whether it is ready, and the problem.

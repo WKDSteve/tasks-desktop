@@ -878,6 +878,37 @@ name a folder): why there is no answer is one of `no_git`, `not_a_repo`, `no_fol
 `no_remote`, `failed`. The page checks the address and the command again before it shows them. The route needs a
 session and is not released for a paired phone.
 
+## The vault and its git server (`GET /api/tasks/vault_sync`)
+
+The hub looks every three minutes how far the vault is behind `origin` and moves it forward when nothing can be lost
+(README, *The vault follows its server*; the code is `vault_sync.rs`). No request starts it, stops it or gives it an
+argument: the route only says what the last look found.
+
+- **How git runs.** A child of the hub (`appkit_core::child`): the program found on the `PATH` of the start, fixed
+  arguments, no shell, no window, a time limit, a limit for the output. The only values in the arguments are the branch
+  (what `origin/HEAD` names, else `main` or the branch checked out; plain characters only), commit and blob ids git gave, and paths below
+  `_Telemetry/history`. It never asks: `GIT_TERMINAL_PROMPT=0`, no askpass program, `GCM_INTERACTIVE=never`. The login
+  is the one git has on this machine; the hub reads no token.
+- **What of the vault's configuration runs.** Not the hooks (`core.hooksPath` points at nothing for these calls), not
+  `core.fsmonitor`, no housekeeping, no submodule. What does run is what a checkout cannot do without: a `filter` of
+  `.gitattributes` the person has set up, and the credential helper. The vault is a folder the person trusts.
+- **What may change.** `refs/remotes/origin/<branch>` by each look (`FETCH_HEAD` is left alone). The branch, the index
+  and the files only by `git merge --ff-only --no-overwrite-ignore --no-autostash`, and only in a vault without any
+  change, without commits of its own and without a step under way. Git checks each file again before it replaces one. A
+  write of the hub waits while files are replaced, and the move waits for a write that is under way.
+- **The rows of figures** (`_Telemetry/history/*.jsonl`) may be changed, as the hub writes them. A file of them that the
+  server changed too is written first: the rows of the server and each row that exists only here, in the file or in the
+  index, under the lock the engine takes for it, as one rename. Then its entry in the index is set to the version of the
+  server, so git has nothing to do in that file and does not open it. A step that fails puts the entry and the file back
+  (the file only when nobody wrote it since).
+- **What is left.** A program that writes a file of the vault without the hub, in the moment between git's look at that
+  file and its replacement, loses that write, as with a `git pull` by hand. A hub that is killed during the move leaves
+  files of both versions and `index.lock`; it then moves nothing more and says so.
+
+The answer (`hub.vault_sync`) holds words of a fixed set, numbers and a time: no folder, no address of the server, nothing
+git wrote. It needs a session and is not released for a paired phone. The event `vault_sync` of the stream carries
+nothing; it says that there is a new look.
+
 ## Reminders by e-mail (`POST /api/tasks/reminders/mail`)
 
 The view *Reminders* sends a choice of reminders to one e-mail address. The page names task ids and the address

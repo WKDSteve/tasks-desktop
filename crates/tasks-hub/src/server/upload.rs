@@ -705,10 +705,14 @@ pub(super) async fn upload(
     // not wait for it: it goes to an engine process of its own.
     let answered = match &rt.upload_engine {
         Some(engine) => match engine().await {
-            Ok(engine) => engine
-                .call(Calls::Ops, Some(&request))
-                .await
-                .map_err(|e| engine_failure(if device { quiet_for_device(e) } else { e })),
+            Ok(engine) => {
+                // An engine of its own, past the one that waits while the vault is moved forward (`vault_sync::Gated`).
+                let _writing = rt.vault_gate.read().await;
+                engine
+                    .call(Calls::Ops, Some(&request))
+                    .await
+                    .map_err(|e| engine_failure(if device { quiet_for_device(e) } else { e }))
+            }
             Err(why) => {
                 eprintln!("upload: {why}");
                 Err(error_body(

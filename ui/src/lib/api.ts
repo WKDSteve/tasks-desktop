@@ -60,6 +60,7 @@ import { parseRepos, parseSuggestions, type HubRepos, type RepoGroup } from './r
 import { parseIntentAnswer, type IntentAnswer } from './intent';
 import { parseRemindersMail, type RemindersMail } from './reminders';
 import { parseRepoStatus, type RepoStatus } from './repoStatus';
+import { parseVaultSync, type VaultSync } from './vaultSync';
 import type { About } from './about';
 import { ApiError, failure, HubClient, textOf, type Hello, type SnapshotResult as KitSnapshotResult } from 'appkit-ui/client';
 
@@ -669,6 +670,11 @@ export class Hub extends HubClient<Snapshot> {
    */
   async repoStatus(id: string, fresh: boolean): Promise<RepoStatus> {
     return parseRepoStatus(await this.json<unknown>(`/api/tasks/repos/status?id=${encodeURIComponent(id)}${fresh ? '&fresh=1' : ''}`));
+  }
+
+  /** How far the vault lies behind its server, as the hub saw it last (it starts no look). */
+  async vaultSync(): Promise<VaultSync> {
+    return parseVaultSync(await this.json<unknown>('/api/tasks/vault_sync'));
   }
 
   /** A folder as a tile of a group; the answer is the new document. */

@@ -41,6 +41,7 @@
   import { groupsOf, isMenuView, viewMenu, type ViewTabId } from './lib/viewTabMenu';
   import SetupCard from './views/SetupCard.svelte';
   import HubNotice from './views/HubNotice.svelte';
+  import VaultSyncNotice from './views/VaultSyncNotice.svelte';
   import Toast from './views/Toast.svelte';
   import Lazy from './views/Lazy.svelte';
   import { OPTION_SECTIONS, type OptionSection } from './lib/optionSections';
@@ -975,6 +976,7 @@
           <p class="banner" role="status">{t('web.readonly.banner')}</p>
         {/if}
         <HubNotice {app} />
+        <VaultSyncNotice {app} />
         {#if app.cachedAt !== null}
           <p class="banner">{t('state.stale', { age })}</p>
         {/if}

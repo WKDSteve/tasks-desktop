@@ -978,6 +978,8 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         repo_tools
     };
     let repo_status = Arc::new(crate::repos::status::Status::new(Arc::new(repo_tools)));
+    // The vault follows its server, with the same `git`.
+    let vault_sync = Arc::new(crate::vault_sync::VaultSync::from_env(&env));
     // A phone through Tailscale Serve (`tailscale serve` forwards https://<name> to this loopback port): only when the
     // person named the machine; a name that is not one stops the start here, said plainly.
     let tailnet = tailnet_name(&env)?;
@@ -1054,6 +1056,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         testing: Some(Arc::clone(&testing)),
         repos: Some(Arc::clone(&repos)),
         repo_status: Some(Arc::clone(&repo_status)),
+        vault_sync: Some(Arc::clone(&vault_sync)),
         // The mail account of the settings; until it is set up (`ready`) the route of the reminders by e-mail shows the
         // mail and says that it cannot be sent, and the scheduler sends no mail.
         mail: Some(Arc::clone(&mail_account) as Arc<dyn crate::mail::Transport>),

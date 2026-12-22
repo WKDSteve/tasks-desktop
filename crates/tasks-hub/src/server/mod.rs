@@ -85,6 +85,7 @@ mod time;
 mod time_export;
 mod time_feed;
 mod upload;
+mod vault_sync;
 pub use self::upload::DEFAULT_UPLOAD_MAX_BYTES;
 mod vaults;
 
@@ -173,6 +174,8 @@ pub struct Extras {
     /// The state of the repos of the tiles (their checkout, the CI of their newest push: `crate::repos::status`);
     /// none: the route says this hub looks at none.
     pub repo_status: Option<Arc<crate::repos::status::Status>>,
+    /// How the vault follows its server (`crate::vault_sync`); none: this hub does not look, and says nothing of it.
+    pub vault_sync: Option<Arc<crate::vault_sync::VaultSync>>,
     /// The other calendars of this device (`crate::calendars`); none: the routes say this hub keeps none.
     pub calendars: Option<Arc<crate::calendars::Calendars>>,
     /// The calendar entries as an `.ics` file (`crate::time_export`); none: the route says this hub writes none.
@@ -232,6 +235,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         snapshot_root,
         repos,
         repo_status,
+        vault_sync,
         calendars,
         time_export,
         time_feed,
@@ -286,6 +290,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         upload_engine,
         repos,
         repo_status,
+        vault_sync,
         calendars,
         time_export,
         time_feed,
@@ -649,6 +654,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             &r("setup_install"),
             post(self::setup::setup_install).layer(DefaultBodyLimit::max(small)),
         )
+        .route(&r("vault_sync"), get(self::vault_sync::vault_sync))
         .route(&r("repos"), get(self::repos::repos))
         .route(&r("repos/image"), get(self::repos::repo_image))
         .route(&r("repos/suggest"), get(self::repos::repo_suggest))
@@ -843,6 +849,7 @@ mod tests {
                 mail_account: None,
                 meetings: None,
                 repo_status: None,
+                vault_sync: None,
             },
         ))
     }

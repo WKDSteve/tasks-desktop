@@ -319,6 +319,7 @@ async fn rig(name: &str, with_admin: bool) -> Rig {
                 mail_account: None,
                 meetings: None,
                 repo_status: None,
+                vault_sync: None,
                 tailnet: None,
                 push: None,
                 past_the_guard: Vec::new(),

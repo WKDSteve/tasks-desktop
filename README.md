@@ -29,7 +29,8 @@ own: the app is the hub program and your browser. The newest green `main` is the
 - **The engine is the only writer.** The hub never parses or formats
   frontmatter; it talks to tasks.nvim through the versioned documents
   `tasks-export/1` (read) and `tasks-ops/1` (write). Who reads, writes and
-  commits the vault: [docs/diagrams/vault-flow.mmd](docs/diagrams/vault-flow.mmd).
+  commits the vault: [docs/diagrams/vault-flow.mmd](docs/diagrams/vault-flow.mmd). (The one step beside it: the hub
+  brings in commits of the vault's git server, see [The vault follows its server](#the-vault-follows-its-server).)
 - **Loopback only, token always.** Host and Origin are checked, there is no
   data endpoint without a session. See [docs/SECURITY.md](docs/SECURITY.md).
 - **No console window, nothing left behind.** Every program the hub starts is a child bound to it, a program of
@@ -865,6 +866,29 @@ saved. When a hub answers again:
   the old tab. Either way the page goes on where it stood, with what you typed.
 
 A session that the hub of the page itself refuses (it was ended there) still empties the page and asks to pair.
+
+### The vault follows its server
+
+A vault that is a git repository with a remote `origin` gets the commits of other machines only when somebody pulls
+them; until then every figure is old. The hub looks every three minutes (`git fetch` of the one branch) and, when the
+server is ahead, moves the vault forward itself: only forward (`git merge --ff-only`), and only when nothing can be
+lost. What arrives is on the page a moment later, without a restart.
+
+It moves nothing, and a notice above the view says **how many commits** the vault is behind, **why** the hub leaves it
+there and **when** the server answered last, while
+
+- a file of the vault is changed, or new and not committed (ignored files do not count),
+- commits made here are not on the server yet: the hub never rebases, resets, stashes or forces,
+- another branch is checked out, a rebase, merge or the like is under way, or another git holds the index,
+- git refuses the step (for example because it would replace an ignored file).
+
+The rows of figures the hub itself writes (`_Telemetry/history/*.jsonl`) do not count as changed files: they are brought
+together with those of the server line by line, and no row that exists only here is dropped. When the server cannot be
+reached the notice says that the state is **not known**; a vault that is current shows no notice.
+
+On a workstation (`NVIM_MACHINE_ROLE` is anything but empty or `default`) and in a vault whose folder or repository has
+`tricentis` in its name, the hub only looks and says it. A vault without git or without `origin`, the web variant and
+the phone page know nothing of all this. How git is started: [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Look at the current state
 

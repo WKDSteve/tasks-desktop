@@ -39,6 +39,10 @@ pub(super) struct VaultRuntime {
     pub(super) snapshot_root: Option<Arc<PathBuf>>,
     pub(super) repos: Option<Arc<crate::repos::Store>>,
     pub(super) repo_status: Option<Arc<crate::repos::status::Status>>,
+    /// How far the vault lies behind its server.
+    pub(super) vault_sync: tokio::sync::watch::Receiver<crate::vault_sync::Standing>,
+    /// Held while files of the vault are replaced; a write that does not go through `engine` waits for it itself.
+    pub(super) vault_gate: Arc<tokio::sync::RwLock<()>>,
     /// The other calendars of this device; none: this hub keeps none.
     pub(super) calendars: Option<Arc<crate::calendars::Calendars>>,
     /// The calendar entries as an `.ics` file; none: this hub writes none.
@@ -126,6 +130,7 @@ pub(super) struct AppParts {
     pub(super) snapshot_root: Option<Arc<PathBuf>>,
     pub(super) repos: Option<Arc<crate::repos::Store>>,
     pub(super) repo_status: Option<Arc<crate::repos::status::Status>>,
+    pub(super) vault_sync: Option<Arc<crate::vault_sync::VaultSync>>,
     pub(super) calendars: Option<Arc<crate::calendars::Calendars>>,
     /// The calendar entries as an `.ics` file; none: this hub writes none.
     pub(super) time_export: Option<Arc<crate::time_export::TimeExport>>,
@@ -185,6 +190,13 @@ pub(super) fn build_runtime(
     refresh: RefreshOptions,
     app: &AppParts,
 ) -> VaultRuntime {
+    let vault_gate = Arc::new(tokio::sync::RwLock::new(()));
+    let engine = engine.map(|inner| {
+        Arc::new(crate::vault_sync::Gated::new(
+            inner,
+            Arc::clone(&vault_gate),
+        )) as Arc<dyn Engine>
+    });
     let store = SnapshotStore::new(
         engine.clone(),
         crate::store::SHAPE,
@@ -302,6 +314,15 @@ pub(super) fn build_runtime(
             folder.display().to_string(),
         ));
     }
+    // The vault follows its server. A hub that does not look says that there is nothing to follow.
+    let (standing, vault_sync) = tokio::sync::watch::channel(crate::vault_sync::Standing {
+        look: crate::vault_sync::Look::None,
+        looked_at: None,
+    });
+    if let (Some(sync), Some(folder)) = (&app.vault_sync, &folder) {
+        standing.send_replace(crate::vault_sync::Standing::default());
+        jobs.push(Arc::clone(sync).follow(folder.clone(), Arc::clone(&vault_gate), standing));
+    }
     VaultRuntime {
         vault: folder,
         status,
@@ -327,6 +348,8 @@ pub(super) fn build_runtime(
         snapshot_root: app.snapshot_root.clone(),
         repos: app.repos.clone(),
         repo_status: app.repo_status.clone(),
+        vault_sync,
+        vault_gate,
         calendars: app.calendars.clone(),
         time_export: app.time_export.clone(),
         time_feed: app.time_feed.clone(),

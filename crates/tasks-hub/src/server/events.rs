@@ -26,6 +26,9 @@ impl Drop for VisitGuard {
 /// The status of the hub changed after the start: the page reads `hello` again.
 const STATUS_EVENT: &str = "event: status\ndata: {}\n\n";
 
+/// There is a new look at the server of the vault: the page reads `vault_sync` again.
+const VAULT_SYNC_EVENT: &str = "event: vault_sync\ndata: {}\n\n";
+
 /// Resolves when the session of the stream ends; never, for a request that carries none.
 async fn session_ended(end: Option<&SessionEnd>) {
     match end {
@@ -68,6 +71,8 @@ pub(super) async fn events(
     let mut finished = rt.finished.subscribe();
     // A status that came after the start (no area in the vault): the page reads `hello` again.
     let mut late = rt.late_status.watch();
+    // How far the vault lies behind its server; the page reads the state of before the stream by itself.
+    let mut sync = rt.vault_sync.clone();
     let (tx, rx) = mpsc::channel::<Bytes>(16);
     let heartbeat = st.limits.heartbeat;
     let instance = st.instance.clone();
@@ -91,6 +96,7 @@ pub(super) async fn events(
         }
         // The sender goes with the runtime (another vault was chosen): that branch is left alone then.
         let mut late_open = true;
+        let mut sync_open = true;
         let mut ticker =
             tokio::time::interval_at(tokio::time::Instant::now() + heartbeat, heartbeat);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -117,6 +123,14 @@ pub(super) async fn events(
                     Ok(()) => STATUS_EVENT.to_owned(),
                     Err(_) => {
                         late_open = false;
+                        continue;
+                    }
+                },
+                said = sync.changed(), if sync_open => match said {
+                    Ok(()) => VAULT_SYNC_EVENT.to_owned(),
+                    // This hub does not look at the server, or the runtime is gone.
+                    Err(_) => {
+                        sync_open = false;
                         continue;
                     }
                 },

@@ -146,6 +146,7 @@ import type { MenuItem } from 'appkit-ui/menu';
 import { cellDropOps, cellsOf, dropOps, groupsOf, NONE, type Cell, type Derived, type Drop, type Grouping } from './groups';
 import { TodayState } from './state/today.svelte';
 import { GraphState } from './state/graph.svelte';
+import { VaultSyncState } from './state/vaultSync.svelte';
 import { ReposState } from './state/repos.svelte';
 import type { DailyPrefs } from './daily';
 import { parseConflictMode, type ConflictMode } from 'appkit-ui/conflicts';
@@ -944,6 +945,11 @@ export class App {
   get matrixPending(): boolean {
     return this.matrixState.pending;
   }
+  /** How far the vault lies behind its server (its own state: `state/vaultSync.svelte.ts`). */
+  readonly vaultSyncState = new VaultSyncState({
+    asks: () => this.env.mode !== 'web',
+    vaultSync: () => this.env.hub.vaultSync(),
+  });
   /** The repo tiles of this device (their own state: `state/repos.svelte.ts`). */
   readonly reposState = new ReposState({
     repos: () => this.env.hub.repos(),
@@ -7979,7 +7985,10 @@ export class App {
         await this.beforeStreamRetry();
       },
       // What happened while the stream was down.
-      onOpen: () => void this.refresh(),
+      onOpen: () => {
+        void this.refresh();
+        void this.vaultSyncState.read();
+      },
       onMessage: (m) => this.onMessage(m),
       onLost: () => this.lostSession(),
       // The windows a task was detached into share the session of the tab, and with it this one stream.
@@ -8004,6 +8013,11 @@ export class App {
       // What the cache and the exports rest on may be out of date: the classes are asked again with the list.
       this.classesMoved = true;
       void this.refresh();
+      return;
+    }
+    if (message.event === 'vault_sync') {
+      // The hub looked at the server of the vault again.
+      void this.vaultSyncState.read();
       return;
     }
     if (message.event === 'status') {

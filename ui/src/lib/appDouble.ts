@@ -29,6 +29,7 @@ import type { PrintSheet } from './export';
 import type { RemindersMail } from './reminders';
 import { localToday } from './remind';
 import type { RepoStatus } from './repoStatus';
+import type { VaultSync } from './vaultSync';
 import { FALLBACK_BOOK } from './timeTypes';
 
 /** The reads of the tab "Lernpläne" over all paths, by the name of their route. */
@@ -1211,6 +1212,13 @@ export class FakeHub {
     this.vaultCalls.push(`select ${name}`);
     if (this.holdSelect) await this.holdSelect;
     if (this.vaultError) throw this.vaultError;
+  }
+  /** What the hub says of the server of the vault, and how often it was asked. */
+  vaultSyncDoc: VaultSync = { state: 'none', behind: 0, held: null, reason: null, lookedAt: null };
+  vaultSyncAsked = 0;
+  async vaultSync(): Promise<VaultSync> {
+    this.vaultSyncAsked += 1;
+    return this.vaultSyncDoc;
   }
   /** The state of the repos: what was asked (`<id>` or `<id> fresh`), and what the hub answers for an id (none: it fails). */
   statusAsked: string[] = [];

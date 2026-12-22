@@ -43,5 +43,6 @@ mod sheet_run;
 mod testing_link;
 mod ui_files;
 mod usage_log;
+mod vault_sync;
 mod vaults;
 mod write_route;

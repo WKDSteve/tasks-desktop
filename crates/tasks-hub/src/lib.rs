@@ -45,6 +45,7 @@ pub mod testing_link;
 pub mod time_export;
 pub mod time_feed;
 pub mod ui;
+pub mod vault_sync;
 pub mod watch;
 
 pub use appkit_hub::{client, loginitems, usage};

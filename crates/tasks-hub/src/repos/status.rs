@@ -151,7 +151,7 @@ pub fn local_state(text: &str) -> Local {
 }
 
 /// A branch name the page is told: what git allows, without anything that is not a plain character of a name.
-fn plain_branch(name: &str) -> bool {
+pub(crate) fn plain_branch(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 200
         && name
@@ -334,27 +334,26 @@ pub struct SystemTools {
     gh: Option<PathBuf>,
 }
 
+/// The program `name` in the folders of `path` (the value of `PATH`). Only a place a child may be started from (whole,
+/// local, without `..`): an entry the start would refuse must not hide a usable one further on.
+pub(crate) fn program_on(path: Option<&std::ffi::OsStr>, name: &str) -> Option<PathBuf> {
+    let file = if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_owned()
+    };
+    std::env::split_paths(path?)
+        .map(|dir| dir.join(&file))
+        .find(|candidate| appkit_core::child::local_absolute(candidate) && candidate.is_file())
+}
+
 impl SystemTools {
     /// Look for `git` and `gh` in the folders of `path` (the value of `PATH`).
     #[must_use]
     pub fn on_path(path: Option<&std::ffi::OsStr>) -> Self {
-        let find = |name: &str| {
-            let file = if cfg!(windows) {
-                format!("{name}.exe")
-            } else {
-                name.to_owned()
-            };
-            // Only a place a child may be started from (whole, local, without `..`): an entry the start would refuse
-            // must not hide a usable one further on.
-            std::env::split_paths(path?)
-                .map(|dir| dir.join(&file))
-                .find(|candidate| {
-                    appkit_core::child::local_absolute(candidate) && candidate.is_file()
-                })
-        };
         Self {
-            git: find("git"),
-            gh: find("gh"),
+            git: program_on(path, "git"),
+            gh: program_on(path, "gh"),
         }
     }
 

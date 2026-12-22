@@ -6,3 +6,4 @@ flowchart TD
   eng -->|read, write| vault[(Vault)]
   vault -.->|watcher| hub
   vault -->|commit, push| remote[(Git remote)]
+  remote -.->|fast-forward by the hub| vault
