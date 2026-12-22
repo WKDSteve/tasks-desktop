@@ -67,6 +67,13 @@ fn read(dir: &Path, name: &str) -> String {
     std::fs::read_to_string(dir.join(name)).unwrap()
 }
 
+/// Whether the file holds `text` by now, for a loop that waits while the job works. Git replaces a file by removing it
+/// and writing it anew: in between there is none (Windows may refuse to open one that is going), and that is "not yet".
+/// The loop has its own end.
+fn holds(dir: &Path, name: &str, text: &str) -> bool {
+    std::fs::read(dir.join(name)).is_ok_and(|bytes| bytes == text.as_bytes())
+}
+
 pub(crate) fn commit_all(dir: &Path, message: &str) {
     git(dir, &["add", "--all", "--force"]);
     git(dir, &["commit", "--quiet", "-m", message]);
@@ -583,6 +590,17 @@ async fn no_hook_runs_and_the_fetch_of_another_stays() {
     assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "theirs\n");
 }
 
+/// The moment in which git replaces a file is "not yet" for a loop that waits, not the end of its test.
+#[test]
+fn a_file_git_is_replacing_does_not_hold_the_text_yet() {
+    let dir = Scratch::new("replaced");
+    assert!(!holds(&dir, TASK, "two\n"), "no file yet");
+    for (text, there) in [("", false), ("one\n", false), ("two\n", true)] {
+        write(&dir, TASK, text);
+        assert_eq!(holds(&dir, TASK, "two\n"), there, "{text:?}");
+    }
+}
+
 /// The job looks again and again, says what is new, and keeps the time of the last answer when the server is away.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_job_follows_and_keeps_the_time_of_the_last_answer() {
@@ -603,7 +621,7 @@ async fn the_job_follows_and_keeps_the_time_of_the_last_answer() {
 
     r.served(&[(TASK, "two\n")]);
     let until = std::time::Instant::now() + wait;
-    while read(&r.vault, TASK) != "two\n" {
+    while !holds(&r.vault, TASK, "two\n") {
         assert!(std::time::Instant::now() < until, "the job did not follow");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
