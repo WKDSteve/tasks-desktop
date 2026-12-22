@@ -57,7 +57,7 @@ async fn rig(name: &str) -> Rig {
         status: HubStatus {
             engine_ready: true,
             problem: None,
-            capabilities: Vec::new(),
+            capabilities: vec!["meeting_bodies".to_owned()],
         },
         engine: Some(engine),
         policy: Arc::new(AreaPolicy::default()),
@@ -274,4 +274,56 @@ async fn a_bad_query_is_refused_and_a_session_is_needed() {
     .await
     .unwrap();
     assert_eq!(reply.status, 401);
+}
+
+#[tokio::test]
+async fn a_meeting_is_found_by_its_text_and_by_a_word_of_its_transcript() {
+    let r = rig("meetings").await;
+    let folder = r.vault.join("alpha.nvim").join("MEETINGS").join("call");
+    let transcripts = folder.join("assets").join("transcripts");
+    std::fs::create_dir_all(&transcripts).unwrap();
+    std::fs::write(folder.join("call.md"), "x").unwrap();
+    std::fs::write(
+        r.vault.join(".fake-meeting-bodies"),
+        r###"[{ "id": "alpha.nvim/call", "etag": "sha256:1", "title": "Weekly call", "date": "2026-12-01",
+            "file": "alpha.nvim/MEETINGS/call/call.md", "folder": true,
+            "transcript": "assets/transcripts/call.vtt", "body": "## Ergebnis\nresultword", "body_truncated": false }]"###,
+    )
+    .unwrap();
+    // A change of the vault: what was read before the meeting was there does not stand.
+    std::fs::write(r.vault.join(".fake-n"), "3").unwrap();
+    touch(&r.vault, "beside.md");
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let found = loop {
+        let (status, doc) = search(&r, "q=resultword").await;
+        assert_eq!(status, 200, "{doc}");
+        if doc["meetings"]["total"] == 1 {
+            break doc;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the meeting was not found: {doc}"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+    let hit = &found["meetings"]["hits"][0];
+    assert_eq!(hit["id"], "alpha.nvim/call");
+    assert_eq!(hit["title"], "Weekly call");
+    assert_eq!(hit["date"], "2026-12-01");
+    assert!(hit["snippet"]["text"]
+        .as_str()
+        .unwrap()
+        .contains("resultword"));
+    assert_eq!(found["total"], 0, "a meeting is no task: {found}");
+
+    // The transcript is new on the disk; no task and no meeting file changed.
+    std::fs::write(
+        transcripts.join("call.vtt"),
+        "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n<v Ada>spokenword at last</v>\n",
+    )
+    .unwrap();
+    let (_, spoken) = search(&r, "q=spokenword").await;
+    assert_eq!(spoken["meetings"]["total"], 1, "{spoken}");
+    let (_, speaker) = search(&r, "q=webvtt").await;
+    assert_eq!(speaker["meetings"]["total"], 0, "{speaker}");
 }

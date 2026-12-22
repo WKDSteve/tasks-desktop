@@ -516,6 +516,28 @@ describe('App', () => {
     app.stop();
   });
 
+  it('the hits of a search name the meetings of the chosen areas, and a word only a meeting holds is no empty search', async () => {
+    const { app, hub } = make({ token: 't' });
+    hub.doc = snapshot([task('lib.nvim/a')], 'rev:1');
+    await app.start(null);
+    app.capabilities = ['meetings', 'meeting'];
+    const snippet = { text: 'zzz', marks: [[0, 3]], more_before: false, more_after: false };
+    const meetings = { status: 'ready', total: 2, hits: ['lib.nvim/call', 'ui.nvim/other'].map((id) => ({ id, title: `Title ${id}`, date: '2026-12-01', score: 1, snippet })) };
+    app.filter = { ...app.filter, query: 'zzz' };
+    app.textSearch = { query: 'zzz', result: { status: 'ready', indexed: 1, total: 0, hits: [], meetings } } as unknown as App['textSearch'];
+    let body = render(TextHits, { props: { app } }).body;
+    expect(body).toContain('Title lib.nvim/call');
+    expect(body).toContain('Title ui.nvim/other');
+    expect(body).not.toContain(translate(app.lang, 'search.none'));
+    app.filter = { ...app.filter, areas: ['lib.nvim'] };
+    body = render(TextHits, { props: { app } }).body;
+    expect(body).toContain('Title lib.nvim/call');
+    expect(body).not.toContain('Title ui.nvim/other');
+    app.capabilities = [];
+    expect(render(TextHits, { props: { app } }).body).not.toContain('Title lib.nvim/call');
+    app.stop();
+  });
+
   it('an area of the same name wins over an area group', async () => {
     const { app, hub } = make({ token: 't' });
     hub.areaList = [

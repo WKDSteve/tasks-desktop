@@ -499,10 +499,54 @@ pub(super) async fn areas(
     json_response(StatusCode::OK, body.to_string(), None)
 }
 
+fn snippet_json(snippet: &search::Snippet) -> serde_json::Value {
+    json!({
+        "text": snippet.text,
+        "marks": snippet.marks,
+        "more_before": snippet.more_before,
+        "more_after": snippet.more_after,
+    })
+}
+
+/// The meetings of a search, as `search_route` answers them: like the tasks, each with the title and the day.
+fn meetings_json(found: &crate::meeting_search::Found) -> serde_json::Value {
+    let (status, partial) = match found.status {
+        search::Status::Ready { partial, .. } => ("ready", partial),
+        search::Status::Building => ("building", false),
+        search::Status::Failed => ("failed", false),
+    };
+    let hits: Vec<serde_json::Value> = found
+        .outcome
+        .iter()
+        .flat_map(|o| &o.hits)
+        .map(|h| {
+            let head = found.heads.get(&h.id).cloned().unwrap_or_default();
+            let mut hit = json!({
+                "id": h.id,
+                "title": head.title,
+                "score": h.score,
+                "snippet": snippet_json(&h.snippet),
+            });
+            if let Some(date) = head.date {
+                hit["date"] = json!(date);
+            }
+            hit
+        })
+        .collect();
+    json!({
+        "status": status,
+        "partial": partial,
+        "total": found.outcome.as_ref().map_or(0, |o| o.total),
+        "hits": hits,
+    })
+}
+
 /// `GET /api/tasks/search?q=<escaped text>&limit=<1..50>`: the tasks whose
 /// text holds every word of the query, best first, each with a piece of the
 /// text around the match (marks in UTF-16 units). The text comes from the
-/// index the hub keeps; while there is none, `status` says so.
+/// index the hub keeps; while there is none, `status` says so. `meetings` are the
+/// meetings that hold it, in their text or their transcript (with an engine that
+/// hands over their text).
 pub(super) async fn search_route(
     State(st): State<Arc<Shared>>,
     RawQuery(query): RawQuery,
@@ -535,18 +579,13 @@ pub(super) async fn search_route(
                     json!({
                         "id": h.id,
                         "score": h.score,
-                        "snippet": {
-                            "text": h.snippet.text,
-                            "marks": h.snippet.marks,
-                            "more_before": h.snippet.more_before,
-                            "more_after": h.snippet.more_after,
-                        },
+                        "snippet": snippet_json(&h.snippet),
                     })
                 })
                 .collect()
         })
         .unwrap_or_default();
-    let body = json!({
+    let mut body = json!({
         "schema": 1,
         "kind": "hub.search",
         "status": status,
@@ -555,6 +594,10 @@ pub(super) async fn search_route(
         "total": outcome.as_ref().map_or(0, |o| o.total),
         "hits": hits,
     });
+    if let Some(meetings) = &rt.meeting_search {
+        let rev = rt.store.latest().and_then(|c| c.rev.clone());
+        body["meetings"] = meetings_json(&meetings.search(rev, &query, limit).await);
+    }
     json_response(StatusCode::OK, body.to_string(), None)
 }
 

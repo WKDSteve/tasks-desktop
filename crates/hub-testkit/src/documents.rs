@@ -38,6 +38,7 @@
 //! * `.fake-areas-extra`: lines `<area>`, areas the engine knows besides `alpha.nvim`, `beta.nvim` and `secret-area`
 //!   (`areas` lists them); `learn_history` refuses an `areas` naming one it does not know with `not_found`;
 //! * `.fake-meetings`: lines `<id>`, the meetings of the vault: `meeting` answers one of them, `not_found` for others;
+//! * `.fake-meeting-bodies`: the items of `meeting_bodies` as JSON (none: no meeting);
 //! * `.fake-meeting-refused`: every `meeting` is refused with `invalid_argument`, its message naming a file of the vault;
 //! * `.fake-attach-dirs`: written by an `ops` request that carries `attach_dirs` (the folders the hub
 //!   named), as JSON: what reached the engine;
@@ -287,6 +288,15 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             doc["limit"] = json!(1000);
             doc["items"] = json!(items);
             doc["incomplete"] = json!([]);
+        }
+        "meeting_bodies" => {
+            let items: Value = std::fs::read_to_string(vault.join(".fake-meeting-bodies"))
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or_else(|| json!([]));
+            doc["rev"] = json!("rev:cccccc");
+            doc["offset"] = json!(0);
+            doc["items"] = items;
         }
         "groupings" => {
             doc["rev"] = json!("rev:aaaaaa");

@@ -58,6 +58,8 @@ pub(super) struct VaultRuntime {
     pub(super) engine: Option<Arc<dyn Engine>>,
     pub(super) store: Arc<SnapshotStore>,
     pub(super) search: Option<Arc<SearchIndex>>,
+    /// The search over the meetings; none: no vault, or an engine without `meeting_bodies`.
+    pub(super) meeting_search: Option<Arc<crate::meeting_search::MeetingSearch>>,
     pub(super) details: StdMutex<Details>,
     /// The check of the vault, run as a job: at most one at a time, and gone with the vault.
     pub(super) check: StdMutex<CheckJob>,
@@ -280,6 +282,17 @@ pub(super) fn build_runtime(
     let search = engine
         .clone()
         .map(|engine| SearchIndex::new(engine, crate::engine::Calls::Bodies));
+    let meeting_search = match (&engine, &vault) {
+        (Some(engine), Some(vault))
+            if status.capabilities.iter().any(|c| c == "meeting_bodies") =>
+        {
+            Some(crate::meeting_search::MeetingSearch::new(
+                Arc::clone(engine),
+                vault.clone(),
+            ))
+        }
+        _ => None,
+    };
     let folder = vault.clone();
     let mut jobs = Vec::new();
     let late_status = Arc::new(LateStatus::default());
@@ -419,6 +432,7 @@ pub(super) fn build_runtime(
         engine,
         store,
         search,
+        meeting_search,
         details: StdMutex::new(Details::default()),
         check: StdMutex::new(CheckJob::default()),
         check_started: StdMutex::new(None),

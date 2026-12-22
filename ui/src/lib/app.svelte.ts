@@ -7888,7 +7888,7 @@ export class App {
       if (abort.signal.aborted || this.filter.query.trim() !== query) return;
       this.textSearch = { query, result };
       // The hub reads the texts a moment after it starts: ask again.
-      if (result.status === 'building' && attempt < 8) this.scheduleTextSearch(query, attempt + 1);
+      if ((result.status === 'building' || result.meetings?.status === 'building') && attempt < 8) this.scheduleTextSearch(query, attempt + 1);
     } catch {
       if (!abort.signal.aborted && this.filter.query.trim() === query) this.textSearch = null;
     }

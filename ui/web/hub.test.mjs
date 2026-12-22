@@ -432,8 +432,30 @@ test('search finds a word that is only in the text of a task, and marks it in it
       snippet: { text: 'The parser keeps a cache of tokens.', marks: [[19, 24]], more_before: false, more_after: false },
     },
   ]);
-  assert.deepEqual(h.calls.map((c) => c[0]), ['bodies'], 'the texts come from the engine, not from the titles');
+  assert.deepEqual(h.calls.map((c) => c[0]), ['bodies', 'meeting_bodies'], 'the texts come from the engine, not from the titles');
   assert.equal((await find(h, 'missing')).total, 0);
+});
+
+test('search finds a meeting by its title and its text; an engine that hands over none is a failed search of them alone', async () => {
+  const items = [{ id: 'a/call', etag: 'e', title: 'Weekly call', date: '2026-12-01', file: 'a/MEETINGS/call.md', body: 'We ship the cache.', body_truncated: false }];
+  const h = hub({
+    bodies: bodies(() => ({ 'a/alpha': 'Nothing here.' })),
+    meeting_bodies: JSON.stringify({ kind: 'tasks.meeting_bodies', rev: 'r1', offset: 0, items }),
+  });
+  for (const word of ['cache', 'weekly']) {
+    const { total, meetings } = await find(h, word);
+    assert.equal(total, 0, 'a meeting is no task');
+    assert.equal(meetings.status, 'ready');
+    assert.deepEqual(meetings.hits.map((m) => [m.id, m.title, m.date]), [['a/call', 'Weekly call', '2026-12-01']]);
+    assert.deepEqual(marked(meetings.hits[0]).map((m) => m.toLowerCase()), [word]);
+  }
+  assert.equal(h.calls.filter((c) => c[0] === 'meeting_bodies').length, 1, 'read once');
+
+  const refused = { kind: 'tasks.error', code: 'invalid_argument', message: 'unknown method', retryable: false };
+  const without = await find(hub({ bodies: bodies(() => ({ 'a/alpha': 'the cache' })) }, { meeting_bodies: refused }), 'cache');
+  assert.equal(without.status, 'ready');
+  assert.equal(without.total, 1);
+  assert.equal(without.meetings.status, 'failed');
 });
 
 test('case is no difference, one character folds to one, and the marks count in UTF-16 units', async () => {

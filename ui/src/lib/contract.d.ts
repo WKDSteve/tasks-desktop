@@ -10,6 +10,7 @@ export type TasksExport =
   | Order
   | NamedLists
   | Bodies
+  | MeetingBodies
   | Estimate
   | PlanFor
   | PlanCompare
@@ -548,6 +549,45 @@ export type Bodies = Head & {
   items: {
     id: string;
     etag: Etag;
+    /**
+     * The file after the frontmatter, untrusted text.
+     */
+    body: string;
+    body_truncated: boolean;
+  }[];
+  /**
+   * Absent on the last page; where to go on when a page ended early (it holds as many bytes as a page may).
+   */
+  next_offset?: number;
+  incomplete: string[];
+};
+/**
+ * tasks.meeting_bodies (capability `meeting_bodies`): the text of the meeting files, a page at a time by id, for a reader that searches it. A computed occurrence of a series has no file and is none of them; the engine reads no transcript, it names the file. The `rev` is over all meetings.
+ */
+export type MeetingBodies = Head & {
+  kind: "tasks.meeting_bodies";
+  rev: Rev;
+  digest: Digest;
+  total: number;
+  offset: number;
+  limit: number;
+  items: {
+    id: string;
+    etag: Etag;
+    title: string;
+    date?: Date;
+    /**
+     * The file below the vault.
+     */
+    file: string;
+    /**
+     * The meeting is a folder: its transcript is below it.
+     */
+    folder?: true;
+    /**
+     * The transcript as `tasks.meetings` names it: an address, or a file below `assets/transcripts/` of the meeting folder.
+     */
+    transcript?: string;
     /**
      * The file after the frontmatter, untrusted text.
      */
@@ -2044,7 +2084,7 @@ export type TimeIcs = Head & {
   report: TimeIcsReport;
 };
 /**
- * A type the engine knows (see `TimeType`): the only ones `time_add`, `time_set` and an import take.
+ * A type the engine knows (see `TimeType`): the only ones `time_add`, `time_set` and an import take (an undo puts another word back, capability `time_restore`).
  */
 export type TimeKnownType =
   | "work"
@@ -4380,6 +4420,25 @@ export interface ResultEntry {
      */
     xp?: number;
   };
+  /**
+   * `time_add`, `time_set` with `point`: the learning point the entry names now (capability `time_point`). `changed`: the point got its key by this operation (a dry run: would get it), so the path file changed too and `changed_ids` names the path.
+   */
+  linked?: {
+    /**
+     * The learning path, `<area>/<slug>`.
+     */
+    id: string;
+    key: string;
+    /**
+     * The line of the point in the text below the frontmatter.
+     */
+    line: number;
+    changed: boolean;
+    /**
+     * The version of a file: `sha256:` and 16 hex digits of the hash of its bytes.
+     */
+    etag_after?: string;
+  };
   progress?: PathProgress3;
   /**
    * `path_reward`: the level as it is now (capability `path_reward`).
@@ -4649,9 +4708,19 @@ export interface Inverse {
     | "entry_from_item"
     | "entry_to_item";
   /**
-   * `time_add` as the inverse of `time_remove`: the calendar entry as it was, with where it came from (capability `time_ops`); `id` is its day.
+   * `time_add` as the inverse of `time_remove`: the calendar entry as it was, with where it came from (capability `time_ops`); `id` is its day. `extra` and `unknown_type` are what the engine does not know of it (capability `time_restore`): send them back as they are.
    */
-  entry?: {};
+  entry?: {
+    /**
+     * The unknown attributes, `key=value` each.
+     */
+    extra?: string[];
+    /**
+     * `type` is a word the engine does not know.
+     */
+    unknown_type?: true;
+    [k: string]: unknown;
+  };
   /**
    * `node_set` that wrote XP: the XP the point had (capability `xp`).
    */

@@ -274,10 +274,39 @@ export function search(corpus: Corpus, query: Query, limit: number): Outcome {
   return { total: scored.length, hits };
 }
 
-/** One page of the engine's `bodies`, as far as the search needs it. */
+/** The texts of the meetings, and what a hit shows of its meeting. */
+export interface MeetingCorpus {
+  corpus: Corpus;
+  heads: Map<string, { title: string; date?: string }>;
+}
+
+/**
+ * The texts of the meetings (the engine's `meeting_bodies`), each with its title before it, as the Rust hub reads them.
+ * The words of a transcript are not in: the engine names the file only, and this page does not read it for a search.
+ */
+export async function readMeetings(
+  page: (params: { offset: number; limit: number }) => Promise<string>,
+  maxBytes = MAX_INDEX_BYTES,
+): Promise<MeetingCorpus> {
+  const heads: MeetingCorpus['heads'] = new Map();
+  const corpus = await readCorpus(async (params) => {
+    const doc = JSON.parse(await page(params)) as Page;
+    if (params.offset === 0) heads.clear();
+    for (const item of doc.items ?? []) {
+      if (typeof item.id !== 'string') continue;
+      const title = typeof item.title === 'string' ? item.title : '';
+      heads.set(item.id, { title, ...(typeof item.date === 'string' ? { date: item.date } : {}) });
+      item.body = `${title}\n${typeof item.body === 'string' ? item.body : ''}`;
+    }
+    return JSON.stringify(doc);
+  }, maxBytes);
+  return { corpus, heads };
+}
+
+/** One page of the engine's `bodies` (or `meeting_bodies`), as far as the search needs it. */
 interface Page {
   rev?: unknown;
-  items?: Array<{ id?: unknown; body?: unknown }>;
+  items?: Array<{ id?: unknown; body?: unknown; title?: unknown; date?: unknown }>;
   next_offset?: unknown;
 }
 

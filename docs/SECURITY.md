@@ -1548,7 +1548,15 @@ text with `mark` elements; nothing of it is HTML.
 The index is built a moment after the hub starts and follows the changes the
 store reports (the ids that changed are asked for again; a big change builds
 it anew). While there is none, `status` says `building`. It is memory only
-and not written anywhere. It holds the text of every area, as the list does;
+and not written anywhere.
+
+The meetings are searched the same way (`meetings` of the answer, with an engine of the capability `meeting_bodies`): the
+engine hands over their text and names the transcript of each, and the hub reads that one file itself by the rules of
+`GET meeting/transcript` (directly below the meeting's own `assets/transcripts/`, no link out of it, `.vtt`, `.srt`,
+`.txt` or `.md`, at most 4 MiB). These texts are read when a search asks for them and the vault or a transcript changed
+since, 32 MiB of them at most. A paired phone has no search (`not_for_devices`), so no word of a transcript reaches one.
+
+The index holds the text of every area, as the list does;
 what leaves the machine is decided by the data classes (nothing does).
 
 ## The usage count

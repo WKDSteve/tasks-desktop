@@ -411,6 +411,19 @@ export interface SearchResult {
   partial?: boolean;
   total: number;
   hits: SearchHit[];
+  /** The meetings that hold the words; missing: an engine that does not hand over their text (`meeting_bodies`). */
+  meetings?: {
+    status: 'ready' | 'building' | 'failed';
+    partial?: boolean;
+    total: number;
+    hits: MeetingHit[];
+  };
+}
+
+/** A meeting whose text (or, from the hub, transcript) holds the words. */
+export interface MeetingHit extends SearchHit {
+  title: string;
+  date?: string;
 }
 
 export type SnapshotResult = KitSnapshotResult<Snapshot>;

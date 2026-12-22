@@ -264,7 +264,7 @@ test('the worker serves the embedded WASM and refuses a second init', async () =
 // must differ: the time of the answer and the runtime (`engine`: no Neovim in the browser).
 const READ_METHODS = [
   'hello', 'areas', 'snapshot', 'list', 'next', 'links', 'groupings', 'views', 'lists', 'order', 'finished', 'check',
-  'estimate', 'waits', 'plan_compare', 'release_state', 'paths', 'reports',
+  'estimate', 'waits', 'plan_compare', 'release_state', 'paths', 'reports', 'meeting_bodies',
 ];
 const BY_ID = ['task', 'done_preview', 'plan_for', 'task_tree'];
 /** The learning path of the fixture (`tasks.path` takes the id of a path, not of a task). */

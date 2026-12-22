@@ -11,7 +11,7 @@
 
 import { INTENT_MAX_BYTES } from '../lib/intent.ts';
 import type { CallResult } from './engine.ts';
-import { parseQuery as parseSearchQuery, parseRequest, readCorpus, search as searchCorpus, type Corpus } from './search.ts';
+import { parseQuery as parseSearchQuery, parseRequest, readCorpus, readMeetings, search as searchCorpus, type Corpus, type MeetingCorpus, type Query as SearchQuery } from './search.ts';
 import { learnRequest, type LearnRead } from './learnQuery.ts';
 import {
   attachOp,
@@ -1399,6 +1399,36 @@ export function createWebHub(deps: HubDeps): WebHub {
 
   function forgetTexts(): void {
     corpus = null;
+    meetingCorpus = null;
+  }
+
+  /** The texts of the meetings and what a hit shows of each, kept like those of the tasks (`meeting_bodies`). */
+  let meetingCorpus: Promise<MeetingCorpus> | null = null;
+
+  function meetingTexts(): Promise<MeetingCorpus> {
+    if (meetingCorpus) return meetingCorpus;
+    const reading = readMeetings(async (params) => {
+      const r = await engine('meeting_bodies', params);
+      if (r instanceof Response) throw new Error('the engine did not hand over the texts');
+      return r.text;
+    }, deps.maxIndexBytes);
+    meetingCorpus = reading;
+    reading.catch(() => {
+      if (meetingCorpus === reading) meetingCorpus = null;
+    });
+    return reading;
+  }
+
+  /** The meetings of a search, as the Rust hub answers them, but without the words of a transcript (web/search.ts). */
+  async function meetingHits(q: SearchQuery, limit: number): Promise<object> {
+    try {
+      const found = await meetingTexts();
+      const outcome = searchCorpus(found.corpus, q, limit);
+      const hits = outcome.hits.map((h) => ({ ...h, title: '', ...found.heads.get(h.id) }));
+      return { status: 'ready', partial: found.corpus.partial, total: outcome.total, hits };
+    } catch {
+      return { status: 'failed', partial: false, total: 0, hits: [] };
+    }
   }
 
   /**
@@ -1430,6 +1460,7 @@ export function createWebHub(deps: HubDeps): WebHub {
         partial: found.partial,
         total: outcome.total,
         hits: outcome.hits,
+        meetings: await meetingHits(q, request.limit),
       }),
     );
   }

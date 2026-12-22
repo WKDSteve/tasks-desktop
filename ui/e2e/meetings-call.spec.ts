@@ -109,3 +109,41 @@ test('the call of a meeting: its transcript read as lines, the summary taken fro
     if (existsSync(folder)) removeTree(folder, { retries: 10, delay: 100 });
   }
 });
+
+test('the search of the list finds a meeting by a word of its transcript, also of one changed later, and opens its page', async ({ page }) => {
+  const folder = join(state().vault, 'lib.nvim', 'MEETINGS', 'call-e2e-s01');
+  const transcripts = join(folder, 'assets', 'transcripts');
+  mkdirSync(transcripts, { recursive: true });
+  const cue = (words: string): string => `WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n<v Rick>${words}</v>\n`;
+  writeFileSync(
+    join(folder, 'call-e2e-s01.md'),
+    '---\ntitle: Call e2e s01\nstatus: planned\ndate: 2026-11-12\ntranscript: assets/transcripts/call.vtt\n---\n\n## Ergebnis\n\nresults01word\n',
+  );
+  writeFileSync(join(transcripts, 'call.vtt'), cue('spokens01word at last'));
+  try {
+    const problems = await pair(page, '/#view=list');
+    const box = page.getByRole('searchbox', { name: 'Search id and title' });
+    const hits = page.locator('[data-meeting-hits] button');
+    await expect(async () => {
+      await box.fill('');
+      await box.fill('results01word');
+      await expect(hits).toHaveCount(1, { timeout: 3000 });
+    }).toPass({ timeout: WRITE_BUDGET });
+    await box.fill('spokens01word');
+    await expect(hits).toHaveCount(1);
+    await expect(hits).toContainText('Call e2e s01');
+    await expect(hits.locator('mark')).toHaveText('spokens01word');
+    await expectAccessible(page, 'the meetings a search of the list found');
+
+    // the transcript alone changes: the next search reads it
+    writeFileSync(join(transcripts, 'call.vtt'), cue('laters01word instead of the other'));
+    await box.fill('laters01word');
+    await expect(hits).toHaveCount(1);
+    await hits.click();
+    await expect(page.locator('dialog.meeting-page')).toContainText('Call e2e s01');
+    expect(await violations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  } finally {
+    if (existsSync(folder)) removeTree(folder, { retries: 10, delay: 100 });
+  }
+});

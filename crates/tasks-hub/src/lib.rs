@@ -26,6 +26,7 @@ pub mod firststart;
 pub mod keeprunning;
 pub mod loginentry;
 pub mod mail;
+pub mod meeting_search;
 pub mod meetings;
 pub mod net_address;
 pub mod newvault;
