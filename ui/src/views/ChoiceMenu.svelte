@@ -14,6 +14,8 @@
   // fixed in the window, so that a card that scrolls does not cut it; Escape, a press elsewhere and a scroll close it.
   // An entry that cannot be chosen stays in the order of the keyboard and says why: a greyed entry nobody can ask
   // about tells nothing.
+  import { tooltip } from 'appkit-ui/tooltip';
+
   let {
     label,
     hint = undefined,
@@ -101,10 +103,12 @@
 <svelte:document onpointerdown={closeOutside} onfocusin={closeOutside} />
 
 <details class="choice" data-choice={name} bind:open bind:this={details}>
+  <!-- No hint while the choice is open: the popup of the hint is placed when the button gets the focus, below it, and the
+       choice opens at that very spot. With the keyboard's focus it stays, over the entries, and catches every click. -->
   <!-- A summary cannot be `disabled`: switched off it is taken out of the order of the keyboard and does not open. -->
   <summary
     bind:this={summary}
-    data-hint={hint}
+    use:tooltip={open ? '' : (hint ?? '')}
     aria-disabled={disabled ? 'true' : undefined}
     tabindex={disabled ? -1 : undefined}
     onclick={(e) => {

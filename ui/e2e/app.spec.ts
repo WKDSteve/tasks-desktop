@@ -11251,6 +11251,43 @@ const FAKE_STREAM = `
   };
 `;
 
+test('the hint of the buttons Video and Image goes when their choice opens: with the keyboard first, then the mouse, no entry is under it', async ({
+  page,
+}) => {
+  const { float } = await openAttachTask(page, 'Attach hint over choice');
+  const tip = page.locator('#hint-tip');
+  for (const [kind, name, first] of [
+    ['video', 'Video', 'Upload a video'],
+    ['image', 'Image', 'Upload an image'],
+  ] as const) {
+    const button = float.locator(`details[data-choice="${kind}"] > summary`);
+    // The focus comes with Tab: the hint stays while the focus does (the mouse on its way does not take it away).
+    await button.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText(`Attach ${kind === 'video' ? 'a video' : 'an image'} to this task`);
+    await page.keyboard.press('Enter');
+    const entries = page.getByRole('group', { name, exact: true }).getByRole('button');
+    await expect(entries.first()).toBeVisible();
+    await expect(tip).toBeHidden();
+    // Each entry is what a press in its middle meets.
+    const met = await entries.evaluateAll((all) =>
+      all.map((entry) => {
+        const box = entry.getBoundingClientRect();
+        return entry.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      }),
+    );
+    expect(met).not.toContain(false);
+    const chooser = page.waitForEvent('filechooser');
+    await entries.filter({ hasText: first }).click();
+    await chooser;
+    // Closed again the button has its hint back.
+    await expect(button).toHaveAttribute('data-hint', /./);
+  }
+});
+
 for (const scheme of ['light', 'dark'] as const) {
   test(`the detail attaches a file, a video and an image, each into its folder (${scheme}); the hub lets the page use the camera`, async ({ page }) => {
     test.slow();
