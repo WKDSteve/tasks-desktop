@@ -160,6 +160,9 @@ pnpm web:build && PLAYWRIGHT_BROWSERS_PATH="$PWD/node_modules/.cache/ms-playwrig
   5 s: dort bauen andere Programme mit, und dann ist jeder Schritt gleichmäßig langsam (Messwerte im Kommentar der
   Datei). Ein Test, der lokal mehr als 30 s braucht, hat einen Fehler. Die Browsertests laufen in der CI im eigenen Job
   `browser`, `cargo test --workspace` dort mit `RUST_TEST_THREADS=4` (die cli-Tests starten je einen Hub).
+- `pnpm e2e`, `web:e2e` und `e2e:device` heben sich unter Windows selbst auf normale Priorität (`ui/e2e/priority.ts`,
+  geprüft von `e2e/priority.spec.ts`), auch unter `testing ci commit`, das niedrig läuft: ein BelowNormal-Prozess bekommt
+  keine CPU, solange Prozesse normaler Priorität jeden Kern füllen, und dagegen hilft keine längere Wartezeit.
 - `pnpm e2e` gibt jedem Test einen zweiten Versuch (`retries: 1`), aber nur, wenn der erste rot war, während der
   Rechner Verbindungen abbrach (`MACHINE_FAULTS` in `ui/e2e/fixtures.ts`, etwa `ERR_NETWORK_CHANGED`, wenn ein
   WLAN-Adapter neben dem Kabel kommt und geht). Sonst scheitert der zweite Versuch sofort mit "not run again"; der Fehler

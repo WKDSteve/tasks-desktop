@@ -3,6 +3,10 @@
 
 import { defineConfig } from '@playwright/test';
 import { e2ePort, lastRunFile, runOutputDir } from './e2e/port';
+import { normalPriority } from './e2e/priority';
+
+// Before the workers, and what they start: they inherit it.
+normalPriority();
 
 // The device suite (`pnpm e2e:device`): the phone page on a real Android phone over adb, against the hub of the tests
 // (the same global setup as `pnpm e2e`: its own vault, a free port). Without a phone the tests are skipped and say

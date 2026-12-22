@@ -3,7 +3,11 @@
 
 import { defineConfig } from '@playwright/test';
 import { e2ePort, lastRunFile, runOutputDir } from './e2e/port';
+import { normalPriority } from './e2e/priority';
 import { shardOf } from './e2e/shard';
+
+// Before the workers, and what they start: they inherit it.
+normalPriority();
 
 // `--last-failed` reads the last run from one file of this suite (the outputDir is a new one for every run).
 lastRunFile(process.env, 'hub');
