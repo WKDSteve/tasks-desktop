@@ -124,6 +124,31 @@ describe('a calendar entry moved in the hour grid', () => {
     expect(JSON.stringify(ops[0])).toContain('"open":true');
   });
 
+  it('a new length closes an open entry: from its end of now, by the key and by the edge', async () => {
+    // begun 09:00, it is 10:00 now: a quarter hour more ends it at 10:15
+    const open = { ...ENTRY, minutes: 60, open: true } as TimeEntryItem;
+    delete open.end;
+    const closed = { op: 'time_set', id: ENTRY.id, patch: { start: '09:00', end: '10:15' }, if_match: ETAG };
+    let { m, root } = await week([...CAPS, 'time_open_entries'], open);
+    press(entryEl(root), 'ArrowDown', { shiftKey: true, ctrlKey: true });
+    await settle();
+    expect(sent(m)).toEqual([closed]);
+
+    void unmount(mounted!);
+    mounted = undefined;
+    m.app.stop();
+    document.body.replaceChildren();
+    ({ m, root } = await week([...CAPS, 'time_open_entries'], open));
+    const edge = entryEl(root).querySelector(`[data-time-resize="${ENTRY.id}"]`)!;
+    // 12 px are a quarter hour at the zoom of the quarter hours
+    const point = (type: string, y: number): boolean => edge.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 5, clientY: y }));
+    point('pointerdown', 100);
+    point('pointermove', 112);
+    point('pointerup', 112);
+    await settle();
+    expect(sent(m)).toEqual([closed]);
+  });
+
   it('has an edge to pull; without time_ops neither the edge nor a key moves it', async () => {
     let { m, root } = await week();
     expect(entryEl(root).querySelector(`[data-time-resize="${ENTRY.id}"]`)).not.toBeNull();
