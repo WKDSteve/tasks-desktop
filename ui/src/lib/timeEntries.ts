@@ -361,7 +361,8 @@ export function formOf(e: TimeEntryItem): TimeEntryForm {
     area: e.area,
     date: e.date,
     allDay: e.all_day,
-    start: e.start ?? '09:00',
+    // an entry of which only the end is known: the field is empty (and required), so a save never writes a made up beginning
+    start: e.open_start === true ? '' : (e.start ?? '09:00'),
     // a field of a time has no 24:00: the end of the day is shown as 00:00 (and sent as 24:00 again, `entryOf`)
     end: e.end === '24:00' ? '00:00' : (e.end ?? (e.open === true ? '' : '10:00')),
     open: e.open === true,

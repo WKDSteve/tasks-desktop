@@ -169,6 +169,13 @@ describe('the form of an entry', () => {
     expect(patchOf(closed, { ...formOf(closed), end: '10:30' })).toEqual({ start: '09:00', end: '10:30' });
   });
 
+  it('an entry with an open beginning: the field is empty, so no beginning is written that nobody typed', () => {
+    const e = item('Zeit/2026-12-16#1', '2026-12-16', null, '11:00', { all_day: false, open_start: true, end: '11:00' });
+    const form = formOf(e);
+    expect([form.allDay, form.start, form.end]).toEqual([false, '', '11:00']);
+    expect(patchOf(e, { ...form, start: '09:00' })).toEqual({ start: '09:00', end: '11:00' });
+  });
+
   it('lays an open entry out as far as the engine counted it, one line on a day it counts nothing', () => {
     const today = item('Zeit/2026-12-16#1', '2026-12-16', '08:00', null, { all_day: false, open: true, minutes: 90 });
     const gone = item('Zeit/2026-12-15#1', '2026-12-15', '16:00', null, { all_day: false, open: true, minutes: 0 });
