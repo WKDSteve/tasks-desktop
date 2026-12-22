@@ -18,6 +18,9 @@ test('the sign-out button is in every view and ends the session: the page asks f
     await expect(page.getByRole('menubar')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   }
+  // the button of the kit: it says what it does, and is large enough for a pointer
+  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveAttribute('data-hint', /^End this session/);
+  expect((await page.getByRole('button', { name: 'Sign out' }).boundingBox())!.height).toBeGreaterThanOrEqual(24);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'This browser is not paired with the hub' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);

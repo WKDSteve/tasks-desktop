@@ -28,6 +28,7 @@
   import { DOC_LIST, LICENSE, loadDocs, REPO_URL } from './lib/docs';
   import { scrollByKey } from './lib/scrollKeys';
   import ContextMenu from 'appkit-ui/ContextMenu.svelte';
+  import SignOutButton from 'appkit-ui/SignOutButton.svelte';
   import { contextTarget } from 'appkit-ui/contextmenu';
   import { routeHref } from 'appkit-ui/route';
   import { installTaskApart } from './lib/taskApart';
@@ -934,7 +935,7 @@
     {#if app.phase === 'ready' && app.mode !== 'web'}
       <!-- In every view: the bar is the same in all of them. The hub ends the session and its streams; the page then
            shows the pairing state. -->
-      <button type="button" class="sign-out" data-hint={t('hint.ui.session.sign_out')} onclick={() => void app.signOut()}>{t('session.sign_out')}</button>
+      <SignOutButton label={t('session.sign_out')} hint={t('hint.ui.session.sign_out')} onsignout={() => app.signOut()} />
     {/if}
   </header>
 
@@ -1251,14 +1252,6 @@
   }
   .spacer {
     flex: 1;
-  }
-  .sign-out {
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    color: var(--text);
-    padding: 0.15rem 0.6rem;
-    cursor: pointer;
   }
   .conn {
     font-size: 0.8rem;
