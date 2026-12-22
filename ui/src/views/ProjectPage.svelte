@@ -14,6 +14,7 @@
   import { PLAN_STATUSES } from '../lib/planwizard';
   import AddTasksDialog from './AddTasksDialog.svelte';
   import PlanFiles from './PlanFiles.svelte';
+  import ReleaseTargets from './ReleaseTargets.svelte';
   import { shownIcon } from '../lib/icons';
   import ItemCover from './ItemCover.svelte';
   import ItemIcon from './ItemIcon.svelte';
@@ -191,6 +192,8 @@
     {#if closing?.kind === 'project' && closing.id === project.id}{@render closePanel(closing)}{/if}
     <PlanFiles {app} kind="project" id={project.id} />
   </section>
+
+  <ReleaseTargets {app} id={project.id} />
 
   <section class="card" aria-label={t('project.own')}>
     <h3 class="eyebrow">{t('project.own')} ({page.own.length})</h3>

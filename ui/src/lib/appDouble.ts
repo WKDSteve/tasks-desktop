@@ -698,6 +698,14 @@ export class FakeHub {
     const doc = typeof this.activityDoc === 'function' ? (this.activityDoc as (q: ActivityQuery) => unknown)(query) : this.activityDoc;
     return doc as Activity;
   }
+  /** What `release_state` answers; null: the engine refuses. `releaseCalls` counts the questions. */
+  releaseDoc: unknown = null;
+  releaseCalls = 0;
+  async releaseState() {
+    this.releaseCalls += 1;
+    if (this.releaseDoc === null) throw new ApiError(503, 'engine_busy', 'x');
+    return this.releaseDoc as never;
+  }
   async waits() {
     this.waitsCalls += 1;
     return this.waitsDoc as never;

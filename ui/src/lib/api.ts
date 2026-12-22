@@ -42,6 +42,7 @@ import type {
   Paths,
   PlanCompare,
   PlanFor,
+  ReleaseState,
   ReportDocument,
   Reports,
   Result,
@@ -1455,6 +1456,11 @@ export class Hub extends HubClient<Snapshot> {
   /** The open plans side by side (capability `plan_compare`): every figure is the engine's. */
   planCompare(signal?: AbortSignal): Promise<PlanCompare> {
     return this.json<PlanCompare>('/api/tasks/plan_compare', signal ? { signal } : undefined);
+  }
+
+  /** Where the releases of the plans and projects stand (capability `release_state`): every state is the engine's. */
+  releaseState(signal?: AbortSignal): Promise<ReleaseState> {
+    return this.json<ReleaseState>('/api/tasks/release_state', signal ? { signal } : undefined);
   }
 
   /**

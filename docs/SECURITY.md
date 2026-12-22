@@ -743,6 +743,14 @@ the vault (the finished tasks of each plan and the day they were finished), as `
 counts, days, weeks, the day of the last finish, the ids and titles of the open plans. The page asks for it only while the
 comparison is shown, once per state of the vault, and reckons nothing of it.
 
+## The release targets (`GET /api/tasks/release_state`)
+
+A read without parameters like `plan_compare`. The engine looks up the `release:` of the plans and projects of the vault,
+open and finished, and reads the tags of the repositories they name with `git for-each-ref` in the checkouts below
+`REPOS_DIR` (a variable the engine gets already); a repository name is one plain part of a path, checked by the engine.
+Nothing is written, no tag is made. The answer holds ids, titles, repository names and tags, no path. A paired phone does
+not get it (`not_for_devices`).
+
 ## The estimate question (`POST /api/tasks/estimate`)
 
 A read that is a POST, because its question (a list of ids and some assumed efforts and values) is too long for a query.

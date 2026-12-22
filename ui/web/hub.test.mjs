@@ -231,12 +231,12 @@ test('the reads of the tab Lernpläne pass their question to the engine of the s
 });
 
 test('the reads without parameters ask the engine for the method of their name', async () => {
-  const h = hub({ links: '{"l":1}', groupings: '{"g":1}', views: '{"v":1}', lists: '{"s":1}', plan_compare: '{"c":1}' });
-  for (const name of ['links', 'groupings', 'views', 'lists', 'plan_compare']) {
+  const h = hub({ links: '{"l":1}', groupings: '{"g":1}', views: '{"v":1}', lists: '{"s":1}', plan_compare: '{"c":1}', release_state: '{"r":1}' });
+  for (const name of ['links', 'groupings', 'views', 'lists', 'plan_compare', 'release_state']) {
     const r = await h.get(name);
     assert.equal(r.status, 200, name);
   }
-  assert.deepEqual(h.calls.map((c) => c[0]), ['links', 'groupings', 'views', 'lists', 'plan_compare']);
+  assert.deepEqual(h.calls.map((c) => c[0]), ['links', 'groupings', 'views', 'lists', 'plan_compare', 'release_state']);
 });
 
 test('a refusal of the engine keeps its code and gets the status the Rust hub gives it', async () => {

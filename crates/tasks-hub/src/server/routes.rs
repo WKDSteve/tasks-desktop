@@ -1021,6 +1021,21 @@ pub(super) async fn plan_compare(
     }
 }
 
+/// `GET /api/tasks/release_state`: where the release of every plan and project that names one stands (`release:`), as the
+/// engine reads it from the tags of the local checkouts (capability `release_state`). A read without parameters.
+pub(super) async fn release_state(
+    State(st): State<Arc<Shared>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    if let Some(response) = no_query(query.as_deref()) {
+        return response;
+    }
+    match ask(&st, Calls::ReleaseState, None).await {
+        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
+        Err(response) => response,
+    }
+}
+
 /// `GET /api/tasks/enums`: the ranges of the fields (status, kind, prio, value, effort, ...) as the engine names them in
 /// its `hello`, so that the page offers what the engine accepts and keeps no list of its own. A read without
 /// parameters; the engine alone says what the ranges are.

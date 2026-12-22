@@ -1188,6 +1188,7 @@ export function createWebHub(deps: HubDeps): WebHub {
       }
       case 'links':
       case 'plan_compare':
+      case 'release_state':
       case 'groupings':
       case 'views':
       case 'lists': {

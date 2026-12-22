@@ -1166,6 +1166,13 @@ of that range lies after it. Every figure is the engine's `plan_compare` (rule W
 (all, those of a project, those that name one of the chosen areas, those in one of the chosen states, or some picked)
 and sorts them by a column (the choice is kept; the best prio first). A click on a plan opens it with its stages.
 
+**Release.** A plan or project whose file names a release (`release: [lib.nvim@minor]`) shows each target with its state
+as the engine finds it in the tags of the checkouts on this PC (`$REPOS_DIR/<repo>`): *open* (not finished), *tag due*
+(finished, the tag is missing), *tagged* with the tag, or *not checked* (no checkout here; always so in the web variant),
+and the tag to make next. With *All plans* the Plan view lists every target that is not tagged yet, what is due first:
+that is where a finished plan whose tag is missing shows. Read only; needs an engine with the capability `release_state`
+(route `GET /api/tasks/release_state`, not for a paired phone).
+
 The choice *Graph* of the Plan view (kept over a reload) draws the same tasks as a graph: the stages as rows, an arrow
 from each task to the one that waits for it (solid for `blocked_by`, dashed for `after`, thick on the critical path),
 the tasks of a cycle in a row of their own. The arrow keys walk the tasks; the dependencies stand once more as a table

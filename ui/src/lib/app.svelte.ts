@@ -69,6 +69,7 @@ import type {
   LearnNotes,
   PathEntry,
   PlanCompare,
+  ReleaseState,
   Result,
   Snapshot,
   TaskDocument,
@@ -2013,6 +2014,11 @@ export class App {
   /** The open plans side by side (`tasks.plan_compare`): every figure is the engine's. */
   planCompare(signal?: AbortSignal): Promise<PlanCompare> {
     return this.env.hub.planCompare(signal);
+  }
+
+  /** Where the releases of the plans and projects stand (`tasks.release_state`): every state is the engine's. */
+  releaseState(signal?: AbortSignal): Promise<ReleaseState> {
+    return this.env.hub.releaseState(signal);
   }
 
   /** The open learning paths with their progress (`tasks.paths`): every figure is the engine's. */

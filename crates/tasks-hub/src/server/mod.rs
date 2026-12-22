@@ -430,6 +430,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("views"), get(views))
         .route(&r("plan_for"), get(plan_for))
         .route(&r("plan_compare"), get(plan_compare))
+        .route(&r("release_state"), get(release_state))
         .route(&r("check"), get(check_state))
         // The meetings (concept 6): a window of days, one meeting, its invitation and its preview; the writes are `ops`.
         .route(&r("meetings"), get(self::meetings::meetings))

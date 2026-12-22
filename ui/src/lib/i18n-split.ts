@@ -58,6 +58,7 @@ export const LOADS_WITH_VIEWS: Readonly<Record<string, string>> = {
   'plan.': 'the plan view, its graph, files and wizard',
   'project.': 'the project page and tree',
   'reminders.': 'the reminders',
+  'release.': 'the release targets of the plan view and the project page',
   'repos.': 'the repositories',
   'repostatus.': 'the status of the repositories',
   'shortcut.': 'the shortcut dialog',

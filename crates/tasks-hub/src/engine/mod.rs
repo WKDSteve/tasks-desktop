@@ -109,7 +109,7 @@ pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of the contract `tasks-export/1` and `tasks-ops/1`: the table of this app. The seam
 /// reads the flags of each entry; it knows no call by name.
-static SPECS: [MethodSpec; 51] = [
+static SPECS: [MethodSpec; 52] = [
     MethodSpec::bare("hello", "tasks.hello"),
     MethodSpec::bare("snapshot", "tasks.snapshot"),
     MethodSpec::read("list", "tasks.list"),
@@ -195,6 +195,9 @@ static SPECS: [MethodSpec; 51] = [
     // The recorded time per learning path over a window of days (capability `time_by_path`): work and private study
     // apart, and their sum, as the engine counts them. The view Learning time. Never for a phone.
     MethodSpec::read("time_by_path", "tasks.time_by_path"),
+    // Where the release of every plan and project that names one stands (capability `release_state`): the engine reads
+    // the tags of the local checkouts. Never for a phone.
+    MethodSpec::bare("release_state", "tasks.release_state"),
 ];
 
 /// The calls of the tasks engine, by name.
@@ -253,9 +256,10 @@ impl Calls {
     pub const TimeReadIcs: Method = Method::new(&SPECS[48]);
     pub const TimeExportIcs: Method = Method::new(&SPECS[49]);
     pub const TimeByPath: Method = Method::new(&SPECS[50]);
+    pub const ReleaseState: Method = Method::new(&SPECS[51]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 51] = [
+    pub const ALL: [Method; 52] = [
         Self::Hello,
         Self::Snapshot,
         Self::List,
@@ -307,6 +311,7 @@ impl Calls {
         Self::TimeReadIcs,
         Self::TimeExportIcs,
         Self::TimeByPath,
+        Self::ReleaseState,
     ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.
@@ -332,7 +337,7 @@ mod table_tests {
     }
 
     #[test]
-    fn the_calls_without_parameters_are_the_eight_bare_reads() {
+    fn the_calls_without_parameters_are_the_nine_bare_reads() {
         let bare: Vec<_> = Calls::ALL
             .iter()
             .filter(|m| !m.takes_params())
@@ -348,7 +353,8 @@ mod table_tests {
                 "lists",
                 "groupings",
                 "views",
-                "plan_compare"
+                "plan_compare",
+                "release_state"
             ]
         );
     }
@@ -359,6 +365,6 @@ mod table_tests {
             assert_eq!(Calls::parse(m.as_str()), Some(m));
             assert!(m.reply_kind().starts_with("tasks."), "{}", m.as_str());
         }
-        assert_eq!(Calls::ALL.len(), 51);
+        assert_eq!(Calls::ALL.len(), 52);
     }
 }
