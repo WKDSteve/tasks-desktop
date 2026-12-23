@@ -1,36 +1,35 @@
 <script lang="ts">
   // The gaps of one day between its calendar entries, each with a free text field: Enter or the button makes an entry
-  // of it, over exactly that stretch (Stefan's wish of 2026-12-16: a day without holes). The gaps are worked out from the
-  // entries on view (`gaps`, display); the entry is written by the engine like any other (`saveTimeEntry`).
+  // of it, over exactly that stretch (Stefan's wish of 2026-12-16: a day without holes). The gaps are the engine's (`gaps`
+  // of `tasks.time_entries`, capability `time_gaps`), over every entry whatever the filter shows; the entry is written by the engine like any other (`saveTimeEntry`).
   import type { App } from '../lib/app.svelte';
-  import type { TimeEntryItem } from '../lib/contract';
+  import type { TimeGap } from '../lib/contract';
   import { translate, type Key } from '../lib/i18n';
-  import { clockOf, emptyForm, gaps, layoutEntries, type Gap } from '../lib/timeEntries';
+  import { emptyForm } from '../lib/timeEntries';
   import { durationText } from '../lib/timeGrid';
 
-  // `loaded`: the entries of `day` have been read; until then nothing is claimed about its gaps
-  let { app, day, items, loaded = true }: { app: App; day: string; items: readonly TimeEntryItem[]; loaded?: boolean } = $props();
+  // `gaps`: those of the window read, `day` among them; `loaded`: the entries of `day` have been read; until then nothing is claimed about its gaps
+  let { app, day, gaps, loaded = true }: { app: App; day: string; gaps: readonly TimeGap[]; loaded?: boolean } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
-  // every type counts, whatever the calendar's filter shows: a hidden type is still time spent
-  const list = $derived(gaps(layoutEntries(items, [day]).timed.get(day) ?? []));
+  const list = $derived(gaps.filter((g) => g.date === day));
   let saving = $state(false);
   let section: HTMLElement | undefined = $state();
   let heading: HTMLElement | undefined = $state();
   // the stretch just made into an entry: once it has left the list, the focus goes on (not to the page's body)
-  let made: Gap | null = $state(null);
-  const keyOf = (g: Gap): string => `${g.start}-${g.end}`;
-  const spanId = (g: Gap): string => `gap-span-${keyOf(g)}`;
+  let made: TimeGap | null = $state(null);
+  const keyOf = (g: TimeGap): string => `${g.start}-${g.end}`;
+  const spanId = (g: TimeGap): string => `gap-span-${keyOf(g)}`;
 
   $effect(() => {
     if (made === null || !loaded || list.some((g) => keyOf(g) === keyOf(made!))) return;
     const next = list.find((g) => g.start >= made!.end);
     made = null;
-    const input = next === undefined ? null : section?.querySelector<HTMLElement>(`[data-time-gap="${clockOf(next.start)}"] input`);
+    const input = next === undefined ? null : section?.querySelector<HTMLElement>(`[data-time-gap="${next.start}"] input`);
     (input ?? section?.querySelector<HTMLElement>('[data-time-gaps-none]') ?? heading)?.focus();
   });
 
-  async function add(e: SubmitEvent, gap: Gap): Promise<void> {
+  async function add(e: SubmitEvent, gap: TimeGap): Promise<void> {
     e.preventDefault();
     const form = e.currentTarget as HTMLFormElement;
     const field = form.elements.namedItem('text') as HTMLInputElement;
@@ -38,7 +37,7 @@
     if (text === '' || saving || app.refusesKeyWrite()) return;
     saving = true;
     try {
-      const entry = emptyForm(app.timeArea, day, clockOf(gap.start), clockOf(gap.end));
+      const entry = emptyForm(app.timeArea, day, gap.start, gap.end);
       entry.title = text;
       if (await app.saveTimeEntry(entry, null)) {
         field.value = '';
@@ -59,10 +58,10 @@
   {:else}
     <ul>
       {#each list as gap (keyOf(gap))}
-        <li data-time-gap={clockOf(gap.start)}>
+        <li data-time-gap={gap.start}>
           <form onsubmit={(e) => add(e, gap)}>
-            <span class="span" id={spanId(gap)}>{t('time.gaps.span', { from: clockOf(gap.start), to: clockOf(gap.end), length: durationText(gap.end - gap.start) })}</span>
-            <input name="text" type="text" autocomplete="off" spellcheck="true" aria-label={t('time.gaps.field', { from: clockOf(gap.start), to: clockOf(gap.end) })} placeholder={t('time.gaps.text')} readonly={saving} />
+            <span class="span" id={spanId(gap)}>{t('time.gaps.span', { from: gap.start, to: gap.end, length: durationText(gap.minutes) })}</span>
+            <input name="text" type="text" autocomplete="off" spellcheck="true" aria-label={t('time.gaps.field', { from: gap.start, to: gap.end })} placeholder={t('time.gaps.text')} readonly={saving} />
             <button type="submit" aria-disabled={saving ? 'true' : undefined} aria-describedby={spanId(gap)}>{t('time.gaps.add')}</button>
           </form>
         </li>

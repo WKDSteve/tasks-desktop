@@ -4,14 +4,14 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
-import type { TimeEntryItem } from '../lib/contract';
+import type { TimeEntryItem, TimeGap } from '../lib/contract';
 import CalendarView from './CalendarView.svelte';
 
 type Made = ReturnType<typeof make>;
 
 const NOW = new Date('2026-11-20T10:00:00').getTime();
 const TODAY = '2026-11-20';
-const CAPS = ['meetings', 'meeting', 'meeting_ops', 'time_entries', 'time_ops'];
+const CAPS = ['meetings', 'meeting', 'meeting_ops', 'time_entries', 'time_ops', 'time_gaps'];
 
 function entry(n: number, start: string | null, end: string | null, more: Partial<TimeEntryItem> = {}): TimeEntryItem {
   return {
@@ -31,6 +31,9 @@ function entry(n: number, start: string | null, end: string | null, more: Partia
   } as TimeEntryItem;
 }
 
+/** A gap as the engine gives it. */
+const gap = (start: string, end: string, minutes: number, date = TODAY): TimeGap => ({ date, start, end, minutes });
+
 let mounted: ReturnType<typeof mount> | undefined;
 let made: Made | undefined;
 
@@ -48,11 +51,12 @@ async function until(ok: () => boolean): Promise<void> {
 
 const press = (el: Element, key: string): boolean => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 
-async function day(items: TimeEntryItem[]): Promise<{ m: Made; root: HTMLElement }> {
+async function day(items: TimeEntryItem[], gaps: TimeGap[] = [], caps = CAPS): Promise<{ m: Made; root: HTMLElement }> {
   const m = make({ token: 't', now: NOW });
   made = m;
-  m.hub.capabilities = CAPS;
+  m.hub.capabilities = caps;
   m.hub.timeItems = items;
+  m.hub.timeGaps = gaps;
   m.hub.doc = snapshot([]);
   await m.app.start(null);
   const root = document.createElement('div');
@@ -87,13 +91,19 @@ describe('the gaps of a day', () => {
     expect(root.querySelector('[data-time-gaps-open]')).not.toBeNull();
   });
 
-  it('lists the stretches between the entries, whatever type filter is set', async () => {
+  it('has no button with an engine that gives no gaps: the page works none out', async () => {
+    const { root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')], [], CAPS.filter((c) => c !== 'time_gaps'));
+    expect(root.querySelector('[data-time-new]')).not.toBeNull();
+    expect(root.querySelector('[data-time-gaps-open]')).toBeNull();
+  });
+
+  it('lists the gaps the engine gives for the day, whatever type filter is set, and none of another day', async () => {
     const { root } = await day([
       entry(1, '09:00', '10:00'),
       entry(2, '09:30', '10:30', { type: 'away' }),
       entry(3, '13:00', '14:00'),
       entry(4, '15:00', '16:00', { type: 'break' }),
-    ]);
+    ], [gap('10:30', '13:00', 150), gap('14:00', '15:00', 60), gap('08:00', '08:30', 30, '2026-11-19')]);
     const type = root.querySelector<HTMLSelectElement>('[data-calendar-time-type]')!;
     type.value = 'work';
     type.dispatchEvent(new Event('change', { bubbles: true }));
@@ -107,7 +117,7 @@ describe('the gaps of a day', () => {
   });
 
   it('makes an entry over exactly the gap from the text, and nothing from an empty text', async () => {
-    const { m, root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')]);
+    const { m, root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')], [gap('10:00', '11:00', 60)]);
     await open(root);
     const row = root.querySelector<HTMLElement>('[data-time-gap="10:00"]')!;
     const input = row.querySelector<HTMLInputElement>('input')!;
@@ -122,14 +132,8 @@ describe('the gaps of a day', () => {
     expect(added(m)[0]!.entry).toMatchObject({ type: 'work', start: '10:00', end: '11:00', title: 'Slack messages' });
   });
 
-  it('has no gap after an open entry, and the gap before it stays', async () => {
-    const { root } = await day([entry(1, '08:00', '08:30'), entry(2, '09:00', null, { open: true, minutes: 30 }), entry(3, '14:00', '15:00')]);
-    await open(root);
-    expect([...root.querySelectorAll<HTMLElement>('[data-time-gap]')].map((r) => r.dataset.timeGap)).toEqual(['08:30']);
-  });
-
   it('refuses a text aloud while another write runs, and keeps it in the field', async () => {
-    const { m, root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')]);
+    const { m, root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')], [gap('10:00', '11:00', 60)]);
     await open(root);
     const row = root.querySelector<HTMLElement>('[data-time-gap="10:00"]')!;
     const input = row.querySelector<HTMLInputElement>('input')!;
@@ -143,7 +147,7 @@ describe('the gaps of a day', () => {
   });
 
   it('keeps the field focusable while it saves (readonly, aria-disabled, not disabled) and names the button by its stretch', async () => {
-    const { root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')]);
+    const { root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')], [gap('10:00', '11:00', 60)]);
     await open(root);
     const row = root.querySelector<HTMLElement>('[data-time-gap="10:00"]')!;
     const button = row.querySelector('button')!;
@@ -155,14 +159,14 @@ describe('the gaps of a day', () => {
   });
 
   it('says nothing about the gaps of a day that is not read yet', async () => {
-    const { root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')]);
+    const { root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')], [gap('10:00', '11:00', 60)]);
     await open(root);
     expect(root.querySelector('[data-time-gaps]')!.getAttribute('aria-busy')).toBe('false');
     expect(root.querySelector('[data-time-gaps-none]')).toBeNull();
   });
 
   it('moves the focus on once the gap is an entry: to the sentence when none is left', async () => {
-    const { m, root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')]);
+    const { m, root } = await day([entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00')], [gap('10:00', '11:00', 60)]);
     await open(root);
     const row = root.querySelector<HTMLElement>('[data-time-gap="10:00"]')!;
     const input = row.querySelector<HTMLInputElement>('input')!;
@@ -170,6 +174,7 @@ describe('the gaps of a day', () => {
     input.value = 'Slack messages';
     // the hub's next answer holds the new entry
     m.hub.timeItems = [entry(1, '09:00', '10:00'), entry(3, '10:00', '11:00', { title: 'Slack messages' }), entry(2, '11:00', '12:00')];
+    m.hub.timeGaps = [];
     submit(row);
     await until(() => added(m).length > 0);
     await until(() => root.querySelector('[data-time-gaps-none]') !== null);
@@ -178,13 +183,14 @@ describe('the gaps of a day', () => {
 
   it('keeps the text typed in another gap while one is made, and the focus moves on to it', async () => {
     const items = [entry(1, '09:00', '10:00'), entry(2, '11:00', '12:00'), entry(3, '13:00', '14:00')];
-    const { m, root } = await day(items);
+    const { m, root } = await day(items, [gap('10:00', '11:00', 60), gap('12:00', '13:00', 60)]);
     await open(root);
     const first = root.querySelector<HTMLElement>('[data-time-gap="10:00"]')!;
     const second = root.querySelector<HTMLElement>('[data-time-gap="12:00"]')!;
     second.querySelector<HTMLInputElement>('input')!.value = 'still typing';
     first.querySelector<HTMLInputElement>('input')!.value = 'Slack messages';
     m.hub.timeItems = [...items, entry(4, '10:00', '11:00', { title: 'Slack messages' })];
+    m.hub.timeGaps = [gap('12:00', '13:00', 60)];
     submit(first);
     await until(() => added(m).length > 0);
     await until(() => root.querySelector('[data-time-gap="10:00"]') === null);

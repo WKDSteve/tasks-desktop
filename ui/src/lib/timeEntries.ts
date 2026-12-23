@@ -159,7 +159,7 @@ export function layoutEntries<E extends Laid = TimeEntryItem>(
     }
     const start = minutesOf(e.start);
     // an open entry (no end, capability `time_open_entries`) lasts as far as the engine counted it: up to now on its
-    // own day, nothing on another; the gaps and the joints of the form ask for it, the grid draws one line (`line`)
+    // own day, nothing on another; the joints of the form ask for it, the grid draws one line (`line`)
     const end = e.open === true && start !== null ? Math.min(24 * 60, start + Math.max(1, e.minutes)) : minutesOf(e.end);
     if (start === null || end === null || end <= start) continue;
     const list = byDay.get(e.date) ?? [];
@@ -186,36 +186,6 @@ export function layoutEntries<E extends Laid = TimeEntryItem>(
  */
 export function holdsOpen(doc: { open?: true; totals?: readonly { open?: true }[] } | null): boolean {
   return doc !== null && (doc.open === true || (doc.totals ?? []).some((s) => s.open === true));
-}
-
-/** The shortest gap the list of a day shows, in minutes: every stretch of a minute or more (chosen by Stefan, 2026-12-16). */
-export const MIN_GAP = 1;
-
-/** A stretch of a day no entry covers, in minutes of the day. */
-export interface Gap {
-  start: number;
-  end: number;
-}
-
-/**
- * The gaps of one day between its timed entries, as laid out for the grid (`layoutEntries`, so an entry has the end the
- * grid gives it). This is display, not a rule: the same geometry as the columns of overlapping entries, from what the
- * page already shows; the entry a gap becomes is written by the engine. Only gaps between two entries count (none
- * before the first or after the last); overlapping or touching entries leave none; day-long entries are not in `placed`.
- * An open entry ends the search: the gap before it stays, nothing after its beginning is one.
- */
-export function gaps(placed: readonly (Pick<PlacedEntry, 'start' | 'end'> & { entry?: { open?: boolean } })[], least = MIN_GAP): Gap[] {
-  const out: Gap[] = [];
-  const sorted = [...placed].sort((a, b) => a.start - b.start || a.end - b.end);
-  let reach = -1;
-  for (const p of sorted) {
-    if (reach >= 0 && p.start - reach >= least) out.push({ start: reach, end: p.start });
-    // an open entry has no end of its own (the grid counts it up to now): nothing after its beginning is a gap, or the
-    // list would move with the clock and a new entry would lie over the one still running
-    if (p.entry?.open === true) break;
-    reach = Math.max(reach, p.end);
-  }
-  return out;
 }
 
 /**
@@ -294,7 +264,7 @@ export interface TimeNear {
 export type Joint = { at: number } | { why: 'none' | 'inside' | 'open' | 'start' };
 
 /**
- * The entry before a beginning, for "join the one before" (display, like `gaps`: the same laid out entries of the day,
+ * The entry before a beginning, for "join the one before" (display: the same laid out entries of the day as in the grid,
  * the one being edited left out by its id): the end of the entry that ends last at or before `start`. A beginning inside
  * another entry has none (no silent jump to what lies before that one), and an open entry before it cannot be joined
  * (it has no end yet).
@@ -303,7 +273,7 @@ export function previousEnd(placed: readonly PlacedEntry[], selfId: string | nul
   if (start === null) return { why: 'start' };
   const others = placed.filter((p) => p.entry.id !== selfId);
   if (others.some((p) => p.start <= start && start < p.end)) return { why: 'inside' };
-  // an open entry that began at or before the beginning has no end: nothing after it is joined (as `gaps` stops there)
+  // an open entry that began at or before the beginning has no end: nothing after it is joined (the engine's gaps stop there too)
   if (others.some((p) => p.entry.open === true && p.start <= start)) return { why: 'open' };
   const before = others.filter((p) => p.end <= start).sort((a, b) => b.end - a.end || b.start - a.start)[0];
   if (before === undefined) return { why: 'none' };

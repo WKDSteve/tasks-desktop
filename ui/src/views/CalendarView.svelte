@@ -189,7 +189,7 @@
   const canNewTime = $derived(app.canEditTime && !app.locked);
   // not `locked`: the list of gaps stays on view while a write of it runs (it would be torn down and drawn anew, with the
   // text of the other rows and the focus gone)
-  const canGaps = $derived(app.canEditTime && !app.readOnly);
+  const canGaps = $derived(app.canEditTime && app.can('time_gaps'));
   // Another page from disk that supplies calendar entries (casedesk-web) gets its own button; none answered: no button.
   // Asked when the layer is shown, and again when it is switched on.
   $effect(() => {
@@ -602,7 +602,7 @@
           <button type="button" data-time-new onclick={() => newTime(mode === 'month' ? (chosen ?? app.today) : anchor)}>
             {t('time.new')}
           </button>
-          {#if mode === 'day' && showTime}
+          {#if mode === 'day' && showTime && canGaps}
             <button type="button" data-time-gaps-open aria-pressed={showGaps} aria-controls={showGaps ? 'time-gaps' : undefined} onclick={() => (showGaps = !showGaps)}>{t('time.gaps')}</button>
           {/if}
           <button type="button" data-time-import-open onclick={() => app.openTimeImport()}>{t('time.import')}</button>
@@ -629,7 +629,7 @@
     <ForeignCalendars {app} {days} items={timeDoc?.items ?? []} />
     {#if (showTime || studyOn) && app.canTimeEntries}<TimeLegend {app} study={studyOn} />{/if}
     {#if showGaps && mode === 'day' && showTime && canGaps}
-      <Lazy {app} load={() => import('./TimeGaps.svelte')} extra={{ day: anchor, items: timeDoc?.items ?? [], loaded: timeRead === `${days[0]}..${days[days.length - 1]}` }} />
+      <Lazy {app} load={() => import('./TimeGaps.svelte')} extra={{ day: anchor, gaps: timeDoc?.gaps ?? [], loaded: timeRead === `${days[0]}..${days[days.length - 1]}` }} />
     {/if}
     <p class="help">{hourly ? t('calendar.grid_help') : t('calendar.help')}</p>
     {#if timeDoc?.truncated || studyDoc?.truncated}<p class="help cut" data-time-cut>{t('time.cut')}</p>{/if}

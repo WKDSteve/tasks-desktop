@@ -23,7 +23,7 @@ import type {
   ContactDocument,
   ContactsExport,
   ContactEntry,
-  Contacts, ReportDocument, ReportEntry, Reports, RuleDocument, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, TimeEntries, TimeEntryItem, TimeByPath, TimeStats, TimeStatsPeriod, TimeSum, View, Views } from './contract';
+  Contacts, ReportDocument, ReportEntry, Reports, RuleDocument, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, TimeEntries, TimeEntryItem, TimeByPath, TimeGap, TimeStats, TimeStatsPeriod, TimeSum, View, Views } from './contract';
 import { task } from './fixtures';
 import { HubPrefs } from './hubPrefs';
 import type { PrintSheet } from './export';
@@ -864,6 +864,8 @@ export class FakeHub {
   /** The calendar entries that are no meetings the double holds, and the sums it answers with (as the engine counted). */
   timeItems: TimeEntryItem[] = [];
   timeSums: TimeSum[] = [];
+  /** The gaps between them, as the engine gives them (capability `time_gaps`); study time has none. */
+  timeGaps: TimeGap[] = [];
   /** The same of the private study time (`calendar: 'study'`), of which no type counts as work time. */
   studyItems: TimeEntryItem[] = [];
   studySums: TimeSum[] = [];
@@ -885,6 +887,7 @@ export class FakeHub {
       items,
       sums: (study ? this.studySums : this.timeSums).filter((x) => (x.date ?? '') >= query.since && (x.date ?? '') <= query.until),
       totals: [],
+      ...(this.capabilities?.includes('time_gaps') ? { gaps: study ? [] : this.timeGaps.filter((g) => g.date >= query.since && g.date <= query.until) } : {}),
       problems: [],
       incomplete: [],
     } as unknown as TimeEntries;

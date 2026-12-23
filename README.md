@@ -499,7 +499,9 @@ of Worktime is always there too: it ends the running entry (an open one first), 
 of the entry of today begun last. The calendar shows them as the layer **Time** (a switch and a type filter in its bar): in the week
 and the day a lane at the left of each column beside the meetings (in the plan of Worktime the whole column; away and breaks dashed), the day-long ones in the bar
 above, the sums under the name of the day; in the month a chip of a day-long entry and the work of the day. *New entry*
-opens the form of an entry, *Import entries ...* the import of a file (casedesk writes one with
+opens the form of an entry, *Gaps of the day* (in the day) lists the stretches between the entries that none covers, each
+with a field that makes an entry of it (the engine finds the gaps, over every type whatever the filter shows; capability
+`time_gaps`, without it there is no such button), *Import entries ...* the import of a file (casedesk writes one with
 `:Cases worklog blocks`). Not for a phone. In the page opened from disk, casedesk-web (its view of the work time)
 hands the entries in directly: the page asks with the entries and the dry run, and writes after a yes (`docs/SECURITY.md`,
 requests of another page); the area, `Zeit` for casedesk, has to exist as a folder of the vault. The other way round,
