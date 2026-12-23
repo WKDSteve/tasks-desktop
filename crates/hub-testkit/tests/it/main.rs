@@ -28,6 +28,7 @@ mod real_calendars;
 mod real_engine;
 mod real_events;
 mod real_history;
+mod real_lists;
 mod real_meetings;
 mod real_promote_across;
 mod real_series_schedule;

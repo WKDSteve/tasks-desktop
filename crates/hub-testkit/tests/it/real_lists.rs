@@ -1,0 +1,574 @@
+//! The lists of a phone against the real engine, over a copy of the fixture vault (appkit `MOB-02`, decision of
+//! 2026-12-06: the class is per list, in `list.md`). The engine says the class of every list (`internal` where `list.md`
+//! has none); the hub gives a phone the lists of `public` and `internal` and treats every other value as `private`. The
+//! cut holds on every way: the lists, one list, the writes and the photo of an entry, also when the class changes while
+//! a photo is on its way.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
+use hub_testkit::engine_home::{engine_env, settle};
+use hub_testkit::patient;
+use hub_testkit::scratch::Scratch;
+use serde_json::{json, Value};
+use tasks_hub::classes::{AreaPolicy, Class, Entry};
+use tasks_hub::config::{Env, FileConfig, TasksSettings};
+use tasks_hub::discovery::{discover, SetupProblem};
+use tasks_hub::engine::{probe, CliEngine, Engine};
+use tasks_hub::meetings::MeetingFiles;
+use tasks_hub::server::{start_with, Extras, HubStatus, Limits, ServerConfig};
+
+/// The public key a paired phone names (any valid P-256 point; the tests of the guard take the same).
+const DEVICE_KEY: &str = "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5";
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+fn fixture() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("e2e")
+        .join("fixture")
+        .join("vault")
+}
+
+async fn engine(vault: &Path, home: &Scratch) -> Option<Arc<CliEngine>> {
+    let file = FileConfig {
+        vault: Some(vault.to_path_buf()),
+        app: TasksSettings {
+            extra_areas: ["ALL", "nvim-config"]
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect(),
+            ..TasksSettings::default()
+        },
+        ..FileConfig::default()
+    };
+    let setup = match discover(&file, &Env::from_process()).await {
+        Ok(s) => s,
+        Err(
+            p @ (SetupProblem::NvimNotFound { .. }
+            | SetupProblem::NvimTooOld { .. }
+            | SetupProblem::NvimProbeFailed(_)
+            | SetupProblem::EngineNotFound { .. }
+            | SetupProblem::LibNotFound { .. }),
+        ) => {
+            assert!(
+                std::env::var_os("TASKS_DESKTOP_REQUIRE_ENGINE").is_none(),
+                "the engine is required but not usable: {p}"
+            );
+            eprintln!("skipped: {p}");
+            return None;
+        }
+        Err(other) => panic!("{other}"),
+    };
+    let engine = CliEngine::new(tasks_hub::engine::cli_config_from_setup(
+        &setup,
+        engine_env(home),
+    ));
+    let info = probe(&engine).await.expect("the engine answers hello");
+    if !info.capabilities.iter().any(|c| c == "checklist_class") {
+        assert!(
+            std::env::var_os("TASKS_DESKTOP_REQUIRE_ENGINE").is_none(),
+            "the engine gives no class per list: engine.lock names an older one than the checkout"
+        );
+        eprintln!("skipped: the engine has no checklist_class");
+        return None;
+    }
+    Some(Arc::new(engine))
+}
+
+fn policy() -> AreaPolicy {
+    let mut areas = std::collections::BTreeMap::new();
+    for (area, class) in [
+        ("lib.nvim", Class::Public),
+        ("cascade.nvim", Class::Private),
+    ] {
+        areas.insert(area.to_owned(), Entry { class, repo: None });
+    }
+    AreaPolicy::new(areas).unwrap()
+}
+
+/// A hub, the session of the PC and the token of a paired phone.
+struct Rig {
+    port: u16,
+    origin: String,
+    pc: String,
+    phone: String,
+}
+
+impl Rig {
+    async fn call(&self, who: &str, method: &str, path: &str, body: &str) -> (u16, Value) {
+        let reply = patient::request(
+            self.port,
+            method,
+            path,
+            &[
+                ("Authorization", who),
+                ("Origin", &self.origin),
+                ("Content-Type", "application/json"),
+            ],
+            body,
+        )
+        .await
+        .unwrap();
+        (
+            reply.status,
+            serde_json::from_str(&reply.body).unwrap_or(Value::Null),
+        )
+    }
+
+    /// The PC makes something through `ops`; it must work.
+    async fn pc_op(&self, op: Value) -> Value {
+        let (status, doc) = self
+            .call(
+                &self.pc,
+                "POST",
+                "/api/tasks/ops",
+                &json!({ "ops": [op] }).to_string(),
+            )
+            .await;
+        assert_eq!(status, 200, "{doc}");
+        assert_eq!(doc["results"][0]["ok"], true, "{doc}");
+        doc["results"][0].clone()
+    }
+
+    async fn phone_op(&self, op: Value) -> (u16, Value) {
+        self.call(
+            &self.phone,
+            "POST",
+            "/api/tasks/ops",
+            &json!({ "client_op_id": "c-1", "ops": [op] }).to_string(),
+        )
+        .await
+    }
+
+    async fn phone_get(&self, path: &str) -> (u16, Value) {
+        self.call(&self.phone, "GET", path, "").await
+    }
+
+    async fn upload(&self, id: &str, kind: &str, name: &str) -> (u16, Value) {
+        let reply = patient::request(
+            self.port,
+            "POST",
+            &format!("/api/tasks/upload?id={id}&exact=1&kind={kind}"),
+            &[
+                ("Authorization", &self.phone),
+                ("Origin", &self.origin),
+                ("Content-Type", "application/octet-stream"),
+                ("X-Upload-Name", name),
+            ],
+            hub_testkit::media::body_for(name),
+        )
+        .await
+        .unwrap();
+        (
+            reply.status,
+            serde_json::from_str(&reply.body).unwrap_or(Value::Null),
+        )
+    }
+}
+
+async fn pair(port: u16, control: &Secret, origin: &str, device: bool) -> String {
+    let auth = format!("Bearer {}", control.to_hex());
+    let reply = patient::request(
+        port,
+        "POST",
+        "/api/control/pair",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &auth),
+        ],
+        "{}",
+    )
+    .await
+    .unwrap();
+    let code = serde_json::from_str::<Value>(&reply.body).unwrap()["code"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (path, body) = if device {
+        (
+            "/auth/device/pair",
+            json!({ "code": code, "name": "Phone", "key": DEVICE_KEY }).to_string(),
+        )
+    } else {
+        ("/auth/exchange", json!({ "code": code }).to_string())
+    };
+    let reply = patient::request(
+        port,
+        "POST",
+        path,
+        &[("Content-Type", "application/json"), ("Origin", origin)],
+        &body,
+    )
+    .await
+    .unwrap();
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    format!(
+        "Bearer {}",
+        serde_json::from_str::<Value>(&reply.body).unwrap()["token"]
+            .as_str()
+            .unwrap()
+    )
+}
+
+/// The file `list.md` of the list `_list-<slug>`, wherever the engine put it.
+fn list_file(vault: &Path, id: &str) -> PathBuf {
+    fn find(dir: &Path, id: &str) -> Option<PathBuf> {
+        for entry in std::fs::read_dir(dir).ok()?.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            if path.file_name().is_some_and(|n| n == id) {
+                return Some(path.join("list.md"));
+            }
+            if let Some(found) = find(&path, id) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    find(vault, id).unwrap_or_else(|| panic!("no folder {id} in the vault"))
+}
+
+/// Writes `class: <value>` into the head of `list.md` (replacing a line that is there), as a person would.
+fn set_class(vault: &Path, id: &str, value: Option<&str>) {
+    let file = list_file(vault, id);
+    let text = std::fs::read_to_string(&file).unwrap();
+    let mut lines: Vec<String> = text
+        .lines()
+        .filter(|l| !l.starts_with("class:"))
+        .map(str::to_owned)
+        .collect();
+    if let Some(value) = value {
+        let at = lines.iter().position(|l| *l == "---").unwrap();
+        lines.insert(at + 1, format!("class: {value}"));
+    }
+    std::fs::write(&file, lines.join("\n") + "\n").unwrap();
+}
+
+async fn start(name: &str) -> Option<(Rig, PathBuf, Scratch, Arc<CliEngine>, Scratch, impl Sized)> {
+    let dir = Scratch::new(name);
+    let vault = dir.join("vault");
+    copy_dir(&fixture(), &vault);
+    let settings = dir.join("settings");
+    let home = Scratch::new(&format!("{name}-home"));
+    let engine = engine(&vault, &home).await?;
+    let control = Secret::generate(TOKEN_BYTES).unwrap();
+    let server = start_with(
+        ServerConfig {
+            devices: Some(settings.join("devices.json")),
+            addr: "127.0.0.1:0".parse().unwrap(),
+            limits: Limits {
+                snapshot_max_age: None,
+                ..Limits::default()
+            },
+            clock: Arc::new(ManualClock::new()),
+            pairing_ttl: Duration::from_secs(60),
+            control_secret: control.clone(),
+            instance: Secret::generate(CODE_BYTES).unwrap(),
+            status: HubStatus {
+                engine_ready: true,
+                problem: None,
+                capabilities: Vec::new(),
+            },
+            engine: Some(Arc::clone(&engine) as Arc<dyn Engine>),
+            policy: Arc::new(policy()),
+            usage: None,
+            ui: tasks_hub::ui::UiFiles::none(),
+            watch: None,
+        },
+        Extras {
+            meetings: Some(Arc::new(MeetingFiles::in_dir(&settings, false))),
+            upload_dir: Some(settings.join("uploads")),
+            ..Extras::default()
+        },
+    )
+    .await
+    .unwrap();
+    let port = server.addr().port();
+    let origin = format!("http://127.0.0.1:{port}");
+    let pc = pair(port, &control, &origin, false).await;
+    let phone = pair(port, &control, &origin, true).await;
+    Some((
+        Rig {
+            port,
+            origin,
+            pc,
+            phone,
+        },
+        vault,
+        dir,
+        engine,
+        home,
+        server,
+    ))
+}
+
+fn ids(doc: &Value) -> Vec<String> {
+    doc["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_phone_sees_and_writes_only_the_lists_of_a_released_class_and_never_the_class() {
+    let Some((rig, vault, _dir, engine, _home, server)) = start("real-lists").await else {
+        return;
+    };
+    // Six lists on the PC; their classes are written into `list.md` the way a person writes them.
+    let mut made = std::collections::BTreeMap::new();
+    for (title, class) in [
+        ("Plain", None),
+        ("Open", Some("public")),
+        ("Inner", Some("internal")),
+        ("Secret", Some("private")),
+        ("Odd", Some("Public")),
+        ("Empty", Some("\"\"")),
+    ] {
+        let result = rig
+            .pc_op(json!({ "op": "checklist_new", "title": title }))
+            .await;
+        let id = result["id"].as_str().unwrap().to_owned();
+        set_class(&vault, &id, class);
+        let entry = rig
+            .pc_op(json!({ "op": "entry_add", "list": id, "title": format!("{title} entry") }))
+            .await;
+        made.insert(title, (id, entry["id"].as_str().unwrap().to_owned()));
+    }
+    let id = |t: &str| made[t].0.clone();
+    let entry = |t: &str| made[t].1.clone();
+
+    // The engine says the class of every list, the PC sees them all.
+    let (_, doc) = rig.call(&rig.pc, "GET", "/api/tasks/checklists", "").await;
+    let classes: Vec<(String, String)> = doc["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            (
+                i["id"].as_str().unwrap().to_owned(),
+                i["class"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert!(
+        classes.contains(&(id("Plain"), "internal".to_owned())),
+        "{doc}"
+    );
+    assert!(classes.contains(&(id("Odd"), "Public".to_owned())), "{doc}");
+
+    // The phone: the lists of a released class, without the class, and not a trace of the others.
+    let (status, doc) = rig.phone_get("/api/tasks/checklists").await;
+    assert_eq!(status, 200, "{doc}");
+    let mut seen = ids(&doc);
+    seen.sort();
+    let mut want = vec![id("Plain"), id("Open"), id("Inner")];
+    want.sort();
+    assert_eq!(seen, want, "{doc}");
+    for item in doc["items"].as_array().unwrap() {
+        assert!(item.get("class").is_none(), "{item}");
+        assert!(item.get("file").is_none(), "{item}");
+    }
+    for hidden in ["Secret", "Odd", "Empty"] {
+        assert!(!doc.to_string().contains(hidden), "{hidden} in {doc}");
+    }
+
+    // One list: the released ones with their entries only; the others answer as a list that is not there.
+    let (status, doc) = rig
+        .phone_get(&format!("/api/tasks/checklist?id={}&state=all", id("Open")))
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(ids(&doc), vec![entry("Open")], "{doc}");
+    assert!(doc["list"].get("class").is_none(), "{doc}");
+    assert!(doc["items"][0].get("file").is_none(), "{doc}");
+    let (_, absent) = rig
+        .phone_get("/api/tasks/checklist?id=_list-nowhere&state=all")
+        .await;
+    for hidden in ["Secret", "Odd", "Empty"] {
+        let (status, doc) = rig
+            .phone_get(&format!("/api/tasks/checklist?id={}", id(hidden)))
+            .await;
+        assert_eq!(status, 404, "{hidden}: {doc}");
+        assert_eq!(
+            doc, absent,
+            "{hidden} answers unlike a list that is not there"
+        );
+    }
+
+    // Writes: an entry is added to a released list and ticked; to a hidden one it is refused like for a list that is
+    // not there, and nothing is written. A phone never changes a class or makes a list.
+    let (status, doc) = rig
+        .phone_op(json!({ "op": "entry_add", "list": id("Open"), "title": "from the phone", "body": "one\ntwo" }))
+        .await;
+    assert_eq!(
+        (status, &doc["results"][0]["ok"]),
+        (200, &json!(true)),
+        "{doc}"
+    );
+    let new = doc["results"][0]["id"].as_str().unwrap().to_owned();
+    let (status, doc) = rig
+        .phone_op(json!({ "op": "entry_set", "id": new, "done": true }))
+        .await;
+    assert_eq!(
+        (status, &doc["results"][0]["ok"]),
+        (200, &json!(true)),
+        "{doc}"
+    );
+    for hidden in ["Secret", "Odd", "Empty"] {
+        let before = std::fs::read_dir(list_file(&vault, &id(hidden)).parent().unwrap())
+            .unwrap()
+            .count();
+        for op in [
+            json!({ "op": "entry_add", "list": id(hidden), "title": "sneak" }),
+            json!({ "op": "entry_set", "id": entry(hidden), "done": true }),
+        ] {
+            let (status, doc) = rig.phone_op(op).await;
+            assert_eq!(status, 404, "{hidden}: {doc}");
+            assert!(!doc.to_string().contains(hidden), "{hidden}: {doc}");
+        }
+        let after = std::fs::read_dir(list_file(&vault, &id(hidden)).parent().unwrap())
+            .unwrap()
+            .count();
+        assert_eq!(before, after, "{hidden}: a file was written");
+    }
+    for op in [
+        json!({ "op": "checklist_set", "id": id("Open"), "class": "private" }),
+        json!({ "op": "checklist_new", "title": "by phone" }),
+        json!({ "op": "entry_set", "id": entry("Open"), "class": "private", "done": true }),
+        json!({ "op": "entry_delete", "id": entry("Open") }),
+    ] {
+        let (status, doc) = rig.phone_op(op.clone()).await;
+        assert!(status >= 400, "{op}: {status} {doc}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(list_file(&vault, &id("Open")))
+            .unwrap()
+            .contains("class: public"),
+        true,
+        "the class of a list is the PC's"
+    );
+
+    // The photo: of a released entry, as an image; not of a hidden one, not of another kind.
+    let (status, doc) = rig
+        .upload(&entry("Open"), "image", "photo-2026-12-23-1000.png")
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["results"][0]["ok"], true, "{doc}");
+    let (_, again) = rig
+        .upload(&entry("Open"), "image", "photo-2026-12-23-1000.png")
+        .await;
+    assert_eq!(again["results"][0]["error"]["code"], "exists", "{again}");
+    for hidden in ["Secret", "Odd", "Empty"] {
+        let (status, doc) = rig
+            .upload(&entry(hidden), "image", "photo-2026-12-23-1001.png")
+            .await;
+        assert_eq!(status, 404, "{hidden}: {doc}");
+    }
+    let (status, doc) = rig
+        .upload(&entry("Open"), "audio", "voice-2026-12-23-1002.webm")
+        .await;
+    assert_eq!(status, 404, "{doc}");
+
+    // A list that turns private while the phone has it: closed at once, and an engine too old to give a class would
+    // be closed the same way (the cut reads a missing class as closed, `device_cut::lists`).
+    set_class(&vault, &id("Open"), Some("private"));
+    let (status, _) = rig
+        .phone_get(&format!("/api/tasks/checklist?id={}", id("Open")))
+        .await;
+    assert_eq!(status, 404);
+    let (status, _) = rig
+        .phone_op(json!({ "op": "entry_add", "list": id("Open"), "title": "late" }))
+        .await;
+    assert_eq!(status, 404);
+    drop(server);
+    settle(&engine).await;
+}
+
+/// A photo on its way while its list turns private: the hub asks for the class again after the transfer, refuses, and
+/// no file stays behind (neither in the upload folder nor in the entry).
+#[tokio::test]
+async fn a_photo_on_its_way_is_refused_when_its_list_turns_private_meanwhile() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let Some((rig, vault, dir, engine, _home, server)) = start("real-lists-race").await else {
+        return;
+    };
+    let list = rig
+        .pc_op(json!({ "op": "checklist_new", "title": "Race" }))
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let entry = rig
+        .pc_op(json!({ "op": "entry_add", "list": list, "title": "Photo here" }))
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let name = "photo-2026-12-23-1100.png";
+    let body = hub_testkit::media::body_for(name);
+    assert!(body.len() > 16, "a body to cut in two");
+    let head = format!(
+        "POST /api/tasks/upload?id={entry}&exact=1&kind=image HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: {}\r\nOrigin: {}\r\nContent-Type: application/octet-stream\r\nX-Upload-Name: {name}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        rig.port,
+        rig.phone,
+        rig.origin,
+        body.len()
+    );
+    let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", rig.port))
+        .await
+        .unwrap();
+    stream.write_all(head.as_bytes()).await.unwrap();
+    stream.write_all(&body[..8]).await.unwrap();
+    stream.flush().await.unwrap();
+    // The hub has taken the head and asked the class once: now it turns private, then the rest of the file comes.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    set_class(&vault, &list, Some("private"));
+    stream.write_all(&body[8..]).await.unwrap();
+    let mut reply = Vec::new();
+    tokio::time::timeout(patient::TIMEOUT, stream.read_to_end(&mut reply))
+        .await
+        .unwrap()
+        .unwrap();
+    let text = String::from_utf8_lossy(&reply).into_owned();
+    assert!(text.starts_with("HTTP/1.1 404"), "{text}");
+    assert!(!text.contains("Race"), "{text}");
+    // Nothing stays: not in the upload folder, not in the entry.
+    let leftovers: Vec<PathBuf> = std::fs::read_dir(dir.join("settings").join("uploads"))
+        .map(|d| d.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+    let folder = list_file(&vault, &list).parent().unwrap().to_path_buf();
+    fn has_png(dir: &Path) -> bool {
+        std::fs::read_dir(dir).is_ok_and(|d| {
+            d.flatten().any(|e| {
+                let p = e.path();
+                p.is_dir() && has_png(&p) || p.extension().is_some_and(|x| x == "png")
+            })
+        })
+    }
+    assert!(
+        !has_png(&folder),
+        "an image is in the entry of a private list"
+    );
+    drop(server);
+    settle(&engine).await;
+}
