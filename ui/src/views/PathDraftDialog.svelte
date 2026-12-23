@@ -256,7 +256,6 @@
   }
   textarea {
     font-family: var(--mono, ui-monospace, monospace);
-    resize: vertical;
   }
   .status {
     min-height: 3rem;
