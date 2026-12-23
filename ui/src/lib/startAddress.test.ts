@@ -28,6 +28,12 @@ describe('the address the page opens on', () => {
     ]);
   });
 
+  it('opens the learning path the address names, in a new tab as after a reload', () => {
+    expect(opened('#view=paths&path=lib%2Fsecond')).toEqual([['place', 'paths', null, undefined, { path: 'lib/second' }]]);
+    // no path named: the view chooses its first itself
+    expect(opened('#view=paths')).toEqual([['place', 'paths', null, undefined, {}]]);
+  });
+
   it('opens a task alone, and a card alone over its view', () => {
     expect(opened('#task=pub%2Fa')).toEqual([['task', 'pub/a']]);
     expect(opened('#view=stats&card=chart').map((c) => c[0])).toEqual(['place', 'card']);

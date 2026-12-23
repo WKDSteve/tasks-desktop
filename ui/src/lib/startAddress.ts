@@ -25,6 +25,7 @@ export function openStartAddress(app: StartApp, location: { pathname: string; se
       ...(place.report !== undefined ? { report: place.report } : {}),
       ...(place.rule !== undefined ? { rule: place.rule } : {}),
       ...(place.file !== undefined ? { file: place.file } : {}),
+      ...(place.path !== undefined && place.path !== '' ? { path: place.path } : {}),
     });
   }
   // A view of the tab Learning plans that is planned but not built yet: the page shows where such a link lands.

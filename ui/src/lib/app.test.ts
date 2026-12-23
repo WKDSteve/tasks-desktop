@@ -8168,6 +8168,14 @@ describe('the defaults (dialog "Defaults ...")', () => {
     expect(m.app.sort).toBe('roi');
   });
 
+  it('opens on the learning path an address names (a box of the competence map in a new tab), and keeps the one chosen without one', () => {
+    const m = make({ token: 't' });
+    m.app.openPlace('paths', null, undefined, { path: 'lib/second' });
+    expect([m.app.view, m.app.pathChoice]).toEqual(['paths', 'lib/second']);
+    m.app.openPlace('paths', null);
+    expect(m.app.pathChoice).toBe('lib/second');
+  });
+
   it('keeps the name this browser claims under and matches the claim filter with it', () => {
     const m = make({ token: 't' });
     m.app.setClaimName('  me@pc ');

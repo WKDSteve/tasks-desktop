@@ -6643,7 +6643,7 @@ export class App {
     view: View,
     open: string | null,
     filter?: string,
-    kept: { plan?: string; sort?: string; report?: string; rule?: string; file?: string } = {},
+    kept: { plan?: string; sort?: string; report?: string; rule?: string; file?: string; path?: string } = {},
   ): void {
     this.view = view;
     this.#openedOn = null;
@@ -6658,6 +6658,8 @@ export class App {
     if (kept.rule !== undefined) this.ruleChoice = kept.rule;
     // and the file of it shown in the reader
     if (kept.file !== undefined) this.reportFileChoice = kept.file;
+    // the learning path a link names (a box of the competence map opened in a new tab)
+    if (kept.path !== undefined) this.pathChoice = kept.path;
     if (kept.sort !== undefined) {
       const word = parseSort(kept.sort);
       if (word !== 'default' || kept.sort === 'default') {
