@@ -322,6 +322,45 @@
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
   });
+  // Two fingers zoom around their middle; one finger scrolls as before. `touch-action: pan-x pan-y` (CSS) keeps the
+  // browser's own pinch off this surface, and the listener stops the page-level pinch when a second finger is down.
+  $effect(() => {
+    const el = scroller;
+    if (!el) return;
+    let last = 0;
+    const gap = (t: TouchList) => {
+      const [a, b] = [t[0], t[1]];
+      return a && b ? Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) : 0;
+    };
+    const start = (e: TouchEvent) => {
+      last = e.touches.length === 2 ? gap(e.touches) : 0;
+    };
+    const move = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      e.preventDefault();
+      const now = gap(e.touches);
+      if (last > 0 && now > 0) {
+        const rect = el.getBoundingClientRect();
+        const [a, b] = [e.touches[0]!, e.touches[1]!];
+        const mid = { x: (a.clientX + b.clientX) / 2 - rect.left, y: (a.clientY + b.clientY) / 2 - rect.top };
+        zoomTo(zoom * (now / last), mid);
+      }
+      last = now;
+    };
+    const end = (e: TouchEvent) => {
+      last = e.touches.length === 2 ? gap(e.touches) : 0;
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end, { passive: true });
+    el.addEventListener('touchcancel', end, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
+    };
+  });
   // Dragging the free space moves the map.
   let drag: { x: number; y: number; left: number; top: number; id: number } | null = null;
   function onPointerDown(e: PointerEvent): void {
@@ -1160,6 +1199,7 @@
   }
   .scroller {
     overflow: auto;
+    touch-action: pan-x pan-y;
     max-height: 75vh;
     border: 1px solid var(--line);
     border-radius: var(--radius);

@@ -402,3 +402,31 @@ describe('PathMapView: setting and taking away requirements', () => {
     expect(m.hub.sent).toHaveLength(0);
   });
 });
+
+describe('PathMapView: pinch zoom', () => {
+  const touch = (el: Element, type: string, pts: Array<[number, number]>) => {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'touches', { value: pts.map(([clientX, clientY]) => ({ clientX, clientY })) });
+    el.dispatchEvent(e);
+    return e;
+  };
+  const width = (page: HTMLElement) => parseFloat(page.querySelector<HTMLElement>('.canvas')!.style.width);
+
+  it('two fingers zoom by their distance (within 50-150 %), and the page pinch is stopped; one finger is left alone', async () => {
+    const { page } = await show();
+    const scroller = page.querySelector<HTMLElement>('.scroller')!;
+    const w0 = width(page);
+    touch(scroller, 'touchstart', [[0, 0], [100, 0]]);
+    expect(touch(scroller, 'touchmove', [[0, 0], [200, 0]]).defaultPrevented).toBe(true);
+    await settle();
+    expect(width(page) / w0).toBeCloseTo(1.5, 1);
+    touch(scroller, 'touchmove', [[0, 0], [2000, 0]]);
+    await settle();
+    expect(width(page) / w0).toBeCloseTo(1.5, 1);
+    touch(scroller, 'touchend', []);
+    touch(scroller, 'touchstart', [[0, 0]]);
+    const one = touch(scroller, 'touchmove', [[50, 50]]);
+    expect(one.defaultPrevented).toBe(false);
+    expect(width(page) / w0).toBeCloseTo(1.5, 1);
+  });
+});
