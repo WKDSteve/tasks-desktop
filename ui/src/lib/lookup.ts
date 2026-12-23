@@ -112,7 +112,7 @@ export function sections(markdown: string, source: string, docTitle: string): Lo
   const out: LookupItem[] = [];
   let title = docTitle;
   let body: string[] = [];
-  let fence: string | null = null;
+  let fence: { char: string; len: number } | null = null;
   const ids = new Map<string, number>();
   const flush = (): void => {
     const text = body.join('\n').trim();
@@ -125,10 +125,12 @@ export function sections(markdown: string, source: string, docTitle: string): Lo
     body = [];
   };
   for (const line of markdown.replace(/\r\n?/g, '\n').split('\n')) {
-    const mark = /^\s*(```+|~~~+)/.exec(line);
+    const mark = /^\s*(```+|~~~+)(.*)$/.exec(line);
     if (mark) {
-      const kind = mark[1]!.slice(0, 3);
-      fence = fence === null ? kind : fence === kind ? null : fence;
+      const run = mark[1]!;
+      if (fence === null) fence = { char: run[0]!, len: run.length };
+      // a closing fence has the same character, is at least as long and has no text behind it
+      else if (run[0] === fence.char && run.length >= fence.len && mark[2]!.trim() === '') fence = null;
     }
     if (fence === null && !mark && /^#{2,3}\s+\S/.test(line)) {
       flush();

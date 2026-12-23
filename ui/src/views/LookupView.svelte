@@ -23,6 +23,8 @@
 
   let reference = $state.raw<Reference | null>(null);
   let phase = $state<'loading' | 'ready' | 'failed'>('loading');
+  /** Entries drawn in the list at once; "Show more" adds another page. */
+  const LIST_LIMIT = 200;
   let query = $state('');
   let only = $state<string>('all');
   let chosen = $state<string | null>(null);
@@ -102,6 +104,15 @@
   const inScope = $derived(only === 'all' ? everything : (sources.find((s) => s.id === only)?.items ?? []));
   const hits = $derived(searchDocs(inScope as LookupItem[], query, inScope.length));
   const shown = $derived(hits.map((h) => ({ item: h.doc as LookupItem, snippet: h.snippet })));
+  /** How many entries the list draws: a chosen folder may bring thousands, and the list is drawn again at each key. */
+  let limit = $state(LIST_LIMIT);
+  // a new word or source starts the list again at its first page
+  $effect(() => {
+    void query;
+    void only;
+    limit = LIST_LIMIT;
+  });
+  const visible = $derived(shown.length > limit ? shown.slice(0, limit) : shown);
   const current = $derived<LookupItem | null>(shown.find((s) => s.item.id === chosen)?.item ?? shown[0]?.item ?? null);
   const blocks = $derived(current && current.kind === 'doc' && !plain ? parseMarkdown(current.text) : []);
 
@@ -110,7 +121,7 @@
     query.trim() === ''
       ? sources
           .filter((s) => only === 'all' || s.id === only)
-          .map((s) => ({ source: s, entries: shown.filter((e) => e.item.source === s.id) }))
+          .map((s) => ({ source: s, entries: visible.filter((e) => e.item.source === s.id) }))
           .filter((g) => g.entries.length > 0)
       : [],
   );
@@ -188,7 +199,7 @@
             </button>
           {/each}
         </div>
-        <p class="note" data-lookup-count>{t('lookup.count', { n: shown.length, total: inScope.length })}</p>
+        <p class="note" role="status" data-lookup-count>{t('lookup.count', { n: shown.length, total: inScope.length })}</p>
         {#if shown.length === 0}
           <p class="none" data-lookup-none>{t('lookup.none', { query: query.trim() })}</p>
         {:else if query.trim() === ''}
@@ -207,7 +218,7 @@
           {/each}
         {:else}
           <ul>
-            {#each shown as e (e.item.id)}
+            {#each visible as e (e.item.id)}
               <li>
                 <button type="button" class="entry" data-lookup-item={e.item.id} aria-current={e.item.id === current?.id ? 'true' : undefined} onclick={() => (chosen = e.item.id)}>
                   <span class="title" translate={e.item.kind === 'command' ? 'no' : undefined}>{e.item.title}</span>
@@ -218,9 +229,13 @@
             {/each}
           </ul>
         {/if}
+        {#if visible.length < shown.length}
+          <p class="note" data-lookup-limited>{t('lookup.limited', { shown: visible.length, n: shown.length })}</p>
+          <button type="button" data-lookup-more onclick={() => (limit += LIST_LIMIT)}>{t('lookup.more')}</button>
+        {/if}
       </nav>
 
-      <article class="reader" aria-live="polite" data-lookup-reader>
+      <article class="reader" data-lookup-reader>
         {#if current === null}
           <p class="none">{t('lookup.choose')}</p>
         {:else}

@@ -78,6 +78,14 @@ describe('sections', () => {
     expect(last.text).toContain('## Empty');
     expect(last.text).toContain('end');
   });
+  it('closes a fence only with the same character, at least as long and nothing behind it', () => {
+    const long = '## A\n\n````\n```\n## inside\n```\n````\n\n## B\n\nb\n';
+    expect(sections(long, 'd', 'T').map((s) => s.title)).toEqual(['A', 'B']);
+    const text = '## A\n\n```\n```js\n## inside\n```\n\n## B\n\nb\n';
+    expect(sections(text, 'd', 'T').map((s) => s.title)).toEqual(['A', 'B']);
+    const tilde = '## A\n\n~~~\n```\n## inside\n~~~\n\n## B\n\nb\n';
+    expect(sections(tilde, 'd', 'T').map((s) => s.title)).toEqual(['A', 'B']);
+  });
   it('names two sections of one title apart', () => {
     const out = sections('## A\n\nx\n\n## A\n\ny\n', 'd', 'T');
     expect(out.map((s) => s.id)).toEqual(['d:A', 'd:A~2']);

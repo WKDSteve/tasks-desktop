@@ -49,6 +49,7 @@ async function show(): Promise<HTMLElement> {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   for (const x of mounted) void unmount(x);
   mounted = [];
   made?.app.stop();
@@ -220,5 +221,32 @@ describe('the folder of the person', () => {
     const root = await show();
     expect(root.querySelector('[data-lookup-folder-choose]')).toBeNull();
     expect(root.querySelector('[data-lookup-folder-unsupported]')).not.toBeNull();
+  });
+});
+
+describe('the list and the reader stay quiet and short', () => {
+  it('does not make the reader a live region: only the short count line is one', async () => {
+    const root = await show();
+    expect(root.querySelector('[data-lookup-reader]')!.closest('[aria-live]')).toBeNull();
+    expect(root.querySelector('[data-lookup-reader] [aria-live]')).toBeNull();
+    expect(root.querySelector('[data-lookup-count]')!.getAttribute('role')).toBe('status');
+  });
+
+  it('draws a first page of a big folder and shows more on a click', async () => {
+    const files: Record<string, string> = {};
+    for (let i = 0; i < 450; i += 1) files[`n${String(i).padStart(3, '0')}.md`] = `# Note ${i}\n\nzebrafish ${i}\n`;
+    pick(folderOf('big', files));
+    const root = await show();
+    click(root.querySelector('[data-lookup-folder-choose]')!);
+    await settle();
+    type(root, 'zebrafish');
+    expect(items(root).length).toBe(200);
+    expect(root.querySelector('[data-lookup-limited]')!.textContent).toContain('200');
+    expect(root.querySelector('[data-lookup-limited]')!.textContent).toContain('450');
+    click(root.querySelector('[data-lookup-more]')!);
+    expect(items(root).length).toBe(400);
+    type(root, 'zebrafish 1');
+    expect(items(root).length).toBeLessThanOrEqual(200);
+    expect(root.querySelector('[data-lookup-more]')).toBeNull();
   });
 });
