@@ -9,7 +9,16 @@ its badge came after it (below); the capture hotkey and the installation beside 
 - **A client of the hub.** The shell runs no hub of its own. It asks the hub program to start in the background
   (`<program> start`, as the Start menu entry does): the hub beside the shell (`tasks-desktop.exe` of an installation,
   `tasks-hub.exe` of a build), else the installed one. A hub that runs already is found through its `hub.json`; a shell
-  and a hub, or two shells, never make two hubs.
+  and a hub, or two shells, never make two hubs. It asks with `start --no-shell`: a hub that is asked for a window or for the
+  tray by a link or the login starts the installed shell itself (`crates/tasks-hub/src/shell.rs`), and the word, an argument
+  and not a variable (a variable would stay with the hub in the background and everything it starts), keeps the hub the
+  shell started from starting another. A hub older than the shell answers the word with a usage error; the shell asks again
+  without it (that hub starts no shell).
+- **`--background`: the tray only.** The login's `start` starts the shell with `--background`: no window is opened, no
+  window being left does not end it, `Quit` in the tray ends the shell (the hub keeps running). *Open* opens the window.
+- **A shell older than the hub shows no empty window.** The page comes from the hub (it carries the interface), the shell
+  is the frame and the tray: an older shell beside a newer hub opens the new page; a newer shell beside an older hub has
+  no badge route to ask (`GET /api/tasks/badge`), and the symbol stays without a number.
 - **Paired without a code by hand.** The shell asks the running hub for a one-time pairing code with the control secret
   (as `tasks-hub open` does) and hands it to the page before the page runs (an initialization script sets
   `window.__TASKS_PAIR`, which the page takes and removes). The code is never in an address, an argument or the history.

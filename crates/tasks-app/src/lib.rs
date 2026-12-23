@@ -25,6 +25,8 @@ pub enum Mode {
     /// No window: start or find the hub, ask it for a code, print its port and end (`--hub-only`; the test of two
     /// shells against one `hub.json`).
     HubOnly,
+    /// The tray only, no window (`--background`: what the login of the hub starts; `Open` in its menu opens the window).
+    Background,
 }
 
 /// What a run of the shell keeps on the device, besides what the hub keeps.
@@ -67,7 +69,8 @@ pub fn mode(args: &[String]) -> Result<Mode, String> {
         [] => Ok(Mode::Window),
         [one] if one == "--smoke" => Ok(Mode::Smoke),
         [one] if one == "--hub-only" => Ok(Mode::HubOnly),
-        _ => Err("usage: tasks-app [--smoke | --hub-only]".to_owned()),
+        [one] if one == tasks_hub::shell::BACKGROUND => Ok(Mode::Background),
+        _ => Err("usage: tasks-app [--smoke | --hub-only | --background]".to_owned()),
     }
 }
 
@@ -81,6 +84,8 @@ mod tests {
         assert_eq!(mode(&args(&[])), Ok(Mode::Window));
         assert_eq!(mode(&args(&["--smoke"])), Ok(Mode::Smoke));
         assert_eq!(mode(&args(&["--hub-only"])), Ok(Mode::HubOnly));
+        assert_eq!(mode(&args(&["--background"])), Ok(Mode::Background));
+        assert!(mode(&args(&["--background", "--smoke"])).is_err());
         assert!(mode(&args(&["--pair", "0123"])).is_err());
         assert!(mode(&args(&["--smoke", "--hub-only"])).is_err());
     }

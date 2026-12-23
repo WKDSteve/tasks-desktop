@@ -17,7 +17,12 @@ use appkit_hub::cli::{self, Parsed, Verb};
 use tasks_hub::app::{self, AreasCommand, ServeOptions};
 use tasks_hub::background::{self, Autostart, InstallOptions, UninstallOptions};
 use tasks_hub::setup;
+use tasks_hub::shell;
 use tasks_hub::time_export::{Calendar, Titles};
+
+/// Whether `--no-shell` was given (`run` takes it out of the arguments): the shell starts the hub with it, and the hub
+/// then starts no shell.
+static NO_SHELL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The command in the terminal (the program is `tasks-hub`).
 const COMMAND: &str = "tasks-desktop";
@@ -243,6 +248,10 @@ fn open_page(
     print_only: bool,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>>>> {
     Box::pin(async move {
+        // The window of the shell, when one is installed beside this hub; else, and when it does not come up, the browser.
+        if !print_only && try_shell(shell::Want::Window) {
+            return Ok(());
+        }
         let page = async {
             let url = app::open().await?;
             if print_only {
@@ -254,6 +263,48 @@ fn open_page(
         };
         open_or_stop(&started, page, background::stop).await
     })
+}
+
+/// Start the shell installed beside this hub for `want`. Whether it took over: `false` when there is none, when
+/// `page_in_browser` is set in `config.json`, when `--no-shell` was given, and when it did not come up (that, and why,
+/// is one line in `shell.log` of the config folder). Never an error: the hub runs either way.
+fn try_shell(want: shell::Want) -> bool {
+    let env = tasks_hub::config::Env::from_process();
+    // `--no-shell`, or `TASKS_DESKTOP_NO_SHELL` (the tests of the programs: an installed hub of a test must not start a
+    // shell that stays; like `TASKS_DESKTOP_NO_LOGIN_SYNC`, never set by the program itself).
+    if NO_SHELL.load(std::sync::atomic::Ordering::Relaxed)
+        || env.get(&tasks_hub::IDENTITY.var("NO_SHELL")).is_some()
+    {
+        return false;
+    }
+    let (Ok(own), Ok(installed)) = (std::env::current_exe(), background::installed_program(&env))
+    else {
+        return false;
+    };
+    let dir = tasks_hub::config::config_dir(&env);
+    let in_browser = dir
+        .as_deref()
+        .and_then(|dir| tasks_hub::config::load_file(dir).ok())
+        .is_some_and(|file| file.app.page_in_browser);
+    let found = shell::beside(&own, &installed);
+    match shell::start(
+        found.as_deref(),
+        dir.as_deref(),
+        in_browser,
+        want,
+        &shell::System,
+    ) {
+        Ok(()) => true,
+        Err(shell::Skipped::Quiet) => false,
+        Err(shell::Skipped::Failed(line)) => {
+            let line = format!("the page opens in the browser: {line}");
+            match dir {
+                Some(dir) => shell::log_line(&dir, &line),
+                None => eprintln!("{line}"),
+            }
+            false
+        }
+    }
 }
 
 /// The link the browser of this PC opens, out of what `open` printed: its first line. With a tailnet name set there
@@ -394,10 +445,47 @@ async fn start_and_open() -> Result<(), String> {
     open_page(started, print_only()).await
 }
 
+/// The folder of the installed hub program.
+fn install_folder() -> Option<std::path::PathBuf> {
+    let env = tasks_hub::config::Env::from_process();
+    background::installed_program(&env)
+        .ok()?
+        .parent()
+        .map(std::path::Path::to_path_buf)
+}
+
+/// What `install` says about the shell beside this program (`shell::install_beside`).
+fn install_shell() -> String {
+    let own = std::env::current_exe().ok();
+    match (
+        own.as_deref().and_then(std::path::Path::parent),
+        install_folder(),
+    ) {
+        (Some(from), Some(to)) => shell::install_beside(from, &to),
+        _ => String::new(),
+    }
+}
+
+/// What `uninstall` says about the shell (`shell::remove_installed`).
+fn uninstall_shell() -> String {
+    install_folder().map_or_else(String::new, |dir| shell::remove_installed(&dir))
+}
+
+/// The arguments without `--no-shell`, and whether it was there.
+fn take_no_shell(args: Vec<String>) -> (Vec<String>, bool) {
+    let had = args.iter().any(|a| a == shell::NO_SHELL);
+    (
+        args.into_iter().filter(|a| a != shell::NO_SHELL).collect(),
+        had,
+    )
+}
+
 /// The command the arguments name; the exit code when it ran. Apart from `main` so that its future lives on the heap:
 /// the main thread of Windows has 1 MB of stack, and the future of all the commands together is too big for it in a
 /// debug build.
 async fn run(args: Vec<String>) -> Result<i32, Failed> {
+    let (args, no_shell) = take_no_shell(args);
+    NO_SHELL.store(no_shell, std::sync::atomic::Ordering::Relaxed);
     let verb = match cli::parse(&args) {
         Parsed::Common(verb) => verb,
         Parsed::Usage(text) => return Err(Failed::usage(text)),
@@ -405,7 +493,13 @@ async fn run(args: Vec<String>) -> Result<i32, Failed> {
     };
     match verb {
         Verb::Click => Box::pin(click(false)).await?,
-        Verb::Start { open: false } => print!("{}", Box::pin(background::start()).await?),
+        Verb::Start { open: false } => {
+            print!("{}", Box::pin(background::start()).await?);
+            // The login: the tray of the shell, no window. The hub runs whatever comes of this.
+            if !print_only() {
+                try_shell(shell::Want::Background);
+            }
+        }
         Verb::Start { open: true } | Verb::Open => Box::pin(start_and_open()).await?,
         Verb::Stop => print!("{}", Box::pin(background::stop()).await?),
         Verb::Restart { open } => {
@@ -470,6 +564,9 @@ async fn run_own(args: &[String]) -> Result<(), Failed> {
                 }
             }
             print!("{}", Box::pin(background::install(opts)).await?);
+            // The shell beside this program goes beside the installed hub (a message, never an error: the hub is
+            // installed whatever comes of it).
+            print!("{}", install_shell());
             // The installation of the page: the hub that was stopped for the copy took the sessions of the page with
             // it, so the page of the hub that runs now opens with a pairing link of its own.
             if open {
@@ -486,6 +583,7 @@ async fn run_own(args: &[String]) -> Result<(), Failed> {
                 purge_settings: args.len() == 2,
             };
             print!("{}", background::uninstall(opts).await?);
+            print!("{}", uninstall_shell());
         }
         Some("autostart") if args.len() == 2 => {
             let what = match args[1].as_str() {
@@ -572,6 +670,22 @@ async fn hub_main() {
 
 #[cfg(test)]
 mod tests {
+    use super::take_no_shell;
+
+    #[test]
+    fn no_shell_is_taken_out_of_the_arguments_wherever_it_stands() {
+        let args = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            take_no_shell(args(&["start", "--no-shell"])),
+            (args(&["start"]), true)
+        );
+        assert_eq!(
+            take_no_shell(args(&["--no-shell", "start", "--open"])),
+            (args(&["start", "--open"]), true)
+        );
+        assert_eq!(take_no_shell(args(&["start"])), (args(&["start"]), false));
+    }
+
     use super::{link_of_this_pc, open_or_stop};
     use std::cell::Cell;
 

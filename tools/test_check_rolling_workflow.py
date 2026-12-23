@@ -45,7 +45,7 @@ GOOD = """jobs:
           tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices
       - uses: WKDSteve/appkit/release-kit/publish@x
         with:
-          expect: 3
+          expect: 4
           notices: notices/THIRD_PARTY_NOTICES.md
 """
 
@@ -214,8 +214,13 @@ class CheckRollingRequiredLegs(unittest.TestCase):
         self.assertIn("publish: no test -f requires the macOS file", check.problems(text))
 
     def test_rolling_that_counts_its_files(self):
-        text = GOOD.replace("expect: 3", "expect: ${{ steps.files.outputs.count }}")
-        self.assertIn("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)",
+        text = GOOD.replace("expect: 4", "expect: ${{ steps.files.outputs.count }}")
+        self.assertIn("publish: expect is not fixed at 4 (Windows, Linux and macOS are all required)",
+                      check.problems(text))
+
+    def test_rolling_that_forgets_the_shell_in_its_count(self):
+        text = GOOD.replace("expect: 4", "expect: 3")
+        self.assertIn("publish: expect is not fixed at 4 (Windows, Linux and macOS are all required)",
                       check.problems(text))
 
 

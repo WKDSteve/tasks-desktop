@@ -19,6 +19,11 @@ pub struct TasksSettings {
     /// A checkout of lib.nvim.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lib_dir: Option<PathBuf>,
+    /// `true`: the page opens in the browser even when the shell (`tasks-app`) is installed beside the hub (the way back,
+    /// `crate::shell`); the login then starts no tray either. Without it (the default) an installed shell opens the page in its
+    /// window.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub page_in_browser: bool,
     /// Folders that are areas although they have no `ROADMAP/` or `Backlog/`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra_areas: Vec<String>,
@@ -349,6 +354,27 @@ mod tests {
     use hub_testkit::scratch::Scratch;
 
     use super::*;
+
+    #[test]
+    fn the_page_opens_in_the_shell_unless_the_settings_say_the_browser() {
+        let dir = Scratch::new("tasks-hub-page-in-browser");
+        // Not there: the default, and a file that is saved does not grow the key.
+        assert!(!load_file(dir.path()).unwrap().app.page_in_browser);
+        std::fs::write(
+            dir.path().join("config.json"),
+            r#"{"page_in_browser": true}"#,
+        )
+        .unwrap();
+        let cfg = load_file(dir.path()).unwrap();
+        assert!(cfg.app.page_in_browser);
+        save_file(dir.path(), &cfg).unwrap();
+        let text = std::fs::read_to_string(dir.path().join("config.json")).unwrap();
+        assert!(text.contains("page_in_browser"), "{text}");
+        let off = FileConfig::default();
+        save_file(dir.path(), &off).unwrap();
+        let text = std::fs::read_to_string(dir.path().join("config.json")).unwrap();
+        assert!(!text.contains("page_in_browser"), "{text}");
+    }
 
     #[test]
     fn the_engine_gets_the_rules_vault_unless_the_settings_name_another_list() {

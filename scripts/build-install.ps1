@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Build tasks-hub from this checkout and install it for the current user, from the terminal.
+Build tasks-hub (and the shell tasks-app beside it) from this checkout and install them for the current user, from the terminal.
 
 .DESCRIPTION
 The way in for a machine where no setup may be started (SmartScreen, a managed workstation): the
@@ -14,6 +14,9 @@ build (-BuildOnly), installing there is refused.
 
 .PARAMETER BuildOnly
 Build target\release\tasks-hub.exe and stop (no install).
+
+.PARAMETER NoShell
+Do not build the shell (tasks-app, the window and the tray); `install` then puts only the hub in place, as before.
 
 .PARAMETER InstallArgs
 More arguments for `tasks-hub install` (--shortcut; --autostart only if you want it, the Options menu has the same switch).
@@ -29,6 +32,7 @@ Install although the session is elevated (for a build machine).
 [CmdletBinding()]
 param(
     [switch] $BuildOnly,
+    [switch] $NoShell,
     [string[]] $InstallArgs = @(),
     [switch] $AllowElevated
 )
@@ -81,6 +85,12 @@ try {
     # Without this cargo keeps the interface it embedded last time.
     (Get-Item -LiteralPath 'crates/tasks-hub/src/ui.rs').LastWriteTime = Get-Date
     Invoke-Step 'cargo build --release --locked -p tasks-hub' { cargo build --release --locked -p tasks-hub }
+    # The shell lies beside the hub in target\release, and `tasks-hub install` puts it beside the installed hub. It is
+    # never started here (its window is a GUI); the hub's `--version` below is what the build is checked by.
+    if (-not $NoShell) {
+        Invoke-Step 'cargo build --release --locked -p tasks-app' { cargo build --release --locked -p tasks-app }
+        if (-not (Test-Path -LiteralPath (Join-Path $root 'target\release\tasks-app.exe'))) { Exit-Build 'the shell was not built' }
+    }
 
     $exe = Join-Path $root 'target\release\tasks-hub.exe'
     # Piped, so PowerShell waits: the release build is a window program, and `$x = (& $exe ...)` alone does not

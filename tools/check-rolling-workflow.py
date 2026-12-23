@@ -16,7 +16,7 @@ cannot be run locally:
 
 In both, publish waits for the legs (`needs`), joins its guards with `&&` only, requires the Windows, the Linux
 and the macOS file with `test -f` before it counts, the Linux and the macOS leg are `experimental: false`, and
-publish expects exactly 3 files.
+publish expects exactly 3 files (the rolling build 4: the shell of Windows is the fourth, tasks-app-windows-x86_64.exe).
 
 The release (.github/workflows/release.yml) builds the Unix legs in a job of its own, build-unix: its publish
 holds `!cancelled()`, `needs.check.result == 'success'`, `needs.build.result == 'success'` and
@@ -69,6 +69,8 @@ def publish_guard(publish: str, unix_job: str, also_success: tuple[str, ...] = (
 WINDOWS_LINUX = (("Windows", "windows"), ("Linux", "x86_64-unknown-linux-gnu"))
 # Rolling build and release: macOS is a required leg too since it was green in 31 runs in a row (2026-11-30).
 ROLLING_FILES = WINDOWS_LINUX + (("macOS", "aarch64-apple-darwin"),)
+# The three programs and the shell of Windows (`tasks-app-windows-x86_64.exe`, started by no check).
+ROLLING_FILE_COUNT = 4
 
 
 def required_files(publish: str, systems: tuple[tuple[str, str], ...] = WINDOWS_LINUX) -> list[str]:
@@ -140,12 +142,12 @@ def release_problems(text: str) -> list[str]:
     return found + piped_listings(text) + notices_problems(text)
 
 
-def all_legs_required(build: str, job_name: str, publish: str) -> list[str]:
-    """Linux and macOS are no experimental legs, publish requires all three files and expects exactly 3."""
+def all_legs_required(build: str, job_name: str, publish: str, files: int = 3) -> list[str]:
+    """Linux and macOS are no experimental legs, publish requires all three files and expects exactly `files`."""
     found = leg_required(build, job_name, "linux") + leg_required(build, job_name, "macos")
     found += required_files(publish, ROLLING_FILES)
-    if not re.search(r"^\s+expect: 3\s*$", publish, re.M):
-        found.append("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)")
+    if not re.search(rf"^\s+expect: {files}\s*$", publish, re.M):
+        found.append(f"publish: expect is not fixed at {files} (Windows, Linux and macOS are all required)")
     return found
 
 
@@ -155,7 +157,7 @@ def problems(text: str) -> list[str]:
         return ["no publish job"]
     found = publish_guard(publish, "build")
     build = job(text, "build")
-    found += all_legs_required(build, "build", publish)
+    found += all_legs_required(build, "build", publish, ROLLING_FILE_COUNT)
     upload = re.search(r"^\s+name: (rolling-.*)$", build, re.M)
     if not upload or "needs.prepare.outputs.short" not in upload.group(1):
         found.append("build: the artifact name is not bound to needs.prepare.outputs.short")

@@ -15,7 +15,12 @@ pub use appkit_hub::background::{
 use crate::config::Env;
 
 /// The files of the tasks hub in the config folder besides those every hub has.
-const EXTRA_FILES: [&str; 3] = ["setup.json", "areas.json", "areas.proposed.json"];
+const EXTRA_FILES: [&str; 4] = [
+    "setup.json",
+    "areas.json",
+    "areas.proposed.json",
+    crate::shell::LOG_FILE,
+];
 
 /// What the background commands know about this app.
 pub const APP: Background<'static> = Background {
@@ -133,7 +138,12 @@ mod tests {
     fn the_files_of_the_tasks_hub_besides_the_kits_are_named() {
         assert_eq!(
             APP.extra_files,
-            ["setup.json", "areas.json", "areas.proposed.json"]
+            [
+                "setup.json",
+                "areas.json",
+                "areas.proposed.json",
+                "shell.log"
+            ]
         );
         assert_eq!(APP.login.summary, "the task overview");
         assert_eq!(APP.uninstall_script, "scripts/uninstall");

@@ -40,6 +40,7 @@ pub mod search;
 pub mod server;
 pub mod setup;
 pub mod sheetrun;
+pub mod shell;
 pub mod smtp;
 pub mod snapshots;
 pub mod store;

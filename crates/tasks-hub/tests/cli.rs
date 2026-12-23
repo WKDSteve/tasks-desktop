@@ -39,6 +39,8 @@ fn command(config: &Path) -> Command {
         .env("TASKS_EXTRA_AREAS", "ALL")
         // `install` must not re-point the login entry of the machine the tests run on.
         .env("TASKS_DESKTOP_NO_LOGIN_SYNC", "1")
+        // An installed hub of a test starts no shell that stays (`try_shell`): the tests of the shell take this off.
+        .env("TASKS_DESKTOP_NO_SHELL", "1")
         .env_remove("TASKS_DESKTOP_PORT")
         // With the tailnet name of the machine `open` prints a second link (the phone's), and the tests that read
         // the link took both lines for one: red on every machine that has the variable set.
@@ -1195,6 +1197,8 @@ fn install_takes_no_path_and_help_names_it() {
 #[test]
 fn uninstall_stops_the_hub_keeps_the_settings_unless_asked_and_leaves_the_program() {
     let config = temp_dir("uninstall");
+    // `uninstall` also takes the shell out of the install folder: not the one of the machine the tests run on.
+    let bin = temp_dir("uninstall-bin");
     let port = free_port();
     let _guard = Background(config.to_path_buf());
     std::fs::write(config.join("config.json"), "{}").unwrap();
@@ -1209,7 +1213,11 @@ fn uninstall_stops_the_hub_keeps_the_settings_unless_asked_and_leaves_the_progra
     assert!(config.join("hub.json").is_file());
 
     // Without a flag: the hub is stopped, the settings stay, the program is named.
-    let out = command(&config).arg("uninstall").output().unwrap();
+    let out = command(&config)
+        .env("TASKS_DESKTOP_INSTALL_DIR", &bin)
+        .arg("uninstall")
+        .output()
+        .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(
         out.status.success(),
@@ -1225,6 +1233,7 @@ fn uninstall_stops_the_hub_keeps_the_settings_unless_asked_and_leaves_the_progra
 
     // With the flag: the files of the app go, a file that is not ours and the folder stay.
     let out = command(&config)
+        .env("TASKS_DESKTOP_INSTALL_DIR", &bin)
         .args(["uninstall", "--purge-settings"])
         .output()
         .unwrap();
@@ -1567,4 +1576,181 @@ fn time_export_writes_the_entries_as_a_calendar_file() {
     ] {
         assert_eq!(export(bad).status.code(), Some(2), "{bad:?}");
     }
+}
+
+/// The file name of the shell beside the hub program (`shell::shell_file`).
+fn shell_name() -> String {
+    tasks_hub::shell::shell_file()
+}
+
+/// A program that ends at once, for a shell that is broken: `cmd.exe` with nothing to read, or `true`.
+fn program_that_ends_at_once() -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(std::env::var("SystemRoot").unwrap()).join("System32\\cmd.exe")
+    } else {
+        PathBuf::from("/bin/true")
+    }
+}
+
+/// The hub installed into `bin` from a folder that also holds a shell (a copy of `fake`), and the program it installed.
+fn installed_with_a_shell(config: &Path, bin: &Path, fake: &Path) -> PathBuf {
+    let out = command(config)
+        .env("TASKS_DESKTOP_INSTALL_DIR", bin)
+        .arg("install")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let installed = bin.join(binary().file_name().unwrap());
+    assert!(installed.is_file());
+    std::fs::copy(fake, bin.join(shell_name())).unwrap();
+    installed
+}
+
+/// The hub installed beside a shell that ends at once starts anyway, opens no shell and says why in `shell.log`; the
+/// settings key `page_in_browser` and the word `--no-shell` keep the shell from being asked at all.
+#[test]
+fn a_shell_that_ends_at_once_does_not_keep_the_hub_from_starting_and_is_one_line_in_the_log() {
+    let config = temp_dir("shell-dies");
+    let bin = temp_dir("shell-dies-bin");
+    let _guard = Background(config.to_path_buf());
+    let installed = installed_with_a_shell(&config, &bin, &program_that_ends_at_once());
+    let run = |extra: &[&str]| {
+        let mut cmd = Command::new(&installed);
+        cmd.env("TASKS_DESKTOP_CONFIG_DIR", &*config)
+            .env("TASKS_DESKTOP_INSTALL_DIR", &*bin)
+            .env("TASKS_DESKTOP_NO_LOGIN_SYNC", "1")
+            .env_remove("TASKS_DESKTOP_NO_SHELL")
+            .env("TASKS_VAULT", fixture_vault())
+            .env("TASKS_EXTRA_AREAS", "ALL")
+            .env("TASKS_DESKTOP_PORT", free_port().to_string())
+            .args(extra);
+        cmd.output().unwrap()
+    };
+    let log = config.join(tasks_hub::shell::LOG_FILE);
+
+    // `--no-shell`: the shell is not asked, nothing is logged.
+    let out = run(&["start", "--no-shell"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!log.exists(), "{:?}", std::fs::read_to_string(&log));
+    assert!(config.join("hub.json").is_file(), "the hub runs");
+    let _ = command(&config).arg("stop").output();
+
+    // The way back in `config.json`: the same.
+    std::fs::write(config.join("config.json"), r#"{"page_in_browser": true}"#).unwrap();
+    let out = run(&["start"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!log.exists(), "{:?}", std::fs::read_to_string(&log));
+    let _ = command(&config).arg("stop").output();
+    std::fs::remove_file(config.join("config.json")).unwrap();
+
+    // The login's start asks the shell, which ends at once: the hub is up, one line says why.
+    let out = run(&["start"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(config.join("hub.json").is_file(), "the hub runs");
+    let said = std::fs::read_to_string(&log).expect("a line in shell.log");
+    assert!(said.contains("the page opens in the browser"), "{said}");
+    assert!(said.contains("ended within"), "{said}");
+    assert_eq!(said.lines().count(), 1, "{said}");
+}
+
+/// A hub that does not run from the installed place (a build in the repository) starts no shell, even when a file of
+/// that name lies beside it.
+#[test]
+fn a_hub_that_is_not_the_installed_one_starts_no_shell() {
+    let config = temp_dir("shell-build");
+    let bin = temp_dir("shell-build-bin");
+    let _guard = Background(config.to_path_buf());
+    // Nothing is installed: the installed program of this run is `bin/<name>`, which does not exist.
+    std::fs::copy(program_that_ends_at_once(), bin.join(shell_name())).unwrap();
+    let out = command(&config)
+        .env_remove("TASKS_DESKTOP_NO_SHELL")
+        .env("TASKS_DESKTOP_INSTALL_DIR", &bin)
+        .env("TASKS_DESKTOP_PORT", free_port().to_string())
+        .arg("start")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!config.join(tasks_hub::shell::LOG_FILE).exists());
+}
+
+/// `install` puts the shell that lies beside the program next to the installed hub; `uninstall` takes it away and the
+/// settings stay unless asked. Without a shell beside, an installed one is left as it is.
+#[test]
+fn install_lays_the_shell_beside_the_hub_and_uninstall_takes_it_away() {
+    let config = temp_dir("shell-install");
+    let bin = temp_dir("shell-install-bin");
+    let download = temp_dir("shell-install-download");
+    let _guard = Background(config.to_path_buf());
+    // The program that installs is a copy in a folder of its own, with the shell beside it.
+    let hub = download.join(binary().file_name().unwrap());
+    std::fs::copy(binary(), &hub).unwrap();
+    std::fs::write(download.join(shell_name()), b"shell one").unwrap();
+    let with_env = |program: &Path, verb: &[&str]| {
+        let mut cmd = Command::new(program);
+        cmd.env("TASKS_DESKTOP_CONFIG_DIR", &*config)
+            .env("TASKS_DESKTOP_INSTALL_DIR", &*bin)
+            .env("TASKS_DESKTOP_NO_LOGIN_SYNC", "1")
+            .env("TASKS_DESKTOP_NO_SHELL", "1")
+            .env("TASKS_VAULT", fixture_vault())
+            .env("TASKS_EXTRA_AREAS", "ALL")
+            .args(verb);
+        cmd.output().unwrap()
+    };
+    let out = with_env(&hub, &["install"]);
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.status.success(),
+        "{text}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.contains("installed the shell"), "{text}");
+    assert_eq!(std::fs::read(bin.join(shell_name())).unwrap(), b"shell one");
+
+    // An install from a folder without a shell leaves the installed one alone and says the page opens in the browser.
+    std::fs::remove_file(download.join(shell_name())).unwrap();
+    let out = with_env(&hub, &["install"]);
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{text}");
+    assert!(text.contains("no shell beside this program"), "{text}");
+    assert_eq!(std::fs::read(bin.join(shell_name())).unwrap(), b"shell one");
+
+    // A newer shell replaces it.
+    std::fs::write(download.join(shell_name()), b"shell two").unwrap();
+    let out = with_env(&hub, &["install"]);
+    assert!(out.status.success());
+    assert_eq!(std::fs::read(bin.join(shell_name())).unwrap(), b"shell two");
+
+    // `uninstall`: the shell goes, the settings stay, the program is left as it always was.
+    std::fs::write(config.join("config.json"), "{}").unwrap();
+    let out = with_env(&hub, &["uninstall"]);
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.status.success(),
+        "{text}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.contains("removed the shell"), "{text}");
+    assert!(!bin.join(shell_name()).exists());
+    assert!(config.join("config.json").is_file());
+    assert!(bin.join(binary().file_name().unwrap()).is_file());
 }

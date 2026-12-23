@@ -33,8 +33,9 @@ fn main() -> ExitCode {
     };
     let code = match mode {
         Mode::HubOnly => hub_only(&program),
-        Mode::Window => run(program, false),
-        Mode::Smoke => run(program, true),
+        Mode::Window => run(program, false, false),
+        Mode::Smoke => run(program, true, false),
+        Mode::Background => run(program, false, true),
     };
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
@@ -61,9 +62,13 @@ fn hub_only(program: &std::path::Path) -> i32 {
 }
 
 /// The window on the hub until it is closed; the exit code.
-fn run(program: PathBuf, smoke: bool) -> i32 {
+///
+/// `background` (the login): the tray only, no window; the shell stays when a window is closed, and ends with `Quit` in the
+/// menu of the tray (the hub keeps running, as it does when the window is closed in a shell without a tray).
+fn run(program: PathBuf, smoke: bool, background: bool) -> i32 {
     let mut builder = tauri::Builder::default();
     let keep = tasks_app::keep(&tasks_hub::config::Env::from_process(), smoke);
+    let persons_shell = keep.single_instance;
     // One shell: a second start focuses the window of the first and ends. Not for `--smoke` and not for a run with a
     // config folder of its own (`tasks_app::keep`): it would focus the person's shell and say nothing of its own window.
     let reopen = Reopen {
@@ -73,7 +78,12 @@ fn run(program: PathBuf, smoke: bool) -> i32 {
     if keep.single_instance {
         let again = reopen.clone();
         builder = builder.plugin(tauri_plugin_single_instance::init(
-            move |app, _argv, _cwd| bring_main(app, &again),
+            // A second start by the login (`--background`) brings no window to the front: the first one is there.
+            move |app, argv, _cwd| {
+                if !argv.iter().any(|a| a == tasks_hub::shell::BACKGROUND) {
+                    bring_main(app, &again);
+                }
+            },
         ));
     }
     // Size and place from the last time, for `main` only: a detached window opens where the page asked for it. Not for
@@ -88,10 +98,21 @@ fn run(program: PathBuf, smoke: bool) -> i32 {
     let app = builder
         .setup(move |app| {
             let (port, code) = tauri::async_runtime::block_on(hub::prepare(&program))?;
-            let main =
-                window::open_main(app, Shell { port, smoke }, &code, keep.webview.as_deref())?;
-            if smoke {
-                probe(main);
+            if !background {
+                let main =
+                    window::open_main(app, Shell { port, smoke }, &code, keep.webview.as_deref())?;
+                if smoke {
+                    probe(main);
+                }
+            }
+            if keep.single_instance {
+                // The person's shell notes itself: a second start of it ends at once on purpose, and the hub that
+                // started it does not take that for a failure (`tasks_hub::shell::start`).
+                if let Some(dir) =
+                    tasks_hub::config::config_dir(&tasks_hub::config::Env::from_process())
+                {
+                    tasks_hub::shell::note_running(&dir);
+                }
             }
             if keep.tray {
                 // The tray is a help, not a condition: a shell whose symbol cannot be made (no notification area; on Linux
@@ -107,13 +128,28 @@ fn run(program: PathBuf, smoke: bool) -> i32 {
             Ok(())
         })
         .build(tauri::generate_context!());
-    match app {
-        Ok(app) => app.run_return(|_, _| {}),
+    let code = match app {
+        Ok(app) => app.run_return(move |_, event| {
+            // No window is left (or none was opened): the tray keeps the shell, only `Quit` ends it.
+            if let tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } = event
+                && background
+            {
+                api.prevent_exit();
+            }
+        }),
         Err(why) => {
             eprintln!("tasks-app: {why}");
             1
         }
+    };
+    if persons_shell
+        && let Some(dir) = tasks_hub::config::config_dir(&tasks_hub::config::Env::from_process())
+    {
+        tasks_hub::shell::forget_running(&dir);
     }
+    code
 }
 
 /// `--smoke`: ask the page again and again whether it holds a session (the answer comes as its title,
