@@ -488,12 +488,28 @@ enum DeviceTarget {
     Task,
     /// A meeting, with a photo or a voice note (`kind=image|audio`).
     Meeting,
+    /// An entry of a list of a released class, with a photo (`kind=image`).
+    Entry,
     /// Anything else the engine's `attach` would take (a plan, a project, a learning path, a meeting with another kind),
     /// or nothing: refused, or left to the engine's own `not_found`.
     Other,
 }
 
 /// The kinds a phone may attach to a meeting: a photo and a voice note of the minutes.
+/// An entry id of a list (`_list-<slug>/<slug>`), plain names only.
+fn valid_entry_id(id: &str) -> bool {
+    let plain = |t: &str| {
+        !t.is_empty()
+            && t.len() <= 128
+            && !t.starts_with('.')
+            && !t.contains("..")
+            && t.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    };
+    device_cut::lists::list_of_entry(id)
+        .is_some_and(|list| plain(list) && id.split_once('/').is_some_and(|(_, slug)| plain(slug)))
+}
+
 fn kind_for_meeting(kind: Option<&str>) -> bool {
     matches!(kind, Some("image" | "audio"))
 }
@@ -506,6 +522,17 @@ async fn device_target(
     id: &str,
     kind: Option<&str>,
 ) -> Result<DeviceTarget, Response> {
+    // An entry of a list: a photo only, and only while the class of its list is released (asked again after the
+    // transfer, the class may have changed meanwhile).
+    if let Some(list) = device_cut::lists::list_of_entry(id) {
+        return Ok(
+            if kind == Some("image") && super::checklists::list_released(st, list).await {
+                DeviceTarget::Entry
+            } else {
+                DeviceTarget::Other
+            },
+        );
+    }
     if !no_open_task(st, id).await? {
         return Ok(DeviceTarget::Task);
     }
@@ -540,7 +567,11 @@ pub(super) async fn upload(
             "kind is video, image, screenshot or audio",
         );
     };
-    let Some(id) = params.get("id").filter(|id| valid_task_id(id)).cloned() else {
+    let Some(id) = params
+        .get("id")
+        .filter(|id| valid_task_id(id) || valid_entry_id(id))
+        .cloned()
+    else {
         return error_body(
             StatusCode::BAD_REQUEST,
             "bad_id",
@@ -550,8 +581,19 @@ pub(super) async fn upload(
     let rt = st.rt();
     let device = is_device(caller.as_deref());
     // A phone attaches only to a task of a released area (MOB-02); another is not there for it.
-    if device && !device_cut::released_id(&rt.classes, &id) {
+    if device
+        && !device_cut::released_id(&rt.classes, &id)
+        && !device_cut::lists::list_of_entry(&id).is_some()
+    {
         return not_found();
+    }
+    // An entry of a list that is not released, or not a photo, is not there for the phone (fail closed).
+    if device && device_cut::lists::list_of_entry(&id).is_some() {
+        match device_target(&st, &id, kind).await {
+            Ok(DeviceTarget::Entry) => {}
+            Ok(_) => return not_found(),
+            Err(response) => return response,
+        }
     }
     let Some(dir) = rt.upload_dir.as_deref().cloned() else {
         return error_body(
@@ -758,6 +800,27 @@ static UPLOAD_NAME: header::HeaderName = header::HeaderName::from_static("x-uplo
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_entry_id_of_a_phone_upload_is_a_list_and_an_entry_of_plain_names() {
+        use super::valid_entry_id;
+        assert!(valid_entry_id("_list-a/milk"));
+        assert!(valid_entry_id("_list-a-b/m.1_x"));
+        for bad in [
+            "_list-a",
+            "_list-a/",
+            "_list-a/../x",
+            "_list-a/.x",
+            "_list-a/x/y",
+            "_list-a/x y",
+            "_list-/",
+            "area/x",
+            "_list-a/%2e%2e",
+            "",
+        ] {
+            assert!(!valid_entry_id(bad), "{bad:?}");
+        }
+    }
+
     use super::{
         asked_kind, attach_op, clean_name, content_matches, extension_allowed, kind_for_meeting,
         percent_decoded, receive, refused_name, AtomicU64, Ordering,

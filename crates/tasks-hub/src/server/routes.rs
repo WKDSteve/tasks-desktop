@@ -218,10 +218,20 @@ pub(super) fn device_plans(st: &Shared) -> Vec<String> {
 
 /// What a write answers a phone: `tasks.result` cut (`device_cut::result`), with the plans it may know.
 pub(super) fn device_result(st: &Shared, text: &str, plans: &[String]) -> Response {
+    device_result_in(st, text, plans, &[])
+}
+
+/// `device_result` for a request that wrote to the lists `lists` (judged released, `checklists::device_list_refusal`).
+pub(super) fn device_result_in(
+    st: &Shared,
+    text: &str,
+    plans: &[String],
+    lists: &[String],
+) -> Response {
     match serde_json::from_str::<serde_json::Value>(text) {
         Ok(doc) => json_response(
             StatusCode::OK,
-            device_cut::result(&st.rt().classes, &doc, plans).to_string(),
+            device_cut::result_in(&st.rt().classes, &doc, plans, lists).to_string(),
             None,
         ),
         Err(_) => engine_failed(),
@@ -654,8 +664,9 @@ pub(super) const OPS_ALLOWED: [&str; 55] = [
     "time_set",
     "time_remove",
     "time_import",
-    // the checklists (capability `checklists`): lists and their entries; not for devices. The attachments of an entry
-    // go through `upload` and `board` as those of a task.
+    // the checklists (capability `checklists`): lists and their entries; a phone writes an entry (`entry_add`, `entry_set`)
+    // only to a list of a released class (`checklists::device_list_refusal`), nothing else of them. The attachments of
+    // an entry go through `upload` and `board` as those of a task.
     "checklist_new",
     "checklist_set",
     "checklist_delete",
@@ -921,6 +932,15 @@ pub(super) async fn ops(
     if let Some(refused) = device_refusal(&st, caller.as_deref(), &request) {
         return refused;
     }
+    // The class of a list stands in its `list.md`: the lists a phone writes to are asked of the engine (fail closed).
+    let lists = if is_device(caller.as_deref()) {
+        match super::checklists::device_list_refusal(&st, &request).await {
+            Ok(lists) => lists,
+            Err(refused) => return refused,
+        }
+    } else {
+        Vec::new()
+    };
     let request = match with_attach_dirs(request, &st.rt().attach_dirs) {
         Ok(r) => r,
         Err(why) => {
@@ -955,7 +975,7 @@ pub(super) async fn ops(
         settle_write(&st, &reply.text).await;
     }
     if device {
-        return device_result(&st, &reply.text, &plans);
+        return device_result_in(&st, &reply.text, &plans, &lists);
     }
     json_response(StatusCode::OK, reply.text, None)
 }
@@ -3674,6 +3694,10 @@ pub(super) fn guard_rules() -> GuardRules {
     .with_device_route(crate::IDENTITY.route("contacts"), Level::Read)
     .with_device_route(crate::IDENTITY.route("contact"), Level::Read)
     .with_device_route(crate::IDENTITY.route("path"), Level::Read)
+    // The checklists of a released class, cut for a phone (`device_cut::lists`): the class is per list, a private one is
+    // not there for it.
+    .with_device_route(crate::IDENTITY.route("checklists"), Level::Read)
+    .with_device_route(crate::IDENTITY.route("checklist"), Level::Read)
     // The reports and reference works of the released areas, cut for a phone (`device_cut::reports`,
     // `device_cut::report`): the list and the reader, not the files beside a report nor the rules.
     .with_device_route(crate::IDENTITY.route("reports"), Level::Read)
@@ -3695,11 +3719,10 @@ pub(super) fn guard_rules() -> GuardRules {
 /// task to another area, the text of a task) the phone page does not offer.
 pub(super) fn device_op_level(op: &str) -> Option<Level> {
     match op {
-        "new" | "answer" | "contact_new" => Some(Level::Create),
+        "new" | "answer" | "contact_new" | "entry_add" => Some(Level::Create),
         // A participant ticked present: only where the people of the meeting may reach the phone (`device_refusal`).
-        "set" | "done" | "node_set" | "meeting_capture" | "meeting_attend" | "contact_set" => {
-            Some(Level::Change)
-        }
+        "set" | "done" | "node_set" | "meeting_capture" | "meeting_attend" | "contact_set"
+        | "entry_set" => Some(Level::Change),
         _ => None,
     }
 }
@@ -3728,6 +3751,8 @@ pub(super) fn device_op_fields(op: &str) -> &'static [&'static str] {
         // A contact written on the phone: only where the data of the contacts is released (`device_refusal`).
         "contact_new" => &["op", "area", "name", "fields"],
         "contact_set" => &["op", "id", "patch", "if_match"],
+        // An entry of a list written on the phone (`device_cut::lists`, where the class of its list is judged).
+        "entry_add" | "entry_set" => device_cut::lists::op_fields(op),
         _ => &[],
     }
 }
@@ -3757,6 +3782,9 @@ pub(super) fn device_op_shape(op: &serde_json::Value) -> bool {
         return false;
     }
     // A contact: the name and the fields of the form, nothing else (no `type`, no id by hand).
+    if device_cut::lists::is_entry_op(name) {
+        return device_cut::lists::op_shape(map);
+    }
     if name == "contact_set" {
         return map
             .get("patch")
@@ -3874,6 +3902,13 @@ fn device_refusal(
                     "this operation, or one of its fields, is not released for devices",
                 ))
             }
+        }
+        // An entry of a list is judged by the class of its list, which only the engine knows (`device_list_refusal`).
+        if op["op"]
+            .as_str()
+            .is_some_and(device_cut::lists::is_entry_op)
+        {
+            continue;
         }
         // A task, or a new task's area, the phone may not see is not there for it (MOB-02).
         let area = device_cut::op_area(op);
@@ -4223,6 +4258,46 @@ mod claim_ops {
                 None,
                 "{op} is not released for devices"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod list_ops {
+    use super::{device_op_level, device_op_shape, Level};
+    use serde_json::json;
+
+    #[test]
+    fn a_phone_adds_and_ticks_an_entry_and_does_nothing_else_to_a_list() {
+        assert_eq!(device_op_level("entry_add"), Some(Level::Create));
+        assert_eq!(device_op_level("entry_set"), Some(Level::Change));
+        for op in [
+            "checklist_new",
+            "checklist_set",
+            "checklist_delete",
+            "entry_delete",
+            "entry_move",
+            "entry_relist",
+            "entry_promote",
+            "entry_from_item",
+            "entry_to_item",
+        ] {
+            assert_eq!(device_op_level(op), None, "{op} stays on the PC");
+        }
+    }
+
+    #[test]
+    fn a_phone_cannot_write_the_class_of_a_list_by_any_operation() {
+        for op in [
+            json!({ "op": "checklist_set", "id": "_list-a", "class": "public" }),
+            json!({ "op": "checklist_set", "id": "_list-a", "patch": { "class": "public" } }),
+            json!({ "op": "entry_add", "list": "_list-a", "title": "t", "class": "public" }),
+            json!({ "op": "entry_set", "id": "_list-a/e", "done": true, "class": "public" }),
+            json!({ "op": "set", "id": "_list-a", "patch": { "class": "public" } }),
+        ] {
+            let name = op["op"].as_str().unwrap();
+            let allowed = device_op_level(name).is_some() && device_op_shape(&op);
+            assert!(!allowed, "{op}");
         }
     }
 }

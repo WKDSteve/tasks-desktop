@@ -1,0 +1,413 @@
+//! The checklists a paired phone is given (appkit `MOB-02`, decision of 2026-12-06: the class is **per list**).
+//!
+//! `list.md` of a list may say `class: public | internal | private`; no entry means `internal`. A phone sees and writes
+//! `public` and `internal` lists, never a `private` one. **Fail closed:** a value that is not exactly one of the three
+//! words (another word, another case, a number, a list, an empty text) counts as `private`. The engine passes the value
+//! on as it is written (`class` of a list in `tasks.checklists` and `tasks.checklist`); the policy is this module's.
+//!
+//! The cut holds on every way: the lists, one list with its entries, the writes (`entry_add`, `entry_set`) and the
+//! photo of an entry (`upload`). A list the phone may not see answers like one that is not there, and a phone never
+//! writes `class` itself (it is no field of any operation released for it).
+
+use serde_json::{Map, Value};
+
+use super::{copy, HEAD_FIELDS};
+
+/// The class of a list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ListClass {
+    Public,
+    Internal,
+    Private,
+}
+
+impl ListClass {
+    /// The class a list has by what its `class` says: nothing is `internal`, exactly a known word is that class,
+    /// anything else is `private`.
+    pub(crate) fn of(raw: Option<&Value>) -> Self {
+        match raw {
+            None | Some(Value::Null) => Self::Internal,
+            Some(Value::String(word)) => match word.as_str() {
+                "public" => Self::Public,
+                "internal" => Self::Internal,
+                _ => Self::Private,
+            },
+            Some(_) => Self::Private,
+        }
+    }
+
+    /// Whether a phone may see and write a list of this class.
+    pub(crate) fn released(self) -> bool {
+        matches!(self, Self::Public | Self::Internal)
+    }
+}
+
+/// Whether a phone may see the list `head` of a document (an item of `tasks.checklists`, the `list` of `tasks.checklist`).
+pub(crate) fn released_list(head: &Value) -> bool {
+    head["id"].is_string() && ListClass::of(head.get("class")).released()
+}
+
+/// The list an entry id (`_list-<list>/<slug>`) belongs to, or `None` when it is no such id.
+pub(crate) fn list_of_entry(id: &str) -> Option<&str> {
+    let (list, slug) = id.split_once('/')?;
+    (list.starts_with("_list-") && !slug.is_empty() && !slug.contains('/')).then_some(list)
+}
+
+/// The list an operation of a phone writes to: the list of `entry_add`, the list of the entry of `entry_set`; `None` for
+/// any other operation.
+pub(crate) fn op_list(op: &Value) -> Option<&str> {
+    match op["op"].as_str() {
+        Some("entry_add") => op["list"]
+            .as_str()
+            .filter(|l| l.starts_with("_list-") && !l.contains('/')),
+        Some("entry_set") => op["id"].as_str().and_then(list_of_entry),
+        _ => None,
+    }
+}
+
+/// Whether `op` is one of the writes to a list a phone may do (`device_op_level`).
+pub(crate) fn is_entry_op(op: &str) -> bool {
+    matches!(op, "entry_add" | "entry_set")
+}
+
+/// The fields of the head of a list a phone is given: no `class`, no path.
+const LIST_FIELDS: &[&str] = &["id", "title", "created", "total", "open", "etag"];
+
+/// The fields of an entry a phone is given: the entry as it is written. Not the file (a path of the PC), not the assets
+/// (their files and folders), not the points.
+const ENTRY_FIELDS: &[&str] = &[
+    "id",
+    "slug",
+    "title",
+    "created",
+    "rank",
+    "done",
+    "favorite",
+    "parent",
+    "depth",
+    "children",
+    "children_open",
+    "tags",
+    "text",
+    "folder",
+    "etag",
+];
+
+/// `tasks.checklists` for a phone: the lists of a released class, their counts as the engine counted them.
+pub(crate) fn lists(doc: &Value) -> Value {
+    let mut out = copy(doc, HEAD_FIELDS);
+    let items: Vec<Value> = doc["items"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter(|head| released_list(head))
+        .map(|head| Value::Object(copy(head, LIST_FIELDS)))
+        .collect();
+    out.insert("items".to_owned(), Value::Array(items));
+    Value::Object(out)
+}
+
+/// `tasks.checklist` for a phone, or `None` (the hub answers `not_found`, the same as for a list that is not there)
+/// when the list is not of a released class. The entries are those of that list and only theirs.
+pub(crate) fn list(doc: &Value) -> Option<Value> {
+    if !released_list(&doc["list"]) {
+        return None;
+    }
+    let id = doc["list"]["id"].as_str()?;
+    let mut out = copy(doc, HEAD_FIELDS);
+    out.insert(
+        "list".to_owned(),
+        Value::Object(copy(&doc["list"], LIST_FIELDS)),
+    );
+    for field in [
+        "state",
+        "total",
+        "matching",
+        "offset",
+        "limit",
+        "next_offset",
+    ] {
+        if let Some(value) = doc.get(field) {
+            out.insert(field.to_owned(), value.clone());
+        }
+    }
+    let items: Vec<Value> = doc["items"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter(|entry| entry["id"].as_str().and_then(list_of_entry) == Some(id))
+        .map(|entry| Value::Object(copy(entry, ENTRY_FIELDS)))
+        .collect();
+    out.insert("items".to_owned(), Value::Array(items));
+    Some(Value::Object(out))
+}
+
+/// The fields of the operations a phone may send to a list, as `device_op_fields` has them.
+pub(crate) fn op_fields(op: &str) -> &'static [&'static str] {
+    match op {
+        // A new entry: its title, its text and its tags. Not `id` and not `fields` (those make an entry again, with
+        // a time, a state and a rank), nothing of the list itself.
+        "entry_add" => &["op", "list", "title", "body", "tags"],
+        // Ticked or opened again, its title, text and tags; not pinned, nested or moved.
+        "entry_set" => &["op", "id", "title", "done", "body", "tags", "if_match"],
+        _ => &[],
+    }
+}
+
+fn text(value: &Value, max: usize) -> bool {
+    value
+        .as_str()
+        .is_some_and(|t| t.len() <= max && !t.chars().any(char::is_control))
+}
+
+/// Whether one operation of a phone to a list holds only what is released for it: texts of a plausible length, tags as
+/// a list of short texts, `done` as a flag, a list or an entry id of the form `_list-<slug>[/<slug>]`.
+pub(crate) fn op_shape(op: &Map<String, Value>) -> bool {
+    let name = op.get("op").and_then(Value::as_str).unwrap_or("");
+    if !op.keys().all(|k| op_fields(name).contains(&k.as_str())) {
+        return false;
+    }
+    let ok_text = |key: &str, max: usize| op.get(key).is_none_or(|v| text(v, max));
+    let ok_tags = op.get("tags").is_none_or(|t| {
+        t.as_array()
+            .is_some_and(|l| l.len() <= 20 && l.iter().all(|t| text(t, 40)))
+    });
+    let common = ok_text("title", 400) && ok_text("body", 20_000) && ok_tags;
+    match name {
+        "entry_add" => {
+            common
+                && op
+                    .get("title")
+                    .is_some_and(|t| t.as_str().is_some_and(|t| !t.trim().is_empty()))
+                && op
+                    .get("list")
+                    .and_then(Value::as_str)
+                    .is_some_and(|l| l.starts_with("_list-") && !l.contains('/'))
+        }
+        "entry_set" => {
+            common
+                && op
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .and_then(list_of_entry)
+                    .is_some()
+                && op.get("done").is_none_or(Value::is_boolean)
+                && ok_text("if_match", 200)
+                && op
+                    .keys()
+                    .any(|k| matches!(k.as_str(), "title" | "done" | "body" | "tags"))
+        }
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn head(id: &str, class: Option<Value>) -> Value {
+        let mut h = json!({ "id": id, "title": id, "created": "2026-01-01", "total": 2, "open": 1, "etag": "e" });
+        if let Some(c) = class {
+            h["class"] = c;
+        }
+        h
+    }
+
+    // ── the class: fail closed ────────────────────────────────────────────────
+
+    #[test]
+    fn no_class_is_internal_and_only_the_three_words_are_known() {
+        assert_eq!(ListClass::of(None), ListClass::Internal);
+        assert_eq!(ListClass::of(Some(&json!(null))), ListClass::Internal);
+        assert_eq!(ListClass::of(Some(&json!("public"))), ListClass::Public);
+        assert_eq!(ListClass::of(Some(&json!("internal"))), ListClass::Internal);
+        assert_eq!(ListClass::of(Some(&json!("private"))), ListClass::Private);
+    }
+
+    #[test]
+    fn a_broken_or_unknown_class_is_private() {
+        for bad in [
+            json!("Public"),
+            json!("PRIVATE"),
+            json!(" public"),
+            json!("public "),
+            json!("secret"),
+            json!(""),
+            json!(1),
+            json!(true),
+            json!(["public"]),
+            json!({ "class": "public" }),
+        ] {
+            assert_eq!(ListClass::of(Some(&bad)), ListClass::Private, "{bad}");
+        }
+    }
+
+    // ── the list of lists ────────────────────────────────────────────────────
+
+    #[test]
+    fn the_lists_give_the_released_ones_and_never_name_a_private_one() {
+        let doc = json!({ "kind": "tasks.checklists", "items": [
+            head("_list-a", None),
+            head("_list-b", Some(json!("public"))),
+            head("_list-secret", Some(json!("private"))),
+            head("_list-odd", Some(json!("Private "))),
+            head("_list-num", Some(json!(7))),
+        ]});
+        let cut = lists(&doc);
+        let ids: Vec<&str> = cut["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["_list-a", "_list-b"]);
+        let text = cut.to_string();
+        assert!(
+            !text.contains("secret") && !text.contains("odd") && !text.contains("num"),
+            "{text}"
+        );
+        assert!(
+            cut["items"][0].get("class").is_none(),
+            "the class is not given to the phone"
+        );
+    }
+
+    #[test]
+    fn a_head_without_an_id_is_not_given() {
+        let doc = json!({ "items": [{ "title": "x" }] });
+        assert_eq!(lists(&doc)["items"], json!([]));
+    }
+
+    // ── one list ─────────────────────────────────────────────────────────────
+
+    fn entry(id: &str) -> Value {
+        json!({ "id": id, "slug": "s", "title": "t", "created": "c", "tags": [], "text": "x", "file": "C:/vault/_list-a/s.md",
+                "assets": { "images": ["a.png"] }, "points": ["p"], "etag": "e" })
+    }
+
+    #[test]
+    fn a_private_list_is_not_there_for_the_phone() {
+        let doc = json!({ "kind": "tasks.checklist", "list": head("_list-secret", Some(json!("private"))),
+                          "items": [entry("_list-secret/s")] });
+        assert!(list(&doc).is_none());
+        let broken =
+            json!({ "list": head("_list-secret", Some(json!(["internal"]))), "items": [] });
+        assert!(list(&broken).is_none());
+        assert!(
+            list(&json!({ "items": [] })).is_none(),
+            "no head at all: closed"
+        );
+    }
+
+    #[test]
+    fn a_released_list_gives_its_entries_without_a_path_or_assets_and_none_of_another_list() {
+        let doc = json!({ "kind": "tasks.checklist", "list": head("_list-a", Some(json!("internal"))),
+                          "items": [entry("_list-a/s"), entry("_list-secret/s"), entry("task-area/x")] });
+        let cut = list(&doc).unwrap();
+        let items = cut["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["id"], "_list-a/s");
+        for gone in ["file", "assets", "points"] {
+            assert!(items[0].get(gone).is_none(), "{gone}");
+        }
+        assert!(cut["list"].get("class").is_none());
+    }
+
+    // ── the writes ───────────────────────────────────────────────────────────
+
+    #[test]
+    fn the_list_of_a_write_is_read_from_the_operation() {
+        assert_eq!(
+            op_list(&json!({ "op": "entry_add", "list": "_list-a", "title": "t" })),
+            Some("_list-a")
+        );
+        assert_eq!(
+            op_list(&json!({ "op": "entry_set", "id": "_list-a/x" })),
+            Some("_list-a")
+        );
+        assert_eq!(
+            op_list(&json!({ "op": "entry_add", "list": "area/x" })),
+            None
+        );
+        assert_eq!(
+            op_list(&json!({ "op": "entry_add", "list": "_list-a/x" })),
+            None
+        );
+        assert_eq!(op_list(&json!({ "op": "entry_set", "id": "area/x" })), None);
+        assert_eq!(op_list(&json!({ "op": "set", "id": "_list-a/x" })), None);
+    }
+
+    fn shape(op: Value) -> bool {
+        op_shape(op.as_object().unwrap())
+    }
+
+    #[test]
+    fn a_phone_writes_no_class_and_no_other_field() {
+        assert!(shape(
+            json!({ "op": "entry_add", "list": "_list-a", "title": "milk", "tags": ["x"] })
+        ));
+        assert!(shape(
+            json!({ "op": "entry_set", "id": "_list-a/m", "done": true, "if_match": "e" })
+        ));
+        // the class, a made-again entry, pinning, nesting: not for a phone
+        assert!(!shape(
+            json!({ "op": "entry_add", "list": "_list-a", "title": "t", "class": "public" })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_add", "list": "_list-a", "title": "t", "fields": { "rank": 1 } })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_add", "id": "_list-a/x", "title": "t" })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_set", "id": "_list-a/m", "favorite": true })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_set", "id": "_list-a/m", "parent": "_list-a/z" })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_set", "id": "_list-a/m", "class": "public", "done": true })
+        ));
+        assert!(
+            !shape(json!({ "op": "entry_set", "id": "_list-a/m" })),
+            "nothing to set"
+        );
+        // a list of the checklists itself
+        assert!(!shape(
+            json!({ "op": "checklist_set", "id": "_list-a", "class": "public" })
+        ));
+        assert!(!shape(json!({ "op": "checklist_new", "title": "t" })));
+        assert!(!shape(json!({ "op": "entry_delete", "id": "_list-a/m" })));
+    }
+
+    #[test]
+    fn the_values_of_a_write_are_checked() {
+        assert!(!shape(
+            json!({ "op": "entry_add", "list": "_list-a", "title": "  " })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_add", "list": "_list-a", "title": 3 })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_add", "list": "_list-a", "title": "a\u{0}b" })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_add", "list": "_list-a", "title": "t", "tags": "x" })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_add", "list": "_list-a", "title": "t", "body": "x".repeat(20_001) })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_add", "list": "area/x", "title": "t" })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_set", "id": "_list-a/m", "done": "yes" })
+        ));
+        assert!(
+            !shape(json!({ "op": "entry_set", "id": "_list-a", "done": true })),
+            "a list is no entry"
+        );
+    }
+}

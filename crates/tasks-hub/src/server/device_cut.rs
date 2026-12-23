@@ -15,6 +15,8 @@ use serde_json::{Map, Value};
 
 use crate::classes::{AreaPolicy, Shown};
 
+pub(crate) mod lists;
+
 /// Is `area` released for a device?
 pub(crate) fn released(classes: &AreaPolicy, area: &str) -> bool {
     matches!(classes.shown(area), Shown::Public | Shown::Internal)
@@ -691,7 +693,21 @@ fn undo_for_a_phone(inverse: &Value) -> bool {
         && super::routes::device_op_shape(inverse)
 }
 
+#[cfg(test)]
 pub(crate) fn result(classes: &AreaPolicy, doc: &Value, released_plans: &[String]) -> Value {
+    result_in(classes, doc, released_plans, &[])
+}
+
+/// `result`, for a request that wrote to the lists `lists` (each judged released before, `lists::released_list`): the
+/// ids of their entries are given too, and no other id of a list.
+pub(crate) fn result_in(
+    classes: &AreaPolicy,
+    doc: &Value,
+    released_plans: &[String],
+    lists: &[String],
+) -> Value {
+    let of_a_list =
+        |id: &str| lists::list_of_entry(id).is_some_and(|l| lists.iter().any(|k| k == l));
     let mut out = copy(doc, HEAD_FIELDS);
     for field in ["client_op_id", "dry_run", "ok"] {
         if let Some(value) = doc.get(field) {
@@ -704,13 +720,23 @@ pub(crate) fn result(classes: &AreaPolicy, doc: &Value, released_plans: &[String
         .iter()
         .map(|entry| {
             let mut e = copy(entry, RESULT_FIELDS);
-            if let Some(id) = entry["id"].as_str().filter(|id| released_id(classes, id)) {
+            if let Some(id) = entry["id"]
+                .as_str()
+                .filter(|id| released_id(classes, id) || of_a_list(id))
+            {
                 e.insert("id".to_owned(), Value::from(id));
             }
-            e.insert(
-                "changed_ids".to_owned(),
-                ids(classes, &entry["changed_ids"]),
-            );
+            let mut changed = ids(classes, &entry["changed_ids"]);
+            if let (Some(kept), Some(all)) =
+                (changed.as_array_mut(), entry["changed_ids"].as_array())
+            {
+                kept.extend(
+                    all.iter()
+                        .filter(|id| id.as_str().is_some_and(of_a_list))
+                        .cloned(),
+                );
+            }
+            e.insert("changed_ids".to_owned(), changed);
             for field in ["plans_closed", "projects_closed"] {
                 if let Some(list) = entry[field].as_array() {
                     let kept: Vec<Value> = list
@@ -745,7 +771,7 @@ pub(crate) fn result(classes: &AreaPolicy, doc: &Value, released_plans: &[String
             // them and could not send the undo anyway (`device_op_shape`).
             if entry["inverse"]["id"]
                 .as_str()
-                .is_some_and(|id| released_id(classes, id))
+                .is_some_and(|id| released_id(classes, id) || of_a_list(id))
                 && undo_for_a_phone(&entry["inverse"])
             {
                 e.insert("inverse".to_owned(), entry["inverse"].clone());
@@ -2033,6 +2059,36 @@ mod tests {
             cut["results"][1]["inverse"]["patch"]["remind"],
             "2026-12-11"
         );
+    }
+
+    #[test]
+    fn the_result_of_a_write_to_a_list_names_only_the_entries_of_the_lists_released_for_it() {
+        let c = classes();
+        let doc = json!({ "kind": "tasks.result", "ok": true, "results": [
+            { "n": 1, "op": "entry_add", "id": "_list-a/milk", "ok": true, "changed_ids": ["_list-a/milk", "_list-secret/x"],
+              "inverse": { "op": "entry_delete", "id": "_list-a/milk", "if_match": "e" } },
+            { "n": 2, "op": "entry_set", "id": "_list-a/milk", "ok": true,
+              "inverse": { "op": "entry_set", "id": "_list-a/milk", "done": false, "if_match": "e2" } },
+            { "n": 3, "op": "entry_set", "id": "_list-secret/x", "ok": true,
+              "inverse": { "op": "entry_set", "id": "_list-secret/x", "done": false, "if_match": "e3" } }] });
+        let lists = ["_list-a".to_owned()];
+        let cut = result_in(&c, &doc, &[], &lists);
+        assert_eq!(cut["results"][0]["id"], "_list-a/milk");
+        assert_eq!(cut["results"][0]["changed_ids"], json!(["_list-a/milk"]));
+        assert!(
+            cut["results"][0].get("inverse").is_none(),
+            "an undo that deletes is not for a phone"
+        );
+        assert_eq!(cut["results"][1]["inverse"]["done"], false);
+        // an entry of a list that was not judged released is named nowhere
+        assert!(
+            cut["results"][2].get("id").is_none() && cut["results"][2].get("inverse").is_none(),
+            "{cut}"
+        );
+        assert!(!cut.to_string().contains("secret"), "{cut}");
+        // without the list judged released nothing of a list is given at all
+        let none = result_in(&c, &doc, &[], &[]);
+        assert!(!none.to_string().contains("_list-"), "{none}");
     }
 
     #[test]

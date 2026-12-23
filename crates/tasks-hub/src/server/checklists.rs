@@ -138,10 +138,81 @@ pub(super) async fn checklists(
     if let Some(refused) = no_query(query.as_deref()) {
         return refused;
     }
-    match ask_as(&st, is_device(caller.as_deref()), Calls::Checklists, None).await {
+    let device = is_device(caller.as_deref());
+    match ask_as(&st, device, Calls::Checklists, None).await {
+        Ok(reply) if device => match serde_json::from_str::<serde_json::Value>(&reply.text) {
+            Ok(doc) => json_response(
+                StatusCode::OK,
+                device_cut::lists::lists(&doc).to_string(),
+                None,
+            ),
+            Err(_) => no_such_list(),
+        },
         Ok(reply) => json_response(StatusCode::OK, reply.text, None),
         Err(response) => response,
     }
+}
+
+/// What a phone is told of a list it may not see, or that is not there: the same.
+fn no_such_list() -> Response {
+    error_body(StatusCode::NOT_FOUND, "not_found", "no such list")
+}
+
+/// For a phone: is the list `id` of a released class? Asked of the engine; fail closed (a failure is "no").
+pub(super) async fn list_released(st: &Shared, id: &str) -> bool {
+    let doc = match ask_as(st, true, Calls::Checklists, None).await {
+        Ok(reply) => serde_json::from_str::<serde_json::Value>(&reply.text).ok(),
+        Err(_) => None,
+    };
+    released_in(doc.as_ref(), id)
+}
+
+/// Whether the document `tasks.checklists` holds the list `id` with a released class.
+fn released_in(doc: Option<&serde_json::Value>, id: &str) -> bool {
+    doc.is_some_and(|doc| {
+        doc["items"].as_array().is_some_and(|items| {
+            items
+                .iter()
+                .any(|h| h["id"].as_str() == Some(id) && device_cut::lists::released_list(h))
+        })
+    })
+}
+
+/// For a request of a phone: the lists its writes (`entry_add`, `entry_set`) go to, each of a released class, or the
+/// answer to send. The class is asked of the engine (it stands in `list.md`); a list that is private, not there, or of a
+/// class that cannot be read, is "no such list" (fail closed, and it does not tell that the list exists).
+// The error is the answer to send, as everywhere in this file: a response is large, and rare.
+#[allow(clippy::result_large_err)]
+pub(super) async fn device_list_refusal(
+    st: &Shared,
+    request: &serde_json::Value,
+) -> Result<Vec<String>, Response> {
+    let wanted: Vec<&str> = request["ops"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter(|op| {
+            op["op"]
+                .as_str()
+                .is_some_and(device_cut::lists::is_entry_op)
+        })
+        .map(|op| device_cut::lists::op_list(op).ok_or(()))
+        .collect::<Result<_, _>>()
+        .map_err(|()| no_such_list())?;
+    if wanted.is_empty() {
+        return Ok(Vec::new());
+    }
+    let doc = match ask_as(st, true, Calls::Checklists, None).await {
+        Ok(reply) => serde_json::from_str::<serde_json::Value>(&reply.text).ok(),
+        Err(_) => None,
+    };
+    if !wanted.iter().all(|id| released_in(doc.as_ref(), id)) {
+        return Err(no_such_list());
+    }
+    let mut out: Vec<String> = wanted.iter().map(|id| (*id).to_owned()).collect();
+    out.sort();
+    out.dedup();
+    Ok(out)
 }
 
 /// `GET /api/tasks/checklist?id=_list-<slug>&since=&until=&tag=&q=&state=&limit=&offset=`: the entries of one list the
@@ -155,22 +226,57 @@ pub(super) async fn checklist(
         Ok(r) => r,
         Err(why) => return bad_query(why),
     };
-    match ask_as(
-        &st,
-        is_device(caller.as_deref()),
-        Calls::Checklist,
-        Some(&request),
-    )
-    .await
-    {
+    let device = is_device(caller.as_deref());
+    // The engine's document holds the class of the list; the cut decides (`device_cut::lists::list`).
+    match ask_as(&st, device, Calls::Checklist, Some(&request)).await {
+        Ok(reply) if device => {
+            let cut = serde_json::from_str::<serde_json::Value>(&reply.text)
+                .ok()
+                .and_then(|doc| device_cut::lists::list(&doc));
+            match cut {
+                Some(doc) => json_response(StatusCode::OK, doc.to_string(), None),
+                None => no_such_list(),
+            }
+        }
         Ok(reply) => json_response(StatusCode::OK, reply.text, None),
-        Err(response) => response,
+        Err(response) => {
+            // A phone is told "not there" for every failure of this read: an error of the engine for a private list
+            // must not differ from one for a list that does not exist.
+            if device {
+                no_such_list()
+            } else {
+                response
+            }
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_is_released_for_a_phone_only_when_the_engine_says_a_released_class() {
+        use super::released_in;
+        let doc = serde_json::json!({ "items": [
+            { "id": "_list-open", "title": "a" },
+            { "id": "_list-pub", "class": "public" },
+            { "id": "_list-secret", "class": "private" },
+            { "id": "_list-odd", "class": "Internal" },
+        ]});
+        assert!(released_in(Some(&doc), "_list-open"));
+        assert!(released_in(Some(&doc), "_list-pub"));
+        assert!(!released_in(Some(&doc), "_list-secret"));
+        assert!(!released_in(Some(&doc), "_list-odd"));
+        assert!(!released_in(Some(&doc), "_list-missing"));
+        // an answer that is not there, or not a document of lists: closed
+        assert!(!released_in(None, "_list-open"));
+        assert!(!released_in(Some(&serde_json::json!({})), "_list-open"));
+        assert!(!released_in(
+            Some(&serde_json::json!({ "items": "x" })),
+            "_list-open"
+        ));
+    }
 
     #[test]
     fn a_list_is_named_by_list_and_a_slug() {
