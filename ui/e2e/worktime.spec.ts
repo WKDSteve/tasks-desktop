@@ -310,6 +310,66 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+// An entry of which only the end is known (`- -10:00 work: ...`, capability `time_open_start`): one line that ends at its
+// end, dashed and on the right; a drag moves that end and leaves the beginning open; the form gives it a beginning, and
+// makes a new one of the kind. Light and dark, no finding of axe.
+for (const theme of ['light', 'dark'] as const) {
+  test(`worktime: an entry with an open beginning stands at its end, is dragged by it and gets its beginning in the form (${theme})`, async ({ page }) => {
+    mkdirSync(dirname(dayFile()), { recursive: true });
+    writeFileSync(dayFile(), ['---', `date: ${today()}`, '---', '', '- -10:00 work: SAP 300006 review #sap-300006', ''].join('\n'));
+    await page.addInitScript((th) => localStorage.setItem('tasks-desktop.theme', th), theme);
+    const problems = await pair(page, '/#view=worktime');
+    await page.locator(`td[data-day="${today()}"]`).click();
+    const plan = page.locator(`[data-worktime-plan="${today()}"]`);
+    const entry = plan.locator(`.entry[data-time-entry="lib.nvim/${today()}#1"]`);
+    await expect(entry).toHaveAttribute('data-open-start', '');
+    await expect(entry).toHaveAccessibleName(/beginning open–10:00/);
+    await expect(entry.locator('[data-span]')).toHaveText('…→10:00');
+    await entry.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    // its lower edge is at 10:00, one line high, at the right of the column
+    await expect(entry).toHaveCSS('height', `${LINE}px`);
+    expect(Math.abs((await placeOf(entry)) + LINE - 600 * PX_PER_MIN)).toBeLessThan(1);
+    await expect(entry).toHaveCSS('border-style', 'dashed dashed dashed solid');
+    const [box, col] = [(await entry.boundingBox())!, (await plan.locator('[data-col]').boundingBox())!];
+    expect(Math.abs(box.x + box.width - (col.x + col.width))).toBeLessThan(4);
+    expect(box.x).toBeGreaterThan(col.x + col.width / 2);
+    await expectAccessible(page, `an entry with an open beginning (${theme})`);
+
+    // half an hour down: the end moves, no beginning is written
+    const [x, y] = [box.x + box.width / 2, box.y + 8];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 30 * PX_PER_MIN, { steps: 5 });
+    await expect(entry).toHaveCSS('height', `${LINE}px`);
+    await page.mouse.up();
+    await expect.poll(() => readFileSync(dayFile(), 'utf8'), { timeout: WRITE_BUDGET }).toContain('- -10:30 work: SAP 300006 review #sap-300006');
+    await expect(entry).toHaveAccessibleName(/beginning open–10:30/, { timeout: WRITE_BUDGET });
+
+    // the form: the beginning is open there too; given one, the entry is a plain range
+    const form = page.getByRole('dialog', { name: 'Calendar entry' });
+    await entry.click();
+    await expect(form.locator('[data-time-start-is-open]')).toBeVisible();
+    await expect(form.locator('[data-time-start-open]')).toHaveAttribute('aria-pressed', 'true');
+    await expectAccessible(page, `the form of an entry with an open beginning (${theme})`);
+    await form.locator('[data-time-start-open]').click();
+    await form.locator('[data-time-start]').fill('09:15');
+    await form.locator('[data-time-save]').click();
+    await expect(form).toBeHidden({ timeout: WRITE_BUDGET });
+    await expect.poll(() => readFileSync(dayFile(), 'utf8'), { timeout: WRITE_BUDGET }).toContain('- 09:15-10:30 work: SAP 300006 review #sap-300006');
+    await expect(entry).not.toHaveAttribute('data-open-start');
+
+    // and back again, from the form
+    await entry.click();
+    await form.locator('[data-time-start-open]').click();
+    await form.locator('[data-time-save]').click();
+    await expect(form).toBeHidden({ timeout: WRITE_BUDGET });
+    await expect.poll(() => readFileSync(dayFile(), 'utf8'), { timeout: WRITE_BUDGET }).toContain('- -10:30 work: SAP 300006 review #sap-300006');
+
+    expect(await violations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+}
+
 // The categories of the engine in the month: the total counts the types that count as work time (not the lunch break),
 // the sums per category stand under it, a day of PTO is marked as an absence; light and dark, no finding of axe.
 for (const theme of ['light', 'dark'] as const) {

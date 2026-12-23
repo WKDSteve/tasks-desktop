@@ -169,11 +169,36 @@ describe('the form of an entry', () => {
     expect(patchOf(closed, { ...formOf(closed), end: '10:30' })).toEqual({ start: '09:00', end: '10:30' });
   });
 
-  it('an entry with an open beginning: the field is empty, so no beginning is written that nobody typed', () => {
+  it('an entry with an open beginning stays open, moves by its end, and gets no beginning that nobody typed', () => {
     const e = item('Zeit/2026-12-16#1', '2026-12-16', null, '11:00', { all_day: false, open_start: true, end: '11:00' });
     const form = formOf(e);
     expect([form.allDay, form.start, form.end]).toEqual([false, '', '11:00']);
-    expect(patchOf(e, { ...form, start: '09:00' })).toEqual({ start: '09:00', end: '11:00' });
+    expect(form.openStart).toBe(true);
+    expect(patchOf(e, form)).toBeNull();
+    // another title is written without a word about the time
+    expect(patchOf(e, { ...form, title: 'Review' })).toEqual({ title: 'Review' });
+    expect(patchOf(e, { ...form, end: '11:15' })).toEqual({ end: '11:15', open_start: true });
+    expect(patchOf(e, { ...form, openStart: false, start: '09:00' })).toEqual({ start: '09:00', end: '11:00' });
+    expect(patchOf(e, { ...form, openStart: false, start: '09:00', open: true })).toEqual({ start: '09:00', open: true });
+    const closed = item('Zeit/2026-12-16#2', '2026-12-16', '09:00', '10:00');
+    expect(patchOf(closed, { ...formOf(closed), openStart: true })).toEqual({ end: '10:00', open_start: true });
+    // the end of the day is 24:00 for the engine
+    expect(entryOf({ ...form, end: '00:00' })).toMatchObject({ end: '24:00', open_start: true });
+  });
+
+  it('lays an entry with an open beginning at its end, in the columns of the open ones by the line drawn', () => {
+    const day = '2026-12-16';
+    const from = (n: number, end: string) => item(`Zeit/${day}#${n}`, day, null, end, { all_day: false, open_start: true, end, minutes: 0 });
+    const open = item(`Zeit/${day}#2`, day, '09:30', null, { all_day: false, open: true, minutes: 300 });
+    // a line of 60 minutes: 09:00 to 10:00 for the one that ended at 10:00, beside the open one from 09:30
+    const lay = layoutEntries([from(1, '10:00'), open, item(`Zeit/${day}#3`, day, '08:30', '09:15'), item(`Zeit/${day}#4`, day, '08:00', '08:50'), from(5, '00:10')], [day], undefined, 25, 60);
+    expect(lay.timed.get(day)?.map((p) => [p.entry.id.slice(-1), p.start, p.end, p.col, p.cols, p.beside ?? false])).toEqual([
+      ['5', 10, 10, 0, 1, false],
+      ['4', 480, 530, 0, 2, true],
+      ['3', 510, 555, 1, 2, true],
+      ['2', 570, 870, 1, 2, false],
+      ['1', 600, 600, 0, 2, false],
+    ]);
   });
 
   it('lays an open entry out as far as the engine counted it, one line on a day it counts nothing', () => {
@@ -319,6 +344,17 @@ describe('the neighbours of a beginning', () => {
   it('has no neighbour for a beginning that is not a time yet', () => {
     expect(previousEnd(placed, null, null)).toEqual({ why: 'start' });
     expect(nextStart(placed, null, null)).toEqual({ why: 'start' });
+  });
+
+  it('joins the end of an entry with an open beginning, and runs up to nothing across one', () => {
+    const day = '2026-12-16';
+    const known = item(`Zeit/${day}#1`, day, null, '10:00', { all_day: false, open_start: true, end: '10:00', minutes: 0 });
+    const next = item(`Zeit/${day}#2`, day, '11:00', '12:00');
+    const placed = layoutEntries([known, next], [day]).timed.get(day)!;
+    expect(previousEnd(placed, null, 630)).toEqual({ at: 600 });
+    // from 09:00: the one that ended at 10:00 began nobody knows when
+    expect(nextStart(placed, null, 540)).toEqual({ why: 'open_start' });
+    expect(nextStart(placed, null, 630)).toEqual({ at: 660 });
   });
 });
 

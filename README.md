@@ -492,7 +492,9 @@ the capability `time_open_entries`) counts up to now, and the calendar and Workt
 *Work from now* in Worktime writes one, and *End now* closes it at the minute of the click. In the hour grid an open
 entry is one line at its beginning, on the right of the column, dashed and in a colour of its own; the line says how long
 it runs. A drag or Shift with the arrows moves its beginning and leaves it open; its length has no edge to pull and no
-key: its end is set by *End now* or in its form. With an engine without that capability *End open* is the beginning and one step of the grid,
+key: its end is set by *End now* or in its form. *Beginning open* (capability `time_open_start`) is the other side: only
+the end is known (`- -10:00 work: Title`), the entry is one such line that ends at its end, a drag moves that end, and it
+counts no minute until its form gives it a beginning. With an engine without that capability *End open* is the beginning and one step of the grid,
 a plain range, said under the field. *Start now*, *End now* and *End open* are always in the form of a timed entry: each
 sets only the time of its field (the day stays), and a span that is none says so like a typed one. *End now* in the bar
 of Worktime is always there too: it ends the running entry (an open one first), and while nothing runs it sets the end

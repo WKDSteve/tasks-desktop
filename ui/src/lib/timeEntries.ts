@@ -23,6 +23,8 @@ export interface TimeEntryInput {
   end?: string;
   /** Begun and not ended (capability `time_open_entries`): a beginning and no end. */
   open?: boolean;
+  /** Only its end is known (capability `time_open_start`): an end and no beginning. */
+  open_start?: boolean;
   type: string;
   reason?: string;
   title?: string;
@@ -85,9 +87,19 @@ export function hoursText(minutes: number): string {
 }
 
 /** What the layout reads of an entry (an event of another calendar has it too, `foreignCalendars`). */
-export type Laid = Pick<TimeEntryItem, 'id' | 'date' | 'all_day' | 'minutes'> & { type: string; start?: string | undefined; end?: string | undefined; open?: boolean | undefined };
+export type Laid = Pick<TimeEntryItem, 'id' | 'date' | 'all_day' | 'minutes'> & { type: string; start?: string | undefined; end?: string | undefined; open?: boolean | undefined; open_start?: boolean | undefined };
 
-/** A timed entry placed in its lane: minutes of the day, and its column among those it overlaps. */
+/** One edge of it is not known: its end (`open`) or its beginning (`open_start`). Such an entry is one line at the other. */
+export const isOpen = (e: { open?: boolean | undefined; open_start?: boolean | undefined }): boolean => e.open === true || e.open_start === true;
+
+/** `09:00–10:15` of a timed entry, with the words given for an edge that is not known. */
+export const spanWords = (e: Pick<TimeEntryItem, 'start' | 'end' | 'open' | 'open_start'>, openEnd: string, openStart: string): string =>
+  `${e.open_start === true ? openStart : (e.start ?? '')}–${e.open === true ? openEnd : (e.end ?? '')}`;
+
+/**
+ * A timed entry placed in its lane: minutes of the day, and its column among those it overlaps. One with an open
+ * beginning has its end as both: no minute of it is known.
+ */
 export interface PlacedEntry<E extends Laid = TimeEntryItem> {
   entry: E;
   start: number;
@@ -105,18 +117,23 @@ export interface TimeLayout<E extends Laid = TimeEntryItem> {
 }
 
 /**
- * Give the entries of a day (in the order of their beginnings) their columns: groups of entries that overlap one another,
- * one after the other, each entry the first column free at its start.
+ * Give the entries of a day (in the order they are drawn from) their columns: groups of entries that overlap one another,
+ * one after the other, each entry the first column free at its start. `drawn` is the end an entry is drawn to, `from`
+ * where it is drawn from.
  */
-function inColumns<P extends { start: number; col: number; cols: number }>(list: readonly P[], drawn: (p: P) => number): { start: number; end: number; members: P[] }[] {
+function inColumns<P extends { start: number; col: number; cols: number }>(
+  list: readonly P[],
+  drawn: (p: P) => number,
+  from: (p: P) => number = (p) => p.start,
+): { start: number; end: number; members: P[] }[] {
   const groups: { start: number; end: number; members: P[] }[] = [];
   for (const p of list) {
     let group = groups.at(-1);
-    if (group === undefined || p.start >= group.end) {
-      group = { start: p.start, end: p.start, members: [] };
+    if (group === undefined || from(p) >= group.end) {
+      group = { start: from(p), end: from(p), members: [] };
       groups.push(group);
     }
-    const busy = new Set(group.members.filter((q) => drawn(q) > p.start).map((q) => q.col));
+    const busy = new Set(group.members.filter((q) => drawn(q) > from(p)).map((q) => q.col));
     let col = 0;
     while (busy.has(col)) col += 1;
     p.col = col;
@@ -130,11 +147,14 @@ function inColumns<P extends { start: number; col: number; cols: number }>(list:
   return groups;
 }
 
+/** Where the line of an entry with an open beginning is drawn from: `line` minutes above its end, not before the day. */
+export const lineAbove = (end: number, line: number): number => Math.max(0, end - line);
+
 /**
  * Lay out the entries of `days`. Entries whose times overlap stand side by side: a group of overlapping entries gets as
  * many columns as it needs at most, each entry the first column free at its start. An entry of a type the filter leaves
  * out is not laid out (`types`: the types shown; none given: all). An open entry is drawn one line high (`line`, in
- * minutes) at its beginning, on the right of the column: the open ones share columns only among themselves, and an ended
+ * minutes) at its known edge (from its beginning down, or down to its end), on the right of the column: the open ones share columns only among themselves, and an ended
  * one that stands beside such a line says so (`beside`).
  */
 export function layoutEntries<E extends Laid = TimeEntryItem>(
@@ -157,6 +177,14 @@ export function layoutEntries<E extends Laid = TimeEntryItem>(
       allDay.set(e.date, list);
       continue;
     }
+    if (e.open_start === true) {
+      const at = minutesOf(e.end);
+      if (at === null) continue;
+      const list = byDay.get(e.date) ?? [];
+      list.push({ entry: e, start: at, end: at, col: 0, cols: 1 });
+      byDay.set(e.date, list);
+      continue;
+    }
     const start = minutesOf(e.start);
     // an open entry (no end, capability `time_open_entries`) lasts as far as the engine counted it: up to now on its
     // own day, nothing on another; the joints of the form ask for it, the grid draws one line (`line`)
@@ -169,11 +197,12 @@ export function layoutEntries<E extends Laid = TimeEntryItem>(
   for (const [day, list] of byDay) {
     list.sort((a, b) => a.start - b.start || a.end - b.end || a.entry.id.localeCompare(b.entry.id));
     // by the span drawn, not the time: a short entry is drawn longer than it lasts (`MIN_DRAWN`), an open one one line
-    const drawn = (p: PlacedEntry<E>): number => (p.entry.open === true ? drawnEnd(p.start, p.start, line) : drawnEnd(p.start, p.end, least));
-    const open = list.filter((p) => p.entry.open === true);
-    inColumns(open, drawn);
-    for (const g of inColumns(list.filter((p) => p.entry.open !== true), drawn)) {
-      if (open.some((o) => o.start < g.end && drawn(o) > g.start)) for (const p of g.members) p.beside = true;
+    const from = (p: PlacedEntry<E>): number => (p.entry.open_start === true ? lineAbove(p.end, line) : p.start);
+    const drawn = (p: PlacedEntry<E>): number => (isOpen(p.entry) ? drawnEnd(from(p), p.entry.open_start === true ? p.end : p.start, line) : drawnEnd(p.start, p.end, least));
+    const open = list.filter((p) => isOpen(p.entry)).toSorted((a, b) => from(a) - from(b));
+    inColumns(open, drawn, from);
+    for (const g of inColumns(list.filter((p) => !isOpen(p.entry)), drawn)) {
+      if (open.some((o) => from(o) < g.end && drawn(o) > g.start)) for (const p of g.members) p.beside = true;
     }
     timed.set(day, list);
   }
@@ -261,7 +290,7 @@ export interface TimeNear {
 }
 
 /** Where a form's beginning or end can join its neighbour, or why it cannot: no neighbour, the beginning inside another entry, an open neighbour. */
-export type Joint = { at: number } | { why: 'none' | 'inside' | 'open' | 'start' };
+export type Joint = { at: number } | { why: 'none' | 'inside' | 'open' | 'open_start' | 'start' };
 
 /**
  * The entry before a beginning, for "join the one before" (display: the same laid out entries of the day as in the grid,
@@ -287,7 +316,9 @@ export function nextStart(placed: readonly PlacedEntry[], selfId: string | null,
   // as for the entry before: a beginning inside an entry, or after an open one, has no entry to run up to
   if (others.some((p) => p.start <= start && start < p.end)) return { why: 'inside' };
   if (others.some((p) => p.entry.open === true && p.start <= start)) return { why: 'open' };
-  const after = others.filter((p) => p.start > start).sort((a, b) => a.start - b.start)[0];
+  const after = others.filter((p) => p.entry.open_start !== true && p.start > start).sort((a, b) => a.start - b.start)[0];
+  // an entry with an open beginning ends in between: where it begins, and so where this one may end, is not known
+  if (others.some((p) => p.entry.open_start === true && p.end > start && (after === undefined || p.end <= after.start))) return { why: 'open_start' };
   return after === undefined ? { why: 'none' } : { at: after.start };
 }
 
@@ -309,6 +340,8 @@ export interface TimeEntryForm {
   end: string;
   /** "End open" (capability `time_open_entries`): the entry has a beginning and no end; `end` is not sent. */
   open?: boolean;
+  /** "Beginning open" (capability `time_open_start`): the entry has an end and no beginning; `start` is not sent. */
+  openStart?: boolean;
   type: string;
   reason: string;
   title: string;
@@ -345,11 +378,12 @@ export function formOf(e: TimeEntryItem): TimeEntryForm {
     area: e.area,
     date: e.date,
     allDay: e.all_day,
-    // an entry of which only the end is known: the field is empty (and required), so a save never writes a made up beginning
+    // an entry of which only the end is known has no beginning to show, and none is made up when its beginning is asked for
     start: e.open_start === true ? '' : (e.start ?? '09:00'),
     // a field of a time has no 24:00: the end of the day is shown as 00:00 (and sent as 24:00 again, `entryOf`)
     end: e.end === '24:00' ? '00:00' : (e.end ?? (e.open === true ? '' : '10:00')),
     open: e.open === true,
+    ...(e.open_start === true ? { openStart: true } : {}),
     type: e.type,
     reason: e.reason ?? '',
     title: e.title,
@@ -373,14 +407,18 @@ export function tagsOf(text: string): string[] {
 /** The entry of a form, as `time_add` takes it. */
 export function entryOf(form: TimeEntryForm): TimeEntryInput {
   const entry: TimeEntryInput = { type: form.type };
+  // 00:00 as an end is the end of the day: the engine's word for it is 24:00 (its end must come after the start)
+  const end = form.end === '00:00' ? '24:00' : form.end;
   if (form.allDay) entry.all_day = true;
-  else if (form.open === true) {
+  else if (form.openStart === true) {
+    entry.end = end;
+    entry.open_start = true;
+  } else if (form.open === true) {
     entry.start = form.start;
     entry.open = true;
   } else {
     entry.start = form.start;
-    // 00:00 as an end is the end of the day: the engine's word for it is 24:00 (its end must come after the start)
-    entry.end = form.end === '00:00' ? '24:00' : form.end;
+    entry.end = end;
   }
   if (form.type === 'absence' && form.reason !== '') entry.reason = form.reason;
   if (form.title.trim() !== '') entry.title = form.title.trim();
@@ -398,8 +436,14 @@ export function entryOf(form: TimeEntryForm): TimeEntryInput {
 export function patchOf(e: TimeEntryItem, form: TimeEntryForm): Record<string, unknown> | null {
   const patch: Record<string, unknown> = {};
   const next = entryOf(form);
-  // the time: day-long, open (a beginning, `open: true`) or a range (an end closes an open entry)
+  // the time: day-long, open (a beginning, `open: true`, or an end, `open_start: true`) or a range (the edge that was
+  // missing closes an open entry)
   const timed = (): void => {
+    if (next.open_start === true) {
+      patch['end'] = next.end;
+      patch['open_start'] = true;
+      return;
+    }
     patch['start'] = next.start;
     if (next.open === true) patch['open'] = true;
     else patch['end'] = next.end;
@@ -407,7 +451,7 @@ export function patchOf(e: TimeEntryItem, form: TimeEntryForm): Record<string, u
   if (form.allDay !== e.all_day) {
     if (form.allDay) patch['all_day'] = true;
     else timed();
-  } else if (!form.allDay && (next.start !== e.start || (next.open === true) !== (e.open === true) || (next.open !== true && next.end !== e.end))) {
+  } else if (!form.allDay && (next.start !== e.start || (next.open_start === true) !== (e.open_start === true) || (next.open === true) !== (e.open === true) || (next.open !== true && next.end !== e.end))) {
     timed();
   }
   if (next.type !== e.type) patch['type'] = next.type;

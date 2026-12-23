@@ -2517,6 +2517,10 @@ export class App {
   get canOpenTime(): boolean {
     return this.canEditTime && this.can('time_open_entries');
   }
+  /** The engine keeps an entry of which only the end is known ("beginning open"); it counts no minute. */
+  get canOpenStart(): boolean {
+    return this.canEditTime && this.can('time_open_start');
+  }
 
   /** The engine keeps private study time beside the work time (`<area>/STUDY/`): the calendar offers it as a layer. */
   get canStudyTime(): boolean {

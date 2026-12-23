@@ -12,14 +12,14 @@
   import type { App } from '../lib/app.svelte';
   import { parseDate, type Mark } from '../lib/calendar';
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
-  import { liveEnd, openParts, runningAt, spanParts } from '../lib/timeEnd';
+  import { liveEnd, openParts, openStartParts, runningAt, spanParts } from '../lib/timeEnd';
   import DurationMark from './DurationMark.svelte';
   import { foreignOf } from '../lib/foreignCalendars.svelte';
   import { foreignLabel, foreignTexts } from '../lib/foreignTexts';
   import ForeignChip from './ForeignChip.svelte';
   import ForeignLink from './ForeignLink.svelte';
   import SourceIcon from './SourceIcon.svelte';
-  import { drawnEnd, emptyForm, formOf, hoursText, layoutEntries, sumsOf, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
+  import { drawnEnd, emptyForm, formOf, hoursText, isOpen, layoutEntries, lineAbove, spanWords, sumsOf, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
   import { coverWords } from '../lib/coverWords';
   import { entryColour, isStudy, MARKED_TYPES, typeLabel, workMinutes } from '../lib/timeTypes';
   import { lineOf, minDrawnMinutes, openLineMinutes, pxPerHour, stepOf } from '../lib/gridStep';
@@ -88,7 +88,7 @@
   const PX_PER_MIN = $derived(pxPerHour(calendarGrid(app)) / 60);
   /** The shortest span a block is drawn with at this zoom: one line of text. */
   const least = $derived(minDrawnMinutes(calendarGrid(app)));
-  /** The height of an open entry, in minutes: one line at its beginning. */
+  /** The height of an open entry, in minutes: one line at its known edge. */
   const openLine = $derived(openLineMinutes(calendarGrid(app)));
   const HOURS = Array.from({ length: 24 }, (_, h) => h);
   /** A drag shorter than this many pixels is a click. */
@@ -113,7 +113,7 @@
     // an entry dragged over a day without one opens the lane there, as it will stand after the drop
     return draggedOver(day, false) || timedOn(day, false) ? LANE : '0%';
   };
-  const timedOn = (day: string, open: boolean): boolean => (time.timed.get(day) ?? []).some((p) => (p.entry.open === true) === open);
+  const timedOn = (day: string, open: boolean): boolean => (time.timed.get(day) ?? []).some((p) => isOpen(p.entry) === open);
   const draggedOver = (day: string, open: boolean): boolean => entryDrag !== null && entryDrag.moved && entryDrag.day === day && entryDrag.open === open;
   // The open entries stand on the right (Stefan's wish of 2026-12-18), left of the other calendars. In the calendar that
   // part of the column is theirs on a day that has one, as the lanes are; in the plan of Worktime only an ended entry
@@ -125,7 +125,7 @@
   };
   /** Where an entry stands in its column: an ended one in the lane, an open one at the right. */
   function across(p: PlacedEntry): { left: string; width: string } {
-    if (p.entry.open === true) return openAcross(p.col, p.cols);
+    if (isOpen(p.entry)) return openAcross(p.col, p.cols);
     const lane = makes === 'time' && p.beside === true ? '(var(--lane) - var(--open-lane))' : 'var(--lane)';
     return { left: `calc(${lane} * ${p.col / p.cols})`, width: `calc(${lane} / ${p.cols} - 2px)` };
   }
@@ -144,7 +144,7 @@
   const markOf = (type: string): string => (MARKED_TYPES.has(type) ? t(`time.mark.${type}` as Key) : '');
   const entryLabel = (e: TimeEntryItem): string => {
     const what = e.reason ? `${typeName(e.type)} (${t(`time.reason.${e.reason}` as Key)})` : typeName(e.type);
-    const when = e.all_day ? t('time.form.all_day') : `${e.start ?? ''}–${e.open === true ? t('time.open') : (e.end ?? '')}`;
+    const when = e.all_day ? t('time.form.all_day') : spanWords(e, t('time.open'), t('time.open_start'));
     return [isStudy(e) ? t('time.study') : '', what, when, e.title, e.edited ? t('time.edited') : ''].filter((x) => x !== '').join(' · ');
   };
   const near = (study: boolean): TimeNear | null => (timeItems === null ? null : { days, items: timeItems.filter((x) => isStudy(x) === study), study });
@@ -316,14 +316,15 @@
   // `time_add` and `time_remove`), whose inverse is the Undo of the toast; a refusal is said and the entry stays.
   const canMoveTime = $derived(app.canEditTime && !app.locked);
   let entryDrag = $state<{ id: string; kind: DragKind; open: boolean; day: string; start: number; end: number; moved: boolean } | null>(null);
-  // An open entry (capability `time_open_entries`) has one known edge, its beginning: it is drawn there, one line high,
-  // however long it runs, and only that edge moves. It has no lower edge to pull and no key for its length: its end is
-  // set by "End now" and in its form.
+  // An open entry has one known edge, its beginning (capability `time_open_entries`) or its end (`time_open_start`): it is
+  // drawn there, one line high, however long it runs, and only that edge moves. It has no lower edge to pull and no key
+  // for its length: the other edge is set by "End now" (a missing end) and in its form.
   const openEnd = (start: number): number => drawnEnd(start, start, openLine);
   /** Where an entry is drawn: where the drag put it, when that is still the same day. */
   function placedEntry(p: PlacedEntry): { start: number; end: number } {
     const d = entryDrag;
     if (d !== null && d.moved && d.id === p.entry.id && d.day === p.entry.date) return { start: d.start, end: d.end };
+    if (p.entry.open_start === true) return { start: lineAbove(p.end, openLine), end: p.end };
     return { start: p.start, end: p.entry.open === true ? openEnd(p.start) : p.end };
   }
   /** The minute an open entry begun at `start` has come to (now), or null where nothing runs. */
@@ -331,8 +332,12 @@
     const to = liveEnd(p.entry, start, start, nowAt);
     return to > start ? to : null;
   }
-  /** The span of `p` moved by `delta` minutes; of an open entry only the beginning counts (the engine counts the end). */
+  /** The span of `p` moved by `delta` minutes; of an open entry only the known edge counts. */
   function movedSpan(p: PlacedEntry, delta: number, by: number): { start: number; end: number } {
+    if (p.entry.open_start === true) {
+      const end = Math.min(DAY_MIN, Math.max(leastLength(by), snap(p.end + delta, by)));
+      return { start: lineAbove(end, openLine), end };
+    }
     if (p.entry.open !== true) return dragged(p, 'move', delta, by);
     const { start } = dragged({ start: p.start, end: p.start + leastLength(by) }, 'move', delta, by);
     return { start, end: openEnd(start) };
@@ -341,7 +346,7 @@
     event.stopPropagation();
     if (!canMoveTime || event.button !== 0 || app.saving || (byDay && kind === 'resize')) return;
     origin = { x: event.clientX, y: event.clientY };
-    entryDrag = { id: p.entry.id, kind, open: p.entry.open === true, day: p.entry.date, ...placedEntry(p), moved: false };
+    entryDrag = { id: p.entry.id, kind, open: isOpen(p.entry), day: p.entry.date, ...placedEntry(p), moved: false };
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
   }
   function entryMove(event: PointerEvent, p: PlacedEntry): void {
@@ -360,10 +365,11 @@
     suppressClick = true;
     setTimeout(() => (suppressClick = false), 0);
     if (event.type === 'pointercancel') return;
-    if (now.day === p.entry.date && now.start === p.start && (now.open || now.end === p.end)) return;
+    const back = p.entry.open_start === true ? now.end === p.end : now.start === p.start && (now.open || now.end === p.end);
+    if (now.day === p.entry.date && back) return;
     await putEntry(p.entry, now.day, now.start, now.end);
   }
-  // An open entry stays open (`formOf`), its end is not written.
+  // An open entry stays open (`formOf`), the edge it has not is not written.
   async function putEntry(e: TimeEntryItem, day: string, start: number, end: number): Promise<void> {
     const form = { ...formOf(e), date: day, start: hhmm(start), end: end >= DAY_MIN ? '00:00' : hhmm(end) };
     const ok = await app.saveTimeEntry(form, e);
@@ -382,7 +388,7 @@
     const by = step ?? 0;
     const vertical = k === 'ArrowUp' ? -by : k === 'ArrowDown' ? by : 0;
     if (event.ctrlKey) {
-      if (vertical === 0 || p.entry.open === true) return;
+      if (vertical === 0 || isOpen(p.entry)) return;
       const end = Math.min(DAY_MIN, Math.max(p.start + leastLength(by), snap(p.end + vertical, by)));
       void putEntry(p.entry, p.entry.date, p.start, end);
       return;
@@ -579,7 +585,7 @@
               class:covered={p.entry.covered === true}
               class:partial={cover !== '' && p.entry.covered !== true}
               class:running={running(p)}
-              class:unended={p.entry.open === true}
+              class:unended={isOpen(p.entry)}
               class:movable={canMoveTime}
               class:dragging={entryDrag?.id === p.entry.id && entryDrag.moved && entryDrag.day !== day}
               style:top="{top(at.start)}px"
@@ -594,6 +600,7 @@
               data-counted={cover === '' ? undefined : p.entry.counted}
               data-running={running(p) ? '' : undefined}
               data-open={p.entry.open === true ? '' : undefined}
+              data-open-start={p.entry.open_start === true ? '' : undefined}
               onpointerdown={(e) => entryDown(e, p, 'move')}
               onpointermove={(e) => entryMove(e, p)}
               onpointerup={(e) => void entryUp(e, p)}
@@ -602,8 +609,8 @@
               ondblclick={(e) => e.stopPropagation()}
               onclick={() => openEntryOf(p.entry)}
             >
-              <span aria-hidden="true">{marksOf(p.entry)}{#if p.entry.open === true}{@render parts(openParts(at.start, runTo(p, at.start), single, partOf(p, cover)))}{:else}{@render span(at.start, at.end, partOf(p, cover))}{/if} {p.entry.title || typeName(p.entry.type)}</span>
-              {#if canMoveTime && !byDay && p.entry.open !== true}
+              <span aria-hidden="true">{marksOf(p.entry)}{#if p.entry.open_start === true}{@render parts(openStartParts(at.end, single))}{:else if p.entry.open === true}{@render parts(openParts(at.start, runTo(p, at.start), single, partOf(p, cover)))}{:else}{@render span(at.start, at.end, partOf(p, cover))}{/if} {p.entry.title || typeName(p.entry.type)}</span>
+              {#if canMoveTime && !byDay && !isOpen(p.entry)}
                 <span
                   class="edge"
                   role="presentation"
@@ -759,7 +766,7 @@
     border-style: dashed;
     opacity: 0.75;
   }
-  /* Open (its end is missing): dashed all round and in a colour of its own, its left edge keeps the colour of its type.
+  /* Open (its end or its beginning is missing): dashed all round and in a colour of its own, its left edge keeps the colour of its type.
      Not called `open`: that is the button of a meeting below, whose `all: unset` took the entry out of its place and laid it
      at the top of the column (2026-12-16 to 2026-12-22). */
   .entry.unended {

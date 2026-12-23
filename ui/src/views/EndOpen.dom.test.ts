@@ -46,7 +46,7 @@ afterEach(() => {
 /** The form of a new entry on `date` from `start`, now being 2026-11-24 10:37 (local wall time). */
 async function form(date: string, start: string, grid: GridName = 'quarter', open = false, now = new Date('2026-11-24T10:37:00').getTime()): Promise<HTMLElement> {
   made = make({ token: 't', now });
-  made.hub.capabilities = ['time_entries', 'time_ops', ...(open ? ['time_open_entries'] : [])];
+  made.hub.capabilities = ['time_entries', 'time_ops', ...(open ? ['time_open_entries', 'time_open_start'] : [])];
   made.hub.doc = snapshot([task('pub/a')]);
   await made.app.start(null);
   setCalendarGrid(made.app, grid);
@@ -108,6 +108,40 @@ describe('end open with the engine that keeps it (way B)', () => {
     root = await form('2026-11-24', '09:10', 'quarter', true);
     click(root, '[data-time-end-open]');
     expect(note(root)).toBe('');
+  });
+});
+
+describe('beginning open', () => {
+  const pressed = (root: HTMLElement, sel: string): string | null => root.querySelector(sel)!.getAttribute('aria-pressed');
+
+  it('leaves the beginning out and says what that means; start now closes it; an entry is open at one side only', async () => {
+    const root = await form('2026-11-24', '09:10', 'quarter', true);
+    const note = root.querySelector('[data-time-open-start-note]')!;
+    click(root, '[data-time-end-open]');
+    click(root, '[data-time-start-open]');
+    expect([pressed(root, '[data-time-start-open]'), pressed(root, '[data-time-end-open]')]).toEqual(['true', 'false']);
+    expect(root.querySelector('[data-time-start]')).toBeNull();
+    expect(root.querySelector('[data-time-start-is-open]')).not.toBeNull();
+    expect(note.textContent).not.toBe('');
+    // no neighbour is looked for from a beginning that is none
+    expect(root.querySelector('[data-time-start-prev]')!.getAttribute('aria-disabled')).toBe('true');
+    click(root, '[data-time-end-open]');
+    expect([pressed(root, '[data-time-start-open]'), pressed(root, '[data-time-end-open]')]).toEqual(['false', 'true']);
+    click(root, '[data-time-start-open]');
+    click(root, '[data-time-start-now]');
+    expect(pressed(root, '[data-time-start-open]')).toBe('false');
+    expect(root.querySelector<HTMLInputElement>('[data-time-start]')!.value).toBe('10:37');
+    expect(note.textContent).toBe('');
+    click(root, '[data-time-start-open]');
+    root.querySelector<HTMLFormElement>('form')!.requestSubmit();
+    await settle();
+    const add = made!.hub.sent.flatMap((r) => r.ops).find((op) => op.op === 'time_add') as { entry: Record<string, unknown> } | undefined;
+    expect(add?.entry).toEqual({ type: 'work', end: '11:00', open_start: true });
+  });
+
+  it('is not offered with an engine that does not keep it', async () => {
+    const root = await form('2026-11-24', '09:10');
+    expect(root.querySelector('[data-time-start-open]')).toBeNull();
   });
 });
 

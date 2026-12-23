@@ -59,7 +59,7 @@
 
   /** The end after the beginning (the engine says the same; here the button waits for it). */
   const badTime = $derived(
-    form !== null && !form.allDay && form.open !== true && ((minutesOf(form.start) ?? 0) >= (minutesOf(form.end === '00:00' ? '24:00' : form.end) ?? 0)),
+    form !== null && !form.allDay && form.open !== true && form.openStart !== true && ((minutesOf(form.start) ?? 0) >= (minutesOf(form.end === '00:00' ? '24:00' : form.end) ?? 0)),
   );
   const canSave = $derived(editable && form !== null && form.area !== '' && form.date !== '' && !badTime && !busy && !app.saving);
 
@@ -79,6 +79,8 @@
     const end = openEnd(form.start, stepOf(calendarGrid(app)));
     if (app.canOpenTime) {
       form.open = form.open !== true;
+      // an entry is open at one side only
+      if (form.open) form.openStart = false;
       if (!form.open && end !== null && (form.end === '' || badTime)) form.end = end;
       return;
     }
@@ -97,6 +99,15 @@
   function startAtNow(): void {
     if (!form) return;
     form.start = nowClock();
+    form.openStart = false;
+  }
+  // "Beginning open" (capability `time_open_start`, Stefan's wish of 2026-12-18): only the end is known. The entry counts no
+  // minute until its beginning is set; a second press asks for one again (none is made up).
+  function startOpen(): void {
+    if (!form) return;
+    form.openStart = form.openStart !== true;
+    if (form.openStart) form.open = false;
+    provisional = null;
   }
 
   // "Join the one before" and "up to the next one" (Stefan's wish of 2026-12-16): the beginning at the end of the entry
@@ -130,10 +141,12 @@
   });
   const dayItems = $derived(handed ?? (asked !== null && asked.place === place ? asked.items : null));
   const placed = $derived(form !== null && dayItems !== null ? (layoutEntries(dayItems, [form.date]).timed.get(form.date) ?? []) : null);
-  type Reason = 'none' | 'inside' | 'open' | 'start' | 'wait' | 'failed';
+  type Reason = 'none' | 'inside' | 'open' | 'open_start' | 'start' | 'wait' | 'failed';
+  /** The beginning the neighbours are looked for from; an open one is none. */
+  const from = $derived(form === null || form.openStart === true ? null : minutesOf(form.start));
   const waiting = $derived<{ why: 'wait' | 'failed' }>({ why: unread !== null && unread === place ? 'failed' : 'wait' });
-  const before = $derived<Joint | { why: 'wait' | 'failed' }>(placed === null || form === null ? waiting : previousEnd(placed, entry?.id ?? null, minutesOf(form.start)));
-  const after = $derived<Joint | { why: 'wait' | 'failed' }>(placed === null || form === null ? waiting : nextStart(placed, entry?.id ?? null, minutesOf(form.start)));
+  const before = $derived<Joint | { why: 'wait' | 'failed' }>(placed === null || form === null ? waiting : previousEnd(placed, entry?.id ?? null, from));
+  const after = $derived<Joint | { why: 'wait' | 'failed' }>(placed === null || form === null ? waiting : nextStart(placed, entry?.id ?? null, from));
   const joinHint = (side: 'start_prev' | 'end_next', joint: Joint | { why: 'wait' | 'failed' }): string =>
     'at' in joint ? t(`hint.form.time.${side}` as Key) : t(`hint.form.time.${side}.${joint.why as Reason}` as Key);
   function startAtPrevious(): void {
@@ -268,16 +281,20 @@
           <div class="row">
             <label data-hint={t('hint.form.time.start')}>
               <span>{t('time.form.start')}</span>
-              <input
-                type="time"
-                bind:value={() => form?.start ?? '', (v) => {
-                  if (!form) return;
-                  form.end = endFollowingStart(form.start, v, form.end, '00:00');
-                  form.start = v;
-                }}
-                required
-                data-time-start
-              />
+              {#if form.openStart}
+                <output class="open-end" data-time-start-is-open>{t('time.form.end_is_open')}</output>
+              {:else}
+                <input
+                  type="time"
+                  bind:value={() => form?.start ?? '', (v) => {
+                    if (!form) return;
+                    form.end = endFollowingStart(form.start, v, form.end, '00:00');
+                    form.start = v;
+                  }}
+                  required
+                  data-time-start
+                />
+              {/if}
             </label>
             <label data-hint={t('hint.form.time.end')}>
               <span>{t('time.form.end')}</span>
@@ -308,6 +325,9 @@
                 data-time-start-prev>{t('time.form.start_prev')}</button
               >
               <button type="button" onclick={startAtNow} data-hint={t('hint.form.time.start_now')} data-time-start-now>{t('time.form.start_now')}</button>
+              {#if app.canOpenStart}
+                <button type="button" onclick={startOpen} aria-pressed={form.openStart === true} data-hint={t('hint.form.time.start_open')} data-time-start-open>{t('time.form.start_open')}</button>
+              {/if}
               <button type="button" onclick={endAtNow} data-hint={t('hint.form.time.end_now')} data-time-end-now>{t('time.form.end_now')}</button>
               <button
                 type="button"
@@ -332,6 +352,7 @@
           </p>
           <!-- way B: an open entry counts up to now on its own day only; on a day gone by it counts nothing, check reports it -->
           <p class="note" role="status" data-time-open-past>{form.open === true && form.date < app.today ? t('time.form.open_past') : ''}</p>
+          <p class="note" role="status" data-time-open-start-note>{form.openStart === true ? t('time.form.open_start_note') : ''}</p>
         {/if}
         <div class="row">
           <label data-hint={t('hint.form.time.type')}>

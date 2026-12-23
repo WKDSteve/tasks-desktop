@@ -116,6 +116,26 @@ describe('an open entry in the week of the calendar', () => {
     expect(el.querySelector('[data-span]')!.textContent).toBe('09:00');
   });
 
+  it('with an open beginning is one line that ends at its end, on the right, and says so', async () => {
+    const ended = { ...ENTRY, end: '10:00', minutes: 0, open_start: true } as TimeEntryItem;
+    delete ended.start;
+    const { m, root } = await week([...CAPS, 'time_open_entries', 'time_open_start'], ended);
+    const el = entryEl(root);
+    // 10:00 is at 480 px; the line of 24 px stands above it
+    expect([el.style.top, el.style.height]).toEqual(['456px', '24px']);
+    expect(el.classList.contains('unended')).toBe(true);
+    expect(el.dataset.running).toBeUndefined();
+    expect(el.getAttribute('aria-label')).toBe('Arbeitszeit · Anfang offen–10:00 · Case m001');
+    expect(el.querySelector('[data-span]')!.textContent).toBe('→10:00');
+    expect(el.style.left).toBe('calc(100% - var(--foreign, 0%) - var(--open-lane) * 1)');
+    expect(el.querySelector('[data-time-resize]')).toBeNull();
+    expect(root.querySelector('[data-time-legend-open-start]')!.textContent).toContain('Anfang offen');
+    setCalendarGrid(m.app, 'hour');
+    await settle();
+    // 10 h at 32 px an hour, one step high
+    expect([entryEl(root).style.top, entryEl(root).style.height]).toEqual(['288px', '32px']);
+  });
+
   it('an ended entry stays in its lane on the left; without the capability the legend names no open one', async () => {
     const { root } = await week();
     const col = root.querySelector<HTMLElement>(`[data-col="${TODAY}"]`)!;
@@ -203,6 +223,32 @@ describe('a calendar entry moved in the hour grid', () => {
     point('pointerup', 124);
     await settle();
     expect(sent(m)).toEqual([{ op: 'time_set', id: ENTRY.id, patch: { start: '09:30', open: true }, if_match: ETAG }]);
+  });
+
+  it('a key and a drag move the end of an entry with an open beginning and leave its beginning open', async () => {
+    const ended = { ...ENTRY, end: '10:00', minutes: 0, open_start: true } as TimeEntryItem;
+    delete ended.start;
+    const { m, root } = await week([...CAPS, 'time_open_entries', 'time_open_start'], ended);
+    const point = (type: string, y: number): boolean => entryEl(root).dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 5, clientY: y }));
+    document.elementsFromPoint = () => [];
+    point('pointerdown', 100);
+    point('pointermove', 124);
+    point('pointermove', 100);
+    point('pointerup', 100);
+    press(entryEl(root), 'ArrowDown', { shiftKey: true, ctrlKey: true });
+    await settle();
+    expect(sent(m)).toEqual([]);
+    point('pointerdown', 100);
+    point('pointermove', 124);
+    await settle();
+    expect([entryEl(root).style.top, entryEl(root).style.height]).toEqual(['480px', '24px']);
+    point('pointerup', 124);
+    await settle();
+    expect(sent(m)).toEqual([{ op: 'time_set', id: ENTRY.id, patch: { end: '10:30', open_start: true }, if_match: ETAG }]);
+    press(entryEl(root), 'ArrowRight', { shiftKey: true });
+    await settle();
+    expect(sent(m)[1]).toMatchObject({ op: 'time_add', date: '2026-11-21', entry: { end: '10:00', open_start: true } });
+    expect(JSON.stringify(sent(m)[1])).not.toContain('"start"');
   });
 
   it('has an edge to pull; without time_ops neither the edge nor a key moves it', async () => {

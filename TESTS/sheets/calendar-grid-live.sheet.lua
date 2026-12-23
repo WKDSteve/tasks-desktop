@@ -42,6 +42,11 @@ return {
         .. " beginning moves and it stays open; it has no lower edge to pull, and its end comes from 'End now' or the form?",
     },
     {
+      ask = "An entry with 'Beginning open' (only its end is known), light and dark, in the week and in the day: one dashed"
+        .. " line that ends at its end, on the right, told apart from an open end by its arrow (→10:00); dragged, its end"
+        .. " moves; the form gives it a beginning?",
+    },
+    {
       ask = "The form of a timed entry, on today, on another day and before its beginning: 'Start now', 'End now' and"
         .. " 'End open' are always there; each sets only its time (the day stays), an end before the beginning shows the"
         .. " usual message and the buttons stay; 'All day' ticked, the time buttons are gone? An open entry on a day gone"

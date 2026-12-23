@@ -75,6 +75,9 @@ export function openParts(start: number, now: number | null, withEnd: boolean, p
   return { at, length: now === null ? '' : spanParts(start, now, false, part).length };
 }
 
+/** The text of the block of an entry with an open beginning, one line at its end: `…→10:15` in the day, `→10:15` in the week. */
+export const openStartParts = (end: number, withStart: boolean): { at: string; length: string } => ({ at: `${withStart ? '…' : ''}→${clockOf(end >= 24 * 60 ? 0 : end)}`, length: '' });
+
 /** The length of a lunch break, in minutes, until one is chosen (Stefan's wish of 2026-12-14: "30 minutes, right now"). */
 export const LUNCH_MINUTES = 30;
 /** The lengths a lunch break may have (Stefan's choice of 2026-12-14: any number of minutes, not a list). */

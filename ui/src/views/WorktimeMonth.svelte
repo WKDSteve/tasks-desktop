@@ -9,7 +9,7 @@
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import type { TimeEntryItem } from '../lib/contract';
   import { gridOf } from '../lib/taskCalendar';
-  import { formOf } from '../lib/timeEntries';
+  import { formOf, spanWords } from '../lib/timeEntries';
   import { colourClass, MARKED_TYPES, typeLabel } from '../lib/timeTypes';
   import { coverWords } from '../lib/coverWords';
   import { entriesByDay } from '../lib/worktime';
@@ -46,7 +46,7 @@
 
   const typeName = (type: string): string => typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
   const markOf = (type: string): string => (MARKED_TYPES.has(type) ? t(`time.mark.${type}` as Key) : '');
-  const whenOf = (e: TimeEntryItem): string => (e.all_day ? t('time.form.all_day') : `${e.start ?? ''}–${e.open === true ? t('time.open') : (e.end ?? '')}`);
+  const whenOf = (e: TimeEntryItem): string => (e.all_day ? t('time.form.all_day') : spanWords(e, t('time.open'), t('time.open_start')));
   // What of an entry does not count, as the engine said (`covered`, `counted`): the same words as the hour grid.
   const coverText = (e: TimeEntryItem): string => coverWords(e, items, t, (x) => typeName(x.type), app.timeBook);
   const entryLabel = (e: TimeEntryItem, cover = ''): string => {
@@ -123,7 +123,7 @@
                           data-covered={e.covered === true ? '' : undefined}
                           onclick={() => app.openTimeEntry(formOf(e), e)}
                         >
-                          <span class="when">{e.all_day ? '◷' : (e.start ?? '')}</span>
+                          <span class="when">{e.all_day ? '◷' : e.open_start === true ? `→${e.end ?? ''}` : (e.start ?? '')}</span>
                           <span class="what">{#if markOf(e.type) !== ''}<span class="mark">{markOf(e.type)}</span> {/if}{e.title || typeName(e.type)}</span>
                         </button>
                       </li>

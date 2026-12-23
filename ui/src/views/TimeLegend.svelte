@@ -38,6 +38,12 @@
       <span class="item">{t('time.legend.open')}</span>
     </span>
   {/if}
+  {#if app.canOpenStart}
+    <span class="group" data-time-legend-open-start>
+      <span class="swatch open" aria-hidden="true"></span>
+      <span class="item">{t('time.legend.open_start')}</span>
+    </span>
+  {/if}
   </div>
 </details>
 
