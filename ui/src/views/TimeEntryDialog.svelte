@@ -49,6 +49,7 @@
     if (!dialog) return;
     if (draft !== null && !dialog.open) {
       form = { ...draft.form };
+      replacedType = null;
       provisional = null;
       asked = null;
       busy = false;
@@ -167,11 +168,22 @@
   // The calendar an entry is of: the work time or the private study time (capability `time_study`). An event of another
   // calendar is taken over into the work time, where its key is looked for.
   const canChoose = $derived(app.canStudyTime && !draft?.origin);
+  // The type the switch itself replaced ("work" by the type of study time): going back puts it back, unless the person
+  // chose a type in between (`onchange` of the field), also the very one the switch had set.
+  let replacedType = $state<string | null>(null);
   function toCalendar(next: boolean): void {
     if (!form) return;
     form.study = next;
-    // the type a new entry of the work time starts with says "work": not of study time
-    if (next && form.type === 'work') form.type = STUDY_TYPE;
+    if (next && form.type === 'work') {
+      // the type a new entry of the work time starts with says "work": not of study time
+      replacedType = form.type;
+      form.type = STUDY_TYPE;
+    } else if (!next && replacedType !== null && form.type === STUDY_TYPE) {
+      form.type = replacedType;
+      replacedType = null;
+    } else if (!next) {
+      replacedType = null;
+    }
   }
 
   // The learning path the time was spent on, and, if wanted, one point of it (capability `time_path`). The paths are read
@@ -357,7 +369,7 @@
         <div class="row">
           <label data-hint={t('hint.form.time.type')}>
             <span>{t('time.form.type')}</span>
-            <select bind:value={form.type} data-time-type>
+            <select bind:value={form.type} onchange={() => (replacedType = null)} data-time-type>
               <!-- a type the engine does not know is kept and listed: named here, or the field would be empty -->
               {#if entry && typeLabel(app.timeBook, entry.type, app.lang) === null}
                 <option value={entry.type}>{t('time.type.unknown')}: {entry.type}</option>

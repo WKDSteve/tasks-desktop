@@ -298,6 +298,31 @@ describe('the form with the calendar and the learning path', () => {
     expect(m.app.studyShown).toBe(true);
   });
 
+  it('the type the switch replaced comes back with the calendar, a type the person chose stays', async () => {
+    // a new entry: work -> study -> work leaves "work"
+    const fresh = await form(null);
+    await choose(fresh.root, 'data-time-calendar', 'study');
+    expect(value(fresh.root, 'data-time-type')).toBe('training');
+    await choose(fresh.root, 'data-time-calendar', 'work');
+    expect(value(fresh.root, 'data-time-type')).toBe('work');
+    // a type chosen in the study time stays, also the very one the switch had set
+    await choose(fresh.root, 'data-time-calendar', 'study');
+    await choose(fresh.root, 'data-time-type', 'training');
+    await choose(fresh.root, 'data-time-calendar', 'work');
+    expect(value(fresh.root, 'data-time-type')).toBe('training');
+    // an entry that exists, of the work time
+    const item = { ...WORK[0]!, type: 'work' } as TimeEntryItem;
+    const old = await form(item);
+    await choose(old.root, 'data-time-calendar', 'study');
+    expect(value(old.root, 'data-time-type')).toBe('training');
+    await choose(old.root, 'data-time-calendar', 'work');
+    expect(value(old.root, 'data-time-type')).toBe('work');
+    await choose(old.root, 'data-time-calendar', 'study');
+    await choose(old.root, 'data-time-type', 'training');
+    await choose(old.root, 'data-time-calendar', 'work');
+    expect(value(old.root, 'data-time-type')).toBe('training');
+  });
+
   it('work time is written as before, without a calendar, and leaves the layer off', async () => {
     const { m, root } = await form(null);
     await save(root);
