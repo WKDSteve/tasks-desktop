@@ -110,8 +110,10 @@ thing, the data class of an area.
   added or removed (ids only: no title, no path), a heartbeat every 15
   seconds, and a `resync` for a client that was too slow. A change of the
   finished tasks only (the Backlogs, which the snapshot does not hold) is a
-  `finished` event with a count (no id, no path). An event is a hint,
-  not a diff: the client reads the snapshot again. There is no replay. A
+  `finished` event with a count (no id, no path), one of the calendar
+  entries (`<area>/TIME`, `<area>/STUDY`) a `time` event of the same
+  form. An event is a hint, not a diff: the client reads the snapshot
+  again. There is no replay. A
   session may hold four streams (`429` beyond that). The session is looked
   at again with every message: a stream ends with its session (the oldest
   of the sixteen is closed when newer ones open), within one heartbeat.

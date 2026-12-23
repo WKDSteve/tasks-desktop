@@ -89,6 +89,8 @@ pub(super) struct VaultRuntime {
     /// saw, counted at once: they are in no `rev`, so what the hub holds of them (`time_stats`, `time_entries`,
     /// `time_by_path`) is held for one value of it (`fswatch::time_file`).
     pub(super) time_seen: Arc<std::sync::atomic::AtomicU64>,
+    /// The same changes, once per burst, for the event streams (`event: time`).
+    pub(super) times: broadcast::Sender<u64>,
 }
 
 impl Runtime for VaultRuntime {
@@ -299,15 +301,24 @@ pub(super) fn build_runtime(
     let (finished, _) = broadcast::channel(16);
     let finished_seen = Arc::new(std::sync::atomic::AtomicU64::new(0));
     let time_seen = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let (times, _) = broadcast::channel(16);
     // The watcher only says "look again"; the refresher does the looking.
     let (mut hints, mut watcher) = (None, None);
     if let Some(vault) = vault {
         let (tx, rx) = mpsc::unbounded_channel();
         let (backlog_tx, backlog_rx) = mpsc::unbounded_channel();
-        jobs.push(fswatch::spawn_finished(
+        jobs.push(fswatch::spawn_told(
             backlog_rx,
             finished.clone(),
-            Arc::clone(&finished_seen),
+            Some(Arc::clone(&finished_seen)),
+            refresh.debounce,
+            refresh.max_wait,
+        ));
+        let (time_tx, time_rx) = mpsc::unbounded_channel();
+        jobs.push(fswatch::spawn_told(
+            time_rx,
+            times.clone(),
+            None,
             refresh.debounce,
             refresh.max_wait,
         ));
@@ -315,7 +326,10 @@ pub(super) fn build_runtime(
             &vault,
             tx.clone(),
             Some(backlog_tx),
-            Some(Arc::clone(&time_seen)),
+            Some(fswatch::Times {
+                seen: Arc::clone(&time_seen),
+                told: time_tx,
+            }),
         ) {
             Ok(started) => watcher = Some(started),
             // Not fatal: the timer and the rescan request still work.
@@ -446,6 +460,7 @@ pub(super) fn build_runtime(
         finished,
         finished_seen,
         time_seen,
+        times,
     }
 }
 

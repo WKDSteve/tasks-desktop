@@ -332,10 +332,18 @@ pub struct Watcher {
     _claims: Option<notify::RecommendedWatcher>,
 }
 
+/// Where the watcher tells the changes of the calendar entries (see [`time_file`]).
+pub struct Times {
+    /// Every change, counted at once: the key of what the hub holds of the entries.
+    pub seen: Arc<AtomicU64>,
+    /// A signal per change, after it was counted: the event of the streams ([`spawn_told`]).
+    pub told: UnboundedSender<()>,
+}
+
 /// Watch the vault and send a hint for every change that matters, a signal on `finished` for every change of the
 /// finished tasks (see [`backlog`]), and count every change of the calendar entries in `times` (see [`time_file`]),
-/// at once, in the watcher's own thread. The watcher of the kit with more questions per event: the kit's filter is a
-/// plain function and cannot send.
+/// at once, in the watcher's own thread, with a signal on `told` after it. The watcher of the kit with more questions
+/// per event: the kit's filter is a plain function and cannot send.
 ///
 /// # Errors
 ///
@@ -344,7 +352,7 @@ pub fn start(
     vault: &Path,
     hints: UnboundedSender<Hint>,
     finished: Option<UnboundedSender<()>>,
-    times: Option<Arc<AtomicU64>>,
+    times: Option<Times>,
 ) -> notify::Result<Watcher> {
     use notify::Watcher as _;
     let root: PathBuf = vault.to_path_buf();
@@ -384,7 +392,8 @@ pub fn start(
         }
         // Counted before anything else can ask: a question after this event is held under the new count.
         if let (true, Some(times)) = (time, &times) {
-            times.fetch_add(1, Ordering::Relaxed);
+            times.seen.fetch_add(1, Ordering::Relaxed);
+            let _ = times.told.send(());
         }
     })?;
     watcher.watch(&root, notify::RecursiveMode::Recursive)?;
@@ -435,20 +444,26 @@ fn shared_filter(relative: &Path, entry: &dyn Fn() -> Entry) -> bool {
     shared_claims_relevant(relative, entry)
 }
 
-/// Tell the streams that the finished tasks changed: once per burst of signals (a `git pull` of many files is one
-/// event), after the same quiet time as the scan. Each event carries a count that grows by one.
-pub fn spawn_finished(
+/// Tell the streams that something the snapshot does not hold changed (the finished tasks, the calendar entries): once
+/// per burst of signals (a `git pull` of many files is one event), after the same quiet time as the scan. Each event
+/// carries a count that grows by one. `seen` counts every signal, for those the watcher does not count itself.
+pub fn spawn_told(
     mut signals: UnboundedReceiver<()>,
     events: broadcast::Sender<u64>,
-    seen: Arc<AtomicU64>,
+    seen: Option<Arc<AtomicU64>>,
     debounce: Duration,
     max_wait: Duration,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut count = 0_u64;
+        // Every signal at once, not after the quiet time: what is held of the finished tasks is not believed past it.
+        let saw = || {
+            if let Some(seen) = &seen {
+                seen.fetch_add(1, Ordering::Relaxed);
+            }
+        };
         while signals.recv().await.is_some() {
-            // Every signal at once, not after the quiet time: what is held of the finished tasks is not believed past it.
-            seen.fetch_add(1, Ordering::Relaxed);
+            saw();
             let started = tokio::time::Instant::now();
             loop {
                 let wake = (tokio::time::Instant::now() + debounce).min(started + max_wait);
@@ -457,13 +472,13 @@ pub fn spawn_finished(
                         if more.is_none() {
                             break;
                         }
-                        seen.fetch_add(1, Ordering::Relaxed);
+                        saw();
                     }
                     () = tokio::time::sleep_until(wake) => break,
                 }
             }
             count += 1;
-            // Nobody listening is no error: the next stream reads the finished tasks when it needs them.
+            // Nobody listening is no error: the next stream reads what it shows when it needs it.
             let _ = events.send(count);
         }
     })
@@ -1085,10 +1100,10 @@ mod tests {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         let (events, mut heard) = broadcast::channel(8);
         let seen = Arc::new(AtomicU64::new(0));
-        let job = spawn_finished(
+        let job = spawn_told(
             rx,
             events,
-            Arc::clone(&seen),
+            Some(Arc::clone(&seen)),
             Duration::from_millis(300),
             Duration::from_secs(2),
         );

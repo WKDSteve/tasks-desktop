@@ -69,6 +69,8 @@ pub(super) async fn events(
     let (mut changes, seq, rev) = rt.store.subscribe();
     // The finished tasks are not in the snapshot: a change only there is an event of its own.
     let mut finished = rt.finished.subscribe();
+    // Neither are the calendar entries.
+    let mut times = rt.times.subscribe();
     // A status that came after the start (no area in the vault): the page reads `hello` again.
     let mut late = rt.late_status.watch();
     // How far the vault lies behind its server; the page reads the state of before the stream by itself.
@@ -116,6 +118,13 @@ pub(super) async fn events(
                     Ok(n) => format!("event: finished\ndata: {}\n\n", json!({ "seq": n })),
                     Err(broadcast::error::RecvError::Lagged(_)) => {
                         "event: finished\ndata: {}\n\n".to_owned()
+                    }
+                    Err(broadcast::error::RecvError::Closed) => return,
+                },
+                count = times.recv() => match count {
+                    Ok(n) => format!("event: time\ndata: {}\n\n", json!({ "seq": n })),
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        "event: time\ndata: {}\n\n".to_owned()
                     }
                     Err(broadcast::error::RecvError::Closed) => return,
                 },

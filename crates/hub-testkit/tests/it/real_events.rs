@@ -831,3 +831,47 @@ async fn a_change_only_in_the_backlog_reaches_the_stream_as_its_own_event() {
     assert_eq!(after.status, 304, "{:?}", after.status);
     r.end().await;
 }
+
+#[tokio::test]
+async fn a_day_file_written_outside_the_hub_reaches_the_stream_as_its_own_event() {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    // An editor, Neovim or a sync writes `<area>/TIME/<day>.md` or `<area>/STUDY/<day>.md`: no revision of the engine
+    // knows these files, so an open calendar hears of it only by this event.
+    let Some(mut r) = rig("times", |_| {}).await else {
+        return;
+    };
+    let before = r.get("/api/tasks/snapshot", &[]).await;
+    let etag = before.header("etag").expect("an ETag").to_owned();
+    for folder in ["TIME", "STUDY"] {
+        // what the system still tells of the folder before belongs to that one
+        while r.sse.next(Duration::from_secs(1)).await.is_some() {}
+        let dir = r.vault.join("cascade.nvim").join(folder);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("2026-01-02.md"),
+            "---\ndate: 2026-01-02\n---\n\n- 09:00-10:00 work: Alpha\n",
+        )
+        .unwrap();
+        let started = Instant::now();
+        let event = loop {
+            let left = Duration::from_secs(10)
+                .checked_sub(started.elapsed())
+                .expect("an event time within ten seconds");
+            let message = r.sse.next(left).await.expect("the stream goes on");
+            if message.starts_with("event: time\n") {
+                break message;
+            }
+        };
+        // a count, no path and no title
+        assert!(
+            event.starts_with("event: time\ndata: {\"seq\":"),
+            "{folder}: {event}"
+        );
+        assert!(!event.contains("cascade"), "{event}");
+    }
+    let after = r
+        .get("/api/tasks/snapshot", &[("If-None-Match", &etag)])
+        .await;
+    assert_eq!(after.status, 304, "{:?}", after.status);
+    r.end().await;
+}
