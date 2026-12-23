@@ -264,7 +264,7 @@ const RUN_HIDDEN_MS = 30_000;
 
 export type Phase = 'starting' | 'needs_pairing' | 'offline' | 'unavailable' | 'ready';
 export type Connection = 'live' | 'reconnecting' | 'offline';
-export type View = 'today' | 'list' | 'board' | 'plan' | 'inbox' | 'abnahme' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'worktime' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references';
+export type View = 'today' | 'list' | 'board' | 'plan' | 'inbox' | 'abnahme' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'worktime' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references' | 'lookup';
 export type Theme = 'auto' | 'light' | 'dark';
 /** The blocks of the Today view that a person may hide. */
 export { ORDERED_TILES, TILES, type OrderedTile, type Tile } from './tiles-list';

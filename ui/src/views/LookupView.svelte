@@ -1,0 +1,325 @@
+<script lang="ts">
+  // The page Look up (Help > Look up): the commands of the engine, its documents and the documents of this app, with a
+  // search, an outline by source and a reader beside it. A command is shown as code and copied with one click; a document
+  // section is drawn from its Markdown by the reader of the kit (it parses to blocks, never to raw HTML) and can be shown
+  // as written instead. The texts are the build's (lib/lookupData.ts, frozen from the engine at its pin by
+  // tools/gen-reference.py) and come with this chunk; nothing here reads a file of the person. The words are the
+  // chunk's (lib/lookupTexts.ts).
+  import Blocks from 'appkit-ui/Blocks.svelte';
+  import Info from 'appkit-ui/Info.svelte';
+  import { searchDocs } from 'appkit-ui/docs';
+  import { parseMarkdown } from 'appkit-ui/markdown';
+  import type { App } from '../lib/app.svelte';
+  import { translate, type Key } from '../lib/i18n';
+  import { type LookupItem, type LookupSource } from '../lib/lookup';
+  import { loadReference, sourcesOf, type Reference } from '../lib/lookupData';
+  import { isLookupKey, lookupText, type LookupKey } from '../lib/lookupTexts';
+
+  let { app }: { app: App } = $props();
+  const t = (key: Key | LookupKey, params: Record<string, string | number> = {}) =>
+    isLookupKey(key) ? lookupText(app.lang, key, params) : translate(app.lang, key, params);
+
+  let reference = $state.raw<Reference | null>(null);
+  let phase = $state<'loading' | 'ready' | 'failed'>('loading');
+  let query = $state('');
+  let only = $state<string>('all');
+  let chosen = $state<string | null>(null);
+  let plain = $state(false);
+  /** The result of the last copy, said in the live region beside the button. */
+  let said = $state('');
+  let saidTimer: ReturnType<typeof setTimeout> | undefined;
+
+  $effect(() => {
+    let alive = true;
+    loadReference().then(
+      (r) => {
+        if (!alive) return;
+        reference = r;
+        phase = 'ready';
+      },
+      () => {
+        if (alive) phase = 'failed';
+      },
+    );
+    return () => {
+      alive = false;
+      clearTimeout(saidTimer);
+    };
+  });
+
+  const sources = $derived<LookupSource[]>(
+    reference
+      ? sourcesOf(reference, {
+          commands: t('lookup.source.commands'),
+          editor: t('lookup.source.editor'),
+          workflows: t('lookup.source.workflows'),
+          app: t('lookup.source.app'),
+          usage: t('lookup.usage'),
+          globals: t('lookup.globals'),
+        })
+      : [],
+  );
+  const everything = $derived<LookupItem[]>(sources.flatMap((s) => s.items));
+  const inScope = $derived(only === 'all' ? everything : (sources.find((s) => s.id === only)?.items ?? []));
+  const hits = $derived(searchDocs(inScope as LookupItem[], query, inScope.length));
+  const shown = $derived(hits.map((h) => ({ item: h.doc as LookupItem, snippet: h.snippet })));
+  const current = $derived<LookupItem | null>(shown.find((s) => s.item.id === chosen)?.item ?? shown[0]?.item ?? null);
+  const blocks = $derived(current && current.kind === 'doc' && !plain ? parseMarkdown(current.text) : []);
+
+  /** The groups of the list when no word is typed (by source), else one list by relevance. */
+  const grouped = $derived(
+    query.trim() === ''
+      ? sources
+          .filter((s) => only === 'all' || s.id === only)
+          .map((s) => ({ source: s, entries: shown.filter((e) => e.item.source === s.id) }))
+          .filter((g) => g.entries.length > 0)
+      : [],
+  );
+
+  async function copy(text: string): Promise<void> {
+    clearTimeout(saidTimer);
+    said = '';
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    // the live region is emptied first, so a second identical message is announced again
+    requestAnimationFrame(() => (said = ok ? t('lookup.copied') : t('lookup.copy_failed')));
+    saidTimer = setTimeout(() => (said = ''), 2000);
+  }
+</script>
+
+<section class="lookup" data-lookup aria-labelledby="lookup-title">
+  <div class="head">
+    <h2 id="lookup-title">{t('lookup.title')}</h2>
+    <Info hint={t('lookup.intro')} label={t('hint.about', { what: t('lookup.title') })} />
+  </div>
+
+  {#if phase === 'loading'}
+    <p class="none" role="status" data-lookup-loading>{t('lookup.loading')}</p>
+  {:else if phase === 'failed'}
+    <p class="none" role="alert" data-lookup-failed>{t('lookup.failed')}</p>
+  {:else}
+    <div class="split">
+      <nav class="list" aria-label={t('lookup.outline')}>
+        <label class="field">
+          <span>{t('lookup.search')}</span>
+          <input
+            type="search"
+            spellcheck="false"
+            data-lookup-search
+            placeholder={t('lookup.search.placeholder')}
+            data-hint={t('lookup.search.hint')}
+            bind:value={query}
+          />
+        </label>
+        <div class="sources" role="group" aria-label={t('lookup.outline')}>
+          <button type="button" data-lookup-source="all" aria-pressed={only === 'all'} onclick={() => (only = 'all')}>
+            {t('lookup.all')} <span class="meta">{everything.length}</span>
+          </button>
+          {#each sources as s (s.id)}
+            <button type="button" data-lookup-source={s.id} aria-pressed={only === s.id} onclick={() => (only = s.id)}>
+              {s.label} <span class="meta">{s.items.length}</span>
+            </button>
+          {/each}
+        </div>
+        <p class="note" data-lookup-count>{t('lookup.count', { n: shown.length, total: inScope.length })}</p>
+        {#if shown.length === 0}
+          <p class="none" data-lookup-none>{t('lookup.none', { query: query.trim() })}</p>
+        {:else if query.trim() === ''}
+          {#each grouped as g (g.source.id)}
+            <h3 class="group">{g.source.label}</h3>
+            <ul>
+              {#each g.entries as e (e.item.id)}
+                <li>
+                  <button type="button" class="entry" data-lookup-item={e.item.id} aria-current={e.item.id === current?.id ? 'true' : undefined} onclick={() => (chosen = e.item.id)}>
+                    <span class="title" translate={e.item.kind === 'command' ? 'no' : undefined}>{e.item.title}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/each}
+        {:else}
+          <ul>
+            {#each shown as e (e.item.id)}
+              <li>
+                <button type="button" class="entry" data-lookup-item={e.item.id} aria-current={e.item.id === current?.id ? 'true' : undefined} onclick={() => (chosen = e.item.id)}>
+                  <span class="title" translate={e.item.kind === 'command' ? 'no' : undefined}>{e.item.title}</span>
+                  <span class="meta">{sources.find((s) => s.id === e.item.source)?.label}</span>
+                  {#if e.snippet !== ''}<span class="meta snippet">{e.snippet}</span>{/if}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </nav>
+
+      <article class="reader" aria-live="polite" data-lookup-reader>
+        {#if current === null}
+          <p class="none">{t('lookup.choose')}</p>
+        {:else}
+          <div class="bar">
+            {#if current.kind === 'command' && current.copy}
+              {@const command = current.copy}
+              <button type="button" data-lookup-copy="command" data-hint={t('lookup.copy.command.hint')} onclick={() => void copy(command)}>{t('lookup.copy.command')}</button>
+            {/if}
+            {#if current.kind === 'doc'}
+              <div class="mode" role="group" aria-label={t('lookup.view')} data-hint={t('lookup.view.hint')}>
+                <button type="button" data-lookup-mode="rendered" aria-pressed={!plain} onclick={() => (plain = false)}>{t('lookup.view.rendered')}</button>
+                <button type="button" data-lookup-mode="plain" aria-pressed={plain} onclick={() => (plain = true)}>{t('lookup.view.plain')}</button>
+              </div>
+            {/if}
+            {#if current.kind === 'doc'}
+              {@const text = current.text}
+              <button type="button" data-lookup-copy="text" data-hint={t('lookup.copy.text.hint')} onclick={() => void copy(text)}>{t('lookup.copy.text')}</button>
+            {/if}
+            <span class="said" role="status" data-lookup-said>{said}</span>
+          </div>
+          {#if current.kind === 'command'}
+            <pre class="code" translate="no" data-lookup-text={current.id}>{current.text}</pre>
+          {:else if plain}
+            <pre class="code" translate="no" data-lookup-text={current.id}>{current.text}</pre>
+          {:else}
+            <div class="text" data-lookup-text={current.id}>
+              <Blocks {blocks} headingBase={3} />
+            </div>
+          {/if}
+          {#if reference && current.source === 'commands'}
+            <p class="note" data-lookup-pin>{t('lookup.pin', { commit: reference.commit.slice(0, 12) })}</p>
+          {/if}
+        {/if}
+      </article>
+    </div>
+  {/if}
+</section>
+
+<style>
+  .lookup {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    min-width: 0;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  h2,
+  h3 {
+    margin: 0;
+  }
+  h3.group {
+    font-size: 0.9rem;
+    color: var(--muted);
+    margin-top: 0.6rem;
+  }
+  .split {
+    display: grid;
+    grid-template-columns: minmax(14rem, 24rem) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+  @media (width < 50rem) {
+    .split {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+  button,
+  input[type='search'] {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 0.25rem 0.6rem;
+  }
+  button {
+    cursor: pointer;
+  }
+  button[aria-pressed='true'] {
+    border-color: var(--accent);
+  }
+  .sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  button.entry {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    padding: 0.4rem 0.5rem;
+  }
+  button.entry:hover,
+  button.entry[aria-current='true'] {
+    background: var(--surface-2);
+  }
+  .title {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .meta,
+  .none,
+  .note {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin: 0;
+  }
+  .snippet {
+    overflow-wrap: anywhere;
+  }
+  .reader {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.6rem;
+    margin-bottom: 0.5rem;
+  }
+  .mode {
+    display: flex;
+    gap: 0.3rem;
+  }
+  .said {
+    min-width: 6rem;
+    color: var(--muted);
+  }
+  pre.code {
+    margin: 0;
+    padding: 0.6rem;
+    overflow-x: auto;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>

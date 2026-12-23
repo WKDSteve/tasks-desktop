@@ -1368,6 +1368,7 @@ const en = {
   'hint.region': 'Explanation',
   'menu.help': 'Help',
   'menu.about': 'About ...',
+  'menu.lookup': 'Look up',
   'menu.install': 'Install the program ...',
   'setup.page.close': 'Close',
   'menu.report': 'Report a problem ...',

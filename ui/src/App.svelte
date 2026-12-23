@@ -826,6 +826,12 @@
           },
           {
             kind: 'action',
+            label: t('menu.lookup'),
+            hint: t('hint.item.menu.lookup'),
+            onselect: () => app.setView('lookup'),
+          },
+          {
+            kind: 'action',
             label: t('menu.messages'),
             hint: t('hint.item.menu.messages'),
             onselect: () => app.openMessages(),
@@ -1102,6 +1108,8 @@
           <Lazy {app} load={() => import('./views/LearnTimeView.svelte')} />
         {:else if app.view === 'learnnotes'}
           <Lazy {app} load={() => import('./views/LearnNotesView.svelte')} />
+        {:else if app.view === 'lookup'}
+          <Lazy {app} load={() => import('./views/LookupView.svelte')} />
         {:else}
           <Lazy {app} load={loadList} extra={{ onsearchbox: setSearchBox }} />
         {/if}

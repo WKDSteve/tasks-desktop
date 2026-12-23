@@ -238,6 +238,7 @@ const hintsEn = {
   'hint.item.menu.area_counts':
     'Beside each area of the filter, how many tasks the list would show with that area alone under the other filters.',
   'hint.item.menu.save_manual': 'The fields of a task are written only when you press Save (or Ctrl+S), all at once. Off: each field is written as soon as it changes.',
+  'hint.item.menu.lookup': 'The commands of the engine, its documents and the documents of this app: search and read them here.',
   'hint.item.menu.about': 'Version and build of this app, and the engine that answers.',
   'hint.item.menu.report': 'The form for a problem report, and where it belongs.',
   'hint.item.menu.vault_switch': 'Work in this vault: the lists are read again.',

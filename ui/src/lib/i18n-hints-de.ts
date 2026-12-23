@@ -238,6 +238,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.item.menu.area_counts':
     'Neben jedem Bereich des Filters, wie viele Tasks die Liste mit diesem Bereich allein unter den übrigen Filtern zeigen würde.',
   'hint.item.menu.save_manual': 'Die Felder einer Task werden erst mit Speichern (oder Strg+S) geschrieben, alle auf einmal. Aus: Jedes Feld wird geschrieben, sobald es sich ändert.',
+  'hint.item.menu.lookup': 'Die Befehle der Engine, ihre Dokumente und die Dokumente dieser App: hier suchen und lesen.',
   'hint.item.menu.about': 'Version und Build dieser App und die Engine, die antwortet.',
   'hint.item.menu.install': 'Kopiert dieses Programm in deinen Benutzerordner, mit einem Link im Startmenü; der Hub startet dann von dort. Nur solange der Hub aus einem Download läuft.',
   'hint.item.menu.report': 'Das Formular für eine Fehlermeldung, und wohin sie gehört.',

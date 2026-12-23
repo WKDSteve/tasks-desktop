@@ -1372,6 +1372,7 @@ const de: Record<MainKey, string> = {
   'hint.region': 'Erklärung',
   'menu.help': 'Hilfe',
   'menu.about': 'Über ...',
+  'menu.lookup': 'Nachschlagen',
   'menu.report': 'Fehler melden ...',
   'about.title': 'Über tasks-desktop',
   'about.title.web': 'Über tasks-web',
