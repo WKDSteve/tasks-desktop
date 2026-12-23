@@ -578,14 +578,6 @@ pub(super) async fn upload(
     {
         return not_found();
     }
-    // An entry of a list that is not released, or not a photo, is not there for the phone (fail closed).
-    if device && device_cut::lists::list_of_entry(&id).is_some() {
-        match device_target(&st, &id, kind).await {
-            Ok(DeviceTarget::Entry) => {}
-            Ok(_) => return not_found(),
-            Err(response) => return response,
-        }
-    }
     let Some(dir) = rt.upload_dir.as_deref().cloned() else {
         return error_body(
             StatusCode::NOT_FOUND,
@@ -632,6 +624,11 @@ pub(super) async fn upload(
     // costs the engine nothing.
     let target = if device {
         match device_target(&st, &id, kind).await {
+            // An entry of a list that is not released, or not a photo, is not there for the phone (fail closed): asked
+            // here and nowhere before, so that a list that turns private in between is never "not for a phone".
+            Ok(DeviceTarget::Other) if device_cut::lists::list_of_entry(&id).is_some() => {
+                return not_found()
+            }
             Ok(target) => Some(target),
             Err(response) => return response,
         }
