@@ -15,11 +15,12 @@ pub use appkit_hub::background::{
 use crate::config::Env;
 
 /// The files of the tasks hub in the config folder besides those every hub has.
-const EXTRA_FILES: [&str; 4] = [
+const EXTRA_FILES: [&str; 5] = [
     "setup.json",
     "areas.json",
     "areas.proposed.json",
     crate::shell::LOG_FILE,
+    crate::shell::PID_FILE,
 ];
 
 /// What the background commands know about this app.
@@ -142,7 +143,8 @@ mod tests {
                 "setup.json",
                 "areas.json",
                 "areas.proposed.json",
-                "shell.log"
+                "shell.log",
+                "shell.pid"
             ]
         );
         assert_eq!(APP.login.summary, "the task overview");
