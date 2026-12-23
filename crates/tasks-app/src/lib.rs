@@ -1,13 +1,15 @@
 //! The shell of the tasks hub (Tauri): its page in a window of its own instead of a browser tab.
 //!
-//! Small cut (decided 2026-12-07): a window, one instance, no IPC, around the hub that is there already; the tray, the
-//! capture hotkey and the installation beside the hub are tasks of their own. The shell is a client of the hub
+//! Small cut (decided 2026-12-07): a window, one instance, no IPC, around the hub that is there already; the capture
+//! hotkey and the installation beside the hub are tasks of their own (the tray with its badge is `tray.rs`). The shell is a client of the hub
 //! (`hub.rs`), hands the page its pairing code before the page runs (`script.rs`), keeps every window on the hub
 //! (`nav.rs`) and opens the windows the page asks for (`window.rs`). Concept and answers of the spike: `docs/SHELL.md`.
 
+pub mod badge;
 pub mod hub;
 pub mod nav;
 pub mod script;
+pub mod tray;
 pub mod window;
 
 /// How long `--smoke` waits for the window to hold a session.
@@ -33,6 +35,9 @@ pub struct Keep {
     pub single_instance: bool,
     /// Size and place of `main` from the last time (`tauri-plugin-window-state`, in the config folder of the shell).
     pub window_state: bool,
+    /// The symbol in the tray with the number of what waits (`tray.rs`). Only the person's shell: a run of its own
+    /// would put a second symbol beside theirs.
+    pub tray: bool,
     /// The folder of the WebView2 profile, if not the shell's own one in the person's local app data.
     pub webview: Option<std::path::PathBuf>,
 }
@@ -47,6 +52,7 @@ pub fn keep(env: &tasks_hub::config::Env, smoke: bool) -> Keep {
     Keep {
         single_instance: persons,
         window_state: persons,
+        tray: persons,
         webview: own.map(|dir| dir.join("webview")),
     }
 }
@@ -88,11 +94,12 @@ mod tests {
             Keep {
                 single_instance: true,
                 window_state: true,
+                tray: true,
                 webview: None
             }
         );
         let smoke = keep(&person, true);
-        assert!(!smoke.window_state && !smoke.single_instance);
+        assert!(!smoke.window_state && !smoke.single_instance && !smoke.tray);
         let own = Env::from_pairs([
             ("TASKS_DESKTOP_CONFIG_DIR", "C:/run/cfg"),
             ("APPDATA", "C:/a"),
@@ -103,6 +110,7 @@ mod tests {
                 Keep {
                     single_instance: false,
                     window_state: false,
+                    tray: false,
                     webview: Some(std::path::PathBuf::from("C:/run/cfg").join("webview"))
                 }
             );

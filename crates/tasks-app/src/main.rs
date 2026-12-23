@@ -92,6 +92,9 @@ fn run(program: PathBuf, smoke: bool) -> i32 {
             if smoke {
                 probe(main);
             }
+            if keep.tray {
+                tasks_app::tray::install(app.handle())?;
+            }
             Ok(())
         })
         .build(tauri::generate_context!());

@@ -24,11 +24,12 @@ path = "src/main.rs"
 tauri-build = { version = "2", default-features = false, features = [] }
 
 [dependencies]
-# No feature of tauri is turned on (TAU-04): the window shows the page of the hub over http://127.0.0.1, so there is
-# no asset protocol (`protocol-asset`), no tray (a task of its own: huelle-tray-mit-badge), no global `__TAURI__`
-# and no command. `wry` and `common-controls-v6` are the defaults a window needs on Windows; `compression` is left out:
-# the shell bundles no page of its own.
-tauri = { version = "2", default-features = false, features = ["wry", "common-controls-v6"] }
+# Two features of tauri beyond the defaults a window needs (TAU-04): `tray-icon` for the symbol with the number of what
+# waits (`src/tray.rs`, huelle-tray-mit-badge) and `image-png` to read its pre-drawn files; nothing else. The window
+# shows the page of the hub over http://127.0.0.1, so there is no asset protocol (`protocol-asset`), no global
+# `__TAURI__` and no command: the tray has no IPC. `wry` and `common-controls-v6` are the defaults a window needs on
+# Windows; `compression` is left out: the shell bundles no page of its own.
+tauri = { version = "2", default-features = false, features = ["wry", "common-controls-v6", "tray-icon", "image-png"] }
 # A second start focuses the window that runs (instead of a second window or a second hub).
 tauri-plugin-single-instance = "2"
 # Size and place of the window `main` from the last time; the windows of a detached task or view do not keep theirs.

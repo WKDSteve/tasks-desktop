@@ -2,7 +2,7 @@
 
 `tasks-app` (`crates/tasks-app`, Tauri 2) shows the page of the tasks hub in a window instead of a browser tab. It is
 the small cut decided on 2026-12-07: a window, one instance, no IPC, around the hub that is there already. The tray with
-its badge, the capture hotkey and the installation beside the hub come later, each on its own.
+its badge came after it (below); the capture hotkey and the installation beside the hub come later, each on its own.
 
 ## What it does
 
@@ -70,8 +70,28 @@ did not have.
 What stays by hand is in the live sheet of `tasks-desktop/huelle-handlauf-live-sheet`; what a webview sheet can check is
 `TESTS/sheets/shell-window.sheet.lua` (app `shell-window` of `.testing.lua`).
 
+## The tray and its badge
+
+The shell of the person (not a run with its own config folder, not `--smoke`) puts one symbol in the tray (`src/tray.rs`):
+
+- **The number** is what waits for the person: tasks in `decision` whose `actor` is `me`, plus the reminders that have
+  come (`remind` of an open task on or before today; a task counted as a decision is not counted again). The hub counts
+  it (`GET /api/tasks/badge`, `crates/tasks-hub/src/badge.rs`, on the engine's day from the snapshot it holds); the shell
+  asks every 20 s with a session of its own and shows it (`src/badge.rs`), so it follows a change of the vault with no
+  window open. A phone does not get the route.
+- **The symbol** is a pre-drawn file by the number (`icons/tray/tray-0.png` .. `tray-9.png`, `tray-more.png` for more
+  than nine), made once by `tools/gen-tray-icons.mjs`; nothing is drawn at run time. The tooltip names the parts
+  ("2 decisions, 1 reminder"). If the hub does not answer, the symbol stays as it was and the tooltip says so.
+- **The menu** is the table `MENU` in `tray.rs`: New task, Open, Quit (Quit ends the shell, never the hub). A click on
+  the symbol shows the window.
+- Tauri's `tray-icon` feature (and `image-png` for the files) are the only ones turned on besides the window's (`Cargo.toml`,
+  TAU-04). The tray has no IPC. How it looks and acts in the real tray stays by hand: the live sheet
+  (`tasks-desktop/huelle-handlauf-live-sheet`).
+
 ## Not yet
 
 - A start that fails (no hub program, the hub does not come up) is said on stderr only; a release build is a window
   program and has none, so the person sees nothing. A message box for that belongs with the installation beside the hub.
-- The tray with its badge, the capture hotkey, the installation beside the hub and a setup are tasks of their own.
+- The capture hotkey, the installation beside the hub and a setup are tasks of their own. The window cannot be hidden
+  to the tray yet (closing it ends the shell); the tray's *New task* shows the window like *Open* until the hotkey task
+  gives it a capture of its own.
