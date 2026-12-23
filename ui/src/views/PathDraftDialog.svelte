@@ -255,7 +255,7 @@
     min-width: 0;
   }
   textarea {
-    font-family: var(--mono, ui-monospace, monospace);
+    font-family: ui-monospace, monospace;
   }
   .status {
     min-height: 3rem;
