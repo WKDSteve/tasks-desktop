@@ -366,6 +366,7 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         ("GET", "/api/tasks/history"),
         ("GET", "/api/tasks/release_state"),
         ("GET", "/api/tasks/activity"),
+        ("GET", "/api/tasks/badge"),
         ("GET", "/api/tasks/report_file?id=alpha.nvim/x&file=a.csv"),
         ("GET", "/api/tasks/rule"),
         ("GET", "/api/tasks/engine_vars"),

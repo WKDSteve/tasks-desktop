@@ -10,6 +10,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod badge_route;
 mod cli_engine;
 mod data_routes;
 mod detail_cache;
