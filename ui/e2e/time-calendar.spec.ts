@@ -243,7 +243,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(form).toBeVisible();
     const choice = form.locator('[data-time-type]');
     await expect(choice.locator('optgroup')).toHaveCount(4);
-    await expect(choice.locator('optgroup').first().locator('option')).toHaveCount(7);
+    await expect(choice.locator('optgroup').first().locator('option')).toHaveCount(8);
+    await expect(choice.locator('option[value="administrative"]')).toHaveCount(1);
     await choice.selectOption('customer_call');
     await form.locator('[data-time-start]').fill('15:00');
     await form.locator('[data-time-end]').fill('15:30');
