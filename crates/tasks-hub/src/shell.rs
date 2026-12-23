@@ -24,12 +24,14 @@ pub const BACKGROUND: &str = "--background";
 /// The file the lines about the shell go to, in the config folder (`BACKGROUND_FILES` of `background`).
 pub const LOG_FILE: &str = "shell.log";
 
-/// The file the shell that runs writes its process id to, in the config folder: a second start of the shell hands over to
-/// the first and ends at once, which is no failure when a first one runs.
+/// The file the shell writes its process id to, in the config folder, once its window or its tray stands: what [`start`]
+/// waits for. A second start of the shell hands over to the first and ends at once, which is no failure when a first one
+/// runs.
 pub const PID_FILE: &str = "shell.pid";
 
-/// How long a shell has to stay alive after its start to count as started.
-const SETTLE: Duration = Duration::from_secs(3);
+/// How long the shell has to say that its window stands: it waits up to a minute for the hub itself
+/// (`START_LIMIT` in `tasks-app`), and opens the window after that.
+const READY_LIMIT: Duration = Duration::from_secs(75);
 /// How often that is looked at.
 const POLL: Duration = Duration::from_millis(100);
 /// The log is cut when it grows past this.
@@ -130,19 +132,24 @@ impl Starter for System {
     }
 }
 
+/// The process id in `shell.pid` of `dir`.
+fn noted(dir: &Path) -> Option<u32> {
+    std::fs::read_to_string(dir.join(PID_FILE))
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
+
 /// Whether a shell runs: the process id in `shell.pid` of `dir` is alive (and began before the file was written).
 #[must_use]
 pub fn running(dir: &Path, with: &dyn Starter) -> bool {
     let path = dir.join(PID_FILE);
     let written = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
-    std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|text| text.trim().parse::<u32>().ok())
-        .is_some_and(|pid| with.alive(pid, written))
+    noted(dir).is_some_and(|pid| with.alive(pid, written))
 }
 
-/// The shell that runs notes its process id in `dir` (the config folder): a second start of it then ends at once on
-/// purpose, and the hub does not take that for a failure.
+/// The shell says that it stands: its process id in `dir` (the config folder). Called once the window or the tray is there.
 pub fn note_running(dir: &Path) {
     let _ = std::fs::create_dir_all(dir)
         .and_then(|()| std::fs::write(dir.join(PID_FILE), std::process::id().to_string()));
@@ -156,16 +163,18 @@ pub fn forget_running(dir: &Path) {
     }
 }
 
-/// Start the shell `shell` for `want`, unless the person wants the browser (`in_browser`). It counts as started when it is
-/// still there after [`SETTLE`], or when it ended at once while another shell runs in `dir` (`shell.pid`): that is a second
-/// start handing over to the first, which comes to the front.
+/// Start the shell `shell` for `want`, unless the person wants the browser (`in_browser`), and wait for its word that it
+/// stands: the shell writes its process id to `shell.pid` of `dir` (the config folder) once its window (or, for the login,
+/// its tray) is there. A process that is alive says nothing: a shell can fail seconds after its start (it waits for the
+/// hub, WebView2 comes up cold), and then neither a window nor the browser would open. A shell that ended while another
+/// one runs is a second start that handed over to the first, which comes to the front.
 ///
 /// # Errors
 ///
 /// [`Skipped`]: nothing to say, or the line about why it did not come up.
 pub fn start(
     shell: Option<&Path>,
-    dir: Option<&Path>,
+    dir: &Path,
     in_browser: bool,
     want: Want,
     with: &dyn Starter,
@@ -173,26 +182,36 @@ pub fn start(
     let Some(shell) = shell.filter(|_| !in_browser) else {
         return Err(Skipped::Quiet);
     };
-    let one_runs = dir.is_some_and(|dir| running(dir, with));
+    if !running(dir, with) {
+        // The note of a shell that was ended hard: its process id may be the one the system gives out next.
+        let _ = std::fs::remove_file(dir.join(PID_FILE));
+    }
     let pid = with
         .spawn(shell, want.args())
         .map_err(|why| Skipped::Failed(format!("{} did not start: {why}", shell.display())))?;
     let mut waited = Duration::ZERO;
-    while waited < SETTLE {
+    while waited < READY_LIMIT {
         with.pause(POLL);
         waited += POLL;
+        if noted(dir) == Some(pid) {
+            return Ok(());
+        }
         if !with.alive(pid, None) {
-            if one_runs {
+            if running(dir, with) {
                 return Ok(());
             }
             return Err(Skipped::Failed(format!(
-                "{} ended within {} ms of its start",
+                "{} ended after {} ms, before its window stood",
                 shell.display(),
                 waited.as_millis()
             )));
         }
     }
-    Ok(())
+    Err(Skipped::Failed(format!(
+        "{} did not say within {} s that its window stands",
+        shell.display(),
+        READY_LIMIT.as_secs()
+    )))
 }
 
 /// The file the new shell is copied to before it replaces the installed one, and the one the installed one is moved to
@@ -203,56 +222,120 @@ fn sidecar(target: &Path, ending: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// `install`: put the shell that lies beside the program that runs (`from_dir`, the folder of the download or of the
-/// Rolling archive) next to the installed hub (`to_dir`). What it says is for the person at the terminal; it is never an
-/// error, the hub is installed whatever comes of this:
-///
-/// - no shell in `from_dir`: nothing is touched, an installed shell stays as it is, and the installation stays one of
-///   the hub (the page opens in the browser, as before);
-/// - the same folder: nothing to copy;
-/// - else the copy goes to `tasks-app.exe.new` and is moved over the installed file in one step, so a copy that is cut
-///   short, or a file that is held, leaves the installed shell as it was. A running shell holds its file; Windows lets
-///   the held file be renamed, so it is moved aside (`.old`, removed by the next install) and the new one takes its place;
-///   when that does not work either, the installed one stays and the text says it.
-#[must_use]
-pub fn install_beside(from_dir: &Path, to_dir: &Path) -> String {
-    let name = shell_file();
-    let from = [name.as_str(), RELEASE_FILE]
-        .into_iter()
-        .map(|file| from_dir.join(file))
-        .find(|path| path.is_file())
-        .unwrap_or_else(|| from_dir.join(&name));
-    let target = to_dir.join(&name);
-    if !from.is_file() {
-        return "no shell beside this program: the page opens in the browser\n".to_owned();
+/// The SHA-256 of a file, in lower-case hex.
+fn sha256(path: &Path) -> std::io::Result<String> {
+    use sha2::{Digest as _, Sha256};
+    use std::fmt::Write as _;
+    let mut hash = Sha256::new();
+    let mut file = std::fs::File::open(path)?;
+    let mut buffer = vec![0; 64 * 1024];
+    loop {
+        let read = std::io::Read::read(&mut file, &mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hash.update(&buffer[..read]);
     }
-    if let (Ok(a), Ok(b)) = (std::fs::canonicalize(&from), std::fs::canonicalize(&target))
-        && a == b
+    let mut hex = String::new();
+    for byte in hash.finalize() {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    Ok(hex)
+}
+
+/// `install`: put the shell that lies beside the program that runs (`from_dir`) next to the installed hub (`to_dir`), if it
+/// is the one this hub was built with (`expected`, its SHA-256, built into the hub program). `from_dir` can be the folder
+/// of downloads, where any program may have left a file of that name, and the login would start it from then on. A word in
+/// the file that names the build would not do: another file can hold it as well. A hub that was built without a shell
+/// (`None`) installs none.
+///
+/// What it says is for the person at the terminal; it is never an error, the hub is installed whatever comes of this:
+///
+/// - no shell in `from_dir`: nothing is touched, an installed shell stays as it is;
+/// - the same folder: nothing to copy;
+/// - else the copy goes to `tasks-app.exe.new`, that copy is checked (not the file it came from, which can change in
+///   between) and moved over the installed file in one step, so a copy that is cut short, or a file that is held, leaves
+///   the installed shell as it was. A running shell holds its file; Windows lets the held file be renamed, so it is moved
+///   aside (`.old`, removed by the next install) and the new one takes its place, and the text says that the old one runs
+///   until it is ended; when that does not work either, the installed one stays and the text says it.
+#[must_use]
+pub fn install_beside(from_dir: &Path, to_dir: &Path, expected: Option<&str>) -> String {
+    let name = shell_file();
+    let target = to_dir.join(&name);
+    if let (Ok(a), Ok(b)) = (
+        std::fs::canonicalize(from_dir),
+        std::fs::canonicalize(to_dir),
+    ) && a == b
     {
         return String::new();
     }
+    let found: Vec<PathBuf> = [name.as_str(), RELEASE_FILE]
+        .into_iter()
+        .map(|file| from_dir.join(file))
+        .filter(|path| path.is_file())
+        .collect();
+    let Some(first) = found.first() else {
+        return match expected {
+            None => String::new(),
+            Some(_) if target.is_file() => {
+                "no shell beside this program: the installed one stays as it is\n".to_owned()
+            }
+            Some(_) => "no shell beside this program: the page opens in the browser\n".to_owned(),
+        };
+    };
+    let Some(expected) = expected else {
+        return format!(
+            "{} was not installed: this hub was built without a shell\n",
+            first.display()
+        );
+    };
     let part = sidecar(&target, ".new");
     let old = sidecar(&target, ".old");
+    let copied = std::fs::create_dir_all(to_dir).and_then(|()| {
+        for from in &found {
+            std::fs::copy(from, &part)?;
+            if sha256(&part)?.eq_ignore_ascii_case(expected) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    });
+    match copied {
+        Ok(true) => {}
+        Ok(false) => {
+            let _ = std::fs::remove_file(&part);
+            return format!(
+                "{} was not installed: it is not the shell this hub was built with\n",
+                first.display()
+            );
+        }
+        Err(why) => {
+            let _ = std::fs::remove_file(&part);
+            return format!(
+                "the shell was not installed (it could not be copied: {why}); the hub is\n"
+            );
+        }
+    }
+    // What the install before this one moved aside; a shell that still runs from it holds it.
     let _ = std::fs::remove_file(&old);
-    if let Err(why) =
-        std::fs::create_dir_all(to_dir).and_then(|()| std::fs::copy(&from, &part).map(|_| ()))
-    {
-        let _ = std::fs::remove_file(&part);
-        return format!(
-            "the shell was not installed (it could not be copied: {why}); the hub is\n"
-        );
+    let mut old_runs = old.exists();
+    let mut moved = std::fs::rename(&part, &target);
+    if moved.is_err() {
+        // Held by a running shell: move the old one aside and try again.
+        let aside = target.is_file() && std::fs::rename(&target, &old).is_ok();
+        moved = std::fs::rename(&part, &target);
+        if aside && moved.is_err() {
+            let _ = std::fs::rename(&old, &target);
+        }
+        old_runs |= aside;
     }
-    if std::fs::rename(&part, &target).is_ok() {
-        return format!("installed the shell: {}\n", target.display());
-    }
-    // Held by a running shell, or no file to replace: move the old one aside and try again.
-    let aside = target.is_file() && std::fs::rename(&target, &old).is_ok();
-    match std::fs::rename(&part, &target) {
+    match moved {
+        Ok(()) if old_runs => format!(
+            "installed the shell: {}\nthe shell that runs is still the old one: end it with Quit in its tray menu, the next start is the new one\n",
+            target.display()
+        ),
         Ok(()) => format!("installed the shell: {}\n", target.display()),
         Err(why) => {
-            if aside {
-                let _ = std::fs::rename(&old, &target);
-            }
             let _ = std::fs::remove_file(&part);
             format!(
                 "the shell was not installed ({why}); the installed one stays (is it running? end it from the tray, then install again)\n"
@@ -313,117 +396,148 @@ mod tests {
 
     use super::*;
 
-    /// A starter that records what it was asked and ends the process after `lives` looks.
+    /// A starter that records what it was asked. The process it starts has the id 7.
+    #[derive(Default)]
     struct Fake {
-        spawned: RefCell<Vec<(PathBuf, Vec<String>)>>,
+        spawned: RefCell<Vec<Vec<String>>>,
         refuse: bool,
-        lives: Cell<u32>,
-    }
-
-    impl Fake {
-        fn new(lives: u32) -> Self {
-            Self {
-                spawned: RefCell::default(),
-                refuse: false,
-                lives: Cell::new(lives),
-            }
-        }
+        /// The looks (one each [`POLL`]) so far.
+        looks: Cell<u32>,
+        /// The look at which the process ends; none: it stays.
+        ends_at: Option<u32>,
+        /// The look at which it says that it stands, and the folder it says it in.
+        stands_at: Option<(u32, PathBuf)>,
+        /// Another shell that runs.
+        other: Option<u32>,
     }
 
     impl Starter for Fake {
-        fn spawn(&self, program: &Path, args: &[&str]) -> Result<u32, String> {
+        fn spawn(&self, _program: &Path, args: &[&str]) -> Result<u32, String> {
             if self.refuse {
                 return Err("the file is broken".to_owned());
             }
-            self.spawned.borrow_mut().push((
-                program.to_owned(),
-                args.iter().map(|a| (*a).to_owned()).collect(),
-            ));
+            self.spawned
+                .borrow_mut()
+                .push(args.iter().map(|a| (*a).to_owned()).collect());
             Ok(7)
         }
-        fn alive(&self, _pid: u32, _written: Option<std::time::SystemTime>) -> bool {
-            let left = self.lives.get();
-            self.lives.set(left.saturating_sub(1));
-            left > 0
+        fn alive(&self, pid: u32, _written: Option<std::time::SystemTime>) -> bool {
+            if pid == 7 && !self.spawned.borrow().is_empty() {
+                return self.ends_at.is_none_or(|end| self.looks.get() < end);
+            }
+            self.other == Some(pid)
         }
-        fn pause(&self, _how_long: Duration) {}
+        fn pause(&self, how_long: Duration) {
+            assert_eq!(how_long, POLL);
+            self.looks.set(self.looks.get() + 1);
+            if let Some((at, dir)) = &self.stands_at
+                && self.looks.get() == *at
+            {
+                std::fs::write(dir.join(PID_FILE), "7").unwrap();
+            }
+        }
+    }
+
+    const SHELL: &str = "C:/apps/tasks-app.exe";
+
+    fn ask(dir: &Path, want: Want, with: &Fake) -> Result<(), Skipped> {
+        start(Some(Path::new(SHELL)), dir, false, want, with)
+    }
+
+    fn why(got: Result<(), Skipped>) -> String {
+        match got {
+            Err(Skipped::Failed(line)) => line,
+            other => panic!("a failure with a line was expected: {other:?}"),
+        }
     }
 
     #[test]
-    fn a_shell_that_stays_is_started_for_the_window_or_for_the_login() {
-        let shell = Path::new("C:/apps/tasks-app.exe");
-        let window = Fake::new(u32::MAX);
-        assert_eq!(
-            start(Some(shell), None, false, Want::Window, &window),
-            Ok(())
-        );
-        let login = Fake::new(u32::MAX);
-        assert_eq!(
-            start(Some(shell), None, false, Want::Background, &login),
-            Ok(())
-        );
-        assert_eq!(window.spawned.borrow()[0].1, Vec::<String>::new());
-        assert_eq!(login.spawned.borrow()[0].1, [BACKGROUND]);
+    fn a_shell_that_says_it_stands_is_started_for_the_window_or_for_the_login() {
+        for (want, args) in [(Want::Window, vec![]), (Want::Background, vec![BACKGROUND])] {
+            let dir = hub_testkit::scratch::Scratch::new("tasks-hub-shell-stands");
+            let fake = Fake {
+                stands_at: Some((5, dir.path().to_path_buf())),
+                ..Fake::default()
+            };
+            assert_eq!(ask(dir.path(), want, &fake), Ok(()));
+            assert_eq!(*fake.spawned.borrow(), [args]);
+            assert_eq!(fake.looks.get(), 5, "no longer than it takes");
+        }
     }
 
     #[test]
     fn no_shell_or_the_browser_wanted_starts_nothing_and_says_nothing() {
-        let shell = Path::new("C:/apps/tasks-app.exe");
-        let fake = Fake::new(u32::MAX);
+        let dir = hub_testkit::scratch::Scratch::new("tasks-hub-shell-quiet");
+        let fake = Fake::default();
         assert_eq!(
-            start(None, None, false, Want::Window, &fake),
+            start(None, dir.path(), false, Want::Window, &fake),
             Err(Skipped::Quiet)
         );
         assert_eq!(
-            start(Some(shell), None, true, Want::Window, &fake),
+            start(
+                Some(Path::new(SHELL)),
+                dir.path(),
+                true,
+                Want::Window,
+                &fake
+            ),
             Err(Skipped::Quiet)
         );
         assert!(fake.spawned.borrow().is_empty());
     }
 
+    /// A cold WebView2, a virus scanner, a hub that takes long: the shell is alive for a while and fails then.
+    #[test]
+    fn a_shell_that_fails_late_or_never_stands_is_a_failure_and_a_slow_one_is_not() {
+        let dir = hub_testkit::scratch::Scratch::new("tasks-hub-shell-late");
+        // Ten seconds alive, then gone, and it never said that it stands.
+        let late = Fake {
+            ends_at: Some(100),
+            ..Fake::default()
+        };
+        let line = why(ask(dir.path(), Want::Window, &late));
+        assert!(line.contains("ended after 10000 ms"), "{line}");
+        // Alive for good and never a window.
+        let hangs = Fake::default();
+        let line = why(ask(dir.path(), Want::Window, &hangs));
+        assert!(line.contains("did not say within 75 s"), "{line}");
+        // Forty seconds until the window stands.
+        let slow = Fake {
+            stands_at: Some((400, dir.path().to_path_buf())),
+            ..Fake::default()
+        };
+        assert_eq!(ask(dir.path(), Want::Window, &slow), Ok(()));
+    }
+
     #[test]
     fn a_second_start_that_hands_over_to_a_running_shell_is_no_failure() {
         let dir = hub_testkit::scratch::Scratch::new("tasks-hub-shell-second");
-        let shell = Path::new("C:/apps/tasks-app.exe");
-        // No note of a running shell: ending at once is a failure.
-        let dies = Fake::new(2);
-        assert!(start(Some(shell), Some(dir.path()), false, Want::Window, &dies).is_err());
-        // A note of a shell that is alive (the fake says a process lives as long as it is asked about it once more than
-        // the second start): the same quick end is the hand-over.
+        let second = |other| Fake {
+            ends_at: Some(2),
+            other,
+            ..Fake::default()
+        };
+        // No other shell: ending at once is a failure.
+        why(ask(dir.path(), Want::Window, &second(None)));
+        // One that runs (in the tray): one start, no second shell stays, its note is left alone.
         std::fs::write(dir.path().join(PID_FILE), "4242").unwrap();
-        struct Both(Fake);
-        impl Starter for Both {
-            fn spawn(&self, program: &Path, args: &[&str]) -> Result<u32, String> {
-                self.0.spawn(program, args)
-            }
-            fn alive(&self, pid: u32, written: Option<std::time::SystemTime>) -> bool {
-                // The running shell (4242) is alive; the second start (7) ends at once.
-                match pid {
-                    4242 => written.is_some(),
-                    7 => self.0.alive(pid, written),
-                    _ => false,
-                }
-            }
-            fn pause(&self, how_long: Duration) {
-                self.0.pause(how_long);
-            }
-        }
-        let second = Both(Fake::new(1));
-        assert_eq!(
-            start(Some(shell), Some(dir.path()), false, Want::Window, &second),
-            Ok(())
-        );
-        // A note of a process that is gone does not excuse a quick end.
-        std::fs::write(dir.path().join(PID_FILE), "4243").unwrap();
-        let dies = Fake::new(1);
-        assert!(start(
-            Some(shell),
-            Some(dir.path()),
-            false,
-            Want::Window,
-            &Both(dies)
-        )
-        .is_err());
+        let fake = second(Some(4242));
+        assert_eq!(ask(dir.path(), Want::Window, &fake), Ok(()));
+        assert_eq!(fake.spawned.borrow().len(), 1);
+        assert_eq!(noted(dir.path()), Some(4242));
+        // The note of a process that is gone does not excuse a quick end.
+        why(ask(dir.path(), Want::Window, &second(None)));
+    }
+
+    #[test]
+    fn an_old_note_with_the_id_of_the_new_process_is_not_its_word() {
+        let dir = hub_testkit::scratch::Scratch::new("tasks-hub-shell-stale");
+        std::fs::write(dir.path().join(PID_FILE), "7").unwrap();
+        let dies = Fake {
+            ends_at: Some(2),
+            ..Fake::default()
+        };
+        why(ask(dir.path(), Want::Window, &dies));
     }
 
     #[test]
@@ -447,22 +561,13 @@ mod tests {
     }
 
     #[test]
-    fn a_shell_that_ends_at_once_or_does_not_start_is_a_line_for_the_log() {
-        let shell = Path::new("C:/apps/tasks-app.exe");
-        let dies = Fake::new(2);
-        let Err(Skipped::Failed(line)) = start(Some(shell), None, false, Want::Window, &dies)
-        else {
-            panic!("a shell that ends at once is a failure");
-        };
-        assert!(line.contains("ended within"), "{line}");
+    fn a_file_that_does_not_start_is_a_line_for_the_log() {
+        let dir = hub_testkit::scratch::Scratch::new("tasks-hub-shell-broken");
         let broken = Fake {
             refuse: true,
-            ..Fake::new(0)
+            ..Fake::default()
         };
-        let Err(Skipped::Failed(line)) = start(Some(shell), None, false, Want::Background, &broken)
-        else {
-            panic!("a file that does not start is a failure");
-        };
+        let line = why(ask(dir.path(), Want::Background, &broken));
         assert!(line.contains("the file is broken"), "{line}");
     }
 
@@ -497,94 +602,191 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "three\n");
     }
 
+    /// A folder to install from with `files` in it, one to install to with the installed shell `old`, if any.
+    struct Folders {
+        _dir: hub_testkit::scratch::Scratch,
+        from: PathBuf,
+        to: PathBuf,
+    }
+
+    impl Folders {
+        fn new(name: &str, files: &[(&str, &[u8])], old: Option<&[u8]>) -> Self {
+            let dir = hub_testkit::scratch::Scratch::new(name);
+            let (from, to) = (dir.path().join("download"), dir.path().join("installed"));
+            std::fs::create_dir_all(&from).unwrap();
+            std::fs::create_dir_all(&to).unwrap();
+            for (file, bytes) in files {
+                std::fs::write(from.join(file), bytes).unwrap();
+            }
+            if let Some(old) = old {
+                std::fs::write(to.join(shell_file()), old).unwrap();
+            }
+            Self {
+                _dir: dir,
+                from,
+                to,
+            }
+        }
+        /// `install` of a hub that was built with the shell `built`.
+        fn install(&self, built: Option<&[u8]>) -> String {
+            let known = self.from.join("known");
+            let expected = built.map(|bytes| {
+                std::fs::write(&known, bytes).unwrap();
+                sha256(&known).unwrap()
+            });
+            install_beside(&self.from, &self.to, expected.as_deref())
+        }
+        fn installed(&self) -> Option<Vec<u8>> {
+            std::fs::read(self.to.join(shell_file())).ok()
+        }
+        fn names(&self) -> Vec<String> {
+            let mut names: Vec<_> = std::fs::read_dir(&self.to)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        }
+    }
+
+    #[test]
+    fn the_checksum_is_the_sha256_of_the_file() {
+        let folders = Folders::new("tasks-hub-shell-sha", &[("abc", b"abc")], None);
+        assert_eq!(
+            sha256(&folders.from.join("abc")).unwrap(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
     #[test]
     fn install_puts_the_new_shell_over_the_old_one_and_leaves_nothing_beside_it() {
-        let dir = hub_testkit::scratch::Scratch::new("tasks-hub-shell-install");
-        let (from, to) = (dir.path().join("download"), dir.path().join("installed"));
-        std::fs::create_dir_all(&from).unwrap();
-        std::fs::create_dir_all(&to).unwrap();
         let name = shell_file();
-        std::fs::write(from.join(&name), b"new").unwrap();
-        std::fs::write(to.join(&name), b"old").unwrap();
-        let said = install_beside(&from, &to);
+        let folders = Folders::new("tasks-hub-shell-install", &[(&name, b"new")], Some(b"old"));
+        // What an install before this one moved aside goes too.
+        std::fs::write(folders.to.join(format!("{name}.old")), b"older").unwrap();
+        let said = folders.install(Some(b"new"));
         assert!(said.starts_with("installed the shell"), "{said}");
-        assert_eq!(std::fs::read(to.join(&name)).unwrap(), b"new");
-        let mut left: Vec<_> = std::fs::read_dir(&to)
-            .unwrap()
-            .map(|e| e.unwrap().file_name())
-            .collect();
-        left.sort();
-        assert_eq!(left, [std::ffi::OsString::from(&name)]);
+        assert!(!said.contains("still the old one"), "{said}");
+        assert_eq!(folders.installed().unwrap(), b"new");
+        assert_eq!(folders.names(), [name]);
     }
 
     #[test]
-    fn the_shell_of_the_release_page_is_installed_under_the_fixed_name() {
-        let dir = hub_testkit::scratch::Scratch::new("tasks-hub-shell-install-release");
-        let (from, to) = (dir.path().join("download"), dir.path().join("installed"));
-        std::fs::create_dir_all(&from).unwrap();
-        std::fs::write(from.join(RELEASE_FILE), b"release").unwrap();
-        let said = install_beside(&from, &to);
-        assert!(said.starts_with("installed the shell"), "{said}");
-        assert_eq!(std::fs::read(to.join(shell_file())).unwrap(), b"release");
+    fn a_file_that_is_not_the_shell_of_this_build_is_never_installed() {
+        let name = shell_file();
+        for old in [None, Some(b"old".as_slice())] {
+            let folders = Folders::new("tasks-hub-shell-foreign", &[(&name, b"foreign")], old);
+            let said = folders.install(Some(b"built"));
+            assert!(
+                said.contains("not the shell this hub was built with"),
+                "{said}"
+            );
+            assert_eq!(folders.installed().as_deref(), old);
+            assert_eq!(folders.names().len(), usize::from(old.is_some()));
+            // A hub that was built without a shell takes none at all.
+            let said = folders.install(None);
+            assert!(said.contains("built without a shell"), "{said}");
+            assert_eq!(folders.installed().as_deref(), old);
+        }
     }
 
     #[test]
-    fn install_without_a_shell_beside_touches_nothing_and_an_installed_one_stays() {
-        let dir = hub_testkit::scratch::Scratch::new("tasks-hub-shell-install-none");
-        let (from, to) = (dir.path().join("download"), dir.path().join("installed"));
-        std::fs::create_dir_all(&from).unwrap();
-        std::fs::create_dir_all(&to).unwrap();
+    fn the_shell_of_the_release_page_is_installed_under_the_fixed_name_past_a_foreign_file() {
         let name = shell_file();
-        std::fs::write(to.join(&name), b"old").unwrap();
-        let said = install_beside(&from, &to);
+        let folders = Folders::new(
+            "tasks-hub-shell-install-release",
+            &[(&name, b"foreign"), (RELEASE_FILE, b"release")],
+            None,
+        );
+        let said = folders.install(Some(b"release"));
+        assert!(said.starts_with("installed the shell"), "{said}");
+        assert_eq!(folders.installed().unwrap(), b"release");
+    }
+
+    #[test]
+    fn install_without_a_shell_beside_touches_nothing_and_says_what_opens() {
+        let folders = Folders::new("tasks-hub-shell-install-none", &[], None);
+        let said = folders.install(Some(b"built"));
         assert!(said.contains("the page opens in the browser"), "{said}");
-        assert_eq!(std::fs::read(to.join(&name)).unwrap(), b"old");
-        // From the installed folder itself there is nothing to copy either.
-        assert_eq!(install_beside(&to, &to), "");
+        // A hub that was built without a shell has nothing to say about one.
+        assert_eq!(folders.install(None), "");
+
+        let folders = Folders::new("tasks-hub-shell-install-stays", &[], Some(b"old"));
+        let said = folders.install(Some(b"built"));
+        assert!(said.contains("the installed one stays"), "{said}");
+        assert_eq!(folders.installed().unwrap(), b"old");
+        // From the installed folder itself there is nothing to copy.
+        assert_eq!(install_beside(&folders.to, &folders.to, None), "");
     }
 
     #[test]
-    fn a_folder_named_like_the_shell_is_no_shell_and_the_installed_one_stays() {
-        let dir = hub_testkit::scratch::Scratch::new("tasks-hub-shell-install-cut");
-        let (from, to) = (dir.path().join("download"), dir.path().join("installed"));
-        let name = shell_file();
-        // A folder with the name of the file: it cannot be copied as a file.
-        std::fs::create_dir_all(from.join(&name)).unwrap();
-        std::fs::create_dir_all(&to).unwrap();
-        std::fs::write(to.join(&name), b"old").unwrap();
-        let said = install_beside(&from, &to);
-        // `is_file` is false for a folder: nothing is touched.
+    fn a_folder_named_like_the_shell_is_no_shell() {
+        let folders = Folders::new("tasks-hub-shell-install-folder", &[], Some(b"old"));
+        std::fs::create_dir_all(folders.from.join(shell_file())).unwrap();
+        let said = folders.install(Some(b"built"));
         assert!(said.contains("no shell beside"), "{said}");
-        assert_eq!(std::fs::read(to.join(&name)).unwrap(), b"old");
+        assert_eq!(folders.installed().unwrap(), b"old");
+    }
+
+    /// Open `path` as a program in use holds its file: with `share` for what others may do meanwhile.
+    #[cfg(windows)]
+    fn hold(path: &Path, share: u32) -> std::fs::File {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(share)
+            .open(path)
+            .unwrap()
     }
 
     #[cfg(windows)]
     #[test]
     fn a_held_shell_that_cannot_be_moved_stays_and_nothing_half_is_left() {
-        use std::os::windows::fs::OpenOptionsExt;
-        let dir = hub_testkit::scratch::Scratch::new("tasks-hub-shell-install-held");
-        let (from, to) = (dir.path().join("download"), dir.path().join("installed"));
-        std::fs::create_dir_all(&from).unwrap();
-        std::fs::create_dir_all(&to).unwrap();
         let name = shell_file();
-        std::fs::write(from.join(&name), b"new").unwrap();
-        std::fs::write(to.join(&name), b"old").unwrap();
-        // Shared for reading and writing, not for deleting or renaming: what a file in use looks like to a rename.
-        let held = std::fs::OpenOptions::new()
-            .read(true)
-            .share_mode(0x1 | 0x2)
-            .open(to.join(&name))
-            .unwrap();
-        let said = install_beside(&from, &to);
+        let folders = Folders::new("tasks-hub-shell-held", &[(&name, b"new")], Some(b"old"));
+        // Shared for reading and writing, not for deleting or renaming.
+        let held = hold(&folders.to.join(&name), 0x1 | 0x2);
+        let said = folders.install(Some(b"new"));
         drop(held);
         assert!(said.contains("the installed one stays"), "{said}");
-        assert_eq!(std::fs::read(to.join(&name)).unwrap(), b"old");
-        let mut left: Vec<_> = std::fs::read_dir(&to)
-            .unwrap()
-            .map(|e| e.unwrap().file_name())
-            .collect();
-        left.sort();
-        assert_eq!(left, [std::ffi::OsString::from(&name)]);
+        assert_eq!(folders.installed().unwrap(), b"old");
+        assert_eq!(folders.names(), [name]);
+    }
+
+    /// The real thing: a program that runs from the installed file (a copy of `ping`, not a shell).
+    #[cfg(windows)]
+    #[test]
+    fn a_shell_that_runs_is_replaced_and_the_text_says_that_the_old_one_runs_on() {
+        let system = PathBuf::from(std::env::var("SystemRoot").unwrap()).join("System32");
+        let ping = std::fs::read(system.join("PING.EXE")).unwrap();
+        let name = shell_file();
+        let folders = Folders::new("tasks-hub-shell-runs", &[(&name, b"new")], Some(&ping));
+        struct Ended(std::process::Child);
+        impl Drop for Ended {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let runs = Ended(
+            std::process::Command::new(folders.to.join(&name))
+                .args(["-n", "60", "127.0.0.1"])
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        // Twice: the second install finds the new file in place and the old one still running from `.old`.
+        for _ in 0..2 {
+            let said = folders.install(Some(b"new"));
+            assert!(said.starts_with("installed the shell"), "{said}");
+            assert!(said.contains("still the old one"), "{said}");
+            assert_eq!(folders.installed().unwrap(), b"new");
+        }
+        drop(runs);
+        // It ended: the next install takes the leftover away and says nothing of an old one.
+        let said = folders.install(Some(b"new"));
+        assert!(!said.contains("still the old one"), "{said}");
+        assert_eq!(folders.names(), [name]);
     }
 
     #[test]

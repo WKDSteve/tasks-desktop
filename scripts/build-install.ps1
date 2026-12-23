@@ -84,12 +84,22 @@ try {
     Invoke-Step 'ui: pnpm build' { & $pnpmExe @pnpmPre --dir ui build }
     # Without this cargo keeps the interface it embedded last time.
     (Get-Item -LiteralPath 'crates/tasks-hub/src/ui.rs').LastWriteTime = Get-Date
-    Invoke-Step 'cargo build --release --locked -p tasks-hub' { cargo build --release --locked -p tasks-hub }
-    # The shell lies beside the hub in target\release, and `tasks-hub install` puts it beside the installed hub. It is
-    # never started here (its window is a GUI); the hub's `--version` below is what the build is checked by.
+    # The shell first: the hub is built with its checksum, and `tasks-hub install` puts only that very file beside the
+    # installed hub. It is never started here (its window is a GUI); the hub's `--version` below is what the build is
+    # checked by.
+    $shellSum = $null
     if (-not $NoShell) {
         Invoke-Step 'cargo build --release --locked -p tasks-app' { cargo build --release --locked -p tasks-app }
-        if (-not (Test-Path -LiteralPath (Join-Path $root 'target\release\tasks-app.exe'))) { Exit-Build 'the shell was not built' }
+        $shell = Join-Path $root 'target\release\tasks-app.exe'
+        if (-not (Test-Path -LiteralPath $shell)) { Exit-Build 'the shell was not built' }
+        $shellSum = (Get-FileHash -LiteralPath $shell -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    $sumBefore = $env:TASKS_DESKTOP_SHELL_SHA256
+    try {
+        $env:TASKS_DESKTOP_SHELL_SHA256 = $shellSum
+        Invoke-Step 'cargo build --release --locked -p tasks-hub' { cargo build --release --locked -p tasks-hub }
+    } finally {
+        $env:TASKS_DESKTOP_SHELL_SHA256 = $sumBefore
     }
 
     $exe = Join-Path $root 'target\release\tasks-hub.exe'

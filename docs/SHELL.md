@@ -16,6 +16,9 @@ its badge came after it (below); the capture hotkey and the installation beside 
   without it (that hub starts no shell).
 - **`--background`: the tray only.** The login's `start` starts the shell with `--background`: no window is opened, no
   window being left does not end it, `Quit` in the tray ends the shell (the hub keeps running). *Open* opens the window.
+- **The hub waits for the word that the window stands.** The shell writes its process id to `shell.pid` in the config
+  folder once its window (with `--background`: its tray) is there. A hub that started it waits for that, up to 75 s, and not
+  only for the process to be alive: a shell that fails late, or hangs, ends in the browser and one line in `shell.log`.
 - **A shell older than the hub shows no empty window.** The page comes from the hub (it carries the interface), the shell
   is the frame and the tray: an older shell beside a newer hub opens the new page; a newer shell beside an older hub has
   no badge route to ask (`GET /api/tasks/badge`), and the symbol stays without a number.

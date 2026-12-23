@@ -68,7 +68,8 @@ fn hub_only(program: &std::path::Path) -> i32 {
 fn run(program: PathBuf, smoke: bool, background: bool) -> i32 {
     let mut builder = tauri::Builder::default();
     let keep = tasks_app::keep(&tasks_hub::config::Env::from_process(), smoke);
-    let persons_shell = keep.single_instance;
+    let config = tasks_hub::config::config_dir(&tasks_hub::config::Env::from_process());
+    let note = config.clone();
     // One shell: a second start focuses the window of the first and ends. Not for `--smoke` and not for a run with a
     // config folder of its own (`tasks_app::keep`): it would focus the person's shell and say nothing of its own window.
     let reopen = Reopen {
@@ -105,15 +106,6 @@ fn run(program: PathBuf, smoke: bool, background: bool) -> i32 {
                     probe(main);
                 }
             }
-            if keep.single_instance {
-                // The person's shell notes itself: a second start of it ends at once on purpose, and the hub that
-                // started it does not take that for a failure (`tasks_hub::shell::start`).
-                if let Some(dir) =
-                    tasks_hub::config::config_dir(&tasks_hub::config::Env::from_process())
-                {
-                    tasks_hub::shell::note_running(&dir);
-                }
-            }
             if keep.tray {
                 // The tray is a help, not a condition: a shell whose symbol cannot be made (no notification area; on Linux
                 // no libayatana-appindicator, which the tray library loads at run time and panics without) runs on without
@@ -124,6 +116,11 @@ fn run(program: PathBuf, smoke: bool, background: bool) -> i32 {
                 {
                     eprintln!("tasks-app: no tray: {why}");
                 }
+            }
+            // The window stands: the word the hub that started this shell waits for (`tasks_hub::shell::start`). A shell
+            // that fails before this point ends without it, and the hub opens the browser.
+            if !smoke && let Some(dir) = &note {
+                tasks_hub::shell::note_running(dir);
             }
             Ok(())
         })
@@ -144,9 +141,7 @@ fn run(program: PathBuf, smoke: bool, background: bool) -> i32 {
             1
         }
     };
-    if persons_shell
-        && let Some(dir) = tasks_hub::config::config_dir(&tasks_hub::config::Env::from_process())
-    {
+    if let Some(dir) = config {
         tasks_hub::shell::forget_running(&dir);
     }
     code

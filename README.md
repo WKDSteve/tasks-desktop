@@ -1119,7 +1119,8 @@ login entry changes: they still name the hub program. The hub program starts the
 - the login entry starts the hub and then the shell with `--background`: **the tray with the number, no window**. *Open* in the
   menu of the tray (or a click on the symbol) opens the window; closing the window leaves the tray, and *Quit* in the menu
   ends the shell only: the hub keeps running, as it does when you close a browser tab. `tasks-desktop stop` ends the hub;
-- no shell installed, or the shell **does not come up** (a broken file, no WebView2, it ends within three seconds): the
+- no shell installed, or the shell **does not come up** (a broken file, no WebView2, it ends before its window
+  stands, however late, or says nothing for 75 seconds): the
   page opens in the browser as it always did, and one line says why in `shell.log` of the config folder. Starting
   the shell never keeps the hub from starting, and no link or entry can end up pointing at a program that is not there;
 - a second start finds the hub that runs (never a second hub) and the shell that runs (it comes to the front; the login's
@@ -1128,9 +1129,12 @@ login entry changes: they still name the hub program. The hub program starts the
   while the shell stays installed;
 - the shell is looked for at one fixed place, the folder of the installed hub program, never on `PATH` or in the working
   folder, and only when the hub that runs is the installed one (a build in the repository opens the browser as before);
+- `install` takes only the shell the hub was built with: `scripts/build-install.ps1` builds the shell first and puts its
+  SHA-256 into the hub. Any other file of that name, an older build or a stray download, is not installed, and `install`
+  says so; a hub built without a shell installs none;
 - `install` without a shell beside it leaves an installed shell as it is. A shell that runs holds its file: it is moved
-  aside and replaced when Windows allows that, else the old one stays and `install` says so (end it from the tray, install
-  again). `uninstall` removes the shell with the hub (not while it runs: it says so); `--purge-settings` removes
+  aside and replaced when Windows allows that, and **the old one runs on until you end it** with *Quit* in its tray menu
+  (`install` says so); else the old one stays and `install` says that (end it from the tray, install again). `uninstall` removes the shell with the hub (not while it runs: it says so); `--purge-settings` removes
   `shell.log` among the settings, the vault is never touched;
 - `update` from the hub button or `hub-desktop update` loads only the hub program: an installed shell stays as it is and works with
   the newer hub (the page comes from the hub), a tray number needs a hub that has `GET /api/tasks/badge`.

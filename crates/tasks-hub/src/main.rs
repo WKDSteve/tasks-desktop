@@ -24,6 +24,10 @@ use tasks_hub::time_export::{Calendar, Titles};
 /// then starts no shell.
 static NO_SHELL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// The SHA-256 of the shell this hub was built with (`scripts/build-install.ps1` builds the shell first and sets it): the
+/// only file `install` takes as the shell. None in a build without one.
+const SHELL_SHA256: Option<&str> = option_env!("TASKS_DESKTOP_SHELL_SHA256");
+
 /// The command in the terminal (the program is `tasks-hub`).
 const COMMAND: &str = "tasks-desktop";
 
@@ -281,27 +285,18 @@ fn try_shell(want: shell::Want) -> bool {
     else {
         return false;
     };
-    let dir = tasks_hub::config::config_dir(&env);
-    let in_browser = dir
-        .as_deref()
-        .and_then(|dir| tasks_hub::config::load_file(dir).ok())
-        .is_some_and(|file| file.app.page_in_browser);
+    // Without a config folder no hub runs either.
+    let Some(dir) = tasks_hub::config::config_dir(&env) else {
+        return false;
+    };
+    let in_browser = tasks_hub::config::load_file(&dir).is_ok_and(|file| file.app.page_in_browser);
     let found = shell::beside(&own, &installed);
-    match shell::start(
-        found.as_deref(),
-        dir.as_deref(),
-        in_browser,
-        want,
-        &shell::System,
-    ) {
+    match shell::start(found.as_deref(), &dir, in_browser, want, &shell::System) {
         Ok(()) => true,
         Err(shell::Skipped::Quiet) => false,
         Err(shell::Skipped::Failed(line)) => {
             let line = format!("the page opens in the browser: {line}");
-            match dir {
-                Some(dir) => shell::log_line(&dir, &line),
-                None => eprintln!("{line}"),
-            }
+            shell::log_line(&dir, &line);
             false
         }
     }
@@ -461,7 +456,7 @@ fn install_shell() -> String {
         own.as_deref().and_then(std::path::Path::parent),
         install_folder(),
     ) {
-        (Some(from), Some(to)) => shell::install_beside(from, &to),
+        (Some(from), Some(to)) => shell::install_beside(from, &to, SHELL_SHA256),
         _ => String::new(),
     }
 }

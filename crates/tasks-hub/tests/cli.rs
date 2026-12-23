@@ -33,8 +33,16 @@ fn free_port() -> u16 {
 }
 
 fn command(config: &Path) -> Command {
-    let mut cmd = Command::new(binary());
+    command_of(&binary(), config)
+}
+
+/// A run of `program` (a hub, built or installed by a test) that touches nothing of the machine: every run of a hub in
+/// these tests goes through here.
+fn command_of(program: &Path, config: &Path) -> Command {
+    let mut cmd = Command::new(program);
     cmd.env("TASKS_DESKTOP_CONFIG_DIR", config)
+        // Never the install folder of the machine (`uninstall` takes a shell out of it); a test that installs names its own.
+        .env("TASKS_DESKTOP_INSTALL_DIR", config.join("not-installed"))
         .env("TASKS_VAULT", fixture_vault())
         .env("TASKS_EXTRA_AREAS", "ALL")
         // `install` must not re-point the login entry of the machine the tests run on.
@@ -1619,13 +1627,10 @@ fn a_shell_that_ends_at_once_does_not_keep_the_hub_from_starting_and_is_one_line
     let _guard = Background(config.to_path_buf());
     let installed = installed_with_a_shell(&config, &bin, &program_that_ends_at_once());
     let run = |extra: &[&str]| {
-        let mut cmd = Command::new(&installed);
-        cmd.env("TASKS_DESKTOP_CONFIG_DIR", &*config)
-            .env("TASKS_DESKTOP_INSTALL_DIR", &*bin)
-            .env("TASKS_DESKTOP_NO_LOGIN_SYNC", "1")
+        // The shell of this test is `program_that_ends_at_once`: nothing stays.
+        let mut cmd = command_of(&installed, &config);
+        cmd.env("TASKS_DESKTOP_INSTALL_DIR", &*bin)
             .env_remove("TASKS_DESKTOP_NO_SHELL")
-            .env("TASKS_VAULT", fixture_vault())
-            .env("TASKS_EXTRA_AREAS", "ALL")
             .env("TASKS_DESKTOP_PORT", free_port().to_string())
             .args(extra);
         cmd.output().unwrap()
@@ -1665,7 +1670,7 @@ fn a_shell_that_ends_at_once_does_not_keep_the_hub_from_starting_and_is_one_line
     assert!(config.join("hub.json").is_file(), "the hub runs");
     let said = std::fs::read_to_string(&log).expect("a line in shell.log");
     assert!(said.contains("the page opens in the browser"), "{said}");
-    assert!(said.contains("ended within"), "{said}");
+    assert!(said.contains("before its window stood"), "{said}");
     assert_eq!(said.lines().count(), 1, "{said}");
 }
 
@@ -1693,10 +1698,14 @@ fn a_hub_that_is_not_the_installed_one_starts_no_shell() {
     assert!(!config.join(tasks_hub::shell::LOG_FILE).exists());
 }
 
-/// `install` puts the shell that lies beside the program next to the installed hub; `uninstall` takes it away and the
-/// settings stay unless asked. Without a shell beside, an installed one is left as it is.
+/// The SHA-256 of `shell one`, the shell of the test below.
+const SHELL_ONE: &str = "d51989ee53b2c0af0437aaa08bcc13cfc4b708e1b0037abf84718dc271faa7c5";
+
+/// `install` takes the shell beside the program only when it is the one the hub was built with; `uninstall` takes the
+/// installed one away and the settings stay unless asked. The tests are built without a shell, so the file beside is a
+/// foreign one here; a build with `TASKS_DESKTOP_SHELL_SHA256` set to `SHELL_ONE` runs the other half of the first step.
 #[test]
-fn install_lays_the_shell_beside_the_hub_and_uninstall_takes_it_away() {
+fn install_takes_only_the_shell_of_its_build_and_uninstall_takes_it_away() {
     let config = temp_dir("shell-install");
     let bin = temp_dir("shell-install-bin");
     let download = temp_dir("shell-install-download");
@@ -1706,14 +1715,8 @@ fn install_lays_the_shell_beside_the_hub_and_uninstall_takes_it_away() {
     std::fs::copy(binary(), &hub).unwrap();
     std::fs::write(download.join(shell_name()), b"shell one").unwrap();
     let with_env = |program: &Path, verb: &[&str]| {
-        let mut cmd = Command::new(program);
-        cmd.env("TASKS_DESKTOP_CONFIG_DIR", &*config)
-            .env("TASKS_DESKTOP_INSTALL_DIR", &*bin)
-            .env("TASKS_DESKTOP_NO_LOGIN_SYNC", "1")
-            .env("TASKS_DESKTOP_NO_SHELL", "1")
-            .env("TASKS_VAULT", fixture_vault())
-            .env("TASKS_EXTRA_AREAS", "ALL")
-            .args(verb);
+        let mut cmd = command_of(program, &config);
+        cmd.env("TASKS_DESKTOP_INSTALL_DIR", &*bin).args(verb);
         cmd.output().unwrap()
     };
     let out = with_env(&hub, &["install"]);
@@ -1723,22 +1726,20 @@ fn install_lays_the_shell_beside_the_hub_and_uninstall_takes_it_away() {
         "{text}{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert!(text.contains("installed the shell"), "{text}");
-    assert_eq!(std::fs::read(bin.join(shell_name())).unwrap(), b"shell one");
+    if option_env!("TASKS_DESKTOP_SHELL_SHA256") == Some(SHELL_ONE) {
+        assert!(text.contains("installed the shell"), "{text}");
+        assert_eq!(std::fs::read(bin.join(shell_name())).unwrap(), b"shell one");
+    } else {
+        assert!(text.contains("was not installed"), "{text}");
+        assert!(!bin.join(shell_name()).exists());
+    }
 
-    // An install from a folder without a shell leaves the installed one alone and says the page opens in the browser.
+    // No shell beside the program: an installed one is left alone.
     std::fs::remove_file(download.join(shell_name())).unwrap();
-    let out = with_env(&hub, &["install"]);
-    let text = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert!(out.status.success(), "{text}");
-    assert!(text.contains("no shell beside this program"), "{text}");
-    assert_eq!(std::fs::read(bin.join(shell_name())).unwrap(), b"shell one");
-
-    // A newer shell replaces it.
-    std::fs::write(download.join(shell_name()), b"shell two").unwrap();
+    std::fs::write(bin.join(shell_name()), b"installed").unwrap();
     let out = with_env(&hub, &["install"]);
     assert!(out.status.success());
-    assert_eq!(std::fs::read(bin.join(shell_name())).unwrap(), b"shell two");
+    assert_eq!(std::fs::read(bin.join(shell_name())).unwrap(), b"installed");
 
     // `uninstall`: the shell goes, the settings stay, the program is left as it always was.
     std::fs::write(config.join("config.json"), "{}").unwrap();
