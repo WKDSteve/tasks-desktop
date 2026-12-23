@@ -1614,6 +1614,10 @@ export type Checklists = Head & {
     id: string;
     title: string;
     created: string;
+    /**
+     * `class:` of the list's `list.md` as written (also empty or a word the engine does not know; `check` warns), `internal` when the key is missing. Always there (capability `checklist_class`): a front end reads a missing field as an engine too old to tell and keeps the list closed. Never written by the engine.
+     */
+    class: string;
     total: number;
     open: number;
     etag: Etag;
@@ -1630,6 +1634,10 @@ export type ChecklistDocument = Head & {
     id: string;
     title: string;
     created: string;
+    /**
+     * As in `tasks.checklists`: `class:` of `list.md` as written, `internal` when the key is missing; always there (capability `checklist_class`).
+     */
+    class: string;
     etag: Etag;
   };
   since?: Date;
@@ -2948,7 +2956,7 @@ export interface FinishedStats {
   }[];
 }
 /**
- * One day (or one week, named by its Monday) of `tasks.history`. `done` and `created` are what the files say about the day and are always there. The level (`open` and the fields beside it) is the sum over the areas of the last row each of them has up to that day: absent before the first row (unknown, never 0), all of it or none. `recorded` is false for a level that was carried over (no row of the areas asked for was written on that day).
+ * One day (or one week, named by its Monday) of `tasks.history`. `done` and `created` are what the files say about the day and are always there. The level (`open` and the fields beside it) is the sum over the areas of the last row each of them has up to that day: absent before the first row (unknown, never 0), all of it or none. The figures by field (`by_kind` ... `by_severity`, capability `history_dimensions`) are there only when every row that is summed has them: a row of an older engine has none, and then the point has none (never zeros made up). `recorded` is false for a level that was carried over (no row of the areas asked for was written on that day).
  */
 export interface HistoryPoint {
   day: Date;
@@ -2978,6 +2986,42 @@ export interface HistoryPoint {
     stuck: number;
     freed: number;
     parked: number;
+  };
+  /**
+   * Open tasks by `kind`; one without the field counts under `none` (capability `history_dimensions`).
+   */
+  by_kind?: {
+    [k: string]: number;
+  };
+  /**
+   * Open tasks by `prio`.
+   */
+  by_prio?: {
+    [k: string]: number;
+  };
+  /**
+   * Open tasks by who does them (`actor`, derived as `model.actor` does: a decision or `needs-user` is `me`).
+   */
+  by_actor?: {
+    [k: string]: number;
+  };
+  /**
+   * Open tasks by the size of their `effort`; `days` is a written number of days.
+   */
+  by_effort?: {
+    [k: string]: number;
+  };
+  /**
+   * Open tasks by `value`.
+   */
+  by_value?: {
+    [k: string]: number;
+  };
+  /**
+   * Open tasks by `severity`.
+   */
+  by_severity?: {
+    [k: string]: number;
   };
   /**
    * Open tasks that carry an effort.
@@ -4334,6 +4378,7 @@ export interface ResultEntry {
     | "unpromote"
     | "path_reward"
     | "path_levels"
+    | "path_from_draft"
     | "milestone_new"
     | "milestone_set"
     | "contact_new"
@@ -4357,6 +4402,7 @@ export interface ResultEntry {
     | "entry_to_item"
     | "task_delete";
   id?: string;
+  draft?: PathDraftReport;
   /**
    * `contacts_import`: what was made of the text; `time_import`: what was made of the document (a dry run: what would be).
    */
@@ -4389,7 +4435,7 @@ export interface ResultEntry {
   created?: boolean;
   ok: boolean;
   /**
-   * `would_*` is what a dry run says; `blocked` is a move that cannot be made.
+   * `would_*` is what a dry run says; `blocked` is a move that cannot be made, or a `path_from_draft` draft with findings (nothing written).
    */
   outcome:
     | "changed"
@@ -4590,6 +4636,28 @@ export interface ResultEntry {
   rewritten?: {
     kind: "blocked_by" | "after" | "refs" | "plan_target" | "meeting" | "milestone";
     id: string;
+  }[];
+}
+/**
+ * `path_from_draft`: what the draft was found to be (capability `path_from_draft`).
+ */
+export interface PathDraftReport {
+  findings: {
+    line: number;
+    code: string;
+    severity: "error" | "warn" | "info";
+    message: string;
+  }[];
+  hints: {
+    line: number;
+    code: string;
+    severity: "error" | "warn" | "info";
+    message: string;
+  }[];
+  tasks: {
+    id: string;
+    area: string;
+    line: number;
   }[];
 }
 /**
