@@ -497,16 +497,7 @@ enum DeviceTarget {
 
 /// An entry id of a list (`_list-<slug>/<slug>`), plain names only.
 fn valid_entry_id(id: &str) -> bool {
-    let plain = |t: &str| {
-        !t.is_empty()
-            && t.len() <= 128
-            && !t.starts_with('.')
-            && !t.contains("..")
-            && t.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
-    };
-    device_cut::lists::list_of_entry(id)
-        .is_some_and(|list| plain(list) && id.split_once('/').is_some_and(|(_, slug)| plain(slug)))
+    device_cut::lists::list_of_entry(id).is_some()
 }
 
 /// The kinds a phone may attach to a meeting: a photo and a voice note of the minutes.

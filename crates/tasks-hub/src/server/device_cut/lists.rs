@@ -58,8 +58,18 @@ pub(crate) fn engine_gives_no_class(doc: &Value) -> bool {
 
 /// The list an entry id (`_list-<list>/<slug>`) belongs to, or `None` when it is no such id.
 pub(crate) fn list_of_entry(id: &str) -> Option<&str> {
+    // Plain names only: no dots at the start, no `..`, no character a path could use (an id of a phone reaches the engine
+    // and, for a photo, the folder of the entry).
+    let plain = |t: &str| {
+        !t.is_empty()
+            && t.len() <= 128
+            && !t.starts_with('.')
+            && !t.contains("..")
+            && t.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    };
     let (list, slug) = id.split_once('/')?;
-    (list.starts_with("_list-") && !slug.is_empty() && !slug.contains('/')).then_some(list)
+    (list.starts_with("_list-") && plain(list) && plain(slug)).then_some(list)
 }
 
 /// The list an operation of a phone writes to: the list of `entry_add`, the list of the entry of `entry_set`; `None` for
@@ -296,6 +306,26 @@ mod tests {
             cut["items"][0].get("class").is_none(),
             "the class is not given to the phone"
         );
+    }
+
+    #[test]
+    fn an_entry_id_is_a_list_and_a_slug_of_plain_names_only() {
+        assert_eq!(list_of_entry("_list-a/milk"), Some("_list-a"));
+        for bad in [
+            "_list-a/..",
+            "_list-a/.x",
+            "_list-a/a..b",
+            "_list-a/x y",
+            "_list-a/x\\y",
+            "_list-a/%2e%2e",
+            "_list-a/",
+            "_list-a/x/y",
+            "area/x",
+        ] {
+            assert_eq!(list_of_entry(bad), None, "{bad:?}");
+            let op = json!({ "op": "entry_set", "id": bad, "done": true });
+            assert!(!op_shape(op.as_object().unwrap()), "{bad:?}");
+        }
     }
 
     #[test]
