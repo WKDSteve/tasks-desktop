@@ -3,7 +3,10 @@
 // request. It runs in Firefox and WebKit as they are (no picker there) and in Chrome with the picker taken away.
 
 import { expect, isMachineFault, test } from './load-guard';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { Page } from '@playwright/test';
+import { removeTree, tempDir } from '../web/tmp.mjs';
 import { closeFloat, FIXTURE, pageUrl, vaultFiles, violations, watchPage } from './page';
 
 async function withoutPicker(page: Page): Promise<void> {
@@ -12,10 +15,10 @@ async function withoutPicker(page: Page): Promise<void> {
   });
 }
 
-async function chooseByInput(page: Page): Promise<void> {
+async function chooseByInput(page: Page, folder: string = FIXTURE): Promise<void> {
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: /Choose folder|Ordner wählen/ }).click();
-  await (await chooser).setFiles(FIXTURE);
+  await (await chooser).setFiles(folder);
 }
 
 test('without the picker the vault is read through the input, shown read only, and a change is refused', async ({ page }) => {
@@ -50,6 +53,47 @@ test('without the picker the vault is read through the input, shown read only, a
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
+});
+
+test('without the picker the history of a vault that keeps one is read and drawn, and nothing offers to start one', async ({ page }) => {
+  const seen = await watchPage(page);
+  // The folder on disk the input reads: the fixture with a series of two days (the last month and this one may differ).
+  const root = tempDir('web-readonly-history');
+  try {
+    const files: Record<string, string> = vaultFiles();
+    for (const [back, open] of [
+      [2, 5],
+      [1, 7],
+    ] as const) {
+      const at = new Date(Date.now() - back * 86_400_000).toISOString();
+      const month = `_Telemetry/history/${at.slice(0, 7)}.jsonl`;
+      const row = { area: 'lib.nvim', at: `${at.slice(0, 19)}Z`, day: at.slice(0, 10), days: 3, open, state: { ready: open }, status: { open }, v: 1, value: 4, with_effort: 2, with_value: 2 };
+      files[month] = `${files[month] ?? ''}${JSON.stringify(row)}\n`;
+    }
+    for (const [path, text] of Object.entries(files)) {
+      const file = join(root, ...path.split('/'));
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    }
+    await withoutPicker(page);
+    await page.goto(pageUrl());
+    await chooseByInput(page, root);
+    await expect(page.getByText('Eta tests').first()).toBeVisible({ timeout: 30_000 });
+    await closeFloat(page);
+    await page.evaluate(() => {
+      location.hash = '#view=statshistory';
+    });
+    const section = page.locator('section', { has: page.locator('[data-history-metric]') });
+    await expect(section.getByRole('img')).toBeVisible({ timeout: 30_000 });
+    await expect(section.locator('table[data-history-numbers] tbody tr')).not.toHaveCount(0);
+    await expect(section.locator('[data-history-empty], [data-history-unread]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Start the history today|Verlauf heute starten/ })).toHaveCount(0);
+    expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+    expect(seen.requests).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    await removeTree(root);
+  }
 });
 
 test('a browser with the picker never shows the read only way in', async ({ page }, testInfo) => {

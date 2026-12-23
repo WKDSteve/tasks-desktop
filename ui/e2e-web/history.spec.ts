@@ -63,3 +63,35 @@ test('a month that is too large is named and left as it is', async ({ page }) =>
   await expect(section.getByRole('button', { name: 'Start the history today' })).toHaveCount(0);
   expect((await disk(page))[month] === large).toBe(true);
 });
+
+test('a number of the overview and one of the statistics open the history with their figure', async ({ page }) => {
+  const seen = await watchPage(page);
+  await openVault(page, vaultFiles());
+  const section = page.getByRole('region', { name: 'History' });
+  for (const [view, chosen] of [
+    ['today', '[data-history="estimated"]'],
+    ['stats', '[data-history="effort"]'],
+  ] as const) {
+    await closeFloat(page);
+    await page.evaluate((v) => {
+      location.hash = `#view=${v}`;
+    }, view);
+    const number = page.locator(chosen).first();
+    await expect(number).toBeVisible({ timeout: 30_000 });
+    await number.click();
+    await expect(section).toBeVisible();
+    await expect(section.locator('[data-history-metric]')).toHaveValue(view === 'today' ? 'withValue' : 'effortDays');
+    // the way back is the overview's: inside the statistics the history is one of their views
+    const back = section.getByRole('button', { name: 'Back to the overview' });
+    if (view === 'stats') {
+      await expect(back).toHaveCount(0);
+      continue;
+    }
+    await back.click();
+    await expect(section).toHaveCount(0);
+    await expect(number).toBeVisible();
+  }
+  expect(await violations(page)).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.requests).toEqual([]);
+});
