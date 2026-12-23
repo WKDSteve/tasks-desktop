@@ -19,6 +19,7 @@ cargo test --locked -p hub-testkit -- --test-threads=1   # Hubs mit Engine und Z
 cd ui && pnpm e2e                        # echtes Binary, echte Engine, axe
 cd ui && pnpm e2e:device                 # Handy-Seite am echten Android-Handy (adb); ohne Handy übersprungen
 python tools/check-control-chars.py
+python tools/gen-reference.py --engine <checkout at the pin of engine.lock> --check   # the page Look up: ui/src/reference is what the pinned engine says (`tasks --help`, COMMANDS.md, WORKFLOWS.md); without --check it rewrites; also ui/web/reference.test.mjs in web:test
 python tools/check-process-starts.py    # no process is started by hand (appkit_core::child, appkit_hub::launch); tools/process-starts.allow
 python tools/check-color-literals.py --root ui/src --tokens ui/src/palette.css   # no colour outside tokens and palette (CI job hygiene)
 python tools/check-own-keys.py --root ui/src   # no `name in object` and no plain record filled by a computed key (`__proto__`); tools/own-keys.allow with a reason per place (CI job hygiene)

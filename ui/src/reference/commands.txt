@@ -1,0 +1,462 @@
+usage: tasks <command> [args]          (bin/ of the checkout on the PATH: bin/tasks, bin/tasks.cmd)
+       nvim -n -i NONE --headless -u NONE -l <checkout>/scripts/tasks.lua <command> [args]
+                                        (the same in any shell without bin/ on the PATH)
+
+commands:
+  list [<area>|<area>,<area>,...] [--status=a,b] [--prio=1,2|<=2] [--effort=S,M|<=M|>=XL] [--kind=k] [--tag=t] [--no-tag=a,b]
+       [--category=c,d] [--severity=high,critical] [--value=4,5|>=4] [--actor=cdx,me,pair,none]
+       [--waits-for=key,key|none] [--outcome=learned,seen,not-applicable|none] [--ci=pending,green,red|none]
+       [--stale=<days>|refs] [--stale-refs] [--blocked] [--reminders] [--ready|--waiting] [--unestimated] [--quick-win]
+       [--missing=prio,effort,value] [--overdue] [--due-before=YYYY-MM-DD] [--starts-after=YYYY-MM-DD]
+       [--sheet=red,stale,never,inbox,manual,green,unknown|any|none]
+       [--claimed=own,foreign,none]
+       [--sort=default|prio-effort|severity|frecency|roi|due|created-desc|created-asc|updated-desc|updated-asc|remind|title]
+       [--group-by=area] [--format=tsv|ids|json] [--done]   open tasks, sorted; one line each
+       (--format=json: the tasks.list document in plan order or that of --sort, with [--limit=1..100] [--offset=N]; --done: the finished tasks)
+       (<area>: an area, an area group, or a comma list of them (`list streamtap,takt,pult`), as for plan and estimate;
+        --effort=>=XL / >=5d: at least that much, sizes and days on one scale (XL is 5d);
+        --missing: a task that lacks any of these (prio stays optional; `check` says nothing about it);
+        --no-tag=a,b: leave out every task carrying one of these tags (e.g. needs-live-test); with --tag both apply;
+        --group-by=area: a line `# <area>  <n> tasks  <days> d from <n>` before the tasks of each area, the order of
+        --sort inside it; with json the document carries `groups`)
+       (categories: bug security performance docs ruleset ux bindings refactor tests ci learning; --category=bug also finds kind=bug;
+        --sort=prio-effort: small first within a prio; --sort=severity: critical first;
+        --sort=roi: most value per effort first, tasks without value or effort last;
+        --sort=created-desc|created-asc|updated-desc|updated-asc: by that date, a task without it last either way;
+        --sort=remind: next reminder first, without one last; --sort=title: alphabetical, regardless of case;
+        --actor=me also finds status=decision and the tag needs-user; none = nobody classified it;
+        --sort=frecency: what the dashboard opened or changed most, from the frecency file;
+        --waits-for: the parked tasks that wait for one of these keys (`waits_for:`), none = parked without a reason)
+       (--ready: nothing open blocks it; --waiting: an open blocker; --unestimated: no effort or no value;
+        --quick-win: value and effort at the quick-win thresholds, see `quickwins`;
+        --reminders: a reminder (`remind:`) that is due, its date is today or earlier;
+        --overdue / --due-before=<day>: the `due:` date is before today / before that day; --starts-after=<day>: the
+        `start:` date is after it; a task without the date never matches; --sort=due: earliest due first, undated last;
+        --sheet: the state of the test-sheet block testing.nvim wrote into the task, its worst sheet (inbox:
+        green and waiting for your judgement), any: a task with the block, none: a task without it; nothing is run;
+        --claimed: own: a valid claim of this name (`claim`), foreign: of somebody else, none: free or expired)
+  plan-new <area> <title> [--slug=s] [--areas=a,b] [--target=<id>] [--phases=a,b,c] [--gate=hard] [--summary=text] [--links=url,url] [--icon=<emoji|assets/x.svg|word>] [--cover=assets/x.png] [--release=<repo>@<target>,...] [--template=learning]
+                                          create ROADMAP/plans/<slug>.md; tasks join it with plan=<id> phase=<word>;
+                                          without --slug the slug is the title, cut at a word boundary
+  project-new <area> <title> [--slug=s] [options as plan-new] [--requires=id,id] [--requires-gate=soft|hard] [--release=<repo>@<target>,...]
+                                          create ROADMAP/projects/<slug>.md; plans join it with project=<id>, learning
+                                          paths with path-new --project=<id>; --requires names the learning paths
+                                          and projects it builds on (gate soft: a note; hard: not finished before
+                                          them; set later with set <id> "requires=[a/b,c/d]"); --template=learning writes a
+                                          curriculum: goal and competence target, ## Lernpfade with the generated
+                                          table of its paths (refreshed by projects --of=<id> --write=<file>), ## Takt,
+                                          definition of done (no stages are proposed)
+  path-new <area> <title> [--slug=s] [--areas=a,b] [--target=<id>] [--project=<id>] [--requires=id,id] [--requires-gate=soft|hard] [--tags=a,b] [--status=planning|doing|parked] [--summary=text] [--links=url,url] [--icon=...] [--cover=assets/x.png] [--template=learning] [--no-index] [--dry-run] [--commit] [--commit-message=text]
+                                          create the learning path ROADMAP/paths/<slug>.md (no stages; its tree goes
+                                          into ## Lernpunkte); --template=learning writes the sections of a learning path;
+                                          --tags=not-on-workstation (or on-workstation) goes to every task promoted
+                                          from the path; --requires as project-new; --no-index is accepted (a new
+                                          path changes no index)
+  path-new <area> --from=<draft.md> [--slug=s] [--dry-run]
+       (a point `{promote effort=S tags=a,b after=id}` becomes a task with the path)
+                                          the whole path from a draft file: checked as check checks a path (keys,
+                                          marks, XP, arrows, links, levels, images), written only when nothing is
+                                          wrong; every finding names the draft's line and its code (exit 1, nothing
+                                          written); --dry-run says what would be made and writes nothing;
+                                          images and badges (assets/...) beside the draft are copied along
+                                          (the path becomes a folder)
+  path <area>/<slug> [--machine=private|workstation|wsl|env|all] [--format=text|json]  the XP overview of a learning path: points (all, open, without XP), XP in
+                                          all and per stage (a root of ## Lernpunkte), and for each level the point
+                                          at which it is reached when the points are learned in their order; the
+                                          optional points ({optional} on a node) apart: they count for no level in
+                                          percent and not for the path being done, their XP once earned do
+                                          {safety} points come first (`safety` lines); --machine lists only the open
+                                          points that may be practised on that machine (`todo`) and says how many
+                                          are hidden (`hidden`); `env` reads NVIM_MACHINE_ROLE (empty/default: private); without --machine the text output filters by that role (--machine=all shows every point; JSON stays whole)
+  point <area>/<slug> <key|#n> [--state=open|learned|seen|dropped|blocked] [--result=text] [--reason=text] [--ack]
+                                          change one learning point of a path (the operation node_set); seen and
+                                          dropped need a reason; closing (learned, seen) a point on or under a
+                                          {safety} mark needs --ack: you read it; --result=<text> writes the
+                                          **Ergebnis:** line of the point's exercise block (an exercise with a
+                                          **Nachweis:** is learned only with it; both in one call)
+  path <area>/<slug> --schedule [--write]
+                                          the table of ## Zeitplan made from the tree: each point with planned hours
+                                          ({h=8} or {h=8-10}; {done_h=9} the hours it took), its result (the child
+                                          Nachweis:/Aufgabe:/Ergebnis:) and its state; --write puts it into the file
+                                          between <!-- GENERATED:schedule start/end --> (a hand-kept table gives way)
+  learn next [<area>] [--machine=private|workstation|wsl|env|all] [--n=N] [--paths=id,id] [--format=tsv|json]
+                                          the next points of the running learning paths (status doing or a point
+                                          learned or seen; an idle one of a project with status doing too): per
+                                          path the first N (3) open points in their order that are not blocked, not
+                                          optional and, with --machine, may be practised there; a line per point
+                                          (path, #key, stage, label, safety)
+  learn notes [<text>] [--kind=note|link|image] [--area=a,b] [--paths=id,id] [--done] [--limit=N] [--format=tsv|json]
+                                          the notes, links and images of the learning points of all paths, those
+                                          whose label, note or link contain <text> (any case); --done adds the
+                                          finished paths; a line per point (path, #key, state, label, note or link)
+  learn evidence [<area>] [--competence=<id>] [--paths=id,id] [--done] [--format=tsv|json]
+                                          the evidence of the learning paths: points whose label starts with
+                                          Nachweis:, Aufgabe: or Ergebnis: ({for=t4}: the stage it proves); --done
+                                          adds the finished paths; a line per point (path, #key, state, stage, label,
+                                          link)
+  learn history [<area>] [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--step=day|week|month] [--paths=id,id] [--format=tsv|json]
+                                          what the series of the learning figures says (written by history record
+                                          and index into _Telemetry/history/learn-YYYY-MM.jsonl, from its first day
+                                          on): per step points learned, seen, dropped, XP, hours and learning days,
+                                          and the streak of learning days; --format=json adds per path the day each
+                                          level was reached and each reward granted, the pace and the forecast
+  competences [<area>] [--format=tsv|json]
+                                          the competences (<area>/ROADMAP/competences/<slug>.md): id, stage in
+                                          theory (T) and practice (P), targets in 12 and 24 months, the learning
+                                          paths that name it (competence: in the path), title; a broken file warns
+  paths [<area>] [--project=<id>] [--format=tsv|json]
+                                          the learning paths: id, status, points, open points, progress in percent
+                                          (of the XP, else of the points), title; --project: the paths of a project,
+                                          the finished ones too (status done, 100 %)
+  milestone-new <area> <title> [--due=YYYY-MM-DD] [--includes=<id>,<id>] [--close=manual] [--status=planning|doing|parked] [--summary=text] [--slug=]
+                                          create the milestone ROADMAP/milestones/<slug>.md over tasks, plans,
+                                          projects, paths and meetings of this vault; reached when they are all done
+  milestones [<area>] [--format=tsv|json]  the milestones: id, status, due, progress (members done/all), title
+  meeting new <area> <title> --date=YYYY-MM-DD [--time=HH:MM] [--end=HH:MM|--duration=45m] [--location=]
+              [--online=url] [--tasks=a/b,c/d] [--notify=-15m,-1d@18:00] [--tags=] [--overlap=ok]
+              [--prep] [--prep-title=] [--quick="<line>"] [--dry-run]
+                                          make <area>/MEETINGS/<slug>.md (slug: title and date); --quick reads one
+                                          line ("Mo 14:00-15:00 Sync @teams https://... #area/task !-15m"), the
+                                          options win over it
+  meeting set <id> --<field>=<value>      change a field (an empty value removes it); status planned|cancelled
+  meeting close <id> [--result="<text>"]  done, at any time; the result goes into ## Ergebnis
+  meeting followups <id> [--n=] [--area=] make tasks of the follow-ups (refs: the meeting; the id behind the line)
+  meeting attend <id> <n|name> [--absent] tick (untick) a participant
+  meeting show <id> [--format=json]       the meeting with participants and follow-ups (tasks.meeting)
+  meeting parse "<line>"                  what the quick capture reads from a line (JSON; nothing written)
+  meetings [area] [--since=] [--until=] [--task=<id>] [--format=json]
+                                          the meetings of a window (default: 30 days back, 90 ahead)
+  contact new <area> <name> [--org=] [--role=] [--emails=a@x,b@y] [--phones=+43...] [--tz=Europe/Vienna]
+              [--tags=] [--slug=] [--dry-run]
+                                          make <area>/CONTACTS/<slug>.md (slug: the name)
+  contact set <id> --<field>=<value>      change a field (an empty value removes it): name, org, role, emails, phones, tz, tags
+  contact delete <id> [--dry-run]         delete the contact file (the answer carries the way back)
+  contact show <id> [--format=json]       the contact with its text and notes (tasks.contact)
+  contacts [area | --area=<area>] [--tag=] [--org=] [--format=json]
+                                          the contacts by name (tasks.contacts); no message names a mail or a number;
+                                          --area= lists an area named import or export
+  contacts import <file> --area=<area> [--as=vcf|csv] [--delimiter=,|;|tab] [--dry-run] [--lang=de|en] [--format=json]
+                                          make contacts of a vCard (3.0, 4.0) or CSV file; a mail already held is a
+                                          duplicate: reported, never overwritten; what has no field is named
+  time [list] [area] [--since=] [--until=] [--type=] [--tag=] [--source=] [--calendar=work|study] [--format=json]
+                                          the calendar entries that are no meetings (default: today), then the minutes
+                                          per type (tasks.time_entries); --calendar=study: the private study time
+  time stats [area] [--since=] [--until=] [--by=day|week|month|year] [--format=json]
+                                          the figures of a window (default: this month to today, by week): work and
+                                          minutes per type per period, then per tag (tasks.time_stats)
+  time paths [area] [--since=] [--until=] [--format=json]
+                                          the time per learning path and point (default: this month to today): from the
+                                          work time, from the private study time, and the sum (tasks.time_by_path)
+  time gaps [area] [--since=] [--until=] [--format=json]
+                                          the stretches between the entries of a day no entry covers (default: today)
+  time add <area> <YYYY-MM-DD> <HH:MM-HH:MM|HH:MM-|-HH:MM|all-day> <type>[/<reason>] ["<title>"] [--tags=a,b] [--note=] [--path=<area>/<slug>(#<key>)] [--point=<key|#n>] [--calendar=work|study] [--dry-run]
+                                          add an entry to <area>/TIME/<day>.md, with --calendar=study to the study time
+                                          (<area>/STUDY/<day>.md, id <area>/STUDY/<day>#<n>, never work time); types: work, meeting, customer_call, internal_call, online_meeting, training, online_training, administrative, break, lunch_break, away,
+                                          absence (vacation, sick, holiday, comp_time), pto, vacation, paid_absence, unpaid, travel, note;
+                                          --path: the learning path, or its point, the time was spent on; --point
+                                          beside a --path without #<key> names the point by key or position (#3) and
+                                          gives it a key when it has none
+  time set <area>/<YYYY-MM-DD>#<n> [--time=HH:MM-HH:MM|HH:MM-|-HH:MM|all-day] [--start=HH:MM] [--end=HH:MM] [--type=<type>|absence/<reason>] [--title=] [--tags=a,b] [--note=] [--path=] [--point=<key|#n>] [--dry-run]
+                                          change an entry; --end closes an open one, --start an open beginning; an empty --title=, --tags=,
+                                          --note= or --path= removes it
+  time remove <area>/<YYYY-MM-DD>#<n> [--dry-run]
+                                          remove an entry (the answer carries the way back)
+  time export [area] --from= --to= [--calendar=work|study|meetings|tasks] [--titles=full|busy] [--tz=] [--out=<file>] [--format=json]
+                                          one calendar of the window as an iCalendar file (tasks.time_export_ics):
+                                          the work time (default), the private study time, the meetings or the open
+                                          tasks with a date (due, a reminder with an hour); titles only, or all of
+                                          them as busy; open entries are left out
+  time read <file.ics> [--from=] [--to=] [--tz=] [--type=] [--reason=] [--source=] [--format=json]
+                                          the entries of an iCalendar file, nothing written (tasks.time_ics); --from
+                                          and --to give the days and read a repeating event in them
+  time import <file> --area=<area> [--dry-run] [--format=json]
+                                          the entries of a time-blocks/1 file, by key: a second run changes nothing, an
+                                          entry changed by hand stays (named as a conflict); an iCalendar file (.ics)
+                                          is refused: another program's calendar is an overlay, never vault data
+  contacts export --format=vcf|csv [<area>] [--tag=] [--org=] [--version=3|4] [--delimiter=] [--bom] [--raw] [--out=<file>]
+                                          the contacts as one vCard or CSV text (stdout, or the file); a CSV cell that
+                                          starts like a spreadsheet formula gets a leading ' (--raw: written as is)
+  reports [area] [--kind=report|reference] [--format=json]
+                                          the reports (ROADMAP/reports) and reference works (ROADMAP/nachschlagewerke),
+                                          by area, newest first: id, day, kind, title (tasks.reports)
+  report <area>/<name> [--format=json]    the text of a report and the references in it that lead somewhere: tasks
+                                          (open or finished), reports, files of the vault, commits, rules (tasks.report)
+  rule <ID> [--format=json]               a rule of the rules-vault (setting reports.rules_vault or $RULES_VAULT) by
+                                          its id: id, ruleset, title, then its text (tasks.rule)
+  plan-close <area>/<slug> [--commit] [--commit-message=text]
+                                          finish a plan by hand (refused while a member task is open); the project it
+                                          belongs to is finished after it when nothing else holds it open
+  project-close <area>/<slug> [--commit] [--commit-message=text]
+                                          finish a project by hand (refused while an own task, or an open plan or
+                                          learning path that is not parked, is left)
+                                          new, path-new, plan-close, project-close and reopen take --commit as done
+                                          does: without it a line `commit-paths` lists the files they wrote
+  plan [<area>] [--for=<id>|--plan=<id>] [--project=<id>] [filters as for list] [--ready] [--with-steps] [--format=md|tsv|ids]
+       [--write=<file> [--scope=<name>] [--check] ]   replace only the generated block of a document
+                                          stages, ready tasks, decisions by leverage, critical path
+                                          (--for: the task and everything that has to be finished before it)
+  next [<area>] [--n=3] [--actor=cdx|me|pair|none] [--not-category=a,b] [--no-tag=a,b] [--format=text|json]   the best ready tasks, with the reason
+                                          (--not-category: leave the ready tasks of these categories out, e.g. learning;
+                                          --no-tag: leave the ready tasks carrying one of these tags out, e.g. needs-live-test)
+  call <method> [--params=<json>|-] [--pretty]   the machine contract (tasks-export/1): hello, snapshot, list, task, next,
+                                          areas, done_preview and ops (the write door); `-` reads the JSON from stdin; the document
+                                          on stdout, a tasks.error on failure (exit 1, 2 for a bad request)
+  --capabilities                          the handshake document (call hello)
+  show <area>/<slug> [--format=text|json]   one task (also a finished one): fields, readiness, body
+  plans [<area>] [--tree]                 the plan files: id, status, location, title (--tree: under their project,
+                                          indented, projects first with what they add up to)
+  plan-stats <area>/<slug> [--format=tsv|json]
+                                          how a plan grew (also a finished one): its tasks at the start (the day its
+                                          file was first committed), those that came later, and how many are done,
+                                          begun and open, per stage; from the git history of the vault (without one:
+                                          the figures of today)
+  projects [<area>]                       the project files: id, status, location, title, plans finished/all, tasks
+                                          finished/all, days still open, learning paths finished/all and their mean
+                                          progress (paths 1/4 40 %)
+  projects --of=<id>                      print the overview table of one project (add --write=<file> to put it into a block)
+  estimate [<area>] [--for=<id>] [filters as for list]   sums of effort and value, what is missing, quick wins
+  list|plan|estimate @<name> [more options]   run a named list (see `lists`); options you give override its own
+  lists [save <name>|delete <name>|rename <old> <new>|show <name>] [filters] [--sort=] [--area=] [--desc=]
+                                          the named lists (built in, saved, from setup({ lists })); `save` stores the
+                                          filters you give under a name, `delete` / `rename` change saved lists only
+  quickwins [<area>] [--status=a,b] [--prio=..] [--kind=k] [--tag=t] [--no-tag=a,b] [--category=c,d] [--actor=..] [--stale=..] [--plan=<id>]
+       [--min-value=1..5] [--max-effort=XS..XL|0.5d] [--format=tsv|md|ids] [--by-actor] [--paths] [--report=<file>]
+                                          the quick wins (value >= 4 and effort <= S, both written; thresholds from
+                                          setup({ quick_wins })), best return first, plus the small tasks that miss a
+                                          value; default status open,doing,decision. --report writes the Markdown
+  index [<area>] [--check]                (re)write ROADMAP/TASKS.md; --check only reports
+  index [<area>] --staged --check         whether the staged TASKS.md of the area (none: of every area with a staged
+                                          change below ROADMAP/) is the one its staged tasks render to; reads only
+                                          those areas, writes nothing; `stale<TAB>...` and exit 1 when not
+  index <area> --staged                   build it from the staging area and stage it; the working tree stays as it
+                                          is, so another session's uncommitted tasks stay out of the commit;
+                                          lists the staged files of the area (`staged<TAB><path>`) and refuses a
+                                          staging area with a conflict; notes when the tree keeps another index file (do not `git add` that one)
+                                          index without an area also writes down the figures of today when the vault
+                                          keeps a series (_Telemetry/history exists); --no-history leaves that out
+  commit <path>... --message=<text> [--push] [--attempts=n] [--dry-run]
+                                          commit only these paths of the vault (files or folders, deletions and the
+                                          moves of done included) with the TASKS.md and Backlog README of the areas
+                                          they touch, generated from that commit, from a staging area of its own:
+                                          another session's staged files stay staged and out; signed when
+                                          commit.gpgsign is set; runs the pre-commit and commit-msg hooks (a refusal
+                                          stops it; not with --dry-run); --push then pushes that commit as `push <sha>` does,
+                                          but never rebases the main checkout (sync<TAB>skipped); when the push
+                                          fails the commit stands and exit 1 names the command to try again
+  push [<sha>...] [--attempts=n] [--dry-run] [--sync|--no-sync] [--with-parents]
+                                          push your own commits from a throwaway worktree on origin/main: the given
+                                          ones (together or not at all; one that builds on a commit origin/main does
+                                          not have is refused with the missing ones and the command that names them,
+                                          --with-parents takes them along and names them), else every local commit by your user.email
+                                          whose patch origin/main does not have (left-out names the rest; a commit
+                                          that cannot be picked is skipped and named, the others still go out; a
+                                          stale TASKS.md the pre-commit hook refuses is rendered anew), so the pre-push hook
+                                          sees only what goes out; a conflict in a generated file (TASKS.md,
+                                          Backlog/README.md, history jsonl) is solved by rendering/union, one in a
+                                          task file field by field (updated: the later date), any other conflict
+                                          names the file and the fields both sides changed; a rejected push starts again (default 5 times);
+                                          then a linked worktree is rebased onto origin/main; the main checkout, which other
+                                          sessions work in, only with --sync (--no-sync leaves both);
+                                          never --no-verify. Prints `pushed <sha>`, `synced` and notes
+  merge-driver install|status             git's merge driver for the generated TASKS.md (merge.tasks-index.driver, plus
+                                          the lines in the vault's .gitattributes): a conflict in it is none; the
+                                          next index render makes it right. `install` writes the git config of this
+                                          repository (per machine) and the missing .gitattributes lines (uncommitted)
+  merge-driver %O %A %B %P                what git runs: three-way merge by lines, ours kept when that conflicts
+  hook install|status                     the vault's pre-commit hook (<git-common-dir>/hooks/pre-commit): refuses a
+                                          commit whose staged TASKS.md is stale (index --staged --check); never
+                                          overwrites another pre-commit hook: where the files of hooks/pre-commit.d
+                                          run too (global hooks folder, or a call in that hook) the check goes there,
+                                          else exit 1 with the line to add. Beside it the pre-rebase hook: in the
+                                          shared checkout (not a linked worktree) git rebase and a pull that rebases
+                                          are refused with a pointer to tasks push (a fast-forward pull does not
+                                          rebase and is not caught: a post-merge hook warns after it); install sets
+                                          pull.rebase=true. Lines pre-rebase|post-merge<TAB><state><TAB><file> and
+                                          pull.rebase<TAB>...; status exits 1 unless all three hooks are installed
+                                          and a pull rebases
+  activity [<area>] [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--by=day|week] [--format=tsv|json]
+                                          tasks made and finished per day or week (a week from Monday), the balance
+                                          (finished minus made), the effort of both and the lead time (median, p90,
+                                          days; tasks without created counted, not guessed); default: last 90 days
+  history [<area>] [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--resolution=day|week] [--format=tsv|json]
+                                          the overview figures over time (open, ready, with value, ...; default: the
+                                          last 90 days); '-' is a day before the first row, '*' a day with a row
+  history record [--dry-run]              write down the figures of today: one row per area whose figures changed
+                                          (and one per learning path whose figures changed, learn-YYYY-MM.jsonl)
+                                          (<vault>/_Telemetry/history/YYYY-MM.jsonl, made on the first run)
+  history backfill [--since=..] [--until=..] [--dry-run]
+                                          fill the days before today that have a commit and no row from the history
+                                          of the vault's repository (rows marked src: git; the repository is not touched)
+  migrate-actor [<area>] [--write]        propose actor=me for tasks that wait for you (status decision, tag
+                                          needs-user) and leave every other task EMPTY; dry run unless --write
+  new <area>[,<area>...] <title> [--kind=k] [--prio=1..3] [--effort=XS..XL|0.5d] [--value=1..5] [--xp=N] [--actor=cdx|me|pair] [--after=id,id] [--order=2.5] [--plan=id|--project=id] [--phase=word] [--touches=plan,plan] [--created=YYYY-MM-DD] [--tags=a,b]
+       [--category=c,d] [--scope=a,b] [--severity=low|medium|high|critical] [--due=YYYY-MM-DD] [--start=YYYY-MM-DD] [--repeat=8w|1w,4w,12w] [--repeat-from=done|due] [--repeat-after=<id>|<path id>#<key>] [--refs=path,repo@sha] [--links=https://...,...]
+       [--code=[repo:]path[#name],...]
+       [--summary=text] [--slug=slug] [--status=s] [--waits-for=key] [--outcome=learned|seen|not-applicable] [--reason=text]
+       [--icon=<emoji|assets/x.svg|word>] [--cover=assets/x.png]
+       [--context=text] [--acceptance=text] [--notes=text]
+       [--lang=de|en] [--folder] [--commit] [--commit-message=text]
+                                             create a task file (--lang: body headings;
+                                               --context/--acceptance/--notes: the text of the section, one
+                                               checkbox per line of --acceptance; beside them an empty section
+                                               keeps no template comment;
+                                               --folder: a folder task that can hold assets;
+                                               --waits-for: created parked, waiting for that key;
+                                               scopes: usercmd keymap config ui api docs tests health migration multi-repo)
+  set <area>/<slug> key=value ... [--by=<name>] [--force --note=<why>]
+                                          change frontmatter (empty value removes the key); waits_for=<key> parks
+                                          the task with that reason, any other status drops the reason again; on a
+                                          finished task (Backlog/) only commits refs tags ci remind* change, in place
+                                          (status: tasks reopen); an id
+                                          of a learning path, plan or project (no open task of that id) changes its
+                                          file: title status areas target project links icon cover tags (a path),
+                                          phase_order gate phase (a plan), project_kind=learning (a project of
+                                          learning paths), release (a plan or project:
+                                          <repo>@<major|minor|patch|vX.Y.Z>,..), as path_set / plan_set / project_set
+  waits [<area>] [--format=tsv|json]      what the parked tasks wait for: per `waits_for` key the number of tasks
+                                          and their areas, then the parked ones without a reason and the total
+                                          (json: the tasks.waits document)
+  releases [<area>] [--format=tsv|json] [--repos-dir=path]
+                                          where the `release:` of every plan and project stands: per target the
+                                          state (tagged, due, open, unchecked), the tag that fulfils it and the tag to
+                                          make, from the tags of the checkout $REPOS_DIR/<repo> (or --repos-dir);
+                                          no checkout is `unchecked` (json: the tasks.release_state document)
+  release <key> [--dry-run]               bring back what waited for <key>: every parked task with waits_for=<key>
+                                          gets status open and loses the key; --dry-run only names the tasks
+  answer <area>/<slug> <q1|#n> <n|clear>  answer a question of the `## Offene Fragen` section: tick option n (1-based),
+                                          or take the answer back (clear)
+  promote <area>/<slug>#<key|n> [--area=a] [--title=t] [--actor=cdx|me|pair] [--tags=a,b] [--after=id,id] [--effort=XS..XL] [--dry-run] [--no-index]
+                                          make a task of a learning point (of a path or a task's ## Lernpunkte): its
+                                          subtree moves into the task, the point gets the arrow; done writes its state.
+                                          The point's text is the summary line; on-workstation / not-on-workstation
+                                          of the path (or task) come along; --no-index leaves the index as it is
+  unpromote <area>/<slug>#<key|n> [--dry-run]
+                                          take it back while the task holds no work (open, no commits, no assets)
+  done <area>/<slug> [--ack] [--commits=repo@sha,repo@sha] [--done-in=text] [--date=YYYY-MM-DD] [--remind=7d|YYYY-MM-DD]
+                                          [--by=<name>] [--force --note=<why>]  (a claimed task: see claim)
+                                          [--no-next] [--unblock] [--last]  (--commits adds to the task's own `commits`)
+                                          [--no-plan-close]  do not finish the plan (or project) this task was the last
+                                          open member of, e.g. a task merged into another: the line `plan-kept` names it
+                                          [--outcome=learned|seen|not-applicable] [--reason=text]  how it ended:
+                                          seen and not-applicable need a reason (or the task's own outcome_reason)
+                                          [--ci=pending|green|red]  the CI state of the commits (later:
+                                          set <id> ci=green, on the finished task too)
+                                          [--commit] [--commit-message=text]  commit what the finish wrote in the vault
+                                          (as `tasks commit`, own staging area); without it a line `commit-paths`
+                                          lists the paths for `tasks commit`
+                                          finish: move to Backlog/; prints the tasks it freed and what to start
+                                          next; --unblock sets the freed tasks that still say blocked to open;
+                                          a routine (`repeat: 8w`) starts its next round (--last: it ends for good)
+  rename <area>/<slug> <new-slug> [--dry-run] [--no-index] [--by=<name>] [--force --note=<why>] [--commit]
+                                          give an open task another slug of its area: the file (or folder) and every
+                                          reference to the id follow (blocked_by, after, refs, point:, plan target,
+                                          milestones, meetings, learning point arrows, relative links); --dry-run lists
+                                          what would change
+  reopen <area>/<slug> [--status=open|doing|blocked|parked|decision] [--commit] [--commit-message=text]
+                                          bring a finished task back to ROADMAP/tasks (the id, or the name of its file
+                                          in Backlog/): its row leaves Backlog/README.md, done_in and remind go, the
+                                          index is written; an open task stays as it is; a folder task is refused
+  intent <file|-> [--yes] [--lang=de|en]   take an intent `wkd-intent/1` (tasks.new, tasks.show): checked as untrusted input,
+                                          prints what it would do (would_create, exists, shown), --yes creates the task
+  claim <area>/<slug> [--by=<name>] [--for=4h] [--renew] [--force --note=<why>]
+        [--where=<text>] [--session-title=<text>] [--on=<host>] [--ip]
+                                          reserve a task while you work on it (only .claims/ is written; list shows
+                                          it as doing with the claim); the claim names by itself the machine (host,
+                                          role from $NVIM_MACHINE_ROLE), the chat ($CLAUDE_CODE_SESSION_ID) and the
+                                          repository, worktree and branch of the working folder (--where= says it
+                                          by hand); --on=<host> the machine that runs the work when it is not this
+                                          one, --ip the address of this machine (never without it); the same name renews,
+                                          an expired claim is taken over, one of somebody else is refused;
+                                          set, done, attach and folderize of a claimed task need the claim's name
+                                          as --by=<name> (else: refused, as if somebody else held it)
+  unclaim <area>/<slug> [--by=<name>] [--status=open|parked|decision] [--force --note=<why>]
+                                          give it back (a doing task goes to open, --status is written; else no
+                                          task file is written); `done` releases by itself
+  busy <repo> [--since=2h] [--format=tsv|json] [--fetch] [--base=<ref>]
+                                          who writes in $REPOS_DIR/<repo> (or a path) now, read only: the tasks of
+                                          the area of that name with a claim or status doing, the worktrees with
+                                          changes or commits not on the base, the commits on the base since then;
+                                          last line `busy` (exit 1) or `free` (exit 0)
+  attach <area>/<slug> <file> [--name=n] [--kind=video|image|screenshot] [--by=<name>] [--force --note=<why>]
+                                          copy a file to <slug>/assets/ (a plain task becomes a folder task; a plan
+                                          or project id too) and print the Markdown link
+                                          --kind: into assets/videos/, assets/images/ or assets/screenshots/
+                                          (--clipboard and --latest are screenshots without it)
+  attach <area>/<slug> --clipboard [--name=n] [--by=<name>]
+                                          the image on the clipboard, saved as a PNG named <slug>-<date>-<HHMM>.png
+  attach <area>/<slug> --latest[=<folder>] [--name=n] [--by=<name>]
+                                          the newest image of the screenshot folder(s) (config attach.screenshot_dirs),
+                                          only when modified within attach.max_age_s (300 s); older: nothing is guessed
+  folderize <area>/<slug> [--by=<name>] [--force --note=<why>]
+                                          turn a plain task (or plan, project) file into a folder
+  sheet-run <area>/<slug> [--testing-cli=<path>] [--dry-run]
+                                          run the test sheets of a live-check task now: testing.nvim's
+                                          `testing sheets run` runs them headless and writes their state into the
+                                          task's block (red: the first failure line); its exit code (0 green, 1 red,
+                                          2 refused: trust, workstation, no sheet; 3 testing.nvim or the engine
+                                          not reached). testing.nvim: --testing-cli, $TESTING_NVIM_DIR,
+                                          $REPOS_DIR/testing.nvim, <vault>/../testing.nvim, lazy
+  sheet-ai draft|explain <area>/<slug>    the hand-over document for an AI (testing sheets prompt): a sheet to
+                                          draft from the task, or the red run of its sheets to explain
+  sheet-ai accept|bug <area>/<slug> --from=<answer file> [--yes]
+                                          the sheet (testing sheets accept: only when it loads) or the bug task of
+                                          the AI's answer; shown only, written with --yes
+  check [<area>] [--strict]               rule check; exit 1 on any error (--strict: on a warning too, like the pre-push gate)
+  check --sources [<file|dir>] [--write] [--fix] [--allow-host-change] [--allow-version-pin]
+                [--allow-broader] [--spa-host=<h,...>] [--no-spa-probe] [--timeout=<s>]
+                                          ask the web links of the `## Quellen` table of a learning path (all open
+                                          paths without an argument) with HEAD (GET as fallback): dead (404),
+                                          blocked (401/403/429), moved; exit 1 on a dead link. Needs the network, so
+                                          only on this flag, never in the hook. --write puts date and answer into
+                                          the column Geprüft; --fix writes the target of a PERMANENT redirect
+                                          (301, 308) into the link (`fixed` lines; a temporary one, a front page,
+                                          a step back to http or ANOTHER HOST stays: `kept`; the host is compared
+                                          without www., port and case; --allow-host-change takes a new host too,
+                                          look at the `fixed old -> new` lines first). A target that only adds
+                                          a query (?view=...) or a version/date segment (/2026-07-28/, /v2.1/)
+                                          pins an evergreen link: `kept` unless --allow-version-pin; a move to a
+                                          broader page (/a/b/c -> /a/b), or to another page of the section with
+                                          no word in common (/t/multi-access-edge-computing -> /t/ict-infrastructure)
+                                          is `kept` unless --allow-broader, and its `redirected` line says so. A 2xx from a host that
+                                          answers 200 for any path (single-page app: help.sap.com; more with
+                                          --spa-host=, or that answers 2xx for an invented page: one probe per host, --no-spa-probe
+                                          leaves it out) is `unverified`, check it in the browser; no exit 1
+  relink [<area>] [--dry-run]             mend the dead relative links to .md files below ROADMAP/, Backlog/ and
+                                          MEETINGS/: a link whose slug names one file (a task finished into the
+                                          Backlog, a folder task, another area) is rewritten to it; ambiguous and
+                                          unresolved ones are listed. done, reopen, move and folderize keep the
+                                          links that name the file they move on it by themselves
+  template [--title=t] [--kind=k] [--prio=n] [--effort=e] [--tags=a,b] [--lang=de|en] [--with-plan]
+  agent-brief [--format=md|json] [--by=<claim name>] [--repo=<dir>]   the brief for an AI agent: workflow (claim,
+                                          set, new, done), allowed values and this command reference, with the
+                                          contract version; --by is the claim name in its examples (default
+                                          ai-desktop:<job>); --repo adds how that repository is checked before
+                                          commit and push (its .testing.lua, else its CLAUDE.md); no vault
+  ci [--strict] [--no-lint] [--md-lint=<file>] [--trust-vault-lint]   CI gate: check + index --check + md_lint of the
+                                          generated indexes; exit 0/1 (--strict: warnings fail too; hints
+                                          are shown as info lines and never fail).
+                                          md_lint is a script RUN from the vault (TOOLS/scripts/md_lint.lua): it runs only with
+                                          --trust-vault-lint (or TASKS_TRUST_VAULT_LINT=1); else --md-lint=<own copy> or --no-lint
+                                          --own-since=<rev> (pre-push of a shared vault): only findings in the areas <rev>...HEAD
+                                          changes count; the others are printed as foreign: and never fail
+                                          ($TASKS_CI_OWN_SINCE does the same; an older engine ignores it)
+  areas [--format=names|tsv|json]        list the vault's areas (tsv: with the open counts, then the area groups as
+                                          <name> <open> group <members>; json: the tasks.areas document with area_groups)
+                                          (an area group of <vault>/area-groups.json, e.g. nvim = *.nvim, stands for its
+                                          member areas wherever list, plan, next, plans, estimate, quickwins take <area>;
+                                          new refuses one: a task lives in one area)
+  export [--top=N] [--no-links]           all-areas overview as Markdown on stdout (never written)
+  import <area> --from-rules=<file|-> [--apply] [--lang=de|en]
+                                          a work list of rules.nvim (rules-work-list/1) becomes tasks of the area: one
+                                          per rule that fails or nobody judged; a rule with a task (open or finished),
+                                          a waived and a passing one get none. A dry run unless --apply
+  bootstrap <area> [--from-rules=<file|->] [--apply] [--lang=de|en]
+                                          make the area (folders, READMEs, index; nothing overwritten), then import;
+                                          a dry run unless --apply
+  init-vault <dir> [--area=<name>] [--lang=de|en] [--force] [--apply]
+                                          a new vault in <dir>: README, a first area (default Inbox) and an example
+                                          task; nothing overwritten; a dry run unless --apply (try examples/vault first)
+
+global options: --vault=<dir> (default: $TASKS_VAULT, or the same folder of a linked
+  worktree of its clone when run from inside one; no built-in default path)
+                --today=YYYY-MM-DD (for reproducible runs); --no-index on new/set/done
