@@ -127,6 +127,10 @@ describe('LearnTimeView', () => {
       'ops/gone (gone): work –, private 0:00 h, total 0:00 h (entries without a beginning are not counted)',
     ]);
     expect(page.querySelector('[data-recorded-gaps]')).toBeNull();
+    // a day file changed outside the hub: asked again without a new revision
+    (m.app as unknown as { onMessage(message: { event: string; data: string }): void }).onMessage({ event: 'time', data: '{"seq":1}' });
+    await settle();
+    expect(m.hub.byPathQueries).toHaveLength(2);
   });
 
   it('stays as it was with an engine that does not count it: no question, no column, no word', async () => {

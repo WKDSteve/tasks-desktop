@@ -57,6 +57,7 @@
   $effect(() => {
     void app.writes;
     void app.snapshot?.rev;
+    void app.timeTick;
     void statsTick;
     const { from, to } = period;
     if (!app.canTimeStats) {
@@ -212,6 +213,7 @@
   $effect(() => {
     void app.writes;
     void app.snapshot?.rev;
+    void app.timeTick;
     void planTick;
     const from = planDays[0];
     const to = planDays.at(-1);
@@ -278,6 +280,7 @@
   $effect(() => {
     void app.writes;
     void app.snapshot?.rev;
+    void app.timeTick;
     void todayTick;
     const day = app.today;
     if (!canQuick) {

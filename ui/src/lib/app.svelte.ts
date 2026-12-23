@@ -2115,6 +2115,13 @@ export class App {
    */
   finishedTick = $state(0);
 
+  /**
+   * Grows by one when the calendar entries on disk (`<area>/TIME`, `<area>/STUDY`) may have changed: the `time` event of
+   * the hub, a resync, a stream that came back. They are in no revision, so what shows them asks again on it.
+   */
+  timeTick = $state(0);
+  #streamOpened = false;
+
   /** Ask the engine again for `ciOpen`; an older answer that comes later is dropped. */
   async readCiOpen(): Promise<void> {
     if (!this.can('finished') || !this.can('finished_ci')) {
@@ -8097,6 +8104,9 @@ export class App {
       // What happened while the stream was down.
       onOpen: () => {
         void this.refresh();
+        // The first stream of the page: what is shown was read a moment ago.
+        if (this.#streamOpened) this.timeTick++;
+        this.#streamOpened = true;
         void this.vaultSyncState.read();
       },
       onMessage: (m) => this.onMessage(m),
@@ -8109,7 +8119,10 @@ export class App {
   private onMessage(message: SseMessage): void {
     if (message.event === 'tasks' || message.event === 'resync') {
       // A resync (the web page read its folder again) may be a change the snapshot does not hold: a checklist.
-      if (message.event === 'resync') this.outsideTick++;
+      if (message.event === 'resync') {
+        this.outsideTick++;
+        this.timeTick++;
+      }
       void this.refresh();
       return;
     }
@@ -8117,6 +8130,10 @@ export class App {
       // The finished tasks, and the checklists: what the snapshot does not hold changed on disk.
       this.finishedTick++;
       this.outsideTick++;
+      return;
+    }
+    if (message.event === 'time') {
+      this.timeTick++;
       return;
     }
     if (message.event === 'classes') {

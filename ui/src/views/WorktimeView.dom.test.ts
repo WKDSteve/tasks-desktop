@@ -890,3 +890,18 @@ describe('Worktime: the row of whole days in the plan of a day', () => {
     expect(m.app.timeDraft).toBeNull();
   });
 });
+
+describe('Worktime: a day file changed outside the hub (`event: time`)', () => {
+  it('reads the hours and the open plan again, with no new revision and no reload', async () => {
+    const { m, root } = await show();
+    cell(root, TODAY).click();
+    await settle();
+    const rev = m.app.snapshot?.rev;
+    m.hub.statsDays = new Map([[TODAY, { work: 200, by_type: [{ type: 'work', minutes: 200, days: 0, count: 2 }] }]]);
+    m.hub.timeItems = [{ ...ITEM, title: 'Written in an editor' }];
+    (m.app as unknown as { onMessage(message: { event: string; data: string }): void }).onMessage({ event: 'time', data: '{"seq":1}' });
+    await until(() => cell(root, TODAY).querySelector('.hours')?.textContent === '3:20');
+    await until(() => root.querySelector('[data-worktime-plan]')?.textContent?.includes('Written in an editor') === true);
+    expect(m.app.snapshot?.rev).toBe(rev);
+  });
+});

@@ -116,6 +116,7 @@
   $effect(() => {
     void app.writes;
     void app.snapshot?.rev;
+    void app.timeTick;
     void liveTick;
     const first = days[0];
     const last = days[days.length - 1];
@@ -148,6 +149,7 @@
   $effect(() => {
     void app.writes;
     void app.snapshot?.rev;
+    void app.timeTick;
     void studyTick;
     const first = days[0];
     const last = days[days.length - 1];

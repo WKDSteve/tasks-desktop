@@ -355,3 +355,15 @@ describe('the form with the calendar and the learning path', () => {
     expect(taken.root.querySelector('[data-time-path]')).not.toBeNull();
   });
 });
+
+describe('a day file changed outside the hub (`event: time`)', () => {
+  it('reads the work time and the study time of the days again', async () => {
+    const { m } = await show();
+    m.app.setStudyShown(true);
+    await settle();
+    const asked = m.hub.timeQueries.length;
+    (m.app as unknown as { onMessage(message: { event: string; data: string }): void }).onMessage({ event: 'time', data: '{"seq":1}' });
+    await settle();
+    expect(m.hub.timeQueries.slice(asked).map((q) => q.calendar ?? 'work').toSorted()).toEqual(['study', 'work']);
+  });
+});

@@ -66,6 +66,7 @@
   $effect(() => {
     void app.writes;
     void app.snapshot?.rev;
+    void app.timeTick;
     // the window of the recorded time ends today
     void app.today;
     void withRecorded;
