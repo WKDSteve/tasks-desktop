@@ -133,7 +133,7 @@ test('the plan of today opens at 08:00 also after midnight, and the table of the
   await expect(form).toBeVisible();
   await expect(form.locator('[data-time-start]')).toHaveValue('08:00');
   const buttons = await form.locator('.row.ends button').evaluateAll((all) => all.map((b) => Object.keys((b as HTMLElement).dataset).find((k) => k.startsWith('time'))));
-  expect(buttons).toEqual(['timeStartPrev', 'timeStartNow', 'timeEndNow', 'timeEndOpen', 'timeEndNext']);
+  expect(buttons).toEqual(['timeStartPrev', 'timeStartNow', 'timeStartOpen', 'timeEndNow', 'timeEndOpen', 'timeEndNext']);
   await form.locator('[data-time-cancel]').click();
 
   expect(await violations(page)).toEqual([]);
