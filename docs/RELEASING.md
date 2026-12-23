@@ -16,12 +16,7 @@ machine.
 | `SHA256SUMS` | the checksum of every file above |
 
 The rolling build `latest` ([`rolling.yml`](../.github/workflows/rolling.yml)) carries the same
-scripts, stamped for `latest`, beside its programs (`tasks-hub-windows-x86_64.exe`, `tasks-hub-{triple}.tar.gz`) and the shell of Windows
-(`tasks-app-windows-x86_64.exe`, built in the Windows leg right after the hub, listed in `SHA256SUMS`, `expect: 4` in `publish`; a
-shell that does not build makes the leg red and `latest` stays what it was). The shell is not started by any check (its window is a GUI):
-the hub's `--version` carries the build stamp, the shell is looked at as a file (`test -s`) and by its checksum. The install scripts of
-the release-kit install the hub program only; the shell is installed by `tasks-hub install` from the folder that holds it
-(`README.md`, "The window of its own"). `release.yml` does not carry the shell yet. `rolling.yml` takes the actions `prepare`
+scripts, stamped for `latest`, beside its programs (`tasks-hub-windows-x86_64.exe`, `tasks-hub-{triple}.tar.gz`). `rolling.yml` takes the actions `prepare`
 and `publish` of the release-kit, `release.yml` takes `publish` (its own `check` decides), both by
 the commit of the appkit tag that `Cargo.lock` pins;
 `tools/check-appkit-pin.py` fails when the two disagree, so a raised appkit tag raises them too.

@@ -824,8 +824,7 @@ the files are replaced each time. It is not a release (see `release.yml` for tha
 | `tasks-hub-windows-x86_64.exe` | double click (SmartScreen warns about an unsigned program: "More info", "Run anyway") |
 | `tasks-hub-x86_64-unknown-linux-gnu.tar.gz` | the program for Linux (x86-64) |
 | `tasks-hub-aarch64-apple-darwin.tar.gz` | the program for macOS on Apple silicon |
-| `tasks-app-windows-x86_64.exe` | the shell for Windows (the window and the tray, see "The window of its own"); not started by double click: download it into the folder of `tasks-hub-windows-x86_64.exe` and run that with `install`, which lays it beside the installed hub |
-| `install.ps1`, `install.sh` | install exactly this build (see above; they install the hub program, the shell is the file beside it as above) |
+| `install.ps1`, `install.sh` | install exactly this build (see above) |
 | `uninstall.ps1`, `uninstall.sh` | remove it again |
 | `SHA256SUMS` | the checksums of all of them |
 
@@ -1112,8 +1111,8 @@ target/debug/tasks-app            # or --smoke: exit 0 once the window is paired
 
 **Installed beside the hub (Windows).** `tasks-desktop install` (and `scripts/build-install.ps1`, which builds both) puts the
 shell next to the installed hub program, in `%LOCALAPPDATA%\tasks-desktop\bin`, when `tasks-app.exe` lies beside the
-program that installs (the folder of a build, or a folder with both downloads of the rolling build; the downloaded
-`tasks-app-windows-x86_64.exe` is installed as `tasks-app.exe`). Nothing about the Start menu link, the desktop link or the
+program that installs (the folder of a build). The rolling build does not carry the shell: it is built from the source for
+now. Nothing about the Start menu link, the desktop link or the
 login entry changes: they still name the hub program. The hub program starts the shell:
 
 - the Start menu link, a double click and `tasks-desktop open` open the **window of the shell** instead of a browser tab;
