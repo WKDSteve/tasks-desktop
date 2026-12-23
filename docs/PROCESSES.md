@@ -33,6 +33,7 @@ The ways:
 | the default browser, at the generated DocMap page of a repo | **Open in DocMap** where docmap-desktop is not installed | yours | system (`appkit_hub::browser::open_index_html`: one file `index.html` below a repo tile, checked; not on the work machine) |
 | the folder or program dialog | choosing the vault or Neovim in the page | until you choose | Windows: in the hub's own process (`IFileOpenDialog`), no program; macOS `osascript`, Linux `zenity`/`kdialog`: child, closed after 30 minutes |
 | `conhost.exe` | Windows gives every console program (`nvim`, `git`) a console host, also without a window | as long as its console program | comes with each child; no window |
+| the hub (`tasks-hub`) itself with `--appkit-child-watcher` (Linux and macOS only) | ends the process group of a child when the hub (`tasks-hub`) is gone, also after a kill or a crash (`appkit_core::child::watcher_main`) | as long as its child | comes with each child; no window |
 
 What the hub does **not** start any more: `taskkill.exe` (`stop` asks the hub over its control
 route and ends it with `TerminateProcess` only when it does not answer), `reg.exe` (the login
