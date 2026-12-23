@@ -69,6 +69,11 @@ return {
     docs = "README.md",
   },
   {
+    id = "tasks.learning-paths-looks",
+    title = "The learning paths in light and dark as screenshots: every state of a point, the focus ring on a mark and on the menu button of a point",
+    docs = "README.md",
+  },
+  {
     id = "tasks.path-marks",
     title = "What a learning path draws of a point beyond its mark: an optional group muted with its own figures, the links of a reading point as chips, an exercise that needs a result opens the task float instead of a tick",
     docs = "README.md",

@@ -36,8 +36,8 @@ return {
         .. " a finger?",
     },
     {
-      ask = "Light and dark (the shots of TESTS/sheets/out/tasks.learning-paths.* help): the progress bar, the marks,"
-        .. " a reason and a note read well?",
+      ask = "Light and dark on your own screen and a path of your own (the sheet learning-paths-looks shoots the fixture"
+        .. " path in both themes): does anything read badly that those shots do not show?",
     },
   },
 }
