@@ -121,6 +121,8 @@ describe('the page Look up', () => {
   });
 
   it('shows a command as code and copies it with one click', async () => {
+    // a frame may come late on a loaded runner: the message must not wait for one
+    vi.stubGlobal('requestAnimationFrame', () => 0);
     const write = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
     const root = await show();

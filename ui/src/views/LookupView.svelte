@@ -5,6 +5,7 @@
   // as written instead. The texts are the build's (lib/lookupData.ts, frozen from the engine at its pin by
   // tools/gen-reference.py) and come with this chunk; nothing here reads a file of the person. The words are the
   // chunk's (lib/lookupTexts.ts).
+  import { tick } from 'svelte';
   import Blocks from 'appkit-ui/Blocks.svelte';
   import Info from 'appkit-ui/Info.svelte';
   import { searchDocs } from 'appkit-ui/docs';
@@ -125,7 +126,8 @@
       ok = false;
     }
     // the live region is emptied first, so a second identical message is announced again
-    requestAnimationFrame(() => (said = ok ? t('lookup.copied') : t('lookup.copy_failed')));
+    await tick();
+    said = ok ? t('lookup.copied') : t('lookup.copy_failed');
     saidTimer = setTimeout(() => (said = ''), 2000);
   }
 </script>
