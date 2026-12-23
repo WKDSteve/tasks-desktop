@@ -660,6 +660,12 @@ promoted point shows its task with the task's status, or how it ended once it is
 a new tab without a referrer. The view only shows what the engine counted and sends what was chosen, on the version
 it read; when the file changed meanwhile it says so and reads the path again.
 
+With the capability `path_from_draft` the head of the view has **From a draft**: paste the text of a draft (or pick a `.md`
+file) and the area. The engine judges it as `check` judges a path (`path_from_draft`, first as a dry run while you
+type); its findings are listed as plain text with line and code, a click selects the line in the field, and **Create the
+path** is offered only for exactly the text the engine passed. A draft above 100000 bytes is never sent. The same in the
+web variant (its engine is the same Lua); a paired phone is never offered it and the hub refuses the operation for it.
+
 With an engine that counts XP (capability `xp`) the view also shows the XP of each point (`25 XP`; a promoted point
 the `xp:` of its task), the path's XP as a second bar (`120 / 300 XP`), the level reached with what is missing to the
 next (`Level 2 (Profi) · 30 XP to level 3`) and the open rewards of `## Level`, each with **Granted** (`path_reward`:

@@ -621,7 +621,7 @@ pub(super) async fn search_route(
 /// the path below the task and its link, never the image. `project_new`, `plan_set` and `project_set` make a project file
 /// and change the frontmatter of an open plan or project file (the project level); the engine judges the relation.
 /// `plan_close` and `project_close` finish a plan or a project by hand; the engine refuses while something holds it open.
-pub(super) const OPS_ALLOWED: [&str; 55] = [
+pub(super) const OPS_ALLOWED: [&str; 56] = [
     "set",
     "new",
     "reorder",
@@ -688,6 +688,9 @@ pub(super) const OPS_ALLOWED: [&str; 55] = [
     "path_levels",
     // the head of a learning path (capability `path_set`): title, status, project, areas, links, icon, cover, tags
     "path_set",
+    // a whole learning path made of the text of a draft (capability `path_from_draft`): checked as `check` checks a path and
+    // written only when nothing is wrong; a dry run is the probe. Not for devices (`device_op_level` knows none).
+    "path_from_draft",
     // no task changes: the engine writes down the figures of today in its series (`tasks.history`); not for devices
     "history_record",
     // a reservation of an open task under a name (capability `claims`): the engine writes it into `.claims/` of the vault,
@@ -4259,6 +4262,25 @@ mod claim_ops {
                 "{op} is not released for devices"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod path_draft_ops {
+    use super::{check_ops_request, device_op_fields, device_op_level, device_op_shape};
+    use serde_json::json;
+
+    #[test]
+    fn the_page_may_make_a_path_of_a_draft_but_a_phone_never() {
+        let body = json!({ "schema": "tasks-ops/1", "dry_run": true,
+            "ops": [{ "op": "path_from_draft", "area": "a", "text": "---\ntitle: x\n---\n" }] });
+        let checked = check_ops_request(body.to_string().as_bytes());
+        assert!(checked.is_ok(), "{checked:?}");
+        // closed for a device on every level and in every shape, however small the draft
+        assert_eq!(device_op_level("path_from_draft"), None);
+        assert!(device_op_fields("path_from_draft").is_empty());
+        let op = json!({ "op": "path_from_draft", "area": "a", "text": "x" });
+        assert!(!device_op_shape(&op));
     }
 }
 

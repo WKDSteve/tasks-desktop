@@ -161,6 +161,12 @@ export type Op =
    * `cover`, `tags`; `null` removes a key. The engine judges the change and answers an `inverse`.
    */
   | { op: 'path_set'; id: string; patch: Record<string, unknown>; if_match?: string }
+  /**
+   * A whole learning path made of the text of a draft (capability `path_from_draft`): the engine checks it as `check`
+   * checks a path and writes it only when nothing is wrong; a draft with findings is an answer (`outcome: 'blocked'`),
+   * not an error. A dry run is the probe. `text` is at most `PATH_DRAFT_MAX` characters.
+   */
+  | { op: 'path_from_draft'; area: string; text: string; slug?: string }
   /** Finish a plan or a project by hand (capabilities `plan_close`, `project_close`); refused while something holds it open. */
   | { op: 'plan_close' | 'project_close'; id: string }
   /**
@@ -295,6 +301,9 @@ export interface VaultList {
   active: string;
   vaults: { name: string; label: string; main: boolean }[];
 }
+
+/** The most characters of a draft the engine takes (`payload_too_large` above it). */
+export const PATH_DRAFT_MAX = 100000;
 
 export interface OpsRequest {
   client_op_id: string;

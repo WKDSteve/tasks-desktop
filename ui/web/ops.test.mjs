@@ -228,6 +228,29 @@ test('a file changed on disk since it was read is a conflict: 409, nothing writt
   assert.match(text, /prio: 3/, 'and the change is on top of it');
 });
 
+test('a path from a draft: the probe writes nothing, a draft with findings writes nothing, a sound one is written once', async () => {
+  const p = await page();
+  const draft = (title, last) => ['---', `title: ${title}`, 'areas: [lib.nvim]', '---', '', '## Lernpunkte', '', '- [ ] Grundlagen {#grundlagen}', last, ''].join('\n');
+  const sound = draft('Lua lernen', '  - [ ] Tabellen {#tabellen}');
+  const before = p.disk.snapshot();
+
+  const probe = await p.send({ client_op_id: 'draft-dry', dry_run: true, ops: [{ op: 'path_from_draft', area: 'lib.nvim', text: sound }] });
+  assert.equal(probe.status, 200, JSON.stringify(probe.body));
+  assert.equal(probe.body.results[0].outcome, 'would_create');
+  assert.equal(p.disk.snapshot(), before, 'a probe writes nothing');
+
+  const broken = await p.send(ops({ op: 'path_from_draft', area: 'lib.nvim', text: draft('Kaputt', '  - [ ] Pfeil ins Leere \u2192 lib.nvim/gibt-es-nicht') }));
+  assert.equal(broken.status, 200, JSON.stringify(broken.body));
+  assert.equal(broken.body.results[0].outcome, 'blocked');
+  assert.ok(broken.body.results[0].draft.findings.length > 0);
+  assert.equal(p.disk.snapshot(), before, 'a draft with findings writes nothing');
+
+  const made = await p.send(ops({ op: 'path_from_draft', area: 'lib.nvim', text: sound }));
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.equal(made.body.results[0].outcome, 'created');
+  assert.match(p.disk.read(made.body.results[0].file), /title: Lua lernen/);
+});
+
 test('a request of several changes writes all of them or none', async () => {
   const p = await page();
   p.disk.write('lib.nvim/ROADMAP/tasks/beta.md', p.disk.read('lib.nvim/ROADMAP/tasks/beta.md').replace('status: open', 'status: doing'));

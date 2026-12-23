@@ -1,7 +1,7 @@
 # Creating a learning path (desktop and web variant)
 
-The desktop app and the web variant only **show** learning paths; they are created and edited as files by the engine
-(tasks.nvim). The full workflow, with checklists for before writing, for every point and for finishing, is one document
+The desktop app and the web variant mostly **show** learning paths; they are created and edited as files by the engine
+(tasks.nvim). A whole path can be made of the text of a draft in the app (below). The full workflow, with checklists for before writing, for every point and for finishing, is one document
 for all surfaces:
 
 **[tasks.nvim/docs/LEARNING-PATH-WORKFLOW.md](https://github.com/WKDSteve/tasks.nvim/blob/main/docs/LEARNING-PATH-WORKFLOW.md)**
@@ -16,6 +16,7 @@ for all surfaces:
 | See paths as a map of competences | **Learning plans › Competence map** (`#view=pathmap`) |
 | Set what a path requires | **Learning plans › Competence map**: drag a box onto the path that builds on it, or `l` and the arrow keys; the menu of an arrow makes it hard or soft, or removes it |
 | See a badge or image of a path | the path folder's `assets/` (images only from there, `LP-16`) |
+| Make a whole path of a draft | **Learning plans › Learning paths › From a draft** (engine capability `path_from_draft`, also the web variant): paste or pick the draft and the area; the engine checks it first (`path-new --from --dry-run`), the findings are shown with line and code (a click selects the line), and **Create the path** is offered only for the text that passed. A draft is at most 100000 characters; a paired phone cannot make a path at all |
 | Tick a point, set a reward | the path view; the file is changed by the engine (`node_set`), not by editing text |
 
 ## Checks after you made a path (5 minutes in the app)

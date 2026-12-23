@@ -1911,6 +1911,8 @@ export const OPS_ALLOWED = [
   'path_levels',
   // the head of a learning path (title, status, project, areas, links, icon, cover, tags)
   'path_set',
+  // a whole learning path made of the text of a draft; a dry run is the probe
+  'path_from_draft',
   // the contacts: a person of a third party, a file of their own
   'contact_new',
   'contact_set',

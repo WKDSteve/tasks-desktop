@@ -24,6 +24,7 @@
   import { shownIcon } from '../lib/icons';
   import { markHidden } from '../lib/text';
   import CopyAs from './CopyAs.svelte';
+  import { pathDraftText } from '../lib/pathDraftTexts';
   import { pathSafetyText, type PathSafetyKey } from '../lib/pathSafetyTexts';
   import { hasBlock, needsResult, type ExerciseAction } from '../lib/exercise';
   import { exerciseWord, type ExerciseWord } from './pathExerciseWords';
@@ -703,6 +704,11 @@
     <div class="head">
       <h2>{t('paths.title')}</h2>
       <Info hint={t('paths.intro')} label={t('hint.about', { what: t('nav.paths') })} />
+      {#if app.canPathDraft}
+        <button type="button" class="from-draft" title={pathDraftText(app.lang, 'pathdraft.open_hint')} onclick={() => app.openPathDraft()} data-path-from-draft>
+          {pathDraftText(app.lang, 'pathdraft.open')}
+        </button>
+      {/if}
     </div>
   </header>
 

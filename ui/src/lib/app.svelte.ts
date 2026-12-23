@@ -249,6 +249,7 @@ import { learnFallback } from './learnViews';
 import { routinesStarted } from './routine';
 import { cardRoute, parseCardFolds, withCardFolded, type CardRoute, type StatsCard } from './statsCards';
 import { cardsOf, isStatsView } from './statsViews';
+import { draftOp, tooLarge as tooLargeDraft } from './pathDraft';
 
 /** No task: the learning tasks that are hidden while none is. */
 const NO_IDS: ReadonlySet<string> = new Set();
@@ -2612,6 +2613,43 @@ export class App {
   timeDraft = $state<{ form: TimeEntryForm; entry: TimeEntryItem | null; near: TimeNear | null; origin: TimeOrigin | null } | null>(null);
   /** The import of a `time-blocks/1` file is open. */
   timeImportOpen = $state(false);
+
+  // ── a learning path made of a draft (capability `path_from_draft`) ──
+  /** The dialog "Path from a draft" is open. */
+  pathDraftOpen = $state(false);
+
+  /** The engine can make a path from a draft and this page may write. The web variant has it where its engine has it. */
+  get canPathDraft(): boolean {
+    return this.capabilities?.includes('path_from_draft') === true && this.can('paths') && !this.readOnly;
+  }
+
+  openPathDraft(): void {
+    if (this.phase !== 'ready' || !this.canPathDraft) return;
+    this.pathDraftOpen = true;
+  }
+
+  closePathDraft(): void {
+    this.pathDraftOpen = false;
+  }
+
+  /**
+   * The probe of a draft: the engine judges it and writes nothing. The engine's result, or null when it reached none
+   * (the dialog says so). A draft over the limit is never sent.
+   */
+  async probePathDraft(area: string, text: string, signal?: AbortSignal): Promise<Result | null> {
+    if (!this.canPathDraft || tooLargeDraft(text)) return null;
+    try {
+      return await this.env.hub.ops({ client_op_id: this.opId(), dry_run: true, ops: [draftOp(area, text)] }, signal);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Make the path of exactly the text that was probed; the engine judges it again and writes only when nothing is wrong. */
+  createPathDraft(area: string, text: string): Promise<Result | null> {
+    if (!this.canPathDraft || tooLargeDraft(text)) return Promise.resolve(null);
+    return this.write([draftOp(area, text)], { undoable: false });
+  }
 
   /** The area of the last entry written or imported in this session. */
   private lastTimeArea = '';
