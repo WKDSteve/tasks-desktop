@@ -459,11 +459,10 @@ async fn a_phone_sees_and_writes_only_the_lists_of_a_released_class_and_never_th
         let (status, doc) = rig.phone_op(op.clone()).await;
         assert!(status >= 400, "{op}: {status} {doc}");
     }
-    assert_eq!(
+    assert!(
         std::fs::read_to_string(list_file(&vault, &id("Open")))
             .unwrap()
             .contains("class: public"),
-        true,
         "the class of a list is the PC's"
     );
 
