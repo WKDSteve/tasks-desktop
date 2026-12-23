@@ -45,6 +45,11 @@ async function show(): Promise<HTMLElement> {
   document.body.append(root);
   mounted.push(mount(LookupView, { target: root, props: { app: m.app } }));
   await settle();
+  // the reference loads asynchronously: under load the fixed turns above can end before it is there
+  for (let waited = 0; root.querySelector('[data-lookup-reader]') === null && waited < 5000; waited += 20) {
+    await new Promise((r) => setTimeout(r, 20));
+    flushSync();
+  }
   return root;
 }
 
