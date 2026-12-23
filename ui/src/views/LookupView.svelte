@@ -13,6 +13,7 @@
   import { translate, type Key } from '../lib/i18n';
   import { type LookupItem, type LookupSource } from '../lib/lookup';
   import { loadReference, sourcesOf, type Reference } from '../lib/lookupData';
+  import { FOLDER_FILES, FOLDER_TOTAL_BYTES, readFolder, type DirLike, type FolderRead } from '../lib/lookupFolder';
   import { isLookupKey, lookupText, type LookupKey } from '../lib/lookupTexts';
 
   let { app }: { app: App } = $props();
@@ -28,6 +29,43 @@
   /** The result of the last copy, said in the live region beside the button. */
   let said = $state('');
   let saidTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // The folder the person chose: read once into this memory, never stored (lib/lookupFolder.ts).
+  let folder = $state.raw<FolderRead | null>(null);
+  let folderPhase = $state<'idle' | 'reading' | 'failed'>('idle');
+  let folderRun: AbortController | null = null;
+  const canPick = typeof (globalThis as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function';
+
+  async function chooseFolder(): Promise<void> {
+    let handle: unknown;
+    try {
+      handle = await (globalThis as unknown as { showDirectoryPicker(o: { mode: 'read' }): Promise<unknown> }).showDirectoryPicker({ mode: 'read' });
+    } catch (e) {
+      // the person closed the picker: nothing to say
+      if ((e as { name?: string }).name !== 'AbortError') folderPhase = 'failed';
+      return;
+    }
+    folderRun?.abort();
+    const run = (folderRun = new AbortController());
+    folderPhase = 'reading';
+    try {
+      const read = await readFolder(handle as DirLike, run.signal);
+      if (run.signal.aborted) return;
+      folder = read;
+      folderPhase = 'idle';
+      only = read.items.length > 0 ? 'folder' : only;
+    } catch {
+      if (!run.signal.aborted) folderPhase = 'failed';
+    }
+  }
+
+  function forgetFolder(): void {
+    folderRun?.abort();
+    folderRun = null;
+    folder = null;
+    folderPhase = 'idle';
+    if (only === 'folder') only = 'all';
+  }
 
   $effect(() => {
     let alive = true;
@@ -56,7 +94,7 @@
           app: t('lookup.source.app'),
           usage: t('lookup.usage'),
           globals: t('lookup.globals'),
-        })
+        }, folder ? { label: t('lookup.source.folder', { name: folder.name }), items: folder.items } : undefined)
       : [],
   );
   const everything = $derived<LookupItem[]>(sources.flatMap((s) => s.items));
@@ -116,6 +154,28 @@
             bind:value={query}
           />
         </label>
+        <div class="folder" data-lookup-folder>
+          {#if folder === null}
+            {#if canPick}
+              <button type="button" data-lookup-folder-choose data-hint={t('lookup.folder.choose.hint')} disabled={folderPhase === 'reading'} onclick={() => void chooseFolder()}>{t('lookup.folder.choose')}</button>
+            {:else}
+              <p class="note" data-lookup-folder-unsupported>{t('lookup.folder.unsupported')}</p>
+            {/if}
+          {:else}
+            <button type="button" data-lookup-folder-forget data-hint={t('lookup.folder.forget.hint')} onclick={forgetFolder}>{t('lookup.folder.forget')}</button>
+          {/if}
+          <span role="status" class="note">
+            {#if folderPhase === 'reading'}{t('lookup.folder.reading')}{/if}
+            {#if folderPhase === 'failed'}<span role="alert" data-lookup-folder-failed>{t('lookup.folder.failed')}</span>{/if}
+          </span>
+          {#if folder}
+            <p class="note" data-lookup-folder-read>
+              {#if folder.files === 0}{t('lookup.folder.empty', { name: folder.name })}{:else}{t('lookup.folder.read', { files: folder.files, name: folder.name, sections: folder.items.length })}{/if}
+              {#if folder.partial}{t('lookup.folder.partial', { reason: folder.left.count > 0 ? t('lookup.folder.reason.count', { n: FOLDER_FILES }) : t('lookup.folder.reason.total', { n: FOLDER_TOTAL_BYTES / 1024 / 1024 }) })}{/if}
+              {#if folder.left.large + folder.left.unreadable + folder.left.depth > 0}{t('lookup.folder.left', { large: folder.left.large, unreadable: folder.left.unreadable, depth: folder.left.depth })}{/if}
+            </p>
+          {/if}
+        </div>
         <div class="sources" role="group" aria-label={t('lookup.outline')}>
           <button type="button" data-lookup-source="all" aria-pressed={only === 'all'} onclick={() => (only = 'all')}>
             {t('lookup.all')} <span class="meta">{everything.length}</span>
@@ -137,6 +197,7 @@
                 <li>
                   <button type="button" class="entry" data-lookup-item={e.item.id} aria-current={e.item.id === current?.id ? 'true' : undefined} onclick={() => (chosen = e.item.id)}>
                     <span class="title" translate={e.item.kind === 'command' ? 'no' : undefined}>{e.item.title}</span>
+                    {#if e.item.where}<span class="meta" translate="no">{t('lookup.where', { file: e.item.where })}</span>{/if}
                   </button>
                 </li>
               {/each}
@@ -148,7 +209,7 @@
               <li>
                 <button type="button" class="entry" data-lookup-item={e.item.id} aria-current={e.item.id === current?.id ? 'true' : undefined} onclick={() => (chosen = e.item.id)}>
                   <span class="title" translate={e.item.kind === 'command' ? 'no' : undefined}>{e.item.title}</span>
-                  <span class="meta">{sources.find((s) => s.id === e.item.source)?.label}</span>
+                  <span class="meta">{sources.find((s) => s.id === e.item.source)?.label}{#if e.item.where} <span translate="no">{t('lookup.where', { file: e.item.where })}</span>{/if}</span>
                   {#if e.snippet !== ''}<span class="meta snippet">{e.snippet}</span>{/if}
                 </button>
               </li>
@@ -252,6 +313,15 @@
   }
   button[aria-pressed='true'] {
     border-color: var(--accent);
+  }
+  .folder {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 0.5rem;
+  }
+  .folder p {
+    flex-basis: 100%;
   }
   .sources {
     display: flex;

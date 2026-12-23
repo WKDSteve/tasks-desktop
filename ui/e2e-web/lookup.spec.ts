@@ -2,8 +2,30 @@
 // vault folder to read and asks the page for no request; a command is copied with one click, a document is drawn as
 // Markdown and shown as written on the switch. The engine's list of commands is a frozen copy (ui/src/reference).
 
+import type { Page } from '@playwright/test';
 import { expect, test } from './load-guard';
 import { openVault, vaultFiles, violations, watchPage } from './page';
+
+/** A `showDirectoryPicker` that hands out a folder of Markdown files (name -> text): read only, in the page's own memory. */
+async function fakeFolder(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const files: Record<string, string> = {
+      'git.md': '# Git cheats\n\n## Rebase\n\nuse zebrafish to rebase\n',
+      'big.md': '# Big\n\n' + 'x'.repeat(600 * 1024),
+      'notes.txt': 'not markdown',
+    };
+    const handle = {
+      kind: 'directory',
+      name: 'my-cheats',
+      async *values() {
+        for (const [name, text] of Object.entries(files)) {
+          yield { kind: 'file', name, getFile: async () => ({ size: text.length, text: async () => text }) };
+        }
+      },
+    };
+    Object.defineProperty(window, 'showDirectoryPicker', { configurable: true, value: async () => handle });
+  });
+}
 
 test.use({ locale: 'en-US' });
 
@@ -36,6 +58,21 @@ test('Look up: the commands of the engine, a search, a command copied, a documen
   await page.locator('[data-lookup-mode=plain]').click();
   expect(await page.locator('[data-lookup-reader] [data-lookup-text]').evaluate((el) => el.tagName)).toBe('PRE');
 
+  expect(await violations(page)).toEqual([]);
+  expect(seen.requests).toEqual([]);
+});
+
+test('Look up: a folder chosen at run time is searched with the rest and leaves nothing in the page', async ({ page }) => {
+  const seen = await watchPage(page);
+  await openVault(page, vaultFiles());
+  await page.getByRole('menuitem', { name: 'Help', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Look up', exact: true }).click();
+  await expect(page.locator('[data-lookup-item]').first()).toBeVisible({ timeout: 30_000 });
+  await fakeFolder(page);
+  await page.locator('[data-lookup-folder-choose]').click();
+  await expect(page.locator('[data-lookup-folder-read]')).toContainText('1 files read from my-cheats');
+  await page.locator('[data-lookup-search]').fill('zebrafish');
+  await expect(page.locator('[data-lookup-item]')).toHaveCount(1);
   expect(await violations(page)).toEqual([]);
   expect(seen.requests).toEqual([]);
 });

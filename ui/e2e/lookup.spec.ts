@@ -12,6 +12,27 @@ test.use({ locale: 'en-US' });
 
 const state = (): { token: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string };
 
+/** A `showDirectoryPicker` that hands out a folder of Markdown files (name -> text): read only, in the page's own memory. */
+async function fakeFolder(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const files: Record<string, string> = {
+      'git.md': '# Git cheats\n\n## Rebase\n\nuse zebrafish to rebase\n',
+      'big.md': '# Big\n\n' + 'x'.repeat(600 * 1024),
+      'notes.txt': 'not markdown',
+    };
+    const handle = {
+      kind: 'directory',
+      name: 'my-cheats',
+      async *values() {
+        for (const [name, text] of Object.entries(files)) {
+          yield { kind: 'file', name, getFile: async () => ({ size: text.length, text: async () => text }) };
+        }
+      },
+    };
+    Object.defineProperty(window, 'showDirectoryPicker', { configurable: true, value: async () => handle });
+  });
+}
+
 async function open(page: Page): Promise<void> {
   await watchViolations(page);
   // the page's own policy blocks reading the clipboard from a test: what the page writes is kept instead
@@ -65,4 +86,21 @@ test('a document is drawn as Markdown and shown as written on the switch', async
   await page.locator('[data-lookup-mode=plain]').click();
   expect(await page.locator('[data-lookup-reader] [data-lookup-text]').evaluate((el) => el.tagName)).toBe('PRE');
   await expectAccessible(page, 'a document shown as written');
+});
+
+test('a folder of Markdown chosen at run time is searched with the rest, only in memory', async ({ page }) => {
+  await open(page);
+  await fakeFolder(page);
+  await page.locator('[data-lookup-folder-choose]').click();
+  await expect(page.locator('[data-lookup-folder-read]')).toContainText('1 files read from my-cheats');
+  await expect(page.locator('[data-lookup-folder-read]')).toContainText('1 too large');
+  await page.locator('[data-lookup-search]').fill('zebrafish');
+  await expect(page.locator('[data-lookup-item]')).toHaveCount(1);
+  await page.locator('[data-lookup-item]').click();
+  await expect(page.locator('[data-lookup-reader]')).toContainText('zebrafish');
+  // nothing of it is kept: a new start of the page does not know the folder
+  expect(await page.evaluate(() => JSON.stringify([Object.keys(localStorage), Object.keys(sessionStorage)]).includes('zebrafish'))).toBe(false);
+  await page.locator('[data-lookup-folder-forget]').click();
+  await expect(page.locator('[data-lookup-item]')).toHaveCount(0);
+  await expectAccessible(page, 'the page Look up after a folder');
 });

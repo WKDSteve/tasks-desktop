@@ -17,6 +17,8 @@ export interface LookupItem extends DocEntry {
   kind: 'command' | 'doc';
   /** What the copy button of a command puts on the clipboard (`tasks list`); only for a command. */
   copy?: string;
+  /** The file of a section read from a chosen folder, relative to it; shown beside the title. */
+  where?: string;
 }
 
 /** A group of items in the outline of the page. */

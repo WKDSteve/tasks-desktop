@@ -3,7 +3,7 @@
 // only by the view, so the texts (240 kB) come with the page and never with the start.
 
 import { loadDocs } from './docs';
-import { commandItems, documentTitle, lookupSources, sections, type LookupSource } from './lookup';
+import { commandItems, documentTitle, lookupSources, sections, type LookupItem, type LookupSource } from './lookup';
 
 /** The words the sources need from the page's language (the labels are the page's, the file names are not). */
 export interface SourceLabels {
@@ -45,11 +45,12 @@ export async function loadReference(): Promise<Reference> {
 }
 
 /** The sources in the order of the outline, with the words of the page's language. */
-export function sourcesOf(ref: Reference, labels: SourceLabels): LookupSource[] {
+export function sourcesOf(ref: Reference, labels: SourceLabels, folder?: { label: string; items: LookupItem[] }): LookupSource[] {
   return lookupSources([
     { id: 'commands', label: labels.commands, items: commandItems(ref.help, { usage: labels.usage, globals: labels.globals }) },
     { id: 'editor', label: labels.editor, items: sections(ref.editor, 'editor', documentTitle(ref.editor, 'COMMANDS')) },
     { id: 'workflows', label: labels.workflows, items: sections(ref.workflows, 'workflows', documentTitle(ref.workflows, 'WORKFLOWS')) },
     { id: 'app', label: labels.app, items: ref.app.flatMap((d) => sections(d.text, 'app', d.title).map((s) => ({ ...s, id: `app:${d.id}:${s.id.slice(4)}` }))) },
+    ...(folder ? [{ id: 'folder', label: folder.label, items: folder.items }] : []),
   ]);
 }

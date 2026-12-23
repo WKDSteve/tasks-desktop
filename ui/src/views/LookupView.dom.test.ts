@@ -55,7 +55,29 @@ afterEach(() => {
   made = undefined;
   document.body.replaceChildren();
   vi.restoreAllMocks();
+  Reflect.deleteProperty(globalThis, 'showDirectoryPicker');
 });
+
+/** A folder handle with the Markdown files `files` (path -> text), as `showDirectoryPicker` hands it out. */
+function folderOf(name: string, files: Record<string, string>) {
+  const handle = (n: string, tree: Record<string, string>) => ({
+    kind: 'directory' as const,
+    name: n,
+    async *values() {
+      for (const [k, v] of Object.entries(tree)) yield { kind: 'file' as const, name: k, getFile: async () => ({ size: v.length, text: async () => v }) };
+    },
+  });
+  return handle(name, files);
+}
+const pick = (result: unknown): void => {
+  Object.defineProperty(globalThis, 'showDirectoryPicker', {
+    configurable: true,
+    value: async () => {
+      if (result instanceof Error || result instanceof DOMException) throw result;
+      return result;
+    },
+  });
+};
 
 const items = (root: HTMLElement): string[] => [...root.querySelectorAll<HTMLElement>('[data-lookup-item]')].map((b) => b.dataset.lookupItem!);
 const type = (root: HTMLElement, text: string): void => {
@@ -145,5 +167,56 @@ describe('the page Look up', () => {
       expect(root.querySelector('[data-lookup-reader] script')).toBeNull();
       expect(root.querySelector('[data-lookup-reader] [onclick], [data-lookup-reader] [onerror]')).toBeNull();
     }
+  });
+});
+
+describe('the folder of the person', () => {
+  it('reads the Markdown of a chosen folder into its own source, found by the search, and forgets it again', async () => {
+    pick(folderOf('cheats', { 'git.md': '# Git cheats\n\n## Rebase\n\nuse zebrafish to rebase\n' }));
+    const root = await show();
+    click(root.querySelector('[data-lookup-folder-choose]')!);
+    await settle();
+    expect(root.querySelector('[data-lookup-folder-read]')!.textContent).toContain('cheats');
+    expect(root.querySelector('[data-lookup-source=folder]')).not.toBeNull();
+    type(root, 'zebrafish');
+    expect(items(root)).toEqual([expect.stringMatching(/^folder:git\.md:/)]);
+    click(root.querySelector('[data-lookup-item]')!);
+    expect(root.querySelector('[data-lookup-reader]')!.textContent).toContain('zebrafish');
+    click(root.querySelector('[data-lookup-folder-forget]')!);
+    expect(root.querySelector('[data-lookup-source=folder]')).toBeNull();
+    expect(items(root)).toEqual([]);
+    expect(root.querySelector('[data-lookup-folder-choose]')).not.toBeNull();
+  });
+
+  it('draws what a folder holds as Markdown only: no tag of it reaches the page', async () => {
+    pick(folderOf('evil', { 'x.md': '# X\n\n<script>window.__pwned = 1</script>\n\n<img src=x onerror="window.__pwned = 2">\n' }));
+    const root = await show();
+    click(root.querySelector('[data-lookup-folder-choose]')!);
+    await settle();
+    click(root.querySelector('[data-lookup-item^="folder:"]')!);
+    const reader = root.querySelector('[data-lookup-reader]')!;
+    expect(reader.querySelector('script, img, [onerror]')).toBeNull();
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+  });
+
+  it('says nothing when the person closes the picker, and a failure when it breaks', async () => {
+    pick(new DOMException('closed', 'AbortError'));
+    let root = await show();
+    click(root.querySelector('[data-lookup-folder-choose]')!);
+    await settle();
+    expect(root.querySelector('[data-lookup-folder-failed]')).toBeNull();
+    expect(root.querySelector('[data-lookup-folder-read]')).toBeNull();
+    document.body.replaceChildren();
+    pick(new Error('no'));
+    root = await show();
+    click(root.querySelector('[data-lookup-folder-choose]')!);
+    await settle();
+    expect(root.querySelector('[data-lookup-folder-failed]')).not.toBeNull();
+  });
+
+  it('names a browser that cannot read a folder, and offers no button', async () => {
+    const root = await show();
+    expect(root.querySelector('[data-lookup-folder-choose]')).toBeNull();
+    expect(root.querySelector('[data-lookup-folder-unsupported]')).not.toBeNull();
   });
 });
