@@ -119,6 +119,17 @@ describe('StatsHistory', () => {
     expect(layers()).toEqual(['open']);
     expect(entry?.getAttribute('aria-pressed')).toBe('false');
 
+    // a field with the counts on one day only (the older row has none): bands for that day, a gap before it, a word why
+    m.app.setStats('prio', 'count');
+    await settle();
+    expect(layers()).toEqual(['1', '2', 'none']);
+    expect(page.querySelector('path.layer[data-layer="none"]')?.classList.contains('none')).toBe(true);
+    expect(page.querySelector('[data-history-split="some"]')?.textContent).toContain('Priority');
+    expect(page.querySelector('[data-history-split="none"]')).toBeNull();
+    // the table says what is not known: a dash, not a 0
+    const rows = [...page.querySelectorAll('table[data-history-numbers] tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent));
+    expect(rows.find((r) => r[0] === '2026-01-02')?.slice(1, 3)).toEqual(['–', '–']);
+
     // a field the series does not count per value: one line, and a word why
     m.app.setStats('kind', 'count');
     await settle();

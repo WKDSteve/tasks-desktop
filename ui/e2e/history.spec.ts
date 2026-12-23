@@ -208,9 +208,24 @@ test('the history follows "Cut up by": the open tasks as bands per status, a val
   await expect(entry).toHaveAttribute('aria-pressed', 'false');
   await expect(layers).toHaveCount(before - 1);
 
-  // a field the series does not count per value: one line and a word
-  await dims.getByRole('button', { name: 'Priority' }).click();
-  await expect(section.locator('[data-history-split="none"]')).toContainText('no figures per Priority');
+  // the fields of history_dimensions are bands too (the row started above counts them): a value of its own, none calm
+  for (const field of ['Priority', 'Kind', 'Who', 'Effort', 'Value']) {
+    await dims.getByRole('button', { name: field, exact: true }).click();
+    await expect(section.locator('[data-history-split="none"]')).toHaveCount(0);
+    await expect(layers.first()).toBeVisible();
+    await expect(section.locator('[data-history-legend] [data-bucket]').first()).toBeVisible();
+  }
+  await dims.getByRole('button', { name: 'Priority', exact: true }).click();
+  await expect(chart).toHaveAccessibleName(/^Open tasks by Priority from /);
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await expectAccessible(page, `the history cut up by priority, ${scheme}`);
+    if (process.env['W17_SHOTS']) await section.screenshot({ path: `${process.env['W17_SHOTS']}/history-prio-${scheme}.png` });
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  // a field the series does not count per day: one line and a word
+  await dims.getByRole('button', { name: 'Project', exact: true }).click();
+  await expect(section.locator('[data-history-split="none"]')).toContainText('no figures per Project');
   await expect(layers).toHaveCount(0);
   // (a vault of the tests may have one day only: a line of one point is not drawn wide)
   await expect(section.locator('path.line')).toHaveCount(1);

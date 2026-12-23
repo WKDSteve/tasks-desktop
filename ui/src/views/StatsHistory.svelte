@@ -10,6 +10,7 @@
   import type { History } from '../lib/contract';
   import { translate, type Key } from '../lib/i18n';
   import { bucketsOf } from '../lib/stats';
+  import { NONE } from '../lib/filter';
   import type { CardTable } from '../lib/statsExport';
   import {
     askFor,
@@ -20,6 +21,7 @@
     HISTORY_METRICS,
     HISTORY_PERIODS,
     isSplitDim,
+    coverageOf,
     seriesOf,
     splitOf,
     splitSeriesOf,
@@ -39,7 +41,7 @@
 
   let {
     app,
-    classOf = (bucket: string) => (bucketsOf(app.statsDim).includes(bucket) ? `v-${bucket}` : 'other'),
+    classOf = (bucket: string) => (bucket === NONE ? 'none' : bucketsOf(app.statsDim).includes(bucket) ? `v-${bucket}` : 'other'),
   }: {
     app: App;
     /** The class that colours a value of the field of "Cut up by" (the bars' and the legend's); by default its own. */
@@ -96,7 +98,13 @@
 
   const dim = $derived(app.statsDim);
   const fieldName = $derived(t(`stats.dim.${dim}` as Key));
-  const split = $derived(splitOf(dim, prefs.metric));
+  // A field the engine counts per day, but a history none of whose points has the counts (rows of an older engine), is
+  // one line with the note, not bands of nothing.
+  const covered = $derived(doc && isSplitDim(dim) ? coverageOf(doc, dim) : 'all');
+  const split = $derived.by(() => {
+    const how = splitOf(dim, prefs.metric);
+    return how === 'split' && covered === 'none' ? 'none' : how;
+  });
   /** The values taken out of the drawing by their entry in the legend; forgotten when the field changes. */
   let hidden = $state.raw<ReadonlySet<string>>(new Set());
   $effect(() => {
@@ -277,6 +285,8 @@
             </p>
           {:else if split === 'none'}
             <p class="note" data-history-split="none">{t('stats.history.split_none', { field: fieldName })}</p>
+          {:else if split === 'split' && covered === 'some'}
+            <p class="note" data-history-split="some">{t('stats.history.split_some', { field: fieldName })}</p>
           {/if}
           <p class="summary" role="status">
             <strong>{parts ? t('stats.history.by', { what: metricName('open'), field: fieldName }) : metricName(prefs.metric)}</strong>

@@ -1122,6 +1122,7 @@ const viewsDe: Record<ViewKey, string> = {
   'stats.history.split_open': 'Nach {field} zählt der Verlauf nur die offenen Tasks.',
   'stats.history.split_open_do': 'Offene Tasks nach {field} zeigen',
   'stats.history.split_none': 'Der Verlauf hat (noch) keine Zahlen je {field}: die Linie zeigt die Kennzahl als Ganzes.',
+  'stats.history.split_some': 'Für einige Tage gibt es keine Zahlen je {field} (ältere Zeilen): sie bleiben eine Lücke in den Bändern, es werden keine Nullen erfunden.',
   'stats.history.legend': 'Werte im Verlauf',
   'stats.area': 'Bereich',
   'stats.total': 'Gesamt',

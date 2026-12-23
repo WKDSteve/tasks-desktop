@@ -668,6 +668,8 @@ export class FakeHub {
         open: 4,
         by_status: { open: 3, doing: 1, blocked: 0, decision: 0, parked: 0 },
         by_state: { ready: 2, decision: 0, waiting: 1, stuck: 0, freed: 0, parked: 1 },
+        // only the later row has the counts per priority (the capability history_dimensions): the day before has none
+        by_prio: { '1': 1, '2': 2, '3': 0, none: 1 },
         with_effort: 2,
         with_value: 3,
         effort_days: 2.5,

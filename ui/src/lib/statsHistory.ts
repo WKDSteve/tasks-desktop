@@ -5,6 +5,7 @@
 import type { History, HistoryPoint } from './contract';
 import type { CountKey } from './counts';
 import { addDays, isDay } from './finished';
+import { NONE } from './filter';
 
 /** The figures a history is drawn of, in the order they are offered. */
 export const HISTORY_METRICS = [
@@ -207,6 +208,16 @@ export function sumHistories(docs: readonly History[]): History | null {
       into.value = (into.value ?? 0) + (p.value ?? 0);
     }
   }
+  // The counts per field only stand where every area that knows the day has them: one without adds up to a wrong
+  // figure, so the day has none (a gap, never a made-up zero).
+  for (const point of points) {
+    if (point.open === undefined) continue;
+    const parts = docs.map((d) => d.points.find((q) => q.day === point.day)).filter((q) => q !== undefined && q.open !== undefined);
+    for (const field of DIMENSION_FIELDS) {
+      if (parts.every((q) => q?.[field] !== undefined)) point[field] = parts.reduce((sum, q) => addMaps(sum, q?.[field]), addMaps(undefined, undefined));
+      else delete point[field];
+    }
+  }
   const out: History = { ...head, points, incomplete };
   delete out.area;
   if (first !== undefined) out.first = first;
@@ -319,19 +330,52 @@ export function emptyReason(doc: History, metric: HistoryMetric): 'no-series' | 
   return doc.points.some((p) => p.open !== undefined) ? null : 'before-series';
 }
 
-/** The fields of "Cut up by" whose values the series of the engine counts per day: the status and the readiness. */
-export type SplitDim = 'status' | 'state';
-const SPLIT_DIMS: readonly string[] = ['status', 'state'];
-export const isSplitDim = (dim: string): dim is SplitDim => SPLIT_DIMS.includes(dim);
+/**
+ * The fields of "Cut up by" whose values the series of the engine counts per day: the status and the readiness, and
+ * (capability `history_dimensions`) the kind, the priority, who does it, the size of the effort, the value and the
+ * severity.
+ */
+export const SPLIT_DIMS = ['status', 'state', 'kind', 'prio', 'actor', 'effort', 'value', 'severity'] as const;
+export type SplitDim = (typeof SPLIT_DIMS)[number];
+export const isSplitDim = (dim: string): dim is SplitDim => (SPLIT_DIMS as readonly string[]).includes(dim);
+
+/** The field of a point that holds the open tasks per value of `dim`; the status and the readiness are older. */
+const FIELD_OF: Record<SplitDim, 'by_status' | 'by_state' | 'by_kind' | 'by_prio' | 'by_actor' | 'by_effort' | 'by_value' | 'by_severity'> = {
+  status: 'by_status',
+  state: 'by_state',
+  kind: 'by_kind',
+  prio: 'by_prio',
+  actor: 'by_actor',
+  effort: 'by_effort',
+  value: 'by_value',
+  severity: 'by_severity',
+};
+/** The fields that come with the capability `history_dimensions`: a point of an older row has none of them. */
+const DIMENSION_FIELDS = ['by_kind', 'by_prio', 'by_actor', 'by_effort', 'by_value', 'by_severity'] as const;
+
+/** The counts of a point per value of `dim`, or undefined when the point has none (never zeros made up). */
+const countsOf = (p: HistoryPoint, dim: SplitDim): Record<string, number> | undefined => p[FIELD_OF[dim]];
 
 /**
  * How the history follows the field of "Cut up by": `split` draws the open tasks per value of the field; `metric`
  * means the field has a history, but only of the open tasks (another figure is one line); `none` means the series
- * has no counts per value of the field (yet).
+ * has no counts per value of the field (a field the engine does not count per day).
  */
 export function splitOf(dim: string, metric: HistoryMetric): 'split' | 'metric' | 'none' {
   if (!isSplitDim(dim)) return 'none';
   return metric === 'open' ? 'split' : 'metric';
+}
+
+/**
+ * What a history has of the counts per value of `dim`: `all` when every point that knows the open tasks has them,
+ * `some` when only a part has (older rows came first), `none` when no point has them (the engine or the rows are
+ * older than the capability): then there is nothing to draw but the one line.
+ */
+export function coverageOf(doc: History, dim: SplitDim): 'all' | 'some' | 'none' {
+  const levels = doc.points.filter((p) => p.open !== undefined);
+  const have = levels.filter((p) => countsOf(p, dim) !== undefined).length;
+  if (have === 0) return 'none';
+  return have === levels.length ? 'all' : 'some';
 }
 
 export interface SplitPoint {
@@ -347,13 +391,22 @@ export interface SplitSeries {
   points: SplitPoint[];
 }
 
-/** The open tasks of every point of a history per value of `dim`; `order` is the order of the values in the bars. */
+/**
+ * The open tasks of every point of a history per value of `dim`; `order` is the order of the values in the bars. A
+ * point without the counts (an older row) is a gap, like a day before the first row. The engine's `none` (a task
+ * without the field) is the bucket `NONE` of the bars.
+ */
 export function splitSeriesOf(doc: History, dim: SplitDim, order: readonly string[]): SplitSeries {
   const seen = new Set<string>();
   const points = doc.points.map((p): SplitPoint => {
-    if (p.open === undefined) return { day: p.day, recorded: p.recorded, values: null };
-    const values: Record<string, number> = { ...((dim === 'status' ? p.by_status : p.by_state) ?? {}) };
-    for (const [key, n] of Object.entries(values)) if (n > 0) seen.add(key);
+    const counts = p.open === undefined ? undefined : countsOf(p, dim);
+    if (counts === undefined) return { day: p.day, recorded: p.recorded, values: null };
+    const values: Record<string, number> = Object.create(null);
+    for (const [key, n] of Object.entries(counts)) {
+      const bucket = key === 'none' && dim !== 'status' && dim !== 'state' ? NONE : key;
+      values[bucket] = (values[bucket] ?? 0) + n;
+      if (n > 0) seen.add(bucket);
+    }
     return { day: p.day, recorded: p.recorded, values };
   });
   const known = order.filter((b) => seen.has(b));

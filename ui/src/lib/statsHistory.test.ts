@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { make } from './appDouble';
 import type { History, HistoryPoint } from './contract';
 import { COUNT_KEYS } from './counts';
+import { NONE } from './filter';
+import { bucketsOf } from './stats';
 import { NUMBER_TILES } from './statsTiles';
 import {
   AREAS_MAX,
   askFor,
   changeOf,
   chartOf,
+  coverageOf,
   DAILY_MAX,
   defaultHistoryPrefs,
   emptyReason,
@@ -408,8 +411,67 @@ describe('the history cut up by the field of the bars', () => {
     expect(splitOf('status', 'open')).toBe('split');
     expect(splitOf('state', 'open')).toBe('split');
     expect(splitOf('status', 'ready')).toBe('metric');
-    expect(splitOf('kind', 'open')).toBe('none');
-    expect(splitOf('effort', 'ready')).toBe('none');
+    // the fields of the capability history_dimensions
+    for (const dim of ['kind', 'prio', 'actor', 'effort', 'value', 'severity']) {
+      expect(splitOf(dim, 'open')).toBe('split');
+      expect(splitOf(dim, 'ready')).toBe('metric');
+    }
+    // a field the series does not count per day
+    expect(splitOf('tag', 'open')).toBe('none');
+    expect(splitOf('project', 'ready')).toBe('none');
+  });
+
+  it('cuts by the six fields of history_dimensions: the engine\'s none is the bucket of the bars, the order is the bars\'', () => {
+    const point = level('2026-01-02', 6, 3, {
+      by_kind: { bug: 1, feature: 2, none: 3 },
+      by_prio: { '3': 1, '1': 2, none: 3 },
+      by_actor: { cdx: 4, me: 2 },
+      by_effort: { XL: 1, XS: 2, days: 1, none: 2 },
+      by_value: { '5': 1, '1': 5 },
+      by_severity: { high: 1, none: 5 },
+    });
+    const d = doc([bare('2026-01-01'), point]);
+    const cut = (dim: Parameters<typeof splitSeriesOf>[1]) => splitSeriesOf(d, dim, bucketsOf(dim));
+    expect(cut('kind').buckets).toEqual(['feature', 'bug', NONE]);
+    expect(cut('prio').buckets).toEqual(['1', '3', NONE]);
+    expect(cut('actor').buckets).toEqual(['me', 'cdx']);
+    expect(cut('effort').buckets).toEqual(['XS', 'XL', 'days', NONE]);
+    expect(cut('value').buckets).toEqual(['5', '1']);
+    expect(cut('severity').buckets).toEqual(['high', NONE]);
+    expect(cut('prio').points[1]?.values).toMatchObject({ '1': 2, '3': 1, [NONE]: 3 });
+    // the day before the first row stays a gap
+    expect(cut('prio').points[0]?.values).toBeNull();
+  });
+
+  it('keeps a point without the fields a gap, never zeros: older rows next to newer ones, and a history with none', () => {
+    const old = level('2026-01-01', 4, 2);
+    const fresh = level('2026-01-02', 4, 2, { by_prio: { '1': 4 } });
+    const mixed = doc([old, fresh]);
+    expect(coverageOf(mixed, 'prio')).toBe('some');
+    expect(splitSeriesOf(mixed, 'prio', bucketsOf('prio')).points.map((p) => p.values)).toEqual([null, { '1': 4 }]);
+    expect(coverageOf(doc([fresh]), 'prio')).toBe('all');
+    expect(coverageOf(doc([old, bare('2026-01-02')]), 'prio')).toBe('none');
+    // a day before the series is not a point that lacks the fields
+    expect(coverageOf(doc([bare('2026-01-01'), fresh]), 'prio')).toBe('all');
+    // the status never needs the capability
+    expect(coverageOf(doc([old]), 'status')).toBe('all');
+  });
+
+  it('adds the counts of several areas only where every area that knows the day has them', () => {
+    const a = doc([level('2026-01-01', 2, 1, { by_kind: { bug: 2 } }), level('2026-01-02', 2, 1, { by_kind: { bug: 1, none: 1 } })], { area: 'a' });
+    // b has the counts on the second day only (its first row is older than the capability)
+    const b = doc([level('2026-01-01', 3, 1), level('2026-01-02', 3, 1, { by_kind: { bug: 2, task: 1 } })], { area: 'b' });
+    // c has no row yet on the first day: it adds nothing there, the others decide
+    const c = doc([bare('2026-01-01'), level('2026-01-02', 1, 1, { by_kind: { task: 1 } })], { area: 'c' });
+    const sum = sumHistories([a, b, c]);
+    expect(sum?.points[0]?.open).toBe(5);
+    expect(sum?.points[0]?.by_kind).toBeUndefined();
+    expect(sum?.points[1]?.by_kind).toMatchObject({ bug: 3, none: 1, task: 2 });
+    expect(coverageOf(sum as History, 'kind')).toBe('some');
+    // the sum of a and c (both have it where they know the day) has it on both days
+    expect(sumHistories([a, c])?.points[0]?.by_kind).toEqual({ bug: 2 });
+    // the documents are as they were
+    expect(a.points[1]?.by_kind).toEqual({ bug: 1, none: 1 });
   });
 
   it('takes the counts per value of every known day, in the order of the bars, a value no day counts left out', () => {

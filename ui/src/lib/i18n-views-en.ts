@@ -1122,6 +1122,7 @@ const viewsEn = {
   'stats.history.split_open': 'By {field} the history counts the open tasks only.',
   'stats.history.split_open_do': 'Show the open tasks by {field}',
   'stats.history.split_none': 'The history has no figures per {field} (yet): the line shows the figure as a whole.',
+  'stats.history.split_some': 'Some days have no figures per {field} (older rows): they stay a gap in the bands, no zeros are made up.',
   'stats.history.legend': 'Values in the history',
   'stats.area': 'Area',
   'stats.total': 'Total',
