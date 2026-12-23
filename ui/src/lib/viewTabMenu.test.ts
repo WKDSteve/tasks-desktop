@@ -1,15 +1,16 @@
 // The tab View: the groups of views in the order of the concept, a submenu from two offered views on, one view plain,
 // none missing, the capabilities that leave a view out (or grey it), and the web variant without the repo status.
 import { describe, expect, it } from 'vitest';
-import { groupsOf, isMenuView, viewMenu, VIEW_GROUPS, VIEW_TABS, type ViewFacts, type ViewGroup, type ViewTabId } from './viewTabMenu';
+import { viewMenu, type ViewFacts, type ViewGroup } from 'appkit-ui/viewTabMenu';
+import { groupsOf, isMenuView, viewFacts, VIEW_GROUPS, VIEW_TABS, type ViewNeed, type ViewTabId } from './viewTabMenu';
 
-const facts = (caps: string[], machine = true): ViewFacts => ({ can: (c) => caps.includes(c), machine });
-const shape = (f: ViewFacts, groups?: readonly ViewGroup[]) =>
+const facts = (caps: string[], machine = true): ViewFacts<ViewNeed> => viewFacts((c) => caps.includes(c), machine);
+const shape = (f: ViewFacts<ViewNeed>, groups: readonly ViewGroup[] = VIEW_GROUPS) =>
   viewMenu(f, groups).map((e) =>
     e.kind === 'section' ? `§${e.group}` : e.kind === 'view' ? e.id : `${e.group}▸${e.views.map((v) => v.id).join(',')}`,
   );
 
-const tab = (id: ViewTabId, f: ViewFacts) => shape(f, groupsOf(id));
+const tab = (id: ViewTabId, f: ViewFacts<ViewNeed>) => shape(f, groupsOf(id));
 
 describe('viewTabMenu', () => {
   it('spreads the views over View, Plan and Check as Stefan asked', () => {

@@ -3,11 +3,12 @@
 import { describe, expect, it } from 'vitest';
 import { cardsOf, isStatsView, STATS_VIEWS } from './statsViews';
 import { STATS_CARDS } from './statsCards';
-import { groupsOf, isMenuView, viewMenu } from './viewTabMenu';
+import { viewMenu } from 'appkit-ui/viewTabMenu';
+import { groupsOf, isMenuView, viewFacts } from './viewTabMenu';
 import { ROUTED_VIEWS } from './route';
 import { START_VIEWS } from './defaults';
 
-const facts = (caps: string[]) => ({ can: (c: string) => caps.includes(c), machine: true });
+const facts = (caps: string[]) => viewFacts((c) => caps.includes(c), true);
 
 describe('statsViews', () => {
   it('draws every card in the overview and some in the other views', () => {

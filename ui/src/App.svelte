@@ -38,7 +38,8 @@
   import { isOfficeView, officeMenu } from './lib/officeViews';
   import { docMenu, isDocView } from './lib/docViews';
   import { isStatsView } from './lib/statsViews';
-  import { groupsOf, isMenuView, viewMenu, type ViewTabId } from './lib/viewTabMenu';
+  import { viewMenu } from 'appkit-ui/viewTabMenu';
+  import { groupsOf, isMenuView, viewFacts, type ViewTabId } from './lib/viewTabMenu';
   import SetupCard from './views/SetupCard.svelte';
   import HubNotice from './views/HubNotice.svelte';
   import VaultSyncNotice from './views/VaultSyncNotice.svelte';
@@ -398,7 +399,7 @@
    */
   const viewTab = (id: ViewTabId, label: string, hint: string, ready: boolean): Menu[] => {
     const groups = groupsOf(id);
-    const entries = viewMenu({ can: (c) => app.can(c), machine: app.machineActions }, groups);
+    const entries = viewMenu(viewFacts((c) => app.can(c), app.machineActions), groups);
     if (entries.length === 0) return [];
     return [
       {
