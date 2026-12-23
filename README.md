@@ -1393,7 +1393,10 @@ focus back. The numbers of the overview on the Today page (ready, doing, blocked
   its link when it has one. *Take over as an entry ...* there (or the key `t` on the event) opens the form of a calendar
   entry with its title and its time; only when you save it is it written into the vault, with the name of its calendar as
   its source (`ics.outlook`). It then counts like an imported entry until you change it by hand, and the event is marked
-  as taken and not offered again. An event of a whole day or without an end cannot be taken over. The link of a calendar is kept in the keyring of the system, not in a file ([SECURITY](docs/SECURITY.md#other-calendars-get-and-post-apitaskscalendars-get-apitaskscalendar_events)).
+  as taken and not offered again. An event of a whole day or without an end cannot be taken over
+  as an entry. *Take over as a meeting ...* in the details opens the form of a new meeting with the title, the time and
+  the link of the event; the place and the people are not read from a calendar. The meeting remembers the event, so a
+  second time the button opens the meeting that is there; a later change of the event does not change it. The link of a calendar is kept in the keyring of the system, not in a file ([SECURITY](docs/SECURITY.md#other-calendars-get-and-post-apitaskscalendars-get-apitaskscalendar_events)).
 - **Worktime as a calendar file** (hub only). *Write as ICS file ...* in Worktime writes the calendar entries of the
   vault as an `.ics` file into a folder of this PC, for example a synchronised one: 30 days back to 90 days ahead unless
   you say otherwise. Others see only *busy* and the times; the titles go in only if you choose it (a title can name a

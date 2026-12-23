@@ -1,12 +1,13 @@
 <script lang="ts">
   // The details of an event of another calendar (`foreign.open`): what it says, which calendar it is from, and its link
   // when it has one. It is only shown; the link is an address from outside, so nothing opens it but the person. The one
-  // thing to do with it is to make an entry of the own calendar of it, by the form of an entry.
+  // things to do with it are to make an entry of the own calendar or a meeting of it, each by its form. An event that is a
+  // meeting already opens that one.
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
   import { tick, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { parseDate } from '../lib/calendar';
-  import { takenKeys, takeProblem, type ForeignEvent } from '../lib/foreignCalendars';
+  import { meetingOfEvent, takenKeys, takeProblem, type ForeignEvent } from '../lib/foreignCalendars';
   import { foreignOf } from '../lib/foreignCalendars.svelte';
   import { floating } from '../lib/floating';
   import { foreignTexts, type ForeignKey } from '../lib/foreignTexts';
@@ -47,6 +48,27 @@
   });
   const why = $derived(shown === null ? null : (takeProblem(shown) ?? (standing === 'free' ? null : standing)));
 
+  // The meeting made from it, asked of the engine when the details open; a late answer of another event is dropped.
+  let meeting = $state<string | null>(null);
+  $effect(() => {
+    const e = foreign.open;
+    meeting = null;
+    if (e === null) return;
+    let here = true;
+    void untrack(() => app.meetingOfSource(e.key, e.date)).then((id) => {
+      if (here) meeting = id;
+    });
+    return () => (here = false);
+  });
+  /** Open the meeting made from the event, or the form of a new one. Asked again: the first answer may be on its way. */
+  async function meet(e: ForeignEvent): Promise<void> {
+    const id = meeting ?? (await app.meetingOfSource(e.key, e.date));
+    if (foreign.open !== e) return;
+    foreign.open = null;
+    if (id !== null) app.openMeeting(id);
+    else app.openMeetingForm(meetingOfEvent(e));
+  }
+
   const day = $derived(new Intl.DateTimeFormat(app.lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }));
   const whenOf = (e: ForeignEvent): string => (e.all_day ? t('foreign.all_day') : t('foreign.when', { from: e.start ?? '', to: e.end ?? '' }));
 </script>
@@ -83,6 +105,14 @@
           data-hint={t(why === null ? 'foreign.take.hint' : `foreign.take.${why}`)}
           onclick={() => why === null && shown !== null && void foreign.take(shown)}
           data-foreign-take>{t('foreign.take')}</button
+        >
+      {/if}
+      {#if app.canTakeMeetings}
+        <button
+          type="button"
+          data-hint={t(meeting === null ? 'foreign.meet.hint' : 'foreign.meet.open.hint')}
+          onclick={() => shown !== null && void meet(shown)}
+          data-foreign-meet={meeting ?? ''}>{t(meeting === null ? 'foreign.meet' : 'foreign.meet.open')}</button
         >
       {/if}
       <!-- first: the hint of the link would take the first Escape for itself -->

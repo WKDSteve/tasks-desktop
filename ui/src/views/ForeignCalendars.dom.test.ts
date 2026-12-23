@@ -455,3 +455,39 @@ describe('the dialog of the sources', () => {
     expect(m.hub.calendarAsked).toEqual([]);
   });
 });
+
+describe('an event taken over as a meeting', () => {
+  const MEET = [...CAPS, 'meeting_source'];
+  const button = (root: HTMLElement): HTMLElement => one(root, '[data-foreign-meet]');
+  const exists = { kind: 'tasks.result', ok: false, dry_run: true, results: [{ n: 1, op: 'meeting_new', ok: false, error: { code: 'exists', message: 'taken', retryable: false, details: { id: 'lib.nvim/MEETINGS/one', source: 'one' } } }] };
+
+  it('opens the form of a new meeting, filled, and writes nothing by itself', async () => {
+    const { m, root } = await week(CalendarView, TWO, MEET);
+    await click(root, '[data-foreign-event="a1/one"]');
+    expect(button(root).textContent).toBe('Als Meeting übernehmen …');
+    await click(root, '[data-foreign-meet]');
+    expect(one<HTMLDialogElement>(root, '[data-foreign-dialog]').open).toBe(false);
+    expect(m.app.meetingDraft).toMatchObject({ title: 'Event one', date: TODAY, time: '09:00', endMode: 'duration', duration: '60m', online: 'https://teams.example.com/l/1', source: 'one' });
+    expect(m.hub.sent.length).toBeGreaterThan(0);
+    expect(m.hub.sent.every((r) => r.dry_run === true)).toBe(true);
+    // what is asked and what is made carry the key of the event
+    expect(m.hub.sent[0]!.ops[0]).toMatchObject({ op: 'meeting_new', fields: { source: 'one', date: TODAY } });
+  });
+
+  it('opens the meeting that was made from it before', async () => {
+    const { m, root } = await week(CalendarView, TWO, MEET);
+    m.hub.next_ops = exists as never;
+    await click(root, '[data-foreign-event="a1/one"]');
+    expect(button(root).textContent).toBe('Meeting öffnen');
+    await click(root, '[data-foreign-meet]');
+    expect(m.app.meetingOpen).toBe('lib.nvim/MEETINGS/one');
+    expect(m.app.meetingDraft).toBeNull();
+  });
+
+  it('is not offered by an engine that does not know where a meeting is from', async () => {
+    const { m, root } = await week();
+    await click(root, '[data-foreign-event="a1/one"]');
+    expect(root.querySelector('[data-foreign-meet]')).toBeNull();
+    expect(m.hub.sent).toEqual([]);
+  });
+});

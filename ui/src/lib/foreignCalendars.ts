@@ -2,6 +2,7 @@
 // /api/tasks/calendar_events`): the sources this PC has for the vault, and their events in a window of days, as the
 // engine read them. Shown while the page is open and nowhere kept: nothing of them goes into the vault. Pure.
 
+import type { MeetingFill } from './meetings';
 import type { TimeEntryItem } from './contract';
 import { emptyForm, minutesOf, type TimeEntryForm, type TimeOrigin } from './timeEntries';
 
@@ -216,6 +217,22 @@ export function takeProblem(e: ForeignEvent): 'all_day' | 'no_end' | null {
 export function formOfEvent(area: string, e: ForeignEvent): TimeEntryForm {
   const end = e.end === '24:00' ? '00:00' : e.end;
   return { ...emptyForm(area, e.date, e.start, end), type: e.type === 'note' ? 'work' : e.type, reason: e.reason ?? '', title: e.title };
+}
+
+/**
+ * What the form of a meeting is filled with from an event: its title, its time, its link and the key it is found again
+ * by. An event without an end keeps the length the form proposes. The reader gives neither the place nor the people.
+ */
+export function meetingOfEvent(e: ForeignEvent): MeetingFill {
+  return {
+    title: e.title,
+    date: e.date,
+    allDay: e.all_day,
+    ...(e.start !== undefined && !e.all_day ? { time: e.start } : {}),
+    ...(e.minutes > 0 ? { duration: `${e.minutes}m` } : {}),
+    online: e.link ?? '',
+    source: e.key,
+  };
 }
 
 /** The most hidden sources remembered (a hub keeps 8 per vault); the oldest go first. */

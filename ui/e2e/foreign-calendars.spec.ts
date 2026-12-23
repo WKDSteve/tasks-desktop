@@ -235,3 +235,51 @@ test('calendar: an event is taken over as an entry of the own calendar, once and
   expect(await violations(page)).toEqual([]);
   expect(problems).toEqual([]);
 });
+
+test('calendar: an event becomes a meeting once: the form is filled, and a second time its meeting opens', async ({ page }) => {
+  test.slow();
+  const problems = await open(page);
+  await add(page);
+  await page.locator('.calendar .mode.push select').selectOption('day');
+  const block = page.locator('[data-timegrid="day"] [data-col] [data-foreign-event]');
+  await expect(block).toBeVisible({ timeout: READ_BUDGET });
+  await block.press('Enter');
+  const details = page.locator('[data-foreign-dialog]');
+  const meet = details.locator('[data-foreign-meet]');
+  await expect(meet).toHaveText('Take over as a meeting …');
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expectAccessible(page, `an event that can become a meeting, ${colorScheme}`);
+  }
+  await meet.click();
+  const form = page.getByRole('dialog', { name: 'New meeting' });
+  await expect(form.locator('[data-meeting-title]')).toHaveValue(TITLE, { timeout: READ_BUDGET });
+  expect(filesWith(state().vault, 'Contoso')).toEqual([]);
+  await form.locator('[data-meeting-create]').click();
+  await expect(form).toBeHidden({ timeout: READ_BUDGET });
+  await expect.poll(() => filesWith(state().vault, 'Contoso').length, { timeout: READ_BUDGET }).toBe(1);
+  const made = filesWith(state().vault, 'Contoso')[0]!;
+  try {
+    const text = readFileSync(made, 'utf8');
+    expect(text).toMatch(/^time: "?09:30"?$/m);
+    expect(text).toMatch(/^duration: "?90m"?$/m);
+    expect(text).toMatch(/^online: "?https:\/\/calendar\.example\.org\/event\/1"?$/m);
+    expect(text).toMatch(/^source: .*\d{4}-\d{2}-\d{2}"?$/m);
+
+    // its page closed, the same event again: no second meeting, the one there opens
+    const id = made.replaceAll('\\', '/').split('/').pop()!.replace(/\.md$/, '');
+    await page.reload();
+    await page.locator('.calendar .mode.push select').selectOption('day');
+    await expect(block).toBeVisible({ timeout: READ_BUDGET });
+    await block.press('Enter');
+    await expect(meet).toHaveText('Open the meeting', { timeout: READ_BUDGET });
+    await expect(meet).toHaveAttribute('data-foreign-meet', new RegExp(id));
+    await meet.click();
+    await expect(page.getByRole('dialog', { name: TITLE })).toBeVisible({ timeout: READ_BUDGET });
+    expect(filesWith(state().vault, 'Contoso')).toHaveLength(1);
+  } finally {
+    removeFile(made);
+  }
+  expect(await violations(page)).toEqual([]);
+  expect(problems).toEqual([]);
+});

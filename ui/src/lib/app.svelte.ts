@@ -214,6 +214,7 @@ import {
   wallTime,
   type MeetingForm,
   type MeetingPreview,
+  type MeetingFill,
 } from './meetings';
 import {
   DEFAULT_SHORTCUTS,
@@ -2362,7 +2363,7 @@ export class App {
   }
 
   /** Open the form of a new meeting, for the tasks named (the task of a detail is filled in). */
-  openMeetingForm(opts: { tasks?: string[]; area?: string; date?: string; time?: string; duration?: string; allDay?: boolean } = {}): void {
+  openMeetingForm(opts: MeetingFill = {}): void {
     if (this.refusedReadOnly()) return;
     if (this.phase !== 'ready' || !this.canMakeMeetings) return;
     const tasks = opts.tasks ?? [];
@@ -2373,6 +2374,9 @@ export class App {
     if (opts.time !== undefined) form.time = opts.time;
     if (opts.duration !== undefined) form.duration = opts.duration;
     if (opts.allDay === true) form.allDay = true;
+    if (opts.title !== undefined) form.title = opts.title;
+    if (opts.online !== undefined) form.online = opts.online;
+    if (opts.source !== undefined) form.source = opts.source;
     this.meetingDraft = form;
   }
 
@@ -2413,6 +2417,29 @@ export class App {
     } catch (error) {
       if (error instanceof ApiError && error.status === 400) return { kind: 'refused', message: error.message };
       return { kind: 'unknown' };
+    }
+  }
+
+  /** The engine keeps which appointment of another program a meeting was made from, and finds it again. */
+  get canTakeMeetings(): boolean {
+    return this.canMakeMeetings && this.can('meeting_source');
+  }
+
+  /**
+   * The meeting that was made from appointment `source` (`<uid>:<day>`), anywhere in the vault, or null. The engine is
+   * asked with a dry run of `meeting_new`: it answers `exists` and names the meeting. An answer that says neither is
+   * null as well: the form asks again before anything is written.
+   */
+  async meetingOfSource(source: string, date: string): Promise<string | null> {
+    if (!this.canTakeMeetings) return null;
+    const op = meetingNewOp({ ...emptyMeetingForm(this.meetingArea([]), this.wallNow()), title: 'x', date, allDay: true, source }, this.lang);
+    try {
+      const result = await this.env.hub.ops({ client_op_id: this.opId(), dry_run: true, ops: [op] });
+      const error = result.results[0]?.error;
+      const id = error?.code === 'exists' ? (error.details as { id?: unknown } | undefined)?.id : undefined;
+      return typeof id === 'string' ? id : null;
+    } catch {
+      return null;
     }
   }
 

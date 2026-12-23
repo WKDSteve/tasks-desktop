@@ -2,7 +2,7 @@
 // comes from outside), only an https link is one, and what a new source has to look like. Every name is invented.
 import { describe, expect, it } from 'vitest';
 import type { TimeEntryItem } from './contract';
-import { foreignByDay, formOfEvent, originOf, parseCalendarEvents, parseCalendars, parseHidden, safeLink, serializeHidden, sourceProblem, takenKeys, takeProblem } from './foreignCalendars';
+import { foreignByDay, formOfEvent, meetingOfEvent, originOf, parseCalendarEvents, parseCalendars, parseHidden, safeLink, serializeHidden, sourceProblem, takenKeys, takeProblem } from './foreignCalendars';
 import { foreignLabel } from './foreignTexts';
 
 const entry = (more: Record<string, unknown> = {}) => ({ key: 'h-1:2026-03-02', date: '2026-03-02', start: '09:00', end: '10:30', type: 'work', title: 'Planning', ...more });
@@ -111,5 +111,19 @@ describe('an entry made from an event', () => {
   it('needs a time with an end', () => {
     const [day, open, plain] = eventsOf([entry({ key: 'd', all_day: true }), entry({ key: 'o', end: undefined }), entry({ key: 'p' })]);
     expect([takeProblem(day!), takeProblem(open!), takeProblem(plain!)]).toEqual(['all_day', 'no_end', null]);
+  });
+});
+
+describe('the meeting made from an event', () => {
+  it('takes the title, the time, the length, the link and the key it is found by', () => {
+    const [e] = eventsOf([entry({ link: 'https://teams.example.com/l/1' })]);
+    expect(meetingOfEvent(e!)).toEqual({ title: 'Planning', date: '2026-03-02', allDay: false, time: '09:00', duration: '90m', online: 'https://teams.example.com/l/1', source: 'h-1:2026-03-02' });
+  });
+
+  it('is a whole day for one, up to midnight, and keeps the length of the form for one without an end', () => {
+    const [day, late, open] = eventsOf([entry({ all_day: true, start: undefined, end: undefined }), entry({ start: '22:30', end: '24:00' }), entry({ end: undefined })]);
+    expect(meetingOfEvent(day!)).toEqual({ title: 'Planning', date: '2026-03-02', allDay: true, online: '', source: 'h-1:2026-03-02' });
+    expect(meetingOfEvent(late!)).toMatchObject({ time: '22:30', duration: '90m' });
+    expect(meetingOfEvent(open!)).not.toHaveProperty('duration');
   });
 });

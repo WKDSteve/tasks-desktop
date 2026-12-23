@@ -51,6 +51,21 @@ export interface MeetingForm {
   prep?: boolean;
   /** `overlap: ok`: the meeting may share its time with another one (capability `meeting_overlap_ok`). */
   overlapOk?: boolean;
+  /** The outside appointment it is taken over from, as the calendar reader keys it (capability `meeting_source`). */
+  source?: string;
+}
+
+/** What a new form can be opened with: a day (a time, a length) of the calendar, or an appointment of another program. */
+export interface MeetingFill {
+  tasks?: string[];
+  area?: string;
+  date?: string;
+  time?: string;
+  duration?: string;
+  allDay?: boolean;
+  title?: string;
+  online?: string;
+  source?: string;
 }
 
 /**
@@ -180,6 +195,7 @@ export function meetingFields(form: MeetingForm): Record<string, unknown> {
     if (form.except?.length) fields.except = [...form.except];
   }
   if (form.overlapOk) fields.overlap = 'ok';
+  if (form.source) fields.source = form.source;
   return fields;
 }
 
