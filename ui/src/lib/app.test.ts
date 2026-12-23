@@ -667,6 +667,33 @@ describe('App', () => {
     app.stop();
   });
 
+  it('a link into the drawn page, before the list is read, opens its task once the list is there; one chosen by hand meanwhile wins', async () => {
+    const { app, hub } = make({ token: 't' });
+    hub.doc = snapshot([task('pub/a'), task('pub/b')], 'rev:1');
+    expect(app.awaitOpen('pub/b')).toBe(true);
+    await app.start(null);
+    expect(app.selectedId).toBe('pub/b');
+    // a link to a task the list has not: told gone, no wait
+    expect(app.awaitOpen('pub/gone')).toBe(false);
+    // chosen by hand while a link waits: the link does not take the place over later
+    const other = make({ token: 't' });
+    other.hub.doc = snapshot([task('pub/a'), task('pub/b')], 'rev:1');
+    expect(other.app.awaitOpen('pub/b')).toBe(true);
+    other.app.select('pub/a');
+    await other.app.start(null);
+    expect(other.app.selectedId).toBe('pub/a');
+    // a place that waits for nothing lets go of the one before
+    const third = make({ token: 't' });
+    third.hub.doc = snapshot([task('pub/a'), task('pub/b')], 'rev:1');
+    third.app.awaitOpen('pub/b');
+    third.app.awaitOpen(null);
+    await third.app.start(null);
+    expect(third.app.selectedId).toBeNull();
+    app.stop();
+    other.app.stop();
+    third.app.stop();
+  });
+
   it('takes the filter the address names over the remembered one, and keeps the remembered one when it names none', () => {
     const prefs = new Map<string, string>();
     const first = make({ prefs });

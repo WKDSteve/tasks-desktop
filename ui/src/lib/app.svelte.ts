@@ -6635,6 +6635,24 @@ export class App {
   /** The task the address named open in its view (`#view=list&open=<id>`, history.ts), waiting for the list. */
   #openRoute: string | null = null;
 
+  /** The task of #openRoute that came with a link into the shown page (`awaitOpen`), not with the start. */
+  #awaitedRoute: string | null = null;
+
+  /**
+   * A link `#view=…&open=<id>` came into the page that is drawn already, and the task is not in the list: when the list
+   * has not been read yet, the task is opened as soon as it is (true); with the list read, it is gone, and nothing waits
+   * (false). `null` lets go of what waited: a place come to by other ways opens no task of an earlier link later.
+   */
+  awaitOpen(id: string | null): boolean {
+    if (this.#awaitedRoute !== null && this.#openRoute === this.#awaitedRoute) this.#openRoute = null;
+    this.#awaitedRoute = null;
+    if (id === null || this.tasks.some((t) => t.id === id)) return false;
+    if (this.phase === 'ready' && this.cachedAt === null) return false;
+    this.#openRoute = id;
+    this.#awaitedRoute = id;
+    return true;
+  }
+
   /**
    * The address named a place (a reload, a copied address, a link opened in a new tab): the page opens on its view,
    * with its task open as soon as the list has it.
@@ -7938,6 +7956,8 @@ export class App {
 
   select(id: string | null): void {
     this.selectedId = id;
+    // a task chosen by hand is the person's place: a task a link waits to open does not take it over later
+    if (id !== null && this.#awaitedRoute !== null && id !== this.#awaitedRoute) this.awaitOpen(null);
     if (id === null) {
       // A window of one task that lets go of its task is a page of views again: the next task chosen there opens in a
       // float over its view, not alone in place of it.

@@ -169,6 +169,11 @@ export interface HistoryApp {
   /** Whether the view changed by a fall back of the start (a view this engine cannot show) since the last call. */
   takeFallBack?(): boolean;
   select(id: string | null): void;
+  /**
+   * The task of a place is not in the list: when the list is not read yet it is opened once it is (true). Called with
+   * `null` for a place that waits for no task. A page without it leaves such a place as the view alone.
+   */
+  awaitOpen?(id: string | null): boolean;
   peek(id: string): void;
   closePeek(): void;
 }
@@ -228,6 +233,8 @@ export function installAppHistory(
   timers: HistoryTimers = windowTimers,
 ): AppHistory {
   let last: Place | null = null;
+  /** A link's task is awaited: when it opens, the entry of the link takes it (it is no new step). */
+  let waiting = false;
   /** A change of the filter waiting to be written into the entry of the place. */
   let settling: unknown = null;
   const settle = (): void => {
@@ -250,6 +257,10 @@ export function installAppHistory(
       // A task that is gone cannot be opened: the place is the view alone, and takes the entry it came from.
       const open = place.selectedId !== null && app.tasks.some((t) => t.id === place.selectedId);
       app.select(open ? place.selectedId : null);
+      // A link with a task the list does not have yet (it is being read): the task opens when the list is there.
+      const awaiting = !open && place.selectedId !== null && (app.awaitOpen?.(place.selectedId) ?? false);
+      if (!awaiting) app.awaitOpen?.(null);
+      waiting = awaiting;
       // Back closes the popup of the place it leaves, Forward opens it again.
       const peek = open && place.peek === true;
       if (peek && place.selectedId !== null) app.peek(place.selectedId);
@@ -299,7 +310,9 @@ export function installAppHistory(
         now.selectedId === null &&
         last.view === now.view &&
         !app.tasks.some((t) => t.id === last?.selectedId);
-      nav.record(now, vanished || fellBack ? { replace: true } : undefined);
+      const arrived = waiting && now.selectedId !== null && last !== null && last.view === now.view;
+      if (arrived || now.selectedId === null) waiting = waiting && now.selectedId === null;
+      nav.record(now, vanished || fellBack || arrived ? { replace: true } : undefined);
       last = now;
     },
     stop: () => {

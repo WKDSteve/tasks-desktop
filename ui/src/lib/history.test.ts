@@ -264,6 +264,40 @@ describe('installAppHistory', () => {
     expect([app.view, app.selectedId, app.peeking]).toEqual(['plan', null, false]);
   });
 
+  it('a place with a task the list does not have yet waits for it, and the task takes the entry of the link', () => {
+    const tb = tab();
+    const app = fakeApp(['a/late']);
+    const asked: (string | null)[] = [];
+    let read = true;
+    app.awaitOpen = (id) => {
+      asked.push(id);
+      return id !== null && !read;
+    };
+    const h = installAppHistory(app, tb);
+    h.sync();
+    app.view = 'list';
+    app.select('a/late');
+    h.sync();
+    app.view = 'plan';
+    app.select(null);
+    h.sync();
+    // Back to the place with its task, while the list is not read (a page that starts again): the view is shown
+    // and the task is awaited
+    read = false;
+    app.ids = [];
+    tb.go(-1);
+    expect(asked.at(-1)).toBe('a/late');
+    expect([app.view, app.selectedId]).toEqual(['list', null]);
+    // The list is read and the task opens: the entry takes it, it is no new step
+    read = true;
+    app.ids = ['a/late'];
+    app.select('a/late');
+    const at = tb.at;
+    h.sync();
+    expect(tb.at).toBe(at);
+    expect(tb.entries[tb.at]).toMatchObject({ state: { view: 'list', selectedId: 'a/late' } });
+  });
+
   it('Back reaches every view of the page (abnahme, stats and views were skipped)', () => {
     const t = tab();
     const app = fakeApp([]);
