@@ -19,13 +19,14 @@ export interface FinishedRead {
 
 /**
  * The entries once each. A task finished while the pages are read moves the list on, so the entry at the edge of a page
- * comes on the next one again; the views key their lists by `id` and day. First come, first kept.
+ * comes on the next one again; what is read twice is the same file of the same task and day. First come, first kept.
  */
-export function uniqueFinished<T extends { id: string; done?: string }>(items: readonly T[]): T[] {
+export function uniqueFinished<T extends { id: string; done?: string; file?: string }>(items: readonly T[]): T[] {
   const seen = new Set<string>();
   const out: T[] = [];
   for (const item of items) {
-    const key = `${item.id}:${item.done}`;
+    // the same task finished twice is two files, also on one day: those stay
+    const key = `${item.id}:${item.done}:${item.file}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item);

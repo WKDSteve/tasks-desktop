@@ -17,6 +17,11 @@ describe('the pages of the finished tasks', () => {
     expect(got?.total).toBe(3);
   });
 
+  it('keeps a task finished twice on one day, which are two files', () => {
+    const other = { ...item('a/x'), file: 'other/2026-12-01_x.md' };
+    expect(uniqueFinished([item('a/x'), other, item('a/x')]).map((i) => i.file)).toEqual(['a/x.md', 'other/2026-12-01_x.md']);
+  });
+
   it('keeps the same task finished on two days (it was opened again), as the views key by id and day', () => {
     expect(uniqueFinished([item('a/x', '2026-11-01'), item('a/x', '2026-12-01'), item('a/x', '2026-12-01')]).map((i) => i.done)).toEqual(['2026-11-01', '2026-12-01']);
   });
