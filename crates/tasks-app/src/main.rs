@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use tasks_app::window::{self, Shell, MAIN};
+use tasks_app::window::{self, bring_main, Reopen, Shell, MAIN};
 use tasks_app::{hub, mode, script, Mode, SMOKE_LIMIT};
 use tauri::Manager;
 
@@ -66,14 +66,15 @@ fn run(program: PathBuf, smoke: bool) -> i32 {
     let keep = tasks_app::keep(&tasks_hub::config::Env::from_process(), smoke);
     // One shell: a second start focuses the window of the first and ends. Not for `--smoke` and not for a run with a
     // config folder of its own (`tasks_app::keep`): it would focus the person's shell and say nothing of its own window.
+    let reopen = Reopen {
+        program: program.clone(),
+        profile: keep.webview.clone(),
+    };
     if keep.single_instance {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            if let Some(main) = app.get_webview_window(MAIN) {
-                let _ = main.unminimize();
-                let _ = main.show();
-                let _ = main.set_focus();
-            }
-        }));
+        let again = reopen.clone();
+        builder = builder.plugin(tauri_plugin_single_instance::init(
+            move |app, _argv, _cwd| bring_main(app, &again),
+        ));
     }
     // Size and place from the last time, for `main` only: a detached window opens where the page asked for it. Not for
     // a test run (`tasks_app::keep`): it would move the person's window.
@@ -93,7 +94,15 @@ fn run(program: PathBuf, smoke: bool) -> i32 {
                 probe(main);
             }
             if keep.tray {
-                tasks_app::tray::install(app.handle())?;
+                // The tray is a help, not a condition: a shell whose symbol cannot be made (no notification area; on Linux
+                // no libayatana-appindicator, which the tray library loads at run time and panics without) runs on without
+                // it.
+                let handle = app.handle().clone();
+                if let Err(why) =
+                    tasks_app::tray::attempt(move || tasks_app::tray::install(&handle, reopen))
+                {
+                    eprintln!("tasks-app: no tray: {why}");
+                }
             }
             Ok(())
         })

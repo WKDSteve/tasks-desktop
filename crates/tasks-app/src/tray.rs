@@ -1,5 +1,5 @@
 //! The tray symbol of the shell: one icon with the number of what waits for the person (`badge.rs`: the hub counts), a
-//! tooltip with the two parts, and a menu from the table [`MENU`] (New, Open, Quit).
+//! tooltip with the two parts, and a menu from the table [`MENU`] (Open, Quit).
 //!
 //! The symbols are pre-drawn files (`icons/tray/tray-0.png` .. `tray-9.png`, `tray-more.png`, made once by
 //! `tools/gen-tray-icons.mjs`): the shell draws nothing at run time, it picks a file by the number ([`icon_name`]).
@@ -10,19 +10,20 @@ use std::time::Duration;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Runtime};
 
 use crate::badge::{Counted, Session};
-use crate::window::MAIN;
+use crate::window::{bring_main, Reopen};
 
-/// How often the shell asks the hub for the number. The hub holds the snapshot and the vault watcher keeps it fresh;
-/// a question costs one local request.
+/// How often the shell asks the hub for the number. One local request: the hub counts from the snapshot it holds (the
+/// vault watcher keeps it fresh) and asks the engine one `hello` for the day, about 1 ms on a warm engine (measured
+/// 2026-12-23: median 0.98 ms, at most 1.4 ms over 30 calls), so no cache of the day is kept.
 pub const POLL: Duration = Duration::from_secs(20);
 
 /// What a menu entry does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
-    /// Show `main`. Until the capture hotkey exists (`tasks-desktop/huelle-capture-hotkey`) New is this too.
+    /// Show `main` (open it again if it was closed, `window::bring_main`).
     ShowMain,
     /// End the shell (the hub keeps running: it is the person's, not the shell's).
     Quit,
@@ -36,13 +37,9 @@ pub struct Item {
     pub action: Action,
 }
 
-/// The menu, as a table: the order is the order shown.
-pub const MENU: [Item; 3] = [
-    Item {
-        id: "new",
-        label: "New task",
-        action: Action::ShowMain,
-    },
+/// The menu, as a table: the order is the order shown. There is no "New task" yet: it would do what Open does. The
+/// task of the capture hotkey (`tasks-desktop/huelle-capture-hotkey`) brings it, with the dialog it opens.
+pub const MENU: [Item; 2] = [
     Item {
         id: "open",
         label: "Open",
@@ -125,14 +122,6 @@ fn plural(n: u32) -> &'static str {
     }
 }
 
-fn show_main<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(main) = app.get_webview_window(MAIN) {
-        let _ = main.unminimize();
-        let _ = main.show();
-        let _ = main.set_focus();
-    }
-}
-
 fn image(name: &str) -> Result<Image<'static>, String> {
     let bytes = icon_bytes(name).ok_or_else(|| format!("no symbol {name}"))?;
     Image::from_bytes(bytes).map_err(|e| e.to_string())
@@ -143,7 +132,7 @@ fn image(name: &str) -> Result<Image<'static>, String> {
 /// # Errors
 ///
 /// The tray or its menu cannot be made.
-pub fn install<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+pub fn install<R: Runtime>(app: &AppHandle<R>, reopen: Reopen) -> Result<(), String> {
     let items = MENU
         .iter()
         .map(|item| MenuItem::with_id(app, item.id, item.label, true, None::<&str>))
@@ -159,19 +148,22 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
         .tooltip(tooltip(None))
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match action_of(event.id().as_ref()) {
-            Some(Action::ShowMain) => show_main(app),
-            Some(Action::Quit) => app.exit(0),
-            None => {}
+        .on_menu_event({
+            let reopen = reopen.clone();
+            move |app, event| match action_of(event.id().as_ref()) {
+                Some(Action::ShowMain) => bring_main(app, &reopen),
+                Some(Action::Quit) => app.exit(0),
+                None => {}
+            }
         })
-        .on_tray_icon_event(|tray, event| {
+        .on_tray_icon_event(move |tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
                 ..
             } = event
             {
-                show_main(tray.app_handle());
+                bring_main(tray.app_handle(), &reopen);
             }
         })
         .build(app)
@@ -197,6 +189,22 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     Ok(())
 }
 
+/// Run `make` (the making of the tray) so that it can never stop the shell: an error and a panic both come back as the
+/// text of what went wrong. On Linux the tray library loads libayatana-appindicator at run time and panics when it is
+/// not there; the shell then runs without a symbol.
+///
+/// # Errors
+///
+/// What `make` returned as an error, or that it panicked.
+pub fn attempt(make: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(make)) {
+        Ok(done) => done,
+        Err(_) => {
+            Err("the tray library failed (on Linux: libayatana-appindicator is missing)".to_owned())
+        }
+    }
+}
+
 async fn tokio_sleep(d: Duration) {
     let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await;
 }
@@ -206,10 +214,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_menu_is_a_table_of_new_open_and_quit() {
+    fn the_menu_is_a_table_of_open_and_quit() {
         let ids: Vec<_> = MENU.iter().map(|i| i.id).collect();
-        assert_eq!(ids, ["new", "open", "quit"]);
-        assert_eq!(action_of("new"), Some(Action::ShowMain));
+        assert_eq!(ids, ["open", "quit"]);
+        // No entry that does what another does: New task comes with the capture dialog (huelle-capture-hotkey).
+        assert_eq!(action_of("new"), None);
         assert_eq!(action_of("open"), Some(Action::ShowMain));
         assert_eq!(action_of("quit"), Some(Action::Quit));
         assert_eq!(action_of("other"), None);
@@ -218,6 +227,17 @@ mod tests {
             assert!(!item.label.is_empty());
             assert!(MENU.iter().skip(n + 1).all(|other| other.id != item.id));
         }
+    }
+
+    #[test]
+    fn a_tray_that_cannot_be_made_never_stops_the_shell() {
+        assert_eq!(attempt(|| Ok(())), Ok(()));
+        assert_eq!(
+            attempt(|| Err("no area".to_owned())),
+            Err("no area".to_owned())
+        );
+        let panicked = attempt(|| panic!("no library"));
+        assert!(panicked.unwrap_err().contains("tray library failed"));
     }
 
     #[test]

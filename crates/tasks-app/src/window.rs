@@ -63,6 +63,68 @@ pub fn open_main<R: Runtime, M: Manager<R>>(
         .map_err(|e| format!("the window cannot be opened: {e}"))
 }
 
+/// What the shell needs to open `main` again: the hub program to ask for a code, and the WebView2 profile (`open_main`).
+#[derive(Debug, Clone)]
+pub struct Reopen {
+    pub program: std::path::PathBuf,
+    pub profile: Option<std::path::PathBuf>,
+}
+
+/// What bringing `main` forward comes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Front {
+    /// `main` is there (maybe hidden or minimised): show it and focus it.
+    Show,
+    /// `main` was closed while a detached window keeps the shell alive: open it again on the hub.
+    Reopen,
+}
+
+/// What to do for the person who asks for the window (a second start, the tray): `main` if it is there, else a new one.
+#[must_use]
+pub fn front(main_open: bool) -> Front {
+    if main_open {
+        Front::Show
+    } else {
+        Front::Reopen
+    }
+}
+
+/// Bring the window `main` forward, or open it again when it was closed (the shell lives on in a detached window). The
+/// hub is asked for a new code first, as at the start, so this may take a moment; a failure is said on stderr.
+pub fn bring_main<R: Runtime>(app: &AppHandle<R>, reopen: &Reopen) {
+    match front(app.get_webview_window(MAIN).is_some()) {
+        Front::Show => {
+            if let Some(main) = app.get_webview_window(MAIN) {
+                let _ = main.unminimize();
+                let _ = main.show();
+                let _ = main.set_focus();
+            }
+        }
+        Front::Reopen => {
+            let app = app.clone();
+            let reopen = reopen.clone();
+            tauri::async_runtime::spawn(async move {
+                let made = async {
+                    let (port, code) = crate::hub::prepare(&reopen.program).await?;
+                    open_main(
+                        &app,
+                        Shell { port, smoke: false },
+                        &code,
+                        reopen.profile.as_deref(),
+                    )
+                }
+                .await;
+                match made {
+                    Ok(main) => {
+                        let _ = main.set_focus();
+                    }
+                    Err(why) => eprintln!("tasks-app: the window cannot be opened again: {why}"),
+                }
+            });
+        }
+    }
+}
+
 /// A window the page asked for: on the origin of the hub, the same profile as `main` (its session reaches it: the copy
 /// of the session storage a new window gets, or `appkit-ui/handoff`), no code of its own.
 fn open_detached<R: Runtime>(
@@ -156,4 +218,15 @@ fn open_in_browser(link: String) {
             eprintln!("the browser did not open {link}: {why}");
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_closed_main_is_opened_again_and_an_open_one_is_shown() {
+        assert_eq!(front(true), Front::Show);
+        assert_eq!(front(false), Front::Reopen);
+    }
 }
