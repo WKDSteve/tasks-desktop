@@ -10,6 +10,7 @@
   import type { App } from '../lib/app.svelte';
   import type { Key } from '../lib/i18n';
   import type { FinishedItem, LearnHistory, Paths } from '../lib/contract';
+  import { uniqueFinished } from '../lib/finishedRead';
   import type { ViewTables } from '../lib/export';
   import Info from 'appkit-ui/Info.svelte';
   import LearnScopeNote from './LearnScopeNote.svelte';
@@ -169,7 +170,7 @@
       out.push(...answer.items);
       if (answer.items.length < FINISHED_PAGE || out.length >= answer.total) break;
     }
-    return out;
+    return uniqueFinished(out);
   }
 
   // The area filter of the page (lib/learnScope.ts): the paths of its areas, and of the series the figures of those

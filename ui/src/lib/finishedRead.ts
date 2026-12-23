@@ -17,6 +17,22 @@ export interface FinishedRead {
   total: number;
 }
 
+/**
+ * The entries once each. A task finished while the pages are read moves the list on, so the entry at the edge of a page
+ * comes on the next one again; the views key their lists by `id` and day. First come, first kept.
+ */
+export function uniqueFinished<T extends { id: string; done?: string }>(items: readonly T[]): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const item of items) {
+    const key = `${item.id}:${item.done}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
 /** Read the finished tasks of `query`, page by page; null when the reader failed before the first page or was aborted. */
 export async function readFinished(
   read: (query: FinishedQuery, signal?: AbortSignal) => Promise<Finished>,
@@ -40,7 +56,7 @@ export async function readFinished(
     offset = doc.next_offset;
   }
   if (signal.aborted || total === null) return null;
-  return { items, total };
+  return { items: uniqueFinished(items), total };
 }
 
 /**

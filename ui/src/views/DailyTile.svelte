@@ -33,6 +33,7 @@
   } from '../lib/daily';
   import { dailyPng, printDaily, saveBlob, type DailyRow } from '../lib/dailyExport';
   import { narrows } from '../lib/filter';
+  import { uniqueFinished } from '../lib/finishedRead';
   import { translate, type Key } from '../lib/i18n';
   import DailyList, { type DailyGroup } from './DailyList.svelte';
 
@@ -114,7 +115,7 @@
         const page = await app.finished({ ...asked, limit: FINISHED_PAGE, offset }, signal);
         all = all ? { ...all, items: [...all.items, ...page.items] } : page;
         offset += FINISHED_PAGE;
-        if (page.items.length < FINISHED_PAGE || offset >= Math.min(page.total, FINISHED_READ)) return all;
+        if (page.items.length < FINISHED_PAGE || offset >= Math.min(page.total, FINISHED_READ)) return { ...all, items: uniqueFinished(all.items) };
       }
     } catch {
       return null;
