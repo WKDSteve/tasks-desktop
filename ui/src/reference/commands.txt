@@ -321,6 +321,15 @@ commands:
                                           state (tagged, due, open, unchecked), the tag that fulfils it and the tag to
                                           make, from the tags of the checkout $REPOS_DIR/<repo> (or --repos-dir);
                                           no checkout is `unchecked` (json: the tasks.release_state document)
+  merge <target-id>|--new=<area> "<title>" <id> <id> ... [--dry-run] [--by=name] [--force --note=text] [--no-index]
+                                          fold acceptance tasks into one collection round (a Sammel-Runde): their
+                                          `## Akzeptanz` goes under `### <title>` with its origin, others waiting on
+                                          them wait on the round, they are finished into it (`done_in`, the plans
+                                          stay open) and each plan gets a note. Everything is judged before anything
+                                          is written; a refusal (sheet, folder, blocked, foreign claim, blocks another
+                                          task, last task of a plan) says why and writes nothing; --force passes the
+                                          claim and the blocker only with --note=. The same call again continues one
+                                          that stopped half way
   release <key> [--dry-run]               bring back what waited for <key>: every parked task with waits_for=<key>
                                           gets status open and loses the key; --dry-run only names the tasks
   answer <area>/<slug> <q1|#n> <n|clear>  answer a question of the `## Offene Fragen` section: tick option n (1-based),

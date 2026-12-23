@@ -24,11 +24,18 @@ export interface Judged {
   changed: number;
 }
 
+/** Whether the engine put the version of the task on its findings (capability `check_etag`): then a finding brings its own ground. */
+export function carriesEtag(findings: readonly Finding[]): boolean {
+  return findings.some((f) => f.etag !== undefined);
+}
+
 /**
  * Judge the findings against the tasks as they are now. A finding about a task the check knew: it holds while the
  * task has the same version, is stale when the version changed, and is dropped when the task is gone (finished,
- * moved). A finding about something the snapshot does not list (the index, the Backlog, a plan file, an unlisted
- * task) has no version to judge by: it stands as a finding of the time the check was made.
+ * moved). The version it is judged by is the one the finding itself carries (`etag`, the task as the check read it);
+ * only a finding without one falls back to the list the page read at the time (`ground`), which may be a later read
+ * than the check. A finding about something neither knows (the index, the Backlog, a plan file, an unlisted task) has
+ * no version to judge by: it stands as a finding of the time the check was made.
  */
 export function judgeFindings(findings: readonly Finding[], ground: Ground, tasks: readonly TaskEntry[]): Judged {
   const now = groundOf(tasks);
@@ -36,14 +43,15 @@ export function judgeFindings(findings: readonly Finding[], ground: Ground, task
   const stale: Finding[] = [];
   const changed = new Set<string>();
   for (const f of findings) {
-    if (f.id === undefined || !ground.has(f.id)) {
+    const base = f.id === undefined ? undefined : (f.etag ?? ground.get(f.id));
+    if (f.id === undefined || base === undefined) {
       valid.push(f);
       continue;
     }
     const version = now.get(f.id);
     if (version === undefined) {
       changed.add(f.id);
-    } else if (version === ground.get(f.id)) {
+    } else if (version === base) {
       valid.push(f);
     } else {
       stale.push(f);

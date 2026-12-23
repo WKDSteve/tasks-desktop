@@ -85,6 +85,9 @@ const pick = (result: unknown): void => {
   });
 };
 
+/** The entry of an id: found by comparing, not by a selector (an id is a heading of a document and may hold quotes). */
+const entry = (root: HTMLElement, id: string): HTMLElement =>
+  [...root.querySelectorAll<HTMLElement>('[data-lookup-item]')].find((b) => b.dataset.lookupItem === id)!;
 const items = (root: HTMLElement): string[] => [...root.querySelectorAll<HTMLElement>('[data-lookup-item]')].map((b) => b.dataset.lookupItem!);
 const type = (root: HTMLElement, text: string): void => {
   const input = root.querySelector<HTMLInputElement>('[data-lookup-search]')!;
@@ -154,7 +157,7 @@ describe('the page Look up', () => {
   it('draws a document as Markdown and shows it as written on the switch', async () => {
     const root = await show();
     const first = items(root).find((id) => id.startsWith('workflows:'))!;
-    click(root.querySelector(`[data-lookup-item="${first}"]`)!);
+    click(entry(root, first));
     const reader = root.querySelector<HTMLElement>(`[data-lookup-text="${first}"]`)!;
     expect(reader.tagName).toBe('DIV');
     expect(reader.querySelector('script, iframe')).toBeNull();
@@ -171,7 +174,7 @@ describe('the page Look up', () => {
     // a section that names a tag in a code fence or a link must come out as text
     click(root.querySelector('[data-lookup-source=editor]')!);
     for (const id of items(root).slice(0, 25)) {
-      click(root.querySelector(`[data-lookup-item="${id}"]`)!);
+      click(entry(root, id));
       expect(root.querySelector('[data-lookup-reader] script')).toBeNull();
       expect(root.querySelector('[data-lookup-reader] [onclick], [data-lookup-reader] [onerror]')).toBeNull();
     }
