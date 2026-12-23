@@ -128,4 +128,9 @@ return {
     title = "The tab Documents: the reports and the reference works of the vault in their views, filtered by area, month and words; a document read with the references the engine names as links to tasks, other documents and files, Back; the files of a document in the file view (CSV as a table, JSON coloured, a picture, a PDF or an HTML file only into a new tab), code blocks coloured",
     docs = "README.md",
   },
+  {
+    id = "tasks.web-rules",
+    title = "The page keeps the web rules of its controls: 24 px under a mouse, 44 px under a finger, fields of 16 px in the detail and the vaults dialog, translate=no on commands, keys and ids",
+    docs = "README.md",
+  },
 }
