@@ -147,6 +147,8 @@ test('a meeting is made with a participant, moved by a key and dragged to the ne
   await open.focus();
   await page.keyboard.press('Shift+ArrowDown');
   await expect.poll(() => timeOf(page, FILE), { timeout: 15_000 }).toBe('10:15');
+  // the page takes a drag only when the write of the key is over: the grid says it is busy until then
+  await expect(grid).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
 
   // dragged with the grid of an hour: 40 minutes down is the next full hour
   await page.locator('[data-calendar-step]').selectOption('hour');

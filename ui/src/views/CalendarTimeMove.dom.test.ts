@@ -265,3 +265,17 @@ describe('a calendar entry moved in the hour grid', () => {
     expect(sent(m)).toEqual([]);
   });
 });
+
+describe('the grid of the week while a write is on its way', () => {
+  it('says so with aria-busy, so that a test or a reader of the screen waits for the end before it moves again', async () => {
+    const { m, root } = await week();
+    const grid = root.querySelector<HTMLElement>('[data-timegrid="week"]')!;
+    expect(grid.getAttribute('aria-busy')).toBe('false');
+    m.app.saving = true;
+    await settle();
+    expect(grid.getAttribute('aria-busy')).toBe('true');
+    m.app.saving = false;
+    await settle();
+    expect(grid.getAttribute('aria-busy')).toBe('false');
+  });
+});

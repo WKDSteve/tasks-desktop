@@ -485,7 +485,7 @@
   <span class="span" data-span>{of.at}{#if of.length !== ''}{' '}<DurationMark {app} />{of.length}{/if}</span>
 {/snippet}
 
-<div class="timegrid" class:day={single} bind:this={root} data-timegrid={single ? 'day' : 'week'}>
+<div class="timegrid" class:day={single} bind:this={root} data-timegrid={single ? 'day' : 'week'} aria-busy={app.saving}>
   <div class="head" style:grid-template-columns={columns}>
     <span></span>
     {#each days as day (day)}
