@@ -7,7 +7,7 @@ describe('timeTypes', () => {
   it('groups the types by the categories of the engine, the rest last', () => {
     const groups = typeGroups(FALLBACK_BOOK);
     expect(groups.map((g) => g.category)).toEqual(['work_time', 'break', 'absence', null]);
-    expect(groups[0]!.types.map((x) => x.name)).toEqual(['work', 'meeting', 'customer_call', 'internal_call', 'online_meeting', 'training', 'online_training']);
+    expect(groups[0]!.types.map((x) => x.name)).toEqual(['work', 'meeting', 'customer_call', 'internal_call', 'online_meeting', 'training', 'online_training', 'administrative']);
     expect(groups[1]!.types.map((x) => x.name)).toEqual(['break', 'lunch_break']);
     expect(groups[2]!.types.map((x) => x.name)).toEqual(['absence', 'pto', 'vacation', 'paid_absence', 'unpaid']);
     expect(groups[3]!.types.map((x) => x.name)).toEqual(['away', 'travel', 'note']);
@@ -44,6 +44,20 @@ describe('timeTypes', () => {
       expect(typeLabel(FALLBACK_BOOK, name, 'en')).toBe(english);
       expect(MARKED_TYPES.has(name)).toBe(true);
     }
+  });
+
+  it('knows administrative work as work time with its own mark, and does not offer it when the engine does not list it', () => {
+    expect(countsAsWork(FALLBACK_BOOK, 'administrative')).toBe(true);
+    expect(reducesTarget(FALLBACK_BOOK, 'administrative')).toBe(false);
+    expect(colourClass(FALLBACK_BOOK, 'administrative')).toBe('tc-work_time');
+    expect(typeLabel(FALLBACK_BOOK, 'administrative', 'de')).toBe('Administratives');
+    expect(typeLabel(FALLBACK_BOOK, 'administrative', 'en')).toBe('Administrative');
+    expect(MARKED_TYPES.has('administrative')).toBe(true);
+    expect(LEARNING_TYPES.has('administrative')).toBe(false);
+    // an engine that lists its types without the new one: the page shows what the engine lists, so saving never names it
+    const older = bookOf({ time_types: FALLBACK_BOOK.types.filter((x) => x.name !== 'administrative') });
+    expect(typeGroups(older)[0]!.types.map((x) => x.name)).not.toContain('administrative');
+    expect(typeLabel(older, 'administrative', 'de')).toBeNull();
   });
 
   it('knows private study time by the id of an entry, not by an area of that name', () => {

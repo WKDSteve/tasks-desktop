@@ -16,6 +16,7 @@ const viewsDe: Record<ViewKey, string> = {
   'time.mark.online_meeting': 'O',
   'time.mark.training': 'W',
   'time.mark.online_training': 'OW',
+  'time.mark.administrative': 'AD',
   'time.mark.break': 'P',
   'time.mark.lunch_break': 'L',
   'time.mark.absence': 'A',

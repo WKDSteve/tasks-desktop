@@ -17,6 +17,7 @@ const viewsEn = {
   'time.mark.online_meeting': 'O',
   'time.mark.training': 'T',
   'time.mark.online_training': 'OT',
+  'time.mark.administrative': 'AD',
   'time.mark.break': 'B',
   'time.mark.lunch_break': 'L',
   'time.mark.absence': 'A',

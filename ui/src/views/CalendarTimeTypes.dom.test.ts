@@ -111,6 +111,7 @@ describe('the types of the layer time', () => {
       'Online-Meeting',
       'Weiterbildung',
       'Online-Weiterbildung',
+      'Administratives',
     ]);
     expect([...groups[1]!.querySelectorAll('option')].map((o) => o.value)).toEqual(['break', 'lunch_break']);
   });
