@@ -7,9 +7,9 @@ import { carriesEtag, findingsByTask, groundOf, judgeFindings, type Finding, typ
 import type { TaskEntry } from '../contract';
 import { translate, type Lang } from '../i18n';
 
-/** The pause between two looks for a check the hub started by itself, and how many looks. */
 /** The ground of a check whose findings carry their own versions: nothing is taken from a list. */
 const NO_GROUND: Ground = new Map();
+/** The pause between two looks for a check the hub started by itself, and how many looks. */
 const CHECK_WAIT_MS = 15_000;
 const CHECK_WAITS = 12;
 
@@ -80,12 +80,18 @@ export class CheckState {
     this.held.set(rev, groundOf(this.host.tasks() as TaskEntry[]));
   }
 
+  /** Whether the findings of this job judge themselves: they carry their versions, and the page holds a list to compare with. */
+  private selfJudged(job: CheckJobState | null): boolean {
+    return job?.state === 'done' && carriesEtag(job.result.findings) && this.host.rev() !== undefined;
+  }
+
   /** The findings judged against the tasks as they are now (see `lib/check.ts`); nothing for a check without ground. */
   private judged(): { judged: Judged; byTask: Map<string, Finding[]> } {
     const job = this.job;
     const grounded = this.ground;
     // A finding that carries its own version needs no list the page read at the time: the check is judged without ground.
-    const own = job?.state === 'done' && carriesEtag(job.result.findings);
+    // But only against a list the page holds: while it loads (or after the vault changed) every task would be "gone".
+    const own = this.selfJudged(job);
     if (job?.state !== 'done' || (grounded?.id !== job.id && !own)) return { judged: { valid: [], stale: [], changed: 0 }, byTask: new Map() };
     const ground = grounded?.id === job.id ? grounded.ground : NO_GROUND;
     const tasks = this.host.tasks();
@@ -120,7 +126,7 @@ export class CheckState {
   /** Whether the check that is done was made for a state the page never held (the vault changed while it ran). */
   get outdated(): boolean {
     const job = this.job;
-    return job?.state === 'done' && this.ground?.id !== job.id && !carriesEtag(job.result.findings);
+    return job?.state === 'done' && this.ground?.id !== job.id && !this.selfJudged(job);
   }
 
   /** Open the check dialog on what the hub knows of the job. */

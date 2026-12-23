@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError, type VaultList } from '../api';
 import type { Conflict } from '../conflicts';
 import { AboutState } from './about.svelte';
+import { CheckState, type CheckHost } from './check.svelte';
 import { ConflictsState } from './conflicts.svelte';
 import { TodayState } from './today.svelte';
 import { VaultsState } from './vaults.svelte';
@@ -48,6 +49,46 @@ describe('the conflicts', () => {
     expect(state.mode).toBe('list');
     state.setMode('single');
     expect([state.mode, remembered]).toEqual(['single', ['single']]);
+  });
+});
+
+describe('the check, judged by the versions of its findings', () => {
+  const finding = (id: string, etag: string) => ({ code: 'bad-prio', severity: 'error', area: 'pub', id, file: `pub/ROADMAP/tasks/${id}.md`, message: 'm', etag });
+  const done = { state: 'done', id: 1, result: { rev: 'rev:aaaaaa', findings: [finding('pub/a', 'e1'), finding('pub/b', 'e2')] } };
+  const entry = (id: string, etag: string) => ({ id, etag }) as never;
+  const make = (rev: string | undefined, tasks: unknown[]) => {
+    const host = {
+      ready: () => true,
+      can: () => true,
+      lang: () => 'en',
+      rev: () => rev,
+      tasks: () => tasks,
+      checkStart: async () => done,
+      checkState: async () => done,
+    } as unknown as CheckHost;
+    return { state: new CheckState(host), set: (r: string | undefined, t: unknown[]) => ((rev = r), (tasks = t)) };
+  };
+
+  it('judges at once by the versions the findings carry, once the page holds a list', async () => {
+    const { state } = make('rev:bbbbbb', [entry('pub/a', 'e1'), entry('pub/b', 'e9')]);
+    await state.open();
+    expect(state.outdated).toBe(false);
+    expect(state.findings.map((f) => f.id)).toEqual(['pub/a']);
+    expect(state.stale.map((f) => f.id)).toEqual(['pub/b']);
+  });
+
+  it('does not call every task gone while the page has no list yet (loading, vault changed)', async () => {
+    const { state, set } = make(undefined, []);
+    await state.open();
+    expect(state.findings).toEqual([]);
+    expect(state.stale).toEqual([]);
+    expect(state.changed).toBe(0);
+    expect(state.outdated).toBe(true);
+    // The list arrives: now the findings are judged.
+    set('rev:bbbbbb', [entry('pub/a', 'e1'), entry('pub/b', 'e2')]);
+    expect(state.findings).toHaveLength(2);
+    expect(state.changed).toBe(0);
+    expect(state.outdated).toBe(false);
   });
 });
 
