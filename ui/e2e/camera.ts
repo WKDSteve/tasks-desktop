@@ -14,10 +14,10 @@ export const state = (): { config: string; vault: string; token: string } =>
 export const WRITE_BUDGET = 15_000;
 
 /** A task of the vault opened in its float on a paired page; the folder of its attachments. */
-export async function openTask(page: Page, title: string): Promise<{ float: Locator; dir: string; attached: Locator }> {
+export async function openTask(page: Page, title: string, body = 'Something is attached to this one.'): Promise<{ float: Locator; dir: string; attached: Locator }> {
   const slug = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
   const tasks = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks');
-  writeFileSync(join(tasks, `${slug}.md`), `---\ntitle: ${title}\nstatus: open\nkind: task\n---\n\nSomething is attached to this one.\n`);
+  writeFileSync(join(tasks, `${slug}.md`), `---\ntitle: ${title}\nstatus: open\nkind: task\n---\n\n${body}\n`);
   await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
   await page.goto('/#view=list');
   await expect(page.getByRole('menubar')).toBeVisible();

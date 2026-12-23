@@ -75,6 +75,31 @@ test('the buttons that attach stay where they are once the task is open, also wh
   expect(held).toBe(1);
 });
 
+test('the buttons that attach stay where they are when "Open in DocMap" comes late', async ({ page }) => {
+  // A task that names a place in code: its chunk and the answer of the hub about the place come late, as on a busy
+  // machine. The button stands in the row above the buttons that attach; when it came after them, it could push them.
+  let held = 0;
+  await page.route('**/assets/DocmapButtons-*.js', async (route) => {
+    held += 1;
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await route.continue().catch(() => undefined);
+  });
+  await page.route(/\/api\/tasks\/docmap\?/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await route
+      .fulfill({ json: { found: true, places: [{ label: 'lua/a.lua:3-9', repo: 'lib.nvim', ok: true, way: 'page' }] } })
+      .catch(() => undefined);
+  });
+  const { float } = await openTask(page, 'Attach browser late docmap', '```code-ref\n{ "schema": "code-ref/1", "repo": "lib.nvim", "file": "lua/a.lua", "lines": [3, 9] }\n```');
+  const summary = float.locator('details[data-choice="video"] summary');
+  await summary.scrollIntoViewIfNeeded();
+  const opened = await summary.boundingBox();
+  await expect(float.getByTestId('open-docmap')).toBeVisible({ timeout: 15_000 });
+  expect(await summary.boundingBox()).toEqual(opened);
+  // The chunk was held: a renamed chunk would make this case prove nothing.
+  expect(held).toBe(1);
+});
+
 test('a camera that gives no picture for a while: the recording is stopped only after pictures came', async ({ page }) => {
   test.slow();
   // A camera as on a busy machine: one picture, then three seconds without one, then pictures again. A canvas stream

@@ -1486,7 +1486,6 @@
           >{t('editor.button')}</button
         >
       {/if}
-      {#if app.machineActions}<Lazy {app} load={() => import('./DocmapButtons.svelte')} words={false} extra={{ task, text: body }} />{/if}
       {#if app.can('plan_for')}
         <button type="button" class="open-editor" data-hint={t('hint.ui.detail.graph')} onclick={() => app.openGraph(task.id)}>{t('graph.button')}</button>
       {/if}
@@ -1515,6 +1514,9 @@
       {#if app.canAttach}
         <Lazy {app} load={loadAttachBar} words={false} extra={{ id: task.id }} />
       {/if}
+      <!-- Last in the row: its buttons come late (the chunk, then the hub's answer about the places) and only for a task
+           that names a place in code; before the buttons that attach they pushed those aside after a click was aimed. -->
+      {#if app.machineActions}<Lazy {app} load={() => import('./DocmapButtons.svelte')} words={false} extra={{ task, text: body }} />{/if}
     </p>
     {#if app.canAttach && detail.state === 'ok' && detail.id === task.id && (detail.doc.assets ?? []).some((f) => f.startsWith('assets/boards/'))}
       <!-- The boards of a task in its folder form, as the engine lists its files (capability `task_assets`) -->
