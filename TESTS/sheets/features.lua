@@ -74,6 +74,11 @@ return {
     docs = "README.md",
   },
   {
+    id = "tasks.images-looks",
+    title = "The pictures in a task and a learning path in light and dark as screenshots: a photo, a drawing, a missing picture, icon and cover, the picture larger on a click, two badges",
+    docs = "README.md",
+  },
+  {
     id = "tasks.path-marks",
     title = "What a learning path draws of a point beyond its mark: an optional group muted with its own figures, the links of a reading point as chips, an exercise that needs a result opens the task float instead of a tick",
     docs = "README.md",
