@@ -1024,6 +1024,19 @@ nothing that tells how many contacts a private area holds.
 Tested in the guard matrix (`devices.rs`, `a_phone_reads_the_contacts_of_released_areas_and_writes_them_only_where_their_data_is_released`,
 `a_phone_pages_the_contacts_after_the_cut_not_over_all_areas`).
 
+## Lists for a phone (`GET /api/tasks/checklists`, `checklist`; the operations `entry_add`, `entry_set`)
+
+A paired phone gets the lists cut (`device_cut::lists`, `MOB-02`, fail closed): only lists whose class (`list.md`, said by
+the engine) is `public` or `internal`; every other list is "no such list", in a read, a write and an upload alike. It
+writes entries only (`entry_add` at `create`, `entry_set` and a photo at `change`, `op_shape`), never a list or its class.
+A phone may choose the `id` of a new entry, so that a write sent again after its answer was lost makes no second entry
+(the engine answers `exists`). It is taken only in `entry_add` and in one form, `<list>/<yyyymmdd>-<hhmmss>-<32 lower-case
+hex digits>`, of the list the write names: no other file name can be chosen, and the random part hits no entry that is
+there. `fields` (an entry made again with its time and state) stays refused. Limit: an entry that was deleted on the PC
+before the phone sends its write again is made again.
+Tested in `device_cut/lists.rs` and against the engine in `hub-testkit/tests/it/real_lists.rs`
+(`an_entry_sent_again_under_its_id_is_there_once`).
+
 ## Finished tasks for a phone (`GET /api/tasks/finished`)
 
 A data route behind a session (security matrix, `subjects/tasks.rs`), released for a paired phone at `read` for the

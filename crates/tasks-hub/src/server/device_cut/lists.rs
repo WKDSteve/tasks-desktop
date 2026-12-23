@@ -164,13 +164,29 @@ pub(crate) fn list(doc: &Value) -> Option<Value> {
 /// The fields of the operations a phone may send to a list, as `device_op_fields` has them.
 pub(crate) fn op_fields(op: &str) -> &'static [&'static str] {
     match op {
-        // A new entry: its title, its text and its tags. Not `id` and not `fields` (those make an entry again, with
-        // a time, a state and a rank), nothing of the list itself.
-        "entry_add" => &["op", "list", "title", "body", "tags"],
+        // A new entry: its title, its text and its tags, and the `id` the phone chose for it (`new_entry_id`), so that a
+        // write sent again after its answer was lost is `exists` and no second entry. Not `fields` (they make an entry
+        // again, with a time, a state and a rank), nothing of the list itself.
+        "entry_add" => &["op", "list", "id", "title", "body", "tags"],
         // Ticked or opened again, its title, text and tags; not pinned, nested or moved.
         "entry_set" => &["op", "id", "title", "done", "body", "tags", "if_match"],
         _ => &[],
     }
+}
+
+/// Whether `id` is one a phone may choose for a new entry of `list`: `<list>/<yyyymmdd>-<hhmmss>-<32 lower-case hex
+/// digits>`, exactly. The random part (a whole UUID) hits no entry that is there; no other name may be chosen.
+fn new_entry_id(id: &str, list: &str) -> bool {
+    let Some(slug) = id.strip_prefix(list).and_then(|r| r.strip_prefix('/')) else {
+        return false;
+    };
+    let parts: Vec<&str> = slug.split('-').collect();
+    let digits = |t: &str, n: usize| t.len() == n && t.bytes().all(|b| b.is_ascii_digit());
+    matches!(parts.as_slice(), [day, time, random]
+        if digits(day, 8)
+            && digits(time, 6)
+            && random.len() == 32
+            && random.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
 }
 
 fn text(value: &Value, max: usize) -> bool {
@@ -209,10 +225,13 @@ pub(crate) fn op_shape(op: &Map<String, Value>) -> bool {
                 && op
                     .get("title")
                     .is_some_and(|t| t.as_str().is_some_and(|t| !t.trim().is_empty()))
-                && op
-                    .get("list")
-                    .and_then(Value::as_str)
-                    .is_some_and(|l| l.starts_with("_list-") && !l.contains('/'))
+                && op.get("list").and_then(Value::as_str).is_some_and(|l| {
+                    l.starts_with("_list-")
+                        && !l.contains('/')
+                        && op
+                            .get("id")
+                            .is_none_or(|id| id.as_str().is_some_and(|id| new_entry_id(id, l)))
+                })
         }
         "entry_set" => {
             common
@@ -446,6 +465,38 @@ mod tests {
         ));
         assert!(!shape(json!({ "op": "checklist_new", "title": "t" })));
         assert!(!shape(json!({ "op": "entry_delete", "id": "_list-a/m" })));
+    }
+
+    #[test]
+    fn a_phone_chooses_the_id_of_a_new_entry_only_in_the_one_form_and_only_there() {
+        const RANDOM: &str = "0123456789abcdef0123456789abcdef";
+        let add = |id: Value| {
+            shape(json!({ "op": "entry_add", "list": "_list-a", "id": id, "title": "t" }))
+        };
+        assert!(add(json!(format!("_list-a/20261224-001530-{RANDOM}"))));
+        for bad in [
+            json!(format!("_list-b/20261224-001530-{RANDOM}")),
+            json!(format!("_list-a/20261224-001530-{RANDOM}0")),
+            json!(format!("_list-a/20261224-001530-{}", &RANDOM[1..])),
+            json!(format!("_list-a/20261224-001530-{}", RANDOM.to_uppercase())),
+            json!(format!("_list-a/2026122-001530-{RANDOM}")),
+            json!(format!("_list-a/20261224-00153x-{RANDOM}")),
+            json!(format!("_list-a/20261224-001530-{RANDOM}-2")),
+            json!(format!("_list-a/../20261224-001530-{RANDOM}")),
+            json!(format!("20261224-001530-{RANDOM}")),
+            json!("_list-a/milk"),
+            json!("_list-a/"),
+            json!(null),
+            json!(7),
+        ] {
+            assert!(!add(bad.clone()), "{bad}");
+        }
+        // Without a list the id names none, and `fields` stays closed also with a good id.
+        let id = format!("_list-a/20261224-001530-{RANDOM}");
+        assert!(!shape(json!({ "op": "entry_add", "id": id, "title": "t" })));
+        assert!(!shape(
+            json!({ "op": "entry_add", "list": "_list-a", "id": id, "title": "t", "fields": { "done": "2026-12-24" } })
+        ));
     }
 
     #[test]

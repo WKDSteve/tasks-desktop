@@ -573,3 +573,109 @@ async fn a_photo_on_its_way_is_refused_when_its_list_turns_private_meanwhile() {
     drop(server);
     settle(&engine).await;
 }
+
+/// The phone chooses the id of a new entry and keeps it with the write: sent again after its answer was lost, the engine
+/// says `exists` and makes no second entry. For a private list the same id is "not there", like every other write.
+#[tokio::test]
+async fn an_entry_sent_again_under_its_id_is_there_once() {
+    let Some((rig, vault, _dir, engine, _home, _server)) = start("lists-again").await else {
+        return;
+    };
+    let list = rig
+        .pc_op(json!({ "op": "checklist_new", "title": "Again" }))
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let id = format!("{list}/20261224-001530-0123456789abcdef0123456789abcdef");
+    let op =
+        json!({ "op": "entry_add", "list": list, "id": id, "title": "Eggs", "tags": ["Cold"] });
+    let (status, doc) = rig.phone_op(op.clone()).await;
+    assert_eq!(
+        (status, &doc["results"][0]["id"]),
+        (200, &json!(id)),
+        "{doc}"
+    );
+    let (_, doc) = rig.phone_op(op.clone()).await;
+    assert!(doc.to_string().contains("\"exists\""), "{doc}");
+    settle(&engine).await;
+    let (status, doc) = rig
+        .phone_get(&format!("/api/tasks/checklist?id={list}"))
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(ids(&doc), std::slice::from_ref(&id), "{doc}");
+    assert_eq!(doc["items"][0]["title"], "Eggs");
+    assert_eq!(doc["items"][0]["tags"], json!(["cold"]));
+
+    // A photo that waited and went out first does not move the entry on: a tick on the version read before still holds.
+    let etag = doc["items"][0]["etag"].clone();
+    assert!(etag.is_string(), "{doc}");
+    let (status, made) = rig.upload(&id, "image", "eggs.png").await;
+    assert_eq!(status, 200, "{made}");
+    let (status, doc) = rig
+        .phone_op(json!({ "op": "entry_set", "id": id, "done": true, "if_match": etag }))
+        .await;
+    assert_eq!(
+        (status, &doc["results"][0]["ok"]),
+        (200, &json!(true)),
+        "{doc}"
+    );
+
+    set_class(&vault, &list, Some("private"));
+    settle(&engine).await;
+    let (status, doc) = rig.phone_op(op).await;
+    assert_eq!(status, 404, "{doc}");
+    assert!(!doc.to_string().contains("exists"), "{doc}");
+}
+
+/// The `#words` of a line: the engine splits them for a line of the PC, not for an entry that comes with its id, so the
+/// phone splits them itself (tasks-mobile, `listWrites.ts`). Both are held to the same cases (`entryTags.cases.json`
+/// there, the copy here).
+#[tokio::test]
+async fn the_tags_of_a_line_are_the_same_from_the_phone_and_from_the_pc() {
+    let Some((rig, _vault, _dir, engine, _home, _server)) = start("lists-tags").await else {
+        return;
+    };
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("entryTags.cases.json")).expect("the cases");
+    assert!(cases.len() > 8);
+    let list = rig
+        .pc_op(json!({ "op": "checklist_new", "title": "Tags" }))
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut wanted = Vec::new();
+    for (n, case) in cases.iter().enumerate() {
+        let made = rig
+            .pc_op(json!({ "op": "entry_add", "list": list, "title": case["line"] }))
+            .await;
+        wanted.push((made["id"].as_str().unwrap().to_owned(), case));
+        let id = format!("{list}/20261224-001530-{n:032x}");
+        let mut op = json!({ "op": "entry_add", "list": list, "id": id, "title": case["title"] });
+        if case["tags"] != json!([]) {
+            op["tags"] = case["tags"].clone();
+        }
+        let (status, doc) = rig.phone_op(op).await;
+        assert_eq!(
+            (status, &doc["results"][0]["ok"]),
+            (200, &json!(true)),
+            "{case}: {doc}"
+        );
+        wanted.push((id, case));
+    }
+    settle(&engine).await;
+    let (_, doc) = rig
+        .phone_get(&format!("/api/tasks/checklist?id={list}&limit=100"))
+        .await;
+    let items = doc["items"].as_array().unwrap();
+    for (id, case) in wanted {
+        let entry = items
+            .iter()
+            .find(|i| i["id"] == json!(id))
+            .unwrap_or_else(|| panic!("{id} is not in {doc}"));
+        assert_eq!(entry["title"], case["title"], "{id} {case}");
+        let tags = entry.get("tags").cloned().unwrap_or_else(|| json!([]));
+        assert_eq!(tags, case["tags"], "{id} {case}");
+    }
+}
