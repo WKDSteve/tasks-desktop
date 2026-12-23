@@ -93,8 +93,11 @@ fn no_command_is_handed_to_the_page() {
     }
 }
 
+/// The features of tauri are the window's and, with the reason in `Cargo.toml` (TAU-04), the two of the tray
+/// (`huelle-tray-mit-badge`): `tray-icon` and `image-png` for its pre-drawn files. Nothing else: no asset protocol, no
+/// global `__TAURI__`.
 #[test]
-fn tauri_has_no_feature_beyond_the_window() {
+fn tauri_has_no_feature_beyond_the_window_and_the_tray() {
     let manifest: Vec<String> = read(&crate_dir().join("Cargo.toml"))
         .lines()
         .filter(|line| line.starts_with("tauri ") || line.starts_with("tauri="))
@@ -102,7 +105,8 @@ fn tauri_has_no_feature_beyond_the_window() {
         .collect();
     assert_eq!(manifest.len(), 1, "{manifest:?}");
     assert!(
-        manifest[0].contains(r#"features = ["wry", "common-controls-v6"]"#),
+        manifest[0]
+            .contains(r#"features = ["wry", "common-controls-v6", "tray-icon", "image-png"]"#),
         "{manifest:?}"
     );
     assert!(
