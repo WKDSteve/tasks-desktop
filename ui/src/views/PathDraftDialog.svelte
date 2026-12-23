@@ -11,7 +11,8 @@
   import { areaLabel } from '../lib/filter';
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
-  import { answerOf, draftBytes, draftKey, lineRange, tooLarge, type DraftAnswer } from '../lib/pathDraft';
+  import { answerOf, draftBytes, draftKey, lineRange, readDraftFile, tooLarge, type DraftAnswer } from '../lib/pathDraft';
+  import { markHidden } from '../lib/text';
   import { isPathDraftKey, pathDraftText, type PathDraftKey } from '../lib/pathDraftTexts';
 
   let { app }: { app: App } = $props();
@@ -27,7 +28,13 @@
   /** What the engine said for the key it was asked about. */
   let probe = $state<{ key: string; answer: DraftAnswer } | null>(null);
   let made = $state<{ id: string } | null>(null);
-  let busy = $state(false);
+  /** The probe is out. */
+  let probing = $state(false);
+  /** The path is being made: the area and the text stay as they are until the engine has answered. */
+  let creating = $state(false);
+  const busy = $derived(probing || creating);
+  /** Why the file picked was not taken (`pathdraft.file_large`, `pathdraft.file_failed`), else null. */
+  let fileProblem = $state<'large' | 'failed' | null>(null);
   const open = $derived(app.pathDraftOpen);
 
   const areas = $derived(
@@ -48,7 +55,9 @@
       text = '';
       probe = null;
       made = null;
-      busy = false;
+      probing = false;
+      creating = false;
+      fileProblem = null;
       if (fileInput) fileInput.value = '';
       dialog.showModal();
     }
@@ -65,37 +74,43 @@
   $effect(() => {
     const where = area;
     const draft = text;
-    if (!open || made !== null || where === '' || draft.trim() === '' || tooLarge(draft)) return;
+    if (!open || made !== null || creating || where === '' || draft.trim() === '' || tooLarge(draft)) return;
     const asked = draftKey(where, draft);
     const abort = new AbortController();
     const timer = setTimeout(() => {
-      busy = true;
+      probing = true;
       void app.probePathDraft(where, draft, abort.signal).then((result) => {
         if (abort.signal.aborted) return;
-        busy = false;
+        probing = false;
         probe = { key: asked, answer: answerOf(result) };
       });
     }, 400);
     return () => {
       clearTimeout(timer);
       abort.abort();
-      busy = false;
+      probing = false;
     };
   });
 
   async function pick(e: Event): Promise<void> {
-    const file = (e.currentTarget as HTMLInputElement).files?.[0];
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
     if (!file) return;
-    text = await file.text();
+    fileProblem = null;
+    const read = await readDraftFile(file);
+    // the field forgets the file: the same file picked again after a correction is a change
+    input.value = '';
+    if (read.ok) text = read.text;
+    else fileProblem = read.why;
   }
 
   async function create(): Promise<void> {
-    if (!canCreate) return;
+    if (!canCreate || creating) return;
     // Exactly the text the engine passed: `canCreate` holds only while `key` is the key of the probe.
     const sent = text;
-    busy = true;
+    creating = true;
     const result = await app.createPathDraft(area, sent);
-    busy = false;
+    creating = false;
     const got = answerOf(result);
     if (got.kind === 'passed' && !got.dry) {
       made = { id: got.id };
@@ -137,13 +152,13 @@
   <div class="row">
     <label data-hint={t('pathdraft.hint.area')}>
       <span>{t('pathdraft.area')}</span>
-      <select bind:value={area} required data-path-draft-area>
+      <select bind:value={area} required disabled={creating} data-path-draft-area>
         {#each areas as a (a.value)}<option value={a.value} title={a.title}>{a.label}</option>{/each}
       </select>
     </label>
     <label>
       <span>{t('pathdraft.file')}</span>
-      <input bind:this={fileInput} type="file" accept=".md,text/markdown,text/plain" onchange={(e) => void pick(e)} data-path-draft-file />
+      <input bind:this={fileInput} type="file" accept=".md,text/markdown,text/plain" disabled={creating || made !== null} onchange={(e) => void pick(e)} data-path-draft-file />
     </label>
   </div>
   <label class="text" data-hint={t('pathdraft.hint.text')}>
@@ -155,13 +170,16 @@
       rows="12"
       spellcheck="false"
       autofocus
-      disabled={made !== null}
+      disabled={made !== null || creating}
       data-path-draft-text
     ></textarea>
     <span class="muted" class:bad={large} data-path-draft-size>{t('pathdraft.limit', { bytes, max: PATH_DRAFT_MAX })}</span>
   </label>
 
   <div class="status" role="status" data-path-draft-status>
+    {#if fileProblem}
+      <p class="bad" data-path-draft-file-problem>{t(fileProblem === 'large' ? 'pathdraft.file_large' : 'pathdraft.file_failed', { max: PATH_DRAFT_MAX })}</p>
+    {/if}
     {#if large}
       <p class="bad" data-path-draft-large>{t('pathdraft.too_large', { max: PATH_DRAFT_MAX })}</p>
     {:else if made}
@@ -179,7 +197,7 @@
           <li>
             <!-- plain text only: the code and the message are the engine's words -->
             <button type="button" class:warn={f.severity !== 'error'} onclick={() => void goToLine(f.line)} data-path-draft-finding={f.code}>
-              {t('pathdraft.finding', { line: f.line, code: f.code, message: f.message })}
+              {t('pathdraft.finding', { line: f.line, code: markHidden(f.code), message: markHidden(f.message) })}
             </button>
           </li>
         {/each}
@@ -195,7 +213,7 @@
         <summary>{t('pathdraft.hints')}</summary>
         <ul class="findings">
           {#each answer.hints as f, i (i)}
-            <li><button type="button" onclick={() => void goToLine(f.line)}>{t('pathdraft.finding', { line: f.line, code: f.code, message: f.message })}</button></li>
+            <li><button type="button" onclick={() => void goToLine(f.line)}>{t('pathdraft.finding', { line: f.line, code: markHidden(f.code), message: markHidden(f.message) })}</button></li>
           {/each}
         </ul>
       </details>

@@ -79,3 +79,30 @@ export function lineRange(text: string, line: number): [number, number] | null {
   const end = text.indexOf('\n', start);
   return [start, end < 0 ? text.length : end];
 }
+
+/** A draft with Windows or old Mac line ends as the field holds it: `\n` only, so a line number of the engine is a line of the field. */
+export function normalizeNewlines(text: string): string {
+  return text.replace(/\r\n?/g, '\n');
+}
+
+/** What came of reading a picked file: its text with `\n` line ends, or why not. */
+export type DraftFile = { ok: true; text: string } | { ok: false; why: 'large' | 'failed' };
+
+/** A picked file as far as the dialog reads it (`File` has `size` and `text()`). */
+export interface PickedFile {
+  size: number;
+  text(): Promise<string>;
+}
+
+/**
+ * Read a picked draft file: one above the limit is refused by its size before any of it is read, a read that fails
+ * is told as `failed` (never an unhandled rejection).
+ */
+export async function readDraftFile(file: PickedFile): Promise<DraftFile> {
+  if (file.size > PATH_DRAFT_MAX) return { ok: false, why: 'large' };
+  try {
+    return { ok: true, text: normalizeNewlines(await file.text()) };
+  } catch {
+    return { ok: false, why: 'failed' };
+  }
+}

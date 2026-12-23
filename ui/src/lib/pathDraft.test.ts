@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PATH_DRAFT_MAX } from './api';
 import type { Result } from './contract';
-import { answerOf, draftBytes, draftKey, draftOp, lineRange, tooLarge } from './pathDraft';
+import { answerOf, draftBytes, draftKey, draftOp, lineRange, normalizeNewlines, readDraftFile, tooLarge } from './pathDraft';
 
 const result = (entry: Record<string, unknown>, dry = true): Result =>
   ({ kind: 'tasks.result', ok: true, dry_run: dry, results: [{ n: 1, op: 'path_from_draft', changed_ids: [], ...entry }] }) as unknown as Result;
@@ -60,5 +60,22 @@ describe('a path from a draft', () => {
     expect(lineRange(text, 3)).toEqual([8, 13]);
     expect(lineRange(text, 4)).toBeNull();
     expect(lineRange(text, 0)).toBeNull();
+  });
+
+  it('reads a file with Windows line ends as the field holds it, so a line of the engine is the line of the field', async () => {
+    expect(normalizeNewlines('a\r\nb\rc\nd')).toBe('a\nb\nc\nd');
+    const read = await readDraftFile({ size: 9, text: async () => 'one\r\ntwo\r\n' });
+    expect(read).toEqual({ ok: true, text: 'one\ntwo\n' });
+    const text = (read as { text: string }).text;
+    expect(text.slice(...lineRange(text, 2)!)).toBe('two');
+  });
+
+  it('does not read a file above the limit, and tells a failed read instead of throwing', async () => {
+    let asked = false;
+    const big = { size: PATH_DRAFT_MAX + 1, text: async () => ((asked = true), 'x') };
+    expect(await readDraftFile(big)).toEqual({ ok: false, why: 'large' });
+    expect(asked).toBe(false);
+    const broken = { size: 3, text: async () => Promise.reject(new Error('gone')) };
+    expect(await readDraftFile(broken)).toEqual({ ok: false, why: 'failed' });
   });
 });
