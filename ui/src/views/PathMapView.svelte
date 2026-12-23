@@ -327,38 +327,37 @@
   $effect(() => {
     const el = scroller;
     if (!el) return;
-    let last = 0;
+    // The gap and the zoom when the second finger came down: every move is measured from there, so a slow
+    // pinch (changes under the rounding of zoomTo at each event) adds up instead of being lost.
+    let startGap = 0;
+    let startZoom = 1;
     const gap = (t: TouchList) => {
       const [a, b] = [t[0], t[1]];
       return a && b ? Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) : 0;
     };
-    const start = (e: TouchEvent) => {
-      last = e.touches.length === 2 ? gap(e.touches) : 0;
+    const remember = (e: TouchEvent) => {
+      startGap = e.touches.length === 2 ? gap(e.touches) : 0;
+      startZoom = zoom;
     };
     const move = (e: TouchEvent) => {
       if (e.touches.length !== 2) return;
       e.preventDefault();
       const now = gap(e.touches);
-      if (last > 0 && now > 0) {
-        const rect = el.getBoundingClientRect();
-        const [a, b] = [e.touches[0]!, e.touches[1]!];
-        const mid = { x: (a.clientX + b.clientX) / 2 - rect.left, y: (a.clientY + b.clientY) / 2 - rect.top };
-        zoomTo(zoom * (now / last), mid);
-      }
-      last = now;
+      if (startGap <= 0 || now <= 0) return;
+      const rect = el.getBoundingClientRect();
+      const [a, b] = [e.touches[0]!, e.touches[1]!];
+      const mid = { x: (a.clientX + b.clientX) / 2 - rect.left, y: (a.clientY + b.clientY) / 2 - rect.top };
+      zoomTo(startZoom * (now / startGap), mid);
     };
-    const end = (e: TouchEvent) => {
-      last = e.touches.length === 2 ? gap(e.touches) : 0;
-    };
-    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchstart', remember, { passive: true });
     el.addEventListener('touchmove', move, { passive: false });
-    el.addEventListener('touchend', end, { passive: true });
-    el.addEventListener('touchcancel', end, { passive: true });
+    el.addEventListener('touchend', remember, { passive: true });
+    el.addEventListener('touchcancel', remember, { passive: true });
     return () => {
-      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchstart', remember);
       el.removeEventListener('touchmove', move);
-      el.removeEventListener('touchend', end);
-      el.removeEventListener('touchcancel', end);
+      el.removeEventListener('touchend', remember);
+      el.removeEventListener('touchcancel', remember);
     };
   });
   // Dragging the free space moves the map.

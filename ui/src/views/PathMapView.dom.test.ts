@@ -429,4 +429,14 @@ describe('PathMapView: pinch zoom', () => {
     expect(one.defaultPrevented).toBe(false);
     expect(width(page) / w0).toBeCloseTo(1.5, 1);
   });
+
+  it('a slow pinch (steps under the rounding of the zoom) ends where one big step does', async () => {
+    const { page } = await show();
+    const scroller = page.querySelector<HTMLElement>('.scroller')!;
+    const w0 = width(page);
+    touch(scroller, 'touchstart', [[0, 0], [200, 0]]);
+    for (let g = 200.5; g <= 260; g += 0.5) touch(scroller, 'touchmove', [[0, 0], [g, 0]]);
+    await settle();
+    expect(width(page) / w0).toBeCloseTo(1.3, 2);
+  });
 });
