@@ -3,11 +3,13 @@
 // this asks for the state of the job, keeps the ground its findings are judged on, and watches for the next run.
 
 import { ApiError, type CheckJobState } from '../api';
-import { findingsByTask, groundOf, judgeFindings, type Finding, type Ground, type Judged } from '../check';
+import { carriesEtag, findingsByTask, groundOf, judgeFindings, type Finding, type Ground, type Judged } from '../check';
 import type { TaskEntry } from '../contract';
 import { translate, type Lang } from '../i18n';
 
 /** The pause between two looks for a check the hub started by itself, and how many looks. */
+/** The ground of a check whose findings carry their own versions: nothing is taken from a list. */
+const NO_GROUND: Ground = new Map();
 const CHECK_WAIT_MS = 15_000;
 const CHECK_WAITS = 12;
 
@@ -82,12 +84,15 @@ export class CheckState {
   private judged(): { judged: Judged; byTask: Map<string, Finding[]> } {
     const job = this.job;
     const grounded = this.ground;
-    if (job?.state !== 'done' || grounded?.id !== job.id) return { judged: { valid: [], stale: [], changed: 0 }, byTask: new Map() };
+    // A finding that carries its own version needs no list the page read at the time: the check is judged without ground.
+    const own = job?.state === 'done' && carriesEtag(job.result.findings);
+    if (job?.state !== 'done' || (grounded?.id !== job.id && !own)) return { judged: { valid: [], stale: [], changed: 0 }, byTask: new Map() };
+    const ground = grounded?.id === job.id ? grounded.ground : NO_GROUND;
     const tasks = this.host.tasks();
     const memo = this.memo;
-    if (memo && memo.job === job && memo.ground === grounded.ground && memo.tasks === tasks) return memo;
-    const judged = judgeFindings(job.result.findings, grounded.ground, tasks as TaskEntry[]);
-    const next = { job, ground: grounded.ground, tasks, judged, byTask: findingsByTask(judged.valid) };
+    if (memo && memo.job === job && memo.ground === ground && memo.tasks === tasks) return memo;
+    const judged = judgeFindings(job.result.findings, ground, tasks as TaskEntry[]);
+    const next = { job, ground, tasks, judged, byTask: findingsByTask(judged.valid) };
     this.memo = next;
     return next;
   }
@@ -115,7 +120,7 @@ export class CheckState {
   /** Whether the check that is done was made for a state the page never held (the vault changed while it ran). */
   get outdated(): boolean {
     const job = this.job;
-    return job?.state === 'done' && this.ground?.id !== job.id;
+    return job?.state === 'done' && this.ground?.id !== job.id && !carriesEtag(job.result.findings);
   }
 
   /** Open the check dialog on what the hub knows of the job. */
