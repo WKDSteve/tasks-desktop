@@ -234,7 +234,18 @@
   });
   // The plan opens at office hours, also for today late in the evening or after midnight: the night is a scroll up.
   const PLAN_OPENS_AT = 8 * 60;
-  const planLayout = $derived(layoutEntries(planDoc?.items ?? [], planDays, undefined, minDrawnMinutes(calendarGrid(app)), openLineMinutes(calendarGrid(app))));
+  // A tag chosen in the statistics cuts the plan to its entries; the sums of the days are of all of them, so they go.
+  let onlyTag = $state<string | null>(null);
+  const planItems = $derived((planDoc?.items ?? []).filter((e) => onlyTag === null || e.tags.includes(onlyTag)));
+  /** A tag of the statistics: with no plan open it opens one over the week or the month, at a day of the counted ones. */
+  function pickTag(tag: string | null, days: { from: string; to: string }): void {
+    onlyTag = tag;
+    if (tag === null || (chosen !== null && chosen >= days.from && chosen <= days.to)) return;
+    planSpan = span === 'week' ? 'week' : 'month';
+    planGo(focusDay >= days.from && focusDay <= days.to ? focusDay : days.to);
+  }
+  let figuresOpen = $state(false);
+  const planLayout = $derived(layoutEntries(planItems, planDays, undefined, minDrawnMinutes(calendarGrid(app)), openLineMinutes(calendarGrid(app))));
   const canNew = $derived(app.canEditTime && !app.locked);
   // The buttons of the bar stay while a write is on its way, only disabled (`locked`): a button taken away would take
   // the focus of the one just pressed with it.
@@ -533,20 +544,35 @@
           </div>
           <button type="button" onclick={() => (picks = null)} data-worktime-plan-close>{t('worktime.plan.close')}</button>
         </div>
+        {#if onlyTag !== null}
+          <p class="only" role="status" data-worktime-only>
+            {t('worktime.only', { tag: onlyTag })}
+            <button type="button" onclick={() => (onlyTag = null)} data-worktime-only-off>{t('worktime.only.off')}</button>
+          </p>
+        {/if}
         {#if planSpan === 'month'}
-          <WorktimeMonth {app} days={planDays} items={planDoc?.items ?? []} onday={openDay} />
+          <WorktimeMonth {app} days={planDays} items={planItems} onday={openDay} />
         {:else}
           <ForeignCalendars {app} days={planDays} items={planDoc?.items ?? []} />
           <Lazy
             {app}
             load={() => import('./TimeGrid.svelte')}
-            extra={{ days: planDays, meetings: [], marks: new Map(), time: planLayout, timeSums: planDoc?.sums ?? [], makes: 'time' as const, opensAt: PLAN_OPENS_AT }}
+            extra={{ days: planDays, meetings: [], marks: new Map(), time: planLayout, timeSums: onlyTag === null ? (planDoc?.sums ?? []) : [], makes: 'time' as const, opensAt: PLAN_OPENS_AT }}
           />
         {/if}
       </section>
     {/if}
 
     <TimeLegend {app} />
+    <details class="table" bind:open={figuresOpen} data-worktime-figures>
+      <summary>{t('worktime.figures')}</summary>
+      <Lazy
+        {app}
+        when={figuresOpen}
+        load={() => import('./WorktimeFigures.svelte')}
+        extra={{ shown: stats, shownFailed: failed, period, tag: onlyTag, onpick: pickTag }}
+      />
+    </details>
     <details class="table" data-worktime-table>
       <summary>{t('worktime.table')}</summary>
       <table>
@@ -770,6 +796,13 @@
     gap: 0.4rem 0.8rem;
   }
   .planhead h3 {
+    margin: 0;
+  }
+  .only {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.8rem;
     margin: 0;
   }
   .planspan {

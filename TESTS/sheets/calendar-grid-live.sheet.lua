@@ -83,6 +83,11 @@ return {
         .. " button names the length, Undo takes it away, and the length is still there after a reload?",
     },
     {
+      ask = "Worktime with weeks of your own entries, 'Statistics' opened, light and dark, month and year and a free"
+        .. " period: the types can be told apart in the stacked bars, the words under the bars can be read, and a click"
+        .. " on a case shows its entries in the plan above?",
+    },
+    {
       ask = "With a screen reader (NVDA or Narrator): the blocks of the grid are read with title, beginning and end; the"
         .. " buttons of Worktime say what they do, and their explanations name the time they write?",
     },

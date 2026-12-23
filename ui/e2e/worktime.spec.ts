@@ -394,3 +394,50 @@ for (const theme of ['light', 'dark'] as const) {
     expect(problems).toEqual([]);
   });
 }
+
+// The statistics below the plan: the hours by type of the period shown, per tag, per weekday and over the day, each with
+// a table of the same figures; a tag cuts the plan to its entries; a free window is counted by the engine. Light and
+// dark, no finding of axe.
+for (const theme of ['light', 'dark'] as const) {
+  test(`worktime: the statistics by type and tag, a tag cuts the plan, a free window (${theme})`, async ({ page }) => {
+    mkdirSync(dirname(dayFile()), { recursive: true });
+    writeFileSync(
+      dayFile(),
+      ['---', `date: ${today()}`, '---', '', '- 09:00-10:30 work: Figures one #sap-300011', '- 10:30-11:00 meeting: Figures two #sap-300012', '- 12:00-12:30 lunch_break', ''].join('\n'),
+    );
+    await page.addInitScript((th) => localStorage.setItem('tasks-desktop.theme', th), theme);
+    const problems = await pair(page, '/#view=worktime');
+    await expect(page.locator(`td[data-day="${today()}"] .hours`)).toHaveText('2:00', { timeout: WRITE_BUDGET });
+    await page.locator('[data-worktime-figures] > summary').click();
+    const main = page.locator('[data-time-bars="figures-main"]');
+    await expect(main.locator('[data-seg]')).toHaveCount(3);
+    // the tallest bar fills its column, a type as high as its share: 90 of 150 minutes
+    const heights = await main.locator('[data-seg]').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height));
+    expect(heights[0]! / heights.reduce((n, h) => n + h, 0)).toBeCloseTo(0.6, 1);
+    await expectAccessible(page, `the statistics of Worktime as charts (${theme})`);
+    await main.getByRole('button', { name: 'As table' }).click();
+    await expect(main.locator(`tr[data-time-bar="${today()}"] td`)).toHaveText(['2:00', '1:30', '0:30', '0:30']);
+    await expectAccessible(page, `the statistics of Worktime as a table (${theme})`);
+    await expect(page.locator('[data-time-bars="figures-quarters"] tbody tr')).toHaveCount(16);
+
+    // a tag: the plan opens with its entries alone
+    const tag = page.locator('[data-figures-tag="sap-300011"]');
+    await expect(tag.locator('td').first()).toHaveText('1:30');
+    await tag.getByRole('button').click();
+    const plan = page.locator(`[data-worktime-plan="${today()}"]`);
+    await expect(plan).toContainText('Figures one');
+    await expect(plan).not.toContainText('Figures two');
+    await expectAccessible(page, `the plan cut to a tag (${theme})`);
+    await page.locator('[data-worktime-only-off]').click();
+    await expect(plan).toContainText('Figures two');
+
+    // a free window: today alone
+    await page.locator('[data-figures-window]').selectOption('free');
+    await page.locator('[data-figures-from]').fill(today());
+    await page.locator('[data-figures-to]').fill(today());
+    await expect(main.locator('tbody tr')).toHaveCount(1);
+
+    expect(await violations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+}
