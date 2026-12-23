@@ -841,13 +841,16 @@ test('the two reads of the history name the months the page did not read, and ar
   assert.equal(await (await h.get('history')).text(), text);
   left = [
     { path: '_Telemetry/history/2026-11.jsonl', reason: 'too-large' },
+    { path: '_Telemetry/history/learn-2026-10.jsonl', reason: 'unreadable' },
     { path: '_Telemetry/history', reason: 'unreadable' },
   ];
-  const named = [
-    '_Telemetry/history/2026-12.jsonl:3: no JSON object',
-    '_Telemetry/history/2026-11.jsonl: too large to be read',
-    '_Telemetry/history: cannot be read',
-  ];
-  for (const method of ['history', 'learn_history']) assert.deepEqual(await (await h.get(method)).json(), { points: [], incomplete: named }, method);
+  // a month of one series is named only in the read of that series; the folder itself in both
+  const named = {
+    history: ['_Telemetry/history/2026-11.jsonl: too large to be read', '_Telemetry/history: cannot be read'],
+    learn_history: ['_Telemetry/history/learn-2026-10.jsonl: cannot be read', '_Telemetry/history: cannot be read'],
+  };
+  for (const method of ['history', 'learn_history']) {
+    assert.deepEqual(await (await h.get(method)).json(), { points: [], incomplete: ['_Telemetry/history/2026-12.jsonl:3: no JSON object', ...named[method]] }, method);
+  }
   assert.equal(await (await h.get('learn_next')).text(), text, 'no other read');
 });

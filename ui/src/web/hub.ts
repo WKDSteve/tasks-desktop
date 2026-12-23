@@ -841,12 +841,19 @@ export function createWebHub(deps: HubDeps): WebHub {
 
   /**
    * Pass a document of the history on. The engine does not know of a month the page did not read, so the hub names it in
-   * `incomplete`, in the form the engine has for a file it cannot read (`<file>: <why>`, no line).
+   * `incomplete`, in the form the engine has for a file it cannot read (`<file>: <why>`, no line). The two series never
+   * mix (`<yyyy>-<mm>.jsonl` is the history, `learn-<yyyy>-<mm>.jsonl` the learning figures): a month is named only in
+   * the read of its own series; what is no month file (the folder itself) is named in both.
    */
   async function passHistory(method: string, params: Record<string, unknown>): Promise<Response> {
     const r = await engine(method, params);
     if (r instanceof Response) return r;
-    const left = deps.unreadSeries?.() ?? [];
+    const left = (deps.unreadSeries?.() ?? []).filter((s) => {
+      const name = s.path.slice(s.path.lastIndexOf('/') + 1);
+      if (/^learn-\d{4}-\d{2}\.jsonl$/.test(name)) return method === 'learn_history';
+      if (/^\d{4}-\d{2}\.jsonl$/.test(name)) return method === 'history';
+      return true;
+    });
     if (left.length === 0) return respond(200, r.text);
     const doc = JSON.parse(r.text) as { incomplete?: unknown };
     const known = Array.isArray(doc.incomplete) ? (doc.incomplete as unknown[]) : [];
