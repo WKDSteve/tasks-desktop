@@ -495,7 +495,6 @@ enum DeviceTarget {
     Other,
 }
 
-/// The kinds a phone may attach to a meeting: a photo and a voice note of the minutes.
 /// An entry id of a list (`_list-<slug>/<slug>`), plain names only.
 fn valid_entry_id(id: &str) -> bool {
     let plain = |t: &str| {
@@ -510,6 +509,7 @@ fn valid_entry_id(id: &str) -> bool {
         .is_some_and(|list| plain(list) && id.split_once('/').is_some_and(|(_, slug)| plain(slug)))
 }
 
+/// The kinds a phone may attach to a meeting: a photo and a voice note of the minutes.
 fn kind_for_meeting(kind: Option<&str>) -> bool {
     matches!(kind, Some("image" | "audio"))
 }

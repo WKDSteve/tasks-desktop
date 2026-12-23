@@ -1,9 +1,11 @@
 //! The checklists a paired phone is given (appkit `MOB-02`, decision of 2026-12-06: the class is **per list**).
 //!
-//! `list.md` of a list may say `class: public | internal | private`; no entry means `internal`. A phone sees and writes
-//! `public` and `internal` lists, never a `private` one. **Fail closed:** a value that is not exactly one of the three
-//! words (another word, another case, a number, a list, an empty text) counts as `private`. The engine passes the value
-//! on as it is written (`class` of a list in `tasks.checklists` and `tasks.checklist`); the policy is this module's.
+//! `list.md` of a list may say `class: public | internal | private`; no entry in the file means `internal`, and the
+//! **engine** says so: it always gives `class` (`internal` for a missing entry, otherwise the value as written) in
+//! `tasks.checklists` and `tasks.checklist`. A phone sees and writes `public` and `internal` lists, never a `private`
+//! one. **Fail closed:** a value that is not exactly one of the two released words (another word, another case, a
+//! number, a list, an empty text) counts as `private`, and so does a list **without** the key: that is an engine too old
+//! to know the class, which would otherwise open every private list to the phone. The policy is this module's.
 //!
 //! The cut holds on every way: the lists, one list with its entries, the writes (`entry_add`, `entry_set`) and the
 //! photo of an entry (`upload`). A list the phone may not see answers like one that is not there, and a phone never
@@ -22,17 +24,16 @@ pub(crate) enum ListClass {
 }
 
 impl ListClass {
-    /// The class a list has by what its `class` says: nothing is `internal`, exactly a known word is that class,
-    /// anything else is `private`.
+    /// The class a list has by what the engine gave as its `class`: exactly a known word is that class, anything else is
+    /// `private`, also no key at all (the engine always gives one; a missing one means an engine too old).
     pub(crate) fn of(raw: Option<&Value>) -> Self {
         match raw {
-            None | Some(Value::Null) => Self::Internal,
             Some(Value::String(word)) => match word.as_str() {
                 "public" => Self::Public,
                 "internal" => Self::Internal,
                 _ => Self::Private,
             },
-            Some(_) => Self::Private,
+            _ => Self::Private,
         }
     }
 
@@ -45,6 +46,14 @@ impl ListClass {
 /// Whether a phone may see the list `head` of a document (an item of `tasks.checklists`, the `list` of `tasks.checklist`).
 pub(crate) fn released_list(head: &Value) -> bool {
     head["id"].is_string() && ListClass::of(head.get("class")).released()
+}
+
+/// Whether a list of the engine's `tasks.checklists` has no `class` at all: the engine is too old to give the class, and
+/// the phone gets no list (`released_list`). The PC says so.
+pub(crate) fn engine_gives_no_class(doc: &Value) -> bool {
+    doc["items"]
+        .as_array()
+        .is_some_and(|items| items.iter().any(|head| head.get("class").is_none()))
 }
 
 /// The list an entry id (`_list-<list>/<slug>`) belongs to, or `None` when it is no such id.
@@ -160,6 +169,16 @@ fn text(value: &Value, max: usize) -> bool {
         .is_some_and(|t| t.len() <= max && !t.chars().any(char::is_control))
 }
 
+/// The text of an entry may run over several lines: line breaks and tabs are allowed, every other control character is not.
+fn body_text(value: &Value, max: usize) -> bool {
+    value.as_str().is_some_and(|t| {
+        t.len() <= max
+            && !t
+                .chars()
+                .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+    })
+}
+
 /// Whether one operation of a phone to a list holds only what is released for it: texts of a plausible length, tags as
 /// a list of short texts, `done` as a flag, a list or an entry id of the form `_list-<slug>[/<slug>]`.
 pub(crate) fn op_shape(op: &Map<String, Value>) -> bool {
@@ -172,7 +191,8 @@ pub(crate) fn op_shape(op: &Map<String, Value>) -> bool {
         t.as_array()
             .is_some_and(|l| l.len() <= 20 && l.iter().all(|t| text(t, 40)))
     });
-    let common = ok_text("title", 400) && ok_text("body", 20_000) && ok_tags;
+    let ok_body = op.get("body").is_none_or(|v| body_text(v, 20_000));
+    let common = ok_text("title", 400) && ok_body && ok_tags;
     match name {
         "entry_add" => {
             common
@@ -218,9 +238,13 @@ mod tests {
     // ── the class: fail closed ────────────────────────────────────────────────
 
     #[test]
-    fn no_class_is_internal_and_only_the_three_words_are_known() {
-        assert_eq!(ListClass::of(None), ListClass::Internal);
-        assert_eq!(ListClass::of(Some(&json!(null))), ListClass::Internal);
+    fn only_the_three_words_are_known_and_no_key_is_private() {
+        assert_eq!(
+            ListClass::of(None),
+            ListClass::Private,
+            "no key: an engine too old"
+        );
+        assert_eq!(ListClass::of(Some(&json!(null))), ListClass::Private);
         assert_eq!(ListClass::of(Some(&json!("public"))), ListClass::Public);
         assert_eq!(ListClass::of(Some(&json!("internal"))), ListClass::Internal);
         assert_eq!(ListClass::of(Some(&json!("private"))), ListClass::Private);
@@ -249,7 +273,7 @@ mod tests {
     #[test]
     fn the_lists_give_the_released_ones_and_never_name_a_private_one() {
         let doc = json!({ "kind": "tasks.checklists", "items": [
-            head("_list-a", None),
+            head("_list-a", Some(json!("internal"))),
             head("_list-b", Some(json!("public"))),
             head("_list-secret", Some(json!("private"))),
             head("_list-odd", Some(json!("Private "))),
@@ -272,6 +296,18 @@ mod tests {
             cut["items"][0].get("class").is_none(),
             "the class is not given to the phone"
         );
+    }
+
+    #[test]
+    fn an_engine_that_gives_no_class_opens_no_list_and_is_noticed() {
+        let old = json!({ "items": [head("_list-a", None), head("_list-b", None)] });
+        assert!(engine_gives_no_class(&old));
+        assert_eq!(lists(&old)["items"], json!([]), "no list for the phone");
+        let one = json!({ "kind": "tasks.checklist", "list": head("_list-a", None), "items": [entry("_list-a/s")] });
+        assert!(list(&one).is_none());
+        let new = json!({ "items": [head("_list-a", Some(json!("internal")))] });
+        assert!(!engine_gives_no_class(&new));
+        assert!(!engine_gives_no_class(&json!({ "items": [] })));
     }
 
     #[test]

@@ -141,15 +141,31 @@ pub(super) async fn checklists(
     let device = is_device(caller.as_deref());
     match ask_as(&st, device, Calls::Checklists, None).await {
         Ok(reply) if device => match serde_json::from_str::<serde_json::Value>(&reply.text) {
-            Ok(doc) => json_response(
-                StatusCode::OK,
-                device_cut::lists::lists(&doc).to_string(),
-                None,
-            ),
+            Ok(doc) => {
+                warn_engine_without_class(&doc);
+                json_response(
+                    StatusCode::OK,
+                    device_cut::lists::lists(&doc).to_string(),
+                    None,
+                )
+            }
             Err(_) => no_such_list(),
         },
         Ok(reply) => json_response(StatusCode::OK, reply.text, None),
         Err(response) => response,
+    }
+}
+
+/// An engine that gives no `class` per list is too old for the lists of a phone: the phone gets none (fail closed, see
+/// `device_cut::lists`). The PC is told once per run, in the log of the hub.
+fn warn_engine_without_class(doc: &serde_json::Value) {
+    static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if device_cut::lists::engine_gives_no_class(doc)
+        && !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed)
+    {
+        eprintln!(
+            "note: the engine gives no class per list (it is too old): a phone gets no lists until the engine is updated"
+        );
     }
 }
 
@@ -259,13 +275,18 @@ mod tests {
     fn a_list_is_released_for_a_phone_only_when_the_engine_says_a_released_class() {
         use super::released_in;
         let doc = serde_json::json!({ "items": [
-            { "id": "_list-open", "title": "a" },
+            { "id": "_list-open", "title": "a", "class": "internal" },
+            { "id": "_list-old", "title": "no class: an engine too old" },
             { "id": "_list-pub", "class": "public" },
             { "id": "_list-secret", "class": "private" },
             { "id": "_list-odd", "class": "Internal" },
         ]});
         assert!(released_in(Some(&doc), "_list-open"));
         assert!(released_in(Some(&doc), "_list-pub"));
+        assert!(
+            !released_in(Some(&doc), "_list-old"),
+            "no class key is closed"
+        );
         assert!(!released_in(Some(&doc), "_list-secret"));
         assert!(!released_in(Some(&doc), "_list-odd"));
         assert!(!released_in(Some(&doc), "_list-missing"));

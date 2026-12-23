@@ -4287,6 +4287,29 @@ mod list_ops {
     }
 
     #[test]
+    fn the_text_of_an_entry_may_run_over_lines_but_a_title_and_a_tag_may_not() {
+        let shape = |op: serde_json::Value| device_op_shape(&op);
+        assert!(shape(
+            json!({ "op": "entry_add", "list": "_list-a", "title": "t", "body": "one\r\ntwo\tx\nthree" })
+        ));
+        assert!(shape(
+            json!({ "op": "entry_set", "id": "_list-a/x", "body": "one\ntwo" })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_add", "list": "_list-a", "title": "t\nu" })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_add", "list": "_list-a", "title": "t", "tags": ["a\nb"] })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_add", "list": "_list-a", "title": "t", "body": "bell\u{7}" })
+        ));
+        assert!(!shape(
+            json!({ "op": "entry_add", "list": "_list-a", "title": "t", "body": "esc\u{1b}[0m" })
+        ));
+    }
+
+    #[test]
     fn a_phone_cannot_write_the_class_of_a_list_by_any_operation() {
         for op in [
             json!({ "op": "checklist_set", "id": "_list-a", "class": "public" }),
