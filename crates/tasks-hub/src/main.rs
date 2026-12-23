@@ -40,12 +40,13 @@ const OWN_USAGE: [(&str, &str); 11] = [
     ),
     (
         "install",
-        "  tasks-desktop install [--autostart] [--shortcut] [--open]
+        "  tasks-desktop install [--autostart] [--shortcut] [--open] [--no-path]
                                               copy this program to a fixed place (a build then does
                                               not fight the running hub for the file) and make the
                                               command `tasks-desktop` for every new terminal; the
                                               Start menu gets a link, --shortcut adds one on the
-                                              desktop; --open starts the hub and opens the page\n",
+                                              desktop; --open starts the hub and opens the page;
+                                              --no-path leaves the PATH of the user alone\n",
     ),
     (
         "uninstall",
@@ -464,6 +465,7 @@ async fn run_own(args: &[String]) -> Result<(), Failed> {
                     "--autostart" => opts.autostart = true,
                     "--shortcut" => opts.shortcut = true,
                     "--open" => open = true,
+                    word if opts.take_word(word) => {}
                     _ => return Err(Failed::usage(usage())),
                 }
             }

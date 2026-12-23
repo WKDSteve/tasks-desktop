@@ -1168,6 +1168,30 @@ fn install_copies_the_program_and_brings_a_running_hub_back_from_there() {
     assert!(!bad.status.success());
 }
 
+/// `install --no-path` is a word of the kit's `InstallOptions`: the loop of the app takes it (it ended with exit 2
+/// before) and the help names it. The run keeps to a family folder of its own, so the `PATH` of the machine the tests
+/// run on is not touched, either way.
+#[test]
+fn install_takes_no_path_and_help_names_it() {
+    let config = temp_dir("install-no-path");
+    let bin = temp_dir("install-no-path-bin");
+    let family = temp_dir("install-no-path-family");
+    let out = command(&config)
+        .env("TASKS_DESKTOP_INSTALL_DIR", &bin)
+        .env("APPKIT_FAMILY_DIR", &family)
+        .args(["install", "--no-path"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(bin.join(program_name()).is_file());
+    let help = command(&config).arg("help").output().unwrap();
+    assert!(String::from_utf8_lossy(&help.stdout).contains("--no-path"));
+}
+
 #[test]
 fn uninstall_stops_the_hub_keeps_the_settings_unless_asked_and_leaves_the_program() {
     let config = temp_dir("uninstall");
