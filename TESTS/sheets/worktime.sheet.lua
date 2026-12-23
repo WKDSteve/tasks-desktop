@@ -23,6 +23,40 @@ local function tile(mmdd)
   return "document.querySelector('td[data-day=\"' + " .. day(mmdd) .. " + '\"]')"
 end
 
+--- The day `MM-DD` of the year after the run, as a JS expression.
+---@param mmdd string
+---@return string
+local function next_year(mmdd)
+  return "((new Date().getFullYear() + 1) + '-" .. mmdd .. "')"
+end
+
+--- The day the plan shows (`data-worktime-plan`), as a JS expression.
+---@return string
+local function plan_day()
+  return "document.querySelector('[data-worktime-plan]')?.dataset.worktimePlan"
+end
+
+--- Click a control of the plan's navigation by its data attribute, with Shift or without, as a step's expression.
+---@param attr string
+---@param shift boolean
+---@return string
+local function nav(attr, shift)
+  return "(() => { document.querySelector('[data-worktime-plan-"
+    .. attr
+    .. "]').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: "
+    .. (shift and "true" or "false")
+    .. " })); return true; })()"
+end
+
+--- The entry `#1` of a day of the plan, as a JS expression (null when it is not drawn).
+---@param day_expr string
+---@return string
+local function entry(day_expr)
+  return "document.querySelector('[data-worktime-plan] [data-time-entry=\"lib.nvim/' + "
+    .. day_expr
+    .. " + '#1\"]')"
+end
+
 --- Set a select of the page as a person would, as a step's expression.
 ---@param selector string
 ---@param value string
@@ -110,6 +144,58 @@ return {
       wait = tile("01-05") .. "?.dataset.work === '465'",
       timeout = 15000,
       note = "the engine wrote the entry: the day has 7:45 h of work now",
+    },
+    -- paging in the plan: a day (‹ ›), the span of the year with Shift or with ‹‹ ››, and back to today
+    { expect = nav("next", false), note = "› : the plan goes to the next day" },
+    {
+      wait = plan_day() .. " === " .. day("01-06") .. " && " .. entry(day("01-05")) .. " === null",
+      timeout = 10000,
+      note = "6 January is shown, and the entry of 5 January is gone from the grid",
+    },
+    { expect = nav("prev", false), note = "‹ : the day before" },
+    {
+      wait = plan_day() .. " === " .. day("01-05") .. " && " .. entry(day("01-05")) .. " !== null",
+      timeout = 10000,
+      note = "5 January again, its entry is back",
+    },
+    { expect = nav("next", true), note = "Shift+click on › steps by the span above (the year)" },
+    {
+      wait = plan_day()
+        .. " === "
+        .. next_year("01-05")
+        .. " && document.querySelector('td[data-day=\"' + "
+        .. next_year("01-05")
+        .. " + '\"]') !== null",
+      timeout = 10000,
+      note = "5 January of the next year; the tiles above went to that year, the plan stays open",
+    },
+    { expect = nav("prev", true), note = "Shift+click on ‹ : back by a year" },
+    {
+      wait = plan_day() .. " === " .. day("01-05") .. " && " .. tile("01-05") .. " !== null",
+      timeout = 10000,
+      note = "5 January of the year of the run, its tiles above",
+    },
+    { expect = nav("on", false), note = "›› : the span of the year on" },
+    {
+      wait = plan_day()
+        .. " === "
+        .. next_year("01-05")
+        .. " && document.querySelector('[data-worktime-plan]') !== null",
+      timeout = 10000,
+      note = "the next year, the plan open",
+    },
+    { expect = nav("back", false), note = "‹‹ : the span back" },
+    {
+      wait = plan_day() .. " === " .. day("01-05"),
+      timeout = 10000,
+      note = "5 January of the year of the run",
+    },
+    { expect = nav("today", false), note = "the button for today" },
+    {
+      wait = plan_day()
+        .. " === (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })()",
+      timeout = 10000,
+      note = "the plan shows today",
     },
   },
 }
