@@ -1591,17 +1591,26 @@ fn shell_name() -> String {
     tasks_hub::shell::shell_file()
 }
 
-/// A program that ends at once, for a shell that is broken: `cmd.exe` with nothing to read, or `true`.
-fn program_that_ends_at_once() -> PathBuf {
-    if cfg!(windows) {
-        PathBuf::from(std::env::var("SystemRoot").unwrap()).join("System32\\cmd.exe")
-    } else {
-        PathBuf::from("/bin/true")
+/// Lay a program that ends at once into `bin` under the name of the shell, for a shell that is broken: `cmd.exe` with
+/// nothing to read, or a script of our own (`true` lies elsewhere on macOS, and a copied system program may fail there at
+/// its signature).
+fn lay_a_shell_that_ends_at_once(bin: &Path) {
+    let shell = bin.join(shell_name());
+    #[cfg(windows)]
+    {
+        let cmd = PathBuf::from(std::env::var("SystemRoot").unwrap()).join("System32\\cmd.exe");
+        std::fs::copy(cmd, shell).unwrap();
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::write(&shell, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 }
 
-/// The hub installed into `bin` from a folder that also holds a shell (a copy of `fake`), and the program it installed.
-fn installed_with_a_shell(config: &Path, bin: &Path, fake: &Path) -> PathBuf {
+/// The hub installed into `bin` with a shell beside it that ends at once, and the program it installed.
+fn installed_with_a_shell(config: &Path, bin: &Path) -> PathBuf {
     let out = command(config)
         .env("TASKS_DESKTOP_INSTALL_DIR", bin)
         .arg("install")
@@ -1614,7 +1623,7 @@ fn installed_with_a_shell(config: &Path, bin: &Path, fake: &Path) -> PathBuf {
     );
     let installed = bin.join(binary().file_name().unwrap());
     assert!(installed.is_file());
-    std::fs::copy(fake, bin.join(shell_name())).unwrap();
+    lay_a_shell_that_ends_at_once(bin);
     installed
 }
 
@@ -1625,9 +1634,9 @@ fn a_shell_that_ends_at_once_does_not_keep_the_hub_from_starting_and_is_one_line
     let config = temp_dir("shell-dies");
     let bin = temp_dir("shell-dies-bin");
     let _guard = Background(config.to_path_buf());
-    let installed = installed_with_a_shell(&config, &bin, &program_that_ends_at_once());
+    let installed = installed_with_a_shell(&config, &bin);
     let run = |extra: &[&str]| {
-        // The shell of this test is `program_that_ends_at_once`: nothing stays.
+        // The shell of this test is `lay_a_shell_that_ends_at_once`: nothing stays.
         let mut cmd = command_of(&installed, &config);
         cmd.env("TASKS_DESKTOP_INSTALL_DIR", &*bin)
             .env_remove("TASKS_DESKTOP_NO_SHELL")
@@ -1682,7 +1691,7 @@ fn a_hub_that_is_not_the_installed_one_starts_no_shell() {
     let bin = temp_dir("shell-build-bin");
     let _guard = Background(config.to_path_buf());
     // Nothing is installed: the installed program of this run is `bin/<name>`, which does not exist.
-    std::fs::copy(program_that_ends_at_once(), bin.join(shell_name())).unwrap();
+    lay_a_shell_that_ends_at_once(&bin);
     let out = command(&config)
         .env_remove("TASKS_DESKTOP_NO_SHELL")
         .env("TASKS_DESKTOP_INSTALL_DIR", &bin)
