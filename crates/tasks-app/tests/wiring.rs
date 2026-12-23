@@ -131,3 +131,18 @@ fn the_page_reads_the_code_and_the_session_where_the_shell_puts_them() {
         script::SESSION_KEY
     );
 }
+
+/// The hub that starts the shell waits for `note_running` and opens the browser without it (`tasks_hub::shell::start`):
+/// the word comes after the window and the tray, never before something that can still fail.
+#[test]
+fn the_shell_says_that_it_stands_only_after_its_window_and_its_tray() {
+    let main = read(&crate_dir().join("src").join("main.rs"));
+    let at = |what: &str| {
+        assert_eq!(main.matches(what).count(), 1, "{what}");
+        main.find(what).unwrap()
+    };
+    let word = at("tasks_hub::shell::note_running(");
+    assert!(at("hub::prepare(&program))?") < word);
+    assert!(at("window::open_main(app") < word);
+    assert!(at("tasks_app::tray::install(&handle") < word);
+}
