@@ -4,7 +4,7 @@
 // and says how it went.
 import { buildContextMenu } from 'appkit-ui/contextmenu';
 import { describe, expect, it } from 'vitest';
-import { make, snapshot } from './appDouble';
+import { answerExport, make, snapshot } from './appDouble';
 import { createContextRegistry, taskTarget } from './context';
 import { COPY_CHOICES, MARKDOWN_COPIES, readCopyFormat } from './copyAs';
 import { task } from './fixtures';
@@ -146,8 +146,10 @@ describe('the Markdown copies of an export', () => {
     m.app.setView('list');
     m.app.env.out.copyAs = async () => 'text';
     await m.app.exportView('markdown', 'copy', 'html');
+    await answerExport(m.app, 'some');
     expect(m.app.toast?.text).toBe(translate('en', 'export.copied_text_kept', { n: 1, m: 1 }));
     await m.app.copyTasks(m.app.tasks, 'markdown', 'plain');
+    await answerExport(m.app, 'some');
     expect(m.app.toast?.text).toBe(translate('en', 'export.copied_text_kept', { n: 1, m: 1 }));
     m.app.stop();
   });

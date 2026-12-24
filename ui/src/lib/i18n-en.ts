@@ -1071,7 +1071,7 @@ const en = {
   'export.choices': 'Ways to export',
   'export.classes_unknown': 'Nothing exported yet: the classes of the areas are not read yet. Try again in a moment.',
   'export.hint':
-    'The tasks this view shows (or the marked ones), in its order and with the group each stands in, as a file or on the clipboard. Tasks of private or unclassified areas stay in the app.',
+    'The tasks this view shows (or the marked ones), in its order and with the group each stands in, as a file or on the clipboard. Tasks of private or unclassified areas go only after a question.',
   'export.save': 'Save as {format} ...',
   'export.copy': 'Copy as {format}',
   'export.empty': 'Nothing to export: the view shows no task.',

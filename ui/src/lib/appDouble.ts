@@ -1441,6 +1441,13 @@ export class FakeHub {
   }
 }
 
+/** Answer the question of an export (`App.exportAsk`) as its dialog does: everything, or only what is released. */
+export async function answerExport(app: App, what: 'all' | 'some'): Promise<void> {
+  const ask = app.takeExportAsk();
+  if (!ask) throw new Error('the export asked nothing');
+  await ask.go(new Set(what === 'all' ? ask.areas.map((a) => a.name) : []));
+}
+
 export function make(
   overrides: {
     token?: string;

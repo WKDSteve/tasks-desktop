@@ -35,7 +35,7 @@
   import { cardsOf } from '../lib/statsViews';
   import type { StatsCard as CardName } from '../lib/statsCards';
   import Info from 'appkit-ui/Info.svelte';
-  import type { CardTable } from '../lib/statsExport';
+  import { heldTogether, type CardTable } from '../lib/statsExport';
   import { barsSvgOf } from '../lib/statsSvg';
   import FilterNote from './FilterNote.svelte';
   import StatsCard from './StatsCard.svelte';
@@ -142,9 +142,10 @@
     app.openStatsInList(filterFor(app.filter, cut, bucket, area, tasks));
   }
 
-  // What a card exports: the names of the areas that may not leave the app (their class) are not written into a file.
-  const exportArea = (area: string): string => (app.areaMayLeave(area) ? nameOf(area) : t('stats.card.hidden_area'));
-  function areaTable(withFinished: boolean): CardTable[] {
+  // What a card exports: the areas that stay unnamed (their class, and the person did not let them go) are one line.
+  const cardAreas = (): string[] => stats.rows.map((row) => row.area);
+  const heldNote = (n: number): string => t('stats.card.held', { n });
+  function areaTable(withFinished: boolean, released: ReadonlySet<string>): CardTable[] {
     const fin = withFinished ? finished : null;
     const headers = [
       t('stats.area'),
@@ -152,12 +153,15 @@
       ...stats.buckets.map((b) => bucketLabel(app.statsDim, b)),
       ...(fin ? [t('stats.finished30')] : []),
     ];
-    const rows = stats.rows.map((row) => [
-      exportArea(row.area),
-      String(row.total),
-      ...stats.buckets.map((b) => String(row.counts[b] ?? 0)),
-      ...(fin ? [String(fin.counts[row.area] ?? 0)] : []),
-    ]);
+    const rows = heldTogether(
+      stats.rows.map((row) => ({
+        area: row.area,
+        figures: [row.total, ...stats.buckets.map((b) => row.counts[b] ?? 0), ...(fin ? [fin.counts[row.area] ?? 0] : [])],
+      })),
+      (area) => app.areaMayLeave(area, released),
+      nameOf,
+      heldNote,
+    );
     rows.push([
       t('stats.all_areas'),
       String(stats.total),
@@ -170,8 +174,14 @@
   let chartCard: HTMLElement | undefined = $state();
   let figuresCard: HTMLElement | undefined = $state();
   const backgroundOf = (el: HTMLElement | undefined): string => (el ? getComputedStyle(el).backgroundColor : 'transparent');
-  function chartSvg(): string | null {
-    return chartEl ? barsSvgOf(chartEl, backgroundOf(chartCard), t('stats.chart'), (el) => exportArea(el.getAttribute('data-area') ?? '')) : null;
+  function chartSvg(released: ReadonlySet<string>): string | null {
+    if (!chartEl) return null;
+    const held = cardAreas().filter((area) => !app.areaMayLeave(area, released)).length;
+    const name = (el: Element): string | null => {
+      const area = el.getAttribute('data-area') ?? '';
+      return app.areaMayLeave(area, released) ? nameOf(area) : null;
+    };
+    return barsSvgOf(chartEl, backgroundOf(chartCard), t('stats.chart'), name, held > 0 ? heldNote(held) : '');
   }
   /** The headline numbers and the tiles of the fields as they are shown. */
   function figuresTables(): CardTable[] {
@@ -212,7 +222,7 @@
   {/if}
 
   {#if shows('chart')}
-    <StatsCard {app} card="chart" title={t('stats.chart')} tables={() => areaTable(false)} svg={legend.rows.length > 0 ? chartSvg : undefined} bind:section={chartCard}>
+    <StatsCard {app} card="chart" title={t('stats.chart')} tables={(released) => areaTable(false, released)} areas={cardAreas} svg={legend.rows.length > 0 ? chartSvg : undefined} bind:section={chartCard}>
       <div class="bar">
         <div class="dims" role="group" aria-label={t('stats.by')}>
           <span class="muted">{t('stats.by')}</span>
@@ -310,7 +320,7 @@
   {/if}
 
   {#if shows('table') && legend.rows.length > 0}
-    <StatsCard {app} card="table" title={t('stats.table')} tables={() => areaTable(true)}>
+    <StatsCard {app} card="table" title={t('stats.table')} tables={(released) => areaTable(true, released)} areas={cardAreas}>
       <!-- A wide table scrolls in its own box, which the keyboard can reach. -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div class="scroll" tabindex="0">

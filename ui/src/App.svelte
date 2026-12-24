@@ -1172,6 +1172,7 @@
     <Lazy {app} when={app.checking} load={() => import('./views/CheckDialog.svelte')} onfailed={() => app.closeChecks()} />
     <BlockDialog {app} />
     <DropMoveDialog {app} />
+    <Lazy {app} when={app.exportAsk !== null} load={() => import('./views/ExportAskDialog.svelte')} onfailed={() => app.takeExportAsk()} />
     <Palette {app} />
     {#if DocsDialog}<DocsDialog
       float={floating}

@@ -20,6 +20,7 @@
     title,
     tables,
     svg,
+    areas = () => [],
     drawnTables = false,
     head,
     children,
@@ -28,10 +29,12 @@
     app: App;
     card: StatsCard;
     title: string;
-    /** The tables of the card as they are exported. */
-    tables: () => CardTable[];
+    /** The tables of the card as they are exported; `released` are the areas the person let go for this export. */
+    tables: (released: ReadonlySet<string>) => CardTable[];
     /** The drawing of the card as an SVG file; left out while the card draws none (the menu then offers no SVG). */
-    svg?: () => string | null;
+    svg?: (released: ReadonlySet<string>) => string | null;
+    /** The areas the card names: those not released are asked about before it leaves the page. */
+    areas?: () => string[];
     /** The tables are read from the drawn body (the headline numbers): a folded card has none to export. */
     drawnTables?: boolean;
     /** More of the head, after the name (a hint, a way back). */
@@ -62,22 +65,29 @@
 
   function put(format: CardFormat, how: 'save' | 'copy', as: CopyFormat = 'raw'): void {
     close();
-    const text = cardText(title, tables(), format, app.csvSeparator);
-    void app.putCardText(cardFileName(card, app.today, format), text, CARD_FILES[format].type, how, as);
+    app.askLeaving(areas(), (released) => {
+      const text = cardText(title, tables(released), format, app.csvSeparator);
+      void app.putCardText(cardFileName(card, app.today, format), text, CARD_FILES[format].type, how, as);
+    });
   }
 
   function saveSvg(): void {
     close();
-    const text = svg?.() ?? null;
-    if (text === null) return;
-    void app.putCardText(cardFileName(card, app.today, 'svg'), text, CARD_FILES.svg.type, 'save');
+    app.askLeaving(areas(), (released) => {
+      const text = svg?.(released) ?? null;
+      if (text === null) return;
+      void app.putCardText(cardFileName(card, app.today, 'svg'), text, CARD_FILES.svg.type, 'save');
+    });
   }
 
   function print(): void {
     // the menu is drawn closed first: the dialog blocks the page and would show it open on paper
     flushSync(() => (menuOpen = false));
     summary?.focus();
-    if (!section || !printCard(document, window, section)) app.sayPrintFailed();
+    const go = (): void => {
+      if (!section || !printCard(document, window, section)) app.sayPrintFailed();
+    };
+    app.askLeaving(areas(), go, true);
   }
 
   function onKey(e: KeyboardEvent): void {

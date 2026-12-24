@@ -6,7 +6,7 @@
 // state; the tables in the menu View, without the name of a path of a private area.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { make, snapshot } from '../lib/appDouble';
+import { answerExport, make, snapshot } from '../lib/appDouble';
 import LearnStatsView from './LearnStatsView.svelte';
 
 type Made = ReturnType<typeof make>;
@@ -322,12 +322,15 @@ describe('LearnStatsView', () => {
     const { m } = await show();
     expect(m.app.exportable).toBe(true);
     await m.app.exportView('markdown', 'copy');
+    expect(m.copied).toEqual([]);
+    await answerExport(m.app, 'some');
     expect(m.app.toast).toMatchObject({ kind: 'ok', text: expect.stringMatching(/^\d+ rows copied\.$/) });
     const md = m.copied[0]!;
     expect(md).toContain('# Learning statistics');
     expect(md).toContain('## Per path');
     expect(md).toContain('| Lua lernen | 3 | 30 | 3 | Lv 2 on 16/11 |');
-    expect(md).toContain('a path of a private area');
+    // the paths held back are one line
+    expect(md.match(/paths of areas not released/g)).toHaveLength(1);
     expect(md).not.toContain('Tagebuch');
     // a path the vault no longer names (no area known) is held back as well
     expect(md).not.toContain('gone/ghost');

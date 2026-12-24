@@ -178,7 +178,9 @@ export interface ViewTables {
   view: string;
   title: string;
   /** The tables as they stand now, every cell a text (as a card of the statistics exports them). */
-  tables(): { title?: string; headers: string[]; rows: string[][] }[];
+  tables(released: ReadonlySet<string>): { title?: string; headers: string[]; rows: string[][] }[];
+  /** The areas the tables tell of: those not released are asked about before the tables leave (`App.askLeaving`). */
+  areas?(): string[];
   /** What the page says of them (`n` rows): the view's words, which come with its chunk and not with the start. */
   words(what: 'saved' | 'copied' | 'save_failed' | 'copy_failed' | 'empty' | 'png_saved', n: number): string;
   /**

@@ -42,6 +42,9 @@ export function printCard(doc: Document, win: Pick<Window, 'print' | 'addEventLi
   }
 }
 
+/** The line under the bars that tells of the areas without a name. */
+const NOTE_HEIGHT = 24;
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** Text for an SVG file: the five characters XML reads as markup are escaped. */
@@ -86,13 +89,14 @@ export function svgFileOf(svg: SVGSVGElement, background: string, title: string)
 
 /**
  * The bars per area (drawn with boxes, not as a drawing) as an SVG file: each part of a bar a rectangle where it
- * stands, in its colour, the names of the areas (as `areaName` writes them: an area that may not leave the app is not
- * named) and the totals as text.
+ * stands, in its colour, the names of the areas (as `areaName` writes them: none for an area that may not leave the app)
+ * and the totals as text. `note` stands once under the bars: how many of them have no name.
  */
-export function barsSvgOf(chart: HTMLElement, background: string, title: string, areaName: (el: Element) => string): string {
+export function barsSvgOf(chart: HTMLElement, background: string, title: string, areaName: (el: Element) => string | null, note = ''): string {
   const frame = chart.getBoundingClientRect();
   const width = Math.ceil(frame.width);
-  const height = Math.ceil(frame.height);
+  const bars = Math.ceil(frame.height);
+  const height = bars + (note === '' ? 0 : NOTE_HEIGHT);
   const at = (el: Element): DOMRect => el.getBoundingClientRect();
   const parts: string[] = [];
   const text = (el: Element, anchor: 'start' | 'end', label: string): void => {
@@ -104,7 +108,10 @@ export function barsSvgOf(chart: HTMLElement, background: string, title: string,
       `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" dominant-baseline="middle" fill="${xmlText(style.color)}" font-size="${xmlText(style.fontSize)}" font-family="${xmlText(style.fontFamily)}">${xmlText(label)}</text>`,
     );
   };
-  for (const el of chart.querySelectorAll('.area')) text(el, 'end', areaName(el));
+  for (const el of chart.querySelectorAll('.area')) {
+    const name = areaName(el);
+    if (name !== null) text(el, 'end', name);
+  }
   for (const el of chart.querySelectorAll<HTMLElement>('.seg')) {
     const r = at(el);
     const fill = getComputedStyle(el).backgroundColor;
@@ -113,6 +120,12 @@ export function barsSvgOf(chart: HTMLElement, background: string, title: string,
     );
   }
   for (const el of chart.querySelectorAll('.total')) text(el, 'start', el.textContent?.trim() ?? '');
+  if (note !== '') {
+    const style = getComputedStyle(chart);
+    parts.push(
+      `<text x="0" y="${bars + NOTE_HEIGHT / 2}" dominant-baseline="middle" fill="${xmlText(style.color)}" font-size="12px" font-family="${xmlText(style.fontFamily)}">${xmlText(note)}</text>`,
+    );
+  }
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
     `<title>${xmlText(title)}</title><rect width="100%" height="100%" fill="${xmlText(background)}"/>${parts.join('')}</svg>\n`

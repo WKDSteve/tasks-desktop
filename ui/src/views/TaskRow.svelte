@@ -275,6 +275,12 @@
     border-radius: 999px;
     border: 1px solid var(--border);
   }
+  /* A word for the screen reader stands beside what the eye sees: text copied by hand takes only one of the two. */
+  .sr-only {
+    @supports (user-select: none) {
+      user-select: none;
+    }
+  }
   .soft {
     color: var(--muted);
   }

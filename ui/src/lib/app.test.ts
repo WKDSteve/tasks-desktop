@@ -19,7 +19,7 @@ import { emptySelect, formOf, type ViewForm } from './views';
 import type { Grouping } from './groups';
 import { DRAFT_ID } from './state/views.svelte';
 import { vaultMenuItems, vaultMenuOpened } from './vaultMenu';
-import { FakeHub, make as makeDouble, snapshot } from './appDouble';
+import { answerExport, FakeHub, make as makeDouble, snapshot } from './appDouble';
 import { CATEGORY_ICONS, DEFAULT_CATEGORY_ICON_PREFS, withCategoryIcon } from './icons';
 
 /** The apps the cases made, stopped after each case (`afterEach` below). */
@@ -2386,23 +2386,70 @@ describe('App, the export', () => {
     app.stop();
   });
 
-  it('leaves the tasks of a private or unclassified area in the app and says how many', async () => {
+  it('asks before a task of a private or unclassified area leaves, names the areas, and exports what the person said', async () => {
     const { app, files, copied } = await started([task('pub/a'), task('priv/b'), task('loose/c')], [
       { name: 'pub', data_class: 'public' },
       { name: 'priv', data_class: 'private' },
     ]);
     app.setView('list');
     await app.exportView('markdown', 'copy');
+    // Nothing left while the question stands.
+    expect(copied).toEqual([]);
+    expect(app.exportAsk).toMatchObject({
+      areas: [
+        { name: 'loose', isPrivate: false },
+        { name: 'priv', isPrivate: true },
+      ],
+      some: true,
+      noClasses: false,
+    });
+    await answerExport(app, 'some');
     expect(copied).toHaveLength(1);
     expect(copied[0]).toContain('`pub/a`');
     expect(copied[0]).not.toContain('priv/b');
     expect(copied[0]).not.toContain('loose/c');
     expect(app.toast?.text).toBe(translate('de', 'export.copied_kept', { n: 1, m: 2 }));
-    // Only such tasks shown: nothing leaves, and it is said why.
+    // Asked again the next time: an answer holds for one export.
+    await app.exportView('markdown', 'copy');
+    expect(copied).toHaveLength(1);
+    await answerExport(app, 'all');
+    for (const id of ['pub/a', 'priv/b', 'loose/c']) expect(copied[1]).toContain(`\`${id}\``);
+    expect(app.toast?.text).toBe(translate('de', 'export.copied', { n: 3 }));
+    // Given up: nothing leaves.
     app.setQuery('priv/');
     await app.exportView('csv', 'save');
+    expect(app.exportAsk).toMatchObject({ some: false });
+    app.takeExportAsk();
     expect(files).toHaveLength(0);
-    expect(app.toast).toMatchObject({ kind: 'error', text: translate('de', 'export.only_kept', { m: 1 }) });
+    // The answer frees nothing for the browser's cache.
+    expect(app.areaMayLeave('priv')).toBe(false);
+    app.stop();
+  });
+
+  it('asks the same for a copy of the context menu, and says when no area has a class at all', async () => {
+    const { app, copied } = await started([task('a/one'), task('b/two')], [
+      { name: 'a', data_class: 'unclassified' },
+      { name: 'b', data_class: 'unclassified' },
+    ]);
+    await app.copyTasks(app.tasks, 'csv');
+    expect(copied).toEqual([]);
+    expect(app.exportAsk).toMatchObject({ some: false, noClasses: true });
+    await answerExport(app, 'all');
+    expect(copied[0]).toContain('a/one');
+    expect(copied[0]).toContain('b/two');
+    app.stop();
+  });
+
+  it('lets go only the areas it named: the plan of another private area stays unnamed', async () => {
+    const { app, copied } = await started([task('priv/a', { plan: 'other/secret-plan' })], [
+      { name: 'priv', data_class: 'private' },
+      { name: 'other', data_class: 'private' },
+    ]);
+    app.setView('list');
+    await app.exportView('json', 'copy');
+    await answerExport(app, 'all');
+    expect(copied[0]).toContain('priv/a');
+    expect(copied[0]).not.toContain('secret-plan');
     app.stop();
   });
 
@@ -2432,6 +2479,8 @@ describe('App, the export', () => {
     app.filter = { ...app.filter, areas: ['pub', 'priv'] };
     app.setQuery('');
     app.printView();
+    expect(printed).toHaveLength(0);
+    await answerExport(app, 'some');
     expect(printed).toHaveLength(1);
     const sheet = printed[0]!;
     expect(sheet.facts[0]).toBe(`${translate('de', 'nav.board')} · 2026-10-24 · ${translate('de', 'print.count', { n: 2 })}`);
@@ -2465,6 +2514,7 @@ describe('App, the export', () => {
     app.filter = { ...app.filter, fields: {} };
     app.setQuery('alpha');
     app.printView();
+    await answerExport(app, 'some');
     expect(printed.at(-1)!.facts.join(' ')).not.toContain('"alpha"');
     expect(printed.at(-1)!.facts.join(' ')).toContain(translate('de', 'print.search_held'));
     // Words no held-back task has are printed as they are.

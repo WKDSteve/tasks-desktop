@@ -170,11 +170,13 @@ import {
   cellRows,
   groupRows,
   mayLeave,
+  NO_AREAS,
   onlyMarked,
   relabel,
   stageRows,
   taskCount,
   withoutPlansOf,
+  type ExportAsk,
   type GroupWords,
 } from './viewExport';
 import { chosenPlan, stagesOf } from './plan';
@@ -4090,6 +4092,35 @@ export class App {
    */
   viewTables = $state.raw<ViewTables | null>(null);
 
+  /** The question before an export takes something of areas that are not released (views/ExportAskDialog.svelte). */
+  exportAsk = $state.raw<ExportAsk | null>(null);
+
+  /**
+   * Go on with an export of `areas`: at once when every one is released, else after the person said what may leave. The
+   * answer holds for this one export and the areas it named; closing the question exports nothing. Before the classes are
+   * read nothing can be asked, and `go` holds everything back. `whole`: the export cannot leave a part out (the print of a
+   * card is the card as it stands).
+   */
+  askLeaving(areas: Iterable<string>, go: (released: ReadonlySet<string>) => unknown, whole = false): unknown {
+    const all = [...new Set(areas)];
+    const held = all.filter((area) => !this.mayRememberArea(area)).toSorted();
+    if (held.length === 0 || this.hubAreas.length === 0) return go(NO_AREAS);
+    this.exportAsk = {
+      areas: held.map((name) => ({ name, isPrivate: this.hubAreas.find((a) => a.name === name)?.data_class === 'private' })),
+      some: !whole && held.length < all.length,
+      noClasses: this.hubAreas.every((a) => a.data_class === 'unclassified'),
+      go,
+    };
+    return undefined;
+  }
+
+  /** The question, taken off the page: answered (then its `go` is called) or given up. */
+  takeExportAsk(): ExportAsk | null {
+    const ask = this.exportAsk;
+    this.exportAsk = null;
+    return ask;
+  }
+
   /** The tables of the view shown, when it gave some (also for the words of the export entries, lib/exportWord.ts). */
   get ownTables(): ViewTables | null {
     return this.viewTables !== null && this.viewTables.view === this.view ? this.viewTables : null;
@@ -4113,9 +4144,9 @@ export class App {
   }
 
   /** Save or copy the tables of the view shown (lib/viewTablesOut.ts, loaded then). */
-  private async exportTables(own: ViewTables, format: ExportFormat, how: 'save' | 'copy', as: CopyFormat): Promise<void> {
+  private async exportTables(own: ViewTables, format: ExportFormat, how: 'save' | 'copy', as: CopyFormat, released: ReadonlySet<string>): Promise<void> {
     const out = await import('./viewTablesOut');
-    const tables = own.tables();
+    const tables = own.tables(released);
     const n = out.rowCount(tables);
     if (n === 0) return this.sayTables(own, 'error', 'empty');
     const text = out.tablesText(own, tables, format, this.localDay(), this.csvSeparator);
@@ -4131,9 +4162,9 @@ export class App {
   }
 
   /** The tables of the view shown as a sheet, for the printer (`print`) or a picture. */
-  private async tablesSheet(own: ViewTables): Promise<{ sheet: PrintSheet; count: number } | null> {
+  private async tablesSheet(own: ViewTables, released: ReadonlySet<string>): Promise<{ sheet: PrintSheet; count: number } | null> {
     const out = await import('./viewTablesOut');
-    const tables = own.tables();
+    const tables = own.tables(released);
     const count = out.rowCount(tables);
     if (count === 0) {
       this.sayTables(own, 'error', 'empty');
@@ -4146,9 +4177,9 @@ export class App {
    * The name of a plan or a saved view in the name of the file: its slug, when its area may leave the app; a plan or
    * a view kept in a private area may select tasks of public ones, and its id must not go with them.
    */
-  private exportName(kind: 'plan' | 'view', id: string): string {
+  private exportName(kind: 'plan' | 'view', id: string, released: ReadonlySet<string>): string {
     const slug = id.slice(id.indexOf('/') + 1);
-    return slug !== '' && this.mayRememberArea(areaOfId(id)) ? `${kind}-${slug}` : kind;
+    return slug !== '' && this.areaMayLeave(areaOfId(id), released) ? `${kind}-${slug}` : kind;
   }
 
   /**
@@ -4156,7 +4187,7 @@ export class App {
    * cells of a saved view (nothing where it draws only a note), the list's rows for the list. `view` names it for the
    * file; a view that draws no tasks has none.
    */
-  viewRows(): { view: string; rows: ExportRow[]; data: GroupWords; words: GroupWords } {
+  viewRows(released: ReadonlySet<string> = NO_AREAS): { view: string; rows: ExportRow[]; data: GroupWords; words: GroupWords } {
     const t = (key: Key, params: Record<string, string | number> = {}) => translate(this.lang, key, params);
     const plain = { data: AS_THEY_ARE, words: AS_THEY_ARE };
     switch (this.view) {
@@ -4170,12 +4201,12 @@ export class App {
       case 'plan': {
         const plan = chosenPlan(this.snapshot?.plans ?? [], this.planChoice);
         const name = (stage: number | null) => (stage === null ? t('plan.no_stage') : t('plan.stage', { n: stage }));
-        return { view: plan === '' ? 'plan' : this.exportName('plan', plan), rows: stageRows(stagesOf(this.shown, plan === '' ? null : plan), name), ...plain };
+        return { view: plan === '' ? 'plan' : this.exportName('plan', plan, released), rows: stageRows(stagesOf(this.shown, plan === '' ? null : plan), name), ...plain };
       }
       case 'views': {
         const open = this.viewsState.open;
         if (open === null) break;
-        const view = this.exportName('view', open.id);
+        const view = this.exportName('view', open.id, released);
         const fields = this.viewsState.groupingsShown?.fields ?? [];
         const columns = fields.find((f) => f.field === open.group_by);
         const rows = open.group_by2 === undefined ? undefined : fields.find((f) => f.field === open.group_by2);
@@ -4185,7 +4216,7 @@ export class App {
         // one kept in an area that may not leave (its id names the area).
         const named = (field: string) => (value: string) => {
           if (value === NONE) return t('views.none');
-          if ((field === 'plan' || field === 'touches' || field === 'project') && !this.mayRememberArea(areaOfId(value))) {
+          if ((field === 'plan' || field === 'touches' || field === 'project') && !this.areaMayLeave(areaOfId(value), released)) {
             return t(field === 'project' ? 'export.private_project' : 'export.private_plan');
           }
           return value;
@@ -4217,20 +4248,26 @@ export class App {
   /**
    * The rows an export takes: the view's (in the list only the marked ones when some are marked: the other views do
    * not show the marks), none of a private or unclassified area (`kept`: how many tasks stay in the app for that), and
-   * no id of a plan kept in such an area. `rows` name their groups for a file, `printRows` in the page's words.
+   * no id of a plan kept in such an area. `released` are the areas the person let go for this export all the same.
+   * `rows` name their groups for a file, `printRows` in the page's words.
    */
-  exportRows(): { view: string; rows: ExportRow[]; printRows: ExportRow[]; kept: number } {
-    const { view, rows, data, words } = this.viewRows();
+  exportRows(released: ReadonlySet<string> = NO_AREAS): { view: string; rows: ExportRow[]; printRows: ExportRow[]; kept: number } {
+    const { view, rows, data, words } = this.viewRows(released);
     // The marks of the tasks the view draws: a mark of another view's task neither narrows nor empties this export.
     const marked = onlyMarked(rows, new Set(this.marksHere));
-    const { rows: out, kept } = mayLeave(marked, (task) => this.mayRememberArea(task.area));
-    const leaving = withoutPlansOf(out, (plan) => this.mayRememberArea(areaOfId(plan)));
+    const { rows: out, kept } = mayLeave(marked, (task) => this.areaMayLeave(task.area, released));
+    const leaving = withoutPlansOf(out, (plan) => this.areaMayLeave(areaOfId(plan), released));
     return { view, rows: relabel(leaving, data), printRows: relabel(leaving, words), kept };
   }
 
+  /** The areas of the tasks an export of the view would take: what `askLeaving` looks at. */
+  private exportAreas(): Set<string> {
+    return new Set(onlyMarked(this.viewRows().rows, new Set(this.marksHere)).map((r) => r.task.area));
+  }
+
   /** The text of an export in `format`, with the name of its view and how many tasks it holds and keeps back. */
-  exportTasks(format: ExportFormat): { view: string; text: string; count: number; kept: number } {
-    const { view, rows, kept } = this.exportRows();
+  exportTasks(format: ExportFormat, released: ReadonlySet<string> = NO_AREAS): { view: string; text: string; count: number; kept: number } {
+    const { view, rows, kept } = this.exportRows(released);
     // The spreadsheet that opens the file is the one of the system: its locale decides the column separator.
     const separator = csvSeparatorFor(this.env.preferredLanguages[0]);
     return { view, text: rowsText(rows, format, separator, view), count: taskCount(rows), kept };
@@ -4238,12 +4275,22 @@ export class App {
 
   /**
    * Export what the view shows: as a file the browser saves (named by the view and the day) or onto the clipboard. An
-   * export of nothing is not made and says so; the tasks of areas that may not leave the app are named by their number.
+   * export of nothing is not made and says so; areas that are not released are asked about first (`askLeaving`), and the
+   * tasks that stay in the app then are named by their number.
    */
   async exportView(format: ExportFormat, how: 'save' | 'copy', as: CopyFormat = 'raw'): Promise<void> {
     const own = this.ownTables;
-    if (own) return this.exportTables(own, format, how, as).catch(() => this.sayTables(own, 'error', how === 'save' ? 'save_failed' : 'copy_failed'));
-    const { view, text, count, kept } = this.exportTasks(format);
+    if (own) {
+      await this.askLeaving(own.areas?.() ?? [], (released) =>
+        this.exportTables(own, format, how, as, released).catch(() => this.sayTables(own, 'error', how === 'save' ? 'save_failed' : 'copy_failed')),
+      );
+      return;
+    }
+    await this.askLeaving(this.exportAreas(), (released) => this.exportReleased(format, how, as, released));
+  }
+
+  private async exportReleased(format: ExportFormat, how: 'save' | 'copy', as: CopyFormat, released: ReadonlySet<string>): Promise<void> {
+    const { view, text, count, kept } = this.exportTasks(format, released);
     if (count === 0) {
       this.sayNothingExported(kept);
       return;
@@ -4271,15 +4318,19 @@ export class App {
 
   /**
    * Copy `tasks` onto the clipboard in `format`: a task of the context menu, the marked ones it was opened on, or the
-   * tasks of a tile. The rules of the button Export hold: none of a private or unclassified area, no id of a plan kept in
-   * one, an export of nothing is not made and says so.
+   * tasks of a tile. The rules of the button Export hold: none of a private or unclassified area without asking, no id of
+   * a plan kept in one, an export of nothing is not made and says so.
    */
   async copyTasks(tasks: readonly TaskEntry[], format: ExportFormat, as: CopyFormat = 'raw'): Promise<void> {
+    await this.askLeaving(tasks.map((task) => task.area), (released) => this.copyReleased(tasks, format, as, released));
+  }
+
+  private async copyReleased(tasks: readonly TaskEntry[], format: ExportFormat, as: CopyFormat, released: ReadonlySet<string>): Promise<void> {
     const { rows: out, kept } = mayLeave(
       tasks.map((task) => ({ task })),
-      (task) => this.mayRememberArea(task.area),
+      (task) => this.areaMayLeave(task.area, released),
     );
-    const rows = withoutPlansOf(out, (plan) => this.mayRememberArea(areaOfId(plan)));
+    const rows = withoutPlansOf(out, (plan) => this.areaMayLeave(areaOfId(plan), released));
     const count = taskCount(rows);
     if (count === 0) {
       this.sayNothingExported(kept);
@@ -4310,15 +4361,19 @@ export class App {
   printView(): void {
     const own = this.ownTables;
     if (own) {
-      void this.tablesSheet(own)
-        .then((made) => {
-          if (made && !this.env.out.print(made.sheet)) this.say('error', 'print.failed');
-        })
-        .catch(() => this.say('error', 'print.failed'));
+      this.askLeaving(own.areas?.() ?? [], (released) => {
+        void this.tablesSheet(own, released)
+          .then((made) => {
+            if (made && !this.env.out.print(made.sheet)) this.say('error', 'print.failed');
+          })
+          .catch(() => this.say('error', 'print.failed'));
+      });
       return;
     }
-    const sheet = this.viewSheet();
-    if (sheet && !this.env.out.print(sheet.sheet)) this.say('error', 'print.failed');
+    this.askLeaving(this.exportAreas(), (released) => {
+      const sheet = this.viewSheet(released);
+      if (sheet && !this.env.out.print(sheet.sheet)) this.say('error', 'print.failed');
+    });
   }
 
   /** Whether this page can make a picture of a view. */
@@ -4329,7 +4384,11 @@ export class App {
   /** The sheet of `printView` as one long picture. */
   async pngView(): Promise<void> {
     const own = this.ownTables;
-    const made = own ? await this.tablesSheet(own).catch(() => null) : this.viewSheet();
+    await this.askLeaving(own ? (own.areas?.() ?? []) : this.exportAreas(), (released) => this.pngReleased(own, released));
+  }
+
+  private async pngReleased(own: ViewTables | null, released: ReadonlySet<string>): Promise<void> {
+    const made = own ? await this.tablesSheet(own, released).catch(() => null) : this.viewSheet(released);
     if (!made || !this.env.out.png) return;
     const result = await this.env.out.png(made.sheet, exportFileName(this.view, this.localDay(), 'markdown').replace(/\.[a-z]+$/, '.png'));
     if (result === 'saved' && own) this.sayTables(own, 'ok', 'png_saved', made.count);
@@ -4338,8 +4397,9 @@ export class App {
   }
 
   /** What the view shows for the way out of the page, as a sheet; null when that is nothing (it says so). */
-  private viewSheet(): { sheet: PrintSheet; count: number } | null {
-    const { printRows: rows, kept } = this.exportRows();
+  private viewSheet(released: ReadonlySet<string>): { sheet: PrintSheet; count: number } | null {
+    const { printRows: rows, kept } = this.exportRows(released);
+    const leaves = (area: string | undefined): boolean => this.areaMayLeave(area, released);
     const count = taskCount(rows);
     if (count === 0) {
       this.sayNothingExported(kept);
@@ -4349,19 +4409,19 @@ export class App {
     const open = this.viewsState.open;
     const name =
       this.view === 'views'
-        ? open !== null && this.mayRememberArea(areaOfId(open.id)) ? open.title : t('nav.views')
+        ? open !== null && leaves(areaOfId(open.id)) ? open.title : t('nav.views')
         : t(`nav.${this.view}` as Key);
     // A chip that names an area, or a plan kept in an area, which may not leave is not printed.
     const filters =
       this.view === 'views'
         ? []
         : activeFilters(this.filter)
-            .filter((item) => (item.kind === 'area' ? this.mayRememberArea(item.value) : item.kind === 'plan' || item.kind === 'touches' ? this.mayRememberArea(areaOfId(item.value)) : true))
+            .filter((item) => (item.kind === 'area' ? leaves(item.value) : item.kind === 'plan' || item.kind === 'touches' ? leaves(areaOfId(item.value)) : true))
             .map((item) => chipLabel(this.lang, this.filter, item, { short: this.shortAreas, all: this.allAreaNames, further: this.furtherCount }));
     // The words of the search may name what is held back (an id, a word of a title): they are printed only when no task
     // of an area that may not leave has them; else the page says that a search narrows the list, not what it is.
     const words = this.view === 'views' ? '' : this.filter.query.trim();
-    const query = words === '' ? '' : this.namesHeldBack(words) ? t('print.search_held') : `"${words}"`;
+    const query = words === '' ? '' : this.namesHeldBack(words, released) ? t('print.search_held') : `"${words}"`;
     const facts = [
       `${name} · ${this.localDay()} · ${t('print.count', { n: count })}`,
       ...(filters.length > 0 || query !== '' ? [t('print.filters', { what: [...(query ? [query] : []), ...filters].join(', ') })] : []),
@@ -4380,9 +4440,9 @@ export class App {
   }
 
   /** Whether `words` are found in the id or the title of a task of an area that may not leave (or name such an area). */
-  private namesHeldBack(words: string): boolean {
+  private namesHeldBack(words: string, released: ReadonlySet<string>): boolean {
     const w = words.toLowerCase();
-    return this.tasks.some((task) => !this.mayRememberArea(task.area) && (task.id.toLowerCase().includes(w) || task.title.toLowerCase().includes(w)));
+    return this.tasks.some((task) => !this.areaMayLeave(task.area, released) && (task.id.toLowerCase().includes(w) || task.title.toLowerCase().includes(w)));
   }
 
   /** The day of the clock in the person's time zone, as `YYYY-MM-DD`. */
@@ -6263,9 +6323,12 @@ export class App {
     if (!(this.env.openWindow?.(route) ?? false)) this.say('error', 'peek.detach_failed');
   }
 
-  /** May the name of this area leave the app (an export of the statistics)? Its class decides, as for an export of its tasks. */
-  areaMayLeave(area: string): boolean {
-    return this.mayRememberArea(area);
+  /**
+   * May this area leave the app in an export (its name, its tasks)? Its class decides, or the person's answer for this one
+   * export (`released`, from `askLeaving`). What the browser keeps never asks this (`mayRememberArea`).
+   */
+  areaMayLeave(area: string | undefined, released: ReadonlySet<string> = NO_AREAS): boolean {
+    return (area !== undefined && released.has(area)) || this.mayRememberArea(area);
   }
 
   /** Save the text of an export of a card as a file, or copy it; told either way. */
@@ -7487,6 +7550,7 @@ export class App {
     this.waits = null;
     this.waitsFor = null;
     this.hubAreas = [];
+    this.exportAsk = null;
     this.links = null;
     this.detail = { state: 'none' };
     this.cachedAt = null;

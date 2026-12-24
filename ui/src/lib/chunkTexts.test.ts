@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chunkTexts, placeholders, type ChunkTexts } from './chunkTexts';
 import { badgeTexts } from './badgeTexts';
+import { exportAskTexts } from './exportAskTexts';
 import { rewardTexts } from './rewardTexts';
 import { competenceTexts } from './competenceTexts';
 import { evidenceTexts } from './evidenceTexts';
@@ -16,7 +17,7 @@ import { foreignTexts } from './foreignTexts';
 import { answerTexts } from './answerTexts';
 import { pendingAttachmentsTexts } from './pendingAttachmentsTexts';
 
-const ALL: Record<string, ChunkTexts<string>> = { badges: badgeTexts, rewards: rewardTexts, competences: competenceTexts, evidence: evidenceTexts, learnScope: learnScopeTexts, worktime: worktimeTexts, worktimeFigures: worktimeFigureTexts, timeExport: timeExportTexts, timeTypes: timeTypesTexts, timeTypesDialog: timeTypesDialogTexts, foreign: foreignTexts, answer: answerTexts, pendingAttachments: pendingAttachmentsTexts };
+const ALL: Record<string, ChunkTexts<string>> = { badges: badgeTexts, exportAsk: exportAskTexts, rewards: rewardTexts, competences: competenceTexts, evidence: evidenceTexts, learnScope: learnScopeTexts, worktime: worktimeTexts, worktimeFigures: worktimeFigureTexts, timeExport: timeExportTexts, timeTypes: timeTypesTexts, timeTypesDialog: timeTypesDialogTexts, foreign: foreignTexts, answer: answerTexts, pendingAttachments: pendingAttachmentsTexts };
 
 describe('chunkTexts', () => {
   it('fills placeholders and falls back to the words of the page', () => {

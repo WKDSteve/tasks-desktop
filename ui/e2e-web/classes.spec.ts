@@ -4,7 +4,7 @@
 
 import { readFileSync } from 'node:fs';
 import { expect, isMachineFault, test } from './load-guard';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   editOnDisk,
   fakePicker,
@@ -27,6 +27,9 @@ const CASCADE = ['Eta tests', 'Zeta builds', 'Iota waits across areas', 'Theta w
 const classes = (areas: Record<string, string>, extra: Record<string, unknown> = {}): string =>
   JSON.stringify({ schema: 1, areas: Object.fromEntries(Object.entries(areas).map(([name, cls]) => [name, { class: cls }])), ...extra });
 
+/** The question before an export takes areas that are not released. */
+const exportAsk = (page: Page) => page.getByRole('dialog', { name: 'Export areas that are not released?' });
+
 async function showList(page: Page): Promise<void> {
   await page.getByRole('menuitem', { name: /^(View|Ansicht)(,|$)/ }).click();
   await page.getByRole('menuitemradio', { name: /^(List|Liste)$/ }).click();
@@ -43,10 +46,16 @@ async function exportJson(page: Page): Promise<{ ids: string[]; said: string }> 
   const popup = page.getByRole('group', { name: 'Ways to export' });
   let ids: string[] = [];
   await expect(async () => {
+    if (await exportAsk(page).isVisible()) await page.keyboard.press('Escape');
     await button.click();
     const [download] = await Promise.all([
-      page.waitForEvent('download', { timeout: 2000 }),
-      popup.getByRole('button', { name: 'Save as JSON ...' }).click(),
+      page.waitForEvent('download', { timeout: 4000 }),
+      popup
+        .getByRole('button', { name: 'Save as JSON ...' })
+        .click()
+        // Asked only where the view shows an area that is not released: then the released ones alone go.
+        .then(() => exportAsk(page).getByRole('button', { name: 'Only released areas' }).click({ timeout: 1500 }))
+        .catch(() => undefined),
     ]);
     const path = await download.path();
     ids = (JSON.parse(readFileSync(path, 'utf8')) as { tasks: { id: string }[] }).tasks.map((t) => t.id);
@@ -55,23 +64,35 @@ async function exportJson(page: Page): Promise<{ ids: string[]; said: string }> 
   return { ids, said };
 }
 
-test('an area without a class never reaches IndexedDB, and its tasks stay in the app when the list is exported', async ({ page }) => {
+/** Ask for the list as a file until the page read the classes and asks back; then give up: nothing was saved. */
+async function askedAndCancelled(page: Page, button: Locator, popup: Locator): Promise<void> {
+  let saved = 0;
+  page.on('download', () => (saved += 1));
+  await expect(async () => {
+    await button.click();
+    await popup.getByRole('button', { name: 'Save as JSON ...' }).click();
+    await expect(exportAsk(page)).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 20_000 });
+  // No area is released, so there is no released part to offer; the names stand in the question.
+  await expect(exportAsk(page).locator('.actions button')).toHaveText(['Cancel', 'Export everything']);
+  await expect(exportAsk(page)).toContainText('cascade.nvim, lib.nvim');
+  await exportAsk(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(exportAsk(page)).toBeHidden();
+  expect(saved).toBe(0);
+}
+
+test('an area without a class never reaches IndexedDB, and its tasks leave in an export only after a question', async ({ page }) => {
   const seen = await watchPage(page);
   await spyOnIndexedDb(page);
   // No areas.json: every area is unclassified.
   await openVault(page, vaultFiles());
   await showList(page);
   await expect(page.locator('button.row')).not.toHaveCount(0);
-  const shown = await page.locator('button.row').count();
 
-  // Nothing is exported: the page read the classes (an export before that is "not read yet"), and all of it stays.
+  // Nothing is exported without a word: the page read the classes (an export before that is "not read yet") and asks.
   const button = page.locator('.filters details.export summary');
   const popup = page.getByRole('group', { name: 'Ways to export' });
-  await expect(async () => {
-    await button.click();
-    await popup.getByRole('button', { name: 'Save as JSON ...' }).click();
-    await expect(page.getByText(new RegExp(`Nothing exported: the ${shown} tasks shown are of private or unclassified areas`))).toBeVisible({ timeout: 1500 });
-  }).toPass({ timeout: 20_000 });
+  await askedAndCancelled(page, button, popup);
 
   // Never written to the list store, not even for a moment; nothing there at the end either.
   const writes = (await idbWrites(page)).filter((w) => w.store === 'list');
@@ -79,6 +100,65 @@ test('an area without a class never reaches IndexedDB, and its tasks stay in the
   expect(await storedList(page)).toBeNull();
   expect(seen.requests).toEqual([]);
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+});
+
+test('a folder without areas.json: list and statistics go out with their areas once the person said so, and a selection copied by hand names an area once', async ({ page }) => {
+  await page.addInitScript(() => {
+    const kept: string[] = [];
+    (window as unknown as { __copied: string[] }).__copied = kept;
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => void kept.push(text) } });
+  });
+  const seen = await watchPage(page);
+  await openVault(page, vaultFiles());
+  await showList(page);
+  const ids = await page.locator('button.row .id').allTextContents();
+  expect(ids.length).toBeGreaterThan(5);
+  const button = page.locator('.filters details.export summary');
+  const popup = page.getByRole('group', { name: 'Ways to export' });
+  await askedAndCancelled(page, button, popup);
+
+  // Every format holds every task shown, with its area.
+  const all = exportAsk(page).getByRole('button', { name: 'Export everything' });
+  for (const name of ['Save as Markdown ...', 'Save as CSV ...']) {
+    await button.click();
+    await popup.getByRole('button', { name, exact: true }).click();
+    const [file] = await Promise.all([page.waitForEvent('download'), all.click()]);
+    const text = readFileSync(await file.path(), 'utf8');
+    for (const id of ids) expect(text, `${name}: ${id}`).toContain(id);
+  }
+  await button.click();
+  await popup.getByRole('button', { name: 'Copy as Markdown', exact: true }).click();
+  await all.click();
+  await expect(page.getByText(`${ids.length} tasks copied.`)).toBeVisible();
+  const copied = await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
+  for (const id of ids) expect(copied.at(-1)).toContain(id);
+
+  // A row marked with the mouse: the area as it is seen, without the words for the screen reader beside it.
+  const row = page.locator('button.row', { hasText: 'cascade.nvim/eta' });
+  await expect(row.locator('.area')).toHaveCount(1);
+  const byHand = await row.evaluate((el) => {
+    getSelection()!.selectAllChildren(el);
+    const text = getSelection()!.toString();
+    getSelection()!.removeAllRanges();
+    return text;
+  });
+  expect(byHand).toContain('Eta tests');
+  expect(byHand.split('\n').filter((line) => line.includes('cascade.nvim'))).toEqual(['cascade.nvim/eta', 'cascade.nvim']);
+
+  // The tables of the statistics: each area by its name.
+  await page.evaluate(() => void (location.hash = '#view=stats'));
+  for (const card of ['table', 'sums']) {
+    const box = page.locator(`[data-card="${card}"]`);
+    await box.locator('details.menu summary').click();
+    await box.locator('[data-out="markdown"]').click();
+    const [file] = await Promise.all([page.waitForEvent('download'), all.click()]);
+    const text = readFileSync(await file.path(), 'utf8');
+    expect(text, card).toContain('| lib.nvim |');
+    expect(text, card).toContain('| cascade.nvim |');
+    expect(text, card).not.toMatch(/not (exported|released)/);
+  }
+  expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });
 
@@ -155,21 +235,16 @@ test('a file changed on the disk changes what is kept: the area made private lea
   await expect.poll(() => storedList(page), { timeout: 20_000 }).toBeNull();
 });
 
-test('a file that is not valid releases nothing: no record, and the export keeps every task in the app', async ({ page }) => {
+test('a file that is not valid releases nothing: no record, and the export asks before a task leaves', async ({ page }) => {
   await spyOnIndexedDb(page);
   const files = vaultFiles();
   // The class twice: a browser's JSON parser would take the last one (public), the Rust hub refuses the file.
   files['areas.json'] = '{"schema":1,"areas":{"lib.nvim":{"class":"private","class":"public"},"cascade.nvim":{"class":"public"}}}';
   await openVault(page, files);
   await showList(page);
-  const shown = await page.locator('button.row').count();
   const button = page.locator('.filters details.export summary');
   const popup = page.getByRole('group', { name: 'Ways to export' });
-  await expect(async () => {
-    await button.click();
-    await popup.getByRole('button', { name: 'Save as JSON ...' }).click();
-    await expect(page.getByText(new RegExp(`Nothing exported: the ${shown} tasks shown are of private or unclassified areas`))).toBeVisible({ timeout: 1500 });
-  }).toPass({ timeout: 20_000 });
+  await askedAndCancelled(page, button, popup);
   expect((await idbWrites(page)).filter((w) => w.store === 'list' && (w.op === 'put' || w.op === 'add'))).toEqual([]);
   expect(await storedList(page)).toBeNull();
 });

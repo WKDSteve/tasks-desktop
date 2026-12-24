@@ -22,9 +22,13 @@ test('the view is saved as a PNG without the private areas, and the rules of the
   const button = page.getByRole('group', { name: 'Ways to export' }).getByRole('button', { name: 'Save as PNG ...' });
   let file;
   await expect(async () => {
+    const ask = page.getByRole('dialog', { name: 'Export areas that are not released?' });
+    if (await ask.isVisible()) await page.keyboard.press('Escape');
     if (!(await button.isVisible())) await summary.click();
     const download = page.waitForEvent('download', { timeout: 4000 });
+    download.catch(() => undefined);
     await button.click();
+    await ask.getByRole('button', { name: 'Only released areas' }).click({ timeout: 2000 });
     file = await download;
   }).toPass({ timeout: 30_000 });
 

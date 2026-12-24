@@ -1074,7 +1074,7 @@ const de: Record<MainKey, string> = {
   'export.choices': 'Wege des Exports',
   'export.classes_unknown': 'Noch nichts exportiert: die Klassen der Bereiche sind noch nicht gelesen. Gleich noch einmal versuchen.',
   'export.hint':
-    'Die Tasks, die diese Ansicht zeigt (oder die markierten), in ihrer Reihenfolge und mit der Gruppe, in der sie stehen, als Datei oder in die Zwischenablage. Tasks privater oder nicht eingestufter Bereiche bleiben in der App.',
+    'Die Tasks, die diese Ansicht zeigt (oder die markierten), in ihrer Reihenfolge und mit der Gruppe, in der sie stehen, als Datei oder in die Zwischenablage. Tasks privater oder nicht eingestufter Bereiche nur nach einer Nachfrage.',
   'export.save': 'Als {format} speichern ...',
   'export.copy': 'Als {format} kopieren',
   'export.empty': 'Nichts zu exportieren: die Ansicht zeigt keinen Task.',

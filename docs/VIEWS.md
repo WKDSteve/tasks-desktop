@@ -103,4 +103,5 @@ of the list*, or the palette entry and *Save as view*.
   confirmation moves it.
 - Learning tasks can be left out of the views (*Options > Lists … > Hide learning tasks in the views and the
   overview*); a view that asks for the tag `learning` keeps them.
-- A view of an area that is private or unclassified stays in the app: it is not in an export's file name or text.
+- A view of an area that is private or unclassified is not in an export's file name or text, unless the person let that
+  area go when the export asked.

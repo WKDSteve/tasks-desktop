@@ -51,15 +51,15 @@ describe('a card on paper', () => {
 });
 
 describe('the bars as a file', () => {
-  it('names each area as it is told, never by the text shown', () => {
+  it('names each area as it is told, never by the text shown, and the ones without a name once under the bars', () => {
     const chart = document.createElement('div');
     chart.innerHTML =
       '<button class="area" data-area="pub">pub</button><span class="total">2</span>' +
       '<button class="area" data-area="secret">secret</button><span class="total">1</span>';
     document.body.append(chart);
-    const svg = barsSvgOf(chart, 'white', 'Bars <&>', (el) => (el.getAttribute('data-area') === 'secret' ? '(hidden)' : 'pub'));
+    const svg = barsSvgOf(chart, 'white', 'Bars <&>', (el) => (el.getAttribute('data-area') === 'secret' ? null : 'pub'), 'areas not released (1)');
     expect(svg).toContain('>pub</text>');
-    expect(svg).toContain('>(hidden)</text>');
+    expect(svg.split('areas not released (1)')).toHaveLength(2);
     expect(svg).not.toContain('secret');
     expect(svg).toContain('<title>Bars &#60;&#38;&#62;</title>');
   });

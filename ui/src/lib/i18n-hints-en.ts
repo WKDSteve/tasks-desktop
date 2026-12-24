@@ -162,7 +162,7 @@ const hintsEn = {
   'hint.ctx.open_new':
     "Opens the task alone in a new tab of this page, with this tab's session. A middle click or Ctrl+click on the task does the same.",
   'hint.ctx.copy_tasks':
-    'Puts these tasks on the clipboard (the marked ones, when this one is marked); none of a private or unclassified area.',
+    'Puts these tasks on the clipboard (the marked ones, when this one is marked); those of a private or unclassified area only after a question.',
   'hint.form.intent.text': 'The text another app copied (JSON, wkd-intent/1, at most 64 KiB). Click into the field and paste: the page does not read the clipboard by itself. What you paste is checked like any text from outside before anything is shown.',
   'hint.form.intent.file': 'A file an app saved the intent in (.json, at most 64 KiB). It is read into the field above and checked at once; nothing is uploaded or kept.',
   'hint.plan.release': 'Which releases a plan or project leads to (release: in its file) and whether the tag is in the checkout on this PC. "tag due": the plan is finished, the tag is missing. "not checked": the tags could not be read, for example because the repository is not here. A tag is made by hand.',
@@ -365,7 +365,7 @@ const hintsEn = {
   'hint.ctx.agent': 'Opens the choice to hand this task to ai-desktop.',
   'hint.item.menu.ai_features': 'Off: no AI button, menu entry or command in the palette. Kept in this browser.',
   'hint.item.menu.ai_features_missing': 'Nothing to switch: ai-desktop is not installed here.',
-  'hint.item.menu.png': 'The tasks of this view as one long picture, the same as for the printer: nothing of a private or unclassified area. Only in the page without the hub.',
+  'hint.item.menu.png': 'The tasks of this view as one long picture, the same as for the printer: tasks of a private or unclassified area only after a question. Only in the page without the hub.',
   'hint.ui.detail.to_task': 'Opens New task with this line as the title; this task stays as it is.',
   'hint.size':
     'Shows a grip in the lower right corner of the block: drag it to make the block wider, narrower, taller or shorter (or press the arrow keys on this button). The size is kept. Press again to hide the grip.',

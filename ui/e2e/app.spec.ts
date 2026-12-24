@@ -1102,6 +1102,8 @@ test('the export: the button of a view, the View menu and the palette take what 
   });
   const lib = [`lib.nvim/export-e2e-${tag}-one`, `lib.nvim/export-e2e-${tag}-two`];
   const said = 'tasks saved; 1 of private or unclassified areas stay in the app.';
+  // The private area is asked about before anything leaves; here only the released ones go.
+  const released = () => page.getByRole('dialog', { name: 'Export areas that are not released?' }).getByRole('button', { name: 'Only released areas' }).click();
   try {
     await page.route('**/api/tasks/areas', async (route) => {
       const response = await route.fetch();
@@ -1148,7 +1150,10 @@ test('the export: the button of a view, the View menu and the palette take what 
 
     // JSON of the list: the tasks shown in the list's order, the private one left in the app and said so.
     await button.click();
-    const [json] = await Promise.all([page.waitForEvent('download'), popup.getByRole('button', { name: 'Save as JSON ...' }).click()]);
+    await popup.getByRole('button', { name: 'Save as JSON ...' }).click();
+    await expect(page.getByRole('dialog', { name: 'Export areas that are not released?' })).toContainText('Private (1)');
+    await expectAccessible(page, 'the question before an export');
+    const [json] = await Promise.all([page.waitForEvent('download'), released()]);
     expect(json.suggestedFilename()).toMatch(/^tasks-list-\d{4}-\d{2}-\d{2}\.json$/);
     const doc = JSON.parse(readFileSync((await json.path()) as string, 'utf8')) as { view: string; tasks: { id: string; group?: string }[] };
     expect(doc.view).toBe('list');
@@ -1162,10 +1167,8 @@ test('the export: the button of a view, the View menu and the palette take what 
     await chooseView(page, 'View', 'Board');
     await expect(page.locator('.foldall details.export summary')).toBeVisible();
     await openExportMenu(page);
-    const [csv] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('menuitem', { name: 'Save tasks as CSV file ...', exact: true }).click(),
-    ]);
+    await page.getByRole('menuitem', { name: 'Save tasks as CSV file ...', exact: true }).click();
+    const [csv] = await Promise.all([page.waitForEvent('download'), released()]);
     expect(csv.suggestedFilename()).toMatch(/^tasks-board-\d{4}-\d{2}-\d{2}\.csv$/);
     const lines = readFileSync((await csv.path()) as string, 'utf8').slice(1).trimEnd().split('\r\n');
     expect(lines[0]!.startsWith('group,id,title,')).toBe(true);
@@ -1177,7 +1180,8 @@ test('the export: the button of a view, the View menu and the palette take what 
     await page.keyboard.press('Control+k');
     await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
     await page.keyboard.type('Export: Save as JSON');
-    const [plan] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
+    await page.keyboard.press('Enter');
+    const [plan] = await Promise.all([page.waitForEvent('download'), released()]);
     expect(plan.suggestedFilename()).toMatch(/^tasks-plan-\d{4}-\d{2}-\d{2}\.json$/);
     const stages = JSON.parse(readFileSync((await plan.path()) as string, 'utf8')) as { tasks: { id: string; group: string }[] };
     expect(stages.tasks.map((x) => x.id).sort()).toEqual([...lib].sort());
@@ -1241,6 +1245,10 @@ test('the view prints as a page of its own: its rows and groups, the filters on 
     await chooseView(page, 'View', 'Board');
     await page.locator('.foldall details.export summary').click();
     await page.getByRole('button', { name: 'Print or save as PDF ...' }).click();
+    const ask = page.getByRole('dialog', { name: 'Export areas that are not released?' });
+    await expect(ask).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { __prints: number }).__prints)).toBe(0);
+    await ask.getByRole('button', { name: 'Only released areas' }).click();
     expect(await page.evaluate(() => (window as unknown as { __prints: number }).__prints)).toBe(1);
     const sheet = page.locator('#view-print');
     await expect(sheet.locator('h1')).toHaveText('Tasks');

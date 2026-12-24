@@ -3,7 +3,7 @@
 // comes and once after the person stopped typing in the search of the filter bar, not for every letter.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { make, snapshot } from '../lib/appDouble';
+import { answerExport, make, snapshot } from '../lib/appDouble';
 import { task } from '../lib/fixtures';
 import { ALL_TILES, isDefaultTiles, withShown, withTile } from '../lib/statsTiles';
 import StatsView from './StatsView.svelte';
@@ -283,11 +283,46 @@ describe('StatsView, the bars as SVG', () => {
     await settle();
     page.querySelector<HTMLButtonElement>('[data-card="chart"] [data-out="svg"]')?.click();
     await settle();
+    expect(m.files).toEqual([]);
+    await answerExport(m.app, 'some');
     const svg = m.files.at(-1);
     expect(svg?.name).toMatch(/^tasks-stats-chart-.*\.svg$/);
     expect(svg?.text).toContain('>pub</text>');
-    expect(svg?.text).toContain('(area not exported)');
+    expect(svg?.text).toContain('areas not released (1)');
     expect(svg?.text).not.toContain('secret');
+    // Let go: every bar has its name, and nothing is said to be missing.
+    page.querySelector<HTMLButtonElement>('[data-card="chart"] [data-out="svg"]')?.click();
+    await answerExport(m.app, 'all');
+    expect(m.files.at(-1)?.text).toContain('>secret</text>');
+    expect(m.files.at(-1)?.text).not.toContain('not released');
+  });
+
+  it('the table says the areas that stay unnamed once, in one line that keeps the sum', async () => {
+    const m = make({ token: 't' });
+    made = m;
+    m.hub.doc = snapshot([task('pub/a', { status: 'open' }), task('x/b', { status: 'doing' }), task('y/c', { status: 'open' }), task('y/d', { status: 'open' })]);
+    m.hub.areaList = [{ name: 'pub', data_class: 'public' }];
+    await m.app.start(null);
+    m.app.setLang('en');
+    const page = document.createElement('div');
+    document.body.append(page);
+    m.app.setView('stats');
+    mounted = mount(StatsView, { target: page, props: { app: m.app } });
+    flushSync();
+    await settle();
+    page.querySelector<HTMLElement>('[data-card="table"] [data-tool="menu"]')?.click();
+    await settle();
+    const save = () => page.querySelector<HTMLButtonElement>('[data-card="table"] [data-out="markdown"]')?.click();
+    save();
+    await answerExport(m.app, 'some');
+    const md = m.files.at(-1)!.text;
+    expect(md.match(/not released/g)).toHaveLength(1);
+    expect(md).toMatch(/\| areas not released \(2\) \| 3 \|/);
+    expect(md).toMatch(/\| All areas \| 4 \|/);
+    save();
+    await answerExport(m.app, 'all');
+    expect(m.files.at(-1)!.text).toMatch(/\| y \| 2 \|/);
+    expect(m.files.at(-1)!.text).not.toContain('not released');
   });
 });
 

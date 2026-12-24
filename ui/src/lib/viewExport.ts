@@ -88,6 +88,27 @@ export function mayLeave(rows: readonly ExportRow[], allowed: (task: TaskEntry) 
   return { rows: out, kept: kept.size };
 }
 
+/** An area whose tasks do not leave the page on their own, and why: its class is private, or it has none. */
+export interface HeldArea {
+  name: string;
+  isPrivate: boolean;
+}
+
+/**
+ * What the page asks before an export takes anything of areas that are not released: which they are, whether the export
+ * also holds something that is (then the released part alone can go), and what goes on with the areas the person let go.
+ */
+export interface ExportAsk {
+  areas: HeldArea[];
+  some: boolean;
+  /** No area of the vault has a class at all: the list of classes is missing, not one entry of it. */
+  noClasses: boolean;
+  go(released: ReadonlySet<string>): unknown;
+}
+
+/** No area let go by hand: only the classes decide. */
+export const NO_AREAS: ReadonlySet<string> = new Set();
+
 /** How many tasks the rows hold (a task in two groups is one). */
 export function taskCount(rows: readonly ExportRow[]): number {
   return new Set(rows.map((r) => r.task.id)).size;

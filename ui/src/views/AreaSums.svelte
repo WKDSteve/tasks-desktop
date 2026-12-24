@@ -7,7 +7,7 @@
   import { sumsOf, sumsTotal, type AreaSum } from '../lib/areaSums';
   import { areaLabel } from '../lib/filter';
   import { translate, type Key } from '../lib/i18n';
-  import type { CardTable } from '../lib/statsExport';
+  import { heldTogether, type CardTable } from '../lib/statsExport';
   import { markHidden } from '../lib/text';
   import StatsCard from './StatsCard.svelte';
 
@@ -43,17 +43,22 @@
   const total = $derived(rows === null ? null : sumsTotal(rows));
   const nameOf = (area: string): string => markHidden(areaLabel(area, app.allAreaNames));
   const days = (n: number): string => t('stats.sums.days_of', { days: n.toLocaleString(app.lang) });
-  const exportArea = (area: string): string => (app.areaMayLeave(area) ? nameOf(area) : t('stats.card.hidden_area'));
 
-  function tables(): CardTable[] {
+  function tables(released: ReadonlySet<string>): CardTable[] {
     if (rows === null || total === null) return [];
     const headers = [t('stats.area'), t('stats.sums.tasks'), t('stats.sums.days'), t('stats.sums.with_effort')];
-    const line = (area: string, s: AreaSum) => [area, String(s.count), String(s.days), String(s.with_effort)];
-    return [{ headers, rows: [...rows.map((r) => line(exportArea(r.area), r)), line(t('stats.all_areas'), total)] }];
+    const figures = (s: Omit<AreaSum, 'area'>) => [s.count, s.days, s.with_effort];
+    const lines = heldTogether(
+      rows.map((r) => ({ area: r.area, figures: figures(r) })),
+      (area) => app.areaMayLeave(area, released),
+      nameOf,
+      (n) => t('stats.card.held', { n }),
+    );
+    return [{ headers, rows: [...lines, [t('stats.all_areas'), ...figures(total).map(String)]] }];
   }
 </script>
 
-<StatsCard {app} card="sums" title={t('stats.sums')} {tables}>
+<StatsCard {app} card="sums" title={t('stats.sums')} {tables} areas={() => (rows ?? []).map((r) => r.area)}>
   {#if sums.left.length > 0}
     <p class="note" data-note="sums-left">{t('stats.sums.left')}</p>
   {/if}

@@ -1118,7 +1118,7 @@ const viewsEn = {
   'stats.card.window': 'Open "{card}" in a window of its own',
   'stats.card.menu': 'Print or export "{card}"',
   'stats.card.print': 'Print',
-  'stats.card.hidden_area': '(area not exported)',
+  'stats.card.held': 'areas not released ({n})',
   'stats.card.by': 'Open tasks per area by {field}',
   'stats.card.figure': 'Figure',
   'stats.card.number': 'Number',

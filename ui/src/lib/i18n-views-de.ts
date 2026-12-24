@@ -1118,7 +1118,7 @@ const viewsDe: Record<ViewKey, string> = {
   'stats.card.window': '„{card}“ in eigenem Fenster öffnen',
   'stats.card.menu': '„{card}“ drucken oder exportieren',
   'stats.card.print': 'Drucken',
-  'stats.card.hidden_area': '(Bereich nicht exportiert)',
+  'stats.card.held': 'nicht freigegebene Bereiche ({n})',
   'stats.card.by': 'Offene Tasks je Bereich nach {field}',
   'stats.card.figure': 'Kennzahl',
   'stats.card.number': 'Zahl',

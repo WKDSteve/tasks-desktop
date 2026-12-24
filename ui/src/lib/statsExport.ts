@@ -52,6 +52,25 @@ function tablesMarkdown(title: string, tables: readonly CardTable[]): string {
   return parts.join('\n\n') + '\n';
 }
 
+/**
+ * The rows of a table with a line per area: an area that stays unnamed goes with all the others into one line `held`
+ * (their figures added up), so that the table says it once and its lines still add up to its sum.
+ */
+export function heldTogether(
+  rows: readonly { area: string; figures: readonly number[] }[],
+  leaves: (area: string) => boolean,
+  nameOf: (area: string) => string,
+  held: (n: number) => string,
+): string[][] {
+  const back = rows.filter((r) => !leaves(r.area));
+  const out = rows.filter((r) => leaves(r.area)).map((r) => [nameOf(r.area), ...r.figures.map(String)]);
+  const [first] = back;
+  if (!first) return out;
+  // two decimals at most: a sum of days must not end as 0.30000000000000004
+  const sums = first.figures.map((_, i) => String(Number(back.reduce((sum, r) => sum + (r.figures[i] ?? 0), 0).toFixed(2))));
+  return [...out, [held(back.length), ...sums]];
+}
+
 /** The text of a card's tables in a format. */
 export function cardText(title: string, tables: readonly CardTable[], format: CardFormat, separator: CsvSeparator = ','): string {
   return format === 'csv' ? tablesCsv(tables, separator) : tablesMarkdown(title, tables);

@@ -162,7 +162,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.ctx.open_new':
     'Öffnet den Task allein in einem neuen Tab dieser Seite, mit der Sitzung dieses Tabs. Ein Mittelklick oder Strg+Klick auf den Task tut dasselbe.',
   'hint.ctx.copy_tasks':
-    'Legt diese Tasks in die Zwischenablage (die markierten, wenn dieser markiert ist); keine aus privaten oder nicht eingestuften Bereichen.',
+    'Legt diese Tasks in die Zwischenablage (die markierten, wenn dieser markiert ist); aus privaten oder nicht eingestuften Bereichen nur nach einer Nachfrage.',
   'hint.form.intent.text': 'Der Text, den eine andere App kopiert hat (JSON, wkd-intent/1, höchstens 64 KiB). Klick ins Feld und füge ein: die Seite liest die Zwischenablage nicht von selbst. Was du einfügst, wird wie jeder Text von außen geprüft, bevor etwas angezeigt wird.',
   'hint.form.intent.file': 'Eine Datei, in der eine App die Absicht gespeichert hat (.json, höchstens 64 KiB). Sie wird in das Feld darüber gelesen und sofort geprüft; nichts wird hochgeladen oder behalten.',
   'hint.plan.release': 'Welche Releases ein Plan oder Projekt auslöst (release: in seiner Datei) und ob das Tag im Checkout auf diesem PC steht. „Tag fällig“: der Plan ist fertig, das Tag fehlt. „ungeprüft“: die Tags ließen sich nicht lesen, etwa weil das Repo hier nicht liegt. Getaggt wird von Hand.',
@@ -366,7 +366,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.ctx.agent': 'Öffnet die Wahl, diesen Task an ai-desktop zu übergeben.',
   'hint.item.menu.ai_features': 'Aus: kein KI-Knopf, kein Menüeintrag, kein Befehl in der Palette. In diesem Browser gemerkt.',
   'hint.item.menu.ai_features_missing': 'Nichts zu schalten: ai-desktop ist hier nicht installiert.',
-  'hint.item.menu.png': 'Die Tasks dieser Ansicht als ein langes Bild, wie für den Drucker: nichts aus privaten oder nicht eingestuften Bereichen. Nur in der Seite ohne Hub.',
+  'hint.item.menu.png': 'Die Tasks dieser Ansicht als ein langes Bild, wie für den Drucker: aus privaten oder nicht eingestuften Bereichen nur nach einer Nachfrage. Nur in der Seite ohne Hub.',
   'hint.ui.detail.to_task': 'Öffnet „Neuer Task“ mit dieser Zeile als Titel; dieser Task bleibt, wie er ist.',
   'hint.size':
     'Zeigt einen Griff in der rechten unteren Ecke des Blocks: ziehen macht ihn breiter, schmaler, höher oder niedriger (oder die Pfeiltasten auf diesem Knopf). Die Größe bleibt erhalten. Erneut klicken blendet den Griff aus.',

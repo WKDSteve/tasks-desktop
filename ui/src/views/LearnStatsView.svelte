@@ -259,13 +259,14 @@
       : null,
   );
 
-  // The tables of the view, for the menu View; a path of an area that may not leave is not named.
-  function exportName(id: string): string {
-    // an area not known is held back as a private one
-    const area = areas.get(id);
-    return area === undefined || !app.areaMayLeave(area) ? t('learnstats.private') : titleOf(id);
+  // The tables of the view, for the menu View. The paths of areas that may not leave are not named: together they are one
+  // line of the paths, and part of the column "rest" of the hours.
+  const areaOfPath = (id: string): string => areas.get(id) ?? id.slice(0, id.indexOf('/'));
+  function tableAreas(): string[] {
+    return [...(hours?.paths ?? []), ...rows.map((r) => r.id)].map(areaOfPath);
   }
-  function tables(): ReturnType<ViewTables['tables']> {
+  function tables(released: ReadonlySet<string>): ReturnType<ViewTables['tables']> {
+    const leaves = (id: string): boolean => app.areaMayLeave(areaOfPath(id), released);
     const out: ReturnType<ViewTables['tables']> = [];
     const sum = line;
     out.push({
@@ -279,10 +280,16 @@
       }),
     });
     if (hours) {
+      const named = hours.paths.map(leaves);
       out.push({
         title: t('learnstats.hours_title'),
-        headers: [t('learnstats.col.week'), ...hours.paths.map(exportName), t('learnstats.rest'), t('learnstats.col.total')],
-        rows: hours.weeks.filter((w) => w.known).map((w) => [weekLabel(w.since), ...w.values.map((v) => number.format(v)), number.format(w.rest), number.format(w.total)]),
+        headers: [t('learnstats.col.week'), ...hours.paths.filter(leaves).map(titleOf), t('learnstats.rest'), t('learnstats.col.total')],
+        rows: hours.weeks.filter((w) => w.known).map((w) => [
+          weekLabel(w.since),
+          ...w.values.filter((_, i) => named[i]).map((v) => number.format(v)),
+          number.format(w.values.reduce((sum, v, i) => (named[i] ? sum : sum + v), w.rest)),
+          number.format(w.total),
+        ]),
       });
     }
     out.push({
@@ -290,10 +297,19 @@
       headers: [t('learnstats.col.day'), t('learnstats.col.points')],
       rows: knownCells.map((cell) => [cell.day, String(cell.count)]),
     });
+    const held = rows.filter((r) => !leaves(r.id));
+    const sumOf = (figure: 'learned' | 'xp' | 'done_h'): number => held.reduce((sum, r) => sum + r.figures[figure], 0);
     out.push({
       title: t('learnstats.paths_title'),
       headers: [t('learnstats.col.path'), t('learnstats.col.learned'), ...(game ? [t('learnstats.col.xp')] : []), t('learnstats.col.hours'), t('learnstats.col.level')],
-      rows: rows.map((r) => [exportName(r.id), String(r.figures.learned), ...(game ? [String(r.figures.xp)] : []), number.format(r.figures.done_h), r.reached ? reachedText(r.id, r.reached) : '']),
+      rows: [
+        ...rows
+          .filter((r) => leaves(r.id))
+          .map((r) => [titleOf(r.id), String(r.figures.learned), ...(game ? [String(r.figures.xp)] : []), number.format(r.figures.done_h), r.reached ? reachedText(r.id, r.reached) : '']),
+        ...(held.length > 0
+          ? [[t('learnstats.held', { n: held.length }), String(sumOf('learned')), ...(game ? [String(sumOf('xp'))] : []), number.format(sumOf('done_h')), '']]
+          : []),
+      ],
     });
     return out;
   }
@@ -304,7 +320,8 @@
     const own: ViewTables = {
       view: 'learnstats',
       title: t('nav.learnstats'),
-      tables: () => untrack(tables),
+      tables: (released) => untrack(() => tables(released)),
+      areas: () => untrack(tableAreas),
       words: (what, n) => texts.text(app.lang, `learnstats.out.${what}`, { n }),
       label: (key, params) => tablesLabel(app.lang, key, params),
     };

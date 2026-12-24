@@ -196,14 +196,17 @@ titles of those areas leave the hub as well.
 | Class | Another panel | A cloud runner | A cache of the client | An export of the page |
 |---|---|---|---|---|
 | `public`, `internal` | yes | yes (after a consent, later) | yes | yes |
-| `private` | no | no | no | no |
-| unclassified | no | no | no | no |
+| `private` | no | no | no | only after a question |
+| unclassified | no | no | no | only after a question |
 
-An export (a file the browser saves, the clipboard, the page for the printer or a PDF) leaves the app: the page leaves
-the tasks of private and unclassified areas out and says how many, and until the classes are read after a start (or
-when the hub cannot tell them) nothing is exported. The id of a plan or a saved view kept in such an area names that
-area: it is in neither the name of the file, nor the `view` of a JSON export, nor the `plan` field of a task of a
-public area in that plan, nor the name of a group of a view grouped by plan (it is called a plan of a private area).
+An export (a file the browser saves, the clipboard, the page for the printer or a PDF) leaves the app: before one takes
+anything of a private or unclassified area, the page asks, names these areas, and exports everything, only the released
+areas (and says how many tasks stayed) or nothing, as the person says. The answer holds for that one export and the areas
+it named; it is not kept, and it releases nothing for the browser's cache. Until the classes are read after a start (or
+when the hub cannot tell them) nothing is exported. The id of a plan or a saved view kept in an area that was
+not let go names that area: it is in neither the name of the file, nor the `view` of a JSON export, nor the `plan` field
+of a task of a public area in that plan, nor the name of a group of a view grouped by plan (it is called a plan of a
+private area).
 The page for the printer names the filters of the list on top, but no chip of such an area or plan, and the words of
 the search only when no task of such an area has them (else it says only that a search narrows the list); a saved
 view kept in such an area is called by the word for views, not by its title.
