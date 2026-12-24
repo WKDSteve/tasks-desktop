@@ -235,3 +235,111 @@ test('the history follows "Cut up by": the open tasks as bands per status, a val
   });
   expect(problems).toEqual([]);
 });
+
+/** The day of the reader as the page has it (`YYYY-MM-DD`, local). */
+const localDay = (page: Page): Promise<string> =>
+  page.evaluate(() => {
+    const d = new Date();
+    const two = (n: number): string => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  });
+
+test('the pointer anywhere over the history names the figures of the nearest day; a click shows the tasks of that day, and Back leads to the chart again', async ({
+  page,
+}) => {
+  const problems = await pair(page, '/#view=stats');
+  const section = page.getByRole('region', { name: 'History' });
+  // what the files say about every day needs no series: the same line in every vault
+  await section.locator('[data-history-metric]').selectOption('created');
+  await section.locator('[data-history-period]').selectOption('7d');
+  const chart = section.getByRole('img');
+  await expect(chart).toHaveAccessibleName(/^Created per day from /);
+  const today = await localDay(page);
+  const readout = section.locator('[data-probe-readout]');
+  await expect(readout).toHaveCount(0);
+
+  // far above the line and right of its last point: the whole height counts, and the nearest day. The pointer goes by a
+  // place in the chart, never by a place on the page measured before: `hover` scrolls the chart onto the screen and
+  // waits until it lies still (on the runner the cards above it were still growing, and a measured place was stale)
+  const probe = section.locator('[data-probe]');
+  const size = await probe.boundingBox();
+  if (!size) throw new Error('the chart has no box');
+  await probe.hover({ position: { x: size.width - 3, y: 6 } });
+  await expect(readout).toBeVisible();
+  await expect(readout).toHaveAttribute('data-probe-day', today);
+  await expect(readout.locator('.total')).toContainText(/^\s*\d+\s+Created per day\s*$/);
+  await expect(section.locator('[data-history-probed]')).toHaveAttribute('data-history-probed', today);
+  // the readout stays inside the chart, and it can be walked onto without the day changing (its button is reached)
+  const [shown, box] = await probe.evaluate((el) => {
+    const rect = (r: DOMRect) => ({ x: r.x, width: r.width });
+    return [rect(el.querySelector('[data-probe-readout]')!.getBoundingClientRect()), rect(el.getBoundingClientRect())];
+  });
+  if (!shown || !box) throw new Error('the readout has no box');
+  expect(shown.x).toBeGreaterThanOrEqual(box.x);
+  expect(shown.x + shown.width).toBeLessThanOrEqual(box.x + box.width + 1);
+  await readout.hover();
+  await expect(readout).toHaveAttribute('data-probe-day', today);
+  await expect(readout.getByRole('button', { name: 'Show the tasks created on this day' })).toBeVisible();
+  await expectAccessible(page, 'the history with the readout of a day');
+
+  // the start of the line is another day, and leaving the chart puts the readout away
+  await probe.hover({ position: { x: size.width * 0.1, y: size.height - 30 } });
+  await expect(readout).not.toHaveAttribute('data-probe-day', today);
+  await page.getByRole('menubar').hover();
+  await expect(readout).toHaveCount(0);
+
+  // the keys: End is the last day (whether the focus alone already showed it depends on how the browser takes a focus
+  // set by a script: the runner counts it as one of the keys, a browser that saw the mouse before does not), the one
+  // before it with the arrow, Escape puts it away
+  const keys = section.getByRole('slider', { name: 'Days of the history' });
+  await keys.focus();
+  await page.keyboard.press('End');
+  await expect(readout).toHaveAttribute('data-probe-day', today);
+  await expect(keys).toHaveAttribute('aria-valuetext', /: Created per day \d+$/);
+  await page.keyboard.press('ArrowLeft');
+  await expect(readout).not.toHaveAttribute('data-probe-day', today);
+  await page.keyboard.press('Escape');
+  await expect(readout).toHaveCount(0);
+
+  // a click: the tasks made today, in the list, with the day in the filter bar, where it is taken off again
+  await probe.click({ position: { x: size.width - 3, y: size.height / 2 } });
+  await expect(page).toHaveURL(/view=list/);
+  const active = page.getByRole('list', { name: 'Filters that are on' });
+  await expect(active).toContainText('Created');
+  await expect(active).toContainText(today);
+  // Back: the chart again
+  await page.goBack();
+  await expect(section.getByRole('img')).toBeVisible();
+  await expect(section.locator('[data-history-metric]')).toHaveValue('created');
+  await page.goForward();
+  await active.getByRole('button', { name: /^Switch off: Created/ }).click();
+  await expect(active.getByRole('button', { name: /^Switch off: Created/ })).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test('a finger shows the figures of a day with the first tap and chooses with the button of the readout', async ({ newContext }) => {
+  const context = await newContext({ hasTouch: true, locale: 'en-US' });
+  const page = await context.newPage();
+  const problems = await pair(page, '/#view=stats');
+  const section = page.getByRole('region', { name: 'History' });
+  await section.locator('[data-history-metric]').selectOption('created');
+  await section.locator('[data-history-period]').selectOption('7d');
+  await expect(section.getByRole('img')).toHaveAccessibleName(/^Created per day from /);
+  const today = await localDay(page);
+  const probe = section.locator('[data-probe]');
+  const size = await probe.boundingBox();
+  if (!size) throw new Error('the chart has no box');
+  // by a place in the chart: `tap` scrolls it onto the screen and waits until it lies still
+  await probe.tap({ position: { x: size.width - 3, y: size.height / 2 } });
+  const readout = section.locator('[data-probe-readout]');
+  await expect(readout).toHaveAttribute('data-probe-day', today);
+  // the tap only showed: the page is where it was
+  await expect(page).toHaveURL(/view=stats/);
+  const button = readout.getByRole('button', { name: 'Show the tasks created on this day' });
+  // a target for a finger
+  expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(24);
+  await button.tap();
+  await expect(page).toHaveURL(/view=list/);
+  await expect(page.getByRole('list', { name: 'Filters that are on' })).toContainText(today);
+  expect(problems).toEqual([]);
+});

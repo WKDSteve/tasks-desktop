@@ -158,7 +158,7 @@ import type { DailyPrefs } from './daily';
 import { parseConflictMode, type ConflictMode } from 'appkit-ui/conflicts';
 import type { CountKey, CountView } from './counts';
 import { parseStatsPrefs, type StatDim, type StatSort } from './stats';
-import { defaultHistoryPrefs, isDefaultHistory, parseHistoryPrefs, type HistoryMetric, type HistoryPrefs } from './statsHistory';
+import { defaultHistoryPrefs, isDefaultHistory, parseHistoryPrefs, type DayChoice, type HistoryMetric, type HistoryPrefs } from './statsHistory';
 import { defaultTilePrefs, isDefaultTiles, parseTilePrefs, type TilePrefs } from './statsTiles';
 import { conflictsOf, conflictsOfRequest, retryOp, type Conflict } from './conflicts';
 import { browserStreamShare, Preferences, StreamSession } from 'appkit-ui/session';
@@ -7126,6 +7126,25 @@ export class App {
     this.setFinishedPrefs({ ...this.finishedPrefs, preset: 'custom', from: days.since, to: days.until });
     this.finishedStartArea = this.finishedArea;
     this.setView('done');
+  }
+
+  /**
+   * The tasks behind a day (or week) chosen in the history, by what the figure counts (`DAY_CHOICE`): made in those
+   * days or changed in them in the list, with the filter narrowed to the days (it stands in the filter bar and is taken
+   * off there); finished in them in the view Done. Back leads to the history again.
+   */
+  showHistoryDays(choice: DayChoice, days: { since: string; until: string }): void {
+    if (choice === 'finished') {
+      // an engine without the finished tasks has no view of them: nothing to show, and nothing is changed
+      if (this.can('finished')) this.showFinishedIn(days);
+      return;
+    }
+    if (choice === 'created') {
+      this.listCreatedIn(days);
+      return;
+    }
+    this.filter = { ...this.filter, dates: { ...this.filter.dates, updated: { from: days.since, to: days.until } } };
+    this.setView('list');
   }
 
   /** Put the block `tile` before (or after) `target`; `visible` are the blocks on the page, for the number said aloud. */

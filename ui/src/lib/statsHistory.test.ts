@@ -12,6 +12,8 @@ import {
   chartOf,
   coverageOf,
   DAILY_MAX,
+  DAY_CHOICE,
+  daysOfPoint,
   defaultHistoryPrefs,
   emptyReason,
   FIGURE_METRIC,
@@ -510,5 +512,61 @@ describe('the history cut up by the field of the bars', () => {
     expect(without.layers.map((l) => l.bucket)).toEqual(['b']);
     expect(without.max).toBe(4);
     expect(stackChartOf(series, new Set(['a', 'b']), 300, 100).layers).toEqual([]);
+  });
+});
+
+describe('a day chosen in the history', () => {
+  it('has a choice for every figure: the two counted per day show their tasks, a level the tasks changed', () => {
+    expect(Object.keys(DAY_CHOICE).toSorted()).toEqual([...HISTORY_METRICS].toSorted());
+    expect(DAY_CHOICE.created).toBe('created');
+    expect(DAY_CHOICE.done).toBe('finished');
+    expect(DAY_CHOICE.ready).toBe('updated');
+    expect(DAY_CHOICE.open).toBe('updated');
+  });
+
+  it('stands for itself, or for its week cut to the window', () => {
+    const days = windowOf('30d', '2026-12-24', { since: '', until: '' });
+    expect(daysOfPoint('2026-12-01', days)).toEqual({ since: '2026-12-01', until: '2026-12-01' });
+    const weeks = { since: '2026-01-07', until: '2026-12-24', resolution: 'week' as const };
+    expect(daysOfPoint('2026-06-01', weeks)).toEqual({ since: '2026-06-01', until: '2026-06-07' });
+    // the first week began before the window, the last one ends after it
+    expect(daysOfPoint('2026-01-05', weeks)).toEqual({ since: '2026-01-07', until: '2026-01-11' });
+    expect(daysOfPoint('2026-12-21', weeks)).toEqual({ since: '2026-12-21', until: '2026-12-24' });
+  });
+
+  it('shows the tasks changed in the days in the list, with the days in the filter and the rest of it kept', async () => {
+    const m = make({ token: 't' });
+    m.hub.capabilities = [...(m.hub.capabilities ?? []), 'history'];
+    await m.app.start(null);
+    m.app.setView('statshistory');
+    m.app.filter = { ...m.app.filter, areas: ['pub'] };
+    m.app.showHistoryDays('updated', { since: '2026-06-01', until: '2026-06-07' });
+    expect(m.app.view).toBe('list');
+    expect(m.app.filter.areas).toEqual(['pub']);
+    expect(m.app.filter.dates).toEqual({ updated: { from: '2026-06-01', to: '2026-06-07' } });
+  });
+
+  it('shows the tasks made on the day in the list, and the finished ones in the view Done', async () => {
+    const m = make({ token: 't' });
+    m.hub.capabilities = [...(m.hub.capabilities ?? []), 'history', 'finished'];
+    await m.app.start(null);
+    m.app.setView('statshistory');
+    m.app.showHistoryDays('created', { since: '2026-06-03', until: '2026-06-03' });
+    expect(m.app.view).toBe('list');
+    expect(m.app.filter.dates).toEqual({ created: { from: '2026-06-03', to: '2026-06-03' } });
+
+    m.app.setView('statshistory');
+    m.app.showHistoryDays('finished', { since: '2026-06-04', until: '2026-06-04' });
+    expect(m.app.view).toBe('done');
+    expect(m.app.finishedPrefs).toMatchObject({ preset: 'custom', from: '2026-06-04', to: '2026-06-04' });
+  });
+
+  it('leaves the page where it is when the engine has no finished tasks to show', async () => {
+    const m = make({ token: 't' });
+    m.hub.capabilities = (m.hub.capabilities ?? []).filter((c) => c !== 'finished');
+    await m.app.start(null);
+    m.app.setView('stats');
+    m.app.showHistoryDays('finished', { since: '2026-06-04', until: '2026-06-04' });
+    expect(m.app.view).toBe('stats');
   });
 });

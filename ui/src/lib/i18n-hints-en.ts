@@ -402,6 +402,7 @@ const hintsEn = {
   'hint.stats.card.all': 'This window shows one card of the statistics; this shows all of them here.',
   'hint.stats.history.split_open': 'Shows the open tasks as bands per value of this field.',
   'hint.stats.history.legend': 'Takes this value out of the history or back into it.',
+  'hint.stats.history.choose': 'A click on the chart or Enter shows the tasks of this day (with weeks: of the week); which ones, the button in the readout says. The arrow keys go from day to day, Escape closes the readout, Back leads here again.',
   'hint.item.menu.update': 'Which build this page is, and how to get the newest one (git pull in its folder).',
   'hint.stats.effort': 'The days of the tasks the filter keeps, as the engine adds them up, and the range with every size at its low and at its high end. A task without an effort is not in it.',
   'hint.form.defaults.start_view': 'The view the page opens on, say Today or the board. "Last" opens the one you had open when you left.',

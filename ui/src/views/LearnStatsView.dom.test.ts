@@ -180,6 +180,19 @@ describe('LearnStatsView', () => {
     expect(cells(page.querySelector('#learnstats-hours-table tr[data-week="2026-11-16"]'))).toEqual(['Wk 47 (16/11)', '2 h', '0.5 h', '0.25 h', '0.1 h', '2.85 h']);
     expect(text(page.querySelector('#learnstats-hours-table tr[data-week="2026-10-26"]'))).toBe('');
     expect([...page.querySelectorAll('.legend li')].map(text)).toEqual(['Lua lernen', 'Shell', 'Tagebuch', 'gone/ghost']);
+
+    // the keys on the drawing name the hours of a week, path by path, as the bars of the XP do
+    const keys = [...page.querySelectorAll<HTMLElement>('[data-probe-keys]')].find((k) => k.getAttribute('aria-label') === 'Learning time per week')!;
+    const weeks = [...page.querySelectorAll('#learnstats-hours-table tbody tr')].map((r) => (r as HTMLElement).dataset['week']);
+    const step = weeks.length - 1 - weeks.indexOf('2026-11-16');
+    keys.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+    for (let i = 0; i < step; i++) keys.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+    flushSync();
+    const readout = keys.parentElement!.querySelector<HTMLElement>('[data-probe-readout]')!;
+    expect(readout.dataset['probeDay']).toBe('2026-11-16');
+    expect(text(readout.querySelector('.head'))).toBe('Wk 47 (16/11)');
+    expect([...readout.querySelectorAll('.row')].map(text)).toEqual(['2.85 h Total', '2 h Lua lernen', '0.5 h Shell', '0.25 h Tagebuch', '0.1 h gone/ghost']);
+    expect(page.querySelector('.hcol[title]')).toBeNull();
   });
 
   it('a calendar of the learning days with the streak in words; the days as a table', async () => {

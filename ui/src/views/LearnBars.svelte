@@ -4,11 +4,14 @@
   // line (--chart-3, dashed). The drawing is a picture only; the same figures are a table, read by a screen reader
   // always and shown instead of the drawing with "As table". A bar of days not begun or before the series draws
   // nothing and says so in the table; a bar from the finished tasks alone (before the series) is outlined and marked
-  // "incomplete". Text only from the page's words and numbers.
+  // "incomplete". The pointer over the drawing (or the arrow keys on it) names the figures of the nearest bar at once
+  // (`DayProbe`, as the history of the statistics has it). Text only from the page's words and numbers.
   import type { App } from '../lib/app.svelte';
   import type { Key } from '../lib/i18n';
   import { learnOverviewTexts as texts, type LearnOverviewKey } from '../lib/learnOverviewTexts';
   import { isoWeek, type Bar, type Bucket } from '../lib/learnPeriod';
+  import type { ProbePoint } from '../lib/dayProbe';
+  import DayProbe from './DayProbe.svelte';
 
   let {
     app,
@@ -75,6 +78,31 @@
   const showNumbers = $derived(bars.length <= 14);
   const height = (n: number): string => `${(Math.max(0, n) / top) * 100}%`;
   const missing = (bar: Bar): string => (bar.since > today ? t('bars.not_yet') : t('bars.unknown'));
+
+  /** The bar under the pointer or the keys, and what the readout says of every bar. */
+  let probed = $state<number | null>(null);
+  const probePoints = $derived(
+    bars.map((bar, i): ProbePoint => {
+      const f = bar.figures;
+      return {
+        key: bar.since,
+        at: (i + 0.5) / bars.length,
+        head: name(bar),
+        total: f ? String(f.learned) : null,
+        totalName: t('bars.col.learned'),
+        ...(bar.partial ? { note: t('bars.partial') } : {}),
+        gap: missing(bar),
+        lines: f
+          ? [
+              ...(seen ? [{ name: t('bars.col.seen'), value: String(f.seen), swatch: 'seen' }] : []),
+              ...(game ? [{ name: t('bars.col.xp'), value: String(f.xp) }] : []),
+              ...(bar.partial ? [] : [{ name: t('bars.col.hours'), value: number.format(f.done_h) }]),
+              ...(line && line[i] !== null && line[i] !== undefined ? [{ name: lineLabel, value: String(line[i]), swatch: 'sum' }] : []),
+            ]
+          : [],
+      };
+    }),
+  );
 </script>
 
 <div class="bars-card">
@@ -85,10 +113,11 @@
     >
   </div>
   {#if !asTable}
+    <DayProbe points={probePoints} bind:active={probed} label={caption} unknown={t('bars.unknown')} hair={false}>
     <div class="chart" aria-hidden="true" data-bars={bars.length}>
       <div class="cols" style:--n={bars.length}>
-        {#each bars as bar (bar.since)}
-          <div class="col" class:partial={bar.partial} class:empty={bar.figures === null} title={bar.figures ? t('bars.bar', { label: name(bar), n: bar.figures.learned }) : `${name(bar)}: ${missing(bar)}`}>
+        {#each bars as bar, i (bar.since)}
+          <div class="col" class:partial={bar.partial} class:empty={bar.figures === null} class:probed={probed === i}>
             <div class="stack">
               {#if bar.figures}
                 {#if showNumbers}<span class="num">{bar.figures.learned}</span>{/if}
@@ -104,6 +133,7 @@
         <svg class="line" viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false"><polyline points={points} vector-effect="non-scaling-stroke" /></svg>
       {/if}
     </div>
+    </DayProbe>
     <p class="legend" aria-hidden="true">
       <span><span class="key learned"></span> {t('bars.col.learned')}</span>
       {#if seen}<span><span class="key seen"></span> {t('bars.col.seen')}</span>{/if}
@@ -198,6 +228,16 @@
     background: repeating-linear-gradient(45deg, var(--chart-2) 0 3px, transparent 3px 6px);
     outline: 1px solid var(--chart-2);
     outline-offset: -1px;
+  }
+  .col.probed .stack {
+    background: var(--surface-2);
+  }
+  /* The keys of the readout's rows (drawn by DayProbe): the colours of the bars and the line. */
+  .bars-card :global(.swatch.seen) {
+    background: var(--chart-2);
+  }
+  .bars-card :global(.swatch.sum) {
+    background: var(--chart-3);
   }
   .partial .seg {
     background: transparent;

@@ -97,7 +97,6 @@ const EN = {
   'bars.unknown': 'not known',
   'bars.not_yet': 'not yet',
   'bars.partial': 'incomplete',
-  'bars.bar': '{label}: {n}',
 } as const;
 
 const DE: Record<keyof typeof EN, string> = {
@@ -193,7 +192,6 @@ const DE: Record<keyof typeof EN, string> = {
   'bars.unknown': 'nicht bekannt',
   'bars.not_yet': 'noch nicht',
   'bars.partial': 'unvollständig',
-  'bars.bar': '{label}: {n}',
 };
 
 export type LearnOverviewKey = keyof typeof EN;

@@ -402,6 +402,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.stats.card.all': 'Dieses Fenster zeigt eine Karte der Statistik; das zeigt hier alle.',
   'hint.stats.history.split_open': 'Zeigt die offenen Tasks als Bänder je Wert dieses Felds.',
   'hint.stats.history.legend': 'Nimmt diesen Wert aus dem Verlauf heraus oder wieder hinein.',
+  'hint.stats.history.choose': 'Ein Klick auf das Diagramm oder Enter zeigt die Tasks dieses Tages (bei Wochen: der Woche); welche, sagt der Knopf in der Anzeige. Die Pfeiltasten gehen von Tag zu Tag, Escape schließt die Anzeige, Zurück führt wieder hierher.',
   'hint.item.menu.update': 'Welcher Build diese Seite ist und wie du den neuesten bekommst (git pull in ihrem Ordner).',
   'hint.stats.effort': 'Die Tage der Tasks, die der Filter lässt, wie die Engine sie zusammenzählt, und die Spanne mit jeder Größe an ihrem unteren und oberen Ende. Eine Task ohne Aufwand ist nicht darin.',
   'hint.form.defaults.start_view': 'Die Ansicht, mit der die Seite öffnet, etwa Heute oder das Board. „Zuletzt“ öffnet die, die beim Verlassen offen war.',

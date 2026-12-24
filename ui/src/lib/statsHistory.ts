@@ -27,6 +27,29 @@ export type HistoryMetric = (typeof HISTORY_METRICS)[number];
 /** `done` and `created` are counted per day (what happened on it); the others are levels (what was there). */
 export const isFlow = (metric: HistoryMetric): boolean => metric === 'done' || metric === 'created';
 
+/** What a chosen day of the history shows: the tasks made on it, finished on it, or changed on it. */
+export type DayChoice = 'created' | 'finished' | 'updated';
+
+/**
+ * What a choice of a day (a click, Enter) shows per figure; the one place to change it. The series holds numbers per
+ * day, no ids, so "the tasks that were open on that day" cannot be shown: the two figures counted per day show the
+ * tasks they counted, a level shows the tasks changed on that day (what moved the level).
+ */
+export const DAY_CHOICE: Record<HistoryMetric, DayChoice> = {
+  open: 'updated',
+  ready: 'updated',
+  doing: 'updated',
+  blocked: 'updated',
+  waiting: 'updated',
+  parked: 'updated',
+  withValue: 'updated',
+  withEffort: 'updated',
+  value: 'updated',
+  effortDays: 'updated',
+  done: 'finished',
+  created: 'created',
+};
+
 /** The figure of one point; null where the series does not know it (a day before its first row). */
 export function metricValue(point: HistoryPoint, metric: HistoryMetric): number | null {
   if (metric === 'done') return point.done;
@@ -118,6 +141,16 @@ export function windowOf(period: HistoryPeriod, today: string, custom: { since: 
     until = custom.until;
   }
   return { since, until, resolution: daysBetween(since, until) + 1 > DAILY_MAX ? 'week' : 'day' };
+}
+
+/**
+ * The days a point of the window stands for: the day itself, or the week named by its first day (its Monday), cut to
+ * the window (the first and the last week of a window may be shorter).
+ */
+export function daysOfPoint(day: string, frame: HistoryWindow): { since: string; until: string } {
+  if (frame.resolution === 'day') return { since: day, until: day };
+  const end = addDays(day, 6);
+  return { since: day < frame.since ? frame.since : day, until: end > frame.until ? frame.until : end };
 }
 
 /** What the person chose for the history: the figure, the period and the two days of a period of their own. */

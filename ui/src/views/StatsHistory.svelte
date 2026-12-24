@@ -17,9 +17,12 @@
     AREAS_MAX,
     changeOf,
     chartOf,
+    daysOfPoint,
+    DAY_CHOICE,
     emptyReason,
     HISTORY_METRICS,
     HISTORY_PERIODS,
+    isFlow,
     isSplitDim,
     coverageOf,
     seriesOf,
@@ -38,6 +41,8 @@
   import StatsCard from './StatsCard.svelte';
   import { decimalText } from '../lib/numbers';
   import { historyGaps, historyGapsText } from '../lib/historyGaps';
+  import type { ProbePoint } from '../lib/dayProbe';
+  import DayProbe from './DayProbe.svelte';
 
   let {
     app,
@@ -154,6 +159,45 @@
   const shown = (n: number): string => decimalText(app.lang, n);
   const label = (bucket: string): string => bucketLabel(app.lang, dim, bucket);
   const dayHead = $derived(t(frame.resolution === 'week' ? 'stats.history.week' : 'stats.history.day'));
+
+  // The readout: every day of the window is a point of it (a day the series does not know says so), with the figure
+  // and, where bands are drawn, the count of every value shown. `probed` is the day under the pointer or the keys.
+  let probed = $state<number | null>(null);
+  const longDay = $derived(
+    new Intl.DateTimeFormat(app.lang === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
+  );
+  const dayName = (day: string): string => longDay.format(new Date(`${day}T12:00:00Z`));
+  const probePoints = $derived.by((): ProbePoint[] => {
+    const buckets = parts ? parts.buckets.filter((b) => !hidden.has(b)) : [];
+    const totalName = parts ? t('stats.total') : metricName(prefs.metric);
+    return series.map((p, i): ProbePoint => {
+      const values = parts?.points[i]?.values ?? null;
+      const span = daysOfPoint(p.day, frame);
+      return {
+        key: p.day,
+        at: series.length === 1 ? 0.5 : i / (series.length - 1),
+        head: frame.resolution === 'week' ? t('stats.history.week_of', { since: dayName(span.since), until: dayName(span.until) }) : dayName(p.day),
+        total: p.value === null ? null : shown(p.value),
+        totalName,
+        ...(p.value !== null && !p.recorded && !isFlow(prefs.metric) ? { note: t('stats.history.carried') } : {}),
+        lines: values === null ? [] : buckets.map((b) => ({ name: label(b), value: shown(values[b] ?? 0), swatch: classOf(b) })),
+      };
+    });
+  });
+  const probedDot = $derived(probed === null ? null : (chart.dots.find((d) => d.day === series[probed ?? -1]?.day) ?? null));
+  const probeX = $derived(probed === null ? 0 : series.length === 1 ? (W - LEFT - 12) / 2 : (probed / (series.length - 1)) * (W - LEFT - 12));
+  /** What a choice of a day shows: the tasks the figure of that day (or week) is about, by the field that fits it. */
+  const choice = $derived(DAY_CHOICE[prefs.metric]);
+  // An engine without the finished tasks has no view of them: the readout then only shows.
+  const dayChoice = $derived(
+    choice === 'finished' && !app.can('finished')
+      ? null
+      : {
+          label: t(`stats.history.choose.${choice}.${frame.resolution}` as Key),
+          hint: t('hint.stats.history.choose'),
+          run: (point: ProbePoint) => app.showHistoryDays(choice, daysOfPoint(point.key, frame)),
+        },
+  );
 
   /** The numbers behind the drawing, as the screen reader's table and the export have them. */
   const table = $derived.by((): CardTable => {
@@ -313,6 +357,8 @@
               {/each}
             </ul>
           {/if}
+          <div class="plot dim-{dim}">
+          <DayProbe points={probePoints} bind:active={probed} label={t('stats.history.probe')} unknown={t('stats.history.unknown')} inset={{ start: LEFT / W, end: 12 / W }} hair={false} choose={dayChoice}>
           <svg class="chart dim-{dim}" class:stale={loading} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={chartName} bind:this={svgEl}>
             <g transform={`translate(${LEFT} ${TOP})`}>
               {#each ticks as tick (tick.value)}
@@ -332,16 +378,23 @@
               {/if}
               {#each chart.dots as dot (dot.day)}
                 {#if chart.dots.length <= 62}
-                  <circle class="dot" class:carried={!dot.recorded} cx={dot.x} cy={dotY(dot)} r="3">
-                    <title>{dot.day}: {shown(dot.value)}{dot.recorded ? '' : ` (${t('stats.history.carried')})`}</title>
-                  </circle>
+                  <circle class="dot" class:carried={!dot.recorded} cx={dot.x} cy={dotY(dot)} r="3" />
                 {/if}
               {/each}
+              <!-- The day of the readout: its line over the whole height and its point, also where no points are drawn. -->
+              {#if probed !== null}
+                <line class="probe-line" x1={probeX} x2={probeX} y1="0" y2={H - TOP - BOTTOM} />
+                {#if probedDot}
+                  <circle class="dot probed" class:carried={!probedDot.recorded} data-history-probed={probedDot.day} cx={probedDot.x} cy={dotY(probedDot)} r="5" />
+                {/if}
+              {/if}
               {#each dayLabels as label (label.day)}
                 <text class="axis" x={label.x} y={H - TOP - BOTTOM + 16} text-anchor={label.anchor}>{label.day}</text>
               {/each}
             </g>
           </svg>
+          </DayProbe>
+          </div>
           <!-- The numbers of the drawing, for a screen reader: not shown. -->
           <!-- A table keeps the width of its cells whatever is set on it: the box around it is what is hidden. -->
           <div class="sr-only">
@@ -515,6 +568,13 @@
   .dot.carried {
     fill: var(--surface);
     stroke: var(--accent);
+  }
+  .dot.probed {
+    stroke-width: 2;
+  }
+  .probe-line {
+    stroke: var(--muted);
+    stroke-width: 1;
   }
   .empty {
     margin: 0;

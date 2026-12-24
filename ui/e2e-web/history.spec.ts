@@ -95,3 +95,36 @@ test('a number of the overview and one of the statistics open the history with t
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
 });
+
+test('the pointer over the history names the figures of the nearest day, and a click shows the tasks of that day in the list', async ({ page }) => {
+  const seen = await watchPage(page);
+  await openVault(page, vaultFiles());
+  const section = await openHistory(page);
+  // what the files say about every day needs no series
+  await section.locator('[data-history-metric]').selectOption('created');
+  await section.locator('[data-history-period]').selectOption('7d');
+  await expect(section.getByRole('img')).toHaveAccessibleName(/^Created per day from /);
+  const today = await page.evaluate(() => {
+    const d = new Date();
+    const two = (n: number): string => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  });
+  const probe = section.locator('[data-probe]');
+  await probe.scrollIntoViewIfNeeded();
+  const box = await probe.boundingBox();
+  if (!box) throw new Error('the chart has no box');
+  const readout = section.locator('[data-probe-readout]');
+  await page.mouse.move(box.x + box.width - 3, box.y + 6);
+  await expect(readout).toHaveAttribute('data-probe-day', today);
+  await expect(readout.locator('.total')).toContainText('Created per day');
+  await expect(readout.getByRole('button', { name: 'Show the tasks created on this day' })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+
+  await page.mouse.click(box.x + box.width - 3, box.y + box.height / 2);
+  await expect(page).toHaveURL(/view=list/);
+  await expect(page.getByRole('list', { name: 'Filters that are on' })).toContainText(today);
+  await page.goBack();
+  await expect(section.getByRole('img')).toBeVisible();
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.requests).toEqual([]);
+});

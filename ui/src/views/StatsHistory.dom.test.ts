@@ -186,4 +186,138 @@ describe('StatsHistory', () => {
     expect(page.querySelector('[data-history-unread]')).toBeNull();
     expect(page.querySelector('button.start')).not.toBeNull();
   });
+
+  it('names the figures of a day under the keys, and Enter shows the tasks of that day', async () => {
+    const { m, page } = await show();
+    m.app.setLang('en');
+    m.app.setStats('status', 'count');
+    m.app.setStatsHistory({ ...m.app.statsHistory, metric: 'open' });
+    await settle();
+    const keys = page.querySelector<HTMLElement>('[data-probe-keys]');
+    expect(keys?.getAttribute('role')).toBe('slider');
+    expect(keys?.getAttribute('aria-valuemax')).toBe('2');
+    // nothing is shown before a pointer or a key asks, and the points carry no hint of the browser any more
+    expect(page.querySelector('[data-probe-readout]')).toBeNull();
+    expect(page.querySelector('svg circle title')).toBeNull();
+
+    const press = (key: string): void => {
+      keys?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      flushSync();
+    };
+    press('ArrowLeft');
+    const readout = (): HTMLElement | null => page.querySelector('[data-probe-readout]');
+    // the last day first: its sum, marked as carried over, and the count of every band with its colour
+    expect(readout()?.getAttribute('data-probe-day')).toBe('2026-01-03');
+    expect(readout()?.textContent).toContain('Sat, 3 Jan 2026');
+    expect(readout()?.querySelector('.total')?.textContent?.replace(/\s+/g, ' ')).toContain('4 Total (carried over)');
+    const rows = [...(readout()?.querySelectorAll('.row:not(.total)') ?? [])].map((r) => r.textContent?.replace(/\s+/g, ' ').trim());
+    expect(rows).toEqual(['1 doing', '3 open']);
+    expect(readout()?.querySelector('.swatch')?.classList.contains('v-doing')).toBe(true);
+    expect(keys?.getAttribute('aria-valuetext')).toBe('Sat, 3 Jan 2026: Total 4 (carried over), doing 1, open 3');
+    expect(page.querySelector('[data-history-probed]')?.getAttribute('data-history-probed')).toBe('2026-01-03');
+    expect(page.querySelector('.probe-line')).not.toBeNull();
+
+    // a value taken out by the legend is not in the readout either
+    page.querySelector<HTMLButtonElement>('[data-history-legend] [data-bucket="doing"]')?.click();
+    await settle();
+    expect(readout()?.querySelector('.total')?.textContent).toContain('3');
+    expect([...(readout()?.querySelectorAll('.row:not(.total)') ?? [])]).toHaveLength(1);
+
+    press('ArrowLeft');
+    expect(readout()?.getAttribute('data-probe-day')).toBe('2026-01-02');
+    expect(readout()?.querySelector('.total')?.textContent).not.toContain('carried over');
+    // a day before the series: said, no zero made up
+    press('Home');
+    expect(readout()?.getAttribute('data-probe-day')).toBe('2026-01-01');
+    expect(readout()?.textContent).toContain('no figure written down');
+    expect(page.querySelector('[data-history-probed]')).toBeNull();
+    press('Escape');
+    expect(readout()).toBeNull();
+
+    // the button says what a choice shows; Enter does it
+    press('End');
+    press('ArrowLeft');
+    expect(readout()?.querySelector('[data-probe-choose]')?.textContent).toBe('Show the tasks changed on this day');
+    press('Enter');
+    expect(m.app.view).toBe('list');
+    expect(m.app.filter.dates).toEqual({ updated: { from: '2026-01-02', to: '2026-01-02' } });
+  });
+
+  it('says in the button which tasks a figure counted per day shows', async () => {
+    const { m, page } = await show();
+    m.app.setLang('en');
+    m.app.setStatsHistory({ ...m.app.statsHistory, metric: 'created' });
+    await settle();
+    const keys = page.querySelector<HTMLElement>('[data-probe-keys]');
+    keys?.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+    flushSync();
+    const readout = page.querySelector('[data-probe-readout]');
+    // a count per day is never "carried over"
+    expect(readout?.querySelector('.total')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('2 Created per day');
+    const button = readout?.querySelector<HTMLButtonElement>('[data-probe-choose]');
+    expect(button?.textContent).toBe('Show the tasks created on this day');
+    button?.click();
+    expect(m.app.view).toBe('list');
+    expect(m.app.filter.dates).toEqual({ created: { from: '2026-01-03', to: '2026-01-03' } });
+  });
+
+  it('only shows the day where the engine has no view of the finished tasks', async () => {
+    const { m, page } = await show();
+    expect(m.app.can('finished')).toBe(false);
+    m.app.setLang('en');
+    m.app.setStatsHistory({ ...m.app.statsHistory, metric: 'done' });
+    await settle();
+    const keys = page.querySelector<HTMLElement>('[data-probe-keys]');
+    keys?.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+    flushSync();
+    expect(page.querySelector('[data-probe-readout]')?.textContent).toContain('Finished per day');
+    expect(page.querySelector('[data-probe-choose]')).toBeNull();
+    keys?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    flushSync();
+    expect(m.app.view).not.toBe('done');
+  });
+
+  it('marks the day of the readout where a long window draws no points, and names a week by its days', async () => {
+    const m = make({ token: 't' });
+    m.hub.capabilities = [...(m.hub.capabilities ?? []), 'history'];
+    const day = (i: number): string => new Date(Date.UTC(2026, 0, 5 + i * 7, 12)).toISOString().slice(0, 10);
+    m.hub.historyDoc = {
+      kind: 'tasks.history',
+      since: '2026-01-05',
+      until: '2027-05-09',
+      resolution: 'week',
+      first: '2026-01-05',
+      last: '2027-05-09',
+      points: Array.from({ length: 70 }, (_, i) => ({ day: day(i), recorded: true, done: i, created: 1, open: 10 + i, by_state: { ready: i, decision: 0, waiting: 0, stuck: 0, freed: 0, parked: 0 } })),
+      incomplete: [],
+    };
+    await m.app.start(null);
+    made = m;
+    m.app.setLang('en');
+    m.app.setStatsHistory({ metric: 'ready', period: 'custom', since: '2026-01-07', until: '2027-05-09' });
+    const target = document.createElement('div');
+    document.body.append(target);
+    mounted = mount(StatsHistory, { target, props: { app: m.app } });
+    flushSync();
+    await vi.waitFor(() => expect(target.querySelector('svg')).not.toBeNull());
+    await settle();
+    expect(m.hub.historyCalls.at(-1)).toMatchObject({ resolution: 'week' });
+    // more than 62 points: none is drawn
+    expect(target.querySelectorAll('circle.dot')).toHaveLength(0);
+    const keys = target.querySelector<HTMLElement>('[data-probe-keys]');
+    const press = (key: string): void => {
+      keys?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      flushSync();
+    };
+    press('Home');
+    // the day of the readout is, and the first week is cut to the window
+    expect(target.querySelectorAll('circle.dot')).toHaveLength(1);
+    expect(target.querySelector('[data-history-probed]')?.getAttribute('data-history-probed')).toBe('2026-01-05');
+    const readout = target.querySelector('[data-probe-readout]');
+    expect(readout?.querySelector('.head')?.textContent).toBe('Week Wed, 7 Jan 2026 – Sun, 11 Jan 2026');
+    expect(readout?.querySelector('[data-probe-choose]')?.textContent).toBe('Show the tasks changed in this week');
+    press('ArrowRight');
+    press('Enter');
+    expect(m.app.filter.dates).toEqual({ updated: { from: '2026-01-12', to: '2026-01-18' } });
+  });
 });

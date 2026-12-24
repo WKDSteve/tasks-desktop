@@ -17,6 +17,8 @@
   import { tablesLabel } from '../lib/viewTablesTexts';
   import { scopeOf } from '../lib/learnScope';
   import LearnBars from './LearnBars.svelte';
+  import type { ProbePoint } from '../lib/dayProbe';
+  import DayProbe from './DayProbe.svelte';
   import { markHidden } from '../lib/text';
   import { addDays } from '../lib/calendar';
   import { learnStatsTexts as texts, type LearnStatsKey } from '../lib/learnStatsTexts';
@@ -251,6 +253,24 @@
   const hoursTop = $derived(Math.max(1, ...(hours?.weeks ?? []).map((w) => w.total)));
   const seriesNames = $derived([...(hours?.paths ?? []).map((id) => markHidden(titleOf(id))), t('learnstats.rest')]);
   const anyRest = $derived((hours?.weeks ?? []).some((w) => w.rest > 0));
+  /** The week of the hours under the pointer or the keys, and what the readout says of every week (`DayProbe`). */
+  let hoursProbed = $state<number | null>(null);
+  const hoursPoints = $derived(
+    (hours?.weeks ?? []).map((w, i, all): ProbePoint => ({
+      key: w.since,
+      at: (i + 0.5) / all.length,
+      head: weekLabel(w.since),
+      total: w.known ? h(w.total) : null,
+      totalName: t('learnstats.col.total'),
+      gap: w.since > app.today ? bt('bars.not_yet') : bt('bars.unknown'),
+      lines: w.known
+        ? [
+            ...w.values.map((v, j) => ({ name: seriesNames[j] ?? '', value: h(v), swatch: `s${j}` })).filter((l) => l.value !== h(0)),
+            ...(w.rest > 0 ? [{ name: t('learnstats.rest'), value: h(w.rest), swatch: 's5' }] : []),
+          ]
+        : [],
+    })),
+  );
   const anyHours = $derived((hours?.weeks ?? []).some((w) => w.total > 0));
   // The engine's streak ends on the last day asked: it is today's only when the window reaches today.
   const streakWords = $derived(
@@ -469,9 +489,10 @@
             <p class="sub">{t('learnstats.hours_none')}</p>
           {:else}
             {#if !hoursTable}
+              <DayProbe points={hoursPoints} bind:active={hoursProbed} label={t('learnstats.hours_title')} unknown={bt('bars.unknown')} hair={false}>
               <div class="hchart" aria-hidden="true" style:--n={hours.weeks.length}>
-                {#each hours.weeks as w (w.since)}
-                  <div class="hcol" title="{weekName(w.since)}: {h(w.total)}">
+                {#each hours.weeks as w, i (w.since)}
+                  <div class="hcol" class:probed={hoursProbed === i}>
                     <div class="hstack">
                       {#if w.total > 0 && hours.weeks.length <= 14}<span class="num">{h(w.total)}</span>{/if}
                       {#if w.rest > 0}<span class="seg s5" style:block-size="{(w.rest / hoursTop) * 100}%"></span>{/if}
@@ -483,6 +504,7 @@
                   </div>
                 {/each}
               </div>
+              </DayProbe>
               <ul class="legend" aria-hidden="true">
                 {#each hours.paths as id, i (id)}<li><span class="key s{i}"></span> {markHidden(titleOf(id))}</li>{/each}
                 {#if anyRest}<li><span class="key s5"></span> {t('learnstats.rest')}</li>{/if}
@@ -753,23 +775,32 @@
     color: var(--muted);
     white-space: nowrap;
   }
+  .hcol.probed .hstack {
+    background: var(--surface-2);
+  }
   /* Each series in its colour and, every other one, a pattern: never colour alone (the legend names them). */
-  .s0 {
+  .s0,
+  .card :global(.swatch.s0) {
     background: var(--chart-1);
   }
-  .s1 {
+  .s1,
+  .card :global(.swatch.s1) {
     background: repeating-linear-gradient(45deg, var(--chart-2) 0 4px, var(--surface) 4px 6px);
   }
-  .s2 {
+  .s2,
+  .card :global(.swatch.s2) {
     background: var(--chart-3);
   }
-  .s3 {
+  .s3,
+  .card :global(.swatch.s3) {
     background: repeating-linear-gradient(-45deg, var(--chart-4) 0 4px, var(--surface) 4px 6px);
   }
-  .s4 {
+  .s4,
+  .card :global(.swatch.s4) {
     background: var(--chart-5);
   }
-  .s5 {
+  .s5,
+  .card :global(.swatch.s5) {
     background: repeating-linear-gradient(90deg, var(--chart-6) 0 3px, var(--surface) 3px 5px);
   }
   .legend {

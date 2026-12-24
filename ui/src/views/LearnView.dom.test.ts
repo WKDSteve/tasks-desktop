@@ -128,6 +128,29 @@ describe('LearnView, the tile My learning', () => {
     expect(text(fig(page, 'streak'))).toBe('Streak 🔥 2 days in a row longest: 3 days');
   });
 
+  it('names the figures of a bar under the arrow keys, and says of a day not begun that it is not', async () => {
+    const { page } = await show();
+    const keys = page.querySelector<HTMLElement>('[data-probe-keys]')!;
+    expect(keys.getAttribute('role')).toBe('slider');
+    expect(keys.closest('[aria-hidden="true"]')).toBeNull();
+    // the bars carry no hint of the browser any more
+    expect(page.querySelector('.col[title]')).toBeNull();
+    const press = (key: string): void => {
+      keys.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      flushSync();
+    };
+    press('Home');
+    const readout = (): HTMLElement => page.querySelector<HTMLElement>('[data-probe-readout]')!;
+    expect(readout().dataset['probeDay']).toBe('2026-11-16');
+    expect(text(readout().querySelector('.total'))).toBe('3 Learned');
+    expect([...readout().querySelectorAll('.row:not(.total)')].map(text)).toEqual(['30 XP', '1.5 Hours']);
+    expect(page.querySelector('.col.probed')).toBe(page.querySelectorAll('.col')[0]);
+    press('End');
+    expect(readout().dataset['probeDay']).toBe('2026-11-22');
+    expect(text(readout())).toContain('not yet');
+    expect(keys.getAttribute('aria-valuetext')).toMatch(/: not yet$/);
+  });
+
   it('draws a bar per day of the week, its figures as a table, the days not begun said', async () => {
     const { page } = await show();
     expect(page.querySelector('.chart')?.getAttribute('aria-hidden')).toBe('true');
