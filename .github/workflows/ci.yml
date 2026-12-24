@@ -607,11 +607,9 @@ jobs:
   # The shell (crates/tasks-app, Tauri): built, linted and tested here only, on Linux against WebKitGTK and on Windows
   # against WebView2. The jobs rust and macos leave it out of their workspace (`--exclude tasks-app`): its Tauri tree
   # made the job rust about 4 minutes longer (871 s against 596 to 705 s, runs 49844929631 and 49846032325, cold
-  # cache), and in a job of its own it runs beside them. On Windows the smoke test opens a real window, which pairs with
-  # the hub of the test and ends itself (`--smoke`, at most 20 s; the test kills it after 60 s), so the hub is built with
-  # the interface. On Linux there is no display: the smoke test says SKIP and proves nothing (TST-16); the wiring test
-  # and the test of two shells against one hub run, against a hub with its placeholder page. Neither needs the phone
-  # page.
+  # cache), and in a job of its own it runs beside them. On both the smoke test opens real windows (on Linux on the display
+  # of Xvfb), which pair with the hub of the test and end themselves (`--smoke`, at most 20 s; the test kills it after
+  # 60 s), so the hub is built with the interface. The phone page is not needed.
   shell:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.results).shell != 'reuse' }}
@@ -625,18 +623,17 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
         with:
           persist-credentials: false
-      # What a Tauri window links against on Linux: WebKitGTK 4.1 with GTK 3 and librsvg (the icons).
-      - name: WebKitGTK and GTK
+      # What a Tauri window links against on Linux: WebKitGTK 4.1 with GTK 3 and librsvg (the icons); Xvfb is the display
+      # the smoke test opens its windows on.
+      - name: WebKitGTK, GTK and Xvfb
         if: ${{ runner.os == 'Linux' }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev xvfb
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: ${{ runner.os == 'Windows' }}
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: pnpm
-        if: ${{ runner.os == 'Windows' }}
         run: npm install --global "pnpm@${PNPM_VERSION}"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -673,7 +670,6 @@ jobs:
       - run: nvim --version | head -n1 && cargo --version
       # The page the window of the smoke test pairs through (build.rs embeds it into the hub).
       - name: Build the interface
-        if: ${{ runner.os == 'Windows' }}
         working-directory: ui
         run: |
           pnpm install --frozen-lockfile
@@ -683,7 +679,14 @@ jobs:
           unset TASKS_HUB_REQUIRE_MOBILE
           cargo clippy --locked -p tasks-app --all-targets -- -D warnings
       - name: Test the shell
+        env:
+          # A smoke test without a window is a failure here, not a skipped test.
+          TASKS_DESKTOP_REQUIRE_WINDOW: "1"
         run: |
           unset TASKS_HUB_REQUIRE_MOBILE
           cargo build --locked -p tasks-hub
-          cargo test --locked -p tasks-app
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run --auto-servernum cargo test --locked -p tasks-app
+          else
+            cargo test --locked -p tasks-app
+          fi
