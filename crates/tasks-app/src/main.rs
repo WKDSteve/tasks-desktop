@@ -1,7 +1,7 @@
 //! `tasks-app`: the page of the tasks hub in a window of its own (`src/lib.rs`, `docs/SHELL.md`).
 //!
 //! `tasks-app` opens the window (a second start focuses it), `tasks-app --smoke` opens it and ends with 0 once it is
-//! paired (1 after 20 s), `tasks-app --hub-only` starts or finds the hub and prints its port, without a window.
+//! paired (1 after 20 s; with a config folder of its own its page opens one more window, which has to be paired too), `tasks-app --hub-only` starts or finds the hub and prints its port, without a window.
 
 // A release build is a window program: no console window comes up with it. A debug build keeps its console (the
 // errors of a start are read there).
@@ -147,18 +147,21 @@ fn run(program: PathBuf, smoke: bool, background: bool) -> i32 {
     code
 }
 
-/// `--smoke`: ask the page again and again whether it holds a session (the answer comes as its title,
+/// `--smoke`: ask the page of every window again and again whether it holds a session (the answer comes as its title,
 /// `window::guarded`), and give up after [`SMOKE_LIMIT`].
 fn probe(main: tauri::WebviewWindow) {
     std::thread::spawn(move || {
         let start = Instant::now();
         while start.elapsed() < SMOKE_LIMIT {
-            let _ = main.eval(script::smoke_probe());
+            for window in main.app_handle().webview_windows().values() {
+                let _ = window.eval(script::smoke_probe());
+            }
             std::thread::sleep(Duration::from_millis(250));
         }
         eprintln!(
-            "smoke: the window held no session after {} s",
-            SMOKE_LIMIT.as_secs()
+            "smoke: not every window held a session after {} s ({} open)",
+            SMOKE_LIMIT.as_secs(),
+            main.app_handle().webview_windows().len()
         );
         main.app_handle().exit(1);
     });

@@ -12,7 +12,7 @@ pub mod script;
 pub mod tray;
 pub mod window;
 
-/// How long `--smoke` waits for the window to hold a session.
+/// How long `--smoke` waits for its windows to hold a session.
 pub const SMOKE_LIMIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// What the arguments of the program ask for.
@@ -20,7 +20,8 @@ pub const SMOKE_LIMIT: std::time::Duration = std::time::Duration::from_secs(20);
 pub enum Mode {
     /// The window on the hub.
     Window,
-    /// The window, then end with 0 once it is paired, or with 1 after [`SMOKE_LIMIT`].
+    /// The window, then end with 0 once it is paired, or with 1 after [`SMOKE_LIMIT`]. In a run with a config folder of
+    /// its own the page opens one more window, which has to be paired too.
     Smoke,
     /// No window: start or find the hub, ask it for a code, print its port and end (`--hub-only`; the test of two
     /// shells against one `hub.json`).

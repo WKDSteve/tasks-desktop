@@ -48,17 +48,22 @@ pub fn pairing(origin: &str, code: &str) -> Option<String> {
     ))
 }
 
-/// What `--smoke` runs in the window again and again: the title says whether the page holds a session. The shell
-/// reads it through the title (no IPC). Only the smoke test runs it.
+/// What `--smoke` runs in its windows again and again: the title says whether the page holds a session. The shell
+/// reads it through the title (no IPC). A window that is still empty (`about:blank`) does not count: it may see the
+/// session of the page that opened it already. Only the smoke test runs it.
 #[must_use]
 pub fn smoke_probe() -> String {
     format!(
-        "(() => {{ try {{ if (window.sessionStorage.getItem('{SESSION_KEY}') !== null) document.title = '{SMOKE_PAIRED}'; }} catch {{}} }})();"
+        "(() => {{ try {{ if (window.location.protocol === 'http:' && window.sessionStorage.getItem('{SESSION_KEY}') !== null) document.title = '{SMOKE_PAIRED}'; }} catch {{}} }})();"
     )
 }
 
 /// The title [`smoke_probe`] gives a page that holds a session.
 pub const SMOKE_PAIRED: &str = "tasks-app smoke: paired";
+
+/// What `--smoke` runs once `main` is paired: the page opens a window as it does for a detached task or view
+/// (`ui/src/main.ts`, `openWindow`).
+pub const SMOKE_OPEN: &str = "window.open(window.location.pathname, '_blank');";
 
 #[cfg(test)]
 mod tests {

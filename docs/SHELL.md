@@ -38,7 +38,9 @@ its badge came after it (below); the capture hotkey and the installation beside 
 - **Size and place** of the main window are kept from one start to the next; other windows open where the page asks.
 - **A test run keeps nothing of the person's shell.** With a config folder of its own (`TASKS_DESKTOP_CONFIG_DIR`: the
   tests, the sheets) the WebView2 profile is `<config>/webview`, no size and place are kept and the run is no single
-  instance (it neither focuses the person's shell nor ends because of it); `--smoke` keeps none either. The smoke test fails if it changes the window state of the person's shell.
+  instance (it neither focuses the person's shell nor ends because of it); `--smoke` keeps none either. The windows the
+  page opens are in the profile of the window that opened them, and name it too: without a name Tauri would make the
+  profile folder of the person's shell. The smoke test fails if it changes the window state or makes that folder.
 - **No IPC.** No command, no permission, no global `__TAURI__`, no asset protocol, no remote origin in a capability; a
   CSP for anything of the shell's own. `crates/tasks-app/tests/wiring.rs` reads the config and fails without one of
   these.
@@ -53,7 +55,7 @@ its badge came after it (below); the capture hotkey and the installation beside 
 ```
 cargo build -p tasks-hub -p tasks-app      # the shell finds the hub beside it in target/debug
 target/debug/tasks-app                    # the window
-target/debug/tasks-app --smoke            # the window, then exit 0 once it is paired, 1 after 20 s
+target/debug/tasks-app --smoke            # the window, then exit 0 once it is paired, 1 after 20 s; with TASKS_DESKTOP_CONFIG_DIR also a window its page opens
 target/debug/tasks-app --hub-only         # no window: start or find the hub, print its port
 cargo test -p tasks-app                   # unit, wiring, two shells against one hub, the smoke test (needs a display)
 ```

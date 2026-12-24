@@ -7,7 +7,8 @@
 //! board drags cards with HTML drag and drop, which the handler of the shell would take away on Windows). Back and
 //! forward by Alt+arrow and the mouse buttons 4 and 5 are WebView2's own and stay on.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
@@ -30,7 +31,8 @@ static NEXT: AtomicUsize = AtomicUsize::new(1);
 pub struct Shell {
     /// The port of the hub.
     pub port: u16,
-    /// `--smoke`: the title of `main` reports a session (`script::smoke_probe`) and ends the run.
+    /// `--smoke`: the title of `main` reports a session (`script::smoke_probe`). With a profile of the run's own `main`
+    /// then opens a window, and the title of that one ends the run; without one the run ends here.
     pub smoke: bool,
 }
 
@@ -44,7 +46,7 @@ pub fn open_main<R: Runtime, M: Manager<R>>(
     app: &M,
     shell: Shell,
     code: &str,
-    profile: Option<&std::path::Path>,
+    profile: Option<&Path>,
 ) -> Result<WebviewWindow<R>, String> {
     let origin = hub_origin(shell.port);
     let url = Url::parse(&format!("{origin}/")).map_err(|e| e.to_string())?;
@@ -54,11 +56,19 @@ pub fn open_main<R: Runtime, M: Manager<R>>(
         .inner_size(1280.0, 860.0)
         .min_inner_size(480.0, 400.0)
         .initialization_script(init);
-    let builder = match profile {
-        Some(dir) => builder.data_directory(dir.to_owned()),
-        None => builder,
+    // The page opens a window without a click there, which the popup blocker of WebView2 refuses. The first switch is the
+    // one wry sets when none is named. Only with a profile of the run's own: two windows on one profile need the same
+    // switches, and the person's shell may be open.
+    #[cfg(windows)]
+    let builder = if shell.smoke && profile.is_some() {
+        builder.additional_browser_args(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-popup-blocking",
+        )
+    } else {
+        builder
     };
-    guarded(builder, app.app_handle().clone(), shell, None)
+    let app = app.app_handle().clone();
+    guarded(builder, app, shell, profile.map(Path::to_owned), None)
         .build()
         .map_err(|e| format!("the window cannot be opened: {e}"))
 }
@@ -66,8 +76,8 @@ pub fn open_main<R: Runtime, M: Manager<R>>(
 /// What the shell needs to open `main` again: the hub program to ask for a code, and the WebView2 profile (`open_main`).
 #[derive(Debug, Clone)]
 pub struct Reopen {
-    pub program: std::path::PathBuf,
-    pub profile: Option<std::path::PathBuf>,
+    pub program: PathBuf,
+    pub profile: Option<PathBuf>,
 }
 
 /// What bringing `main` forward comes to.
@@ -127,9 +137,13 @@ pub fn bring_main<R: Runtime>(app: &AppHandle<R>, reopen: &Reopen) {
 
 /// A window the page asked for: on the origin of the hub, the same profile as `main` (its session reaches it: the copy
 /// of the session storage a new window gets, or `appkit-ui/handoff`), no code of its own.
+///
+/// The webview takes the profile from the window that opened it (`window_features`) whatever is named here, but Tauri
+/// makes the folder that is named, and for none the one of the person's shell: a test run would leave it behind.
 fn open_detached<R: Runtime>(
     app: &AppHandle<R>,
     shell: Shell,
+    profile: Option<PathBuf>,
     features: NewWindowFeatures,
 ) -> tauri::Result<WebviewWindow<R>> {
     let label = format!("{DETACHED_PREFIX}{}", NEXT.fetch_add(1, Ordering::Relaxed));
@@ -138,28 +152,27 @@ fn open_detached<R: Runtime>(
     let builder = WebviewWindowBuilder::new(app, label, blank)
         .title(tasks_hub::IDENTITY.title)
         .window_features(features);
-    guarded(
-        builder,
-        app.clone(),
-        Shell {
-            smoke: false,
-            ..shell
-        },
-        opened,
-    )
-    .build()
+    guarded(builder, app.clone(), shell, profile, opened).build()
 }
 
-/// The guards every window of the shell has; `opened` is the label and the state of a window the page opened
-/// (`nav::Opened`: one that the page sends to another program first closes itself).
+/// The guards every window of the shell has, and the profile all of them share (`open_main`); `opened` is the label and
+/// the state of a window the page opened (`nav::Opened`: one that the page sends to another program first closes itself).
 fn guarded<'a, R: Runtime, M: Manager<R>>(
     builder: WebviewWindowBuilder<'a, R, M>,
     app: AppHandle<R>,
     shell: Shell,
+    profile: Option<PathBuf>,
     opened: Option<(String, Arc<Mutex<Opened>>)>,
 ) -> WebviewWindowBuilder<'a, R, M> {
     let port = shell.port;
     let own = app.clone();
+    let detached = opened.is_some();
+    let opens = shell.smoke && !detached && profile.is_some();
+    let smoked = AtomicBool::new(false);
+    let builder = match &profile {
+        Some(dir) => builder.data_directory(dir.clone()),
+        None => builder,
+    };
     builder
         .disable_drag_drop_handler()
         .on_navigation(move |url| {
@@ -182,7 +195,7 @@ fn guarded<'a, R: Runtime, M: Manager<R>>(
             }
         })
         .on_new_window(move |url, features| match decide(&url, port) {
-            Nav::Stay => match open_detached(&app, shell, features) {
+            Nav::Stay => match open_detached(&app, shell, profile.clone(), features) {
                 Ok(window) => NewWindowResponse::Create { window },
                 Err(_) => NewWindowResponse::Deny,
             },
@@ -194,8 +207,19 @@ fn guarded<'a, R: Runtime, M: Manager<R>>(
         })
         .on_document_title_changed(move |window, title| {
             if shell.smoke && title == script::SMOKE_PAIRED {
-                println!("smoke: the window is paired");
-                window.app_handle().exit(0);
+                // Once per window: the page may write its own title over the one of the probe.
+                if smoked.swap(true, Ordering::Relaxed) {
+                    return;
+                }
+                println!(
+                    "smoke: the window{} is paired",
+                    if detached { " the page opened" } else { "" }
+                );
+                if opens {
+                    let _ = window.eval(script::SMOKE_OPEN);
+                } else {
+                    window.app_handle().exit(0);
+                }
                 return;
             }
             let _ = window.set_title(&title);
