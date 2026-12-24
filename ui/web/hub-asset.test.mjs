@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assetContentType, assetRequest, createWebHub, MAX_ASSET_SVG_BYTES, parseQuery, validAssetPath } from '../src/web/hub.ts';
-import { readFileAt } from '../src/web/vault-files.ts';
+import { readFileAt } from 'appkit-web/folder-files';
 import { fakeDisk } from './fake-folder.mjs';
 
 const EVIL_SVG =

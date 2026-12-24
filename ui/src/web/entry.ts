@@ -16,7 +16,9 @@ import {
   type RecentFolders,
 } from './folder.ts';
 import { inputFolderSupport, pickFolderByInput, type InputDocument } from 'appkit-web/folder-input';
-import { NoAreasError, readVaultFolder, VaultLimitError, type DirHandleLike, type Skipped } from './vault-files.ts';
+import type { DirHandleLike } from 'appkit-web/folder';
+import { FolderLimitError, type SkippedFile } from 'appkit-web/folder-files';
+import { NoAreasError, readVaultFolder } from './vault-files.ts';
 
 export type Access = 'granted' | 'prompt' | 'denied' | 'gone';
 
@@ -61,11 +63,11 @@ export type EntryState =
    * for this folder alone, its list cache, is named by it. The engine's `vault.id` is the name of the mount point and is
    * the same for every folder, so it cannot tell two folders apart.
    */
-  | { step: 'open'; name: string; files: number; skipped: Skipped[]; folder: string | null; readOnly: boolean };
+  | { step: 'open'; name: string; files: number; skipped: SkippedFile[]; folder: string | null; readOnly: boolean };
 
 export interface MountedVault {
   files: number;
-  skipped: Skipped[];
+  skipped: SkippedFile[];
 }
 
 export interface EntryDeps {
@@ -253,7 +255,7 @@ export class Entry {
       this.set({ step: 'open', name: handle.name, files: mounted.files, skipped: mounted.skipped, folder, readOnly });
     } catch (error) {
       const name = typeof error === 'object' && error !== null ? (error as { name?: unknown }).name : undefined;
-      if (error instanceof VaultLimitError) return this.start({ code: 'limit', detail: error.message });
+      if (error instanceof FolderLimitError) return this.start({ code: 'limit', detail: error.message });
       if (error instanceof NoAreasError) {
         return this.start(error.below ? { code: 'no_areas_below', detail: error.below } : { code: 'no_areas' });
       }

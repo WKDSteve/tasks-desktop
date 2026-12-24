@@ -18,7 +18,7 @@
 
 import type { DataClass } from './hub.ts';
 import { validAreaName } from './hub.ts';
-import type { Skipped } from './vault-files.ts';
+import type { SkippedFile } from 'appkit-web/folder-files';
 
 /** The largest file that is read (`MAX_FILE_BYTES` of classes.rs). */
 export const MAX_FILE_BYTES = 256 * 1024;
@@ -431,7 +431,7 @@ export function readClasses(bytes: Uint8Array): AreaClasses {
  * The classes of a vault that was read: its `areas.json`. Missing is no classes; present but left out by the reader (too
  * large, unreadable) is a problem, the same as a file that is not valid.
  */
-export function classesOfVault(files: ReadonlyMap<string, Uint8Array>, skipped: readonly Skipped[]): AreaClasses {
+export function classesOfVault(files: ReadonlyMap<string, Uint8Array>, skipped: readonly SkippedFile[]): AreaClasses {
   const left = skipped.find((s) => s.path === 'areas.json');
   if (left) return unusable(`areas.json was not read (${left.reason})`);
   const bytes = files.get('areas.json');

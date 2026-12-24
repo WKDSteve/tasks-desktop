@@ -10,7 +10,7 @@
 // that answers every write with a refusal.
 
 import { INTENT_MAX_BYTES } from '../lib/intent.ts';
-import type { CallResult } from './engine.ts';
+import type { CallResult } from 'appkit-web/lua-vm';
 import { parseQuery as parseSearchQuery, parseRequest, readCorpus, readMeetings, search as searchCorpus, type Corpus, type MeetingCorpus, type Query as SearchQuery } from './search.ts';
 import { learnRequest, type LearnRead } from './learnQuery.ts';
 import {

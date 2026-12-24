@@ -7,7 +7,7 @@
 // never keeps a second vault in memory. Nothing of this runs without the folder's permission: a folder that wants to be
 // asked again (after a restart of the browser) is listed as such, and the click on "Allow access" asks for it.
 
-import type { CallResult } from './engine.ts';
+import type { CallResult } from 'appkit-web/lua-vm';
 import { promoteAcross, type Promoted, type SourceSide, type TargetSide } from './crossvault.ts';
 import { grantAccess, LOOK_WAIT_MS, permissionOf, within, type DirHandle, type Recent, type RecentFolders } from './folder.ts';
 import type { Access } from './vault-switch.ts';

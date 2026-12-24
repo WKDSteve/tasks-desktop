@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { verify } from '../probe/build.mjs';
-import { bundleJson, classic } from './engine-page.mjs';
+import { bundleJson } from './engine-page.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // The least policy the check takes: nothing may load, connect, set a base or send a form.
@@ -33,25 +33,6 @@ test('the build refuses a page that loads anything, on any element', () => {
   assert.notDeepEqual(verify('<html><body></body></html>'), [], 'no CSP');
   assert.notDeepEqual(verify(`<html>${CSP}<body>wss://x.example/</body></html>`), [], 'a URL in the text');
   assert.notDeepEqual(verify(`<html>${CSP}<body>__LEFT_OVER__</body></html>`), [], 'a placeholder');
-});
-
-test('a module becomes a classic script, also with an import over several lines', () => {
-  const js = classic(
-    [
-      "import { a,",
-      "  b } from './x.ts';",
-      "import type { T } from 'y';",
-      "import 'side-effect';",
-      'export const n: number = 1;',
-      'export function f(x: T): void {}',
-      'export default class C {}',
-      'export { n as m };',
-    ].join('\n'),
-  );
-  assert.ok(!/\b(import|export)\b/.test(js), js);
-  assert.match(js, /const n\s*=\s*1;/);
-  assert.match(js, /function f\(x\s*\)/);
-  assert.throws(() => classic("export * from './x.ts';"), /left/);
 });
 
 test('the page carries the pins and the sources of the bundle, not its report', () => {

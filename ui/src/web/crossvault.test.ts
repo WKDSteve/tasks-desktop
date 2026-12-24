@@ -3,7 +3,7 @@
 // hub (`promote_across`, `promote_targets`, `promote_allow`) and the other folders (other-folders.ts).
 
 import { describe, expect, it } from 'vitest';
-import type { CallResult } from './engine.ts';
+import type { CallResult } from 'appkit-web/lua-vm';
 import { kindOf, promoteAcross, textWithLink, validEntryId, type SourceSide, type TargetSide } from './crossvault.ts';
 import { createWebHub, promoteAcrossRequest, type AssetRead, type HubDeps, type OpsOutcome } from './hub.ts';
 import { OtherFolders, otherFoldersFor, type FolderEngine } from './other-folders.ts';

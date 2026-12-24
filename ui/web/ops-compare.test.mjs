@@ -14,16 +14,17 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { LuaFactory } from 'wasmoon';
-import { isDir } from '../src/web/engine.ts';
-import { WebEngine } from '../src/web/engine.ts';
-import { VaultMount } from '../src/web/vault-files.ts';
-import { bundle, checkout, gitFiles, readLock } from './engine-bundle.mjs';
+import { FolderMount } from 'appkit-web/folder-files';
+import { EngineVm, isDir } from 'appkit-web/lua-vm';
+import { ENGINE_DOOR, ENGINE_ENV } from '../src/web/engine.ts';
+import { bundle, checkout, gitFiles, readLock, shimText } from './engine-bundle.mjs';
 import { nvimEnv } from './nvim-env.mjs';
 import { testDir } from './tmp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = resolve(here, '..', '..', 'e2e', 'fixture', 'vault');
-const SHIM = readFileSync(resolve(here, '..', 'src', 'web', 'vim-shim.lua'), 'utf8');
+// As the page carries it.
+const SHIM = shimText();
 const COMPARE = process.env.TASKS_WEB_COMPARE === '1';
 const TODAY = '2026-10-29';
 
@@ -97,8 +98,8 @@ test('every kind of write answers and writes as nvim does on the same commit', {
     }
   };
 
-  const web = await WebEngine.create({ factory: new LuaFactory(), bundle: bundle(), shim: SHIM });
-  const vault = new VaultMount(web.fs, '/vault');
+  const web = await EngineVm.create({ door: ENGINE_DOOR, env: ENGINE_ENV, factory: new LuaFactory(), bundle: bundle(), shim: SHIM });
+  const vault = new FolderMount(web.fs, '/vault');
   vault.load(new Map(Object.entries(filesOnDisk(nvimVault)).map(([p, hex]) => [p, Uint8Array.from(Buffer.from(hex, 'hex'))])));
 
   const ops = (...list) => JSON.stringify({ client_op_id: 'cmp', ops: list });

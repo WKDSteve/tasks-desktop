@@ -8,8 +8,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checklistParams, decodedText, transcriptFile, validListId } from '../src/web/hub.ts';
 import { boardRequest, cleanName, extensionAllowed, refusedName, uploadKind } from '../src/web/uploads.ts';
-import { isAssetPath, loadsWhole, placeholderOf, placeholderPath, readVaultFolder, vaultStamps } from '../src/web/vault-files.ts';
-import { makeBaseline, refusalOfPath, writeBack } from '../src/web/write-back.ts';
+import { stubOf, stubPath } from 'appkit-web/folder-files';
+import { makeBaseline } from 'appkit-web/write-back';
+import { isAssetPath, loadsWhole, readVaultFolder, vaultStamps } from '../src/web/vault-files.ts';
+import { refusalOfPath, writeBack } from '../src/web/write-back.ts';
 import { fakeDisk } from './fake-folder.mjs';
 
 const changes = (part = {}) => ({ added: [], modified: [], removed: [], removedDirs: [], ...part });
@@ -93,8 +95,8 @@ test('an attachment is held by name, a board whole', async () => {
   assert.equal(isAssetPath('assets/x.png'), false, 'never the root of the vault');
   assert.equal(loadsWhole('_list-a/e/assets/boards/b.ink.json'), true);
   assert.equal(loadsWhole('_list-a/e/assets/images/b.png'), false);
-  assert.equal(placeholderPath(placeholderOf('a/assets/x.png')), 'a/assets/x.png');
-  assert.equal(placeholderPath(new TextEncoder().encode('tasks-web-asset/1\nx\n')), null, 'a text is no placeholder');
+  assert.equal(stubPath(stubOf('a/assets/x.png')), 'a/assets/x.png');
+  assert.equal(stubPath(new TextEncoder().encode('appkit-web-stub/1\nx\n')), null, 'a text is no placeholder');
 
   const disk = fakeDisk({
     'A/ROADMAP/tasks/t/t.md': 'task',
@@ -103,7 +105,7 @@ test('an attachment is held by name, a board whole', async () => {
   });
   const vault = await readVaultFolder(disk.root, { maxFileBytes: 100 });
   assert.deepEqual(vault.skipped, [], 'an attachment over the size of a text file is no reason to refuse the vault');
-  assert.equal(placeholderPath(vault.files.get('A/ROADMAP/tasks/t/assets/big.mp4')), 'A/ROADMAP/tasks/t/assets/big.mp4');
+  assert.equal(stubPath(vault.files.get('A/ROADMAP/tasks/t/assets/big.mp4')), 'A/ROADMAP/tasks/t/assets/big.mp4');
   assert.equal(vault.stamps.get('A/ROADMAP/tasks/t/assets/big.mp4').size, 5000, 'the stamp is the real file');
   assert.equal(new TextDecoder().decode(vault.files.get('A/ROADMAP/tasks/t/assets/boards/b.ink.json')), '{"strokes":[]}');
   const stamps = await vaultStamps(disk.root);
@@ -116,20 +118,20 @@ test('a placeholder the engine removed removes the real file; one it changed or 
   const disk = fakeDisk({ 'A/ROADMAP/tasks/t/t.md': 'task', 'A/ROADMAP/tasks/t/assets/x.png': 'PNG' });
   const vault = await readVaultFolder(disk.root);
   const baseline = await makeBaseline(vault);
-  assert.equal(baseline.get('A/ROADMAP/tasks/t/assets/x.png').placeholder, true);
+  assert.equal(baseline.get('A/ROADMAP/tasks/t/assets/x.png').stub, true);
 
   const changed = await writeBack({
     root: disk.root,
     baseline,
     changes: changes({ modified: ['A/ROADMAP/tasks/t/assets/x.png'] }),
-    files: new Map([['A/ROADMAP/tasks/t/assets/x.png', placeholderOf('A/ROADMAP/tasks/t/assets/x.png')]]),
+    files: new Map([['A/ROADMAP/tasks/t/assets/x.png', stubOf('A/ROADMAP/tasks/t/assets/x.png')]]),
   });
   assert.equal(changed.status, 'refused');
   const copied = await writeBack({
     root: disk.root,
     baseline,
     changes: changes({ added: ['A/ROADMAP/tasks/u/assets/x.png'] }),
-    files: new Map([['A/ROADMAP/tasks/u/assets/x.png', placeholderOf('A/ROADMAP/tasks/t/assets/x.png')]]),
+    files: new Map([['A/ROADMAP/tasks/u/assets/x.png', stubOf('A/ROADMAP/tasks/t/assets/x.png')]]),
   });
   assert.equal(copied.status, 'refused', 'a placeholder is moved, never copied');
   assert.equal(disk.read('A/ROADMAP/tasks/u/assets/x.png'), undefined);
@@ -146,14 +148,6 @@ test('a placeholder the engine removed removes the real file; one it changed or 
   assert.equal(disk.read('A/ROADMAP/tasks/t/assets/x.png'), undefined);
 });
 
-test('every module the worker imports is in the script of the worker (it is built of WORKER_MODULES, imports dropped)', async () => {
-  const { readFileSync } = await import('node:fs');
-  const { WORKER_MODULES } = await import('./worker-source.mjs');
-  const source = readFileSync(new URL('../src/web/worker.ts', import.meta.url), 'utf8');
-  const local = [...source.matchAll(/from '\.\/([\w-]+\.ts)'/g)].map((m) => m[1]);
-  for (const file of local) assert.ok(WORKER_MODULES.includes(file), `worker.ts imports ${file}, which the worker script does not hold`);
-});
-
 test('only the assets/ of an item is read (a folder with its <name>.md beside it), and a large board is a placeholder', async () => {
   const disk = fakeDisk({
     'docs/assets/logo.png': 'PNG',
@@ -163,7 +157,7 @@ test('only the assets/ of an item is read (a folder with its <name>.md beside it
   const vault = await readVaultFolder(disk.root, { maxFileBytes: 100 });
   assert.equal(vault.files.has('docs/assets/logo.png'), false, 'not an attachment of an item');
   assert.deepEqual(vault.skipped, [], 'a board larger than a text file does not keep the page from writing');
-  assert.equal(placeholderPath(vault.files.get('A/ROADMAP/tasks/t/assets/boards/b.ink.json')), 'A/ROADMAP/tasks/t/assets/boards/b.ink.json');
+  assert.equal(stubPath(vault.files.get('A/ROADMAP/tasks/t/assets/boards/b.ink.json')), 'A/ROADMAP/tasks/t/assets/boards/b.ink.json');
   const stamps = await vaultStamps(disk.root);
   assert.equal(stamps.has('docs/assets/logo.png'), false);
 });

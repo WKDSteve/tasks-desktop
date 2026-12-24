@@ -8,6 +8,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SHIM_NOTICES } from 'appkit-web/vim-shim';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const NOTICES_FILE = join(here, 'THIRD-PARTY-NOTICES.md');
@@ -23,7 +24,8 @@ export const COMPONENTS = [
   { name: 'Lua (compiled to WebAssembly by wasmoon)', version: '5.4', license: 'MIT', in: BOTH, copyright: 'Copyright (C) 1994-2024 Lua.org, PUC-Rio.' },
   { name: 'wasmoon', pkg: 'wasmoon', license: 'MIT', in: BOTH, copyright: 'Copyright (c) 2023 Gabriel Francisco.' },
   { name: 'Emscripten runtime (JavaScript glue inside wasmoon)', version: 'as built by wasmoon', license: 'MIT', in: BOTH, copyright: 'Copyright (c) 2010-2014 Emscripten authors, see the AUTHORS file of Emscripten.' },
-  { name: 'inspect.lua (as vim.inspect of Neovim 0.12.2)', version: '3.1.0', license: 'MIT', in: BOTH, copyright: 'Copyright (c) 2013 Enrique Garcia Cota.' },
+  // What the vim shim of the kit brings along (`vim.inspect`): the kit says what it is and whose.
+  ...SHIM_NOTICES.map(({ name, version, license, copyright }) => ({ name, version, license, in: BOTH, copyright: `${copyright}.` })),
   { name: 'Svelte (client runtime)', pkg: 'svelte', license: 'MIT', in: PAGE, copyright: 'Copyright (c) 2016-2025 Svelte Contributors.' },
   { name: 'clsx (dependency of the Svelte runtime)', pkg: 'clsx', license: 'MIT', in: PAGE, copyright: 'Copyright (c) Luke Edwards (lukeed.com).' },
   { name: 'markdown-it', pkg: 'markdown-it', license: 'MIT', in: PAGE, copyright: 'Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.' },
@@ -202,8 +204,8 @@ export function noticesMarkdown(lock) {
     '| --- | --- | --- | --- |',
     ...all.map((c) => `| ${c.name} | ${c.version} | ${c.license} | ${c.in} |`),
     '',
-    'First-party code in the pages, all MIT, Copyright (c) 2026 Stefan Bartl: tasks-desktop (UI, worker, `vim` shim), appkit',
-    '(`appkit-ui`), and the Lua engine tasks.nvim with lib.nvim. The case-mapping table of the `vim` shim is generated from',
+    'First-party code in the pages, all MIT, Copyright (c) 2026 Stefan Bartl: tasks-desktop (the UI), appkit (`appkit-ui`, and',
+    '`appkit-web`: worker, `vim` shim), and the Lua engine tasks.nvim with lib.nvim. The case-mapping table of the `vim` shim is generated from',
     'Neovim `vim.fn.tolower` (data, not code). `probe.html` contains no third-party code.',
     '',
     '## Copyright notices',

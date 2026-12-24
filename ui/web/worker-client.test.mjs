@@ -9,14 +9,17 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { test as base } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { LuaFactory } from 'wasmoon';
-import { createBrowserHub, WorkerClient } from '../src/web/client.ts';
-import { WebEngine } from '../src/web/engine.ts';
-import { startWorker } from '../src/web/worker.ts';
-import { bundle, readLock } from './engine-bundle.mjs';
+import { WorkerClient } from 'appkit-web/lua-client';
+import { createBrowserHub } from '../src/web/client.ts';
+import { EngineVm } from 'appkit-web/lua-vm';
+import { ENGINE_DOOR, ENGINE_ENV, engineInit } from '../src/web/engine.ts';
+import { startWorker } from 'appkit-web/lua-worker';
+import { bundle, readLock, shimText } from './engine-bundle.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = resolve(here, '..', '..', 'e2e', 'fixture', 'vault');
-const SHIM = readFileSync(resolve(here, '..', 'src', 'web', 'vim-shim.lua'), 'utf8');
+// As the page carries it.
+const SHIM = shimText();
 const ROOT = '/vault';
 
 // An answer that never comes (a wrong id, a lost message) must fail the test, not hang the run. A guard against a hang,
@@ -49,7 +52,7 @@ function pair() {
   return port;
 }
 
-const INIT = () => ({ wasm: new ArrayBuffer(0), bundle: bundle(), shim: SHIM });
+const INIT = () => engineInit({ wasm: new ArrayBuffer(0), bundle: bundle(), shim: SHIM });
 // What the clock says: two calls a moment apart may stand on either side of a minute (`time` of hello, 23:06 and 23:07
 // in run 47714062698) or of midnight (`today`). The other comparisons with the engine mask the same (`engine.test.mjs`).
 const mask = (text) =>
@@ -72,7 +75,7 @@ function ready() {
 
 test('the worker answers a call over the mounted vault as the engine itself does', async () => {
   const client = await ready();
-  const direct = await WebEngine.create({ factory: new LuaFactory(), bundle: bundle(), shim: SHIM });
+  const direct = await EngineVm.create({ door: ENGINE_DOOR, env: ENGINE_ENV, factory: new LuaFactory(), bundle: bundle(), shim: SHIM });
   direct.mount(Object.fromEntries([...vaultFiles()].map(([p, b]) => [`${ROOT}/${p}`, b])));
   for (const method of ['hello', 'areas', 'snapshot', 'list', 'links', 'groupings']) {
     const viaWorker = await client.call(method, null, { root: ROOT });
@@ -172,9 +175,9 @@ test('after a mount that stopped half way no question tells files as removed, un
   const broken = new Map([['A/x.md', new Uint8Array(1)], ['A/x.md/y.md', new Uint8Array(1)]]);
   for (const root of [ROOT, '/other']) {
     await assert.rejects(client.mount(root, broken), root);
-    await assert.rejects(client.changes(), /no vault is mounted/, root);
-    await assert.rejects(client.pendingFiles(), /no vault is mounted/, root);
-    await assert.rejects(client.accept({ added: [], modified: [], removed: [], removedDirs: [] }), /no vault is mounted/, root);
+    await assert.rejects(client.changes(), /no folder is mounted/, root);
+    await assert.rejects(client.pendingFiles(), /no folder is mounted/, root);
+    await assert.rejects(client.accept({ added: [], modified: [], removed: [], removedDirs: [] }), /no folder is mounted/, root);
     await client.mount(ROOT, vaultFiles());
     assert.deepEqual(await client.changes(), { added: [], modified: [], removed: [], removedDirs: [] }, root);
   }
@@ -295,7 +298,7 @@ test('accept refuses a path that leaves the vault, and pending and accept need a
   }
   const fresh = new WorkerClient(pair());
   await fresh.init(INIT());
-  await assert.rejects(fresh.pendingFiles(), /no vault is mounted/);
-  await assert.rejects(fresh.accept({ added: [], modified: [], removed: [], removedDirs: [] }), /no vault is mounted/);
+  await assert.rejects(fresh.pendingFiles(), /no folder is mounted/);
+  await assert.rejects(fresh.accept({ added: [], modified: [], removed: [], removedDirs: [] }), /no folder is mounted/);
   fresh.close();
 });

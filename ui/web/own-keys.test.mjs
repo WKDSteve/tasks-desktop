@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { filesRecord } from '../src/web/vault-files.ts';
+import { filesRecord } from 'appkit-web/folder-files';
 
 test('filesRecord keeps __proto__ as an own key and does not touch any prototype', () => {
   const evil = new Uint8Array([1, 2, 3]);

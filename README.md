@@ -978,7 +978,8 @@ docs/SECURITY.md    what the server checks, and what it does not
 engine.lock         the tasks.nvim and lib.nvim commits this is built against
 ui/                 the browser interface (Svelte 5, Vite, TypeScript)
 ui/probe/           the probe of the web variant: one HTML file run from file://, `pnpm probe` builds it
-ui/src/web/         the engine of the web variant: tasks.nvim in a Lua VM (wasmoon), the vim shim, the worker
+ui/src/web/         the web variant: the hub in the page, the vault folder, the way in (the Lua VM, the vim shim and the
+                    worker come from appkit-web)
 ui/web/             its Node side: the bundle of the Lua sources, the tests, the engine check page
 ```
 
@@ -987,15 +988,14 @@ and used as described under "In the browser, without installing". Its built file
 
 - **The engine runs unchanged.** `ui/web/engine-bundle.mjs` takes the Lua sources of tasks.nvim and lib.nvim
   from the git objects of the commits in `engine.lock` (never the working tree), follows their requires with a
-  small Lua lexer and drops the comments (the lines keep their numbers). `ui/src/web/vim-shim.lua` gives them the
-  `vim` they use, on Lua 5.4 instead of LuaJIT; `vim.inspect` is Neovim's own (`ui/src/web/vendor/`). The vault
+  small Lua lexer and drops the comments (the lines keep their numbers). The kit (`appkit-web/lua-vm`, `/vim-shim`) gives them the
+  `vim` they use, on Lua 5.4 (wasmoon) instead of LuaJIT, with Neovim's own `vim.inspect`. The vault
   lies in the in-memory file system of the VM; no Lua is run from there (`dofile`, `loadfile`, `load` with the globals
   and the module search on disk are closed).
 - **Same documents as nvim.** `pnpm web:test` runs the engine in Node. With `TASKS_WEB_COMPARE=1` (CI does)
   every read method must answer byte for byte as `nvim --headless -l scripts/tasks.lua call ...` on the same
-  commits; only `generated_at` and `engine` may differ (`engine.nvim` is `web+Lua5.4`: no Neovim runs). The
-  shim itself answers `ui/web/shim-parity.lua` (JSON, paths, `tolower` for every code point to U+1FFFF, ...) as
-  nvim does; `node web/tolower-table.mjs` makes its case table from nvim when Neovim's tables change.
+  commits; only `generated_at` and `engine` may differ (`engine.nvim` is `web+Lua5.4`: no Neovim runs). That the
+  shim by itself answers as nvim does is tested in appkit (`web-kit/test/shim-parity.lua`): a gap is closed there.
   A second vault of edge cases (`ui/web/edge-vault.mjs`, made in the test: CRLF, a byte order mark, heads that are no
   YAML, invalid bytes, text outside ASCII, numbers and dates that are none, a folder as a task, ties in the order, 180
   tasks) is compared the same way: every read method, every page of `list` and `finished`, and every open and
@@ -1004,14 +1004,14 @@ and used as described under "In the browser, without installing". Its built file
 - **In the browser.** `pnpm web:check -- --out=<tasks-web>/engine-check.html` builds one page that starts the
   engine in a classic worker from a blob (a module worker does not start from `file://`) on a synthetic vault.
   `pnpm probe -- --out=<tasks-web>/probe.html` builds the probe that checks whether a machine allows all this.
-- **The vault folder.** `ui/src/web/vault-files.ts` reads a picked folder (`showDirectoryPicker`) into memory and
-  `VaultMount` puts it into the VM's file system. Names from the folder are untrusted: a separator, a NUL, a dot
+- **The vault folder.** `appkit-web/folder-files` reads a picked folder (`showDirectoryPicker`) into memory and
+  puts it into the VM's file system (`FolderMount`); `ui/src/web/vault-files.ts` says which files count (`vaultSelection`). Names from the folder are untrusted: a separator, a NUL, a dot
   segment or `__proto__` never becomes a path; only `*.md` and, at the root, `areas.json`, `area-groups.json` and the marker
   `tasks-vault.json` are read, and of `_Telemetry/` nothing but the months of the history (see *Writing*); a folder with no area and no marker is refused on the first read (`NoAreasError`, as
   the Rust hub's `vault_empty`); hidden folders
   (`.git`) and `node_modules` are left out; a file over 4 MiB is skipped and reported; a folder over a budget
   (20 000 files, 256 MiB, 32 levels) is refused as a whole, because a vault read in part would show wrong data.
-  `VaultMount.changes()` lists what the engine added, changed and removed since the load (for the write-back).
+  `FolderMount.changes()` lists what the engine added, changed and removed since the load (for the write-back).
   `pnpm web:test` runs `web/vault-files.test.mjs` with a fake folder, so it needs no browser.
 - **The hub in the page.** `ui/src/web/hub.ts` answers the routes of the Rust hub behind the `fetch` that
   `ui/src/lib/api.ts` takes: the same checks before the engine is asked (a plain query, `<area>/<slug>`, an area
@@ -1024,8 +1024,9 @@ and used as described under "In the browser, without installing". Its built file
   machine ("open in Neovim", "show vault folder", attaching a screenshot), and "About" (called
   *About tasks-web* there) names the engine in the browser, by the commit of `engine.lock` it was packed from (a page has
   no git to ask), and no version while none was given. `web/hub.test.mjs` runs it over a stand-in for the engine.
-- **The page and the worker.** `ui/src/web/client.ts` is the page's side of the worker: `WorkerClient` matches each
-  question to its answer by an id (`init`, `mount`, `call`, `changes`), `createBrowserHub` joins it to the hub. The
+- **The page and the worker.** The worker and the page's side of it are the kit's (`appkit-web/lua-worker`, `/lua-client`):
+  `WorkerClient` matches each question to its answer by an id (`init`, `mount`, `call`, `changes`). `ui/src/web/engine.ts`
+  says where this engine is asked, `createBrowserHub` (`ui/src/web/client.ts`) joins the client to the hub. The
   worker mounts a vault with `mount` (a new mount replaces the old one; a path that is not plain, or a root that is
   not an absolute folder in the VM, is refused and leaves the vault that is there; one that stops half way leaves none,
   so nothing reads as removed). A worker whose script does not run ends `init` with an error. `web/worker-client.test.mjs`
@@ -1055,7 +1056,8 @@ and used as described under "In the browser, without installing". Its built file
   own): it is told of every vault the page opens. `web/vault-switch.test.mjs`, `web/entry.test.mjs` and
   `ui/e2e-web/vaults.spec.ts` (two fake folders, switching there and back, the access asked once after a restart).
 - **Writing.** A request of `ops` goes through the engine, which changes its copy of the vault in the VM; the files
-  it changed, added or removed are then written to the folder (`ui/src/web/vault-session.ts`, `write-back.ts`).
+  it changed, added or removed are then written to the folder (`ui/src/web/vault-session.ts`, `appkit-web/write-back`; what the vault refuses besides:
+  `ui/src/web/write-back.ts`).
   Nothing is written over something the page has not seen: every file the change touches must still have the time,
   the size and the content it had when the page read it (SHA-256), and a new file must not exist. Any difference is a
   conflict: nothing is written, the answer is HTTP 409, the page reads the folder again and shows what is on the
@@ -1080,7 +1082,7 @@ and used as described under "In the browser, without installing". Its built file
   `web/write-back.test.mjs`, `web/vault-session.test.mjs` and `web/ops.test.mjs` run it on a fake folder (the last
   with the real engine); `ui/e2e-web/writes.spec.ts` in Chrome.
 - **Reading again.** There is no server to say that a file changed. When the window gets the focus back, and every 30
-  seconds, the page asks for the signature of the folder (`vaultSignature`: path, size and time of each file the
+  seconds, the page asks for the signature of the folder (`vaultStamps`: path, size and time of each file the
   reader would take, no content); if it differs, the vault is read again and the open event streams hear a `resync`
   (`watchFolder` of `appkit-web/watch`, `ui/src/web/hub.ts`).
 - **Data classes and the cache.** The page reads the `areas.json` at the root of the folder the person chose

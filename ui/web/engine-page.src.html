@@ -70,42 +70,12 @@ function set(id, label, state, detail) {
 const err = (e) => (e && e.name ? e.name + ": " + e.message : String(e));
 const ms = (t) => Math.round(performance.now() - t) + " ms";
 
-// The decoding of the real page (src/web/embedded.ts, as a classic script), so that this page measures what that one does.
+// The client of the real page (appkit-web/lua-client, as a classic script), so that this page measures what that one does.
 __EMBEDDED_JS__
 
 async function unpackPart(id) {
   const bytes = base64Bytes(document.getElementById(id).textContent);
   return { gz: bytes.length, data: (await gunzip(bytes)).buffer };
-}
-
-function startWorker(source) {
-  const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
-  const worker = new Worker(url);
-  const pending = new Map();
-  let next = 1;
-  let ready;
-  const readyP = new Promise((resolve, reject) => { ready = { resolve, reject }; });
-  worker.onmessage = (e) => {
-    const m = e.data;
-    if (m.type === "ready") ready.resolve(m.ms);
-    else if (m.type === "result") { pending.get(m.id)?.resolve(m); pending.delete(m.id); }
-    else if (m.type === "error") {
-      if (m.id && pending.has(m.id)) { pending.get(m.id).reject(new Error(m.message)); pending.delete(m.id); }
-      else ready.reject(new Error(m.message));
-    } else if (m.type === "log") console.log("engine:", m.level, m.message);
-  };
-  worker.onerror = (e) => ready.reject(new Error(e.message || "worker failed to start (event " + e.type + ")"));
-  return {
-    worker,
-    ready: readyP,
-    call(method, request) {
-      const id = next++;
-      return new Promise((resolve, reject) => {
-        pending.set(id, { resolve, reject });
-        worker.postMessage({ type: "call", id, method, request, root: "/vault" });
-      });
-    },
-  };
 }
 
 const withTimeout = (p, msec, what) =>
@@ -130,15 +100,18 @@ async function main() {
   let w;
   try {
     const t = performance.now();
-    w = startWorker(dec.decode(parts.worker));
-    w.worker.postMessage({
-      type: "init",
+    w = new WorkerClient(startBlobWorker(dec.decode(parts.worker), window));
+    w.onLog = (level, message) => console.log("engine:", level, message);
+    const starting = w.init({
       wasm: parts.wasm,
       bundle: JSON.parse(dec.decode(parts.bundle)),
       shim: dec.decode(parts.shim),
-      files: JSON.parse(dec.decode(parts.vault)),
-    }, [parts.wasm]);
-    const inWorker = await withTimeout(w.ready, 30000, "engine start");
+      door: __DOOR__,
+    });
+    const inWorker = await withTimeout(starting, 30000, "engine start");
+    const enc = new TextEncoder();
+    const files = Object.entries(JSON.parse(dec.decode(parts.vault))).map(([path, text]) => [path, enc.encode(text)]);
+    await withTimeout(w.mount("/vault", new Map(files)), 30000, "mount");
     set("start", "Engine started in a classic blob worker", "ok", ms(t) + " (in the worker " + inWorker + " ms)");
   } catch (e) {
     set("start", "Engine started in a classic blob worker", "fail", err(e));
@@ -148,11 +121,13 @@ async function main() {
   for (const method of ["hello", "areas", "snapshot", "list", "next", "links", "groupings", "check", "task"]) {
     try {
       const request = method === "task" ? JSON.stringify({ params: { id: firstId } }) : null;
-      const r = await withTimeout(w.call(method, request), 30000, method);
+      const t = performance.now();
+      const r = await withTimeout(w.call(method, request, { root: "/vault" }), 30000, method);
+      const took = ms(t);
       const doc = JSON.parse(r.text);
       if (method === "list") firstId = doc.items && doc.items[0] && doc.items[0].id;
       const extra = method === "hello" ? ", engine " + JSON.stringify(doc.engine) : method === "snapshot" ? ", " + (doc.tasks ? doc.tasks.length : "?") + " tasks" : "";
-      set("m-" + method, "call " + method, r.code ? "fail" : "ok", (r.code ? r.code + ": " + (doc.message || "") : doc.kind + ", " + r.text.length + " bytes") + ", " + r.ms + " ms" + extra);
+      set("m-" + method, "call " + method, r.code ? "fail" : "ok", (r.code ? r.code + ": " + (doc.message || "") : doc.kind + ", " + r.text.length + " bytes") + ", " + took + extra);
     } catch (e) {
       set("m-" + method, "call " + method, "fail", err(e));
     }

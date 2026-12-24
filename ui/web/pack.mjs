@@ -16,7 +16,6 @@
 
 import { noticesText, readLock } from './notices.mjs';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -26,19 +25,19 @@ import {
   verifyShell as verifyKitShell,
   writePage,
 } from 'appkit-web/pack';
-import { bundle } from './engine-bundle.mjs';
+import { PART_IDS } from 'appkit-web/lua-client';
+import { bundle, shimText } from './engine-bundle.mjs';
 import { bundleJson } from './engine-page.mjs';
 import { ui, wasmBytes, workerSource } from './worker-source.mjs';
 
 export { inlineScript, inlineStyle } from 'appkit-web/pack';
+export { PART_IDS };
 
 /**
  * Nothing may leave the page: no request of any kind; scripts and styles only inline; workers only from blob:. A string
  * reaches no HTML or script sink: Svelte's policy (its templates) and the page's own (src/web/trusted-types.ts).
  */
 export const CSP = `${CSP_WASM_WORKER}; require-trusted-types-for 'script'; trusted-types svelte-trusted-html tasks-web`;
-
-export const PART_IDS = ['worker', 'wasm', 'bundle', 'shim'];
 
 /** The single file. `parts` maps each id of PART_IDS to its bytes. */
 export function assemble({ css, js, parts, build }) {
@@ -72,12 +71,11 @@ function main() {
   const out = arg('out', dist);
   const { js, css } = readDist(dist);
   const engineBundle = bundle();
-  const shim = readFileSync(join(ui, 'src', 'web', 'vim-shim.lua'));
   const parts = {
     worker: Buffer.from(workerSource(), 'utf8'),
     wasm: wasmBytes(),
     bundle: Buffer.from(bundleJson(engineBundle), 'utf8'),
-    shim,
+    shim: Buffer.from(shimText(), 'utf8'),
   };
   const html = assemble({ css, js, parts, build: commit() });
   const problems = verifyShell(html);

@@ -3,28 +3,28 @@
 //
 //   node --experimental-strip-types --test web/        (from ui/; REPOS_DIR or TASKS_ENGINE_DIR + LIB_NVIM_DIR)
 //
-// With TASKS_WEB_COMPARE=1 two tests also ask nvim: the documents of every read method of the pinned commits (written
-// from the git objects into a temporary folder the test removes again), and every case of shim-parity.lua.
+// With TASKS_WEB_COMPARE=1 the documents of every read method are also asked of nvim, on the pinned commits (written from
+// the git objects into a temporary folder the test removes again). The VM and the vim shim are the kit's (appkit-web); that
+// the shim answers as Neovim and runs no Lua of the folder is tested there.
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { LuaFactory } from 'wasmoon';
-import { WebEngine } from '../src/web/engine.ts';
-import { serveEmbeddedWasm, startWorker, WASM_URL } from '../src/web/worker.ts';
-import { bundle, checkout, gitFiles, readLock } from './engine-bundle.mjs';
+import { EngineVm } from 'appkit-web/lua-vm';
+import { ENGINE_DOOR, ENGINE_ENV } from '../src/web/engine.ts';
+import { bundle, checkout, gitFiles, readLock, shimText } from './engine-bundle.mjs';
 import { edgeFiles } from './edge-vault.mjs';
 import { nvimEnv } from './nvim-env.mjs';
 import { testDir } from './tmp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = resolve(here, '..', '..', 'e2e', 'fixture', 'vault');
-const SHIM = readFileSync(resolve(here, '..', 'src', 'web', 'vim-shim.lua'), 'utf8');
-const PARITY = readFileSync(join(here, 'shim-parity.lua'), 'utf8');
+// As the page carries it.
+const SHIM = shimText();
 const ROOT = '/vault';
 const COMPARE = process.env.TASKS_WEB_COMPARE === '1';
 const NEEDS_NVIM = !COMPARE && 'set TASKS_WEB_COMPARE=1 (needs nvim)';
@@ -42,12 +42,19 @@ function vaultFiles(dir) {
   return files;
 }
 
+/** The Lua VM of `engine()`, which the kit keeps to itself: seen when it is made. */
+let vm;
 let enginePromise;
 function engine() {
   enginePromise ??= (async () => {
     const logs = [];
-    const e = await WebEngine.create({
-      factory: new LuaFactory(),
+    const factory = new LuaFactory();
+    const createEngine = factory.createEngine.bind(factory);
+    factory.createEngine = async (options) => (vm = await createEngine(options));
+    const e = await EngineVm.create({
+      door: ENGINE_DOOR,
+      env: ENGINE_ENV,
+      factory,
       bundle: bundle(),
       shim: SHIM,
       log: (level, message) => logs.push(`${level} ${message}`),
@@ -59,9 +66,10 @@ function engine() {
   return enginePromise;
 }
 
-/** Lua run in the engine's VM; for the tests only (the class keeps its VM to itself). */
+/** Lua run in the engine's VM; for the tests only. */
 async function lua(code) {
-  return (await engine()).lua.doStringSync(code);
+  await engine();
+  return vm.doStringSync(code);
 }
 
 function decode(result) {
@@ -79,14 +87,6 @@ function materialize(repo, commit, prefixes, target) {
   return target;
 }
 
-const parseCases = (text) =>
-  new Map(
-    String(text)
-      .trim()
-      .split(/\r?\n/)
-      .map((line) => [line.slice(0, line.indexOf('\t')), line.slice(line.indexOf('\t') + 1)]),
-  );
-
 test('hello answers with the handshake of the pinned engine', async () => {
   const e = await engine();
   const doc = decode(e.call('hello', null, { root: ROOT }));
@@ -98,109 +98,6 @@ test('hello answers with the handshake of the pinned engine', async () => {
   assert.equal(doc.engine.nvim, 'web+Lua5.4');
   // the canonical bytes of lib.nvim.json.canonical: "<" is escaped, as nvim writes it
   assert.match(e.call('hello', null, { root: ROOT }).text, /"\\u003cn>d"/);
-});
-
-// What nvim 0.12.2 answers for these cases of shim-parity.lua (the full comparison needs nvim, these do not). The two
-// long tolower lines and the digests are kept as the SHA-256 of nvim's line.
-const NVIM_ANSWERS = {
-  'nil.type': '"userdata" | "vim\\x2eNIL"',
-  'nil.index': 'error',
-  'trim.1': '"a b"',
-  'trim.6': '"\\xc3\\xbcber"',
-  'trim.long': '20002',
-  'split.8': 'error',
-  'deep.empty': '{"a"={"x"=1}}',
-  deep_equal: '{10=false,1=true,2=false,3=false,4=false,5=false,6=false,7=true,8=true,9=false}',
-  'extend.fn': '{"a"=3,"b"=3}',
-  'extend.empty_dict': '{}d',
-  islist: '{1=true,2=false,3=true,4=false,5=false,6=false,7=false}',
-  'json.encode.9': '"\\x2d0"',
-  'json.encode.10': '"123456789012345"',
-  'json.encode.11': '"0\\x2e3333333333333333"',
-  'json.decode.1': '{"a"=NIL,"b"={},"c"={}d,"e"=100,"f"=3,"m"=-2.5,"n"=3}',
-  'json.decode.3': 'error',
-  'json.decode.4': 'error',
-  'normalize.7': '"\\x2f"',
-  'dirname.3': '"\\x2fa\\x2fb" | ""',
-  joinpath: '{1="foo\\x2fbar",2="after\\x2fplugin",3="a\\x2fb\\x2fc"}',
-  'fnamemodify.4': '""',
-  'fnamemodify.7': '""',
-  'strchars.bad': '{1=5,2="\\xc3\\xbc\\xe4",3="\\xe4x",4=1,5="\\xe2"}',
-  'strcharpart.4': '""',
-  tonumber: '{1="2",2="2\\x2e5",3="100",4="16",5="255",6="nil"}',
-  has: '{1=1,2=1}',
-  wait: 'true | true',
-  'inspect.1': '"\\x27a\\x5cnb\\x22c\\x5c\\x5c\\x27"',
-  'inspect.6': '"vim\\x2eempty\\x5fdict\\x28\\x29"',
-  'tolower.text':
-    '"\\xc3\\xa4\\xc3\\xb6\\xc3\\xbc\\xc3\\x9f \\xc3\\xbcbersicht i \\xe2\\xb1\\xa5 k \\xc3\\xa6\\xc3\\xb8\\xc3\\xa5 \\xcf\\x83\\xce\\xb1\\xce\\xb2 \\xd0\\xb4\\xd0\\xb6"',
-  // the file descriptors the engine's writes use (fs_open, fs_write, fs_read, fs_fsync, fs_close, fs_copyfile)
-  'fd.roundtrip': '{1=8,2=true,3=true,4="abc\\x00def\\xff",5=8}',
-  'fd.exclusive': '{2="EEXIST",3="EEXIST",4="first"}',
-  'fd.missing': '{2="ENOENT",3="ENOENT"}',
-  'fd.truncate': '"new"',
-  'fd.offset': '"abXYef"',
-  'fd.sequential': '"one\\x2ctwo"',
-  'fd.append': '"first\\x3bsecond"',
-  'fd.read': '{1="0123",2="567",3="89",4=""}',
-  'fd.closed': '{2="EBADF",3="EBADF",5="EBADF",6="EBADF"}',
-  copyfile: '{10="ENOENT",1=true,2="payload\\x00\\xff",4="EEXIST",5="EEXIST",6=true,7="second",9="ENOENT"}',
-  'fd.stat': '{1="file",2="number",3=true,4="number",6="ENOENT",7="ENOENT"}',
-  pid: '{1="number",2=true,3=true}',
-};
-const NVIM_DIGESTS = {
-  'tolower.codepoints': '9dc03dd7443b0304bd1836202fb2910fd5cf1f73e8778d130e0fe990bf21762b',
-  'tolower.bytes': 'c362f6c5df6768497717d74b4b3e7a5d84e3e052480b5ac12cae2ba44635d6fb',
-  sha256: '4817f96b2ae1c290b7649046b633f3dccfdd6ab30b4c69768a34b00d087c38c9',
-};
-
-test('the shim answers the recorded cases as nvim does', async () => {
-  const web = parseCases(await lua(PARITY));
-  for (const [name, want] of Object.entries(NVIM_ANSWERS)) assert.equal(web.get(name), want, name);
-  for (const [name, digest] of Object.entries(NVIM_DIGESTS)) {
-    assert.equal(createHash('sha256').update(web.get(name) ?? '').digest('hex'), digest, name);
-  }
-});
-
-test('every case of shim-parity.lua answers as nvim does', { skip: NEEDS_NVIM }, async (t) => {
-  const dir = testDir(t, 'parity');
-  const runner = join(dir, 'run.lua');
-  writeFileSync(runner, 'io.stdout:write(dofile(arg[1]), "\\n")\n');
-  const nvim = parseCases(execFileSync('nvim', ['--headless', '-u', 'NONE', '-l', runner, join(here, 'shim-parity.lua')], { encoding: 'utf8', env: nvimEnv(dir) }));
-  const web = parseCases(await lua(PARITY));
-  const differ = [...nvim.keys()].filter((name) => web.get(name) !== nvim.get(name));
-  assert.deepEqual(differ, [], `cases that differ: ${differ.map((n) => `${n}: nvim ${nvim.get(n)?.slice(0, 120)} / web ${web.get(n)?.slice(0, 120)}`).join('; ')}`);
-});
-
-test('vim.trim stays linear on a long run of whitespace inside the text', async () => {
-  const ms = Number(await lua('local s = " x" .. string.rep(" ", 40000) .. "y "; local t = os.clock(); vim.trim(s); return (os.clock() - t) * 1000'));
-  assert.ok(ms < 500, `vim.trim took ${Math.round(ms)} ms`);
-});
-
-test('a folder whose names hold a tab or a newline is listed whole', async () => {
-  const e = await engine();
-  e.mount({ '/names/a\tb.md': 'x', '/names/c\nd.md': 'y' });
-  assert.equal(await lua('local n = vim.fn.readdir("/names"); return #n .. "|" .. table.concat(n, "|")'), '2|a\tb.md|c\nd.md');
-});
-
-// The file system of wasmoon (emscripten's MEMFS) keeps the file a rename replaced in its table of names: after the new
-// file is removed, a stat and a read found the old one again. The engine writes every file through a rename over the
-// old one, so a task finished after a note stood in two places (open and in the Backlog).
-test('a file replaced by a rename is gone once the new one is removed', async () => {
-  const e = await engine();
-  e.mount({ '/swap/a.md': 'old' });
-  const lines = await lua(`
-    local f = io.open("/swap/a.md.tmp", "wb"); f:write("new"); f:close()
-    assert(vim.uv.fs_rename("/swap/a.md.tmp", "/swap/a.md"))
-    local r = io.open("/swap/a.md", "rb"); local now = r:read("a"); r:close()
-    assert(vim.uv.fs_unlink("/swap/a.md"))
-    local st = vim.uv.fs_stat("/swap/a.md")
-    local h = io.open("/swap/a.md", "rb")
-    local ghost = h and h:read("a") or "none"
-    if h then h:close() end
-    return now .. "|" .. tostring(st ~= nil) .. "|" .. ghost .. "|" .. #vim.fn.readdir("/swap")
-  `);
-  assert.equal(lines, 'new|false|none|0');
 });
 
 test('vim.fn.mkdir raises E739 as Neovim does, os.exit is refused', async () => {
@@ -217,48 +114,14 @@ test('vim.fn.mkdir raises E739 as Neovim does, os.exit is refused', async () => 
   assert.match(String(await lua('return select(2, pcall(vim.uv.fs_scandir, "/vault", function() end))')), /callbacks/);
 });
 
-test('a call does not ask the VM for its door again', async () => {
-  const e = await engine();
-  const get = e.lua.global.get;
-  e.lua.global.get = () => {
-    throw new Error('global.get during a call');
-  };
-  try {
-    assert.equal(decode(e.call('hello', null, { root: ROOT })).kind, 'tasks.hello');
-  } finally {
-    e.lua.global.get = get;
-  }
-});
-
 test('a door that cannot load the engine still answers one tasks.error document', async () => {
-  const bare = await WebEngine.create({ factory: new LuaFactory(), bundle: { engine: readLock(), modules: {} }, shim: SHIM });
+  const bare = await EngineVm.create({ door: ENGINE_DOOR, env: ENGINE_ENV, factory: new LuaFactory(), bundle: { engine: readLock(), modules: {} }, shim: SHIM });
   const r = bare.call('hello', null, { root: ROOT });
   assert.equal(r.code, 'internal');
   const doc = JSON.parse(r.text);
   assert.equal(doc.kind, 'tasks.error');
   assert.match(doc.message, /tasks_nvim\.api/);
   bare.close();
-});
-
-test('the worker serves the embedded WASM and refuses a second init', async () => {
-  const bytes = new Uint8Array([0, 97, 115, 109]).buffer;
-  const seen = [];
-  const scope = { fetch: async (url) => (seen.push(String(url)), new Response('net')), postMessage: () => {}, onmessage: null };
-  serveEmbeddedWasm(scope, bytes);
-  assert.deepEqual([...new Uint8Array(await (await scope.fetch(WASM_URL)).arrayBuffer())], [0, 97, 115, 109]);
-  await scope.fetch('https://example.invalid/');
-  assert.deepEqual(seen, ['https://example.invalid/'], 'only the other request reaches the real fetch');
-
-  // The first init fails on purpose (Node has no embedded WASM; Emscripten prints "Aborted(...)"): only the refusal
-  // of the second one is the point here.
-  const replies = [];
-  const worker = { fetch: async () => new Response(''), postMessage: (m) => replies.push(m), onmessage: null };
-  startWorker(worker);
-  const init = { data: { type: 'init', wasm: bytes, bundle: { engine: readLock(), modules: {} }, shim: '', files: {} } };
-  const first = worker.onmessage(init);
-  await worker.onmessage(init);
-  assert.ok(replies.some((m) => m.type === 'error' && /already started/.test(m.message)), JSON.stringify(replies));
-  await first;
 });
 
 // The documents of the web engine are those of nvim on the same commit, byte for byte. Masked are only the fields that
@@ -328,7 +191,7 @@ test('every read method answers as nvim does on the same commit', { skip: NEEDS_
 // sides before they are compared, so two different wrong bytes there would not be told apart.
 test('the edge cases of a real vault answer as nvim does, for every read method and every task', { skip: NEEDS_NVIM }, async (t) => {
   const files = edgeFiles();
-  const e = await WebEngine.create({ factory: new LuaFactory(), bundle: bundle(), shim: SHIM, log: () => {} });
+  const e = await EngineVm.create({ door: ENGINE_DOOR, env: ENGINE_ENV, factory: new LuaFactory(), bundle: bundle(), shim: SHIM, log: () => {} });
   e.mount(Object.fromEntries(Object.entries(files).map(([path, bytes]) => [`${ROOT}/${path}`, bytes])));
   // Written once, at the first call (not again for each of the some hundred calls).
   let written = null;
@@ -494,92 +357,4 @@ test('an intent is checked by the engine in the page: the golden examples, and w
     assert.equal(r.code, 'invalid_argument', `${name}: ${r.text}`);
   }
   assert.equal(files(), before, 'nothing was written by any of it');
-});
-
-// -- no Lua from a file: the vault lies in the VM's file system, and a file in it may come from anyone ----------------
-
-const EVIL = `
-PWNED = true
-local f = io.open("/pwned", "wb")
-f:write("x")
-f:close()
-return "ran"
-`;
-/** A folder that holds Lua under every name a search on disk could find it by. */
-const HOSTILE = {
-  '/v/evil.lua': EVIL,
-  '/v/lua/evil.lua': EVIL,
-  '/v/lua/evil/init.lua': EVIL,
-  '/v/.nvim.lua': EVIL,
-  '/v/rule.md': `# rule\n\n\`\`\`lua\n${EVIL}\`\`\`\n`,
-  '/evil.lua': EVIL,
-  '/tmp/evil.lua': EVIL,
-};
-const READ = 'local f = io.open("/v/evil.lua", "rb") local text = f:read("a") f:close()';
-/** Every way Lua, LuaJIT or Neovim offers to run a file or a text of one, as an engine could write it. */
-const WAYS = {
-  dofile: 'dofile("/v/evil.lua")',
-  loadfile: 'assert(loadfile("/v/evil.lua"))()',
-  'loadfile with an environment': 'assert(loadfile("/v/evil.lua", "t", _G))()',
-  load: `${READ} assert(load(text))()`,
-  'load with a name': `${READ} assert(load(text, "@evil", "t"))()`,
-  'load with the globals': `${READ} assert(load(text, "evil", "t", _G))()`,
-  'load with an environment that falls back to the globals': `${READ} assert(load(text, "evil", "t", setmetatable({}, { __index = _G })))()`,
-  'load with a protected metatable': `${READ} assert(load(text, "evil", "t", setmetatable({}, { __index = _G, __metatable = false })))()`,
-  'load with a reader': 'local f = io.open("/v/evil.lua", "rb") assert(load(function() return f:read(64) end, "evil", "t", _G))()',
-  loadstring: `${READ} assert(loadstring(text))()`,
-  'a binary chunk': `${READ} assert(load(string.dump(function() PWNED = true end), "evil", "b", {}))()`,
-  'require over package.path': 'package.path = "/v/lua/?.lua;/v/lua/?/init.lua" require("evil")',
-  'require of a path': 'require("/v/evil")',
-  'require from the current folder': 'require("evil")',
-  'package.searchpath': 'dofile(package.searchpath("evil", "/v/lua/?.lua"))',
-  'package.loadlib': 'package.loadlib("/v/evil.so", "*")()',
-  'package.cpath': 'package.cpath = "/v/?.so" require("evil")',
-  'the globals through setupvalue': `${READ} local fn = load(text, "evil", "t", {}) debug.setupvalue(fn, 1, _G) fn()`,
-  'the globals through upvaluejoin': `${READ} local fn = load(text, "evil", "t", {}) debug.upvaluejoin(fn, 1, function() return PWNED end, 1) fn()`,
-  'the globals through setfenv': `${READ} local fn = load(text, "evil", "t", {}) setfenv(fn, _G) fn()`,
-  'the registry': 'debug.getregistry()',
-  'vim.cmd': 'vim.cmd("luafile /v/evil.lua")',
-  'vim.cmd.source': 'vim.cmd.source("/v/evil.lua")',
-  'vim.fn.luaeval': 'vim.fn.luaeval("dofile(\'/v/evil.lua\')")',
-  'vim.api.nvim_exec2': 'vim.api.nvim_exec2("luafile /v/evil.lua", {})',
-  'vim.secure.read': 'vim.secure.read("/v/.nvim.lua")',
-  'os.execute': 'os.execute("lua /v/evil.lua")',
-  'io.popen': 'io.popen("lua /v/evil.lua")',
-};
-
-
-/** A VM of its own: the ways try to change its globals. */
-async function hostileEngine(modules = {}) {
-  const parts = bundle();
-  const e = await WebEngine.create({ factory: new LuaFactory(), bundle: { ...parts, modules: { ...parts.modules, ...modules } }, shim: SHIM });
-  e.mount(HOSTILE);
-  return e;
-}
-
-test('no way an engine has runs Lua of the vault', async (t) => {
-  const e = await hostileEngine();
-  t.after(() => e.close());
-  for (const [name, code] of Object.entries(WAYS)) {
-    await t.test(name, () => {
-      const text = e.lua.doStringSync(`
-        PWNED = nil
-        os.remove("/pwned")
-        package.loaded.evil = nil
-        local ok, err = pcall(function() ${code} end)
-        return vim.json.encode({ ok = ok, err = tostring(err), global = PWNED == true, file = vim.uv.fs_stat("/pwned") ~= nil })`);
-      const r = JSON.parse(text);
-      assert.deepEqual({ ok: r.ok, global: r.global, file: r.file }, { ok: false, global: false, file: false }, r.err);
-    });
-  }
-});
-
-test('the check above sees a file that runs, and data written as Lua is still read without the globals', async (t) => {
-  // The positive control: the same text as a module of the bundle, which is the engine's own code.
-  const e = await hostileEngine({ evil: EVIL });
-  t.after(() => e.close());
-  assert.equal(e.lua.doStringSync('require("evil") return tostring(PWNED) .. tostring(vim.uv.fs_stat("/pwned") ~= nil)'), 'truetrue');
-  assert.equal(e.lua.doStringSync('return load("return { n = 2 }", "block", "t", {})().n'), 2);
-  // The engine asks where a module lies (parse_store.lua); in the page it lies nowhere, which is no error.
-  assert.equal(e.lua.doStringSync('return tostring((package.searchpath("evil", "/v/lua/?.lua")))'), 'nil');
 });

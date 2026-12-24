@@ -26,32 +26,21 @@
 // only the request that writes the series (`history_record`), because the engine would start that month anew.
 
 import { classesOfVault, NO_CLASSES, type AreaClasses } from './classes.ts';
-import type { CallResult } from './engine.ts';
+import type { CallResult } from 'appkit-web/lua-vm';
 import type { MountedVault } from './entry.ts';
 import type { AssetRead, DataClass, OpsOutcome } from './hub.ts';
-import {
-  assertVault,
-  isGitOrClaims,
-  readFileAt,
-  readVaultFolder,
-  signatureOf,
-  type DirHandleLike,
-  stampText,
-  vaultStamps,
-  type ClaimsPlace,
-  type LoadLimits,
-  type Skipped,
-  type VaultChanges,
-  type VaultStamps,
-} from './vault-files.ts';
-import { makeBaseline, writeBack, type Baseline, type Hash, type WritableDirHandle } from './write-back.ts';
+import type { DirHandleLike, WritableDirHandle } from 'appkit-web/folder';
+import { readFileAt, signatureOf, stampText, type FolderChanges, type SkippedFile } from 'appkit-web/folder-files';
+import { makeBaseline, type Baseline, type Hash } from 'appkit-web/write-back';
+import { assertVault, isGitOrClaims, readVaultFolder, vaultStamps, type ClaimsPlace, type LoadLimits } from './vault-files.ts';
+import { writeBack } from './write-back.ts';
 
 /** What the session needs of the worker's client. */
 export interface SessionClient {
   mount(root: string, files: Map<string, Uint8Array>): Promise<number>;
   call(method: string, request: string | null, opts: { root: string; today?: string }): Promise<CallResult>;
-  pendingFiles(): Promise<{ changes: VaultChanges; files: Map<string, Uint8Array> }>;
-  accept(changes: VaultChanges): Promise<void>;
+  pendingFiles(): Promise<{ changes: FolderChanges; files: Map<string, Uint8Array> }>;
+  accept(changes: FolderChanges): Promise<void>;
   /** Files for the engine's `upload_dir` (an attachment, a board); `unstage` takes them away. Without them: no uploads. */
   stage?(files: Map<string, Uint8Array>): Promise<void>;
   unstage?(names: string[]): Promise<void>;
@@ -126,13 +115,13 @@ function describe(error: unknown): string {
 }
 
 /** The first files of a list with the reason each was left out, and how many more there are. */
-function named(list: readonly Skipped[]): string {
+function named(list: readonly SkippedFile[]): string {
   const shown = list.slice(0, 3).map((s) => `${describe(s.path)} (${s.reason})`);
   return shown.join(', ') + (list.length > shown.length ? ` and ${list.length - shown.length} more` : '');
 }
 
 /** The changes without those in the git folder and `.claims` (what is left there is the engine's to clear, elsewhere). */
-function withoutClaims(changes: VaultChanges): VaultChanges {
+function withoutClaims(changes: FolderChanges): FolderChanges {
   const keep = (list: string[]) => list.filter((path) => !isGitOrClaims(path));
   return { added: keep(changes.added), modified: keep(changes.modified), removed: keep(changes.removed), removedDirs: keep(changes.removedDirs) };
 }
@@ -144,9 +133,9 @@ export class VaultSession {
   private readonly deps: SessionDeps;
   private baseline: Baseline = new Map();
   // Sizes and times of the folder as the page knows them (null: the scan before the last read failed).
-  private seen: VaultStamps | null = null;
-  private skipped: Skipped[] = [];
-  private seriesLeft: Skipped[] = [];
+  private seen: Map<string, string> | null = null;
+  private skipped: SkippedFile[] = [];
+  private seriesLeft: SkippedFile[] = [];
   private claims: ClaimsPlace = 'unreadable';
   private classes: AreaClasses = NO_CLASSES;
   private stale = true;
@@ -195,12 +184,12 @@ export class VaultSession {
   }
 
   /** The files the last read left out (too large, unreadable, a name that is not plain). Writes are off while any. */
-  skippedFiles(): Skipped[] {
+  skippedFiles(): SkippedFile[] {
     return [...this.skipped];
   }
 
   /** The months of the history the last read left out: the history names them, and nothing is added to it while any. */
-  unreadSeries(): Skipped[] {
+  unreadSeries(): SkippedFile[] {
     return [...this.seriesLeft];
   }
 
@@ -303,7 +292,7 @@ export class VaultSession {
    * The files a write touched are what the baseline says now (just read back); every other file stays as the page saw it,
    * so a foreign change to one of those still differs from what the watcher compares to.
    */
-  private moveOn(changes: VaultChanges): void {
+  private moveOn(changes: FolderChanges): void {
     if (!this.seen) return;
     for (const path of changes.removed) this.seen.delete(path);
     for (const path of [...changes.added, ...changes.modified]) {
@@ -396,7 +385,7 @@ export class VaultSession {
       return { kind: 'failed', code: 'io', message: `the engine could not carry out the request: ${describe(error)}` };
     }
 
-    let pending: { changes: VaultChanges; files: Map<string, Uint8Array> };
+    let pending: { changes: FolderChanges; files: Map<string, Uint8Array> };
     try {
       pending = await client.pendingFiles();
     } catch (error) {

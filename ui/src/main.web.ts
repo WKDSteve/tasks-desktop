@@ -21,14 +21,16 @@ import { missingLearnView } from './lib/learnViews';
 import { openStartAddress } from './lib/startAddress';
 import { followTaskRoute } from './lib/followRoute.svelte';
 import { installTooltips } from 'appkit-ui/tooltip';
-import { createBrowserHub, WorkerClient, type PortLike } from './web/client';
+import { loadParts, startBlobWorker, WorkerClient, type EngineParts } from 'appkit-web/lua-client';
+import { createBrowserHub } from './web/client';
+import { engineInit } from './web/engine';
+import { pageTrust } from './web/trusted-types';
 import { pageCache } from './web/page-cache';
 import { forgetList } from './web/scoped-cache';
-import { loadParts, startBlobWorker, type Parts } from './web/embedded';
 import { Entry } from './web/entry';
 import { HANDLES_DB, idbKeyValue, RecentFolders, type DirHandle, type PickerWindow } from './web/folder';
 import { otherFoldersFor, type FolderEngine } from './web/other-folders';
-import type { WritableDirHandle } from './web/write-back';
+import type { WritableDirHandle } from 'appkit-web/folder';
 import { guardUnload, localDay, VaultSession } from './web/vault-session';
 import { FolderVaults, forgetVaultPrefs, takeSwitch, vaultOpened, vaultPrefs } from './web/vault-switch';
 import type { WebHub } from './web/hub';
@@ -70,12 +72,14 @@ function tabStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
   }
 }
 
+/** Under Trusted Types `Worker` takes the value of the page's policy, not the plain string of the address. */
+const workerUrl = (blob: Blob, urls: Pick<typeof URL, 'createObjectURL'>): string => pageTrust().workerUrl(blob, urls);
+
 // The engine starts while the person is still choosing a folder.
-const started: Promise<{ client: WorkerClient; parts: Parts }> = (async () => {
+const started: Promise<{ client: WorkerClient; parts: EngineParts }> = (async () => {
   const parts = await loadParts((id) => document.getElementById(id)?.textContent ?? null);
-  const worker = startBlobWorker(parts.worker, { Blob, URL, Worker });
-  const client = new WorkerClient(worker as unknown as PortLike);
-  await client.init({ wasm: parts.wasm, bundle: parts.bundle, shim: parts.shim });
+  const client = new WorkerClient(startBlobWorker(parts.worker, { Blob, URL, Worker }, workerUrl));
+  await client.init(engineInit(parts));
   return { client, parts };
 })();
 // A failed start is told where the person looks; this keeps it from being an unhandled rejection too.
@@ -93,8 +97,8 @@ async function openFolderEngine(handle: DirHandle): Promise<FolderEngine> {
     Blob,
     URL: { createObjectURL: (blob: Blob) => (url = URL.createObjectURL(blob)) },
     Worker,
-  });
-  const client = new WorkerClient(worker as unknown as PortLike);
+  }, workerUrl);
+  const client = new WorkerClient(worker);
   const close = () => {
     client.close();
     worker.terminate();
@@ -102,7 +106,7 @@ async function openFolderEngine(handle: DirHandle): Promise<FolderEngine> {
     url = null;
   };
   try {
-    await client.init({ wasm: parts.wasm, bundle: parts.bundle, shim: parts.shim });
+    await client.init(engineInit(parts));
     const session = new VaultSession({
       client,
       handle: handle as unknown as WritableDirHandle,
@@ -201,7 +205,7 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
     claims: () => session.claimsPlace(),
     version: __WEB_VERSION__,
     build: __WEB_BUILD__,
-    pinned: { engine: lock.commit, lib: lock.lib_commit },
+    pinned: { engine: lock.commit ?? null, lib: lock.lib_commit ?? null },
     // The app asks to read again when the window gets the focus back: the same look as the timer's.
     rescan: async () => {
       await watcher?.check();

@@ -14,7 +14,7 @@ import {
   reportFileShape,
   reportNames,
 } from '../src/web/hub.ts';
-import { cutAtCharacter, readFileAt } from '../src/web/vault-files.ts';
+import { cutAtCharacter, readFileAt } from 'appkit-web/folder-files';
 import { fakeDisk } from './fake-folder.mjs';
 
 const REPORT = 'a/ROADMAP/reports/2026-01-01_r.md';

@@ -17,7 +17,8 @@ import {
   PICKER_ID,
   RecentFolders,
 } from '../src/web/folder.ts';
-import { NoAreasError, VaultLimitError } from '../src/web/vault-files.ts';
+import { FolderLimitError } from 'appkit-web/folder-files';
+import { NoAreasError } from '../src/web/vault-files.ts';
 
 const enc = (s) => new TextEncoder().encode(s);
 
@@ -222,7 +223,7 @@ test('a refused or cancelled picker returns to the start page with the reason', 
 
 test('a folder that cannot be read returns to the start page, and nothing is remembered', async () => {
   const cases = [
-    [new VaultLimitError('maxFiles', 'more than 5 files'), 'limit', /more than 5 files/],
+    [new FolderLimitError('maxFiles', 'more than 5 files'), 'limit', /more than 5 files/],
     [new NoAreasError(null), 'no_areas', undefined],
     [new NoAreasError('tricentis-vault'), 'no_areas_below', /^tricentis-vault$/],
     [domError('NotFoundError'), 'gone', undefined],

@@ -21,8 +21,8 @@ below; each page also carries this text as a comment. The versions come from the
 | Unicode CLDR (emoji names and keywords, via emojibase-data) | as in emojibase-data 18.0.0 | Unicode-3.0 | tasks.html |
 | entities | 8.1.0 | BSD-2-Clause | tasks.html |
 
-First-party code in the pages, all MIT, Copyright (c) 2026 Stefan Bartl: tasks-desktop (UI, worker, `vim` shim), appkit
-(`appkit-ui`), and the Lua engine tasks.nvim with lib.nvim. The case-mapping table of the `vim` shim is generated from
+First-party code in the pages, all MIT, Copyright (c) 2026 Stefan Bartl: tasks-desktop (the UI), appkit (`appkit-ui`, and
+`appkit-web`: worker, `vim` shim), and the Lua engine tasks.nvim with lib.nvim. The case-mapping table of the `vim` shim is generated from
 Neovim `vim.fn.tolower` (data, not code). `probe.html` contains no third-party code.
 
 ## Copyright notices
@@ -30,7 +30,7 @@ Neovim `vim.fn.tolower` (data, not code). `probe.html` contains no third-party c
 - Lua (compiled to WebAssembly by wasmoon): Copyright (C) 1994-2024 Lua.org, PUC-Rio.
 - wasmoon: Copyright (c) 2023 Gabriel Francisco.
 - Emscripten runtime (JavaScript glue inside wasmoon): Copyright (c) 2010-2014 Emscripten authors, see the AUTHORS file of Emscripten.
-- inspect.lua (as vim.inspect of Neovim 0.12.2): Copyright (c) 2013 Enrique Garcia Cota.
+- inspect.lua (as vim.inspect of Neovim 0.12.2): Copyright (c) 2013 Enrique García Cota.
 - Svelte (client runtime): Copyright (c) 2016-2025 Svelte Contributors.
 - clsx (dependency of the Svelte runtime): Copyright (c) Luke Edwards (lukeed.com).
 - markdown-it: Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.

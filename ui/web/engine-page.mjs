@@ -4,7 +4,7 @@
 //   node web/engine-page.mjs [--out=<file>]        (from ui/; default web/dist/engine-check.html)
 //
 // It is the proof of step 1 of the pilot in a real browser, built without vite (whose toolchain brings native binaries):
-// the TypeScript of src/web is stripped of its types by Node itself, the imports become globals (wasmoon is a UMD
+// the modules of the kit are plain JavaScript, their imports become globals (wasmoon is a UMD
 // bundle and sets `self.wasmoon` in a classic worker). The parts are embedded gzip-compressed as base64 and unpacked by
 // the browser (DecompressionStream), so the page also measures what the real page will weigh. The build refuses a page
 // that loads a file or names a URL outside the embedded parts (`verify` of probe/build.mjs).
@@ -16,11 +16,11 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { ENGINE_DOOR } from '../src/web/engine.ts';
 import { verify } from '../probe/build.mjs';
-import { bundle } from './engine-bundle.mjs';
-import { classic, wasmBytes, workerSource as workerSourceText } from './worker-source.mjs';
-
-export { classic };
+import { classic } from 'appkit-web/worker-source';
+import { bundle, shimText } from './engine-bundle.mjs';
+import { wasmBytes, workerSource as workerSourceText } from './worker-source.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const ui = resolve(here, '..');
@@ -31,13 +31,17 @@ export function bundleJson(b) {
   return JSON.stringify({ engine: b.engine, modules: b.modules });
 }
 
+/** The modules of the kit the page itself runs, in the order of their imports: its client and what that uses. */
+const CLIENT_MODULES = ['lua-vm', 'folder-files', 'lua-client'];
+const kitModule = (name) => classic(readFileSync(fileURLToPath(import.meta.resolve(`appkit-web/${name}`)), 'utf8'));
+
 function vaultFiles(dir) {
   const files = {};
   const walk = (d) => {
     for (const name of readdirSync(d)) {
       const p = join(d, name);
       if (statSync(p).isDirectory()) walk(p);
-      else files[`/vault/${relative(dir, p).replaceAll('\\', '/')}`] = readFileSync(p, 'utf8');
+      else files[relative(dir, p).replaceAll('\\', '/')] = readFileSync(p, 'utf8');
     }
   };
   walk(dir);
@@ -57,14 +61,13 @@ const gz = (data) => gzipSync(data, { level: 9 }).toString('base64').replace(/.{
 function main() {
   const outArg = process.argv.find((a) => a.startsWith('--out='));
   const out = resolve(outArg ? outArg.slice('--out='.length) : join(here, 'dist', 'engine-check.html'));
-  const src = (file) => readFileSync(join(ui, 'src', 'web', file), 'utf8');
   const workerSource = workerSourceText();
   const engineBundle = bundle();
   const parts = {
     worker: Buffer.from(workerSource, 'utf8'),
     wasm: wasmBytes(),
     bundle: Buffer.from(bundleJson(engineBundle), 'utf8'),
-    shim: Buffer.from(src('vim-shim.lua'), 'utf8'),
+    shim: Buffer.from(shimText(), 'utf8'),
     vault: Buffer.from(JSON.stringify(vaultFiles(fixture)), 'utf8'),
   };
   const sizes = Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.length]));
@@ -74,7 +77,8 @@ function main() {
     .replace('__NOTICES__', () => noticesText(readLock()))
     .replace('__ENGINE__', `tasks.nvim ${engineCommit.slice(0, 7)}, lib.nvim ${libCommit.slice(0, 7)}`)
     .replace('__SIZES__', () => JSON.stringify(sizes))
-    .replace('__EMBEDDED_JS__', () => classic(src('embedded.ts')));
+    .replace('__DOOR__', () => JSON.stringify(ENGINE_DOOR))
+    .replace('__EMBEDDED_JS__', () => CLIENT_MODULES.map(kitModule).join('\n'));
   for (const [name, data] of Object.entries(parts)) html = html.replace(`__${name.toUpperCase()}_GZ__`, () => gz(data));
   const problems = verify(html);
   if (problems.length) {

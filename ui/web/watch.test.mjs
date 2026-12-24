@@ -5,7 +5,11 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { vaultSignature } from '../src/web/vault-files.ts';
+import { signatureOf } from 'appkit-web/folder-files';
+import { vaultStamps } from '../src/web/vault-files.ts';
+
+/** What the watcher of the page compares (`VaultSession.signature`). */
+const vaultSignature = async (root) => signatureOf(await vaultStamps(root));
 
 const enc = (s) => new TextEncoder().encode(s);
 

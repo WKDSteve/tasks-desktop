@@ -20,7 +20,7 @@
 // (`partly`). After a failed delete the task is taken back only when the entry still has its text and every attachment;
 // should 5 fail between its two writes, the entry is gone while the task holds all of it (`entryGone`).
 
-import type { CallResult } from './engine.ts';
+import type { CallResult } from 'appkit-web/lua-vm';
 import { plainRelative, type AssetRead, type OpsOutcome } from './hub.ts';
 import { WEB_UPLOAD_MAX_BYTES } from './uploads.ts';
 import { UPLOAD_DIR } from './vault-files.ts';

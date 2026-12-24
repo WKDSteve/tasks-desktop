@@ -10,17 +10,21 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { test as base } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { LuaFactory } from 'wasmoon';
-import { createBrowserHub, WorkerClient } from '../src/web/client.ts';
+import { signatureOf } from 'appkit-web/folder-files';
+import { WorkerClient } from 'appkit-web/lua-client';
+import { startWorker } from 'appkit-web/lua-worker';
+import { createBrowserHub } from '../src/web/client.ts';
+import { engineInit } from '../src/web/engine.ts';
 import { VaultSession } from '../src/web/vault-session.ts';
-import { vaultSignature } from '../src/web/vault-files.ts';
+import { vaultStamps } from '../src/web/vault-files.ts';
 import { watchFolder } from 'appkit-web/watch';
-import { startWorker } from '../src/web/worker.ts';
-import { bundle, readLock } from './engine-bundle.mjs';
+import { bundle, readLock, shimText } from './engine-bundle.mjs';
 import { fakeDisk } from './fake-folder.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = resolve(here, '..', '..', 'e2e', 'fixture', 'vault');
-const SHIM = readFileSync(resolve(here, '..', 'src', 'web', 'vim-shim.lua'), 'utf8');
+// As the page carries it.
+const SHIM = shimText();
 const ROOT = '/vault';
 const TODAY = '2026-10-29';
 
@@ -56,7 +60,7 @@ let started;
 function engine() {
   started ??= (async () => {
     const client = new WorkerClient(pair());
-    await client.init({ wasm: new ArrayBuffer(0), bundle: bundle(), shim: SHIM });
+    await client.init(engineInit({ wasm: new ArrayBuffer(0), bundle: bundle(), shim: SHIM }));
     return client;
   })();
   return started;
@@ -201,7 +205,7 @@ test('an asset the browser cannot move: nothing written, its placeholder never r
   assert.notEqual(done.status, 200, JSON.stringify(done.body));
   assert.equal(p.disk.snapshot(), before, 'everything was taken back');
   assert.equal(p.disk.read('lib.nvim/ROADMAP/tasks/fold/assets/shot.png'), 'PNG-BYTES');
-  assert.ok(!Object.values(p.disk.files()).some((text) => text.includes('tasks-web-asset')), 'no placeholder on the disk');
+  assert.ok(!Object.values(p.disk.files()).some((text) => text.includes('appkit-web-stub')), 'no placeholder on the disk');
 });
 
 test('a file changed on disk since it was read is a conflict: 409, nothing written, the page shows the disk, a retry works', async () => {
@@ -354,7 +358,7 @@ test('after a write the watcher does not take the page\'s own files for a foreig
   const p = await page();
   let told = 0;
   const watcher = watchFolder(await p.session.signature(), {
-    signature: () => vaultSignature(p.disk.root),
+    signature: async () => signatureOf(await vaultStamps(p.disk.root)),
     onChange: () => void told++,
     setTimer: () => 0,
     clearTimer: () => {},
@@ -363,7 +367,7 @@ test('after a write the watcher does not take the page\'s own files for a foreig
   const written = await p.send(ops({ op: 'set', id: 'lib.nvim/alpha', patch: { prio: 3 } }));
   assert.equal(written.status, 200);
   assert.equal(p.signatures.length, 1, 'the session hands the signature of the folder after its write over');
-  assert.equal(p.signatures[0], await vaultSignature(p.disk.root));
+  assert.equal(p.signatures[0], signatureOf(await vaultStamps(p.disk.root)));
   watcher.accept(p.signatures[0]);
   assert.equal(await watcher.check(), false, 'no change: the folder is as the page left it');
   p.disk.write('lib.nvim/ROADMAP/tasks/beta.md', 'edited elsewhere');
@@ -519,7 +523,7 @@ test('a checklist in the page: a list and an entry, a picture and a board attach
   assert.equal(files[`lib.nvim/ROADMAP/tasks/${taskSlug}/assets/images/Bild-1.png`], new TextDecoder().decode(picture));
   assert.equal(files[`lib.nvim/ROADMAP/tasks/${taskSlug}/assets/boards/skizze.ink.json`], '{"strokes":[]}');
   assert.equal(Object.keys(files).filter((f) => f.startsWith(`_list-support/${slug}`)).length, 0, 'the entry is gone');
-  assert.ok(!Object.values(files).some((text) => text.includes('tasks-web-asset')), 'no placeholder on the disk');
+  assert.ok(!Object.values(files).some((text) => text.includes('appkit-web-stub')), 'no placeholder on the disk');
 
   // the task finished in the same session: the picture moves a second time (its placeholder still names where it was read)
   const preview = await p.get(`done_preview?id=${task}`);

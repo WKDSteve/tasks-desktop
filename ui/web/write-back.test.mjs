@@ -6,7 +6,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readVaultFolder } from '../src/web/vault-files.ts';
-import { makeBaseline, refusalOfPath, sha256Hex, writeBack } from '../src/web/write-back.ts';
+import { makeBaseline, sha256Hex } from 'appkit-web/write-back';
+import { refusalOfPath, writeBack } from '../src/web/write-back.ts';
 import { fakeDisk } from './fake-folder.mjs';
 
 const enc = (s) => new TextEncoder().encode(s);
@@ -811,4 +812,27 @@ test('a moved attachment does not go back over a file made at its old place sinc
   const result = await writeBack({ root: disk.root, baseline, changes: changes({ added: [PIC_TO], modified: ['A/a.md'], removed: [PIC] }), files });
   assert.deepEqual([result.status, result.undone, result.leftover], ['failed', false, [PIC_TO]], JSON.stringify(result));
   assert.deepEqual(disk.files(), { ...ITEM, [PIC]: 'theirs', [PIC_TO]: 'PNG-bytes', 'A/a.md': 'a' });
+});
+
+test('a text larger than the page reads is refused, an attachment of that size is written', async () => {
+  const large = new Uint8Array(4 * 1024 * 1024 + 1).fill(120);
+  const { disk, baseline } = await opened({ ...ITEM, 'A/a.md': 'a' });
+  const before = disk.snapshot();
+  for (const change of [changes({ added: ['A/new.md'] }), changes({ modified: ['A/a.md'] })]) {
+    const [path] = [...change.added, ...change.modified];
+    const refused = await writeBack({ root: disk.root, baseline, changes: change, files: new Map([[path, large]]) });
+    assert.equal(refused.status, 'refused');
+    assert.match(refused.message, /would be larger than this page reads/);
+  }
+  assert.equal(disk.snapshot(), before);
+  const attached = await writeBack({ root: disk.root, baseline, changes: changes({ added: [PIC] }), files: new Map([[PIC, large]]) });
+  assert.equal(attached.status, 'written', JSON.stringify(attached));
+});
+
+test('of the claims only the files of an area are written, of the telemetry only the months', () => {
+  for (const path of ['.claims/.gitignore', '.claims/lib.nvim/a-task.json', '_Telemetry/history/2026-12.jsonl']) assert.equal(refusalOfPath(path), null, path);
+  for (const path of [
+    '.claims/x.md', '.claims/lib.nvim/x.md', '.claims/lib.nvim/deep/a.json', '.claims/lib.nvim/assets/x.png', '.claims/-bad/a.json',
+    '.git/.claims/lib.nvim/a-task.json', '.git/config', '_Telemetry/PC/assets/x.png', '_Telemetry/history/assets/x.png', '_Telemetry/x.md',
+  ]) assert.match(refusalOfPath(path), /not a place/, path);
 });

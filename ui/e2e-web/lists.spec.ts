@@ -50,5 +50,5 @@ test('a list in the page: a line with a #tag, a pasted picture, the entry made a
     .toBe(true);
   const after = await disk(page);
   expect(Object.keys(after).filter((p) => p.includes('-web-picture'))).toEqual([]);
-  expect(Object.values(after).some((text) => text.includes('tasks-web-asset'))).toBe(false);
+  expect(Object.values(after).some((text) => text.includes('appkit-web-stub'))).toBe(false);
 });

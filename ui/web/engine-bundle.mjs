@@ -5,8 +5,7 @@
 // The lexer, the git reading and the require closure come from the kit (`appkit-web/lua-bundle`): the sources are
 // the git objects of the pinned commits, never the working tree; the checkouts are found like the engine tests find
 // them (TASKS_ENGINE_DIR and LIB_NVIM_DIR, else REPOS_DIR/tasks.nvim and REPOS_DIR/lib.nvim). What stays here is
-// what belongs to this app: the entry modules, the modules reached by a name made at run time (EXTRA), the modules of
-// Neovim's runtime the shim brings along (VENDORED), the lock file and `--report`. `--report` prints the modules,
+// what belongs to this app: the entry modules, the modules reached by a name made at run time (EXTRA), the lock file and `--report`. `--report` prints the modules,
 // their size, the `vim.*` names they use and the requires that are not a literal.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -22,6 +21,7 @@ import {
   requiresOf,
   stripComments,
 } from 'appkit-web/lua-bundle';
+import { shimModules, vimShim } from 'appkit-web/vim-shim';
 
 // The importers of this file (tests, pack, engine-page) keep their names through this re-export.
 export { checkout, gitFiles, lex, luaFiles, requiresOf, stripComments };
@@ -33,8 +33,6 @@ const repoRoot = resolve(here, '..', '..');
 const ENTRY = ['tasks_nvim.api'];
 // Modules reached by a require that is not a literal (none known yet).
 const EXTRA = [];
-// Pure Lua modules of Neovim's runtime the shim uses, kept in this repository (see the head of each file).
-const VENDORED = { 'vim.inspect': join(here, '..', 'src', 'web', 'vendor', 'inspect.lua') };
 
 /** @returns {{ commit: string, lib_commit: string }} */
 export function readLock(file = join(repoRoot, 'engine.lock')) {
@@ -52,8 +50,14 @@ export function bundle({ lock = readLock(), engineDir, libDir, strip = true } = 
   libDir ??= checkout('LIB_NVIM_DIR', 'lib.nvim');
   const sources = [luaFiles(engineDir, lock.commit), luaFiles(libDir, lock.lib_commit)];
   const { modules, report, missing } = luaBundle({ sources, entries: [...ENTRY, ...EXTRA], strip });
-  for (const [mod, file] of Object.entries(VENDORED)) modules[mod] = readFileSync(file, 'utf8');
-  return { engine: lock, modules, report, missing };
+  // What the shim itself needs of Neovim's runtime (`vim.inspect`) comes with it from the kit.
+  return { engine: lock, modules: { ...modules, ...shimModules() }, report, missing };
+}
+
+/** The vim shim as a page carries it: without its comments, like the sources of the engine (the lines keep their numbers). */
+export function shimText() {
+  const shim = vimShim();
+  return stripComments(shim, lex(shim).comments);
 }
 
 function main() {
