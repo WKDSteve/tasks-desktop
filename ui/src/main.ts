@@ -15,6 +15,7 @@ import { trackHistory } from './lib/trackHistory.svelte';
 import { followTaskRoute } from './lib/followRoute.svelte';
 import { takeInjected } from './lib/inject';
 import { missingLearnView } from './lib/learnViews';
+import { routedIntent, withoutIntentRoute } from './lib/route';
 import { openStartAddress } from './lib/startAddress';
 import { askForSession, shareSession, type ChannelLike } from 'appkit-ui/handoff';
 import { takePairingCode } from 'appkit-ui/pair';
@@ -110,6 +111,11 @@ void loadLang(state.lang)
     // The place the address names now, not when the script started: a link opened in the tab, or Back, while the words
     // were loading counts. From here to `trackHistory` nothing else runs, so no change of the address falls in between.
     openStartAddress(state, window.location);
+    // "Paste an intent" was asked for once (`tasks-desktop open --intent`): it leaves the address, so that a reload
+    // does not open the dialog again. No event comes of it, and the history reads no such part.
+    if (routedIntent(window.location.hash)) {
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${withoutIntentRoute(window.location.hash)}`);
+    }
     mount(App, { target: document.getElementById('app') as HTMLElement, props: { app: state, code } });
     // the explanations of the popups after the first paint; a failed load tries again when the connection or the tab is back
     state.loadHints();

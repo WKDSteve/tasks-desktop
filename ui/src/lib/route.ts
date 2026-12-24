@@ -43,6 +43,22 @@ export function routedTask(hash: string): string | null {
   return null;
 }
 
+// "Paste an intent" asked for by another app: `tasks-desktop open --intent` opens the page with `#pair=<code>&intent=1`
+// (hub `place.rs`). The page opens the dialog once the list is there; the intent itself is never in an address.
+
+/** Does the fragment ask for "Paste an intent"? */
+export function routedIntent(hash: string): boolean {
+  const text = hash.startsWith('#') ? hash.slice(1) : hash;
+  return text.split('&').includes('intent=1');
+}
+
+/** The fragment `hash` without the part that asks for "Paste an intent"; the other parts stay. Empty when nothing is left. */
+export function withoutIntentRoute(hash: string): string {
+  const text = hash.startsWith('#') ? hash.slice(1) : hash;
+  const rest = text.split('&').filter((part) => part !== '' && part.split('=')[0] !== 'intent');
+  return rest.length === 0 ? '' : `#${rest.join('&')}`;
+}
+
 // A view in a new tab: a view of the menu is a link to `#view=<name>` (its context menu opens it in a new tab), and a
 // middle click (Ctrl+click, Ctrl+Enter) opens the same page in a new window at that view, with the session of the tab.
 // The page reads the place of the address at the start and keeps it there (history.ts).

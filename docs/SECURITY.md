@@ -617,6 +617,11 @@ HTML) and writes it only after *Adopt*, as the section `## Agent-Verlauf (Job <i
 
 ## An intent of another app (`POST /api/tasks/intent`)
 
+`tasks-desktop open --intent` and `open --task <area/slug>` (another app of the family starts them) open the page in
+the browser at this dialog or at a task: the pairing link of `open` with `&intent=1` or `&task=<id>` after the code
+(`place.rs`; an id is two plain names, and the hub opens no link that reads back differently). The link names a form
+or a view and carries no intent; nothing is written by it.
+
 "Paste an intent" (menu *Work*, the palette) takes what another app hands over: a document `wkd-intent/1` (appkit
 `schemas/wkd-intent/1`) that says "make a task from this finding" (`tasks.new`) or "show this task" (`tasks.show`).
 It comes as text the person pastes into a field (Ctrl+V; the page never reads the clipboard by itself, its

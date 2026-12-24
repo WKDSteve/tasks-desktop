@@ -9,12 +9,18 @@ function opened(hash: string): unknown[][] {
     openMissingLearnView: (view) => void calls.push(['missing', view]),
     openRoute: (id) => void calls.push(['task', id]),
     openCardRoute: (route) => void calls.push(['card', route]),
+    openIntentRoute: () => void calls.push(['intent']),
   };
   openStartAddress(app, { pathname: '/', search: '', hash });
   return calls;
 }
 
 describe('the address the page opens on', () => {
+  it('opens "Paste an intent" when another app asked for it, and only then', () => {
+    expect(opened('#intent=1')).toEqual([['intent']]);
+    for (const hash of ['', '#intent', '#intent=2', '#intents=1', '#task=pub%2Fa']) expect(opened(hash)).not.toContainEqual(['intent']);
+  });
+
   it('opens a view with its task, its filter and what the place keeps', () => {
     expect(opened('#view=list&open=pub%2Fa&sort=roi')).toEqual([['place', 'list', 'pub/a', undefined, { sort: 'roi' }]]);
     expect(opened('#view=plan&plan=pub%2Fp&filter=%7B%22query%22%3A%22x%22%7D')).toEqual([

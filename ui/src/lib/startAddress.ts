@@ -8,11 +8,11 @@ import { placeOf } from 'appkit-ui/nav';
 import type { App } from './app.svelte';
 import { placeAddress } from './history';
 import { missingLearnView } from './learnViews';
-import { routedTask } from './route';
+import { routedIntent, routedTask } from './route';
 import { routedCard } from './statsCards';
 
 /** What the start asks of the app. */
-export type StartApp = Pick<App, 'openPlace' | 'openMissingLearnView' | 'openRoute' | 'openCardRoute'>;
+export type StartApp = Pick<App, 'openPlace' | 'openMissingLearnView' | 'openRoute' | 'openCardRoute' | 'openIntentRoute'>;
 
 /** Open what `location` names now; an address that names nothing leaves the app as it is. */
 export function openStartAddress(app: StartApp, location: { pathname: string; search: string; hash: string }): void {
@@ -34,6 +34,8 @@ export function openStartAddress(app: StartApp, location: { pathname: string; se
   // A window a task was detached into names the task in the fragment (route.ts).
   const task = routedTask(location.hash);
   if (task !== null) app.openRoute(task);
+  // Another app asked for "Paste an intent" (`tasks-desktop open --intent`, route.ts).
+  if (routedIntent(location.hash)) app.openIntentRoute();
   // A window a card of the statistics was opened in names the card in the fragment (statsCards.ts).
   const card = routedCard(location.hash);
   if (card !== null) app.openCardRoute(card);

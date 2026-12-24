@@ -321,6 +321,11 @@ fn help_of_one_command_is_its_own_text() {
         open.starts_with("tasks-desktop open") && open.contains("open --phone"),
         "{open}"
     );
+    // The places another app of the family asks for: testing-desktop reads this help to know whether the installed
+    // program knows the word, before it starts it with one.
+    for word in ["--intent", "--task"] {
+        assert!(open.split_whitespace().any(|w| w == word), "{word}: {open}");
+    }
     let all = text(&["--help"]);
     for word in [
         "tasks-desktop restart",
@@ -620,6 +625,60 @@ fn install_open_starts_the_installed_hub_and_opens_its_page() {
     assert!(text.contains("#pair="), "{text}");
     let record = std::fs::read_to_string(config.join("hub.json")).unwrap_or_default();
     assert!(!record.is_empty(), "the hub runs");
+}
+
+/// `open --intent` and `open --task <id>` (another app of the family asks for a place of the page): the hub runs, and
+/// the link is the pairing link with the place after the code. What is no id of a task is a wrong use: nothing is
+/// started for it and no link is printed.
+#[test]
+fn open_at_a_place_prints_the_pairing_link_with_the_place() {
+    let config = temp_dir("open-place");
+    let _guard = Background(config.to_path_buf());
+    let port = free_port().to_string();
+    let run = |args: &[&str]| {
+        command(&config)
+            .env("TASKS_DESKTOP_NO_LAUNCH", "1")
+            .env("TASKS_DESKTOP_PORT", &port)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    for (args, place) in [
+        (&["open", "--intent"][..], "&intent=1"),
+        (
+            &["open", "--task", "lib.nvim/fix-it"][..],
+            "&task=lib.nvim/fix-it",
+        ),
+    ] {
+        let out = run(args);
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(
+            out.status.success(),
+            "{args:?}: {text}\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let link = text
+            .lines()
+            .find(|line| line.contains("#pair="))
+            .unwrap_or_else(|| panic!("{args:?} printed no link: {text}"));
+        assert!(link.ends_with(place), "{args:?}: {link}");
+        assert!(tasks_hub::app::is_own_link(link), "{link}");
+    }
+    for args in [
+        &["open", "--task", "../x"][..],
+        &["open", "--task", "a/b c"],
+        &["open", "--task", "--intent"],
+        &["open", "--task"],
+        &["open", "--intent", "x"],
+        &["open", "--task", "a/b", "c/d"],
+    ] {
+        let out = run(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {out:?}");
+        assert!(
+            !String::from_utf8_lossy(&out.stdout).contains("#pair="),
+            "{args:?}: {out:?}"
+        );
+    }
 }
 
 #[test]

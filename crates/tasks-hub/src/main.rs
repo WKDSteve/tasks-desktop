@@ -67,7 +67,10 @@ const OWN_USAGE: [(&str, &str); 11] = [
         "open",
         "  tasks-desktop open --phone [--no-window]    a pairing code for a phone through Tailscale Serve
                                               (TASKS_DESKTOP_TAILNET), as a QR code for its camera; in a
-                                              terminal also as a picture in a window\n",
+                                              terminal also as a picture in a window
+  tasks-desktop open --intent                 the page in the browser at \"Paste an intent\": what another
+                                              app handed over on the clipboard is pasted there
+  tasks-desktop open --task <area/slug>       the page in the browser at that task\n",
     ),
     (
         "devices",
@@ -428,6 +431,29 @@ fn testing_link(
     })
 }
 
+/// `open --intent`, `open --task <id>`: the hub in the background, then its page in the browser at that place. Always
+/// the browser: the window of the shell has no address that could name a place. The page shows a form or a view; it
+/// writes nothing by itself.
+fn open_place(
+    place: tasks_hub::place::Place,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>>>> {
+    Box::pin(async move {
+        let started = background::start().await?;
+        print!("{started}");
+        let print_only = print_only();
+        let page = async {
+            let url = app::open_at(&place).await?;
+            if print_only {
+                println!("{url}");
+                Ok(())
+            } else {
+                app::launch(&url)
+            }
+        };
+        open_or_stop(&started, page, background::stop).await
+    })
+}
+
 /// Whether the link of a page is printed instead of opened (`TASKS_DESKTOP_NO_LAUNCH`: the tests).
 fn print_only() -> bool {
     std::env::var_os(tasks_hub::IDENTITY.var("NO_LAUNCH")).is_some()
@@ -590,6 +616,13 @@ async fn run_own(args: &[String]) -> Result<(), Failed> {
             print!("{}", background::autostart(what)?);
         }
         Some("open") if args.len() == 2 && args[1] == "--phone" => open_phone(true).await?,
+        Some("open") if args.len() == 2 && args[1] == "--intent" => {
+            open_place(tasks_hub::place::Place::Intent).await?;
+        }
+        Some("open") if args.len() == 3 && args[1] == "--task" => {
+            let place = tasks_hub::place::Place::task(&args[2]).map_err(Failed::usage)?;
+            open_place(place).await?;
+        }
         Some("open")
             if args.len() == 3
                 && args[1..].iter().any(|a| a == "--phone")

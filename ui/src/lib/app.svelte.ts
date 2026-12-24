@@ -6199,6 +6199,21 @@ export class App {
     this.intentOpen = false;
   }
 
+  /** The address asked for "Paste an intent" (`tasks-desktop open --intent`), waiting for the list. */
+  #intentRoute = false;
+
+  /** The address asks for "Paste an intent": the dialog opens now, or as soon as the list is read. */
+  openIntentRoute(): void {
+    this.#intentRoute = true;
+    if (this.phase === 'ready') this.takeIntentRoute();
+  }
+
+  private takeIntentRoute(): void {
+    if (!this.#intentRoute) return;
+    this.#intentRoute = false;
+    this.openIntent();
+  }
+
   /**
    * Take an intent another app handed over (`wkd-intent/1`), as the text that was pasted or read from a file. The
    * text is untrusted: its size and that it is one JSON object are looked at here, everything else is the engine's
@@ -7704,6 +7719,7 @@ export class App {
       if (this.connection === 'offline') this.connection = 'reconnecting';
       this.keepSelection();
       this.takeRoute();
+      this.takeIntentRoute();
       if (this.#arriving && seq > this.#arriving.before) {
         const have = new Set(this.tasks.map((t) => t.id));
         this.#arriving.late += 1;

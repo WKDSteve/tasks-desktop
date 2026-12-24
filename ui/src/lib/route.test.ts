@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readRoute } from 'appkit-ui/route';
 import { routePlace } from './history';
-import { routedTask, taskRoute, viewRoute, withTaskRoute } from './route';
+import { routedIntent, routedTask, taskRoute, viewRoute, withoutIntentRoute, withTaskRoute } from './route';
 
 describe('the route of a task in a window of its own', () => {
   it('names the task in the fragment and reads it back', () => {
@@ -44,5 +44,30 @@ describe('the route of a view in a new tab', () => {
 
   it('takes no name that is no view, and nothing from another fragment', () => {
     for (const hash of ['#view=<img src=x>', '#view=', '#view=PLAN', '#pair=abc', '']) expect(viewOf(hash)).toBeNull();
+  });
+});
+
+describe('the address of "Paste an intent"', () => {
+  it('is one part of the fragment, read whatever stands beside it, and taken out alone', () => {
+    expect(routedIntent('#intent=1')).toBe(true);
+    expect(routedIntent('pair=00ff&intent=1')).toBe(true);
+    for (const hash of ['', '#intent', '#intent=0', '#xintent=1', '#intent=11']) expect(routedIntent(hash)).toBe(false);
+    expect(withoutIntentRoute('#intent=1')).toBe('');
+    expect(withoutIntentRoute('#view=list&intent=1&open=pub%2Fa')).toBe('#view=list&open=pub%2Fa');
+    expect(withoutIntentRoute('#view=list')).toBe('#view=list');
+  });
+
+  it('survives the pairing code leaving the address, as the task of `open --task` does', async () => {
+    const { takePairingCode } = await import('appkit-ui/pair');
+    for (const [hash, kept] of [
+      ['#pair=00ff00ff00ff00ff00ff00ff00ff00ff&intent=1', '#intent=1'],
+      ['#pair=00ff00ff00ff00ff00ff00ff00ff00ff&task=lib.nvim/fix-it', '#task=lib.nvim%2Ffix-it'],
+    ] as const) {
+      let address = '';
+      const code = takePairingCode({ pathname: '/', search: '', hash }, { replaceState: (_s: unknown, _t: string, url: string) => void (address = url) } as never, undefined, { keepRoute: true });
+      expect(code).toBe('00ff00ff00ff00ff00ff00ff00ff00ff');
+      expect(address).toBe(`/${kept}`);
+    }
+    expect(routedTask('#task=lib.nvim%2Ffix-it')).toBe('lib.nvim/fix-it');
   });
 });

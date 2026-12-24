@@ -1518,8 +1518,24 @@ pub fn usage(days: u32) -> Result<String, String> {
     ))
 }
 
+/// The link of `open --intent` and `open --task <id>`: a pairing link of the running hub that names the place the
+/// page opens at (`crate::place`).
+///
+/// # Errors
+///
+/// A text for the person at the terminal.
+pub async fn open_at(place: &crate::place::Place) -> Result<String, String> {
+    let code = pair_code().await?;
+    Ok(format!(
+        "http://127.0.0.1:{}/#pair={code}{}",
+        running_port()?,
+        place.fragment()
+    ))
+}
+
 /// Is this the link `open` prints: the loopback address, a port, `/#pair=` and
-/// hex, and nothing else a program could take as an option or a path?
+/// hex, after it at most the place of the page (`crate::place`), and nothing else a program could take as an
+/// option or a path?
 #[must_use]
 pub fn is_own_link(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("http://127.0.0.1:") else {
@@ -1527,6 +1543,11 @@ pub fn is_own_link(url: &str) -> bool {
     };
     let Some((port, code)) = rest.split_once("/#pair=") else {
         return false;
+    };
+    let code = match code.split_once('&') {
+        Some((code, place)) if crate::place::Place::read(place).is_some() => code,
+        Some(_) => return false,
+        None => code,
     };
     !port.is_empty()
         && port.len() <= 5
@@ -1867,7 +1888,18 @@ mod tests {
         assert!(super::is_own_link(
             "http://127.0.0.1:17615/#pair=00ff00ff00ff00ff00ff00ff00ff00ff"
         ));
+        // with the place of the page another app asked for
+        for place in ["&intent=1", "&task=lib.nvim/fix-it"] {
+            assert!(super::is_own_link(&format!(
+                "http://127.0.0.1:17615/#pair=00ff{place}"
+            )));
+        }
         for bad in [
+            "http://127.0.0.1:17615/#pair=ab&intent=1&x=1",
+            "http://127.0.0.1:17615/#pair=ab&task=../x",
+            "http://127.0.0.1:17615/#pair=ab&task=a/b c",
+            "http://127.0.0.1:17615/#pair=&intent=1",
+            "http://127.0.0.1:17615/#pair=zz&intent=1",
             "",
             "https://127.0.0.1:17615/#pair=ab",
             "http://localhost:17615/#pair=ab",

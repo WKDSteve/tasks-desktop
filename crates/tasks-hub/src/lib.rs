@@ -35,6 +35,7 @@ pub mod newvault;
 pub mod notices;
 pub mod path_questions;
 pub mod path_xp;
+pub mod place;
 pub mod precompress;
 pub mod released;
 pub mod report_files;

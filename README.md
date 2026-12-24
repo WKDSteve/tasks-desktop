@@ -95,6 +95,8 @@ tasks-hub uninstall [--purge-settings] stop the hub, take away the login entry a
                                       (it acts on the installation of this user, whichever copy
                                       of the program you run it from: a build in target/ included)
 tasks-hub open --phone [--no-window]  a pairing link for a phone through Tailscale Serve, as a QR code
+tasks-hub open --intent               the page in the browser at "Paste an intent" (another app handed one over)
+tasks-hub open --task <area/slug>     the page in the browser at that task
 tasks-hub usage [--days=14]           on how many of the last days the interface was opened
 ```
 
@@ -1661,6 +1663,9 @@ it, and *Create* makes the task; nothing is written before. The same finding a s
 page names the task that holds it and offers to open it. "Show this task" opens the task. An intent is checked like any
 text from outside (its size before it is read, then the rules of the schema by the engine: only the actions of tasks,
 no private class, no absolute path); what is refused is told with the reason. See `docs/SECURITY.md`.
+Another app of the family can bring you here: testing-desktop copies a finding and starts `tasks-desktop open
+--intent`, which opens the page in the browser with this dialog open (press Ctrl+V), and `open --task <area/slug>`
+opens the page at a task. Such a link only names the dialog or the task; the intent itself is never in a link.
 
 **Suggest fields.** The new-task form has *Suggest fields ...* (where the AI functions are offered): write a few lines
 (a note, a piece of a mail, a thought), *Suggest*, and ai-desktop proposes title, area, kind, prio, effort, value,

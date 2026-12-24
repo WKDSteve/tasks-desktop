@@ -99,3 +99,57 @@ test('an intent is pasted: the finding fills the new-task form, Create makes the
   await expect(float).toContainText(title, { timeout: WRITE_BUDGET });
   await expect(dialog).toHaveCount(0);
 });
+
+// Another app of the family asks for the dialog: `tasks-desktop open --intent` opens the page with `intent=1` in the
+// address (testing-desktop does, after it put a finding on the clipboard). The dialog is open once the list is there,
+// the field has the focus for Ctrl+V, and the address forgets the word, so that a reload does not ask again.
+test('the address of another app opens "Paste an intent" once, and a finding as testing-desktop hands it over fills the form', async ({ page }) => {
+  test.slow();
+  await watchViolations(page);
+  await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
+  await page.goto('/#view=list&intent=1');
+  const dialog = page.getByRole('dialog', { name: 'Paste an intent' });
+  await expect(dialog).toBeVisible();
+  const field = dialog.getByLabel(/^The intent/);
+  await expect(field).toBeFocused();
+  expect(new URL(page.url()).hash).not.toContain('intent');
+  expect(new URL(page.url()).hash).toContain('view=list');
+  // what testing-desktop copies: the finding of the engine, scrubbed, as `tasks.new` for the form
+  const fp = `${(Date.now() + 1).toString(16)}${test.info().repeatEachIndex}${test.info().retry}`.padStart(16, '0').slice(-16);
+  const title = `fail: adds ${fp}`;
+  await field.fill(
+    JSON.stringify({
+      schema: 'wkd-intent/1',
+      action: 'tasks.new',
+      mode: 'form',
+      source: { app: 'testing', finding: fp },
+      finding: {
+        area: 'lib.nvim',
+        class: 'internal',
+        excerpt: 'expected 3, got 2\nin ~/repos/x GITHUB_TOKEN=<redacted>',
+        fp,
+        kind: 'case',
+        repo: 'lib.nvim',
+        repro: 'testing . --file TESTS/alpha_spec.lua',
+        rule: null,
+        run: { id: null, os: null, source: 'local', url: null },
+        schema: 'testing-finding/1',
+        sha: '0123456789abcdef0123456789abcdef01234567',
+        title,
+        where: { file: 'TESTS/alpha_spec.lua', line: 2 },
+      },
+      target: null,
+    }),
+  );
+  await dialog.getByRole('button', { name: 'Check' }).click();
+  const capture = page.getByRole('dialog', { name: 'New task' });
+  await expect(capture).toBeVisible();
+  await expect(capture.getByLabel('Title')).toHaveValue(title);
+  await expect(capture.locator('select').first()).toHaveValue('lib.nvim');
+  // nothing was written: the form is closed without a task
+  await page.keyboard.press('Escape');
+  // a reload does not open the dialog again
+  await page.reload();
+  await expect(page.getByRole('menubar')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Paste an intent' })).toHaveCount(0);
+});
