@@ -1890,9 +1890,18 @@ mod tests {
         ));
         // with the place of the page another app asked for
         for place in ["&intent=1", "&task=lib.nvim/fix-it"] {
-            assert!(super::is_own_link(&format!(
-                "http://127.0.0.1:17615/#pair=00ff{place}"
-            )));
+            let link = format!("http://127.0.0.1:17615/#pair=00ff{place}");
+            assert!(super::is_own_link(&link));
+            // The `&` and `#` of such a link reach the browser as they are: the kit hands the whole link over as
+            // one text (Windows: `ShellExecuteW`, no `cmd /c start`, no command line; elsewhere one argument of a
+            // list), and takes only links of the plain bytes it names, `&` and `#` among them. What a command line
+            // would split or expand is refused there before anything is started.
+            assert!(appkit_hub::browser::is_allowed(&link, &[17615]), "{link}");
+            for split in [" ", "^", "\"", "|", "<", ">", ";", "`", "$(x)", "\\", "'"] {
+                let odd = format!("{link}{split}");
+                assert!(!super::is_own_link(&odd), "{odd:?}");
+                assert!(!appkit_hub::browser::is_allowed(&odd, &[17615]), "{odd:?}");
+            }
         }
         for bad in [
             "http://127.0.0.1:17615/#pair=ab&intent=1&x=1",
