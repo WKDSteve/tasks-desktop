@@ -106,13 +106,24 @@ describe('Worktime: the quick entry', () => {
     expect(written(m)[0]!.ops).toEqual([{ op: 'time_log', area: m.app.timeArea, date: '2026-11-18', text: 'X', at: '22:00', end: '24:00', type: 'break', if_match: '' }]);
   });
 
-  it('Enter before the answer brings the answer and writes nothing', async () => {
+  it('Enter before the answer brings the answer, writes nothing and says that it takes another Enter', async () => {
     const { m, root } = await show();
     m.hub.next_ops = would();
     type(root, 'text', '10:30 Fall XY');
     enter(root);
     await until(() => said(root) !== '');
+    expect(said(root)).toMatch(/„Runde“ endet um 10:30\. Enter noch einmal, um es einzutragen\.$/);
+    // in the live region a screen reader reads out
+    expect(get(root, 'said').getAttribute('aria-live')).toBe('polite');
     expect(written(m)).toHaveLength(0);
+    enter(root);
+    await until(() => written(m).length === 1);
+    // the next line that rests is only shown: nothing was pressed for it
+    await until(() => get<HTMLInputElement>(root, 'text').value === '' && !m.app.saving);
+    m.hub.next_ops = would();
+    type(root, 'text', '10:30 Fall XY');
+    await until(() => said(root) !== '');
+    expect(said(root)).not.toContain('Enter');
   });
 
   it('an answer for another line is never written', async () => {
@@ -151,7 +162,7 @@ describe('Worktime: the quick entry', () => {
     await until(() => said(root) !== '');
     m.hub.ops_queue = [refused('conflict', 'the day changed'), would('sha256:two', { start: '10:30', open: true, type: 'work', title: 'Fall XY', tags: [] })];
     enter(root);
-    await until(() => said(root) === 'Ab 10:30, offen · Arbeitszeit: Fall XY.');
+    await until(() => said(root) === 'Ab 10:30, offen · Arbeitszeit: Fall XY. Enter noch einmal, um es einzutragen.');
     expect(get<HTMLInputElement>(root, 'text').value).toBe('10:30 Fall XY');
     enter(root);
     await until(() => written(m).length === 2);

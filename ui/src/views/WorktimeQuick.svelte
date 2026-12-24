@@ -65,6 +65,8 @@
   let said = $state<{ of: string; entry: ResultEntry | null } | null>(null);
   /** A refusal is shown once the text was left or sent, not in the middle of typing. */
   let judged = $state(false);
+  /** The line Enter was pressed for with nothing written (its answer was not there, or the day had changed). */
+  let held = $state('');
   const answer = $derived(said !== null && said.of === asking && asking !== '' ? said : null);
   const would = $derived(answer?.entry?.ok === true ? (answer.entry.logged ?? null) : null);
   const refusal = $derived.by(() => {
@@ -99,8 +101,9 @@
     const what = words === '' ? typeWord(would.type) : `${typeWord(would.type)}: ${words}`;
     const begins =
       would.end === undefined ? t('worktime.quick.open', { start: would.start, what }) : t('worktime.quick.span', { start: would.start, end: would.end, what });
-    if (would.ended === undefined) return begins;
-    return `${begins} ${t('worktime.quick.ends', { what: would.ended.title || typeWord(would.ended.type), end: would.ended.end })}`;
+    const ends = would.ended === undefined ? '' : ` ${t('worktime.quick.ends', { what: would.ended.title || typeWord(would.ended.type), end: would.ended.end })}`;
+    // in the same live region, so that a screen reader says it with the preview
+    return `${begins}${ends}${held === asking ? ` ${t('worktime.quick.again')}` : ''}`;
   });
 
   async function send(event: SubmitEvent): Promise<void> {
@@ -111,6 +114,7 @@
     }
     judged = true;
     if (would === null || answer?.entry == null) {
+      held = asking;
       await ask();
       return;
     }
@@ -121,9 +125,11 @@
       // said here; every write counts in `app.writes`, so what the line does now is asked anew (the day may have changed
       // since the preview), shown, and sent with the next press
       said = { of, entry };
+      held = of;
       return;
     }
     judged = false;
+    held = '';
     // a line typed on while this one was written stays
     if (asking !== of) return;
     text = start = end = type = '';
