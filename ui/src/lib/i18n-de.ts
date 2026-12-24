@@ -614,6 +614,7 @@ const de: Record<MainKey, string> = {
   'menu.id_copied': 'Task-ID kopiert.',
   'menu.copy_id_failed': 'Die Zwischenablage ist nicht verfügbar.',
   'menu.vault_info': '{areas} Areas, {tasks} Tasks',
+  'menu.vault_info_unread': 'Tasks noch nicht gelesen',
   'menu.sec.create': 'Anlegen',
   'menu.sec.find': 'Finden',
   'menu.sec.edit': 'Bearbeiten',

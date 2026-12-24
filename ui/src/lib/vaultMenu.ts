@@ -38,7 +38,9 @@ export function vaultMenuItems(app: VaultMenuApp): MenuItem[] {
   return [
     { kind: 'section', label: t('menu.sec.vault') },
     ...(vault ? [{ kind: 'info' as const, label: t('menu.vault', { name: vault }) }] : []),
-    ...(ready ? [{ kind: 'info' as const, label: t('menu.vault_info', { areas, tasks: app.tasks.length }) }] : []),
+    // A line in every phase: the menu may be open when the first list comes, and a line that comes then would move the
+    // entries below it by one, under the pointer (a click on "Manage vaults" showed the folder, CI run 51465894839).
+    { kind: 'info', label: ready ? t('menu.vault_info', { areas, tasks: app.tasks.length }) : t('menu.vault_info_unread') },
     ...(app.vaultList?.vaults ?? []).map((v) => ({
       kind: 'radio' as const,
       label: v.name === 'main' ? `${v.label} (main)` : `${v.name} (${v.label})`,

@@ -611,6 +611,7 @@ const en = {
   'menu.id_copied': 'Task ID copied.',
   'menu.copy_id_failed': 'The clipboard is not available.',
   'menu.vault_info': '{areas} areas, {tasks} tasks',
+  'menu.vault_info_unread': 'Tasks not read yet',
   'menu.sec.create': 'Create',
   'menu.sec.find': 'Find',
   'menu.sec.edit': 'Edit',
