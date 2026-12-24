@@ -4,7 +4,7 @@
 Windows, Linux and macOS are built for every rolling build. GitHub sometimes has no Mac for a job: it gives up in
 the end (after 25 minutes, or more than an hour) and marks the job cancelled, without a runner and without a step. Only
 then `latest` goes up with the
-Windows and the Linux file alone. A macOS job that ran and is not green stops the publish, whatever it ended as (a job
+files of Windows and Linux alone. A macOS job that ran and is not green stops the publish, whatever it ended as (a job
 that ran into its time limit is `cancelled` too), and so does a missing Windows or Linux file, a file nobody expects, or
 a list of jobs that does not say it. A release (release.yml) does not use this: it always needs all three.
 
@@ -28,6 +28,8 @@ FILES = {
     "linux": "tasks-hub-x86_64-unknown-linux-gnu.tar.gz",
     "macos": "tasks-hub-aarch64-apple-darwin.tar.gz",
 }
+# The window program, built by the Windows leg beside the hub and as required as it.
+SHELL = "tasks-app-windows-x86_64.exe"
 
 NO_MAC = """> **There is no macOS file in this build.** GitHub had no Mac to build it on, so this page holds Windows and Linux only,
 > and `install.sh` stops on a Mac without installing anything. An installed program stays as it is. A later build brings
@@ -44,7 +46,9 @@ def never_started(job):
 def decide(present, jobs):
     """(whether macOS is part of the build, the reasons not to publish) for the names in dist and the jobs of the run."""
     legs = {leg: [j for j in jobs if j.get("name") == f"build ({leg})"] for leg in FILES}
-    reasons = [f"unexpected file {name}" for name in sorted(set(present) - set(FILES.values()))]
+    reasons = [f"unexpected file {name}" for name in sorted(set(present) - set(FILES.values()) - {SHELL})]
+    if SHELL not in present:
+        reasons.append(f"{SHELL} is missing")
     for leg, name in FILES.items():
         if len(legs[leg]) != 1:
             reasons.append(f"{len(legs[leg])} jobs are called build ({leg}) instead of one")

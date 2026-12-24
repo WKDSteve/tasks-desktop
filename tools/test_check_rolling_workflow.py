@@ -23,6 +23,10 @@ GOOD = """jobs:
             experimental: false
     steps:
       - run: |
+          cargo build --release --locked -p tasks-app
+          echo "TASKS_DESKTOP_SHELL_SHA256=${sum%% *}" >> "$GITHUB_ENV"
+      - run: cargo build --release --locked -p tasks-hub
+      - run: |
           cp "target/release/$PROGRAM" LICENSE stage/
           cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/
           tar -tzf "dist/$ASSET" > stage.list
@@ -41,9 +45,10 @@ GOOD = """jobs:
         id: files
         run: |
           test -f dist/tasks-hub-windows-x86_64.exe
+          test -s dist/tasks-app-windows-x86_64.exe
           test -f dist/tasks-hub-x86_64-unknown-linux-gnu.tar.gz
           if [ -f dist/tasks-hub-aarch64-apple-darwin.tar.gz ]; then
-            echo "expect=3" >> "$GITHUB_OUTPUT"
+            echo "expect=4" >> "$GITHUB_OUTPUT"
           else
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json
             python tools/rolling-files.py --dist dist --notes .github/rolling-notes.md --notes-out rolling-notes.md \\
@@ -255,7 +260,7 @@ class CheckRollingRequiredLegs(unittest.TestCase):
     def test_rolling_that_does_not_decide_about_a_missing_mac(self):
         for gone, problem in (
             ("        id: files\n", "publish: no step has the id files"),
-            ('            echo "expect=3" >> "$GITHUB_OUTPUT"\n', "publish: 3 files are not expected when the macOS file is there"),
+            ('            echo "expect=4" >> "$GITHUB_OUTPUT"\n', "publish: 4 files are not expected when the macOS file is there"),
             ('            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json\n',
              "publish: it does not ask for the jobs of this run"),
             ("          notes-file: rolling-notes.md\n", "publish: the page does not get the words of the step files"),
@@ -266,6 +271,21 @@ class CheckRollingRequiredLegs(unittest.TestCase):
     def test_rolling_that_counts_its_files(self):
         text = GOOD.replace("          expect: ${{ steps.files.outputs.expect }}", "          expect: 2")
         self.assertIn("publish: expect is not the number of the step files", check.problems(text))
+
+    def test_a_hub_that_cannot_know_the_shell_it_installs(self):
+        shell = "cargo build --release --locked -p tasks-app"
+        hub = "cargo build --release --locked -p tasks-hub"
+        swapped = GOOD.replace(shell, "@").replace(hub, shell).replace("@", hub)
+        self.assertIn("build: the hub is built before it can know the SHA-256 of the shell", check.problems(swapped))
+        for gone in (shell, hub, 'echo "TASKS_DESKTOP_SHELL_SHA256='):
+            self.assertIn("build: the shell, the hub or TASKS_DESKTOP_SHELL_SHA256 for the hub is missing",
+                          check.problems(GOOD.replace(gone, "true")))
+
+    def test_rolling_that_forgets_the_shell(self):
+        gone = "          test -s dist/tasks-app-windows-x86_64.exe\n"
+        self.assertIn(gone, GOOD)
+        self.assertIn("publish: no test -s requires the shell of Windows", check.problems(GOOD.replace(gone, "")))
+
 
 class CheckMain(unittest.TestCase):
     def test_a_name_ending_in_release_yml_gets_the_rolling_rules(self):

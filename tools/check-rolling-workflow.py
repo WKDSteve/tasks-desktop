@@ -15,7 +15,8 @@ cannot be run locally:
     the match, and pipefail turns that into a red Linux leg (the first run failed so).
 
 In both, publish waits for the legs (`needs`), joins its guards with `&&` only, requires the Windows and the Linux
-file with `test -f` before it counts, and the Linux and the macOS leg are `experimental: false`.
+file with `test -f` before it counts, and the Linux and the macOS leg are `experimental: false`. The rolling build
+holds a fourth file, the shell of Windows (tasks-app-windows-x86_64.exe): required too, and started by no check.
 
 The rolling build may go up without macOS when GitHub had no Mac for it. Whether that is so decides
 tools/rolling-files.py alone: publish runs it on the jobs of this run when the macOS file is missing and takes the
@@ -177,9 +178,10 @@ def all_legs_required(build: str, job_name: str, publish: str) -> list[str]:
 def files_decided(publish: str) -> list[str]:
     """publish asks tools/rolling-files.py when the macOS file is missing, and does what it answers."""
     wanted = (
+        (r"^\s+test -s dist/tasks-app-windows-x86_64\.exe$", "publish: no test -s requires the shell of Windows"),
         (r"^        id: files$", "publish: no step has the id files"),
-        (r"^\s+if \[ -f dist/tasks-hub-aarch64-apple-darwin\.tar\.gz \]; then\n\s+echo \"expect=3\" >> \"\$GITHUB_OUTPUT\"$",
-         "publish: 3 files are not expected when the macOS file is there"),
+        (r"^\s+if \[ -f dist/tasks-hub-aarch64-apple-darwin\.tar\.gz \]; then\n\s+echo \"expect=4\" >> \"\$GITHUB_OUTPUT\"$",
+         "publish: 4 files are not expected when the macOS file is there"),
         (r"^\s+gh api \"repos/\$GITHUB_REPOSITORY/actions/runs/\$GITHUB_RUN_ID/jobs\?per_page=100\" > jobs\.json$",
          "publish: it does not ask for the jobs of this run"),
         (r"^\s+python tools/rolling-files\.py --dist dist --notes \.github/rolling-notes\.md --notes-out rolling-notes\.md"
@@ -192,6 +194,18 @@ def files_decided(publish: str) -> list[str]:
     return [problem for pattern, problem in wanted if not re.search(pattern, publish, re.M)]
 
 
+def shell_problems(build: str) -> list[str]:
+    """The shell is built before the hub, and the hub gets its SHA-256: a hub without it installs no shell."""
+    shell = build.find("cargo build --release --locked -p tasks-app")
+    hub = build.find("cargo build --release --locked -p tasks-hub")
+    given = build.find('echo "TASKS_DESKTOP_SHELL_SHA256=')
+    if shell < 0 or hub < 0 or given < 0:
+        return ["build: the shell, the hub or TASKS_DESKTOP_SHELL_SHA256 for the hub is missing"]
+    if not shell < given < hub:
+        return ["build: the hub is built before it can know the SHA-256 of the shell"]
+    return []
+
+
 def problems(text: str) -> list[str]:
     publish = job(text, "publish")
     if not publish:
@@ -200,6 +214,7 @@ def problems(text: str) -> list[str]:
     build = job(text, "build")
     found += leg_required(build, "build", "linux") + leg_required(build, "build", "macos")
     found += required_files(publish) + files_decided(publish)
+    found += shell_problems(build)
     upload = re.search(r"^\s+name: (rolling-.*)$", build, re.M)
     if not upload or "needs.prepare.outputs.short" not in upload.group(1):
         found.append("build: the artifact name is not bound to needs.prepare.outputs.short")

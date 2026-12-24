@@ -14,8 +14,8 @@ SPEC = importlib.util.spec_from_file_location("rolling_files", TOOL)
 rolling = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(rolling)
 
-ALL = list(rolling.FILES.values())
-NO_MAC_FILE = [rolling.FILES["windows"], rolling.FILES["linux"]]
+ALL = [*rolling.FILES.values(), rolling.SHELL]
+NO_MAC_FILE = [rolling.FILES["windows"], rolling.FILES["linux"], rolling.SHELL]
 STEP = {"name": "Set up job", "conclusion": "success"}
 # As GitHub answered for run 51799917628 (2026-12-25): "The job was not acquired by Runner of type hosted".
 NOT_ACQUIRED = {"conclusion": "cancelled", "runner_id": 0, "steps": []}
@@ -31,7 +31,7 @@ def jobs(**changed):
 
 
 class Decide(unittest.TestCase):
-    def test_all_three_files_of_a_green_run(self):
+    def test_all_files_of_a_green_run(self):
         self.assertEqual(rolling.decide(ALL, jobs()), (True, []))
 
     def test_a_mac_github_did_not_have_is_left_out(self):
@@ -67,6 +67,11 @@ class Decide(unittest.TestCase):
             _, reasons = rolling.decide(present, jobs(**{leg: NOT_ACQUIRED}))
             self.assertIn(f"{rolling.FILES[leg]} is missing", reasons)
 
+    def test_the_window_program_is_never_left_out(self):
+        for present, listed in ((ALL, jobs()), (NO_MAC_FILE, jobs(macos=NOT_ACQUIRED))):
+            without = [name for name in present if name != rolling.SHELL]
+            self.assertEqual(rolling.decide(without, listed)[1], [f"{rolling.SHELL} is missing"])
+
     def test_a_job_that_is_not_listed_or_listed_twice_stops_everything(self):
         listed = jobs(macos=NOT_ACQUIRED)
         without = [job for job in listed if job["name"] != "build (macos)"]
@@ -94,11 +99,11 @@ class Main(unittest.TestCase):
             return ran.returncode, ran.stdout.decode("utf-8").split("\n")[:-1], page
 
     def test_with_a_mac_the_page_keeps_its_words(self):
-        self.assertEqual(self.run_tool(ALL, json.dumps({"jobs": jobs()})), (0, ["expect=3", "macos=true"], "The words.\n"))
+        self.assertEqual(self.run_tool(ALL, json.dumps({"jobs": jobs()})), (0, ["expect=4", "macos=true"], "The words.\n"))
 
     def test_without_a_mac_the_page_says_so_first(self):
         code, out, page = self.run_tool(NO_MAC_FILE, json.dumps({"jobs": jobs(macos=NOT_ACQUIRED)}))
-        self.assertEqual((code, out), (0, ["expect=2", "macos=false"]))
+        self.assertEqual((code, out), (0, ["expect=3", "macos=false"]))
         self.assertTrue(page.startswith("> **There is no macOS file in this build.**"), page)
         self.assertTrue(page.endswith("\n\nThe words.\n"), page)
 
