@@ -75,8 +75,8 @@
 {#snippet field(list: 'points' | 'rewards', i: number, row: PointRow | RewardRow, label: string, now: string | undefined, there: boolean)}
   {@const id = `${uid}-${list}-${i}`}
   <li class={list}>
-    <label class="pick"><input type="checkbox" bind:checked={row.on} disabled={!there} /><bdi>{label}</bdi></label>
-    <span class="value">
+    <label class="pick" data-hint={w('hint.pick')}><input type="checkbox" bind:checked={row.on} disabled={!there} /><bdi>{label}</bdi></label>
+    <span class="value" data-hint={w(list === 'points' ? 'hint.xp' : 'hint.reward')}>
       <input
         {id}
         type="text"

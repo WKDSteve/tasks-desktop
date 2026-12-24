@@ -857,7 +857,7 @@ fn write_path(vault: &std::path::Path, areas: &str, label: &str) {
     std::fs::write(
         vault.join(".fake-merge-path.json"),
         serde_json::json!({
-            "path": { "id": "alpha.nvim/p1", "area": "alpha.nvim", "title": "Learn it",
+            "path": { "id": "alpha.nvim/p1", "area": "alpha.nvim", "title": "Learn it", "etag": "sha256:p1",
                       "areas": areas.split(',').collect::<Vec<_>>(), "summary": "To know it." },
             "body": "## Notizen\n\nNOT-FOR-A-MODEL\n",
             "nodes": [

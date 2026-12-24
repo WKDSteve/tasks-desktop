@@ -9869,7 +9869,7 @@ test('XP and rewards for a learning path: the values come filled in and unticked
   const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'paths');
   const file = join(dir, `${slug}.md`);
   const body = (one: string, two: string, reward: string) =>
-    `---\ntitle: Worth ${tag}\nstatus: doing\nareas: [lib.nvim]\ncreated: 2026-01-01\nupdated: 2026-01-01\n---\n\nTo know it.\n\n## Lernpunkte\n\n- [ ] First of ${tag}${one} {#first}\n- [ ] Second of ${tag}${two}\n\n## Level\n\n- 10 XP${reward}\n`;
+    `---\ntitle: Worth ${tag}\nstatus: doing\nareas: [lib.nvim]\ncreated: 2026-01-01\nupdated: 2026-01-01\n---\n\nTo know it.\n\n## Lernpunkte\n\n- [ ] First of ${tag}${one} {#first}\n- [ ] Second of ${tag}${two}\n\n## Level\n\n- [ ] 10 XP${reward}\n`;
   mkdirSync(dir, { recursive: true });
   writeFileSync(file, body('', '', ''));
   const draft = {
@@ -9907,7 +9907,10 @@ test('XP and rewards for a learning path: the values come filled in and unticked
     await form.getByRole('button', { name: 'Tick all' }).click();
     await form.getByRole('textbox', { name: `XP for Second of ${tag}` }).fill('25');
     await form.getByRole('button', { name: 'Take the ticked ones (3)' }).click();
-    await expect.poll(text, { timeout: WRITE_BUDGET }).toBe(body(' {xp=15}', ' {xp=25}', `: Ice ${tag}`));
+    // The engine writes the reward with the word of the vault's language (`Belohnung:` or `Reward:`).
+    await expect
+      .poll(() => text().replace(/ · (Belohnung|Reward): /, ' · R: '), { timeout: WRITE_BUDGET })
+      .toBe(body(' {xp=15}', ' {xp=25}', ` · R: Ice ${tag}`));
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect.poll(text, { timeout: WRITE_BUDGET }).toBe(body('', '', ''));
   } finally {
