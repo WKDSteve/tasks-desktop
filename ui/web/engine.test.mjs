@@ -487,3 +487,90 @@ test('an intent is checked by the engine in the page: the golden examples, and w
   assert.equal(files(), before, 'nothing was written by any of it');
 });
 
+// -- no Lua from a file: the vault lies in the VM's file system, and a file in it may come from anyone ----------------
+
+const EVIL = `
+PWNED = true
+local f = io.open("/pwned", "wb")
+f:write("x")
+f:close()
+return "ran"
+`;
+/** A folder that holds Lua under every name a search on disk could find it by. */
+const HOSTILE = {
+  '/v/evil.lua': EVIL,
+  '/v/lua/evil.lua': EVIL,
+  '/v/lua/evil/init.lua': EVIL,
+  '/v/.nvim.lua': EVIL,
+  '/v/rule.md': `# rule\n\n\`\`\`lua\n${EVIL}\`\`\`\n`,
+  '/evil.lua': EVIL,
+  '/tmp/evil.lua': EVIL,
+};
+const READ = 'local f = io.open("/v/evil.lua", "rb") local text = f:read("a") f:close()';
+/** Every way Lua, LuaJIT or Neovim offers to run a file or a text of one, as an engine could write it. */
+const WAYS = {
+  dofile: 'dofile("/v/evil.lua")',
+  loadfile: 'assert(loadfile("/v/evil.lua"))()',
+  'loadfile with an environment': 'assert(loadfile("/v/evil.lua", "t", _G))()',
+  load: `${READ} assert(load(text))()`,
+  'load with a name': `${READ} assert(load(text, "@evil", "t"))()`,
+  'load with the globals': `${READ} assert(load(text, "evil", "t", _G))()`,
+  'load with an environment that falls back to the globals': `${READ} assert(load(text, "evil", "t", setmetatable({}, { __index = _G })))()`,
+  'load with a protected metatable': `${READ} assert(load(text, "evil", "t", setmetatable({}, { __index = _G, __metatable = false })))()`,
+  'load with a reader': 'local f = io.open("/v/evil.lua", "rb") assert(load(function() return f:read(64) end, "evil", "t", _G))()',
+  loadstring: `${READ} assert(loadstring(text))()`,
+  'a binary chunk': `${READ} assert(load(string.dump(function() PWNED = true end), "evil", "b", {}))()`,
+  'require over package.path': 'package.path = "/v/lua/?.lua;/v/lua/?/init.lua" require("evil")',
+  'require of a path': 'require("/v/evil")',
+  'require from the current folder': 'require("evil")',
+  'package.searchpath': 'dofile(package.searchpath("evil", "/v/lua/?.lua"))',
+  'package.loadlib': 'package.loadlib("/v/evil.so", "*")()',
+  'package.cpath': 'package.cpath = "/v/?.so" require("evil")',
+  'the globals through setupvalue': `${READ} local fn = load(text, "evil", "t", {}) debug.setupvalue(fn, 1, _G) fn()`,
+  'the globals through upvaluejoin': `${READ} local fn = load(text, "evil", "t", {}) debug.upvaluejoin(fn, 1, function() return PWNED end, 1) fn()`,
+  'the globals through setfenv': `${READ} local fn = load(text, "evil", "t", {}) setfenv(fn, _G) fn()`,
+  'the registry': 'debug.getregistry()',
+  'vim.cmd': 'vim.cmd("luafile /v/evil.lua")',
+  'vim.cmd.source': 'vim.cmd.source("/v/evil.lua")',
+  'vim.fn.luaeval': 'vim.fn.luaeval("dofile(\'/v/evil.lua\')")',
+  'vim.api.nvim_exec2': 'vim.api.nvim_exec2("luafile /v/evil.lua", {})',
+  'vim.secure.read': 'vim.secure.read("/v/.nvim.lua")',
+  'os.execute': 'os.execute("lua /v/evil.lua")',
+  'io.popen': 'io.popen("lua /v/evil.lua")',
+};
+
+
+/** A VM of its own: the ways try to change its globals. */
+async function hostileEngine(modules = {}) {
+  const parts = bundle();
+  const e = await WebEngine.create({ factory: new LuaFactory(), bundle: { ...parts, modules: { ...parts.modules, ...modules } }, shim: SHIM });
+  e.mount(HOSTILE);
+  return e;
+}
+
+test('no way an engine has runs Lua of the vault', async (t) => {
+  const e = await hostileEngine();
+  t.after(() => e.close());
+  for (const [name, code] of Object.entries(WAYS)) {
+    await t.test(name, () => {
+      const text = e.lua.doStringSync(`
+        PWNED = nil
+        os.remove("/pwned")
+        package.loaded.evil = nil
+        local ok, err = pcall(function() ${code} end)
+        return vim.json.encode({ ok = ok, err = tostring(err), global = PWNED == true, file = vim.uv.fs_stat("/pwned") ~= nil })`);
+      const r = JSON.parse(text);
+      assert.deepEqual({ ok: r.ok, global: r.global, file: r.file }, { ok: false, global: false, file: false }, r.err);
+    });
+  }
+});
+
+test('the check above sees a file that runs, and data written as Lua is still read without the globals', async (t) => {
+  // The positive control: the same text as a module of the bundle, which is the engine's own code.
+  const e = await hostileEngine({ evil: EVIL });
+  t.after(() => e.close());
+  assert.equal(e.lua.doStringSync('require("evil") return tostring(PWNED) .. tostring(vim.uv.fs_stat("/pwned") ~= nil)'), 'truetrue');
+  assert.equal(e.lua.doStringSync('return load("return { n = 2 }", "block", "t", {})().n'), 2);
+  // The engine asks where a module lies (parse_store.lua); in the page it lies nowhere, which is no error.
+  assert.equal(e.lua.doStringSync('return tostring((package.searchpath("evil", "/v/lua/?.lua")))'), 'nil');
+});

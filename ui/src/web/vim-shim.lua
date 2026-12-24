@@ -10,13 +10,13 @@
 --  * Files: Lua's `io` and `os` work on the in-memory file system of the VM (Emscripten MEMFS); `__web` (set by the
 --    page before this file runs) answers what Lua cannot ask itself: stat, list a folder, make folders, the
 --    environment, the clock.
+--  * No Lua is run from a file: the vault lies in that file system. See "no Lua from a file" below.
 
 local web = assert(__web, "vim-shim: __web is missing")
 
 -- ── Lua 5.1 / LuaJIT names the engine may use ──────────────────────────────────
 
 unpack = unpack or table.unpack
-loadstring = loadstring or load
 ---@diagnostic disable-next-line: deprecated
 table.unpack = table.unpack or unpack
 math.pow = math.pow or function(x, y)
@@ -1623,13 +1623,68 @@ function vim.system()
   error("vim.system is not available in the browser", 2)
 end
 
--- ── modules: the bundle, never a file ──────────────────────────────────────────
+-- ── no Lua from a file ─────────────────────────────────────────────────────────
+-- The vault lies in this VM's file system, and a file in it may come from anyone. No function the engine may call runs
+-- it: no `dofile`, no `loadfile`, no module search on disk (`require` finds the bundle alone, whatever `package.path`
+-- says), and `load` takes a text only, with an environment of its own. An engine that reads data written as Lua keeps
+-- its way (`load(text, name, "t", {})`: an empty environment reaches nothing); a text that would see the globals is
+-- refused. The functions of `debug` that would hand them to it afterwards are gone. This keeps the engine from running
+-- the vault's code by a slip or an old habit; it is no wall against the engine's own code, which the app ships and
+-- trusts. The same section stands in the web-kit of appkit (src/lua/vim-shim.lua).
+
+local raw_load = load
+
+local function closed(name)
+  return function()
+    error(name .. " is not available in the browser: no Lua is run from a file", 2)
+  end
+end
+
+function load(chunk, name, mode, env)
+  if type(chunk) ~= "string" then
+    return nil, "load: only a text is taken in the browser"
+  elseif type(env) ~= "table" or rawequal(env, _G) or debug.getmetatable(env) ~= nil then
+    return nil,
+      "load: a text runs in the browser only in a plain environment of its own, not with the globals"
+  elseif mode ~= nil and not tostring(mode):find("t", 1, true) then
+    return nil, "load: no binary chunk is taken in the browser"
+  end
+  return raw_load(chunk, name, "t", env)
+end
+loadstring = load
+dofile = closed("dofile")
+loadfile = closed("loadfile")
+os.execute = closed("os.execute")
+io.popen = closed("io.popen")
+
+for _, name in ipairs({
+  "debug",
+  "getregistry",
+  "getuservalue",
+  "setmetatable",
+  "setupvalue",
+  "setuservalue",
+  "upvalueid",
+  "upvaluejoin",
+}) do
+  debug[name] = nil
+end
 
 package.path = ""
 package.cpath = ""
+package.loadlib = nil
+-- Only a look, it runs nothing, and the engine asks it where its own code lies (`parse_store.lua`): nowhere on disk.
+function package.searchpath(name)
+  return nil, "no file for module '" .. tostring(name) .. "' in the browser"
+end
+-- The first searcher looks into `package.preload`, the others on disk.
+package.searchers = { package.searchers[1] }
+
+-- ── modules: the bundle, never a file ──────────────────────────────────────────
+
 for name in web.module_names():gmatch("[^\n]+") do
   package.preload[name] = function(...)
-    local chunk, err = load(web.source(name), "@" .. name, "t")
+    local chunk, err = raw_load(web.source(name), "@" .. name, "t")
     if not chunk then
       error(err, 0)
     end
