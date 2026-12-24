@@ -8,6 +8,7 @@
   import { allKeys, treeRows, type TreeRow } from '../lib/projectTree';
   import { subtaskCount } from '../lib/projects';
   import { markHidden } from '../lib/text';
+  import { isTyped, treeMove, typeAhead, TYPE_AHEAD_MS } from '../lib/treeKeys';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -25,18 +26,38 @@
   function openAll(): void {
     opened = allKeys(app.projects, plans, app.tasks);
   }
-  // Right opens a node, Left closes it; Up and Down move between the rows.
-  function onKey(event: KeyboardEvent, row: TreeRow): void {
+  // The rows that take the focus (a stage is a heading between them), and the one of them that is the stop for Tab:
+  // the row the person was on last, the first one before that.
+  type NodeRow = Exclude<TreeRow, { kind: 'stage' }>;
+  const nodes = $derived(rows.filter((row): row is NodeRow => row.kind !== 'stage'));
+  let current = $state<string | null>(null);
+  const stop = $derived(nodes.some((n) => n.key === current) ? current : (nodes[0]?.key ?? null));
+  let typed = '';
+  let typedAt = 0;
+
+  // Down and Up move between the rows, Right opens a row or goes to its first child, Left closes it or goes to its
+  // parent, Home and End go to the ends, a letter to the next row that starts with it (lib/treeKeys.ts).
+  function onKey(event: KeyboardEvent, row: NodeRow): void {
     const target = event.currentTarget as HTMLElement;
-    const items = [...(target.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[data-row] .name') ?? [])];
-    const at = items.indexOf(target);
-    const expandable = row.kind !== 'stage' && row.expandable;
-    if (event.key === 'ArrowRight' && expandable) flip(row.key, true);
-    else if (event.key === 'ArrowLeft' && row.kind !== 'stage' && row.expanded) flip(row.key, false);
-    else if (event.key === 'ArrowDown') items[at + 1]?.focus();
-    else if (event.key === 'ArrowUp') items[at - 1]?.focus();
-    else return;
+    const items = [...(target.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])];
+    const at = nodes.findIndex((n) => n.key === row.key);
+    const shape = nodes.map((n) => ({ level: n.level, expandable: n.expandable, expanded: n.expanded, label: n.title }));
+    if (isTyped(event)) {
+      const now = Date.now();
+      typed = now - typedAt > TYPE_AHEAD_MS ? event.key : typed + event.key;
+      typedAt = now;
+      const to = typeAhead(shape, at, typed);
+      if (to !== null) items[to]?.focus();
+      event.preventDefault();
+      return;
+    }
+    if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+    const move = treeMove(shape, at, event.key);
+    if (!move) return;
     event.preventDefault();
+    if ('open' in move) flip(row.key, true);
+    else if ('close' in move) flip(row.key, false);
+    else items[move.focus]?.focus();
   }
   function go(row: TreeRow): void {
     if (row.kind === 'project') app.openProject(row.id);
@@ -61,9 +82,7 @@
       {#each rows as row (row.key)}
         <li
           data-row={row.kind}
-          role={row.kind === 'stage' ? 'presentation' : 'treeitem'}
-          aria-level={row.level}
-          aria-expanded={row.kind !== 'stage' && row.expandable ? row.expanded : undefined}
+          role="none"
           style:padding-inline-start="{(row.level - 1) * 1.2}rem"
         >
           {#if row.kind === 'stage'}
@@ -81,9 +100,24 @@
             {:else}
               <span class="arrow none" aria-hidden="true">·</span>
             {/if}
-            <button type="button" class="link name" onclick={() => go(row)} onkeydown={(e) => onKey(e, row)}>{markHidden(row.title)}</button>
+            <!-- The name is the tree item: it is what takes the focus, and what a screen reader stands on. The figures
+                 beside it are read after the name. Nothing in this tree is selected (a name goes to its page), so
+                 no item says that it is or is not. -->
+            <!-- svelte-ignore a11y_role_has_required_aria_props -->
+            <button
+              type="button"
+              class="link name"
+              role="treeitem"
+              aria-level={row.level}
+              aria-expanded={row.expandable ? row.expanded : undefined}
+              aria-describedby="tree-meta-{row.key}"
+              tabindex={stop === row.key ? 0 : -1}
+              onfocus={() => (current = row.key)}
+              onclick={() => go(row)}
+              onkeydown={(e) => onKey(e, row)}>{markHidden(row.title)}</button
+            >
             {#if row.kind === 'project'}
-              <span class="meta muted">
+              <span class="meta muted" id="tree-meta-{row.key}">
                 {t('project.rollup', {
                   done: row.project.rollup.plans_done,
                   plans: row.project.rollup.plans_total,
@@ -93,9 +127,9 @@
                 })}
               </span>
             {:else if row.kind === 'plan'}
-              <span class="meta muted">{row.plan.status ? t(`plan.status.${row.plan.status}` as Key) : ''} · {t('tree.open_tasks', { n: row.open })}</span>
+              <span class="meta muted" id="tree-meta-{row.key}">{row.plan.status ? t(`plan.status.${row.plan.status}` as Key) : ''} · {t('tree.open_tasks', { n: row.open })}</span>
             {:else}
-              <span class="meta">
+              <span class="meta" id="tree-meta-{row.key}">
                 <span class="tag">{labelOf(app.lang, 'status', row.task.status ?? 'open')}</span>
                 {#if subtaskCount(row.task)}<span class="tag soft">{subtaskCount(row.task)}</span>{/if}
               </span>

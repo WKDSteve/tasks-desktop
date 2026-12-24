@@ -39,7 +39,8 @@ async function shown(): Promise<HTMLElement> {
   return root;
 }
 
-const rowsOf = (root: HTMLElement) => [...root.querySelectorAll('[data-row]')].map((r) => `${r.getAttribute('data-row')}:${r.getAttribute('aria-expanded') ?? '-'}`);
+const rowsOf = (root: HTMLElement) =>
+  [...root.querySelectorAll('[data-row]')].map((r) => `${r.getAttribute('data-row')}:${r.querySelector('[role="treeitem"]')?.getAttribute('aria-expanded') ?? '-'}`);
 
 describe('the project tree', () => {
   it('shows the project closed, opens it with the arrow and the plan after it', async () => {
@@ -51,7 +52,7 @@ describe('the project tree', () => {
     root.querySelector<HTMLButtonElement>('[data-row="plan"] [data-arrow]')!.click();
     flushSync();
     expect(rowsOf(root)).toEqual(['project:true', 'plan:true', 'task:-', 'task:-']);
-    expect(root.querySelector('[data-row="plan"]')?.getAttribute('aria-level')).toBe('2');
+    expect(root.querySelector('[data-row="plan"] [role="treeitem"]')?.getAttribute('aria-level')).toBe('2');
   });
 
   it('opens and closes a node with Right and Left, and opens or closes everything with the buttons', async () => {
@@ -69,6 +70,48 @@ describe('the project tree', () => {
     root.querySelector<HTMLButtonElement>('[data-tree="close-all"]')!.click();
     flushSync();
     expect(rowsOf(root)).toEqual(['project:false']);
+  });
+
+  // The key sequence of the tree pattern, as a person without a mouse uses it.
+  it('is one tab stop, and the keys of a tree move through it', async () => {
+    const root = await shown();
+    root.querySelector<HTMLButtonElement>('[data-tree="open-all"]')!.click();
+    flushSync();
+    const items = () => [...root.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+    const press = (key: string) => {
+      (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      flushSync();
+    };
+    const here = () => document.activeElement?.textContent?.trim();
+    expect(items().map((i) => i.textContent?.trim())).toEqual(['Mobile project', 'App plan', 'First task', 'Second task']);
+    // The row that takes the focus is the tree item itself, and only one of them is a stop for Tab.
+    expect(items().filter((i) => i.tabIndex === 0).length).toBe(1);
+    expect(items().every((i) => i.matches('button'))).toBe(true);
+    expect(items().map((i) => i.getAttribute('aria-level'))).toEqual(['1', '2', '3', '3']);
+    expect(items().map((i) => i.getAttribute('aria-expanded'))).toEqual(['true', 'true', null, null]);
+
+    items()[0]!.focus();
+    press('ArrowDown');
+    expect(here()).toBe('App plan');
+    press('ArrowRight');
+    expect(here()).toBe('First task');
+    press('ArrowDown');
+    expect(here()).toBe('Second task');
+    press('ArrowLeft');
+    expect(here()).toBe('App plan');
+    press('End');
+    expect(here()).toBe('Second task');
+    press('Home');
+    expect(here()).toBe('Mobile project');
+    press('s');
+    expect(here()).toBe('Second task');
+    // The stop for Tab follows the focus, so coming back lands where the person was.
+    expect(items().filter((i) => i.tabIndex === 0).map((i) => i.textContent?.trim())).toEqual(['Second task']);
+    press('ArrowUp');
+    press('ArrowUp');
+    press('ArrowLeft');
+    expect(rowsOf(root)).toEqual(['project:true', 'plan:false']);
+    expect(here()).toBe('App plan');
   });
 
   it('goes to the page of a project or a plan from its name', async () => {
