@@ -489,7 +489,9 @@ it is not an appointment (that is a meeting). The engine keeps one file per day,
 the entries of a window of at most 400 days with the engine's sums per day and type; they are written through `ops`
 (`time_add`, `time_set`, `time_remove`, each with the engine's inverse for Undo, and `time_import`, which takes a
 `time-blocks/1` document of another program by key: a dry run is the preview, a second import changes nothing, an entry
-changed by hand stays). A hand-made entry has priority over imported ones: the engine counts each minute of a type once
+changed by hand stays). In Worktime one line makes an entry too (capability `time_log_entry`, operation `time_log`):
+*10:30 Case XY #sap-1*, or a text with *From* and *To* beside it. While you type, the engine says what the line does (the
+time on the quarter hour, the entry that ends there); only what it said is written. A hand-made entry has priority over imported ones: the engine counts each minute of a type once
 and says per entry how much of it counts (`counted`, `covered`). In the hour grid of the calendar and of Worktime a
 covered imported entry is hatched and names what lies over it (*covered by 09:00–12:00 Review: counts no minute*), a
 partly covered one says how much of it counts, in its block too (`1:00/1:30`: what counts and the whole); the sums are the engine's. The hub holds the answers of a window for the state of the vault and counts every change of a

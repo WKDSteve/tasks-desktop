@@ -625,7 +625,7 @@ pub(super) async fn search_route(
 /// the path below the task and its link, never the image. `project_new`, `plan_set` and `project_set` make a project file
 /// and change the frontmatter of an open plan or project file (the project level); the engine judges the relation.
 /// `plan_close` and `project_close` finish a plan or a project by hand; the engine refuses while something holds it open.
-pub(super) const OPS_ALLOWED: [&str; 62] = [
+pub(super) const OPS_ALLOWED: [&str; 63] = [
     "set",
     "new",
     "reorder",
@@ -662,11 +662,13 @@ pub(super) const OPS_ALLOWED: [&str; 62] = [
     // a vCard or CSV text the person picked made into contacts (capability `contacts_import`); a dry run is the preview,
     // a duplicate is reported and never overwritten. Not for devices.
     "contacts_import",
-    // the calendar entries that are no meetings (capability `time_ops`): one added, changed, removed, and the entries of a
-    // time-blocks/1 document of another program by key; a dry run is the preview. Not for devices.
+    // the calendar entries that are no meetings (capability `time_ops`): one added, changed, removed, begun by a
+    // log line, and the entries of a time-blocks/1 document of another program by key; a dry run is the preview. Not for
+    // devices.
     "time_add",
     "time_set",
     "time_remove",
+    "time_log",
     "time_import",
     // their types and categories of the vault itself (`time-types.json`, capability `time_types_edit`); a dry run says which
     // entries count otherwise afterwards. Not for devices.
@@ -4765,6 +4767,7 @@ mod time_type_ops {
             "time_type_remove",
             "time_category_set",
             "time_category_remove",
+            "time_log",
         ] {
             let body = json!({ "schema": "tasks-ops/1", "ops": [{ "op": op, "id": "club", "if_match": "" }] });
             let checked = check_ops_request(body.to_string().as_bytes());

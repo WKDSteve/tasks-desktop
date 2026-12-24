@@ -29,6 +29,7 @@
   import Info from 'appkit-ui/Info.svelte';
   import Lazy from './Lazy.svelte';
   import WorktimeMonth from './WorktimeMonth.svelte';
+  import WorktimeQuick from './WorktimeQuick.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: WorktimeKey | Key, params: Record<string, string | number> = {}) => worktimeTexts.t(app.lang, key, params);
@@ -252,7 +253,9 @@
   // The buttons of the bar stay while a write is on its way, only disabled (`locked`): a button taken away would take
   // the focus of the one just pressed with it.
   const canQuick = $derived(app.canEditTime);
-  const newEntry = (): void => app.openTimeEntry(emptyForm(app.timeArea, chosen ?? (app.today >= period.from && app.today <= period.to ? app.today : period.from)));
+  /** The day a new entry is for: the one chosen, else today, else the first of the period shown. */
+  const newDay = $derived(chosen ?? (app.today >= period.from && app.today <= period.to ? app.today : period.from));
+  const newEntry = (): void => app.openTimeEntry(emptyForm(app.timeArea, newDay));
   // "Lunch break" (Stefan's wish of 2026-12-14): half an hour of break today from now, written at once (the toast offers
   // the way back). The minute ticks so that it is not offered past 23:30 (it would run past midnight) and its hint
   // names the end that a click writes.
@@ -465,6 +468,7 @@
           </label>
         {/if}
       </div>
+      {#if app.canLogTime && app.timeArea !== ''}<WorktimeQuick {app} day={newDay} />{/if}
       <p class="status" aria-live="polite" data-worktime-status>
         {t('worktime.total', { hours: hoursText(workTotal) })}{#if absentDays > 0}<span data-worktime-absent> · {t('worktime.absent', { n: absentDays })}</span>{/if}
         {#if loading}<span> · {t('worktime.loading')}</span>{/if}

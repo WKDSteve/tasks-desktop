@@ -126,6 +126,8 @@ test('the plan of today opens at 08:00 also after midnight, and the table of the
   expect(order).toBeTruthy();
 
   // a click at the top of the plan: the form of a new entry, its time buttons from the start to the end
+  // (the bar above the days takes room: bring the plan into the window, the pointer goes by its coordinates)
+  await scroll.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const c = (await plan.locator(`[data-col="${today()}"]`).boundingBox())!;
   const s = (await scroll.boundingBox())!;
   await page.mouse.click(c.x + c.width * 0.8, s.y + 10);

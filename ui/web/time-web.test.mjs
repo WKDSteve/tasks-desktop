@@ -123,7 +123,7 @@ test('the types of the calendar entries are a read without parameters', async ()
 });
 
 test('the time operations pass the shape check of ops', () => {
-  for (const op of ['time_add', 'time_set', 'time_remove', 'time_import']) {
+  for (const op of ['time_add', 'time_set', 'time_remove', 'time_log', 'time_import']) {
     const checked = checkOpsRequest(JSON.stringify({ schema: 1, ops: [{ op }] }));
     assert.equal(typeof checked, 'object', `${op}: ${String(checked)}`);
   }

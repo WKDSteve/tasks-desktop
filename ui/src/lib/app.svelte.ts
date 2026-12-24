@@ -2571,6 +2571,10 @@ export class App {
   get canOpenTime(): boolean {
     return this.canEditTime && this.can('time_open_entries');
   }
+  /** The engine reads a log line and says in a dry run what it would do (capability `time_log_entry`). */
+  get canLogTime(): boolean {
+    return this.canEditTime && this.can('time_log_entry');
+  }
   /** The engine keeps an entry of which only the end is known ("beginning open"); it counts no minute. */
   get canOpenStart(): boolean {
     return this.canEditTime && this.can('time_open_start');
@@ -2671,7 +2675,7 @@ export class App {
   }
 
   /** The area of the last entry written or imported in this session. */
-  private lastTimeArea = '';
+  private lastTimeArea = $state('');
 
   /** The area a new entry or an import goes to first: the last one used, an area `Zeit` or `Time`, else that of a meeting. */
   get timeArea(): string {
@@ -2843,6 +2847,25 @@ export class App {
     }
     const result = await this.write([op]);
     return written(result?.results.every((r) => r.ok) === true);
+  }
+
+  /** What a log line would do (a dry run of `time_log`: `logged`, or `error`), or null when no engine answered. */
+  async tryTimeLog(op: Op): Promise<ResultEntry | null> {
+    if (!this.canLogTime) return null;
+    try {
+      const result = await this.env.hub.ops({ client_op_id: this.opId(), dry_run: true, ops: [op] });
+      return result.results[0] ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Write a log line; a refusal is the field's to say, a success has the way back on its toast. */
+  async logTime(op: Extract<Op, { op: 'time_log' }>): Promise<ResultEntry | null> {
+    if (!this.canLogTime) return null;
+    this.lastTimeArea = op.area;
+    const result = await this.write([op], { onAnswer: (answer) => !answer.ok });
+    return result?.results[0] ?? null;
   }
 
   /** Remove an entry, on the version the calendar read; the toast offers the way back. */

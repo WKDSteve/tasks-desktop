@@ -1197,7 +1197,7 @@ for a paired phone: the guard keeps it from a device, and the handler refuses on
 (`server/time.rs`). The query is plain (`parse_query`): two days `YYYY-MM-DD`, both needed and at most 400 apart, an
 area name, one type word, a tag and a source of letters, digits, `_ . -`, and the calendar (`work` or `study`, the private
 study time, as closed to a phone as the rest); anything else is `400` before the engine is asked. The answer is the engine's document as it is. The operations `time_add`, `time_set`,
-`time_remove` and `time_import` are in the list of `ops` (`OPS_ALLOWED`) and refused to a phone like every operation it
+`time_remove`, `time_log` and `time_import` are in the list of `ops` (`OPS_ALLOWED`) and refused to a phone like every operation it
 is not released for. `time_import` carries a `time-blocks/1` document the person picked: the page reads the file as text
 and checks only its shape (`readBlocksFile`, at most 240 000 bytes); the engine checks every entry (types, times, keys,
 the source) and writes nothing of a document it refuses. A note of an entry is untrusted text: the page shows it as text,

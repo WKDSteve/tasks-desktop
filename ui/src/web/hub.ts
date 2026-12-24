@@ -1957,6 +1957,7 @@ export const OPS_ALLOWED = [
   'time_add',
   'time_set',
   'time_remove',
+  'time_log',
   'time_import',
   // their types and categories of the vault itself (`time-types.json`)
   'time_type_set',

@@ -265,7 +265,13 @@ export type Op =
    */
   | { op: 'time_add'; area?: string; date?: string; id?: string; entry: TimeEntryInput; calendar?: 'study'; tz?: string; if_match?: string }
   | { op: 'time_set'; id: string; patch: Partial<Record<keyof TimeEntryInput, unknown>>; if_match?: string }
-  | { op: 'time_remove'; id: string; if_match?: string }
+  | { op: 'time_remove'; id: string; previous?: { n: number; patch: Record<string, unknown> }; if_match?: string }
+  /**
+   * A line of the log (capability `time_log`): begins an entry at a time of the day and ends the one that runs there; the
+   * time stands at the start of `text` or in `at`. With `time_log_entry` it takes `end`, and the answer says in `logged`
+   * what was begun and ended, a dry run what would be.
+   */
+  | { op: 'time_log'; area: string; date: string; text?: string; at?: string; end?: string; type?: string; title?: string; tags?: string[]; if_match?: string }
   | { op: 'time_import'; area: string; doc: Record<string, unknown> }
   /**
    * The types and categories of the vault itself (`time-types.json`, capability `time_types_edit`), on the version of the file

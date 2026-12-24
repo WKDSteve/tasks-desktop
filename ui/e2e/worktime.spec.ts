@@ -121,6 +121,36 @@ test('worktime: the hours of a day in the month, a click in its plan makes a qua
   expect(problems).toEqual([]);
 });
 
+test('worktime: a line of the quick entry says what it does, ends the running entry and begins its own, Undo gives both back', async ({ page }) => {
+  mkdirSync(dirname(dayFile()), { recursive: true });
+  writeFileSync(dayFile(), ['---', `date: ${today()}`, '---', '', '- 09:00-12:00 meeting: Round 300010', ''].join('\n'));
+  const problems = await pair(page, '/#view=worktime');
+  const quick = page.getByRole('form', { name: 'Quick entry' });
+  await quick.getByLabel('Area').selectOption('lib.nvim');
+  const said = quick.locator('[data-worktime-quick-said]');
+  await quick.getByLabel('Quick entry').fill('10:32 SAP 300011 beginnen #sap-300011');
+  // the engine rounds, reads the tag and names the entry that ends; nothing is written yet
+  await expect(said).toHaveText(/^From 10:30, open · .+: SAP 300011 #sap-300011\. “Round 300010” ends at 10:30\.$/, { timeout: WRITE_BUDGET });
+  expect(readFileSync(dayFile(), 'utf8')).toContain('- 09:00-12:00 meeting: Round 300010');
+  await expectAccessible(page, 'the quick entry of Worktime');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => readFileSync(dayFile(), 'utf8'), { timeout: WRITE_BUDGET }).toContain('- 10:30- work: SAP 300011 #sap-300011');
+  expect(readFileSync(dayFile(), 'utf8')).toContain('- 09:00-10:30 meeting: Round 300010');
+  await expect(quick.getByLabel('Quick entry')).toHaveValue('', { timeout: WRITE_BUDGET });
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => readFileSync(dayFile(), 'utf8'), { timeout: WRITE_BUDGET }).toContain('- 09:00-12:00 meeting: Round 300010');
+  expect(readFileSync(dayFile(), 'utf8')).not.toContain('300011');
+
+  // a line without a time is refused at the field once it is left
+  await quick.getByLabel('Quick entry').fill('SAP 300012');
+  await quick.locator('[data-worktime-quick-end]').focus();
+  await expect(said).toContainText('HH:MM', { timeout: WRITE_BUDGET });
+  await expect(quick.getByLabel('Quick entry')).toHaveAttribute('aria-invalid', 'true');
+  await expectAccessible(page, 'a refused line of the quick entry');
+  expect(await violations(page)).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
 /** The day `n` days from `day` (ISO dates, by the calendar). */
 const plusDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 /** The same day a month away, or the last day of a shorter month. */
