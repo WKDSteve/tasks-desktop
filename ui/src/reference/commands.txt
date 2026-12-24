@@ -152,7 +152,8 @@ commands:
   time add <area> <YYYY-MM-DD> <HH:MM-HH:MM|HH:MM-|-HH:MM|all-day> <type>[/<reason>] ["<title>"] [--tags=a,b] [--note=] [--path=<area>/<slug>(#<key>)] [--point=<key|#n>] [--calendar=work|study] [--dry-run]
                                           add an entry to <area>/TIME/<day>.md, with --calendar=study to the study time
                                           (<area>/STUDY/<day>.md, id <area>/STUDY/<day>#<n>, never work time); types: work, meeting, customer_call, internal_call, online_meeting, training, online_training, administrative, break, lunch_break, away,
-                                          absence (vacation, sick, holiday, comp_time), pto, vacation, paid_absence, unpaid, travel, note;
+                                          absence (vacation, sick, holiday, comp_time), pto, vacation, paid_absence, unpaid, travel, note,
+                                          and those of the vault (time-types.json);
                                           --path: the learning path, or its point, the time was spent on; --point
                                           beside a --path without #<key> names the point by key or position (#3) and
                                           gives it a key when it has none
@@ -161,6 +162,12 @@ commands:
                                           --note= or --path= removes it
   time remove <area>/<YYYY-MM-DD>#<n> [--dry-run]
                                           remove an entry (the answer carries the way back)
+  time types [--format=json]              the types and categories of the entries, built-in and of the vault (tasks.time_type_list)
+  time type add|set|remove <name> [--category=] [--label-de=] [--label-en=] [--mark=] [--counts-as-work=yes|no] [--reduces-target=yes|no] [--hidden=yes|no] [--at=<n>] [--dry-run]
+  time category add|set|remove <name> [--counts-as=work|break|absence|none] [--label-de=] [--label-en=] [--colour=1..12] [--hidden=yes|no] [--at=<n>] [--dry-run]
+                                          a type or category of the vault (time-types.json); a built-in one takes only
+                                          --hidden; what is used is not removed; an empty value takes a field away; a
+                                          note says how many entries count otherwise afterwards
   time export [area] --from= --to= [--calendar=work|study|meetings|tasks] [--titles=full|busy] [--tz=] [--out=<file>] [--format=json]
                                           one calendar of the window as an iCalendar file (tasks.time_export_ics):
                                           the work time (default), the private study time, the meetings or the open
@@ -354,7 +361,8 @@ commands:
                                           (as `tasks commit`, own staging area); without it a line `commit-paths`
                                           lists the paths for `tasks commit`
                                           finish: move to Backlog/; prints the tasks it freed and what to start
-                                          next; --unblock sets the freed tasks that still say blocked to open;
+                                          next; --unblock sets the freed tasks that still say blocked to open
+                                          and takes the finished ones out of their blocked_by;
                                           a routine (`repeat: 8w`) starts its next round (--last: it ends for good)
   rename <area>/<slug> <new-slug> [--dry-run] [--no-index] [--by=<name>] [--force --note=<why>] [--commit]
                                           give an open task another slug of its area: the file (or folder) and every

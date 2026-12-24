@@ -10,7 +10,7 @@
   import type { TimeEntryItem } from '../lib/contract';
   import { gridOf } from '../lib/taskCalendar';
   import { formOf, spanWords } from '../lib/timeEntries';
-  import { colourClass, MARKED_TYPES, typeLabel } from '../lib/timeTypes';
+  import { colourClass, markOf as typeMark, typeWords } from '../lib/timeTypes';
   import { coverWords } from '../lib/coverWords';
   import { entriesByDay } from '../lib/worktime';
   import { type Key } from '../lib/i18n';
@@ -44,8 +44,8 @@
   const weekdays = $derived(MONDAYS.map((d) => weekday.format(parseDate(d)!)));
   const longOf = (day: string): string => longDay.format(parseDate(day) ?? new Date());
 
-  const typeName = (type: string): string => typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
-  const markOf = (type: string): string => (MARKED_TYPES.has(type) ? t(`time.mark.${type}` as Key) : '');
+  const typeName = (type: string): string => typeWords(app.timeBook, type, app.lang, t('time.type.unknown'));
+  const markOf = (type: string): string => typeMark(app.timeBook, type, (x) => t(`time.mark.${x}` as Key));
   const whenOf = (e: TimeEntryItem): string => (e.all_day ? t('time.form.all_day') : spanWords(e, t('time.open'), t('time.open_start')));
   // What of an entry does not count, as the engine said (`covered`, `counted`): the same words as the hour grid.
   const coverText = (e: TimeEntryItem): string => coverWords(e, items, t, (x) => typeName(x.type), app.timeBook);

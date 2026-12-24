@@ -23,7 +23,7 @@ import type {
   ContactDocument,
   ContactsExport,
   ContactEntry,
-  Contacts, ReportDocument, ReportEntry, Reports, RuleDocument, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, TimeEntries, TimeEntryItem, TimeByPath, TimeGap, TimeStats, TimeStatsPeriod, TimeSum, View, Views } from './contract';
+  Contacts, ReportDocument, ReportEntry, Reports, RuleDocument, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, TimeEntries, TimeEntryItem, TimeByPath, TimeGap, TimeStats, TimeTypes, TimeStatsPeriod, TimeSum, View, Views } from './contract';
 import { task } from './fixtures';
 import { HubPrefs } from './hubPrefs';
 import type { PrintSheet } from './export';
@@ -872,6 +872,13 @@ export class FakeHub {
   studyItems: TimeEntryItem[] = [];
   studySums: TimeSum[] = [];
   timeQueries: Array<{ since: string; until: string; calendar?: 'study' }> = [];
+  /** The lists every document about the entries carries: the built-in ones, or with those of the vault (`typesRest`). */
+  private get vaultTypes(): TimeTypes['time_types'] {
+    return this.typesRest.time_types ?? [...FALLBACK_BOOK.types];
+  }
+  private get vaultCategories(): TimeTypes['time_categories'] {
+    return this.typesRest.time_categories ?? [...FALLBACK_BOOK.categories];
+  }
   async timeEntries(query: { since: string; until: string; calendar?: 'study' }): Promise<TimeEntries> {
     this.timeQueries.push({ ...query });
     const study = query.calendar === 'study';
@@ -882,9 +889,9 @@ export class FakeHub {
       since: query.since,
       until: query.until,
       ...(study ? { calendar: 'study' } : {}),
-      types: FALLBACK_BOOK.types.map((x) => x.name),
-      time_types: FALLBACK_BOOK.types.map((x) => (study ? { ...x, counts_as_work: false, reduces_target: false } : x)),
-      time_categories: [...FALLBACK_BOOK.categories],
+      types: this.vaultTypes.map((x) => x.name),
+      time_types: this.vaultTypes.map((x) => (study ? { ...x, counts_as_work: false, reduces_target: false } : x)),
+      time_categories: this.vaultCategories,
       reasons: ['vacation', 'sick', 'holiday', 'comp_time'],
       items,
       sums: (study ? this.studySums : this.timeSums).filter((x) => (x.date ?? '') >= query.since && (x.date ?? '') <= query.until),
@@ -917,9 +924,9 @@ export class FakeHub {
       schema: 1,
       since: query.since,
       until: query.until,
-      types: FALLBACK_BOOK.types.map((x) => x.name),
-      time_types: [...FALLBACK_BOOK.types],
-      time_categories: [...FALLBACK_BOOK.categories],
+      types: this.vaultTypes.map((x) => x.name),
+      time_types: this.vaultTypes,
+      time_categories: this.vaultCategories,
       reasons: ['vacation', 'sick', 'holiday', 'comp_time'],
       zones: [],
       totals: [],
@@ -933,6 +940,21 @@ export class FakeHub {
       problems: [],
       ...this.statsRest,
     } as unknown as TimeStats;
+  }
+  /** What `timeTypes` answers beside the built-in lists: the lists with those of the vault, the notes. */
+  typesRest: Partial<TimeTypes> = {};
+  typesAsked = 0;
+  async timeTypes(): Promise<TimeTypes> {
+    this.typesAsked += 1;
+    return {
+      kind: 'tasks.time_type_list',
+      schema: 1,
+      time_types: [...FALLBACK_BOOK.types],
+      time_categories: [...FALLBACK_BOOK.categories],
+      notes: [],
+      incomplete: [],
+      ...this.typesRest,
+    } as unknown as TimeTypes;
   }
   /** What `timeByPath` answers beside its window: the rows of the paths and the problems (as the engine counted them). */
   byPathRest: Partial<TimeByPath> = {};

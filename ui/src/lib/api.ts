@@ -52,6 +52,7 @@ import type {
   TimeEntries,
   TimeByPath,
   TimeStats,
+  TimeTypes,
   Views,
   Waits,
 } from './contract';
@@ -1228,6 +1229,11 @@ export class Hub extends HubClient<Snapshot> {
   /** The figures of the calendar entries of a window of days: sums per day, week, month, year, tag, weekday (`tasks.time_stats`). */
   timeStats(query: { since: string; until: string; area?: string }, signal?: AbortSignal): Promise<TimeStats> {
     return this.json<TimeStats>(this.listPath('time_stats', query), signal ? { signal } : undefined);
+  }
+
+  /** The types and categories of the calendar entries, and what of `time-types.json` does not hold (`tasks.time_type_list`). */
+  timeTypes(signal?: AbortSignal): Promise<TimeTypes> {
+    return this.json<TimeTypes>('/api/tasks/time_type_list', signal ? { signal } : undefined);
   }
 
   /** The recorded time per learning path of a window of days, work and private study apart (`tasks.time_by_path`). */

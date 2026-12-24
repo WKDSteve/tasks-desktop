@@ -26,7 +26,7 @@
   } from '../lib/timeEntries';
   import { labelText } from '../lib/paths';
   import { markHidden } from '../lib/text';
-  import { typeGroups, typeLabel } from '../lib/timeTypes';
+  import { groupLabel, offeredGroups, typeLabel } from '../lib/timeTypes';
   import { wallTime } from 'appkit-ui/zones';
 
   let { app }: { app: App } = $props();
@@ -37,6 +37,16 @@
   let busy = $state(false);
   const draft = $derived(app.timeDraft);
   const entry = $derived(draft?.entry ?? null);
+  /** The type the form opened with stays in the list, hidden or not. */
+  const keptTypes = $derived(new Set(draft === null ? [] : [draft.form.type]));
+  // The types of the vault, for a form opened before any view asked for the entries. A refusal leaves the lists there are.
+  $effect(() => {
+    void app.timeTick;
+    if (draft === null || !app.canTimeTypes) return;
+    const abort = new AbortController();
+    app.timeTypes(abort.signal).catch(() => undefined);
+    return () => abort.abort();
+  });
   const editable = $derived(app.canEditTime && !app.locked);
 
   const areas = $derived(
@@ -374,8 +384,8 @@
               {#if entry && typeLabel(app.timeBook, entry.type, app.lang) === null}
                 <option value={entry.type}>{t('time.type.unknown')}: {entry.type}</option>
               {/if}
-              {#each typeGroups(app.timeBook) as group (group.category ?? '')}
-                <optgroup label={t(`time.group.${group.category ?? 'other'}` as Key)}>
+              {#each offeredGroups(app.timeBook, keptTypes) as group (group.category ?? '')}
+                <optgroup label={groupLabel(app.timeBook, group.category, app.lang, (x) => t(`time.group.${x}` as Key))}>
                   {#each group.types as info (info.name)}<option value={info.name}>{typeLabel(app.timeBook, info.name, app.lang)}</option>{/each}
                 </optgroup>
               {/each}

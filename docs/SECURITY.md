@@ -1107,6 +1107,11 @@ The recorded time per learning path (`GET /api/tasks/time_by_path?since=&until=&
 the same way: a route behind a session, `403 not_for_devices` for a paired phone, the same window and area judged before
 the engine is asked. It tells private study time (`<area>/STUDY/`) beside work, so no phone view may ask for it.
 
+The types of the entries (`GET /api/tasks/time_type_list`) are a read without parameters (`400` with one), `403
+not_for_devices` for a paired phone. The names, marks and notes come from `time-types.json` of the vault and are untrusted
+text: the page shows them as text, and the colour of a category is a number from 1 to 12 that picks a class of the page
+(`colourClass`), so no word of the file reaches a class name or a style.
+
 ## Other calendars (`GET` and `POST /api/tasks/calendars`, `GET /api/tasks/calendar_events`)
 
 A source is an `.ics` file of this machine or a published calendar link, per vault and per device (`calendars` in

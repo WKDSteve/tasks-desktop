@@ -4,7 +4,7 @@
   import type { App } from '../lib/app.svelte';
   import type { Key } from '../lib/i18n';
   import { hoursText } from '../lib/timeEntries';
-  import { categoryLabel, colourClass, infoOf, typeLabel } from '../lib/timeTypes';
+  import { categoryLabel, colourClass, infoOf, typeWords } from '../lib/timeTypes';
   import { minutesIn, typesIn, type TimeBar } from '../lib/worktimeFigures';
   import { worktimeFigureTexts as texts, type WorktimeFigureKey } from '../lib/worktimeFigureTexts';
 
@@ -34,20 +34,21 @@
   const withNote = $derived(bars.some((b) => b.note));
   const showNumbers = $derived(bars.length <= 14);
   const typeName = (type: string, reason?: string): string => {
-    const name = typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
+    const name = typeWords(app.timeBook, type, app.lang, t('time.type.unknown'));
     return reason ? `${name} (${t(`time.reason.${reason}` as Key)})` : name;
   };
-  /** The colours drawn, each once, with the words of its category (a type outside every category: its own). */
-  const legend = $derived(
-    new Map(
+  /** The categories drawn, each once with its colour (a type outside every category by itself): two can share a colour. */
+  const legend = $derived([
+    ...new Map(
       columns
         .filter((c) => bars.some((b) => b.by_type.some((x) => x.type === c.type && x.minutes > 0)))
         .map((c) => {
           const category = infoOf(app.timeBook, c.type)?.category;
-          return [colourClass(app.timeBook, c.type), (category === undefined ? null : categoryLabel(app.timeBook, category, app.lang)) ?? typeName(c.type)] as const;
+          const name = (category === undefined ? null : categoryLabel(app.timeBook, category, app.lang)) ?? typeName(c.type);
+          return [category ?? `type ${c.type}`, { colour: colourClass(app.timeBook, c.type), name }] as const;
         }),
     ),
-  );
+  ]);
   /** What a type has in a row: its hours, its whole days, or a dash. */
   function cell(bar: TimeBar, type: string, reason?: string): string {
     const x = bar.by_type.find((s) => s.type === type && s.reason === reason);
@@ -68,7 +69,7 @@
           <span class="num">{showNumbers && minutesIn(bar) > 0 ? hoursText(minutesIn(bar)) : ''}</span>
           <div class="stack">
             {#each bar.by_type.filter((x) => x.minutes > 0) as x (`${x.type} ${x.reason ?? ''}`)}
-              <span class="seg {colourClass(app.timeBook, x.type)}" style:block-size="{(x.minutes / top) * 100}%" data-seg={x.type}></span>
+              <span class="seg {colourClass(app.timeBook, x.type)}" style:block-size="{(x.minutes / top) * 100}%" title={t('figures.bar', { name: typeName(x.type, x.reason), hours: hoursText(x.minutes) })} data-seg={x.type}></span>
             {/each}
           </div>
           <span class="tick">{bar.tick}</span>
@@ -76,7 +77,7 @@
       {/each}
     </div>
     <p class="legend" aria-hidden="true">
-      {#each legend as [colour, name] (colour)}<span><span class="key {colour}"></span> {name}</span>{/each}
+      {#each legend as [key, { colour, name }] (key)}<span><span class="key {colour}"></span> {name}</span>{/each}
     </p>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (a region that scrolls sideways is reached by the keyboard) -->

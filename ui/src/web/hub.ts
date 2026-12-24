@@ -950,6 +950,9 @@ export function createWebHub(deps: HubDeps): WebHub {
         const params = timeStatsQuery(query);
         return typeof params === 'string' ? errorBody(400, 'bad_query', params) : passOn('time_stats', params);
       }
+      case 'time_type_list':
+        // The types and categories of the calendar entries (`GET /api/tasks/time_type_list`), a read without parameters.
+        return noQuery(query) ?? passOn('time_type_list');
       case 'time_by_path': {
         // The recorded time per learning path of a window (`GET /api/tasks/time_by_path`), the query as of `time_stats`.
         const params = timeStatsQuery(query);

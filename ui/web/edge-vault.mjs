@@ -133,6 +133,9 @@ export function edgeFiles() {
   report('edge.nvim', '2026-01-07_no-title', 'No heading at all.\n');
   // the repositories on GitHub (tasks.nvim 326177f): lib.nvim@0123abc of the spike gets its address, in any case
   f['commit-links.json'] = utf8('{ "version": 1, "github": { "octo-org": ["Lib.nvim"] } }\n');
+  // types of the calendar entries of the vault's own, one of them wrong, and entries of them on a day
+  f['time-types.json'] = utf8('{ "version": 1, "hidden": { "types": ["travel"] }, "categories": [{ "name": "volunteering", "label": { "de": "Ehrenamt", "en": "Volunteering" }, "counts_as": "none", "colour": 7 }], "types": [{ "name": "club", "category": "volunteering", "mark": "Vü", "label": { "de": "Verein", "en": "Club" } }, { "name": "lost", "category": "nowhere", "label": { "de": "x", "en": "x" } }] }\n');
+  f['edge.nvim/TIME/2026-01-08.md'] = utf8('- 08:00-09:00 club: Board\n- 09:00-10:00 gone_word\n- 10:00-11:00 work: Case\n');
   f['edge.nvim/ROADMAP/nachschlagewerke/zustand.md'] =utf8('# Zustand\n\nStand 2026-01-08\n\nSee `edge.nvim/bom`.\n');
 
   // many tasks: the paging, the limits and the order of a long list

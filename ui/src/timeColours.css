@@ -13,6 +13,20 @@
   --time-away: var(--chart-6);
   --time-open: var(--warn);
   --time-study: var(--tertiary);
+  /* The places a category of the vault can name (`colour` in `time-types.json`): the six colours of the palette, then the
+     six between two neighbours. A place can be the colour of a built-in category: the mark and the name tell them apart. */
+  --time-place-1: var(--chart-1);
+  --time-place-2: var(--chart-2);
+  --time-place-3: var(--chart-3);
+  --time-place-4: var(--chart-4);
+  --time-place-5: var(--chart-5);
+  --time-place-6: var(--chart-6);
+  --time-place-7: color-mix(in oklch, var(--chart-1), var(--chart-2));
+  --time-place-8: color-mix(in oklch, var(--chart-2), var(--chart-3));
+  --time-place-9: color-mix(in oklch, var(--chart-3), var(--chart-4));
+  --time-place-10: color-mix(in oklch, var(--chart-4), var(--chart-5));
+  --time-place-11: color-mix(in oklch, var(--chart-5), var(--chart-6));
+  --time-place-12: color-mix(in oklch, var(--chart-6), var(--chart-1));
 }
 .tc-work_time {
   --time-color: var(--time-work_time);
@@ -35,6 +49,44 @@
 .tc-study {
   --time-color: var(--time-study);
 }
+.tc-place-1 {
+  --time-color: var(--time-place-1);
+}
+.tc-place-2 {
+  --time-color: var(--time-place-2);
+}
+.tc-place-3 {
+  --time-color: var(--time-place-3);
+}
+.tc-place-4 {
+  --time-color: var(--time-place-4);
+}
+.tc-place-5 {
+  --time-color: var(--time-place-5);
+}
+.tc-place-6 {
+  --time-color: var(--time-place-6);
+}
+.tc-place-7 {
+  --time-color: var(--time-place-7);
+}
+.tc-place-8 {
+  --time-color: var(--time-place-8);
+}
+.tc-place-9 {
+  --time-color: var(--time-place-9);
+}
+.tc-place-10 {
+  --time-color: var(--time-place-10);
+}
+.tc-place-11 {
+  --time-color: var(--time-place-11);
+}
+.tc-place-12 {
+  --time-color: var(--time-place-12);
+}
+/* a category of the vault that names no place, and a type nobody knows */
+.tc-own,
 .tc-unknown {
   --time-color: var(--muted);
 }

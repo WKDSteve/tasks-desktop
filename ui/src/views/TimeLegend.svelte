@@ -3,14 +3,18 @@
   // types), the mark tells the types of a category apart. The words come from the engine's lists (`time_types`).
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
-  import { categoryLabel, colourClass, MARKED_TYPES, typeGroups, typeLabel } from '../lib/timeTypes';
+  import { categoryLabel, colourClass, infoOf, markOf, offeredGroups, typeLabel, typeWords } from '../lib/timeTypes';
+  import TimeTypesNote from './TimeTypesNote.svelte';
 
-  // `study`: the private study time is on view too
-  let { app, study = false }: { app: App; study?: boolean } = $props();
+  // `study`: the private study time is on view too; `used`: the types on view (a hidden or an unknown one is named then)
+  let { app, study = false, used = new Set() }: { app: App; study?: boolean; used?: ReadonlySet<string> } = $props();
   const t = (key: Key) => translate(app.lang, key);
-  const groups = $derived(typeGroups(app.timeBook).filter((g) => g.category !== null));
+  const groups = $derived(offeredGroups(app.timeBook, used).filter((g) => g.category !== null));
+  const unknown = $derived([...used].filter((x) => infoOf(app.timeBook, x) === undefined).toSorted());
+  const mark = (type: string): string => markOf(app.timeBook, type, (x) => t(`time.mark.${x}` as Key));
 </script>
 
+<TimeTypesNote {app} />
 <details class="timelegend" data-time-legend>
   <summary>{t('time.marks')}</summary>
   <div class="groups">
@@ -20,12 +24,18 @@
       <span class="gname">{categoryLabel(app.timeBook, group.category ?? '', app.lang) ?? group.category}:</span>
       {#each group.types as info (info.name)}
         <span class="item" data-time-legend-type={info.name}>
-          {#if MARKED_TYPES.has(info.name)}<b class="mark" aria-hidden="true">{t(`time.mark.${info.name}` as Key)}</b>{/if}
+          {#if mark(info.name) !== ''}<b class="mark" aria-hidden="true">{mark(info.name)}</b>{/if}
           {typeLabel(app.timeBook, info.name, app.lang)}
         </span>
       {/each}
     </span>
   {/each}
+  {#if unknown.length > 0}
+    <span class="group tc-unknown" data-time-legend-unknown>
+      <span class="swatch" aria-hidden="true"></span>
+      {#each unknown as type (type)}<span class="item">{typeWords(app.timeBook, type, app.lang, t('time.type.unknown'))}</span>{/each}
+    </span>
+  {/if}
   {#if study}
     <span class="group tc-study" data-time-legend-study>
       <span class="swatch" aria-hidden="true"></span>

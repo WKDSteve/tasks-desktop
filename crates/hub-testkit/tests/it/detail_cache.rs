@@ -243,16 +243,21 @@ async fn a_hub_that_holds_no_snapshot_keeps_nothing_and_fetches_no_scan_for_a_ta
     );
 }
 
-/// The `time_stats`, `time_by_path` and `time_entries` questions that reached the engine.
+/// The questions about the calendar entries and their types that reached the engine.
 fn time_calls(vault: &Path) -> usize {
-    ["time_stats", "time_by_path", "time_entries"]
-        .iter()
-        .map(|m| {
-            std::fs::read_to_string(vault.join(format!(".fake-calls-{m}")))
-                .map(|t| t.lines().count())
-                .unwrap_or(0)
-        })
-        .sum()
+    [
+        "time_stats",
+        "time_by_path",
+        "time_entries",
+        "time_type_list",
+    ]
+    .iter()
+    .map(|m| {
+        std::fs::read_to_string(vault.join(format!(".fake-calls-{m}")))
+            .map(|t| t.lines().count())
+            .unwrap_or(0)
+    })
+    .sum()
 }
 
 /// The figures and the entries of a window are held for the state of the vault, but the day files of the calendar
@@ -273,6 +278,7 @@ async fn the_figures_of_the_calendar_are_held_until_a_day_file_changes_outside_t
         "/api/tasks/time_stats?since=2026-12-01&until=2026-12-31",
         "/api/tasks/time_by_path?since=2026-12-01&until=2026-12-31",
         "/api/tasks/time_entries?since=2026-12-01&until=2026-12-31",
+        "/api/tasks/time_type_list",
     ];
     // The day file written above may still reach the watcher: asked until both are held, then counted.
     let deadline = Instant::now() + Duration::from_secs(15);

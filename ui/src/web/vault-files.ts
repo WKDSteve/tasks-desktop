@@ -60,9 +60,10 @@ export const MARKER_FILE = 'tasks-vault.json';
 
 /**
  * Files at the root of the vault that are read besides the task files (data classes, vault marker, area groups, the
- * repositories on GitHub whose commits a report links: tasks.nvim `commit_links`).
+ * repositories on GitHub whose commits a report links: tasks.nvim `commit_links`, the vault's own types of the calendar
+ * entries: `time_types`).
  */
-export const ROOT_FILES: ReadonlySet<string> = new Set(['areas.json', MARKER_FILE, 'area-groups.json', 'commit-links.json']);
+export const ROOT_FILES: ReadonlySet<string> = new Set(['areas.json', MARKER_FILE, 'area-groups.json', 'commit-links.json', 'time-types.json']);
 
 const SKIPPED_DIRS: ReadonlySet<string> = new Set(['node_modules']);
 

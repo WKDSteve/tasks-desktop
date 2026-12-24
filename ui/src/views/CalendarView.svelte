@@ -40,7 +40,7 @@
   import { foreignByDay } from '../lib/foreignCalendars';
   import { foreignOf } from '../lib/foreignCalendars.svelte';
   import TimeLegend from './TimeLegend.svelte';
-  import { bookOf, countsAsWork, entryColour, isStudy, LEARNING, LEARNING_TYPES, MARKED_TYPES, typeGroups, typeLabel, workMinutes } from '../lib/timeTypes';
+  import { bookOf, countsAsWork, entryColour, groupLabel, isStudy, LEARNING, LEARNING_TYPES, markOf as typeMark, offeredGroups, typeWords, workMinutes } from '../lib/timeTypes';
   import { GRIDS, minDrawnMinutes, openLineMinutes, type GridName } from '../lib/gridStep';
   import { calendarGrid, setCalendarGrid } from '../lib/calendarGrid.svelte';
   import { filterMeetings, meetingsByDay, NO_FILTER, placeSign, type MeetingFilter } from '../lib/timeGrid';
@@ -171,6 +171,8 @@
   const timeTypes = $derived(timeType === '' ? undefined : timeType === LEARNING ? LEARNING_TYPES : new Set([timeType]));
   const ofFilter = (x: { type: string }): boolean => timeTypes === undefined || timeTypes.has(x.type);
   const studyItems = $derived(studyDoc?.items ?? []);
+  /** The types on view: a hidden one among them is still named in the filter and the legend. */
+  const usedTypes = $derived(new Set([...(timeDoc?.items ?? []), ...studyItems].map((e) => e.type)));
   const allItems = $derived([...(timeDoc?.items ?? []), ...studyItems]);
   const timeLayout = $derived(
     layoutEntries([...(timeDoc?.items ?? []).filter(ofFilter), ...studyItems], days, undefined, minDrawnMinutes(calendarGrid(app)), openLineMinutes(calendarGrid(app))),
@@ -204,9 +206,9 @@
   const foreign = untrack(() => foreignOf(app));
   const foreignDays = $derived(foreignByDay(foreign.shown));
   /** The minutes of work of a day, as the engine counted them (the month shows this one sum). */
-  const workOf = (day: string): number => workMinutes(app.timeBook, sumsOf(timeSums, day));
-  const typeName = (type: string): string => typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
-  const markOf = (type: string): string => (MARKED_TYPES.has(type) ? t(`time.mark.${type}` as Key) : '');
+  const workOf = (day: string): number => workMinutes(app.timeBook, sumsOf(timeSums, day, app.timeBook));
+  const typeName = (type: string): string => typeWords(app.timeBook, type, app.lang, t('time.type.unknown'));
+  const markOf = (type: string): string => typeMark(app.timeBook, type, (x) => t(`time.mark.${x}` as Key));
   const near = (study: boolean): TimeNear | null => {
     const doc = study ? studyDoc : timeDoc;
     return doc === null ? null : { days, items: doc.items, study };
@@ -593,8 +595,8 @@
           <select bind:value={timeType} disabled={!showTime} data-calendar-time-type>
             <option value="">{t('time.filter.all')}</option>
             {#if app.canStudyTime}<option value={LEARNING}>{t('time.filter.learning')}</option>{/if}
-            {#each typeGroups(app.timeBook) as group (group.category ?? '')}
-              <optgroup label={t(`time.group.${group.category ?? 'other'}` as Key)}>
+            {#each offeredGroups(app.timeBook, timeType === '' ? usedTypes : new Set([...usedTypes, timeType])) as group (group.category ?? '')}
+              <optgroup label={groupLabel(app.timeBook, group.category, app.lang, (x) => t(`time.group.${x}` as Key))}>
                 {#each group.types as info (info.name)}<option value={info.name}>{typeName(info.name)}</option>{/each}
               </optgroup>
             {/each}
@@ -629,7 +631,7 @@
       </div>
     {/if}
     <ForeignCalendars {app} {days} items={timeDoc?.items ?? []} />
-    {#if (showTime || studyOn) && app.canTimeEntries}<TimeLegend {app} study={studyOn} />{/if}
+    {#if (showTime || studyOn) && app.canTimeEntries}<TimeLegend {app} study={studyOn} used={usedTypes} />{/if}
     {#if showGaps && mode === 'day' && showTime && canGaps}
       <Lazy {app} load={() => import('./TimeGaps.svelte')} extra={{ day: anchor, gaps: timeDoc?.gaps ?? [], loaded: timeRead === `${days[0]}..${days[days.length - 1]}` }} />
     {/if}

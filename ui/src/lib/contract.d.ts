@@ -38,6 +38,7 @@ export type TasksExport =
   | TimeEntries
   | TimeStats
   | TimeByPath
+  | TimeTypes
   | Reports
   | ReportDocument
   | RuleDocument
@@ -1403,7 +1404,7 @@ export type TimeEntries = Head & {
    */
   time_types: TimeTypeInfo[];
   /**
-   * The categories of the types (`work_time`, `break`, `absence`).
+   * The categories of the types: `work_time`, `break`, `absence`, then those of the vault (capability `time_custom_types`).
    */
   time_categories: TimeCategoryInfo[];
   /**
@@ -1430,7 +1431,7 @@ export type TimeEntries = Head & {
   incomplete: string[];
 };
 /**
- * The type of a calendar entry that is no meeting: `work` (proof of work time), `meeting`, `customer_call`, `internal_call`, `online_meeting`, `training` (further training), `online_training` and `administrative` (all seven count as work time), `break` (short break, counts as work time), `lunch_break` (does not), `away` (away from the work at hand), `absence` (with a `reason`; the older form), `pto`, `vacation`, `paid_absence` (these three lower the target), `unpaid` (does not), `travel`, `note`. A day file may hold another word (written by a newer engine): it is listed as it is, counts neither as work time nor against the target, and a reader shows it as unknown. New words may be added.
+ * The type of a calendar entry that is no meeting: `work` (proof of work time), `meeting`, `customer_call`, `internal_call`, `online_meeting`, `training` (further training), `online_training` and `administrative` (all seven count as work time), `break` (short break, counts as work time), `lunch_break` (does not), `away` (away from the work at hand), `absence` (with a `reason`; the older form), `pto`, `vacation`, `paid_absence` (these three lower the target), `unpaid` (does not), `travel`, `note`. A vault may have types of its own (`time-types.json`, capability `time_custom_types`): `time_types` of the document lists every type that is known. A day file may hold another word (written by a newer engine): it is listed as it is, counts neither as work time nor against the target, and a reader shows it as unknown. New words may be added.
  */
 export type TimeType = string;
 /**
@@ -1452,7 +1453,7 @@ export type TimeStats = Head & {
    */
   time_types: TimeTypeInfo[];
   /**
-   * The categories of the types (`work_time`, `break`, `absence`).
+   * The categories of the types: `work_time`, `break`, `absence`, then those of the vault (capability `time_custom_types`).
    */
   time_categories: TimeCategoryInfo[];
   reasons: string[];
@@ -1541,6 +1542,29 @@ export type TimeByPath = Head & {
     code: string;
     msg: string;
   }[];
+  incomplete: string[];
+};
+/**
+ * tasks.time_type_list: the types and categories of the calendar entries of the vault, built in and its own, and what its file `time-types.json` says itself, to change it with `time_type_set`, `time_type_remove`, `time_category_set` and `time_category_remove` (capability `time_types_edit`). Capability `time_type_list`.
+ */
+export type TimeTypes = Head & {
+  kind: "tasks.time_type_list";
+  rev: Rev;
+  digest: Digest;
+  /**
+   * The version of a file: `sha256:` and 16 hex digits of the hash of its bytes.
+   */
+  etag?: string;
+  time_types: TimeTypeInfo[];
+  time_categories: TimeCategoryInfo[];
+  own?: TimeTypesOwn;
+  /**
+   * The entries of the file that were left out, and why.
+   */
+  notes: string[];
+  /**
+   * Why the file cannot be used at all (then only the built-in ones are listed).
+   */
   incomplete: string[];
 };
 /**
@@ -2096,27 +2120,9 @@ export type TimeIcs = Head & {
   report: TimeIcsReport;
 };
 /**
- * A type the engine knows (see `TimeType`): the only ones `time_add`, `time_set` and an import take (an undo puts another word back, capability `time_restore`).
+ * A type the engine knows for this vault, built in or of its `time-types.json` (`time_types` lists them; see `TimeType`): the only ones `time_add`, `time_set` and an import take (an undo puts another word back, capability `time_restore`). A word pattern since capability `time_custom_types`: which words are known is for the engine to say, not for the schema.
  */
-export type TimeKnownType =
-  | "work"
-  | "meeting"
-  | "customer_call"
-  | "internal_call"
-  | "online_meeting"
-  | "training"
-  | "online_training"
-  | "administrative"
-  | "break"
-  | "lunch_break"
-  | "away"
-  | "absence"
-  | "pto"
-  | "vacation"
-  | "paid_absence"
-  | "unpaid"
-  | "travel"
-  | "note";
+export type TimeKnownType = string;
 /**
  * tasks.milestones: the milestones of the vault or of an area (`<area>/ROADMAP/milestones/`), each with its progress over its members. Capability `milestones`.
  */
@@ -3340,7 +3346,7 @@ export interface ContactEntry {
 export interface TimeTypeInfo {
   name: string;
   /**
-   * The category of the type (`work_time`, `break`, `absence`); absent for a type outside every category (`away`, `travel`, `note`).
+   * The category of the type (`work_time`, `break`, `absence`, or one of the vault, a row of `time_categories`); absent for a type outside every category (`away`, `travel`, `note`).
    */
   category?: string;
   /**
@@ -3352,6 +3358,18 @@ export interface TimeTypeInfo {
    */
   reduces_target?: boolean;
   label: TimeLabel;
+  /**
+   * A type of the vault (`time-types.json`), not of the engine (capability `time_custom_types`).
+   */
+  custom?: true;
+  /**
+   * The short sign of a type of the vault, 1 to 4 characters without a blank; untrusted text.
+   */
+  mark?: string;
+  /**
+   * Not to be offered for a new entry any more (the type or its category is hidden in `time-types.json`). Entries of it keep their name and effect, and a write still takes the word.
+   */
+  hidden?: true;
 }
 export interface TimeLabel {
   de: string;
@@ -3360,6 +3378,22 @@ export interface TimeLabel {
 export interface TimeCategoryInfo {
   name: string;
   label: TimeLabel;
+  /**
+   * A category of the vault (`time-types.json`), not of the engine (capability `time_custom_types`).
+   */
+  custom?: true;
+  /**
+   * What a category of the vault gives its types; a type may differ, so a reader takes the flags of the type (`time_types`). Absent for a built-in category.
+   */
+  counts_as?: "work" | "break" | "absence" | "none";
+  /**
+   * The colour place of a category of the vault; which colour it is, is the reader's.
+   */
+  colour?: number;
+  /**
+   * Not to be offered any more; its types say `hidden` too.
+   */
+  hidden?: true;
 }
 /**
  * One calendar entry that is no meeting (`<area>/TIME/<YYYY-MM-DD>.md`, one list line; capability `time_entries`): what was or is, without participants or notices. Its id is `<area>/<date>#<n>`, `n` its place in the day file: change it on the version of that file (`etag`).
@@ -3625,6 +3659,29 @@ export interface TimeByPathPoint {
   study: TimeByPathSum;
   total: TimeByPathSum;
   overlap: number;
+}
+/**
+ * What `time-types.json` says, as it is written there: a key that is not there is not given (the type then does as its category). Absent when the file cannot be used or something of it is left out: it is not written then, it is mended by hand first.
+ */
+export interface TimeTypesOwn {
+  types: {
+    name: string;
+    category: string;
+    label: TimeLabel;
+    mark?: string;
+    counts_as_work?: boolean;
+    reduces_target?: boolean;
+  }[];
+  categories: {
+    name: string;
+    label: TimeLabel;
+    counts_as: "work" | "break" | "absence" | "none";
+    colour?: number;
+  }[];
+  hidden: {
+    types: string[];
+    categories: string[];
+  };
 }
 /**
  * A report (`<area>/ROADMAP/reports/`) or reference work (`<area>/ROADMAP/nachschlagewerke/`). A file that does not follow the form is listed all the same.
@@ -4393,6 +4450,10 @@ export interface ResultEntry {
     | "time_set"
     | "time_remove"
     | "time_import"
+    | "time_type_set"
+    | "time_type_remove"
+    | "time_category_set"
+    | "time_category_remove"
     | "checklist_new"
     | "checklist_set"
     | "checklist_delete"
@@ -4471,6 +4532,7 @@ export interface ResultEntry {
      */
     xp?: number;
   };
+  affected?: TimeTypesAffected;
   /**
    * `time_add`, `time_set` with `point`: the learning point the entry names now (capability `time_point`). `changed`: the point got its key by this operation (a dry run: would get it), so the path file changed too and `changed_ids` names the path.
    */
@@ -4730,6 +4792,32 @@ export interface TimeImportReport {
   };
 }
 /**
+ * `time_type_set`, `time_category_set` that change what a type counts as, a dry run too: the entries it changes (capability `time_types_edit`); absent when no effect changes.
+ */
+export interface TimeTypesAffected {
+  entries: number;
+  /**
+   * A calendar day, YYYY-MM-DD.
+   */
+  since?: string;
+  /**
+   * A calendar day, YYYY-MM-DD.
+   */
+  until?: string;
+  /**
+   * The types that count otherwise, with or without entries.
+   */
+  types: string[];
+  /**
+   * What changes. `shared_minutes`: with which other entries a minute is counted once.
+   */
+  changes: ("counts_as_work" | "reduces_target" | "shared_minutes")[];
+  /**
+   * A day file could not be read whole: there may be more.
+   */
+  incomplete?: true;
+}
+/**
  * Progress over leaves, counted apart: learned, seen, dropped, open (blocked ones counted as open and once more as blocked).
  */
 export interface PathProgress3 {
@@ -4770,6 +4858,10 @@ export interface Inverse {
     | "time_add"
     | "time_set"
     | "time_remove"
+    | "time_type_set"
+    | "time_type_remove"
+    | "time_category_set"
+    | "time_category_remove"
     | "checklist_new"
     | "checklist_set"
     | "checklist_delete"

@@ -49,9 +49,6 @@ export const FALLBACK_BOOK: TimeBook = {
   ],
 };
 
-/** The names of the fallback types, in the engine's order (what a file of another program may name). */
-export const TIME_TYPES: readonly string[] = FALLBACK_BOOK.types.map((x) => x.name);
-
 /** The lists of an answer of the engine, or the fallback when it sends none. */
 export function bookOf(doc: { time_types?: readonly TimeTypeInfo[]; time_categories?: readonly TimeCategoryInfo[] } | null | undefined): TimeBook {
   if (doc?.time_types === undefined || doc.time_types.length === 0) return FALLBACK_BOOK;
@@ -73,6 +70,27 @@ export function typeLabel(book: TimeBook, name: string, lang: string): string | 
 export function categoryLabel(book: TimeBook, name: string, lang: string): string | null {
   const label = book.categories.find((x) => x.name === name)?.label;
   return label === undefined ? null : lang === 'de' ? label.de : label.en;
+}
+
+/**
+ * The words of a type wherever an entry is named: its label, or for a word the engine did not list (a type that was taken
+ * out of `time-types.json`) `unknown` with that word, so that the entry stays readable.
+ */
+export const typeWords = (book: TimeBook, name: string, lang: string, unknown: string): string => typeLabel(book, name, lang) ?? `${unknown}: ${name}`;
+
+/** What the built-in categories count as; one of the vault says it itself (`counts_as`). */
+const COUNTS_AS: ReadonlyMap<string, string> = new Map([
+  ['work_time', 'work'],
+  ['break', 'break'],
+  ['absence', 'absence'],
+]);
+
+/** The type is an absence: a type of a category that counts as one, built in or of the vault, and no work time itself. */
+export function isAbsence(book: TimeBook, name: string): boolean {
+  const info = infoOf(book, name);
+  if (info?.category === undefined || info.counts_as_work === true) return false;
+  const row = book.categories.find((c) => c.name === info.category);
+  return (row?.counts_as ?? COUNTS_AS.get(info.category)) === 'absence';
 }
 
 /** The minutes of the type count as work time (the engine's flag, per type). */
@@ -100,12 +118,38 @@ export function typeGroups(book: TimeBook): TypeGroup[] {
 }
 
 /**
- * The class that gives an entry its colour: one colour per category (`--time-<category>` in `palette.css`), a type
- * outside every category its own; the types of a category differ by their mark, not by their colour.
+ * The groups to choose from: without the types that are hidden in `time-types.json`, except those of `used` (an entry on
+ * view, the entry being edited), which must stay named.
+ */
+export function offeredGroups(book: TimeBook, used: ReadonlySet<string> = new Set()): TypeGroup[] {
+  return typeGroups({ ...book, types: book.types.filter((x) => x.hidden !== true || used.has(x.name)) });
+}
+
+/**
+ * The name over a group of the choice: the word of the page for a built-in category and for the rest (`word`, asked with
+ * the category or `other`), the label of the file for one of the vault.
+ */
+export function groupLabel(book: TimeBook, category: string | null, lang: string, word: (name: string) => string): string {
+  if (category === null) return word('other');
+  return COUNTS_AS.has(category) ? word(category) : (categoryLabel(book, category, lang) ?? category);
+}
+
+/** The colour places a category of the vault can name (the engine's `MAX_COLOUR`), `--time-place-<n>` in `timeColours.css`. */
+export const COLOUR_PLACES = 12;
+
+/**
+ * The class that gives an entry its colour: one colour per category (`timeColours.css`), a type outside every category its
+ * own; the types of a category differ by their mark, not by their colour. A category of the vault has the colour of the
+ * place it names, a neutral one without; the class is made of the number, never of a word of the file.
  */
 export function colourClass(book: TimeBook, name: string): string {
   const info = infoOf(book, name);
   if (info === undefined) return 'tc-unknown';
+  const row = info.category === undefined ? undefined : book.categories.find((c) => c.name === info.category);
+  if (row?.custom === true) {
+    const place = row.colour;
+    return place !== undefined && Number.isInteger(place) && place >= 1 && place <= COLOUR_PLACES ? `tc-place-${place}` : 'tc-own';
+  }
   return `tc-${info.category ?? info.name}`;
 }
 
@@ -125,7 +169,17 @@ export const LEARNING = '+learning';
 export const LEARNING_TYPES: ReadonlySet<string> = new Set(['training', 'online_training']);
 
 /**
- * The types that carry a mark (a letter in the block, the month cell and the legend): the marks are words of the page
+ * The mark of a type, or '' for one without: a type of the vault has the one of its definition, a built-in one the word of
+ * the page (`word`, asked with the name of the type).
+ */
+export function markOf(book: TimeBook, name: string, word: (name: string) => string): string {
+  const info = infoOf(book, name);
+  if (info?.custom === true) return info.mark ?? '';
+  return MARKED_TYPES.has(name) ? word(name) : '';
+}
+
+/**
+ * The built-in types that carry a mark (a letter in the block, the month cell and the legend): the marks are words of the page
  * (`time.mark.<type>`, one per language, none twice in a view). `work` is the plain type of its category and has none.
  */
 export const MARKED_TYPES: ReadonlySet<string> = new Set([

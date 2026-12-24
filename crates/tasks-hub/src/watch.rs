@@ -60,6 +60,10 @@ pub const AREA_GROUPS_FILE: &str = "area-groups.json";
 /// (tasks.nvim `commit_links.FILE`): a change changes the links of an open report.
 pub const COMMIT_LINKS_FILE: &str = "commit-links.json";
 
+/// The file of the vault root with the types and categories of the calendar entries that are the vault's own
+/// (tasks.nvim `time_types.FILE`): a change changes the names and the figures of entries nobody touched.
+pub const TIME_TYPES_FILE: &str = "time-types.json";
+
 /// The folder that holds the engine's claims (tasks.nvim `claims.DIR`): in the shared git folder, or in the vault root.
 pub const CLAIMS_DIR: &str = ".claims";
 
@@ -237,16 +241,18 @@ pub fn touches_backlog(event: &Event, bases: &[PathBuf]) -> bool {
 }
 
 /// Is a change at this path one of the calendar entries (`<area>/TIME/<YYYY-MM-DD>.md`, one file per day, those of the
-/// private study time in `<area>/STUDY/`, or either folder of an area as a whole)? They are in no `rev` of the engine:
+/// private study time in `<area>/STUDY/`, or either folder of an area as a whole), or the file of their types
+/// ([`TIME_TYPES_FILE`])? They are in no `rev` of the engine:
 /// a day file written or removed outside the hub (Neovim, the CLI, a sync, a test) leaves the state of the vault as it
 /// was, while the hub holds the figures and the entries of a window for that state (`time_stats`, `time_entries`,
-/// `time_by_path`). The hub counts such changes and holds those answers for one count ([`start`], `times`).
+/// `time_by_path`, `time_type_list`). The hub counts such changes and holds those answers for one count ([`start`], `times`).
 #[must_use]
 pub fn time_file(relative: &Path, entry: impl FnOnce() -> Entry) -> bool {
     let Some(parts) = parts_of(relative) else {
         return false;
     };
     match parts.as_slice() {
+        [TIME_TYPES_FILE] => true,
         [area, "TIME" | "STUDY"] => !area.starts_with('.') && entry() != Entry::File,
         [area, "TIME" | "STUDY", name] => {
             !area.starts_with('.') && is_markdown(name) && !ignored_name(name)
@@ -1025,9 +1031,12 @@ mod tests {
             "ALL/TIME/2026-01-01.md",
             "lib.nvim/TIME/UPPER.MD",
             "lib.nvim/STUDY/2026-12-15.md",
+            // The types of the entries: what a day counts depends on it.
+            "time-types.json",
         ] {
             assert!(time_file(Path::new(yes), || Entry::File), "{yes}");
         }
+        assert!(time_file(Path::new("time-types.json"), || Entry::Gone));
         // The folder of an area removed or moved as a whole; a file of that name is no folder of entries.
         assert!(time_file(Path::new("lib.nvim/TIME"), || Entry::Gone));
         assert!(time_file(Path::new("lib.nvim/TIME"), || Entry::Folder));
@@ -1037,6 +1046,8 @@ mod tests {
         for no in [
             "TIME",
             "TIME/2026-12-15.md",
+            "lib.nvim/time-types.json",
+            "time-types.json.tmp",
             "lib.nvim/TIME/2026-12-15.md~",
             "lib.nvim/TIME/notes.txt",
             "lib.nvim/TIME/2026/2026-12-15.md",

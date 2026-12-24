@@ -21,7 +21,7 @@
   import SourceIcon from './SourceIcon.svelte';
   import { drawnEnd, emptyForm, formOf, hoursText, isOpen, layoutEntries, lineAbove, spanWords, sumsOf, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
   import { coverWords } from '../lib/coverWords';
-  import { entryColour, isStudy, MARKED_TYPES, typeLabel, workMinutes } from '../lib/timeTypes';
+  import { entryColour, isStudy, markOf as typeMark, typeWords, workMinutes } from '../lib/timeTypes';
   import { lineOf, minDrawnMinutes, openLineMinutes, pxPerHour, stepOf } from '../lib/gridStep';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { translate, type Key } from '../lib/i18n';
@@ -139,9 +139,9 @@
   /** How tall a block has to be, in px, for its link to stand in it below a line of its text. */
   const LINK_FITS = 44;
   const foreignLaneOf = (day: string): string => ((foreignLayout.timed.get(day)?.length ?? 0) === 0 ? '0%' : blocksOnDay(day).length > 0 ? '22%' : '40%');
-  const typeName = (type: string): string => typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
+  const typeName = (type: string): string => typeWords(app.timeBook, type, app.lang, t('time.type.unknown'));
   /** The mark of a type (a letter that tells the types of one colour apart), none for the plain ones. */
-  const markOf = (type: string): string => (MARKED_TYPES.has(type) ? t(`time.mark.${type}` as Key) : '');
+  const markOf = (type: string): string => typeMark(app.timeBook, type, (x) => t(`time.mark.${x}` as Key));
   const entryLabel = (e: TimeEntryItem): string => {
     const what = e.reason ? `${typeName(e.type)} (${t(`time.reason.${e.reason}` as Key)})` : typeName(e.type);
     const when = e.all_day ? t('time.form.all_day') : spanWords(e, t('time.open'), t('time.open_start'));
@@ -153,7 +153,7 @@
   const marksOf = (e: TimeEntryItem): string => [isStudy(e) ? t('time.mark.study') : '', markOf(e.type)].map((m) => (m === '' ? '' : `${m} `)).join('');
   /** The sums under the name of a day: in a week the work only, in a day every type. */
   const sumsShown = (day: string): TimeSum[] => {
-    const all = sumsOf(timeSums, day);
+    const all = sumsOf(timeSums, day, app.timeBook);
     if (single) return all;
     // the types that count as work time (the engine's flag per type) are one line, "Work"
     const minutes = workMinutes(app.timeBook, all);

@@ -8,13 +8,14 @@ import { competenceTexts } from './competenceTexts';
 import { evidenceTexts } from './evidenceTexts';
 import { learnScopeTexts } from './learnScopeTexts';
 import { worktimeFigureTexts } from './worktimeFigureTexts';
+import { timeTypesTexts } from './timeTypesTexts';
 import { worktimeTexts } from './worktimeTexts';
 import { timeExportTexts } from './timeExportTexts';
 import { foreignTexts } from './foreignTexts';
 import { answerTexts } from './answerTexts';
 import { pendingAttachmentsTexts } from './pendingAttachmentsTexts';
 
-const ALL: Record<string, ChunkTexts<string>> = { badges: badgeTexts, rewards: rewardTexts, competences: competenceTexts, evidence: evidenceTexts, learnScope: learnScopeTexts, worktime: worktimeTexts, worktimeFigures: worktimeFigureTexts, timeExport: timeExportTexts, foreign: foreignTexts, answer: answerTexts, pendingAttachments: pendingAttachmentsTexts };
+const ALL: Record<string, ChunkTexts<string>> = { badges: badgeTexts, rewards: rewardTexts, competences: competenceTexts, evidence: evidenceTexts, learnScope: learnScopeTexts, worktime: worktimeTexts, worktimeFigures: worktimeFigureTexts, timeExport: timeExportTexts, timeTypes: timeTypesTexts, foreign: foreignTexts, answer: answerTexts, pendingAttachments: pendingAttachmentsTexts };
 
 describe('chunkTexts', () => {
   it('fills placeholders and falls back to the words of the page', () => {

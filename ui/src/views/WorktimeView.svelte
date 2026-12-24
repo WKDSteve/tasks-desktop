@@ -16,7 +16,7 @@
   import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries } from '../lib/timeEntries';
   import ForeignCalendars from './ForeignCalendars.svelte';
   import TimeLegend from './TimeLegend.svelte';
-  import { categoryLabel, countsAsWork, infoOf, typeLabel } from '../lib/timeTypes';
+  import { categoryLabel, countsAsWork, isAbsence, typeWords } from '../lib/timeTypes';
   import { minDrawnMinutes, openLineMinutes, stepOf } from '../lib/gridStep';
   import { endNow, LUNCH_MAX, LUNCH_MIN, lunchBreak, lunchMinutesOf, openEnd, runningAt } from '../lib/timeEnd';
   import { lunchLength, setLunchLength } from '../lib/lunchLength.svelte';
@@ -106,8 +106,8 @@
   function absencesOf(day: string): string[] {
     const row = dayRows.get(day);
     if (!row) return [];
-    // an absence of every type of the category `absence` (PTO, vacation, ... and the older `absence` with its reason)
-    const absent = (type: string): boolean => infoOf(app.timeBook, type)?.category === 'absence';
+    // an absence of every type that counts as one (PTO, vacation, the older `absence` with its reason, those of the vault)
+    const absent = (type: string): boolean => isAbsence(app.timeBook, type);
     const name = (type: string, reason: string | undefined): string =>
       type === 'absence' ? (reason ? t(`time.reason.${reason}` as Key) : typeWord('absence')) : typeWord(type);
     const names = [
@@ -236,6 +236,8 @@
   const PLAN_OPENS_AT = 8 * 60;
   // A tag chosen in the statistics cuts the plan to its entries; the sums of the days are of all of them, so they go.
   let onlyTag = $state<string | null>(null);
+  /** The types on view, in the figures and in the plan: a hidden one among them is still named in the legend. */
+  const usedTypes = $derived(new Set([...(stats?.totals ?? []), ...(planDoc?.items ?? [])].map((x) => x.type)));
   const planItems = $derived((planDoc?.items ?? []).filter((e) => onlyTag === null || e.tags.includes(onlyTag)));
   /** A tag of the statistics: with no plan open it opens one over the week or the month, at a day of the counted ones. */
   function pickTag(tag: string | null, days: { from: string; to: string }): void {
@@ -325,7 +327,7 @@
     return { entry: last, end: endNow(last.date, last.start, at), running: running !== undefined };
   };
   const ending = $derived((void minute, endingNow()));
-  const typeWord = (type: string): string => typeLabel(app.timeBook, type, app.lang) ?? t('time.type.unknown');
+  const typeWord = (type: string): string => typeWords(app.timeBook, type, app.lang, t('time.type.unknown'));
   const endingName = (e: TimeEntryItem): string => e.title || typeWord(e.type);
   const takeEnd = (): void => {
     const now = endingNow();
@@ -563,7 +565,7 @@
       </section>
     {/if}
 
-    <TimeLegend {app} />
+    <TimeLegend {app} used={usedTypes} />
     <details class="table" bind:open={figuresOpen} data-worktime-figures>
       <summary>{t('worktime.figures')}</summary>
       <Lazy

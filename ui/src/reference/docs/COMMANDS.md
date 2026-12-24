@@ -408,7 +408,7 @@ you gave it, and any other id in the form `setup({ links })` asks for -- `plain`
 `"[[2026-09-01_a]]"`, which Obsidian finds in `Backlog/`) and `"[[lib.nvim/ROADMAP/tasks/a|lib.nvim/a]]"` (the
 path, which Obsidian resolves, with the id as alias) when it is not. The same rule holds for `:Tasks new` (`after=`,
 `plan=`), the dashboard's assign (`P`), a move to another area (a bare `[[slug]]` still fits and is kept, an
-`[[old-area/slug]]` is rewritten) and `done --unblock` (it only sets the status: no reference is rewritten). The
+`[[old-area/slug]]` is rewritten) and `done --unblock` (it sets the status and takes finished tasks out of `blocked_by`: no other reference is rewritten). The
 headless CLI has no `setup`: `TASKS_LINKS=wikilink` switches it there. Neovim reads it too as long as `setup()` names
 no `links`; a `links` given to `setup()` (also `"plain"`) wins.
 
@@ -922,10 +922,13 @@ An existing target keeps its own tags (only the points, `after` and the claim no
 tags of its members. The points go to the end of the target's `## Akzeptanz` (made when it has none). Test sheets in
 the repos name a task by its id (`task = "<area>/<slug>"`), which the command cannot read: `--dry-run` and the run print
 one `search-repos` line per member with the `git grep` to run before the member is gone.
-`--force --note=<why>` passes the foreign claim and the hard blocker only, never silently: it needs the note, and the note goes into the target
+`--force --note=<why>` passes the foreign claim, the hard blocker and a changed acceptance (below) only, never silently: it needs the note, and the note goes into the target
 (`Fremder Claim von <owner> ... übergangen`). The same call again continues one that stopped half way (the acceptance
 stands in the target before a member is finished, members already in it are not added twice, one that is finished is
-skipped, a round made by the first call is found by its title). Output: `created`/`appended`, `repointed`, `closed`,
+skipped, a round made by the first call is found by its title, the plans of all of them get the note they still miss). A
+member whose acceptance changed after it was copied into the target is refused, since finishing it would lose the
+change: make both the same, delete its block in the target (it is added again), or keep the target's with `--force
+--note=`; boxes ticked in the target meanwhile are no such change. Output: `created`/`appended`, `repointed`, `closed`,
 `noted` lines and a last `merge` line; exit 1 for a refusal or a stop, 2 for wrong arguments.
 
 ### `:Tasks waits [<area>|all]` and `:Tasks release <key> [--dry-run] [--yes]`
@@ -1391,7 +1394,7 @@ title), makes the meeting through the write door and opens it at its agenda. `cl
 [--result=]` marks it done (at any time; the message says when it has no result). The headless
 twins: `tasks meeting new|set|close|followups|attend|show|parse` and `tasks meetings`.
 
-### `:Tasks time [<area>]`, `time add`, `time end`
+### `:Tasks time [<area>]`, `time add`, `time end`, `time types`
 
 The calendar entries that are no meetings (`<area>/TIME/<day>.md`, [Calendar entries](ENGINE.md#calendar-entries-time))
 in the editor:
@@ -1403,9 +1406,14 @@ in the editor:
 - `:Tasks time add <area> <time> [<type>[/<reason>]] [<title...>] [--date=] [--tags=a,b] [--calendar=]` adds one, today
   or on `--date=`. The time is `HH:MM-HH:MM`, `HH:MM-` (an open entry), `-HH:MM`, `all-day`, or `now`, which begins an
   open entry at this minute: `:Tasks time add Zeit now work Report`. Is the first word after the time no type, every word
-  is the title and the type is picked from the list of the engine (`time_types`).
+  is the title and the type is picked from the list of the engine (`time_types`): the built-in types and the
+  [own ones of the vault](ENGINE.md#own-types-of-a-vault-time-typesjson), without the hidden ones.
 - `:Tasks time end [<area>] [--time=HH:MM]` ends the open entry of the last 7 days, now or at `--time=`; with several it
   asks which. One of an earlier day needs `--time=`.
+- `:Tasks time types` lists the types and categories; the one picked can be hidden, and one of the vault changed or
+  removed, `+ new type` and `+ new category` make one
+  ([own types](ENGINE.md#own-types-of-a-vault-time-typesjson)). When entries would count otherwise afterwards it says how
+  many and asks first.
 
 Every write goes through the write door (`time_add`, `time_set`). Changing and removing an entry, the figures and the
 calendar files are headless ([`tasks time`](#headless-time)); in the editor the day file is a Markdown file like any other.
@@ -1525,6 +1533,15 @@ The calendar entries that are no meetings (`<area>/TIME/<day>.md`, [Calendar ent
   training --calendar=study --path=Learning/rust-basics --point=#3`.
 - `tasks time remove <area>/<YYYY-MM-DD>#<n> [--dry-run]` removes one (`time_remove`; the place `n` as `time list`
   names it).
+- `tasks time types [--format=json]` lists the types and categories, a line each: `type` or `category`, the name, the
+  labels, then what holds (`in=<category>`, `work`, `lowers-target`, `counts-as=`, `own`, `hidden`).
+- `tasks time type add|set|remove <name> [--category=] [--label-de=] [--label-en=] [--mark=] [--counts-as-work=yes|no]
+  [--reduces-target=yes|no] [--hidden=yes|no] [--at=<n>] [--dry-run]` and `tasks time category add|set|remove <name>
+  [--counts-as=work|break|absence|none] [--label-de=] [--label-en=] [--colour=1..12] [--hidden=yes|no] [--at=<n>]
+  [--dry-run]` write the [own types](ENGINE.md#own-types-of-a-vault-time-typesjson) of the vault: `tasks time category
+  add volunteering --counts-as=none --label-de=Ehrenamt --label-en=Volunteering`, then `tasks time type add club
+  --category=volunteering --label-de=Verein --label-en=Club`. An empty value takes a field away, a built-in one takes only
+  `--hidden=`, what is used is not removed. A `note:` line on stderr says how many entries count otherwise.
 - `tasks time import <file> --area=<area> [--dry-run] [--format=json]` imports a `time-blocks/1` file
   (`time_import`): one line per day (`+added ~replaced -removed =unchanged kept n`), a `conflict:` line on stderr for
   each entry changed by hand that the import left. Exit 1 when a day failed.

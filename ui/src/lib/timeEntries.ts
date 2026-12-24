@@ -5,7 +5,7 @@
 // the engine's word. Pure.
 
 import type { TimeEntryItem, TimeSum } from './contract';
-import { FALLBACK_BOOK, infoOf, isStudy, TIME_TYPES, type TimeBook } from './timeTypes';
+import { FALLBACK_BOOK, infoOf, isAbsence, isStudy, type TimeBook } from './timeTypes';
 
 /** The reasons of an absence (`time_entries.REASONS`). */
 export const TIME_REASONS = ['vacation', 'sick', 'holiday', 'comp_time'] as const;
@@ -223,7 +223,7 @@ export function holdsOpen(doc: { open?: true; totals?: readonly { open?: true }[
  */
 function coverGroup(book: TimeBook, type: string): string | null {
   const info = infoOf(book, type);
-  if (type === 'note' || info?.category === 'absence') return null;
+  if (type === 'note' || isAbsence(book, type)) return null;
   return info?.counts_as_work === true ? 'work_time' : (info?.category ?? type);
 }
 
@@ -323,10 +323,10 @@ export function nextStart(placed: readonly PlacedEntry[], selfId: string | null,
 }
 
 /** The sums of one day, the engine's, in the order of the types (a type it does not list comes last). */
-export function sumsOf(sums: readonly TimeSum[], day: string): TimeSum[] {
+export function sumsOf(sums: readonly TimeSum[], day: string, book: TimeBook = FALLBACK_BOOK): TimeSum[] {
   const order = (t: string): number => {
-    const i = TIME_TYPES.indexOf(t);
-    return i < 0 ? TIME_TYPES.length : i;
+    const i = book.types.findIndex((x) => x.name === t);
+    return i < 0 ? book.types.length : i;
   };
   return sums.filter((s) => s.date === day).sort((a, b) => order(a.type) - order(b.type));
 }

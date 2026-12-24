@@ -102,6 +102,26 @@ test('the time per learning path is asked with the window of time_stats and pass
   assert.equal(calls.length, 1);
 });
 
+test('the types of the calendar entries are a read without parameters', async () => {
+  const calls = [];
+  const api = createWebHub({
+    version: '9.9.9',
+    build: null,
+    pinned: { engine: null, lib: null },
+    async call(method, request) {
+      calls.push([method, request === null ? null : JSON.parse(request)]);
+      return { text: JSON.stringify({ kind: 'tasks.time_type_list', time_types: [] }), code: null };
+    },
+  });
+  const answer = await api.fetch('/api/tasks/time_type_list');
+  assert.equal(answer.status, 200);
+  assert.equal((await answer.json()).kind, 'tasks.time_type_list');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], 'time_type_list');
+  assert.equal((await api.fetch('/api/tasks/time_type_list?since=2026-12-01')).status, 400);
+  assert.equal(calls.length, 1);
+});
+
 test('the time operations pass the shape check of ops', () => {
   for (const op of ['time_add', 'time_set', 'time_remove', 'time_import']) {
     const checked = checkOpsRequest(JSON.stringify({ schema: 1, ops: [{ op }] }));

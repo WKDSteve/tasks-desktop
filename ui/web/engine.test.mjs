@@ -357,6 +357,14 @@ test('the edge cases of a real vault answer as nvim does, for every read method 
   const spike = JSON.parse(e.call('report', JSON.stringify({ params: { id: 'edge.nvim/2026-01-05_spike' } }), { root: ROOT }).text);
   const commit = (spike.refs ?? []).find((r) => r.kind === 'commit');
   assert.equal(commit?.url, 'https://github.com/octo-org/Lib.nvim/commit/0123abc', JSON.stringify(spike.refs));
+  // it reads time-types.json too: the own type of an entry has its name, the wrong one is said, as nvim says it
+  const days = JSON.stringify({ since: '2026-01-08', until: '2026-01-08' });
+  for (const method of ['time_entries', 'time_stats']) check(method, days);
+  check('time_type_list');
+  const types = JSON.parse(e.call('time_type_list', null, { root: ROOT }).text);
+  assert.ok(types.time_types, JSON.stringify(types).slice(0, 600));
+  assert.equal(types.time_types.at(-1).name, 'club');
+  assert.equal(types.notes.length, 1, JSON.stringify(types.notes));
   // the activity of the edge vault: days that are none, finished files without a day, CRLF heads (by week: some years)
   for (const [method, params] of ACTIVITY_CASES) check(method, params);
   check('activity', JSON.stringify({ since: '2020-01-01', until: '2026-12-31', by: 'week' }));

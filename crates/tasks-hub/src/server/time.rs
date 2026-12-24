@@ -237,6 +237,28 @@ pub(super) async fn time_by_path(
     }
 }
 
+/// `GET /api/tasks/time_type_list`: the types and categories of the calendar entries, those of the vault's own
+/// `time-types.json` among them, and what of that file does not hold (`tasks.time_type_list`). A read without
+/// parameters, held until the watcher sees a change of that file or of a day file. Not for a paired phone.
+pub(super) async fn time_type_list(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    if is_device(caller.as_deref()) {
+        return not_for_devices();
+    }
+    if let Some(response) = no_query(query.as_deref()) {
+        return response;
+    }
+    let seen = st.rt().time_seen.load(std::sync::atomic::Ordering::Relaxed);
+    let key = format!("time_type_list {seen}");
+    match ask_held(&st, false, &key, Calls::TimeTypeList, None).await {
+        Ok(text) => json_response(StatusCode::OK, text, None),
+        Err(response) => response,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -128,6 +128,13 @@ describe('the sums of a day', () => {
     );
     expect(sums.map((s) => s.type)).toEqual(['work', 'away']);
   });
+
+  it('with those of the vault in the order of the lists of the engine', () => {
+    const row = (type: string) => ({ date: '2026-12-01', type, minutes: 30, days: 0, count: 1 });
+    const info = (name: string) => ({ name, label: { de: name, en: name } });
+    const book = { types: [info('zumba'), info('club'), info('work')], categories: [] };
+    expect(sumsOf([row('gone'), row('work'), row('club'), row('zumba')], '2026-12-01', book).map((s) => s.type)).toEqual(['zumba', 'club', 'work', 'gone']);
+  });
 });
 
 describe('the form of an entry', () => {

@@ -77,6 +77,7 @@ import type {
   TimeEntries,
   TimeByPath,
   TimeStats,
+  TimeTypes,
   TimeEntryItem,
   TimeImportReport,
   View as SavedView,
@@ -2683,6 +2684,16 @@ export class App {
     const book = bookOf(doc);
     if (book !== this.timeBook && JSON.stringify(book) !== JSON.stringify(this.timeBook)) this.timeBook = book;
     return doc;
+  }
+
+  /** The engine lists the types without an entry, and says what of `time-types.json` does not hold. */
+  get canTimeTypes(): boolean {
+    return this.canTimeEntries && this.can('time_type_list');
+  }
+
+  /** The types and categories of the entries (`tasks.time_type_list`), kept as the page's (`timeBook`). */
+  timeTypes(signal?: AbortSignal): Promise<TimeTypes> {
+    return this.env.hub.timeTypes(signal).then((doc) => this.learnTimeBook(doc));
   }
 
   /** The engine sums the entries: the view Worktime. */
