@@ -9,6 +9,8 @@ import App from './App.svelte';
 vi.mock('./lib/logo', () => ({ logo: '' }));
 import { make, snapshot } from './lib/appDouble';
 import { task } from './lib/fixtures';
+// The page loads this part on demand. Read here, its compile (seconds beside other work) is no part of a test's time.
+import './views/StatsView.svelte';
 
 let page: ReturnType<typeof mount> | undefined;
 let made: ReturnType<typeof make> | undefined;
