@@ -9,15 +9,6 @@ onlyBuiltDependencies: []
 # versions had. It is a build-time tool, never in the shipped bundle.
 trustPolicyExclude:
   - chokidar@4.0.3
-# One audit advisory left out (2026-11-17): GHSA-fc5q-39xc-vjpf, picomatch ReDoS
-# through repeated extglobs, every version <=4.0.7, no fixed version published.
-# picomatch is reached only through devDependencies (svelte-check>fdir, vite,
-# vitest, vite-plugin-svelte): build and test tools that read our own globs,
-# never in the hub or the shipped page. Remove once picomatch is fixed (task in
-# tasks-vault: tasks-desktop/ausnahme-ghsa-fc5q-39xc-vjpf-entfernen-sobald-picomatch-gefi).
-auditConfig:
-  ignoreGhsas:
-    - GHSA-fc5q-39xc-vjpf
 # Every `pnpm <script>` first checks that package.json and the lockfile agree. That the installed kit is the one of the
 # lockfile (a pull raised a pin, nobody ran `pnpm install`) is not part of it: tools/check-installed-kit.mjs before
 # check, test and build.
