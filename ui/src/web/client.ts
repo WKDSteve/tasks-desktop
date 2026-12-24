@@ -14,6 +14,8 @@ export interface PortLike {
   /** `transfer`: buffers that move to the worker instead of being copied (`Worker.postMessage`). */
   postMessage(message: WorkerRequest, transfer?: Transferable[]): void;
   onmessage: ((event: { data: WorkerReply }) => void) | null;
+  /** The script did not start, or threw outside of an answer. */
+  onerror?: ((event: { message?: string }) => void) | null;
 }
 
 interface Pending {
@@ -34,6 +36,8 @@ export class WorkerClient {
   constructor(port: PortLike) {
     this.port = port;
     port.onmessage = (event) => this.receive(event.data);
+    // Nobody answers what waits when the worker's script does not run: without this `init` would wait for ever.
+    port.onerror = (event) => this.rejectAll(new Error(`the worker failed: ${event.message || 'no reason given'}`));
   }
 
   private receive(reply: WorkerReply): void {
@@ -135,15 +139,19 @@ export class WorkerClient {
     if (reply.type !== 'accepted') throw new Error(`unexpected reply ${reply.type}`);
   }
 
+  private rejectAll(error: Error): void {
+    for (const waiting of this.pending.values()) waiting.reject(error);
+    this.pending.clear();
+    this.starting?.reject(error);
+    this.starting = null;
+  }
+
   /** Reject everything that waits, and ask nothing more. */
   close(): void {
     this.closed = true;
-    const gone = new Error('the worker is closed');
-    for (const waiting of this.pending.values()) waiting.reject(gone);
-    this.pending.clear();
-    this.starting?.reject(gone);
-    this.starting = null;
+    this.rejectAll(new Error('the worker is closed'));
     this.port.onmessage = null;
+    this.port.onerror = null;
   }
 }
 

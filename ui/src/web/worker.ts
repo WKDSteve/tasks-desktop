@@ -113,7 +113,11 @@ export function startWorker(scope: Scope, options: WorkerOptions = {}): void {
           // A new mount replaces the vault of the old root too: two vaults never lie in the VM side by side.
           // The new mount is made first: a root that is refused must leave the vault that is there as it is.
           const next = new VaultMount(e.fs, msg.root);
-          if (vault && vault.root !== msg.root) vault.load(new Map());
+          // From here on there is no vault until the new one is whole: a mount that stops half way leaves an error behind
+          // every later question, never a list of changes in which the files that did not get in read as removed.
+          const before = vault;
+          vault = null;
+          if (before && before.root !== msg.root) before.load(new Map());
           next.load(new Map(Object.entries(msg.files)));
           vault = next;
           post({ type: 'mounted', id: msg.id, files: Object.keys(msg.files).length, ms: Math.round(performance.now() - t0) });

@@ -166,6 +166,20 @@ test('a path that leaves the vault, or a root outside the VM, is refused and mou
   assert.ok(JSON.parse((await client.call('list', null, { root: ROOT })).text).items.length > 1);
 });
 
+test('after a mount that stopped half way no question tells files as removed, until the next whole mount', async () => {
+  const client = await ready();
+  // The second path needs a folder where the first one is a file: the mount stops in the middle.
+  const broken = new Map([['A/x.md', new Uint8Array(1)], ['A/x.md/y.md', new Uint8Array(1)]]);
+  for (const root of [ROOT, '/other']) {
+    await assert.rejects(client.mount(root, broken), root);
+    await assert.rejects(client.changes(), /no vault is mounted/, root);
+    await assert.rejects(client.pendingFiles(), /no vault is mounted/, root);
+    await assert.rejects(client.accept({ added: [], modified: [], removed: [], removedDirs: [] }), /no vault is mounted/, root);
+    await client.mount(ROOT, vaultFiles());
+    assert.deepEqual(await client.changes(), { added: [], modified: [], removed: [], removedDirs: [] }, root);
+  }
+});
+
 test('before init every question is refused by name, and a closed client asks nothing', async () => {
   const early = new WorkerClient(pair());
   await assert.rejects(early.call('hello', null, { root: ROOT }), /not started/);
@@ -180,6 +194,17 @@ test('close rejects what is still waiting', async () => {
   const waiting = silent.call('hello', null, { root: ROOT });
   silent.close();
   await assert.rejects(waiting, /closed/);
+});
+
+test('a worker that does not start, or fails, rejects what waits instead of leaving it waiting', async () => {
+  const port = { onmessage: null, postMessage() {} };
+  const client = new WorkerClient(port);
+  const waiting = [client.init(INIT()), client.call('list', null, { root: ROOT })];
+  assert.equal(typeof port.onerror, 'function', 'the client listens for the failure');
+  port.onerror({ message: 'SyntaxError: x' });
+  for (const w of waiting) await assert.rejects(w, /the worker failed: SyntaxError: x/);
+  client.close();
+  assert.equal(port.onerror, null);
 });
 
 test('a second init is refused by the worker and the first engine keeps answering', async () => {
