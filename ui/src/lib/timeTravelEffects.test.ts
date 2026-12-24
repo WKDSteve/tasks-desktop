@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryEvent } from './contract';
 import { emptyFilter } from './filter';
-import { EFFECTS, chosenOf, effectOf, milestonesOf, within, type Effect } from './timeTravelEffects';
+import { task } from './fixtures';
+import { EFFECTS, chosenOf, effectOf, milestonesOf, openStand, within, type Effect } from './timeTravelEffects';
 
 const filter = (over: Partial<typeof emptyFilter> = {}) => ({ ...emptyFilter, ...over });
 const project = (id: string) => filter({ fields: { project: [id] } });
@@ -58,5 +59,24 @@ describe('the milestones of a project', () => {
     expect(milestonesOf({ events: [event('2026-11-02')] }, null, '2026-11-01', '2026-11-10')).toEqual([]);
     expect(milestonesOf(null, chosen, '2026-11-01', '2026-11-10')).toEqual([]);
     expect(milestonesOf({}, chosen, '2026-11-01', '2026-11-10')).toEqual([]);
+  });
+});
+
+describe('what is open of what can become a milestone', () => {
+  const stand = (tasks: ReturnType<typeof task>[], plans: object[] = [], projects: object[] = []) => openStand({ tasks, plans, projects } as never);
+  const a = task('pub/a', { plan: 'pub/p', phase: 'build' });
+
+  it('is another one when a stage, a plan or a project is finished or a plan goes to another project', () => {
+    const base = stand([a], [{ id: 'pub/p' }], [{ id: 'pub/x' }]);
+    expect(stand([], [{ id: 'pub/p' }], [{ id: 'pub/x' }])).not.toBe(base);
+    expect(stand([a], [], [{ id: 'pub/x' }])).not.toBe(base);
+    expect(stand([a], [{ id: 'pub/p' }], [])).not.toBe(base);
+    expect(stand([a], [{ id: 'pub/p', project: 'pub/x' }], [{ id: 'pub/x' }])).not.toBe(base);
+  });
+
+  it('stays for every other change: a title, another order, a second task of the stage', () => {
+    const b = task('pub/b', { plan: 'pub/p', phase: 'build' });
+    expect(stand([{ ...b, title: 'New' }, a, task('pub/c', {})])).toBe(stand([a]));
+    expect(openStand(null)).toBe('');
   });
 });

@@ -35,7 +35,7 @@
   } from '../lib/timeTravel';
   import { followSeries, standOf } from '../lib/timeTravelData';
   import { areaPaths, laneAt, lanesOf, monthsIn, mostOpen, openAt } from '../lib/timeTravelDraw';
-  import { effectOf, milestonesOf, within, type Milestone } from '../lib/timeTravelEffects';
+  import { effectOf, milestonesOf, openStand, within, type Milestone } from '../lib/timeTravelEffects';
   import { TimeTravelSeries } from '../lib/timeTravelSeries.svelte';
   import type { ActualBar } from '../lib/timelineActual';
   import type { History, HistoryEvent } from '../lib/contract';
@@ -74,21 +74,27 @@
     });
   });
   // What a special filter adds (`timeTravelEffects.ts`; so far the milestones of a project): the events of the days of
-  // the series, asked once per period, only when the filter plays an animation and the engine says them.
+  // the series, asked only when the filter plays an animation and the engine says them.
   const chosen = $derived(app.can('history_events') ? effectOf(app.filter) : null);
-  const period = $derived(series.series ? `${series.series.since}|${series.series.until}` : null);
-  let events = $state.raw<{ period: string; doc: History } | null>(null);
+  /** The vault and the days the events are of: those of another vault or period are never drawn. */
+  const scope = $derived(series.series ? JSON.stringify([app.snapshot?.vault?.id ?? null, series.series.since, series.series.until]) : null);
+  // Asked again when something may have been finished or opened again: a Backlog changed (`finishedTick`), or the open
+  // plans, stages and projects are others. Not on every change of a task: that moves neither.
+  const eventsStand = $derived(chosen === null ? '' : `${app.finishedTick}|${openStand(app.snapshot)}`);
+  let events = $state.raw<{ scope: string; stand: string; doc: History } | null>(null);
   let eventsFailed = $state(false);
   $effect(() => {
-    const asked = period;
-    if (chosen === null || asked === null) return;
-    if (untrack(() => events)?.period === asked) return;
-    const [since = '', until = ''] = asked.split('|');
+    const asked = { scope, stand: eventsStand };
+    if (chosen === null || asked.scope === null) return;
+    const held = untrack(() => events);
+    if (held?.scope === asked.scope && held.stand === asked.stand) return;
+    const [, since, until] = JSON.parse(asked.scope) as [string | null, string, string];
+    const of = { scope: asked.scope, stand: asked.stand };
     const abort = new AbortController();
     eventsFailed = false;
     app.history({ since, until }, abort.signal).then(
       (doc) => {
-        if (!abort.signal.aborted) events = { period: asked, doc };
+        if (!abort.signal.aborted) events = { ...of, doc };
       },
       () => {
         if (!abort.signal.aborted) eventsFailed = true;
@@ -96,9 +102,10 @@
     );
     return () => abort.abort();
   });
+  // While a new answer is on its way those of the same vault and period stay: nothing flickers, the playing goes on.
   const milestones = $derived.by((): Milestone[] => {
     const s = series.series;
-    return s && events?.period === period ? milestonesOf(events.doc, chosen, s.since, s.until) : [];
+    return s && events?.scope === scope ? milestonesOf(events.doc, chosen, s.since, s.until) : [];
   });
   const stops = $derived(chosen && milestones.length > 0 ? { at: milestones.map((m) => m.pos), ms: chosen.effect.holdMs } : NO_STOPS);
 
@@ -397,7 +404,7 @@
         <div class="milestones" aria-hidden="true" data-timetravel-milestones={milestones.length}>
           {#each reachedText as text (text)}<p data-timetravel-reached><span class="gem" aria-hidden="true"></span>{text}</p>{/each}
         </div>
-        {#if eventsFailed}<p class="note" role="status" data-timetravel-events-failed>{t('timetravel.events_failed')}</p>{/if}
+        {#if eventsFailed && events?.scope !== scope}<p class="note" role="status" data-timetravel-events-failed>{t('timetravel.events_failed')}</p>{/if}
       {/if}
       {#if shown.whole}<p class="note">{t('timetravel.whole')}</p>{/if}
 

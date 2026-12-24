@@ -256,6 +256,48 @@ describe('TimeTravel', () => {
       expect(m.hub.historyCalls).toHaveLength(1);
     });
 
+    const gems = (root: HTMLElement): (string | undefined)[] => [...root.querySelectorAll<HTMLElement>('[data-timetravel-gem]')].map((x) => x.dataset.timetravelGem);
+
+    it('draws nothing of the vault before when the hub reads another one', async () => {
+      const { m, root } = await withProject();
+      expect(gems(root)).toEqual(['3', '118']);
+      let answer = (_doc: unknown): void => undefined;
+      m.hub.history = (query) => {
+        m.hub.historyCalls.push(query);
+        return new Promise((r) => (answer = r as typeof answer));
+      };
+      m.app.snapshot = { ...m.app.snapshot!, vault: { id: 'another' } };
+      await settle();
+      expect(m.hub.historyCalls).toHaveLength(2);
+      expect(gems(root)).toEqual([]);
+      answer({ ...(m.hub.historyDoc as object), events: [{ ...EVENTS[0], day: '2026-07-30' }] });
+      await settle();
+      expect(gems(root)).toEqual(['8']);
+    });
+
+    it('shows a plan finished today while it is open, plays on, and asks nothing for other changes', async () => {
+      const { m, root } = await withProject();
+      key(q(root, '[data-timetravel]'), 'Home');
+      run(40);
+      q<HTMLButtonElement>(root, '[data-timetravel-play]').click();
+      run(5);
+      // a task was changed: another revision, nothing finished
+      m.app.snapshot = { ...m.app.snapshot!, rev: 'rev:other' as never, tasks: m.app.snapshot!.tasks.map((x) => ({ ...x, title: 'New title' })) };
+      await settle();
+      expect(m.hub.historyCalls).toHaveLength(1);
+      // the hub says that a Backlog changed
+      m.hub.historyDoc = { ...(m.hub.historyDoc as object), events: [...EVENTS, { day: '2026-11-18', kind: 'plan_done', id: 'pub/late', area: 'pub', project: 'pub/x' }] };
+      m.app.finishedTick += 1;
+      await settle();
+      expect(m.hub.historyCalls).toHaveLength(2);
+      expect(gems(root)).toEqual(['3', '118', '119']);
+      expect(pressed(root)).toBe('true');
+      // the web variant has no such word: there a plan that is open no more says it
+      m.app.snapshot = { ...m.app.snapshot!, projects: [{ id: 'pub/new' }] as never };
+      await settle();
+      expect(m.hub.historyCalls).toHaveLength(3);
+    });
+
     it('names those of the window while it holds, with reduced motion too', async () => {
       reducedMotion(true);
       const { root } = await withProject();

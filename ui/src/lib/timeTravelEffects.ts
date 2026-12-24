@@ -3,7 +3,7 @@
 // a day a plan of it, a stage of a plan or the project itself was finished, and shows it. A filter without an entry
 // plays as before. What was reached on which day is the engine's (`events` of `tasks.history`, rule WEB-13).
 
-import type { History, HistoryEvent } from './contract';
+import type { History, HistoryEvent, Snapshot } from './contract';
 import type { Filter } from './filter';
 import { daysBetween } from './timeline';
 
@@ -73,3 +73,14 @@ export function milestonesOf(doc: Pick<History, 'events'> | null, chosen: { effe
 
 /** The milestones of the days `from`..`to` of the window behind the head. */
 export const within = (all: readonly Milestone[], from: number, to: number): Milestone[] => all.filter((m) => m.pos >= from && m.pos <= to);
+
+/**
+ * What is still open of what can become a milestone: the plans (with their project), the stages with an open task, the
+ * projects. Another value means something was finished, opened again or moved, so the events are asked again.
+ */
+export function openStand(snapshot: Pick<Snapshot, 'tasks' | 'plans' | 'projects'> | null): string {
+  if (snapshot === null) return '';
+  const stages = new Set(snapshot.tasks.filter((x) => x.plan && x.phase).map((x) => JSON.stringify([x.plan, x.phase])));
+  const plans = (snapshot.plans ?? []).map((x) => JSON.stringify([x.id, x.project ?? null]));
+  return JSON.stringify([[...stages].toSorted(), plans.toSorted(), (snapshot.projects ?? []).map((x) => x.id).toSorted()]);
+}
