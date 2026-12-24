@@ -959,7 +959,7 @@ const en = {
   'search.partial': 'Not every text is searched: there is more than fits.',
   'list.filter.status': 'Status',
   'list.filter.actor': 'Who',
-  'list.help': 'j / k move, o opens, x marks, / searches, e estimates, c new task, Ctrl+K palette, g h Today, g l List, g p Plan, g b Board, g i Inbox',
+  'list.help': 'j / k move, o opens, x marks, / searches, e estimates, c new task, Ctrl+K palette, g h Today, g l List, g p Plan, g b Board, g i Inbox, g t Project tree, g c Connections, g d Finished',
   'bulk.mark': 'Mark {id}',
   'bulk.count': '{n} marked',
   'bulk.all': 'Mark all shown',

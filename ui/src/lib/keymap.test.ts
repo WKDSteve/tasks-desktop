@@ -9,7 +9,7 @@ const key = (init: Partial<KeyboardEvent> & { key: string }) =>
 describe('the keys of the page', () => {
   it('goes to the views with g and a letter, as the page always did', () => {
     expect(keymap.chord.prefix).toBe('g');
-    expect(keymap.chord.targets).toEqual({ h: 'today', l: 'list', p: 'plan', b: 'board', i: 'inbox', a: 'abnahme', s: 'stats', v: 'views', r: 'repos', k: 'taskcalendar' });
+    expect(keymap.chord.targets).toEqual({ h: 'today', l: 'list', p: 'plan', b: 'board', i: 'inbox', a: 'abnahme', s: 'stats', v: 'views', r: 'repos', k: 'taskcalendar', t: 'tree', c: 'cross', d: 'done' });
     expect(keymap.chord.timeoutMs).toBe(1500);
   });
 
@@ -17,8 +17,10 @@ describe('the keys of the page', () => {
     expect(chordOf('plan')).toBe('g p');
     expect(chordOf('abnahme')).toBe('g a');
     expect(chordOf('taskcalendar')).toBe('g k');
-    expect(chordOf('tree')).toBeNull();
-    expect(chordOf('cross')).toBeNull();
+    expect(chordOf('tree')).toBe('g t');
+    expect(chordOf('cross')).toBe('g c');
+    expect(chordOf('done')).toBe('g d');
+    expect(chordOf('statsareas')).toBeNull();
     expect(chordOf('x', { chord: { prefix: ',', targets: { x: 'x' } } })).toBe(', x');
   });
 

@@ -133,6 +133,24 @@ test('Plan: the project tree and the plans are there; a submenu opens with the k
   await expect(page).toHaveURL(/#view=views/);
 });
 
+test('g t, g c and g d go to the project tree, the connections and the finished tasks', async ({ page }) => {
+  const problems = await pair(page, '/#view=list');
+  for (const [letter, view, heading] of [
+    ['t', 'tree', 'Project tree'],
+    ['c', 'cross', 'Connections'],
+    ['d', 'done', 'Finished'],
+  ] as const) {
+    await page.locator('main').focus();
+    await page.keyboard.press('g');
+    await page.keyboard.press(letter);
+    await expect(page).toHaveURL(new RegExp(`#view=${view}`));
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
+    // the letter was the chord's: `c` alone makes a new task
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  expect(problems).toEqual([]);
+});
+
 test('Plan and Review: the hint of a view names the keys that go there, while the keys are on', async ({ page }) => {
   await pair(page, '/#view=list');
   const hintOf = async (tab: string, view: string): Promise<string> => {
@@ -148,8 +166,11 @@ test('Plan and Review: the hint of a view names the keys that go there, while th
   };
   expect(await hintOf('Plan', 'Plan')).toContain('Key: g p');
   expect(await hintOf('Review', 'Acceptance')).toContain('Key: g a');
+  expect(await hintOf('Plan', 'Project tree')).toContain('Key: g t');
+  expect(await hintOf('Plan', 'Connections')).toContain('Key: g c');
+  expect(await hintOf('Review', 'Finished')).toContain('Key: g d');
   // A view no key goes to names none.
-  expect(await hintOf('Plan', 'Connections')).not.toContain('Key:');
+  expect(await hintOf('Review', 'Areas')).not.toContain('Key:');
   // With the single keys off the chord does nothing, and the hint does not offer it.
   await toggleOption(page, 'Keys');
   expect(await hintOf('Plan', 'Plan')).not.toContain('Key:');

@@ -962,7 +962,7 @@ const de: Record<MainKey, string> = {
   'search.partial': 'Nicht jeder Text wird durchsucht: es ist mehr, als hineinpasst.',
   'list.filter.status': 'Status',
   'list.filter.actor': 'Wer',
-  'list.help': 'j / k bewegen, o öffnet, x markiert, / sucht, e schätzt, c neuer Task, Strg+K Palette, g h Heute, g l Liste, g p Plan, g b Board, g i Inbox',
+  'list.help': 'j / k bewegen, o öffnet, x markiert, / sucht, e schätzt, c neuer Task, Strg+K Palette, g h Heute, g l Liste, g p Plan, g b Board, g i Inbox, g t Projekt-Baum, g c Verbindungen, g d Erledigt',
   'bulk.mark': '{id} markieren',
   'bulk.count': '{n} markiert',
   'bulk.all': 'Alle angezeigten markieren',
