@@ -25,7 +25,7 @@
   import FieldError from 'appkit-ui/FieldError.svelte';
   import { Incomplete, invalidAttrs } from '../lib/incomplete.svelte';
   import PickField from './PickField.svelte';
-  import MultiSelect from 'appkit-ui/MultiSelect.svelte';
+  import TouchesPick from './TouchesPick.svelte';
   import { touchesOf, touchesToWrite, touchOptions } from '../lib/touches';
   import { phaseOptions, planOptions, projectOptions } from '../lib/picker';
   import {
@@ -535,10 +535,10 @@
         >
       </div>
     {/if}
-    {#key `${task.id}:${app.writes}`}
     <!-- The fields with a text of their own each take a whole line (a title, a summary is seldom short); the choices
          from a few values share the lines between them, each at a width its values fit in. -->
     <div class="edit" role="group" aria-label={t('detail.edit')}>
+      {#key `${task.id}:${app.writes}`}
       <label class="line" data-hint={t('hint.form.task.title_edit')}>
         <span>{t('field.title')}</span>
         <input spellcheck="true"
@@ -919,26 +919,29 @@
           onaction={() => changeText('project', shown.project, '')}
         />
       {/if}
+      {/key}
       <!-- The other plans the task plays into (capability `touches`): several, never a membership. Each change writes the
-           whole list (`set`); none chosen takes the key out. -->
+           whole list (`set`); none chosen takes the key out. Outside the blocks drawn anew with every write: the choice
+           stays open for the next plan. -->
       {#if app.can('touches')}
-        <!-- Not disabled while a write is on its way: that would take the focus from the box just ticked and close the
-             choice. A tick then is refused with the toast `write.busy` (the boxes show what the engine wrote). -->
-        <fieldset class="cats touches" data-field="touches" disabled={app.readOnly}>
-          <MultiSelect
-            label={t('field.touches')}
-            hint={hintOf(app.lang, 'hint.field', 'touches')}
-            options={touchOptions(plans, shown)}
-            selected={touchesOf(shown)}
-            onchange={(next) => {
-              if (!app.refusesKeyWrite()) void app.editField(shown.id, 'touches', touchesToWrite(next));
-            }}
-            clearLabel={t('kit.select.clear', { label: t('field.touches') })}
-            resetLabel={t('touches.reset')}
-            searchLabel={t('touches.search')}
-          />
-        </fieldset>
+        {#key task.id}
+          <!-- Not disabled while a write is on its way: that would take the focus from the box just ticked and close the
+               choice. A tick then is refused with the toast `write.busy` (the boxes go back to what is being written). -->
+          <fieldset class="cats touches" data-field="touches" disabled={app.readOnly}>
+            <TouchesPick
+              label={t('field.touches')}
+              hint={hintOf(app.lang, 'hint.field', 'touches')}
+              options={touchOptions(plans, shown)}
+              selected={touchesOf(shown)}
+              onpick={(next) => (app.refusesKeyWrite() ? null : app.editField(shown.id, 'touches', touchesToWrite(next)))}
+              clearLabel={t('kit.select.clear', { label: t('field.touches') })}
+              resetLabel={t('touches.reset')}
+              searchLabel={t('touches.search')}
+            />
+          </fieldset>
+        {/key}
       {/if}
+      {#key `${task.id}:${app.writes}`}
       <label class="line" data-hint={hintOf(app.lang, 'hint.field', 'tags')}>
         <span>{t('field.tags')} <small>({t('field.tags_hint')})</small></span>
         <input spellcheck="false"
@@ -1033,8 +1036,8 @@
           />
         </label>
       {/if}
+      {/key}
     </div>
-    {/key}
     <!-- outside the block that is drawn again with every write: the section asks the engine only when the task or its
          places change, and keeps what it shows meanwhile -->
     {#if app.can('code_places') && (task.code?.length ?? 0) > 0}

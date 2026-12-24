@@ -51,8 +51,7 @@ test('a plan shows what plays into it, and the detail writes the plans a task pl
     await page.goto('/#task=lib.nvim/touch-e2e-direct-t001');
     const field = page.locator('fieldset[data-field="touches"]');
     await field.getByRole('button', { name: /Plays into/ }).first().click();
-    // The box shows what the engine wrote, not what was clicked: it is ticked once the answer is there (and locked while
-    // the write is on its way), so a click and then the state, not `check()`, which clicks again.
+    // The choice stays open after the write, and the box shows what the engine wrote: a tick it refused goes away again.
     const box = field.getByRole('checkbox', { name: 'Touch e2e target t001' });
     await box.click();
     await expect(box).toBeChecked({ timeout: 15_000 });

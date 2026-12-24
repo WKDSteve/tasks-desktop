@@ -3,7 +3,8 @@
 // list, the plan page names what it plays into and what plays into it with the open contributions under its stages,
 // and the connections show the plans. Without the capability none of it is there.
 import { flushSync, mount, tick, unmount, type Component } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../lib/api';
 import { make, snapshot } from '../lib/appDouble';
 import type { Snapshot } from '../lib/contract';
 import { task } from '../lib/fixtures';
@@ -100,6 +101,86 @@ describe('the detail', () => {
     target!.querySelector('input')!.click();
     await settle();
     expect(sent(m)).toEqual(['pub/direct {"touches":null}']);
+  });
+
+  /** The detail with the choice open: its field, a box by its label, the ticked labels. */
+  async function choosing(prepare: (m: Made) => void = () => undefined) {
+    const { m, root } = await show(Detail, true, (x) => {
+      x.app.selectedId = 'pub/direct';
+      prepare(x);
+    });
+    const field = root.querySelector<HTMLElement>('fieldset[data-field="touches"]')!;
+    field.querySelector<HTMLButtonElement>('button')!.click();
+    await settle();
+    const labels = () => [...root.querySelectorAll<HTMLLabelElement>('fieldset[data-field="touches"] li label')];
+    const box = (name: string) => labels().find((l) => l.textContent?.includes(name))!.querySelector('input')!;
+    const ticked = () => labels().filter((l) => l.querySelector('input')!.checked).map((l) => l.textContent?.trim());
+    const tickBox = async (name: string) => {
+      box(name).focus();
+      box(name).click();
+      await settle();
+    };
+    /** What the file says from the next read on. */
+    const file = (touches: string[]) => {
+      m.hub.doc = { ...vault(), rev: 'rev:2', digest: 'rev:2', tasks: vault().tasks.map((x) => (x.id === 'pub/direct' ? { ...x, etag: 'e2', touches } : x)) } as Snapshot;
+    };
+    return { m, root, box, ticked, tickBox, file };
+  }
+  /** Until the write and the read after it have ended. */
+  async function written(m: Made): Promise<void> {
+    await vi.waitFor(() => expect(m.app.saving).toBe(false));
+    await settle();
+  }
+
+  it('keeps the choice open and the focus on the box after a tick, so the next plan is one click away', async () => {
+    const { m, box, ticked, tickBox, file } = await choosing();
+    const before = box('Side plan');
+    file(['pub/target', 'pub/side']);
+    await tickBox('Side plan');
+    await written(m);
+    expect(m.app.writes).toBe(1);
+    expect(box('Side plan')).toBe(before);
+    expect(document.activeElement).toBe(before);
+    expect(ticked()).toEqual(['Side plan', 'Target plan']);
+    await tickBox('Other plan');
+    await written(m);
+    expect(sent(m)).toEqual([
+      'pub/direct {"touches":["pub/target","pub/side"]}',
+      'pub/direct {"touches":["pub/target","pub/side","pub/other"]}',
+    ]);
+  });
+
+  it('shows what the file says after a tick that was refused, with the choice still open', async () => {
+    const { m, box, ticked, tickBox } = await choosing();
+    m.hub.next_ops = new ApiError(409, 'conflict', 'the file changed');
+    await tickBox('Side plan');
+    await written(m);
+    expect(m.app.writes).toBe(1);
+    expect(ticked()).toEqual(['Target plan']);
+    expect(document.activeElement).toBe(box('Side plan'));
+  });
+
+  it('takes back a tick made while a write is on its way, and keeps the one being written', async () => {
+    const { m, ticked, tickBox, file } = await choosing();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    m.hub.holdOps = promise;
+    await tickBox('Side plan');
+    expect(ticked()).toEqual(['Side plan', 'Target plan']);
+    await tickBox('Other plan');
+    expect(ticked()).toEqual(['Side plan', 'Target plan']);
+    expect(sent(m)).toHaveLength(1);
+    file(['pub/target', 'pub/side']);
+    resolve();
+    await written(m);
+    expect(ticked()).toEqual(['Side plan', 'Target plan']);
+  });
+
+  it('closes the choice when another task is shown', async () => {
+    const { m, root } = await choosing();
+    m.app.selectedId = 'pub/member';
+    await settle();
+    expect(root.querySelector('fieldset[data-field="touches"]')).not.toBeNull();
+    expect(root.querySelector('fieldset[data-field="touches"] .popup')).toBeNull();
   });
 
   it('has no such field without the capability', async () => {

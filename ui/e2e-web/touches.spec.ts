@@ -42,11 +42,13 @@ test('in Chrome the detail writes the plans a task plays into, and reads them ba
   const field = detail.locator('fieldset[data-field="touches"]');
   await field.getByRole('button', { name: /Plays into|Spielt hinein in/ }).first().click();
   await field.getByRole('checkbox', { name: 'Web touch target' }).click();
-  // not the box: the fields are drawn anew once the write has ended, and the choice closes with it
   await expect(field.getByRole('button', { name: /^(Plays into|Spielt hinein in): Web touch target$/ })).toBeVisible({ timeout: 15_000 });
   await expect.poll(async () => (await disk(page))[TASK], { timeout: 15_000 }).toMatch(/^touches: \[?lib\.nvim\/web-touch-target\]?$/m);
   // read back: the properties name the plan by its title, from what the engine read of the file
   await expect(detail.locator('dd[data-field="touches"]')).toHaveText('Web touch target', { timeout: 15_000 });
+  // the choice stays open for the next plan, with the focus on the box just ticked
+  await expect(field.getByRole('checkbox', { name: 'Web touch target' })).toBeChecked();
+  await expect(field.getByRole('checkbox', { name: 'Web touch target' })).toBeFocused();
 
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
