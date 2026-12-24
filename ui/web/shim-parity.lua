@@ -154,6 +154,20 @@ case("deepcopy", function()
   local c = vim.deepcopy({ a = { b = { 1, 2 } }, e = t })
   return c, getmetatable(c.e) == vim._empty_dict_mt
 end)
+case("deep_equal", function()
+  return {
+    vim.deep_equal({ 1, { a = "x" } }, { 1, { a = "x" } }),
+    vim.deep_equal({ 1, { a = "x" } }, { 1, { a = "y" } }),
+    vim.deep_equal({ 1 }, { 1, 2 }),
+    vim.deep_equal({ 1, 2 }, { 1 }),
+    vim.deep_equal({ a = false }, {}),
+    vim.deep_equal({}, { a = false }),
+    vim.deep_equal({}, vim.empty_dict()),
+    vim.deep_equal(vim.NIL, vim.NIL),
+    vim.deep_equal(1, "1"),
+    vim.deep_equal(nil, {}),
+  }
+end)
 case("tbl", function()
   local keys = vim.tbl_keys({ a = 1, b = 2 })
   table.sort(keys)

@@ -109,7 +109,7 @@ opened with them) or "clear all", then a value (`(any)` clears one chip) |
 | `J` / `K` | stage view: move the task down / up among its stage's tasks: `order` becomes a fraction between the two neighbours, nothing is renumbered. `order` only breaks ties behind status and prio, so the move shows among tasks of equal status and prio |
 | `r` | rescan the vault now (the list also refreshes by itself, see "Live refresh"); keeps the cursor task and the marks |
 | `gp` | preview the task file under the cursor in the browser through mdview.nvim ([Browser preview](#browser-preview-mdview)); the single-task menu of the plain fallback has "preview the file (mdview)" |
-| `ga` | attach a screenshot to the task under the cursor: the clipboard image, else the newest screenshot (`attach.screenshot_dirs`, `attach.max_age_s`), the same as `:Tasks attach <id> from=clipboard\|latest`; the task becomes a folder task and the link is copied to the `+` register (nothing available: one message, nothing attached). The single-task menu of the plain fallback has "attach a screenshot" |
+| `ga` | attach a screenshot to the task under the cursor: the clipboard image, else the newest screenshot (`attach.screenshot_dirs`, `attach.max_age_s`), the same as `:Tasks attach <id> from=clipboard\|latest`; the task becomes a folder task and the link is copied to the `+` register (nothing available: one message, nothing attached). The editor does not wait for the clipboard tool: the attach follows when it has answered, a second `ga` on the same task before that replaces the first, and closing the dashboard drops it (a message says so). The single-task menu of the plain fallback has "attach a screenshot" |
 | `gb` / `gr` | the Backlog picker (`:Tasks folder <area> backlog`) / `ROADMAP/ROADMAP.md` of the area under the cursor |
 | `gh` / `gH` | hand the task under the cursor to an agent, the same as `:Tasks agent <id> mode=prefill` / `mode=run` (see `:Tasks agent` below): ai-desktop's job intake, else ai.nvim; it says what happened and asks where `:Tasks agent` asks. Only while the AI functions are on (`setup({ ai = ... })`): otherwise neither key nor help line nor menu entry. The single-task menu of the plain fallback has "hand to an agent (prefill)" and "hand to an agent and run it" |
 | `g?` | key help float (any key closes it) |
@@ -255,7 +255,7 @@ form asks **"Attach assets?"**: *Yes* creates a folder task (`<slug>/<slug>.md`,
 `--folder` does), makes `assets/` and opens the file explorer on it (filetree.nvim's
 `:Filetree open` when installed, else Neovim's directory browser); *Yes, attach a screenshot* creates the
 folder task too and attaches the clipboard image to it, else the newest screenshot (as
-`:Tasks attach <id> from=clipboard|latest`; the link goes into the new task, which opens); without an image
+`:Tasks attach <id> from=clipboard|latest`; the link goes into the new task, which opens, once the clipboard tool has answered); without an image
 anywhere the task is still made and one message says that nothing was attached; *No* creates a plain task
 file; `<Esc>` / `q` creates nothing and leaves the form open with everything typed. The task is written by `tasks.mutate.new`, the one write path the CLI uses as well; an
 error of the engine (a tag with a forbidden character, say) is shown in the form, which stays
@@ -579,6 +579,8 @@ itself. Assets attached before stay where they are.
 name become hyphens, and names Windows treats as devices (`nul`, `con`, ...) are refused. The
 file argument is resolved once, by the composer (`~`, `$VAR`, `%VAR%`) and never expanded a second time,
 so `report[1].pdf` is that file, not `report1.pdf`, and a backtick in a name never reaches a shell.
+A contact takes files the same way (a business card, a photo): `attach <area>/<slug> <file>` turns `CONTACTS/<slug>.md`
+into `CONTACTS/<slug>/<slug>.md`, and `task folderize <id>` does it without a file.
 A failed copy
 leaves the task as it was (no half-made folder task). `folderize` converts a task without
 attaching anything. Windows showing
@@ -985,6 +987,12 @@ nvim --headless -u NONE -l scripts/tasks.lua quickwins --min-value=3 --max-effor
 `setup({ quick_wins = { min_value = 3, max_effort = "M" } })`: every place that names quick wins (`:Tasks estimate`, the
 plan header, `--quick-win`, this report) follows it.
 
+### `:Tasks intent [file]` (an intent from another app)
+
+Reads a `wkd-intent/1` from the file, else from the clipboard, and checks it as untrusted input. `tasks.new` opens the
+form of `:Tasks new` filled in (nothing is written until it is submitted); `tasks.show`, or a finding that has a task
+already, opens that task.
+
 ### Headless: `intent` (an intent from another app)
 
 ```
@@ -1015,6 +1023,14 @@ first row. `--format=json` is the `tasks.history` document.
 area does the same on every run (`--no-history` leaves it out). `history backfill` fills the days before today that
 have a commit and no row from the history of the vault's repository; the progress goes to stderr, the repository is
 not touched. Details and the reasons: [ENGINE.md](ENGINE.md#the-series-of-the-figures-_telemetryhistory).
+
+### Headless: `rename <area>/<slug> <new-slug>` of a learning path
+
+When the id is no open task but a learning path, the path (file or folder) takes the new slug within its area. `point:`
+and `refs` of the open tasks, the arrows of learning points, `requires`/`touches` of paths, projects and plans,
+`includes:` of milestones, `path=` of the calendar entries (work and study; an imported entry that was unchanged stays
+unchanged) and the relative links follow. A document that names the path by hand is only named. A taken slug is
+refused, `--dry-run` writes nothing, a failure puts every file back. Plan and project files are not renamed.
 
 ### Headless: `rename <area>/<slug> <new-slug>` (a task under another slug)
 
@@ -1285,7 +1301,9 @@ They work on a buffer that holds a learning path (`<area>/ROADMAP/paths/<slug>.m
   whole tree on its heading as virtual text (`7 gelernt · 2 angeschaut · 1 entfällt · 3 offen`), a fold per parent
   (`foldmethod=expr`, all open at first; `off` gives the window its fold options back), and a placeholder line
   `[image] assets/...` below each point with an image (`(missing)` when the file is not there). It redraws while you
-  type. `setup({ learning = { auto = true } })` puts it on by itself when a path or a task with `## Lernpunkte` is
+  type. The links of a point show as their labels: `Lesen: 3.1 Prozess · 3.2 Zustände` instead of a dozen rows of
+  relative paths. The text of the file is not touched, and the line of the cursor always shows it as written, so `gx`
+  on a target works there. The window gets `conceallevel=2` for it while the view is on. `setup({ learning = { auto = true } })` puts it on by itself when a path or a task with `## Lernpunkte` is
   shown.
 - `:Tasks learn image` shows the image of the point under the cursor: through images.nvim in the terminal, else the
   whole file in mdview.nvim's browser preview, else its path as a message. Only a file below the `assets/` of the path

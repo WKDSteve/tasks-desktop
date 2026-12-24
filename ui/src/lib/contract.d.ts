@@ -989,6 +989,10 @@ export type History = Head & {
    */
   points: HistoryPoint[];
   /**
+   * What was reached on a day of the window, oldest first (capability `history_events`).
+   */
+  events?: HistoryEvent[];
+  /**
    * What was skipped: a line of the series that is no row (`<file>:<line>: <why>`, relative to the vault), a folder that could not be read.
    */
   incomplete: string[];
@@ -1001,11 +1005,27 @@ export type Activity = Head & {
   digest: Digest;
   since: Date;
   until: Date;
-  by: "day" | "week";
+  by: "day" | "week" | "session";
   /**
    * The area or area group asked for; absent for the whole vault.
    */
   area?: string;
+  /**
+   * `by: session` only: the longest pause inside a session, in minutes.
+   */
+  gap?: number;
+  /**
+   * `by: session` only (capability `activity_sessions`), oldest first; `rows` is empty then.
+   */
+  sessions?: ActivitySession[];
+  /**
+   * `by: session` only: the history was longer than what is read; the oldest sessions are missing.
+   */
+  truncated?: boolean;
+  /**
+   * `by: session` only: why there is no history to read.
+   */
+  unavailable?: "no_git" | "no_repository" | "git_failed";
   /**
    * @maxItems 800
    */
@@ -3062,6 +3082,39 @@ export interface HistoryPoint {
   value?: number;
 }
 /**
+ * A plan or project that was finished, or a stage of a plan whose last open task was finished (capability `history_events`). The day comes from the date in the name of the Backlog file.
+ */
+export interface HistoryEvent {
+  day: Date;
+  kind: "plan_done" | "phase_done" | "project_done";
+  /**
+   * The plan or project; for `phase_done` the plan of the stage.
+   */
+  id: string;
+  area: string;
+  /**
+   * `phase_done` only: the stage.
+   */
+  phase?: string;
+  /**
+   * The project of the plan, when it names one.
+   */
+  project?: string;
+}
+/**
+ * A run of commits of the vault with at most `gap` minutes between two of them. It belongs to the day it began; one commit gives `start` equal to `end`.
+ */
+export interface ActivitySession {
+  /**
+   * `YYYY-MM-DDTHH:MM`, the clock of the machine of the engine.
+   */
+  start: string;
+  end: string;
+  commits: number;
+  created: number;
+  finished: number;
+}
+/**
  * One day, or one week from Monday to Sunday cut to the window, of `tasks.activity` (or the sum of the window, `total`). `created` counts the tasks, open or finished, whose `created` is a day of the row; `finished` the tasks whose Backlog file names a day of the row.
  */
 export interface ActivityRow {
@@ -4102,6 +4155,17 @@ export interface PathNode {
   progress: PathProgress1;
   optional_progress?: PathProgress2;
   /**
+   * The planned hours of the point ({h=8} or {h=8-10}). Capability `path_hours`.
+   */
+  h?: {
+    min: number;
+    max: number;
+  };
+  /**
+   * The hours the point took ({done_h=N}). Capability `path_hours`.
+   */
+  done_h?: number;
+  /**
    * The point is `{optional}` or below one: it counts for nothing that says how far the path is. Capability `optional_points`.
    */
   optional?: true;
@@ -4461,6 +4525,7 @@ export interface ResultEntry {
     | "time_add"
     | "time_set"
     | "time_remove"
+    | "time_log"
     | "time_import"
     | "time_type_set"
     | "time_type_remove"
@@ -5050,6 +5115,13 @@ export interface Inverse {
    * `reorder`, `entry_move`: the task or entry to go right before (capability `entry_order` for an entry).
    */
   before?: string;
+  /**
+   * `time_remove` as the inverse of `time_log`: the entry that `time_log` ended (its place in the day) and the end it had, or `open` (capability `time_log`). Send it back as it is.
+   */
+  previous?: {
+    n: number;
+    patch: {};
+  };
   if_match?: Etag;
 }
 /**
@@ -5094,7 +5166,7 @@ export interface OperationError {
      */
     hint?: string;
     /**
-     * A word that must be kebab-case (a phase, an entry of the phases) was not: the field it was given for (`phase`).
+     * A word that must be kebab-case (a phase, an entry of the phases) was not: the field it was given for (`phase`). Of `time_type_set` and `time_category_set`: the field whose value is refused (`name` for the `id`, a key of the `patch`, `label.de`, `label.en`), absent when it is no single field.
      */
     field?: string;
     /**

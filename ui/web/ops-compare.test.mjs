@@ -124,6 +124,9 @@ test('every kind of write answers and writes as nvim does on the same commit', {
     ['node_set learned', () => ops({ op: 'node_set', id: 'lib.nvim/lua-lernen', point: 'meta', state: 'learned' })],
     ['node_set seen with a reason', () => ops({ op: 'node_set', id: 'lib.nvim/lua-lernen', point: 'cc', state: 'seen', reason: 'nur überflogen' })],
     ['node_set with a note', () => ops({ op: 'node_set', id: 'lib.nvim/lua-lernen', point: 'meta', note: 'erst __index\nund __newindex' })],
+    // the questions of the self check: put in, one taken out again (what is left is read back and compared)
+    ['path_questions (add)', () => ops({ op: 'path_questions', id: 'lib.nvim/lua-lernen', add: ['Was ist eine Metatable?', 'Wozu dient __index?'] }), 'changed'],
+    ['path_questions (remove)', () => ops({ op: 'path_questions', id: 'lib.nvim/lua-lernen', remove: ['Wozu dient __index?'] }), 'changed'],
     ['node_set on a parent (refused)', () => ops({ op: 'node_set', id: 'lib.nvim/lua-lernen', point: 'syntax', state: 'learned' })],
     // the head of a path (the form of the path view): a list, a text, an icon, a key removed again, a refused project
     ['path_set (title, status, areas, links, icon)', () => ops({ op: 'path_set', id: 'lib.nvim/lua-lernen', patch: { title: 'Lua richtig lernen', status: 'parked', areas: ['lib.nvim', 'nvim-config'], links: ['https://www.lua.org'], icon: '🌙' } })],
@@ -154,8 +157,25 @@ test('every kind of write answers and writes as nvim does on the same commit', {
     const right = filesOnDisk(nvimVault);
     const differ = [...new Set([...Object.keys(left), ...Object.keys(right)])].filter((p) => left[p] !== right[p]);
     assert.deepEqual(differ, [], `${name}: files that differ between the web engine and nvim`);
+    return JSON.parse(here.text);
   };
-  for (const [name, build] of steps) compare(name, build());
+  for (const [name, build, outcome] of steps) {
+    const answer = compare(name, build());
+    // two refusals are equal too: where it says so, the change was made
+    if (outcome) assert.equal(answer.results[0].outcome, outcome, name);
+  }
+  // the types of the calendar entries: each change on the version the one before left, the last one with what counts otherwise
+  let etag = '';
+  for (const [op, id, patch, outcome] of [
+    ['time_category_set', 'club_life', { label: { de: 'Verein', en: 'Club' }, counts_as: 'none', colour: 3 }, 'created'],
+    ['time_type_set', 'club', { label: { de: 'Verein', en: 'Club' }, category: 'club_life', mark: 'V' }, 'created'],
+    ['time_category_set', 'club_life', { counts_as: 'work' }, 'changed'],
+    ['time_type_remove', 'club', undefined, 'removed'],
+  ]) {
+    const [entry] = compare(`${op} ${id}`, ops({ op, id, ...(patch ? { patch } : {}), if_match: etag })).results;
+    assert.equal(entry.outcome, outcome, `${op} ${id}: ${JSON.stringify(entry)}`);
+    etag = entry.etag_after;
+  }
   // a positive check: the contacts were written (a comparison of two refusals would pass too)
   assert.ok(filesOnDisk(nvimVault)['lib.nvim/CONTACTS/rick-beispiel.md'], 'the first contact is a file');
   assert.ok(filesOnDisk(nvimVault)['lib.nvim/CONTACTS/rick-beispiel-2.md'], 'the second one has the id -2');

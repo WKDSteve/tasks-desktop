@@ -68,12 +68,13 @@ commands:
                                           {safety} points come first (`safety` lines); --machine lists only the open
                                           points that may be practised on that machine (`todo`) and says how many
                                           are hidden (`hidden`); `env` reads NVIM_MACHINE_ROLE (empty/default: private); without --machine the text output filters by that role (--machine=all shows every point; JSON stays whole)
-  point <area>/<slug> <key|#n> [--state=open|learned|seen|dropped|blocked] [--result=text] [--reason=text] [--ack]
+  point <area>/<slug> <key|#n> [--state=open|learned|seen|dropped|blocked] [--result=text] [--reason=text] [--h=8-10] [--done-h=2] [--ack]
                                           change one learning point of a path (the operation node_set); seen and
                                           dropped need a reason; closing (learned, seen) a point on or under a
                                           {safety} mark needs --ack: you read it; --result=<text> writes the
                                           **Ergebnis:** line of the point's exercise block (an exercise with a
-                                          **Nachweis:** is learned only with it; both in one call)
+                                          **Nachweis:** is learned only with it; both in one call); --h / --done-h: the planned
+                                          and taken hours ({h=}, {done_h=}; "" removes); a generated ## Zeitplan follows
   path <area>/<slug> --schedule [--write]
                                           the table of ## Zeitplan made from the tree: each point with planned hours
                                           ({h=8} or {h=8-10}; {done_h=9} the hours it took), its result (the child
@@ -149,6 +150,7 @@ commands:
                                           work time, from the private study time, and the sum (tasks.time_by_path)
   time gaps [area] [--since=] [--until=] [--format=json]
                                           the stretches between the entries of a day no entry covers (default: today)
+  time log <area> "[HH:MM] <title> [beginnen] [#tag]" [--date=<YYYY-MM-DD>] [--type=] [--calendar=work|study] [--dry-run]
   time add <area> <YYYY-MM-DD> <HH:MM-HH:MM|HH:MM-|-HH:MM|all-day> <type>[/<reason>] ["<title>"] [--tags=a,b] [--note=] [--path=<area>/<slug>(#<key>)] [--point=<key|#n>] [--calendar=work|study] [--dry-run]
                                           add an entry to <area>/TIME/<day>.md, with --calendar=study to the study time
                                           (<area>/STUDY/<day>.md, id <area>/STUDY/<day>#<n>, never work time); types: work, meeting, customer_call, internal_call, online_meeting, training, online_training, administrative, break, lunch_break, away,
@@ -281,7 +283,7 @@ commands:
                                           pull.rebase=true. Lines pre-rebase|post-merge<TAB><state><TAB><file> and
                                           pull.rebase<TAB>...; status exits 1 unless all three hooks are installed
                                           and a pull rebases
-  activity [<area>] [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--by=day|week] [--format=tsv|json]
+  activity [<area>] [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--by=day|week|session] [--gap=60] [--format=tsv|json]
                                           tasks made and finished per day or week (a week from Monday), the balance
                                           (finished minus made), the effort of both and the lead time (median, p90,
                                           days; tasks without created counted, not guessed); default: last 90 days
@@ -368,7 +370,9 @@ commands:
                                           give an open task another slug of its area: the file (or folder) and every
                                           reference to the id follow (blocked_by, after, refs, point:, plan target,
                                           milestones, meetings, learning point arrows, relative links); --dry-run lists
-                                          what would change
+                                          what would change. A learning path is renamed by the same words: point:,
+                                          refs, arrows, requires, milestones and the path= of calendar entries
+                                          follow (plans and projects are not renamed)
   reopen <area>/<slug> [--status=open|doing|blocked|parked|decision] [--commit] [--commit-message=text]
                                           bring a finished task back to ROADMAP/tasks (the id, or the name of its file
                                           in Backlog/): its row leaves Backlog/README.md, done_in and remind go, the

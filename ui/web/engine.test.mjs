@@ -110,6 +110,7 @@ const NVIM_ANSWERS = {
   'trim.long': '20002',
   'split.8': 'error',
   'deep.empty': '{"a"={"x"=1}}',
+  deep_equal: '{10=false,1=true,2=false,3=false,4=false,5=false,6=false,7=true,8=true,9=false}',
   'extend.fn': '{"a"=3,"b"=3}',
   'extend.empty_dict': '{}d',
   islist: '{1=true,2=false,3=true,4=false,5=false,6=false,7=false}',

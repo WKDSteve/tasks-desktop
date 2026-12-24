@@ -505,7 +505,7 @@ test('a checklist in the page: a list and an entry, a picture and a board attach
   assert.equal(board.status, 200, await board.clone().text());
   assert.equal(p.disk.read(`_list-support/${slug}/assets/boards/skizze.ink.json`), '{"strokes":[]}');
 
-  // the tags of the entry changed (the engine's shim has no vim.deep_equal: compared as text)
+  // the tags of the entry changed (compared as text)
   const tagged = await p.send(ops({ op: 'entry_set', id, tags: ['sap', 'hiva'] }));
   assert.equal(tagged.status, 200, JSON.stringify(tagged.body));
   assert.match(p.disk.read(`_list-support/${slug}/${slug}.md`), /tags: \[sap, hiva\]/);
