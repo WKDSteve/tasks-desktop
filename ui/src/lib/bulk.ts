@@ -176,7 +176,9 @@ export interface MoveCheck {
 
 /**
  * The answer of the dry run, one line per move in the order of `ops`. An entry that names no move is a refusal (its
- * message is the reason); one that is missing from the answer is told as refused with no reason.
+ * message is the reason); one that is missing from the answer is told as refused with no reason. Two moves to the same
+ * new id cannot both be made: the engine says so within one request, and this says it for those of two requests
+ * (`packetsOf`), in the engine's words.
  */
 export function moveChecks(
   ops: readonly MoveOp[],
@@ -186,14 +188,22 @@ export function moveChecks(
     error?: { message?: string };
   }[],
 ): MoveCheck[] {
+  const byN = new Map(results.map((r) => [r.n, r] as const));
+  const taken = new Map<string, string>();
   return ops.map((op, i) => {
-    const entry = results.find((r) => r.n === i + 1);
+    const entry = byN.get(i + 1);
     const move = entry?.move;
     if (!move) return { id: op.id, newId: '', reasons: [entry?.error?.message ?? ''], references: 0, namedBy: [] };
+    const reasons = move.conflicts.map((c) => c.message);
+    const first = taken.get(move.new_id);
+    if (reasons.length === 0) {
+      if (first === undefined) taken.set(move.new_id, op.id);
+      else reasons.push(`${move.new_id} is the target of another move of this request (${first})`);
+    }
     return {
       id: op.id,
       newId: move.new_id,
-      reasons: move.conflicts.map((c) => c.message),
+      reasons,
       references: move.references.length,
       namedBy: move.references.flatMap((r) => (typeof r.id === 'string' ? [r.id] : [])),
     };

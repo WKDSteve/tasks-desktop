@@ -129,6 +129,16 @@ describe('moving the marked tasks', () => {
     ]);
   });
 
+  it('refuses the second of two moves to the same new id: asked in two requests, the engine saw only one of them each', () => {
+    const ops = ['a/one', 'b/one', 'd/one'].map((id) => ({ op: 'move_area' as const, id, to_area: 'c' }));
+    const free = (n: number) => ({ n, move: { new_id: 'c/one', conflicts: [], references: [] } });
+    const blocked = { n: 1, move: { new_id: 'c/one', conflicts: [{ message: 'no' }], references: [] } };
+    const why = (from: string) => `c/one is the target of another move of this request (${from})`;
+    expect(moveChecks(ops, [free(1), free(2), free(3)]).map((c) => c.reasons)).toEqual([[], [why('a/one')], [why('a/one')]]);
+    // A move that is not made takes nothing.
+    expect(moveChecks(ops, [blocked, free(2), free(3)]).map((c) => c.reasons)).toEqual([['no'], [], [why('b/one')]]);
+  });
+
   it('moves a task that names another marked one before it (its version would be gone otherwise)', () => {
     const check = (id: string, namedBy: string[]) => ({ id, newId: `c/${id}`, reasons: [], references: 0, namedBy });
     const ops = [{ id: 'two' }, { id: 'one' }, { id: 'three' }];
