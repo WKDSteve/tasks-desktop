@@ -121,6 +121,44 @@ describe('TimeTravelSeries', () => {
     expect(m.hub.activityCalls).toHaveLength(2);
   });
 
+  it('another stand asks the same days again, without a hold; a failure keeps those in hand', async () => {
+    const m = await ready();
+    const s = new TimeTravelSeries(m.app);
+    await s.load(5, '2026-03-10', 'a');
+    await s.load(5, '2026-03-10', 'a');
+    expect(m.hub.activityCalls).toHaveLength(1);
+    const { generation } = s;
+    // the count of the list in hand counts, not the one the areas were read with
+    m.app.snapshot = { ...m.app.snapshot!, areas: [{ name: 'pub', open: 49 }] as never };
+    const again = s.load(5, '2026-03-10', 'b');
+    expect(s.state).toBe('ready');
+    await again;
+    expect(m.hub.activityCalls).toHaveLength(2);
+    expect(s.series?.days.at(-1)?.open).toBe(69);
+    expect(s.generation).toBe(generation);
+
+    m.hub.activityFail = true;
+    await s.load(5, '2026-03-10', 'c');
+    expect(s.state).toBe('ready');
+    expect(s.series?.days.at(-1)?.open).toBe(69);
+    m.hub.activityFail = false;
+    await s.load(5, '2026-03-10', 'c');
+    expect(m.hub.activityCalls).toHaveLength(4);
+  });
+
+  it('of another vault is another series: that of the vault before is gone at once', async () => {
+    const m = await ready();
+    const s = new TimeTravelSeries(m.app);
+    await s.load(5, '2026-03-10');
+    const { generation } = s;
+    m.app.snapshot = { ...m.app.snapshot!, vault: { id: 'another' } };
+    const load = s.load(5, '2026-03-10');
+    expect(s.series).toBeNull();
+    await load;
+    expect(m.hub.activityCalls).toHaveLength(2);
+    expect(s.generation).toBe(generation + 1);
+  });
+
   it('open tasks that are not known leave the open count out, not a guess', async () => {
     const m = await ready();
     m.app.hubAreas = [{ name: 'pub', data_class: 'public' }];

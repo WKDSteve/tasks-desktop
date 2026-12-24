@@ -188,6 +188,53 @@ describe('TimeTravel', () => {
     expect(date(root)).toBe(at);
   });
 
+  describe('while the view is open', () => {
+    const quiet = async (): Promise<void> => {
+      await new Promise((r) => setTimeout(r, 450));
+      await settle();
+    };
+
+    it('counts what was finished meanwhile, plays on, and asks once for a run of changes, nothing for other ones', async () => {
+      const { m, root } = await show();
+      key(q(root, '[data-timetravel]'), 'Home');
+      run(40);
+      q<HTMLButtonElement>(root, '[data-timetravel-play]').click();
+      run(5);
+      const at = date(root);
+      m.app.snapshot = { ...m.app.snapshot!, rev: 'rev:other' as never, tasks: m.app.snapshot!.tasks.map((x) => ({ ...x, title: 'New title' })) };
+      await quiet();
+      expect(m.hub.activityCalls).toHaveLength(1);
+
+      const before = m.hub.activityDoc as (query: unknown) => { rows: { finished: number }[] };
+      m.hub.activityDoc = (query: unknown) => {
+        const doc = before(query);
+        return { ...doc, rows: doc.rows.map((r) => ({ ...r, finished: 2 })) };
+      };
+      const pause = () => new Promise((r) => setTimeout(r, 60));
+      m.app.finishedTick += 1;
+      flushSync();
+      await pause();
+      m.app.snapshot = { ...m.app.snapshot!, tasks: [] };
+      flushSync();
+      await pause();
+      m.app.finishedTick += 1;
+      await quiet();
+      expect(m.hub.activityCalls).toHaveLength(2);
+      expect(pressed(root)).toBe('true');
+      expect(date(root)).toBe(at);
+      expect(q(root, '[data-timetravel-finished]').textContent).not.toBe('0');
+    });
+
+    it('takes the days of another vault, held at them', async () => {
+      const { m, root } = await show();
+      m.app.snapshot = { ...m.app.snapshot!, vault: { id: 'another' } };
+      await settle();
+      expect(m.hub.activityCalls).toHaveLength(2);
+      expect(pressed(root)).toBe('false');
+      expect(q(root, '[data-timetravel-scrubber]')).not.toBeNull();
+    });
+  });
+
   it('with reduced motion has no smooth mode and Play takes a single step, held', async () => {
     reducedMotion(true);
     const { root } = await show();

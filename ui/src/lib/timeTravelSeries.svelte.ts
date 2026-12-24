@@ -1,5 +1,6 @@
 // The series the player of the time travel plays (concept D6 in the vault): fetched from the engine once per filter
-// and window and kept in memory. The player asks it for the stand of each window (`standOf`), never the hub.
+// and window and kept in memory, again when something was made or finished meanwhile. The player asks it for the stand of
+// each window (`standOf`), never the hub.
 
 import type { App } from './app.svelte';
 import { NO_AREA } from './areaGroups';
@@ -26,6 +27,9 @@ export class TimeTravelSeries {
   readonly #app: App;
   /** What the series in hand, or the one on its way, was asked for. */
   #key = '';
+  /** The stand of the vault (`load`) the series in hand is of. */
+  #stand = '';
+  #vault: string | null = null;
   #abort: AbortController | null = null;
   #pending: Promise<void> = Promise.resolve();
 
@@ -43,8 +47,10 @@ export class TimeTravelSeries {
    * The same filter and window again ask nothing (they answer the promise of the first load); another one stops the
    * load on its way and asks anew. The filter's areas (groups resolved) are what the engine is asked; up to eight are
    * asked one by one and added up, more than that is the whole vault (`whole`).
+   * `stand` is a word for what is made and finished: with another one the same series is asked again in the background.
+   * The one in hand stays meanwhile (and when that fails) and the player goes on: no `generation`, the span is the same.
    */
-  load(days: number = DEFAULT_DAYS, until: string = this.#app.today): Promise<void> {
+  load(days: number = DEFAULT_DAYS, until: string = this.#app.today, stand = ''): Promise<void> {
     if (!this.available) {
       this.stop();
       this.state = 'off';
@@ -56,10 +62,17 @@ export class TimeTravelSeries {
     const chosen = this.#app.matchAreas;
     const nothing = chosen.length > 0 && chosen.every((a) => a === NO_AREA);
     const ask = askFor(chosen.filter((a) => a !== NO_AREA));
-    const key = `${nothing ? NO_AREA : ask.areas.join(',')}|${since}|${until}`;
-    if (key === this.#key && (this.state === 'loading' || this.state === 'ready')) return this.#pending;
+    const vault = this.#app.snapshot?.vault?.id ?? null;
+    const key = `${JSON.stringify(vault)}|${nothing ? NO_AREA : ask.areas.join(',')}|${since}|${until}`;
+    const same = key === this.#key;
+    if (same && stand === this.#stand && (this.state === 'loading' || this.state === 'ready')) return this.#pending;
+    const again = same && this.state === 'ready' && !nothing;
     this.stop();
     this.#key = key;
+    this.#stand = stand;
+    // the days of another vault are not shown while its own are on their way
+    if (vault !== this.#vault) this.series = null;
+    this.#vault = vault;
     if (nothing) {
       this.#take(emptySeries(since, until));
       this.#pending = Promise.resolve();
@@ -67,7 +80,7 @@ export class TimeTravelSeries {
     }
     const abort = new AbortController();
     this.#abort = abort;
-    this.state = 'loading';
+    if (!again) this.state = 'loading';
     const asked = ask.areas;
     this.#pending = Promise.all(
       asked.map((area) => this.#app.activity({ ...(area !== undefined ? { area } : {}), since, until, by: 'day' }, abort.signal)),
@@ -75,12 +88,18 @@ export class TimeTravelSeries {
       .then((docs) => {
         if (abort.signal.aborted) return;
         const doc = sumActivities(docs);
-        const series = doc ? seriesOf(doc, openOf(asked, this.#app.hubAreas), ask.whole) : null;
+        const series = doc ? seriesOf(doc, openOf(asked, this.#openAreas()), ask.whole) : null;
         if (!series) throw new Error('the engine answered no days');
-        this.#take(series);
+        if (again) this.series = series;
+        else this.#take(series);
       })
       .catch((error: unknown) => {
         if (abort.signal.aborted) return;
+        if (again) {
+          // what is in hand stays; the next load asks again
+          this.#stand = '';
+          return;
+        }
         this.state = 'failed';
         this.problem = error instanceof Error ? error.message : String(error);
         this.#key = '';
@@ -89,6 +108,15 @@ export class TimeTravelSeries {
         if (this.#abort === abort) this.#abort = null;
       });
     return this.#pending;
+  }
+
+  /** The areas with their open tasks: the count of the list in hand, which is newer than the one the areas were read with. */
+  #openAreas(): { name: string; open?: number }[] {
+    const now = new Map((this.#app.snapshot?.areas ?? []).map((a) => [a.name, a.open]));
+    return this.#app.hubAreas.map((a) => {
+      const open = now.get(a.name) ?? a.open;
+      return { name: a.name, ...(open === undefined ? {} : { open }) };
+    });
   }
 
   /** Stop a load on its way (the view went away); the series in hand stays. */

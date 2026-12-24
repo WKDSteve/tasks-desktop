@@ -55,13 +55,26 @@
   let days = $state<number>(120);
   let player = $state.raw<Player>(createPlayer({ span: 0 }));
 
-  // The series of the filter's areas and the period: asked once (the series asks nothing for the same again).
+  const vault = $derived(app.snapshot?.vault?.id ?? null);
+  /** What was made and finished: a Backlog changed, or other tasks are open. A change of a task that stays open moves neither. */
+  const taskStand = $derived(`${app.finishedTick}|${(app.snapshot?.tasks ?? []).map((x) => x.id).toSorted().join(' ')}`);
+  /** How long that must be quiet before the days are read again, in ms: a run of changes is one question. */
+  const QUIET_MS = 400;
+
+  // The series of the filter's areas, the period and the vault: asked once (the series asks nothing for the same again).
   $effect(() => {
+    void vault;
     const areas = app.matchAreas.join('|');
     const until = app.today;
     const d = days;
     void areas;
-    untrack(() => void series.load(d, until));
+    untrack(() => void series.load(d, until, taskStand));
+  });
+  // Something was made or finished while the view is open: the same days again, behind the player's back.
+  $effect(() => {
+    const now = taskStand;
+    const timer = setTimeout(() => void series.load(days, app.today, now), QUIET_MS);
+    return () => clearTimeout(timer);
   });
   // A new series: the player holds and takes its span; the very first one starts at its end (today).
   $effect(() => {
@@ -77,7 +90,7 @@
   // the series, asked only when the filter plays an animation and the engine says them.
   const chosen = $derived(app.can('history_events') ? effectOf(app.filter) : null);
   /** The vault and the days the events are of: those of another vault or period are never drawn. */
-  const scope = $derived(series.series ? JSON.stringify([app.snapshot?.vault?.id ?? null, series.series.since, series.series.until]) : null);
+  const scope = $derived(series.series ? JSON.stringify([vault, series.series.since, series.series.until]) : null);
   // Asked again when something may have been finished or opened again: a Backlog changed (`finishedTick`), or the open
   // plans, stages and projects are others. Not on every change of a task: that moves neither.
   const eventsStand = $derived(chosen === null ? '' : `${app.finishedTick}|${openStand(app.snapshot)}`);
