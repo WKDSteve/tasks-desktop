@@ -68,7 +68,7 @@ return {
     default = "full",
     profiles = {
       fast = { "fmt", "control-chars", "process-starts", "color-literals", "testing-lua" },
-      quick = { "fast", "ui-install", "ui-check", "ui-lint-css", "ui-test" },
+      quick = { "fast", "ui-install", "ui-check", "ui-lint-css", "ui-lint-legacy", "ui-test" },
       full = { "quick", "ui-build", "clippy", "rust-test", "hub-testkit" },
       -- the browser tests of the hub in two halves, and apart from them the web variant and the sheets (each of them
       -- alone stays well inside the 60 min of `ci commit`; one profile with all of it ran past them here)
@@ -140,6 +140,8 @@ return {
       ["ui-check"] = { run = { pnpm, "--dir", "ui", "check" }, timeout = "10m" },
       -- Biome useBaseline over the CSS of the page against .mwgrc (ui/biome.jsonc, ui/lint/baseline.check.mjs)
       ["ui-lint-css"] = { run = { pnpm, "--dir", "ui", "lint:css" }, timeout = "5m" },
+      -- no new legacy web pattern in the page (modern-web-guidance, ui/lint/legacy-scan.baseline.json)
+      ["ui-lint-legacy"] = { run = { pnpm, "--dir", "ui", "lint:legacy" }, timeout = "5m" },
       -- Three vitest workers instead of the four of vite.config.ts: under `ci commit`, beside other runs of this machine,
       -- the pool lost workers and one case of a changing file went red. The hosted CI and `pnpm test` keep four. Not two:
       -- under full load the suite took 250 s with four, 350 s with three and 460 s with two, of the 15 m below.

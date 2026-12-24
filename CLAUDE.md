@@ -240,14 +240,16 @@ pnpm web:build && PLAYWRIGHT_BROWSERS_PATH="$PWD/node_modules/.cache/ms-playwrig
 - Bewusst behalten (Stand 2026-11-21, alles andere der Funde ist auf `toSorted()`, `toReversed()`, `findLast()`,
   `Promise.withResolvers()` und `Intl.Segmenter` ohne Rückfall umgestellt): `[...set].sort()` in `crossAreas`
   (`app.svelte.ts`), dort ist `[...x]` die Umwandlung eines `Set` in ein Array, keine Kopie, `toSorted` gibt es auf
-  `Set` nicht. `legacy-scan` meldet das (CI-Job `ui`, nur Information).
+  `Set` nicht.
   `build.target` (`vite.config.ts`, beide Builds) steht seit 2026-12-09 auf `baseline-widely-available` (Vites Wert, der
   mit Vite der Matrix folgt, statt eines Zahlenwerts ohne Bezug zu ihr). Gemessen gegen `es2022` (Vite 8.3): die Ausgabe
   der Seite ist gleich groß (Start 882 kB, Budget 897 kB; Web-Variante 2 776 373 Byte in beiden Fällen); es ist die
   Untergrenze der Syntax, nicht der APIs; die APIs (`.at()`, `toSorted`, `lib: ES2024`) stehen oben. `tsconfig.json`
   `target` bleibt `ES2022` (nur Typprüfung, keine Ausgabe).
-- `legacy-scan` lokal: `cd ui && DISABLE_TELEMETRY=1 pnpm exec modern-web-guidance legacy-scan src --json` (exakte
-  devDependency, es gilt die Lieferketten-Regel aus `ui/pnpm-workspace.yaml`). `.claude/settings.json` schaltet die
+- `legacy-scan` ist ein Gate auf neue Funde: `cd ui && pnpm lint:legacy` (CI-Job `ui`, Profil `quick`; der Scanner ist
+  eine exakte devDependency, es gilt die Lieferketten-Regel aus `ui/pnpm-workspace.yaml`). Ein Fund wird behoben oder
+  kommt mit Grund nach `ui/lint/legacy-scan.baseline.json` (`kept`); beim Heben der Version werden `scanner` und `kept`
+  im selben Commit erneuert. `.claude/settings.json` schaltet die
   Telemetrie ab und erlaubt nur `npx -y modern-web-guidance@latest *` (für die Suche des Skills).
 
 ## Nie

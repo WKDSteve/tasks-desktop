@@ -236,15 +236,11 @@ jobs:
         run: python3 ../tools/check-bundle-size.py --dist dist
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm audit --audit-level high
-      # Informative only: older web patterns in the page (modern-web-guidance, no telemetry). The scanner is an exact
-      # devDependency, so the supply-chain policy of pnpm-workspace.yaml applies to it. The support matrix (README,
-      # CLAUDE.md "Web-Plattform") decides what may change; this step never fails the job.
-      - name: Legacy web patterns (informative)
+      # No older web pattern in the page beyond ui/lint/legacy-scan.baseline.json (modern-web-guidance, no telemetry): a
+      # gate. The scanner is an exact devDependency, so the supply-chain policy of pnpm-workspace.yaml applies to it.
+      - name: Legacy web patterns
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        continue-on-error: true
-        env:
-          DISABLE_TELEMETRY: "1"
-        run: pnpm exec modern-web-guidance legacy-scan src --json
+        run: pnpm lint:legacy
 
   # The hub binary for the browser tests, built once: the interface and the phone page are part of it (build.rs embeds
   # both). The four parts of the browser tests download it instead of building it four times.
