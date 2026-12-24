@@ -784,6 +784,17 @@
                 },
               ]
             : []),
+          // the types and categories of the calendar entries, those of the vault made and changed
+          ...(app.canEditTimeTypes
+            ? [
+                {
+                  kind: 'action' as const,
+                  label: t('menu.time_types'),
+                  hint: t('hint.item.menu.time_types'),
+                  onselect: () => (app.timeTypesOpen = true),
+                },
+              ]
+            : []),
           { kind: 'section', label: t('menu.sec.export') },
           { kind: 'info', label: t('menu.export_where') },
           ...(fromDisk
@@ -1225,6 +1236,12 @@
   />
   <Lazy
     {app}
+    when={app.timeTypesOpen}
+    load={() => import('./views/TimeTypesDialog.svelte')}
+    onfailed={() => (app.timeTypesOpen = false)}
+  />
+  <Lazy
+    {app}
     when={app.mailAccountOpen}
     load={() => import('./views/MailAccountDialog.svelte')}
     extra={{ open: app.mailAccountOpen, onclose: () => (app.mailAccountOpen = false) }}
@@ -1237,9 +1254,9 @@
     extra={{ open: updateOpen, onclose: () => (updateOpen = false) }}
     onfailed={() => (updateOpen = false)}
   />
-  <!-- While the float of a task, the dialog Options or the dialog Vaults is open the toast is drawn inside it: they are
+  <!-- While the float of a task, the dialog Options, Vaults or of the time types is open the toast is drawn inside it: they are
        modal, and the toast out here could not be reached nor be read out. -->
-  {#if !app.taskFloatOpen && optionsOpen === null && !app.managingVaults}<Toast {app} />{/if}
+  {#if !app.taskFloatOpen && optionsOpen === null && !app.managingVaults && !app.timeTypesOpen}<Toast {app} />{/if}
 </div>
 
 <style>

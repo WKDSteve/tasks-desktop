@@ -1151,7 +1151,10 @@ the engine is asked. It tells private study time (`<area>/STUDY/`) beside work, 
 The types of the entries (`GET /api/tasks/time_type_list`) are a read without parameters (`400` with one), `403
 not_for_devices` for a paired phone. The names, marks and notes come from `time-types.json` of the vault and are untrusted
 text: the page shows them as text, and the colour of a category is a number from 1 to 12 that picks a class of the page
-(`colourClass`), so no word of the file reaches a class name or a style.
+(`colourClass`), so no word of the file reaches a class name or a style. Their changes (`time_type_set`,
+`time_type_remove`, `time_category_set`, `time_category_remove`) go through `ops` like every write, on the version of the
+file that was read (`if_match`), are refused for a paired phone, a dry run too, and are judged by the engine, which
+writes nothing of a value the file may not have.
 
 ## Other calendars (`GET` and `POST /api/tasks/calendars`, `GET /api/tasks/calendar_events`)
 

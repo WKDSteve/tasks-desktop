@@ -314,6 +314,7 @@ const hintsEn = {
   'hint.item.menu.engine_vars': 'Which variables of this machine the engine gets besides the ones it always has, such as RULES_VAULT for the rules a report names. Names only; a value is never shown.',
   'hint.dialog.engine_vars': 'The values stay those of this machine: the page only learns whether a variable is set. The phone page and the web variant have no such list.',
   'hint.item.menu.calendar_address': 'The calendar entries under a secret address to subscribe to: switch it on or off, and let it answer in the local network too if you want.',
+  'hint.item.menu.time_types': 'The types and categories of the calendar entries: make and change your own, hide those you do not need.',
   'hint.item.menu.mail_account': 'The SMTP account the hub sends reminders by e-mail through: server, TLS, user and sender; the password in the keyring of the system.',
   'hint.dialog.mail_account': 'Only tasks of public and internal areas ever go into a mail. The password goes to the hub and into the keyring of its system; the page never gets it back. The phone page and the web variant have no mail account.',
   'hint.item.options.toast_errors_stay': 'On: a message that says something went wrong stays at the bottom right until you close it, so it is not missed; messages of success still go away after the time above. Off: every message goes after that time. Kept in this browser.',

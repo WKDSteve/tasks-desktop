@@ -146,12 +146,15 @@ export function colourClass(book: TimeBook, name: string): string {
   const info = infoOf(book, name);
   if (info === undefined) return 'tc-unknown';
   const row = info.category === undefined ? undefined : book.categories.find((c) => c.name === info.category);
-  if (row?.custom === true) {
-    const place = row.colour;
-    return place !== undefined && Number.isInteger(place) && place >= 1 && place <= COLOUR_PLACES ? `tc-place-${place}` : 'tc-own';
-  }
-  return `tc-${info.category ?? info.name}`;
+  return row?.custom === true ? placeClass(row.colour) : `tc-${info.category ?? info.name}`;
 }
+
+/** The class of a colour place of a category of the vault; a neutral one for none, or one the page does not have. */
+export const placeClass = (place: number | undefined): string =>
+  place !== undefined && Number.isInteger(place) && place >= 1 && place <= COLOUR_PLACES ? `tc-place-${place}` : 'tc-own';
+
+/** The class of a category, for a row of its own. */
+export const categoryClass = (row: TimeCategoryInfo): string => (row.custom === true ? placeClass(row.colour) : `tc-${row.name}`);
 
 /**
  * Whether an entry is private study time (`<area>/STUDY/<date>#<n>`, capability `time_study`) and not of the work time:

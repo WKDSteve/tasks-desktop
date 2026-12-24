@@ -70,7 +70,7 @@ import type {
   PathEntry,
   PlanCompare,
   ReleaseState,
-  Result,
+  Result, ResultEntry,
   Snapshot,
   TaskDocument,
   TaskEntry,
@@ -1224,6 +1224,8 @@ export class App {
   mailAccount = $state<MailAccount | null>(null);
   /** The dialog of the mail account is open (Options, or the reminders without an account). */
   mailAccountOpen = $state(false);
+  /** The dialog of the types of the calendar entries (`TimeTypesDialog`), opened from the menu and from the views. */
+  timeTypesOpen = $state(false);
   /** The state of the hub's engine (tab Hub of the options); null: this hub has no such route (the web variant). */
   hubControl = $state<HubControl | null>(null);
   /** A new start of the engine is under way: a second one waits for it. */
@@ -2691,9 +2693,35 @@ export class App {
     return this.canTimeEntries && this.can('time_type_list');
   }
 
+  /** The engine writes the types and categories of the vault itself, and this hub may write. */
+  get canEditTimeTypes(): boolean {
+    return this.canTimeTypes && this.can('time_types_edit') && !this.readOnly;
+  }
+
   /** The types and categories of the entries (`tasks.time_type_list`), kept as the page's (`timeBook`). */
   timeTypes(signal?: AbortSignal): Promise<TimeTypes> {
     return this.env.hub.timeTypes(signal).then((doc) => this.learnTimeBook(doc));
+  }
+
+  /**
+   * Try a change of a type or category of the vault without writing it (a dry run): the engine's entry (`affected`: what
+   * counts otherwise afterwards, `error`: why not), or null when no engine answered.
+   */
+  async tryTimeTypes(op: Op): Promise<ResultEntry | null> {
+    if (!this.canEditTimeTypes) return null;
+    try {
+      const result = await this.env.hub.ops({ client_op_id: this.opId(), dry_run: true, ops: [op] });
+      return result.results[0] ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Write a change of a type or category of the vault; a refusal is the dialog's to say, a success has the way back on its toast. */
+  async changeTimeTypes(op: Op): Promise<ResultEntry | null> {
+    if (!this.canEditTimeTypes) return null;
+    const result = await this.write([op], { onAnswer: (answer) => !answer.ok });
+    return result?.results[0] ?? null;
   }
 
   /** The engine sums the entries: the view Worktime. */
@@ -3637,8 +3665,8 @@ export class App {
         continue;
       }
       // A calendar entry: the engine's inverse is the operation as it goes out (`time_set` with the old fields, `time_remove`
-      // of one added, `time_add` of one removed, on the version the change left).
-      if (inv.op === 'time_set' || inv.op === 'time_remove' || inv.op === 'time_add') {
+      // of one added, `time_add` of one removed, on the version the change left). A type or category of them likewise.
+      if (/^time_(set|remove|add|(type|category)_(set|remove))$/.test(inv.op)) {
         inverses.push(inv as unknown as Op);
         continue;
       }

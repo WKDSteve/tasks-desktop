@@ -1939,6 +1939,11 @@ export const OPS_ALLOWED = [
   'time_set',
   'time_remove',
   'time_import',
+  // their types and categories of the vault itself (`time-types.json`)
+  'time_type_set',
+  'time_type_remove',
+  'time_category_set',
+  'time_category_remove',
   // the checklists: lists and their entries (the attachments go through `upload` and `board`)
   'checklist_new',
   'checklist_set',

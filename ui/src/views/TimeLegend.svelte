@@ -4,6 +4,7 @@
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
   import { categoryLabel, colourClass, infoOf, markOf, offeredGroups, typeLabel, typeWords } from '../lib/timeTypes';
+  import { timeTypesTexts } from '../lib/timeTypesTexts';
   import TimeTypesNote from './TimeTypesNote.svelte';
 
   // `study`: the private study time is on view too; `used`: the types on view (a hidden or an unknown one is named then)
@@ -55,6 +56,9 @@
     </span>
   {/if}
   </div>
+  {#if app.canEditTimeTypes}
+    <button type="button" class="manage" onclick={() => (app.timeTypesOpen = true)} data-time-types-open="legend">{timeTypesTexts.t(app.lang, 'types.manage')}</button>
+  {/if}
 </details>
 
 <style>
@@ -71,6 +75,17 @@
     flex-wrap: wrap;
     gap: 0.25rem 1rem;
     margin-block-start: 0.25rem;
+  }
+  .manage {
+    margin-block-start: 0.4rem;
+    min-block-size: 1.5rem;
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.2rem 0.6rem;
+    font: inherit;
+    cursor: pointer;
   }
   .group {
     display: inline-flex;

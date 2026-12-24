@@ -315,6 +315,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.item.menu.engine_vars': 'Welche Variablen dieses Rechners die Engine zusätzlich zu den festen bekommt, etwa RULES_VAULT für die Regeln, die ein Report nennt. Nur Namen; ein Wert wird nie gezeigt.',
   'hint.dialog.engine_vars': 'Die Werte bleiben die dieses Rechners: die Seite erfährt nur, ob eine Variable gesetzt ist. Die Handy-Seite und die Web-Variante haben keine solche Liste.',
   'hint.item.menu.calendar_address': 'Die Kalendereinträge unter einer geheimen Adresse zum Abonnieren: ein- und ausschalten, und auf Wunsch auch im lokalen Netz antworten lassen.',
+  'hint.item.menu.time_types': 'Die Typen und Kategorien der Kalendereinträge: eigene anlegen und ändern, nicht gebrauchte ausblenden.',
   'hint.item.menu.mail_account': 'Das SMTP-Konto, über das der Hub Erinnerungen per E-Mail schickt: Server, TLS, Benutzer und Absender; das Passwort im Schlüsselbund des Systems.',
   'hint.dialog.mail_account': 'In eine Mail kommen nur Tasks öffentlicher und interner Bereiche. Das Passwort geht an den Hub und in den Schlüsselbund seines Systems; die Seite bekommt es nie zurück. Die Handy-Seite und die Web-Variante haben kein Mail-Konto.',
   'hint.item.options.toast_errors_stay': 'An: eine Meldung, dass etwas schiefging, bleibt unten rechts stehen, bis du sie schließt, damit sie nicht übersehen wird; Erfolgsmeldungen verschwinden weiter nach der Zeit darüber. Aus: jede Meldung verschwindet nach dieser Zeit. Bleibt in diesem Browser.',

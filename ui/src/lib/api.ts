@@ -257,6 +257,13 @@ export type Op =
   | { op: 'time_remove'; id: string; if_match?: string }
   | { op: 'time_import'; area: string; doc: Record<string, unknown> }
   /**
+   * The types and categories of the vault itself (`time-types.json`, capability `time_types_edit`), on the version of the file
+   * that was read (`if_match`, `""`: there is none yet): `id` is the name, a name that is not there makes a new one. A
+   * dry run says in `affected` which entries count otherwise afterwards.
+   */
+  | { op: 'time_type_set' | 'time_category_set'; id: string; patch: Record<string, unknown>; if_match: string }
+  | { op: 'time_type_remove' | 'time_category_remove'; id: string; if_match: string }
+  /**
    * The checklists (capability `checklists`): a list is a folder `_list-<slug>/` of the vault, an entry a file in it
    * (`_list-<list>/<slug>`). A `#word` of an entry's title is a tag (the engine takes it out of the title). The inverses
    * of the deletes name the list or entry by `id` and bring `created` (and `done`) back in `fields`.

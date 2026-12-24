@@ -621,7 +621,7 @@ pub(super) async fn search_route(
 /// the path below the task and its link, never the image. `project_new`, `plan_set` and `project_set` make a project file
 /// and change the frontmatter of an open plan or project file (the project level); the engine judges the relation.
 /// `plan_close` and `project_close` finish a plan or a project by hand; the engine refuses while something holds it open.
-pub(super) const OPS_ALLOWED: [&str; 57] = [
+pub(super) const OPS_ALLOWED: [&str; 61] = [
     "set",
     "new",
     "reorder",
@@ -664,6 +664,12 @@ pub(super) const OPS_ALLOWED: [&str; 57] = [
     "time_set",
     "time_remove",
     "time_import",
+    // their types and categories of the vault itself (`time-types.json`, capability `time_types_edit`); a dry run says which
+    // entries count otherwise afterwards. Not for devices.
+    "time_type_set",
+    "time_type_remove",
+    "time_category_set",
+    "time_category_remove",
     // the checklists (capability `checklists`): lists and their entries; a phone writes an entry (`entry_add`, `entry_set`)
     // only to a list of a released class (`checklists::device_list_refusal`), nothing else of them. The attachments of
     // an entry go through `upload` and `board` as those of a task.
@@ -977,6 +983,13 @@ pub(super) async fn ops(
         }
     };
     if !dry_run {
+        if writes_time(&request) {
+            // The page reads the entries and their types again right after this answer: not what is held of before. The
+            // watcher counts the change too, later.
+            st.rt()
+                .time_seen
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
         settle_write(&st, &reply.text).await;
     }
     if device {
@@ -4403,6 +4416,53 @@ mod held_walk_rules {
         );
         assert!(held_page(&mut details, "rev:1", "q", 0, 10).is_none());
         assert_eq!(details.bytes, 0);
+    }
+}
+
+/// Whether a request of `ops` changes the calendar entries that are no meetings, or their types: what is held of them
+/// (`server/time.rs`) is old then.
+fn writes_time(request: &serde_json::Value) -> bool {
+    request
+        .get("ops")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|ops| {
+            ops.iter().any(|op| {
+                op.get("op")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|name| name.starts_with("time_"))
+            })
+        })
+}
+
+#[cfg(test)]
+mod time_type_ops {
+    use super::{check_ops_request, device_op_fields, device_op_level, writes_time};
+    use serde_json::json;
+
+    #[test]
+    fn the_page_may_change_the_types_of_the_entries_but_a_phone_may_not() {
+        for op in [
+            "time_type_set",
+            "time_type_remove",
+            "time_category_set",
+            "time_category_remove",
+        ] {
+            let body = json!({ "schema": "tasks-ops/1", "ops": [{ "op": op, "id": "club", "if_match": "" }] });
+            let checked = check_ops_request(body.to_string().as_bytes());
+            assert!(checked.is_ok(), "{op}: {checked:?}");
+            assert_eq!(device_op_level(op), None, "{op}");
+            assert!(device_op_fields(op).is_empty(), "{op}");
+        }
+    }
+
+    #[test]
+    fn a_write_of_the_entries_or_their_types_is_known_by_its_operation() {
+        let of = |op: &str| json!({ "ops": [{ "op": "set" }, { "op": op }] });
+        for op in ["time_type_set", "time_category_remove", "time_add"] {
+            assert!(writes_time(&of(op)), "{op}");
+        }
+        assert!(!writes_time(&of("done")));
+        assert!(!writes_time(&json!({})));
     }
 }
 

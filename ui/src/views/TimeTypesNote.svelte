@@ -6,7 +6,8 @@
   import type { TimeTypes } from '../lib/contract';
   import { timeTypesTexts, type TimeTypesKey } from '../lib/timeTypesTexts';
 
-  let { app }: { app: App } = $props();
+  // `door`: the button that opens the types (not in their own dialog)
+  let { app, door = true }: { app: App; door?: boolean } = $props();
   const t = (key: TimeTypesKey, params: Record<string, string | number> = {}) => timeTypesTexts.t(app.lang, key, params);
 
   let doc = $state.raw<TimeTypes | null>(null);
@@ -40,6 +41,7 @@
       {#each lines.slice(0, SHOWN) as line, i (i)}<li>{line}</li>{/each}
       {#if lines.length > SHOWN}<li>{t('types.more', { n: lines.length - SHOWN })}</li>{/if}
     </ul>
+    {#if door && app.canEditTimeTypes}<button type="button" class="door" onclick={() => (app.timeTypesOpen = true)} data-time-types-open="note">{t('types.open')}</button>{/if}
   {/if}
 </div>
 
@@ -51,6 +53,16 @@
     background: var(--surface-2);
     font-size: 0.85rem;
     overflow-wrap: anywhere;
+  }
+  .door {
+    margin-block-start: 0.35rem;
+    min-block-size: 1.5rem;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.2rem 0.6rem;
+    cursor: pointer;
   }
   p,
   ul {

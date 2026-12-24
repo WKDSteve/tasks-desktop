@@ -496,13 +496,19 @@ next question. A window that holds today is held for the minute only: an **open 
 the capability `time_open_entries`) counts up to now, and the calendar and Worktime read such figures again every minute
 (not while the tab is hidden; once when it is shown again).
 A vault can have **types and categories of its own**: the engine reads them from `time-types.json` in the root of the
-vault (`tasks time types`, `tasks time type add`, or `:Tasks time types` in Neovim; the page shows them and does not
-change them). An entry of such a type has the name and the mark of the definition and the colour place (1 to 12) of its
+vault (`tasks time types`, `tasks time type add`, or `:Tasks time types` in Neovim, or the dialog *Time types* below). An entry of such a type has the name and the mark of the definition and the colour place (1 to 12) of its
 category, a neutral colour without one; two categories can share a colour, so the legend and the tip always name the
 type. A hidden type is not offered any more, but stays named where an entry of it is on view. An entry of a type the file
 does not have (any more) stays too, in the neutral colour with its word (*Unknown: club*). A file the engine cannot read
 leaves the built-in types; the calendar and Worktime say so, and name what of the file is left out (capability
 `time_type_list`, `GET /api/tasks/time_type_list`). A change of the file outside the hub shows without a reload.
+**Time types** (menu Options, the legend of the calendar and of Worktime, and the notice about a faulty file; capability
+`time_types_edit`) lists every type under its category with colour, mark and effect. A built-in one can only be hidden
+and shown; a type or category of the vault is made, changed and removed there. Before a change is saved the engine is
+asked what it does: when entries count otherwise afterwards, the dialog names how many and of which days, past months
+too, and writes only after *Change it all the same*; it asks again when the number is another one by then. One that is
+used is not removed but can be hidden. *Undo* takes a change back. When the file changed meanwhile nothing is
+overwritten, and what was entered stays. A file with a fault is shown with the reason and offers no change.
 *End open* in the form of an entry leaves its end out (the field says *open*; a second press gives it an end again),
 *Work from now* in Worktime writes one, and *End now* closes it at the minute of the click. In the hour grid an open
 entry is one line at its beginning, on the right of the column, dashed and in a colour of its own; the line says how long
