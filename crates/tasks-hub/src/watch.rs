@@ -5,6 +5,8 @@
 //! `plans`, `Backlog/FEATURES` and `Backlog/TASKS`) plus the vault root, which the dashboard does
 //! not see: a new area appears there; and `ROADMAP/views`, the saved views, which the engine counts
 //! in the `rev` of the vault (a view changed by a pull reaches the page by the next event); and
+//! `ROADMAP/projects` and `ROADMAP/paths`, the projects of the snapshot and the learning paths their figures come from,
+//! which it counts too; and
 //! the claims, which the engine counts in the `rev` too (a claim set by Neovim or the CLI reaches the
 //! page by the next event, not by the periodic scan). The claims live in the git folder all
 //! worktrees of a clone share (tasks.nvim `claims.dir`): `<vault>/.git/.claims/<area>/<slug>.json`
@@ -160,7 +162,7 @@ pub fn relevant(relative: &Path, entry: impl FnOnce() -> Entry) -> bool {
         // The structure of an area: its two folders and the folders of the
         // tasks and plans. A folder only.
         [_, "ROADMAP" | "Backlog" | "MEETINGS"]
-        | [_, "ROADMAP", "tasks" | "plans" | "views"]
+        | [_, "ROADMAP", "tasks" | "plans" | "projects" | "paths" | "views"]
         | [_, "Backlog", "FEATURES" | "TASKS"] => entry() != Entry::File,
         // The meetings of an area (`<area>/MEETINGS/<slug>.md`, or the folder form `<slug>/<slug>.md`): they are part
         // of the `rev` of the snapshot, and the meetings of a window are held for that `rev` (`ask_held`). A meeting
@@ -173,12 +175,13 @@ pub fn relevant(relative: &Path, entry: impl FnOnce() -> Entry) -> bool {
         // A saved view is one file, directly in its folder; nothing deeper is read.
         [_, "ROADMAP", "views", name] => is_markdown(name) && !ignored_name(name),
         // What sits directly in them: a task file, or the folder of a folder
-        // task (which is moved, renamed and removed as a whole).
-        [_, "ROADMAP", "tasks" | "plans", name] | [_, "Backlog", "FEATURES" | "TASKS", name] => {
+        // task (which is moved, renamed and removed as a whole). A learning path has the folder form too.
+        [_, "ROADMAP", "tasks" | "plans" | "projects" | "paths", name]
+        | [_, "Backlog", "FEATURES" | "TASKS", name] => {
             !ignored_name(name) && (is_markdown(name) || entry() != Entry::File)
         }
         // Deeper: the files of a folder task.
-        [_, "ROADMAP", "tasks" | "plans", .., last]
+        [_, "ROADMAP", "tasks" | "plans" | "projects" | "paths", .., last]
         | [_, "Backlog", "FEATURES" | "TASKS", .., last] => {
             is_markdown(last) && !ignored_name(last)
         }
@@ -588,6 +591,38 @@ mod tests {
         let _ = relevant(Path::new("tasks-vault.json"), || {
             panic!("asked for the marker file")
         });
+    }
+
+    #[test]
+    fn the_projects_and_the_learning_paths_matter() {
+        // Both are in the `rev` of the snapshot: a project made or changed by Neovim, the CLI or a pull, and a point
+        // ticked there (the figures of its project).
+        for yes in [
+            "lib.nvim/ROADMAP/projects/course.md",
+            "lib.nvim/ROADMAP/paths/lua.md",
+            "lib.nvim/ROADMAP/paths/rust/rust.md",
+        ] {
+            assert!(file(yes), "{yes}");
+            assert!(gone(yes), "{yes}");
+        }
+        // The folders themselves (the first project of an area), and a path in its folder form, moved as a whole.
+        for path in [
+            "lib.nvim/ROADMAP/projects",
+            "lib.nvim/ROADMAP/paths",
+            "lib.nvim/ROADMAP/paths/rust",
+        ] {
+            assert!(folder(path), "{path}");
+            assert!(gone(path), "{path}");
+        }
+        for no in [
+            "lib.nvim/ROADMAP/projects/notes.txt",
+            "lib.nvim/ROADMAP/projects/course.tasks-tmp.1.md",
+            "lib.nvim/ROADMAP/paths/lua.md~",
+            "lib.nvim/ROADMAP/paths/rust/assets/map.svg",
+            "lib.nvim/Backlog/projects/x.md",
+        ] {
+            assert!(!file(no), "{no}");
+        }
     }
 
     #[test]
