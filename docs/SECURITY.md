@@ -954,11 +954,16 @@ argument: the route only says what the last look found.
   is the one git has on this machine; the hub reads no token.
 - **What of the vault's configuration runs.** Not the hooks (`core.hooksPath` points at nothing for these calls), not
   `core.fsmonitor`, no housekeeping, no submodule. What does run is what a checkout cannot do without: a `filter` of
-  `.gitattributes` the person has set up, and the credential helper. The vault is a folder the person trusts.
+  `.gitattributes` the person has set up, the credential helper, and with commits of this machine a merge driver of
+  `.gitattributes` and the program that signs. The vault is a folder the person trusts.
 - **What may change.** `refs/remotes/origin/<branch>` by each look (`FETCH_HEAD` is left alone). The branch, the index
   and the files only by `git merge --ff-only --no-overwrite-ignore --no-autostash`, and only in a vault without any
-  change, without commits of its own and without a step under way. Git checks each file again before it replaces one. A
-  write of the hub waits while files are replaced, and the move waits for a write that is under way.
+  change and without a step under way. Git checks each file again before it replaces one. A write of the hub waits while
+  files are replaced, and the move waits for a write that is under way.
+- **Commits of this machine** the server lacks are made anew upon its newest one in the object store (`merge-tree
+  --write-tree`, `commit-tree`); a conflict ends it there, with no file, index or branch changed. Then the files and the
+  index move with `read-tree -m -u` (nothing that would replace an ignored file: the hub looks first) and the branch with
+  `update-ref` from its old value, so a commit somebody makes in between is never dropped.
 - **The rows of figures** (`_Telemetry/history/*.jsonl`) may be changed, as the hub writes them. A file of them that the
   server changed too is written first: the rows of the server and each row that exists only here, in the file or in the
   index, under the lock the engine takes for it, as one rename. Then its entry in the index is set to the version of the

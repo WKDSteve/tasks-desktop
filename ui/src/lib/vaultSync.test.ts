@@ -14,7 +14,7 @@ describe('the state of the vault against its server', () => {
     ]);
     expect(said({ behind: 1, held: { reason: 'own_commits', count: 1 } })).toEqual([
       'The vault is 1 commit behind its server: what you see here is not the newest state.',
-      'The hub does not update it, because 1 commit made here is not on the server yet.',
+      'The hub does not update it, because 1 commit made here does not go upon those of the server cleanly.',
     ]);
   });
 

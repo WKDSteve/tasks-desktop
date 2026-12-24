@@ -3,15 +3,22 @@
 //!
 //! Everything a vault shows comes from its files, and other machines push their commits to `origin`: a checkout nobody
 //! moves forward shows old figures without a word. So the hub looks from time to time (`git fetch` of the one branch),
-//! counts, and either follows (`git merge --ff-only`) or says why it does not. It never rebases, resets, stashes or
-//! forces anything.
+//! counts, and either follows or says why it does not: with `git merge --ff-only`, or, when there are commits of this
+//! machine the server lacks, by putting those upon the newest one of the server ([`own`]). It never stashes or forces
+//! anything, and a conflict changes nothing.
 //!
 //! # When it follows
 //!
 //! Only when the branch of the server is checked out, no rebase, merge or the like is under way, the index is not
-//! locked, there is no commit of this machine that the server does not have, and no file is changed or untracked. The
-//! one exception are the generated rows of figures (`_Telemetry/history/*.jsonl`): the hub writes them itself, so they
-//! are changed nearly always. Not on a workstation, and not in a vault of Tricentis ([`VaultSync::from_env`]).
+//! locked, the commits of this machine go upon those of the server without a conflict, and no file is changed or
+//! untracked. The one exception are the generated rows of figures (`_Telemetry/history/*.jsonl`): the hub writes them
+//! itself, so they are changed nearly always. Not on a workstation, and not in a vault of Tricentis
+//! ([`VaultSync::from_env`]).
+//!
+//! With commits of its own the branch cannot go forward by `merge --ff-only`. The files and the index go from the old
+//! commit to the new one with the same step git takes for that (`read-tree -m -u`, which refuses to touch a file that
+//! was changed), then the branch is set from the old commit to the new one, by its old value: a commit somebody makes in
+//! between is never dropped.
 //!
 //! # The generated rows
 //!
@@ -42,6 +49,8 @@ use tokio::task::JoinHandle;
 
 use crate::config::Env;
 use crate::engine::{CallFuture, Engine, Method};
+
+mod own;
 
 /// The folder of the generated rows of figures, below the vault.
 const ROWS: &str = "_Telemetry/history";
@@ -128,7 +137,7 @@ pub enum Held {
     Busy,
     /// Another git holds the index.
     Locked,
-    /// So many commits of this machine are not on the server.
+    /// So many commits of this machine are not on the server, and they do not go upon its newest one cleanly.
     OwnCommits(u32),
     /// So many files are changed or untracked.
     Changed(u32),
@@ -499,8 +508,17 @@ impl VaultSync {
         if head.line().as_deref() != Some(&*format!("refs/heads/{branch}")) {
             return Err(Held::Branch);
         }
+        let mut target = place.there.clone();
         if place.ahead > 0 {
-            return Err(Held::OwnCommits(place.ahead));
+            // Not for a vault that stays where it is anyway: the commits would be made for nothing.
+            let changed = self.changed(vault).await.map_err(refused)?;
+            if changed > 0 {
+                return Err(Held::Changed(changed));
+            }
+            target = self
+                .upon_the_server(vault, place)
+                .await
+                .ok_or(Held::OwnCommits(place.ahead))?;
         }
         // From here to the end no write of the hub: git looks at the files first and replaces them after.
         let Ok(_quiet) = tokio::time::timeout(WRITE_WAIT, gate.write()).await else {
@@ -513,8 +531,25 @@ impl VaultSync {
         if changed > 0 {
             return Err(Held::Changed(changed));
         }
-        let rows = self.rows(vault, place).await.map_err(refused)?;
-        self.apply(vault, &git_dir, place, rows).await
+        if place.ahead > 0 {
+            // Somebody committed while the commits were made anew: the next look counts that one too.
+            if self.commit(vault, "HEAD").await.as_deref() != Some(&*place.here) {
+                return Err(Held::Writing);
+            }
+            if self
+                .in_the_way(vault, place, &target)
+                .await
+                .map_err(refused)?
+            {
+                return Err(Held::Refused);
+            }
+        }
+        let rows = self
+            .rows(vault, place, &target)
+            .await
+            .map_err(refused)?
+            .ok_or(Held::OwnCommits(place.ahead))?;
+        self.apply(vault, &git_dir, place, &target, rows).await
     }
 
     /// How many files hold the move up: every changed or untracked one but the generated rows.
@@ -544,8 +579,66 @@ impl VaultSync {
         Ok(u32::try_from(holding).unwrap_or(u32::MAX))
     }
 
-    /// The files of rows the server changed or added, with every version that has a say in them.
-    async fn rows(&self, vault: &Path, place: &Place) -> Result<Vec<Rows>, NoAnswer> {
+    /// Whether a file the move adds would replace one that is there. Only an ignored one can be (`changed` counts every
+    /// other); `merge --ff-only` looks after that itself, `read-tree` does not.
+    async fn in_the_way(
+        &self,
+        vault: &Path,
+        place: &Place,
+        target: &str,
+    ) -> Result<bool, NoAnswer> {
+        let said = self
+            .read(
+                vault,
+                &[
+                    "diff-tree",
+                    "-r",
+                    "-z",
+                    "--no-renames",
+                    "--name-only",
+                    "--diff-filter=A",
+                    &place.here,
+                    target,
+                ],
+            )
+            .await?;
+        if !said.ok() {
+            return Err(NoAnswer);
+        }
+        let (vault, tracked) = (vault.to_owned(), self.tracked(vault).await?);
+        tokio::task::spawn_blocking(move || {
+            said.stdout
+                .split(|b| *b == 0)
+                .filter(|path| !path.is_empty())
+                .map(|path| String::from_utf8_lossy(path).into_owned())
+                .filter(|path| !is_rows(path))
+                .any(|path| is_occupied(&vault, &path, &tracked))
+        })
+        .await
+        .map_err(|_| NoAnswer)
+    }
+
+    /// Every path of the index.
+    async fn tracked(&self, vault: &Path) -> Result<HashSet<String>, NoAnswer> {
+        let said = self.read(vault, &["ls-files", "-z"]).await?;
+        if !said.ok() {
+            return Err(NoAnswer);
+        }
+        Ok(said
+            .stdout
+            .split(|b| *b == 0)
+            .map(|path| String::from_utf8_lossy(path).into_owned())
+            .collect())
+    }
+
+    /// The files of rows the move changes or adds, with every version that has a say in them. None when it would take
+    /// one away that commits of this machine made: rows that are only here would go with it.
+    async fn rows(
+        &self,
+        vault: &Path,
+        place: &Place,
+        target: &str,
+    ) -> Result<Option<Vec<Rows>>, NoAnswer> {
         let said = self
             .read(
                 vault,
@@ -555,7 +648,7 @@ impl VaultSync {
                     "-z",
                     "--no-renames",
                     &place.here,
-                    &place.there,
+                    target,
                     "--",
                     ROWS,
                 ],
@@ -564,14 +657,27 @@ impl VaultSync {
         if !said.ok() {
             return Err(NoAnswer);
         }
+        if place.ahead > 0 && takes_rows_away(&said.stdout) {
+            return Ok(None);
+        }
         let incoming = changes_of(&said.stdout);
         if incoming.is_empty() {
-            return Ok(Vec::new());
+            return Ok(Some(Vec::new()));
         }
+        // What both sides come from: a row that is in no commit of the server, but in one of this machine that is left
+        // out as landed, is a row only this machine has.
+        let both = if place.ahead == 0 {
+            place.here.clone()
+        } else {
+            self.read(vault, &["merge-base", &place.here, &place.there])
+                .await?
+                .line()
+                .ok_or(NoAnswer)?
+        };
         let staged = self.staged(vault).await?;
         let mut rows = Vec::new();
         for (path, server) in incoming {
-            let old = self.blob(vault, &format!("{}:{path}", place.here)).await?;
+            let old = self.blob(vault, &format!("{both}:{path}")).await?;
             let new = self.blob(vault, &server.sha).await?.ok_or(NoAnswer)?;
             let before = staged.get(&path).cloned();
             let index = match &before {
@@ -587,7 +693,7 @@ impl VaultSync {
                 index: index.unwrap_or_default(),
             });
         }
-        Ok(rows)
+        Ok(Some(rows))
     }
 
     /// The entries of the index below the folder of the rows.
@@ -613,6 +719,7 @@ impl VaultSync {
         vault: &Path,
         git_dir: &Path,
         place: &Place,
+        target: &str,
         rows: Vec<Rows>,
     ) -> Result<(), Held> {
         let rows = Arc::new(rows);
@@ -623,26 +730,11 @@ impl VaultSync {
         let (written, whole) = written.map_err(|_| Held::Refused)?;
         let mut moved = false;
         if whole {
-            moved = self.set_index(vault, &rows).await
-                && self
-                    .git(
-                        vault,
-                        &[
-                            "merge",
-                            "--ff-only",
-                            "--no-overwrite-ignore",
-                            "--no-autostash",
-                            "--no-stat",
-                            "--quiet",
-                            &place.there,
-                        ],
-                        MOVE_TIME,
-                    )
-                    .await
-                    .is_ok_and(|said| said.ok());
+            moved =
+                self.set_index(vault, &rows).await && self.step(vault, place, target, &rows).await;
             // What git says of itself counts less than where the head is.
             if !moved {
-                moved = self.commit(vault, "HEAD").await.as_deref() == Some(&*place.there);
+                moved = self.commit(vault, "HEAD").await.as_deref() == Some(target);
             }
         }
         if moved {
@@ -654,6 +746,51 @@ impl VaultSync {
                 .await;
         }
         Err(if whole { Held::Refused } else { Held::Writing })
+    }
+
+    /// The files, the index and the branch go to `target`.
+    async fn step(&self, vault: &Path, place: &Place, target: &str, rows: &[Rows]) -> bool {
+        let done = |said: Result<Said, NoAnswer>| said.is_ok_and(|said| said.ok());
+        if place.ahead == 0 {
+            let merge = [
+                "merge",
+                "--ff-only",
+                "--no-overwrite-ignore",
+                "--no-autostash",
+                "--no-stat",
+                "--quiet",
+                target,
+            ];
+            return done(self.git(vault, &merge, MOVE_TIME).await);
+        }
+        // `merge` does this itself: a file that was only touched counts as changed otherwise. It ends with 1 while rows
+        // are changed.
+        let _ = self.read(vault, &["update-index", "-q", "--refresh"]).await;
+        let files = ["read-tree", "-m", "-u", &*place.here, target];
+        if !done(self.git(vault, &files, MOVE_TIME).await) {
+            return false;
+        }
+        let branch = [
+            "update-ref",
+            "-m",
+            "tasks-hub: the commits of this machine upon those of the server",
+            "HEAD",
+            target,
+            &*place.here,
+        ];
+        if done(self.read(vault, &branch).await) {
+            return true;
+        }
+        // Another git set the branch: its commit holds the index as it was then, and the files stay with it. Else they
+        // go back to the commit that is still checked out, the entries of the rows first: git goes back over a changed
+        // file only when its entry is there already.
+        if self.commit(vault, "HEAD").await.as_deref() == Some(&*place.here)
+            && self.put_index_back(vault, place, rows).await
+        {
+            let back = ["read-tree", "-m", "-u", target, &*place.here];
+            let _ = self.git(vault, &back, MOVE_TIME).await;
+        }
+        false
     }
 
     /// Set the entry of every file of rows to the version of the server.
@@ -737,6 +874,18 @@ impl VaultSync {
         args: &'a [&'a str],
         timeout: Duration,
     ) -> BoxFuture<'a, Result<Said, NoAnswer>> {
+        self.git_with(vault, args, timeout, Vec::new(), &[])
+    }
+
+    /// The same with bytes for its stdin and variables of its own.
+    fn git_with<'a>(
+        &'a self,
+        vault: &'a Path,
+        args: &'a [&'a str],
+        timeout: Duration,
+        stdin: Vec<u8>,
+        more: &'a [(&'a str, &'a str)],
+    ) -> BoxFuture<'a, Result<Said, NoAnswer>> {
         Box::pin(async move {
             let program = self.git.as_ref().ok_or(NoAnswer)?;
             let start = Start::new("tasks-hub vault sync (git)", program)
@@ -753,13 +902,16 @@ impl VaultSync {
                         ("GIT_OPTIONAL_LOCKS", "0"),
                         ("GIT_LITERAL_PATHSPECS", "1"),
                     ]
+                    .iter()
+                    // The later of two of one name counts.
+                    .chain(more)
                     .map(|(name, value)| (name.into(), value.into()))
-                    .to_vec(),
+                    .collect(),
                     remove: NOT_INHERITED.iter().map(Into::into).collect(),
                 });
             let said = child::run(Run {
                 start,
-                stdin: Vec::new(),
+                stdin,
                 timeout,
                 max_stdout: MAX_OUTPUT,
                 max_stderr: 1024 * 1024,
@@ -876,6 +1028,41 @@ fn is_generated_change(entry: &[u8]) -> bool {
         " M " | "M  " | "MM " | "A  " | "AM " => is_rows(path),
         _ => false,
     }
+}
+
+/// Whether a file or a link stands where `path` would come: there, or in the place of one of its folders. One the index
+/// holds is none in the way (git knows it and takes it away itself).
+fn is_occupied(vault: &Path, path: &str, tracked: &HashSet<String>) -> bool {
+    let ends = path
+        .match_indices('/')
+        .map(|(at, _)| at)
+        .chain([path.len()]);
+    for end in ends {
+        let part = &path[..end];
+        match std::fs::symlink_metadata(vault.join(part)) {
+            // Nothing there: nothing below it either.
+            Err(_) => return false,
+            Ok(meta) if meta.is_dir() && end < path.len() => {}
+            // A folder in the place of the file: git would take it away with every ignored file in it.
+            Ok(meta) if meta.is_dir() => {
+                return std::fs::read_dir(vault.join(part))
+                    .map_or(true, |mut all| all.next().is_some())
+            }
+            Ok(_) => return !tracked.contains(part),
+        }
+    }
+    false
+}
+
+/// Whether a `git diff-tree -r -z` takes a file of rows away.
+fn takes_rows_away(raw: &[u8]) -> bool {
+    let mut parts = raw.split(|b| *b == 0);
+    while let (Some(head), Some(path)) = (parts.next(), parts.next()) {
+        if head.ends_with(b" D") && is_rows(&String::from_utf8_lossy(path)) {
+            return true;
+        }
+    }
+    false
 }
 
 /// The files of rows a `git diff-tree -r -z` says were added or modified, with their new entry. One that was deleted

@@ -932,14 +932,18 @@ A session that the hub of the page itself refuses (it was ended there) still emp
 
 A vault that is a git repository with a remote `origin` gets the commits of other machines only when somebody pulls
 them; until then every figure is old. The hub looks every three minutes (`git fetch` of the one branch) and, when the
-server is ahead, moves the vault forward itself: only forward (`git merge --ff-only`), and only when nothing can be
-lost. What arrives is on the page a moment later, without a restart.
+server is ahead, moves the vault forward itself, and only when nothing can be lost. Without commits of this machine that
+is `git merge --ff-only`. Commits made here that the server lacks are put upon its newest one, as a `git rebase` does
+it (same author, date and message, signed when they were or when `commit.gpgsign` says so; the old ones stay in the
+reflog); one that has landed already, apart from the generated files, is left out. What arrives is on the page a moment
+later, without a restart.
 
 It moves nothing, and a notice above the view says **how many commits** the vault is behind, **why** the hub leaves it
 there and **when** the server answered last, while
 
 - a file of the vault is changed, or new and not committed (ignored files do not count),
-- commits made here are not on the server yet: the hub never rebases, resets, stashes or forces,
+- commits made here do not go upon those of the server cleanly: a conflict, a merge among them, or a commit that cannot
+  be signed. Nothing has changed then, and the hub never stashes or forces,
 - another branch is checked out, a rebase, merge or the like is under way, or another git holds the index,
 - git refuses the step (for example because it would replace an ignored file).
 

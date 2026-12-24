@@ -251,15 +251,216 @@ async fn a_changed_an_untracked_or_a_deleted_file_holds_it_up_and_stays_as_it_is
     assert_eq!(r.round().await, CURRENT);
 }
 
+const INDEX: &str = "a.nvim/ROADMAP/TASKS.md";
+
 #[tokio::test]
-async fn a_commit_of_this_machine_is_never_rebased() {
+async fn commits_of_this_machine_go_upon_those_of_the_server() {
     let r = rig("ahead");
     write(&r.vault, "a.nvim/mine.md", "mine\n");
-    commit_all(&r.vault, "mine");
-    // Nothing on the server: nothing to say.
+    git(&r.vault, &["add", "--all"]);
+    let by = "--author=Somebody Else <else@example.invalid>";
+    let when = "--date=2026-12-01T10:00:00+0100";
+    let words = "mine: \"one\"\n\n\nmore\n";
+    git(
+        &r.vault,
+        &[
+            "commit",
+            "--quiet",
+            "--cleanup=verbatim",
+            by,
+            when,
+            "-m",
+            words,
+        ],
+    );
+    write(&r.vault, "a.nvim/second.md", "second\n");
+    commit_all(&r.vault, "second");
+    let before = r.head();
+    // Nothing on the server: nothing to say, and nothing is made anew.
     assert_eq!(r.round().await, CURRENT);
+    assert_eq!(r.head(), before);
+
+    r.served(&[(TASK, "two\n"), (ROWS, "{\"server\":1}\n")]);
+    write(&r.vault, ROWS, "{\"a\":1}\n{\"b\":1}\n{\"here\":1}\n");
+    assert_eq!(r.round().await, CURRENT);
+
+    assert_eq!(read(&r.vault, TASK), "two\n");
+    assert_eq!(read(&r.vault, "a.nvim/mine.md"), "mine\n");
+    assert_eq!(read(&r.vault, "a.nvim/second.md"), "second\n");
+    assert_eq!(
+        sorted(&read(&r.vault, ROWS)),
+        ["{\"here\":1}", "{\"server\":1}"]
+    );
+    assert_eq!(r.status(), format!(" M {ROWS}\n"));
+    assert_eq!(
+        git(&r.vault, &["symbolic-ref", "HEAD"]),
+        "refs/heads/main\n"
+    );
+    assert_eq!(
+        git(&r.vault, &["rev-parse", "HEAD~2"]),
+        git(&r.other, &["rev-parse", "HEAD"])
+    );
+    assert_eq!(
+        git(
+            &r.vault,
+            &[
+                "log",
+                "-1",
+                "--format=%an|%ae|%ad|%B",
+                "--date=iso-strict",
+                "HEAD~1"
+            ]
+        )
+        .trim_end(),
+        "Somebody Else|else@example.invalid|2026-12-01T10:00:00+01:00|mine: \"one\"\n\n\nmore"
+    );
+    // The old commits can be found again.
+    assert_eq!(git(&r.vault, &["rev-parse", "main@{1}"]), before);
+}
+
+#[tokio::test]
+async fn a_commit_of_this_machine_that_conflicts_stays_and_nothing_changes() {
+    let r = rig("conflict");
+    write(&r.vault, "a.nvim/mine.md", "mine\n");
+    commit_all(&r.vault, "goes there");
+    write(&r.vault, TASK, "mine\n");
+    commit_all(&r.vault, "conflicts");
     r.served(&[(TASK, "two\n")]);
+    r.stays(1, Held::OwnCommits(2)).await;
+    // A changed file beside it is the first thing to see to.
+    write(&r.vault, "a.nvim/new.md", "new\n");
+    r.stays(1, Held::Changed(1)).await;
+}
+
+/// A push from this machine renders the generated files anew: the commit on the server is not the patch of the one
+/// here. It counts as landed, also when the server went on from it, and a row that is only here stays.
+#[tokio::test]
+async fn a_commit_that_landed_with_other_generated_files_is_left_out() {
+    let r = rig("landed");
+    r.served(&[
+        (INDEX, "# index\none\n"),
+        (".gitattributes", "_Telemetry/history/*.jsonl merge=union\n"),
+    ]);
+    assert_eq!(r.round().await, CURRENT);
+
+    write(&r.vault, TASK, "landed\n");
+    write(&r.vault, INDEX, "# index\nas it was here\n");
+    write(&r.vault, ROWS, "{\"a\":1}\n{\"b\":1}\n{\"here\":1}\n");
+    commit_all(&r.vault, "landed");
+    write(&r.vault, "a.nvim/mine.md", "mine\n");
+    commit_all(&r.vault, "not landed");
+
+    r.served(&[(TASK, "landed\n"), (INDEX, "# index\nrendered anew\n")]);
+    r.served(&[(TASK, "landed, and changed since\n")]);
+    assert_eq!(r.round().await, CURRENT);
+
+    assert_eq!(read(&r.vault, TASK), "landed, and changed since\n");
+    assert_eq!(read(&r.vault, INDEX), "# index\nrendered anew\n");
+    assert_eq!(read(&r.vault, "a.nvim/mine.md"), "mine\n");
+    assert!(read(&r.vault, ROWS).contains("{\"here\":1}\n"));
+    assert_eq!(
+        git(&r.vault, &["rev-parse", "HEAD~1"]),
+        git(&r.other, &["rev-parse", "HEAD"])
+    );
+    assert_eq!(r.status(), format!(" M {ROWS}\n"));
+}
+
+#[tokio::test]
+async fn a_vault_whose_commits_have_all_landed_is_at_the_commit_of_the_server() {
+    let r = rig("all-landed");
+    write(&r.vault, TASK, "landed\n");
+    write(&r.vault, INDEX, "as it was here\n");
+    commit_all(&r.vault, "landed");
+    r.served(&[(TASK, "landed\n"), (INDEX, "rendered anew\n")]);
+    assert_eq!(r.round().await, CURRENT);
+    assert_eq!(r.head(), git(&r.other, &["rev-parse", "HEAD"]));
+    assert_eq!(read(&r.vault, INDEX), "rendered anew\n");
+    assert_eq!(r.status(), "");
+}
+
+/// A file of rows that only a landed commit of this machine holds would go with that commit.
+#[tokio::test]
+async fn a_file_of_rows_that_is_only_here_is_not_taken_away() {
+    let r = rig("landed-rows");
+    write(&r.vault, TASK, "landed\n");
+    write(&r.vault, NEXT_ROWS, "{\"here\":2}\n");
+    commit_all(&r.vault, "landed");
+    r.served(&[(TASK, "landed\n")]);
     r.stays(1, Held::OwnCommits(1)).await;
+}
+
+#[tokio::test]
+async fn a_merge_or_a_commit_that_cannot_be_signed_is_not_made_anew() {
+    let r = rig("merge");
+    git(&r.vault, &["checkout", "--quiet", "-b", "side"]);
+    write(&r.vault, "a.nvim/side.md", "side\n");
+    commit_all(&r.vault, "side");
+    git(&r.vault, &["checkout", "--quiet", "main"]);
+    git(
+        &r.vault,
+        &["merge", "--quiet", "--no-ff", "-m", "merge", "side"],
+    );
+    r.served(&[(TASK, "two\n")]);
+    r.stays(1, Held::OwnCommits(2)).await;
+
+    let r = rig("unsigned");
+    write(&r.vault, "a.nvim/mine.md", "mine\n");
+    commit_all(&r.vault, "mine");
+    r.served(&[(TASK, "two\n")]);
+    let key = r.dir.join("no-such-key");
+    for (name, value) in [
+        ("commit.gpgsign", "true"),
+        ("gpg.format", "ssh"),
+        ("user.signingkey", &*key.to_string_lossy()),
+    ] {
+        git(&r.vault, &["config", name, value]);
+    }
+    r.stays(1, Held::OwnCommits(1)).await;
+    git(&r.vault, &["config", "commit.gpgsign", "false"]);
+    assert_eq!(r.round().await, CURRENT);
+}
+
+/// `read-tree` replaces an ignored file without a word, unlike `merge --no-overwrite-ignore`.
+#[tokio::test]
+async fn an_ignored_file_is_not_replaced_when_commits_of_this_machine_move() {
+    let r = rig("ahead-ignored");
+    write(&r.vault, "a.nvim/mine.md", "mine\n");
+    commit_all(&r.vault, "mine");
+    r.served(&[("a.nvim/x.private", "of the server\n")]);
+    write(&r.vault, "a.nvim/x.private", "mine\n");
+    r.stays(1, Held::Refused).await;
+    // The same with an ignored file where a folder would come.
+    let r = rig("ahead-ignored-folder");
+    write(&r.vault, "a.nvim/mine.md", "mine\n");
+    commit_all(&r.vault, "mine");
+    r.served(&[("a.nvim/y.private/in.md", "of the server\n")]);
+    write(&r.vault, "a.nvim/y.private", "mine\n");
+    r.stays(1, Held::Refused).await;
+    std::fs::remove_file(r.vault.join("a.nvim/y.private")).unwrap();
+    assert_eq!(r.round().await, CURRENT);
+    // And with a folder of ignored files where a file would come.
+    let r = rig("ahead-ignored-inside");
+    write(&r.vault, "a.nvim/mine.md", "mine\n");
+    commit_all(&r.vault, "mine");
+    r.served(&[("a.nvim/z", "of the server\n")]);
+    write(&r.vault, "a.nvim/z/x.private", "mine\n");
+    r.stays(1, Held::Refused).await;
+}
+
+/// The files have moved when the branch cannot be set: they go back, and so do the rows.
+#[tokio::test]
+async fn a_branch_that_cannot_be_set_puts_everything_back() {
+    let r = rig("ahead-ref-lock");
+    write(&r.vault, "a.nvim/mine.md", "mine\n");
+    commit_all(&r.vault, "mine");
+    r.served(&[(TASK, "two\n"), (ROWS, "{\"b\":1}\n{\"server\":1}\n")]);
+    write(&r.vault, ROWS, "{\"a\":1}\n{\"b\":1}\n{\"here\":1}\n");
+    let lock = r.vault.join(".git/refs/heads/main.lock");
+    std::fs::write(&lock, "").unwrap();
+    r.stays(1, Held::Refused).await;
+    assert_eq!(r.status(), format!(" M {ROWS}\n"));
+    std::fs::remove_file(&lock).unwrap();
+    assert_eq!(r.round().await, CURRENT);
 }
 
 #[tokio::test]
