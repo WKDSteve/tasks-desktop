@@ -19,6 +19,8 @@ its badge came after it (below); the capture hotkey and the installation beside 
 - **The hub waits for the word that the window stands.** The shell writes its process id to `shell.pid` in the config
   folder once its window (with `--background`: its tray) is there. A hub that started it waits for that, up to 75 s, and not
   only for the process to be alive: a shell that fails late, or hangs, ends in the browser and one line in `shell.log`.
+  After 3 s the terminal says that the window is waited for. A shell that is only slow is not ended: when its window
+  stands after the 75 s, both the page in the browser and the window are open; either can be closed.
 - **A shell older than the hub shows no empty window.** The page comes from the hub (it carries the interface), the shell
   is the frame and the tray: an older shell beside a newer hub opens the new page; a newer shell beside an older hub has
   no badge route to ask (`GET /api/tasks/badge`), and the symbol stays without a number.

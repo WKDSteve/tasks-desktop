@@ -32,6 +32,8 @@ pub const PID_FILE: &str = "shell.pid";
 /// How long the shell has to say that its window stands: it waits up to a minute for the hub itself
 /// (`START_LIMIT` in `tasks-app`), and opens the window after that.
 const READY_LIMIT: Duration = Duration::from_secs(75);
+/// After this long a person who waits for the window is told what is waited for.
+const SAY_AFTER: Duration = Duration::from_secs(3);
 /// How often that is looked at.
 const POLL: Duration = Duration::from_millis(100);
 /// The log is cut when it grows past this.
@@ -102,6 +104,8 @@ pub trait Starter {
     fn alive(&self, pid: u32, written: Option<std::time::SystemTime>) -> bool;
     /// Wait.
     fn pause(&self, how_long: Duration);
+    /// Tell the person at the terminal something.
+    fn say(&self, line: &str);
 }
 
 /// The system: `appkit_core::launch` and the process table.
@@ -129,6 +133,12 @@ impl Starter for System {
 
     fn pause(&self, how_long: Duration) {
         std::thread::sleep(how_long);
+    }
+
+    fn say(&self, line: &str) {
+        use std::io::Write as _;
+        // Without a terminal (a link, a double click) nobody reads it, and a write that fails is no reason to end.
+        let _ = writeln!(std::io::stdout(), "{line}");
     }
 }
 
@@ -167,7 +177,8 @@ pub fn forget_running(dir: &Path) {
 /// stands: the shell writes its process id to `shell.pid` of `dir` (the config folder) once its window (or, for the login,
 /// its tray) is there. A process that is alive says nothing: a shell can fail seconds after its start (it waits for the
 /// hub, WebView2 comes up cold), and then neither a window nor the browser would open. A shell that ended while another
-/// one runs is a second start that handed over to the first, which comes to the front.
+/// one runs is a second start that handed over to the first, which comes to the front. Whoever waits for the window is told
+/// so once, after [`SAY_AFTER`]; the login has nobody to tell.
 ///
 /// # Errors
 ///
@@ -205,6 +216,12 @@ pub fn start(
                 shell.display(),
                 waited.as_millis()
             )));
+        }
+        if waited == SAY_AFTER && want == Want::Window {
+            with.say(&format!(
+                "waiting for the window (at most {} s, then the page opens in the browser)",
+                READY_LIMIT.as_secs()
+            ));
         }
     }
     Err(Skipped::Failed(format!(
@@ -409,6 +426,8 @@ mod tests {
         stands_at: Option<(u32, PathBuf)>,
         /// Another shell that runs.
         other: Option<u32>,
+        /// What the person was told.
+        said: RefCell<Vec<String>>,
     }
 
     impl Starter for Fake {
@@ -435,6 +454,9 @@ mod tests {
             {
                 std::fs::write(dir.join(PID_FILE), "7").unwrap();
             }
+        }
+        fn say(&self, line: &str) {
+            self.said.borrow_mut().push(line.to_owned());
         }
     }
 
@@ -507,6 +529,28 @@ mod tests {
             ..Fake::default()
         };
         assert_eq!(ask(dir.path(), Want::Window, &slow), Ok(()));
+    }
+
+    #[test]
+    fn whoever_waits_long_for_the_window_is_told_once_and_the_login_is_not() {
+        for (want, stands_at, lines) in [
+            (Want::Window, 29, 0),
+            (Want::Window, 400, 1),
+            (Want::Background, 400, 0),
+        ] {
+            let dir = hub_testkit::scratch::Scratch::new("tasks-hub-shell-told");
+            let fake = Fake {
+                stands_at: Some((stands_at, dir.path().to_path_buf())),
+                ..Fake::default()
+            };
+            assert_eq!(ask(dir.path(), want, &fake), Ok(()));
+            let said = fake.said.borrow();
+            assert_eq!(said.len(), lines, "{want:?} {stands_at}: {said:?}");
+            assert!(
+                said.iter().all(|line| line.contains("at most 75 s")),
+                "{said:?}"
+            );
+        }
     }
 
     #[test]
