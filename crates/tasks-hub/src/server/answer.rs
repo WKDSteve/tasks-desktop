@@ -12,6 +12,16 @@ pub(super) fn engine_unavailable(st: &Shared) -> Response {
     (StatusCode::SERVICE_UNAVAILABLE, axum::Json(body)).into_response()
 }
 
+/// The answer to a page whose list could not be read. A marker file the engine refuses (`tasks-vault.json`) stops every
+/// question: the status says it by now (`vault_invalid`, set by the read itself: `marker::Watched`), and the page shows
+/// what is wrong with the file instead of a hub that does not answer. Reading it again is the restart of the engine.
+pub(super) fn scan_failure(st: &Shared, error: EngineError) -> Response {
+    if crate::marker::refused(&error) {
+        return engine_unavailable(st);
+    }
+    engine_failure(error)
+}
+
 /// Map what went wrong with a question to an answer. The engine's own
 /// refusals keep their code and their message (the contract promises that
 /// they hold no path of this machine); everything else is told in one word,

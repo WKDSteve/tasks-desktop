@@ -10,6 +10,7 @@
   import AboutLinks from 'appkit-ui/AboutLinks.svelte';
   import { LICENSE, REPO_URL } from '../lib/docs';
   import { hintOf, translate, type Key } from '../lib/i18n';
+  import { markHidden } from '../lib/text';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -94,6 +95,18 @@
       <dd>{doc.os} {doc.arch}</dd>
       <dt>{t('about.mode')}</dt>
       <dd data-mode={web ? 'web' : 'hub'}>{web ? t('about.mode_web') : t('about.mode_hub')}</dd>
+      {#if doc.marker}
+        <dt>{t('about.marker')}</dt>
+        <dd>
+          {#if doc.marker.problem}
+            <code translate="no">{markHidden(doc.marker.problem)}</code>
+          {:else if doc.marker.present}
+            {t('marker.badge', { n: doc.marker.layoutVersion ?? unknown })}
+          {:else}
+            {t('about.marker_none')}
+          {/if}
+        </dd>
+      {/if}
       <dt>{t('about.engine')}</dt>
       <dd>
         {#if doc.engine && web}

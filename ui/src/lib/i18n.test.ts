@@ -67,6 +67,7 @@ describe('the setup page', () => {
     'engine_too_old',
     'vault_empty',
     'areas_not_released',
+    'vault_invalid',
   ];
   it('has a title and an explanation, in both languages, for every code of the hub', () => {
     for (const lang of ['en', 'de'] as const) {

@@ -9,6 +9,7 @@ import type { CalendarOrder, CalendarsState, ForeignRead } from './foreignCalend
 import type { TimeCalendar, TimeExportOrder, TimeExportState } from './timeExport';
 import type { TimeFeedOrder, TimeFeedState } from './timeFeed';
 import { RESTART_ENGINE, type HubControl } from './hubControl';
+import { parseMarker, type VaultMarker } from './marker';
 import type { CopyFormat, CopyPayload, CopyResult } from 'appkit-ui/copy';
 import { readCopyFormat } from './copyAs';
 import type { Fetched, TimeQuery, TimeSupplier, TimeSuppliers } from '../web/suppliers';
@@ -6603,6 +6604,41 @@ export class App {
     }
   }
 
+  /** The marker file of the vault (`tasks-vault.json`) as the engine last told of it; null: it did not tell. */
+  marker = $state.raw<VaultMarker | null>(null);
+  /** The hub is asked to read the vault again (the page of a refused marker file). */
+  readingAgain = $state(false);
+  /** What came of it when the vault is not read yet: the file is still refused, or the engine did not start. */
+  markerAgain = $state<'refused' | 'failed' | null>(null);
+
+  /** Ask for the marker file as it is now. A hub that does not answer leaves what was known. */
+  async readMarker(): Promise<void> {
+    try {
+      this.marker = (await this.env.hub.about()).marker;
+    } catch {
+      // the page shows what it knows
+    }
+  }
+
+  /** "Read the vault again" after a refused marker file was repaired: the hub starts its engine anew, nothing is written. */
+  async readVaultAgain(): Promise<void> {
+    if (this.readingAgain) return;
+    this.readingAgain = true;
+    this.markerAgain = null;
+    try {
+      const { engine } = await this.env.hub.restartEngine();
+      if (engine.ready) (this.env.reload ?? (() => undefined))();
+      else {
+        await this.readMarker();
+        this.markerAgain = 'refused';
+      }
+    } catch {
+      this.markerAgain = 'failed';
+    } finally {
+      this.readingAgain = false;
+    }
+  }
+
   private async readKeepRunning(): Promise<void> {
     try {
       this.keepRunning = await this.env.hub.keepRunning();
@@ -7107,6 +7143,13 @@ export class App {
 
     await this.refresh();
     if (!this.env.hub.hasToken || this.stopped) return;
+    // The hub found out with this first list that the vault cannot be read (a marker file changed after its start): the
+    // page waits for it as it does when `hello` says so from the beginning.
+    if ((this.phase as Phase) === 'unavailable') {
+      const now = await this.env.hub.hello().catch(() => null);
+      if (this.stopped) return;
+      if (now && !now.engine.ready) return this.start(null);
+    }
     void this.followStream();
   }
 
@@ -7714,6 +7757,8 @@ export class App {
 
   openVaults(): void {
     this.vaultsState.open();
+    // The file may have been made or changed since the stream began.
+    if (this.vaultsState.managing) void this.readMarker();
   }
 
   /** Another folder can be chosen instead of the vaults of a hub (`Env.chooseFolder`, the web variant). */
@@ -8298,7 +8343,8 @@ export class App {
       // Where the stream stands: a different revision than ours is a change
       // that came between our read and the stream.
       try {
-        const doc = JSON.parse(message.data) as { rev?: string | null };
+        const doc = JSON.parse(message.data) as { rev?: string | null; marker?: unknown };
+        this.marker = parseMarker(doc.marker) ?? this.marker;
         if (doc.rev && this.snapshot?.rev && doc.rev !== this.snapshot.rev) void this.refresh();
       } catch {
         void this.refresh();

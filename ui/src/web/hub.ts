@@ -24,6 +24,7 @@ import {
   uploadKind,
   WEB_UPLOAD_MAX_BYTES,
 } from './uploads.ts';
+import { MARKER_PROBLEM, parseMarker } from '../lib/marker.ts';
 import { UPLOAD_DIR, type ClaimsPlace } from './vault-files.ts';
 import { validEntryId, type SourceSide } from './crossvault.ts';
 import type { OtherPromoted, OtherTarget } from './other-folders.ts';
@@ -913,12 +914,18 @@ export function createWebHub(deps: HubDeps): WebHub {
         const r = await engine('hello');
         const told = r instanceof Response ? null : (JSON.parse(r.text) as { capabilities?: string[] }).capabilities ?? null;
         const caps = told === null ? null : claimCapabilities(told, deps.claims?.() ?? 'unreadable');
+        // The engine says hello for a folder whose marker file it refuses, and refuses every other question.
+        const refused = !(r instanceof Response) && Boolean(parseMarker((JSON.parse(r.text) as { marker?: unknown }).marker)?.problem);
         return respond(
           200,
           JSON.stringify({
             instance: 'web',
             version: deps.version,
-            engine: { ready: !(r instanceof Response), problem: r instanceof Response ? 'engine_failed' : null, capabilities: caps },
+            engine: {
+              ready: !(r instanceof Response) && !refused,
+              problem: r instanceof Response ? 'engine_failed' : refused ? MARKER_PROBLEM : null,
+              capabilities: caps,
+            },
           }),
         );
       }
@@ -1050,6 +1057,7 @@ export function createWebHub(deps: HubDeps): WebHub {
             engine: engineDoc,
             engine_problem: r instanceof Response ? 'engine_failed' : null,
             pinned: deps.pinned,
+            marker: r instanceof Response ? null : ((JSON.parse(r.text) as { marker?: unknown }).marker ?? null),
           }),
         );
       }

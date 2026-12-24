@@ -8,8 +8,8 @@ pub(super) struct VaultRuntime {
     /// The folder of the vault, when the engine is there.
     pub(super) vault: Option<PathBuf>,
     pub(super) status: HubStatus,
-    /// The status after the look at the areas (`spawn_area_look`), when it found none: the vault is the wrong folder.
-    /// Set once; until then `status` holds.
+    /// The status that came after the start: the look at the areas (`spawn_area_look`) found none, so the vault is the
+    /// wrong folder, or the engine refuses the marker file that was changed since. Set once; until then `status` holds.
     pub(super) late_status: Arc<LateStatus>,
     /// The data classes of the areas.
     pub(super) classes: Arc<AreaPolicy>,
@@ -288,8 +288,20 @@ pub(super) fn build_runtime(
             Arc::clone(&vault_gate),
         )) as Arc<dyn Engine>
     });
+    let late_status = Arc::new(LateStatus::default());
+    let read_by_store = engine.clone().map(|inner| {
+        let late = Arc::clone(&late_status);
+        let refused = move || {
+            late.set(HubStatus {
+                engine_ready: false,
+                problem: Some(crate::marker::PROBLEM),
+                capabilities: Vec::new(),
+            });
+        };
+        Arc::new(crate::marker::Watched::new(inner, Box::new(refused))) as Arc<dyn Engine>
+    });
     let store = SnapshotStore::new(
-        engine.clone(),
+        read_by_store,
         crate::store::SHAPE,
         StoreOptions {
             max_age,
@@ -313,7 +325,6 @@ pub(super) fn build_runtime(
     };
     let folder = vault.clone();
     let mut jobs = Vec::new();
-    let late_status = Arc::new(LateStatus::default());
     let (finished, _) = broadcast::channel(16);
     let finished_seen = Arc::new(std::sync::atomic::AtomicU64::new(0));
     let time_seen = Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -484,8 +495,9 @@ pub(super) fn build_runtime(
     }
 }
 
-/// A status that came after the start (`spawn_area_look`), and a signal for the event streams that it came: a page that
-/// read `hello` before it reads it again (`event: status`) instead of showing an empty list as a working app.
+/// A status that came after the start (`spawn_area_look`, `marker::Watched`), and a signal for the event streams that it
+/// came: a page that read `hello` before it reads it again (`event: status`) instead of showing an empty or old list as
+/// a working app.
 pub(super) struct LateStatus {
     status: std::sync::OnceLock<HubStatus>,
     said: tokio::sync::watch::Sender<bool>,

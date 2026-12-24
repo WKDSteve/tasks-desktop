@@ -60,8 +60,15 @@ fn is_commit(value: &str) -> bool {
 /// says. `None` when there is no engine, or when the one that runs did not answer: then
 /// `engine_problem` carries the hub's short word for it (`engine_timeout`, ...), so that a report
 /// does not claim "no engine" of an engine that hangs. The part of the app is told either way.
+///
+/// `marker` is what the engine says of the marker file of the vault (`null` when it did not answer or does not tell);
+/// its `problem` names a key or a version of that file, never a path. The bug report of the page leaves it out.
 #[must_use]
-pub fn document(engine: Option<&Value>, engine_problem: Option<&str>) -> Value {
+pub fn document(
+    engine: Option<&Value>,
+    engine_problem: Option<&str>,
+    marker: Option<&crate::marker::Marker>,
+) -> Value {
     let pins = pins();
     json!({
         "engine_problem": engine_problem,
@@ -78,6 +85,7 @@ pub fn document(engine: Option<&Value>, engine_problem: Option<&str>) -> Value {
             "nvim": e["nvim"],
         })),
         "pinned": { "engine": pins.engine, "lib": pins.lib },
+        "marker": marker.map(crate::marker::Marker::whole),
     })
 }
 
@@ -119,7 +127,7 @@ mod tests {
             "nvim": "0.12.2",
             "vault": "C:/Users/someone/vault",
         });
-        let doc = document(Some(&engine), None);
+        let doc = document(Some(&engine), None, None);
         assert_eq!(doc["kind"], "hub.about");
         assert!(doc["engine_problem"].is_null());
         assert_eq!(doc["app"], "tasks-desktop");
@@ -136,17 +144,17 @@ mod tests {
 
     #[test]
     fn without_an_engine_the_app_is_still_described() {
-        let doc = document(None, None);
+        let doc = document(None, None, None);
         assert!(doc["engine"].is_null());
         assert!(doc["engine_problem"].is_null());
         assert_eq!(doc["version"], crate::VERSION);
         // A reply that is not an object (the engine answered nonsense) is treated as no engine.
-        assert!(document(Some(&json!("text")), None)["engine"].is_null());
+        assert!(document(Some(&json!("text")), None, None)["engine"].is_null());
     }
 
     #[test]
     fn an_engine_that_did_not_answer_is_told_apart_from_no_engine() {
-        let doc = document(None, Some("engine_timeout"));
+        let doc = document(None, Some("engine_timeout"), None);
         assert!(doc["engine"].is_null());
         assert_eq!(doc["engine_problem"], "engine_timeout");
     }

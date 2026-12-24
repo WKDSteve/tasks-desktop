@@ -10,6 +10,7 @@ import type { CalendarOrder, CalendarsState, ForeignRead } from './foreignCalend
 import { CALENDARS, type TimeCalendar, type TimeExportOrder, type TimeExportState } from './timeExport';
 import type { TimeFeedOrder, TimeFeedState } from './timeFeed';
 import type { HubControl } from './hubControl';
+import type { VaultMarker } from './marker';
 import type { IntentAnswer } from './intent';
 import { ApiError, type ActivityQuery, type AssetAnswer, type CodePlacesAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type PromoteAcross, type PromoteTargets, type SetupInfo, type SetupStep, type VaultList } from './api';
 import { App, type Env } from './app.svelte';
@@ -304,6 +305,8 @@ export class FakeHub {
   controlDoc: HubControl | null = { engine: { ready: true, problem: null }, actions: ['restart_engine'] };
   restarts = 0;
   restartFails = false;
+  /** What a new start leaves: ready, or the problem that is still there. */
+  restartLeaves: HubControl['engine'] = { ready: true, problem: null };
   /** When set, a new start waits for it (to see the page while the hub starts the engine). */
   restartGate: Promise<void> | null = null;
   hubControl = async (): Promise<HubControl | null> => this.controlDoc;
@@ -311,7 +314,7 @@ export class FakeHub {
     this.restarts += 1;
     if (this.restartGate) await this.restartGate;
     if (this.restartFails) throw new ApiError(409, 'restart_refused', 'the engine does not start anew (nvim_not_found); the one before still answers');
-    this.controlDoc = { engine: { ready: true, problem: null }, actions: ['restart_engine'] };
+    this.controlDoc = { engine: this.restartLeaves, actions: ['restart_engine'] };
     return this.controlDoc;
   };
   /** ai-desktop as the hub finds it; null: the hub cannot say (the web variant). */
@@ -417,11 +420,14 @@ export class FakeHub {
   async hello() {
     this.helloCalls += 1;
     if (this.hubDown) throw new Error('down');
-    return { instance: this.instance, version: '0', engine: { ready: this.engineReady, problem: 'x', capabilities: this.capabilities } };
+    return { instance: this.instance, version: '0', engine: { ready: this.engineReady, problem: this.engineProblem, capabilities: this.capabilities } };
   }
   /** Each answer of `about` waits for the next of these gates first (none: it answers at once). */
   aboutGates: Promise<void>[] = [];
   aboutCalls = 0;
+  /** The marker file as `about` tells of it, and the code `hello` names while the engine is not ready. */
+  markerDoc: VaultMarker | null = null;
+  engineProblem = 'x';
   async about() {
     this.aboutCalls += 1;
     const gate = this.aboutGates.shift();
@@ -437,6 +443,7 @@ export class FakeHub {
       engine: this.engineReady ? { version: '0', git: 'abc1234', nvim: '0' } : null,
       engineProblem: null,
       pinned: { engine: 'abc1234abc1234abc1234abc1234abc1234abc12', lib: null },
+      marker: this.markerDoc,
     };
   }
   async exchange(code: string) {

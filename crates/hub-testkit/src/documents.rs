@@ -40,6 +40,7 @@
 //! * `.fake-meetings`: lines `<id>`, the meetings of the vault: `meeting` answers one of them, `not_found` for others;
 //! * `.fake-meeting-bodies`: the items of `meeting_bodies` as JSON (none: no meeting);
 //! * `.fake-meeting-refused`: every `meeting` is refused with `invalid_argument`, its message naming a file of the vault;
+//! * `tasks-vault.json` with the word `broken` in it: every `snapshot` is refused as the engine refuses such a marker file;
 //! * `.fake-attach-dirs`: written by an `ops` request that carries `attach_dirs` (the folders the hub
 //!   named), as JSON: what reached the engine;
 //! * `.fake-upload`: written by an `ops` request that carries `upload_dir`: the name of the asset, and the bytes of the
@@ -182,6 +183,15 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
     let vault = Path::new(&call.vault);
     let params = call.params;
     match call.method {
+        "snapshot"
+            if std::fs::read_to_string(vault.join(tasks_hub::marker::FILE))
+                .is_ok_and(|text| text.contains("broken")) =>
+        {
+            doc["kind"] = json!(call.dialect.error_kind);
+            doc["code"] = json!("invalid_argument");
+            doc["message"] = json!("tasks-vault.json: not valid JSON");
+            doc["retryable"] = json!(false);
+        }
         "snapshot" => {
             if let Some(n) = state(vault) {
                 let transient = std::fs::remove_file(vault.join(".fake-transient")).is_ok();
@@ -349,6 +359,10 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             // `.fake-time`: the time of day it says (`time`, HH:MM).
             if let Ok(time) = std::fs::read_to_string(vault.join(".fake-time")) {
                 doc["time"] = json!(time.trim());
+            }
+            // `.fake-marker`: what it says of the marker file of the vault, as JSON; without it the engine tells of none.
+            if let Ok(marker) = std::fs::read_to_string(vault.join(".fake-marker")) {
+                doc["marker"] = serde_json::from_str(&marker).unwrap_or(Value::Null);
             }
             doc["enums"] = json!({
                 "status": ["doing", "decision", "blocked", "open", "parked"],

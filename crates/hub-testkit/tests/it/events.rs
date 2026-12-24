@@ -260,6 +260,35 @@ async fn a_stream_starts_with_where_it_stands() {
     assert_eq!(doc["seq"], 0);
     assert_eq!(doc["rev"], "rev:000000");
     assert_eq!(doc["instance"], r.server.instance());
+    assert!(
+        doc["marker"].is_null(),
+        "this engine tells of no marker: {doc}"
+    );
+}
+
+/// What the engine says of the marker file of the vault, as it is when the stream is opened; the reason of a refusal is
+/// not on the stream.
+#[tokio::test]
+async fn a_stream_starts_with_the_marker_file_of_the_vault() {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    let r = rig("hello-marker", Timing::default()).await;
+    for (said, marker) in [
+        (
+            r#"{ "present": true, "layout_version": 1 }"#,
+            serde_json::json!({ "present": true, "layout_version": 1 }),
+        ),
+        (
+            r#"{ "present": false }"#,
+            serde_json::json!({ "present": false, "layout_version": null }),
+        ),
+    ] {
+        std::fs::write(r.vault.join(".fake-marker"), said).unwrap();
+        let mut sse = Sse::open(r.server.addr(), Some(&r.token)).await.unwrap();
+        let first = sse.next(WAIT).await.expect("a hello");
+        let data = first.strip_prefix("event: hello\ndata: ").unwrap();
+        let doc: Value = serde_json::from_str(data.trim_end()).unwrap();
+        assert_eq!(doc["marker"], marker);
+    }
 }
 
 /// The whole way of a commit of another machine: the hub fetches it, the files of the vault change, the watcher sees it,
@@ -373,6 +402,29 @@ async fn a_vault_found_empty_after_the_start_is_said_on_the_stream() {
     );
     // Said once.
     assert!(sse.next(QUIET).await.is_none());
+}
+
+/// The marker file is broken while the hub holds a list it believes until something changes, and nobody asks for one: the
+/// open page is told, and a page that comes now does not get the old list.
+#[tokio::test]
+async fn a_marker_file_broken_later_is_said_on_the_stream_and_ends_the_list_held() {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    let r = rig("late-marker", Timing::default()).await;
+    let mut sse = Sse::open(r.server.addr(), Some(&r.token)).await.unwrap();
+    let first = sse.next(WAIT).await.expect("a hello");
+    assert!(first.starts_with("event: hello\n"), "{first:?}");
+    assert_eq!(get(&r, "/api/tasks/snapshot").await.status, 200);
+
+    std::fs::write(r.vault.join("tasks-vault.json"), "broken").unwrap();
+    let said = sse.next(WAIT).await.expect("a status event");
+    assert!(said.starts_with("event: status\n"), "{said:?}");
+    assert_eq!(
+        engine_said(&r).await,
+        (Value::Bool(false), Value::from("vault_invalid"))
+    );
+    let list = get(&r, "/api/tasks/snapshot").await;
+    assert_eq!(list.status, 503, "{list:?}");
+    assert!(list.body.contains("vault_invalid"), "{list:?}");
 }
 
 /// After the look at the areas the hub asks `finished` once of its own (`engine::warm_finished`): the first read of the

@@ -3,6 +3,7 @@
 // the browser and sends it, or does not.
 
 import { translate, type Lang } from './i18n';
+import type { VaultMarker } from './marker';
 
 /** Where a problem is reported: a new issue of the public repository, the fields filled by the address. */
 export const ISSUES_URL = 'https://github.com/WKDSteve/tasks-desktop/issues/new';
@@ -39,6 +40,8 @@ export interface About {
   engineProblem: string | null;
   /** The commits `engine.lock` pins: what this build was tested with. */
   pinned: { engine: string | null; lib: string | null };
+  /** The marker file of the vault; `null` when no engine tells of it. Not in the report: it is about the vault. */
+  marker: VaultMarker | null;
 }
 
 /** A value for one line of the report: one line, trimmed, never longer than a commit message's subject. */

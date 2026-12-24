@@ -10,6 +10,7 @@ const about: About = {
   mode: null,
   engine: { version: '0.9.0', git: 'faf2078', nvim: '0.12.2' },
   engineProblem: null,
+  marker: null,
   pinned: { engine: 'faf2078d08ee7632a884bde2b2dee95fef7dfe25', lib: '6f302183bd289417de806aaed11a5a6a4b4724ab' },
 };
 
@@ -29,6 +30,11 @@ describe('reportText', () => {
     expect(text).toContain('Engine: none is running');
     expect(text).toContain('Tested with: tasks.nvim unknown, lib.nvim unknown');
   });
+  it('leaves the marker file of the vault out of the report', () => {
+    const marker = { present: true, layoutVersion: null, problem: "tasks-vault.json: unknown key 'client'" };
+    expect(reportText('en', { ...about, marker })).toBe(reportText('en', about));
+  });
+
   it('tells an engine that runs but did not answer apart from no engine', () => {
     const text = reportText('en', { ...about, engine: null, engineProblem: 'engine_timeout' });
     expect(text).toContain('Engine: running, but it did not answer (engine_timeout)');

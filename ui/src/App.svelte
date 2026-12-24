@@ -40,6 +40,8 @@
   import { isStatsView } from './lib/statsViews';
   import { viewMenu } from 'appkit-ui/viewTabMenu';
   import { groupsOf, isMenuView, viewFacts, type ViewTabId } from './lib/viewTabMenu';
+  import MarkerRefused from './views/MarkerRefused.svelte';
+  import { MARKER_PROBLEM } from './lib/marker';
   import SetupCard from './views/SetupCard.svelte';
   import HubNotice from './views/HubNotice.svelte';
   import VaultSyncNotice from './views/VaultSyncNotice.svelte';
@@ -987,6 +989,7 @@
           <h1>{t(`setup.${setupKey}.title` as Key)}</h1>
           <p>{t(`setup.${setupKey}.body` as Key)}</p>
           <p class="muted">{t('state.unavailable.body')} <code translate="no">{app.problem ?? '?'}</code></p>
+          {#if app.problem === MARKER_PROBLEM}<MarkerRefused {app} />{/if}
           <SetupCard {app} />
         </section>
       {:else}

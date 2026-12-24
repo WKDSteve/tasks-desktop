@@ -14,6 +14,7 @@ const hub: About = {
   mode: null,
   engine: { version: '0.9.0', git: 'faf2078', nvim: '0.12.2' },
   engineProblem: null,
+  marker: null,
   pinned: { engine: 'faf2078d08ee7632a884bde2b2dee95fef7dfe25', lib: null },
 };
 const web: About = { ...hub, os: 'web', arch: 'wasm', mode: 'web', engine: { version: '0.9.0', git: 'faf2078', nvim: 'web+Lua5.4' } };
@@ -43,6 +44,16 @@ describe('the Info dialog', () => {
     expect(html({ ...web, ...none })).not.toContain('0.0.0');
     expect(html(web)).toContain('0.4.1');
     expect(html({ ...hub, ...none })).toContain('0.0.0');
+  });
+
+  it('says what the engine tells of the marker file, and nothing when it does not tell', () => {
+    expect(html(hub)).not.toContain('Marker file');
+    const marker = { present: true, layoutVersion: 1, problem: null };
+    expect(html({ ...hub, marker })).toContain('tasks-Vault, layout 1');
+    expect(html({ ...hub, marker: { present: false, layoutVersion: null, problem: null } })).toContain('none (tasks-vault.json is optional)');
+    const refused = html({ ...hub, marker: { ...marker, layoutVersion: null, problem: 'tasks-vault.json: a <b>\u202e' } });
+    expect(refused).toContain('tasks-vault.json: a &lt;b');
+    expect(refused).not.toContain('\u202e');
   });
 
   it('names the Neovim the engine runs in, with the hub', () => {

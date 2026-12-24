@@ -1940,6 +1940,38 @@ describe('App, cache and hub', () => {
     m.app.stop();
   });
 
+  it('takes the marker file from the first event of the stream, and keeps it when a stream does not tell', async () => {
+    const m = make({ token: 't' });
+    await m.app.start(null);
+    const hello = (data: string) => (m.app as unknown as { onMessage(message: { event: string; data: string }): void }).onMessage({ event: 'hello', data });
+    hello('{"marker":{"present":true,"layout_version":1}}');
+    expect(m.app.marker).toEqual({ present: true, layoutVersion: 1, problem: null });
+    hello('{"marker":null}');
+    expect(m.app.marker?.layoutVersion).toBe(1);
+    m.app.stop();
+  });
+
+  it('reads a vault again after a refused marker file: still refused, no start, then repaired', async () => {
+    const m = make({ token: 't' });
+    const refused = { present: true, layoutVersion: null, problem: 'tasks-vault.json: not valid JSON' };
+    m.hub.markerDoc = refused;
+    m.hub.restartLeaves = { ready: false, problem: 'vault_invalid' };
+    await m.app.readVaultAgain();
+    expect(m.app.markerAgain).toBe('refused');
+    expect(m.app.marker).toEqual(refused);
+    m.hub.restartFails = true;
+    await m.app.readVaultAgain();
+    expect(m.app.markerAgain).toBe('failed');
+    expect(m.reloads()).toBe(0);
+    m.hub.restartFails = false;
+    m.hub.restartLeaves = { ready: true, problem: null };
+    await m.app.readVaultAgain();
+    expect(m.app.markerAgain).toBeNull();
+    expect(m.reloads()).toBe(1);
+    expect(m.app.readingAgain).toBe(false);
+    m.app.stop();
+  });
+
   it('ends its stream on a status event and does not open it again while it waits for the engine', async () => {
     let streams = 0;
     // Every stream of the hub says at once that its status changed (as it does for a vault found empty), then breaks.

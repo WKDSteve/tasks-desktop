@@ -23,7 +23,7 @@ pub(super) async fn snapshot(
     }
     let cached = match rt.store.current().await {
         Ok(c) => c,
-        Err(error) => return engine_failure(error),
+        Err(error) => return scan_failure(&st, error),
     };
     // A phone gets the released areas only (MOB-02), cut each time (the classes may have changed): no ETag, the PC's
     // would name the whole vault.
@@ -419,11 +419,15 @@ pub(super) async fn about(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
     let rt = st.rt();
     // An engine that is there but does not answer is told apart from no engine: the report says which.
     let mut problem: Option<&'static str> = None;
+    let mut marker = None;
     let engine = match &rt.engine {
         None => None,
         Some(engine) => match engine.call(Calls::Hello, None).await {
             Ok(reply) => match serde_json::from_str::<serde_json::Value>(&reply.text) {
-                Ok(doc) => Some(doc["engine"].clone()),
+                Ok(doc) => {
+                    marker = crate::marker::Marker::of_hello(&doc);
+                    Some(doc["engine"].clone())
+                }
                 Err(_) => {
                     problem = Some("engine_failed");
                     None
@@ -435,7 +439,7 @@ pub(super) async fn about(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
             }
         },
     };
-    let body = crate::about::document(engine.as_ref(), problem);
+    let body = crate::about::document(engine.as_ref(), problem, marker.as_ref());
     json_response(StatusCode::OK, body.to_string(), None)
 }
 

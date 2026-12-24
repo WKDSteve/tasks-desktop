@@ -110,6 +110,9 @@ struct EngineState {
     status: HubStatus,
     /// Only when the engine answered `hello` as this app needs.
     engine: Option<Arc<dyn Engine>>,
+    /// The engine of a vault whose marker file it refuses (`vault_invalid`, `engine` is none then): it answers `hello`,
+    /// which says why, and nothing else, also after the file was repaired (`marker::HelloOnly`).
+    refusing: Option<Arc<dyn Engine>>,
     /// A longer text for the terminal of whoever started the hub (it may
     /// hold paths; `hello` gets only the short code of `status`).
     note: Option<String>,
@@ -124,7 +127,13 @@ struct EngineState {
     extra_areas: Vec<String>,
 }
 
-/// Find the engine and ask it `hello`.
+impl EngineState {
+    /// The engine the hub serves with: also one that can only say why it refuses the vault, so that the page can show it.
+    fn serving(&self) -> Option<Arc<dyn Engine>> {
+        self.engine.clone().or_else(|| self.refusing.clone())
+    }
+}
+
 /// Whether `engine_state` asks the engine for the areas before it calls the engine ready.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AreaCheck {
@@ -134,6 +143,7 @@ enum AreaCheck {
     Later,
 }
 
+/// Find the engine and ask it `hello`.
 async fn engine_state(file: &FileConfig, env: &Env, areas: AreaCheck) -> EngineState {
     let failed = |code: &'static str, note: String| EngineState {
         status: HubStatus {
@@ -142,6 +152,7 @@ async fn engine_state(file: &FileConfig, env: &Env, areas: AreaCheck) -> EngineS
             capabilities: Vec::new(),
         },
         engine: None,
+        refusing: None,
         note: Some(note),
         vault: None,
         nvim: None,
@@ -165,7 +176,21 @@ async fn engine_state(file: &FileConfig, env: &Env, areas: AreaCheck) -> EngineS
     // `areas` reads every file of the vault, a minute and more for a large one read for the first time: the start of
     // the hub does not wait for it (`AreaCheck::Later`), its runtime looks once it serves
     // (`server::runtime::spawn_area_look`) and says `vault_empty` then.
-    match probe(&engine).await {
+    let probed = probe(&engine).await;
+    // `hello` answers for a vault whose marker file is refused too, and nothing else does: that is no engine to work with.
+    if let Ok(info) = &probed
+        && info.capabilities.iter().any(|c| c == "vault_marker")
+        && let Some(why) = crate::marker::ask(&engine).await.and_then(|m| m.problem)
+    {
+        return EngineState {
+            refusing: Some(Arc::new(crate::marker::HelloOnly::new(Arc::new(engine)))),
+            ..failed(
+                crate::marker::PROBLEM,
+                format!("{why} (in {})", setup.vault.value.display()),
+            )
+        };
+    }
+    match probed {
         // A vault without one area is nearly always the wrong folder: say it
         // instead of showing an empty list that looks like a working app.
         Ok(_)
@@ -187,6 +212,7 @@ async fn engine_state(file: &FileConfig, env: &Env, areas: AreaCheck) -> EngineS
                 capabilities: info.capabilities,
             },
             engine: Some(Arc::new(engine)),
+            refusing: None,
             vault: Some(setup.vault.value.clone()),
             nvim: Some(setup.nvim.value.clone()),
             script: Some(crate::discovery::engine_script(&setup.engine_dir.value)),
@@ -563,7 +589,8 @@ impl crate::enginevars::EngineVarsAdmin for ConfigVaults {
             let reading = self.current();
             let state = engine_state(&reading.effective(), &self.env, AreaCheck::Later).await;
             let state = self.admitted(state, reading.active_name()).await?;
-            let Some(engine) = state.engine else {
+            // An engine that refuses the vault for its marker file is taken: the one before refuses it as well.
+            let Some(engine) = state.serving() else {
                 if let Some(note) = &state.note {
                     eprintln!("note: the engine does not start anew: {note}");
                 }
@@ -808,7 +835,7 @@ impl ConfigVaults {
 /// What the hub reads after a step of the first start: the engine when it works, else the problem that is left.
 fn first_target(state: &EngineState, policy: Arc<AreaPolicy>) -> VaultTarget {
     VaultTarget {
-        engine: state.engine.clone(),
+        engine: state.serving(),
         status: state.status.clone(),
         vault: state.engine.as_ref().and(state.vault.clone()),
         policy: Some(policy),
@@ -954,7 +981,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         control_secret: control.clone(),
         instance: instance.clone(),
         status: status.clone(),
-        engine: state.engine.clone(),
+        engine: state.serving(),
         policy: Arc::clone(&policy),
         watch: state.vault.clone().map(|vault| WatchConfig {
             vault,
@@ -2412,6 +2439,7 @@ mod vault_tests {
                 capabilities: Vec::new(),
             },
             engine: Some(Arc::new(Silent)),
+            refusing: None,
             note: None,
             vault: None,
             nvim: None,
@@ -2540,6 +2568,81 @@ mod vault_tests {
         for (way, refusal) in ways(&plain).await {
             assert_eq!(refusal, None, "{way}: not a server");
         }
+    }
+
+    /// A marker file the engine refuses (`tasks-vault.json`): the vault is not chosen, the hub that starts on it can
+    /// still ask why, and a new start after the file was repaired reads the vault. Needs the real engine, as the choice.
+    #[tokio::test]
+    async fn a_refused_marker_file_stops_the_vault_and_a_new_start_after_the_repair_reads_it() {
+        let base = Scratch::new("cv-marker");
+        let cfg = base.join("cfg");
+        let vault = base.join("main-vault");
+        std::fs::create_dir_all(&cfg).unwrap();
+        std::fs::create_dir_all(vault.join("demo.nvim").join("ROADMAP").join("tasks")).unwrap();
+        let marker = vault.join("tasks-vault.json");
+        let whole = r#"{ "schema": 1, "plugin": "tasks.nvim", "kind": "tasks.vault", "layout_version": 1 }"#;
+        std::fs::write(&marker, whole).unwrap();
+        let file = FileConfig {
+            vault: Some(vault),
+            ..FileConfig::default()
+        };
+        config::save_file(&cfg, &file).unwrap();
+        let admin = ConfigVaults::new(cfg, Env::from_process(), file);
+        let restart = || crate::enginevars::EngineVarsAdmin::restart(&admin);
+        match restart().await {
+            Ok(target) => assert_eq!(target.status.problem, None),
+            Err(why) => {
+                assert!(
+                    std::env::var_os("TASKS_DESKTOP_REQUIRE_ENGINE").is_none(),
+                    "the engine is required but not usable: {why}"
+                );
+                eprintln!("skipped: {why}");
+                return;
+            }
+        }
+
+        std::fs::write(&marker, r#"{ "schema": 1, "plugin": "tasks.nvim" }"#).unwrap();
+        let Err(why) = admin.select(config::MAIN_VAULT).await else {
+            panic!("a vault with a refused marker file was chosen");
+        };
+        assert!(why.contains("vault_invalid"), "{why}");
+        let Ok(target) = restart().await else {
+            panic!("the engine that can say why was not taken");
+        };
+        assert!(!target.status.engine_ready);
+        assert_eq!(target.status.problem, Some("vault_invalid"));
+        assert!(target.vault.is_none(), "nothing is watched");
+        let said = crate::marker::ask(target.engine.as_ref().unwrap().as_ref())
+            .await
+            .unwrap();
+        assert!(said.present && said.layout_version.is_none());
+        let why = said.problem.unwrap();
+        assert!(why.starts_with("tasks-vault.json: "), "{why}");
+
+        // Repaired and not read again: `hello` says so, everything else stays shut (nothing judged or watches it).
+        std::fs::write(&marker, whole).unwrap();
+        let shut = target.engine.unwrap();
+        let said = crate::marker::ask(shut.as_ref()).await.unwrap();
+        assert_eq!((said.layout_version, said.problem), (Some(1), None));
+        for method in Calls::ALL {
+            if method == Calls::Hello {
+                continue;
+            }
+            let params = serde_json::json!({ "ops": [] });
+            let Err(why) = shut.call(method, Some(&params)).await else {
+                panic!("{} was answered", method.as_str());
+            };
+            assert!(crate::marker::refused(&why), "{}: {why}", method.as_str());
+        }
+
+        let Ok(target) = restart().await else {
+            panic!("the repaired vault was not read");
+        };
+        assert!(target.status.engine_ready && target.vault.is_some());
+        let said = crate::marker::ask(target.engine.unwrap().as_ref())
+            .await
+            .unwrap();
+        assert_eq!(said.layout_version, Some(1));
     }
 
     #[tokio::test]

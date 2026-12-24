@@ -37,8 +37,25 @@ async fn session_ended(end: Option<&SessionEnd>) {
     }
 }
 
+/// The longest a stream waits for what its `hello` says of the marker file: an engine that is busy with a long read of
+/// the vault answers it only after that.
+const MARKER_WAIT: Duration = Duration::from_secs(1);
+
+/// The marker file of the vault as the engine sees it now; `null` when it does not say so in a moment. The question goes
+/// on by itself then: a call of the engine is not cut off in the middle.
+async fn marker_soon(engine: Option<&Arc<dyn Engine>>) -> serde_json::Value {
+    let Some(engine) = engine.map(Arc::clone) else {
+        return serde_json::Value::Null;
+    };
+    let asked = tokio::spawn(async move { crate::marker::ask(engine.as_ref()).await });
+    match tokio::time::timeout(MARKER_WAIT, asked).await {
+        Ok(Ok(Some(marker))) => marker.brief(),
+        _ => serde_json::Value::Null,
+    }
+}
+
 /// `GET /api/tasks/events`: server-sent events (concept 3.4). A `hello`
-/// first (with where the stream stands), then one `tasks` event per change.
+/// first (with where the stream stands, and the marker file of the vault), then one `tasks` event per change.
 /// An event is a hint: what changed, as ids; the client reads again. There
 /// is no replay: a client that connects reads the snapshot first.
 pub(super) async fn events(
@@ -64,8 +81,9 @@ pub(super) async fn events(
     };
     // Start from a known state: the snapshot is held before the stream is.
     if let Err(error) = rt.store.current().await {
-        return engine_failure(error);
+        return scan_failure(&st, error);
     }
+    let marker = marker_soon(rt.engine.as_ref()).await;
     let (mut changes, seq, rev) = rt.store.subscribe();
     // The finished tasks are not in the snapshot: a change only there is an event of its own.
     let mut finished = rt.finished.subscribe();
@@ -87,7 +105,7 @@ pub(super) async fn events(
         let _visit = visit;
         let hello = format!(
             "event: hello\ndata: {}\n\n",
-            json!({ "rev": rev, "seq": seq, "instance": instance })
+            json!({ "rev": rev, "seq": seq, "instance": instance, "marker": marker })
         );
         if tx.send(Bytes::from(hello)).await.is_err() {
             return;

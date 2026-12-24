@@ -13,7 +13,10 @@ use hub_testkit::patient;
 use serde_json::Value;
 use tasks_hub::classes::{AreaPolicy, Class, Entry};
 use tasks_hub::config::Env;
-use tasks_hub::engine::{CallFuture, CliEngine, CliEngineConfig, Engine, EngineError, Method};
+use tasks_hub::engine::{
+    CallFuture, Calls, CliEngine, CliEngineConfig, Engine, EngineError, EngineRefusal, Method,
+    Reply,
+};
 use tasks_hub::server::{start, HubStatus, Limits, RunningServer, ServerConfig};
 
 struct Hub {
@@ -58,6 +61,14 @@ fn policy() -> Arc<AreaPolicy> {
 }
 
 async fn hub(engine: Option<Arc<dyn Engine>>, status: HubStatus) -> Hub {
+    hub_with(engine, status, policy()).await
+}
+
+async fn hub_with(
+    engine: Option<Arc<dyn Engine>>,
+    status: HubStatus,
+    policy: Arc<AreaPolicy>,
+) -> Hub {
     let control = Secret::generate(TOKEN_BYTES).unwrap();
     let cfg = ServerConfig {
         devices: None,
@@ -72,7 +83,7 @@ async fn hub(engine: Option<Arc<dyn Engine>>, status: HubStatus) -> Hub {
         instance: Secret::generate(CODE_BYTES).unwrap(),
         status,
         engine,
-        policy: policy(),
+        policy,
         usage: None,
         ui: tasks_hub::ui::UiFiles::none(),
         watch: None,
@@ -661,6 +672,130 @@ async fn about_without_an_engine_still_names_the_build() {
     assert!(doc["engine"].is_null(), "{doc}");
     assert!(doc["version"].as_str().is_some_and(|v| !v.is_empty()));
     assert_eq!(doc["pinned"]["engine"].as_str().map(str::len), Some(40));
+}
+
+/// The engine of a vault whose marker file it refuses: `hello` says why, every other question gets the refusal.
+struct RefusesTheMarker;
+
+const REFUSAL: &str = "tasks-vault.json: missing key 'kind'";
+
+impl Engine for RefusesTheMarker {
+    fn call<'a>(&'a self, method: Method, _params: Option<&'a Value>) -> CallFuture<'a> {
+        Box::pin(async move {
+            if method == Calls::Hello {
+                return Ok(Reply {
+                    kind: "tasks.hello".to_owned(),
+                    text: serde_json::json!({
+                        "kind": "tasks.hello",
+                        "engine": { "version": "1", "git": "0000000", "nvim": "0.12.2" },
+                        "marker": { "present": true, "problem": REFUSAL },
+                    })
+                    .to_string(),
+                });
+            }
+            Err(EngineError::Refused(EngineRefusal {
+                code: "invalid_argument".to_owned(),
+                message: REFUSAL.to_owned(),
+                retryable: false,
+                text: String::new(),
+            }))
+        })
+    }
+}
+
+/// A marker file that was changed after the hub started: the page asks for its list, and from then on the hub says what
+/// is wrong instead of an engine that is ready. The Info route names the reason, for the page of the refused file.
+#[tokio::test]
+async fn a_refused_marker_file_is_a_problem_of_the_vault_and_about_says_why() {
+    let h = hub(Some(Arc::new(RefusesTheMarker)), ready()).await;
+    let r = get(&h, "/api/tasks/snapshot", &[]).await;
+    assert_eq!(r.status, 503, "{r:?}");
+    let doc: Value = serde_json::from_str(&r.body).unwrap();
+    assert_eq!(doc["error"]["code"], "engine_unavailable");
+    assert_eq!(doc["error"]["problem"], "vault_invalid");
+    let hello: Value = serde_json::from_str(&get(&h, "/api/tasks/hello", &[]).await.body).unwrap();
+    assert_eq!(hello["engine"]["ready"], false);
+    assert_eq!(hello["engine"]["problem"], "vault_invalid");
+    assert!(
+        !hello.to_string().contains("kind'"),
+        "no reason without a session: {hello}"
+    );
+    let about: Value = serde_json::from_str(&get(&h, "/api/tasks/about", &[]).await.body).unwrap();
+    assert_eq!(about["marker"]["present"], true);
+    assert_eq!(about["marker"]["problem"], REFUSAL);
+    assert_eq!(about["engine"]["version"], "1");
+}
+
+/// An engine that answers everything, as after the repair of its marker file, and counts what it was asked but `hello`.
+struct Repaired(std::sync::atomic::AtomicUsize);
+
+impl Engine for Repaired {
+    fn call<'a>(&'a self, method: Method, _params: Option<&'a Value>) -> CallFuture<'a> {
+        if method != Calls::Hello {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        Box::pin(async move {
+            Ok(Reply {
+                kind: format!("tasks.{}", method.as_str()),
+                text: serde_json::json!({
+                    "kind": format!("tasks.{}", method.as_str()),
+                    "engine": { "version": "1", "git": "0000000", "nvim": "0.12.2" },
+                    "marker": { "present": true, "layout_version": 1 },
+                    "results": [],
+                    "areas": [],
+                })
+                .to_string(),
+            })
+        })
+    }
+}
+
+/// The marker file was refused when the hub started and is repaired since, without a new start: the hub judged and
+/// watches nothing of that vault, so neither a read nor a write reaches the engine, on a PC and on a server.
+#[tokio::test]
+async fn a_repaired_marker_file_opens_nothing_before_the_vault_is_read_again() {
+    let on_a_server = Arc::new(AreaPolicy::default().all_released(true));
+    for (place, policy) in [("pc", policy()), ("server", on_a_server)] {
+        let engine = Arc::new(Repaired(std::sync::atomic::AtomicUsize::new(0)));
+        let shut = tasks_hub::marker::HelloOnly::new(Arc::clone(&engine) as Arc<dyn Engine>);
+        let status = HubStatus {
+            engine_ready: false,
+            problem: Some(tasks_hub::marker::PROBLEM),
+            capabilities: Vec::new(),
+        };
+        let h = hub_with(Some(Arc::new(shut)), status, policy).await;
+        for route in [
+            "/api/tasks/snapshot",
+            "/api/tasks/areas",
+            "/api/tasks/next",
+            "/api/tasks/task?id=alpha.nvim/t-0",
+        ] {
+            let r = get(&h, route, &[]).await;
+            assert_ne!(r.status, 200, "{place} {route}: {r:?}");
+        }
+        let auth = format!("Bearer {}", h.token.as_ref().unwrap());
+        let origin = format!("http://127.0.0.1:{}", port(&h));
+        let r = patient::request(
+            port(&h),
+            "POST",
+            "/api/tasks/ops",
+            &[
+                ("Authorization", auth.as_str()),
+                ("Origin", origin.as_str()),
+                ("Content-Type", "application/json"),
+            ],
+            r#"{"ops":[{"op":"set","id":"alpha.nvim/t-0","set":{"status":"doing"}}]}"#,
+        )
+        .await
+        .unwrap();
+        assert_ne!(r.status, 200, "{place} ops: {r:?}");
+        let asked = engine.0.load(std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(asked, 0, "{place}: the engine was asked");
+        let hello = get(&h, "/api/tasks/hello", &[]).await;
+        let hello: Value = serde_json::from_str(&hello.body).unwrap();
+        assert_eq!(hello["engine"]["ready"], false, "{place}");
+        assert_eq!(hello["engine"]["problem"], "vault_invalid", "{place}");
+    }
 }
 
 /// An engine that is there and never answers: every question times out.

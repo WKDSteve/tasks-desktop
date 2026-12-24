@@ -148,6 +148,9 @@ pub fn relevant(relative: &Path, entry: impl FnOnce() -> Entry) -> bool {
         [AREA_GROUPS_FILE] => true,
         // The repositories on GitHub (`commit-links.json`): the addresses of the commits of a report.
         [COMMIT_LINKS_FILE] => true,
+        // The marker file of the vault (`tasks-vault.json`): the engine refuses every question while it is broken, so
+        // the snapshot held is no longer what the vault says.
+        [crate::marker::FILE] => true,
         // The claims of the engine (tasks.nvim `claims`): in the git folder of the vault when it is the main checkout
         // (`.git/.claims/<area>/<slug>.json`), or in the vault root as an older engine and a vault without git keep
         // them (`.claims/...`). The only hidden folders that are read; a claim set or taken by Neovim or the CLI
@@ -574,6 +577,16 @@ mod tests {
         assert!(!file("lib.nvim/commit-links.json"));
         let _ = relevant(Path::new("commit-links.json"), || {
             panic!("asked for the commit links file")
+        });
+    }
+
+    #[test]
+    fn the_marker_file_matters() {
+        assert!(file("tasks-vault.json"));
+        assert!(gone("tasks-vault.json"));
+        assert!(!file("lib.nvim/tasks-vault.json"));
+        let _ = relevant(Path::new("tasks-vault.json"), || {
+            panic!("asked for the marker file")
         });
     }
 

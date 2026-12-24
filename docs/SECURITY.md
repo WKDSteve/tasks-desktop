@@ -106,7 +106,8 @@ thing, the data class of an area.
   whose first run on a large vault takes minutes; every check of the guard
   applies as to any other route.
 * `events` is a server-sent event stream: a `hello` with where the stream
-  stands, then one `tasks` event per change with the ids that were changed,
+  stands and whether the vault has a marker file (`tasks-vault.json`: there
+  or not, its layout version), then one `tasks` event per change with the ids that were changed,
   added or removed (ids only: no title, no path), a heartbeat every 15
   seconds, and a `resync` for a client that was too slow. A change of the
   finished tasks only (the Backlogs, which the snapshot does not hold) is a
@@ -136,6 +137,12 @@ thing, the data class of an area.
   an answer is `outcome_unknown`.
 * No engine (not set up): `503 engine_unavailable` with a short problem code,
   and `hello` still answers, so a page can say what is missing.
+* A marker file the engine refuses (`tasks-vault.json`) is the problem
+  `vault_invalid`: nothing of the vault is read or written. The watcher looks
+  at the file, so an open page is told at once (`status` on the stream) and
+  no list of before is served any more. The engine's
+  reason (one line, it names a key or a version, no path) is in `about`
+  only, which needs a session, and the page leaves it out of the bug report.
 
 ## How a change is seen
 

@@ -308,6 +308,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.ui.daily.m.prio1': 'Erledigte Tasks mit Priorität 1.',
   'hint.ui.menu.tab_plan': 'Projekte, Pläne und was dazu gehört: der Projekt-Baum, die Pläne, wie die Bereiche zusammenhängen, und die Ansicht exportieren.',
   'hint.ui.menu.tab_check': 'Zurückblicken und beurteilen: die Abnahme, die Statistik in vier Ansichten (Überblick, Bereiche, Verlauf, Kennzahlen) und die erledigten Tasks, und die Ansicht exportieren.',
+  'hint.vaults.marker': 'Der Ordner hat eine Markierungsdatei (tasks-vault.json): Sie weist ihn als Vault von tasks.nvim aus und nennt die Version seines Ordner-Layouts.',
   'hint.vaults.move': 'Der Ordner dieses Vaults ist umgezogen (anderes Laufwerk, anderer Ort): hier den neuen angeben. Nichts wird verschoben oder kopiert; der Hub liest den Vault von dort, ohne Neustart.',
   'hint.vaults.pick': 'Den Ordner im Datei-Explorer des Systems wählen, statt seinen Pfad zu tippen. Das Feld lässt sich weiter von Hand ändern.',
   'hint.item.menu.desk_notice':

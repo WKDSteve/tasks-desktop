@@ -115,6 +115,9 @@
           <span class="what"><strong>{vault.name}</strong> <span class="muted">{vault.label}</span></span>
           {#if vault.name === list.active}
             <span class="tag soft" data-hint={t('hint.vaults.active')}>{t('vaults.active')}</span>
+            {#if app.marker?.present && app.marker.layoutVersion !== null}
+              <span class="tag soft" data-hint={t('hint.vaults.marker')}>{t('marker.badge', { n: app.marker.layoutVersion })}</span>
+            {/if}
           {:else}
             <button
               type="button"

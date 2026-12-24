@@ -302,7 +302,19 @@ test('about names the web mode and the pins, and nothing of the machine', async 
     engine: { version: '0.1.0-dev', git: 'abc', nvim: 'web+Lua5.4' },
     engine_problem: null,
     pinned: { engine: 'e1', lib: 'l1' },
+    marker: null,
   });
+});
+
+test('a marker file the engine refuses is the problem of the folder, and about says why', async () => {
+  const marker = { present: true, problem: "tasks-vault.json: missing key 'kind'" };
+  const h = hub({ hello: JSON.stringify({ engine: { version: '1' }, capabilities: ['vault_marker'], marker }) });
+  const { engine } = await (await h.get('hello')).json();
+  assert.deepEqual([engine.ready, engine.problem], [false, 'vault_invalid']);
+  assert.deepEqual((await (await h.get('about')).json()).marker, marker);
+  const whole = hub({ hello: JSON.stringify({ engine: { version: '1' }, capabilities: ['vault_marker'], marker: { present: true, layout_version: 1 } }) });
+  const ready = (await (await whole.get('hello')).json()).engine;
+  assert.deepEqual([ready.ready, ready.problem], [true, null]);
 });
 
 test('about names the commit the engine of the page was packed from, as the engine cannot read it there', async () => {
