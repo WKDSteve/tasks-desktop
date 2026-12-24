@@ -174,6 +174,8 @@ const hintsDe: Record<HintKey, string> = {
   'hint.ui.project.new': 'Ein Projekt beginnen: mehrere Pläne auf ein Ziel hin, in Etappen geordnet.',
   'hint.project.rollup': 'Fertige Pläne von allen, fertige Tasks von allen (aus seinen Plänen und eigene), die noch offenen Aufwandstage: die Engine zählt sie zusammen.',
   'hint.project.bar': 'Die fertigen Tasks des Plans von allen.',
+  'hint.project.includes': 'Die Lernpfade jedes Projekts mit allem darunter, auch fertige. Ein Pfad, der in zweien steht, zählt in der Summe einmal; die eigenen Pfade des Projekts sind dabei.',
+  'hint.project.includes_unknown': 'Kein offenes oder fertiges Projekt hat diese Id. Die Datei dieses Projekts nennt sie.',
   'hint.ui.project.phase': 'Den Plan in eine andere Etappe des Projekts hängen.',
   'hint.ui.project.detach': 'Der Plan bleibt, wie er ist, gehört nur nicht mehr zu diesem Projekt.',
   'hint.ui.detail.attach_audio': 'Eine Aufnahme oder ein Diktat anhängen: eine Datei dieses Rechners oder jetzt mit dem Mikrofon aufgenommen. Sie kommt nach assets/audio.',

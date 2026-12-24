@@ -1308,7 +1308,10 @@ as `3/5` on its row, its card, in its detail and on the project page. The choice
 project's page: its goal (the target task), the engine's rollup (plans finished out of all, tasks finished out of all,
 the days of effort still open, the parked plans), the tasks of the project itself, and its plans as cards grouped by
 the project's stages (`phase_order`), each with its status, a bar of its finished tasks (asked of the engine per plan),
-its open tasks and the next one (the first the engine counts as ready). Over a plan of a project the trail
+its open tasks and the next one (the first the engine counts as ready). A project that is the overview of others
+(`includes`, capability `project_includes`) lists them on its page, each with its status and how far its learning paths
+are, above them the engine's sum (a path below two of them counts once); a finished one is listed too, an id that is no
+project is marked *unknown*, and each of them says which projects it is part of. Over a plan of a project the trail
 "Project › Plan" leads back to its page. On the page a plan moves to another stage, leaves the project or joins it
 (`plan_set`), and the project's status changes (`project_set`), each on the version of the file the snapshot shows
 (`if_match`: a file changed meanwhile in the editor is a conflict, never overwritten); the engine judges each change (a

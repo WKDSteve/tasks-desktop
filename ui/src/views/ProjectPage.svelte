@@ -14,6 +14,7 @@
   import { PLAN_STATUSES } from '../lib/planwizard';
   import AddTasksDialog from './AddTasksDialog.svelte';
   import PlanFiles from './PlanFiles.svelte';
+  import ProjectIncludes from './ProjectIncludes.svelte';
   import ReleaseTargets from './ReleaseTargets.svelte';
   import { shownIcon } from '../lib/icons';
   import ItemCover from './ItemCover.svelte';
@@ -136,6 +137,18 @@
         >
       </p>
     {/if}
+    {#if project.included_by}
+      <p class="goal" data-included-by>
+        <span class="label">{t('project.included_by')}:</span>
+        {#each project.included_by as id, i (id)}
+          {@const above = app.projects.find((p) => p.id === id)}
+          <span>
+            {#if above}<button type="button" class="link" onclick={() => app.openProject(id)}>{markHidden(above.title)}</button
+              >{:else}{markHidden(id)}{/if}{i < project.included_by.length - 1 ? ', ' : ''}
+          </span>
+        {/each}
+      </p>
+    {/if}
     <p class="rollup">
       {t('project.rollup', {
         done: project.rollup.plans_done,
@@ -192,6 +205,8 @@
     {#if closing?.kind === 'project' && closing.id === project.id}{@render closePanel(closing)}{/if}
     <PlanFiles {app} kind="project" id={project.id} />
   </section>
+
+  <ProjectIncludes {app} {project} />
 
   <ReleaseTargets {app} id={project.id} />
 

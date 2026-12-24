@@ -174,6 +174,8 @@ const hintsEn = {
   'hint.ui.project.new': 'Start a project: several plans towards one goal, ordered in stages.',
   'hint.project.rollup': 'Plans finished out of all, tasks finished out of all (its plans and its own), the days of effort still open: the engine adds them up.',
   'hint.project.bar': 'The finished tasks of the plan out of all of them.',
+  'hint.project.includes': 'The learning paths of each project and of everything below it, finished ones too. A path in two of them counts once in the sum, which has the project\'s own paths as well.',
+  'hint.project.includes_unknown': 'No project has this id, open or finished. The file of this project names it.',
   'hint.ui.project.phase': 'Move the plan to another stage of the project.',
   'hint.ui.project.detach': 'The plan stays as it is, only no longer part of this project.',
   'hint.ui.detail.attach_audio': 'Attach a recording or a dictation: a file of this computer, or recorded now with the microphone. It goes to assets/audio.',
