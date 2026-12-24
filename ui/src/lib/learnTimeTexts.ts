@@ -1,8 +1,10 @@
-// The words of the view "Learning time" (`views/LearnTimeView.svelte`), English and German. They live here and not in
+// The words of the view "Learning time" (`views/LearnTimeView.svelte`), of the table of sessions
+// (`views/PathSessions.svelte`) and of the hours at a learning point, English and German. They live here and not in
 // `i18n`: the view is a chunk of its own, and its words come with it instead of with the start of the page (the start
 // has a budget, tools/check-bundle-size.py). The menu entry and its hint stay in `i18n`.
 
 import type { Lang } from './i18n';
+import { span } from './learnTime';
 
 const EN = {
   'learntime.title': 'Learning time',
@@ -62,6 +64,8 @@ const EN = {
   'learntime.none_filtered': 'No path of this project plans hours.',
   'learntime.no_engine': 'The engine of this hub does not count the hours of the paths (tasks.nvim with the capability path_hours).',
   'learntime.failed': 'The learning paths could not be read.',
+  'learntime.point.planned': '{n} planned',
+  'learntime.point.done': '{n} done',
   'learntime.retry': 'Read again',
   'learntime.reading': 'Reading the learning paths …',
   'learntime.hint.project': 'Only the paths of one project.',
@@ -127,6 +131,8 @@ const DE: Record<LearnTimeKey, string> = {
   'learntime.none_filtered': 'Kein Pfad dieses Projekts plant Stunden.',
   'learntime.no_engine': 'Die Engine dieses Hubs zählt keine Stunden der Pfade (tasks.nvim mit der Fähigkeit path_hours).',
   'learntime.failed': 'Die Lernpfade ließen sich nicht lesen.',
+  'learntime.point.planned': '{n} geplant',
+  'learntime.point.done': '{n} geleistet',
   'learntime.retry': 'Neu lesen',
   'learntime.reading': 'Die Lernpfade werden gelesen …',
   'learntime.hint.project': 'Nur die Pfade eines Projekts.',
@@ -143,4 +149,27 @@ export function isLearnTimeKey(key: string): key is LearnTimeKey {
 export function learnTimeText(lang: Lang, key: LearnTimeKey, params: Record<string, string | number> = {}): string {
   const text: string = lang === 'de' ? DE[key] : EN[key];
   return text.replace(/\{(\w+)\}/g, (all, k: string) => (Object.hasOwn(params, k) ? String(params[k]) : all));
+}
+
+const NUMBERS: Record<Lang, Intl.NumberFormat> = {
+  de: new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }),
+  en: new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }),
+};
+
+/** A figure of hours in the language of the page, without its unit. */
+export function hoursNumber(lang: Lang, n: number): string {
+  return NUMBERS[lang].format(n);
+}
+
+/** Hours as shown, a span when the two ends differ: `8 h`, `8–10 h`. */
+export function hoursIn(lang: Lang, min: number, max: number = min): string {
+  return learnTimeText(lang, 'learntime.h', { n: span(min, max, (n) => hoursNumber(lang, n)) });
+}
+
+/** The hours at a learning point (capability `path_hours`), `''` for one that has none: `4–6 h planned · 2 h done`. */
+export function pointHours(lang: Lang, node: { h?: { min: number; max: number }; done_h?: number }): string {
+  return [
+    ...(node.h ? [learnTimeText(lang, 'learntime.point.planned', { n: hoursIn(lang, node.h.min, node.h.max) })] : []),
+    ...(node.done_h !== undefined ? [learnTimeText(lang, 'learntime.point.done', { n: hoursIn(lang, node.done_h) })] : []),
+  ].join(' · ');
 }

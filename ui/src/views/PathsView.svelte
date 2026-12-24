@@ -18,6 +18,8 @@
   import ItemIcon from './ItemIcon.svelte';
   import PointLinks from './PointLinks.svelte';
   import Lazy from './Lazy.svelte';
+  import { learnTimeText, pointHours } from '../lib/learnTimeTexts';
+  import PathSessions from './PathSessions.svelte';
   import LearnScopeNote from './LearnScopeNote.svelte';
   import { scopeOf } from '../lib/learnScope';
   import { AssetImages } from '../lib/assetImages.svelte';
@@ -842,6 +844,12 @@
               </p>
             {/each}
           {/if}
+          {#if doc.schedule && doc.schedule.length > 0}
+            <details class="schedule" data-path-schedule>
+              <summary>{learnTimeText(app.lang, 'learntime.sessions')} ({doc.schedule.length})</summary>
+              <PathSessions {app} {title} list={doc.schedule} />
+            </details>
+          {/if}
           {#if app.can('path_set')}
             {#if editingHead}
               <section class="head-edit" aria-label={t('paths.head.form')}>
@@ -1021,6 +1029,9 @@
                   {/if}
                   {#if node.safety && !parent}
                     <span class="safety-point"><span aria-hidden="true">⚠</span> {ts('paths.safety.badge')}</span>
+                  {/if}
+                  {#if node.h || node.done_h !== undefined}
+                    <span class="hours-point" data-hours>{pointHours(app.lang, node)}</span>
                   {/if}
                   {#if game && !parent && node.xp !== undefined}
                     <span class="xp-point" data-xp={node.xp}>{t(node.xp_from === 'task' ? 'paths.xp.from_task' : 'paths.xp.point', { n: node.xp })}</span>
@@ -1430,6 +1441,10 @@
     flex-wrap: wrap;
     gap: 0.5rem;
   }
+  .schedule summary {
+    cursor: pointer;
+  }
+  .hours-point,
   .xp-point {
     flex: none;
     color: var(--muted);

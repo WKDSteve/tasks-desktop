@@ -9,18 +9,18 @@
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
-  import { isLearnTimeKey, learnTimeText, type LearnTimeKey } from '../lib/learnTimeTexts';
+  import { hoursIn, hoursNumber, isLearnTimeKey, learnTimeText, type LearnTimeKey } from '../lib/learnTimeTexts';
   import type { LearnHistory, PathDocument, Paths, TimeByPath, TimeByPathSum } from '../lib/contract';
   import Info from 'appkit-ui/Info.svelte';
+  import PathSessions from './PathSessions.svelte';
   import LearnScopeNote from './LearnScopeNote.svelte';
   import { scopeOf } from '../lib/learnScope';
   import ItemIcon from './ItemIcon.svelte';
   import { shownIcon } from '../lib/icons';
   import { markHidden } from '../lib/text';
-  import { labelText } from '../lib/paths';
   import { addDays, parseDate } from '../lib/calendar';
   import { hoursText } from '../lib/timeEntries';
-  import { forecastWeeks, otherRecorded, RECORDED_DAYS, rowProjects, span, timeRows, type TimeRow } from '../lib/learnTime';
+  import { forecastWeeks, otherRecorded, RECORDED_DAYS, rowProjects, timeRows, type TimeRow } from '../lib/learnTime';
 
   let { app }: { app: App } = $props();
   // The words of the view come with its chunk (lib/learnTimeTexts.ts); the others are the page's.
@@ -117,9 +117,9 @@
     unfolded = next;
   }
 
-  const number = $derived(new Intl.NumberFormat(app.lang === 'de' ? 'de-DE' : 'en-US', { maximumFractionDigits: 2 }));
-  const h = (n: number): string => t('learntime.h', { n: number.format(n) });
-  const hSpan = (min: number, max: number): string => t('learntime.h', { n: span(min, max, (n) => number.format(n)) });
+  const plain = (n: number): string => hoursNumber(app.lang, n);
+  const h = (n: number): string => hoursIn(app.lang, n);
+  const hSpan = (min: number, max: number): string => hoursIn(app.lang, min, max);
   const day = $derived(new Intl.DateTimeFormat(app.lang === 'de' ? 'de-DE' : 'en-US', { dateStyle: 'medium', timeZone: 'UTC' }));
   const dayText = (text: string): string => {
     const date = parseDate(text);
@@ -148,7 +148,6 @@
     return w.min === 1 ? t('learntime.weeks_one') : t('learntime.weeks', { n: w.min });
   }
   const percent = (row: TimeRow): number => Math.round(row.share * 100);
-  const STATE_MARK = { open: '○', partial: '◐', done: '✓' } as const;
 </script>
 
 <section class="learntime" aria-labelledby="learntime-title">
@@ -251,7 +250,7 @@
                   {#if row.hours}<span class="barline">
                     <span class="bar" aria-hidden="true"><span class="fill" style:inline-size="{percent(row)}%"></span></span>
                     {#if row.over > 0}
-                      <span class="overrun"><span aria-hidden="true">▲</span> <span aria-hidden="true">{t('learntime.over_short', { n: number.format(row.over) })}</span><span class="sr-only">{t('learntime.over', { n: number.format(row.over) })}</span></span>
+                      <span class="overrun"><span aria-hidden="true">▲</span> <span aria-hidden="true">{t('learntime.over_short', { n: plain(row.over) })}</span><span class="sr-only">{t('learntime.over', { n: plain(row.over) })}</span></span>
                     {:else}
                       <span class="sub">{t('learntime.within', { percent: percent(row) })}</span>
                     {/if}
@@ -272,32 +271,7 @@
                     {:else if s.list.length === 0}
                       <p class="sub">{t('learntime.sessions_none')}</p>
                     {:else}
-                      <table class="sessions">
-                        <caption class="sr-only">{t('learntime.sessions_of', { title })}</caption>
-                        <thead>
-                          <tr>
-                            <th scope="col">{t('learntime.col.session')}</th>
-                            <th scope="col" class="num">{t('learntime.col.planned')}</th>
-                            <th scope="col" class="num">{t('learntime.col.done')}</th>
-                            <th scope="col">{t('learntime.col.state')}</th>
-                            <th scope="col">{t('learntime.col.result')}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {#each s.list as session (session.index)}
-                            <tr data-state={session.state}>
-                              <th scope="row" data-label={t('learntime.col.session')}>{markHidden(labelText(session))}</th>
-                              <td class="num" data-label={t('learntime.col.planned')}>{hSpan(session.planned_min, session.planned_max)}</td>
-                              <td class="num" data-label={t('learntime.col.done')}>{h(session.done)}</td>
-                              <td data-label={t('learntime.col.state')}
-                                ><span class="state {session.state}"><span aria-hidden="true">{STATE_MARK[session.state]}</span> {t(`learntime.state.${session.state}`)}</span>
-                                <span class="sub">({t('learntime.closed', { closed: session.closed, total: session.total })})</span></td
-                              >
-                              <td data-label={t('learntime.col.result')}>{session.result ? markHidden(session.result) : ''}</td>
-                            </tr>
-                          {/each}
-                        </tbody>
-                      </table>
+                      <PathSessions {app} {title} list={s.list} />
                     {/if}
                   </td>
                 </tr>
@@ -427,18 +401,6 @@
     background: var(--surface-2);
     padding-inline-start: 2rem;
   }
-  .sessions {
-    background: var(--surface);
-  }
-  .state.done {
-    color: var(--ok);
-  }
-  .state.partial {
-    color: var(--accent);
-  }
-  .state.open {
-    color: var(--muted);
-  }
   button:not(.link):not(.fold) {
     background: var(--surface);
     color: var(--text);
@@ -532,9 +494,7 @@
     tr.over .fill {
       background: CanvasText;
     }
-    .overrun,
-    .state.done,
-    .state.partial {
+    .overrun {
       color: CanvasText;
     }
   }

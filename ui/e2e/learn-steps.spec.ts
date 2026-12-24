@@ -151,6 +151,28 @@ test('learning time: planned against done hours, an overrun in words, the sessio
   }
 });
 
+test('a learning path shows the hours at its points and its sessions as a table; a narrow window', async ({ page }) => {
+  const made = write();
+  try {
+    const problems = await pair(page, '/#view=paths');
+    await page.locator(`button[data-path="${A}/lv-e2e-os"]`).click();
+    await expect(page.locator('li[data-point="w1"] [data-hours]').first()).toHaveText('4–6 h planned · 2 h done');
+    await expect(page.locator('li[data-point="pt"] [data-hours]')).toHaveText('2 h planned');
+    const schedule = page.locator('[data-path-schedule]');
+    await schedule.locator('summary').click();
+    await expect(schedule.locator('tbody tr')).toHaveCount(2);
+    await expect(schedule.locator('tbody tr').first()).toContainText('LV week 1');
+    await expectAccessible(page, 'the sessions of a learning path');
+    await page.setViewportSize({ width: 420, height: 900 });
+    await expect(schedule.locator('tbody tr').first()).toBeVisible();
+    await expectAccessible(page, 'the sessions of a learning path, narrow');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    expect(problems).toEqual([]);
+  } finally {
+    for (const file of made) removeFile(file);
+  }
+});
+
 test('learning time: the recorded time of a path, work and private apart; study time written outside the hub is read again', async ({ page }) => {
   const made = write();
   const day = (calendar: 'TIME' | 'STUDY', lines: string[]) => {
