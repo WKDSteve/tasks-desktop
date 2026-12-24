@@ -948,7 +948,8 @@ and used as described under "In the browser, without installing". Its built file
   from the git objects of the commits in `engine.lock` (never the working tree), follows their requires with a
   small Lua lexer and drops the comments (the lines keep their numbers). `ui/src/web/vim-shim.lua` gives them the
   `vim` they use, on Lua 5.4 instead of LuaJIT; `vim.inspect` is Neovim's own (`ui/src/web/vendor/`). The vault
-  lies in the in-memory file system of the VM.
+  lies in the in-memory file system of the VM; no Lua is run from there (`dofile`, `loadfile`, `load` with the globals
+  and the module search on disk are closed).
 - **Same documents as nvim.** `pnpm web:test` runs the engine in Node. With `TASKS_WEB_COMPARE=1` (CI does)
   every read method must answer byte for byte as `nvim --headless -l scripts/tasks.lua call ...` on the same
   commits; only `generated_at` and `engine` may differ (`engine.nvim` is `web+Lua5.4`: no Neovim runs). The
@@ -963,8 +964,8 @@ and used as described under "In the browser, without installing". Its built file
   engine in a classic worker from a blob (a module worker does not start from `file://`) on a synthetic vault.
   `pnpm probe -- --out=<tasks-web>/probe.html` builds the probe that checks whether a machine allows all this.
 - **The vault folder.** `ui/src/web/vault-files.ts` reads a picked folder (`showDirectoryPicker`) into memory and
-  `VaultMount` puts it into the VM's file system. Names from the folder are untrusted: a separator, a NUL or a dot
-  segment never becomes a path; only `*.md` and, at the root, `areas.json`, `area-groups.json` and the marker
+  `VaultMount` puts it into the VM's file system. Names from the folder are untrusted: a separator, a NUL, a dot
+  segment or `__proto__` never becomes a path; only `*.md` and, at the root, `areas.json`, `area-groups.json` and the marker
   `tasks-vault.json` are read, and of `_Telemetry/` nothing but the months of the history (see *Writing*); a folder with no area and no marker is refused on the first read (`NoAreasError`, as
   the Rust hub's `vault_empty`); hidden folders
   (`.git`) and `node_modules` are left out; a file over 4 MiB is skipped and reported; a folder over a budget
@@ -985,7 +986,8 @@ and used as described under "In the browser, without installing". Its built file
 - **The page and the worker.** `ui/src/web/client.ts` is the page's side of the worker: `WorkerClient` matches each
   question to its answer by an id (`init`, `mount`, `call`, `changes`), `createBrowserHub` joins it to the hub. The
   worker mounts a vault with `mount` (a new mount replaces the old one; a path that is not plain, or a root that is
-  not an absolute folder in the VM, is refused and leaves the vault that is there). `web/worker-client.test.mjs`
+  not an absolute folder in the VM, is refused and leaves the vault that is there; one that stops half way leaves none,
+  so nothing reads as removed). A worker whose script does not run ends `init` with an error. `web/worker-client.test.mjs`
   runs the real engine in an in-process worker (it needs `wasmoon` and the engine checkouts, like
   `web/engine.test.mjs`).
 - **The way in.** `ui/src/web/entry.ts` is a small state machine (starting, unsupported, choose, opening, open) behind
@@ -1020,7 +1022,8 @@ and used as described under "In the browser, without installing". Its built file
   moved, and before a new file is made; a change found then is also a conflict, and what had been written is taken
   back. A file is written through `createWritable`, which the browser commits atomically on close, so a file is
   never half written; every file written is read back and compared. A failure in the middle takes back what was done
-  (and says by name what it could not). Requests run one at a time, and a read waits for a write that is under way.
+  (and says by name what it could not), and leaves alone what another program saved or made there since. A new name
+  Windows cannot hold (`nul.md`, `a:b.md`, a dot at the end) is refused before anything is written. Requests run one at a time, and a read waits for a write that is under way.
   The page asks the browser to confirm closing while a write is under way. **Limits:** the File System Access API has
   no compare-and-swap, so a program that changes a file in the milliseconds between the last look and the write
   still wins silently; a write of several files is not atomic as a whole (closing the tab in the middle, or a crash,
