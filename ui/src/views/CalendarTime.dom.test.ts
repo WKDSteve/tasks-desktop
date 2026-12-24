@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import type { TimeEntryItem, TimeSum } from '../lib/contract';
 import CalendarView from './CalendarView.svelte';
+import OptionsCalendar from './OptionsCalendar.svelte';
 
 type Made = ReturnType<typeof make>;
 
@@ -61,8 +62,8 @@ async function until(ok: () => boolean): Promise<void> {
   expect(ok()).toBe(true);
 }
 
-async function show(caps: string[] = CAPS, items: TimeEntryItem[] = ITEMS): Promise<{ m: Made; root: HTMLElement }> {
-  const m = make({ token: 't', now: NOW });
+async function show(caps: string[] = CAPS, items: TimeEntryItem[] = ITEMS, prefs = new Map<string, string>()): Promise<{ m: Made; root: HTMLElement }> {
+  const m = make({ token: 't', now: NOW, prefs });
   made = m;
   m.hub.capabilities = caps;
   m.hub.timeItems = items;
@@ -155,6 +156,58 @@ describe('the layer time in the hour grid', () => {
     root.querySelector<HTMLInputElement>('[data-calendar-time]')!.click();
     await settle();
     expect(root.querySelectorAll('[data-time-entry]')).toHaveLength(0);
+  });
+});
+
+describe('the layer time, kept per vault', () => {
+  const KEY = 'tasks-desktop.calendar-time';
+  const LEFT = { on: true, shown: false, type: 'away' };
+
+  it('keeps the switch and the type for the next start', async () => {
+    const { m, root } = await show();
+    const type = root.querySelector<HTMLSelectElement>('[data-calendar-time-type]')!;
+    type.value = 'away';
+    type.dispatchEvent(new Event('change', { bubbles: true }));
+    root.querySelector<HTMLInputElement>('[data-calendar-time]')!.click();
+    await settle();
+    expect(JSON.parse(m.prefs.get(KEY) ?? '[]')).toEqual([['main', LEFT]]);
+    void unmount(mounted!);
+    m.app.stop();
+    document.body.replaceChildren();
+    const again = await show(CAPS, ITEMS, new Map([[KEY, m.prefs.get(KEY)!]]));
+    expect(again.root.querySelector<HTMLInputElement>('[data-calendar-time]')!.checked).toBe(false);
+    expect(again.root.querySelector<HTMLSelectElement>('[data-calendar-time-type]')!.value).toBe('away');
+    expect(again.root.querySelectorAll('[data-time-entry]')).toHaveLength(0);
+    expect(again.m.hub.timeQueries).toHaveLength(0);
+  });
+
+  it('is as at first in another vault, and with a damaged memory', async () => {
+    const other = await show(CAPS, ITEMS, new Map([[KEY, JSON.stringify([['work', LEFT], ['main', { on: 'no' }]])]]));
+    expect(other.root.querySelector<HTMLInputElement>('[data-calendar-time]')!.checked).toBe(true);
+    expect(other.root.querySelectorAll('[data-time-entry]').length).toBeGreaterThan(0);
+  });
+
+  it('switched off in the options: no bar, no entries, nothing read; on again at once', async () => {
+    const { m, root } = await show(CAPS, ITEMS, new Map([[KEY, JSON.stringify([['main', { on: false, shown: true, type: '' }]])]]));
+    expect(root.querySelector('[data-calendar-time], [data-time-new]')).toBeNull();
+    expect(root.querySelectorAll('[data-time-entry]')).toHaveLength(0);
+    expect(m.hub.timeQueries).toHaveLength(0);
+    const options = document.createElement('div');
+    document.body.append(options);
+    const dialog = mount(OptionsCalendar, { target: options, props: { app: m.app } });
+    await settle();
+    const box = options.querySelector<HTMLInputElement>('[data-pref="calendar-time"]')!;
+    expect(box.checked).toBe(false);
+    box.click();
+    await until(() => root.querySelector('[data-time-entry]') !== null);
+    expect(root.querySelector('[data-calendar-time]')).not.toBeNull();
+    void unmount(dialog);
+  });
+
+  it('a kept choice of all further training hides nothing where no study time is kept', async () => {
+    const { root } = await show(CAPS, ITEMS, new Map([[KEY, JSON.stringify([['main', { on: true, shown: true, type: '+learning' }]])]]));
+    expect(root.querySelector<HTMLSelectElement>('[data-calendar-time-type]')!.value).toBe('');
+    expect(root.querySelectorAll('[data-time-entry]').length).toBeGreaterThan(0);
   });
 });
 

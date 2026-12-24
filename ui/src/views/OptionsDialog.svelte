@@ -9,6 +9,7 @@
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
   import { OPTION_SECTIONS, type OptionSection } from '../lib/optionSections';
+  import OptionsCalendar from './OptionsCalendar.svelte';
   import OptionsDefaults from './OptionsDefaults.svelte';
   import OptionsDurationMark from './OptionsDurationMark.svelte';
   import OptionsLists from './OptionsLists.svelte';
@@ -190,6 +191,7 @@
             {/each}
           </fieldset>
           <OptionsDurationMark {app} />
+          <OptionsCalendar {app} />
           <fieldset>
             <legend>{t('options.more')}</legend>
             <label class="check" data-hint={t('hint.item.menu.gamification')}>

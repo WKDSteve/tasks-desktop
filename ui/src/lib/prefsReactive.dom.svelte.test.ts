@@ -7,6 +7,7 @@ import { flushSync } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import { make } from './appDouble';
 import { calendarGrid, setCalendarGrid } from './calendarGrid.svelte';
+import { setTimeLayer, timeLayer } from './calendarTime.svelte';
 import { durationMark, setDurationMark } from './durationMark.svelte';
 import { lunchLength, setLunchLength } from './lunchLength.svelte';
 
@@ -37,6 +38,11 @@ describe('a store kept per vault, read first in a $derived', () => {
   it('the length of the lunch break', () => {
     const m = make({ token: 't' });
     expect(followed(() => lunchLength(m.app), () => setLunchLength(m.app, 45))).toEqual({ before: 30, after: 45 });
+  });
+
+  it('the layer Time of the calendar', () => {
+    const m = make({ token: 't' });
+    expect(followed(() => timeLayer(m.app).shown, () => setTimeLayer(m.app, { shown: false }))).toEqual({ before: true, after: false });
   });
 
   it('the mark before the length', () => {

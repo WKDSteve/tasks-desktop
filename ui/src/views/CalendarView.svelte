@@ -43,6 +43,7 @@
   import { bookOf, countsAsWork, entryColour, groupLabel, isStudy, LEARNING, LEARNING_TYPES, markOf as typeMark, offeredGroups, typeWords, workMinutes } from '../lib/timeTypes';
   import { GRIDS, minDrawnMinutes, openLineMinutes, type GridName } from '../lib/gridStep';
   import { calendarGrid, setCalendarGrid } from '../lib/calendarGrid.svelte';
+  import { setTimeLayer, timeLayer } from '../lib/calendarTime.svelte';
   import { filterMeetings, meetingsByDay, NO_FILTER, placeSign, type MeetingFilter } from '../lib/timeGrid';
   import { seriesNote } from '../lib/series';
   import { localized, originalTime } from '../lib/zones';
@@ -102,9 +103,12 @@
   const meetingDays = $derived(meetingsByDay(shownMeetings, days));
   // The calendar entries that are no meetings of the days on view (capability `time_entries`): a layer of their own,
   // with the engine's sums per day and type.
-  let showTime = $state(true);
+  // Whether it is there (Options), shown, and of which type is kept per vault.
+  const layer = $derived(timeLayer(app));
+  const showTime = $derived(layer.on && layer.shown);
   let showGaps = $state(false);
-  let timeType = $state('');
+  // the choice of all further training is offered only with the study time: kept from then, it would hide without a word
+  const timeType = $derived(layer.type === LEARNING && !app.canStudyTime ? '' : layer.type);
   let timeDoc = $state<TimeEntries | null>(null);
   // the range `timeDoc` was read for: right after a change of day it still holds the one before
   let timeRead = $state('');
@@ -584,15 +588,15 @@
         {/if}
       </div>
     {/if}
-    {#if app.canTimeEntries}
+    {#if app.canTimeEntries && layer.on}
       <div class="bar filters" role="group" aria-label={t('time.layer')}>
         <label class="mode layer" data-hint={t('hint.form.calendar.time')}>
-          <input type="checkbox" bind:checked={showTime} data-calendar-time />
+          <input type="checkbox" checked={showTime} onchange={(e) => setTimeLayer(app, { shown: e.currentTarget.checked })} data-calendar-time />
           <span>{t('time.layer')}</span>
         </label>
         <label class="mode" data-hint={t('hint.form.calendar.time_type')}>
           <span>{t('time.filter')}</span>
-          <select bind:value={timeType} disabled={!showTime} data-calendar-time-type>
+          <select value={timeType} onchange={(e) => setTimeLayer(app, { type: e.currentTarget.value })} disabled={!showTime} data-calendar-time-type>
             <option value="">{t('time.filter.all')}</option>
             {#if app.canStudyTime}<option value={LEARNING}>{t('time.filter.learning')}</option>{/if}
             {#each offeredGroups(app.timeBook, timeType === '' ? usedTypes : new Set([...usedTypes, timeType])) as group (group.category ?? '')}
