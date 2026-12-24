@@ -3,6 +3,7 @@
 //
 //   node tools/web-decide.mjs --sha=<commit> --subject=<subject of the last commit of tasks.html>
 //                             [--green=<ids>] [--main=<ref>] [--repo=<dir>]
+//   node tools/web-decide.mjs --check --sha=<commit> --subject=<...> --main=<ref> [--repo=<dir>]
 //
 // Prints `sha=<the commit to build>` and `go=true` or `go=false` (for $GITHUB_OUTPUT) and, on stderr, why.
 // `--green` lists the commits of main whose CI run is green (comma separated, any order): the commit decided on is the
@@ -18,6 +19,9 @@
 //   only differ in its build name, and every such push would add a file of megabytes to tasks-web.
 // Published: everything else, also when the published commit is unknown or not on the line of this commit (built by
 // hand from a branch): the page is never stuck behind it. A git failure ends with exit 1 (the run is red, not quiet).
+//
+// `--check` takes the commit as it is, for a tag, a start by hand, and once more right before the push (job `publish`):
+// the commit must be on `--main` (else exit 1), and `go=false` when the published page is from a newer one.
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -81,6 +85,18 @@ export function decide(repo, sha, subject) {
   return { go: true, why: `${full} is newer than ${published}` };
 }
 
+/** { sha, go, why }: whether exactly `sha` may be published over the page named by `subject`. Throws when not on `line`. */
+export function check(repo, sha, subject, line) {
+  const head = git(repo, ["rev-parse", "--verify", `${sha}^{commit}`]);
+  if (head.code !== 0) throw new Error(`no commit ${sha}: ${head.err}`);
+  const full = head.out;
+  if (!isAncestor(repo, full, line)) throw new Error(`${full} is not on ${line}: only commits of main are published`);
+  const published = publishedCommit(repo, subject);
+  const older = published !== null && published !== full && isAncestor(repo, full, published);
+  if (older) return { sha: full, go: false, why: `tasks-web is built from ${published}, which is newer than ${full}` };
+  return { sha: full, go: true, why: `${full} is on ${line} and not older than the published page` };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = Object.fromEntries(
     process.argv.slice(2).map((a) => {
@@ -91,8 +107,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const repo = args.repo || process.cwd();
     const greens = (args.green ?? "").split(/[\s,]+/).filter(Boolean);
-    const sha = newestGreen(repo, args.sha || "HEAD", greens, args.main || "HEAD");
-    const { go, why } = decide(repo, sha, args.subject ?? "");
+    const line = args.main || "HEAD";
+    const newest = "check" in args ? null : newestGreen(repo, args.sha || "HEAD", greens, line);
+    const { sha, go, why } = newest === null
+      ? check(repo, args.sha || "HEAD", args.subject ?? "", line)
+      : { sha: newest, ...decide(repo, newest, args.subject ?? "") };
     console.error(why);
     console.log(`sha=${sha}`);
     console.log(`go=${go}`);

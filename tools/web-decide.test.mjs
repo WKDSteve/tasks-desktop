@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { decide, newestGreen } from "./web-decide.mjs";
+import { check, decide, newestGreen } from "./web-decide.mjs";
 
 let repo;
 const ids = {};
@@ -94,6 +94,24 @@ test("the CLI prints the commit it decided on", () => {
     `--green=${ids.page},${ids.docs}`, `--subject=${built("base")}`], { encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, `sha=${ids.docs}\ngo=true\n`);
+});
+
+test("--check: only a commit of main, never one older than the published page", () => {
+  assert.equal(check(repo, ids.page, built("base"), "main").go, true);
+  // the same commit again is fine (nothing is committed), and so is one that changes nothing of the page
+  assert.equal(check(repo, ids.page, built("page"), "main").go, true);
+  assert.equal(check(repo, ids.rust, built("docs"), "main").go, true);
+  assert.equal(check(repo, ids.page, built("docs"), "main").go, false);
+  assert.throws(() => check(repo, ids.side, built("base"), "main"), /not on main/);
+  // a page once built from a branch, or from a commit not known here, does not hold main back
+  assert.equal(check(repo, ids.page, built("side"), "main").go, true);
+  assert.equal(check(repo, ids.page, "Initial commit", "main").go, true);
+
+  const cli = (sha, subject) => spawnSync(process.execPath, [join(import.meta.dirname, "web-decide.mjs"), "--check",
+    `--repo=${repo}`, `--sha=${sha}`, "--main=main", `--subject=${subject}`], { encoding: "utf8" });
+  assert.equal(cli(ids.page, built("docs")).stdout, `sha=${ids.page}\ngo=false\n`);
+  assert.equal(cli(ids.page, built("base")).stdout, `sha=${ids.page}\ngo=true\n`);
+  assert.equal(cli(ids.side, built("base")).status, 1);
 });
 
 test("the workflow reads the published commit from the last commit of the page, not of tasks-web", (t) => {

@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Publishes the built page into a clone of tasks-web (the step "Publish to tasks-web" of .github/workflows/web.yml):
 //
-//   node tools/web-publish.mjs --clone=<dir> --page=ui/dist-web/tasks.html --notices=ui/web/THIRD-PARTY-NOTICES.md \
+//   node tools/web-publish.mjs --clone=<dir> --artifact=<dir> --sum=<sha256> --notices=ui/web/THIRD-PARTY-NOTICES.md \
 //     --sha=<full id> --ref=<branch> [--no-push]
 //
+// The page was built and tested on another machine (job `build`) and comes as an artifact: `--artifact` must hold
+// tasks.html and nothing else, with the SHA-256 the build named in its output, or nothing is published.
 // It copies the page and its notices, writes SHA256SUMS of every page, and commits and pushes when that changed
 // anything; a page that did not change is not committed again.
 //
@@ -17,11 +19,13 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ATTRIBUTE = "tasks.html control-chars";
+
+const KEYS = ["clone", "artifact", "sum", "notices", "sha", "ref"];
 
 function parse(argv) {
   const out = { push: true };
@@ -29,10 +33,10 @@ function parse(argv) {
     const m = /^--([a-z-]+)(?:=(.*))?$/.exec(arg);
     if (!m) throw new Error(`unknown argument: ${arg}`);
     if (m[1] === "no-push") out.push = false;
-    else if (["clone", "page", "notices", "sha", "ref"].includes(m[1]) && m[2]) out[m[1]] = m[2];
+    else if (KEYS.includes(m[1]) && m[2]) out[m[1]] = m[2];
     else throw new Error(`unknown argument: ${arg}`);
   }
-  for (const key of ["clone", "page", "notices", "sha", "ref"]) if (!out[key]) throw new Error(`missing --${key}=`);
+  for (const key of KEYS) if (!out[key]) throw new Error(`missing --${key}=`);
   return out;
 }
 
@@ -65,6 +69,18 @@ export function sums(dir) {
     .join("");
 }
 
+/** The page of the artifact folder `dir`: tasks.html alone, a plain file with the SHA-256 `sum`. Throws otherwise. */
+export function pageOf(dir, sum) {
+  const names = readdirSync(dir);
+  if (names.length !== 1 || names[0] !== "tasks.html") throw new Error(`the artifact holds ${names.join(", ") || "nothing"}, not tasks.html alone`);
+  const page = join(dir, "tasks.html");
+  if (!lstatSync(page).isFile()) throw new Error("tasks.html of the artifact is not a plain file");
+  if (!/^[0-9a-f]{64}$/.test(sum)) throw new Error(`not a SHA-256: ${sum}`);
+  const got = createHash("sha256").update(readFileSync(page)).digest("hex");
+  if (got !== sum) throw new Error(`tasks.html of the artifact has the SHA-256 ${got}, the build named ${sum}`);
+  return page;
+}
+
 export function publish(o) {
   copyFileSync(o.page, join(o.clone, "tasks.html"));
   copyFileSync(o.notices, join(o.clone, "THIRD-PARTY-NOTICES.md"));
@@ -81,7 +97,8 @@ export function publish(o) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try {
-    const result = publish(parse(process.argv.slice(2)));
+    const o = parse(process.argv.slice(2));
+    const result = publish({ ...o, page: pageOf(o.artifact, o.sum) });
     console.log(result === "same" ? "tasks.html is the same as the published one" : "published");
   } catch (e) {
     console.error(`web-publish: ${e.message}`);

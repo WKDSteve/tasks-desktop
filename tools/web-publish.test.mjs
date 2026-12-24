@@ -5,11 +5,12 @@
 // went red there on the built page).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
-import { ATTRIBUTE, publish, sums, withAttribute } from "./web-publish.mjs";
+import { ATTRIBUTE, pageOf, publish, sums, withAttribute } from "./web-publish.mjs";
 
 const roots = [];
 after(() => {
@@ -113,4 +114,47 @@ test("SHA256SUMS: every page of the clone, sorted, as sha256sum writes it in bin
     "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb *engine-check.html\n" +
       "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d *tasks.html\n",
   );
+});
+
+test("the page of the artifact: tasks.html alone, with the sum the build named", () => {
+  const dir = join(root, "artifact");
+  mkdirSync(dir);
+  assert.throws(() => pageOf(dir, "0".repeat(64)), /holds nothing/);
+  writeFileSync(join(dir, "tasks.html"), readFileSync(page));
+  const sum = createHash("sha256").update(readFileSync(page)).digest("hex");
+  assert.equal(pageOf(dir, sum), join(dir, "tasks.html"));
+  assert.throws(() => pageOf(dir, "0".repeat(64)), /the build named 0000/);
+  assert.throws(() => pageOf(dir, ""), /not a SHA-256/);
+  for (const extra of ["README.md", "zz.html"]) {
+    writeFileSync(join(dir, extra), "more");
+    assert.throws(() => pageOf(dir, sum), /not tasks\.html alone/, extra);
+    rmSync(join(dir, extra));
+  }
+  writeFileSync(join(dir, "zz.html"), "more");
+
+  // the command publishes nothing from such a folder
+  const tip = git(origin, "rev-parse", "main");
+  const run = spawnSync(process.execPath, [join(import.meta.dirname, "web-publish.mjs"), `--clone=${clone}`, `--artifact=${dir}`,
+    `--sum=${sum}`, `--notices=${notices}`, `--sha=${"a".repeat(40)}`, "--ref=main"], { encoding: "utf8" });
+  assert.equal(run.status, 1);
+  assert.equal(git(origin, "rev-parse", "main"), tip);
+});
+
+test("web.yml: only `publish` runs on the maintainer's machine, and nothing of the packages runs there", () => {
+  const read = (name) => readFileSync(join(import.meta.dirname, "..", ".github", "workflows", name), "utf8").replaceAll("\r\n", "\n");
+  const workflow = read("web.yml");
+  const jobs = Object.fromEntries(workflow.slice(workflow.indexOf("\njobs:\n")).split(/\n(?= {2}[a-z-]+:\n)/).slice(1)
+    .map((text) => [/^ {2}([a-z-]+):/.exec(text)[1], text]));
+  assert.deepEqual(Object.keys(jobs), ["decide", "build", "publish"]);
+  for (const name of ["decide", "build"]) assert.doesNotMatch(jobs[name], /self-hosted/);
+  assert.match(jobs.publish, /runs-on: \[self-hosted, windows\]/);
+  assert.match(jobs.publish, /needs: \[decide, build\]/);
+  assert.doesNotMatch(jobs.publish, /pnpm|npm |npx/);
+  // the artifact of this run and no other
+  assert.doesNotMatch(jobs.publish, /run-id:|github-token:|repository:/);
+  // the versions are those of ci.yml, whose job `web` tests the same page
+  for (const key of ["NODE_VERSION", "PNPM_VERSION"]) {
+    const line = new RegExp(`^  ${key}: .*$`, "m");
+    assert.equal(line.exec(workflow)?.[0], line.exec(read("ci.yml"))?.[0], key);
+  }
 });

@@ -1105,10 +1105,12 @@ and used as described under "In the browser, without installing". Its built file
   and no violation of the policy. CI runs the project in `ci.yml` (after the build of the page) and in `web.yml` before
   the file is published. The workflow `web.yml`
   (after every green CI run of a push to `main`, on a tag `v*`, or by hand) builds, tests and commits `tasks.html` to the
-  public repository `WKDSteve/tasks-web` with the runner's own git credentials (no deploy key); it is opened there with
+  public repository `WKDSteve/tasks-web`: GitHub's machines build and test it, the self-hosted runner only checks the
+  commit and the SHA-256 of the page and pushes with its own git credentials (no deploy key); it is opened there with
   `file:///.../tasks-web/tasks.html`. After a CI run it only moves forward (`tools/web-decide.mjs`): a commit the
   published one already contains (the last commit of `tasks.html` there names it) publishes nothing, and neither does one that
-  changes nothing under `ui/` or in `engine.lock`.
+  changes nothing under `ui/` or in `engine.lock`. A tag or a start by hand publishes only a commit of `main` that is not
+  older than the published one.
 - The Node tests need `pnpm install` for wasmoon only where they start the engine (`web/engine.test.mjs`,
   `web/worker-client.test.mjs`); the pieces around it run on Node alone: Node strips the types itself.
 
