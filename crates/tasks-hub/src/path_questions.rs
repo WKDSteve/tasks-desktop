@@ -6,7 +6,7 @@
 //! evidence, sources, tags, attachments or open questions, and of a link only its words, never its address. The page
 //! shows this very text before it is sent; `digest` is how it says later which text the person saw.
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::classes::{AreaPolicy, Use};
@@ -23,14 +23,14 @@ pub struct Built {
     pub text: String,
     /// `sha256:` and the hex digest of `text`.
     pub digest: String,
-    /// The numbers of the points in the text, as `choices.points` wants them.
-    pub points: Vec<String>,
-    /// How many questions to ask for: up to the most a path should have.
-    pub count: u64,
-    /// How many the path has.
-    pub have: usize,
+    /// What the answer may name (`choices` of the job).
+    pub choices: Value,
+    /// What the page says beside the text: an object of numbers.
+    pub facts: Value,
     /// Every area the path names and the one of its folder.
     pub areas: Vec<String>,
+    /// The version of the path the text was made of: its numbers name the points of that version.
+    pub etag: Value,
 }
 
 impl Built {
@@ -42,6 +42,72 @@ impl Built {
             .iter()
             .all(|area| classes.allows(area, Use::CloudRunner))
     }
+
+    /// The text `text` of the path `id`, with its digest and the areas of its document.
+    ///
+    /// # Errors
+    /// [`Why::TooLarge`]: ai-desktop takes no text of that size, or not that many `points`.
+    pub(crate) fn of(
+        id: &str,
+        path: &Value,
+        text: String,
+        points: usize,
+        choices: Value,
+        facts: Value,
+    ) -> Result<Self, Why> {
+        if points > MAX_POINTS || text.len() as u64 > crate::agent::MAX_MARKDOWN {
+            return Err(Why::TooLarge);
+        }
+        // The folder of the file counts too, whatever the document says.
+        let mut areas = vec![id.split('/').next().unwrap_or_default().to_owned()];
+        let named = path["areas"].as_array().into_iter().flatten();
+        for area in std::iter::once(&path["area"]).chain(named) {
+            // A name that is not text cannot be judged: "" is no area anybody classified, so the path counts as private.
+            let area = area.as_str().unwrap_or_default().to_owned();
+            if !areas.contains(&area) {
+                areas.push(area);
+            }
+        }
+        let digest = Sha256::digest(text.as_bytes())
+            .iter()
+            .fold("sha256:".to_owned(), |hex, b| format!("{hex}{b:02x}"));
+        Ok(Self {
+            title: words(path["title"].as_str().unwrap_or_default()),
+            text,
+            digest,
+            choices,
+            facts,
+            areas,
+            etag: path["etag"].clone(),
+        })
+    }
+}
+
+/// The head of the text of a path: its title and its goal.
+pub(crate) fn head(path: &Value) -> String {
+    let mut text = format!(
+        "Path: {}\n",
+        words(path["title"].as_str().unwrap_or_default())
+    );
+    let goal = words(path["summary"].as_str().unwrap_or_default());
+    if !goal.is_empty() {
+        text.push_str(&format!("Goal: {goal}\n"));
+    }
+    text
+}
+
+/// A point of the tree as a line of the text begins: its place in the tree, its number and its words. `None` for one the
+/// person dropped, which is not part of what they learn.
+pub(crate) fn point_line(node: &Value) -> Option<(u64, String, String)> {
+    if node["derived"].as_str() == Some("dropped") {
+        return None;
+    }
+    let (index, label) = (node["index"].as_u64()?, node["label"].as_str()?);
+    let depth = usize::try_from(node["depth"].as_u64().unwrap_or(0))
+        .unwrap_or(0)
+        .min(12);
+    let indent = "  ".repeat(depth);
+    Some((index, format!("{indent}{index}. {}", words(label)), indent))
 }
 
 /// Why there is no text.
@@ -105,7 +171,7 @@ fn closed(text: &str) -> Option<usize> {
 
 /// One line of a text of the vault without the addresses of its links: `[words](address)` and `[[target|words]]` become
 /// their words, a bare web address goes.
-fn words(text: &str) -> String {
+pub(crate) fn words(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
@@ -163,30 +229,18 @@ pub fn build(id: &str, doc: &Value) -> Result<Built, Why> {
     let mut points = Vec::new();
     let mut tree = String::new();
     for node in doc["nodes"].as_array().into_iter().flatten() {
-        // A point the person dropped is not part of what they learn.
-        if node["derived"].as_str() == Some("dropped") {
-            continue;
-        }
-        let (Some(index), Some(label)) = (node["index"].as_u64(), node["label"].as_str()) else {
+        let Some((index, line, _)) = point_line(node) else {
             continue;
         };
-        let depth = usize::try_from(node["depth"].as_u64().unwrap_or(0))
-            .unwrap_or(0)
-            .min(12);
-        tree.push_str(&"  ".repeat(depth));
-        tree.push_str(&format!("{index}. {}\n", words(label)));
+        tree.push_str(&line);
+        tree.push('\n');
         points.push(index.to_string());
     }
     if points.is_empty() {
         return Err(Why::NoPoints);
     }
 
-    let title = words(path["title"].as_str().unwrap_or_default());
-    let mut text = format!("Path: {title}\n");
-    let goal = words(path["summary"].as_str().unwrap_or_default());
-    if !goal.is_empty() {
-        text.push_str(&format!("Goal: {goal}\n"));
-    }
+    let mut text = head(path);
     text.push_str("\nPoints:\n");
     text.push_str(&tree);
     text.push_str("\nQuestions the path has:\n");
@@ -196,38 +250,20 @@ pub fn build(id: &str, doc: &Value) -> Result<Built, Why> {
     if have == 0 {
         text.push_str("(none)\n");
     }
-    if points.len() > MAX_POINTS || text.len() as u64 > crate::agent::MAX_MARKDOWN {
-        return Err(Why::TooLarge);
-    }
-
-    // The folder of the file counts too, whatever the document says.
-    let mut areas = vec![id.split('/').next().unwrap_or_default().to_owned()];
-    let named = path["areas"].as_array().into_iter().flatten();
-    for area in std::iter::once(&path["area"]).chain(named) {
-        // A name that is not text cannot be judged: "" is no area anybody classified, so the path counts as private.
-        let area = area.as_str().unwrap_or_default().to_owned();
-        if !areas.contains(&area) {
-            areas.push(area);
-        }
-    }
-    let digest = Sha256::digest(text.as_bytes())
-        .iter()
-        .fold("sha256:".to_owned(), |hex, b| format!("{hex}{b:02x}"));
-    Ok(Built {
-        title,
-        digest,
+    let count = max.saturating_sub(have as u64).clamp(1, MAX_COUNT);
+    Built::of(
+        id,
+        path,
         text,
-        points,
-        count: max.saturating_sub(have as u64).clamp(1, MAX_COUNT),
-        have,
-        areas,
-    })
+        points.len(),
+        json!({ "points": points, "count": count }),
+        json!({ "count": count, "have": have }),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn doc() -> Value {
         json!({
@@ -252,8 +288,9 @@ mod tests {
             "Path: Rust lernen\nGoal: Besitz verstehen, siehe dazu.\n\nPoints:\n1. Grundlagen\n  2. [Ownership] lesen\n\n\
              Questions the path has:\n- Was ist ein Move?\n"
         );
-        assert_eq!(built.points, ["1", "2"]);
-        assert_eq!((built.count, built.have), (11, 1));
+        assert_eq!(built.title, "Rust lernen");
+        assert_eq!(built.choices, json!({ "points": ["1", "2"], "count": 11 }));
+        assert_eq!(built.facts, json!({ "count": 11, "have": 1 }));
         assert_eq!(built.areas, ["a", "b"]);
         assert!(built.digest.starts_with("sha256:") && built.digest.len() == 71);
     }

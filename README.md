@@ -1690,6 +1690,15 @@ the ticked ones are added below the questions of the path, and the toast takes t
 private or not classified, a model that does not run on this machine is asked only after a yes. An ai-desktop that is
 older than this kind says that it needs an update.
 
+**XP and rewards for a learning path.** With XP and levels shown, a path has *Suggest XP and rewards …* (where the AI
+functions are offered; engine capability `path_xp`). It shows the exact text that would go to ai-desktop first: title,
+goal, the points with their XP, planned hours and notes (400 characters of each, never the *Ergebnis* you wrote into an
+exercise), and the levels. The button below it sends the text (`kind: path-xp`, `docs/JOBS.md` of ai-desktop). XP come back
+for the points that carry their own (not for a parent or a point that became a task), each with a short reason, and a
+reward for each level that is not granted yet. Every value stands in a field you can change, beside the one the path has,
+and unticked; *Tick all* takes them together. The ticked ones are written at once, all or none, and the toast takes them
+back. A point or level that changed meanwhile is said and left alone. A private path asks first, as for questions.
+
 **Hand to an agent.** The button *Hand to an agent ...* in the detail of a task (also in its float, its context menu
 and the palette) opens a small choice: *Only fill in* (the default; the job stands ready in the dashboard of
 ai-desktop) or *Run at once*, kept for the next time, and for a finished task *Review against the acceptance*, for a

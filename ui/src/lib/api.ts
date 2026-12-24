@@ -197,6 +197,11 @@ export type Op =
   | { op: 'path_levels'; id: string; levels: LevelsSpec; if_match?: string }
   /** Questions added to `## Selbstcheck` of a path, or taken out again (capability `path_questions`): one of the two. */
   | { op: 'path_questions'; id: string; add?: string[]; remove?: string[]; if_match?: string }
+  /**
+   * The XP of several points (by their key or `#<index>`) and the rewards of levels (by their number or `done`) of a path in
+   * one write, all or nothing (capability `path_xp`); `''` takes a value away.
+   */
+  | { op: 'path_xp'; id: string; points?: Record<string, number | ''>; rewards?: Record<string, string>; if_match?: string }
   /** A learning point of a path (or of a task's `## Lernpunkte`) made a task of its own, and taken back. */
   | { op: 'promote'; container: string; point: string; if_match?: string }
   | { op: 'unpromote'; container: string; point: string; id?: string; if_match?: string }
@@ -379,7 +384,9 @@ export interface AgentTab {
 
 export type { DraftChoices, DraftJob, DraftState } from './suggestFields';
 import type { SplitJob, SplitState } from './split';
-import type { QuestionsState, QuestionsText } from './pathQuestions';
+import type { PathJobState } from './pathJob';
+import type { QuestionsText } from './pathQuestions';
+import type { XpText } from './pathXp';
 
 /** The question of `contacts_export` (the route's query): `bom` and `raw` are `1` or absent, the delimiter a word. */
 export interface ContactsExportQuery {
@@ -992,8 +999,8 @@ export class Hub extends HubClient<Snapshot> {
   }
 
   /** Where the questions stand: the status and, once done, `draft` or `draft_error`. */
-  questionsJob(job: string): Promise<QuestionsState> {
-    return this.postJson<QuestionsState>('/api/tasks/questions_job', { job });
+  questionsJob(job: string): Promise<PathJobState> {
+    return this.postJson<PathJobState>('/api/tasks/questions_job', { job });
   }
 
   /** Run a job for questions that waits for a yes (a private path, a model that is not local). */
@@ -1004,6 +1011,31 @@ export class Hub extends HubClient<Snapshot> {
   /** Put a job for questions away that waited for a yes nobody gives. */
   async dropQuestions(job: string): Promise<void> {
     await this.postJson<unknown>('/api/tasks/questions_drop', { job });
+  }
+
+  /** What ai-desktop would get to propose XP and rewards for `path`: built by the hub, sent nowhere yet. */
+  xpText(path: string): Promise<XpText> {
+    return this.postJson<XpText>('/api/tasks/xp_text', { path });
+  }
+
+  /** Ask ai-desktop for XP and rewards; `digest` names the text the person saw, any other is not sent. */
+  askXp(path: string, digest: string): Promise<DraftJob> {
+    return this.postJson<DraftJob>('/api/tasks/xp', { path, digest });
+  }
+
+  /** Where the XP and rewards stand: the status and, once done, `draft` or `draft_error`. */
+  xpJob(job: string): Promise<PathJobState> {
+    return this.postJson<PathJobState>('/api/tasks/xp_job', { job });
+  }
+
+  /** Run a job for XP that waits for a yes (a private path, a model that is not local). */
+  async confirmXp(job: string): Promise<void> {
+    await this.postJson<unknown>('/api/tasks/xp_confirm', { job });
+  }
+
+  /** Put a job for XP away that waited for a yes nobody gives. */
+  async dropXp(job: string): Promise<void> {
+    await this.postJson<unknown>('/api/tasks/xp_drop', { job });
   }
 
   /** The variables the engine gets besides the fixed ones, named with whether each is set; null: this hub has no list. */

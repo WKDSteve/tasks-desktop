@@ -861,10 +861,11 @@ fn write_path(vault: &std::path::Path, areas: &str, label: &str) {
                       "areas": areas.split(',').collect::<Vec<_>>(), "summary": "To know it." },
             "body": "## Notizen\n\nNOT-FOR-A-MODEL\n",
             "nodes": [
-                { "index": 1, "depth": 0, "label": label, "derived": "open", "note": "NOT-FOR-A-MODEL" },
-                { "index": 2, "depth": 1, "label": "[Second](https://NOT-FOR-A-MODEL.example)", "derived": "open" }
+                { "index": 1, "depth": 0, "children": 1, "label": label, "derived": "open", "note": "**Ergebnis:** NOT-FOR-A-MODEL" },
+                { "index": 2, "depth": 1, "children": 0, "label": "[Second](https://NOT-FOR-A-MODEL.example)", "derived": "open" }
             ],
-            "self_check": { "questions": ["Why?"], "min": 8, "max": 12 }
+            "self_check": { "questions": ["Why?"], "min": 8, "max": 12 },
+            "levels": [{ "ref": "1", "number": 1, "kind": "xp", "threshold": 50, "given": false }]
         })
         .to_string(),
     )
@@ -1001,6 +1002,101 @@ async fn questions_of_a_path_go_as_the_text_that_was_shown_and_private_with_one_
         post(&r, "/api/tasks/questions_drop", job, true).await.0,
         200
     );
+    assert_eq!(
+        fake.dropped.lock().unwrap().as_slice(),
+        ["0123456789abcdef"]
+    );
+}
+
+#[tokio::test]
+async fn xp_of_a_path_go_as_the_text_that_was_shown_and_only_their_own_answer_comes_back() {
+    let fake = intake(Ok(JobAnswer {
+        job_id: "0123456789abcdef".to_owned(),
+        status: "running".to_owned(),
+        private: true,
+        note: None,
+        port: 47123,
+    }));
+    let r = rig_full(
+        "path-xp",
+        false,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(Arc::clone(&fake) as Arc<dyn JobIntake>),
+    )
+    .await;
+    write_path(&r.vault, "alpha.nvim", "First");
+    let path = r#"{"path":"alpha.nvim/p1"}"#;
+    let (status, shown) = post(&r, "/api/tasks/xp_text", path, true).await;
+    assert_eq!(status, 200, "{shown}");
+    assert_eq!(
+        (&shown["points"], &shown["levels"], &shown["private"]),
+        (&1.into(), &1.into(), &true.into()),
+        "nobody classified the area"
+    );
+    let (_, page) = get(&r, "/api/tasks/path?id=alpha.nvim/p1").await;
+    assert!(page["path"]["etag"].is_string(), "{page}");
+    assert_eq!(shown["etag"], page["path"]["etag"], "the version it is of");
+    let with =
+        serde_json::json!({ "path": "alpha.nvim/p1", "digest": shown["digest"] }).to_string();
+    let (status, doc) = post(&r, "/api/tasks/xp", &with, true).await;
+    assert_eq!(status, 201, "{doc}");
+    {
+        let jobs = fake.jobs.lock().unwrap();
+        let job = jobs.last().unwrap();
+        assert_eq!(shown["text"], job.markdown, "what was shown is what goes");
+        assert!(
+            !job.markdown.contains("NOT-FOR-A-MODEL"),
+            "{}",
+            job.markdown
+        );
+        assert_eq!((job.kind.as_str(), job.private), ("path-xp", true));
+        assert_eq!(
+            job.choices,
+            Some(serde_json::json!({ "points": ["2"], "levels": ["1"] }))
+        );
+    }
+
+    // The text of the questions is another text: its digest sends no XP.
+    let (_, other) = post(&r, "/api/tasks/questions_text", path, true).await;
+    let wrong =
+        serde_json::json!({ "path": "alpha.nvim/p1", "digest": other["digest"] }).to_string();
+    let (status, doc) = post(&r, "/api/tasks/xp", &wrong, true).await;
+    assert_eq!(
+        (status, doc["error"]["code"].as_str()),
+        (409, Some("text_changed")),
+        "{doc}"
+    );
+    assert_eq!(post(&r, "/api/tasks/xp", path, true).await.0, 400);
+    for route in ["xp_text", "xp", "xp_job", "xp_confirm", "xp_drop"] {
+        let route = format!("/api/tasks/{route}");
+        assert_eq!(post(&r, &route, path, false).await.0, 401, "{route}");
+    }
+    assert_eq!(fake.jobs.lock().unwrap().len(), 1);
+
+    let job = r#"{"job":"0123456789abcdef"}"#;
+    *fake.doc.lock().unwrap() = serde_json::json!({
+        "source": "tasks-desktop", "kind": "path-xp", "status": "done", "markdown": "the path", "output": "all",
+        "draft": { "schema": "tasks-path-xp/1", "points": [{ "point": "2", "xp": 10, "why": "Short." }], "rewards": [], "dropped": [] }
+    });
+    let (status, doc) = post(&r, "/api/tasks/xp_job", job, true).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["draft"]["points"][0]["xp"], 10);
+    assert!(
+        doc.get("output").is_none() && doc.get("markdown").is_none(),
+        "{doc}"
+    );
+    assert_eq!(
+        post(&r, "/api/tasks/questions_job", job, true).await.0,
+        409,
+        "no questions"
+    );
+    *fake.doc.lock().unwrap() = serde_json::json!({"source": "tasks-desktop", "kind": "path-xp", "status": "needs_confirmation"});
+    assert_eq!(post(&r, "/api/tasks/xp_confirm", job, true).await.0, 200);
+    assert_eq!(post(&r, "/api/tasks/xp_drop", job, true).await.0, 200);
     assert_eq!(
         fake.dropped.lock().unwrap().as_slice(),
         ["0123456789abcdef"]

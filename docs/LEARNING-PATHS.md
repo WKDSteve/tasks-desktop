@@ -17,6 +17,7 @@ for all surfaces:
 | Set what a path requires | **Learning plans › Competence map**: drag a box onto the path that builds on it, or `l` and the arrow keys; the menu of an arrow makes it hard or soft, or removes it |
 | See a badge or image of a path | the path folder's `assets/` (images only from there, `LP-16`) |
 | Make a whole path of a draft | **Learning plans › Learning paths › From a draft** (engine capability `path_from_draft`, also the web variant): paste or pick the draft and the area; the engine checks it first (`path-new --from --dry-run`), the findings are shown with line and code (a click selects the line), and **Create the path** is offered only for the text that passed. A draft is at most 100000 characters; a paired phone cannot make a path at all |
+| Give the points XP | right-click a point › **XP …**, or **Suggest XP and rewards …** in the path (with ai-desktop): a value and a reason per point and a reward per level, written only when ticked. A draft written by an AI brings the XP itself: `{xp=N}` at the end of a point's line, one per point without children (LEARNING-PATH-WORKFLOW.md) |
 | Tick a point, set a reward | the path view; the file is changed by the engine (`node_set`), not by editing text |
 
 ## Checks after you made a path (5 minutes in the app)

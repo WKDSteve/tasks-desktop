@@ -96,6 +96,7 @@
   let editingLevels = $state(false);
   let editingHead = $state(false);
   let askingQuestions = $state(false);
+  let askingXp = $state(false);
   // What is typed into the open field (apart from `editing`, so that closing the field never leaves a binding on nothing).
   let draft = $state('');
   let root: HTMLElement | undefined = $state();
@@ -180,6 +181,7 @@
         editingLevels = false;
         editingHead = false;
         askingQuestions = false;
+        askingXp = false;
       }
       const before = doc;
       keepExercise(before, answer);
@@ -355,6 +357,7 @@
     editingLevels = false;
     editingHead = false;
     askingQuestions = false;
+    askingXp = false;
     confirming = null;
     app.pathChoice = id;
   }
@@ -587,6 +590,13 @@
     // With enough questions now there is no button to go back to.
     (root?.querySelector<HTMLElement>('[data-questions-open]') ?? root?.querySelector<HTMLElement>('[data-head-open]'))?.focus();
   }
+  async function closeXp(): Promise<void> {
+    askingXp = false;
+    await tick();
+    root?.querySelector<HTMLElement>('[data-xp-open]')?.focus();
+  }
+  /** XP and rewards are shown and written, there is a point to value, and a program here that can propose some. */
+  const canAskXp = $derived(app.aiFeatures && !app.readOnly && game && app.can('path_xp') && (doc?.nodes.length ?? 0) > 0);
   /** Fewer questions in the self check than a path should have, and a program here that can propose some. */
   const canAskQuestions = $derived.by(() => {
     const check = doc?.self_check;
@@ -885,6 +895,21 @@
                 >
               </p>
             {/if}
+          {/if}
+          {#if askingXp}
+            <section class="levels-edit" aria-label={t('paths.ask_xp.title')}>
+              <h4>{t('paths.ask_xp.title')}</h4>
+              <Lazy
+                {app}
+                load={() => import('./PathXp.svelte')}
+                extra={{ doc, busy, send: sendLevels, onclose: () => void closeXp() }}
+                onfailed={() => (askingXp = false)}
+              />
+            </section>
+          {:else if canAskXp}
+            <p class="levels-open">
+              <button type="button" data-xp-open onclick={() => (askingXp = true)}>{t('paths.ask_xp.open')}</button>
+            </p>
           {/if}
           {#if askingQuestions}
             <section class="levels-edit" aria-label={t('paths.questions.title')}>

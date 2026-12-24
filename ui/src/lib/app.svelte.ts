@@ -3778,6 +3778,20 @@ export class App {
         inverses.push({ op: 'path_questions', id: inv.id, [key]: texts, ...(inv.if_match ? { if_match: inv.if_match } : {}) });
         continue;
       }
+      // XP of points and rewards of levels written at once: what stood there, `''` where nothing did (capability `path_xp`).
+      if (inv.op === 'path_xp') {
+        const points = Object.entries(inv.points ?? {});
+        const rewards = Object.entries(inv.rewards ?? {});
+        if (points.length + rewards.length === 0) return undefined;
+        inverses.push({
+          op: 'path_xp',
+          id: inv.id,
+          ...(points.length > 0 ? { points: Object.fromEntries(points) } : {}),
+          ...(rewards.length > 0 ? { rewards: Object.fromEntries(rewards) } : {}),
+          ...(inv.if_match ? { if_match: inv.if_match } : {}),
+        });
+        continue;
+      }
       // A point made a task: taken back while the task holds no work of its own (the engine judges that).
       if (inv.op === 'unpromote') {
         if (typeof inv.container !== 'string' || typeof inv.point !== 'string') return undefined;

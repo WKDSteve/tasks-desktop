@@ -625,7 +625,7 @@ pub(super) async fn search_route(
 /// the path below the task and its link, never the image. `project_new`, `plan_set` and `project_set` make a project file
 /// and change the frontmatter of an open plan or project file (the project level); the engine judges the relation.
 /// `plan_close` and `project_close` finish a plan or a project by hand; the engine refuses while something holds it open.
-pub(super) const OPS_ALLOWED: [&str; 61] = [
+pub(super) const OPS_ALLOWED: [&str; 62] = [
     "set",
     "new",
     "reorder",
@@ -698,6 +698,8 @@ pub(super) const OPS_ALLOWED: [&str; 61] = [
     "path_levels",
     // questions of the self check of a path added or taken out (capability `path_questions`)
     "path_questions",
+    // the XP of several points and the rewards of the levels of a path in one write (capability `path_xp`)
+    "path_xp",
     // the head of a learning path (capability `path_set`): title, status, project, areas, links, icon, cover, tags
     "path_set",
     // a whole learning path made of the text of a draft (capability `path_from_draft`): checked as `check` checks a path and
@@ -3255,7 +3257,7 @@ fn job_of(map: &serde_json::Map<String, serde_json::Value>) -> Result<String, Re
 }
 
 /// The kinds whose yes and no the page gives through `draft_confirm` and `draft_drop`.
-const ASKED_KINDS: [&str; 3] = ["draft-task", "split-plan", "path-questions"];
+const ASKED_KINDS: [&str; 4] = ["draft-task", "split-plan", "path-questions", "path-xp"];
 
 /// The job `id` of ai-desktop, if this hub sent it (`source`) as one of `kinds` and, with `waiting`, it still waits for
 /// the person's yes (`needs_confirmation`). The draft and split routes act on no other job: an id the page knows (a
@@ -3371,7 +3373,7 @@ pub(super) async fn draft_drop(State(st): State<Arc<Shared>>, body: Bytes) -> Re
             "this hub hands no task to an agent",
         );
     };
-    // Also the no of a split and of questions (`split_drop`, `questions_drop` are this route). A job that ai-desktop no
+    // Also the no of a split and of questions (`split_drop`, `questions_drop`, `xp_drop` are this route). A job that ai-desktop no
     // longer knows (it restarted) is put away already: 404 on the read counts as dropped, as the delete does.
     match intake.job(&id).await {
         Ok(doc) => {
@@ -3644,18 +3646,41 @@ pub(super) async fn split_job(State(st): State<Arc<Shared>>, body: Bytes) -> Res
     }
 }
 
-/// What a model would see of the path `id`, and whether the path is private: as soon as one of its areas is private or
-/// not classified. The hub judges that itself, from the document of the engine; the page names only the path.
+/// What the page may ask ai-desktop about a learning path.
+#[derive(Clone, Copy)]
+enum PathJob {
+    /// Questions of the self check (`crate::path_questions`).
+    Questions,
+    /// The XP of its points and rewards of its levels (`crate::path_xp`).
+    Xp,
+}
+
+impl PathJob {
+    /// The kind of the job of ai-desktop.
+    fn kind(self) -> &'static str {
+        match self {
+            Self::Questions => "path-questions",
+            Self::Xp => "path-xp",
+        }
+    }
+}
+
+/// What a model would see of the path `id` for `what`, and whether the path is private: as soon as one of its areas is
+/// private or not classified. The hub judges that itself, from the document of the engine; the page names only the path.
 // The error is the answer to send, as with `ask`: a response is large, and rare.
 #[allow(clippy::result_large_err)]
-async fn questions_of(
+async fn text_of(
     st: &Arc<Shared>,
+    what: PathJob,
     id: &str,
 ) -> Result<(crate::path_questions::Built, bool), Response> {
     let reply = ask(st, Calls::Path, Some(&json!({ "id": id }))).await?;
     let doc = serde_json::from_str::<serde_json::Value>(&reply.text).unwrap_or_default();
-    let built = crate::path_questions::build(id, &doc)
-        .map_err(|why| error_body(StatusCode::CONFLICT, why.code(), why.message()))?;
+    let built = match what {
+        PathJob::Questions => crate::path_questions::build(id, &doc),
+        PathJob::Xp => crate::path_xp::build(id, &doc),
+    };
+    let built = built.map_err(|why| error_body(StatusCode::CONFLICT, why.code(), why.message()))?;
     let private = built.private(&st.rt().classes);
     Ok((built, private))
 }
@@ -3677,7 +3702,16 @@ fn path_of(map: &serde_json::Map<String, serde_json::Value>) -> Result<String, R
 /// `POST /api/tasks/questions_text` `{ "path" }`: the text ai-desktop would get for questions of this path
 /// (`crate::path_questions`), so that the person reads it before anything is sent. Nothing leaves the hub here.
 pub(super) async fn questions_text(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
-    let map = match vault_request(&body, &["path"]) {
+    path_text(&st, PathJob::Questions, &body).await
+}
+
+/// `POST /api/tasks/xp_text` `{ "path" }`: as `questions_text`, for the XP and rewards of the path (`crate::path_xp`).
+pub(super) async fn xp_text(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    path_text(&st, PathJob::Xp, &body).await
+}
+
+async fn path_text(st: &Arc<Shared>, what: PathJob, body: &Bytes) -> Response {
+    let map = match vault_request(body, &["path"]) {
         Ok(m) => m,
         Err(r) => return r,
     };
@@ -3685,15 +3719,15 @@ pub(super) async fn questions_text(State(st): State<Arc<Shared>>, body: Bytes) -
         Ok(id) => id,
         Err(r) => return r,
     };
-    match questions_of(&st, &id).await {
-        Ok((built, private)) => axum::Json(json!({
-            "text": built.text,
-            "digest": built.digest,
-            "count": built.count,
-            "have": built.have,
-            "private": private,
-        }))
-        .into_response(),
+    match text_of(st, what, &id).await {
+        Ok((built, private)) => {
+            let mut out = built.facts;
+            out["text"] = json!(built.text);
+            out["digest"] = json!(built.digest);
+            out["etag"] = built.etag;
+            out["private"] = json!(private);
+            axum::Json(out).into_response()
+        }
         Err(r) => r,
     }
 }
@@ -3703,7 +3737,17 @@ pub(super) async fn questions_text(State(st): State<Arc<Shared>>, body: Bytes) -
 /// since the person read it) nothing is sent (`409 text_changed`). Nothing is written: the page shows the proposals
 /// (`questions_job`), and the ones the person takes go through `ops`.
 pub(super) async fn questions_send(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
-    let map = match vault_request(&body, &["path", "digest"]) {
+    path_send(&st, PathJob::Questions, &body).await
+}
+
+/// `POST /api/tasks/xp` `{ "path", "digest" }`: as `questions`, a job of the kind `path-xp`. The values the person takes
+/// go through `ops` (`path_xp`).
+pub(super) async fn xp_send(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    path_send(&st, PathJob::Xp, &body).await
+}
+
+async fn path_send(st: &Arc<Shared>, what: PathJob, body: &Bytes) -> Response {
+    let map = match vault_request(body, &["path", "digest"]) {
         Ok(m) => m,
         Err(r) => return r,
     };
@@ -3724,9 +3768,9 @@ pub(super) async fn questions_send(State(st): State<Arc<Shared>>, body: Bytes) -
         );
     };
     let Some(vault) = rt.vault.clone() else {
-        return engine_unavailable(&st);
+        return engine_unavailable(st);
     };
-    let (built, private) = match questions_of(&st, &id).await {
+    let (built, private) = match text_of(st, what, &id).await {
         Ok(both) => both,
         Err(r) => return r,
     };
@@ -3749,9 +3793,9 @@ pub(super) async fn questions_send(State(st): State<Arc<Shared>>, body: Bytes) -
         area: id.split('/').next().unwrap_or_default().to_owned(),
         task_id: id,
         mode: "run".to_owned(),
-        kind: "path-questions".to_owned(),
+        kind: what.kind().to_owned(),
         private,
-        choices: Some(json!({ "points": built.points, "count": built.count })),
+        choices: Some(built.choices),
     };
     match intake.send(&job).await {
         Ok(answer) => (StatusCode::CREATED, axum::Json(answer)).into_response(),
@@ -3762,7 +3806,7 @@ pub(super) async fn questions_send(State(st): State<Arc<Shared>>, body: Bytes) -
         }) if message.contains("'kind'") => error_body(
             StatusCode::CONFLICT,
             "ai_desktop_too_old",
-            "this ai-desktop does not know questions of a path yet",
+            "this ai-desktop does not know this kind of job yet",
         ),
         Err(refusal) => agent_refusal(&refusal),
     }
@@ -3771,7 +3815,13 @@ pub(super) async fn questions_send(State(st): State<Arc<Shared>>, body: Bytes) -
 /// `POST /api/tasks/questions_job` `{ "job" }`: where the questions stand; once done, `draft` (schema
 /// `tasks-path-questions/1`: the questions, each with its point) or `draft_error`, as `draft_job`.
 pub(super) async fn questions_job(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
-    checked_answer(&st, &body, "path-questions").await
+    checked_answer(&st, &body, PathJob::Questions.kind()).await
+}
+
+/// `POST /api/tasks/xp_job` `{ "job" }`: where the XP stand; once done, `draft` (schema `tasks-path-xp/1`: the XP of
+/// points, each with its reason, and rewards of levels) or `draft_error`.
+pub(super) async fn xp_job(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    checked_answer(&st, &body, PathJob::Xp.kind()).await
 }
 
 /// The body of a switch, `{ "on": true | false }` and nothing else; `Err`: the answer to send.

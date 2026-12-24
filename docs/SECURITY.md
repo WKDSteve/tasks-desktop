@@ -707,6 +707,20 @@ A proposed question is foreign text. The page draws it as text and writes nothin
 `/api/tasks/ops` (`path_questions`), where the engine makes one line of each that opens no heading, list, code block or
 comment, so an answer cannot start a section of the path. A paired phone does not reach these routes.
 
+## XP and rewards for a learning path (`POST /api/tasks/xp_text`, `xp`, `xp_job`, `xp_confirm`, `xp_drop`)
+
+The same five steps and the same rules as for questions: the text is shown before it goes, only the text of `digest` is
+sent, one private or unclassified area makes the job private, and only jobs of the kind `path-xp` are read, confirmed or
+put away. The text differs in one thing: the notes of the points go out too, as how hard a point is stands there. They are
+cut at 400 characters, without the part `**Ergebnis:**` (what the person wrote about their own work) and without the
+addresses of links; XP, planned hours and the levels with their names and rewards stand beside them. Sources, evidence,
+reasons, tags, attachments and the rest of the file stay here.
+
+A reason or a reward is foreign text and drawn as text. The page takes a number of XP only when it is one the engine
+writes, and only for a point or level of the path the text was made of; a value goes to the point with the same key, or to
+the same place with the same words, else nowhere. The ticked values go through `/api/tasks/ops` in one operation
+(`path_xp`), where the engine checks each and writes all or none. A paired phone does not reach these routes.
+
 ## Vaults (`/api/vaults`)
 
 The hub reads one vault at a time. `config.json` may hold more (`vaults`: a name and an absolute folder each, at most 16)

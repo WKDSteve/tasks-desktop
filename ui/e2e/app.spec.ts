@@ -9863,6 +9863,59 @@ test('questions for a learning path: the text is shown before it goes, and a tic
   }
 });
 
+test('XP and rewards for a learning path: the values come filled in and unticked, and the ticked ones are written at once', async ({ page }) => {
+  const tag = Date.now().toString(36);
+  const slug = `xp-e2e-${tag}`;
+  const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'paths');
+  const file = join(dir, `${slug}.md`);
+  const body = (one: string, two: string, reward: string) =>
+    `---\ntitle: Worth ${tag}\nstatus: doing\nareas: [lib.nvim]\ncreated: 2026-01-01\nupdated: 2026-01-01\n---\n\nTo know it.\n\n## Lernpunkte\n\n- [ ] First of ${tag}${one} {#first}\n- [ ] Second of ${tag}${two}\n\n## Level\n\n- 10 XP${reward}\n`;
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(file, body('', '', ''));
+  const draft = {
+    schema: 'tasks-path-xp/1',
+    points: [
+      { point: '1', xp: 15, why: `Short <b>${tag}</b>.` },
+      { point: '2', xp: 20 },
+    ],
+    rewards: [{ level: '1', reward: `Ice ${tag}` }],
+    dropped: [],
+  };
+  const ai = await aiDesktopDouble((_, path) => {
+    if (path === '/jobs') return { status: 201, body: { job_id: '0123456789abcdef', status: 'running', private: true } };
+    if (path === '/jobs/0123456789abcdef') return { status: 200, body: { id: '0123456789abcdef', source: 'tasks-desktop', kind: 'path-xp', status: 'done', draft } };
+    return { status: 404, body: { error: { message: 'no such route' } } };
+  });
+  const text = () => readFileSync(file, 'utf8').replace(/^updated: .*$/m, 'updated: 2026-01-01');
+  try {
+    await pair(page);
+    await page.goto('/#view=paths');
+    await page.locator(`button[data-path="lib.nvim/${slug}"]`).click();
+    await page.getByRole('button', { name: 'Suggest XP and rewards …' }).click();
+    const shown = await page.getByRole('region', { name: 'Text for ai-desktop' }).textContent();
+    expect(shown).toContain(`1. First of ${tag}`);
+    expect(ai.seen.filter((r) => r.path === '/jobs')).toHaveLength(0);
+    await page.getByRole('button', { name: 'Suggest XP and rewards', exact: true }).click();
+    const form = page.locator('[data-path-xp]');
+    await expect(form.getByRole('checkbox')).toHaveCount(3, { timeout: 15_000 });
+    expect(ai.seen.find((r) => r.path === '/jobs')?.body).toMatchObject({ kind: 'path-xp', mode: 'run', markdown: shown, choices: { points: ['1', '2'], levels: ['1'] } });
+    await expect(form.getByRole('checkbox', { checked: true })).toHaveCount(0);
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expectAccessible(page, `the proposed XP of a path, ${colorScheme}`);
+    }
+    await form.getByRole('button', { name: 'Tick all' }).click();
+    await form.getByRole('textbox', { name: `XP for Second of ${tag}` }).fill('25');
+    await form.getByRole('button', { name: 'Take the ticked ones (3)' }).click();
+    await expect.poll(text, { timeout: WRITE_BUDGET }).toBe(body(' {xp=15}', ' {xp=25}', `: Ice ${tag}`));
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(text, { timeout: WRITE_BUDGET }).toBe(body('', '', ''));
+  } finally {
+    await ai.close();
+    removeFile(file);
+  }
+});
+
 test('a hand-over ends with a summary: it comes back as a proposal and is written into the task only after Adopt', async ({ page }) => {
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'alpha.md');
   const original = readFileSync(file, 'utf8');

@@ -105,7 +105,7 @@ test('the browser hub lets through the operations the Rust hub does, the learnin
   // 2026-12-14: a move in the calendar of tasks-web said "unknown operation"; the meetings were left out by 2e06ea51 as
   // "the web variant has no meeting files yet", which no longer held; decided 2026-12-14: no exception, the same list)
   assert.deepEqual([...OPS_ALLOWED].sort(), [...rust].sort());
-  for (const op of ['node_set', 'promote', 'unpromote', 'path_reward', 'path_levels', 'path_questions', 'path_set', 'meeting_new', 'meeting_set', 'set_section']) {
+  for (const op of ['node_set', 'promote', 'unpromote', 'path_reward', 'path_levels', 'path_questions', 'path_xp', 'path_set', 'meeting_new', 'meeting_set', 'set_section']) {
     assert.equal(typeof checkOpsRequest(JSON.stringify({ ops: [{ op }] })), 'object', op);
   }
 });

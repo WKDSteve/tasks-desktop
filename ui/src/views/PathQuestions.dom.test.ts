@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
 import { make, snapshot } from '../lib/appDouble';
 import type { PathDocument, PathEntry } from '../lib/contract';
-import type { QuestionsState } from '../lib/pathQuestions';
+import type { PathJobState } from '../lib/pathJob';
 import PathsView from './PathsView.svelte';
 
 type Made = ReturnType<typeof make>;
@@ -71,7 +71,7 @@ async function show(o: { ai?: boolean; have?: number; capabilities?: string[] | 
   m.hub.pathsDoc = { kind: 'tasks.paths', rev: 'p1', digest: 'd', items: [entry], incomplete: [] };
   m.hub.pathDocs.set('lib/lua', doc(o.have));
   const calls: string[] = [];
-  const answers = { status: 'running', state: { status: 'done' } as QuestionsState, refuse: null as ApiError | null };
+  const answers = { status: 'running', state: { status: 'done' } as PathJobState, refuse: null as ApiError | null };
   Object.assign(m.hub, {
     questionsText: async (path: string) => {
       calls.push(`text ${path}`);

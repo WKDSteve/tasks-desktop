@@ -658,6 +658,24 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             &r("questions_drop"),
             post(draft_drop).layer(DefaultBodyLimit::max(small)),
         )
+        // XP of the points and rewards of the levels of a learning path: the same five steps.
+        .route(
+            &r("xp_text"),
+            post(xp_text).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(&r("xp"), post(xp_send).layer(DefaultBodyLimit::max(small)))
+        .route(
+            &r("xp_job"),
+            post(xp_job).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("xp_confirm"),
+            post(draft_confirm).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("xp_drop"),
+            post(draft_drop).layer(DefaultBodyLimit::max(small)),
+        )
         .route(
             &r("vault_pick"),
             post(vault_pick).layer(DefaultBodyLimit::max(small)),
