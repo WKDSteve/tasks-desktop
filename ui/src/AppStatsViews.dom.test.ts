@@ -95,6 +95,18 @@ it('opens a view of the statistics with its cards, carries the dot and names the
   expect(cards()).toEqual(['chart', 'figures', 'history', 'table']);
 });
 
+it('shows the keys that go to a view on the right of its entry, and none while the single keys are off', async () => {
+  const { app } = await start(['finished', 'history']);
+  const keysOf = (tab: HTMLElement) =>
+    Object.fromEntries([...tab.querySelectorAll('.mb-item:not(.mb-parent)')].map((el) => [el.querySelector('.mb-text')?.textContent, el.querySelector('.mb-keys')?.textContent ?? null]));
+  const tab = open('check');
+  expect(keysOf(tab)).toEqual({ Abnahme: 'g a', Überblick: 'g s', Bereiche: null, Verlauf: null, Kennzahlen: null, Erledigt: 'g d' });
+  app.setShortcuts(false);
+  flushSync();
+  expect(tab.querySelectorAll('.mb-keys')).toHaveLength(0);
+  expect(labels(tab)).toContain('Erledigt');
+});
+
 it('leaves the history and the finished tasks out when the engine serves neither (not greyed)', async () => {
   await start([]);
   expect(labels(open('check'))).toEqual(['Abnahme', 'Überblick', 'Bereiche', 'Kennzahlen', 'Exportieren']);

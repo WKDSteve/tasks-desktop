@@ -380,16 +380,21 @@
   /** The hint of a view's entry: what it shows, and the keys that go there while the single keys are on. */
   const viewHint = (id: string): string => {
     const hint = groupHint(app.lang, `nav.${id}`) || t(`hint.item.nav.${id}` as Key);
-    const keys = app.shortcuts ? chordOf(id) : null;
+    const keys = viewKeys(id);
     return keys === null ? hint : `${hint} ${t('menu.view_key', { keys })}`;
   };
+  /** The keys that go to a view (`g p`), or null: no key goes there, or the single keys are off. */
+  const viewKeys = (id: string): string | null => (app.shortcuts ? chordOf(id) : null);
+  const withKeys = (keys: string | null): { keys?: string } => (keys === null ? {} : { keys });
   /** A view of the tab View: a radio that goes there (as a link, with the new tab where the page can open one). */
   const viewItem = (id: string, disabled: boolean): MenuItem => ({
     kind: 'radio',
     label: viewLabel(id),
     // Some hints come with the part loaded after the start (menuGroupHints.ts), the others are the page's; the keys
-    // that go there (`g p`) follow while the single keys are on (keymap.ts, chordOf).
+    // that go there (`g p`) follow while the single keys are on (keymap.ts, chordOf). They stand on the right of the
+    // entry too, where a screen reader does not read them: it has them from the hint.
     hint: viewHint(id),
+    ...withKeys(viewKeys(id)),
     ...(disabled ? { disabled } : {}),
     checked: app.view === id,
     onselect: () => app.setView(id as View),

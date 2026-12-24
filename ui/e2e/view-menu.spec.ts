@@ -84,7 +84,7 @@ test('View: the daily views and More, a view chosen in Review, its link and its 
   // The tab Review: its views are links to their places, and the view shown is named by the tab.
   await menuTab(page, 'Review').click();
   const check = page.getByRole('menu', { name: /^Review/ });
-  await expect(check.getByRole('menuitemradio')).toHaveText(['Acceptance', 'Overview', 'Areas', 'History', 'Figures', 'Finished']);
+  await expect(check.getByRole('menuitemradio').locator('.mb-text')).toHaveText(['Acceptance', 'Overview', 'Areas', 'History', 'Figures', 'Finished']);
   await expect(check.getByRole('menuitemradio', { name: 'Finished' })).toHaveAttribute('href', /#view=done/);
   await check.getByRole('menuitemradio', { name: 'Overview' }).click();
   await expect(page).toHaveURL(/#view=stats/);
@@ -121,7 +121,7 @@ test('View in a window of 375 px: the popup stays inside the window and an entry
 test('Plan: the project tree and the plans are there; a submenu opens with the keys and the view is chosen with Enter', async ({ page }) => {
   await pair(page, '/#view=list');
   await menuTab(page, 'Plan').click();
-  await expect(page.getByRole('menu', { name: /^Plan/ }).getByRole('menuitemradio').first()).toHaveText('Plan');
+  await expect(page.getByRole('menu', { name: /^Plan/ }).getByRole('menuitemradio').first().locator('.mb-text')).toHaveText('Plan');
   await page.keyboard.press('Escape');
   await menuTab(page, 'View').focus();
   await page.keyboard.press('ArrowDown');
@@ -151,12 +151,15 @@ test('g t, g c and g d go to the project tree, the connections and the finished 
   expect(problems).toEqual([]);
 });
 
-test('Plan and Review: the hint of a view names the keys that go there, while the keys are on', async ({ page }) => {
+test('Plan and Review: the entry of a view shows the keys that go there and its hint names them, while the keys are on', async ({ page }) => {
   await pair(page, '/#view=list');
-  const hintOf = async (tab: string, view: string): Promise<string> => {
+  // `shown`: the keys on the right of the entry. The name of the entry stays the view's alone (`exact`).
+  const hintOf = async (tab: string, view: string, shown: string | null): Promise<string> => {
     await menuTab(page, tab).focus();
     await page.keyboard.press('ArrowDown');
-    await page.getByRole('menu', { name: new RegExp(`^${tab}`) }).getByRole('menuitemradio', { name: view, exact: true }).focus();
+    const entry = page.getByRole('menu', { name: new RegExp(`^${tab}`) }).getByRole('menuitemradio', { name: view, exact: true });
+    await expect(entry.locator('.mb-keys')).toHaveText(shown === null ? [] : [shown]);
+    await entry.focus();
     const tip = page.getByRole('tooltip');
     await expect(tip).toBeVisible();
     const text = (await tip.textContent()) ?? '';
@@ -164,16 +167,16 @@ test('Plan and Review: the hint of a view names the keys that go there, while th
     await page.keyboard.press('Escape');
     return text;
   };
-  expect(await hintOf('Plan', 'Plan')).toContain('Key: g p');
-  expect(await hintOf('Review', 'Acceptance')).toContain('Key: g a');
-  expect(await hintOf('Plan', 'Project tree')).toContain('Key: g t');
-  expect(await hintOf('Plan', 'Connections')).toContain('Key: g c');
-  expect(await hintOf('Review', 'Finished')).toContain('Key: g d');
+  expect(await hintOf('Plan', 'Plan', 'g p')).toContain('Key: g p');
+  expect(await hintOf('Review', 'Acceptance', 'g a')).toContain('Key: g a');
+  expect(await hintOf('Plan', 'Project tree', 'g t')).toContain('Key: g t');
+  expect(await hintOf('Plan', 'Connections', 'g c')).toContain('Key: g c');
+  expect(await hintOf('Review', 'Finished', 'g d')).toContain('Key: g d');
   // A view no key goes to names none.
-  expect(await hintOf('Review', 'Areas')).not.toContain('Key:');
-  // With the single keys off the chord does nothing, and the hint does not offer it.
+  expect(await hintOf('Review', 'Areas', null)).not.toContain('Key:');
+  // With the single keys off the chord does nothing, and neither the entry nor the hint offers it.
   await toggleOption(page, 'Keys');
-  expect(await hintOf('Plan', 'Plan')).not.toContain('Key:');
+  expect(await hintOf('Plan', 'Plan', null)).not.toContain('Key:');
 });
 
 test('Review: the views of the statistics in their section, each with its cards, its link and the dot', async ({ page }) => {

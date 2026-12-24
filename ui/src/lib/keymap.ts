@@ -26,9 +26,9 @@ export const keymap = withChord(defaultKeymap, {
 } satisfies Record<string, View>);
 
 /**
- * The keys that go to `view`, as people write them ("g p"), or null when no key goes there. The menu names them in the
- * hint of the view's entry: a sequence has no form in `aria-keyshortcuts` (a space there separates alternatives), so
- * it is not the entry's `shortcut`.
+ * The keys that go to `view`, as people write them ("g p"), or null when no key goes there. The menu shows them on the
+ * right of the view's entry (`keys`) and names them in its hint: a sequence has no form in `aria-keyshortcuts` (a space
+ * there separates alternatives), so it is not the entry's `shortcut`.
  */
 export function chordOf(view: string, map: { chord: { prefix: string; targets: Readonly<Record<string, string>> } } = keymap): string | null {
   const key = Object.keys(map.chord.targets).find((k) => map.chord.targets[k] === view);

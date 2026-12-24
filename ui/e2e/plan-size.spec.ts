@@ -64,7 +64,7 @@ for (const n of [600, 2000]) {
       () =>
         new Promise<{ ms: number; rows: number }>((resolve) => {
           const el = [...document.querySelectorAll('[role="menuitemradio"]')].find(
-            (e) => e.textContent?.trim() === 'Plan',
+            (e) => e.querySelector('.mb-text')?.textContent === 'Plan',
           ) as HTMLElement;
           const t0 = performance.now();
           const done = (rows: number) =>
@@ -111,7 +111,7 @@ test('the button for all stages folds every stage, also the ones not drawn yet w
     () =>
       new Promise<number>((resolve) => {
         const el = [...document.querySelectorAll('[role="menuitemradio"]')].find(
-          (e) => e.textContent?.trim() === 'Plan',
+          (e) => e.querySelector('.mb-text')?.textContent === 'Plan',
         ) as HTMLElement;
         const obs = new MutationObserver(() => {
           const all = document.querySelector<HTMLButtonElement>('button[aria-label="Fold all stages"]');
