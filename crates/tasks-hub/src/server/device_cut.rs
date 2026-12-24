@@ -71,6 +71,11 @@ const TASK_FIELDS: &[&str] = &[
     "etag",
 ];
 
+/// The fields of a claim (who works on the task now) a phone is given, with `where` and the title of the chat
+/// (`claim_entry`). Not its `ip`, and not the id of the chat: the phone shows neither, and an address or an id that
+/// opens a chat has no business on it.
+const CLAIM_FIELDS: &[&str] = &["by", "since", "until", "expired", "host", "role", "on"];
+
 /// The fields of a task entry that name other tasks: only the released ones stay.
 const TASK_ID_LISTS: &[&str] = &["blocked_by", "after"];
 
@@ -106,6 +111,21 @@ fn ids(classes: &AreaPolicy, list: &Value) -> Value {
     )
 }
 
+/// The claim of a task for a phone, or `None` when there is none: a task shows as in progress there while it holds.
+fn claim_entry(claim: &Value) -> Option<Value> {
+    claim.as_object()?;
+    let mut out = copy(claim, CLAIM_FIELDS);
+    let place = copy(&claim["where"], &["repo", "worktree", "branch", "text"]);
+    if !place.is_empty() {
+        out.insert("where".to_owned(), Value::Object(place));
+    }
+    let chat = copy(&claim["session"], &["title"]);
+    if !chat.is_empty() {
+        out.insert("session".to_owned(), Value::Object(chat));
+    }
+    Some(Value::Object(out))
+}
+
 /// A task entry for a phone, or `None` when its area is not released. `plans`: the ids of the plans and projects the
 /// phone is given (`released_plans`); a plan the task plays into (`touches`) stays only when it is one of them.
 pub(crate) fn task_entry(classes: &AreaPolicy, task: &Value, plans: &[String]) -> Option<Value> {
@@ -119,6 +139,9 @@ pub(crate) fn task_entry(classes: &AreaPolicy, task: &Value, plans: &[String]) -
         if let Some(list) = task.get(*field) {
             out.insert((*field).to_owned(), ids(classes, list));
         }
+    }
+    if let Some(claim) = claim_entry(&task["claim"]) {
+        out.insert("claim".to_owned(), claim);
     }
     // What a routine waits for (`repeat_after`: a task, a path or a point of one) names another file: only one of a
     // released area stays. Without it the phone sees a routine with no due date, which is what it is.
@@ -1769,6 +1792,55 @@ mod tests {
         let cut = snapshot(&classes(), &doc);
         assert_eq!(cut["tasks"][0]["code"], json!(["lua/x.lua#M.f", "appkit:"]));
         assert!(cut["tasks"][0].get("file").is_none());
+    }
+
+    /// A claim reaches a phone with who, where, on which machine and until when, in the list and in the opened task; its
+    /// address and the id of the chat stay on the PC, and so does a field the cut does not know. The status and the
+    /// counts stay the ones of the files: the page shows the claimed task as in progress itself.
+    #[test]
+    fn a_claim_reaches_a_phone_without_its_address_and_the_id_of_its_chat() {
+        let mut entry = json!({
+            "id": "open/a", "area": "open", "slug": "a", "title": "A", "status": "open",
+            "claim": {
+                "by": "cdx", "since": "2026-12-24T04:00:00Z", "until": "2026-12-24T08:00:00Z", "expired": false,
+                "host": "box1", "role": "private", "on": "box2", "ip": "192.0.2.10", "pid": 4711,
+                "where": { "repo": "shed", "worktree": "w1", "branch": "b1", "path": "E:/repos/shed" },
+                "session": { "id": "0b1c-chat-id", "title": "Paint the shed" },
+            },
+        });
+        let given = json!({
+            "by": "cdx", "since": "2026-12-24T04:00:00Z", "until": "2026-12-24T08:00:00Z", "expired": false,
+            "host": "box1", "role": "private", "on": "box2",
+            "where": { "repo": "shed", "worktree": "w1", "branch": "b1" },
+            "session": { "title": "Paint the shed" },
+        });
+        let doc = json!({
+            "kind": "tasks.snapshot", "schema": 1, "rev": "rev:000001", "digest": "sha256:1",
+            "areas": [{ "name": "open", "open": 1, "by_status": { "open": 1 } }],
+            "tasks": [entry],
+        });
+        let cut = snapshot(&classes(), &doc);
+        assert_eq!(cut["tasks"][0]["claim"], given);
+        assert_eq!(cut["tasks"][0]["status"], "open");
+        assert_eq!(cut["counts"]["by_status"], json!({ "open": 1 }));
+        let opened = task(
+            &classes(),
+            &json!({ "kind": "tasks.task", "task": entry, "body": "" }),
+            &[],
+        )
+        .unwrap();
+        assert_eq!(opened["task"]["claim"], given);
+
+        // A chat without a title and a place without a name leave no empty shell; no claim, no field.
+        entry["claim"] =
+            json!({ "by": "cdx", "until": "x", "session": { "id": "0b1c-chat-id" }, "where": {} });
+        let cut = task_entry(&classes(), &entry, &[]).unwrap();
+        assert_eq!(cut["claim"], json!({ "by": "cdx", "until": "x" }));
+        entry["claim"] = Value::Null;
+        assert!(task_entry(&classes(), &entry, &[])
+            .unwrap()
+            .get("claim")
+            .is_none());
     }
 
     /// `touches` reaches a phone (capability `touches`): at a task the plans it plays into that the phone is given, at a

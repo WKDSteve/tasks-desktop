@@ -1105,6 +1105,16 @@ the members of the plans that stay), never the engine's count, which holds the t
 leaves its field out, as the engine does; a plan played into only from what the phone may not see has no `touched_by`.
 Tested in `device_cut.rs` (`touches_reach_a_phone_with_only_the_plans_and_tasks_it_is_given`).
 
+## Who works on a task (`claim`) for a phone
+
+A paired phone gets the `claim` of a released task (capabilities `claims`, `claim_place`) in the cut of the snapshot and
+of a task (`device_cut::claim_entry`, `MOB-02`, fail closed), field by field: who, since when, until when, `expired`, the
+machine with its role, the machine the work runs on, the place (repository, worktree and branch by name, or the words
+said by hand) and the title of the chat. Never the address of the machine (`ip`) and never the id of the chat; a field
+the cut does not know stays on the PC. The status and the counts stay the ones of the files: the page shows a claimed
+task as in progress itself. Tested in `device_cut.rs`
+(`a_claim_reaches_a_phone_without_its_address_and_the_id_of_its_chat`).
+
 ## Calendar entries (`GET /api/tasks/time_entries`, `ops` `time_*`)
 
 One data route behind a session (in the security matrix, `crates/hub-testkit/src/subjects/tasks.rs`). It is not released
