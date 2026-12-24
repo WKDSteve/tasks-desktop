@@ -941,6 +941,7 @@ const viewsDe: Record<ViewKey, string> = {
   'conflicts.contact_done': 'Der Kontakt hat das schon.',
   'conflicts.order': 'Eine Änderung der Stelle in der Liste: die Liste hat sich weiterbewegt, die Karte neu ziehen.',
   'conflicts.locked': 'Die Datei war von einem anderen Programm gesperrt.',
+  'conflicts.claimed': 'Beansprucht von {by} bis {until}: Ein neuer Versuch geht, sobald der Claim weg ist.',
   'conflicts.close': 'Schließen',
   'conflicts.view': 'Anzeige',
   'conflicts.view_list': 'Alle',

@@ -121,7 +121,7 @@ export interface AnswerView {
 import { indexOfLinks, touchedAreas } from './cross';
 import { planProjects, projectOfTask, projectsOf, type ClosePreview, type Project } from './projects';
 import { parseCompareSort, serializeCompareSort, type CompareSort } from './planCompare';
-import { cleanClaimName, agentNews, asClaimant, claimStep, shownStatus, validClaim, type AgentNews } from './claims';
+import { cleanClaimName, agentNews, asClaimant, claimClass, claimStep, shownStatus, validClaim, type AgentNews } from './claims';
 
 /** How the plan view draws: the stages or the graph of a plan, or the plans compared. */
 export type PlanDisplay = 'stages' | 'graph' | 'compare';
@@ -5436,8 +5436,10 @@ export class App {
     // From the preview to the answer of the write: a second press while the first is on its way does nothing (without
     // the question it would write the finish twice).
     this.#finishPending = true;
+    const task = this.tasks.find((t) => t.id === id);
+    const held = task ? claimClass(task, this.claimName) : 'none';
     try {
-      const preview = await this.env.hub.donePreview(id);
+      const preview = await this.env.hub.donePreview(id, held === 'own' ? this.claimName : '');
       if (preview.already) {
         this.say('ok', 'done.already');
         return;
@@ -5453,7 +5455,9 @@ export class App {
       }
       this.finishing = { id, preview };
     } catch (error) {
-      this.say('error', 'write.failed', { code: error instanceof ApiError ? error.code : 'offline' });
+      if (task && held === 'foreign' && error instanceof ApiError && error.code === 'conflict') {
+        this.say('error', 'claim.foreign', { title: task.title, by: task.claim?.by ?? '', until: task.claim?.until ?? '' });
+      } else this.say('error', 'write.failed', { code: error instanceof ApiError ? error.code : 'offline' });
     } finally {
       this.#finishPending = false;
     }
@@ -5568,6 +5572,16 @@ export class App {
     await this.write([{ op: step, id, by: me }], {
       saidAs: () => (step === 'claim' ? 'claim.taken' : 'claim.released'),
       saidWith: { title: task.title, by: me },
+    });
+  }
+
+  /** Let the own claim on `id` end the engine's default time (four hours) from now; one that ran out, or is somebody else's, is left alone. */
+  async renewClaim(id: string): Promise<void> {
+    const task = this.tasks.find((t) => t.id === id);
+    if (!task || !this.canClaim || claimClass(task, this.claimName) !== 'own') return;
+    await this.write([{ op: 'claim', id, by: this.claimName, renew: true }], {
+      saidAs: () => 'claim.renewed',
+      saidWith: { title: task.title },
     });
   }
 

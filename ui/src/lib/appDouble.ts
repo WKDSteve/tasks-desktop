@@ -1436,7 +1436,13 @@ export class FakeHub {
       })),
     } as unknown as Result;
   }
-  async donePreview(id: string): Promise<DonePreview> {
+  /** The previews asked for, with the name each was asked under. */
+  previewsAsked: { id: string; by: string }[] = [];
+  /** What a preview is refused with. */
+  previewError: Error | null = null;
+  async donePreview(id: string, by = ''): Promise<DonePreview> {
+    this.previewsAsked.push({ id, by });
+    if (this.previewError) throw this.previewError;
     return { kind: 'tasks.donepreview', id, to: 'DONE/x.md', confirm: 'tok', ...this.previews.get(id) } as DonePreview;
   }
 }

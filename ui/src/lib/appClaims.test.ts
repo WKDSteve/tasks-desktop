@@ -2,6 +2,7 @@
 // filter, while every write keeps the file's status.
 
 import { describe, expect, it } from 'vitest';
+import { ApiError } from './api';
 import { make, snapshot } from './appDouble';
 import type { TaskEntry } from './contract';
 import { task } from './fixtures';
@@ -86,6 +87,40 @@ describe('a write on a claimed task', () => {
     await app.write([{ op: 'append_note', id: 'pub/mine', text: 'n' }]);
     expect(hub.sent).toHaveLength(2);
     expect(hub.sent.flatMap((r) => r.ops).filter((op) => 'by' in op)).toEqual([]);
+  });
+});
+
+describe('finishing a claimed task', () => {
+  it('asks under the own name for a task this browser holds, so that the engine lets it be finished', async () => {
+    const { app, hub } = await ready([card('pub/mine', 'open', { claim: claim('me@pc') }), card('pub/free', 'open'), card('pub/theirs', 'open', { claim: claim('cdx:abc') })]);
+    app.setClaimName('me@pc');
+    for (const id of ['pub/mine', 'pub/free', 'pub/theirs']) await app.startFinish(id);
+    expect(hub.previewsAsked).toEqual([{ id: 'pub/mine', by: 'me@pc' }, { id: 'pub/free', by: '' }, { id: 'pub/theirs', by: '' }]);
+  });
+
+  it('names the holder when the engine refuses a task somebody else holds, and only then', async () => {
+    const { app, hub } = await ready([card('pub/theirs', 'open', { claim: claim('cdx:abc') }), card('pub/free', 'open')]);
+    app.setClaimName('me@pc');
+    hub.previewError = new ApiError(409, 'conflict', 'claimed');
+    await app.startFinish('pub/theirs');
+    expect(app.finishing).toBeNull();
+    expect(app.toast?.text).toContain('cdx:abc');
+    await app.startFinish('pub/free');
+    expect(app.toast?.text).toContain('conflict');
+  });
+});
+
+describe('renewing a claim', () => {
+  it('sends the own claim again with renew, and nothing for one that is not (or no longer) the own', async () => {
+    const { app, hub } = await ready([
+      card('pub/mine', 'open', { claim: claim('me@pc') }),
+      card('pub/ran', 'open', { claim: claim('me@pc', true) }),
+      card('pub/theirs', 'open', { claim: claim('cdx:abc') }),
+      card('pub/free', 'open'),
+    ]);
+    app.setClaimName('me@pc');
+    for (const id of ['pub/ran', 'pub/theirs', 'pub/free', 'pub/mine']) await app.renewClaim(id);
+    expect(hub.sent.map((r) => r.ops)).toEqual([[{ op: 'claim', id: 'pub/mine', by: 'me@pc', renew: true }]]);
   });
 });
 

@@ -1064,6 +1064,11 @@
           <button type="button" class="claim-toggle" data-testid="detail-claim-toggle" data-hint={t('hint.ui.rowact.claim')} disabled={app.locked} onclick={() => void app.toggleClaim(task.id)}
             >{t(own ? 'claim.give_back' : 'claim.take')}</button
           >
+          {#if own}
+            <button type="button" class="claim-toggle" data-testid="detail-claim-renew" data-hint={t('hint.ui.detail.claim_renew')} disabled={app.locked} onclick={() => void app.renewClaim(task.id)}
+              >{t('claim.renew')}</button
+            >
+          {/if}
         {/if}
       {/snippet}
       {#if task.claim && (!task.claim.expired || agentJob(task.claim.by) !== null)}

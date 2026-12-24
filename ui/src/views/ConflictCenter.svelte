@@ -6,6 +6,7 @@
   import type { ConflictItem } from 'appkit-ui/conflicts';
   import type { App } from '../lib/app.svelte';
   import { alreadyDone, differences, retryOp } from '../lib/conflicts';
+  import { claimClass, claimUntil } from '../lib/claims';
   import { contactDifferences, contactDoneAlready, contactKeyLabel, contactRetryOp } from '../lib/contactConflicts';
   import { labelOf, translate, type Key } from '../lib/i18n';
 
@@ -58,7 +59,10 @@
       const task = app.tasks.find((x) => x.id === conflict.id);
       const same = alreadyDone(conflict, task);
       const notes: string[] = [];
+      // While somebody else holds the task a trying again would be refused again: who, and until when.
+      const holder = task && claimClass(task, app.claimName) === 'foreign' ? task.claim : undefined;
       if (conflict.code === 'not_found' || !task) notes.push(t('conflicts.gone'));
+      else if (holder) notes.push(t('conflicts.claimed', { by: holder.by, until: claimUntil(holder.until, app.lang) }));
       else if (conflict.code === 'locked' || conflict.code === 'lock_stuck') notes.push(t('conflicts.locked'));
       if (conflict.op.op === 'reorder') notes.push(t('conflicts.order'));
       else if (same) notes.push(t('conflicts.done_already'));
@@ -78,7 +82,7 @@
           : [],
         actions: [
           ...(retryOp(conflict, task) !== null && !same
-            ? [{ name: 'retry', label: t('conflicts.retry'), primary: true, disabled: app.saving }]
+            ? [{ name: 'retry', label: t('conflicts.retry'), primary: true, disabled: app.saving || holder !== undefined }]
             : []),
           { name: 'discard', label: t('conflicts.discard') },
         ],

@@ -493,7 +493,29 @@ async fn the_preview_of_finishing_a_task_is_read_only_and_checks_the_id() {
     assert_eq!(status, 200, "{doc}");
     assert_eq!(doc["kind"], "tasks.donepreview");
     assert_eq!(doc["confirm"], "confirm-fake");
-    for bad in ["", "?id=", "?id=../x", "?id=a", "?id=a/b/c", "?x=1"] {
+    let (status, doc) = get(&r, "/api/tasks/done_preview?id=alpha.nvim/t1&by=ui:me@pc").await;
+    assert_eq!(status, 200, "a name of a claim: {doc}");
+    let asked = std::fs::read_to_string(r.vault.join(".fake-calls-done_preview")).unwrap();
+    let asked: Vec<_> = asked.lines().collect();
+    assert_eq!(
+        asked,
+        [
+            r#"done_preview {"id":"alpha.nvim/t1"}"#,
+            r#"done_preview {"by":"ui:me@pc","id":"alpha.nvim/t1"}"#,
+        ]
+    );
+    for bad in [
+        "",
+        "?id=",
+        "?id=../x",
+        "?id=a",
+        "?id=a/b/c",
+        "?x=1",
+        "?by=me",
+        "?id=alpha.nvim/t1&by=",
+        "?id=alpha.nvim/t1&by=a%20b",
+        "?id=alpha.nvim/t1&by=a&by=b",
+    ] {
         let (status, _) = get(&r, &format!("/api/tasks/done_preview{bad}")).await;
         assert_eq!(status, 400, "{bad:?}");
     }

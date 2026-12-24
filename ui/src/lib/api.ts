@@ -105,7 +105,8 @@ export type Op =
   | { op: 'done'; id: string; confirm: string; remind?: string }
   | { op: 'reopen'; id: string; status?: string; if_match?: string }
   /** A reservation under a name (capability `claims`): kept in `.claims/` of the vault, never in the task file. */
-  | { op: 'claim'; id: string; by: string }
+  /** `renew`: only an own claim that still holds; it then ends the engine's default time (four hours) from now. */
+  | { op: 'claim'; id: string; by: string; renew?: true }
   | { op: 'release'; id: string; by: string }
   /** A step of a task, or an item of a meeting's agenda (`section` `followups`: of its follow-ups). */
   | { op: 'tick_step'; id: string; n: number; done?: boolean; section?: 'agenda' | 'followups'; if_match?: string }
@@ -1624,9 +1625,12 @@ export class Hub extends HubClient<Snapshot> {
     return doc.text;
   }
 
-  /** What finishing a task would do, and the token `done` needs. */
-  donePreview(id: string): Promise<DonePreview> {
-    const path = `/api/tasks/done_preview?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
+  /**
+   * What finishing a task would do, and the token `done` needs. `by`: the name a claim of the person's own runs under (else
+   * the engine takes it for somebody else's and refuses); the signs of such a name stand in a query as they are.
+   */
+  donePreview(id: string, by = ''): Promise<DonePreview> {
+    const path = `/api/tasks/done_preview?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}${by === '' ? '' : `&by=${by}`}`;
     return this.json<DonePreview>(path);
   }
 }

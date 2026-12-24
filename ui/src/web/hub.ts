@@ -1086,10 +1086,12 @@ export function createWebHub(deps: HubDeps): WebHub {
         return respond(200, JSON.stringify({ schema: 1, kind: 'hub.areas', areas: out, unclassified, private: priv }));
       }
       case 'done_preview': {
-        const q = parseQuery(query, ['id']);
+        // `by` apart: a name of a claim has `:` and `@`, which no other value of a query has (as the Rust hub reads it).
+        const by = /(?:^|&)by=([A-Za-z0-9._:@-]{1,64})$/.exec(query);
+        const q = parseQuery(by ? query.slice(0, by.index) : query, ['id']);
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);
         const id = idRequired(q);
-        return typeof id === 'string' ? passOn('done_preview', { id }) : id;
+        return typeof id === 'string' ? passOn('done_preview', { id, ...(by ? { by: by[1] } : {}) }) : id;
       }
       case 'finished': {
         const q = parseQuery(query, ['area', 'plan', 'since', 'until', 'window', 'limit', 'offset', 'ci']);

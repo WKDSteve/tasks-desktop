@@ -7,6 +7,7 @@ import { make, snapshot } from '../lib/appDouble';
 import { contactKeyLabel } from '../lib/contactConflicts';
 import type { Conflict } from '../lib/conflicts';
 import type { ContactEntry } from '../lib/contract';
+import { task } from '../lib/fixtures';
 import ConflictCenter from './ConflictCenter.svelte';
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -97,6 +98,42 @@ async function fieldColumn(lang: 'de' | 'en'): Promise<string[]> {
   const text = root.textContent ?? '';
   return labels.filter((l) => text.includes(l));
 }
+
+describe('the conflict center for a claimed task', () => {
+  async function shown(by: string, expired: boolean) {
+    const m = make({ token: 't' });
+    made = m;
+    m.hub.doc = snapshot([task('pub/held', { title: 'Held', prio: 1, etag: 'now', claim: { by, since: '2026-01-01T00:00:00Z', until: '2099-01-01T00:00:00Z', expired } })]);
+    await m.app.start(null);
+    m.app.prefs.lang = 'en';
+    m.app.setClaimName('me@pc');
+    m.app.conflictsState.add([{ key: 'set:pub/held:prio', id: 'pub/held', op: { op: 'set', id: 'pub/held', patch: { prio: 3 } }, code: 'conflict', at: Date.now() }]);
+    m.app.conflictsState.show();
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted.push(mount(ConflictCenter, { target: root, props: { app: m.app } }));
+    await settle();
+    const retry = [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Try again');
+    return { text: root.textContent ?? '', retry };
+  }
+
+  it('names who holds it and until when, and offers no trying again meanwhile', async () => {
+    const { text, retry } = await shown('cdx:abc', false);
+    expect(text).toMatch(/Claimed by cdx:abc until .*99/);
+    expect(retry?.disabled).toBe(true);
+  });
+
+  it('says nothing of an own claim or one that ran out, and can be tried again', async () => {
+    for (const [by, expired] of [['me@pc', false], ['cdx:abc', true]] as const) {
+      const { text, retry } = await shown(by, expired);
+      expect(text).not.toContain('Claimed by');
+      expect(retry?.disabled).toBe(false);
+      for (const x of mounted) void unmount(x);
+      mounted = [];
+      document.body.replaceChildren();
+    }
+  });
+});
 
 describe('the conflict center for a contact', () => {
   it('names the keys of a contact as the form does, in German', async () => {

@@ -941,6 +941,7 @@ const viewsEn = {
   'conflicts.contact_done': 'The contact has this already.',
   'conflicts.order': 'A change of the place in the list: the list has moved on, drag the card again.',
   'conflicts.locked': 'The file was locked by another program.',
+  'conflicts.claimed': 'Claimed by {by} until {until}: it can be tried again once the claim is gone.',
   'conflicts.close': 'Close',
   'conflicts.view': 'Show',
   'conflicts.view_list': 'All',

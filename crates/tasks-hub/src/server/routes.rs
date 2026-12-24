@@ -1004,14 +1004,36 @@ pub(super) async fn ops(
     json_response(StatusCode::OK, reply.text, None)
 }
 
-/// `GET /api/tasks/done_preview?id=`: what finishing a task would do, and
-/// the token that `done` needs for exactly that version of the file.
+/// The query without a last part `by=<name>`, and that name: who holds the claim of a task. Apart from [`parse_query`]
+/// because a name of a claim has `:` and `@`, which no other value has. A part that is no such name stays in the query,
+/// which is refused for it.
+fn take_claimant(query: &str) -> (&str, Option<&str>) {
+    let (rest, part) = query.rsplit_once('&').unwrap_or(("", query));
+    let name = part.strip_prefix("by=").filter(|name| {
+        (1..=64).contains(&name.len())
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._:@-".contains(&b))
+    });
+    match name {
+        Some(name) => (rest, Some(name)),
+        None => (query, None),
+    }
+}
+
+/// `GET /api/tasks/done_preview?id=[&by=]`: what finishing a task would do, and
+/// the token that `done` needs for exactly that version of the file. `by` names who asks: a task claimed under that name
+/// is theirs to finish, one claimed under another is the engine's `conflict`.
 pub(super) async fn done_preview(
     State(st): State<Arc<Shared>>,
     caller: Option<axum::Extension<Caller>>,
     RawQuery(query): RawQuery,
 ) -> Response {
-    let params = match parse_query(query.as_deref(), &["id"]) {
+    let (query, by) = query.as_deref().map_or((None, None), |q| {
+        let (rest, by) = take_claimant(q);
+        (Some(rest), by)
+    });
+    let params = match parse_query(query, &["id"]) {
         Ok(p) => p,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
     };
@@ -1022,13 +1044,17 @@ pub(super) async fn done_preview(
             "id must be <area>/<slug>",
         );
     };
+    let mut asked = json!({ "id": id });
+    if let Some(by) = by {
+        asked["by"] = json!(by);
+    }
     let rt = st.rt();
     let device = is_device(caller.as_deref());
     // Not even asked: the engine's answer would tell whether the task is there.
     if device && !device_cut::released_id(&rt.classes, id) {
         return not_found();
     }
-    match ask(&st, Calls::DonePreview, Some(&json!({ "id": id }))).await {
+    match ask(&st, Calls::DonePreview, Some(&asked)).await {
         Ok(reply) if device => {
             // The plans the phone may know are the ones of its snapshot.
             let plans = rt
@@ -4292,6 +4318,31 @@ mod sort_words {
         assert!(draft_choices(&json!({}), &enums, &json!({})).is_err());
         assert!(draft_choices(&areas, &json!({}), &snapshot).is_err());
         assert!(draft_choices(&areas, &json!(null), &json!(null)).is_err());
+    }
+}
+
+#[cfg(test)]
+mod claimant_rules {
+    use super::take_claimant;
+
+    #[test]
+    fn a_name_of_a_claim_is_taken_from_the_end_and_anything_else_stays_in_the_query() {
+        assert_eq!(
+            take_claimant("id=a/b&by=ui:me@pc"),
+            ("id=a/b", Some("ui:me@pc"))
+        );
+        assert_eq!(take_claimant("by=me"), ("", Some("me")));
+        let long = format!("id=a/b&by={}", "x".repeat(65));
+        for query in [
+            "",
+            "id=a/b",
+            "id=a/b&by=",
+            "id=a/b&by=a%20b",
+            "by=me&id=a/b",
+            long.as_str(),
+        ] {
+            assert_eq!(take_claimant(query), (query, None));
+        }
     }
 }
 

@@ -10846,6 +10846,13 @@ test('the action claim: a row takes a task under my name, the detail gives it ba
     await open(page, `nvim-config/${mineSlug}`);
     const toggle = page.getByTestId('detail-claim-toggle');
     await expect(toggle).toHaveText('Release the claim');
+    // Renewed: it ends later than before, and began when it began.
+    const taken = JSON.parse(readFileSync(claimOf(mineSlug), 'utf8')) as { since: string; until: string };
+    writeFileSync(claimOf(mineSlug), JSON.stringify({ ...taken, until: new Date(Date.now() + 600_000).toISOString().replace(/\.\d+Z$/, 'Z') }));
+    await write(page, () => page.getByTestId('detail-claim-renew').click());
+    const renewed = JSON.parse(readFileSync(claimOf(mineSlug), 'utf8')) as { since: string; until: string };
+    expect(renewed.since).toBe(taken.since);
+    expect(Date.parse(renewed.until)).toBeGreaterThan(Date.now() + 3_600_000);
     await write(page, () => toggle.click());
     await expect(page.getByTestId('detail-claim')).toHaveCount(0);
     await expect(toggle).toHaveText('Claim');

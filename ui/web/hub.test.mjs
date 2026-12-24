@@ -74,6 +74,10 @@ test('a request the Rust hub refuses never reaches the engine', async () => {
     ['order?sort=random', 400, 'bad_sort'],
     ['plan_for?id=a/b&direction=sideways', 400, 'bad_direction'],
     ['done_preview', 400, 'bad_id'],
+    ['done_preview?id=a/b&by=', 400, 'bad_query'],
+    ['done_preview?id=a/b&by=a%20b', 400, 'bad_query'],
+    ['done_preview?id=a/b&by=a&by=b', 400, 'bad_query'],
+    ['done_preview?by=me@pc', 400, 'bad_id'],
     ['finished?limit=-1', 400, 'bad_query'],
     ['finished?offset=x', 400, 'bad_query'],
     ['waits?x=1', 400, 'bad_query'],
@@ -134,6 +138,8 @@ test('a valid read passes its parameters to the engine and the document back unc
   // the day the window looks at (capability `finished_window`) goes on as a word; the engine checks it
   await h.get('finished?since=2026-01-01&until=2026-01-31&window=created');
   await h.get('done_preview?id=a/b');
+  // the name of a claim has signs no other value has
+  await h.get('done_preview?id=a/b&by=ui:me@pc');
   await h.get('waits');
   await h.get('waits?area=lib.nvim');
   // the finished paths too (capability `requires`, the competence map)
@@ -161,6 +167,7 @@ test('a valid read passes its parameters to the engine and the document back unc
     ['finished', { params: { limit: 1, ci: ['pending', 'red'] } }],
     ['finished', { params: { since: '2026-01-01', until: '2026-01-31', window: 'created' } }],
     ['done_preview', { params: { id: 'a/b' } }],
+    ['done_preview', { params: { id: 'a/b', by: 'ui:me@pc' } }],
     ['waits', { params: {} }],
     ['waits', { params: { area: 'lib.nvim' } }],
     ['paths', { params: { include_done: true } }],

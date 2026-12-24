@@ -612,10 +612,25 @@ test('a claim in a folder without git: taken, seen, given back, in .claims of th
   // the own task can be changed under the name, not without it
   assert.equal((await p.send(ops({ op: 'set', id: ALPHA, patch: { prio: 3 }, by: 'me@page' }))).body.ok, true);
   assert.equal((await p.send(ops({ op: 'set', id: ALPHA, patch: { prio: 2 } }))).body.results[0].error.code, 'conflict');
+  // renewed: from the same day on, no second claim; nobody else renews it
+  const renewed = await p.send(ops({ op: 'claim', id: ALPHA, by: 'me@page', renew: true }));
+  assert.equal(renewed.body.ok, true, JSON.stringify(renewed.body));
+  assert.equal(JSON.parse(p.disk.read(`.claims/${ALPHA}.json`)).since, doc.since);
+  assert.equal((await p.send(ops({ op: 'claim', id: ALPHA, by: 'you@page', renew: true }))).body.ok, false);
   const back = await p.send(ops({ op: 'release', id: ALPHA, by: 'me@page' }));
   assert.equal(back.body.ok, true, JSON.stringify(back.body));
   assert.equal(p.disk.read(`.claims/${ALPHA}.json`), undefined);
   assert.equal(await claimOf(p), undefined);
+});
+
+test('a task claimed under the name of the page is finished under that name, not without it', async () => {
+  const p = await page();
+  assert.equal((await p.send(ops({ op: 'claim', id: ALPHA, by: 'me@page' }))).body.ok, true);
+  for (const query of [`id=${ALPHA}`, `id=${ALPHA}&by=you@page`]) assert.equal((await p.get(`done_preview?${query}`)).confirm, undefined, query);
+  const { confirm } = await p.get(`done_preview?id=${ALPHA}&by=me@page`);
+  assert.ok(confirm);
+  const { body } = await p.send(ops({ op: 'done', id: ALPHA, confirm, by: 'me@page' }));
+  assert.equal(body.ok, true, JSON.stringify(body));
 });
 
 test('a claim of somebody else holds the task, one that ran out holds nothing and is taken over', async () => {

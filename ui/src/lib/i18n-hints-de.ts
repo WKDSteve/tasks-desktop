@@ -527,6 +527,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.form.rowact.prio': 'Die Priorität dieses Tasks: 1 ist am dringendsten. Eine Wahl wird sofort geschrieben.',
   'hint.ui.rowact.copy': 'Die Id dieses Tasks in die Zwischenablage kopieren.',
   'hint.ui.rowact.claim': 'Diesen Task unter dem eigenen Namen für Claims beanspruchen (Optionen > Verhalten) oder den eigenen Claim freigeben. Ein fremder Claim wird nicht übergangen: Besitzer und Ablauf werden genannt. Ein beanspruchter Task zeigt sich als „läuft“; seine Datei behält ihren Status.',
+  'hint.ui.detail.claim_renew': 'Der eigene Claim endet danach vier Stunden ab jetzt, wenn die Arbeit länger dauert. Ein abgelaufener wird neu beansprucht.',
   'hint.item.menu.rowact': 'Die Zeilen der Listen bieten das an ihrem Ende an, über den Marken der Zeile: in der Zeile unter dem Mauszeiger, mit dem Fokus oder der ausgewählten. Eine schmale Liste hat dafür keinen Platz: das Kontextmenü einer Zeile bietet dasselbe.',
   'hint.item.menu.rowact.always': 'Jede Zeile zeigt ihre Aktionen ständig, neben ihren Marken (die Zeile gibt ihnen den Platz), nicht nur die Zeile unter dem Mauszeiger, mit dem Fokus oder die ausgewählte.',
   'hint.ctx.tags.add': 'Aus den Tags wählen, die die offenen Tasks tragen, oder einen neuen tippen. Auf einem markierten Task: für alle markierten Tasks.',

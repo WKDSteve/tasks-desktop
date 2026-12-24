@@ -119,6 +119,7 @@ fn tasks_before(call: &Call<'_>) {
             | "time_by_path"
             | "time_type_list"
             | "time_entries"
+            | "done_preview"
     ) && state(base).is_some()
         && let Ok(mut calls) = std::fs::OpenOptions::new()
             .create(true)
