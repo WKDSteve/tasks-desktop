@@ -298,10 +298,17 @@ async function run(input: WriteBackInput): Promise<WriteBackResult> {
     if (why) return { status: 'refused', message: why };
   }
   // Only what gets a new name: a file that moves with the name it has (an attachment of a finished folder task) lies on a
-  // disk that can hold it.
+  // disk that can hold it. The folders that hold a file of the baseline are there too.
   const known = new Set(removed.flatMap((path) => path.split('/')));
+  const folders = new Set<string>();
+  for (const path of baseline.keys()) {
+    for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) folders.add(path.slice(0, at));
+  }
   for (const path of added) {
-    const name = path.split('/').find((segment) => !known.has(segment) && !portableName(segment));
+    const segments = path.split('/');
+    const name = segments.find(
+      (segment, i) => !known.has(segment) && !portableName(segment) && !folders.has(segments.slice(0, i + 1).join('/')),
+    );
     if (name !== undefined) {
       return { status: 'refused', message: `${path}: ${JSON.stringify(name)} is a name not every system can hold (Windows)` };
     }

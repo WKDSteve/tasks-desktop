@@ -764,6 +764,23 @@ test('a file moved with a name that is on the disk already keeps it, also one Wi
   assert.deepEqual(disk.files(), { [to]: 'x' });
 });
 
+test('a new file may go into a folder that is there, whatever its name; a new folder or file of such a name is refused', async () => {
+  const tree = { 'A/Fall: 1/deep/a.md': 'a', 'A/b: 1.md': 'b' };
+  for (const [path, status] of [
+    ['A/Fall: 1/new.md', 'written'],
+    ['A/Fall: 1/deep/new.md', 'written'],
+    ['A/Fall: 1/x: 2.md', 'refused'],
+    ['A/Fall: 1/Teil: 2/new.md', 'refused'],
+    ['B/Fall: 1/new.md', 'refused'], // the same name in another place is a new folder
+    ['A/b: 1.md/new.md', 'refused'], // a file of that name is no folder
+  ]) {
+    const { disk, baseline } = await opened(tree);
+    const result = await writeBack({ root: disk.root, baseline, changes: changes({ added: [path] }), files: filesOf({ [path]: 'x' }) });
+    assert.equal(result.status, status, `${path}: ${JSON.stringify(result)}`);
+    assert.deepEqual(disk.files(), status === 'written' ? { ...tree, [path]: 'x' } : tree);
+  }
+});
+
 // Only the assets/ of an item is read: the folder with its <name>.md beside it.
 const ITEM = { 'A/ROADMAP/tasks/t/t.md': 't' };
 const PIC = 'A/ROADMAP/tasks/t/assets/pic.png';
