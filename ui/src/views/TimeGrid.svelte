@@ -19,7 +19,7 @@
   import ForeignChip from './ForeignChip.svelte';
   import ForeignLink from './ForeignLink.svelte';
   import SourceIcon from './SourceIcon.svelte';
-  import { drawnEnd, emptyForm, formOf, hoursText, isOpen, layoutEntries, lineAbove, spanWords, sumsOf, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
+  import { drawnEnd, emptyForm, formOf, hasNote, hoursText, isOpen, layoutEntries, lineAbove, NOTE_MARK, spanWords, sumsOf, type PlacedEntry, type TimeLayout, type TimeNear } from '../lib/timeEntries';
   import { coverWords } from '../lib/coverWords';
   import { entryColour, isStudy, markOf as typeMark, typeWords, workMinutes } from '../lib/timeTypes';
   import { lineOf, minDrawnMinutes, openLineMinutes, pxPerHour, stepOf } from '../lib/gridStep';
@@ -145,12 +145,12 @@
   const entryLabel = (e: TimeEntryItem): string => {
     const what = e.reason ? `${typeName(e.type)} (${t(`time.reason.${e.reason}` as Key)})` : typeName(e.type);
     const when = e.all_day ? t('time.form.all_day') : spanWords(e, t('time.open'), t('time.open_start'));
-    return [isStudy(e) ? t('time.study') : '', what, when, e.title, e.edited ? t('time.edited') : ''].filter((x) => x !== '').join(' · ');
+    return [isStudy(e) ? t('time.study') : '', what, when, e.title, e.edited ? t('time.edited') : '', hasNote(e) ? t('time.has_note') : ''].filter((x) => x !== '').join(' · ');
   };
   const near = (study: boolean): TimeNear | null => (timeItems === null ? null : { days, items: timeItems.filter((x) => isStudy(x) === study), study });
   const openEntry = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e, near(isStudy(e)));
-  /** The marks before the text of an entry: that it is study time, and its type. */
-  const marksOf = (e: TimeEntryItem): string => [isStudy(e) ? t('time.mark.study') : '', markOf(e.type)].map((m) => (m === '' ? '' : `${m} `)).join('');
+  /** The marks before the text of an entry: that it has a note, that it is study time, and its type. */
+  const marksOf = (e: TimeEntryItem): string => [hasNote(e) ? NOTE_MARK : '', isStudy(e) ? t('time.mark.study') : '', markOf(e.type)].map((m) => (m === '' ? '' : `${m} `)).join('');
   /** The sums under the name of a day: in a week the work only, in a day every type. */
   const sumsShown = (day: string): TimeSum[] => {
     const all = sumsOf(timeSums, day, app.timeBook);

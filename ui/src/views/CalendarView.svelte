@@ -34,7 +34,7 @@
   import Lazy from './Lazy.svelte';
   import MeetingThumb from './MeetingThumb.svelte';
   import type { MeetingEntry, TimeEntries, TimeEntryItem } from '../lib/contract';
-  import { emptyForm, emptyStudyForm, formOf, holdsOpen, hoursText, layoutEntries, sumsOf, type TimeNear } from '../lib/timeEntries';
+  import { emptyForm, emptyStudyForm, formOf, hasNote, holdsOpen, hoursText, layoutEntries, NOTE_MARK, sumsOf, type TimeNear } from '../lib/timeEntries';
   import ForeignCalendars from './ForeignCalendars.svelte';
   import ForeignChip from './ForeignChip.svelte';
   import { foreignByDay } from '../lib/foreignCalendars';
@@ -689,8 +689,8 @@
                     {#each timeLayout.allDay.get(day) ?? [] as e (e.id)}
                       <li>
                         <button type="button" class="chip time {entryColour(app.timeBook, e)}" data-time-entry={e.id} onclick={() => openTime(e)}>
-                          <span class="sr-only">{isStudy(e) ? `${t('time.study')}, ` : ''}{typeName(e.type)}: </span>
-                          <span aria-hidden="true">▤{isStudy(e) ? ` ${t('time.mark.study')}` : ''}{markOf(e.type) ? ` ${markOf(e.type)}` : ''}</span>
+                          <span class="sr-only">{isStudy(e) ? `${t('time.study')}, ` : ''}{typeName(e.type)}{hasNote(e) ? `, ${t('time.has_note')}` : ''}: </span>
+                          <span aria-hidden="true">▤{hasNote(e) ? ` ${NOTE_MARK}` : ''}{isStudy(e) ? ` ${t('time.mark.study')}` : ''}{markOf(e.type) ? ` ${markOf(e.type)}` : ''}</span>
                           <span class="chip-title">{e.reason ? t(`time.reason.${e.reason}` as Key) : typeName(e.type)}{e.title ? ` · ${e.title}` : ''}</span>
                         </button>
                       </li>

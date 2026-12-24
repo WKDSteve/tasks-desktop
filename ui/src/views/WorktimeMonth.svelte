@@ -9,7 +9,7 @@
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import type { TimeEntryItem } from '../lib/contract';
   import { gridOf } from '../lib/taskCalendar';
-  import { formOf, spanWords } from '../lib/timeEntries';
+  import { formOf, hasNote, NOTE_MARK, spanWords } from '../lib/timeEntries';
   import { colourClass, markOf as typeMark, typeWords } from '../lib/timeTypes';
   import { coverWords } from '../lib/coverWords';
   import { entriesByDay } from '../lib/worktime';
@@ -51,7 +51,7 @@
   const coverText = (e: TimeEntryItem): string => coverWords(e, items, t, (x) => typeName(x.type), app.timeBook);
   const entryLabel = (e: TimeEntryItem, cover = ''): string => {
     const what = e.reason ? `${typeName(e.type)} (${t(`time.reason.${e.reason}` as Key)})` : typeName(e.type);
-    return [what, whenOf(e), e.title, cover].filter((x) => x !== '').join(' · ');
+    return [what, whenOf(e), e.title, hasNote(e) ? t('time.has_note') : '', cover].filter((x) => x !== '').join(' · ');
   };
   const dayLabel = (day: string): string => {
     const n = entriesOf(day).length;
@@ -124,7 +124,7 @@
                           onclick={() => app.openTimeEntry(formOf(e), e)}
                         >
                           <span class="when">{e.all_day ? '◷' : e.open_start === true ? `→${e.end ?? ''}` : (e.start ?? '')}</span>
-                          <span class="what">{#if markOf(e.type) !== ''}<span class="mark">{markOf(e.type)}</span> {/if}{e.title || typeName(e.type)}</span>
+                          <span class="what">{#if hasNote(e)}<span class="mark">{NOTE_MARK}</span> {/if}{#if markOf(e.type) !== ''}<span class="mark">{markOf(e.type)}</span> {/if}{e.title || typeName(e.type)}</span>
                         </button>
                       </li>
                     {/each}

@@ -61,11 +61,11 @@ async function until(ok: () => boolean): Promise<void> {
   expect(ok()).toBe(true);
 }
 
-async function show(caps: string[] = CAPS): Promise<{ m: Made; root: HTMLElement }> {
+async function show(caps: string[] = CAPS, items: TimeEntryItem[] = ITEMS): Promise<{ m: Made; root: HTMLElement }> {
   const m = make({ token: 't', now: NOW });
   made = m;
   m.hub.capabilities = caps;
-  m.hub.timeItems = ITEMS;
+  m.hub.timeItems = items;
   m.hub.timeSums = SUMS;
   m.hub.doc = snapshot([]);
   await m.app.start(null);
@@ -113,6 +113,21 @@ describe('the layer time in the hour grid', () => {
     // another day has no entries: no lane
     const other = root.querySelector<HTMLElement>('[data-col]:not([data-col="2026-11-20"])')!;
     expect(other.style.getPropertyValue('--lane')).toBe('0%');
+  });
+
+  it('says which entry has a note, in the grid, the bar above and the month', async () => {
+    const items = [entry(1, null, null, { type: 'absence', reason: 'vacation', title: '', note: 'x' }), entry(2, '09:00', '10:00', { note: 'x' }), entry(4, '13:00', '14:00')];
+    const { root } = await show(CAPS, items);
+    const chip = cell(root, TODAY).querySelector(`[data-time-entry="Zeit/${TODAY}#1"]`)!;
+    expect(chip.textContent).toMatch(/mit Notiz.*≡/s);
+    press(cell(root, TODAY), 'w');
+    await until(() => root.querySelector('.entry[data-time-entry]') !== null);
+    const at = (n: number): HTMLElement => root.querySelector<HTMLElement>(`[data-timegrid] [data-time-entry="Zeit/${TODAY}#${n}"]`)!;
+    expect(at(1).textContent).toMatch(/mit Notiz.*≡/s);
+    expect(at(2).getAttribute('aria-label')).toContain('mit Notiz');
+    expect(at(2).textContent).toContain('≡');
+    expect(at(4).getAttribute('aria-label')).not.toContain('mit Notiz');
+    expect(at(4).textContent).not.toContain('≡');
   });
 
   it('names the work of the day under its name in a week', async () => {

@@ -394,6 +394,10 @@ export function formOf(e: TimeEntryItem): TimeEntryForm {
   };
 }
 
+/** The mark of an entry that has a note, before its text; a screen reader hears words instead. */
+export const NOTE_MARK = '≡';
+export const hasNote = (e: Pick<TimeEntryItem, 'note'>): boolean => (e.note ?? '').trim() !== '';
+
 /** The tags of the form's text: comma or blank separated, without `#`, each once. */
 export function tagsOf(text: string): string[] {
   const out: string[] = [];

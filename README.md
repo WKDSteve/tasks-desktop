@@ -513,7 +513,11 @@ counts no minute until its form gives it a beginning. With an engine without tha
 a plain range, said under the field. *Start now*, *End now* and *End open* are always in the form of a timed entry: each
 sets only the time of its field (the day stays), and a span that is none says so like a typed one. *End now* in the bar
 of Worktime is always there too: it ends the running entry (an open one first), and while nothing runs it sets the end
-of the entry of today begun last. The calendar shows them as the layer **Time** (a switch and a type filter in its bar): in the week
+of the entry of today begun last. A note of an entry is read as Markdown in its form, and *Edit note* makes it the field,
+which grows with its text. A relative link in it counts from the folder of the day file (`<area>/TIME/`): a task, a
+meeting or a contact opens over the form, a report, a learning path, a plan or a project in its view (the form asks first
+when it holds something not saved), an `https://` address in a new tab; any other target stays text. An entry with a note
+carries the mark ≡ in the calendar and in Worktime. The calendar shows them as the layer **Time** (a switch and a type filter in its bar): in the week
 and the day a lane at the left of each column beside the meetings (in the plan of Worktime the whole column; away and breaks dashed), the day-long ones in the bar
 above, the sums under the name of the day; in the month a chip of a day-long entry and the work of the day. *New entry*
 opens the form of an entry, *Gaps of the day* (in the day) lists the stretches between the entries that none covers, each

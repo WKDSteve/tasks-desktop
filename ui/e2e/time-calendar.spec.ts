@@ -148,6 +148,43 @@ test('time: a time-blocks/1 file is a trial run, imported on confirm, shown in t
   }
 });
 
+// The note of an entry reads as Markdown in its form: a link relative to the day file opens the task over the form, a file
+// the page shows nowhere stays text, one press makes it the field, which grows with its text; no finding of axe.
+for (const theme of ['light', 'dark'] as const) {
+  test(`time: the note of an entry is read with its links and written in a field that grows (${theme})`, async ({ page }) => {
+    mkdirSync(dirname(dayFile()), { recursive: true });
+    writeFileSync(
+      dayFile(),
+      ['- 09:00-10:00 work: Alpha', '  **Prepared**, see [a finished one](../ROADMAP/tasks/no-such-task.md),', '  [the page](https://example.org/x) and [the slides](slides.pdf)', ''].join('\n'),
+    );
+    await page.addInitScript((th) => localStorage.setItem('tasks-desktop.theme', th), theme);
+    const problems = await pair(page, '/#view=calendar');
+    await page.getByRole('combobox', { name: 'Show' }).selectOption('day');
+    const entry = page.locator(`[data-timegrid="day"] .entry[data-time-entry="lib.nvim/${today()}#1"]`);
+    await expect(entry).toHaveAttribute('aria-label', /has a note/);
+    await entry.click();
+    const form = page.getByRole('dialog', { name: 'Calendar entry' });
+    const note = form.locator('[data-time-note-text]');
+    await expect(note.locator('strong')).toHaveText('Prepared');
+    await expect(note.getByRole('link')).toHaveText(['a finished one', 'the page']);
+    await expect(note.getByRole('link', { name: 'the page' })).toHaveAttribute('target', '_blank');
+    // in sight, as it is read: below the edge of the dialog axe takes the first link with a fragment for a skip link
+    await note.scrollIntoViewIfNeeded();
+    await expect(note.getByRole('link', { name: 'a finished one' })).toBeInViewport();
+    await expectAccessible(page, `the note of an entry, read (${theme})`);
+
+    await form.locator('[data-time-note-edit]').click();
+    const field = form.locator('[data-time-note]');
+    await expect(field).toBeFocused();
+    const before = (await field.boundingBox())!.height;
+    await field.fill(Array.from({ length: 12 }, (_, i) => `line ${i}`).join('\n'));
+    await expect.poll(async () => (await field.boundingBox())!.height).toBeGreaterThan(before + 40);
+    await expectAccessible(page, `the note of an entry, written (${theme})`);
+    expect(await violations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+}
+
 // The gaps of a day: the button of the day view lists the stretches between the entries, a text in a gap's field makes an
 // entry over exactly that stretch (the engine writes it), the gap is gone after it; light and dark, no finding of axe.
 for (const theme of ['light', 'dark'] as const) {

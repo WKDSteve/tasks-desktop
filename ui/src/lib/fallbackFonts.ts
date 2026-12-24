@@ -9,7 +9,7 @@
 import { whenIdle } from '../views/loader';
 
 /** Every sign from U+2190 on that the page or the kit writes, in the order of their code points. */
-export const SIGNS = '←↑→↓↔↗↷↺↻⇄⇅⇧⇹−≥⊘⋯⌀⌖⌘⏰⏸ⓘ─▣▤▲▸▼▾◉○◌●◐◷★☆☐☑♪⚐⚑⚠⚡✎✓✥❝⟦⟧⟳⠿⤓⧉🎁🐞📄📎📚🔒🔥🧪';
+export const SIGNS = '←↑→↓↔↗↷↺↻⇄⇅⇧⇹−≡≥⊘⋯⌀⌖⌘⏰⏸ⓘ─▣▤▲▸▼▾◉○◌●◐◷★☆☐☑♪⚐⚑⚠⚡✎✓✥❝⟦⟧⟳⠿⤓⧉🎁🐞📄📎📚🔒🔥🧪';
 
 /**
  * Lays out each sign once, in an element nobody sees, each in its own idle moment: the browser finds the font for it

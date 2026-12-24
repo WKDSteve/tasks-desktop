@@ -3,14 +3,21 @@
   // (`time_set` with what changed, on the version of its day file; another day moves it). The engine judges every field
   // (a time that is none, a reason of a type that has none) and its refusal is said by the write; the page only lays the
   // form out. An imported entry changed here counts as changed by hand: an import of its day leaves it.
+  // A note there is reads as Markdown (its links open their target, `lib/noteLinks.ts`); one press makes it the field.
+  import { tick } from 'svelte';
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
+  import Blocks from 'appkit-ui/Blocks.svelte';
+  import LeaveAsk from 'appkit-ui/LeaveAsk.svelte';
+  import type { RefInline } from 'appkit-ui/markdown';
   import type { App } from '../lib/app.svelte';
   import type { PathDocument, Paths, TimeEntryItem } from '../lib/contract';
   import { areaLabel } from '../lib/filter';
   import { floating } from '../lib/floating';
+  import { growField } from '../lib/growField';
   import { translate, type Key } from '../lib/i18n';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { stepOf } from '../lib/gridStep';
+  import { noteLines, noteRefs, type NoteTarget } from '../lib/noteLinks';
   import { openEnd } from '../lib/timeEnd';
   import {
     clockOf,
@@ -28,6 +35,7 @@
   import { markHidden } from '../lib/text';
   import { groupLabel, offeredGroups, typeLabel } from '../lib/timeTypes';
   import { wallTime } from 'appkit-ui/zones';
+  import { loadMarkdown } from './markdownLoader';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -63,6 +71,8 @@
       provisional = null;
       asked = null;
       busy = false;
+      writesNote = draft.form.note.trim() === '';
+      leavingTo = null;
       dialog.showModal();
     }
     if (draft === null && dialog.open) dialog.close();
@@ -234,6 +244,62 @@
   });
   const pathItems = $derived(paths?.items ?? []);
   const points = $derived((pathDoc?.nodes ?? []).flatMap((n) => (n.key ? [{ key: n.key, label: `${'· '.repeat(n.depth)}${markHidden(labelText(n))}` }] : [])));
+
+  // The note: read as Markdown until the person asks for the field; an empty one is the field at once.
+  let writesNote = $state(true);
+  let noteField: HTMLTextAreaElement | undefined = $state();
+  let markdown = $state(loadMarkdown.loaded());
+  $effect(() => {
+    if (markdown || form === null || writesNote) return;
+    loadMarkdown().then(
+      (module) => (markdown = module),
+      // the reader did not come: the note stays as it is written
+      () => undefined,
+    );
+  });
+  /** Whether the page can show the target of a link; one it cannot is no link. */
+  function opens(target: NoteTarget): boolean {
+    if (target.kind === 'meeting') return app.canMeetings;
+    if (target.kind === 'contact') return app.canContacts;
+    if (target.kind === 'report') return app.canReports;
+    if (target.kind === 'path') return app.can('paths');
+    if (target.kind === 'plan') return app.snapshot?.plans?.some((p) => p.id === target.id) === true;
+    if (target.kind === 'project') return app.snapshot?.projects?.some((p) => p.id === target.id) === true;
+    return true;
+  }
+  // the links count from the folder of the day file the note is in
+  const links = $derived(noteRefs(entry?.area ?? form?.area ?? '', opens));
+  const noteBlocks = $derived(markdown && form !== null && !writesNote ? markdown.parseMarkdown(noteLines(form.note), { refs: links.refs }) : []);
+  async function writeNote(): Promise<void> {
+    writesNote = true;
+    await tick();
+    noteField?.focus();
+  }
+
+  // A task, a meeting and a contact open over the form, which stays. Any other target is a view: the form closes for it,
+  // and asks first when it holds something not saved.
+  let leavingTo = $state<NoteTarget | null>(null);
+  const changed = (): boolean => form !== null && draft !== null && JSON.stringify($state.snapshot(form)) !== JSON.stringify({ ...draft.form });
+  function onNoteLink(ref: RefInline): void {
+    const target = links.target(ref.href);
+    if (target === null) return;
+    if (target.kind === 'task') {
+      if (!target.done && app.tasks.some((x) => x.id === target.id)) app.peek(target.id);
+      // finished since the note was written, or its file in the Backlog
+      else void app.openFinishedTask(target.id);
+    } else if (target.kind === 'meeting') app.openMeeting(target.id);
+    else if (target.kind === 'contact') app.openContact(target.id);
+    else if (changed()) leavingTo = target;
+    else goTo(target);
+  }
+  function goTo(target: NoteTarget): void {
+    leavingTo = null;
+    app.closeTimeEntry();
+    if (target.kind === 'report') app.openReport(target.id);
+    else if (target.kind === 'path') app.openPath(target.id);
+    else if (target.kind === 'plan') app.openPlan(target.id);
+    else if (target.kind === 'project') app.openProject(target.id);
+  }
 
   async function save(e: SubmitEvent): Promise<void> {
     e.preventDefault();
@@ -445,11 +511,27 @@
           <span>{t('time.form.tags')}</span>
           <input type="text" bind:value={form.tags} autocomplete="off" spellcheck="false" data-time-tags />
         </label>
-        <label data-hint={t('hint.form.time.note')}>
-          <span>{t('time.form.note')}</span>
-          <textarea bind:value={form.note} rows="3" maxlength="2000" spellcheck="true" data-time-note></textarea>
-        </label>
+        {#if writesNote}
+          <label data-hint={t('hint.form.time.note')}>
+            <span>{t('time.form.note')}</span>
+            <textarea bind:this={noteField} bind:value={form.note} use:growField rows="3" maxlength="2000" spellcheck="true" data-time-note></textarea>
+          </label>
+        {:else}
+          <div class="read-note" role="group" aria-labelledby="time-entry-note">
+            <div class="note-head">
+              <span id="time-entry-note">{t('time.form.note')}</span>
+              {#if editable}<button type="button" onclick={() => void writeNote()} data-time-note-edit>{t('time.form.note.edit')}</button>{/if}
+            </div>
+            <div class="prose" class:plain={!markdown} data-time-note-text>
+              {#if markdown}<Blocks blocks={noteBlocks} headingBase={2} onref={onNoteLink} />{:else}{markHidden(form.note)}{/if}
+            </div>
+          </div>
+        {/if}
       </fieldset>
+      {#if leavingTo !== null}
+        {@const target = leavingTo}
+        <LeaveAsk confirm={t('leave.confirm')} discard={t('leave.discard')} keep={t('leave.keep')} ondiscard={() => goTo(target)} onkeep={() => (leavingTo = null)} />
+      {/if}
       <div class="buttons">
         {#if entry && editable}
           <button type="button" class="danger" onclick={() => void remove()} disabled={busy} data-time-remove>{t('time.form.remove')}</button>
@@ -516,6 +598,35 @@
     padding: 0.35rem 0.5rem;
     font: inherit;
     min-width: 0;
+  }
+  /* as tall as its text (`growField` where the browser does not do it), up to a limit beyond which it scrolls */
+  textarea {
+    min-block-size: 4.5em;
+    max-block-size: 50vh;
+  }
+  @supports (field-sizing: content) {
+    textarea {
+      field-sizing: content;
+    }
+  }
+  .read-note {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+  .note-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .prose {
+    border-inline-start: 3px solid var(--line);
+    padding-inline-start: 0.6rem;
+    overflow-wrap: anywhere;
+  }
+  .prose.plain {
+    white-space: pre-wrap;
   }
   /* the look of the page's buttons, not the browser's: in dark the browser's face (#6b6b6b) under the text is 4.34, below 4.5 */
   button {
