@@ -491,6 +491,8 @@ const viewsDe: Record<ViewKey, string> = {
   'paths.task_xp.label': 'XP der Task {id}',
   'paths.levels.title': 'Level und Belohnungen',
   'paths.levels.form': 'Level und Belohnungen des Pfads',
+  'paths.questions.open': 'Fragen vorschlagen lassen …',
+  'paths.questions.title': 'Fragen für den Selbstcheck',
   'paths.levels.edit': 'Level und Belohnungen bearbeiten …',
   'paths.head.title': 'Kopf des Pfads',
   'paths.head.form': 'Kopf des Pfads',

@@ -3997,6 +3997,14 @@ describe('writing', () => {
       expect(app.toast?.undo).toEqual([{ op: 'path_levels', id: 'lib/lua', levels: had, if_match: 'e6' }]);
       await app.undo();
       expect(hub.sent.at(-1)?.ops).toEqual([{ op: 'path_levels', id: 'lib/lua', levels: had, if_match: 'e6' }]);
+
+      // questions added to the self check are taken out again (capability `path_questions`)
+      const back = { op: 'path_questions' as const, id: 'lib/lua', remove: ['Warum?'], if_match: 'e8' };
+      hub.next_ops = result(back);
+      await app.write([{ op: 'path_questions', id: 'lib/lua', add: ['Warum?'], if_match: 'e7' }]);
+      expect(app.toast?.undo).toEqual([back]);
+      await app.undo();
+      expect(hub.sent.at(-1)?.ops).toEqual([back]);
     });
 
     it('keeps the switch of XP, levels and rewards, and says a level once: never on the first look at a path', async () => {

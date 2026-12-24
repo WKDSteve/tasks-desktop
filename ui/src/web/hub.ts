@@ -1912,6 +1912,8 @@ export const OPS_ALLOWED = [
   'unpromote',
   'path_reward',
   'path_levels',
+  // questions of the self check of a path added or taken out
+  'path_questions',
   // the head of a learning path (title, status, project, areas, links, icon, cover, tags)
   'path_set',
   // a whole learning path made of the text of a draft; a dry run is the probe

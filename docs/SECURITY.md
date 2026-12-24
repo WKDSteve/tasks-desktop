@@ -665,6 +665,22 @@ ai-desktop; only a `split-plan` job of tasks-desktop that waits for a yes, a run
 answer. The drafts change nothing by themselves: the page creates only the ticked ones, through `/api/tasks/ops` like
 every write (the engine checks each value), after the person's yes. A paired phone does not reach these routes.
 
+## Questions for a learning path (`POST /api/tasks/questions_text`, `questions`, `questions_job`, `questions_confirm`, `questions_drop`)
+
+The page names only the path. `questions_text { "path" }` answers the text a model would get, and sends it nowhere: title,
+goal, the points with their numbers and the questions the path has, built by the hub from the document of the engine. The
+notes, results, evidence, sources, tags, attachments and open questions of the path are not in it, and of a link only its
+words. Beside it stand `private` and a `digest` of the text. `questions { "path", "digest" }` builds the text anew and
+sends it as a job of the kind `path-questions` only when it is the one of `digest`, that is the one the person read; a
+path changed since gives `409 text_changed`, and nothing goes out. The hub judges the class itself: the job goes with
+`private: true` as soon as one area of the path (its folder, `area`, each of `areas`) is private or not classified. The
+yes, the no and what of the answer reaches the page are those of a draft (`draft_confirm`, `draft_drop`, `draft_job`), for
+jobs of this kind only.
+
+A proposed question is foreign text. The page draws it as text and writes nothing by itself: the ticked ones go through
+`/api/tasks/ops` (`path_questions`), where the engine makes one line of each that opens no heading, list, code block or
+comment, so an answer cannot start a section of the path. A paired phone does not reach these routes.
+
 ## Vaults (`/api/vaults`)
 
 The hub reads one vault at a time. `config.json` may hold more (`vaults`: a name and an absolute folder each, at most 16)

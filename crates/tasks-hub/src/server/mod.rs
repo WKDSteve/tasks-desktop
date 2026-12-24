@@ -634,6 +634,28 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             &r("split_drop"),
             post(draft_drop).layer(DefaultBodyLimit::max(small)),
         )
+        // Questions for the self check of a learning path: the text a model would see, then the job, its answer, its yes
+        // and its no (the last two as for a draft).
+        .route(
+            &r("questions_text"),
+            post(questions_text).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("questions"),
+            post(questions_send).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("questions_job"),
+            post(questions_job).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("questions_confirm"),
+            post(draft_confirm).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("questions_drop"),
+            post(draft_drop).layer(DefaultBodyLimit::max(small)),
+        )
         .route(
             &r("vault_pick"),
             post(vault_pick).layer(DefaultBodyLimit::max(small)),

@@ -32,6 +32,7 @@ pub mod meetings;
 pub mod net_address;
 pub mod newvault;
 pub mod notices;
+pub mod path_questions;
 pub mod precompress;
 pub mod report_files;
 pub mod repos;

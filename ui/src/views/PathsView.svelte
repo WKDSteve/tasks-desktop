@@ -93,6 +93,7 @@
   // The form of the levels of the open path (loaded when first opened; PathLevels.svelte).
   let editingLevels = $state(false);
   let editingHead = $state(false);
+  let askingQuestions = $state(false);
   // What is typed into the open field (apart from `editing`, so that closing the field never leaves a binding on nothing).
   let draft = $state('');
   let root: HTMLElement | undefined = $state();
@@ -176,6 +177,7 @@
         editing = null;
         editingLevels = false;
         editingHead = false;
+        askingQuestions = false;
       }
       const before = doc;
       keepExercise(before, answer);
@@ -350,6 +352,7 @@
     editing = null;
     editingLevels = false;
     editingHead = false;
+    askingQuestions = false;
     confirming = null;
     app.pathChoice = id;
   }
@@ -576,6 +579,17 @@
     await tick();
     root?.querySelector<HTMLElement>('[data-head-open]')?.focus();
   }
+  async function closeQuestions(): Promise<void> {
+    askingQuestions = false;
+    await tick();
+    // With enough questions now there is no button to go back to.
+    (root?.querySelector<HTMLElement>('[data-questions-open]') ?? root?.querySelector<HTMLElement>('[data-head-open]'))?.focus();
+  }
+  /** Fewer questions in the self check than a path should have, and a program here that can propose some. */
+  const canAskQuestions = $derived.by(() => {
+    const check = doc?.self_check;
+    return app.aiFeatures && !app.readOnly && app.can('path_questions') && !!check && check.questions.length < check.min && (doc?.nodes.length ?? 0) > 0;
+  });
   /** The levels (or the head) as the form holds them: true when the engine wrote them (the form closes then). */
   async function sendLevels(op: Parameters<App['write']>[0][number]): Promise<boolean> {
     const result = await send(op);
@@ -863,6 +877,21 @@
                 >
               </p>
             {/if}
+          {/if}
+          {#if askingQuestions}
+            <section class="levels-edit" aria-label={t('paths.questions.title')}>
+              <h4>{t('paths.questions.title')}</h4>
+              <Lazy
+                {app}
+                load={() => import('./PathQuestions.svelte')}
+                extra={{ doc, busy, send: sendLevels, onclose: () => void closeQuestions() }}
+                onfailed={() => (askingQuestions = false)}
+              />
+            </section>
+          {:else if canAskQuestions}
+            <p class="levels-open">
+              <button type="button" data-questions-open onclick={() => (askingQuestions = true)}>{t('paths.questions.open')}</button>
+            </p>
           {/if}
           {#if doc.tree_problems.length > 0}
             <!-- What the engine found in the tree, each with its line, its point and its text (untrusted: drawn as text). -->

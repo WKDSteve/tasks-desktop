@@ -1643,6 +1643,14 @@ A draft the engine refuses is refused alone, with its reason in the dialog; the 
 unclassified area asks before it goes to a model that does not run on this machine; a no, or closing the dialog while it
 asks, puts the waiting job away in ai-desktop (it does not stay in its dashboard).
 
+**Questions for a learning path.** A path with fewer than 8 questions in its self check has *Suggest questions …* (where
+the AI functions are offered). It first shows the exact text that would go to ai-desktop: title, goal, points and the
+questions there are, no notes, results or links. Only the button below it sends the text
+(`kind: path-questions`, `docs/JOBS.md` of ai-desktop). The proposals come back unticked, each with the point it is about;
+the ticked ones are added below the questions of the path, and the toast takes them back. If one area of the path is
+private or not classified, a model that does not run on this machine is asked only after a yes. An ai-desktop that is
+older than this kind says that it needs an update.
+
 **Hand to an agent.** The button *Hand to an agent ...* in the detail of a task (also in its float, its context menu
 and the palette) opens a small choice: *Only fill in* (the default; the job stands ready in the dashboard of
 ai-desktop) or *Run at once*, kept for the next time, and for a finished task *Review against the acceptance*, for a

@@ -3689,6 +3689,14 @@ export class App {
         inverses.push({ op: 'path_levels', id: inv.id, levels: inv.levels, ...(inv.if_match ? { if_match: inv.if_match } : {}) });
         continue;
       }
+      // Questions of a self check added or taken out: the other of the two (capability `path_questions`).
+      if (inv.op === 'path_questions') {
+        const key = Array.isArray(inv.add) ? 'add' : 'remove';
+        const texts = inv[key];
+        if (!Array.isArray(texts) || !texts.every((q) => typeof q === 'string')) return undefined;
+        inverses.push({ op: 'path_questions', id: inv.id, [key]: texts, ...(inv.if_match ? { if_match: inv.if_match } : {}) });
+        continue;
+      }
       // A point made a task: taken back while the task holds no work of its own (the engine judges that).
       if (inv.op === 'unpromote') {
         if (typeof inv.container !== 'string' || typeof inv.point !== 'string') return undefined;

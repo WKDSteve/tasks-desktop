@@ -9813,6 +9813,57 @@ test('"Split into tasks": the plan and its tasks go to ai-desktop, only the tick
   }
 });
 
+test('questions for a learning path: the text is shown before it goes, and a ticked proposal opens no section of the file', async ({ page }) => {
+  const tag = Date.now().toString(36);
+  const slug = `questions-e2e-${tag}`;
+  const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'paths');
+  const file = join(dir, `${slug}.md`);
+  const tail = '## Level\n\n- Ganzer Pfad: Kino\n\n## Notizen\n\nNOT-FOR-A-MODEL\n';
+  const head = `---\ntitle: Questions ${tag}\nstatus: doing\nareas: [lib.nvim]\ncreated: 2026-01-01\nupdated: 2026-01-01\n---\n\nTo know it.\n\n## Lernpunkte\n\n- [ ] First of ${tag} {#first}\n\n## Selbstcheck\n\n1. Why ${tag}?\n`;
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(file, `${head}\n${tail}`);
+  const questions = [{ question: `## Level <b>${tag}</b>?`, point: '1' }, { question: `Not taken ${tag}?` }];
+  const ai = await aiDesktopDouble((_, path) => {
+    if (path === '/jobs') return { status: 201, body: { job_id: '0123456789abcdef', status: 'running', private: true } };
+    if (path === '/jobs/0123456789abcdef') {
+      return {
+        status: 200,
+        body: { id: '0123456789abcdef', source: 'tasks-desktop', kind: 'path-questions', status: 'done', draft: { schema: 'tasks-path-questions/1', questions, dropped: [] } },
+      };
+    }
+    return { status: 404, body: { error: { message: 'no such route' } } };
+  });
+  try {
+    await pair(page);
+    await page.goto('/#view=paths');
+    await page.locator(`button[data-path="lib.nvim/${slug}"]`).click();
+    await page.getByRole('button', { name: 'Suggest questions …' }).click();
+    const text = page.getByRole('region', { name: 'Text for ai-desktop' });
+    await expect(text).toContainText(`First of ${tag}`);
+    await expect(text).toContainText(`Why ${tag}?`);
+    await expect(text).not.toContainText('NOT-FOR-A-MODEL');
+    expect(ai.seen.filter((r) => r.path === '/jobs')).toHaveLength(0);
+    await expectAccessible(page, 'the text of a path before it goes to ai-desktop');
+    const shown = await text.textContent();
+    await page.getByRole('button', { name: 'Suggest up to 11 questions' }).click();
+    const boxes = page.locator('[data-path-questions]').getByRole('checkbox');
+    await expect(boxes).toHaveCount(2, { timeout: 15_000 });
+    const job = ai.seen.find((r) => r.path === '/jobs');
+    expect(job?.body).toMatchObject({ kind: 'path-questions', mode: 'run', task_id: `lib.nvim/${slug}`, area: 'lib.nvim', markdown: shown });
+    await boxes.nth(0).check();
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expectAccessible(page, `the proposed questions of a path, ${colorScheme}`);
+    }
+    await page.getByRole('button', { name: 'Take the ticked ones (1)' }).click();
+    // One line below the last question; everything around it is as it was.
+    await expect.poll(() => readFileSync(file, 'utf8').replace(/^updated: .*$/m, 'updated: 2026-01-01'), { timeout: WRITE_BUDGET }).toBe(`${head}2. Level <b>${tag}</b>?\n\n${tail}`);
+  } finally {
+    await ai.close();
+    removeFile(file);
+  }
+});
+
 test('a hand-over ends with a summary: it comes back as a proposal and is written into the task only after Adopt', async ({ page }) => {
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'alpha.md');
   const original = readFileSync(file, 'utf8');

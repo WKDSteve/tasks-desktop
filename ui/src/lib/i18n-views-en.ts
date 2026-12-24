@@ -491,6 +491,8 @@ const viewsEn = {
   'paths.task_xp.label': 'XP of task {id}',
   'paths.levels.title': 'Levels and rewards',
   'paths.levels.form': 'Levels and rewards of the path',
+  'paths.questions.open': 'Suggest questions …',
+  'paths.questions.title': 'Questions for the self check',
   'paths.levels.edit': 'Edit levels and rewards …',
   'paths.head.title': 'Head of the path',
   'paths.head.form': 'Head of the path',

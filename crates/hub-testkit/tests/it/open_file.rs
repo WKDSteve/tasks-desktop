@@ -102,6 +102,34 @@ async fn rig_full(
     family: Option<Arc<dyn FamilyApps>>,
     agent: Option<Arc<dyn JobIntake>>,
 ) -> Rig {
+    let policy = AreaPolicy::default();
+    rig_with_classes(
+        name,
+        with_opener,
+        pick,
+        login_entry,
+        runs,
+        stay,
+        family,
+        agent,
+        policy,
+    )
+    .await
+}
+
+/// `rig_full` on a hub that knows the classes of areas.
+#[allow(clippy::too_many_arguments)]
+async fn rig_with_classes(
+    name: &str,
+    with_opener: bool,
+    pick: Option<&str>,
+    login_entry: Option<Arc<dyn LoginEntry>>,
+    runs: Option<Arc<SheetRunJob>>,
+    stay: Option<Arc<dyn KeepRunning>>,
+    family: Option<Arc<dyn FamilyApps>>,
+    agent: Option<Arc<dyn JobIntake>>,
+    policy: AreaPolicy,
+) -> Rig {
     let base = Scratch::new(&format!("open-{name}"));
     let vault = base.join("vault");
     let tasks = vault.join("alpha.nvim").join("ROADMAP").join("tasks");
@@ -155,7 +183,7 @@ row two
             capabilities: Vec::new(),
         },
         engine: Some(engine),
-        policy: Arc::new(AreaPolicy::default()),
+        policy: Arc::new(policy),
         usage: None,
         ui: tasks_hub::ui::UiFiles::none(),
         watch: Some(WatchConfig {
@@ -821,6 +849,196 @@ async fn a_plan_goes_to_be_split_with_its_tasks_and_only_the_block_comes_back() 
         fake.dropped.lock().unwrap().len(),
         1,
         "nothing is put away without a session or with a bad id"
+    );
+}
+
+/// A path with one question and two points; `areas` are the ones it names.
+fn write_path(vault: &std::path::Path, areas: &str, label: &str) {
+    std::fs::write(
+        vault.join(".fake-merge-path.json"),
+        serde_json::json!({
+            "path": { "id": "alpha.nvim/p1", "area": "alpha.nvim", "title": "Learn it",
+                      "areas": areas.split(',').collect::<Vec<_>>(), "summary": "To know it." },
+            "body": "## Notizen\n\nNOT-FOR-A-MODEL\n",
+            "nodes": [
+                { "index": 1, "depth": 0, "label": label, "derived": "open", "note": "NOT-FOR-A-MODEL" },
+                { "index": 2, "depth": 1, "label": "[Second](https://NOT-FOR-A-MODEL.example)", "derived": "open" }
+            ],
+            "self_check": { "questions": ["Why?"], "min": 8, "max": 12 }
+        })
+        .to_string(),
+    )
+    .unwrap();
+}
+
+#[tokio::test]
+async fn questions_of_a_path_go_as_the_text_that_was_shown_and_private_with_one_private_area() {
+    let fake = intake(Ok(JobAnswer {
+        job_id: "0123456789abcdef".to_owned(),
+        status: "running".to_owned(),
+        private: false,
+        note: None,
+        port: 47123,
+    }));
+    let entry = |class| tasks_hub::classes::Entry { class, repo: None };
+    let policy = AreaPolicy::new(std::collections::BTreeMap::from([
+        (
+            "alpha.nvim".to_owned(),
+            entry(tasks_hub::classes::Class::Public),
+        ),
+        (
+            "secret".to_owned(),
+            entry(tasks_hub::classes::Class::Private),
+        ),
+    ]))
+    .unwrap();
+    let r = rig_with_classes(
+        "questions",
+        false,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(Arc::clone(&fake) as Arc<dyn JobIntake>),
+        policy,
+    )
+    .await;
+    let path = r#"{"path":"alpha.nvim/p1"}"#;
+    let show = "/api/tasks/questions_text";
+    let send = "/api/tasks/questions";
+    let with = |digest: &Value| {
+        serde_json::json!({ "path": "alpha.nvim/p1", "digest": digest }).to_string()
+    };
+    for (areas, private) in [
+        ("alpha.nvim", false),
+        ("alpha.nvim,secret", true),
+        ("alpha.nvim,unheard-of", true),
+    ] {
+        write_path(&r.vault, areas, "First");
+        let (status, shown) = post(&r, show, path, true).await;
+        assert_eq!(status, 200, "{shown}");
+        assert_eq!(shown["private"], private, "{areas}");
+        assert_eq!((&shown["have"], &shown["count"]), (&1.into(), &11.into()));
+        let before = fake.jobs.lock().unwrap().len();
+        let (status, doc) = post(&r, send, &with(&shown["digest"]), true).await;
+        assert_eq!(status, 201, "{doc}");
+        let jobs = fake.jobs.lock().unwrap();
+        assert_eq!(jobs.len(), before + 1);
+        let job = jobs.last().unwrap();
+        assert_eq!(shown["text"], job.markdown, "what was shown is what goes");
+        assert!(
+            !job.markdown.contains("NOT-FOR-A-MODEL"),
+            "{}",
+            job.markdown
+        );
+        assert_eq!(
+            (
+                job.kind.as_str(),
+                job.mode.as_str(),
+                job.task_id.as_str(),
+                job.area.as_str()
+            ),
+            ("path-questions", "run", "alpha.nvim/p1", "alpha.nvim")
+        );
+        assert_eq!(job.private, private, "{areas}");
+        assert_eq!(
+            job.choices,
+            Some(serde_json::json!({ "points": ["1", "2"], "count": 11 }))
+        );
+    }
+
+    // The path changed after its text was read: nothing goes.
+    let (_, shown) = post(&r, show, path, true).await;
+    write_path(&r.vault, "alpha.nvim", "Another");
+    let sent = fake.jobs.lock().unwrap().len();
+    let (status, doc) = post(&r, send, &with(&shown["digest"]), true).await;
+    assert_eq!(
+        (status, doc["error"]["code"].as_str()),
+        (409, Some("text_changed")),
+        "{doc}"
+    );
+    for (route, bad) in [
+        (send, path),
+        (
+            send,
+            r#"{"path":"alpha.nvim/p1","digest":"x","text":"mine"}"#,
+        ),
+        (show, r#"{"path":"../p1"}"#),
+        (show, "{}"),
+    ] {
+        assert_eq!(post(&r, route, bad, true).await.0, 400, "{bad}");
+    }
+    for route in [show, send] {
+        assert_eq!(post(&r, route, path, false).await.0, 401);
+    }
+    assert_eq!(fake.jobs.lock().unwrap().len(), sent);
+
+    // The checked answer, and nothing else of the job; no other job through this route.
+    let job = r#"{"job":"0123456789abcdef"}"#;
+    *fake.doc.lock().unwrap() = serde_json::json!({
+        "source": "tasks-desktop", "kind": "path-questions", "status": "done", "markdown": "the path", "output": "all",
+        "draft": { "schema": "tasks-path-questions/1", "questions": [{ "question": "How?", "point": "1" }], "dropped": [] }
+    });
+    let (status, doc) = post(&r, "/api/tasks/questions_job", job, true).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["draft"]["questions"][0]["question"], "How?");
+    assert!(
+        doc.get("output").is_none() && doc.get("markdown").is_none(),
+        "{doc}"
+    );
+    assert_eq!(
+        post(&r, "/api/tasks/draft_job", job, true).await.0,
+        409,
+        "not a draft of a task"
+    );
+    *fake.doc.lock().unwrap() = serde_json::json!({"source": "tasks-desktop", "kind": "path-questions", "status": "needs_confirmation"});
+    assert_eq!(
+        post(&r, "/api/tasks/questions_confirm", job, true).await.0,
+        200
+    );
+    assert_eq!(
+        post(&r, "/api/tasks/questions_drop", job, true).await.0,
+        200
+    );
+    assert_eq!(
+        fake.dropped.lock().unwrap().as_slice(),
+        ["0123456789abcdef"]
+    );
+}
+
+#[tokio::test]
+async fn an_ai_desktop_that_does_not_know_questions_of_a_path_is_said_to_be_too_old() {
+    let fake = intake(Err(Refusal::Refused {
+        status: 400,
+        message: "'kind': expected handoff, review-done, draft-task, prepare-decision, split-plan or image".to_owned(),
+    }));
+    let r = rig_full(
+        "questions-old",
+        false,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(Arc::clone(&fake) as Arc<dyn JobIntake>),
+    )
+    .await;
+    write_path(&r.vault, "alpha.nvim", "First");
+    let (_, shown) = post(
+        &r,
+        "/api/tasks/questions_text",
+        r#"{"path":"alpha.nvim/p1"}"#,
+        true,
+    )
+    .await;
+    let body =
+        serde_json::json!({ "path": "alpha.nvim/p1", "digest": shown["digest"] }).to_string();
+    let (status, doc) = post(&r, "/api/tasks/questions", &body, true).await;
+    assert_eq!(
+        (status, doc["error"]["code"].as_str()),
+        (409, Some("ai_desktop_too_old")),
+        "{doc}"
     );
 }
 

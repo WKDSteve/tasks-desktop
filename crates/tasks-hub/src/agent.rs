@@ -28,12 +28,13 @@ pub const SOURCE: &str = "tasks-desktop";
 /// What a job may do with the task: stand ready in the dashboard, or run at once.
 pub const MODES: [&str; 2] = ["prefill", "run"];
 /// What a job asks for (`kind` of `POST /jobs`).
-pub const KINDS: [&str; 5] = [
+pub const KINDS: [&str; 6] = [
     "handoff",
     "review-done",
     "draft-task",
     "prepare-decision",
     "split-plan",
+    "path-questions",
 ];
 /// ai-desktop takes a task file of up to 256 KiB.
 pub const MAX_MARKDOWN: u64 = 256 * 1024;
@@ -54,7 +55,8 @@ pub struct Job {
     pub kind: String,
     /// The area is private or not classified: ai-desktop sends it to a local model only, or asks first.
     pub private: bool,
-    /// `draft-task` only: the values the vault allows (`areas`, `kinds`, `tags`, `categories`, `plans`).
+    /// What the answer may name: for `draft-task` the values the vault allows (`areas`, `kinds`, `tags`, `categories`,
+    /// `plans`), for `path-questions` the points of the path and how many questions (`points`, `count`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub choices: Option<serde_json::Value>,
 }
@@ -478,7 +480,7 @@ pub fn kind_fits(kind: &str, status: &str) -> bool {
     match kind {
         "review-done" => status == "done",
         "prepare-decision" => status == "decision",
-        "split-plan" => false,
+        "split-plan" | "path-questions" => false,
         other => KINDS.contains(&other),
     }
 }
@@ -711,6 +713,7 @@ mod tests {
         assert!(kind_fits("prepare-decision", "decision"));
         assert!(!kind_fits("prepare-decision", "open"));
         assert!(!kind_fits("split-plan", "open"), "a plan, not a task");
+        assert!(!kind_fits("path-questions", "open"), "a path, not a task");
         assert!(!kind_fits("anything", "open"));
     }
 

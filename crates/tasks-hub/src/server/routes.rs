@@ -621,7 +621,7 @@ pub(super) async fn search_route(
 /// the path below the task and its link, never the image. `project_new`, `plan_set` and `project_set` make a project file
 /// and change the frontmatter of an open plan or project file (the project level); the engine judges the relation.
 /// `plan_close` and `project_close` finish a plan or a project by hand; the engine refuses while something holds it open.
-pub(super) const OPS_ALLOWED: [&str; 56] = [
+pub(super) const OPS_ALLOWED: [&str; 57] = [
     "set",
     "new",
     "reorder",
@@ -686,6 +686,8 @@ pub(super) const OPS_ALLOWED: [&str; 56] = [
     "unpromote",
     "path_reward",
     "path_levels",
+    // questions of the self check of a path added or taken out (capability `path_questions`)
+    "path_questions",
     // the head of a learning path (capability `path_set`): title, status, project, areas, links, icon, cover, tags
     "path_set",
     // a whole learning path made of the text of a draft (capability `path_from_draft`): checked as `check` checks a path and
@@ -3214,6 +3216,9 @@ fn job_of(map: &serde_json::Map<String, serde_json::Value>) -> Result<String, Re
     }
 }
 
+/// The kinds whose yes and no the page gives through `draft_confirm` and `draft_drop`.
+const ASKED_KINDS: [&str; 3] = ["draft-task", "split-plan", "path-questions"];
+
 /// The job `id` of ai-desktop, if this hub sent it (`source`) as one of `kinds` and, with `waiting`, it still waits for
 /// the person's yes (`needs_confirmation`). The draft and split routes act on no other job: an id the page knows (a
 /// running review) is neither shown, run nor put away through them.
@@ -3258,7 +3263,12 @@ fn check_own(
 /// then `draft` (the checked fields, schema `tasks-draft/1`) or `draft_error` says what to fill in. Only these fields
 /// of the job reach the page (not the text it was given, not the model's whole answer).
 pub(super) async fn draft_job(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
-    let id = match draft_job_id(&body) {
+    checked_answer(&st, &body, "draft-task").await
+}
+
+/// Where the job of the request stands, a job of `kind`: its status and, once done, the answer ai-desktop checked.
+async fn checked_answer(st: &Arc<Shared>, body: &Bytes, kind: &str) -> Response {
+    let id = match draft_job_id(body) {
         Ok(id) => id,
         Err(r) => return r,
     };
@@ -3269,7 +3279,7 @@ pub(super) async fn draft_job(State(st): State<Arc<Shared>>, body: Bytes) -> Res
             "this hub hands no task to an agent",
         );
     };
-    match own_job(&intake, &id, &["draft-task"], false).await {
+    match own_job(&intake, &id, &[kind], false).await {
         Ok(doc) => {
             let mut out = serde_json::Map::new();
             for key in ["status", "draft", "draft_error", "error", "note", "private"] {
@@ -3297,8 +3307,8 @@ pub(super) async fn draft_confirm(State(st): State<Arc<Shared>>, body: Bytes) ->
             "this hub hands no task to an agent",
         );
     };
-    // Also the yes of a split (`split_confirm` is this route).
-    if let Err(r) = own_job(&intake, &id, &["draft-task", "split-plan"], true).await {
+    // Also the yes of a split and of the questions of a path (`split_confirm`, `questions_confirm` are this route).
+    if let Err(r) = own_job(&intake, &id, &ASKED_KINDS, true).await {
         return r;
     }
     match intake.confirm(&id).await {
@@ -3323,11 +3333,11 @@ pub(super) async fn draft_drop(State(st): State<Arc<Shared>>, body: Bytes) -> Re
             "this hub hands no task to an agent",
         );
     };
-    // Also the no of a split (`split_drop` is this route). A job that ai-desktop no longer knows (it restarted) is
-    // put away already: 404 on the read counts as dropped, as the delete does.
+    // Also the no of a split and of questions (`split_drop`, `questions_drop` are this route). A job that ai-desktop no
+    // longer knows (it restarted) is put away already: 404 on the read counts as dropped, as the delete does.
     match intake.job(&id).await {
         Ok(doc) => {
-            if let Err(r) = check_own(doc, &["draft-task", "split-plan"], true) {
+            if let Err(r) = check_own(doc, &ASKED_KINDS, true) {
                 return r;
             }
         }
@@ -3594,6 +3604,136 @@ pub(super) async fn split_job(State(st): State<Arc<Shared>>, body: Bytes) -> Res
         }
         Err(r) => r,
     }
+}
+
+/// What a model would see of the path `id`, and whether the path is private: as soon as one of its areas is private or
+/// not classified. The hub judges that itself, from the document of the engine; the page names only the path.
+// The error is the answer to send, as with `ask`: a response is large, and rare.
+#[allow(clippy::result_large_err)]
+async fn questions_of(
+    st: &Arc<Shared>,
+    id: &str,
+) -> Result<(crate::path_questions::Built, bool), Response> {
+    let reply = ask(st, Calls::Path, Some(&json!({ "id": id }))).await?;
+    let doc = serde_json::from_str::<serde_json::Value>(&reply.text).unwrap_or_default();
+    let built = crate::path_questions::build(id, &doc)
+        .map_err(|why| error_body(StatusCode::CONFLICT, why.code(), why.message()))?;
+    let private = built.private(&st.rt().classes);
+    Ok((built, private))
+}
+
+/// The path a request names, `<area>/<slug>`.
+#[allow(clippy::result_large_err)]
+fn path_of(map: &serde_json::Map<String, serde_json::Value>) -> Result<String, Response> {
+    let id = vault_text(map, "path", 200)?;
+    if valid_task_id(&id) {
+        return Ok(id);
+    }
+    Err(error_body(
+        StatusCode::BAD_REQUEST,
+        "bad_path",
+        "path must be <area>/<slug>",
+    ))
+}
+
+/// `POST /api/tasks/questions_text` `{ "path" }`: the text ai-desktop would get for questions of this path
+/// (`crate::path_questions`), so that the person reads it before anything is sent. Nothing leaves the hub here.
+pub(super) async fn questions_text(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let map = match vault_request(&body, &["path"]) {
+        Ok(m) => m,
+        Err(r) => return r,
+    };
+    let id = match path_of(&map) {
+        Ok(id) => id,
+        Err(r) => return r,
+    };
+    match questions_of(&st, &id).await {
+        Ok((built, private)) => axum::Json(json!({
+            "text": built.text,
+            "digest": built.digest,
+            "count": built.count,
+            "have": built.have,
+            "private": private,
+        }))
+        .into_response(),
+        Err(r) => r,
+    }
+}
+
+/// `POST /api/tasks/questions` `{ "path", "digest" }`: ask ai-desktop for questions of the self check, a job of the kind
+/// `path-questions`, run at once. The hub builds the text anew; when it is not the one of `digest` (the path changed
+/// since the person read it) nothing is sent (`409 text_changed`). Nothing is written: the page shows the proposals
+/// (`questions_job`), and the ones the person takes go through `ops`.
+pub(super) async fn questions_send(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let map = match vault_request(&body, &["path", "digest"]) {
+        Ok(m) => m,
+        Err(r) => return r,
+    };
+    let id = match path_of(&map) {
+        Ok(id) => id,
+        Err(r) => return r,
+    };
+    let digest = match vault_text(&map, "digest", 80) {
+        Ok(d) => d,
+        Err(r) => return r,
+    };
+    let rt = st.rt();
+    let Some(intake) = rt.agent.clone() else {
+        return error_body(
+            StatusCode::NOT_FOUND,
+            "agent_unavailable",
+            "this hub hands no task to an agent",
+        );
+    };
+    let Some(vault) = rt.vault.clone() else {
+        return engine_unavailable(&st);
+    };
+    let (built, private) = match questions_of(&st, &id).await {
+        Ok(both) => both,
+        Err(r) => return r,
+    };
+    if built.digest != digest {
+        return error_body(
+            StatusCode::CONFLICT,
+            "text_changed",
+            "the path changed since its text was shown; nothing was sent",
+        );
+    }
+    let job = crate::agent::Job {
+        source: crate::agent::SOURCE.to_owned(),
+        title: if built.title.is_empty() {
+            id.clone()
+        } else {
+            built.title
+        },
+        markdown: built.text,
+        vault: vault.to_string_lossy().replace('\\', "/"),
+        area: id.split('/').next().unwrap_or_default().to_owned(),
+        task_id: id,
+        mode: "run".to_owned(),
+        kind: "path-questions".to_owned(),
+        private,
+        choices: Some(json!({ "points": built.points, "count": built.count })),
+    };
+    match intake.send(&job).await {
+        Ok(answer) => (StatusCode::CREATED, axum::Json(answer)).into_response(),
+        // An ai-desktop older than this kind refuses it as a wrong field: the page says that an update is needed.
+        Err(crate::agent::Refusal::Refused {
+            status: 400,
+            message,
+        }) if message.contains("'kind'") => error_body(
+            StatusCode::CONFLICT,
+            "ai_desktop_too_old",
+            "this ai-desktop does not know questions of a path yet",
+        ),
+        Err(refusal) => agent_refusal(&refusal),
+    }
+}
+
+/// `POST /api/tasks/questions_job` `{ "job" }`: where the questions stand; once done, `draft` (schema
+/// `tasks-path-questions/1`: the questions, each with its point) or `draft_error`, as `draft_job`.
+pub(super) async fn questions_job(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    checked_answer(&st, &body, "path-questions").await
 }
 
 /// The body of a switch, `{ "on": true | false }` and nothing else; `Err`: the answer to send.

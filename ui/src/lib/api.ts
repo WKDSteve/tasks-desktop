@@ -194,6 +194,8 @@ export type Op =
   | { op: 'path_reward'; id: string; level: string; given: boolean; if_match?: string }
   /** The levels of a path written as a whole, its `## Level` section (capability `path_levels`); the engine judges them. */
   | { op: 'path_levels'; id: string; levels: LevelsSpec; if_match?: string }
+  /** Questions added to `## Selbstcheck` of a path, or taken out again (capability `path_questions`): one of the two. */
+  | { op: 'path_questions'; id: string; add?: string[]; remove?: string[]; if_match?: string }
   /** A learning point of a path (or of a task's `## Lernpunkte`) made a task of its own, and taken back. */
   | { op: 'promote'; container: string; point: string; if_match?: string }
   | { op: 'unpromote'; container: string; point: string; id?: string; if_match?: string }
@@ -369,6 +371,7 @@ export interface AgentTab {
 
 export type { DraftChoices, DraftJob, DraftState } from './suggestFields';
 import type { SplitJob, SplitState } from './split';
+import type { QuestionsState, QuestionsText } from './pathQuestions';
 
 /** The question of `contacts_export` (the route's query): `bom` and `raw` are `1` or absent, the delimiter a word. */
 export interface ContactsExportQuery {
@@ -967,6 +970,31 @@ export class Hub extends HubClient<Snapshot> {
   /** Put a split that waited for a yes away in ai-desktop: the person said no, or closed the dialog while it asked. */
   async dropSplit(job: string): Promise<void> {
     await this.postJson<unknown>('/api/tasks/split_drop', { job });
+  }
+
+  /** What ai-desktop would get to propose questions for the self check of `path`: built by the hub, sent nowhere yet. */
+  questionsText(path: string): Promise<QuestionsText> {
+    return this.postJson<QuestionsText>('/api/tasks/questions_text', { path });
+  }
+
+  /** Ask ai-desktop for the questions; `digest` names the text the person saw, any other is not sent. */
+  askQuestions(path: string, digest: string): Promise<DraftJob> {
+    return this.postJson<DraftJob>('/api/tasks/questions', { path, digest });
+  }
+
+  /** Where the questions stand: the status and, once done, `draft` or `draft_error`. */
+  questionsJob(job: string): Promise<QuestionsState> {
+    return this.postJson<QuestionsState>('/api/tasks/questions_job', { job });
+  }
+
+  /** Run a job for questions that waits for a yes (a private path, a model that is not local). */
+  async confirmQuestions(job: string): Promise<void> {
+    await this.postJson<unknown>('/api/tasks/questions_confirm', { job });
+  }
+
+  /** Put a job for questions away that waited for a yes nobody gives. */
+  async dropQuestions(job: string): Promise<void> {
+    await this.postJson<unknown>('/api/tasks/questions_drop', { job });
   }
 
   /** The variables the engine gets besides the fixed ones, named with whether each is set; null: this hub has no list. */
