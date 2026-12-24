@@ -204,6 +204,95 @@ describe('TimeTravel', () => {
     expect(frames).toHaveLength(0);
   });
 
+  describe('with a project in the filter (its milestones)', () => {
+    const CAPS = ['finished', 'activity', 'history', 'history_events'];
+    const EVENTS = [
+      { day: '2026-07-25', kind: 'phase_done', id: 'pub/roll-out', area: 'pub', phase: 'build', project: 'pub/x' },
+      { day: '2026-07-25', kind: 'plan_done', id: 'pub/other', area: 'pub', project: 'pub/y' },
+      { day: '2026-11-17', kind: 'project_done', id: 'pub/x', area: 'pub' },
+    ];
+    async function withProject(caps = CAPS): Promise<{ m: Made; root: HTMLElement }> {
+      const { m, root } = await show(caps);
+      m.app.snapshot = { ...m.app.snapshot!, plans: [], projects: [] };
+      m.hub.historyDoc = { ...(m.hub.historyDoc as object), events: EVENTS };
+      m.app.filter = { ...m.app.filter, fields: { project: ['pub/x'] } };
+      await settle();
+      return { m, root };
+    }
+    const reached = (root: HTMLElement): string => q(root, '[data-timetravel-milestones]').textContent!.trim();
+    const said = (root: HTMLElement): string => q(root, '[data-timetravel-said]').textContent!;
+    const now = (root: HTMLElement): string[] => [...root.querySelectorAll<HTMLElement>('.gem.now')].map((x) => x.dataset.timetravelGem!);
+
+    it('stays at a milestone while it plays, names it, and runs on by itself', async () => {
+      const { m, root } = await withProject();
+      expect(m.hub.historyCalls).toEqual([{ since: '2026-07-22', until: '2026-11-18' }]);
+      // only those of the project: 25 July and 17 November
+      expect([...root.querySelectorAll<HTMLElement>('[data-timetravel-gem]')].map((x) => x.dataset.timetravelGem)).toEqual(['3', '118']);
+      key(q(root, '[data-timetravel]'), 'Home');
+      run(40);
+      q<HTMLButtonElement>(root, '[data-timetravel-play]').click();
+      run(80); // 1.3 s at three days a second
+      expect(date(root)).toBe('2026-07-25');
+      expect(pressed(root)).toBe('true');
+      expect(now(root)).toEqual(['3']);
+      expect(reached(root)).toContain('roll out');
+      expect(reached(root)).not.toContain('other');
+      expect(said(root)).toBe(reached(root));
+      run(40);
+      expect(date(root)).toBe('2026-07-25');
+      run(80);
+      expect(date(root) > '2026-07-25').toBe(true);
+      expect(pressed(root)).toBe('true');
+      expect(now(root)).toEqual([]);
+      expect(said(root)).toBe('');
+      expect(m.hub.historyCalls).toHaveLength(1);
+    });
+
+    it('asks the engine nothing more for another project of the same period', async () => {
+      const { m, root } = await withProject();
+      m.app.filter = { ...m.app.filter, fields: { project: ['pub/y'] } };
+      await settle();
+      expect([...root.querySelectorAll<HTMLElement>('[data-timetravel-gem]')].map((x) => x.dataset.timetravelGem)).toEqual(['3']);
+      expect(m.hub.historyCalls).toHaveLength(1);
+    });
+
+    it('names those of the window while it holds, with reduced motion too', async () => {
+      reducedMotion(true);
+      const { root } = await withProject();
+      expect(reached(root)).toContain('x');
+      expect(now(root)).toEqual(['118']);
+      key(q(root, '[data-timetravel]'), 'Home');
+      flushSync();
+      expect(now(root)).toEqual([]);
+      q<HTMLButtonElement>(root, '[data-timetravel-play]').click();
+      flushSync();
+      // the single step passes 25 July: it is in the window, said, and no frame was needed
+      expect(date(root)).toBe('2026-07-29');
+      expect(now(root)).toEqual(['3']);
+      expect(said(root)).toContain('roll out');
+      expect(frames).toHaveLength(0);
+    });
+
+    it('plays as before without a project, and from an engine that knows no milestones', async () => {
+      const { m, root } = await withProject(['finished', 'activity', 'history']);
+      expect(root.querySelector('[data-timetravel-milestones]')).toBeNull();
+      expect(m.hub.historyCalls).toHaveLength(0);
+      m.hub.capabilities = CAPS;
+      m.app.filter = { ...m.app.filter, fields: {} };
+      await settle();
+      expect(m.hub.historyCalls).toHaveLength(0);
+    });
+
+    it('says that they could not be read, and plays without them', async () => {
+      const { m, root } = await show(CAPS);
+      m.hub.history = () => Promise.reject(new Error('x'));
+      m.app.filter = { ...m.app.filter, fields: { project: ['pub/x'] } };
+      await settle();
+      expect(q(root, '[data-timetravel-events-failed]').getAttribute('role')).toBe('status');
+      expect(q(root, '[data-timetravel-scrubber]')).not.toBeNull();
+    });
+  });
+
   it('says when the history could not be read', async () => {
     const { root } = await show(['finished', 'activity'], true);
     expect(q(root, '[data-timetravel-failed]').getAttribute('role')).toBe('alert');

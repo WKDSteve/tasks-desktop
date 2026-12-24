@@ -42,7 +42,18 @@ export interface Player {
   glide: Glide | null;
   /** In mode `steps`: ms until the next step while playing. */
   untilStep: number;
+  /** Ms the player still stays at a stop (`Stops`) while playing; 0: time runs. */
+  stay: number;
+  /** Playing begins at the first day: a stop on that very day counts, though the head does not run onto it. */
+  begun: boolean;
 }
+
+/** Positions the player holds at for a moment while it plays (a milestone, `timeTravelEffects.ts`), ascending. */
+export interface Stops {
+  at: readonly number[];
+  ms: number;
+}
+export const NO_STOPS: Stops = { at: [], ms: 0 };
 
 export interface PlayerOptions {
   span: number;
@@ -97,6 +108,8 @@ export function createPlayer(opts: PlayerOptions): Player {
     reduced,
     glide: null,
     untilStep: 0,
+    stay: 0,
+    begun: false,
   };
 }
 
@@ -130,12 +143,12 @@ export function play(p: Player): Player {
   if (p.span === 0) return { ...p, playing: false };
   if (p.reduced) return glideTo({ ...p, playing: false }, target(p) + p.width);
   const pos = p.pos >= p.span ? 0 : p.pos;
-  return { ...p, pos, glide: null, playing: true, untilStep: 0 };
+  return { ...p, pos, glide: null, playing: true, untilStep: 0, stay: 0, begun: pos === 0 };
 }
 
 /** Hold: stays where it is, also in the middle of a glide. */
 export function pause(p: Player): Player {
-  return { ...p, playing: false, glide: null };
+  return { ...p, playing: false, glide: null, stay: 0 };
 }
 
 export function toggle(p: Player): Player {
@@ -144,12 +157,12 @@ export function toggle(p: Player): Player {
 
 /** `n` windows forward (negative: back), held, cut at the first day and today. Steps in a row add up. */
 export function step(p: Player, n: number): Player {
-  return glideTo({ ...p, playing: false }, target(p) + n * p.width);
+  return glideTo({ ...p, playing: false, stay: 0 }, target(p) + n * p.width);
 }
 
 /** Jump to a day with a glide (today, first day, a point on the axis), held. */
 export function jump(p: Player, day: number): Player {
-  return glideTo({ ...p, playing: false }, day);
+  return glideTo({ ...p, playing: false, stay: 0 }, day);
 }
 
 export const today = (p: Player): Player => jump(p, p.span);
@@ -157,8 +170,8 @@ export const first = (p: Player): Player => jump(p, 0);
 
 /** The scrubber: straight to the day, no glide, held. */
 export function seek(p: Player, day: number): Player {
-  if (!Number.isFinite(day)) return { ...p, playing: false, glide: null };
-  return { ...p, playing: false, glide: null, pos: clamp(day, 0, p.span) };
+  if (!Number.isFinite(day)) return pause(p);
+  return { ...pause(p), pos: clamp(day, 0, p.span) };
 }
 
 /** A new speed takes effect at once: in `steps` the next step never waits longer than one new beat. */
@@ -185,7 +198,7 @@ export function setLoop(p: Player, loop: boolean): Player {
 /** Reduced motion switched on: a running glide lands at once, `smooth` becomes `steps`, playing holds. */
 export function setReduced(p: Player, reduced: boolean): Player {
   if (!reduced) return { ...p, reduced };
-  return { ...p, reduced, mode: 'steps', playing: false, pos: target(p), glide: null };
+  return { ...p, reduced, mode: 'steps', playing: false, pos: target(p), glide: null, stay: 0 };
 }
 
 /** A new series (the data was loaded again): the position stays, cut at the new end. */
@@ -195,9 +208,24 @@ export function setSpan(p: Player, span: number): Player {
   return { ...p, span: s, pos: clamp(p.pos, 0, s), glide };
 }
 
-/** One frame, `dt` ms after the last one. */
-export function tick(p: Player, dt: number): Player {
+/** One frame, `dt` ms after the last one. While it plays it stays at each of the `stops` for a moment, then runs on. */
+export function tick(p: Player, dt: number, stops: Stops = NO_STOPS): Player {
   const ms = clamp(Number.isFinite(dt) ? dt : 0, 0, MAX_FRAME_MS);
+  if (p.playing && p.stay > ms) return { ...p, stay: p.stay - ms };
+  const next = run({ ...p, stay: 0, begun: false }, ms);
+  if (!p.playing || stops.ms <= 0) return next;
+  const from = p.begun ? p.pos - 1 : p.pos;
+  // the loop began again in this frame: first what lay between the head and the end
+  const again = next.pos < p.pos;
+  const stop = stops.at.find((at) => at > from && at <= (again ? p.span : next.pos));
+  if (stop === undefined) return again && stops.at[0] === 0 ? { ...next, stay: stops.ms } : next;
+  // a glide across the stop is held where it is and ends afterwards
+  const glide = p.glide && !next.glide ? { ...p.glide, elapsed: p.glide.duration } : next.glide;
+  return { ...next, pos: stop, glide, playing: true, stay: stops.ms };
+}
+
+/** One frame of `ms` without a stop. */
+function run(p: Player, ms: number): Player {
   let next: Player = p;
   if (next.glide) {
     const g = next.glide;

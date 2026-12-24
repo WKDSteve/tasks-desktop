@@ -258,3 +258,61 @@ describe('toggle and the series', () => {
     expect(setSpan(createPlayer({ span: 100, pos: 30 }), 200).pos).toBe(30);
   });
 });
+
+describe('stops while it plays (a milestone)', () => {
+  const stops = (...at: number[]) => ({ at, ms: 500 });
+  /** Play to the end (or `max` frames) and note, per day the player stays at, for how many ms. */
+  function stays(p: Player, s: { at: number[]; ms: number }, max = 4000): Map<number, number> {
+    const out = new Map<number, number>();
+    for (let i = 0; i < max && p.playing; i += 1) {
+      p = tick(p, 20, s);
+      if (p.stay > 0) out.set(p.pos, (out.get(p.pos) ?? 0) + 20);
+    }
+    return out;
+  }
+
+  it('stays at each for its time and runs on to the end, smooth and in steps', () => {
+    for (const mode of ['smooth', 'steps'] as const) {
+      const p = play(createPlayer({ span: 20, pos: 0, speed: 8, mode }));
+      expect([...stays(p, stops(0, 5, 14, 20))], mode).toEqual([[0, 500], [5, 500], [14, 500], [20, 500]]);
+    }
+  });
+
+  it('is on the very day while it stays, though a step glides across it, and lands where the step goes', () => {
+    let p = play(createPlayer({ span: 100, pos: 10, width: 7, mode: 'steps' }));
+    while (p.stay === 0) p = tick(p, 20, stops(13));
+    expect(p.pos).toBe(13);
+    while (p.stay > 0 || p.glide) p = tick(p, 20, stops(13));
+    expect(p.pos).toBe(17);
+    expect(p.playing).toBe(true);
+  });
+
+  it('does not stay again where it was held and played on', () => {
+    let p = play(createPlayer({ span: 100, pos: 10 }));
+    while (p.stay === 0) p = tick(p, 20, stops(13));
+    p = pause(p);
+    expect(p.stay).toBe(0);
+    p = tick(play(p), 20, stops(13));
+    expect(p.stay).toBe(0);
+    expect(p.pos).toBeGreaterThan(13);
+  });
+
+  it('meets the first and the last day again in every round of a loop', () => {
+    let p = play(createPlayer({ span: 6, pos: 5, speed: 8, loop: true }));
+    const seen: number[] = [];
+    for (let i = 0; i < 1000 && seen.length < 5; i += 1) {
+      p = tick(p, 20, stops(0, 6));
+      if (p.stay > 0 && seen.at(-1) !== p.pos) seen.push(p.pos);
+    }
+    expect(seen).toEqual([6, 0, 6, 0, 6]);
+  });
+
+  it('holds nothing up that the person does by hand', () => {
+    let p = step(createPlayer({ span: 100, pos: 10 }), 1);
+    while (p.glide) {
+      p = tick(p, 20, stops(13));
+      expect(p.stay).toBe(0);
+    }
+    expect(p.pos).toBe(17);
+  });
+});

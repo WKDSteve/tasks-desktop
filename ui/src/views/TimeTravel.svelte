@@ -29,13 +29,17 @@
     toggle,
     windowAt,
     pause,
+    NO_STOPS,
     type Mode,
     type Player,
   } from '../lib/timeTravel';
   import { followSeries, standOf } from '../lib/timeTravelData';
   import { areaPaths, laneAt, lanesOf, monthsIn, mostOpen, openAt } from '../lib/timeTravelDraw';
+  import { effectOf, milestonesOf, within, type Milestone } from '../lib/timeTravelEffects';
   import { TimeTravelSeries } from '../lib/timeTravelSeries.svelte';
   import type { ActualBar } from '../lib/timelineActual';
+  import type { History, HistoryEvent } from '../lib/contract';
+  import { markHidden } from '../lib/text';
 
   let { app, bars }: { app: App; bars: readonly ActualBar[] } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -69,6 +73,35 @@
       act(player.span === 0 ? createPlayer({ span, speed: player.speed, width: player.width, mode: player.mode, loop: player.loop, reduced: player.reduced }) : followSeries(player, s));
     });
   });
+  // What a special filter adds (`timeTravelEffects.ts`; so far the milestones of a project): the events of the days of
+  // the series, asked once per period, only when the filter plays an animation and the engine says them.
+  const chosen = $derived(app.can('history_events') ? effectOf(app.filter) : null);
+  const period = $derived(series.series ? `${series.series.since}|${series.series.until}` : null);
+  let events = $state.raw<{ period: string; doc: History } | null>(null);
+  let eventsFailed = $state(false);
+  $effect(() => {
+    const asked = period;
+    if (chosen === null || asked === null) return;
+    if (untrack(() => events)?.period === asked) return;
+    const [since = '', until = ''] = asked.split('|');
+    const abort = new AbortController();
+    eventsFailed = false;
+    app.history({ since, until }, abort.signal).then(
+      (doc) => {
+        if (!abort.signal.aborted) events = { period: asked, doc };
+      },
+      () => {
+        if (!abort.signal.aborted) eventsFailed = true;
+      },
+    );
+    return () => abort.abort();
+  });
+  const milestones = $derived.by((): Milestone[] => {
+    const s = series.series;
+    return s && events?.period === period ? milestonesOf(events.doc, chosen, s.since, s.until) : [];
+  });
+  const stops = $derived(chosen && milestones.length > 0 ? { at: milestones.map((m) => m.pos), ms: chosen.effect.holdMs } : NO_STOPS);
+
   // The filter of the list holds the playing (D4): what is shown changes under the head.
   const filterKey = $derived(JSON.stringify(app.filter));
   $effect(() => {
@@ -84,7 +117,7 @@
   function frame(ts: number): void {
     const dt = last === null ? 0 : ts - last;
     last = ts;
-    player = tick(player, dt);
+    player = tick(player, dt, stops);
     draw();
     if (player.playing || player.glide) raf = requestAnimationFrame(frame);
     else {
@@ -149,6 +182,19 @@
   const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
   // Said only while the player holds: a screen reader would talk without end while it plays (D7).
   const quiet = $derived(!player.playing && !player.glide);
+  /** The milestones told of: the one the player stays at while it plays, those of the window while it holds. */
+  const reached = $derived(
+    player.playing ? (player.stay > 0 ? within(milestones, pos, pos) : []) : quiet ? within(milestones, windowDays.from, windowDays.to) : [],
+  );
+  /** A plan or project by its title; a finished one is in no list of the page, so its name is read off its id. */
+  function titleOf(id: string): string {
+    const known = app.snapshot?.plans.find((p) => p.id === id) ?? app.snapshot?.projects?.find((p) => p.id === id);
+    return markHidden(known?.title ?? id.slice(id.indexOf('/') + 1).replaceAll('-', ' '));
+  }
+  const eventText = (e: HistoryEvent): string => t(`timetravel.event.${e.kind}`, { title: titleOf(e.id), phase: markHidden(e.phase ?? '') });
+  const reachedText = $derived(
+    reached.map((m) => t('timetravel.milestone', { day: shortFormat.format(parseDate(dateAt(shown?.since ?? app.today, m.pos)) ?? new Date()), what: m.events.map(eventText).join('; ') })),
+  );
   const said = $derived(
     stand
       ? t('timetravel.said', {
@@ -345,7 +391,14 @@
         <div class="kpi fin"><dt>{t('timetravel.finished')}</dt><dd data-timetravel-finished>{stand?.finished ?? 0}</dd></div>
         <div class="kpi bal"><dt>{t('timetravel.balance')}</dt><dd data-timetravel-balance>{signed(stand?.balance ?? 0)}</dd></div>
       </dl>
-      <p class="sr" aria-live="polite" data-timetravel-said>{quiet ? said : ''}</p>
+      <p class="sr" aria-live="polite" data-timetravel-said>{[...(quiet ? [said] : []), ...reachedText].join(' ')}</p>
+      {#if chosen}
+        <!-- Room of its own from the start: the picture below does not jump when a milestone comes. Read out by the line above. -->
+        <div class="milestones" aria-hidden="true" data-timetravel-milestones={milestones.length}>
+          {#each reachedText as text (text)}<p data-timetravel-reached><span class="gem" aria-hidden="true"></span>{text}</p>{/each}
+        </div>
+        {#if eventsFailed}<p class="note" role="status" data-timetravel-events-failed>{t('timetravel.events_failed')}</p>{/if}
+      {/if}
       {#if shown.whole}<p class="note">{t('timetravel.whole')}</p>{/if}
 
       <div class="stage" bind:clientWidth={stageWidth} aria-hidden="true">
@@ -357,6 +410,16 @@
             <g clip-path="url(#timetravel-clip)"><path class="fill" d={paths.area} /><path class="ln" d={paths.line} /></g>
           </svg>
         {/if}
+        {#each milestones as m (m.pos)}
+          <span
+            class="gem on-axis"
+            class:past={m.pos <= pos}
+            class:now={reached.includes(m)}
+            style:left={pct(m.pos)}
+            style:--grow={chosen?.effect.grow}
+            data-timetravel-gem={m.pos}
+          ></span>
+        {/each}
         <canvas bind:this={canvas} class="lanes" style:height="{laneBox}px" data-timetravel-lanes={lanes.length}></canvas>
         <div class="axis">
           {#each months as m (m.day)}<span class="m" style:left={pct(m.pos)}>{monthFormat.format(parseDate(m.day) ?? new Date())}</span>{/each}
@@ -617,6 +680,49 @@
   .note {
     color: var(--muted);
     margin: 0;
+  }
+  .milestones {
+    min-height: 1.8rem;
+  }
+  .milestones p {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.15rem 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  /* A milestone: a diamond, hollow while it lies ahead of the head, filled once it is reached. */
+  .gem {
+    flex: none;
+    box-sizing: border-box;
+    width: 0.7rem;
+    height: 0.7rem;
+    rotate: 45deg;
+    border: 2px solid var(--ok);
+    background: var(--ok);
+  }
+  .gem.on-axis {
+    position: absolute;
+    top: 4.5rem;
+    margin: -0.35rem 0 0 -0.35rem;
+    z-index: 1;
+    background: var(--surface);
+  }
+  .gem.on-axis.past {
+    background: var(--ok);
+  }
+  .gem.on-axis.now {
+    scale: var(--grow);
+    outline: 2px solid var(--text);
+    outline-offset: 1px;
+  }
+  /* It grows once and stays: nothing blinks. Without motion it is large at once. */
+  @media (prefers-reduced-motion: no-preference) {
+    .gem.on-axis {
+      transition: scale 250ms ease-out;
+    }
   }
   .sr {
     position: absolute;
