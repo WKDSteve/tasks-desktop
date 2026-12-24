@@ -1090,7 +1090,7 @@ and used as described under "In the browser, without installing". Its built file
   (after every green CI run of a push to `main`, on a tag `v*`, or by hand) builds, tests and commits `tasks.html` to the
   public repository `WKDSteve/tasks-web` with the runner's own git credentials (no deploy key); it is opened there with
   `file:///.../tasks-web/tasks.html`. After a CI run it only moves forward (`tools/web-decide.mjs`): a commit the
-  published one already contains (the last commit of tasks-web names it) publishes nothing, and neither does one that
+  published one already contains (the last commit of `tasks.html` there names it) publishes nothing, and neither does one that
   changes nothing under `ui/` or in `engine.lock`.
 - The Node tests need `pnpm install` for wasmoon only where they start the engine (`web/engine.test.mjs`,
   `web/worker-client.test.mjs`); the pieces around it run on Node alone: Node strips the types itself.

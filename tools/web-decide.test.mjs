@@ -1,7 +1,7 @@
 // Tests of tools/web-decide.mjs:  node --test "tools/*.test.mjs"
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -94,4 +94,42 @@ test("the CLI prints the commit it decided on", () => {
     `--green=${ids.page},${ids.docs}`, `--subject=${built("base")}`], { encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, `sha=${ids.docs}\ngo=true\n`);
+});
+
+test("the workflow reads the published commit from the last commit of the page, not of tasks-web", (t) => {
+  // Under Windows the bash of Git, as in web.yml: a plain `bash` may be the one of WSL.
+  const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash";
+  if (process.platform === "win32" && !existsSync(bash)) return t.skip("no bash of Git here");
+  const workflow = readFileSync(join(import.meta.dirname, "..", ".github", "workflows", "web.yml"), "utf8").replaceAll("\r\n", "\n");
+  const step = workflow.slice(workflow.indexOf("- id: published"), workflow.indexOf("- id: green"));
+  const script = /run: \|\n((?: {10}.*\n)+)/.exec(step)?.[1].replace(/^ {10}/gm, "");
+  assert.ok(script, "the step `published` has a script");
+
+  const dir = mkdtempSync(join(tmpdir(), "tasks-web-published-"));
+  try {
+    const web = join(dir, "tasks-web").replaceAll("\\", "/");
+    mkdirSync(web);
+    const inWeb = (...args) => {
+      const run = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+        "-c", "core.hooksPath=/dev/null", ...args], { cwd: web, encoding: "utf8" });
+      assert.equal(run.status, 0, run.stderr);
+    };
+    inWeb("init", "-q", "-b", "main");
+    for (const [file, subject] of [["tasks.html", built("docs")], ["README.md", "docs: how to open the page"]]) {
+      writeFileSync(join(web, file), subject);
+      inWeb("add", file);
+      inWeb("commit", "-q", "-m", subject);
+    }
+    const output = join(dir, "output");
+    const run = spawnSync(bash, ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c",
+      script.replaceAll("https://github.com/WKDSteve/tasks-web", web)],
+    { cwd: web, encoding: "utf8", env: { ...process.env, RUNNER_TEMP: dir.replaceAll("\\", "/"), GITHUB_OUTPUT: output.replaceAll("\\", "/") } });
+    assert.equal(run.status, 0, run.stderr);
+    const subject = /^subject=(.*)$/m.exec(readFileSync(output, "utf8"))?.[1];
+    assert.equal(subject, built("docs"));
+    // And so a green run that changes nothing of the page publishes nothing.
+    assert.equal(decide(repo, ids.rust, subject).go, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
