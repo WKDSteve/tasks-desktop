@@ -55,6 +55,9 @@ pub(crate) fn settle(dir: &Path) {
     ] {
         git(dir, &["config", name, value]);
     }
+    // The git of the hub reads the settings of the person: a test signs nothing with their key.
+    git(dir, &["config", "commit.gpgsign", "false"]);
+    git(dir, &["config", "gpg.format", "openpgp"]);
 }
 
 pub(crate) fn write(dir: &Path, name: &str, text: &str) {
@@ -447,6 +450,66 @@ async fn an_ignored_file_is_not_replaced_when_commits_of_this_machine_move() {
     r.stays(1, Held::Refused).await;
 }
 
+/// A signing program that asks for a passphrase waits for ever: nobody is there to type it.
+#[tokio::test]
+async fn a_signature_that_does_not_come_ends_and_nothing_changes() {
+    let mut r = rig("passphrase");
+    write(&r.vault, "a.nvim/mine.md", "mine\n");
+    commit_all(&r.vault, "mine");
+    r.served(&[(TASK, "two\n")]);
+    let asks = r.dir.join("asks.sh");
+    std::fs::write(&asks, "#!/bin/sh\necho asked > \"$0.ran\"\nsleep 300\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&asks, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    git(&r.vault, &["config", "commit.gpgsign", "true"]);
+    let program = asks.to_string_lossy().replace('\\', "/");
+    git(&r.vault, &["config", "gpg.program", &program]);
+    r.sync = sync(true).with_timing(Timing {
+        sign: Duration::from_secs(20),
+        ..Timing::default()
+    });
+    let begun = std::time::Instant::now();
+    r.stays(1, Held::OwnCommits(1)).await;
+    assert!(begun.elapsed() < Duration::from_secs(200), "it waited");
+    assert!(r.dir.join("asks.sh.ran").exists(), "nothing was asked");
+}
+
+/// Somebody commits after the files have moved and before the branch does. Their commit stays, the files stay, and the
+/// vault counts as changed from then on: nothing more is moved until a person has looked.
+#[tokio::test]
+async fn a_commit_made_while_the_files_move_is_not_dropped() {
+    let r = rig("meanwhile");
+    write(&r.vault, ".gitattributes", "*.slow filter=meanwhile\n");
+    write(&r.vault, "a.nvim/mine.md", "mine\n");
+    commit_all(&r.vault, "mine");
+    r.served(&[("a.nvim/x.slow", "of the server\n"), (TASK, "two\n")]);
+    let theirs = git(
+        &r.vault,
+        &["commit-tree", "-p", "HEAD", "-m", "theirs", "HEAD^{tree}"],
+    );
+    // Git runs this for the new file, while it replaces the files.
+    let smudge = format!("git update-ref refs/heads/main {} && cat", theirs.trim());
+    git(&r.vault, &["config", "filter.meanwhile.smudge", &smudge]);
+    let held = |held| Look::Known {
+        behind: 1,
+        held: Some(held),
+    };
+    assert_eq!(r.round().await, held(Held::Refused));
+    assert_eq!(r.head(), theirs);
+    assert_eq!(read(&r.vault, TASK), "two\n");
+    assert_eq!(read(&r.vault, "a.nvim/mine.md"), "mine\n");
+    r.stays(1, Held::Changed(2)).await;
+    // What the person does then: the files are those of the server, so nothing is left to bring together.
+    commit_all(&r.vault, "looked at");
+    git(&r.vault, &["config", "--unset", "filter.meanwhile.smudge"]);
+    assert_eq!(r.round().await, CURRENT);
+    assert_eq!(read(&r.vault, TASK), "two\n");
+    assert_eq!(read(&r.vault, "a.nvim/mine.md"), "mine\n");
+}
+
 /// The files have moved when the branch cannot be set: they go back, and so do the rows.
 #[tokio::test]
 async fn a_branch_that_cannot_be_set_puts_everything_back() {
@@ -809,6 +872,7 @@ async fn the_job_follows_and_keeps_the_time_of_the_last_answer() {
     let quick = Timing {
         every: Duration::from_millis(100),
         retry: Duration::from_millis(100),
+        ..Timing::default()
     };
     let sync = Arc::new(VaultSync::new(Some(git_program()), true, quick));
     let (out, mut state) = watch::channel(Standing::default());

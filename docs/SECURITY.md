@@ -963,7 +963,10 @@ argument: the route only says what the last look found.
 - **Commits of this machine** the server lacks are made anew upon its newest one in the object store (`merge-tree
   --write-tree`, `commit-tree`); a conflict ends it there, with no file, index or branch changed. Then the files and the
   index move with `read-tree -m -u` (nothing that would replace an ignored file: the hub looks first) and the branch with
-  `update-ref` from its old value, so a commit somebody makes in between is never dropped.
+  `update-ref` from its old value, so a commit somebody makes in between is never dropped. In that case the files and the
+  index stay at the new state while the branch is at the other commit: `git status` shows what came from the server as
+  staged, and the hub counts it as changed and moves nothing until a person has committed or put it back. A program that
+  signs has 30 seconds for a commit; one that waits for a passphrase is ended then, and nothing has changed.
 - **The rows of figures** (`_Telemetry/history/*.jsonl`) may be changed, as the hub writes them. A file of them that the
   server changed too is written first: the rows of the server and each row that exists only here, in the file or in the
   index, under the lock the engine takes for it, as one rename. Then its entry in the index is set to the version of the

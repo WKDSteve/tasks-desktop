@@ -106,13 +106,15 @@ const MAX_OUTPUT: usize = 64 * 1024 * 1024;
 /// How long the move waits for a write of the hub that is under way.
 const WRITE_WAIT: Duration = Duration::from_secs(10);
 
-/// How often the server is asked.
+/// How often the server is asked, and how long a signature is waited for.
 #[derive(Debug, Clone, Copy)]
 pub struct Timing {
     /// Between two looks.
     pub every: Duration,
     /// After a look that did not come to an end, or that found the vault busy.
     pub retry: Duration,
+    /// How long one commit may take to be signed: a program that waits for a passphrase nobody types ends then.
+    pub sign: Duration,
 }
 
 impl Default for Timing {
@@ -120,6 +122,7 @@ impl Default for Timing {
         Self {
             every: Duration::from_secs(3 * 60),
             retry: Duration::from_secs(60),
+            sign: READ_TIME,
         }
     }
 }

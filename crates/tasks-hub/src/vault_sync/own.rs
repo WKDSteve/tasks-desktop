@@ -109,7 +109,7 @@ impl VaultSync {
         self.git_with(
             vault,
             &args,
-            READ_TIME,
+            self.timing.sign,
             letter.message,
             &[
                 ("GIT_AUTHOR_NAME", &letter.name),

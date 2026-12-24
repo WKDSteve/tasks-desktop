@@ -120,6 +120,7 @@ async fn rig(name: &str, timing: Timing) -> Rig {
         let quick = tasks_hub::vault_sync::Timing {
             every: Duration::from_millis(200),
             retry: Duration::from_millis(200),
+            ..tasks_hub::vault_sync::Timing::default()
         };
         let env = Env::from_pairs([("PATH", std::env::var("PATH").unwrap())]);
         Arc::new(tasks_hub::vault_sync::VaultSync::from_env(&env).with_timing(quick))
