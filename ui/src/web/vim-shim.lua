@@ -806,10 +806,15 @@ end
 -- ── file descriptors over the VM's file system ─────────────────────────────────
 -- libuv hands out numbers; here a number stands for a Lua file of the VM's in-memory file system (`io.open` works on
 -- it byte for byte). What the engine's writes use: open ("r", "wx", "w", "a", their "+" forms), read, write, fsync,
--- close, and copyfile. A flag given as a number is refused by name, not guessed.
+-- close, and copyfile; and of `lib.nvim.fs.read_bounded`: open for reading by number, and fstat. Any other flag given as
+-- a number is refused by name, not guessed.
 
 local fds = {}
 local next_fd = 3
+
+-- The flags of an open by number. Only what reads: a flag that is absent here is absent in libuv on some system too
+-- (`O_NONBLOCK` on Windows), so who asks has a way without it.
+uv.constants = { O_RDONLY = 0 }
 
 local function uv_error(code, text, path)
   return nil, code .. ": " .. text .. ": " .. tostring(path), code
@@ -849,7 +854,7 @@ local OPEN_MODES = {
 function uv.fs_open(path, flags, _mode, callback)
   assert(callback == nil, "uv.fs_open: callbacks are not available in the browser")
   assert(type(path) == "string", "uv.fs_open: the path must be a string")
-  local mode = type(flags) == "string" and OPEN_MODES[flags]
+  local mode = OPEN_MODES[flags == uv.constants.O_RDONLY and "r" or flags]
   assert(mode, "uv.fs_open: unsupported flags " .. tostring(flags))
   local st = stat(path)
   if mode.excl and st then
@@ -874,6 +879,18 @@ end
 
 local function bad_fd()
   return nil, "EBADF: bad file descriptor", "EBADF"
+end
+
+-- The state of the file behind a descriptor. It is asked by its path: the VM runs one call at a time, so nothing takes the
+-- place of the file while it is open.
+function uv.fs_fstat(fd, callback)
+  assert(callback == nil, "uv.fs_fstat: callbacks are not available in the browser")
+  local f = fds[fd]
+  if not f then
+    return bad_fd()
+  end
+  f.fh:flush()
+  return uv.fs_stat(f.path)
 end
 
 -- A negative or missing offset means "where the file is now", as in libuv.

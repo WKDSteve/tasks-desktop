@@ -407,6 +407,20 @@ case("fd.missing", function()
   return { fd, word(err), code }
 end)
 
+case("fd.fstat", function()
+  local path = fresh()
+  local fd = uv.fs_open(path, "w", 420)
+  uv.fs_write(fd, "0123456789", 0)
+  uv.fs_close(fd)
+  fd = uv.fs_open(path, uv.constants.O_RDONLY, 438)
+  local st = uv.fs_fstat(fd)
+  local head = uv.fs_read(fd, 4, 0)
+  uv.fs_close(fd)
+  local gone = { uv.fs_fstat(fd) }
+  os.remove(path)
+  return { st.type, st.size, head, gone[1] == nil, word(gone[2]), gone[3] }
+end)
+
 case("fd.truncate", function()
   local path = fresh()
   local fd = uv.fs_open(path, "w", 420)
