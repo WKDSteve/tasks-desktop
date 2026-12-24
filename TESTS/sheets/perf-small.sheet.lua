@@ -22,6 +22,9 @@
 --   ui: ...               the same as a person does it, from the click to what the page shows: a new task through the
 --                         capture dialog, a status changed in the detail, a board with a picture closed (saved), and
 --                         the longest time the page could not run anything while that board was saved
+--   engine anew: ...      the engine started anew on the vault it has read (its parses kept on disk), then the page
+--                         loaded again on Today: the restart, and from the navigation to the first figure of what was
+--                         finished and of the balance in the tile
 -- The real vault and the installed app are compared by hand: tasks-desktop/abnahme-startzeit-und-whiteboard-speichern-am-echten-vault.
 local ID = "tasks-desktop.perf-small"
 local APP = "perf-hub-small"
@@ -661,6 +664,51 @@ local sheet = {
       },
       travel("1"),
       travel("8"),
+      -- a new engine on a vault that was read before: the engine started anew (what the button "Restart engine" does; a
+      -- sheet cannot start the hub itself again), which takes the parses the last one kept on disk, and the page loaded
+      -- again on Today at once: how long until the tile shows its first figures. Last, since it takes the helpers away.
+      {
+        measure = [==[(async () => {
+        const p = window.__perf;
+        const t = performance.now();
+        const d = await p.req('/api/tasks/control', { action: 'restart_engine' });
+        const took = performance.now() - t;
+        if (!d.engine.ready) throw new Error('the new engine is not ready: ' + JSON.stringify(d));
+        location.hash = '#view=today';
+        setTimeout(() => location.reload(), 0);
+        return took;
+      })()]==],
+        name = "engine anew - control answered",
+        unit = "ms",
+        max = HANG,
+      },
+      {
+        -- Each figure is noted the first time it is there (a dash stands for it until then).
+        wait = [==[(() => {
+          if (window.__perf !== undefined) return false;
+          const s = (window.__figures ??= {});
+          const now = performance.now();
+          const text = (f) =>
+            (document.querySelector('section[data-tile="daily"] li[data-figure="' + f + '"] .num')?.textContent ?? '').trim();
+          if (s.finished === undefined && /^(≥ )?\d+$/.test(text('finished'))) s.finished = now;
+          if (s.balance === undefined && /^(≥ )?[+-]?\d+$/.test(text('balance'))) s.balance = now;
+          return s.finished !== undefined && s.balance !== undefined;
+        })()]==],
+        timeout = START,
+        note = "the tile Today of the page loaded again shows what was finished and the balance",
+      },
+      {
+        measure = "window.__figures.finished",
+        name = "engine anew - tile Today finished",
+        unit = "ms",
+        max = START,
+      },
+      {
+        measure = "window.__figures.balance",
+        name = "engine anew - tile Today balance",
+        unit = "ms",
+        max = START,
+      },
     }
   ),
 }
