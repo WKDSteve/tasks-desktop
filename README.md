@@ -782,6 +782,13 @@ everything*. Its `cover` stands in its head. The page reads each image with the 
   project), never the page's; the path is plain and below `assets/`, also after every link is followed; a picture is at
   most 20 MB, a drawing 2 MB (`413 too_large`). `404 no_asset`: none; not for a paired phone (`403 not_for_devices`).
   The web variant answers the same route by reading the file from the chosen folder.
+- `GET /api/tasks/media?kind=&id=&file=assets/...`: a recording of such an item (`mp4`, `m4v`, `mov`, `webm`, `mkv`,
+  `ogv`; `m4a`, `mp3`, `aac`, `ogg`, `oga`, `opus`, `wav`, `flac`, `weba`), found under the same rules. It is read in
+  parts: `Range: bytes=<from>-` answers `206` with at most 4 MiB from there (`Content-Range` says which bytes and how
+  many there are), so any place of a long video can be read without the rest. Without a range only a file of at most
+  4 MiB is answered (`413 range_needed`); a range behind the end is `416 bad_range`. `ETag` is the version (size and
+  time of change), `If-Range` and `If-None-Match` count. `404 no_media`: none; not for a paired phone. The page plays
+  no recording yet, and the web variant has no such route.
 
 **Making a meeting in the interface.** *New meeting ...* in the *Project* menu, *New meeting* in the command palette
 (`Ctrl+K`, for the task that is selected) and the button *New meeting* in the section *Meetings* of a task's detail (the

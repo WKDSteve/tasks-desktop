@@ -403,6 +403,10 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
             "GET",
             "/api/tasks/asset?kind=task&id=alpha.nvim/t1&file=assets/x.png",
         ),
+        (
+            "GET",
+            "/api/tasks/media?kind=task&id=alpha.nvim/t1&file=assets/x.mp4",
+        ),
         ("POST", "/api/tasks/meeting_parse"),
         ("POST", "/api/tasks/board"),
         // an entry of a checklist made a task of another vault: no vault reaches a phone this way
@@ -1919,6 +1923,7 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
         "second-wall",
         vec![
             "asset",
+            "media",
             "report_file",
             "report_file_reveal",
             "code_open",
@@ -1935,6 +1940,11 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
         (
             "GET",
             "/api/tasks/asset?kind=task&id=alpha.nvim/t1&file=assets/x.png",
+            "",
+        ),
+        (
+            "GET",
+            "/api/tasks/media?kind=task&id=alpha.nvim/t1&file=assets/x.mp4",
             "",
         ),
         (

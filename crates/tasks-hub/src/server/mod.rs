@@ -71,6 +71,7 @@ mod events;
 mod history;
 mod learn;
 mod mail;
+mod media;
 mod meetings;
 mod paths;
 mod push;
@@ -476,6 +477,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("checklist"), get(self::checklists::checklist))
         // The image files below `assets/` of a task, plan, project, path or meeting (concept "Lernplan" 11.3, E12).
         .route(&r("asset"), get(self::assets::asset))
+        .route(&r("media"), get(self::media::media))
         // The learning paths (concept "Lernplan" 11.3): the open paths, one path with its tree; the writes are `ops`.
         .route(&r("paths"), get(self::paths::paths))
         .route(&r("path"), get(self::paths::path))

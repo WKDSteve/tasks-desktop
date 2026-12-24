@@ -78,6 +78,29 @@ pub fn content_type(file: &str) -> Option<&'static str> {
     })
 }
 
+/// The media type of a recording (a video or a sound) by its kind; `None`: not one the page may play. A `.webm` in
+/// `assets/audio/` is a sound (what the page records there), anywhere else a video. Only kinds an upload may have.
+#[must_use]
+pub fn media_type(file: &str) -> Option<&'static str> {
+    let ext = file.rsplit_once('.')?.1.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "webm" if file.starts_with("assets/audio/") => "audio/webm",
+        "webm" => "video/webm",
+        "mp4" | "m4v" => "video/mp4",
+        "mov" => "video/quicktime",
+        "mkv" => "video/x-matroska",
+        "ogv" => "video/ogg",
+        "weba" => "audio/webm",
+        "m4a" => "audio/mp4",
+        "mp3" => "audio/mpeg",
+        "aac" => "audio/aac",
+        "ogg" | "oga" | "opus" => "audio/ogg",
+        "wav" => "audio/wav",
+        "flac" => "audio/flac",
+        _ => return None,
+    })
+}
+
 /// Why an asset is not handed on.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -97,6 +120,99 @@ pub fn valid_asset_path(file: &str) -> bool {
         && content_type(file).is_some()
 }
 
+/// A plain path below `assets/`: plain parts only, a kind the page may play.
+#[must_use]
+pub fn valid_media_path(file: &str) -> bool {
+    file.starts_with("assets/")
+        && crate::meetings::plain_relative(file)
+        && media_type(file).is_some()
+}
+
+/// The recording `rel` of the container whose file is `container_file`, checked like an image ([`resolve`]): the path
+/// of the file on disk and its media type. It has no limit of size: it is read in parts ([`part_of`]).
+///
+/// # Errors
+///
+/// [`Refusal`] when the address is not plain or the file is not one of the container's own.
+pub fn resolve_media(
+    vault: &Path,
+    container_file: &str,
+    rel: &str,
+) -> Result<(PathBuf, &'static str), Refusal> {
+    let kind = media_type(rel)
+        .filter(|_| valid_media_path(rel))
+        .ok_or(Refusal::BadPath)?;
+    Ok((own_file(vault, container_file, rel)?, kind))
+}
+
+/// The most bytes of a recording one answer carries: they are held in memory while they are sent.
+pub const MAX_PART_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Which bytes of a recording an answer carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// All of it (`200`): it was asked for without a range, and it is small enough.
+    Whole,
+    /// `len` bytes from `start` (`206`), at most [`MAX_PART_BYTES`]: maybe fewer than were asked for.
+    Bytes { start: u64, len: u64 },
+    /// The range begins behind the end of the file (`416`).
+    Outside,
+    /// Asked for without a range, and larger than one answer carries.
+    RangeNeeded,
+}
+
+/// What a request with this `Range` header gets of a file of `size` bytes (RFC 9110, 14.2). One range of bytes counts;
+/// a header that is none (another unit, several ranges, no numbers, an end before its start) is ignored, as the RFC
+/// asks, so the request is one for the whole file. A long range is answered with its first part only (15.3.7 allows
+/// it; `Content-Range` says which), so an answer never holds more than [`MAX_PART_BYTES`].
+#[must_use]
+pub fn part_of(range: Option<&str>, size: u64) -> Part {
+    let whole = if size <= MAX_PART_BYTES {
+        Part::Whole
+    } else {
+        Part::RangeNeeded
+    };
+    let Some((first, last)) = range
+        .and_then(|r| r.trim().split_once('='))
+        .filter(|(unit, _)| unit.eq_ignore_ascii_case("bytes"))
+        .and_then(|(_, set)| set.trim().split_once('-'))
+    else {
+        return whole;
+    };
+    let digits = |t: &str| t.bytes().all(|b| b.is_ascii_digit());
+    if !digits(first) || !digits(last) || (first.is_empty() && last.is_empty()) {
+        return whole;
+    }
+    // A number past u64 is a place behind the end of any file.
+    let number = |t: &str| t.parse::<u64>().unwrap_or(u64::MAX);
+    let (start, end) = if first.is_empty() {
+        // the last n bytes
+        let n = number(last).min(size);
+        if n == 0 {
+            return Part::Outside;
+        }
+        (size - n, size)
+    } else {
+        let start = number(first);
+        if !last.is_empty() && number(last) < start {
+            return whole;
+        }
+        if start >= size {
+            return Part::Outside;
+        }
+        let end = if last.is_empty() {
+            size
+        } else {
+            number(last).saturating_add(1).min(size)
+        };
+        (start, end)
+    };
+    Part::Bytes {
+        start,
+        len: (end - start).min(MAX_PART_BYTES),
+    }
+}
+
 /// The file `rel` of the container whose file is `container_file` (relative to the vault), checked: the path of the
 /// file on disk and its media type.
 ///
@@ -112,6 +228,23 @@ pub fn resolve(
         return Err(Refusal::BadPath);
     }
     let kind = content_type(rel).ok_or(Refusal::BadPath)?;
+    let path = own_file(vault, container_file, rel)?;
+    let size = std::fs::metadata(&path)
+        .map_err(|_| Refusal::Missing)?
+        .len();
+    let limit = if kind == "image/svg+xml" {
+        MAX_SVG_BYTES
+    } else {
+        MAX_RASTER_BYTES
+    };
+    if size > limit {
+        return Err(Refusal::TooLarge);
+    }
+    Ok((path, kind))
+}
+
+/// The file `rel` (a plain path below `assets/`) on disk, when it is one of the container's own.
+fn own_file(vault: &Path, container_file: &str, rel: &str) -> Result<PathBuf, Refusal> {
     if !crate::meetings::plain_relative(container_file) {
         return Err(Refusal::Missing);
     }
@@ -128,18 +261,7 @@ pub fn resolve(
     if !path.starts_with(&assets) {
         return Err(Refusal::Missing);
     }
-    let size = std::fs::metadata(&path)
-        .map_err(|_| Refusal::Missing)?
-        .len();
-    let limit = if kind == "image/svg+xml" {
-        MAX_SVG_BYTES
-    } else {
-        MAX_RASTER_BYTES
-    };
-    if size > limit {
-        return Err(Refusal::TooLarge);
-    }
-    Ok((path, kind))
+    Ok(path)
 }
 
 #[cfg(test)]
@@ -255,6 +377,101 @@ mod tests {
             resolve(&v.0, FILE, "assets/big.svg"),
             Err(Refusal::TooLarge)
         );
+    }
+
+    #[test]
+    fn a_recording_below_assets_is_handed_on_whatever_its_size_and_nothing_else() {
+        let v = vault("media");
+        let task = v.0.join("a").join("ROADMAP").join("tasks").join("t");
+        std::fs::create_dir_all(task.join("assets").join("videos")).unwrap();
+        let film = task.join("assets").join("videos").join("call.mp4");
+        std::fs::File::create(&film)
+            .unwrap()
+            .set_len(MAX_RASTER_BYTES + 1)
+            .unwrap();
+        std::fs::write(task.join("outside.mp4"), "x").unwrap();
+        let (path, kind) = resolve_media(&v.0, FILE, "assets/videos/call.mp4").unwrap();
+        assert!(path.ends_with("call.mp4"));
+        assert_eq!(kind, "video/mp4");
+        for rel in [
+            "outside.mp4",
+            "assets/../outside.mp4",
+            "/assets/videos/call.mp4",
+            "assets\\videos\\call.mp4",
+            "assets/images/x.svg",
+            "assets/notes.txt",
+            "assets/videos/call.html",
+        ] {
+            assert_eq!(
+                resolve_media(&v.0, FILE, rel),
+                Err(Refusal::BadPath),
+                "{rel}"
+            );
+        }
+        assert_eq!(
+            resolve_media(&v.0, FILE, "assets/videos/none.mp4"),
+            Err(Refusal::Missing)
+        );
+        assert_eq!(
+            resolve(&v.0, FILE, "assets/videos/call.mp4"),
+            Err(Refusal::BadPath),
+            "a recording is no image"
+        );
+    }
+
+    #[test]
+    fn a_webm_is_a_sound_only_where_the_sounds_lie() {
+        for (file, kind) in [
+            ("assets/audio/note.webm", Some("audio/webm")),
+            ("assets/videos/call.webm", Some("video/webm")),
+            ("assets/call.WEBM", Some("video/webm")),
+            ("assets/audio/note.m4a", Some("audio/mp4")),
+            ("assets/audio/note.mp3", Some("audio/mpeg")),
+            ("assets/a.png", None),
+            ("assets/a.html", None),
+            ("assets/a", None),
+        ] {
+            assert_eq!(media_type(file), kind, "{file}");
+        }
+    }
+
+    #[test]
+    fn a_range_is_read_as_the_rfc_says_and_never_longer_than_one_part() {
+        let bytes = |start, len| Part::Bytes { start, len };
+        for (range, part) in [
+            (None, Part::Whole),
+            (Some("bytes=0-"), bytes(0, 100)),
+            (Some("bytes=0-0"), bytes(0, 1)),
+            (Some("bytes=10-19"), bytes(10, 10)),
+            (Some("Bytes=10-19"), bytes(10, 10)),
+            (Some("bytes=90-500"), bytes(90, 10)),
+            (Some("bytes=99-"), bytes(99, 1)),
+            (Some("bytes=-10"), bytes(90, 10)),
+            (Some("bytes=-500"), bytes(0, 100)),
+            (Some("bytes=0-99999999999999999999999"), bytes(0, 100)),
+            (Some("bytes=100-"), Part::Outside),
+            (Some("bytes=99999999999999999999999-"), Part::Outside),
+            (Some("bytes=-0"), Part::Outside),
+            // none of these is one range of bytes: ignored
+            (Some("bytes=20-10"), Part::Whole),
+            (Some("bytes=0-1,5-9"), Part::Whole),
+            (Some("bytes=-"), Part::Whole),
+            (Some("bytes=a-b"), Part::Whole),
+            (Some("bytes=+1-5"), Part::Whole),
+            (Some("lines=1-5"), Part::Whole),
+            (Some("bytes"), Part::Whole),
+            (Some(""), Part::Whole),
+        ] {
+            assert_eq!(part_of(range, 100), part, "{range:?}");
+        }
+        let large = 3 * MAX_PART_BYTES;
+        assert_eq!(part_of(None, large), Part::RangeNeeded);
+        assert_eq!(part_of(Some("bytes=0-1,5-9"), large), Part::RangeNeeded);
+        assert_eq!(part_of(Some("bytes=5-"), large), bytes(5, MAX_PART_BYTES));
+        assert_eq!(part_of(Some("bytes=-1"), large), bytes(large - 1, 1));
+        assert_eq!(part_of(None, 0), Part::Whole);
+        assert_eq!(part_of(Some("bytes=0-"), 0), Part::Outside);
+        assert_eq!(part_of(Some("bytes=-5"), 0), Part::Outside);
     }
 
     #[test]

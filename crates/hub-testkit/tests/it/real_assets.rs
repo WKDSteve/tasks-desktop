@@ -1,6 +1,7 @@
 //! The image files of a container (`asset`) against the real engine, over a copy of the fixture vault: a task, a plan,
 //! a learning path and a meeting in their folder form hand on the images below their `assets/`, sealed, and nothing
-//! else: not a file outside `assets/`, not a link out of it, not a container without a folder, not a phone.
+//! else: not a file outside `assets/`, not a link out of it, not a container without a folder, not a phone. The
+//! recordings there (`media`) are handed on in parts, under the same rules.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ use hub_testkit::engine_home::{engine_env, settle};
 use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
+use tasks_hub::assets::MAX_PART_BYTES;
 use tasks_hub::classes::{AreaPolicy, Class, Entry};
 use tasks_hub::config::{Env, FileConfig, TasksSettings};
 use tasks_hub::discovery::{discover, SetupProblem};
@@ -125,13 +127,18 @@ impl Hub {
 
     /// `get_bytes`, with `If-None-Match: <tag>` when a tag is given.
     async fn get_bytes_if(&self, path: &str, tag: Option<&str>) -> (String, Vec<u8>) {
+        let condition = tag.map_or(String::new(), |t| format!("If-None-Match: {t}\r\n"));
+        self.get_bytes_with(path, &condition).await
+    }
+
+    /// `get_bytes`, with more header lines, each ended with a line break.
+    async fn get_bytes_with(&self, path: &str, lines: &str) -> (String, Vec<u8>) {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", self.port))
             .await
             .unwrap();
-        let condition = tag.map_or(String::new(), |t| format!("If-None-Match: {t}\r\n"));
         let request = format!(
-            "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: {}\r\nOrigin: {}\r\n{condition}Connection: close\r\n\r\n",
+            "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: {}\r\nOrigin: {}\r\n{lines}Connection: close\r\n\r\n",
             self.port, self.session, self.origin
         );
         stream.write_all(request.as_bytes()).await.unwrap();
@@ -230,6 +237,142 @@ fn folderize(vault: &Path, rel: &str, assets: &[(&str, &[u8])]) -> PathBuf {
     folder
 }
 
+/// The value of a header of an answer.
+fn header_of(head: &str, name: &str) -> Option<String> {
+    head.lines().find_map(|l| {
+        let (key, value) = l.split_once(':')?;
+        key.eq_ignore_ascii_case(name)
+            .then(|| value.trim().to_owned())
+    })
+}
+
+/// The recordings of a task (`GET /api/tasks/media`): `task` is its folder, `film` the bytes of its video.
+async fn recordings_come_in_parts(hub: &Hub, task: &Path, film: &[u8]) {
+    let video = "/api/tasks/media?kind=task&id=lib.nvim/alpha&file=assets/videos/call.mp4";
+    let sound = "/api/tasks/media?kind=task&id=lib.nvim/alpha&file=assets/audio/note.webm";
+    let size = film.len();
+
+    // What a player asks first: everything from the start. It gets the first part, and the whole length.
+    let (head, body) = hub.get_bytes_with(video, "Range: bytes=0-\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 206"), "{head}");
+    let part = usize::try_from(MAX_PART_BYTES).unwrap();
+    assert_eq!(body.len(), part, "one part, not all of it");
+    assert!(body == film[..part], "the bytes of the start");
+    assert_eq!(
+        header_of(&head, "content-range"),
+        Some(format!("bytes 0-{}/{size}", part - 1))
+    );
+    assert_eq!(header_of(&head, "accept-ranges").as_deref(), Some("bytes"));
+    assert_eq!(
+        header_of(&head, "content-type").as_deref(),
+        Some("video/mp4")
+    );
+    assert_eq!(
+        header_of(&head, "content-disposition").as_deref(),
+        Some("inline; filename=\"call.mp4\"")
+    );
+    let lower = head.to_ascii_lowercase();
+    assert!(lower.contains("x-content-type-options: nosniff"), "{head}");
+    assert!(
+        lower.contains("content-security-policy: default-src 'none'"),
+        "{head}"
+    );
+    assert!(lower.contains("cache-control: no-store"), "{head}");
+    let tag = header_of(&head, "etag").expect("a tag");
+
+    // Then on from there, of the same version, up to the end; and a place in the middle.
+    let (head, rest) = hub
+        .get_bytes_with(
+            video,
+            &format!("Range: bytes={part}-\r\nIf-Range: {tag}\r\n"),
+        )
+        .await;
+    assert!(head.starts_with("HTTP/1.1 206"), "{head}");
+    assert!(rest == film[part..], "the rest");
+    let (head, middle) = hub
+        .get_bytes_with(video, "Range: bytes=1000-1009\r\n")
+        .await;
+    assert!(head.starts_with("HTTP/1.1 206"), "{head}");
+    assert_eq!(middle, film[1000..1010]);
+
+    // Too large for one answer without a range, or with one that counts for another version only.
+    for lines in [
+        String::new(),
+        "Range: bytes=0-9\r\nIf-Range: \"m1-1\"\r\n".to_owned(),
+    ] {
+        let (head, _) = hub.get_bytes_with(video, &lines).await;
+        assert!(head.starts_with("HTTP/1.1 413"), "{lines}: {head}");
+    }
+    let (head, _) = hub
+        .get_bytes_with(video, &format!("Range: bytes={size}-\r\n"))
+        .await;
+    assert!(head.starts_with("HTTP/1.1 416"), "{head}");
+    assert_eq!(
+        header_of(&head, "content-range"),
+        Some(format!("bytes */{size}"))
+    );
+
+    // A small one comes whole without a range; the version the asker holds is not sent again, a changed one is.
+    let (head, body) = hub.get_bytes(sound).await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert_eq!(
+        header_of(&head, "content-type").as_deref(),
+        Some("audio/webm")
+    );
+    assert_eq!(body, b"0123456789");
+    let first = header_of(&head, "etag").expect("a tag");
+    let (head, body) = hub.get_bytes_if(sound, Some(&first)).await;
+    assert!(head.starts_with("HTTP/1.1 304"), "{head}");
+    assert!(body.is_empty());
+    std::fs::write(task.join("assets").join("audio").join("note.webm"), "other").unwrap();
+    let (head, body) = hub.get_bytes_if(sound, Some(&first)).await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert_eq!(body, b"other");
+
+    // Nothing else: no picture, nothing outside assets/, no container without a folder, no way up.
+    for (query, code) in [
+        ("kind=task&id=lib.nvim/alpha&file=assets/none.mp4", 404),
+        (
+            "kind=task&id=lib.nvim/beta&file=assets/videos/call.mp4",
+            404,
+        ),
+        ("kind=task&id=lib.nvim/alpha&file=outside.mp4", 400),
+        (
+            "kind=task&id=lib.nvim/alpha&file=assets/../outside.mp4",
+            400,
+        ),
+        ("kind=task&id=lib.nvim/alpha&file=assets/p.png", 400),
+        ("kind=task&id=../x&file=assets/videos/call.mp4", 400),
+    ] {
+        let (head, _) = hub.get_bytes(&format!("/api/tasks/media?{query}")).await;
+        assert!(
+            head.starts_with(&format!("HTTP/1.1 {code}")),
+            "{query}: {head}"
+        );
+    }
+    // The images are asked by their own route: it gives no recording.
+    let (head, _) = hub
+        .get_bytes("/api/tasks/asset?kind=task&id=lib.nvim/alpha&file=assets/videos/call.mp4")
+        .await;
+    assert!(head.starts_with("HTTP/1.1 400"), "{head}");
+    let link = task.join("assets").join("out.mp4");
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_file(task.join("outside.mp4"), &link);
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(task.join("outside.mp4"), &link);
+    if made.is_ok() {
+        let (head, _) = hub
+            .get_bytes("/api/tasks/media?kind=task&id=lib.nvim/alpha&file=assets/out.mp4")
+            .await;
+        assert!(
+            head.starts_with("HTTP/1.1 404"),
+            "a link out of assets/: {head}"
+        );
+    } else {
+        println!("n/a  this account may not make links");
+    }
+}
+
 #[tokio::test]
 async fn the_images_below_assets_of_a_container_are_handed_on_sealed_and_nothing_else() {
     let dir = Scratch::new("real-assets");
@@ -238,10 +381,17 @@ async fn the_images_below_assets_of_a_container_are_handed_on_sealed_and_nothing
     let home = Scratch::new("real-assets-home");
     let roadmap = "lib.nvim/ROADMAP";
     let png: &[u8] = b"\x89PNG\r\n\x1a\nnot really";
+    // A recording larger than one answer: every byte says where it stands.
+    let film: Vec<u8> = (0..MAX_PART_BYTES as usize + 1000)
+        .map(|i| (i % 251) as u8)
+        .collect();
     let task = folderize(
         &vault,
         &format!("{roadmap}/tasks/alpha.md"),
         &[
+            ("assets/videos/call.mp4", &film),
+            ("assets/audio/note.webm", b"0123456789"),
+            ("outside.mp4", b"not an asset"),
             ("assets/images/evil.svg", EVIL_SVG.as_bytes()),
             ("assets/p.png", png),
             ("notes.txt", b"not an asset"),
@@ -351,6 +501,8 @@ async fn the_images_below_assets_of_a_container_are_handed_on_sealed_and_nothing
         );
         assert_eq!(body, bytes, "{query}");
     }
+
+    recordings_come_in_parts(&hub, &task, &film).await;
 
     // A file replaced by hand under the same name is no event of the vault: the page asks again with the tag it holds.
     // The same bytes answer 304 (no body); other bytes of the same length (a copy may keep the old time of the file)

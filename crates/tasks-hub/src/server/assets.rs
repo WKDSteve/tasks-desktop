@@ -62,6 +62,19 @@ pub(super) fn decoded_file(raw: &str) -> Option<String> {
 /// The query of `asset`: the owner, its id and the path below `assets/`; `Err`: why it is refused. `file` alone is
 /// percent-decoded (`decoded_file`); `kind` and `id` stay plain text (`parse_query`).
 pub(super) fn asset_request(query: Option<&str>) -> Result<(Owner, String, String), &'static str> {
+    file_request(
+        query,
+        assets::valid_asset_path,
+        "file is an image below assets/",
+    )
+}
+
+/// The query of a route that hands on a file of a container: `valid` judges its path, `why` says what it must be.
+pub(super) fn file_request(
+    query: Option<&str>,
+    valid: fn(&str) -> bool,
+    why: &'static str,
+) -> Result<(Owner, String, String), &'static str> {
     let mut file_raw = None;
     let mut rest = Vec::new();
     for pair in query.unwrap_or("").split('&').filter(|p| !p.is_empty()) {
@@ -87,15 +100,19 @@ pub(super) fn asset_request(query: Option<&str>) -> Result<(Owner, String, Strin
         .ok_or("id must be <area>/<slug>")?;
     let file = file_raw
         .and_then(decoded_file)
-        .filter(|f| assets::valid_asset_path(f))
-        .ok_or("file is an image below assets/")?;
+        .filter(|f| valid(f))
+        .ok_or(why)?;
     Ok((owner, id, file))
 }
 
 /// The file of the container relative to the vault, when it is in its folder form; `Ok(None)`: it has no folder (or
 /// is not there); `Err`: the answer to send (the engine failed).
 #[allow(clippy::result_large_err)]
-async fn container_file(st: &Shared, owner: Owner, id: &str) -> Result<Option<String>, Response> {
+pub(super) async fn container_file(
+    st: &Shared,
+    owner: Owner,
+    id: &str,
+) -> Result<Option<String>, Response> {
     let entry_file = |doc: &serde_json::Value, key: &str| {
         let entry = &doc[key];
         (entry["id"] == id && entry["folder"] == true)

@@ -1335,7 +1335,7 @@ Retrieval. The hub hands out only these: `asset` (an image kind or the strokes o
 hub's own PNG, or an SVG with the same seal), `meeting/transcript` (text, sealed), and `meeting/ics` (`Content-Disposition: attachment`, `text/calendar`,
 `nosniff`, sealed), and `report_file` (a file a report names, below). A file with another ending (a PDF, an archive) is
 never served by the others: the vault is read by the engine or
-the person's own programs. The upload folder is never served.
+the person's own programs. The upload folder is never served. A recording is handed on by `media` alone (below).
 
 The web variant (`ui/src/web`) has no hub and no upload: it writes into the folder the person chose, and is not part of
 this section (WSEC-06).
@@ -1423,6 +1423,23 @@ are given back when the view goes (`URL.revokeObjectURL`). The browser tests put
 `onload`, a `foreignObject` with a frame, an image of another host) as an asset and check that nothing of it runs and
 that the page asks no other host, in the app and in the web variant (Chrome, Firefox, WebKit). The web variant reads
 the file from the chosen folder, part by part by its exact name, with the same checks and limits.
+
+## Recordings of an item (`GET /api/tasks/media`)
+
+The videos and sounds below `assets/` of an item, behind a session like every data route (in the security matrix) and
+not released for a paired phone (guard and handler, `403 not_for_devices`). The query, the folder and the checks before
+and after every link is followed are those of the images above (`file_request`, `container_file`, `own_file`); only the
+kinds differ (`assets::media_type`, the endings an upload may have), so neither route hands on a file of the other.
+The answer has the media type of the ending, `nosniff`, the seal of an image and `no-store`.
+
+A recording has no limit of size, an answer has: at most 4 MiB (`MAX_PART_BYTES`), read into memory and sent, whatever
+the `Range` asks for. A request without a range (or with one that is not a single range of bytes) is answered only when
+the file fits (`413 range_needed`), so no request makes the hub read a video of some GiB. Size, version and bytes come
+from one open file; a file cut short while it is read is no answer. The version (`ETag`) is the size and the time of
+change, not a digest, which would read the whole file for every part.
+
+The address carries no key: as for the images, a request without the session header gets nothing, so an address put
+into `<video src>` or opened in a tab shows nothing.
 
 
 ## An SVG of one's own (the mark before the length in the calendar)
