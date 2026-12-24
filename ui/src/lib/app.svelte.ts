@@ -119,7 +119,7 @@ export interface AnswerView {
 import { indexOfLinks, touchedAreas } from './cross';
 import { planProjects, projectOfTask, projectsOf, type ClosePreview, type Project } from './projects';
 import { parseCompareSort, serializeCompareSort, type CompareSort } from './planCompare';
-import { cleanClaimName, agentNews, claimStep, shownStatus, validClaim, type AgentNews } from './claims';
+import { cleanClaimName, agentNews, asClaimant, claimStep, shownStatus, validClaim, type AgentNews } from './claims';
 
 /** How the plan view draws: the stages or the graph of a plan, or the plans compared. */
 export type PlanDisplay = 'stages' | 'graph' | 'compare';
@@ -3314,7 +3314,7 @@ export class App {
     const { promise, resolve: settle } = Promise.withResolvers<void>();
     this.settling = promise;
     try {
-      const result = await this.env.hub.ops({ client_op_id: this.opId(), ops });
+      const result = await this.env.hub.ops({ client_op_id: this.opId(), ops: asClaimant(ops, this.tasks, this.claimName) });
       this.answering = false;
       const refused = conflictsOf(ops, result, Date.now(), opts.tags);
       this.conflictsState.add(refused);
@@ -3868,7 +3868,7 @@ export class App {
     if (this.readOnly) return { kind: 'refused', message: translate(this.lang, 'write.read_only') };
     try {
       const result = await this.env.hub.ops(
-        { client_op_id: this.opId(), dry_run: true, ops: [{ op: 'move_area', id, to_area: toArea }] },
+        { client_op_id: this.opId(), dry_run: true, ops: asClaimant([{ op: 'move_area', id, to_area: toArea }], this.tasks, this.claimName) },
         signal,
       );
       const entry = result.results[0];

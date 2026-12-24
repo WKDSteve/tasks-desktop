@@ -64,6 +64,31 @@ describe('a claimed task on the board', () => {
   });
 });
 
+describe('a write on a claimed task', () => {
+  it('says the name of this browser on a task it holds itself, else the engine takes the claim for a foreign one', async () => {
+    const { app, hub } = await ready([card('pub/mine', 'open', { claim: claim('me@pc') }), card('pub/free', 'open')]);
+    app.setClaimName('me@pc');
+    await app.write([
+      { op: 'set', id: 'pub/mine', patch: { prio: 1 } },
+      { op: 'set', id: 'pub/free', patch: { prio: 1 } },
+    ]);
+    expect(hub.sent[0]?.ops).toEqual([
+      { op: 'set', id: 'pub/mine', patch: { prio: 1 }, by: 'me@pc' },
+      { op: 'set', id: 'pub/free', patch: { prio: 1 } },
+    ]);
+  });
+
+  it('says no name on a claim of somebody else, on one that ran out, and without a name', async () => {
+    const { app, hub } = await ready([card('pub/theirs', 'open', { claim: claim('cdx:abc') }), card('pub/ran', 'open', { claim: claim('me@pc', true) }), card('pub/mine', 'open', { claim: claim('me@pc') })]);
+    app.setClaimName('me@pc');
+    await app.write([{ op: 'append_note', id: 'pub/theirs', text: 'n' }, { op: 'append_note', id: 'pub/ran', text: 'n' }]);
+    app.setClaimName('');
+    await app.write([{ op: 'append_note', id: 'pub/mine', text: 'n' }]);
+    expect(hub.sent).toHaveLength(2);
+    expect(hub.sent.flatMap((r) => r.ops).filter((op) => 'by' in op)).toEqual([]);
+  });
+});
+
 describe('the action claim', () => {
   it('takes a free task under the name of this browser, and one whose claim ran out', async () => {
     const { app, hub } = await ready([card('pub/free', 'open'), card('pub/ran', 'open', { claim: claim('cdx:abc', true) })]);

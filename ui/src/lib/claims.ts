@@ -3,6 +3,7 @@
 // claim is no claim. Whether a claim is "own" is the name this browser was given for its reservations (Defaults ...):
 // without one, every valid claim is somebody else's.
 
+import type { Op } from './api';
 import type { TaskEntry } from './contract';
 import { translate, type Lang } from './i18n';
 
@@ -116,6 +117,16 @@ export function claimStep(task: Pick<TaskEntry, 'claim'>, me: string): ClaimStep
   if (kind === 'own') return 'release';
   if (kind === 'foreign') return 'foreign';
   return me === '' ? 'no_name' : 'claim';
+}
+
+/**
+ * The operations as `me` sends them: one on a task that a valid claim of `me` holds says so (`by`), else the engine takes
+ * it for somebody else's and refuses it. Every other operation stays as it is, a foreign claim is never passed over.
+ */
+export function asClaimant(ops: readonly Op[], tasks: readonly TaskEntry[], me: string): Op[] {
+  if (me === '') return [...ops];
+  const mine = new Set(tasks.filter((t) => claimClass(t, me) === 'own').map((t) => t.id));
+  return ops.map((op) => ('id' in op && !('by' in op) && typeof op.id === 'string' && mine.has(op.id) ? { ...op, by: me } : op));
 }
 
 type Claim = NonNullable<TaskEntry['claim']>;
