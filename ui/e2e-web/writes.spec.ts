@@ -201,20 +201,46 @@ test('contacts: read in the list, made through the form into a file on the disk,
   expect(seen.requests).toEqual([]);
 });
 
-test('the page from disk offers no claim: it does not read .claims of the folder, so a claim taken here nobody would see', async ({ page }) => {
+test('a claim in a folder without git is taken and given back in .claims of the folder', async ({ page }) => {
   const seen = await watchPage(page);
   await page.addInitScript(() => localStorage.setItem('tasks-desktop.claim-name', 'web-claimer@pc'));
   await openVault(page);
   await capture(page, 'Web claim e2e');
-  // The task just made stands in its detail: with a name for claims set, still no Claim (the hub of the page passes no
-  // capability `claims`), and no claim row.
   const detail = page.locator('aside.detail');
   await expect(detail.locator('.id')).toHaveText('lib.nvim/web-claim-e2e');
-  await expect(detail.getByLabel(/Title|Titel/)).toBeVisible();
-  await expect(detail.getByTestId('detail-claim-toggle')).toHaveCount(0);
+  await expect(detail.getByTestId('claims-note')).toHaveCount(0);
+  const file = '.claims/lib.nvim/web-claim-e2e.json';
+  await detail.getByTestId('detail-claim-toggle').click();
+  await expect.poll(async () => (await disk(page))[file]).toContain('"by": "web-claimer@pc"');
+  await expect(detail.getByTestId('detail-claim')).toBeVisible();
+  // the own claim does not lock the person out of the own task
+  await detail.getByLabel(/Title|Titel/).fill('Web claim changed');
+  await detail.getByLabel(/Title|Titel/).press('Enter');
+  await expect.poll(async () => (await disk(page))['lib.nvim/ROADMAP/tasks/web-claim-e2e.md']).toContain('title: Web claim changed');
+  await detail.getByTestId('detail-claim-toggle').click();
+  await expect.poll(async () => (await disk(page))[file]).toBeUndefined();
   await expect(detail.getByTestId('detail-claim')).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+  expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+  expect(seen.requests).toEqual([]);
+});
+
+test('a git clone shows the claims of its git folder and says that they are read only here', async ({ page }) => {
+  const seen = await watchPage(page);
+  await page.addInitScript(() => localStorage.setItem('tasks-desktop.claim-name', 'web-claimer@pc'));
+  const claim = '{ "by": "cdx:somebody", "since": "2020-01-01T00:00:00Z", "until": "2099-01-01T00:00:00Z" }\n';
+  const git = { '.git/HEAD': 'ref: refs/heads/main\n', '.git/.claims/cascade.nvim/iota.json': claim };
+  await openVault(page, { ...vaultFiles(), ...git });
+  await showList(page);
+  await page.getByText('Iota waits across areas').first().click();
+  const detail = page.locator('aside.detail');
+  await expect(detail.locator('.id')).toHaveText('cascade.nvim/iota');
+  await expect(detail.getByTestId('detail-claim')).toContainText('cdx:somebody');
+  await expect(detail.getByTestId('claims-note')).toBeVisible();
+  await expect(detail.getByTestId('detail-claim-toggle')).toHaveCount(0);
   const files = await disk(page);
-  expect(Object.keys(files).filter((p) => p.includes('.claims/'))).toEqual([]);
+  expect(Object.fromEntries(Object.entries(files).filter(([p]) => p.startsWith('.')))).toEqual(git);
+  expect(await violations(page)).toEqual([]);
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
 });

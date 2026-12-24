@@ -5375,7 +5375,15 @@ export class App {
 
   /** Whether the page can take and give back claims: the engine keeps them (`claims`) and it writes (`ops`). */
   get canClaim(): boolean {
-    return this.can('claims') && this.can('ops');
+    return this.can('claims') && this.can('ops') && this.claimsNote !== 'claims_read_only';
+  }
+
+  /** Why the page shows no claims or takes none (the web variant on a git clone), or null: a key of the texts. */
+  get claimsNote(): 'claims_read_only' | 'claims_elsewhere' | 'claims_unreadable' | null {
+    for (const note of ['claims_read_only', 'claims_elsewhere', 'claims_unreadable'] as const) {
+      if (this.capabilities?.includes(note)) return note;
+    }
+    return null;
   }
 
   /**

@@ -257,6 +257,9 @@
               placeholder={t('defaults.claim_name.none')}
               onchange={(e) => app.setClaimName(e.currentTarget.value)}
             />
+            {#if app.claimsNote}
+              <p class="muted" data-testid="claims-note">{t(`note.${app.claimsNote}`)}</p>
+            {/if}
           </fieldset>
         {:else if shown === 'hub'}
           <fieldset data-testid="options-hub">

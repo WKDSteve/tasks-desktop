@@ -29,6 +29,7 @@
 import type { WritableDirHandle, WritableFileHandle } from 'appkit-web/folder';
 import {
   DEFAULT_LIMITS,
+  isClaimPath,
   isSeriesPath,
   placeholderPath,
   portableName,
@@ -143,6 +144,7 @@ export function refusalOfPath(path: string): string | null {
   if (path === '' || !segments.every((s) => safeName(s))) {
     return `${JSON.stringify(path.slice(0, 80))} is not a plain path inside the vault`;
   }
+  if (isClaimPath(path)) return null;
   const dirs = segments.slice(0, -1);
   if (!dirs.every((d) => wantedDir(d)) || !wantedPath(path)) {
     return `${path} is not a place this page reads or writes`;

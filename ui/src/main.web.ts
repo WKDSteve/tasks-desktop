@@ -198,6 +198,7 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
     root: ROOT,
     // The class of each area, from the `areas.json` of the folder as the session read it last.
     classes: (area) => session.classOf(area),
+    claims: () => session.claimsPlace(),
     version: __WEB_VERSION__,
     build: __WEB_BUILD__,
     pinned: { engine: lock.commit, lib: lock.lib_commit },

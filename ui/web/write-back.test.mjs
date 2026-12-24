@@ -521,6 +521,11 @@ test('hostile or unplain paths are refused before anything is written', async ()
   assert.equal(refusalOfPath('_Telemetry/history/2026-12.jsonl'), null);
   assert.equal(refusalOfPath('_Telemetry/history/learn-2026-12.jsonl'), null);
   assert.match(refusalOfPath('A/.git/x.md'), /not a place/);
+  assert.equal(refusalOfPath('.claims/.gitignore'), null);
+  assert.equal(refusalOfPath('.claims/lib.nvim/alpha.json'), null);
+  for (const path of ['.git/.claims/lib.nvim/alpha.json', '.git/.claims/.gitignore', '.git/config', '.claims/alpha.json', '.claims/lib.nvim/a.md', '.claims/lib.nvim/x/a.json', 'A/.claims/lib.nvim/a.json', '.claims/.hidden/a.json']) {
+    assert.match(refusalOfPath(path), /not a place/, path);
+  }
   assert.match(refusalOfPath('a/../b.md'), /not a plain path/);
 });
 

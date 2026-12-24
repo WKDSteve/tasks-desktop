@@ -79,6 +79,7 @@ async function page(extra = {}, options = {}) {
     idle: () => session.idle(),
     upload: (files, request) => session.upload(files, request),
     unreadSeries: () => session.unreadSeries(),
+    claims: () => session.claimsPlace(),
   });
   const send = async (request) => {
     const response = await hub.fetch('/api/tasks/ops', { method: 'POST', body: JSON.stringify(request) });
@@ -587,4 +588,99 @@ test('a month of the history that is too large: tasks are written, the history s
   assert.deepEqual(doc.incomplete, [`${month}: too large to be read`]);
   assert.equal((await p.send(ops({ op: 'set', id: 'lib.nvim/alpha', patch: { prio: 3 } }))).status, 200);
   assert.ok(p.disk.read(month) === large);
+});
+
+// ── claims ───────────────────────────────────────────────────────────────────
+
+const FAR = '2099-01-01T00:00:00Z';
+const claimText = (by, until = FAR) => `{\n  "by": "${by}",\n  "since": "2020-01-01T00:00:00Z",\n  "until": "${until}"\n}\n`;
+const ALPHA = 'lib.nvim/alpha';
+const claimOf = async (p, id = ALPHA) => (await p.get('snapshot')).tasks.find((t) => t.id === id).claim;
+
+test('a claim in a folder without git: taken, seen, given back, in .claims of the folder', async () => {
+  const p = await page();
+  assert.equal(p.session.claimsPlace(), 'folder');
+  assert.ok((await p.get('hello')).engine.capabilities.includes('claims'));
+  const before = p.disk.files();
+  const took = await p.send(ops({ op: 'claim', id: ALPHA, by: 'me@page' }));
+  assert.equal(took.body.ok, true, JSON.stringify(took.body));
+  assert.deepEqual(changedPaths(before, p.disk.files()), ['.claims/.gitignore', `.claims/${ALPHA}.json`, 'lib.nvim/ROADMAP/TASKS.md'], 'the claim and the generated index, not the task file');
+  const doc = JSON.parse(p.disk.read(`.claims/${ALPHA}.json`));
+  assert.equal(doc.by, 'me@page');
+  for (const key of ['role', 'host', 'where', 'session']) assert.equal(doc[key], undefined, `a page says nothing of its machine (${key})`);
+  assert.equal((await claimOf(p)).by, 'me@page');
+  // the own task can be changed under the name, not without it
+  assert.equal((await p.send(ops({ op: 'set', id: ALPHA, patch: { prio: 3 }, by: 'me@page' }))).body.ok, true);
+  assert.equal((await p.send(ops({ op: 'set', id: ALPHA, patch: { prio: 2 } }))).body.results[0].error.code, 'conflict');
+  const back = await p.send(ops({ op: 'release', id: ALPHA, by: 'me@page' }));
+  assert.equal(back.body.ok, true, JSON.stringify(back.body));
+  assert.equal(p.disk.read(`.claims/${ALPHA}.json`), undefined);
+  assert.equal(await claimOf(p), undefined);
+});
+
+test('a claim of somebody else holds the task, one that ran out holds nothing and is taken over', async () => {
+  // the token of a finish that was looked at before the claim came
+  const { confirm } = await (await page()).get(`done_preview?id=${ALPHA}`);
+  const p = await page({ '.claims/.gitignore': '*\n', [`.claims/${ALPHA}.json`]: claimText('cdx:abc') });
+  const before = p.disk.files();
+  for (const op of [{ op: 'claim', id: ALPHA, by: 'me@page' }, { op: 'release', id: ALPHA, by: 'me@page' }, { op: 'set', id: ALPHA, patch: { prio: 3 } }, { op: 'done', id: ALPHA, confirm }]) {
+    const { body } = await p.send(ops(op));
+    assert.equal(body.results[0].error?.code, 'conflict', `${op.op}: ${JSON.stringify(body)}`);
+    assert.match(body.results[0].error.message, /cdx:abc/);
+  }
+  assert.deepEqual(p.disk.files(), before);
+
+  const q = await page({ [`.claims/${ALPHA}.json`]: claimText('cdx:abc', '2020-01-01T04:00:00Z') });
+  assert.equal((await claimOf(q)).expired, true);
+  assert.equal((await q.send(ops({ op: 'set', id: ALPHA, patch: { prio: 3 } }))).body.ok, true);
+  assert.equal((await q.send(ops({ op: 'claim', id: ALPHA, by: 'me@page' }))).body.ok, true);
+  assert.equal(JSON.parse(q.disk.read(`.claims/${ALPHA}.json`)).by, 'me@page');
+});
+
+test('a claim made in the folder since it was read is a conflict: it is not written over, and seen after', async () => {
+  const p = await page();
+  p.disk.write(`.claims/${ALPHA}.json`, claimText('cdx:late'));
+  const { status } = await p.send(ops({ op: 'claim', id: ALPHA, by: 'me@page' }));
+  assert.equal(status, 409);
+  assert.equal(p.disk.read(`.claims/${ALPHA}.json`), claimText('cdx:late'));
+  assert.equal((await claimOf(p)).by, 'cdx:late');
+});
+
+test('a clone: the claims of its git folder are seen and hold, nothing is ever written there', async () => {
+  const mine = 'lib.nvim/beta';
+  const git = { '.git/HEAD': 'ref: refs/heads/main\n', [`.git/.claims/${ALPHA}.json`]: claimText('cdx:abc'), [`.git/.claims/${mine}.json`]: claimText('me@page') };
+  const { confirm } = await (await page()).get(`done_preview?id=${mine}`);
+  const p = await page(git);
+  assert.equal(p.session.claimsPlace(), 'clone');
+  assert.ok(![...p.session.known().keys()].includes('.git/HEAD'), 'nothing else of the git folder is read');
+  assert.equal((await claimOf(p)).by, 'cdx:abc');
+  assert.equal((await p.send(ops({ op: 'set', id: ALPHA, patch: { prio: 3 } }))).body.results[0].error.code, 'conflict');
+  for (const op of ['claim', 'release']) {
+    const { status, body } = await p.send(ops({ op, id: mine, by: 'me@page' }));
+    assert.equal(status, 400);
+    assert.equal(body.error.code, 'not_available');
+  }
+  // finishing the own task gives its claim back in the copy; the file in the git folder is left to the engine
+  const done = await p.send(ops({ op: 'done', id: mine, confirm, by: 'me@page' }));
+  assert.equal(done.body.ok, true, JSON.stringify(done.body));
+  const after = p.disk.files();
+  assert.deepEqual(Object.keys(after).filter((f) => f.startsWith('.git') || f.startsWith('.claims')).sort(), Object.keys(git).sort());
+  for (const [path, text] of Object.entries(git)) assert.equal(after[path], text, path);
+  // and the next write is not held up by it
+  assert.equal((await p.send(ops({ op: 'new', area: 'lib.nvim', title: 'After the claim' }))).body.ok, true);
+});
+
+test('a linked worktree says that its claims are elsewhere; the watcher sees a claim come and go', async () => {
+  const w = await page({ '.git': 'gitdir: C:/x/.git/worktrees/w\n', [`.claims/${ALPHA}.json`]: claimText('cdx:old') });
+  assert.equal(w.session.claimsPlace(), 'elsewhere');
+  assert.ok((await w.get('hello')).engine.capabilities.includes('claims_elsewhere'));
+  assert.equal(await claimOf(w), undefined);
+
+  const p = await page({ '.git/HEAD': 'x' });
+  const known = p.session.knownSignature();
+  assert.equal(await p.session.signature(), known);
+  p.disk.write(`.git/.claims/${ALPHA}.json`, claimText('cdx:abc'));
+  assert.notEqual(await p.session.signature(), known);
+  await p.session.reload();
+  assert.equal((await claimOf(p)).by, 'cdx:abc');
 });

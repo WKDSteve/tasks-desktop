@@ -31,12 +31,14 @@ import type { MountedVault } from './entry.ts';
 import type { AssetRead, DataClass, OpsOutcome } from './hub.ts';
 import {
   assertVault,
+  isGitOrClaims,
   readFileAt,
   readVaultFolder,
   signatureOf,
   type DirHandleLike,
   stampText,
   vaultStamps,
+  type ClaimsPlace,
   type LoadLimits,
   type Skipped,
   type VaultChanges,
@@ -129,6 +131,12 @@ function named(list: readonly Skipped[]): string {
   return shown.join(', ') + (list.length > shown.length ? ` and ${list.length - shown.length} more` : '');
 }
 
+/** The changes without those in the git folder and `.claims` (what is left there is the engine's to clear, elsewhere). */
+function withoutClaims(changes: VaultChanges): VaultChanges {
+  const keep = (list: string[]) => list.filter((path) => !isGitOrClaims(path));
+  return { added: keep(changes.added), modified: keep(changes.modified), removed: keep(changes.removed), removedDirs: keep(changes.removedDirs) };
+}
+
 const nothing = () => {};
 
 export class VaultSession {
@@ -139,6 +147,7 @@ export class VaultSession {
   private seen: VaultStamps | null = null;
   private skipped: Skipped[] = [];
   private seriesLeft: Skipped[] = [];
+  private claims: ClaimsPlace = 'unreadable';
   private classes: AreaClasses = NO_CLASSES;
   private stale = true;
   private tail: Promise<void> = Promise.resolve();
@@ -193,6 +202,11 @@ export class VaultSession {
   /** The months of the history the last read left out: the history names them, and nothing is added to it while any. */
   unreadSeries(): Skipped[] {
     return [...this.seriesLeft];
+  }
+
+  /** Where the claims of the folder are, as the last read found it. */
+  claimsPlace(): ClaimsPlace {
+    return this.claims;
   }
 
   private exclusive<T>(fn: () => Promise<T>): Promise<T> {
@@ -259,6 +273,9 @@ export class VaultSession {
       this.seen = before;
       this.skipped = vault.skipped;
       this.seriesLeft = vault.seriesLeft;
+      // A folder that came through an input may hand over no hidden file at all: without one, no claim seen says nothing.
+      const hidden = [...vault.files.keys()].some(isGitOrClaims);
+      this.claims = this.deps.readOnly && vault.claims === 'folder' && !hidden ? 'unreadable' : vault.claims;
       this.stale = false;
       this.setClasses(classesOfVault(vault.files, vault.skipped));
       return { files, skipped: vault.skipped };
@@ -386,7 +403,10 @@ export class VaultSession {
       await this.recover();
       return { kind: 'failed', code: 'io', message: `the changes could not be read: ${describe(error)}` };
     }
-    const { changes, files } = pending;
+    // Only the claims of the folder itself are written. In a clone the engine gives back the claim of a task it finishes
+    // in its copy; the file in the git folder stays, and the engine clears such claims of finished tasks (`claim-orphan`).
+    const changes = this.claims === 'folder' ? pending.changes : withoutClaims(pending.changes);
+    const { files } = pending;
     const empty = !changes.added.length && !changes.modified.length && !changes.removed.length;
 
     if (result.code !== null) {

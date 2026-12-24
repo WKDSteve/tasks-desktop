@@ -24,7 +24,7 @@ import {
   uploadKind,
   WEB_UPLOAD_MAX_BYTES,
 } from './uploads.ts';
-import { UPLOAD_DIR } from './vault-files.ts';
+import { UPLOAD_DIR, type ClaimsPlace } from './vault-files.ts';
 import { validEntryId, type SourceSide } from './crossvault.ts';
 import type { OtherPromoted, OtherTarget } from './other-folders.ts';
 
@@ -53,6 +53,8 @@ export interface HubDeps {
   pinned: { engine: string | null; lib: string | null };
   /** The class an area is shown with (`areas.json`, fail-closed); an area the file does not name is unclassified. */
   classes?: (area: string) => DataClass;
+  /** Where the claims of the folder are (`VaultSession.claimsPlace`). Without it the page neither shows nor takes one. */
+  claims?(): ClaimsPlace;
   /** Called by `POST rescan`: the page asks to read the folder again. */
   rescan?: () => Promise<void>;
   /** The bytes of text the search reads at most (`MAX_INDEX_BYTES` of web/search.ts when left out); smaller in a test. */
@@ -785,6 +787,16 @@ export interface WebHub {
   close(): void;
 }
 
+/**
+ * The capabilities of the engine as this page has them: `claims` where it sees the claims of the folder, with
+ * `claims_read_only` where it cannot take one; else `claims_elsewhere` or `claims_unreadable`, so the page can say why.
+ */
+function claimCapabilities(told: string[], place: ClaimsPlace): string[] {
+  if (!told.includes('claims') || place === 'folder') return told;
+  if (place === 'clone') return [...told, 'claims_read_only'];
+  return [...told.filter((c) => c !== 'claims'), `claims_${place}`];
+}
+
 export function createWebHub(deps: HubDeps): WebHub {
   const classes = deps.classes ?? (() => 'unclassified' as const);
   let check: CheckState = { state: 'idle' };
@@ -900,8 +912,7 @@ export function createWebHub(deps: HubDeps): WebHub {
       case 'hello': {
         const r = await engine('hello');
         const told = r instanceof Response ? null : (JSON.parse(r.text) as { capabilities?: string[] }).capabilities ?? null;
-        // No claims here (`ops` refuses them): the page offers neither the action nor the filter of claims.
-        const caps = told === null ? null : told.filter((c) => c !== 'claims');
+        const caps = told === null ? null : claimCapabilities(told, deps.claims?.() ?? 'unreadable');
         return respond(
           200,
           JSON.stringify({
@@ -1490,10 +1501,9 @@ export function createWebHub(deps: HubDeps): WebHub {
     if (request.ops.some((op) => op['op'] === 'attach')) {
       return errorBody(400, 'not_available', 'attach reads the clipboard of the machine, which this page cannot do');
     }
-    // A claim lives in `.claims/` beside the tasks, in a clone in the git folder of all its worktrees: neither is a place
-    // this page reads or writes (`wantedDir`), so a claim taken here would be one nobody else sees.
-    if (request.ops.some((op) => op['op'] === 'claim' || op['op'] === 'release')) {
-      return errorBody(400, 'not_available', 'claims live in .claims of the vault, which this page does not read: claim in Neovim or the app');
+    // The claims of a clone are in its git folder, which this page never writes: a claim taken here nobody would see.
+    if (deps.claims?.() !== 'folder' && request.ops.some((op) => op['op'] === 'claim' || op['op'] === 'release')) {
+      return errorBody(400, 'not_available', 'the claims of this folder are kept in the git folder, which this page does not write: claim in Neovim or the app');
     }
     const dry = request.value['dry_run'] === true;
     let outcome: OpsOutcome;

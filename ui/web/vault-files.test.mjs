@@ -428,3 +428,19 @@ test('the size a month announces is not believed, and a series that cannot be li
   assert.deepEqual([got.skipped, got.seriesLeft], [[], [{ path: '_Telemetry/history', reason: 'unreadable' }]]);
   assert.equal((await vaultStamps(broken)).get('_Telemetry/history'), 'unreadable');
 });
+
+test('the claims: read where they are, one too large or not to be listed is told, and nothing else of the git folder is taken', async () => {
+  const claim = '{ "by": "x" }';
+  const free = await readVaultFolder(folder({ '.claims': { '.gitignore': '*', 'lib.nvim': { 'a.json': claim, 'a.json.tmp': 'x', 'B.json': 'x' } }, 'a.md': 'x' }));
+  assert.equal(free.claims, 'folder');
+  assert.deepEqual([...free.files.keys()].sort(), ['.claims/.gitignore', '.claims/lib.nvim/a.json', 'a.md']);
+  const clone = folder({ '.git': { config: 'secret', '.claims': { 'lib.nvim': { 'a.json': claim } }, refs: { 'a.json': 'x' } } });
+  const read = await readVaultFolder(clone);
+  assert.equal(read.claims, 'clone');
+  assert.deepEqual([...read.files.keys()], ['.git/.claims/lib.nvim/a.json']);
+  assert.ok((await vaultStamps(clone)).has('.git/.claims/lib.nvim/a.json'));
+  assert.equal((await readVaultFolder(folder({ '.git': 'gitdir: x' }))).claims, 'elsewhere');
+  const big = await readVaultFolder(folder({ '.claims': { 'lib.nvim': { 'a.json': 'x'.repeat(64 * 1024 + 1), 'b.json': claim } } }));
+  assert.equal(big.claims, 'unreadable');
+  assert.deepEqual([...big.files.keys()], ['.claims/lib.nvim/b.json']);
+});

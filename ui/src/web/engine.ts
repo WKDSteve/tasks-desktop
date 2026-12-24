@@ -80,7 +80,9 @@ export class WebEngine {
     const wasm = await opts.factory.getLuaModule();
     const fs = wasm.module.FS as unknown as MemFs;
     const lua = await opts.factory.createEngine({ openStandardLibs: true, injectObjects: false, enableProxy: false });
-    const env: Record<string, string> = { HOME, ...(opts.env ?? {}) };
+    // A page does not know the role of its machine. Left empty, the engine takes it for a private one and writes that
+    // into a claim; a value it does not know says nothing.
+    const env: Record<string, string> = { HOME, NVIM_MACHINE_ROLE: 'browser', ...(opts.env ?? {}) };
     const log = opts.log ?? (() => {});
     const now = opts.now ?? (() => Date.now());
     const names = Object.keys(opts.bundle.modules).sort().join('\n');

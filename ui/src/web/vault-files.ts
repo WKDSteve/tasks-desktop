@@ -91,6 +91,8 @@ export interface LoadedVault {
    * listed). Apart from `skipped`: a series that is missing costs the history, never the writes of the tasks.
    */
   seriesLeft: Skipped[];
+  /** Where the claims are. They are in `files` under the paths they have, so the engine judges them by its own rules. */
+  claims: ClaimsPlace;
   totalBytes: number;
 }
 
@@ -183,6 +185,83 @@ const SERIES_FILE = /^(?:learn-)?([0-9]{4}-(?:0[1-9]|1[0-2]))\.jsonl$/;
 /** Whether `path` is a file of the series of the figures: exactly the names the engine writes, right in their folder. */
 export function isSeriesPath(path: string): boolean {
   return path.startsWith(`${SERIES_DIR}/`) && SERIES_FILE.test(path.slice(SERIES_DIR.length + 1));
+}
+
+/** The folder of the claims (tasks.nvim `claims.DIR`): at the root of a vault without git, else in the git folder. */
+export const CLAIMS_DIR = '.claims';
+const GIT = '.git';
+/** The claims of a clone: in its git folder, which all its worktrees share. The page reads them and writes nothing there. */
+export const CLONE_CLAIMS_DIR = `${GIT}/${CLAIMS_DIR}`;
+/** What the engine puts beside the claims when it makes their folder. */
+const CLAIMS_IGNORE = '.gitignore';
+/** A claim holds a name, two times, a note and a place: far below this. */
+const MAX_CLAIM_BYTES = 64 * 1024;
+const MAX_CLAIMS = 5000;
+
+/**
+ * Where the claims of the folder are, seen from the page:
+ * - `folder`      a vault without git: in `.claims` of the folder itself, read and written
+ * - `clone`       the main checkout of a clone: in its git folder, read only
+ * - `elsewhere`   a linked worktree (`.git` is a file): in the git folder of the clone, outside the folder
+ * - `unreadable`  they are there and could not (all) be read
+ */
+export type ClaimsPlace = 'folder' | 'clone' | 'elsewhere' | 'unreadable';
+
+/** A file of one area's claims, `<area>/<slug>.json` (names as the engine makes them). */
+const CLAIM_FILE = /^[a-z0-9][a-z0-9-]*\.json$/;
+const CLAIM_AREA = /^\w[\w.-]*$/;
+
+/** Whether `path` is a file of the claims the page may write: only those of the folder itself, never of a git folder. */
+export function isClaimPath(path: string): boolean {
+  if (path === `${CLAIMS_DIR}/${CLAIMS_IGNORE}`) return true;
+  const [dir, area, file, more] = path.split('/');
+  return dir === CLAIMS_DIR && more === undefined && CLAIM_AREA.test(area ?? '') && CLAIM_FILE.test(file ?? '');
+}
+
+/** Whether `path` lies in a git folder or the folder of the claims at the root (what `claims` says is not written). */
+export function isGitOrClaims(path: string): boolean {
+  const top = path.split('/', 1)[0];
+  return top === GIT || top === CLAIMS_DIR;
+}
+
+/**
+ * The files of the claims and where they are. A clone gives those of its git folder and, as the engine does, the ones an
+ * older tasks.nvim left in the checkout; the engine picks the one that counts. Throws nothing: a folder that cannot be
+ * listed is `unreadable`.
+ */
+async function claimFiles(root: DirHandleLike): Promise<{ place: ClaimsPlace; files: Array<{ path: string; handle: FileHandleLike }> }> {
+  const files: Array<{ path: string; handle: FileHandleLike }> = [];
+  async function collect(dir: DirHandleLike, prefix: string): Promise<void> {
+    for await (const area of dir.values()) {
+      if (area.kind === 'file') {
+        if (area.name === CLAIMS_IGNORE) files.push({ path: `${prefix}/${area.name}`, handle: area });
+        continue;
+      }
+      if (!safeName(area.name) || !CLAIM_AREA.test(area.name)) continue;
+      for await (const file of area.values()) {
+        if (file.kind === 'file' && CLAIM_FILE.test(file.name)) files.push({ path: `${prefix}/${area.name}/${file.name}`, handle: file });
+      }
+    }
+  }
+  try {
+    let git: FileHandleLike | DirHandleLike | undefined;
+    let own: DirHandleLike | undefined;
+    for await (const entry of root.values()) {
+      if (entry.name === GIT) git = entry;
+      else if (entry.name === CLAIMS_DIR && entry.kind === 'directory') own = entry;
+    }
+    if (git?.kind === 'file') return { place: 'elsewhere', files: [] };
+    if (git) {
+      for await (const entry of git.values()) {
+        if (entry.name === CLAIMS_DIR && entry.kind === 'directory') await collect(entry, CLONE_CLAIMS_DIR);
+      }
+    }
+    if (own) await collect(own, CLAIMS_DIR);
+    if (files.length > MAX_CLAIMS) return { place: 'unreadable', files: files.slice(0, MAX_CLAIMS) };
+    return { place: git ? 'clone' : 'folder', files };
+  } catch {
+    return { place: 'unreadable', files };
+  }
 }
 
 /**
@@ -320,7 +399,7 @@ async function seriesFiles(root: DirHandleLike): Promise<Array<{ path: string; h
 /** Read the vault in `root` into memory. Throws `VaultLimitError` when it is over a budget. */
 export async function readVaultFolder(root: DirHandleLike, limits: Partial<LoadLimits> = {}): Promise<LoadedVault> {
   const lim = { ...DEFAULT_LIMITS, ...limits };
-  const out: LoadedVault = { files: new Map(), stamps: new Map(), skipped: [], seriesLeft: [], totalBytes: 0 };
+  const out: LoadedVault = { files: new Map(), stamps: new Map(), skipped: [], seriesLeft: [], claims: 'folder', totalBytes: 0 };
 
   // `assets`: the walk is below the `assets/` folder of an item, where every file is an attachment.
   async function walk(dir: DirHandleLike, prefix: string, depth: number, assets = false): Promise<void> {
@@ -444,8 +523,30 @@ export async function readVaultFolder(root: DirHandleLike, limits: Partial<LoadL
     out.totalBytes += total;
   }
 
+  /** The claims, within limits of their own. One that cannot be read is told by `claims`, never a reason to refuse. */
+  async function takeClaims(): Promise<void> {
+    const { place, files } = await claimFiles(root);
+    out.claims = place;
+    for (const { path, handle } of files) {
+      try {
+        const file = await handle.getFile();
+        const bytes = file.size > MAX_CLAIM_BYTES ? null : new Uint8Array(await file.arrayBuffer());
+        if (bytes === null || bytes.byteLength > MAX_CLAIM_BYTES) {
+          out.claims = 'unreadable';
+          continue;
+        }
+        out.totalBytes += bytes.byteLength;
+        out.files.set(path, bytes);
+        out.stamps.set(path, { size: bytes.byteLength, lastModified: file.lastModified });
+      } catch {
+        out.claims = 'unreadable';
+      }
+    }
+  }
+
   await walk(root, '', 0);
   await takeSeries();
+  await takeClaims();
   return out;
 }
 
@@ -591,6 +692,17 @@ export async function vaultStamps(root: DirHandleLike, limits: Partial<LoadLimit
     }
   } catch {
     stamps.set(SERIES_DIR, 'unreadable');
+  }
+  // The claims: somebody takes a task or gives it back without a change of its file.
+  const claims = await claimFiles(root);
+  if (claims.place === 'unreadable') stamps.set(CLAIMS_DIR, 'unreadable');
+  for (const { path, handle } of claims.files) {
+    try {
+      const file = await handle.getFile();
+      stamps.set(path, stampText(file.size, file.lastModified));
+    } catch {
+      stamps.set(path, 'unreadable');
+    }
   }
   return stamps;
 }

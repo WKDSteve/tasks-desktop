@@ -1083,10 +1083,15 @@
             >
           {/if}
           {@render claimToggle()}
+          {#if app.claimsNote}<span class="muted" data-testid="claims-note">{t(`note.${app.claimsNote}`)}</span>{/if}
         </dd>
       {:else if app.canClaim && task.status !== 'done'}
         <dt>{t('prop.claim')}</dt>
         <dd>{@render claimToggle()}</dd>
+      {:else if app.claimsNote && app.claimsNote !== 'claims_read_only' && task.status !== 'done'}
+        <!-- Not a word would read as "free". -->
+        <dt>{t('prop.claim')}</dt>
+        <dd class="muted" data-testid="claims-note">{t(`note.${app.claimsNote}`)}</dd>
       {/if}
       <dt data-hint={hintOf(app.lang, 'hint.field', 'state')}>{t('prop.state')}</dt>
       <dd>{task.readiness ? labelOf(app.lang, 'state', task.readiness.state) : unknown}</dd>

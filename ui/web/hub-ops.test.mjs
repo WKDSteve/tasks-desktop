@@ -133,7 +133,7 @@ test('the clipboard of the machine is out of reach: an attach is refused, not tr
   assert.deepEqual(w.seen, []);
 });
 
-test('a claim is refused, not tried: this page does not read .claims of the vault, a claim taken here nobody would see', async () => {
+test('a claim is refused, not tried, where the claims are not in the folder itself: one taken here nobody would see', async () => {
   const w = writer({ kind: 'done', text: RESULT() });
   for (const op of ['claim', 'release']) {
     const r = await w.post({ ops: [{ op, id: 'a/b', by: 'me@pc' }] });
