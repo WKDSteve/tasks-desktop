@@ -221,10 +221,22 @@ impl Released {
             .then(|| asked.to_vec())
     }
 
-    /// Whether `file` (relative to the vault) lies in an area.
+    /// Whether `file` (a plain path relative to the vault) is a file of an area, also once every link is followed: a
+    /// link in an area may lead to a folder beside it.
     pub async fn in_an_area(&self, file: &str) -> bool {
         let first = file.split('/').next().unwrap_or_default();
-        self.areas().await.iter().any(|a| a == first)
+        if !crate::meetings::plain_relative(file) || !self.areas().await.iter().any(|a| a == first)
+        {
+            return false;
+        }
+        let (vault, area, path) = (
+            self.vault.clone(),
+            self.vault.join(first),
+            self.vault.join(file),
+        );
+        tokio::task::spawn_blocking(move || crate::meetings::inside(&vault, &area, &path).is_some())
+            .await
+            .unwrap_or(false)
     }
 
     /// What `hello` says while the vault is closed.

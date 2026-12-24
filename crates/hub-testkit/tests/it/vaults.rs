@@ -568,9 +568,17 @@ async fn on_a_server_the_series_and_the_files_are_those_of_the_areas_there_are()
         for file in ["alpha.nvim/a.txt", "notes/b.txt"] {
             std::fs::write(vault.join(file), "text").unwrap();
         }
+        let targets = [
+            "alpha.nvim/a.txt",
+            "notes/b.txt",
+            "alpha.nvim/link.txt",
+            "alpha.nvim/../notes/b.txt",
+            r"alpha.nvim\..\notes\b.txt",
+        ];
+        let refs = targets.map(|t| serde_json::json!({ "kind": "file", "target": t }));
         std::fs::write(
             vault.join(".fake-merge-report.json"),
-            r#"{"refs":[{"kind":"file","target":"alpha.nvim/a.txt"},{"kind":"file","target":"notes/b.txt"}]}"#,
+            serde_json::json!({ "refs": refs }).to_string(),
         )
         .unwrap();
         std::fs::write(
@@ -616,6 +624,26 @@ async fn on_a_server_the_series_and_the_files_are_those_of_the_areas_there_are()
         let file = "/api/tasks/report_file?id=alpha.nvim/x&file=";
         assert_eq!(get(&r, &format!("{file}alpha.nvim/a.txt")).await.0, 200);
         assert_eq!(get(&r, &format!("{file}notes/b.txt")).await.0, gone);
+        // A way out of the area is no plain path, although the report names it.
+        for way in [
+            "alpha.nvim/../notes/b.txt",
+            "alpha.nvim/%2e%2e/notes/b.txt",
+            "alpha.nvim/..%2fnotes/b.txt",
+            "alpha.nvim%5c..%5cnotes%5cb.txt",
+        ] {
+            assert_eq!(get(&r, &format!("{file}{way}")).await.0, 400, "{way}");
+        }
+        // A link in the area to a file beside it. A system that makes no link here (Windows without the right for it)
+        // has nothing to check.
+        let link = vault.join("alpha.nvim").join("link.txt");
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(vault.join("notes").join("b.txt"), &link);
+        #[cfg(not(windows))]
+        let made = std::os::unix::fs::symlink(vault.join("notes").join("b.txt"), &link);
+        if made.is_ok() {
+            let (code, body) = get(&r, &format!("{file}alpha.nvim/link.txt")).await;
+            assert_eq!(code, gone, "{body}");
+        }
     }
 }
 
