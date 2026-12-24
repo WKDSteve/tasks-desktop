@@ -13,6 +13,7 @@ import {
   vaultBelow,
   DEFAULT_LIMITS,
   readVaultFolder,
+  portableName,
   safeName,
   VaultLimitError,
   VaultMount,
@@ -98,8 +99,15 @@ function memfs() {
 
 test('which names become paths', () => {
   for (const ok of ['a.md', 'Ä ö.md', 'with space.md', '.hidden']) assert.equal(safeName(ok), true, ok);
-  for (const bad of ['', '.', '..', 'a/b', 'a\\b', 'a\0b', 'x'.repeat(256), 3, null, undefined]) {
+  for (const bad of ['', '.', '..', 'a/b', 'a\\b', 'a\0b', 'x'.repeat(256), 3, null, undefined, 'a\ud800', '__proto__']) {
     assert.equal(safeName(bad), false, String(bad));
+  }
+});
+
+test('which names a new file may get', () => {
+  for (const ok of ['a.md', 'Ä ö.md', '.hidden', 'console', 'com', 'com10', 'null', 'x.nul', 'a b.c']) assert.equal(portableName(ok), true, ok);
+  for (const bad of ['nul', 'NUL.md', 'con .txt', 'Com1', 'lpt9.a.b', 'COM\u00b2', 'CONIN$', 'a.', 'a ', 'a:b', 'a\tb', 'a?', '..', '', 'a/b', undefined]) {
+    assert.equal(portableName(bad), false, JSON.stringify(bad));
   }
 });
 
@@ -154,6 +162,14 @@ test('a hostile name never becomes a path', async () => {
   assert.deepEqual([...got.files.keys()], ['fine.md']);
   assert.equal(got.skipped.length, 6);
   assert.ok(got.skipped.every((s) => s.reason === 'name'));
+});
+
+test('a file and a folder named __proto__ are skipped and told, their neighbours are read', async () => {
+  // In the file system of the VM they would vanish, read as removed, and the write-back would remove them on disk.
+  const disk = fakeDisk({ 'A/ROADMAP/tasks/a.md': 'a', 'A/__proto__/b.md': 'b', 'A/__proto__/deep/c.md': 'c' });
+  const got = await readVaultFolder(disk.root);
+  assert.deepEqual([...got.files.keys()], ['A/ROADMAP/tasks/a.md']);
+  assert.deepEqual(got.skipped.map(({ path, reason }) => [path, reason]), [['A/__proto__', 'name']]);
 });
 
 test('a file over the cap is skipped and reported, by the announced size and by the bytes in hand', async () => {

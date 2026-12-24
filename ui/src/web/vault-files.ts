@@ -116,16 +116,36 @@ export function filesRecord(entries: Iterable<readonly [string, Uint8Array]>): R
   return record;
 }
 
-/** A name that may become one segment of a path inside the VM. */
+/**
+ * A name that may become one segment of a path inside the VM. A name that is no well-formed text (half a surrogate
+ * pair) would come back from the VM as another one, and a file named `__proto__` would not come back at all (Emscripten
+ * keeps the entries of a folder in a plain object): it would read as removed, and the write-back would remove it.
+ */
 export function safeName(name: unknown): name is string {
   return (
     typeof name === 'string' &&
     name !== '' &&
     name !== '.' &&
     name !== '..' &&
+    name !== '__proto__' &&
     name.length <= 255 &&
-    !/[/\\\0]/.test(name)
+    !/[/\\\0]/.test(name) &&
+    name.isWellFormed()
   );
+}
+
+// What Windows takes for a device whatever the extension ("nul.md", "COM1.txt", "con .md"), also with the superscript
+// digits it reads as digits.
+const DEVICE = /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9\u00b9\u00b2\u00b3])[ ]*(?:\.|$)/i;
+
+/**
+ * A name a new file or folder may get: one every system the vault may be synced to can hold. On Windows a device name
+ * is no file (the write succeeds and the text is gone), a dot or a blank at the end is dropped (the file would have
+ * another name than the page thinks), and ":" names a stream of another file.
+ */
+export function portableName(name: unknown): name is string {
+  // eslint-disable-next-line no-control-regex
+  return safeName(name) && !/[\u0000-\u001f\u007f<>:"|?*]/.test(name) && !/[. ]$/.test(name) && !DEVICE.test(name);
 }
 
 /** Whether the reader takes this file: a task file (`.md`) anywhere, a few named files at the root. */

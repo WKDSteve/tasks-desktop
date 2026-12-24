@@ -15,8 +15,9 @@
 //      that nothing is there; a change found by one of these looks is a CONFLICT too, found late. An attachment the VM
 //      holds as a placeholder (`placeholderOf`: its name, not its bytes) is moved or removed on disk, never written: a
 //      placeholder the browser cannot move stops the write. Any other failure in
-//      the middle undoes what was done (files written are removed or given their old bytes back, unless an editor saved
-//      them since; removed files are written again); what cannot be undone is told.
+//      the middle undoes what was done (files written are removed or given their old bytes back, moved and removed files
+//      are put back). The way back overwrites and removes nothing of somebody else either: a file saved since, or made
+//      since where an old one goes, stays as it is; what is not undone is told.
 //   3. Read back. Every file written is read once more, its bytes compared with what was meant to be written, and its
 //      time taken as the new state. Only then the baseline moves on.
 //
@@ -30,6 +31,7 @@ import {
   DEFAULT_LIMITS,
   isSeriesPath,
   placeholderPath,
+  portableName,
   safeName,
   wantedDir,
   wantedPath,
@@ -295,6 +297,15 @@ async function run(input: WriteBackInput): Promise<WriteBackResult> {
     const why = refusalOfPath(path);
     if (why) return { status: 'refused', message: why };
   }
+  // Only what gets a new name: a file that moves with the name it has (an attachment of a finished folder task) lies on a
+  // disk that can hold it.
+  const known = new Set(removed.flatMap((path) => path.split('/')));
+  for (const path of added) {
+    const name = path.split('/').find((segment) => !known.has(segment) && !portableName(segment));
+    if (name !== undefined) {
+      return { status: 'refused', message: `${path}: ${JSON.stringify(name)} is a name not every system can hold (Windows)` };
+    }
+  }
   for (const path of [...added, ...modified]) {
     if (!files.has(path)) return { status: 'refused', message: `the bytes of ${path} are missing`, internal: true };
   }
@@ -393,6 +404,8 @@ async function run(input: WriteBackInput): Promise<WriteBackResult> {
   const digests = new Map<string, string>();
   for (const path of [...added, ...modified]) digests.set(path, await hash(files.get(path) as Uint8Array));
 
+  const empty = await hash(new Uint8Array(0));
+
   const steps: Step[] = [];
   const madeDirs: Array<{ parent: WritableDirHandle; name: string }> = [];
   const wrote = new Map<string, string>(); // path -> digest of the bytes written
@@ -449,6 +462,21 @@ async function run(input: WriteBackInput): Promise<WriteBackResult> {
     return handle ? hash((await readBytes(handle)).bytes) : null;
   }
 
+  /** On the way back: remove a file this run made, if it still holds what this run put there (one of `own`). */
+  async function removeOwn(parent: WritableDirHandle, name: string, path: string, own: readonly string[]): Promise<void> {
+    const now = await digestAt(path);
+    if (now === null) return; // somebody removed it already
+    if (!own.includes(now)) throw new Error('changed meanwhile');
+    await parent.removeEntry(name);
+  }
+
+  /** On the way back: nothing may lie where an old file goes. True when the old file itself is there again. */
+  async function isBack(path: string): Promise<boolean> {
+    const now = await digestAt(path);
+    if (now !== null && now !== (baseline.get(path) as BaselineEntry).digest) throw new Error('made anew meanwhile');
+    return now !== null;
+  }
+
   async function undoAll(cause: unknown, at: string): Promise<WriteBackResult> {
     const leftover: string[] = [];
     for (const step of steps.toReversed()) {
@@ -480,8 +508,9 @@ async function run(input: WriteBackInput): Promise<WriteBackResult> {
       const { parent, name } = await parentFor(path);
       await stillAbsent(parent, name, path);
       // A new file that is a removed file under another name is moved when the browser can; else it is written and the
-      // old one removed below.
-      const from = removed.find((r) => !moved.has(r) && (baseline.get(r) as BaselineEntry).digest === digests.get(path));
+      // old one removed below. For a placeholder it is the attachment found above: a text with the same bytes is another
+      // file.
+      const from = placeholders.get(path) ?? removed.find((r) => !moved.has(r) && (baseline.get(r) as BaselineEntry).digest === digests.get(path));
       const source = from === undefined ? null : await fileAt(root, from);
       if (from !== undefined && source?.move) {
         let done = false;
@@ -502,7 +531,9 @@ async function run(input: WriteBackInput): Promise<WriteBackResult> {
             path,
             async undo() {
               if (oldBytes === undefined) {
-                // an attachment: moved back, as it was moved (its bytes are not in the page)
+                // an attachment: moved back, as it was moved (its bytes are not in the page).
+                // An edit of it moves along; only a file somebody made at its old place would be lost.
+                if (await fileAt(root, from)) throw new Error('made anew meanwhile');
                 const back = await fileAt(root, path);
                 const segments = from.split('/');
                 const home = (await dirAt(root, segments.slice(0, -1), true)) as WritableDirHandle;
@@ -510,8 +541,12 @@ async function run(input: WriteBackInput): Promise<WriteBackResult> {
                 await back.move(home, segments[segments.length - 1] as string);
                 return;
               }
-              await writeFile(await createAt(root, from), oldBytes);
-              await parent.removeEntry(name);
+              // Both places are looked at before either is touched: a file edited under its new name stays there.
+              const ours = digests.get(path) as string;
+              const now = await digestAt(path);
+              if (now !== null && now !== ours) throw new Error('changed meanwhile');
+              if (!(await isBack(from))) await writeFile(await createAt(root, from), oldBytes);
+              await removeOwn(parent, name, path, [ours]);
             },
           });
           wrote.set(path, digests.get(path) as string);
@@ -522,13 +557,14 @@ async function run(input: WriteBackInput): Promise<WriteBackResult> {
       if (placeholders.has(path)) throw new Error(`the attachment ${placeholders.get(path) as string} could not be moved (this browser cannot move files)`);
       await stillAbsent(parent, name, path);
       const handle = await parent.getFileHandle(name, { create: true });
+      // Until the write is through the file is the empty one made here; afterwards an empty one is somebody's edit.
+      const own = [digests.get(path) as string, empty];
       steps.push({
         path,
-        async undo() {
-          await parent.removeEntry(name);
-        },
+        undo: () => removeOwn(parent, name, path, own),
       });
       await writeFile(handle, files.get(path) as Uint8Array);
+      own.pop();
       wrote.set(path, digests.get(path) as string);
     }
     for (const path of modified) {
@@ -569,7 +605,7 @@ async function run(input: WriteBackInput): Promise<WriteBackResult> {
           // A removed attachment is not given back: the page never held its bytes (the removals come last, after every
           // write, so that only a removal after it can fail).
           if (oldBytes === undefined) throw new Error('an attachment the page does not hold cannot be given back');
-          await writeFile(await createAt(root, path), oldBytes);
+          if (!(await isBack(path))) await writeFile(await createAt(root, path), oldBytes);
         },
       });
     }
