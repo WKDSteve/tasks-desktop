@@ -127,6 +127,10 @@ test('every kind of write answers and writes as nvim does on the same commit', {
     // the questions of the self check: put in, one taken out again (what is left is read back and compared)
     ['path_questions (add)', () => ops({ op: 'path_questions', id: 'lib.nvim/lua-lernen', add: ['Was ist eine Metatable?', 'Wozu dient __index?'] }), 'changed'],
     ['path_questions (remove)', () => ops({ op: 'path_questions', id: 'lib.nvim/lua-lernen', remove: ['Wozu dient __index?'] }), 'changed'],
+    // XP and rewards in one write: the levels are named by their number as text, which the shim must not read as a list
+    ['path_levels', () => ops({ op: 'path_levels', id: 'lib.nvim/lua-lernen', levels: { list: [{ threshold: 20, unit: 'xp' }, { threshold: 60, unit: 'xp' }] } }), 'changed'],
+    ['path_xp (points and rewards)', () => ops({ op: 'path_xp', id: 'lib.nvim/lua-lernen', points: { meta: 40, cc: 20 }, rewards: { 1: 'Tee', 2: 'Kino' } }), 'changed'],
+    ['path_xp (taken away)', () => ops({ op: 'path_xp', id: 'lib.nvim/lua-lernen', points: { cc: '' }, rewards: { 1: '' } }), 'changed'],
     ['node_set on a parent (refused)', () => ops({ op: 'node_set', id: 'lib.nvim/lua-lernen', point: 'syntax', state: 'learned' })],
     // the head of a path (the form of the path view): a list, a text, an icon, a key removed again, a refused project
     ['path_set (title, status, areas, links, icon)', () => ops({ op: 'path_set', id: 'lib.nvim/lua-lernen', patch: { title: 'Lua richtig lernen', status: 'parked', areas: ['lib.nvim', 'nvim-config'], links: ['https://www.lua.org'], icon: '🌙' } })],
