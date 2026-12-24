@@ -1753,8 +1753,29 @@ pub(super) async fn history(State(st): State<Arc<Shared>>, RawQuery(query): RawQ
             request.insert(key.to_owned(), json!(value));
         }
     }
+    // The rows of an area stay when it leaves the vault: a server asks for the areas there are (the engine takes
+    // several names joined by a comma) and answers as if nothing had been narrowed.
+    let narrowed = match st.rt().released.clone() {
+        Some(watch) => {
+            let asked: Vec<String> = params.get("area").cloned().into_iter().collect();
+            let Some(areas) = watch.series_areas(&asked).await else {
+                return not_found();
+            };
+            request.insert("area".to_owned(), json!(areas.join(",")));
+            asked.is_empty()
+        }
+        None => false,
+    };
     let request = serde_json::Value::Object(request);
     match ask(&st, Calls::History, Some(&request)).await {
+        Ok(reply) if narrowed => {
+            let mut doc =
+                serde_json::from_str::<serde_json::Value>(&reply.text).unwrap_or_default();
+            if let Some(map) = doc.as_object_mut() {
+                map.remove("area");
+            }
+            json_response(StatusCode::OK, doc.to_string(), None)
+        }
         Ok(reply) => json_response(StatusCode::OK, reply.text, None),
         Err(response) => response,
     }

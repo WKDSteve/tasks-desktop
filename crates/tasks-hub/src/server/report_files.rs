@@ -61,6 +61,12 @@ pub(super) fn file_request(query: Option<&str>) -> Result<(String, String), &'st
 async fn named_by_report(st: &Shared, id: &str, file: &str) -> Result<bool, Response> {
     let reply = ask(st, Calls::Report, Some(&json!({ "id": id }))).await?;
     let doc: serde_json::Value = serde_json::from_str(&reply.text).unwrap_or_default();
+    // A link may lead to any file of the vault; on a server only the files of its areas are released.
+    if let Some(watch) = st.rt().released.clone()
+        && !watch.in_an_area(file).await
+    {
+        return Ok(false);
+    }
     Ok(report_files::belongs(&doc, file))
 }
 

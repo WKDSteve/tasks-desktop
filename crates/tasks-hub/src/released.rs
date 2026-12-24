@@ -17,7 +17,7 @@ use tokio::sync::Mutex;
 
 use crate::classes::AreaPolicy;
 use crate::config::Env;
-use crate::engine::{CallFuture, Engine, EngineError, EngineRefusal, Method};
+use crate::engine::{CallFuture, Calls, Engine, EngineError, EngineRefusal, Method};
 use crate::server::HubStatus;
 
 /// The variable that says this hub runs as a server.
@@ -91,13 +91,41 @@ fn look(vault: &Path) -> std::io::Result<Vec<Seen>> {
     Ok(all)
 }
 
+/// The names in the engine's answer of `areas`; `Err` when it is not a list of names. Stricter than `app::area_names`,
+/// which leaves out what it cannot read.
+fn listed(text: &str) -> Result<Vec<String>, String> {
+    #[derive(serde::Deserialize)]
+    struct Areas {
+        areas: Vec<Area>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Area {
+        name: String,
+    }
+    let doc: Areas = serde_json::from_str(text).map_err(|e| format!("the list of areas: {e}"))?;
+    if doc.areas.iter().any(|a| a.name.is_empty()) {
+        return Err("the list of areas: an area without a name".to_owned());
+    }
+    Ok(doc.areas.into_iter().map(|a| a.name).collect())
+}
+
+/// What the last look at the areas said.
+struct Held {
+    /// The root of the vault then.
+    root: Vec<Seen>,
+    /// The areas the engine named.
+    areas: Vec<String>,
+    /// What closes the vault.
+    open: Vec<String>,
+}
+
 /// The watch over the areas of one vault, and the engine behind it.
 pub struct Released {
     engine: Arc<dyn Engine>,
     policy: Arc<AreaPolicy>,
     vault: PathBuf,
     /// What the root looked like when the engine named the areas, and which of them were not released.
-    held: Mutex<Option<(Vec<Seen>, Vec<String>)>>,
+    held: Mutex<Option<Held>>,
     closed: AtomicBool,
     status: HubStatus,
 }
@@ -133,26 +161,70 @@ impl Released {
         result
     }
 
-    async fn judge(&self, held: &mut Option<(Vec<Seen>, Vec<String>)>) -> Result<(), Closed> {
+    async fn judge(&self, held: &mut Option<Held>) -> Result<(), Closed> {
         let vault = self.vault.clone();
         // Before the question: an area that comes while the engine answers makes the next look differ.
         let now = tokio::task::spawn_blocking(move || look(&vault))
             .await
             .map_err(|e| Closed::Unknown(e.to_string()))?
             .map_err(|e| Closed::Unknown(e.to_string()))?;
-        if held.as_ref().is_none_or(|(before, _)| *before != now) {
+        if held.as_ref().is_none_or(|h| h.root != now) {
             *held = None;
-            let names = crate::app::area_names(self.engine.as_ref())
+            let reply = self
+                .engine
+                .call(Calls::Areas, None)
                 .await
-                .map_err(Closed::Unknown)?;
-            let open = self.policy.not_released(names.iter().map(String::as_str));
-            let open = open.into_iter().map(str::to_owned).collect();
-            *held = Some((now, open));
+                .map_err(|e| Closed::Unknown(e.to_string()))?;
+            let areas = listed(&reply.text).map_err(Closed::Unknown)?;
+            let mut open: Vec<String> = self
+                .policy
+                .not_released(areas.iter().map(String::as_str))
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
+            // A folder that is built like an area and is none to the engine (`_drafts`, `TOOLS`, a link out of the
+            // vault): nobody decides a class for it, and a link in a report may still lead into it.
+            open.extend(
+                now.iter()
+                    .filter(|seen| seen.holds.contains(&true))
+                    .map(|seen| seen.name.to_string_lossy().into_owned())
+                    .filter(|name| !areas.contains(name)),
+            );
+            *held = Some(Held {
+                root: now,
+                areas,
+                open,
+            });
         }
         match held {
-            Some((_, open)) if !open.is_empty() => Err(Closed::Areas(open.clone())),
+            Some(h) if !h.open.is_empty() => Err(Closed::Areas(h.open.clone())),
             _ => Ok(()),
         }
+    }
+
+    /// The areas the vault had at the last look (none before the first one, or when they could not be read).
+    pub async fn areas(&self) -> Vec<String> {
+        let held = self.held.lock().await;
+        held.as_ref().map(|h| h.areas.clone()).unwrap_or_default()
+    }
+
+    /// The areas a series of the vault may be read for (`_Telemetry/history`, whose rows outlive their area): the ones
+    /// `asked` for, or all there are when none is. `None`: one of them is no area of the vault, or there is none.
+    pub async fn series_areas(&self, asked: &[String]) -> Option<Vec<String>> {
+        let areas = self.areas().await;
+        if asked.is_empty() {
+            return (!areas.is_empty()).then_some(areas);
+        }
+        asked
+            .iter()
+            .all(|a| areas.contains(a))
+            .then(|| asked.to_vec())
+    }
+
+    /// Whether `file` (relative to the vault) lies in an area.
+    pub async fn in_an_area(&self, file: &str) -> bool {
+        let first = file.split('/').next().unwrap_or_default();
+        self.areas().await.iter().any(|a| a == first)
     }
 
     /// What `hello` says while the vault is closed.
@@ -239,7 +311,7 @@ mod tests {
 
     use super::*;
     use crate::classes::{Class, Entry};
-    use crate::engine::{Calls, Reply};
+    use crate::engine::Reply;
 
     /// An engine whose areas are the folders of its vault with a `ROADMAP`; `broken` answers nothing. A read may
     /// bring an area of its own, as a pull that comes while the engine reads.
@@ -249,6 +321,8 @@ mod tests {
         brings: Option<&'static str>,
         asked: AtomicUsize,
         wrote: AtomicUsize,
+        /// The text `areas` answers instead.
+        says: std::sync::Mutex<Option<&'static str>>,
     }
 
     impl Engine for Folders {
@@ -270,6 +344,12 @@ mod tests {
                     });
                 }
                 self.asked.fetch_add(1, Ordering::SeqCst);
+                if let Some(text) = *self.says.lock().unwrap() {
+                    return Ok(Reply {
+                        kind: "tasks.areas".to_owned(),
+                        text: text.to_owned(),
+                    });
+                }
                 let names: Vec<Value> = std::fs::read_dir(&self.vault)
                     .unwrap()
                     .flatten()
@@ -308,6 +388,7 @@ mod tests {
             brings,
             asked: AtomicUsize::new(0),
             wrote: AtomicUsize::new(0),
+            says: std::sync::Mutex::new(None),
         })
     }
 
@@ -372,6 +453,41 @@ mod tests {
         assert!(matches!(watch.check().await, Err(Closed::Unknown(_))));
         engine.broken.store(false, Ordering::SeqCst);
         assert_eq!(watch.check().await, Ok(()));
+    }
+
+    /// An answer that does not name every area is no answer: read as a shorter list, it would release the vault.
+    #[tokio::test]
+    async fn a_list_of_areas_that_is_not_whole_closes_the_vault() {
+        let vault = Scratch::new("released-list");
+        area(&vault, "open");
+        let engine = folders(&vault, None);
+        for text in [
+            "",
+            "{}",
+            r#"{"areas":null}"#,
+            r#"{"areas":{}}"#,
+            r#"{"areas":[{"name":"open"},{}]}"#,
+            r#"{"areas":[{"name":"open"},{"name":""}]}"#,
+            r#"{"areas":[{"name":"open"},{"name":7}]}"#,
+            r#"{"areas":[{"name":"open"},"mine"]}"#,
+        ] {
+            *engine.says.lock().unwrap() = Some(text);
+            let result = watched(&engine).check().await;
+            assert!(
+                matches!(result, Err(Closed::Unknown(_))),
+                "{text}: {result:?}"
+            );
+        }
+        // Whole, and yet without a folder that looks like an area.
+        *engine.says.lock().unwrap() = Some(r#"{"areas":[]}"#);
+        assert_eq!(watched(&engine).check().await, closed(&["open"]));
+        area(&vault, "_drafts");
+        std::fs::create_dir_all(vault.join("TOOLS").join("Backlog")).unwrap();
+        *engine.says.lock().unwrap() = Some(r#"{"areas":[{"name":"open"}]}"#);
+        assert_eq!(
+            watched(&engine).check().await,
+            closed(&["TOOLS", "_drafts"])
+        );
     }
 
     #[tokio::test]

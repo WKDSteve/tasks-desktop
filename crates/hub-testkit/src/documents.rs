@@ -109,6 +109,7 @@ fn tasks_before(call: &Call<'_>) {
             | "next"
             | "learn_next"
             | "learn_history"
+            | "history"
             | "contacts"
             | "reports"
             | "report"

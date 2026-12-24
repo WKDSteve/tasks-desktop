@@ -429,11 +429,31 @@ pub(super) async fn learn_history(
     caller: Option<axum::Extension<Caller>>,
     RawQuery(query): RawQuery,
 ) -> Response {
+    let mut request = learn_history_request(query.as_deref());
+    // The rows of a path stay when its area leaves the vault, and the answer names them: a server asks for the areas
+    // there are (a phone's question is narrowed to them anyway).
+    if let Some(watch) = st.rt().released.clone()
+        && let Ok(serde_json::Value::Object(map)) = &mut request
+        && !is_device(caller.as_deref())
+    {
+        let mut asked: Vec<String> = map
+            .remove("areas")
+            .and_then(|a| serde_json::from_value(a).ok())
+            .unwrap_or_default();
+        asked.extend(
+            map.remove("area")
+                .and_then(|a| a.as_str().map(str::to_owned)),
+        );
+        let Some(areas) = watch.series_areas(&asked).await else {
+            return not_found();
+        };
+        map.insert("areas".to_owned(), json!(areas));
+    }
     read_for(
         &st,
         caller.as_deref(),
         Calls::LearnHistory,
-        learn_history_request(query.as_deref()),
+        request,
         Narrow::Areas,
         device_cut::learn_history,
     )

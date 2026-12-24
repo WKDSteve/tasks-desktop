@@ -234,7 +234,13 @@ not marked but closes the whole vault (`areas_not_released`): the engine is not 
 vault, and while a vault is read every answer of the engine is judged by the areas there are after it, and a write by those
 before it. The routes ask too, so nothing the hub holds from before is answered, and `hello` says the problem. The engine
 says which folders are areas; it is asked again when the root of the vault looks different (its entries, whether a folder
-holds `ROADMAP` or `Backlog`, the files beside them). Areas that cannot be read close the vault as well. An event stream
+holds `ROADMAP` or `Backlog`, the files beside them). Areas that cannot be read close the vault as well, and so does a
+list that is not whole and a folder with `ROADMAP` or `Backlog` that the engine does not take for an area (`_drafts`,
+`TOOLS`, a link).
+What outlives an area or lies beside the areas is not answered: the series of the figures and of the learning paths
+(`_Telemetry/history`, rows of an area that left the vault) are read for the areas there are, by their names only (an
+area group is not taken there), and a file a report links to is given only when it lies in an area. The history in Git
+is read for the plans there are today. What a released file itself says about another area stays visible. An event stream
 that is open stays open and gets nothing new; what a browser has loaded before stays there. The names of the areas are
 in the log only.
 

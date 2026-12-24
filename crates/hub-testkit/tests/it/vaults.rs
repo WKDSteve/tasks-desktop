@@ -549,6 +549,76 @@ async fn on_a_server_a_new_area_without_a_class_closes_the_vault_that_is_read() 
     assert_eq!(readiness(&r).await, (Value::Bool(true), Value::Null));
 }
 
+/// What outlives an area or lies beside the areas: the rows of an area that left the vault stay in the series, and a
+/// link of a report may lead to any file of the vault. A server reads the series for the areas there are, and gives a
+/// file only out of an area.
+#[tokio::test]
+async fn on_a_server_the_series_and_the_files_are_those_of_the_areas_there_are() {
+    for server in [true, false] {
+        let classes = if server {
+            server_classes()
+        } else {
+            Arc::new(AreaPolicy::default())
+        };
+        let r = rig_with(&format!("server-series-{server}"), true, classes).await;
+        let vault = r.fake.a.clone();
+        std::fs::write(vault.join(".fake-areas-folders"), "").unwrap();
+        std::fs::create_dir_all(vault.join("alpha.nvim").join("ROADMAP")).unwrap();
+        std::fs::create_dir_all(vault.join("notes")).unwrap();
+        for file in ["alpha.nvim/a.txt", "notes/b.txt"] {
+            std::fs::write(vault.join(file), "text").unwrap();
+        }
+        std::fs::write(
+            vault.join(".fake-merge-report.json"),
+            r#"{"refs":[{"kind":"file","target":"alpha.nvim/a.txt"},{"kind":"file","target":"notes/b.txt"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            vault.join(".fake-merge-history.json"),
+            r#"{"area":"what was asked"}"#,
+        )
+        .unwrap();
+
+        let status = |route: &'static str| {
+            let r = &r;
+            async move { get(r, route).await.0 }
+        };
+        let gone = if server { 404 } else { 200 };
+        assert_eq!(status("/api/tasks/history?area=gone.nvim").await, gone);
+        assert_eq!(status("/api/tasks/history?area=alpha.nvim").await, 200);
+        let (code, body) = get(&r, "/api/tasks/history").await;
+        assert_eq!(code, 200, "{body}");
+        assert_eq!(body.contains("what was asked"), !server, "{body}");
+        assert_eq!(
+            status("/api/tasks/learn_history?areas=alpha.nvim/gone.nvim").await,
+            404
+        );
+        assert_eq!(status("/api/tasks/learn_history").await, 200);
+        let asked = |method: &str| {
+            std::fs::read_to_string(vault.join(format!(".fake-calls-{method}"))).unwrap()
+        };
+        let last = |method: &str| asked(method).lines().last().unwrap().to_owned();
+        assert_eq!(
+            last("history").contains(r#""area":"alpha.nvim""#),
+            server,
+            "{}",
+            asked("history")
+        );
+        assert_eq!(
+            last("learn_history").contains(r#""areas":["alpha.nvim"]"#),
+            server,
+            "{}",
+            asked("learn_history")
+        );
+        assert_eq!(asked("history").contains("gone.nvim"), !server);
+        assert_eq!(asked("learn_history").contains("gone.nvim"), !server);
+
+        let file = "/api/tasks/report_file?id=alpha.nvim/x&file=";
+        assert_eq!(get(&r, &format!("{file}alpha.nvim/a.txt")).await.0, 200);
+        assert_eq!(get(&r, &format!("{file}notes/b.txt")).await.0, gone);
+    }
+}
+
 /// The same new area on the person's own machine: nothing closes.
 #[tokio::test]
 async fn without_the_server_a_new_area_without_a_class_closes_nothing() {

@@ -206,11 +206,20 @@ async fn only_released(state: EngineState, policy: &Arc<AreaPolicy>) -> EngineSt
     if !policy.wants_all_released() {
         return state;
     }
-    let (Some(engine), Some(vault)) = (state.engine.clone(), state.vault.clone()) else {
+    let Some(engine) = state.engine.clone() else {
         return state;
     };
-    let watch = crate::released::Released::new(engine, Arc::clone(policy), vault);
-    match watch.check().await {
+    let judged = match state.vault.clone() {
+        Some(vault) => {
+            crate::released::Released::new(engine, Arc::clone(policy), vault)
+                .check()
+                .await
+        }
+        None => Err(crate::released::Closed::Unknown(
+            "the folder of the vault is not known".to_owned(),
+        )),
+    };
+    match judged {
         Ok(()) => state,
         Err(why) => EngineState {
             status: crate::released::closed_status(),
@@ -2380,6 +2389,42 @@ mod vault_tests {
         assert_eq!(admin.list().active, "two");
         assert!(admin.remove("two").await.is_err());
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// An engine without the folder of its vault: nothing can be judged, so a server does not take it (the export for
+    /// a phone asks for the engine alone).
+    #[tokio::test]
+    async fn on_a_server_an_engine_whose_vault_is_not_known_is_not_taken() {
+        struct Silent;
+        impl Engine for Silent {
+            fn call<'a>(
+                &'a self,
+                _: crate::engine::Method,
+                _: Option<&'a Value>,
+            ) -> crate::engine::CallFuture<'a> {
+                Box::pin(async { Err(crate::engine::EngineError::Timeout) })
+            }
+        }
+        let state = || EngineState {
+            status: HubStatus {
+                engine_ready: true,
+                problem: None,
+                capabilities: Vec::new(),
+            },
+            engine: Some(Arc::new(Silent)),
+            note: None,
+            vault: None,
+            nvim: None,
+            script: None,
+            lib_dir: None,
+            extra_areas: Vec::new(),
+        };
+        let policy = |server| Arc::new(AreaPolicy::default().all_released(server));
+        let kept = only_released(state(), &policy(false)).await;
+        assert!(kept.engine.is_some());
+        let shut = only_released(state(), &policy(true)).await;
+        assert!(shut.engine.is_none());
+        assert_eq!(shut.status.problem, Some(crate::released::CODE));
     }
 
     /// Every way the hub gets an engine of a vault, on a server: all of them refuse a vault with an area that is
