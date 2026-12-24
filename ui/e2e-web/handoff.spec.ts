@@ -63,6 +63,13 @@ test('another page reads after an allow and writes a task after a yes; a no writ
   expect(await refused).toMatchObject({ ok: false, error: { code: 'refused' } });
   expect(await disk(page)).toEqual(before);
 
+  // Escape is a no as well
+  const left = ask(other, { type: 'ops', op, remind: '+5d' });
+  await expect(question).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect(await left).toMatchObject({ ok: false, error: { code: 'refused' } });
+  expect(await disk(page)).toEqual(before);
+
   // a yes: the task, its tags and the reminder are in the file, and the read finds it
   const written = ask(other, { type: 'ops', op, remind: '+5d' });
   await page.getByRole('dialog', { name: /casedesk-web/ }).getByRole('button', { name: /^(Write it|Schreiben)$/ }).click();

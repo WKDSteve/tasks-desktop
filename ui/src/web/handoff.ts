@@ -501,23 +501,19 @@ export function dialogAsk(doc: Document, words: Words, vault: string): (question
       }
       const yes = el('button', question.kind === 'read' ? words('handoff.allow') : words('handoff.write')) as HTMLButtonElement;
       const no = el('button', words('handoff.refuse')) as HTMLButtonElement;
-      yes.type = 'button';
-      no.type = 'button';
+      // The form closes the dialog with the value of the button; Escape leaves the value empty, which is a no.
+      yes.value = 'yes';
+      no.value = 'no';
       yes.className = 'handoff-yes';
       no.className = 'handoff-no';
-      const bar = el('div');
+      const bar = el('form') as HTMLFormElement;
+      bar.method = 'dialog';
       Object.assign(bar.style, { display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', marginTop: '1rem' });
       bar.append(no, yes);
       dialog.append(bar);
-      let answer = false;
-      yes.addEventListener('click', () => {
-        answer = true;
-        dialog.close();
-      });
-      no.addEventListener('click', () => dialog.close());
       dialog.addEventListener('close', () => {
         dialog.remove();
-        resolve(answer);
+        resolve(dialog.returnValue === 'yes');
       });
       doc.body.append(dialog);
       dialog.showModal();
