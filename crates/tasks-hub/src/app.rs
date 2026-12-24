@@ -201,6 +201,27 @@ async fn engine_state(file: &FileConfig, env: &Env, areas: AreaCheck) -> EngineS
     }
 }
 
+/// `state`, or on a server the refusal of its vault when an area of it is not released (`crate::released`).
+async fn only_released(state: EngineState, policy: &Arc<AreaPolicy>) -> EngineState {
+    if !policy.wants_all_released() {
+        return state;
+    }
+    let (Some(engine), Some(vault)) = (state.engine.clone(), state.vault.clone()) else {
+        return state;
+    };
+    let watch = crate::released::Released::new(engine, Arc::clone(policy), vault);
+    match watch.check().await {
+        Ok(()) => state,
+        Err(why) => EngineState {
+            status: crate::released::closed_status(),
+            engine: None,
+            note: Some(why.to_string()),
+            vault: None,
+            ..state
+        },
+    }
+}
+
 /// The vaults of the settings file, as the routes under `/api/vaults` use
 /// them: the file is the only place the list lives, and every change of it is
 /// one atomic write.
@@ -222,12 +243,24 @@ impl ConfigVaults {
     /// change (nothing is changed), and the reason is for the terminal: it names a path.
     fn policy_for(&self, name: &str) -> Result<Arc<AreaPolicy>, String> {
         match Classes::load(&self.dir) {
-            Ok(classes) => Ok(Arc::new(classes.for_vault(name))),
+            Ok(classes) => Ok(Arc::new(
+                classes
+                    .for_vault(name)
+                    .all_released(crate::released::is_server(&self.env)),
+            )),
             Err(e) => {
                 eprintln!("note: vault {name:?} cannot be read: {e}");
                 Err("this vault cannot be read (areas_unreadable)".to_owned())
             }
         }
+    }
+
+    /// `state` of the vault `name`, or on a server its refusal when an area is not released.
+    async fn admitted(&self, state: EngineState, name: &str) -> Result<EngineState, String> {
+        if !crate::released::is_server(&self.env) {
+            return Ok(state);
+        }
+        Ok(only_released(state, &self.policy_for(name)?).await)
     }
 
     fn new(dir: PathBuf, env: Env, file: FileConfig) -> Self {
@@ -373,18 +406,23 @@ impl ConfigVaults {
     /// An engine process for one upload, in the vault that is read now: a copy may take long, which the engine that
     /// answers the page must not.
     async fn upload_engine(&self) -> Result<Arc<dyn Engine>, String> {
-        let file = self.fresh()?.effective();
+        let settings = self.fresh()?;
+        let policy = self.policy_for(settings.active_name())?;
+        let file = settings.effective();
         let setup = discover(&file, &self.env)
             .await
             .map_err(|e| e.to_string())?;
         let mut cfg = cli_config_from_setup(&setup, self.env.clone().pass(file.app.engine_vars()));
         cfg.timeout = UPLOAD_COPY_TIMEOUT;
-        Ok(Arc::new(CliEngine::new(cfg)))
+        let engine: Arc<dyn Engine> = Arc::new(CliEngine::new(cfg));
+        Ok(crate::released::guarded(engine, &policy, &setup.vault.value).0)
     }
 
     /// The command line for a run of test sheets, in the vault that is read now.
     async fn sheet_command(&self) -> Result<crate::sheetrun::SheetCommand, String> {
-        let state = engine_state(&self.fresh()?.effective(), &self.env, AreaCheck::Now).await;
+        let file = self.fresh()?;
+        let state = engine_state(&file.effective(), &self.env, AreaCheck::Now).await;
+        let state = self.admitted(state, file.active_name()).await?;
         match (state.nvim, state.script, state.vault) {
             (Some(nvim), Some(script), Some(vault)) => Ok(crate::sheetrun::SheetCommand {
                 // A sheet is real editing (file types, syntax, plugins): the Neovim of the bundle cannot do that.
@@ -422,6 +460,11 @@ impl crate::allvaults::VaultEngines for ConfigVaults {
             next.active = (name != config::MAIN_VAULT).then(|| name.to_owned());
             // Only for this question: nothing is written, the vault that is read stays.
             let state = engine_state(&next.effective(), &self.env, AreaCheck::Now).await;
+            let state = self.admitted(state, name).await?;
+            if let (Some(engine), Some(vault)) = (&state.engine, &state.vault) {
+                let policy = self.policy_for(name)?;
+                return Ok(crate::released::guarded(Arc::clone(engine), &policy, vault).0);
+            }
             state.engine.ok_or_else(|| {
                 if let Some(note) = &state.note {
                     eprintln!("note: vault {name:?} cannot be read: {note}");
@@ -484,6 +527,7 @@ impl crate::enginevars::EngineVarsAdmin for ConfigVaults {
             next.app.engine_vars = Some(names.clone());
             let started = started_with(&reading, names);
             let state = engine_state(&started.effective(), &self.env, AreaCheck::Later).await;
+            let state = self.admitted(state, reading.active_name()).await?;
             let Some(engine) = state.engine else {
                 if let Some(note) = &state.note {
                     eprintln!("note: the engine with the new variables does not start: {note}");
@@ -509,6 +553,7 @@ impl crate::enginevars::EngineVarsAdmin for ConfigVaults {
             let _one = self.gate.lock().await;
             let reading = self.current();
             let state = engine_state(&reading.effective(), &self.env, AreaCheck::Later).await;
+            let state = self.admitted(state, reading.active_name()).await?;
             let Some(engine) = state.engine else {
                 if let Some(note) = &state.note {
                     eprintln!("note: the engine does not start anew: {note}");
@@ -643,6 +688,7 @@ impl VaultAdmin<VaultTarget> for ConfigVaults {
             // when that does not work.
             next.active = reading.active.clone();
             let state = engine_state(&next.effective(), &self.env, AreaCheck::Now).await;
+            let state = self.admitted(state, name).await?;
             let Some(engine) = state.engine else {
                 if let Some(note) = &state.note {
                     eprintln!("note: vault {name:?} cannot be read from its new folder: {note}");
@@ -675,6 +721,7 @@ impl VaultAdmin<VaultTarget> for ConfigVaults {
                 return Err("there is no vault of this name".to_owned());
             }
             let state = engine_state(&next.effective(), &self.env, AreaCheck::Now).await;
+            let state = self.admitted(state, name).await?;
             let Some(engine) = state.engine else {
                 // The terminal of whoever runs the hub gets the whole reason (it may hold paths).
                 if let Some(note) = &state.note {
@@ -719,6 +766,7 @@ impl ConfigVaults {
         next.active = None;
         let policy = self.policy_for(config::MAIN_VAULT)?;
         let state = engine_state(&next.effective(), &self.env, AreaCheck::Now).await;
+        let state = self.admitted(state, config::MAIN_VAULT).await?;
         if let Some(note) = &state.note {
             eprintln!("note: the vault of the first start cannot be read yet: {note}");
         }
@@ -739,6 +787,7 @@ impl ConfigVaults {
         next.active = reading.active.clone();
         let policy = self.policy_for(next.active_name())?;
         let state = engine_state(&next.effective(), &self.env, AreaCheck::Now).await;
+        let state = self.admitted(state, next.active_name()).await?;
         if let Some(note) = &state.note {
             eprintln!("note: the vault cannot be read with the Neovim of the first start: {note}");
         }
@@ -758,9 +807,10 @@ fn first_target(state: &EngineState, policy: Arc<AreaPolicy>) -> VaultTarget {
 }
 
 /// The data classes the hub starts with: those of the vault the settings name as the one that is read.
-fn start_policy(dir: &Path, file: &FileConfig) -> Result<Arc<AreaPolicy>, String> {
+fn start_policy(dir: &Path, env: &Env, file: &FileConfig) -> Result<Arc<AreaPolicy>, String> {
+    let server = crate::released::is_server(env);
     Classes::load(dir)
-        .map(|classes| Arc::new(classes.for_vault(file.active_name())))
+        .map(|classes| Arc::new(classes.for_vault(file.active_name()).all_released(server)))
         .map_err(|e| e.to_string())
 }
 
@@ -846,12 +896,14 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
 
     // A file that cannot be read stops the start: a typo must not turn
     // into "everything unclassified" without anyone seeing it.
-    let policy = start_policy(&dir, &file)?;
+    let policy = start_policy(&dir, &env, &file)?;
 
     // No other hub runs here: what earlier programs unpacked can go.
     crate::bundle::sweep_earlier(&env);
 
     let state = engine_state(&file.effective(), &env, AreaCheck::Later).await;
+    // A server waits for the areas before it serves: a vault with one that is not released is never read.
+    let state = only_released(state, &policy).await;
     if let Some(note) = &state.note {
         eprintln!("{note}");
     }
@@ -1525,6 +1577,7 @@ pub async fn phone_export(target: &Path) -> Result<String, String> {
     let dir = app_dir(&env)?;
     let file = config::load_file(&dir).map_err(|e| e.to_string())?;
     let state = engine_state(&file.effective(), &env, AreaCheck::Now).await;
+    let state = only_released(state, &start_policy(&dir, &env, &file)?).await;
     let Some(engine) = state.engine else {
         return Err(format!(
             "the engine is not ready: {}",
@@ -1588,6 +1641,7 @@ pub async fn time_export(
     let dir = app_dir(&env)?;
     let settings = config::load_file(&dir).map_err(|e| e.to_string())?;
     let state = engine_state(&settings.effective(), &env, AreaCheck::Later).await;
+    let state = only_released(state, &start_policy(&dir, &env, &settings)?).await;
     let (Some(engine), Some(vault)) = (state.engine, state.vault) else {
         return Err(format!(
             "the engine is not ready: {}",
@@ -1969,12 +2023,16 @@ mod vault_tests {
         )
         .unwrap();
         let mut file = FileConfig::default();
-        let shown = |file: &FileConfig| start_policy(&cfg, file).unwrap().shown("shared");
+        let shown = |file: &FileConfig| {
+            start_policy(&cfg, &Env::from_pairs([] as [(&str, &str); 0]), file)
+                .unwrap()
+                .shown("shared")
+        };
         assert_eq!(shown(&file), classes::Shown::Public);
         file.active = Some("work".to_owned());
         assert_eq!(shown(&file), classes::Shown::Private);
         std::fs::write(classes::path(&cfg), "{").unwrap();
-        assert!(start_policy(&cfg, &file).is_err());
+        assert!(start_policy(&cfg, &Env::from_pairs([] as [(&str, &str); 0]), &file).is_err());
     }
 
     #[test]
@@ -2322,6 +2380,121 @@ mod vault_tests {
         assert_eq!(admin.list().active, "two");
         assert!(admin.remove("two").await.is_err());
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Every way the hub gets an engine of a vault, on a server: all of them refuse a vault with an area that is
+    /// private or has no class, all take it once every area is released, and without the variable nothing is asked.
+    /// Needs a real engine on the fixture vault, as `a_choice_moves_the_vault_that_is_read_...`.
+    #[tokio::test]
+    async fn on_a_server_no_way_to_an_engine_takes_a_vault_with_an_area_that_is_not_released() {
+        use crate::allvaults::VaultEngines;
+        use crate::enginevars::EngineVarsAdmin;
+
+        let base = Scratch::new("cv-server");
+        let cfg = base.join("cfg");
+        std::fs::create_dir_all(&cfg).unwrap();
+        let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("e2e")
+            .join("fixture")
+            .join("vault");
+        let file = FileConfig {
+            vault: Some(fixture.clone()),
+            app: config::TasksSettings {
+                extra_areas: ["ALL", "nvim-config", "docmap-desktop", "migrate.nvim"]
+                    .iter()
+                    .map(|s| (*s).to_owned())
+                    .collect(),
+                ..config::TasksSettings::default()
+            },
+            ..FileConfig::default()
+        };
+        config::save_file(&cfg, &file).unwrap();
+        let vars = || std::env::vars().filter(|(k, _)| k != crate::released::SERVER_VAR);
+        let plain = Env::from_pairs(vars());
+        let server = Env::from_pairs(
+            vars().chain([(crate::released::SERVER_VAR.to_owned(), "1".to_owned())]),
+        );
+
+        let state = engine_state(&file.effective(), &plain, AreaCheck::Now).await;
+        let (Some(engine), Some(nvim)) = (state.engine, state.nvim) else {
+            assert!(
+                std::env::var_os("TASKS_DESKTOP_REQUIRE_ENGINE").is_none(),
+                "the engine is required but not usable: {:?}",
+                state.note
+            );
+            eprintln!("skipped: {:?}", state.note);
+            return;
+        };
+        let first = area_names(engine.as_ref()).await.unwrap().swap_remove(0);
+
+        // What each way answers: `None` when it gave an engine, else the text or the code of the refusal.
+        let ways = |env: &Env| {
+            let env = env.clone();
+            let (cfg, file, fixture, nvim) =
+                (cfg.clone(), file.clone(), fixture.clone(), nvim.clone());
+            async move {
+                config::save_file(&cfg, &file).unwrap();
+                let policy = start_policy(&cfg, &env, &file).unwrap();
+                let state = engine_state(&file.effective(), &env, AreaCheck::Later).await;
+                let state = only_released(state, &policy).await;
+                let admin = ConfigVaults::new(cfg.clone(), env, file.clone());
+                let main = config::MAIN_VAULT;
+                let mut out = vec![
+                    ("start", state.status.problem.map(str::to_owned)),
+                    ("select", admin.select(main).await.err()),
+                    (
+                        "engine_vars",
+                        EngineVarsAdmin::set(&admin, Vec::new()).await.err(),
+                    ),
+                    ("restart", EngineVarsAdmin::restart(&admin).await.err()),
+                    ("all_vaults", VaultEngines::engine(&admin, main).await.err()),
+                    ("sheets", admin.sheet_command().await.err()),
+                ];
+                let upload = match admin.upload_engine().await {
+                    Ok(engine) => engine
+                        .call(Calls::Snapshot, None)
+                        .await
+                        .err()
+                        .map(|e| e.to_string()),
+                    Err(why) => Some(why),
+                };
+                out.push(("upload", upload));
+                let problem = |r: Result<(VaultTarget, _), String>| match r {
+                    Ok((target, _)) => target.status.problem.map(str::to_owned),
+                    Err(why) => Some(why),
+                };
+                out.push(("first_vault", problem(admin.set_first_vault(fixture).await)));
+                out.push(("first_nvim", problem(admin.set_first_nvim(nvim).await)));
+                out
+            }
+        };
+        let write = |text: String| std::fs::write(classes::path(&cfg), text).unwrap();
+        let private = format!(
+            r#"{{"schema":1,"default":"internal","areas":{{"{first}":{{"class":"private"}}}}}}"#
+        );
+        let unclassified =
+            format!(r#"{{"schema":1,"areas":{{"{first}":{{"class":"internal"}}}}}}"#);
+        for text in [private, unclassified.clone()] {
+            write(text);
+            for (way, refusal) in ways(&server).await {
+                assert!(
+                    refusal
+                        .as_ref()
+                        .is_some_and(|why| why.contains(crate::released::CODE)),
+                    "{way}: {refusal:?}"
+                );
+            }
+        }
+        write(r#"{"schema":1,"default":"internal","areas":{}}"#.to_owned());
+        for (way, refusal) in ways(&server).await {
+            assert_eq!(refusal, None, "{way}: every area is released");
+        }
+        write(unclassified);
+        for (way, refusal) in ways(&plain).await {
+            assert_eq!(refusal, None, "{way}: not a server");
+        }
     }
 
     #[tokio::test]

@@ -38,6 +38,7 @@ pub(super) fn spawn_notices(
     engine: Arc<dyn Engine>,
     store: Arc<SnapshotStore>,
     classes: Arc<AreaPolicy>,
+    released: Option<Arc<crate::released::Released>>,
     vault: String,
 ) -> JoinHandle<()> {
     let mut changes = store.subscribe_quiet();
@@ -62,7 +63,10 @@ pub(super) fn spawn_notices(
                 }
                 _ = tick.tick() => {}
             }
-            look(&parts, engine.as_ref(), &store, &classes, &vault).await;
+            // The snapshot that is held names tasks: on a server not while the vault is closed.
+            if crate::released::is_open(released.as_ref()).await {
+                look(&parts, engine.as_ref(), &store, &classes, &vault).await;
+            }
         }
     })
 }

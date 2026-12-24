@@ -270,6 +270,8 @@ const de: Record<MainKey, string> = {
   'setup.vault_not_a_directory.body': 'Der Pfad des Vaults führt auf eine Datei oder ins Leere. Prüfe die Einstellung "vault" oder TASKS_VAULT.',
   'setup.vault_empty.title': 'Der Vault enthält keine Bereiche',
   'setup.vault_empty.body': 'Dort wurde kein Ordner mit ROADMAP/tasks oder Backlog gefunden. Meist zeigt der Vault auf den falschen Ordner: Prüfe die Einstellung "vault" oder TASKS_VAULT. Das Terminal des Hubs nennt den Ordner.',
+  'setup.areas_not_released.title': 'Dieser Vault ist nicht freigegeben',
+  'setup.areas_not_released.body': 'Dieser Hub läuft als Server und liest einen Vault nur, wenn jeder Bereich in der areas.json des Servers public oder internal ist. Das Log des Servers nennt die Bereiche, denen das fehlt.',
   'setup.nvim_not_found.title': 'Neovim wurde nicht gefunden',
   'setup.nvim_not_found.body': 'Installiere Neovim 0.12 oder neuer und lege es in den PATH, oder setze TASKS_NVIM auf seinen Pfad.',
   'setup.nvim_probe_failed.title': 'Neovim läuft nicht',

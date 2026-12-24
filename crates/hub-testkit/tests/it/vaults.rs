@@ -244,6 +244,11 @@ fn vault(name: &str, n: u32) -> Scratch {
 }
 
 async fn rig(name: &str, with_admin: bool) -> Rig {
+    rig_with(name, with_admin, classes_of("main")).await
+}
+
+/// A hub whose first vault has the classes `policy`.
+async fn rig_with(name: &str, with_admin: bool, policy: Arc<AreaPolicy>) -> Rig {
     let a_dir = vault(&format!("{name}-a"), 1);
     let b_dir = vault(&format!("{name}-b"), 4);
     let a = a_dir.to_path_buf();
@@ -274,7 +279,7 @@ async fn rig(name: &str, with_admin: bool) -> Rig {
             capabilities: Vec::new(),
         },
         engine: Some(engine_for(&a)),
-        policy: classes_of("main"),
+        policy,
         usage: None,
         ui: tasks_hub::ui::UiFiles::none(),
         watch: Some(WatchConfig {
@@ -479,6 +484,80 @@ async fn choosing_a_vault_changes_what_is_read_and_ends_the_streams_of_the_old_o
     assert!(again.next(Duration::from_secs(5)).await.is_some());
     let (_, body) = get(&r, "/api/vaults").await;
     assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["active"], "b");
+}
+
+/// The classes of a hub that runs as a server: `alpha.nvim` is `internal`, any other area has no class.
+fn server_classes() -> Arc<AreaPolicy> {
+    let entry = tasks_hub::classes::Entry {
+        class: tasks_hub::classes::Class::Internal,
+        repo: None,
+    };
+    Arc::new(
+        AreaPolicy::new(std::collections::BTreeMap::from([(
+            "alpha.nvim".to_owned(),
+            entry,
+        )]))
+        .unwrap()
+        .all_released(true),
+    )
+}
+
+/// The routes that answer with something of the vault, from the engine or from what the hub holds.
+const READS: [&str; 5] = [
+    "/api/tasks/snapshot",
+    "/api/tasks/areas",
+    "/api/tasks/next",
+    "/api/tasks/task?id=alpha.nvim/t-0",
+    "/api/tasks/search?q=t",
+];
+
+/// `hello` of the hub: whether the engine is ready and what its problem is.
+async fn readiness(r: &Rig) -> (Value, Value) {
+    let (status, body) = get(r, "/api/tasks/hello").await;
+    assert_eq!(status, 200, "{body}");
+    let engine = serde_json::from_str::<Value>(&body).unwrap()["engine"].clone();
+    (engine["ready"].clone(), engine["problem"].clone())
+}
+
+/// A pull brings an area nobody decided on while the hub runs: the vault closes, what the hub held before is not
+/// answered any more, and it opens again when the area is gone.
+#[tokio::test]
+async fn on_a_server_a_new_area_without_a_class_closes_the_vault_that_is_read() {
+    let r = rig_with("server-late", true, server_classes()).await;
+    let vault = r.fake.a.clone();
+    std::fs::write(vault.join(".fake-areas-folders"), "").unwrap();
+    assert_eq!(listed(&r).await, 2, "every area is released");
+    assert_eq!(readiness(&r).await, (Value::Bool(true), Value::Null));
+
+    std::fs::create_dir_all(vault.join("late.nvim").join("ROADMAP")).unwrap();
+    for route in READS {
+        let (status, body) = get(&r, route).await;
+        assert_eq!(status, 503, "{route}: {body}");
+        assert!(body.contains("areas_not_released"), "{route}: {body}");
+        assert!(
+            !body.contains("late.nvim"),
+            "{route} names the area: {body}"
+        );
+    }
+    assert_eq!(
+        readiness(&r).await,
+        (Value::Bool(false), Value::from("areas_not_released"))
+    );
+
+    std::fs::remove_dir_all(vault.join("late.nvim")).unwrap();
+    assert_eq!(listed(&r).await, 2, "the area is gone");
+    assert_eq!(readiness(&r).await, (Value::Bool(true), Value::Null));
+}
+
+/// The same new area on the person's own machine: nothing closes.
+#[tokio::test]
+async fn without_the_server_a_new_area_without_a_class_closes_nothing() {
+    let r = rig("server-off", true).await;
+    let vault = r.fake.a.clone();
+    std::fs::write(vault.join(".fake-areas-folders"), "").unwrap();
+    std::fs::create_dir_all(vault.join("late.nvim").join("ROADMAP")).unwrap();
+    assert_eq!(listed(&r).await, 2);
+    assert_eq!(readiness(&r).await, (Value::Bool(true), Value::Null));
 }
 
 #[tokio::test]

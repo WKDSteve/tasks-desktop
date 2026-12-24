@@ -135,6 +135,8 @@ const MAX_FILE_BYTES: u64 = 256 * 1024;
 pub struct AreaPolicy {
     areas: BTreeMap<String, Entry>,
     default: Option<Class>,
+    /// The vault is read only while every area is released (`crate::released`): the hub runs as a server.
+    all_released: bool,
 }
 
 /// Why `areas.json` is not usable. The hub does not start with a file it
@@ -307,6 +309,7 @@ impl AreaPolicy {
         Ok(Self {
             areas,
             default: None,
+            all_released: false,
         })
     }
 
@@ -366,6 +369,26 @@ impl AreaPolicy {
     pub fn private_areas<'a>(&self, all: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
         all.into_iter()
             .filter(|a| self.shown(a) == Shown::Private)
+            .collect()
+    }
+
+    /// Whether one area that is not released closes the whole vault (`crate::released`).
+    #[must_use]
+    pub fn all_released(mut self, wanted: bool) -> Self {
+        self.all_released = wanted;
+        self
+    }
+
+    #[must_use]
+    pub fn wants_all_released(&self) -> bool {
+        self.all_released
+    }
+
+    /// The areas of `all` that are private or have no class.
+    #[must_use]
+    pub fn not_released<'a>(&self, all: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
+        all.into_iter()
+            .filter(|a| !matches!(self.shown(a), Shown::Public | Shown::Internal))
             .collect()
     }
 

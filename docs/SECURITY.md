@@ -229,6 +229,15 @@ before it becomes `areas.json`. `tasks-hub areas check` fails while an area
 has no class. Both work for the vault the settings name as active; a proposal for a vault other than `main`
 (or on a file of schema 2) is written as schema 2 and keeps the entries of the other vaults.
 
+**As a server** (`TASKS_DESKTOP_SERVER`, `crates/tasks-hub/src/released.rs`) an area that is private or unclassified is
+not marked but closes the whole vault (`areas_not_released`): the engine is not taken at the start or for a change of the
+vault, and while a vault is read every answer of the engine is judged by the areas there are after it, and a write by those
+before it. The routes ask too, so nothing the hub holds from before is answered, and `hello` says the problem. The engine
+says which folders are areas; it is asked again when the root of the vault looks different (its entries, whether a folder
+holds `ROADMAP` or `Backlog`, the files beside them). Areas that cannot be read close the vault as well. An event stream
+that is open stays open and gets nothing new; what a browser has loaded before stays there. The names of the areas are
+in the log only.
+
 The consumers of these rules (another panel, a cloud runner, the client
 cache) do not exist yet; the rules are in place and tested for them.
 

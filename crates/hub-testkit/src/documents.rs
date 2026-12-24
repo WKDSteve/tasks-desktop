@@ -507,6 +507,23 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             if vault.join(".fake-areas-none").exists() {
                 areas.clear();
             }
+            // The areas are the folders of the vault, as the engine reads them: `<vault>/.fake-areas-folders`.
+            if vault.join(".fake-areas-folders").exists() {
+                let mut names: Vec<String> = std::fs::read_dir(vault)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .filter(|e| {
+                        e.path().join("ROADMAP").is_dir() || e.path().join("Backlog").is_dir()
+                    })
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect();
+                names.sort();
+                areas = names
+                    .into_iter()
+                    .map(|name| json!({ "name": name, "open": 0 }))
+                    .collect();
+            }
             doc["areas"] = json!(areas);
         }
         // An area asked for that the engine does not know (any more): the whole read is refused, as the engine does.

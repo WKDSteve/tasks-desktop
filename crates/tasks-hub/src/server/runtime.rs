@@ -13,6 +13,8 @@ pub(super) struct VaultRuntime {
     pub(super) late_status: Arc<LateStatus>,
     /// The data classes of the areas.
     pub(super) classes: Arc<AreaPolicy>,
+    /// On a server: the watch that closes the vault while an area of it is not released.
+    pub(super) released: Option<Arc<crate::released::Released>>,
     /// Shows a task file in an editor; none in a hub that cannot.
     pub(super) opener: Option<Arc<dyn FileOpener>>,
     pub(super) login: Option<Arc<dyn crate::loginentry::LoginEntry>>,
@@ -97,7 +99,11 @@ impl Runtime for VaultRuntime {
     type Target = VaultTarget;
 
     fn status(&self) -> &HubStatus {
-        self.late_status.get().unwrap_or(&self.status)
+        self.released
+            .as_ref()
+            .and_then(|r| r.closed_status())
+            .or_else(|| self.late_status.get())
+            .unwrap_or(&self.status)
     }
 
     fn stop(&self) {
@@ -199,6 +205,7 @@ fn spawn_calendars(
     capabilities: &[String],
     time_seen: &Arc<std::sync::atomic::AtomicU64>,
     store: &Arc<SnapshotStore>,
+    released: Option<&Arc<crate::released::Released>>,
 ) -> Vec<JoinHandle<()>> {
     use crate::time_export::{Calendar, Of};
     let mut jobs = Vec::new();
@@ -215,7 +222,7 @@ fn spawn_calendars(
             Arc::clone(&vault_seen),
         )));
     }
-    let bounds = Arc::new(crate::time_feed::Bounds::new());
+    let bounds = Arc::new(crate::time_feed::Bounds::new().only_while(released.cloned()));
     for calendar in offered() {
         let of = Of::new(vault, calendar);
         let seen = match calendar {
@@ -266,6 +273,15 @@ pub(super) fn build_runtime(
     app: &AppParts,
 ) -> VaultRuntime {
     let vault_gate = Arc::new(tokio::sync::RwLock::new(()));
+    let (engine, released) = match (engine, &vault) {
+        (Some(engine), Some(vault)) => {
+            let (engine, released) = crate::released::guarded(engine, &app.classes, vault);
+            (Some(engine), released)
+        }
+        // Without its folder the areas cannot be watched: on a server such an engine answers nothing.
+        (Some(_), None) if app.classes.wants_all_released() => (None, None),
+        (engine, _) => (engine, None),
+    };
     let engine = engine.map(|inner| {
         Arc::new(crate::vault_sync::Gated::new(
             inner,
@@ -352,6 +368,7 @@ pub(super) fn build_runtime(
             Arc::clone(engine),
             Arc::clone(&store),
             Arc::clone(&app.classes),
+            released.clone(),
             folder.display().to_string(),
         ));
     }
@@ -365,6 +382,7 @@ pub(super) fn build_runtime(
                 push: Some(Arc::clone(&push.push)),
                 mail: app.mail.clone(),
                 classes: Arc::clone(&app.classes),
+                released: released.clone(),
                 meetings: status.capabilities.iter().any(|c| c == "meetings"),
             },
             Arc::clone(engine),
@@ -392,6 +410,7 @@ pub(super) fn build_runtime(
             &status.capabilities,
             &time_seen,
             &store,
+            released.as_ref(),
         ));
     }
     // The calendar links of this vault are asked again from time to time, so that a page finds them fresh.
@@ -415,6 +434,7 @@ pub(super) fn build_runtime(
         status,
         late_status,
         classes: Arc::clone(&app.classes),
+        released,
         opener: app.opener.clone(),
         login: app.login.clone(),
         keep_running: app.keep_running.clone(),

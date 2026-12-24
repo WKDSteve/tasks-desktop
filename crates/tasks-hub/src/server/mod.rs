@@ -712,6 +712,42 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             &r("mail_password"),
             post(self::mail::mail_password_set).layer(DefaultBodyLimit::max(small)),
         )
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::clone(core),
+            only_released,
+        ))
+}
+
+/// On a server: no route answers while an area of the vault is not released, also not from what the hub holds of it.
+/// Asked before the route, and after it for a read, whose answer may have seen an area that came meanwhile. Only
+/// `setup` is let through, which names the problem and nothing of the vault.
+async fn only_released(
+    State(st): State<Arc<Shared>>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let Some(watch) = st.rt().released.clone() else {
+        return next.run(request).await;
+    };
+    if request.uri().path() == crate::IDENTITY.route("setup") {
+        return next.run(request).await;
+    }
+    let refused = || {
+        error_body(
+            StatusCode::SERVICE_UNAVAILABLE,
+            crate::released::CODE,
+            crate::released::MESSAGE,
+        )
+    };
+    let reads = request.method().is_safe();
+    if watch.check().await.is_err() {
+        return refused();
+    }
+    let response = next.run(request).await;
+    if reads && watch.check().await.is_err() {
+        return refused();
+    }
+    response
 }
 
 #[cfg(test)]

@@ -677,6 +677,8 @@ impl Side {
 pub struct Bounds {
     here: Arc<Side>,
     network: Arc<Side>,
+    /// On a server: the watch over the areas of the vault; a held calendar is not given out while it is closed.
+    released: Option<Arc<crate::released::Released>>,
 }
 
 impl Bounds {
@@ -686,7 +688,15 @@ impl Bounds {
             // on this PC every program is the same sender
             here: Side::new(MAX_CONNECTIONS),
             network: Side::new(MAX_PER_SENDER),
+            released: None,
         }
+    }
+
+    /// The addresses answer only while the vault is open (`crate::released`).
+    #[must_use]
+    pub fn only_while(mut self, released: Option<Arc<crate::released::Released>>) -> Self {
+        self.released = released;
+        self
     }
 
     fn of(&self, ip: Ipv4Addr) -> Arc<Side> {
@@ -1064,6 +1074,9 @@ impl Desk {
     /// The calendar with its tag and the time it last changed; the engine is asked when an entry changed or the day
     /// or the hour turned since it was made, one question at a time.
     async fn calendar(&self) -> Result<(Arc<str>, String, jiff::Timestamp), String> {
+        if !crate::released::is_open(self.bounds.released.as_ref()).await {
+            return Err(crate::released::MESSAGE.to_owned());
+        }
         let mut held = self.held.lock().await;
         // read before the question: a change that comes while it runs is another one
         let now = jiff::Zoned::now();

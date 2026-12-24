@@ -264,6 +264,13 @@ class; a vault the file does not name has everything unclassified. `tasks-hub ar
 the vault is not `main` or the file is already schema 2, and keeps what the other vaults decided. See
 [docs/SECURITY.md](docs/SECURITY.md).
 
+**A hub on a server** (`TASKS_DESKTOP_SERVER=1`; any value but an empty one switches it on) reads a vault all or nothing:
+only when every area of it is `public` or `internal` in the `areas.json` of the server. One area that is `private` or has
+no class, and the hub starts without the vault, or refuses to change to it. The areas are looked at again while the
+vault is read, so a new area that a pull brings closes it as well, until the area is gone or `areas.json` names it and the
+hub is started again. The log of the server names the areas; a page only hears `areas_not_released`. Without the variable
+nothing changes.
+
 ## From another device, over an SSH tunnel
 
 The hub binds loopback only and takes no other `Host`, so nothing about it opens to the network. To use it from another

@@ -269,6 +269,8 @@ const en = {
   'setup.vault_not_a_directory.body': 'The path of the vault leads to a file or to nothing. Check the setting "vault" or TASKS_VAULT.',
   'setup.vault_empty.title': 'The vault holds no areas',
   'setup.vault_empty.body': 'No folder with ROADMAP/tasks or Backlog was found there. Most likely the vault points at the wrong folder: check the setting "vault" or TASKS_VAULT. The terminal of the hub names the folder.',
+  'setup.areas_not_released.title': 'This vault is not released',
+  'setup.areas_not_released.body': 'This hub runs as a server and reads a vault only when every area of it is public or internal in areas.json of the server. The log of the server names the areas that are not.',
   'setup.nvim_not_found.title': 'Neovim was not found',
   'setup.nvim_not_found.body': 'Install Neovim 0.12 or newer and put it on PATH, or set TASKS_NVIM to its path.',
   'setup.nvim_probe_failed.title': 'Neovim does not run',

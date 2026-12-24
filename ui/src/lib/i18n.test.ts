@@ -66,6 +66,7 @@ describe('the setup page', () => {
     'contract_unsupported',
     'engine_too_old',
     'vault_empty',
+    'areas_not_released',
   ];
   it('has a title and an explanation, in both languages, for every code of the hub', () => {
     for (const lang of ['en', 'de'] as const) {

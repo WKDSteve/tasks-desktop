@@ -28,6 +28,8 @@ pub(super) struct ScheduleJob {
     pub(super) push: Option<Arc<appkit_hub::push::Push>>,
     pub(super) mail: Option<Arc<dyn Transport>>,
     pub(super) classes: Arc<AreaPolicy>,
+    /// On a server: the watch over the areas; nothing that was read before is told while the vault is closed.
+    pub(super) released: Option<Arc<crate::released::Released>>,
     /// The engine reads meetings (capability `meetings`).
     pub(super) meetings: bool,
 }
@@ -74,7 +76,7 @@ pub(super) fn spawn_schedule(
         let mut inputs = Inputs::default();
         let mut read_at: Option<tokio::time::Instant> = None;
         loop {
-            if job.wanted() {
+            if job.wanted() && crate::released::is_open(job.released.as_ref()).await {
                 if read_at.is_none_or(|at| at.elapsed() >= REFRESH_EVERY) {
                     if let Some(fresh) = read(&job, engine.as_ref(), &store, &inputs).await {
                         inputs = fresh;
@@ -554,6 +556,7 @@ mod tests {
                 push: Some(push),
                 mail: Some(outbox.clone() as Arc<dyn Transport>),
                 classes: Arc::new(classes),
+                released: None,
                 meetings: true,
             },
             engine.clone(),
