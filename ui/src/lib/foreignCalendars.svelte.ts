@@ -6,13 +6,18 @@
 import type { App } from './app.svelte';
 import type { TimeEntryItem } from './contract';
 import { formOfEvent, originOf, parseHidden, serializeHidden, takenKeys, takeProblem, type ForeignEvent, type ForeignRead, type SourceIcon } from './foreignCalendars';
+import { KeptChoice } from './keptChoice.svelte';
 import { chordWatch } from './keymap';
 
-const KEY = 'tasks-desktop.calendars-hidden';
+/** The sources not shown, by id. */
+const hiddenSources = new KeptChoice<ReadonlySet<string>>('tasks-desktop.calendars-hidden', (text) => new Set(parseHidden(text)), serializeHidden);
 
 export class ForeignCalendars {
   /** The sources not shown, by id. */
-  hidden = $state.raw<ReadonlySet<string>>(new Set());
+  get hidden(): ReadonlySet<string> {
+    return hiddenSources.read(this.app);
+  }
+
   /** The last reading; null: none yet, or of another vault. */
   read = $state.raw<ForeignRead | null>(null);
   /** The event whose details are open. */
@@ -32,13 +37,7 @@ export class ForeignCalendars {
   icons = $state.raw<ReadonlyMap<string, SourceIcon>>(new Map());
   private readonly ofChord = chordWatch();
 
-  constructor(private readonly app: App) {
-    try {
-      this.hidden = new Set(parseHidden(app.env.prefs.getItem(KEY)));
-    } catch {
-      // storage that cannot be read: every source is shown
-    }
-  }
+  constructor(private readonly app: App) {}
 
   iconOf(e: ForeignEvent): SourceIcon {
     return this.icons.get(e.source) ?? 'general';
@@ -80,15 +79,12 @@ export class ForeignCalendars {
 
   /** Show or hide a source, and keep it for the next start. */
   show(id: string, on: boolean): void {
-    const next = new Set(this.hidden);
-    if (on) next.delete(id);
-    else next.add(id);
-    this.hidden = next;
-    try {
-      this.app.env.prefs.setItem(KEY, serializeHidden(next));
-    } catch {
-      // storage that cannot be written: the choice holds for this page
-    }
+    hiddenSources.change(this.app, (now) => {
+      const next = new Set(now);
+      if (on) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 }
 

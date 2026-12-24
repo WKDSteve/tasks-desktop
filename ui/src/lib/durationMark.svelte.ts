@@ -9,9 +9,7 @@
 
 import { untrack } from 'svelte';
 import type { App } from './app.svelte';
-import { vaultKey } from './lists';
-
-const KEY = 'tasks-desktop.duration-mark';
+import { KeptPerVault } from './keptChoice.svelte';
 
 /** The largest SVG taken, in bytes of UTF-8. */
 export const SVG_MAX_BYTES = 8 * 1024;
@@ -94,55 +92,38 @@ export const maskSource = {
 };
 
 interface Box {
-  memory: Map<string, DurationMark>;
   /** The SVG the address below is made of, the address, and whether its picture loaded. */
   svg: string | null;
   url: string | null;
   state: 'none' | 'checking' | 'ready' | 'failed';
 }
 
-/** The memory and the mask of each app (the tests make many), plain objects. */
-const kept = new WeakMap<App, Box>();
+const kept = new KeptPerVault<DurationMark>('tasks-desktop.duration-mark', parseMarkMemory, BUILTIN);
 
-// What a reader depends on: one counter for the marks, one for the masks, made once with the module. Not a `$state` per
-// app made on the first read: the first read is often in a `$derived`, and Svelte does not track a state made in the
-// run of the reaction that reads it (`current_sources`), so that reader would never see a change.
-const seen = $state({ marks: 0, masks: 0 });
+/** The mask of each app (the tests make many), plain objects. */
+const masks = new WeakMap<App, Box>();
+
+// What a reader of a mask depends on, made once with the module: see keptChoice.svelte.ts.
+const seen = $state({ masks: 0 });
 
 function boxOf(app: App): Box {
-  const known = kept.get(app);
+  const known = masks.get(app);
   if (known) return known;
-  let text: string | null = null;
-  try {
-    text = app.env.prefs.getItem(KEY);
-  } catch {
-    // storage that cannot be read: the hourglass
-  }
-  const box: Box = { memory: parseMarkMemory(text), svg: null, url: null, state: 'none' };
-  kept.set(app, box);
+  const box: Box = { svg: null, url: null, state: 'none' };
+  masks.set(app, box);
   return box;
 }
 
 /** The mark chosen for the vault the hub reads. */
 export function durationMark(app: App): DurationMark {
-  void seen.marks;
-  return boxOf(app).memory.get(vaultKey(app.vaultList?.active)) ?? BUILTIN;
+  return kept.read(app);
 }
 
 /** Choose the mark for the vault the hub reads and keep it for the next start; what is wrong with it, or null. */
 export function setDurationMark(app: App, mark: DurationMark): MarkProblem | null {
   const problem = mark.kind === 'char' ? charProblem(mark.char) : mark.kind === 'svg' ? svgProblem(mark.svg) : null;
   if (problem) return problem;
-  const box = boxOf(app);
-  const next = new Map(box.memory);
-  next.set(vaultKey(app.vaultList?.active), mark.kind === 'char' ? { kind: 'char', char: mark.char.trim() } : mark);
-  box.memory = next;
-  seen.marks += 1;
-  try {
-    app.env.prefs.setItem(KEY, JSON.stringify([...next]));
-  } catch {
-    // storage that cannot be written: the choice holds for this page
-  }
+  kept.change(app, () => (mark.kind === 'char' ? { kind: 'char', char: mark.char.trim() } : mark));
   return null;
 }
 

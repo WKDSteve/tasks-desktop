@@ -2,10 +2,8 @@
 // kept in the preferences of the page like the grid (`calendarGrid.svelte.ts`). Loaded with Worktime only.
 
 import type { App } from './app.svelte';
-import { vaultKey } from './lists';
+import { KeptPerVault } from './keptChoice.svelte';
 import { LUNCH_MAX, LUNCH_MIN, LUNCH_MINUTES } from './timeEnd';
-
-const KEY = 'tasks-desktop.lunch';
 
 const isLength = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= LUNCH_MIN && (x as number) <= LUNCH_MAX;
 
@@ -25,45 +23,14 @@ export function parseLunchMemory(text: string | null): Map<string, number> {
   return out;
 }
 
-/** The memory of each app (the tests make many), a plain object. */
-const kept = new WeakMap<App, { memory: Map<string, number> }>();
-
-// What a reader depends on, made once with the module. Not a `$state` per app made on the first read: that read is often
-// in a `$derived` of a view, and Svelte does not track a state made in the run of the reaction that reads it
-// (`current_sources`), so that reader never saw a change (lib/prefsReactive.dom.svelte.test.ts).
-const seen = $state({ changes: 0 });
-
-function boxOf(app: App): { memory: Map<string, number> } {
-  const known = kept.get(app);
-  if (known) return known;
-  let text: string | null = null;
-  try {
-    text = app.env.prefs.getItem(KEY);
-  } catch {
-    // storage that cannot be read: the default
-  }
-  const box = { memory: parseLunchMemory(text) };
-  kept.set(app, box);
-  return box;
-}
+const kept = new KeptPerVault<number>('tasks-desktop.lunch', parseLunchMemory, LUNCH_MINUTES);
 
 /** The length of a lunch break in the vault the hub reads, in minutes. */
 export function lunchLength(app: App): number {
-  void seen.changes;
-  return boxOf(app).memory.get(vaultKey(app.vaultList?.active)) ?? LUNCH_MINUTES;
+  return kept.read(app);
 }
 
 /** Choose the length for the vault the hub reads, and keep it for the next start; a length out of bounds is refused. */
 export function setLunchLength(app: App, minutes: number): void {
-  if (!isLength(minutes)) return;
-  const box = boxOf(app);
-  const next = new Map(box.memory);
-  next.set(vaultKey(app.vaultList?.active), minutes);
-  box.memory = next;
-  seen.changes += 1;
-  try {
-    app.env.prefs.setItem(KEY, JSON.stringify([...next]));
-  } catch {
-    // storage that cannot be written: the choice holds for this page
-  }
+  if (isLength(minutes)) kept.change(app, () => minutes);
 }

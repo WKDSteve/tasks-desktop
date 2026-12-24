@@ -3,9 +3,8 @@
 // of the page like the length of the lunch break (`lunchLength.svelte.ts`). Loaded with the calendar and the options.
 
 import type { App } from './app.svelte';
-import { vaultKey } from './lists';
+import { KeptPerVault } from './keptChoice.svelte';
 
-const KEY = 'tasks-desktop.calendar-time';
 /** No name of a type is longer; what is, was not written here. */
 const TYPE_MAX = 100;
 
@@ -40,43 +39,14 @@ export function parseTimeLayers(text: string | null): Map<string, TimeLayer> {
   return out;
 }
 
-/** The memory of each app (the tests make many), a plain object. */
-const kept = new WeakMap<App, { memory: Map<string, TimeLayer> }>();
-
-// What a reader depends on, made once with the module: see lunchLength.svelte.ts (a state made on the first read is not
-// tracked by the reaction that reads it).
-const seen = $state({ changes: 0 });
-
-function boxOf(app: App): { memory: Map<string, TimeLayer> } {
-  const known = kept.get(app);
-  if (known) return known;
-  let text: string | null = null;
-  try {
-    text = app.env.prefs.getItem(KEY);
-  } catch {
-    // storage that cannot be read: the default
-  }
-  const box = { memory: parseTimeLayers(text) };
-  kept.set(app, box);
-  return box;
-}
+const kept = new KeptPerVault<TimeLayer>('tasks-desktop.calendar-time', parseTimeLayers, FIRST);
 
 /** The layer in the vault the hub reads. */
 export function timeLayer(app: App): TimeLayer {
-  void seen.changes;
-  return boxOf(app).memory.get(vaultKey(app.vaultList?.active)) ?? FIRST;
+  return kept.read(app);
 }
 
 /** Change the layer of the vault the hub reads, and keep it for the next start. */
 export function setTimeLayer(app: App, change: Partial<TimeLayer>): void {
-  const box = boxOf(app);
-  const next = new Map(box.memory);
-  next.set(vaultKey(app.vaultList?.active), { ...timeLayer(app), ...change });
-  box.memory = next;
-  seen.changes += 1;
-  try {
-    app.env.prefs.setItem(KEY, JSON.stringify([...next]));
-  } catch {
-    // storage that cannot be written: the choice holds for this page
-  }
+  kept.change(app, (layer) => ({ ...layer, ...change }));
 }

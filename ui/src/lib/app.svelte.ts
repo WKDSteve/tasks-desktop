@@ -202,6 +202,7 @@ import {
   type ListMemory,
   type NamedList,
 } from './lists';
+import { KeptChoice } from './keptChoice.svelte';
 import { LEARNING, learningIds, withoutLearning } from './learning';
 import { localToday } from './remind';
 import type { ContactForm } from './contacts';
@@ -261,6 +262,9 @@ const NO_IDS: ReadonlySet<string> = new Set();
 /** The categories the next task is asked without (`App.nextWithout`): one list each, so that they compare by identity. */
 const NO_CATEGORIES: readonly string[] = [];
 const WITHOUT_LEARNING: readonly string[] = [LEARNING];
+
+/** The named lists of every vault this browser knows (a filter and an order under a name). */
+const savedLists = new KeptChoice<ListMemory>('tasks-desktop.lists', parseListMemory, serializeListMemory);
 
 /** The longest line of the notes the engine takes (`append_note`), in characters. */
 const NOTE_MAX = 1000;
@@ -1311,8 +1315,6 @@ export class App {
   /** The ranges the property form offers: the engine's (`hello.enums`) once the hub has passed them on. */
   ranges = $state.raw<Ranges>(DEFAULT_RANGES);
   #enumsAsked = false;
-  /** The named lists of every vault this browser knows (a filter and an order under a name). */
-  listMemory = $state.raw<ListMemory>({});
   /** The order the list is shown in: a word of the engine's `--sort`, or its plan order. */
   sort = $state<SortWord>('default');
   /** The places the engine gave the ids for `sort`; a task it does not name yet comes after the named ones. */
@@ -1419,7 +1421,6 @@ export class App {
     this.pathMapHideDone = safe(() => env.prefs.getItem('tasks-desktop.pathmap-hide-done')) === '1';
     this.tileSizes = parseSizes(safe(() => env.prefs.getItem('tasks-desktop.sizes')));
     this.sort = this.#readVaultPrefs();
-    this.listMemory = parseListMemory(safe(() => env.prefs.getItem('tasks-desktop.lists')));
     this.conflictsState.mode = parseConflictMode(safe(() => env.prefs.getItem('tasks-desktop.conflict-mode')));
     this.finishedPrefs = parsePrefs(safe(() => env.prefs.getItem('tasks-desktop.finished')));
     this.timelinePrefs = parseTimelinePrefs(safe(() => env.prefs.getItem('tasks-desktop.timeline')));
@@ -1771,17 +1772,12 @@ export class App {
 
   /** The named lists of the vault the hub reads. */
   get lists(): NamedList[] {
-    return this.listMemory[vaultKey(this.vaultList?.active)] ?? [];
+    return savedLists.read(this)[vaultKey(this.vaultList?.active)] ?? [];
   }
 
   /** The named list that is exactly the filter and the order shown now, if any. */
   get shownList(): NamedList | undefined {
     return activeListOf(this.lists, this.filter, this.sort);
-  }
-
-  #keepLists(next: ListMemory): void {
-    this.listMemory = next;
-    safe(() => this.env.prefs.setItem('tasks-desktop.lists', serializeListMemory(next)));
   }
 
   /** Keep the filter and the order shown now under `name` (a list of that name is replaced). Says what came of it. */
@@ -1798,12 +1794,17 @@ export class App {
       return 'bad_name';
     }
     const key = vaultKey(this.vaultList?.active);
-    const lists = withList(this.lists, makeList(clean, this.filter, this.sort));
-    if (lists === null) {
+    const list = makeList(clean, this.filter, this.sort);
+    let full = false;
+    savedLists.change(this, (all) => {
+      const lists = withList(all[key] ?? [], list);
+      full = lists === null;
+      return lists === null ? all : { ...all, [key]: lists };
+    });
+    if (full) {
       this.say('error', 'lists.full');
       return 'full';
     }
-    this.#keepLists({ ...this.listMemory, [key]: lists });
     this.say('ok', 'lists.saved', { name: clean });
     return 'saved';
   }
@@ -1880,12 +1881,12 @@ export class App {
 
   deleteList(name: string): void {
     const key = vaultKey(this.vaultList?.active);
-    const lists = withoutList(this.lists, name);
-    if (lists.length === this.lists.length) return;
-    const next = { ...this.listMemory };
-    if (lists.length === 0) delete next[key];
-    else next[key] = lists;
-    this.#keepLists(next);
+    if (withoutList(this.lists, name).length === this.lists.length) return;
+    savedLists.change(this, (all) => {
+      const { [key]: mine = [], ...others } = all;
+      const lists = withoutList(mine, name);
+      return lists.length === 0 ? others : { ...others, [key]: lists };
+    });
     this.say('ok', 'lists.deleted', { name });
   }
 
