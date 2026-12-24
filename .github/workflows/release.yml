@@ -48,7 +48,8 @@ defaults:
 jobs:
   check:
     runs-on: [self-hosted, windows]
-    timeout-minutes: 10
+    # the check of the job that this runner makes before the first step took 6 of 10 minutes under load (2026-12-24)
+    timeout-minutes: 20
     permissions:
       contents: read
       actions: read

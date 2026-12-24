@@ -66,7 +66,8 @@ jobs:
     # it waited for (it builds nothing when there is nothing new; appkit release-kit/README.md).
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push' }}
     runs-on: [self-hosted, windows]
-    timeout-minutes: 10
+    # the check of the job that this runner makes before the first step took 6 of 10 minutes under load (2026-12-24)
+    timeout-minutes: 20
     permissions:
       contents: write
       actions: read        # the CI runs of main: which are green, which still run
