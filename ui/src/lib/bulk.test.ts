@@ -14,7 +14,12 @@ import {
   moveOrder,
   moveUndo,
   pruneMarks,
-  toggleMark, markRange } from './bulk';
+  toggleMark,
+  unmarkAll,
+  packetsOf,
+  rangeOf,
+  MOVE_MAX,
+} from './bulk';
 
 const task = (id: string, etag?: string) => ({ id, ...(etag ? { etag } : {}) }) as unknown as TaskEntry;
 
@@ -24,11 +29,12 @@ describe('marks', () => {
     expect(toggleMark(['a', 'b'], 'a')).toEqual(['b']);
   });
 
-  it('refuses a mark past the limit of one batch', () => {
-    const full = Array.from({ length: BULK_MAX }, (_, i) => `t${i}`);
-    expect(toggleMark(full, 'one-more')).toEqual(full);
-    expect(markAll([], [...full, 'x', 'y'])).toHaveLength(BULK_MAX);
+  it('has no limit: a copy or an export takes as many as there are', () => {
+    const many = Array.from({ length: BULK_MAX * 3 }, (_, i) => `t${i}`);
+    expect(toggleMark(many, 'one-more')).toHaveLength(BULK_MAX * 3 + 1);
+    expect(markAll([], many)).toEqual(many);
     expect(markAll(['a'], ['a', 'b'])).toEqual(['a', 'b']);
+    expect(unmarkAll(['a', 'b', 'c'], ['b', 'x'])).toEqual(['a', 'c']);
   });
 
   it('forgets a task that is gone', () => {
@@ -208,24 +214,32 @@ describe('marksKeyOf', () => {
   });
 });
 
-describe('markRange', () => {
+describe('rangeOf', () => {
   const order = ['a', 'b', 'c', 'd', 'e'];
 
-  it('marks both ends and what lies between, whichever end comes first, and keeps what is marked', () => {
-    expect(markRange([], order, 'b', 'd')).toEqual({ marks: ['b', 'c', 'd'], full: false });
-    expect(markRange(['e'], order, 'd', 'b')).toEqual({ marks: ['e', 'b', 'c', 'd'], full: false });
-    expect(markRange(['c'], order, 'c', 'c')).toEqual({ marks: ['c'], full: false });
+  it('takes both ends and what lies between, whichever end comes first', () => {
+    expect(rangeOf(order, 'b', 'd')).toEqual(['b', 'c', 'd']);
+    expect(rangeOf(order, 'd', 'b')).toEqual(['b', 'c', 'd']);
+    expect(rangeOf(order, 'c', 'c')).toEqual(['c']);
   });
 
-  it('marks the clicked task alone when the order does not hold an end', () => {
-    expect(markRange(['a'], order, 'gone', 'c')).toEqual({ marks: ['a', 'c'], full: false });
-    expect(markRange([], order, 'a', 'gone')).toEqual({ marks: ['gone'], full: false });
+  it('takes the clicked task alone when the order does not hold an end', () => {
+    expect(rangeOf(order, 'gone', 'c')).toEqual(['c']);
+    expect(rangeOf(order, 'a', 'gone')).toEqual(['gone']);
+  });
+});
+
+describe('packetsOf', () => {
+  const ops = (op: string, n: number) => Array.from({ length: n }, (_, i) => ({ op, id: `t${i}` }));
+
+  it('cuts changes at what the hub takes and moves at half of it, and loses none', () => {
+    expect(packetsOf(ops('set', BULK_MAX)).map((p) => p.length)).toEqual([BULK_MAX]);
+    expect(packetsOf(ops('set', BULK_MAX * 2 + 5)).map((p) => p.length)).toEqual([BULK_MAX, BULK_MAX, 5]);
+    expect(packetsOf(ops('move_area', MOVE_MAX + 1)).map((p) => p.length)).toEqual([MOVE_MAX, 1]);
+    expect(packetsOf(ops('set', 250)).flat()).toEqual(ops('set', 250));
   });
 
-  it('stops at one batch and says so', () => {
-    const many = Array.from({ length: BULK_MAX + 5 }, (_, i) => `t${i}`);
-    const { marks, full } = markRange([], many, 't0', `t${BULK_MAX + 4}`);
-    expect(marks).toHaveLength(BULK_MAX);
-    expect(full).toBe(true);
+  it('leaves anything else one request, whatever its size', () => {
+    expect(packetsOf([...ops('set', BULK_MAX), { op: 'new', id: 'n' }])).toHaveLength(1);
   });
 });

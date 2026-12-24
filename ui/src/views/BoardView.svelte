@@ -17,6 +17,7 @@
   import { markHidden } from '../lib/text';
   import { isOverdue } from '../lib/remind';
   import FilterNote from './FilterNote.svelte';
+  import MarkAll from './MarkAll.svelte';
   import MarksNote from './MarksNote.svelte';
   import { markGesture } from '../lib/markDom';
   import FoldButton from './FoldButton.svelte';
@@ -299,6 +300,7 @@
             />
             <span class="name" data-hint={hintOf(app.lang, 'hint.status', column)}>{labelOf(app.lang, 'status', column)}</span>
             <span class="n" data-hint={t('hint.board.count')}>{board[column].length}</span>
+            {#if fold === 'open'}<MarkAll {app} ids={visible(column).map((card) => card.id)} what={labelOf(app.lang, 'status', column)} />{/if}
           </h2>
           {#if fold === 'open'}
           <div class="cards">
@@ -314,7 +316,7 @@
                 data-card={card.id}
                 data-mark-id={card.id}
                 use:markGesture={app}
-                class:marked={app.marks.includes(card.id)}
+                class:marked={app.markSet.has(card.id)}
                 use:contextTarget={taskTarget(card)}
                 data-card-column={column}
                 class:selected={card.id === app.selectedId}
@@ -339,7 +341,7 @@
                   else app.peek(card.id);
                 }}
               >
-                <span class="titled"><TaskIcon {app} task={card} /><span class="title">{#if app.marks.includes(card.id)}<span class="sr-only">{t('mark.marked')} </span>{/if}{markHidden(card.title)}</span></span>
+                <span class="titled"><TaskIcon {app} task={card} /><span class="title">{#if app.markSet.has(card.id)}<span class="sr-only">{t('mark.marked')} </span>{/if}{markHidden(card.title)}</span></span>
                 <span class="meta">
                   <!-- A finger drags by this grip (a screen reader and the keys have the keys of the board). -->
                   <span

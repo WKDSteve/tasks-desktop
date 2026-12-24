@@ -14,6 +14,7 @@
   import { statusTags } from '../lib/statusTags';
   import { narrows } from '../lib/filter';
   import ViewFilter from './ViewFilter.svelte';
+  import MarkAll from './MarkAll.svelte';
   import MarksNote from './MarksNote.svelte';
   import { markGesture } from '../lib/markDom';
   import GraphPanel from './GraphPanel.svelte';
@@ -412,13 +413,14 @@
               onfold={(next) => app.setFolds('plan', withFold(app.folds.plan, key, next))}
             />
             <h2 class="eyebrow">{name} ({stage.total})</h2>
+            {#if fold === 'open'}<MarkAll {app} ids={stage.tasks.map((task) => task.id)} what={name} />{/if}
           </div>
           {#if fold === 'open'}
           <ul class="plain stage-list">
             {#each stage.tasks as task (task.id)}
               {@const shownState = task.readiness?.state === 'ready' || task.readiness?.state === 'unknown' ? undefined : task.readiness?.state}
               {@const tags = statusTags(app.lang, shownStatus(task), shownState)}
-              <li class:critical={critical.has(task.id)} class:marked={app.marks.includes(task.id)} data-id={task.id}>
+              <li class:critical={critical.has(task.id)} class:marked={app.markSet.has(task.id)} data-id={task.id}>
                 <button
                   type="button"
                   class="link"
@@ -426,7 +428,7 @@
                   use:contextTarget={taskTarget(task)}
                   aria-current={task.id === app.selectedId ? 'true' : undefined}
                   use:markGesture={app}
-                  onclick={() => open(task.id)}>{#if app.marks.includes(task.id)}<span class="sr-only">{t('mark.marked')} </span>{/if}{markHidden(task.title)}</button
+                  onclick={() => open(task.id)}>{#if app.markSet.has(task.id)}<span class="sr-only">{t('mark.marked')} </span>{/if}{markHidden(task.title)}</button
                 >
                 <span class="meta">
                   {#if critical.has(task.id)}<span class="tag crit">{t('plan.on_path')}</span>{/if}

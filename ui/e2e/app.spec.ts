@@ -5290,11 +5290,11 @@ test('the board: taking back a move that numbered its neighbours gives every fil
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
-test('marking stops at 100: "Mark all" says so, and the box of the 101st row jumps back', async ({ page }) => {
+test('more than 100 tasks are marked at once, and a change of them goes out in packets the hub takes', async ({ page }) => {
   await watchViolations(page);
   const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks');
   const files: string[] = [];
-  // More tasks than one batch takes, made the way another tool would make them.
+  // More tasks than one request takes, made the way another tool would make them.
   for (let n = 1; n <= 101; n++) {
     const file = join(dir, `limit-e2e-${String(n).padStart(3, '0')}.md`);
     writeFileSync(file, `---\ntitle: Limit e2e ${String(n).padStart(3, '0')}\nstatus: open\n---\n`);
@@ -5308,26 +5308,17 @@ test('marking stops at 100: "Mark all" says so, and the box of the 101st row jum
     await expect.poll(() => page.locator('.rows .line').count()).toBe(101);
 
     await page.getByRole('button', { name: 'Mark all shown' }).click();
-    await expect(page.getByText('100 marked')).toBeVisible();
-    await expect(page.getByRole('alert').getByText('At most 100 tasks in one batch.')).toBeVisible();
-    await expect(page.locator('.rows .line input.mark:checked')).toHaveCount(100);
-
-    // The 101st box is refused: it is not left checked on the screen, and the count stays.
-    const last = page.locator('.rows .line').last().locator('input.mark');
-    await page.getByRole('alert').getByRole('button', { name: 'Close' }).click();
-    await last.scrollIntoViewIfNeeded();
-    await last.click();
-    await expect(page.getByRole('alert').getByText('At most 100 tasks in one batch.')).toBeVisible();
-    await expect(last).not.toBeChecked();
-    await expect(page.getByText('100 marked')).toBeVisible();
-    await expect(page.locator('.rows .line input.mark:checked')).toHaveCount(100);
-
-    // Taking one off makes room for exactly that box.
-    await page.locator('.rows .line').first().locator('input.mark').uncheck();
-    await expect(page.getByText('99 marked')).toBeVisible();
-    await last.check();
-    await expect(last).toBeChecked();
-    await expect(page.getByText('100 marked')).toBeVisible();
+    await expect(page.getByText('101 marked')).toBeVisible();
+    await expect(page.locator('.rows .line input.mark:checked')).toHaveCount(101);
+    const sent: number[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/api/tasks/ops')) sent.push((request.postDataJSON() as { ops: unknown[] }).ops.length);
+    });
+    await page.locator('.bulk').getByLabel('priority', { exact: false }).first().selectOption('1');
+    await page.getByRole('button', { name: 'Apply to the marked' }).click();
+    await expect(page.getByText('Saved: 101.')).toBeVisible({ timeout: WRITE_BUDGET });
+    expect(sent).toEqual([100, 1]);
+    for (const file of [files[0], files[100]]) expect(readFileSync(file as string, 'utf8')).toContain('prio: 1');
   } finally {
     for (const file of files) removeFile(file);
   }
@@ -11214,7 +11205,9 @@ for (const scheme of ['light', 'dark'] as const) {
     // "Mark all shown" takes the rows as they stand: the first area whole before any row of the next.
     await page.getByRole('button', { name: 'Mark all shown' }).click();
     const groupSize = await firstGroup.locator('button.row').count();
-    await expect(firstGroup.getByRole('checkbox', { checked: true })).toHaveCount(groupSize);
+    await expect(firstGroup.locator('.line').getByRole('checkbox', { checked: true })).toHaveCount(groupSize);
+    // The box of the area says it too.
+    await expect(firstGroup.locator('.area-head').getByRole('checkbox')).toBeChecked();
     await page.getByRole('button', { name: 'Clear marks' }).click();
     await page.getByRole('checkbox', { name: 'By area' }).uncheck();
     await mixed();

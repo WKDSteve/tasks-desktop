@@ -7,6 +7,7 @@
   import { contextTarget } from 'appkit-ui/contextmenu';
   import { taskTarget } from '../lib/context';
   import { markGesture } from '../lib/markDom';
+  import MarkAll from './MarkAll.svelte';
   import MarksNote from './MarksNote.svelte';
   import type { App } from '../lib/app.svelte';
   import { INBOX_PAGE, inboxOf, missingOf, shownCount } from '../lib/inbox';
@@ -88,13 +89,13 @@
     <div class="rows">
       {#each drawn as task, i (task.id)}
         {#if i === 0 || drawn[i - 1]?.area !== task.area}
-          <h3 class="area" class:banded style:--band={banded ? areaBand(task.area) : undefined}>{task.area}<span class="n">{rows.filter((r) => r.area === task.area).length}</span></h3>
+          <h3 class="area" class:banded style:--band={banded ? areaBand(task.area) : undefined}>{task.area}<span class="n">{rows.filter((r) => r.area === task.area).length}</span> <MarkAll {app} ids={drawn.filter((r) => r.area === task.area).map((r) => r.id)} what={task.area} /></h3>
         {/if}
         <button
           type="button"
           class="row"
           data-mark-id={task.id}
-          class:marked={app.marks.includes(task.id)}
+          class:marked={app.markSet.has(task.id)}
           use:contextTarget={taskTarget(task)}
           class:banded
           style:--band={banded ? areaBand(task.area) : undefined}
@@ -104,7 +105,7 @@
           onclick={() => app.select(task.id)}
         >
           <span class="id" translate="no">{task.id}</span>
-          <span class="titled"><TaskIcon {app} {task} /><span class="title">{#if app.marks.includes(task.id)}<span class="sr-only">{t('mark.marked')} </span>{/if}{markHidden(task.title)}</span></span>
+          <span class="titled"><TaskIcon {app} {task} /><span class="title">{#if app.markSet.has(task.id)}<span class="sr-only">{t('mark.marked')} </span>{/if}{markHidden(task.title)}</span></span>
           <span class="meta">
             {#each missingOf(task) as field (field)}
               <span class="tag" data-hint={hintOf(app.lang, 'hint.inbox.missing', field)}>{t(`inbox.missing.${field}` as Key)}</span>
@@ -218,10 +219,10 @@
   }
   .area {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 0.5rem;
     margin: 0;
-    padding: 0.35rem 0.6rem;
+    padding: 0.2rem 0.6rem;
     box-sizing: border-box;
     min-height: var(--head-h);
     position: sticky;
@@ -241,8 +242,14 @@
     flex: 1;
     min-height: 0;
     /* The height of the sticky area head (.area): Tab to a row below it stops under it, not behind it (WCAG 2.4.11). */
-    --head-h: 1.9rem;
+    --head-h: 2rem;
     scroll-padding-top: var(--head-h);
+  }
+  /* Its box is as tall as a finger needs (app.css), and the head with it. */
+  @media (pointer: coarse) {
+    .rows {
+      --head-h: 3.3rem;
+    }
   }
   @media (max-width: 52rem) {
     .rows {

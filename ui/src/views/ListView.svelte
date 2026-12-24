@@ -7,6 +7,9 @@
   import FinishedList from './FinishedList.svelte';
   import TextHits from './TextHits.svelte';
   import TaskRow from './TaskRow.svelte';
+  import MarkAll from './MarkAll.svelte';
+  import { shownMarkIds } from '../lib/markDom';
+  import { markMany } from '../lib/markMany';
   import FilterBar from './FilterBar.svelte';
   import RowActions from './RowActions.svelte';
   import { areaColour, areaLayout, areaRuns, areaTotals } from '../lib/areaBands';
@@ -166,6 +169,18 @@
   // key or the bulk bar must not change a row nobody sees (as with a row the filter hides). Selecting a task of a
   // folded area (j, k, a link) shows the area again.
   let folded = $state<readonly string[]>([]);
+  /** The rows that can be marked: what is folded away is left out. */
+  const openIds = $derived((layout === 'groups' && folded.length > 0 ? shown.filter((task) => !folded.includes(task.area)) : shown).map((task) => task.id));
+  // The bar of the marks comes and goes with them, and the rows move by its height: not while a drag over the boxes is
+  // under way, or the row under the pointer would be another one.
+  let heldBar = $state<boolean | null>(null);
+  const showBar = $derived(heldBar ?? app.marks.length > 0);
+  /** The box of a row: alone, or with Shift the range from the task marked last to it. */
+  function markBox(id: string, shift: boolean): boolean {
+    if (!shift) return app.toggleMark(id);
+    app.markClick({ shiftKey: true, ctrlKey: false, metaKey: false }, id, shownMarkIds());
+    return app.markSet.has(id);
+  }
   function toggleFold(area: string): void {
     if (folded.includes(area)) {
       folded = folded.filter((a) => a !== area);
@@ -271,7 +286,7 @@
   <p class="count">
     <span role="status" data-hint={t('hint.ui.list.count')}>{t('list.count', { shown: shown.length, total: app.tasks.length })}</span>
     <span class="help"
-      ><button type="button" class="linkish" data-hint={t('hint.ui.list.mark_all')} onclick={() => app.markShown()}>{t('bulk.all')}</button> ·
+      ><button type="button" class="linkish" data-hint={t('hint.ui.list.mark_all')} onclick={() => app.setMarked(openIds, true)}>{t('bulk.all')}</button> ·
       {#if app.can('check')}<button type="button" class="linkish" data-hint={t('hint.ui.list.check')} onclick={() => void app.openChecks()}>{t('check.open')}</button> ·{/if}
       {#if app.can('estimate')}<button type="button" class="linkish" data-hint={t('hint.ui.list.estimate')} onclick={() => app.openMatrix()}>{t('matrix.open')}</button> ·{/if}
       {t('list.help')}</span
@@ -279,9 +294,10 @@
     <!-- The marks of the rows, explained with one tab stop (the rows themselves would be hundreds). -->
     <Info hint={marksLegend(app.lang)} label={t('hint.about', { what: t('mark.legend.what') })} />
   </p>
-  {#if app.marks.length > 0}
+  {#if showBar}
     <div class="bulk" role="group" aria-label={t('bulk.change')}>
       <strong aria-live="polite">{t('bulk.count', { n: app.marks.length })}</strong>
+      <span class="how">{t('bulk.how')}</span>
       <label data-hint={hintOf(app.lang, 'hint.field', 'status')}>
         <span class="sr-only">{t('field.status')}</span>
         <select bind:value={draft.status} disabled={app.locked}>
@@ -380,13 +396,14 @@
       {/if}
     </div>
   {/if}
-  <div class="table" style={columnStyle(app.listColumns)}>
+  <div class="table" style={columnStyle(app.listColumns)} use:markMany={{ app, all: () => app.setMarked(openIds, true), dragging: (on) => (heldBar = on ? showBar : null) }}>
   <ListColumnsHead
     lang={app.lang}
     columns={app.listColumns}
     onlive={(columns) => (app.listColumns = columns)}
     oncommit={(columns) => app.setListColumns(columns)}
   >
+    {#snippet lead()}<MarkAll {app} ids={openIds} what={t('bulk.shown')} column />{/snippet}
     <!-- The place the bar takes in a row where every row shows it, kept in the head too (never drawn, never reached). -->
     {#snippet tail()}{#if app.rowActions.always && shown[0]}<span class="actions-space" aria-hidden="true" inert><RowActions {app} task={shown[0]} /></span>{/if}{/snippet}
   </ListColumnsHead>
@@ -398,10 +415,10 @@
         lang={app.lang}
         today={app.today}
         selected={task.id === app.selectedId}
-        marked={app.marks.includes(task.id)}
+        marked={app.markSet.has(task.id)}
         onselect={(id) => app.peek(id)}
         marker={app}
-        onmark={(id) => app.toggleMark(id)}
+        onmark={markBox}
         markLabel={t('bulk.mark', { id: task.id })}
         flagged={app.findingsFor(task.id).length}
         flagTitle={t('check.flag', { n: app.findingsFor(task.id).length })}
@@ -429,6 +446,7 @@
               ><span class="chevron" aria-hidden="true">{closed ? '▸' : '▾'}</span><span class="area-name" title={run.area}>{shortArea(run.area)}</span></button
             >
             <span class="area-count">{t('areas.head.count', { n: totals.get(run.area) ?? run.tasks.length })}</span>
+            {#if !closed}<MarkAll {app} ids={shown.filter((task) => task.area === run.area).map((task) => task.id)} what={run.area} />{/if}
           </div>
           {#if !closed}
             {#each run.tasks as task (task.file)}
@@ -508,6 +526,11 @@
     cursor: pointer;
     font-size: inherit;
   }
+  .how {
+    color: var(--muted);
+    flex: 1 1 100%;
+    order: 1;
+  }
   .bulk {
     display: flex;
     flex-wrap: wrap;
@@ -563,6 +586,12 @@
     /* The height of the sticky area head (.area-head). */
     --head-h: 2.2rem;
   }
+  /* Its box is as tall as a finger needs (app.css), and the head with it. */
+  @media (pointer: coarse) {
+    .rows {
+      --head-h: 3.3rem;
+    }
+  }
   /* A row (or the head's own button) the keys and Tab scroll to stops below the head, not under it (WCAG 2.4.11). */
   .rows[data-areas='groups'] {
     scroll-padding-top: var(--head-h);
@@ -577,7 +606,7 @@
     top: 0;
     z-index: 1;
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 0.6rem;
     margin: 0;
     padding: 0.2rem 0.6rem 0.2rem 0.45rem;

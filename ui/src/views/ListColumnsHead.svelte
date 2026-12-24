@@ -10,6 +10,7 @@
     columns,
     onlive,
     oncommit,
+    lead,
     tail,
   }: {
     lang: Lang;
@@ -18,6 +19,8 @@
     onlive: (columns: ListColumns) => void;
     /** The widths when an edge is let go (remembered). */
     oncommit: (columns: ListColumns) => void;
+    /** What stands over the boxes of the rows (the box for all of them). */
+    lead?: Snippet;
     /** What the rows have after their columns (the bar of actions), as an empty place of the same width. */
     tail?: Snippet;
   } = $props();
@@ -105,7 +108,7 @@
 </script>
 
 <div class="head">
-  <span class="mark-space" aria-hidden="true"></span>
+  {#if lead}{@render lead()}{:else}<span class="mark-space" aria-hidden="true"></span>{/if}
   <div class="cols">
     <span class="cell" bind:this={idCell}>
       {t('list.col.id')}

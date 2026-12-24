@@ -12,6 +12,7 @@
   import type { App } from '../lib/app.svelte';
   import type { GroupField, View, ViewSelect } from '../lib/contract';
   import ExportMenu from './ExportMenu.svelte';
+  import MarkAll from './MarkAll.svelte';
   import MarksNote from './MarksNote.svelte';
   import { markGesture } from '../lib/markDom';
   import { cellsOf, groupsOf, keepsGroup, neighbourCell, neighbourGroup, NONE, type Cell, type Grouping } from '../lib/groups';
@@ -164,6 +165,8 @@
     open ? (groupings?.fields.find((f) => f.field === open.group_by) ?? null) : null,
   );
   const viewTasks = $derived(open ? app.tasksOfView(open) : []);
+  /** The groups with their tasks on the page: of a list the folded ones are left out. */
+  const markable = (view: Parameters<typeof saved.collapsedOf>[0]) => (view.display === 'list' ? groups.filter((g) => !saved.collapsedOf(view).includes(g.value)) : groups);
   const groups = $derived(grouping ? groupsOf(viewTasks, grouping, app.derivedValues) : []);
   /** A task is moved between groups only where the engine writes the field by a set or the list of tags (not the area). */
   const movable = $derived(
@@ -577,7 +580,7 @@
                         data-mark-id={task.id}
                         use:contextTarget={taskTarget(task)}
                         use:markGesture={app}
-                        class:marked={app.marks.includes(task.id)}
+                        class:marked={app.markSet.has(task.id)}
                         class:selected={task.id === app.selectedId}
                         aria-current={task.id === app.selectedId ? 'true' : undefined}
                         onclick={(e) => {
@@ -587,7 +590,7 @@
                         }}
                         onkeydown={(e) => onCellItemKey(e, task.id, cell)}
                       >
-                        <span class="titled"><TaskIcon {app} {task} /><span class="title">{#if app.marks.includes(task.id)}<span class="sr-only">{t('mark.marked')} </span>{/if}{markHidden(task.title)}</span></span>
+                        <span class="titled"><TaskIcon {app} {task} /><span class="title">{#if app.markSet.has(task.id)}<span class="sr-only">{t('mark.marked')} </span>{/if}{markHidden(task.title)}</span></span>
                         <span class="id" translate="no">{task.id}</span>
                       </button>
                     </li>
@@ -600,6 +603,20 @@
           {:else if open.display === 'matrix' && grouping && open.group_by2 === undefined}
             <p class="note">{t('views.matrix_rows')}</p>
           {:else if open.display !== 'matrix' && grouping}
+            <!-- The groups are drawn by the kit, whose heads have no place for a box: the boxes stand above them. -->
+            <div class="mark-groups" role="group" aria-label={t('bulk.groups')}>
+              <label><MarkAll {app} ids={markable(open).flatMap((g) => g.items.map((task) => task.id))} what={open.title} />{t('bulk.all')}</label>
+              {#if groups.length > 1}
+                <details>
+                  <summary>{t('bulk.groups')}</summary>
+                  <div>
+                    {#each markable(open) as group (group.value)}
+                      <label><MarkAll {app} ids={group.items.map((task) => task.id)} what={valueLabel(open.group_by, group.value)} />{valueLabel(open.group_by, group.value)} ({group.items.length})</label>
+                    {/each}
+                  </div>
+                </details>
+              {/if}
+            </div>
             <Groups
               {groups}
               mode={open.display === 'list' ? 'list' : 'columns'}
@@ -621,7 +638,7 @@
                   class="item"
                   data-view-item={task.id}
                   data-mark-id={task.id}
-                  class:marked={app.marks.includes(task.id)}
+                  class:marked={app.markSet.has(task.id)}
                   class:selected={task.id === app.selectedId}
                   aria-current={task.id === app.selectedId ? 'true' : undefined}
                   use:markGesture={app}
@@ -629,7 +646,7 @@
                   onkeydown={(e) => onItemKey(e, task.id, group.value)}
                   use:contextTarget={taskTarget(task)}
                 >
-                  <span class="titled"><TaskIcon {app} {task} /><span class="title">{#if app.marks.includes(task.id)}<span class="sr-only">{t('mark.marked')} </span>{/if}{markHidden(task.title)}</span></span>
+                  <span class="titled"><TaskIcon {app} {task} /><span class="title">{#if app.markSet.has(task.id)}<span class="sr-only">{t('mark.marked')} </span>{/if}{markHidden(task.title)}</span></span>
                   <span class="id" translate="no">{task.id}</span>
                 </button>
               {/snippet}
@@ -644,6 +661,25 @@
 </div>
 
 <style>
+  .mark-groups {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem 1rem;
+    margin: 0 0 0.5rem;
+    font-size: 0.85rem;
+  }
+  .mark-groups label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .mark-groups details > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1rem;
+    padding: 0.3rem 0;
+  }
   /* The icon beside the title, in the one cell of the title (never a cell of the grid of its own). */
   .titled {
     display: flex;

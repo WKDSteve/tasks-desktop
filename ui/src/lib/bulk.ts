@@ -2,13 +2,15 @@
 
 import type { TaskEntry } from './contract';
 
-/** The most operations the hub takes in one request (`OPS_MAX` of the hub); a mark is refused past it. */
+/**
+ * The most operations the hub takes in one request (`OPS_MAX` of the hub). Marks have no such limit: a write of more
+ * goes out in packets (`packetsOf`), and a copy or an export writes nothing.
+ */
 export const BULK_MAX = 100;
 
-/** `id` marked or unmarked. A mark past `BULK_MAX` is refused (the list comes back as it was). */
+/** `id` marked or unmarked. */
 export function toggleMark(marks: readonly string[], id: string): string[] {
-  if (marks.includes(id)) return marks.filter((m) => m !== id);
-  return marks.length >= BULK_MAX ? [...marks] : [...marks, id];
+  return marks.includes(id) ? marks.filter((m) => m !== id) : [...marks, id];
 }
 
 /** The marks of the tasks that are still there, in the order they were made; `keep` stays although the list lacks it. */
@@ -21,36 +23,40 @@ export function pruneMarks(
   return marks.filter((m) => ids.has(m) || keep?.has(m) === true);
 }
 
-/** Mark every id in `ids` (up to `BULK_MAX`), keeping what is marked. */
+/** Mark every id in `ids`, keeping what is marked. */
 export function markAll(marks: readonly string[], ids: readonly string[]): string[] {
-  const out = [...marks];
-  const have = new Set(out);
-  for (const id of ids) {
-    if (out.length >= BULK_MAX) break;
-    if (!have.has(id)) {
-      have.add(id);
-      out.push(id);
-    }
-  }
-  return out;
+  return [...new Set([...marks, ...ids])];
+}
+
+/** Take the marks off `ids`, keeping the others in their order. */
+export function unmarkAll(marks: readonly string[], ids: readonly string[]): string[] {
+  const gone = new Set(ids);
+  return marks.filter((id) => !gone.has(id));
 }
 
 /**
- * Mark everything from `from` to `to` in `order` (what a view shows, in the order it shows it), both ends with it,
- * whichever comes first; what is marked stays. Up to `BULK_MAX`: `full` says that not all of it fitted. An end the
- * order does not hold marks `to` alone (the anchor scrolled out of the view, or the view changed).
+ * Everything from `from` to `to` in `order` (what a view shows, in the order it shows it), both ends with it, whichever
+ * comes first. An end the order does not hold gives `to` alone (the anchor scrolled out of the view, or the view
+ * changed).
  */
-export function markRange(
-  marks: readonly string[],
-  order: readonly string[],
-  from: string,
-  to: string,
-): { marks: string[]; full: boolean } {
+export function rangeOf(order: readonly string[], from: string, to: string): string[] {
   const a = order.indexOf(from);
   const b = order.indexOf(to);
-  const ids = a === -1 || b === -1 ? [to] : order.slice(Math.min(a, b), Math.max(a, b) + 1);
-  const next = markAll(marks, ids);
-  return { marks: next, full: ids.some((id) => !next.includes(id)) };
+  return a === -1 || b === -1 ? [to] : order.slice(Math.min(a, b), Math.max(a, b) + 1);
+}
+
+/**
+ * A write cut into requests the hub takes: `MOVE_MAX` moves (they are slow) or `BULK_MAX` other changes each, in the
+ * order given. Only changes of tasks that are there (`set`, `move_area`) stand alone and can be cut; anything else stays
+ * one request, whatever its size, so the hub refuses it as a whole rather than the page doing half of it.
+ */
+export function packetsOf<T extends { op: string }>(ops: readonly T[]): T[][] {
+  if (!ops.every((o) => o.op === 'set' || o.op === 'move_area')) return [[...ops]];
+  const size = ops.some((o) => o.op === 'move_area') ? MOVE_MAX : BULK_MAX;
+  if (ops.length <= size) return [[...ops]];
+  const out: T[][] = [];
+  for (let i = 0; i < ops.length; i += size) out.push(ops.slice(i, i + size));
+  return out;
 }
 
 /** Whether a key press in a field of the bar means "apply" (Enter, but not the Enter that ends an IME composition). */
@@ -101,8 +107,8 @@ export function bulkSetOps(
 }
 
 /**
- * The most moves in one batch. A move rewrites several files and asks the vault who names the task. Measured
- * 2026-10-18 with `tools/measure-bulk-move.lua` against the real engine, in a new vault of 650 open tasks
+ * The most moves in one request; more go out one request after the other (`packetsOf`). A move rewrites several files
+ * and asks the vault who names the task. Measured 2026-10-18 with `tools/measure-bulk-move.lua` against the real engine, in a new vault of 650 open tasks
  * (each moved task named by three others), one request: 10 moves 7.9 s, 50 moves 9.5 s, 100 moves 12.0 s. That is
  * about 7.5 s for reading the vault (cold) and 45 ms for a move. The hub gives one engine call 30 s (past them the
  * answer is `outcome_unknown`): the moves are not what uses it up, the size of the vault is (a vault ten times as

@@ -503,7 +503,8 @@ holder of the rules. The route:
   three others, a cold vault): 10 moves 7.9 s, 50 moves 9.5 s, 100 moves
   12.0 s of the 30 s the hub gives one engine call, that is about 7.5 s for
   reading the vault and 45 ms for a move. The limit is the page's own; the
-  hub lets 100 operations through;
+  hub lets 100 operations through. More marked tasks go out as several requests
+  one after the other (`packetsOf`); the page stops at the first that fails;
 * finishes only with the token of `GET /api/tasks/done_preview` for the version
   of the file that was shown (the engine checks it under the file lock);
 * counts as a use of the interface (`usage`), like a rescan.

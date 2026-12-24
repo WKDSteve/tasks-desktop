@@ -15,19 +15,20 @@ import { readCopyFormat } from './copyAs';
 import type { Fetched, TimeQuery, TimeSupplier, TimeSuppliers } from '../web/suppliers';
 import { signOut } from 'appkit-ui/signout';
 import {
-  MOVE_MAX,
   type MoveCheck,
   type TagEdit,
   bulkMoveOps,
   bulkSetOps,
   followMoves,
   markAll,
-  markRange,
   moveChecks,
   moveOrder,
   moveUndo,
   pruneMarks,
+  packetsOf,
+  rangeOf,
   toggleMark,
+  unmarkAll,
 } from './bulk';
 import {
   badPhaseOf,
@@ -886,6 +887,8 @@ export class App {
   writes = $state(0);
   /** The ids marked for a bulk change, in the order they were marked. */
   marks = $state.raw<string[]>([]);
+  /** The same marks to look one up in: every row asks for its own, and hundreds can be marked. */
+  readonly markSet: ReadonlySet<string> = $derived(new Set(this.marks));
   #toast = $state.raw<Toast | null>(null);
   /** The message shown at the bottom right; every one that is shown is noted in `messageLog`. */
   get toast(): Toast | null {
@@ -3345,7 +3348,7 @@ export class App {
     const { promise, resolve: settle } = Promise.withResolvers<void>();
     this.settling = promise;
     try {
-      const result = await this.env.hub.ops({ client_op_id: this.opId(), ops: asClaimant(ops, this.tasks, this.claimName) });
+      const result = await this.sendOps(asClaimant(ops, this.tasks, this.claimName));
       this.answering = false;
       const refused = conflictsOf(ops, result, Date.now(), opts.tags);
       this.conflictsState.add(refused);
@@ -3426,6 +3429,53 @@ export class App {
       }
       settle();
     }
+  }
+
+  /**
+   * Send `ops`, one request after the other where they are more than the hub takes at once (`packetsOf`), and give one
+   * answer for all, each entry at the position its operation has in `ops`. A request that fails after others went
+   * through ends it there: what went through is written and has its way back, so the rest is answered as failed (the
+   * tasks stay marked) rather than the whole as an error. Of a dry run nothing is written: its error is the caller's.
+   */
+  private sendOps(ops: readonly Op[], dryRun = false): Promise<Result> {
+    const packets = packetsOf(ops);
+    // The usual write is one request: its own answer, handed on as it is.
+    const only = packets.length === 1 ? packets[0] : undefined;
+    return only === undefined ? this.sendPackets(ops, packets, dryRun) : this.sendPacket(only, dryRun);
+  }
+
+  private sendPacket(ops: Op[], dryRun: boolean): Promise<Result> {
+    return this.env.hub.ops({ client_op_id: this.opId(), ...(dryRun ? { dry_run: true } : {}), ops });
+  }
+
+  private async sendPackets(ops: readonly Op[], packets: readonly Op[][], dryRun: boolean): Promise<Result> {
+    let whole: Result | undefined;
+    let offset = 0;
+    for (const packet of packets) {
+      const before: Result | undefined = whole;
+      try {
+        const answer = await this.sendPacket(packet, dryRun);
+        const results = offset === 0 ? answer.results : answer.results.map((r) => ({ ...r, n: r.n + offset }));
+        whole = { ...answer, ok: answer.ok && (before?.ok ?? true), results: [...(before?.results ?? []), ...results] };
+        offset += packet.length;
+      } catch (error) {
+        if (before === undefined || dryRun) throw error;
+        const code = error instanceof ApiError ? (error.status === 409 ? 'conflict' : error.code) : 'offline';
+        const message = error instanceof Error ? error.message : code;
+        const failed = ops.slice(offset).map((op, i) => ({
+          n: offset + i + 1,
+          op: op.op,
+          ok: false,
+          outcome: 'failed',
+          changed_ids: [],
+          // Only the request that was refused says why; those after it were not sent.
+          error: { code: i < packet.length ? code : 'offline', message, retryable: true },
+        }));
+        return { ...before, ok: false, results: [...before.results, ...failed] as Result['results'] };
+      }
+    }
+    if (whole === undefined) throw new Error('nothing to send');
+    return whole;
   }
 
   /** Read the saved views, noting the state of the views they were read at. */
@@ -4015,20 +4065,18 @@ export class App {
     return result?.ok === true;
   }
 
-  /** Mark or unmark `id`; says whether it is marked now (a mark past one batch is refused and told). */
+  /** Mark or unmark `id`; says whether it is marked now. */
   toggleMark(id: string): boolean {
-    const next = toggleMark(this.marks, id);
-    if (next.length === this.marks.length && !this.marks.includes(id)) {
-      this.say('error', 'bulk.limit');
-      return false;
-    }
-    this.marks = next;
+    this.marks = toggleMark(this.marks, id);
     this.#markAnchor = id;
-    return next.includes(id);
+    this.#lastRange = null;
+    return this.markSet.has(id);
   }
 
   /** The task marked last by a click or a key: where a Shift click starts its range. */
   #markAnchor: string | null = null;
+  /** The range the last Shift click marked: a Shift click on one of its ends takes it back. */
+  #lastRange: { ends: readonly [string, string]; ids: readonly string[] } | null = null;
 
   /**
    * The views whose tasks can be marked: the list, the board, the plan, the inbox and the saved views. One marking
@@ -4061,29 +4109,46 @@ export class App {
 
   /**
    * A click on a task with Shift marks instead of opening: from the task marked last (else the selected one) to this
-   * one, along `order` (what the view shows, in its order); with neither, this task alone. (Ctrl+click opens the task
-   * in a new tab, as a link does: lib/taskApart.ts.) True when the click was a mark: the caller then opens nothing.
+   * one, along `order` (what the view shows, in its order); with neither, this task alone. A second such click on an
+   * end of that range takes the range back. (Ctrl+click opens the task in a new tab, as a link does:
+   * lib/taskApart.ts.) True when the click was a mark: the caller then opens nothing.
    */
   markClick(event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }, id: string, order: readonly string[]): boolean {
     if (!event.shiftKey || event.ctrlKey || event.metaKey) return false;
     if (!this.marking || !this.draws(id)) return true;
-    {
-      const anchor = this.#markAnchor !== null && this.marks.includes(this.#markAnchor) ? this.#markAnchor : null;
-      const from = [anchor, this.selectedId].find((x): x is string => x !== null && order.includes(x)) ?? id;
-      const { marks, full } = markRange(this.marks, order, from, id);
-      if (full) this.say('error', 'bulk.limit');
-      this.marks = marks;
-      this.#markAnchor = id;
+    const last = this.#lastRange;
+    if (last !== null && last.ends.includes(id) && this.markSet.has(id)) {
+      this.setMarked(last.ids, false);
+      return true;
     }
+    const anchor = this.#markAnchor !== null && this.markSet.has(this.#markAnchor) ? this.#markAnchor : null;
+    const from = [anchor, this.selectedId].find((x): x is string => x !== null && order.includes(x)) ?? id;
+    const ids = rangeOf(order, from, id);
+    this.marks = markAll(this.marks, ids);
+    this.#markAnchor = id;
+    this.#lastRange = { ends: [from, id], ids };
     return true;
   }
 
-  /** Mark every task the list shows, along its rows (up to one batch; what does not fit is told). */
+  /** Mark every task the list shows, along its rows. */
   markShown(): void {
-    const ids = this.listed.map((t) => t.id);
-    const next = markAll(this.marks, ids);
-    if (ids.some((id) => !next.includes(id))) this.say('error', 'bulk.limit');
-    this.marks = next;
+    this.setMarked(this.listed.map((t) => t.id), true);
+  }
+
+  /** Mark `ids` or take their marks off (the box of a group, all that is shown); the other marks stay. */
+  setMarked(ids: readonly string[], on: boolean): void {
+    this.marks = on ? markAll(this.marks, ids) : unmarkAll(this.marks, ids);
+    this.#lastRange = null;
+  }
+
+  /**
+   * The marks while a range grows and shrinks under the pointer or the arrow keys (lib/markMany.ts): `ids` marked or
+   * not, on top of the marks `base` from before it. `end` is where a Shift click after it starts.
+   */
+  spanMarks(base: readonly string[], ids: readonly string[], on: boolean, end: string): void {
+    this.marks = on ? markAll(base, ids) : unmarkAll(base, ids);
+    this.#markAnchor = end;
+    this.#lastRange = null;
   }
 
   /**
@@ -4489,6 +4554,7 @@ export class App {
   clearMarks(): void {
     this.marks = [];
     this.#markAnchor = null;
+    this.#lastRange = null;
   }
 
   /** Say something to the person without writing (a refusal before anything is sent). */
@@ -4497,9 +4563,9 @@ export class App {
   }
 
   /**
-   * The keys of `patch` on every marked task, as ONE request: the engine takes the batch as a whole (one write of the
-   * index), each task with the version that was shown. A task that changed meanwhile fails alone and is told; the rest
-   * is kept. The marks stay on the tasks that failed, so a second try is one click; a mark made while the request was
+   * The keys of `patch` on every marked task, as ONE request up to `BULK_MAX` of them (more: one request after the
+   * other, `sendOps`): the engine takes a batch as a whole (one write of the index), each task with the version that
+   * was shown. A task that changed meanwhile fails alone and is told; the rest is kept. The marks stay on the tasks that failed, so a second try is one click; a mark made while the request was
    * under way is not touched.
    */
   async bulkSet(patch: Record<string, unknown>, tags?: TagEdit): Promise<void> {
@@ -4728,8 +4794,8 @@ export class App {
   }
 
   /**
-   * Ask the engine, in ONE dry run, what moving every marked task to `toArea` would do: per task the new id, the
-   * reasons it cannot be made (a taken slug, an unknown area) and how many places follow. Nothing is written. Null when
+   * Ask the engine, in a dry run (one for every `MOVE_MAX` of them), what moving every marked task to `toArea` would
+   * do: per task the new id, the reasons it cannot be made (a taken slug, an unknown area) and how many places follow. Nothing is written. Null when
    * nothing is to be moved or the engine could not be asked.
    */
   async previewBulkMove(toArea: string, ids: readonly string[] = this.marks): Promise<MoveCheck[] | null> {
@@ -4739,13 +4805,8 @@ export class App {
     }
     const ops = bulkMoveOps(this.tasks, ids, toArea);
     if (ops.length === 0) return [];
-    // Too many moves for one engine call: refused before anything is sent (see `MOVE_MAX`).
-    if (ops.length > MOVE_MAX) {
-      this.say('error', 'bulk.move_limit', { n: MOVE_MAX });
-      return null;
-    }
     try {
-      const result = await this.env.hub.ops({ client_op_id: this.opId(), dry_run: true, ops });
+      const result = await this.sendOps(ops, true);
       return moveChecks(ops, result.results);
     } catch (error) {
       if (error instanceof ApiError && error.status === 400) {
@@ -4758,9 +4819,9 @@ export class App {
   }
 
   /**
-   * Move the marked tasks the dry run let through (`checks` without a reason) to `toArea`, as ONE request with one
-   * `move_area` each, each with the version that was shown. Not all-or-nothing: a task that changed meanwhile fails
-   * alone and is told. A moved task keeps its mark under its new id, and the selection follows it; a failed one stays
+   * Move the marked tasks the dry run let through (`checks` without a reason) to `toArea`, as ONE request up to
+   * `MOVE_MAX` of them (more: one after the other) with one `move_area` each, each with the version that was shown.
+   * Not all-or-nothing: a task that changed meanwhile fails alone and is told. A moved task keeps its mark under its new id, and the selection follows it; a failed one stays
    * marked. Taking it back is the inverses the engine gave. Says how many were moved.
    */
   async bulkMove(toArea: string, checks: readonly MoveCheck[]): Promise<number> {
@@ -4772,10 +4833,6 @@ export class App {
     );
     if (ops.length === 0) {
       this.say('ok', 'bulk.nothing');
-      return 0;
-    }
-    if (ops.length > MOVE_MAX) {
-      this.say('error', 'bulk.move_limit', { n: MOVE_MAX });
       return 0;
     }
     const selectedBefore = this.selectedId;

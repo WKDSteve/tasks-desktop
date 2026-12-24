@@ -3127,26 +3127,78 @@ describe('writing', () => {
     expect(app.selectedId).toBe('pub/b');
   });
 
-  it('moves at most MOVE_MAX marked tasks in one batch: past it nothing is sent and the limit is told', async () => {
+  it('asks for and moves more than MOVE_MAX marked tasks in several requests, and tells it as one', async () => {
     const many = Array.from({ length: MOVE_MAX + 1 }, (_, i) => task(`pub/m${String(i).padStart(3, '0')}`, { etag: `e${i}` }));
     const { app, hub } = await ready(many);
     app.markShown();
-    expect(app.marks).toHaveLength(MOVE_MAX + 1);
-    const told = translate(app.lang, 'bulk.move_limit', { n: MOVE_MAX });
-    expect(await app.previewBulkMove('other')).toBeNull();
-    expect(app.toast).toMatchObject({ kind: 'error', text: told });
-    app.toast = null;
-    // The move itself keeps the limit too, even with a dry run that let every task through.
-    const checks = many.map((t) => ({ id: t.id, newId: `other/${t.id}`, reasons: [], references: 0, namedBy: [] }));
-    expect(await app.bulkMove('other', checks)).toBe(0);
-    expect(app.toast).toMatchObject({ kind: 'error', text: told });
-    expect(hub.sent).toHaveLength(0);
-    // One fewer is asked, in ONE dry run.
-    app.toggleMark(app.marks[0] as string);
-    await app.previewBulkMove('other');
-    expect(hub.sent).toHaveLength(1);
-    expect(hub.sent[0]?.dry_run).toBe(true);
-    expect(hub.sent[0]?.ops).toHaveLength(MOVE_MAX);
+    const would = (from: number, n: number) =>
+      ({
+        kind: 'tasks.result',
+        ok: true,
+        dry_run: true,
+        results: many.slice(from, from + n).map((t, i) => ({
+          n: i + 1,
+          op: 'move_area',
+          id: t.id,
+          ok: true,
+          outcome: 'would_move',
+          move: { from: t.id, new_id: t.id.replace('pub/', 'other/'), references: [], conflicts: [] },
+        })),
+      }) as unknown as Result;
+    hub.ops_queue = [would(0, MOVE_MAX), would(MOVE_MAX, 1)];
+    const checks = await app.previewBulkMove('other');
+    expect(hub.sent.map((r) => [r.dry_run, r.ops.length])).toEqual([[true, MOVE_MAX], [true, 1]]);
+    // Each answer belongs to its own task, also those of the second request.
+    expect(checks?.map((c) => c.newId)).toEqual(many.map((t) => t.id.replace('pub/', 'other/')));
+    hub.sent = [];
+    const made = (from: number, n: number) =>
+      ({
+        kind: 'tasks.result',
+        ok: true,
+        dry_run: false,
+        results: many.slice(from, from + n).map((t, i) => ({
+          n: i + 1,
+          op: 'move_area',
+          id: t.id,
+          ok: true,
+          outcome: 'moved',
+          new_id: t.id.replace('pub/', 'other/'),
+          changed_ids: [t.id],
+          inverse: { op: 'move_area', id: t.id.replace('pub/', 'other/'), to_area: 'pub' },
+        })),
+      }) as unknown as Result;
+    hub.ops_queue = [made(0, MOVE_MAX), made(MOVE_MAX, 1)];
+    expect(await app.bulkMove('other', checks ?? [])).toBe(MOVE_MAX + 1);
+    expect(hub.sent.map((r) => r.ops.length)).toEqual([MOVE_MAX, 1]);
+    expect(app.toast?.undo).toHaveLength(MOVE_MAX + 1);
+  });
+
+  it('writes 250 marked tasks in packets the hub takes, with one message and one way back', async () => {
+    const many = Array.from({ length: 250 }, (_, i) => task(`pub/m${String(i).padStart(3, '0')}`, { etag: `e${i}` }));
+    const { app, hub } = await ready(many);
+    app.markShown();
+    expect(app.marks).toHaveLength(250);
+    await app.bulkSet({ prio: 1 });
+    expect(hub.sent.map((r) => r.ops.length)).toEqual([100, 100, 50]);
+    expect(new Set(hub.sent.map((r) => r.client_op_id)).size).toBe(3);
+    expect(app.marks).toEqual([]);
+    expect(app.toast).toMatchObject({ kind: 'ok', text: translate(app.lang, 'bulk.saved', { n: 250 }) });
+    expect(app.toast?.undo).toHaveLength(250);
+  });
+
+  it('keeps marked what a later packet could not write, and says how many went through', async () => {
+    const many = Array.from({ length: 250 }, (_, i) => task(`pub/m${String(i).padStart(3, '0')}`, { etag: `e${i}` }));
+    const { app, hub } = await ready(many);
+    app.markShown();
+    const first = await hub.ops({ client_op_id: 'x', ops: many.slice(0, 100).map((t) => ({ op: 'set' as const, id: t.id, patch: { prio: 1 } })) });
+    hub.sent = [];
+    hub.ops_queue = [first, new ApiError(503, 'engine_unavailable', 'no engine')];
+    await app.bulkSet({ prio: 1 });
+    // The third is not sent after the second failed.
+    expect(hub.sent.map((r) => r.ops.length)).toEqual([100, 100]);
+    expect(app.marks).toEqual(many.slice(100).map((t) => t.id));
+    expect(app.toast).toMatchObject({ kind: 'error', text: translate(app.lang, 'bulk.partial', { done: 100, failed: 150 }) });
+    expect(app.toast?.undo).toHaveLength(100);
   });
 
   // The engine names a failed entry by its position `n` and, for a conflict, in `error.details.id` - not by `id`.
@@ -3276,21 +3328,6 @@ describe('writing', () => {
     app.filter = { ...app.filter, query: 'no such title anywhere' };
     app.keepMarksShown();
     expect(app.marks).toEqual([]);
-  });
-
-  it('refuses a mark past one batch and says so, also for "mark all"', async () => {
-    const many = Array.from({ length: 101 }, (_, i) => task(`pub/t${i}`));
-    const { app } = await ready(many);
-    app.marks = many.slice(0, 100).map((t) => t.id);
-    expect(app.toggleMark('pub/t100')).toBe(false);
-    expect(app.marks).toHaveLength(100);
-    expect(app.toast?.kind).toBe('error');
-
-    app.clearMarks();
-    app.dismissToast();
-    app.markShown();
-    expect(app.marks).toHaveLength(100);
-    expect(app.toast?.kind).toBe('error');
   });
 
   describe('what the engine can do', () => {
@@ -8117,6 +8154,14 @@ describe('the defaults (dialog "Defaults ...")', () => {
     // Then from it (the task marked last) to pub/2, along the order of the view.
     m.app.markClick({ ...plain, shiftKey: true }, 'pub/2', order);
     expect([...m.app.marks].sort()).toEqual(['pub/1', 'pub/2', 'pub/5']);
+    // The same on an end of that range takes the range back, whichever end; a mark from before it stays.
+    m.app.toggleMark('pub/3');
+    m.app.toggleMark('pub/1');
+    m.app.toggleMark('pub/1');
+    m.app.markClick({ ...plain, shiftKey: true }, 'pub/2', order);
+    m.app.markClick({ ...plain, shiftKey: true }, 'pub/4', order);
+    m.app.markClick({ ...plain, shiftKey: true }, 'pub/2', order);
+    expect([...m.app.marks].sort()).toEqual(['pub/1', 'pub/3', 'pub/5']);
     // Cleared, the anchor goes with the marks: the next range starts at the selected task.
     m.app.clearMarks();
     m.app.select('pub/3');

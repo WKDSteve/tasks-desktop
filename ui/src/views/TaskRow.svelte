@@ -45,7 +45,8 @@
     selected?: boolean;
     marked?: boolean;
     onselect: (id: string) => void;
-    onmark: (id: string) => boolean;
+    /** The box of the row was used, with Shift (a range) or without; says whether the task is marked now. */
+    onmark: (id: string, shift: boolean) => boolean;
     markLabel: string;
     /** How many findings of the check are about this task. */
     flagged?: number;
@@ -66,11 +67,13 @@
      * colour and its name before the title. The colour never stands alone.
      */
     area?: { label: string; name: string; colour: number };
-    /** Marks the row on a click with Ctrl or Shift (`App.markClick`). */
+    /** Marks the row on a click with Shift (`App.markClick`). */
     marker: Marker;
     /** The actions at the end of the row (`RowActions.svelte`): beside the row, never inside its button. */
     actions?: Snippet;
   } = $props();
+  /** Whether the click on the box came with Shift: the change that follows it does not say. */
+  let shift = false;
   const icon = $derived(
     app ? shownIcon({ kind: 'task', id: task.id, icon: task.icon, point: task.point, category: task.category }, app.pathIcons, app.categoryIcons) : null,
   );
@@ -109,7 +112,12 @@
   checked={marked}
   aria-label={markLabel}
   data-hint={translate(lang, 'hint.form.mark')}
-  onchange={(e) => (e.currentTarget.checked = onmark(task.id))}
+  data-box-id={task.id}
+  onclick={(e) => (shift = e.shiftKey)}
+  onchange={(e) => {
+    e.currentTarget.checked = onmark(task.id, shift);
+    shift = false;
+  }}
 />
 <!-- The mouseover only puts the whole text of a cut cell into its hint; the keyboard reaches the row as before. -->
 <!-- svelte-ignore a11y_mouse_events_have_key_events -->
@@ -197,9 +205,11 @@
   .line.marked {
     background: var(--surface-2);
   }
+  /* A press that starts on the box marks along the rows (lib/markMany.ts): there a finger does not scroll the list. */
   .mark {
     margin: 0 0 0 0.6rem;
     flex: none;
+    touch-action: none;
   }
   .row {
     flex: 1;
