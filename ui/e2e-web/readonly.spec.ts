@@ -55,6 +55,49 @@ test('without the picker the vault is read through the input, shown read only, a
   expect(await violations(page)).toEqual([]);
 });
 
+test('without the picker the page Look up reads a folder of Markdown through an input too, with the same limits', async ({ page }) => {
+  const seen = await watchPage(page);
+  const root = tempDir('web-readonly-lookup');
+  try {
+    const files: Record<string, string> = {
+      'my-cheats/git.md': '# Git cheats\n\n## Rebase\n\nuse zebrafish to rebase\n',
+      'my-cheats/deep/er.md': '# Bücher\n\nquokka\n',
+      'my-cheats/big.md': `# Big\n\n${'x'.repeat(600 * 1024)}`,
+      'my-cheats/notes.txt': 'zebrafish, but not markdown',
+      'my-cheats/node_modules/m.md': '# zebrafish of a module\n',
+    };
+    for (const [path, text] of Object.entries(files)) {
+      const file = join(root, ...path.split('/'));
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    }
+    await withoutPicker(page);
+    await page.goto(pageUrl());
+    await chooseByInput(page);
+    await expect(page.getByText('Eta tests').first()).toBeVisible({ timeout: 30_000 });
+    await closeFloat(page);
+    await page.getByRole('menuitem', { name: /^(Help|Hilfe)$/ }).click();
+    await page.getByRole('menuitem', { name: /^(Look up|Nachschlagen)$/ }).click();
+    await expect(page.locator('[data-lookup-item]').first()).toBeVisible({ timeout: 30_000 });
+    const chooser = page.waitForEvent('filechooser');
+    await page.locator('[data-lookup-folder-choose]').click();
+    await (await chooser).setFiles(join(root, 'my-cheats'));
+    const read = page.locator('[data-lookup-folder-read]');
+    await expect(read).toContainText(/2 (files read from|Dateien aus) my-cheats/);
+    await expect(read).toContainText(/1 (too large|zu groß)/);
+    await page.locator('[data-lookup-search]').fill('zebrafish');
+    await expect(page.locator('[data-lookup-item]')).toHaveCount(1);
+    await page.locator('[data-lookup-search]').fill('quokka');
+    await expect(page.locator('[data-lookup-item]')).toHaveCount(1);
+    await expect(page.locator('[data-lookup-item]')).toContainText('Bücher');
+    expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+    expect(seen.requests).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    await removeTree(root);
+  }
+});
+
 test('without the picker the history of a vault that keeps one is read and drawn, and nothing offers to start one', async ({ page }) => {
   const seen = await watchPage(page);
   // The folder on disk the input reads: the fixture with a series of two days (the last month and this one may differ).

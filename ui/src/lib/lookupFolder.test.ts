@@ -1,6 +1,7 @@
 // The folder the person chooses on the page Look up: what the walk reads, what it never opens and what it leaves out, each with
 // its report. A fake tree stands in for the browser's folder handle.
 
+import { folderOfFiles } from 'appkit-web/folder-input';
 import { describe, expect, it } from 'vitest';
 import { FOLDER_DEPTH, FOLDER_FILE_BYTES, FOLDER_FILES, FOLDER_TOTAL_BYTES, isSkipped, readFolder, type DirLike, type FileLike } from './lookupFolder';
 
@@ -45,6 +46,25 @@ describe('readFolder', () => {
     expect(read.items.every((i) => i.source === 'folder' && i.kind === 'doc')).toBe(true);
     expect(new Set(read.items.map((i) => i.id)).size).toBe(read.items.length);
     expect(read.partial).toBe(false);
+  });
+
+  it('reads the folder of an input (Firefox, Safari) like a chosen one: its files give bytes, no text', async () => {
+    const picked = (path: string, text: string) => {
+      const bytes = new TextEncoder().encode(text);
+      return { name: path.split('/').pop()!, size: bytes.byteLength, webkitRelativePath: path, arrayBuffer: async () => bytes.buffer as ArrayBuffer };
+    };
+    const files = [
+      picked('cheats/sub/umlaut.md', '\ufeff# Bücher\n\ntext\n'),
+      picked('cheats/.git/x.md', '# hidden\n'),
+      picked('cheats/node_modules/y.md', '# module\n'),
+      picked('cheats/notes.txt', 'no markdown'),
+      picked('cheats/big.md', 'x'.repeat(FOLDER_FILE_BYTES + 1)),
+    ];
+    const read = await readFolder(folderOfFiles(files) as DirLike);
+    expect(read.name).toBe('cheats');
+    expect(read.files).toBe(1);
+    expect(read.items.map((i) => [i.where, i.title])).toEqual([['sub/umlaut.md', 'Bücher']]);
+    expect(read.left).toEqual({ large: 1, unreadable: 0, depth: 0, count: 0, total: 0 });
   });
 
   it('never opens a hidden folder, a hidden file or node_modules', async () => {

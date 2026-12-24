@@ -10,6 +10,7 @@
   import Info from 'appkit-ui/Info.svelte';
   import { searchDocs } from 'appkit-ui/docs';
   import { parseMarkdown } from 'appkit-ui/markdown';
+  import { inputFolderSupport, pickFolderByInput, type InputDocument } from 'appkit-web/folder-input';
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
   import { type LookupItem, type LookupSource } from '../lib/lookup';
@@ -35,24 +36,38 @@
 
   // The folder the person chose: read once into this memory, never stored (lib/lookupFolder.ts).
   let folder = $state.raw<FolderRead | null>(null);
-  let folderPhase = $state<'idle' | 'reading' | 'failed'>('idle');
+  let folderPhase = $state<'idle' | 'reading' | 'failed' | 'nothing' | 'no_paths'>('idle');
   let folderRun: AbortController | null = null;
   const canPick = typeof (globalThis as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function';
+  // Firefox and Safari have no picker, but an input that takes a folder: this page only reads, so that is enough.
+  const canInput = !canPick && inputFolderSupport(globalThis.document);
 
-  async function chooseFolder(): Promise<void> {
-    let handle: unknown;
+  /** The folder the person chose, or null: they closed the dialog, or `folderPhase` says why there is none. */
+  async function askFolder(): Promise<DirLike | null> {
+    if (canInput) {
+      // still inside the click: the browser opens the dialog of an input only for one
+      const picked = await pickFolderByInput(document as unknown as InputDocument);
+      if (picked.kind === 'picked') return picked.folder as DirLike;
+      if (picked.kind !== 'cancelled') folderPhase = picked.kind === 'empty' ? 'nothing' : picked.kind;
+      return null;
+    }
     try {
-      handle = await (globalThis as unknown as { showDirectoryPicker(o: { mode: 'read' }): Promise<unknown> }).showDirectoryPicker({ mode: 'read' });
+      return (await (globalThis as unknown as { showDirectoryPicker(o: { mode: 'read' }): Promise<unknown> }).showDirectoryPicker({ mode: 'read' })) as DirLike;
     } catch (e) {
       // the person closed the picker: nothing to say
       if ((e as { name?: string }).name !== 'AbortError') folderPhase = 'failed';
-      return;
+      return null;
     }
+  }
+
+  async function chooseFolder(): Promise<void> {
+    const handle = await askFolder();
+    if (handle === null) return;
     folderRun?.abort();
     const run = (folderRun = new AbortController());
     folderPhase = 'reading';
     try {
-      const read = await readFolder(handle as DirLike, run.signal);
+      const read = await readFolder(handle, run.signal);
       if (run.signal.aborted) return;
       folder = read;
       folderPhase = 'idle';
@@ -169,7 +184,7 @@
         </label>
         <div class="folder" data-lookup-folder>
           {#if folder === null}
-            {#if canPick}
+            {#if canPick || canInput}
               <button type="button" data-lookup-folder-choose data-hint={t('lookup.folder.choose.hint')} disabled={folderPhase === 'reading'} onclick={() => void chooseFolder()}>{t('lookup.folder.choose')}</button>
             {:else}
               <p class="note" data-lookup-folder-unsupported>{t('lookup.folder.unsupported')}</p>
@@ -180,6 +195,7 @@
           <span role="status" class="note">
             {#if folderPhase === 'reading'}{t('lookup.folder.reading')}{/if}
             {#if folderPhase === 'failed'}<span role="alert" data-lookup-folder-failed>{t('lookup.folder.failed')}</span>{/if}
+            {#if folderPhase === 'nothing' || folderPhase === 'no_paths'}<span role="alert" data-lookup-folder-refused={folderPhase}>{t(`lookup.folder.${folderPhase}`)}</span>{/if}
           </span>
           {#if folder}
             <p class="note" data-lookup-folder-read>

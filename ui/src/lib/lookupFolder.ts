@@ -1,5 +1,6 @@
 // The folder of Markdown the person chooses on the page Look up (cheat sheets, use cases, workflows of their own): read once
-// from a folder handle of the browser (`showDirectoryPicker`), kept in the memory of the page and nowhere else. Nothing is
+// from a folder handle of the browser (`showDirectoryPicker`; Firefox and Safari hand over the files of a folder input,
+// `appkit-web/folder-input` makes a folder of them), kept in the memory of the page and nowhere else. Nothing is
 // uploaded, stored or written; a reload forgets it. The page names no folder of its own: any folder will do, and none is
 // built into the app (a public repository ships only its own public documents, see lookup.ts).
 //
@@ -18,11 +19,14 @@ export const FOLDER_FILE_BYTES = 512 * 1024;
 /** The text read at most in all. */
 export const FOLDER_TOTAL_BYTES = 16 * 1024 * 1024;
 
+/** What the walk needs of a file: a `File` of the browser gives its text, one of a folder input its bytes. */
+type Content = { size: number; text(): Promise<string> } | { size: number; arrayBuffer(): Promise<ArrayBuffer> };
+
 /** What the walk needs of a file handle (the browser's `FileSystemFileHandle`). */
 export interface FileLike {
   kind: 'file';
   name: string;
-  getFile(): Promise<{ size: number; text(): Promise<string> }>;
+  getFile(): Promise<Content>;
 }
 
 /** What the walk needs of a folder handle (the browser's `FileSystemDirectoryHandle`). */
@@ -50,6 +54,9 @@ const MARKDOWN = /\.(md|markdown)$/i;
 export function isSkipped(name: string): boolean {
   return name.startsWith('.') || name === 'node_modules';
 }
+
+/** The text of a file, UTF-8 without its mark at the start, as `File.text()` reads it. */
+const textOf = async (file: Content): Promise<string> => ('text' in file ? file.text() : new TextDecoder().decode(await file.arrayBuffer()));
 
 /** The path as one text: names joined by `/`. */
 const join = (parent: string, name: string): string => (parent === '' ? name : `${parent}/${name}`);
@@ -100,7 +107,7 @@ export async function readFolder(root: DirLike, signal?: AbortSignal): Promise<F
           partial = true;
           return;
         }
-        const text = await file.text();
+        const text = await textOf(file);
         bytes += file.size;
         found.push({ path: join(path, entry.name), text });
       } catch {

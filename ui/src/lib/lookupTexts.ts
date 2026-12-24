@@ -39,7 +39,9 @@ const EN = {
   'lookup.folder.choose': 'Choose a folder ...',
   'lookup.folder.choose.hint':
     'Reads the Markdown files of a folder of yours (cheat sheets, use cases, workflows) into this page, to search with the rest. Only in memory: nothing is uploaded or saved, and a reload forgets it.',
-  'lookup.folder.unsupported': 'Choosing a folder needs Chrome or Edge; this browser cannot read a folder.',
+  'lookup.folder.unsupported': 'This browser cannot read a folder.',
+  'lookup.folder.nothing': 'The browser found no file in this folder.',
+  'lookup.folder.no_paths': 'This browser hands over single files, not a folder (Safari on an iPhone or iPad does so).',
   'lookup.folder.forget': 'Forget the folder',
   'lookup.folder.forget.hint': 'Drops what was read from the folder; the folder itself is not touched.',
   'lookup.folder.reading': 'Reading the folder ...',
@@ -92,7 +94,9 @@ const DE: Record<LookupKey, string> = {
   'lookup.folder.choose': 'Ordner wählen ...',
   'lookup.folder.choose.hint':
     'Liest die Markdown-Dateien eines Ordners von dir (Cheat Sheets, Use Cases, Workflows) in diese Seite, damit sie mit dem Rest durchsucht werden. Nur im Speicher: nichts wird hochgeladen oder gespeichert, ein Neuladen vergisst es.',
-  'lookup.folder.unsupported': 'Einen Ordner zu wählen braucht Chrome oder Edge; dieser Browser kann keinen Ordner lesen.',
+  'lookup.folder.unsupported': 'Dieser Browser kann keinen Ordner lesen.',
+  'lookup.folder.nothing': 'Der Browser hat in diesem Ordner keine Datei gefunden.',
+  'lookup.folder.no_paths': 'Dieser Browser gibt einzelne Dateien weiter, keinen Ordner (so ist es bei Safari auf iPhone und iPad).',
   'lookup.folder.forget': 'Ordner vergessen',
   'lookup.folder.forget.hint': 'Verwirft, was aus dem Ordner gelesen wurde; der Ordner selbst bleibt unberührt.',
   'lookup.folder.reading': 'Der Ordner wird gelesen ...',

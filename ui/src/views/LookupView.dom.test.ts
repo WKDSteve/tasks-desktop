@@ -62,6 +62,7 @@ afterEach(() => {
   document.body.replaceChildren();
   vi.restoreAllMocks();
   Reflect.deleteProperty(globalThis, 'showDirectoryPicker');
+  Reflect.deleteProperty(HTMLInputElement.prototype, 'webkitdirectory');
 });
 
 /** A folder handle with the Markdown files `files` (path -> text), as `showDirectoryPicker` hands it out. */
@@ -82,6 +83,21 @@ const pick = (result: unknown): void => {
       if (result instanceof Error || result instanceof DOMException) throw result;
       return result;
     },
+  });
+};
+
+/** A browser without a picker whose input takes a folder (Firefox, Safari): a click on it answers with `event` and `files`. */
+const input = (event: 'change' | 'cancel', files: Record<string, string> = {}): void => {
+  Object.defineProperty(HTMLInputElement.prototype, 'webkitdirectory', { configurable: true, writable: true, value: false });
+  vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
+    const list = Object.entries(files).map(([path, text]) => ({
+      name: path.split('/').pop(),
+      size: text.length,
+      webkitRelativePath: path,
+      arrayBuffer: async () => new TextEncoder().encode(text).buffer,
+    }));
+    Object.defineProperty(this, 'files', { configurable: true, value: list });
+    this.dispatchEvent(new Event(event));
   });
 };
 
@@ -223,6 +239,41 @@ describe('the folder of the person', () => {
     click(root.querySelector('[data-lookup-folder-choose]')!);
     await settle();
     expect(root.querySelector('[data-lookup-folder-failed]')).not.toBeNull();
+  });
+
+  it('without a picker it takes the folder of an input, as in Firefox and Safari', async () => {
+    input('change', { 'cheats/git.md': '# Git cheats\n\n## Rebase\n\nuse zebrafish to rebase\n', 'cheats/notes.txt': 'x' });
+    const root = await show();
+    click(root.querySelector('[data-lookup-folder-choose]')!);
+    await settle();
+    expect(root.querySelector('[data-lookup-folder-read]')!.textContent).toContain('1 files read from cheats');
+    type(root, 'zebrafish');
+    expect(items(root)).toEqual([expect.stringMatching(/^folder:git\.md:/)]);
+    // the input is gone from the page once it answered
+    expect(document.querySelector('input[type=file]')).toBeNull();
+  });
+
+  it('without a picker it says why there is no folder, and nothing when the dialog was closed', async () => {
+    input('cancel');
+    const root = await show();
+    const choose = async (): Promise<string | undefined> => {
+      click(root.querySelector('[data-lookup-folder-choose]')!);
+      await settle();
+      return root.querySelector<HTMLElement>('[data-lookup-folder-refused]')?.dataset.lookupFolderRefused;
+    };
+    expect(await choose()).toBeUndefined();
+    expect(root.querySelector('[data-lookup-folder-failed]')).toBeNull();
+    vi.restoreAllMocks();
+    input('change', { 'git.md': '# single file\n' });
+    expect(await choose()).toBe('no_paths');
+    vi.restoreAllMocks();
+    input('change');
+    expect(await choose()).toBe('nothing');
+    // the next good choice takes the message away
+    vi.restoreAllMocks();
+    input('change', { 'cheats/git.md': '# Git\n' });
+    expect(await choose()).toBeUndefined();
+    expect(root.querySelector('[data-lookup-folder-read]')).not.toBeNull();
   });
 
   it('names a browser that cannot read a folder, and offers no button', async () => {
