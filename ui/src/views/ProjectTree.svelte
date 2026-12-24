@@ -42,7 +42,9 @@
     const items = [...(target.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])];
     const at = nodes.findIndex((n) => n.key === row.key);
     const shape = nodes.map((n) => ({ level: n.level, expandable: n.expandable, expanded: n.expanded, label: n.title }));
-    if (isTyped(event)) {
+    // A letter is a key of the app while its single-key shortcuts are on (g then p, n, /): the tree takes it only when
+    // they are off, so a shortcut keeps working with the focus in the tree and never runs together with a search.
+    if (!app.shortcuts && isTyped(event)) {
       const now = Date.now();
       typed = now - typedAt > TYPE_AHEAD_MS ? event.key : typed + event.key;
       typedAt = now;
@@ -79,7 +81,7 @@
     <p class="muted">{t('tree.none')}</p>
   {:else}
     <ul role="tree" aria-label={t('nav.tree')}>
-      {#each rows as row (row.key)}
+      {#each rows as row, index (row.key)}
         <li
           data-row={row.kind}
           role="none"
@@ -110,14 +112,14 @@
               role="treeitem"
               aria-level={row.level}
               aria-expanded={row.expandable ? row.expanded : undefined}
-              aria-describedby="tree-meta-{row.key}"
+              aria-describedby="tree-meta-{index}"
               tabindex={stop === row.key ? 0 : -1}
               onfocus={() => (current = row.key)}
               onclick={() => go(row)}
               onkeydown={(e) => onKey(e, row)}>{markHidden(row.title)}</button
             >
             {#if row.kind === 'project'}
-              <span class="meta muted" id="tree-meta-{row.key}">
+              <span class="meta muted" id="tree-meta-{index}">
                 {t('project.rollup', {
                   done: row.project.rollup.plans_done,
                   plans: row.project.rollup.plans_total,
@@ -127,9 +129,9 @@
                 })}
               </span>
             {:else if row.kind === 'plan'}
-              <span class="meta muted" id="tree-meta-{row.key}">{row.plan.status ? t(`plan.status.${row.plan.status}` as Key) : ''} · {t('tree.open_tasks', { n: row.open })}</span>
+              <span class="meta muted" id="tree-meta-{index}">{row.plan.status ? t(`plan.status.${row.plan.status}` as Key) : ''} · {t('tree.open_tasks', { n: row.open })}</span>
             {:else}
-              <span class="meta" id="tree-meta-{row.key}">
+              <span class="meta" id="tree-meta-{index}">
                 <span class="tag">{labelOf(app.lang, 'status', row.task.status ?? 'open')}</span>
                 {#if subtaskCount(row.task)}<span class="tag soft">{subtaskCount(row.task)}</span>{/if}
               </span>

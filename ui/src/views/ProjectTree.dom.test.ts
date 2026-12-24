@@ -103,8 +103,27 @@ describe('the project tree', () => {
     expect(here()).toBe('Second task');
     press('Home');
     expect(here()).toBe('Mobile project');
-    press('s');
+    // A letter belongs to the single-key shortcuts of the app while they are on: the tree leaves it alone.
+    expect(made!.app.shortcuts).toBe(true);
+    const letter = new KeyboardEvent('keydown', { key: 's', bubbles: true, cancelable: true });
+    (document.activeElement as HTMLElement).dispatchEvent(letter);
+    flushSync();
+    expect(letter.defaultPrevented).toBe(false);
+    expect(here()).toBe('Mobile project');
+    // With the shortcuts off it searches by the first letters, and the page does not get the key as well.
+    made!.app.setShortcuts(false);
+    flushSync();
+    const typedKey = new KeyboardEvent('keydown', { key: 's', bubbles: true, cancelable: true });
+    (document.activeElement as HTMLElement).dispatchEvent(typedKey);
+    flushSync();
+    expect(typedKey.defaultPrevented).toBe(true);
     expect(here()).toBe('Second task');
+    // What describes an item is one element: an id with a space in it would be read as two.
+    for (const item of items()) {
+      const id = item.getAttribute('aria-describedby')!;
+      expect(id).toMatch(/^tree-meta-\d+$/);
+      expect(root.querySelector(`[id="${id}"]`)).not.toBeNull();
+    }
     // The stop for Tab follows the focus, so coming back lands where the person was.
     expect(items().filter((i) => i.tabIndex === 0).map((i) => i.textContent?.trim())).toEqual(['Second task']);
     press('ArrowUp');
