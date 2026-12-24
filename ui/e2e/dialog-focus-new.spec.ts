@@ -80,8 +80,10 @@ const CASES: Case[] = [
   { what: 'the other calendars', start: '/#view=calendar', dialog: 'dialog[data-foreign-sources]', by: { button: '[data-foreign-manage]' } },
   { what: 'a time entry, from the work time', start: '/#view=worktime', dialog: 'dialog[data-time-dialog]', by: { button: '[data-worktime-new]' } },
   { what: 'the calendar file', start: '/#view=worktime', dialog: 'dialog[data-time-export]', by: { button: '[data-worktime-export]' } },
-  { what: 'the import of contacts', start: '/#view=contacts', dialog: 'dialog.contacts-io', by: { button: '[data-contacts-import]' } },
-  { what: 'the export of contacts', start: '/#view=contacts', dialog: 'dialog.contacts-io', by: { button: '[data-contacts-export]' } },
+  // `button[...]`: the part of the dialog carries the same name as the button that opens it, and for a moment after
+  // Escape both are there (the dialog is closed, its content not yet gone).
+  { what: 'the import of contacts', start: '/#view=contacts', dialog: 'dialog.contacts-io', by: { button: 'button[data-contacts-import]' } },
+  { what: 'the export of contacts', start: '/#view=contacts', dialog: 'dialog.contacts-io', by: { button: 'button[data-contacts-export]' } },
   { what: 'a learning path from a draft', start: '/#view=paths', dialog: 'dialog[data-path-draft]', by: { button: '[data-path-from-draft]' } },
   { what: 'the engine variables', start: '/#view=list', dialog: 'dialog[data-engine-vars]', by: { entry: 'Engine variables ...' } },
   { what: 'the mail account', start: '/#view=list', dialog: 'dialog[data-mail-account]', by: { entry: 'Mail account ...' } },
