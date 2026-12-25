@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import { removeTree } from '../web/tmp.mjs';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
@@ -29,6 +29,21 @@ async function pair(page: Page, path: string): Promise<string[]> {
   await page.goto(path);
   await expect(page.getByRole('menubar')).toBeVisible();
   return problems;
+}
+
+/** One picture of `form` per width (wide, narrow) and colour scheme, attached as `<name>-<width>-<scheme>`. */
+async function shots(page: Page, form: Locator, testInfo: TestInfo, name: string): Promise<void> {
+  const before = page.viewportSize();
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 1400 });
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await form.scrollIntoViewIfNeeded();
+      await testInfo.attach(`${name}-${width}-${colorScheme}`, { body: await form.screenshot(), contentType: 'image/png' });
+    }
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  if (before) await page.setViewportSize(before);
 }
 
 const JOB = '0123456789abcdef';
@@ -89,7 +104,7 @@ test('a badge drawn by ai-desktop: shown as a picture, nothing kept on Reject, s
     await expect.poll(() => proposal.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
     await expect(panel.locator('a, svg, iframe, object, embed')).toHaveCount(0);
     expect(taken).toBe(1);
-    await testInfo.attach('badge-proposal', { body: await form.screenshot(), contentType: 'image/png' });
+    await shots(page, form, testInfo, 'badge-proposal');
     for (const colorScheme of ['dark', 'light'] as const) {
       await page.emulateMedia({ colorScheme });
       await expectAccessible(page, `the proposal of a badge, ${colorScheme}`);
@@ -115,7 +130,7 @@ test('a badge drawn by ai-desktop: shown as a picture, nothing kept on Reject, s
     await expect(form.locator('[data-badge-fresh]')).toBeVisible();
     expect(existsSync(folder)).toBe(false);
     expect(readFileSync(file, 'utf8')).not.toContain('## Level');
-    await testInfo.attach('badge-accepted', { body: await form.screenshot(), contentType: 'image/png' });
+    await shots(page, form, testInfo, 'badge-accepted');
     await expectAccessible(page, 'the levels with a badge that is not stored yet');
 
     // Save: the picture is stored below assets/badges/ of the path, and the level names it.
