@@ -1321,6 +1321,7 @@ const viewsDe: Record<ViewKey, string> = {
   'meeting.documents': 'Unterlagen',
   'recording.play': 'Abspielen',
   'recording.play.named': 'Abspielen: {title}',
+  'recording.play.at': 'Aufnahme bei {at} abspielen',
   'recording.missing': 'Die Aufnahme {file} ist nicht mehr da.',
   'recording.forbidden': 'Dieses Gerät darf keine Aufnahmen abspielen.',
   'recording.changed': 'Die Aufnahme {file} wurde geändert, während sie gelesen wurde. Öffne sie noch einmal.',

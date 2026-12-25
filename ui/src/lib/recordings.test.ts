@@ -6,7 +6,7 @@ describe('the recordings of a container', () => {
     expect(isRecording('assets/videos/weekly.webm')).toBe(true);
     expect(isRecording('assets/my talk (1).mp4')).toBe(true);
     expect(isRecording('assets/a.MP3')).toBe(true);
-    for (const no of [undefined, '', 'assets/a.png', 'assets/a.pdf', 'videos/a.webm', 'assets/../a.webm', 'assets/a#1.webm', 'https://example.org/a.webm']) {
+    for (const no of [undefined, '', 'assets/a.png', 'assets/a.pdf', 'videos/a.webm', 'assets/../a.webm', 'assets/a#1.webm', 'assets/a.mp4#1.mp4', 'assets/a.mp4#t=5', 'assets/a.mp4?x=1.webm', 'https://example.org/a.webm']) {
       expect(isRecording(no), String(no)).toBe(false);
     }
   });

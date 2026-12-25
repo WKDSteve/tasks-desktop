@@ -53,6 +53,10 @@ function meeting(id: string, more: Partial<MeetingEntry> = {}): MeetingEntry {
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.open = true;
 };
+// (the player is a dialog that does not block the page)
+HTMLDialogElement.prototype.show ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
 HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
   this.open = false;
 };
@@ -187,6 +191,59 @@ describe('the call of a meeting', () => {
         if_match: 'sha256:pub/call',
       },
     ]);
+  });
+
+  it('leads from the times of the transcript, from the recording and from a place in the summary into the recording of the call', async () => {
+    const m = await ready();
+    const call = m.hub.meetingItems.find((x) => x.id === 'pub/call')!;
+    (call as { recording?: string }).recording = 'assets/audio/call.wav';
+    m.hub.meetingBodies.set('pub/call', { body: 'Kurz.', recap: 'Termin bei [01:05](assets/audio/call.wav#t=65).' } as never);
+    const target = await open(m, 'pub/call');
+    m.app.setLang('en');
+    flushSync();
+    const reads = (): string[] => m.hub.mediaReads;
+
+    // the recording itself, by its name
+    const play = target.querySelector<HTMLButtonElement>('[data-call-recording]')!;
+    expect(play.getAttribute('aria-label')).toBe('Play: call.wav');
+    expect(reads()).toEqual([]);
+    play.click();
+    await vi.waitFor(() => expect(reads()).toEqual(['meeting pub/call assets/audio/call.wav bytes=0-']));
+
+    // the times of the transcript are buttons that name what they do
+    const details = target.querySelector('details[data-transcript]') as HTMLDetailsElement;
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    await vi.waitFor(() => expect(details.querySelectorAll('ol.cues li')).toHaveLength(2));
+    const times = [...details.querySelectorAll<HTMLButtonElement>('button[data-cue-at]')];
+    expect(times.map((b) => `${b.dataset.cueAt} ${b.textContent?.trim()} | ${b.getAttribute('aria-label')}`)).toEqual([
+      '1 00:01 | Play the recording at 00:01',
+      '65 01:05 | Play the recording at 01:05',
+    ]);
+    expect([...details.querySelectorAll('ol.cues li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      '00:01 Rick: Hallo zusammen.',
+      '01:05 Wir liefern im März.',
+    ]);
+
+    // a place in the summary is a button of the reader; the text beside it stays
+    const place = target.querySelector<HTMLButtonElement>('[data-recap-places] button[data-recording]')!;
+    expect(place.textContent).toBe('01:05');
+    expect(target.querySelector('[data-recap-places]')?.textContent).toContain('Termin bei');
+    expect(target.querySelector('pre.recap')).toBeNull();
+  });
+
+  it('plays nothing where the recording is an address: the times stay times and the summary its text', async () => {
+    const m = await ready();
+    m.hub.meetingBodies.set('pub/call', { body: 'Kurz.', recap: 'Nur Text, 01:05.' } as never);
+    const target = await open(m, 'pub/call');
+    const details = target.querySelector('details[data-transcript]') as HTMLDetailsElement;
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    await vi.waitFor(() => expect(details.querySelectorAll('ol.cues li')).toHaveLength(2));
+    expect(details.querySelectorAll('button[data-cue-at]')).toHaveLength(0);
+    expect(details.querySelectorAll('ol.cues time')).toHaveLength(2);
+    expect(target.querySelector('[data-call-recording]')).toBeNull();
+    expect(target.querySelector('pre.recap')?.textContent).toBe('Nur Text, 01:05.');
   });
 
   it('reads the transcript once when it is opened again while it is read', async () => {

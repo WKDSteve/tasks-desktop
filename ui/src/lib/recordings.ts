@@ -12,7 +12,9 @@ export interface RecordingAsk {
 
 /** A path below `assets/` that names a recording the player plays. */
 export function isRecording(path: string | undefined): path is string {
-  return typeof path === 'string' && safeRecordingPlace(encodeURI(path)) !== null;
+  // A name with `#` or `?` is no place the reader could name, and read as an address it would point at another file
+  // (`assets/a.mp4#1.mp4` at `assets/a.mp4`): such a file stays its name, as text.
+  return typeof path === 'string' && !/[#?]/.test(path) && safeRecordingPlace(encodeURI(path)) !== null;
 }
 
 // The endings that hold a sound and never a picture (`ogg` and `webm` may hold either: they keep the picture).

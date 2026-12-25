@@ -1321,6 +1321,7 @@ const viewsEn = {
   'meeting.documents': 'Documents',
   'recording.play': 'Play',
   'recording.play.named': 'Play: {title}',
+  'recording.play.at': 'Play the recording at {at}',
   'recording.missing': 'The recording {file} is not there any more.',
   'recording.forbidden': 'This device may not play recordings.',
   'recording.changed': 'The recording {file} was changed while it was read. Open it again.',

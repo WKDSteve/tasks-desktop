@@ -26,6 +26,10 @@
     type Cue,
   } from '../lib/meetingCall';
   import { withComments } from '../lib/meetings';
+  import { hasRecordingLink, isRecording } from '../lib/recordings';
+  import { parseMarkdown } from 'appkit-ui/markdown';
+  import Blocks from 'appkit-ui/Blocks.svelte';
+  import { stampSeconds } from 'appkit-ui/video-time';
   import { markHidden } from '../lib/text';
   import { tick, untrack } from 'svelte';
 
@@ -36,6 +40,7 @@
     busy,
     send,
     guard,
+    onplay,
   }: {
     app: App;
     doc: MeetingDocument;
@@ -43,6 +48,8 @@
     busy: boolean;
     send: (op: Op) => Promise<Result | null>;
     guard: () => { if_match?: string };
+    /** Open the player of the page on a recording of this meeting, at a second; without it nothing here plays. */
+    onplay?: (file: string, start: number) => void;
   } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
@@ -52,6 +59,8 @@
   const online = $derived(typeof m.online === 'string' && m.online !== '');
   const canFiles = $derived(app.can('meeting_call_files'));
   const canAttach = $derived(canWrite && canFiles && app.canAttach);
+  /** The recording of the call, when it is a file of the meeting the player plays: the times of the transcript lead into it. */
+  const played = $derived(onplay && isRecording(m.recording) ? m.recording : null);
 
   // The transcript as lines, read when the person opens it (and again after its field was saved).
   let lines = $state<{ cues: Cue[]; cut: boolean } | 'none' | 'loading' | { failed: string } | null>(null);
@@ -230,7 +239,14 @@
           {:else if lines}
             <ol class="cues" translate="yes">
               {#each lines.cues as cue, i (i)}
-                <li>{#if cue.at}<time>{cue.at}</time>{' '}{/if}{markHidden(cue.text)}</li>
+                {@const second = played === null ? null : stampSeconds(cue.at)}
+                <li>
+                  {#if cue.at && played !== null && second !== null}
+                    <button type="button" class="at" data-cue-at={second} aria-label={t('recording.play.at', { at: cue.at })} onclick={() => onplay?.(played, second)}
+                      ><time>{cue.at}</time></button
+                    >{' '}
+                  {:else if cue.at}<time>{cue.at}</time>{' '}{/if}{markHidden(cue.text)}
+                </li>
               {/each}
             </ol>
             {#if lines.cut}<p class="muted">{t('meeting.transcript.cut')}</p>{/if}
@@ -261,7 +277,14 @@
   <h4>{t('meeting.recording')}</h4>
   {#if m.recording}
     {#if isCallFile(m.recording)}
-      <p class="muted">{t('meeting.call.file', { name: markHidden(callFileName(m.recording)) })}</p>
+      <p class="muted">
+        {t('meeting.call.file', { name: markHidden(callFileName(m.recording)) })}
+        {#if played !== null}
+          <button type="button" class="quiet" data-call-recording={played} aria-label={t('recording.play.named', { title: callFileName(played) })} onclick={() => onplay?.(played, 0)}
+            >{t('recording.play')}</button
+          >
+        {/if}
+      </p>
     {:else if joinLink(m.recording)}
       <p><a href={joinLink(m.recording)} target="_blank" rel="noopener noreferrer">{t('meeting.recording')}</a></p>
     {/if}
@@ -283,7 +306,12 @@
   {#if canFiles}
     <h4>{t('meeting.recap')}</h4>
     {#if doc.recap}
-      <pre class="recap" translate="yes">{markHidden(doc.recap)}</pre>
+      {#if onplay && hasRecordingLink(doc.recap)}
+        <!-- With a place of a recording in it the summary is drawn as Markdown, so the place is a button. -->
+        <div class="prose" translate="yes" data-recap-places><Blocks blocks={parseMarkdown(doc.recap, { recordings: true })} headingBase={5} onrecording={onplay} /></div>
+      {:else}
+        <pre class="recap" translate="yes">{markHidden(doc.recap)}</pre>
+      {/if}
     {:else if !canWrite}
       <p class="muted">{t('meeting.empty')}</p>
     {/if}
@@ -378,6 +406,21 @@
     color: var(--muted);
     font-variant-numeric: tabular-nums;
     margin-inline-end: 0.5rem;
+  }
+  /* A time that leads into the recording: a button that reads as the time it is, with a target of 24 px. */
+  .cues .at {
+    min-block-size: 24px;
+    padding: 0 0.25rem;
+    margin-inline-end: 0.25rem;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .cues .at time {
+    color: var(--accent);
+    margin-inline-end: 0;
   }
   .recap {
     white-space: pre-wrap;

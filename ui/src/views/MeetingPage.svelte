@@ -583,7 +583,7 @@
         </section>
         <!-- The call (transcript, recording, summary); a meeting in a room has only its summary. One per meeting: what
              is typed there belongs to the meeting it was typed in. -->
-        {#key m.id}<MeetingCall {app} {doc} {canWrite} {busy} {send} {guard} />{/key}
+        {#key m.id}<MeetingCall {app} {doc} {canWrite} {busy} {send} {guard} onplay={assetOwner !== null ? play : undefined} />{/key}
         {#if canWrite && m.status === 'planned'}
           <div class="actions"><button type="button" class="primary" disabled={busy} onclick={close} data-meeting-close>{t('meeting.close')}</button></div>
         {/if}
