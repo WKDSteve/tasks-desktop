@@ -19,7 +19,7 @@
   import { DOC_VIEWS } from '../lib/docViews';
   import { translate, type Key } from '../lib/i18n';
   import { refsOf, type RefAction } from '../lib/reportRefs';
-  import { filterReports, NO_REPORT_FILTER, reportChoices, type ReportFilter } from '../lib/reportsList';
+  import { filterReports, NO_REPORT_FILTER, plainTitle, reportChoices, type ReportFilter } from '../lib/reportsList';
   import { isReportsKey, reportsText, type ReportsKey } from '../lib/reportsTexts';
   import { markHidden } from '../lib/text';
 
@@ -126,6 +126,19 @@
     );
   });
 
+  let reader = $state<HTMLElement>();
+
+  // Another document, or a file of it, begins at its top: it takes the place of a text the person may have read far
+  // down, and on a narrow page it stands below the list. A top already in the upper half of the window stays put.
+  $effect(() => {
+    void file;
+    if (!doc || !reader) return;
+    const top = reader.getBoundingClientRect().top;
+    if (top < (reader.closest('main')?.getBoundingClientRect().top ?? 0) || top > window.innerHeight / 2) {
+      reader.scrollIntoView({ block: 'start' });
+    }
+  });
+
   /** The files of the folders beside the document, relative to the vault (the engine names them relative to its folder). */
   function besideFile(entry: ReportEntry, name: string): string {
     const cut = entry.file.lastIndexOf('/');
@@ -217,7 +230,7 @@
                 aria-current={r.id === chosen ? 'true' : undefined}
                 onclick={() => choose(r.id)}
               >
-                <span class="title">{markHidden(r.title)}</span>
+                <span class="title">{markHidden(plainTitle(r.title))}</span>
                 <span class="meta">{r.date ?? t('reports.undated')} · {r.area}</span>
               </button>
             </li>
@@ -226,7 +239,7 @@
       {/if}
     </nav>
 
-    <article class="reader" aria-live="polite" data-report-reader>
+    <article class="reader" aria-live="polite" data-report-reader bind:this={reader}>
       {#if !ofThisView}
         <p class="none">{t('reports.choose')}</p>
       {:else if reading === 'loading'}
@@ -317,9 +330,20 @@
     gap: 1rem;
     align-items: start;
   }
+  /* The list scrolls for itself: hundreds of documents would otherwise put the text far above the row clicked. */
+  .list {
+    position: sticky;
+    top: 0;
+    max-height: calc(100dvh - 6rem);
+    overflow-y: auto;
+  }
   @media (width < 50rem) {
     .split {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .list {
+      position: static;
+      max-height: 45dvh;
     }
   }
   ul {
@@ -358,6 +382,20 @@
   .reader {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+  /* `anywhere` lets a column shrink to one letter ("F11" on three lines); in a table a word stays whole, and a table
+     that is then wider than the reader scrolls in its own box. */
+  .reader :global(:is(th, td)),
+  .reader :global(:is(th, td) a) {
+    overflow-wrap: break-word;
+  }
+  /* The title of the document: h3 is a small label elsewhere, here it is the biggest heading and keeps its letters. */
+  .text > :global(h3) {
+    margin-top: 0;
+    font-size: 1.25rem;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--text);
   }
   .back {
     margin-bottom: 0.5rem;

@@ -130,6 +130,42 @@ test('Reports: after Back of the browser the Back of the reader goes to the repo
   expect(problems).toEqual([]);
 });
 
+// Hundreds of documents: the list scrolls for itself, so the text of a row far down stands beside it (below it on a
+// narrow page) and not a list's height away. A column of a table keeps its words whole, the title keeps its letters.
+for (const width of [1300, 390]) {
+  test(`Reports: the text of a row far down the list is in view, its table keeps words whole (${width} px)`, async ({ page }) => {
+    const many = Array.from({ length: 60 }, (_, i) => `2026-10-01_e2e-rep-many-${String(i).padStart(2, '0')}`);
+    const wide = '2026-09-30_e2e-rep-wide';
+    mkdirSync(reports(), { recursive: true });
+    try {
+      for (const name of many) writeFileSync(join(reports(), `${name}.md`), '# E2e rep many\n\nOne of many.\n');
+      const long = 'words that fill the column of the table and take all the room there is '.repeat(4);
+      writeFileSync(join(reports(), `${wide}.md`), `# E2e rep wide\n\n| # | A | B |\n|---|---|---|\n| F11 | ${long} | ${long} |\n\n${'More.\n\n'.repeat(80)}`);
+      await page.setViewportSize({ width, height: 800 });
+      const problems = await pair(page, '/#view=reports');
+      const row = page.locator(`[data-report="lib.nvim/${wide}"]`);
+      await row.click();
+      const text = page.locator('[data-report-text]');
+      await expect(text).toContainText('F11');
+      await expect(text.locator('h3')).toBeInViewport({ ratio: 1 });
+      await expect(text.locator('h3')).toHaveCSS('text-transform', 'none');
+      expect(await text.locator('td').first().evaluate((td) => {
+        const range = document.createRange();
+        range.selectNodeContents(td);
+        return range.getClientRects().length;
+      })).toBe(1);
+      // another document after this one was read far down begins at its top
+      await text.locator('p').last().scrollIntoViewIfNeeded();
+      await page.locator(`[data-report="lib.nvim/${many[0]!}"]`).click();
+      await expect(text).toContainText('One of many');
+      await expect(text.locator('h3')).toBeInViewport({ ratio: 1 });
+      expect(problems).toEqual([]);
+    } finally {
+      for (const name of [...many, wide]) removeFile(join(reports(), `${name}.md`));
+    }
+  });
+}
+
 test('Reports: a middle click on a reference opens a new tab at its route; this page stays', async ({ page, context }) => {
   write();
   await pair(page, `/#view=reports&report=lib.nvim/${SPIKE}`);

@@ -25,6 +25,9 @@ export function filterReports(items: readonly ReportEntry[], filter: ReportFilte
   });
 }
 
+/** The title as a line of the list shows it: without the backticks of code, which only the reader draws. */
+export const plainTitle = (title: string): string => title.replace(/`([^`]+)`/g, '$1');
+
 /** The areas and the months the documents have, for the choices of the filter: areas by name, months newest first. */
 export function reportChoices(items: readonly ReportEntry[]): { areas: string[]; months: string[] } {
   const areas = new Set<string>();

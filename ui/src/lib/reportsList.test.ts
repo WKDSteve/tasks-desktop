@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReportEntry } from './contract';
-import { filterReports, NO_REPORT_FILTER, reportChoices } from './reportsList';
+import { filterReports, NO_REPORT_FILTER, plainTitle, reportChoices } from './reportsList';
 
 const entry = (id: string, title: string, date?: string): ReportEntry =>
   ({ id, area: id.split('/')[0]!, kind: 'report', title, file: `${id}.md`, files: [], ...(date ? { date } : {}) }) as ReportEntry;
@@ -28,6 +28,11 @@ describe('the list of the documents', () => {
     ]);
     expect(filterReports(ITEMS, { ...NO_REPORT_FILTER, text: 'ZERO spike' }).map((r) => r.id)).toEqual(['takt/2026-11-17_spike']);
     expect(filterReports(ITEMS, { ...NO_REPORT_FILTER, text: 'katalog', area: 'takt' })).toEqual([]);
+  });
+
+  it('shows a title without the backticks of code; a single one is text', () => {
+    expect(plainTitle('Is `lib.lua.config` worth it in `a` and `b`?')).toBe('Is lib.lua.config worth it in a and b?');
+    expect(plainTitle('a ` alone')).toBe('a ` alone');
   });
 
   it('offers the areas by name and the months newest first; a document without a day is in none', () => {
