@@ -43,7 +43,8 @@ export async function readRecording(
   signal: AbortSignal,
   progress: (done: number, total: number | null) => void = () => {},
 ): Promise<Blob> {
-  const parts: Blob[] = [];
+  // The parts as bytes, not as the blobs of the answers: one blob is made of them at the end.
+  const parts: ArrayBuffer[] = [];
   let done = 0;
   let tag: string | null = null;
   let size: number | null = null;
@@ -56,9 +57,9 @@ export async function readRecording(
     if (response.status === 200) {
       // The whole file in one answer: a small recording, or the version changed and the hub ignored the range.
       if (done > 0) throw new RecordingError('changed', 'the recording changed while it was read');
-      const blob = await response.blob();
-      progress(blob.size, blob.size);
-      return blob;
+      const whole = await response.arrayBuffer();
+      progress(whole.byteLength, whole.byteLength);
+      return new Blob([whole], { type: response.headers.get('Content-Type') ?? '' });
     }
     if (response.status !== 206) throw refused(response.status);
     const range = contentRange(response.headers.get('Content-Range'));
@@ -73,10 +74,10 @@ export async function readRecording(
     // The size is known before the bytes of this part are taken: a caller with a limit ends the read here.
     progress(done, size);
     signal.throwIfAborted();
-    const part = await response.blob();
-    if (part.size !== range.end - range.start + 1) throw new RecordingError('failed', 'media: a part shorter than it says');
+    const part = await response.arrayBuffer();
+    if (part.byteLength !== range.end - range.start + 1) throw new RecordingError('failed', 'media: a part shorter than it says');
     parts.push(part);
-    done += part.size;
+    done += part.byteLength;
     progress(done, size);
     if (done >= size) return new Blob(parts, { type });
   }

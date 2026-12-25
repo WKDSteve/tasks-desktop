@@ -1442,6 +1442,16 @@ export class Hub extends HubClient<Snapshot> {
     }
   }
 
+  /**
+   * A part of a recording (a video or a sound) below `assets/` of a container (`media`), asked with the session: the
+   * answer as it comes (`206` with `Content-Range`, at most 4 MiB a part). `lib/recordingRead.ts` puts the parts
+   * together; a `<video src>` would not send the session.
+   */
+  media(kind: AssetOwner, id: string, file: string, headers: Record<string, string>, signal: AbortSignal): Promise<Response> {
+    const plain = (text: string) => encodeURIComponent(text).replace(/%2F/gi, '/');
+    return this.request(`/api/tasks/media?kind=${kind}&id=${plain(id)}&file=${plain(file)}`, { headers, signal });
+  }
+
   /** One contact with its text and its notes (`tasks.contact`). */
   contact(id: string, signal?: AbortSignal): Promise<ContactDocument> {
     const path = `/api/tasks/contact?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;

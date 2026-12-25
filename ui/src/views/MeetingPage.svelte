@@ -15,6 +15,7 @@
   import ItemCover from './ItemCover.svelte';
   import ItemIcon from './ItemIcon.svelte';
   import { hasAssetImage, isAssetImage } from '../lib/images';
+  import { askFor, hasRecordingLink, isRecording, type RecordingAsk } from '../lib/recordings';
   import AssetImg from './AssetImg.svelte';
   import type { App } from '../lib/app.svelte';
   import type { MeetingDocument, Result } from '../lib/contract';
@@ -86,7 +87,22 @@
    * A section with an image of the meeting's folder, as Markdown with the image drawn. A section without one stays its
    * text as written (its lines as they are), as before.
    */
-  const blocksOf = (text: string) => parseMarkdown(text, { assets: true });
+  const blocksOf = (text: string) => parseMarkdown(text, { assets: true, recordings: true });
+  /** A section is drawn as Markdown when it has something a plain text cannot show: an image, or a place in a recording. */
+  const drawn = (text: string) => hasAssetImage(text) || hasRecordingLink(text);
+  // The recording that plays over the page, and where: a place in the text or a recording among the documents. The
+  // player is loaded when one is first asked for.
+  let playing = $state<RecordingAsk | null>(null);
+  let playerWanted = $state(false);
+  function play(file: string, start: number): void {
+    playerWanted = true;
+    playing = askFor(playing, file, start);
+  }
+  // Another meeting: its recordings are not this one's.
+  $effect(() => {
+    void id;
+    untrack(() => (playing = null));
+  });
   const etag = $derived(m?.etag);
   const join = $derived(m ? joinLink(m.online) : null);
   const present = $derived(doc ? doc.participants.filter((p) => p.present).length : 0);
@@ -428,6 +444,12 @@
                         onopen={(url, alt) => (viewing = { url, alt })}
                       /></span
                     >
+                  {:else if d.kind === 'asset' && assetOwner !== null && isRecording(d.href)}
+                    {@const recording = d.href}
+                    <span>{markHidden(d.text)}</span>
+                    <button type="button" class="quiet" data-document-recording={recording} onclick={() => play(recording, 0)}
+                      >{t('recording.play')}</button
+                    >
                   {:else}
                     <span>{markHidden(d.text)}</span>{#if d.kind === 'asset' && d.href}<span class="muted">{` (${markHidden(d.href)})`}</span>{/if}
                   {/if}
@@ -520,8 +542,8 @@
       {:else}
         <section aria-labelledby="meeting-decisions">
           <h3 id="meeting-decisions">{t('meeting.decisions')}</h3>
-          {#if section('Beschlüsse', 'Decisions') !== '' && images && hasAssetImage(section('Beschlüsse', 'Decisions'))}<div class="prose"
-            ><Blocks blocks={blocksOf(section('Beschlüsse', 'Decisions'))} headingBase={3} images={imageSource} /></div
+          {#if section('Beschlüsse', 'Decisions') !== '' && images && drawn(section('Beschlüsse', 'Decisions'))}<div class="prose"
+            ><Blocks blocks={blocksOf(section('Beschlüsse', 'Decisions'))} headingBase={3} images={imageSource} onrecording={play} /></div
           >{:else if section('Beschlüsse', 'Decisions') !== ''}<pre translate="yes">{markHidden(section('Beschlüsse', 'Decisions'))}</pre>{:else}<p class="muted">{t('meeting.empty')}</p>{/if}
         </section>
         <section aria-labelledby="meeting-followups">
@@ -546,8 +568,8 @@
         </section>
         <section aria-labelledby="meeting-result">
           <h3 id="meeting-result">{t('meeting.result')}</h3>
-          {#if section('Ergebnis', 'Result') !== '' && images && hasAssetImage(section('Ergebnis', 'Result'))}<div class="prose"
-            ><Blocks blocks={blocksOf(section('Ergebnis', 'Result'))} headingBase={3} images={imageSource} /></div
+          {#if section('Ergebnis', 'Result') !== '' && images && drawn(section('Ergebnis', 'Result'))}<div class="prose"
+            ><Blocks blocks={blocksOf(section('Ergebnis', 'Result'))} headingBase={3} images={imageSource} onrecording={play} /></div
           >{:else if section('Ergebnis', 'Result') !== ''}<pre translate="yes">{markHidden(section('Ergebnis', 'Result'))}</pre>{:else}<p class="muted">{t('meeting.empty')}</p>{/if}
           {#if canWrite && !doc.body_truncated}
             <form class="stack" onsubmit={saveResult}>
@@ -570,6 +592,14 @@
     <div class="actions">
       <button type="button" onclick={() => app.closeMeeting()}>{t('meeting.close_page')}</button>
     </div>
+  {/if}
+  {#if assetOwner !== null}
+    <Lazy
+      {app}
+      load={() => import('./RecordingPlayer.svelte')}
+      when={playerWanted}
+      extra={{ kind: 'meeting' as const, owner: assetOwner, place: playing, onclose: () => (playing = null) }}
+    />
   {/if}
   <ImageViewer image={viewing} close={() => (viewing = null)} label={{ close: t('image.close'), view: t('image.view') }} />
 </dialog>

@@ -1038,6 +1038,29 @@ export class FakeHub {
     const tag = this.assetTags.get(file) ?? `"${blob.size}-${blob.type}"`;
     return held === tag ? 'same' : { blob, tag };
   }
+  /**
+   * The parts of recordings asked (`kind id file range`), and the recording `media` holds for a file (missing: 404). A
+   * part is at most `mediaPart` bytes, as the hub's is at most 4 MiB.
+   */
+  mediaReads: string[] = [];
+  mediaAnswers = new Map<string, Blob>();
+  mediaPart = 4;
+  async media(kind: string, id: string, file: string, headers: Record<string, string>, signal: AbortSignal): Promise<Response> {
+    signal.throwIfAborted();
+    this.mediaReads.push(`${kind} ${id} ${file} ${headers.Range ?? ''}`);
+    const blob = this.mediaAnswers.get(file);
+    if (!blob) return new Response('', { status: 404 });
+    const start = Number(/^bytes=(\d+)-$/.exec(headers.Range ?? '')?.[1] ?? 0);
+    const part = new Uint8Array(await blob.slice(start, start + this.mediaPart).arrayBuffer());
+    return new Response(part, {
+      status: 206,
+      headers: {
+        'Content-Range': `bytes ${start}-${start + part.byteLength - 1}/${blob.size}`,
+        ETag: `"m${blob.size}"`,
+        'Content-Type': blob.type,
+      },
+    });
+  }
   /** The boards saved, and what `board` answers next (none: saved as asked; an error: thrown). */
   boards: BoardRequest[] = [];
   boardAnswers: (BoardSaved | Error)[] = [];

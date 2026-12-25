@@ -52,6 +52,7 @@ export const LOADS_WITH_VIEWS: Readonly<Record<string, string>> = {
   'mark.': 'the marks and their legends in the views',
   'matrix.': 'the matrix',
   'meeting.': 'the meeting form, page, call, minutes and review',
+  'recording.': 'the player of a recording of a container (the meeting page)',
   'minutes.': 'the minutes of a meeting',
   'options.': 'the options dialog',
   'paths.': 'the learning paths and their views',

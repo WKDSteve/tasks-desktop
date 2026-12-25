@@ -2940,6 +2940,11 @@ export class App {
     return this.env.hub.asset(kind, id, file, held);
   }
 
+  /** A part of a recording below `assets/` of a container, as the hub answers it (`lib/recordingRead.ts` joins them). */
+  media(kind: AssetOwner, id: string, file: string, headers: Record<string, string>, signal: AbortSignal): Promise<Response> {
+    return this.env.hub.media(kind, id, file, headers, signal);
+  }
+
   /** The meetings to follow up (the tile Follow-up): over and still planned, or done without a result. */
   review = $state.raw<MeetingEntry[]>([]);
 
