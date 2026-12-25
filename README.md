@@ -1109,9 +1109,14 @@ and used as described under "In the browser, without installing". Its built file
 - **One file.** `pnpm web:build` runs `vite build --mode web` (`ui/src/main.web.ts`, one script, one style) and
   `web/pack.mjs` (the packer and the check are `appkit-web/pack` of appkit, this names the parts, the policy and the
   title), which writes `ui/dist-web/tasks.html` and `SHA256SUMS`: the script and the style inline, the four
-  parts of the engine (worker, WASM, Lua sources, vim shim) gzip-compressed as base64, and a policy as a meta tag
+  parts of the engine (worker, WASM, Lua sources, vim shim) and the long texts (the documents, the reference of the
+  engine, the emoji names) gzip-compressed as base64, and a policy as a meta tag
   (`default-src 'none'; connect-src 'none'; worker-src blob:` and the like: no request of any kind, no outside
   source). The build refuses a shell that loads something (a `src`, a `href`, a URL, a refresh, a stray script).
+  `web/text-parts.mjs` takes the long texts out of the script; they are unpacked when Look up, the documentation or the
+  choice of an emoji first asks for them, and a damaged part is said there while the rest of the page works on. The words
+  of the page itself stay in the script, in both languages. A browser without `DecompressionStream` unpacks with
+  `src/web/inflate.ts`. `text-parts.spec.ts` checks all of this and holds the size of the file to a budget.
   `pnpm web:e2e` is a Playwright config of its own (`ui/playwright.web.config.ts`, tests in `ui/e2e-web/`; it needs
   `pnpm web:build` first, the system's Chrome and Playwright's Firefox and WebKit (`pnpm exec playwright install
   firefox webkit`, about 184 MiB; `--project=chrome` leaves them out), no hub, no engine checkout) that opens the built file from disk with a

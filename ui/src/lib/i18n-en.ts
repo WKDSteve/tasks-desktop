@@ -1483,6 +1483,7 @@ const en = {
   'stats.card.copy_failed': 'The card could not be copied.',
   'lazy.failed': 'This part of the page could not be loaded: the hub was stopped or updated. Load the page again.',
   'lazy.reload': 'Load again',
+  'docs.failed': 'The documentation could not be loaded. Load the page again.',
   'menu.update': 'Update the page ...',
   // The actions at the end of a row of a list (lib/rowActions.ts).
   'rowact.group': 'Actions for {id}',

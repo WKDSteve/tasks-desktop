@@ -5,10 +5,11 @@
 //
 // In:  dist-web/index.web.html with its one script and its one style (vite build --mode web).
 // Out: <out>/tasks.html and <out>/SHA256SUMS. Everything is in the file: the script and the style inline, the four
-//      parts of the engine (worker, WASM, Lua sources, vim shim) gzip-compressed as base64, and a Content-Security-Policy
-//      as a meta tag that forbids every request. The page is opened from disk (file://) and needs no server.
+//      parts of the engine (worker, WASM, Lua sources, vim shim) and the long texts (documents, reference, emoji names:
+//      web/text-parts.mjs) gzip-compressed as base64, and a Content-Security-Policy as a meta tag that
+//      forbids every request. The page is opened from disk (file://) and needs no server.
 //
-// The packing and the check are the kit's (appkit-web/pack); this names what the tasks page carries: its four parts,
+// The packing and the check are the kit's (appkit-web/pack); this names what the tasks page carries: its parts,
 // the policy of a page that runs an engine (WASM, a worker from a blob), its title. The build refuses a file whose shell
 // loads anything: an element with a src or a href, a script that is not inline, a URL, a refresh, a missing policy or
 // a missing part. What the compiled script does at run time is checked by the browser test (e2e-web/), which opens the
@@ -28,10 +29,14 @@ import {
 import { PART_IDS } from 'appkit-web/lua-client';
 import { bundle, shimText } from './engine-bundle.mjs';
 import { bundleJson } from './engine-page.mjs';
+import { readTextParts, TEXT_PART_IDS } from './text-parts.mjs';
 import { ui, wasmBytes, workerSource } from './worker-source.mjs';
 
 export { inlineScript, inlineStyle } from 'appkit-web/pack';
 export { PART_IDS };
+
+/** Every part of the page: the four of the engine and the long texts (web/text-parts.mjs). */
+export const PAGE_PART_IDS = Object.freeze([...PART_IDS, ...TEXT_PART_IDS]);
 
 /**
  * Nothing may leave the page: no request of any kind; scripts and styles only inline; workers only from blob:. A string
@@ -39,14 +44,14 @@ export { PART_IDS };
  */
 export const CSP = `${CSP_WASM_WORKER}; require-trusted-types-for 'script'; trusted-types svelte-trusted-html tasks-web`;
 
-/** The single file. `parts` maps each id of PART_IDS to its bytes. */
+/** The single file. `parts` maps each id of PAGE_PART_IDS to its bytes. */
 export function assemble({ css, js, parts, build }) {
-  return assemblePage({ css, js, partIds: PART_IDS, parts, csp: CSP, title: 'tasks', comment: `tasks-desktop web variant, build ${build}\n\n${noticesText(readLock())}\n` });
+  return assemblePage({ css, js, partIds: PAGE_PART_IDS, parts, csp: CSP, title: 'tasks', comment: `tasks-desktop web variant, build ${build}\n\n${noticesText(readLock())}\n` });
 }
 
 /** What the page without the contents of its scripts and styles may not hold; empty when it is fine. */
 export function verifyShell(html) {
-  return verifyKitShell(html, { partIds: PART_IDS });
+  return verifyKitShell(html, { partIds: PAGE_PART_IDS });
 }
 
 /** The script and the style `vite build --mode web` made, found through its index. */
@@ -76,6 +81,7 @@ function main() {
     wasm: wasmBytes(),
     bundle: Buffer.from(bundleJson(engineBundle), 'utf8'),
     shim: Buffer.from(shimText(), 'utf8'),
+    ...readTextParts(dist),
   };
   const html = assemble({ css, js, parts, build: commit() });
   const problems = verifyShell(html);

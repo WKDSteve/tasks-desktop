@@ -6,6 +6,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vitest/config';
 import { entriesOf } from './src/lib/docTitles';
 import { vitestWorkers } from './src/lib/vitestWorkers';
+import { textPartsPlugin } from './web/text-parts.mjs';
 
 // The names of the project's documents for the Help menu, without their text (that is loaded when a document is opened).
 const read = (path: string): [string, string] => [path, readFileSync(path, 'utf8')];
@@ -43,9 +44,10 @@ const resolve = process.env['VITEST'] ? { conditions: ['browser'] } : {};
 
 // `vite build --mode web` builds the page of the web variant: one module with everything in it, out of `dist-web/`.
 // `web/pack.mjs` turns that into the single `tasks.html` (script, style, engine parts embedded, the CSP).
+// The long texts leave the module as parts of their own (web/text-parts.mjs).
 // Nothing in it may fetch: no preload, no split chunk, no file next to the page, so an icon is a data: URL.
 const web = defineConfig({
-  plugins: [svelte()],
+  plugins: [textPartsPlugin(), svelte()],
   resolve,
   base: './',
   define: {

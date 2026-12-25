@@ -1485,6 +1485,7 @@ const de: Record<MainKey, string> = {
   'stats.card.copy_failed': 'Die Karte konnte nicht kopiert werden.',
   'lazy.failed': 'Dieser Teil der Seite ließ sich nicht laden: Der Hub wurde beendet oder aktualisiert. Seite neu laden.',
   'lazy.reload': 'Neu laden',
+  'docs.failed': 'Die Dokumentation ließ sich nicht laden. Seite neu laden.',
   'menu.update': 'Seite aktualisieren ...',
   // The actions at the end of a row of a list (lib/rowActions.ts).
   'rowact.group': 'Aktionen für {id}',

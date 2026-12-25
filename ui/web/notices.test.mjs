@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { COMPONENTS, emojibaseVersion, noticesMarkdown, NOTICES_FILE, noticesText, readLock, versionIn } from './notices.mjs';
-import { assemble, verifyShell } from './pack.mjs';
+import { assemble, PAGE_PART_IDS, verifyShell } from './pack.mjs';
 
 const LOCK = `lockfileVersion: '9.0'
 
@@ -90,7 +90,7 @@ test('the engine page has the place for the notices', () => {
 });
 
 test('a built page carries the notices, and its shell is still fine', () => {
-  const parts = { worker: Buffer.from('w'), wasm: Buffer.from('a'), bundle: Buffer.from('b'), shim: Buffer.from('s') };
+  const parts = Object.fromEntries(PAGE_PART_IDS.map((id) => [id, Buffer.from(id)]));
   const html = assemble({ css: '', js: '', parts, build: 'abc' });
   assert.ok(html.includes('Third-party notices'));
   assert.ok(html.includes('Permission is hereby granted'));

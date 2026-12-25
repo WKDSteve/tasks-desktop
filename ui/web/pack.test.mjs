@@ -6,19 +6,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { assemble, CSP, inlineScript, inlineStyle, PART_IDS, verifyShell } from './pack.mjs';
+import { assemble, CSP, inlineScript, inlineStyle, PAGE_PART_IDS, verifyShell } from './pack.mjs';
 
-const parts = Object.fromEntries(PART_IDS.map((id) => [id, Buffer.from(`part ${id} ☃`)]));
+const parts = Object.fromEntries(PAGE_PART_IDS.map((id) => [id, Buffer.from(`part ${id} ☃`)]));
 const page = (over = {}) => assemble({ css: 'body{margin:0}', js: 'console.log(1)', parts, build: 'abc1234', ...over });
 
-test('the file holds the policy, the script and style inline, and the four parts packed', () => {
+test('the file holds the policy, the script and style inline, and every part packed', () => {
   const html = page();
   assert.deepEqual(verifyShell(html), []);
   assert.ok(html.includes(`<meta http-equiv="Content-Security-Policy" content="${CSP}">`));
   assert.match(html, /<style>body\{margin:0\}<\/style>/);
   assert.match(html, /<script type="module">console\.log\(1\)<\/script>/);
   assert.match(html, /build abc1234/);
-  for (const id of PART_IDS) {
+  for (const id of PAGE_PART_IDS) {
     const m = html.match(new RegExp(`<script id="${id}" type="application/octet-stream">([^<]*)</script>`));
     assert.ok(m, id);
     assert.equal(gunzipSync(Buffer.from(m[1].replace(/\s+/g, ''), 'base64')).toString('utf8'), `part ${id} ☃`, id);

@@ -25,6 +25,7 @@ import { installTooltips } from 'appkit-ui/tooltip';
 import { loadParts, startBlobWorker, WorkerClient, type EngineParts } from 'appkit-web/lua-client';
 import { createBrowserHub } from './web/client';
 import { engineInit } from './web/engine';
+import { ensureDecompression } from './web/gzip-stream';
 import { pageTrust } from './web/trusted-types';
 import { pageCache } from './web/page-cache';
 import { forgetList } from './web/scoped-cache';
@@ -75,6 +76,9 @@ function tabStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
 
 /** Under Trusted Types `Worker` takes the value of the page's policy, not the plain string of the address. */
 const workerUrl = (blob: Blob, urls: Pick<typeof URL, 'createObjectURL'>): string => pageTrust().workerUrl(blob, urls);
+
+// Before the first part is unpacked: a browser without `DecompressionStream` gets one (web/gzip-stream.ts).
+ensureDecompression(globalThis);
 
 // The engine starts while the person is still choosing a folder.
 const started: Promise<{ client: WorkerClient; parts: EngineParts }> = (async () => {

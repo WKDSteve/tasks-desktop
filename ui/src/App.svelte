@@ -928,7 +928,7 @@
       docTexts = texts;
       DocsDialog = dialog.default;
     } catch {
-      app.toast = { kind: 'error', text: t('lazy.failed') };
+      app.toast = { kind: 'error', text: t('docs.failed') };
       return;
     }
     docsAt = id;
