@@ -1532,7 +1532,10 @@
       {#if app.machineActions}<Lazy {app} load={() => import('./DocmapButtons.svelte')} words={false} extra={{ task, text: body }} />{/if}
     </p>
     {#if app.machineActions && task.commits && task.commits.length > 0}
-      <p><Lazy {app} load={() => import('./TestingCommits.svelte')} words={false} extra={{ commits: task.commits }} /></p>
+      <!-- Per task: what the button said, and an answer still on its way, belong to the task it was pressed at. -->
+      {#key task.id}
+        <p><Lazy {app} load={() => import('./TestingCommits.svelte')} words={false} extra={{ commits: task.commits }} /></p>
+      {/key}
     {/if}
     {#if app.canAttach && detail.state === 'ok' && detail.id === task.id && (detail.doc.assets ?? []).some((f) => f.startsWith('assets/boards/'))}
       <!-- The boards of a task in its folder form, as the engine lists its files (capability `task_assets`) -->

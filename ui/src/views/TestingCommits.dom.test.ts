@@ -66,6 +66,51 @@ describe('the button that shows the CI state of commits', () => {
     expect(await press()).toContain(words);
   });
 
+  it('says nothing at another task of an answer that comes after the change, and is ready there', async () => {
+    const m = (made = make({ token: 't' }));
+    m.hub.doc = snapshot([
+      task('pub/a', { title: 'A', etag: 'e1', commits: ['a@abc1234'] }),
+      task('pub/b', { title: 'B', etag: 'e2', commits: ['b@abc1234'] }),
+    ]);
+    const asked: string[][] = [];
+    const answers: (() => void)[] = [];
+    m.hub.showCommitsCi = (commits) => {
+      asked.push([...commits]);
+      return new Promise((resolve) => answers.push(resolve));
+    };
+    await m.app.start(null);
+    m.app.select('pub/a');
+    const target = document.createElement('div');
+    document.body.append(target);
+    mounted = mount(Detail, { target, props: { app: m.app } });
+    const button = () => target.querySelector<HTMLButtonElement>('[data-testid="commits-ci"]');
+    const said = () => button()?.parentElement?.querySelector('[role="status"]')?.textContent;
+    await vi.waitFor(() => expect(button()).not.toBeNull());
+    const first = button();
+    first?.click();
+    expect(asked).toEqual([['a@abc1234']]);
+
+    m.app.select('pub/b');
+    await vi.waitFor(() => {
+      flushSync();
+      expect(button()).not.toBeNull();
+      expect(button()).not.toBe(first);
+    });
+    answers[0]?.();
+    for (let i = 0; i < 20; i += 1) {
+      await tick();
+      flushSync();
+    }
+    expect(said()).toBe('');
+    button()?.click();
+    expect(asked).toEqual([['a@abc1234'], ['b@abc1234']]);
+    answers[1]?.();
+    await vi.waitFor(() => {
+      flushSync();
+      expect(said()).toBe('testing-desktop öffnet sich.');
+    });
+  });
+
   it('stands at a task with commits, and not in the web variant or at a task without', async () => {
     for (const [commits, web, count] of [
       [['a@abc1234'], false, 1],
