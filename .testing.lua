@@ -128,7 +128,10 @@ return {
         },
         timeout = "1m",
       },
-      ["control-chars"] = { run = { "python", "tools/check-control-chars.py" }, timeout = "2m" },
+      ["control-chars"] = {
+        run = { "python", "tools/check-control-chars.py", "--allow", "tools/neovim-LICENSE.txt" },
+        timeout = "2m",
+      },
       ["process-starts"] = { run = { "python", "tools/check-process-starts.py" }, timeout = "2m" },
       ["color-literals"] = {
         run = {
