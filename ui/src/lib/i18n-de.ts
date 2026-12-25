@@ -698,6 +698,7 @@ const de: Record<MainKey, string> = {
   'reading.no_folder': 'Für Lesestellen ist noch kein Ordner eingetragen: Optionen > Lesestellen.',
   'reading.changed': 'Die Datei hat sich inzwischen geändert: Punkt noch einmal ansehen und erneut klicken.',
   'reading.not_opened': 'Die PDF wurde nicht geöffnet: Sie ist nicht da oder liegt in keinem der Ordner unter Optionen > Lesestellen.',
+  'reading.not_read': 'Die Lesestellen ließen sich nicht lesen. Es wurde nichts geändert; versuch es noch einmal.',
   'reading.failed': 'Die Lesestellen ließen sich nicht speichern.',
   'menu.calendar_address': 'Kalender-Adresse ...',
   'menu.time_types': 'Zeit-Typen ...',

@@ -191,7 +191,12 @@ export class FakeHub {
   readingRefusal: Error | null = null;
   linksOpened: LinkPlace[] = [];
   linkAnswer: OpenedLink = { instead: false, page: null, at_page: false };
-  reading = async (): Promise<Reading | null> => this.readingDoc;
+  /** What `reading` fails with. */
+  readingError: Error | null = null;
+  reading = async (): Promise<Reading | null> => {
+    if (this.readingError) throw this.readingError;
+    return this.readingDoc;
+  };
   setReading = async (folders: string[], viewer: Viewer): Promise<Reading> => {
     if (this.readingRefusal) throw this.readingRefusal;
     this.readingSaved.push({ folders: [...folders], viewer });

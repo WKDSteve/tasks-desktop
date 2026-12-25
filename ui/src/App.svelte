@@ -783,8 +783,7 @@
                   label: t('menu.reading'),
                   hint: t('hint.item.menu.reading'),
                   onselect: () => {
-                    // read again first: a drive may be there or gone since the page was loaded
-                    void app.readReading().then(() => (readingOpen = true));
+                    void app.readyForReadingDialog().then((ready) => (readingOpen = ready));
                   },
                 },
               ]),

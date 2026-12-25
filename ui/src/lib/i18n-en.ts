@@ -695,6 +695,7 @@ const en = {
   'reading.no_folder': 'No folder is entered for reading places yet: Options > Reading places.',
   'reading.changed': 'The file changed in the meantime: look at the point again and click once more.',
   'reading.not_opened': 'The PDF was not opened: it is not there, or not below one of the folders in Options > Reading places.',
+  'reading.not_read': 'The reading places could not be read. Nothing was changed; try again.',
   'reading.failed': 'The reading places could not be saved.',
   'menu.calendar_address': 'Calendar address ...',
   'menu.time_types': 'Time types ...',

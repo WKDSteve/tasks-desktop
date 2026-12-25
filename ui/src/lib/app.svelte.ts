@@ -6811,9 +6811,25 @@ export class App {
     this.engineVars = await this.env.hub.engineVars();
   }
 
-  /** Read the folders and the viewer of the reading places again (the dialog does when it opens). */
-  async readReading(): Promise<void> {
-    this.reading = await this.env.hub.reading();
+  /** Read the folders and the viewer of the reading places again. False: the read failed, and what was known stays. */
+  async readReading(): Promise<boolean> {
+    try {
+      this.reading = await this.env.hub.reading();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Whether the dialog of the reading places may open: the settings are read again first (a drive may be there or gone
+   * since the page was loaded). When they cannot be read it stays closed and that is told: the dialog saves the whole
+   * list, so one that opened on a guess would overwrite the folders.
+   */
+  async readyForReadingDialog(): Promise<boolean> {
+    if ((await this.readReading()) && this.reading !== null) return true;
+    this.say('error', 'reading.not_read');
+    return false;
   }
 
   /** Keep the folders and the viewer (Options, "Reading places"). Null when it is done (told), else what the hub said. */
@@ -6830,10 +6846,10 @@ export class App {
   /** Open the PDF a link of a learning point names, in the viewer the person chose, and say where to read. */
   async openReadingPlace(place: LinkPlace): Promise<void> {
     // Without a folder the hub refuses every link: say so instead of asking. The page may have been loaded before a
-    // folder was entered in another tab, so the settings are read again first (a failed read keeps what was known).
+    // folder was entered in another tab, so the settings are read again first.
     if (this.reading?.folders.length === 0) {
-      this.reading = (await this.env.hub.reading()) ?? this.reading;
-      if (this.reading.folders.length === 0) return this.say('error', 'reading.no_folder');
+      if (!(await this.readReading())) return this.say('error', 'reading.not_read');
+      if (!this.reading?.folders.length) return this.say('error', 'reading.no_folder');
     }
     try {
       const { instead, page, at_page } = await this.env.hub.openLink(place);

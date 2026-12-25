@@ -1155,12 +1155,16 @@ export class Hub extends HubClient<Snapshot> {
     }
   }
 
-  /** The folders whose PDFs the hub may open, and the viewer; null: this hub opens no reading place. */
+  /**
+   * The folders whose PDFs the hub may open, and the viewer; null: this hub opens no reading place (no such route, not for
+   * this device). Any other failure throws: taken for "none", the dialog would show an empty list and save it.
+   */
   async reading(): Promise<Reading | null> {
     try {
       return parseReading(await this.json<unknown>('/api/tasks/reading'));
-    } catch {
-      return null;
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return null;
+      throw error;
     }
   }
 

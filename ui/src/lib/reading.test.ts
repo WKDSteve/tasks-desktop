@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { make } from './appDouble';
-import { ApiError } from './api';
+import { ApiError, Hub } from './api';
 import { isPdf, parseReading } from './reading';
 
 const PLACE = { kind: 'path', id: 'a/b', point: 3, link: 1, etag: 'sha256:1' } as const;
@@ -39,6 +39,42 @@ describe('the reading places', () => {
     expect(await said(new ApiError(409, 'no_reading_folder', 'x'))).toMatch(/^error: No folder is entered/);
     expect(await said(new ApiError(409, 'link_changed', 'x'))).toMatch(/^error: The file changed/);
     expect(await said(new ApiError(400, 'open_refused', 'x'))).toMatch(/^error: The PDF was not opened/);
+  });
+
+  it('takes a hub without the route for one that opens nothing, and no other failure', async () => {
+    const answers = (status: number, doc: unknown) =>
+      new Hub((async () => new Response(JSON.stringify(doc), { status, headers: { 'Content-Type': 'application/json' } })) as typeof fetch);
+    const refused = { error: { code: 'x', message: 'x' } };
+    expect(await answers(404, refused).reading()).toBeNull();
+    expect(await answers(403, refused).reading()).toBeNull();
+    await expect(answers(502, refused).reading()).rejects.toThrow();
+    const offline = new Hub((() => Promise.reject(new TypeError('offline'))) as typeof fetch);
+    await expect(offline.reading()).rejects.toThrow('offline');
+  });
+
+  it('opens the dialog only on settings that were read, and keeps the known ones when the read fails', async () => {
+    const { app, hub } = make();
+    app.setLang('en');
+    hub.readingDoc = { ...hub.readingDoc!, folders: [{ path: 'E:/books', there: true }], viewer: 'sumatra' };
+    expect(await app.readyForReadingDialog()).toBe(true);
+    expect(app.toast).toBeNull();
+    hub.readingError = new ApiError(502, 'reading_failed', 'the settings file cannot be read');
+    expect(await app.readyForReadingDialog()).toBe(false);
+    expect(app.toast).toMatchObject({ kind: 'error', text: expect.stringMatching(/^The reading places could not be read/) as string });
+    expect(app.reading).toEqual(hub.readingDoc);
+    hub.readingError = null;
+    hub.readingDoc = null;
+    expect(await app.readyForReadingDialog()).toBe(false);
+  });
+
+  it('does not say that no folder is entered when it could not ask', async () => {
+    const { app, hub } = make();
+    app.setLang('en');
+    await app.readReading();
+    hub.readingError = new ApiError(502, 'reading_failed', 'x');
+    await app.openReadingPlace(PLACE);
+    expect(app.toast!.text).toMatch(/^The reading places could not be read/);
+    expect(hub.linksOpened).toEqual([]);
   });
 
   it('does not ask for a file while no folder is entered, and sees one entered in another tab', async () => {
