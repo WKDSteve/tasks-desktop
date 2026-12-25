@@ -81,19 +81,22 @@ struct Looked {
     text: Result<Text, Why>,
 }
 
-/// Whether a remote of the repo in `folder` is a repository of the work: a clone or a worktree of one under another
-/// name. When git does not say it, the answer is yes.
+/// Whether the checkout in `folder` is one of the work whatever its folder is called: by the address of a remote (a
+/// clone), or by the repository it belongs to (a worktree). When git cannot be asked, the answer is yes. A folder without
+/// git has neither.
 async fn of_work(tools: &dyn Tools, folder: &Path) -> bool {
-    let args = ["config", "--get-regexp", r"^remote\..*\.url$"];
-    match tools.ask(Tool::Git, &args, folder).await {
-        Ok(said) if said.code == Some(0) => said.stdout.lines().any(|line| {
-            let url = line.split_once(' ').map_or(line, |(_, url)| url);
-            crate::vault_sync::of_tricentis(Path::new(""), url)
-        }),
-        // No remote at all.
-        Ok(said) => said.code != Some(1),
-        Err(_) => true,
+    let questions: [&[&str]; 2] = [
+        &["config", "--get-regexp", r"^remote\..*url$"],
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    ];
+    for args in questions {
+        match tools.ask(Tool::Git, args, folder).await {
+            Ok(said) if said.stdout.to_ascii_lowercase().contains("tricentis") => return true,
+            Ok(_) => {}
+            Err(_) => return true,
+        }
     }
+    false
 }
 
 /// Whether git tracks `real` in the repo in `folder`. Without git, or when it does not answer: no. What is not tracked
@@ -125,6 +128,11 @@ async fn look(st: &Shared, asked: &Asked) -> Vec<Looked> {
         .to_owned();
     let vault = rt.vault.clone();
     let tools = rt.repo_status.as_ref().map(|s| s.tools());
+    // The text of the task goes along with the files: of a vault of the work nothing goes at all.
+    let vault_of_work = match (&vault, &tools) {
+        (Some(vault), Some(tools)) => repo_text::of_work(vault) || of_work(&**tools, vault).await,
+        _ => false,
+    };
     let named = asked.named.clone();
     let base = Arc::clone(&root);
     let mut found = tokio::task::spawn_blocking(move || {
@@ -140,7 +148,11 @@ async fn look(st: &Shared, asked: &Asked) -> Vec<Looked> {
             {
                 continue;
             }
-            let text = repo_text::read(&folder, &file);
+            let text = if vault_of_work {
+                Err(Why::Work)
+            } else {
+                repo_text::read(&folder, &file)
+            };
             found.push(Looked { repo, file, text });
         }
         found

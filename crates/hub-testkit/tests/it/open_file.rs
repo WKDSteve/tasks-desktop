@@ -2725,9 +2725,29 @@ async fn nothing_of_a_repo_of_the_work_goes_to_any_model() {
     }
     std::fs::write(
         r.vault.join(".fake-task-refs"),
-        "Some-Tricentis/a.md\nplain-name/a.md\nbeta-tools/a.md\n",
+        "Some-Tricentis/a.md\nplain-name/a.md\nof-the-work/a.md\nbeta-tools/a.md\n",
     )
     .unwrap();
+    // A worktree of the first under another name: its repository is the one of the work.
+    let first = r._base.join("repos/Some-Tricentis");
+    crate::vault_sync::git(&first, &["remote", "remove", "server"]);
+    crate::vault_sync::git(
+        &first,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.invalid",
+            "commit",
+            "--quiet",
+            "-m",
+            "a",
+        ],
+    );
+    crate::vault_sync::git(
+        &first,
+        &["worktree", "add", "--quiet", "--detach", "../of-the-work"],
+    );
     let ask = r#"{"id":"alpha.nvim/t1"}"#;
     let (status, doc) = post(&r, "/api/tasks/agent_files", ask, true).await;
     assert_eq!(status, 200, "{doc}");
@@ -2737,9 +2757,9 @@ async fn nothing_of_a_repo_of_the_work_goes_to_any_model() {
         .iter()
         .map(|f| f["why"].as_str().unwrap_or("ok"))
         .collect();
-    assert_eq!(whys, ["work", "work", "ok"], "{doc}");
-    let sha = doc["files"][2]["sha256"].as_str().unwrap();
-    for repo in ["Some-Tricentis", "plain-name"] {
+    assert_eq!(whys, ["work", "work", "work", "ok"], "{doc}");
+    let sha = doc["files"][3]["sha256"].as_str().unwrap();
+    for repo in ["Some-Tricentis", "plain-name", "of-the-work"] {
         let body = format!(
             r#"{{"id":"alpha.nvim/t1","model":"qwen3:8b","files":[{{"repo":"{repo}","file":"a.md","sha256":"{sha}"}}]}}"#
         );
@@ -2750,6 +2770,37 @@ async fn nothing_of_a_repo_of_the_work_goes_to_any_model() {
             "{repo}: {doc}"
         );
     }
+    assert!(fake.jobs.lock().unwrap().is_empty(), "nothing was sent");
+}
+
+#[tokio::test]
+async fn a_task_of_a_vault_of_the_work_goes_to_no_model_with_any_file() {
+    let fake = intake(Ok(code_job("running")));
+    let r = code_rig("code-work-vault", &fake).await;
+    // Chosen while the vault was none of the work, to have a body that would go.
+    let body = choose_a(&r, "qwen3:8b").await;
+    crate::vault_sync::git(&r.vault, &["init", "--quiet"]);
+    crate::vault_sync::git(
+        &r.vault,
+        &[
+            "remote",
+            "add",
+            "server",
+            "https://example.invalid/Tricentis-Vault/.git",
+        ],
+    );
+    let ask = r#"{"id":"alpha.nvim/t1"}"#;
+    let (status, doc) = post(&r, "/api/tasks/agent_files", ask, true).await;
+    assert_eq!(status, 200, "{doc}");
+    let files = doc["files"].as_array().unwrap();
+    assert!(!files.is_empty(), "{doc}");
+    assert!(files.iter().all(|f| f["why"] == "work"), "{doc}");
+    let (status, doc) = post(&r, "/api/tasks/agent_code", &body, true).await;
+    assert_eq!(
+        (status, doc["error"]["code"].as_str()),
+        (409, Some("file_refused")),
+        "{doc}"
+    );
     assert!(fake.jobs.lock().unwrap().is_empty(), "nothing was sent");
 }
 
