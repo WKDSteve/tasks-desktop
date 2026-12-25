@@ -39,6 +39,44 @@ pub async fn discover(file: &FileConfig, env: &Env) -> Result<Setup, SetupProble
     appkit_hub::discovery::discover(&SPEC, &file, inputs, env).await
 }
 
+/// The testing.nvim that lists the machines of the pool (`testing machines --json`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestingEngine {
+    pub dir: PathBuf,
+    /// The lib.nvim to name to it in `LIB_NVIM_DIR`; `None`: it finds its own.
+    pub lib_dir: Option<PathBuf>,
+}
+
+/// Where testing.nvim stands, in the order of the engine: `TESTING_ENGINE_DIR`, then what this program carries, then
+/// `$REPOS_DIR/testing.nvim`. `None` when none of them is there: then there is no pool to show, and nothing else changes.
+/// A folder set by hand is taken as it is, also a wrong one: its error is told instead of another engine answering.
+#[must_use]
+pub fn testing_engine(env: &Env) -> Option<TestingEngine> {
+    testing_engine_of(env, crate::bundle::current(env))
+}
+
+fn testing_engine_of(env: &Env, bundled: Option<&Bundled>) -> Option<TestingEngine> {
+    let own = |dir| TestingEngine { dir, lib_dir: None };
+    if let Some(dir) = env.path("TESTING_ENGINE_DIR") {
+        return Some(own(dir));
+    }
+    if let Some(bundled) = bundled {
+        let lib_set = env.get("LIB_NVIM_DIR").is_some();
+        return Some(TestingEngine {
+            dir: bundled.testing_dir.clone(),
+            lib_dir: (!lib_set).then(|| bundled.lib_dir.clone()),
+        });
+    }
+    let dir = env.path("REPOS_DIR")?.join("testing.nvim");
+    testing_script(&dir).is_file().then(|| own(dir))
+}
+
+/// The entry point inside a testing.nvim checkout.
+#[must_use]
+pub fn testing_script(dir: &Path) -> PathBuf {
+    dir.join("scripts").join("testing.lua")
+}
+
 /// What was set by hand goes first; what was not comes from the engine this program carries, and only without one is the
 /// machine searched. The kit searches `PATH` and `REPOS_DIR` after the settings, so that is where the bundle goes in.
 fn with_bundled(file: &FileConfig, env: &Env, bundled: Option<&Bundled>) -> FileConfig {
@@ -71,6 +109,7 @@ mod tests {
             nvim: PathBuf::from("B/nvim.exe"),
             engine_dir: PathBuf::from("B/tasks.nvim"),
             lib_dir: PathBuf::from("B/lib.nvim"),
+            testing_dir: PathBuf::from("B/testing.nvim"),
         };
         let none = Env::from_pairs(Vec::<(&str, &str)>::new());
         let empty = FileConfig::default();
@@ -114,6 +153,52 @@ mod tests {
         let got = with_bundled(&file, &none, Some(&bundled));
         assert_eq!(got.nvim, Some(PathBuf::from("mine")));
         assert_eq!(got.engine_dir, Some(bundled.engine_dir.clone()));
+    }
+
+    #[test]
+    fn the_testing_engine_is_the_one_set_by_hand_then_the_bundled_then_the_one_on_the_machine() {
+        let bundled = Bundled {
+            root: PathBuf::from("B"),
+            nvim: PathBuf::from("B/nvim.exe"),
+            engine_dir: PathBuf::from("B/tasks.nvim"),
+            lib_dir: PathBuf::from("B/lib.nvim"),
+            testing_dir: PathBuf::from("B/testing.nvim"),
+        };
+        let repos = std::env::temp_dir().join(format!("tasks-testing-dir-{}", std::process::id()));
+        let checkout = repos.join("testing.nvim");
+        std::fs::create_dir_all(checkout.join("scripts")).unwrap();
+        let repos_dir = repos.to_str().unwrap();
+        let env = |pairs: &[(&str, &str)]| Env::from_pairs(pairs.to_vec());
+        let found = |dir: &Path, lib: Option<&str>| {
+            Some(TestingEngine {
+                dir: dir.to_owned(),
+                lib_dir: lib.map(PathBuf::from),
+            })
+        };
+
+        // A folder without the script is no checkout.
+        let machine = env(&[("REPOS_DIR", repos_dir)]);
+        let empty = testing_engine_of(&machine, None);
+        std::fs::write(testing_script(&checkout), "").unwrap();
+        let there = testing_engine_of(&machine, None);
+        let both = testing_engine_of(&machine, Some(&bundled));
+        std::fs::remove_dir_all(&repos).unwrap();
+        assert_eq!(empty, None);
+        assert_eq!(there, found(&checkout, None));
+        assert_eq!(both, found(Path::new("B/testing.nvim"), Some("B/lib.nvim")));
+
+        assert_eq!(testing_engine_of(&env(&[]), None), None);
+        // By hand: with the lib it finds itself, and also when nothing is there.
+        let set = env(&[("TESTING_ENGINE_DIR", "mine"), ("REPOS_DIR", repos_dir)]);
+        assert_eq!(
+            testing_engine_of(&set, Some(&bundled)),
+            found(Path::new("mine"), None)
+        );
+        let lib = env(&[("LIB_NVIM_DIR", "l")]);
+        assert_eq!(
+            testing_engine_of(&lib, Some(&bundled)),
+            found(Path::new("B/testing.nvim"), None)
+        );
     }
 
     /// These names are in the environments of people: a rename is a migration.

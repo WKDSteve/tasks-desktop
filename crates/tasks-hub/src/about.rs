@@ -1,5 +1,5 @@
 //! What this build is: its version, the commit of a rolling build, the platform it runs on, and the
-//! commits of the engine and its library that `engine.lock` pins. The Info dialog of the page shows
+//! commits of the engine, its library and testing.nvim that `engine.lock` pins. The Info dialog of the page shows
 //! it and a bug report carries it (rule APP-09). Versions and commits only: nothing here names a
 //! path, a vault, a folder or a person (ENG-06), because a report leaves the machine.
 
@@ -13,6 +13,7 @@ const ENGINE_LOCK: &str = include_str!("../../../engine.lock");
 pub struct Pins {
     pub engine: Option<String>,
     pub lib: Option<String>,
+    pub testing: Option<String>,
 }
 
 /// The pins of the `engine.lock` this binary was built with.
@@ -21,7 +22,7 @@ pub fn pins() -> Pins {
     parse_pins(ENGINE_LOCK)
 }
 
-/// Read `commit` and `lib_commit` out of the text of an `engine.lock` (`key = value` lines, `#`
+/// Read `commit`, `lib_commit` and `testing_commit` out of the text of an `engine.lock` (`key = value` lines, `#`
 /// comments). A key that is missing or whose value is not a hex commit is `None`: the dialog then
 /// says "unknown" instead of showing a word that is not a commit.
 #[must_use]
@@ -29,6 +30,7 @@ pub fn parse_pins(text: &str) -> Pins {
     let mut pins = Pins {
         engine: None,
         lib: None,
+        testing: None,
     };
     for line in text.lines() {
         let line = line.trim();
@@ -45,6 +47,7 @@ pub fn parse_pins(text: &str) -> Pins {
         match key.trim() {
             "commit" => pins.engine = Some(value.to_owned()),
             "lib_commit" => pins.lib = Some(value.to_owned()),
+            "testing_commit" => pins.testing = Some(value.to_owned()),
             _ => {}
         }
     }
@@ -84,7 +87,7 @@ pub fn document(
             "git": e["git"],
             "nvim": e["nvim"],
         })),
-        "pinned": { "engine": pins.engine, "lib": pins.lib },
+        "pinned": { "engine": pins.engine, "lib": pins.lib, "testing": pins.testing },
         "marker": marker.map(crate::marker::Marker::whole),
     })
 }
@@ -94,10 +97,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_pins_of_this_build_are_two_commits() {
+    fn the_pins_of_this_build_are_three_commits() {
         let pins = pins();
         assert_eq!(pins.engine.as_deref().map(str::len), Some(40), "{pins:?}");
         assert_eq!(pins.lib.as_deref().map(str::len), Some(40), "{pins:?}");
+        assert_eq!(pins.testing.as_deref().map(str::len), Some(40), "{pins:?}");
     }
 
     #[test]
@@ -107,14 +111,16 @@ mod tests {
             parse_pins(text),
             Pins {
                 engine: Some("abc1234".to_owned()),
-                lib: None
+                lib: None,
+                testing: None
             }
         );
         assert_eq!(
             parse_pins(""),
             Pins {
                 engine: None,
-                lib: None
+                lib: None,
+                testing: None
             }
         );
     }

@@ -1,5 +1,5 @@
-//! The engine the program may carry: Neovim, cut down, with tasks.nvim and lib.nvim (`tools/pack-engine.py`). A build with
-//! `TASKS_HUB_ENGINE_BUNDLE` embeds it, a build without has none and looks for them on the machine as ever.
+//! The engine the program may carry: Neovim, cut down, with tasks.nvim, lib.nvim and the part of testing.nvim
+//! that lists the machines of the pool (`tools/pack-engine.py`). A build with `TASKS_HUB_ENGINE_BUNDLE` embeds it, a build without has none and looks for them on the machine as ever.
 //!
 //! It is unpacked once per content into the configuration folder, where the programs of the release can run from, and
 //! what was set by hand (the settings, `TASKS_NVIM`, `TASKS_ENGINE_DIR`, `LIB_NVIM_DIR`) still goes first. Neovim finds
@@ -31,6 +31,8 @@ pub struct Bundled {
     pub nvim: PathBuf,
     pub engine_dir: PathBuf,
     pub lib_dir: PathBuf,
+    /// Only what `testing machines` and `testing call hello` need: no other command of testing.nvim runs from here.
+    pub testing_dir: PathBuf,
 }
 
 impl Bundled {
@@ -43,6 +45,7 @@ impl Bundled {
             }),
             engine_dir: root.join("tasks.nvim"),
             lib_dir: root.join("lib.nvim"),
+            testing_dir: root.join("testing.nvim"),
             root,
         }
     }

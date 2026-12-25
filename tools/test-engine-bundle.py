@@ -5,10 +5,16 @@
 
 Unpacks the file of tools/pack-engine.py and runs `list`, `plan` and `next` of the engine on a small vault, once with the
 Neovim of the bundle and once with a full one, and with no environment of the person's. The answers must be the same.
+
+Then `testing machines` and `testing call hello`: the part of testing.nvim in the bundle, with the Neovim and the lib.nvim of
+the bundle, against the whole testing.nvim of engine.lock (fetched) in the full Neovim. The whole one also says which of its
+modules each command loaded: one that is not in the bundle fails the test, also when the answers are the same.
 """
 
 import argparse
 import gzip
+import importlib.util
+import json
 import os
 import shutil
 import struct
@@ -18,6 +24,40 @@ import tempfile
 from pathlib import Path
 
 MAGIC = b"tasks-engine-bundle-1\n"
+ROOT = Path(__file__).resolve().parent.parent
+# One machine of each kind. The name of the ssh machine leads nowhere (RFC 2606): no answer, and nobody is asked.
+MACHINES = """return {
+  { id = "pc", label = "This one", kind = "local" },
+  { id = "sub", label = "WSL", kind = "wsl" },
+  { id = "box1", label = "Box", kind = "ssh", host = "box.invalid", user = "tester", capabilities = { "linux" }, repos = "repos",
+    wake = { mac = "02:00:00:00:00:01", broadcast = { "192.0.2.255" } } },
+}
+"""
+TESTING = [
+    ["machines", "--json"],
+    ["machines", "--json", "--no-probe"],
+    ["machines", "--json", "--history"],
+    ["machines", "--json", "--history", "--refresh"],
+    ["machines", "runs", "--json", "--machine=pc"],
+    ["machines", "runs", "--json", "--repo=x.nvim"],
+    ["machines", "--help"],
+    ["call", "hello"],
+]
+# Says on the way out which modules of testing.nvim are loaded (os.exit runs no autocommand).
+RECORDER = """
+local real = os.exit
+local function dump()
+  local file = assert(io.open(os.getenv("LOADED_BY"), "w"))
+  for name in pairs(package.loaded) do
+    if name:match("^testing") then file:write(name, "\\n") end
+  end
+  file:close()
+end
+os.exit = function(...) dump() real(...) end
+vim.api.nvim_create_autocmd("VimLeavePre", { callback = dump })
+"""
+# Points in time, and which commit answers (the bundle is no git checkout).
+MOVING = {"generated", "generated_at", "checked", "at", "git", "since", "load"}
 TASK = """---
 title: {title}
 status: open
@@ -81,6 +121,117 @@ def answers(nvim, engine, lib, vault):
     return got
 
 
+def whole_testing(into):
+    """The whole testing.nvim of engine.lock below `into`."""
+    spec = importlib.util.spec_from_file_location("pack_engine", ROOT / "tools" / "pack-engine.py")
+    pack_engine = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pack_engine)
+    pins = pack_engine.read_pins(ROOT / "engine.lock")
+    for name, data in pack_engine.checkout_files(pins["testing_repo"], pins["testing_commit"], "testing.nvim", ["lua", "scripts"]).items():
+        target = into / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    return into / "testing.nvim"
+
+
+def system_path():
+    """The folders of the system alone, for ssh and wsl: no Neovim of the machine is on it."""
+    if os.name != "nt":
+        return "/usr/bin:/bin"
+    system = Path(os.environ["SystemRoot"]) / "System32"
+    return f"{system};{system / 'OpenSSH'}"
+
+
+def testing_run(nvim, engine, lib, home, arguments, record=None):
+    env = {
+        "PATH": system_path(),
+        "SystemRoot": os.environ.get("SystemRoot", ""),
+        "TEMP": str(home),
+        "TMP": str(home),
+        "TMPDIR": str(home),
+        "HOME": str(home),
+        "USERPROFILE": str(home),
+        "XDG_STATE_HOME": str(home / "state"),
+        "LIB_NVIM_DIR": str(lib),
+        "TESTING_MACHINES_FILE": str(home / "machines.lua"),
+        "TESTING_METRICS_FILE": str(home / "metrics.jsonl"),
+    }
+    first = []
+    if record:
+        env["LOADED_BY"] = str(record)
+        first = ["--cmd", f"luafile {(home / 'recorder.lua').as_posix()}"]
+    run = subprocess.run(
+        [str(nvim), "--headless", "-u", "NONE", "-i", "NONE", "-n", *first, "-l", str(engine / "scripts" / "testing.lua"), *arguments],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        cwd=home,
+        timeout=120,
+        check=False,
+    )
+    return run.returncode, run.stdout, run.stderr
+
+
+def settled(text):
+    """The answer without what moves from one run to the next; text that is no JSON stays as it is."""
+
+    def walk(value):
+        if isinstance(value, dict):
+            return {k: walk(v) for k, v in value.items() if k not in MOVING}
+        return [walk(v) for v in value] if isinstance(value, list) else value
+
+    try:
+        return walk(json.loads(text))
+    except ValueError:
+        return text
+
+
+def not_packed(loaded, engine):
+    """The modules of `loaded` that have no file below `engine`."""
+    lua = engine / "lua"
+    there = lambda name: (lua / f"{name}.lua").is_file() or (lua / name / "init.lua").is_file()
+    return sorted(name for name in loaded if not there(name.replace(".", "/")))
+
+
+def check_testing(bundle, whole, full, home):
+    """What is wrong with the testing.nvim of the bundle, one line each."""
+    engine, lib = bundle / "testing.nvim", bundle / "lib.nvim"
+    home.mkdir()
+    (home / "machines.lua").write_text(MACHINES, encoding="utf-8")
+    (home / "recorder.lua").write_text(RECORDER, encoding="utf-8")
+    problems = []
+    # A run to tell about: written by the whole one, `record` is not in the bundle.
+    code, _, err = testing_run(full, whole, lib, home, ["record", "--verdict=green", "--duration=12", "--repo=x.nvim"])
+    if code != 0:
+        return [f"testing record ended with {code}: {err[:400]}"]
+    for arguments in TESTING:
+        name = "testing " + " ".join(arguments)
+        record = home / "loaded.txt"
+        record.unlink(missing_ok=True)
+        want = testing_run(full, whole, lib, home, arguments, record)
+        got = testing_run(program_of(bundle), engine, lib, home, arguments)
+        loaded = record.read_text(encoding="utf-8").split() if record.is_file() else []
+        missing = not_packed(loaded, engine)
+        if want[0] != 0 or not want[1].strip() or "testing.cli" not in loaded:
+            problems.append(f"{name}: the whole testing.nvim ended with {want[0]}: {want[2][:400]}")
+        elif missing:
+            problems.append(f"{name}: loads {', '.join(missing)}: not in TESTING_FILES of tools/pack-engine.py")
+        elif (got[0], settled(got[1])) != (want[0], settled(want[1])):
+            problems.append(f"{name}: not the answer of the whole one ({got[0]})\n--- bundle\n{got[1][:900]}{got[2][:400]}\n--- whole\n{want[1][:900]}")
+        else:
+            print(f"ok: {name} ({len(got[1])} bytes, {len(loaded)} modules)")
+    return problems
+
+
+def program_of(bundle):
+    """The Neovim of an unpacked bundle: nvim.exe on Windows, else nvim; the bundle holds content, not modes (bundle.rs sets it)."""
+    bin = bundle / "nvim" / "bin"
+    program = bin / "nvim.exe" if (bin / "nvim.exe").is_file() else bin / "nvim"
+    program.chmod(0o755)
+    return program
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("bundle", type=Path)
@@ -94,13 +245,12 @@ def main():
         unpack(args.bundle, tmp / "b")
         make_vault(tmp / "vault")
         engine, lib = tmp / "b" / "tasks.nvim", tmp / "b" / "lib.nvim"
-        # The program of Windows is nvim.exe, of the others nvim; the bundle holds content, not modes (bundle.rs sets it).
-        bin = tmp / "b" / "nvim" / "bin"
-        program = bin / "nvim.exe" if (bin / "nvim.exe").is_file() else bin / "nvim"
-        program.chmod(0o755)
-        cut = answers(program, engine, lib, tmp / "vault")
+        cut = answers(program_of(tmp / "b"), engine, lib, tmp / "vault")
         whole = answers(full, engine, lib, tmp / "vault")
-    failed = False
+        problems = check_testing(tmp / "b", whole_testing(tmp), Path(full).resolve(), tmp / "testing-home")
+    failed = bool(problems)
+    for problem in problems:
+        print(problem)
     for command, (code, out, err) in cut.items():
         if code != 0:
             print(f"{command}: the cut-down Neovim ended with {code}: {err[:400]}")

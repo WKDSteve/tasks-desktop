@@ -1,7 +1,7 @@
 # CI of tasks-desktop.
 #
-# Runs on GitHub-hosted runners: the repository is public, and so is everything it fetches (tasks.nvim and lib.nvim at
-# the pinned commits of engine.lock, appkit through Cargo and pnpm, Neovim at tools/nvim.lock), so no job needs a
+# Runs on GitHub-hosted runners: the repository is public, and so is everything it fetches (tasks.nvim, lib.nvim and
+# testing.nvim at the pinned commits of engine.lock, appkit through Cargo and pnpm, Neovim at tools/nvim.lock), so no job needs a
 # secret or the maintainer's machine. Pushes to main and to branches ci/<name> start it; there is no `pull_request`
 # trigger (the rolling build reads this workflow's green runs on main). The rolling build and the release keep their
 # Windows leg on the self-hosted runner (rolling.yml, release.yml).
@@ -18,6 +18,7 @@
 # - rust (Windows): clippy, the Rust tests, the release build as a window program, the install scripts.
 # - rust-linux (Linux): clippy and the Rust tests again: Linux is a target of the builds, and the rolling build only
 #   compiles for it.
+# - engine-bundle (Windows, Linux): the engine that goes into the program, packed and asked, with no other Neovim.
 # - web (Windows): the web variant, the engine against nvim and the page in three browsers; reads ui/ only.
 # - plan (Linux, first, seconds; appkit ci-kit/plan): `testing ci reuse` of testing.nvim decides per job whether an
 #   earlier push run of this workflow had it green for an ancestor of the commit with its paths unchanged since; such a
@@ -676,6 +677,31 @@ jobs:
       - name: The tests left nothing in the temp dir
         if: ${{ !cancelled() && steps.test_workspace.outcome == 'success' && steps.test_testkit.outcome == 'success' }}
         run: node tools/check-temp-leftovers.mjs --dir "$JOB_TEMP" --strict --allow "nvim.$(id -un)"
+
+  # The engine a rolling build and a release carry (tools/pack-engine.py), packed as there and compared with the whole
+  # Neovim of tools/nvim.lock and the whole testing.nvim of engine.lock: a pin that does not exist, or a command that needs
+  # a file the bundle leaves out, is red here and not first in a build that publishes. The macOS leg is in rolling.yml.
+  engine-bundle:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).engine-bundle != 'reuse' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - name: Pack the engine and ask it
+        run: |
+          python=python3
+          full=target/nvim-full/bin/nvim
+          if [ "$RUNNER_OS" = Windows ]; then python=python; full="$full.exe"; fi
+          $python tools/pack-engine.py --out target/engine-bundle/engine-bundle.bin
+          $python tools/pack-engine.py --unpack-full target/nvim-full
+          $python tools/test-engine-bundle.py target/engine-bundle/engine-bundle.bin --nvim "$full"
 
   # The shell (crates/tasks-app, Tauri): built, linted and tested here only, on Linux against WebKitGTK and on Windows
   # against WebView2. The jobs rust and macos leave it out of their workspace (`--exclude tasks-app`): its Tauri tree

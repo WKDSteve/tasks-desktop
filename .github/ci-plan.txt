@@ -20,6 +20,8 @@ rust-linux = @common,crates,scripts,assets,e2e,ui/web,ui/src/web,ui/src/lib/sort
 browser x4 = @common,crates,@page,scripts,assets,e2e
 # The test sheets: a hub of each app of .testing.lua (crates, page, fixture vault of e2e/, the vault scripts in tools/).
 sheets = @common,crates,@page,scripts,assets,e2e,TESTS,.testing.lua
+# The engine that goes into the program, packed and run: tools/, engine.lock and tools/nvim.lock.
+engine-bundle = @common
 # The shell (crates/tasks-app) on Linux and Windows: it builds the hub of its tests from the crates, with the fixture
 # vault of e2e (and the icons of assets/, which tauri.conf.json binds); on Windows with the interface, which the window
 # of the smoke test pairs through.

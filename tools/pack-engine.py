@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Pack what the engine needs into one file for the program: Neovim, cut down, and tasks.nvim and lib.nvim.
+"""Pack what the engine needs into one file for the program: Neovim, cut down, tasks.nvim, lib.nvim and the part of testing.nvim that lists the machines.
 
     python tools/pack-engine.py --out dist/engine-bundle.bin [--cache target/engine-bundle] [--target windows|linux|macos]
     python tools/pack-engine.py --unpack-full target/nvim-full [--target ...]    (the whole Neovim of the lock, for the smoke test)
 
 Neovim comes from tools/nvim.lock (the build of the system the bundle is for, `--target`, the system running the script
 unless said), checked by its SHA256; of it only the program and `share/nvim/runtime/lua` are kept, in the
-layout of the release, so that Neovim finds its runtime by where it stands. tasks.nvim and lib.nvim come from the commits
-of engine.lock. `cargo build` with TASKS_HUB_ENGINE_BUNDLE=<the file> embeds it (crates/tasks-hub/src/bundle.rs).
+layout of the release, so that Neovim finds its runtime by where it stands. tasks.nvim, lib.nvim and testing.nvim come from
+the commits of engine.lock; of testing.nvim only TESTING_FILES. `cargo build` with TASKS_HUB_ENGINE_BUNDLE=<the file> embeds it (crates/tasks-hub/src/bundle.rs).
 
 The format is the one bundle.rs reads: gzip around a magic line and, per file, the length of its path (4 bytes), the path,
 the length of its content (8 bytes, little endian), the content.
@@ -46,6 +46,41 @@ TARGETS = {
 }
 # Annotations for the language server, never loaded.
 NVIM_NOT_NEEDED = "share/nvim/runtime/lua/vim/_meta/"
+# What `testing machines` and `testing call hello` need of testing.nvim (it has 6 MB of Lua, this is less than one): what they
+# load, and what those modules name for rare cases. tools/test-engine-bundle.py runs the commands on the whole checkout and
+# fails when they load a module that is not here; a file that is gone fails the packing.
+TESTING_FILES = [
+    "LICENSE",
+    "scripts/testing.lua",
+    "lua/testing/args.lua",
+    "lua/testing/child/env.lua",
+    "lua/testing/ci/baseline.lua",
+    "lua/testing/ci/commit.lua",
+    "lua/testing/ci/snapshot.lua",
+    "lua/testing/cli.lua",
+    "lua/testing/deps.lua",
+    "lua/testing/export/auto.lua",
+    "lua/testing/export/call.lua",
+    "lua/testing/export/findings.lua",
+    "lua/testing/export/init.lua",
+    "lua/testing/go_start.lua",
+    "lua/testing/machine.lua",
+    "lua/testing/machines.lua",
+    "lua/testing/machines_history.lua",
+    "lua/testing/metrics.lua",
+    "lua/testing/metrics_days.lua",
+    "lua/testing/module_path.lua",
+    "lua/testing/paths.lua",
+    "lua/testing/platform.lua",
+    "lua/testing/priority.lua",
+    "lua/testing/proc_start.lua",
+    "lua/testing/queue.lua",
+    "lua/testing/report/util.lua",
+    "lua/testing/run/fast.lua",
+    "lua/testing/run/project.lua",
+    "lua/testing/statelock.lua",
+    "lua/testing/trust.lua",
+]
 TIMEOUT_S = 120
 # The waits before each new try of a download that failed in passing (a 504 of GitHub broke the rolling run 42469307447).
 RETRY_WAITS_S = (5, 15, 45)
@@ -165,7 +200,13 @@ def unpack_full(data, into):
 def checkout_files(repo, commit, prefix, parts):
     """The files of `parts` of `repo` at `commit`, by `git archive` so that nothing untracked comes along."""
     with tempfile.TemporaryDirectory() as tmp:
-        git = lambda *args, **kw: subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True, **kw)
+        def git(*args):
+            run = subprocess.run(["git", "-C", tmp, *args], capture_output=True, check=False)
+            if run.returncode != 0:
+                # A commit that is not there, or a file of TESTING_FILES that is gone: git names it.
+                raise SystemExit(f"pack-engine: {repo} at {commit}: {run.stderr.decode('utf-8', 'replace').strip()}")
+            return run
+
         git("init", "--quiet")
         git("fetch", "--quiet", "--depth=1", repo, commit)
         tar = git("archive", "--format=zip", "FETCH_HEAD", *parts).stdout
@@ -207,9 +248,11 @@ def collect(cache, target="windows"):
         raise SystemExit(f"pack-engine: Neovim is {size} bytes, its Lua {lua}: over the budget of {budget}")
     files.update(checkout_files(engine_pins["repo"], engine_pins["commit"], "tasks.nvim", ["lua", "scripts", "examples", "LICENSE"]))
     files.update(checkout_files(engine_pins["lib_repo"], engine_pins["lib_commit"], "lib.nvim", ["lua", "LICENSE"]))
+    files.update(checkout_files(engine_pins["testing_repo"], engine_pins["testing_commit"], "testing.nvim", TESTING_FILES))
     notice = (
         f"This program carries Neovim {nvim_pins['version']} ({nvim_pins['url']}, sha256 {nvim_pins['sha256']}), cut down to\n"
-        f"its program and its Lua runtime, and tasks.nvim {engine_pins['commit']} and lib.nvim {engine_pins['lib_commit']}.\n"
+        f"its program and its Lua runtime, tasks.nvim {engine_pins['commit']}, lib.nvim {engine_pins['lib_commit']}\n"
+        f"and a part of testing.nvim {engine_pins['testing_commit']}.\n"
         "Neovim is under the Apache License 2.0, parts of it under the Vim license:\n\n"
         f"{licence}\n"
     )
