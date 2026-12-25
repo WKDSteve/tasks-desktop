@@ -11,12 +11,15 @@
   let {
     app,
     draft,
+    unread,
     lossy,
     onsave,
     ondiscard,
   }: {
     app: App;
     draft: ChapterDraft;
+    /** What the file has now is not known: it could not be read, or the item does not name the recording any more. */
+    unread: boolean;
     /** The file holds places the chapters do not say: a write loses them. */
     lossy: boolean;
     onsave: (list: Chapter[]) => void;
@@ -27,6 +30,14 @@
   const uid = $props.id();
   let form: HTMLFormElement | undefined = $state();
   let wrong = $state<{ key: number; problem: RowProblem } | null>(null);
+
+  $effect(() => {
+    const here = draft;
+    here.shown = true;
+    return () => {
+      here.shown = false;
+    };
+  });
 
   /** The focus goes to a field of a row (a row just added: its title). */
   export async function focusRow(key: number, field: 'at' | 'title' = 'title'): Promise<void> {
@@ -63,7 +74,7 @@
 </script>
 
 <form bind:this={form} class="chapter-form" aria-label={t('recording.chapters.form')} data-chapter-form novalidate onsubmit={submit}>
-  <p class="note" role="status">{draft.overtaken ? t('recording.chapters.overtaken') : ''}</p>
+  <p class="note" role="status">{unread ? t('recording.chapters.unread') : draft.overtaken ? t('recording.chapters.overtaken') : ''}</p>
   {#if lossy}<p class="note" data-chapters-lossy>{t('recording.chapters.lossy')}</p>{/if}
   <ul>
     {#each draft.rows as row, i (row.key)}

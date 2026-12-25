@@ -84,8 +84,10 @@
   // nothing else tells the page when it changed. An engine without them, a read that fails or a recording the answer
   // does not name: the player has no chapters, offers no change of them, and plays all the same.
   let read = $state<RecordingChapters | null>(null);
+  /** What the newest read came to; null: it is on its way, and none was done before. */
+  let answer = $state<'read' | 'failed' | null>(null);
   /** They were read, and reading them again failed: what is shown may be old, so no change begins on it. */
-  let stale = $state(false);
+  const stale = $derived(answer === 'failed' && read !== null);
   let asked: AbortController | null = null;
   /** The newest read: one that was overtaken is done when that one is. */
   let latest: Promise<void> = Promise.resolve();
@@ -100,11 +102,12 @@
       const doc = await app.chapters(owner, stop.signal);
       if (!stop.signal.aborted) {
         read = chaptersFor(doc, wanted);
-        stale = false;
+        answer = 'read';
+        await compare();
       }
     } catch {
       // what was read before stands, and the player says that it may be old
-      if (!stop.signal.aborted) stale = read !== null;
+      if (!stop.signal.aborted) answer = 'failed';
     }
     if (asked !== stop) await latest;
   }
@@ -113,7 +116,7 @@
     void owner;
     untrack(() => {
       read = null;
-      stale = false;
+      answer = null;
       void readChapters();
     });
     return () => asked?.abort();
@@ -134,7 +137,10 @@
   const draftKey = $derived(file === null ? null : `${kind}\n${owner}\n${file}`);
   const draft = $derived(draftKey === null ? undefined : drafts.get(draftKey));
   const changeable = $derived(read !== null && !app.readOnly);
-  let form: { focusRow(key: number): Promise<void> } | undefined = $state();
+  // A draft is shown whatever became of its recording: what cannot be seen could be neither saved nor thrown away, and
+  // the page would go on asking before it is left.
+  const unread = $derived(answer === 'failed' || (answer === 'read' && read === null));
+  let form: { focusRow(key: number, field?: 'at' | 'title'): Promise<void> } | undefined = $state();
   let editButton: HTMLButtonElement | undefined = $state();
 
   function editing(): ChapterDraft | null {
@@ -143,6 +149,20 @@
     const made = new ChapterDraft(read.written, read.etag);
     drafts.set(draftKey, made);
     return made;
+  }
+  /** The draft of this recording and what was just read: one without a word typed into it goes with the file. */
+  async function compare(): Promise<void> {
+    if (!draft || draftKey === null) return;
+    if (read === null) {
+      if (!draft.changed && !draft.sending) await endEdit(draftKey);
+      return;
+    }
+    const field = document.activeElement?.closest<HTMLElement>('[data-chapter-form] [data-field]');
+    const at = field ? draft.rows.findIndex((r) => String(r.key) === field.closest<HTMLElement>('[data-chapter-row]')?.dataset['chapterRow']) : -1;
+    if (!draft.seen(read.written, read.etag) || at < 0) return;
+    // the field with the focus went with its row: the one in its place takes it
+    const next = draft.rows[at] ?? draft.rows.at(-1);
+    if (next) await form?.focusRow(next.key, field?.dataset['field'] === 'at' ? 'at' : 'title');
   }
   async function edit(): Promise<void> {
     const first = editing()?.rows[0];
@@ -183,26 +203,28 @@
     const base = sent.base;
     const typed = sent.typed;
     let conflict = false;
-    const result = await app.write([{ op: 'chapters_set', id, asset, chapters: { list }, ...(base === undefined ? {} : { if_match: base }) }], {
-      onAnswer: (answer) => (conflict = answer.results.some((r) => !r.ok && r.error?.code === 'conflict')),
+    sent.sending = true;
+    const writing = app.write([{ op: 'chapters_set', id, asset, chapters: { list }, ...(base === undefined ? {} : { if_match: base }) }], {
+      onAnswer: (said) => (conflict = said.results.some((r) => !r.ok && r.error?.code === 'conflict')),
     });
+    const result = await writing.finally(() => (sent.sending = false));
     if (result !== null && result.results.every((r) => r.ok)) {
       sent.filed(typed, result.results[0]?.etag);
       // The form goes only when the list above it is the one just written: the next change begins on that list.
       if (key === draftKey) await readChapters();
       // typed on while the write was on its way: that stays, on the version the write left
-      if (sent.typed === typed && drafts.get(key) === sent) await endEdit(key);
+      if (!sent.changed && drafts.get(key) === sent) await endEdit(key);
       return;
     }
-    if (key !== draftKey) {
-      sent.overtaken ||= conflict;
-      return;
-    }
-    await readChapters();
+    // The next read that comes through gives a refused draft the version of the file (`ChapterDraft.seen`): the one
+    // asked here, or the one of the window opened again.
+    sent.overtaken ||= conflict;
     if (key !== draftKey) return;
-    if (conflict || read?.etag !== base) {
+    await readChapters();
+    if (key !== draftKey || conflict || answer !== 'read' || read === null) return;
+    if (read.etag !== base && sent.changed) {
       sent.overtaken = true;
-      if (read !== null) sent.base = read.etag;
+      sent.base = read.etag;
     }
   }
 
@@ -251,14 +273,14 @@
   sound={place !== null && isSound(place.file)}
   {onclose}
   oninsertstamp={linkable ? insertStamp : undefined}
-  onchapterhere={changeable && (draft || !stale) ? (s) => void chapterHere(s) : undefined}
+  onchapterhere={!app.readOnly && (draft || (read !== null && !stale)) ? (s) => void chapterHere(s) : undefined}
   float={floating}
   floatParams={{ kind: 'recording', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
 >
-  {#if changeable && draft && draftKey !== null}
+  {#if !app.readOnly && draft && draftKey !== null}
     {@const key = draftKey}
     {#key key}
-      <ChapterForm bind:this={form} {app} {draft} lossy={(read?.problems ?? 0) > 0} onsave={(list) => void saveChapters(list)} ondiscard={() => void endEdit(key)} />
+      <ChapterForm bind:this={form} {app} {draft} {unread} lossy={(read?.problems ?? 0) > 0} onsave={(list) => void saveChapters(list)} ondiscard={() => void endEdit(key)} />
     {/key}
   {:else if changeable && stale}
     <p class="stale" data-chapters-stale>{t('recording.chapters.stale')}</p>

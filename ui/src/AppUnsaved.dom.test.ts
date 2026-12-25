@@ -9,6 +9,9 @@ vi.mock('./lib/logo', () => ({ logo: '' }));
 import { make, snapshot } from './lib/appDouble';
 import { task } from './lib/fixtures';
 import { ChapterDraft } from './lib/chapterDraft.svelte';
+// The page loads these parts on demand. Read here, their compile is no part of a test's time.
+import './views/ChapterDraftsLeft.svelte';
+import './views/StatsView.svelte';
 
 let page: ReturnType<typeof mount> | undefined;
 let made: ReturnType<typeof make> | undefined;
@@ -22,8 +25,9 @@ afterEach(async () => {
 });
 
 async function start(): Promise<ReturnType<typeof make>> {
-  made = make({ token: 't' });
-  made.hub.doc = snapshot([task('pub/a', { title: 'A task', etag: 'e1' })]);
+  // The page starts on the statistics (the view it was left on): Today needs more of a snapshot than the helper makes.
+  made = make({ token: 't', prefs: new Map([['tasks-desktop.view', 'stats']]) });
+  made.hub.doc = { ...snapshot([task('pub/a', { title: 'A task', etag: 'e1' })]), incomplete: [] };
   page = mount(App, { target: document.body, props: { app: made.app, code: null } });
   flushSync();
   for (let i = 0; i < 20 && made.app.phase !== 'ready'; i += 1) await new Promise((r) => setTimeout(r, 5));
@@ -61,6 +65,8 @@ it('asks while chapters of a recording were typed and not saved, wherever they w
   draft.rows[0]!.title = 'Half';
   flushSync();
   expect(asks()).toBe(true);
+  // no player is open for it: the page names it
+  await vi.waitFor(() => expect(document.querySelector('[data-chapter-drafts-left]')?.textContent).toContain('a.webm'));
   draft.filed(draft.typed, 'e2');
   flushSync();
   expect(asks()).toBe(false);

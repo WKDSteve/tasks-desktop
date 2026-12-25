@@ -1007,6 +1007,7 @@
           <p class="banner" role="status">{t('web.readonly.banner')}</p>
         {/if}
         <HubNotice {app} />
+        <Lazy {app} when={app.hasChapterDrafts} load={() => import('./views/ChapterDraftsLeft.svelte')} />
         <VaultSyncNotice {app} />
         {#if app.can('milestones')}
           <!-- comes after the start, as a chunk of its own; without it the page is whole -->

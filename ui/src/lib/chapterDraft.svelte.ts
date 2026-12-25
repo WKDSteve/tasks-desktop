@@ -52,12 +52,21 @@ export class ChapterDraft {
   base: string | undefined = $state();
   /** The file was another one when the draft was to be written. */
   overtaken = $state(false);
+  /** It is on its way to the file: what is read meanwhile says nothing about it. */
+  sending = false;
+  /** A form shows it; without one the page names its recording (`ChapterDraftsLeft`). */
+  shown = $state(false);
   #keys = 0;
   /** The rows as the file has them, as text. */
   #filed = $state('');
 
   constructor(written: readonly Chapter[], base: string | undefined) {
+    this.#begin(written, base);
+  }
+
+  #begin(written: readonly Chapter[], base: string | undefined): void {
     this.base = base;
+    this.overtaken = false;
     this.rows = written.map((chapter) => {
       const at = stampText(chapter.start_ms / 1000);
       return { key: ++this.#keys, at, title: chapter.title, was: { chapter, at } };
@@ -73,6 +82,23 @@ export class ChapterDraft {
   /** Something in it is not in the file: the page asks before it is left. */
   get changed(): boolean {
     return this.typed !== this.#filed;
+  }
+
+  /**
+   * The file was read again. A draft in which nothing was typed begins on what is there now; a refused one is of the
+   * version read from then on, so that saving it again replaces that one, as it says. A draft somebody typed in keeps
+   * its version otherwise: its write is refused, and the person hears of the other change, instead of losing it. Whether
+   * its rows are new ones.
+   */
+  seen(written: readonly Chapter[], etag: string | undefined): boolean {
+    if (this.sending) return false;
+    if (!this.changed) {
+      if (this.base === etag) return false;
+      this.#begin(written, etag);
+      return true;
+    }
+    if (this.overtaken) this.base = etag;
+    return false;
   }
 
   /** `typed` was written, and the file has the version `base` now. */

@@ -472,6 +472,124 @@ describe('the player of a recording in a DOM', () => {
       expect(made.app.hasChapterDrafts).toBe(false);
     });
 
+    /** The recording is opened, its chapters are edited and the first title is typed. */
+    async function typed(title: string): Promise<void> {
+      holds([{ start_ms: 0, title: 'Intro' }], 'e1');
+      await open();
+      q<HTMLButtonElement>('[data-chapters-edit]')!.click();
+      await until(() => expect(rows()).toEqual(['00:00 Intro']));
+      type(q<HTMLInputElement>('[data-field="title"]')!, title);
+    }
+    async function openAgain(): Promise<void> {
+      await unmount(mounted!);
+      mounted = undefined;
+      show({ file: FILE, start: 0, ask: 1 });
+      await settle();
+    }
+    const note = () => q('[data-chapter-form] [role="status"]')?.textContent;
+    const version = (n: number) => (chaptersOps()[n] as { if_match?: string }).if_match;
+
+    it('shows what was typed when the chapters cannot be read, or the item does not name the recording any more', async () => {
+      await typed('Half');
+      made.hub.chaptersDocs.set('pub/weekly', new Error('no engine'));
+      await openAgain();
+      await until(() => expect(note()).toBe(translate(made.app.lang, 'recording.chapters.unread')));
+      expect(rows()).toEqual(['00:00 Half']);
+
+      made.hub.chaptersDocs.delete('pub/weekly');
+      await openAgain();
+      await until(() => expect(note()).toBe(translate(made.app.lang, 'recording.chapters.unread')));
+      q<HTMLButtonElement>('[data-chapters-discard]')!.click();
+      await until(() => expect(q('[data-chapter-form]')).toBeNull());
+      expect(made.app.hasChapterDrafts).toBe(false);
+      expect(made.app.chapterDrafts.size).toBe(0);
+    });
+
+    it('replaces what is there when it is saved again, also when it was refused with the window shut', async () => {
+      await typed('Mine');
+      const gate = Promise.withResolvers<void>();
+      made.hub.next_ops = {
+        kind: 'tasks.result',
+        ok: false,
+        dry_run: false,
+        results: [{ n: 1, op: 'chapters_set', id: 'pub/weekly', ok: false, error: { code: 'conflict', message: 'changed' } }],
+      } as never;
+      made.hub.holdOps = gate.promise;
+      save();
+      await until(() => expect(chaptersOps()).toHaveLength(1));
+      props.place = null;
+      flushSync();
+      holds([{ start_ms: 0, title: 'Theirs' }], 'e9');
+      made.hub.holdOps = null;
+      gate.resolve();
+      await until(() => expect(made.app.saving).toBe(false));
+      expect(q('[data-chapter-form]')).toBeNull();
+      await openAgain();
+      await until(() => expect(note()).toBe(translate(made.app.lang, 'recording.chapters.overtaken')));
+      save();
+      await until(() => expect(chaptersOps()).toHaveLength(2));
+      expect([version(0), version(1)]).toEqual(['e1', 'e9']);
+    });
+
+    it('lets an edit without a word typed go with its recording, and the focus stays in the player', async () => {
+      holds([{ start_ms: 0, title: 'Intro' }], 'e1');
+      await open();
+      q<HTMLButtonElement>('[data-chapters-edit]')!.click();
+      await until(() => expect(document.activeElement?.getAttribute('data-field')).toBe('title'));
+      made.hub.chaptersDocs.delete('pub/weekly');
+      made.app.writes += 1;
+      await until(() => expect(q('[data-chapter-form]')).toBeNull());
+      await until(() => expect(document.activeElement?.closest('[data-video-float]')).not.toBeNull());
+      expect(made.app.chapterDrafts.size).toBe(0);
+    });
+
+    it('takes the version there is with the next read that comes through after a refusal', async () => {
+      await typed('Mine');
+      made.hub.next_ops = {
+        kind: 'tasks.result',
+        ok: false,
+        dry_run: false,
+        results: [{ n: 1, op: 'chapters_set', id: 'pub/weekly', ok: false, error: { code: 'conflict', message: 'changed' } }],
+      } as never;
+      made.hub.chaptersDocs.set('pub/weekly', new Error('no engine'));
+      save();
+      await until(() => expect(note()).toBe(translate(made.app.lang, 'recording.chapters.unread')));
+      holds([{ start_ms: 0, title: 'Theirs' }], 'e9');
+      made.app.writes += 1;
+      await until(() => expect(note()).toBe(translate(made.app.lang, 'recording.chapters.overtaken')));
+      save();
+      await until(() => expect(chaptersOps()).toHaveLength(2));
+      expect([version(0), version(1)]).toEqual(['e1', 'e9']);
+    });
+
+    it('does not take the version of somebody else for a draft that was typed in and not refused', async () => {
+      await typed('Mine');
+      holds([{ start_ms: 0, title: 'Theirs' }], 'e9');
+      made.app.writes += 1;
+      await until(() => expect(q('[data-video-chapters]')?.textContent).toContain('Theirs'));
+      expect(rows()).toEqual(['00:00 Mine']);
+      save();
+      await until(() => expect(chaptersOps()).toHaveLength(1));
+      expect(version(0)).toBe('e1');
+    });
+
+    it('begins anew on what the file has while nothing was typed, and the focus keeps its place', async () => {
+      holds([{ start_ms: 0, title: 'Intro' }, { start_ms: 5000, title: 'Two' }], 'e1');
+      await open();
+      q<HTMLButtonElement>('[data-chapters-edit]')!.click();
+      await until(() => expect(rows()).toEqual(['00:00 Intro', '00:05 Two']));
+      const second = () => document.querySelectorAll<HTMLInputElement>('[data-field="at"]')[1]!;
+      second().focus();
+      holds([{ start_ms: 0, title: 'Theirs' }, { start_ms: 7000, title: 'Two' }], 'e9');
+      made.app.writes += 1;
+      await until(() => expect(rows()).toEqual(['00:00 Theirs', '00:07 Two']));
+      await until(() => expect(document.activeElement).toBe(second()));
+      type(second(), '00:08');
+      save();
+      await until(() => expect(chaptersOps()).toHaveLength(1));
+      expect(version(0)).toBe('e9');
+    });
+
     it('warns before a write that would lose something of the file, and takes a write back with its chapters', async () => {
       holds([{ start_ms: 0, title: 'Intro' }], 'e1', [{ code: 'bad-cue', line: 4 }]);
       await open();
