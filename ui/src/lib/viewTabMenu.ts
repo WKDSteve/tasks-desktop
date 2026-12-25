@@ -37,7 +37,7 @@ export const VIEW_TABS: readonly ViewTab<string, ViewNeed, ViewGroupId, ViewTabI
       {
         id: 'more',
         form: 'submenu',
-        views: [{ id: 'views', needs: ['views'] }, { id: 'repos' }, { id: 'repostatus', needs: [MACHINE] }],
+        views: [{ id: 'views', needs: ['views'] }, { id: 'repos' }, { id: 'repostatus', needs: [MACHINE] }, { id: 'machines', needs: [MACHINE] }],
       },
     ],
   },

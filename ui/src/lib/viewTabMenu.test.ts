@@ -15,7 +15,7 @@ const tab = (id: ViewTabId, f: ViewFacts<ViewNeed>) => shape(f, groupsOf(id));
 describe('viewTabMenu', () => {
   it('spreads the views over View, Plan and Check as Stefan asked', () => {
     const f = facts(['finished', 'views', 'reorder', 'projects', 'history']);
-    expect(tab('view', f)).toEqual(['§daily', 'today', 'list', 'board', 'inbox', 'more▸views,repos,repostatus']);
+    expect(tab('view', f)).toEqual(['§daily', 'today', 'list', 'board', 'inbox', 'more▸views,repos,repostatus,machines']);
     expect(tab('plan', f)).toEqual(['plan', 'tree', 'cross']);
     // Check: the acceptance, the views of the statistics in a section (statsViews.ts), then the finished tasks.
     expect(tab('check', f)).toEqual(['abnahme', '§stats', 'stats', 'statsareas', 'statshistory', 'statsfigures', '§past', 'done']);
@@ -48,6 +48,6 @@ describe('viewTabMenu', () => {
     expect(isMenuView('stats', groupsOf('plan'))).toBe(false);
     expect(isMenuView('calendar')).toBe(false);
     expect(isMenuView('learn')).toBe(false);
-    expect(VIEW_GROUPS.flatMap((g) => g.views.map((v) => v.id))).toHaveLength(16);
+    expect(VIEW_GROUPS.flatMap((g) => g.views.map((v) => v.id))).toHaveLength(17);
   });
 });

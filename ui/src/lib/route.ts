@@ -64,7 +64,7 @@ export function withoutIntentRoute(hash: string): string {
 // The page reads the place of the address at the start and keeps it there (history.ts).
 
 /** The views a fragment may name (the `View` of app.svelte.ts). */
-const VIEWS = ['today', 'list', 'board', 'plan', 'inbox', 'abnahme', 'cross', 'tree', 'meetings', 'contacts', 'lists', 'calendar', 'taskcalendar', 'timeline', 'worktime', 'reminders', 'stats', 'statsareas', 'statshistory', 'statsfigures', 'done', 'views', 'repos', 'repostatus', 'paths', 'pathmap', 'competences', 'badges', 'rewards', 'evidence', 'learn', 'learnnext', 'learnstats', 'learntime', 'learnnotes', 'reports', 'references', 'lookup'] as const;
+const VIEWS = ['today', 'list', 'board', 'plan', 'inbox', 'abnahme', 'cross', 'tree', 'meetings', 'contacts', 'lists', 'calendar', 'taskcalendar', 'timeline', 'worktime', 'reminders', 'stats', 'statsareas', 'statshistory', 'statsfigures', 'done', 'views', 'repos', 'repostatus', 'machines', 'paths', 'pathmap', 'competences', 'badges', 'rewards', 'evidence', 'learn', 'learnnext', 'learnstats', 'learntime', 'learnnotes', 'reports', 'references', 'lookup'] as const;
 export type RoutedView = (typeof VIEWS)[number];
 /** Every view of the page (the history takes its places from this list too). */
 export const ROUTED_VIEWS: readonly RoutedView[] = VIEWS;

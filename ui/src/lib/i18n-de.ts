@@ -128,6 +128,7 @@ const de: Record<MainKey, string> = {
   'nav.timeline': 'Zeitleiste',
   'nav.reminders': 'Erinnerungen',
   'nav.repostatus': 'Repo-Status',
+  'nav.machines': 'Rechner',
   'nav.paths': 'Lernpfade',
   'nav.pathmap': 'Kompetenzkarte',
   'nav.learnnext': 'Nächster Lernschritt',

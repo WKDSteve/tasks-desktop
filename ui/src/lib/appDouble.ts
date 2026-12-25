@@ -1351,6 +1351,19 @@ export class FakeHub {
     if (!status) throw new ApiError(502, 'failed', 'no answer');
     return status;
   }
+  /** The machines of the pool: what was asked, and what the hub answers (none: it fails). */
+  poolAsked: boolean[] = [];
+  poolDoc: unknown = null;
+  poolOwnHost: string | null = '';
+  async poolMachines(refresh: boolean): Promise<unknown> {
+    this.poolAsked.push(refresh);
+    if (this.poolDoc === null) throw new ApiError(404, 'pool_unavailable', 'no pool');
+    return this.poolDoc;
+  }
+  async poolHost(): Promise<string> {
+    if (this.poolOwnHost === null) throw new ApiError(404, 'pool_unavailable', 'no pool');
+    return this.poolOwnHost;
+  }
   /** The reminders by e-mail: what was asked, and what the hub answers (an error to throw, or the mail). */
   mailAsked: { to: string; ids: string[]; lang: string; send: boolean; digest?: string }[] = [];
   mailAnswer: RemindersMail | ApiError | null = null;

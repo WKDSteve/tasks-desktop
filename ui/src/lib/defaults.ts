@@ -33,6 +33,7 @@ export const START_VIEWS: readonly View[] = [
   'views',
   'repos',
   'repostatus',
+  'machines',
   'paths',
   'pathmap',
 ];

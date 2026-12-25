@@ -745,6 +745,17 @@ export class Hub extends HubClient<Snapshot> {
     return parseRepoStatus(await this.json<unknown>(`/api/tasks/repos/status?id=${encodeURIComponent(id)}${fresh ? '&fresh=1' : ''}`));
   }
 
+  /** The machines of the pool (`hub.pool`), read by `poolFrom` of the kit; `refresh` asks the engine again now. */
+  poolMachines(refresh: boolean): Promise<unknown> {
+    return this.json<unknown>(`/api/tasks/pool${refresh ? '?refresh=1' : ''}`);
+  }
+
+  /** The name of the computer the hub runs on, as a claim made there gives it; `''` where it is not said. */
+  async poolHost(): Promise<string> {
+    const doc = await this.json<{ host?: unknown } | null>('/api/tasks/pool/self');
+    return typeof doc?.host === 'string' ? doc.host : '';
+  }
+
   /** How far the vault lies behind its server, as the hub saw it last (it starts no look). */
   async vaultSync(): Promise<VaultSync> {
     return parseVaultSync(await this.json<unknown>('/api/tasks/vault_sync'));

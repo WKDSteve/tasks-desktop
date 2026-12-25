@@ -35,6 +35,8 @@ const WHERE: Record<string, { tab: string[]; sub?: string[] }> = {
   Repos: { tab: ['View', 'Ansicht'], sub: MORE },
   'Repo status': { tab: ['View', 'Ansicht'], sub: MORE },
   Repostatus: { tab: ['View', 'Ansicht'], sub: MORE },
+  Machines: { tab: ['View', 'Ansicht'], sub: MORE },
+  Rechner: { tab: ['View', 'Ansicht'], sub: MORE },
 };
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

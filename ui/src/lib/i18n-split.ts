@@ -48,6 +48,7 @@ export const LOADS_WITH_VIEWS: Readonly<Record<string, string>> = {
   'graph.': 'the graph of a plan',
   'inbox.': 'the inbox',
   'intent.': 'the intent dialog',
+  'machines.': 'the machines of the pool',
   'mail_account.': 'the dialog of the mail account',
   'mark.': 'the marks and their legends in the views',
   'matrix.': 'the matrix',

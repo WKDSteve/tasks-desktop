@@ -9,8 +9,8 @@ import type { TaskEntry } from './contract';
 export interface PoolMachine {
   id: string;
   label: string;
-  /** `local` is the computer the hub runs on. */
-  kind: string;
+  /** `local` is the computer the hub runs on; a machine may say none. */
+  kind?: string | undefined;
 }
 
 export interface MachineTasks {

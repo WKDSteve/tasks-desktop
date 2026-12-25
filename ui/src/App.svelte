@@ -1058,6 +1058,8 @@
                           ? t('nav.repos')
                           : app.view === 'repostatus'
                             ? t('nav.repostatus')
+                            : app.view === 'machines'
+                              ? t('nav.machines')
                             : isLearnView(app.view)
                               ? t(`nav.${app.view}` as Key)
                               : t('nav.list')}
@@ -1109,6 +1111,8 @@
           <Lazy {app} load={() => import('./views/ReposView.svelte')} />
         {:else if app.view === 'repostatus'}
           <Lazy {app} load={() => import('./views/RepoStatusView.svelte')} />
+        {:else if app.view === 'machines'}
+          <Lazy {app} load={() => import('./views/MachinesView.svelte')} />
         {:else if app.view === 'paths'}
           <Lazy {app} load={() => import('./views/PathsView.svelte')} />
         {:else if app.view === 'pathmap'}

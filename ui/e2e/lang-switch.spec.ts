@@ -152,7 +152,7 @@ test('the explanations come after the first paint: before them no popup, no key 
 const VIEWS: readonly View[] = [
   'today', 'list', 'board', 'plan', 'inbox', 'abnahme', 'cross', 'tree', 'meetings', 'contacts', 'lists', 'calendar',
   'taskcalendar', 'timeline', 'worktime', 'reminders', 'stats', 'statsareas', 'statshistory', 'statsfigures', 'done',
-  'views', 'repos', 'repostatus', 'paths', 'pathmap', 'competences', 'badges', 'rewards', 'evidence', 'learn',
+  'views', 'repos', 'repostatus', 'machines', 'paths', 'pathmap', 'competences', 'badges', 'rewards', 'evidence', 'learn',
   'learnnext', 'learnstats', 'learntime', 'learnnotes', 'reports', 'references',
 ];
 const VIEW_BATCH = 6;

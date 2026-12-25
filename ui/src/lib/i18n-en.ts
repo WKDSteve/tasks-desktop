@@ -127,6 +127,7 @@ const en = {
   'nav.timeline': 'Timeline',
   'nav.reminders': 'Reminders',
   'nav.repostatus': 'Repo status',
+  'nav.machines': 'Machines',
   'nav.paths': 'Learning paths',
   'nav.pathmap': 'Competence map',
   'nav.learnnext': 'Next learning step',

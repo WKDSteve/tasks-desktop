@@ -278,7 +278,7 @@ const RUN_HIDDEN_MS = 30_000;
 
 export type Phase = 'starting' | 'needs_pairing' | 'offline' | 'unavailable' | 'ready';
 export type Connection = 'live' | 'reconnecting' | 'offline';
-export type View = 'today' | 'list' | 'board' | 'plan' | 'inbox' | 'abnahme' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'worktime' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references' | 'lookup';
+export type View = 'today' | 'list' | 'board' | 'plan' | 'inbox' | 'abnahme' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'worktime' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'done' | 'views' | 'repos' | 'repostatus' | 'machines' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references' | 'lookup';
 export type Theme = 'auto' | 'light' | 'dark';
 /** The blocks of the Today view that a person may hide. */
 export { ORDERED_TILES, TILES, type OrderedTile, type Tile } from './tiles-list';
@@ -1002,6 +1002,16 @@ export class App {
   /** The state of the repo of a tile (its checkout, the CI of its newest push), as the hub asks `git` and `gh`. */
   repoStatus(id: string, fresh: boolean): Promise<RepoStatus> {
     return this.env.hub.repoStatus(id, fresh);
+  }
+
+  /** The machines of the pool, as the hub's engine lists them (raw: the panel of the kit reads it). */
+  poolMachines(refresh: boolean): Promise<unknown> {
+    return this.env.hub.poolMachines(refresh);
+  }
+
+  /** The name of the hub's computer, `''` where it is not said. */
+  poolHost(): Promise<string> {
+    return this.env.hub.poolHost();
   }
 
   /** A text onto the clipboard (a command to paste into a terminal); false when the browser did not let it. */
