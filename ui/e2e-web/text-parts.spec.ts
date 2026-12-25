@@ -13,8 +13,12 @@ import { fakePicker, FILE, FIXTURE, openVault, pageUrl, vaultFiles, violations, 
 /**
  * What the file may weigh. It was 5.25 MB before the long texts were compressed and 4.71 MB after (2026-12-25). When the
  * room is used up, look at what grew first (web/pack.mjs prints the size of every part).
+ *
+ * Raised from 4.8 MB on 2026-12-25: the file stood at 4 786 201 bytes on main (hosted CI), 4 789 356 with the engine
+ * pin c08d0c3, and 4 797 274 with the form that has a badge drawn (script +6 633, documents +2 664); further pages were
+ * waiting. Making the file lighter is its own work, not a reason to raise this again.
  */
-const BUDGET = 4_800_000;
+const BUDGET = 4_900_000;
 
 const claim = (page: Page) => page.locator('[data-lookup-item="commands:claim"]');
 
