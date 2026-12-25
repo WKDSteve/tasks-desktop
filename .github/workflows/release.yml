@@ -128,13 +128,8 @@ jobs:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
           set -eu
-          name="tasks-hub-${VERSION}-x86_64-pc-windows-msvc"
-          mkdir -p stage dist
-          cp target/release/tasks-hub.exe stage/
-          cp LICENSE stage/
-          cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/
-          (cd stage && 7z a -tzip "../dist/${name}.zip" . >/dev/null)
-          echo "file=dist/${name}.zip" >> "$GITHUB_OUTPUT"
+          file="$(sh tools/pack-windows.sh target/release/tasks-hub.exe "$VERSION")"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
       # What the archive holds, without installing it (NREL-12): unpack it elsewhere, ask the
       # program for its version (the hub is a command line program), and run the install script of
       # the release (release-kit of the appkit Cargo.lock pins) and the uninstall script on it in a
@@ -250,13 +245,37 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # The very archive the draft will offer, installed on a throw-away Windows: into a folder of its own, the program says
+  # the version of the tag, and the uninstall takes it away. publish waits for it, so an installer that does not work is
+  # never offered. Hosted on purpose: a machine that has nothing of the build machine. The CI runs the same script on the
+  # archive of its own build, and scripts/test-install-red.ps1 there shows that it goes red.
+  smoke:
+    needs: [check, build]
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-windows
+          path: dist
+      - name: Install, start and uninstall the archive of the release
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -eu
+          file="dist/tasks-hub-${VERSION}-x86_64-pc-windows-msvc.zip"
+          node tools/run-with-temp.mjs -- pwsh -NoProfile -File scripts/test-install.ps1 "$file" -Version "$VERSION"
+
   # The draft (made here when there is none), the archives, the install scripts stamped for this tag,
   # the uninstall scripts and the checksums of all of them.
   publish:
-    needs: [check, build, build-unix]
-    # A failed Windows build or a failed Unix leg stops here; a cancelled leg leaves its file missing, and "Which files
+    needs: [check, build, smoke, build-unix]
+    # A failed Windows build, an archive that does not install (smoke) or a failed Unix leg stops here; a cancelled leg leaves its file missing, and "Which files
     # are there" stops publish then (Windows, Linux and macOS are all required).
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.build.result == 'success' && needs.build-unix.result != 'failure' }}
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.build.result == 'success' && needs.smoke.result == 'success' && needs.build-unix.result != 'failure' }}
     runs-on: [self-hosted, windows]
     timeout-minutes: 15
     permissions:

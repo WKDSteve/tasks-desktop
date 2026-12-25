@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Test the install.ps1 of a release and scripts/uninstall.ps1 against a built tasks-hub.exe.
+Test the install.ps1 of a release and scripts/uninstall.ps1 against a built tasks-hub.exe or the archive of a release.
 
 .DESCRIPTION
 The install.ps1 of a release is the one of appkit's release-kit, stamped for this app; here it is
@@ -9,8 +9,15 @@ temporary folder: the install folder and the settings folder are set there, the 
 the link of this machine are left alone (TASKS_DESKTOP_NO_LOGIN_SYNC), and nothing is downloaded
 (-File). Exit 0 when all checks pass.
 
+The CI runs it on the archive of its own build, the release on the archive it is about to offer (job smoke of
+release.yml), so a release that does not install is never offered. test-install-red.ps1 shows that it goes red.
+
 .PARAMETER Program
-Path to the tasks-hub.exe under test.
+Path to the tasks-hub.exe under test, or to the .zip of a release (tools/pack-windows.sh): that very file is
+installed then.
+
+.PARAMETER Version
+What the installed program has to call itself (`tasks-hub VERSION`); without it any version is good.
 
 .PARAMETER ReleaseKit
 The folder release-kit of appkit (default: the one of the appkit Cargo.lock pins,
@@ -19,6 +26,7 @@ tools/release-kit-dir.py), so the test and the release use the same file.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)] [string] $Program,
+    [string] $Version = '',
     [string] $ReleaseKit = ''
 )
 
@@ -81,11 +89,17 @@ function Invoke-Script([string] $Script, [string[]] $Arguments, [switch] $Bare) 
 try {
     $stage = Join-Path $tmp 'release\stage'
     New-Item -ItemType Directory -Path $stage -Force | Out-Null
-    Copy-Item -LiteralPath $Program -Destination (Join-Path $stage 'tasks-hub.exe')
-    $archive = Join-Path $tmp 'release\tasks-hub-0.0.0-test.zip'
-    Compress-Archive -Path (Join-Path $stage 'tasks-hub.exe') -DestinationPath $archive
+    if ([IO.Path]::GetExtension($Program) -eq '.zip') {
+        $archive = Join-Path $tmp ('release\' + (Split-Path -Leaf $Program))
+        Copy-Item -LiteralPath $Program -Destination $archive
+    }
+    else {
+        Copy-Item -LiteralPath $Program -Destination (Join-Path $stage 'tasks-hub.exe')
+        $archive = Join-Path $tmp 'release\tasks-hub-0.0.0-test.zip'
+        Compress-Archive -Path (Join-Path $stage 'tasks-hub.exe') -DestinationPath $archive
+    }
     $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-    Set-Content -LiteralPath (Join-Path $tmp 'release\SHA256SUMS') -Value "$hash  tasks-hub-0.0.0-test.zip" -Encoding ascii
+    Set-Content -LiteralPath (Join-Path $tmp 'release\SHA256SUMS') -Value "$hash  $(Split-Path -Leaf $archive)" -Encoding ascii
     $bin = $env:TASKS_DESKTOP_INSTALL_DIR
     $exe = Join-Path $bin 'tasks-hub.exe'
 
@@ -131,10 +145,13 @@ try {
     Write-Check ($r.Code -eq 0) 'install from an archive'
     if ($r.Code -ne 0) { Write-Output $r.Text }
     Write-Check (Test-Path -LiteralPath $exe -PathType Leaf) 'the program is in the install folder'
+    # Nothing below can say more about an archive that does not install.
+    if ($script:failures -ne 0) { throw 'the archive does not install: the checks after it were not run' }
     # Piped, so PowerShell waits: the release build is a window program, and `$x = (& $exe ...)` alone does not
     # wait for one (it closes the pipe and leaves $LASTEXITCODE unset).
-    $version = (& $exe --version | Out-String).Trim()
-    Write-Check ($LASTEXITCODE -eq 0 -and $version -match 'tasks-hub') 'it runs'
+    $said = (& $exe --version | Out-String).Trim()
+    Write-Check ($LASTEXITCODE -eq 0 -and $said -match 'tasks-hub') "it runs: $said"
+    if ($Version -ne '') { Write-Check ($said -ceq "tasks-hub $Version") "it is version $Version" }
     Write-Check (-not (Test-Path -LiteralPath "$exe.new")) 'no .new file is left'
 
     # 3. Again: it is found and repaired, not installed beside.

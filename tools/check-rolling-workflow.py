@@ -19,8 +19,10 @@ and the macOS file with `test -f` before it counts, the Linux and the macOS leg 
 publish expects exactly 3 files.
 
 The release (.github/workflows/release.yml) builds the Unix legs in a job of its own, build-unix: its publish
-holds `!cancelled()`, `needs.check.result == 'success'`, `needs.build.result == 'success'` and
-`needs.build-unix.result != 'failure'` (no `always()`), and the grep -q rule holds there too. A release builds
+holds `!cancelled()`, `needs.check.result == 'success'`, `needs.build.result == 'success'`,
+`needs.smoke.result == 'success'` and `needs.build-unix.result != 'failure'` (no `always()`), and the grep -q rule holds
+there too. The job smoke installs the Windows archive (scripts/test-install.ps1 with the version of the tag), and the
+archive is packed by tools/pack-windows.sh, as in the CI; that script is held to the notices rule. A release builds
 the commit of its tag, so its artifacts need no commit in their names. (While macOS was experimental, a draft cut
 again over a red macOS build had to take the macOS file of the earlier cut off with `delete-asset`; a required
 macOS leg stops the cut instead.)
@@ -112,13 +114,7 @@ def notices_problems(text: str) -> list[str]:
     release-kit/publish (appkit v0.114.0) opens each .tar.gz and .zip and stops when the file is missing; this
     catches it before a run: each `cp ... LICENSE stage/` is followed by the copy of the notices into stage/.
     """
-    found = []
-    lines = text.splitlines()
-    for number, line in enumerate(lines, 1):
-        if re.search(r"^\s*(?:\S.*\s)?cp\b.*\bLICENSE\b.*\bstage/", line):
-            following = next((x for x in lines[number:] if x.strip() and not x.strip().startswith("#")), "")
-            if not re.search(rf"\bcp\s+\"?{re.escape(NOTICES)}\"?\s+stage/", following):
-                found.append(f"line {number}: LICENSE goes into stage/ without {NOTICES} on the next line")
+    found = license_problems(text)
     publish = job(text, "publish")
     if not re.search(rf"^\s+notices: {re.escape(PUBLISHED)}\s*$", publish, re.M):
         found.append(f"publish: no `notices: {PUBLISHED}`")
@@ -127,11 +123,36 @@ def notices_problems(text: str) -> list[str]:
     return found
 
 
+def license_problems(text: str) -> list[str]:
+    """Each copy of LICENSE into stage/ is followed by the copy of the notices."""
+    found = []
+    lines = text.splitlines()
+    for number, line in enumerate(lines, 1):
+        if re.search(r"^\s*(?:\S.*\s)?cp\b.*\bLICENSE\b.*\bstage/", line):
+            following = next((x for x in lines[number:] if x.strip() and not x.strip().startswith("#")), "")
+            if not re.search(rf"\bcp\s+\"?{re.escape(NOTICES)}\"?\s+stage/", following):
+                found.append(f"line {number}: LICENSE goes into stage/ without {NOTICES} on the next line")
+    return found
+
+
+def smoke_problems(text: str) -> list[str]:
+    """The Windows archive is packed as in the CI and installed before publish."""
+    found = []
+    if not re.search(r"\btools/pack-windows\.sh\s", job(text, "build")):
+        found.append("build: the Windows archive is not packed by tools/pack-windows.sh (the CI tries that one)")
+    smoke = job(text, "smoke")
+    if not re.search(r"^[^#\n]*\bscripts/test-install\.ps1\s.*-Version\s", smoke, re.M):
+        found.append("smoke: nothing installs the archive (scripts/test-install.ps1 ... -Version ...)")
+    if "continue-on-error" in smoke:
+        found.append("smoke: continue-on-error hides a broken installer from publish")
+    return found
+
+
 def release_problems(text: str) -> list[str]:
     publish = job(text, "publish")
     if not publish:
         return ["no publish job"]
-    found = publish_guard(publish, "build-unix", ("check", "build"))
+    found = publish_guard(publish, "build-unix", ("check", "build", "smoke")) + smoke_problems(text)
     build_unix = job(text, "build-unix")
     if not build_unix:
         found.append("no build-unix job")

@@ -104,6 +104,14 @@ class CheckNotices(unittest.TestCase):
 RELEASE = """jobs:
   build:
     runs-on: [self-hosted, windows]
+    steps:
+      - run: |
+          file="$(sh tools/pack-windows.sh target/release/tasks-hub.exe "$VERSION")"
+  smoke:
+    needs: [check, build]
+    steps:
+      - run: |
+          node tools/run-with-temp.mjs -- pwsh -NoProfile -File scripts/test-install.ps1 "$file" -Version "$VERSION"
   build-unix:
     strategy:
       matrix:
@@ -121,8 +129,8 @@ RELEASE = """jobs:
           tar -tzf "dist/$name" > stage.list
           grep -qx "./tasks-hub" stage.list
   publish:
-    needs: [check, build, build-unix]
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.build.result == 'success' && needs.build-unix.result != 'failure' }}
+    needs: [check, build, smoke, build-unix]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.build.result == 'success' && needs.smoke.result == 'success' && needs.build-unix.result != 'failure' }}
     steps:
       - run: |
           test -f "dist/tasks-hub-${VERSION}-x86_64-pc-windows-msvc.zip" || exit 1
@@ -160,12 +168,38 @@ class CheckReleaseWorkflow(unittest.TestCase):
         self.assertTrue(any("piped into grep -q" in p for p in check.release_problems(piped)))
 
     def test_release_publish_not_waiting_for_the_unix_legs(self):
-        found = check.release_problems(RELEASE.replace("needs: [check, build, build-unix]", "needs: [check, build]"))
+        found = check.release_problems(RELEASE.replace("needs: [check, build, smoke, build-unix]", "needs: [check, build, smoke]"))
         self.assertIn("publish: it does not wait for build-unix (needs)", found)
 
     def test_release_publish_without_a_green_windows_build(self):
         found = check.release_problems(RELEASE.replace("needs.build.result == 'success' && ", ""))
         self.assertIn("publish: its if lacks needs.build.result == 'success'", found)
+
+    def test_release_that_offers_an_installer_nobody_tried(self):
+        found = check.release_problems(RELEASE.replace("needs.smoke.result == 'success' && ", ""))
+        self.assertEqual(found, ["publish: its if lacks needs.smoke.result == 'success'"])
+        found = check.release_problems(RELEASE.replace("[check, build, smoke, build-unix]", "[check, build, build-unix]"))
+        self.assertEqual(found, ["publish: it does not wait for smoke (needs)"])
+        nothing = "smoke: nothing installs the archive (scripts/test-install.ps1 ... -Version ...)"
+        for line in ("true", "# scripts/test-install.ps1 x -Version y", 'pwsh -File scripts/test-install.ps1 "$file"'):
+            text = RELEASE.replace('node tools/run-with-temp.mjs -- pwsh -NoProfile -File scripts/test-install.ps1 '
+                                   '"$file" -Version "$VERSION"', line)
+            self.assertEqual(check.release_problems(text), [nothing], line)
+        found = check.release_problems(RELEASE.replace("    needs: [check, build]\n", "    needs: [check, build]\n"
+                                                       "    continue-on-error: true\n"))
+        self.assertEqual(found, ["smoke: continue-on-error hides a broken installer from publish"])
+
+    def test_release_that_packs_another_way_than_the_ci(self):
+        found = check.release_problems(RELEASE.replace("tools/pack-windows.sh", "tools/other.sh"))
+        self.assertEqual(len(found), 1)
+        self.assertIn("not packed by tools/pack-windows.sh", found[0])
+
+    def test_the_archive_script_packs_the_notices(self):
+        text = (HERE / "pack-windows.sh").read_text(encoding="utf-8")
+        self.assertIn("cp LICENSE stage/", text)
+        self.assertEqual(check.license_problems(text), [])
+        bare = text.replace("cp ui/node_modules/appkit-ui/THIRD_PARTY_NOTICES.md stage/\n", "")
+        self.assertEqual(len(check.license_problems(bare)), 1)
 
     def test_release_publish_joined_with_or(self):
         found = check.release_problems(RELEASE.replace("!cancelled() && needs.check", "!cancelled() || needs.check"))

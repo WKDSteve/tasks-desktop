@@ -41,6 +41,10 @@ person without administrator rights or with a program that is not signed.
    - builds the interface and then the program for Windows, packs it, unpacks it again in
      another folder to ask it for its version, and runs the install script of the release-kit and
      the uninstall script against it in a folder of their own (`build`, rule `NREL-12`),
+   - installs that very archive on a throw-away Windows of GitHub, asks the program for the version of the tag and
+     takes it away again (`smoke`, [`scripts/test-install.ps1`](../scripts/test-install.ps1)); an archive that does not
+     install stops here, before there is a draft. The CI of every commit does the same with an archive of its own build,
+     packed by the same script (`tools/pack-windows.sh`), and shows that a broken one is seen (`scripts/test-install-red.ps1`),
    - makes the draft with the notes of `.github/release-notes.md` (`{tag}` in them becomes the tag; the
      notes stay on the page when it is published, so they say nothing about being a draft) and adds the
      archive, the stamped install script, the uninstall script and `SHA256SUMS` (`publish`).

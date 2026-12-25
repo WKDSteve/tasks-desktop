@@ -589,6 +589,15 @@ jobs:
         run: |
           node tools/run-with-temp.mjs -- pwsh -NoProfile -File scripts/test-install.ps1 target/debug/tasks-hub.exe
           node tools/run-with-temp.mjs -- sh scripts/test-install.sh target/debug/tasks-hub.exe
+      # The archive of a release, packed from this build by the script release.yml packs with, through the check that
+      # stands before a draft there (job smoke). Then the same check on installers that do not work: it has to go red.
+      - name: The archive of a release installs, and a broken one is seen
+        if: ${{ !cancelled() && steps.test_workspace.outcome == 'success' }}
+        run: |
+          version="$(sed -n 's/^version *= *"\(.*\)"/\1/p' crates/tasks-hub/Cargo.toml | head -n 1)"
+          file="$(sh tools/pack-windows.sh target/debug/tasks-hub.exe "$version")"
+          node tools/run-with-temp.mjs -- pwsh -NoProfile -File scripts/test-install.ps1 "$file" -Version "$version"
+          node tools/run-with-temp.mjs -- pwsh -NoProfile -File scripts/test-install-red.ps1 "$file"
       - name: PSScriptAnalyzer on the scripts
         if: ${{ !cancelled() }}
         run: pwsh -NoProfile -File scripts/lint-ps1.ps1 -Install

@@ -185,10 +185,13 @@ test("the steps with Node tests and browsers run through it", () => {
       "node ../tools/run-with-temp.mjs -- pnpm test",
       "node tools/run-with-temp.mjs -- pwsh -NoProfile -File scripts/test-install.ps1 target/debug/tasks-hub.exe",
       "node tools/run-with-temp.mjs -- sh scripts/test-install.sh target/debug/tasks-hub.exe",
+      'node tools/run-with-temp.mjs -- pwsh -NoProfile -File scripts/test-install.ps1 "$file" -Version "$version"',
+      'node tools/run-with-temp.mjs -- pwsh -NoProfile -File scripts/test-install-red.ps1 "$file"',
     ],
     "release.yml": [
       "node tools/run-with-temp.mjs -- pwsh -NoProfile -File scripts/test-install.ps1 target/release/tasks-hub.exe",
       "node tools/run-with-temp.mjs -- sh scripts/test-install.sh target/release/tasks-hub.exe",
+      'node tools/run-with-temp.mjs -- pwsh -NoProfile -File scripts/test-install.ps1 "$file" -Version "$VERSION"',
     ],
     "web.yml": ["node ../tools/run-with-temp.mjs -- pnpm web:test", "node ../tools/run-with-temp.mjs -- pnpm web:e2e"],
   };
@@ -205,7 +208,7 @@ const TESTS = [
   /\b(pnpm|npm|npx|yarn)\b.*\b(test|e2e|playwright|vitest)\b/,
   /\bplaywright\s+test\b/,
   /\bnode\b.*\s--test\b/,
-  /\bscripts\/test-install\.(ps1|sh)\b/,
+  /\bscripts\/test-install(-red)?\.(ps1|sh)\b/,
 ];
 const WRAPPED = /^(run: )?node (\.\.\/)?tools\/run-with-temp\.mjs\s/;
 // the tests of the tools themselves: they make their folders below RUNNER_TEMP or in the temp dir, and remove them
@@ -248,6 +251,7 @@ test("the lint of the workflows sees the forms that go around the wrapper, and l
     "node --test web/*.test.mjs",
     "pwsh -NoProfile -File scripts/test-install.ps1 target/debug/tasks-hub.exe",
     "sh scripts/test-install.sh target/debug/tasks-hub.exe",
+    "pwsh -NoProfile -File scripts/test-install-red.ps1 x.zip",
     "pnpm exec playwright install firefox && pnpm exec playwright test",
     "run: pnpm web:e2e  # needs playwright install first",
     "pnpm exec playwright install firefox & pnpm web:e2e",
