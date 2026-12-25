@@ -224,6 +224,8 @@ The budget was settled at [08:20](assets/videos/weekly-recplay.wav#t=500).
 });
 
 test('the chapters of a recording are written in its player, and a second of it goes into the text', async ({ page }) => {
+  // one way through writing, a conflict and a draft that is left, with axe at every stop: 20 s here, 30 beside other work
+  test.slow();
   const slug = 'recplay-e2e-m02';
   const folder = join(state().vault, 'lib.nvim', 'MEETINGS', slug);
   const videos = join(folder, 'assets', 'videos');
@@ -324,6 +326,21 @@ A meeting of one browser test.
     await expect.poll(() => at(page)).toBeGreaterThanOrEqual(312);
     await expectAccessible(page, 'the chapters of a recording');
     await shoot('chapters-list');
+
+    // Typed and left: the page names the recording once its player is gone, and throws the draft away on request.
+    await player.locator('[data-chapters-edit]').click();
+    await rows.nth(1).locator('[data-field="title"]').fill('Half a title');
+    await player.getByRole('button', { name: 'Close the player' }).click();
+    await recap.fill('');
+    await meetingPage.getByRole('button', { name: 'Close', exact: true }).first().click();
+    await expect(meetingPage).toBeHidden();
+    const left = page.locator('[data-chapter-drafts-left]');
+    await expect(left).toContainText('chapters-recplay.wav');
+    await expectAccessible(page, 'chapters that were typed and left');
+    await shoot('chapters-left');
+    await left.getByRole('button').click();
+    await expect(left).toHaveText('');
+    await expect(page.locator('main')).toBeFocused();
 
     expect(foreign, 'no request to another host').toEqual([]);
     expect(await violations(page)).toEqual([]);
