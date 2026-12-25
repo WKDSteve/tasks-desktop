@@ -107,3 +107,42 @@ test('a click on the title opens the task float; the point is learned only with 
     removeFile(file);
   }
 });
+
+// Closing a dialog and its `close` event are two steps: the event is a task of its own. A key pressed in between opens
+// the float again, and the event of the float before must not take the new one away. Both in one step of the page, so
+// that no speed of the machine decides whether the test sees it.
+test('a float opened again before the close event of the one before stays open', async ({ page }) => {
+  const slug = 'exercise-e2e-p02';
+  const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'paths');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${slug}.md`);
+  writeFileSync(file, PATH.replace('Exercise e2e', 'Exercise e2e again'));
+  try {
+    const problems = await pair(page, '/#view=paths');
+    await page.locator(`button[data-path="lib.nvim/${slug}"]`).click();
+    const title = page.locator('li[data-point="ls"]').getByRole('button', { name: 'Üben: Verzeichnis anzeigen exe2e', exact: true });
+    const float = page.getByRole('dialog', { name: /Task: Üben: Verzeichnis anzeigen exe2e/ });
+    await title.click();
+    await expect(float).toBeVisible();
+    const closed = await page.evaluateHandle(() => {
+      const dialog = document.querySelector<HTMLDialogElement>('dialog[data-exercise]')!;
+      const told = { done: false };
+      dialog.addEventListener('close', () => setTimeout(() => (told.done = true)));
+      dialog.close();
+      (document.activeElement as HTMLElement).click();
+      return told;
+    });
+    // only once the event of the float before has come and gone is an open one a finding
+    await expect.poll(() => closed.evaluate((told) => told.done)).toBe(true);
+    await expect(float).toBeVisible();
+    await expect(float.getByRole('textbox', { name: 'Result' })).toBeFocused();
+    await expect(page.locator('dialog[data-exercise]')).toHaveCount(1);
+    // it closes like any other, and the focus goes back to the title
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[data-exercise]')).toHaveCount(0);
+    await expect(title).toBeFocused();
+    expect(problems).toEqual([]);
+  } finally {
+    removeFile(file);
+  }
+});

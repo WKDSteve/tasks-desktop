@@ -117,7 +117,11 @@
   use:closeOnBackdrop={{ closeable: () => !isDirty() }}
   use:leaveGuard={{ dirty: isDirty, ask: () => (leaving = true) }}
   aria-labelledby="exercise-title"
-  {onclose}
+  onclose={(e) => {
+    // The event comes a task after the dialog closed. When the point was opened again in between, this dialog is out of
+    // the page and has no say about the one that took its place.
+    if (e.currentTarget.isConnected) onclose();
+  }}
 >
   {#if leaving}<LeaveAsk
       confirm={translate(app.lang, 'leave.confirm')}
