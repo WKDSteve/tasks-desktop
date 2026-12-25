@@ -1531,7 +1531,7 @@
            that names a place in code; before the buttons that attach they pushed those aside after a click was aimed. -->
       {#if app.machineActions}<Lazy {app} load={() => import('./DocmapButtons.svelte')} words={false} extra={{ task, text: body }} />{/if}
     </p>
-    {#if app.machineActions && task.commits && task.commits.length > 0}
+    {#if !__WEB_PAGE__ && app.machineActions && task.commits && task.commits.length > 0}
       <!-- Per task: what the button said, and an answer still on its way, belong to the task it was pressed at. -->
       {#key task.id}
         <p><Lazy {app} load={() => import('./TestingCommits.svelte')} words={false} extra={{ commits: task.commits }} /></p>

@@ -54,6 +54,8 @@ const web = defineConfig({
     __DOC_INDEX__: docIndex,
     __WEB_VERSION__: JSON.stringify((JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version),
     __WEB_BUILD__: JSON.stringify(process.env['WEB_BUILD'] ?? null),
+    // `true` in the web page only: what needs a hub is then left out of the one file, not only hidden.
+    __WEB_PAGE__: 'true',
   },
   build: {
     outDir: 'dist-web',
@@ -77,7 +79,7 @@ const hub = defineConfig({
   plugins: [svelte()],
   resolve,
   base: './',
-  define: { __DOC_INDEX__: docIndex },
+  define: { __DOC_INDEX__: docIndex, __WEB_PAGE__: 'false' },
   build: {
     outDir: 'dist',
     target: 'baseline-widely-available',

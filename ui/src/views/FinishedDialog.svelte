@@ -73,7 +73,7 @@
         <dd class="ci-{item.ci}" data-ci={item.ci}>{t(`ci.state.${item.ci}` as Key)}</dd>
       {/if}
     </dl>
-    {#if app.machineActions && item.commits && item.commits.length > 0}
+    {#if !__WEB_PAGE__ && app.machineActions && item.commits && item.commits.length > 0}
       {#key item.id}
         <p><Lazy {app} load={() => import('./TestingCommits.svelte')} words={false} extra={{ commits: item.commits }} /></p>
       {/key}
