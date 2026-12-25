@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
 import { HUB_PROBE_MAX_MS, HUB_PROBE_MS } from '../lib/app.svelte';
 import { make } from '../lib/appDouble';
+import { ChapterDraft } from '../lib/chapterDraft.svelte';
 import { translate, type Key } from '../lib/i18n';
 import HubNotice from './HubNotice.svelte';
 
@@ -102,6 +103,27 @@ describe('a page whose hub is gone', () => {
     expect(region().textContent?.trim()).toBe('');
     expect(m.app.drafts).toEqual({ 'pub/a': { prio: 1 } });
     expect(m.hub.token).toBe('t');
+  });
+
+  it('names typed chapters and an entry of a checklist as not saved too', async () => {
+    const m = await page();
+    m.app.drafts = {};
+    end(m);
+    await m.app.refresh();
+    await settle();
+    expect(m.app.hubState).toBe('gone');
+    expect(region().textContent).not.toContain(t(m, 'hub.unsaved'));
+    const draft = new ChapterDraft([], undefined);
+    draft.add(5);
+    m.app.chapterDrafts.set('task\npub/a\nassets/a.webm', draft);
+    flushSync();
+    expect(region().textContent).toContain(t(m, 'hub.unsaved'));
+    m.app.chapterDrafts.clear();
+    flushSync();
+    expect(region().textContent).not.toContain(t(m, 'hub.unsaved'));
+    m.app.checklistPending.add('_list-x/y');
+    flushSync();
+    expect(region().textContent).toContain(t(m, 'hub.unsaved'));
   });
 
   it('a new hub answers: the page is not emptied, says that it needs the new link, and takes a pasted one where it stands', async () => {

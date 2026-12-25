@@ -5,8 +5,10 @@
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
 
-  let { app }: { app: Pick<App, 'lang' | 'hubState' | 'hasDrafts'> } = $props();
+  let { app }: { app: Pick<App, 'lang' | 'hubState' | 'hasDrafts' | 'hasChecklistUnsaved' | 'hasChapterDrafts'> } = $props();
   const t = (key: Key) => translate(app.lang, key);
+  // what the page asks about before it is left (App.svelte)
+  const unsaved = $derived(app.hasDrafts || app.hasChecklistUnsaved || app.hasChapterDrafts);
 </script>
 
 <div role="status" class="hub-notice" class:shown={app.hubState !== 'here'}>
@@ -16,7 +18,7 @@
   {:else if app.hubState === 'replaced'}
     <p>{t('hub.replaced')} <code translate="no">tasks-desktop link</code></p>
   {/if}
-  {#if app.hubState !== 'here' && app.hasDrafts}
+  {#if app.hubState !== 'here' && unsaved}
     <p class="unsaved">{t('hub.unsaved')}</p>
   {/if}
 </div>
