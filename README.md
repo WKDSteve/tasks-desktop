@@ -684,6 +684,13 @@ with gamification on):
 
 The view **Learning plans › Learning paths** (also in the web variant, `#view=paths`) shows them: the paths with their progress
 on the left, the chosen one as a tree on the right, with a bar counted apart (learned, seen, not applicable, open).
+A learning path may be part of a plan (`plan:` and `phase:` of the path, an engine with `path_plan`), also beside its
+learning project: *Edit title, status, project and more …* sets both. The stages offered are those of the plan (without a plan, of the project), and
+the line under the title leads to the plan. The plan view shows the learning paths of the chosen plan on a line of their
+own, apart from its tasks: how many are finished, their mean progress, a button per open path, and as a hint the ones of
+an earlier stage that are still open. Nothing waits for them, and they do not keep the plan open: finishing it names the
+paths that stay open, before and after.
+
 A learning project (`project_kind: learning` in the project file, an engine with `project_kind`) stands above its paths:
 its name opens and closes them, beside it how many are finished and the mean progress, below them the way to its page.
 Paths of no learning project follow under a head of their own; without a learning project the list is plain. The project

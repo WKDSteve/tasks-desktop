@@ -103,7 +103,8 @@ export function share(done: number, open: number): number {
 
 /** What finishing a plan or a project by hand would do (a dry run of `plan_close` / `project_close`). */
 export type ClosePreview =
-  | { kind: 'ok' }
+  /** `paths`: the learning paths of the plan, which stay open (capability `path_plan`; only when there are some). */
+  | { kind: 'ok'; paths?: string[] }
   /** The engine refuses: these ids (open tasks, plans other than parked ones) hold it open. */
   | { kind: 'holding'; ids: string[] }
   | { kind: 'refused'; message: string }

@@ -53,6 +53,9 @@
       {#if finishing.preview.closes_plan}
         <li>{t('done.closes_plan', { plan: finishing.preview.closes_plan })}</li>
       {/if}
+      {#if finishing.preview.paths_open}
+        <li data-paths-open>{t('done.paths_open', { paths: finishing.preview.paths_open.map(markHidden).join(', ') })}</li>
+      {/if}
       {#if finishing.preview.closes_project}
         <li>{t('done.closes_project', { project: finishing.preview.closes_project })}</li>
       {/if}

@@ -24,6 +24,7 @@
   import { scopeOf } from '../lib/learnScope';
   import { pathGroups } from '../lib/pathGroups';
   import { groupWord, type GroupWord } from './pathGroupWords';
+  import { planWord, type PlanWord } from './pathPlanWords';
   import { AssetImages } from '../lib/assetImages.svelte';
   import { shownIcon } from '../lib/icons';
   import { markHidden } from '../lib/text';
@@ -77,6 +78,7 @@
 
   // The words of the learning projects above the list come with this chunk, too (views/pathGroupWords.ts).
   const tg = (key: GroupWord, params: Record<string, string | number> = {}) => groupWord(app.lang, key, params);
+  const tp = (key: PlanWord, params: Record<string, string | number> = {}) => planWord(app.lang, key, params);
 
   const MARKS: Record<PathNode['derived'], string> = { open: ' ', learned: '✓', seen: '~', dropped: '–', blocked: '!', partial: '◐' };
 
@@ -844,6 +846,22 @@
           {@const progress = doc.progress}
           {@const title = markHidden(doc.path.title)}
           <h3>{title}</h3>
+          {#if doc.path.plan || doc.path.phase}
+            {@const inPlan = doc.path.plan !== undefined}
+            {@const id = doc.path.plan ?? doc.path.project ?? ''}
+            {@const host = (inPlan ? app.snapshot?.plans : app.projects)?.find((h) => h.id === id)}
+            {@const hostTitle = markHidden(host?.title ?? id)}
+            <!-- a finished plan is not in the snapshot: its id stands there as text -->
+            <p class="part-of" data-path-plan={id}>
+              {tp(inPlan ? 'plan' : 'project')}
+              {#if host}<button
+                  type="button"
+                  class="link"
+                  aria-label={tp(inPlan ? 'open_plan' : 'open_project', { title: hostTitle })}
+                  onclick={() => (inPlan ? app.openPlan(id) : app.openProject(id))}>{hostTitle}</button
+                >{:else}<span translate="no">{hostTitle}</span>{/if}{#if doc.path.phase}{` · ${tp('phase', { phase: markHidden(doc.path.phase) })}`}{/if}
+            </p>
+          {/if}
           {#if doc.path.cover && images}
             <div class="cover">
               <AssetImg {images} file={doc.path.cover} alt={t('image.cover_of', { title: doc.path.title })} missing={t('image.missing')} onopen={view} />

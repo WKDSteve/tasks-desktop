@@ -19,6 +19,7 @@
   import { markGesture } from '../lib/markDom';
   import GraphPanel from './GraphPanel.svelte';
   import PlanFinished from './PlanFinished.svelte';
+  import PlanPaths from './PlanPaths.svelte';
   import ReleaseTargets from './ReleaseTargets.svelte';
   import FoldButton from './FoldButton.svelte';
   import ExportMenu from './ExportMenu.svelte';
@@ -302,6 +303,7 @@
           <Info hint={t('hint.plan.touches')} label={t('hint.about', { what: t('plan.touched_by') })} />
         </div>
       {/if}
+      {#if chosen?.learning_paths}<PlanPaths {app} paths={chosen.learning_paths} />{/if}
       {#if planId !== ''}
         <PlanFiles {app} kind="plan" id={planId} />
         <p class="muted">{t('plan.whole_vault')}</p>

@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The head of a learning path as a form (capability `path_set`): title, status, project, areas, tags (capability
+  // The head of a learning path as a form (capability `path_set`): title, status, project, plan and stage (capability
+  // `path_plan`), areas, tags (capability
   // `path_tags`), links, icon and cover. Loaded only when the person opens it (PathsView). The form sends only what changed, on the version it was
   // filled from; the engine writes the frontmatter and judges every rule (a project that does not exist, an icon that
   // is none, a cover that is no picture of the path) and its reason is shown. The form says only a link that is no web
@@ -77,6 +78,26 @@
       ? [{ id: before.project, title: before.project }, ...projects]
       : projects,
   );
+  // The plans the path may be part of, in the same way (a finished plan it names stays offered).
+  const plans = $derived((app.snapshot?.plans ?? []).map((p) => ({ id: p.id, title: p.title })));
+  const planChoices = $derived(
+    before.plan !== '' && !plans.some((p) => p.id === before.plan) ? [{ id: before.plan, title: before.plan }, ...plans] : plans,
+  );
+  // The stages to choose from: those of the plan, without a plan those of the project. The stage the file names stays
+  // offered while the path stays where it was read.
+  const stages = $derived.by((): string[] => {
+    const host =
+      form.plan !== ''
+        ? app.snapshot?.plans?.find((p) => p.id === form.plan)
+        : app.snapshot?.projects?.find((p) => p.id === form.project);
+    const named = host?.phase_order ?? [];
+    const moved = form.plan !== before.plan || (form.plan === '' && form.project !== before.project);
+    return !moved && before.phase !== '' && !named.includes(before.phase) ? [before.phase, ...named] : named;
+  });
+  /** Another plan or project has other stages: one it does not name is not kept. */
+  function moved(): void {
+    if (!stages.includes(form.phase)) form.phase = '';
+  }
   // The pictures of the path a cover may be (its own folder), and the one named when it is not among them.
   const pictures = $derived(
     (doc.path.assets ?? []).filter((f) => /^assets\/(?!badges\/)[^\s]+\.(png|jpe?g|webp|svg)$/i.test(f) && !f.includes('..')).sort(),
@@ -135,11 +156,27 @@
   </span>
   <span class="field" data-hint={w('hint.project')}>
     <label for="path-head-project">{w('project')}</label>
-    <select id="path-head-project" bind:value={form.project}>
+    <select id="path-head-project" bind:value={form.project} onchange={moved}>
       <option value="">{w('no_project')}</option>
       {#each projectChoices as p (p.id)}<option value={p.id}>{markHidden(p.title)}</option>{/each}
     </select>
   </span>
+  {#if app.can('path_plan')}
+    <span class="field" data-hint={w('hint.plan')}>
+      <label for="path-head-plan">{w('plan')}</label>
+      <select id="path-head-plan" bind:value={form.plan} onchange={moved}>
+        <option value="">{w('no_plan')}</option>
+        {#each planChoices as p (p.id)}<option value={p.id}>{markHidden(p.title)}</option>{/each}
+      </select>
+    </span>
+    <span class="field" data-hint={w('hint.phase')}>
+      <label for="path-head-phase">{w('phase')}</label>
+      <select id="path-head-phase" bind:value={form.phase} disabled={stages.length === 0}>
+        <option value="">{w('no_phase')}</option>
+        {#each stages as phase (phase)}<option value={phase}>{markHidden(phase)}</option>{/each}
+      </select>
+    </span>
+  {/if}
   <span class="field" data-hint={w('hint.areas')}>
     <label for="path-head-areas">{w('areas')} <small>({w('areas_hint')})</small></label>
     <input

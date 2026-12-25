@@ -167,6 +167,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.form.intent.file': 'Eine Datei, in der eine App die Absicht gespeichert hat (.json, höchstens 64 KiB). Sie wird in das Feld darüber gelesen und sofort geprüft; nichts wird hochgeladen oder behalten.',
   'hint.plan.release': 'Welche Releases ein Plan oder Projekt auslöst (release: in seiner Datei) und ob das Tag im Checkout auf diesem PC steht. „Tag fällig“: der Plan ist fertig, das Tag fehlt. „ungeprüft“: die Tags ließen sich nicht lesen, etwa weil das Repo hier nicht liegt. Getaggt wird von Hand.',
   'hint.plan.touches': 'Die Pläne, zu denen dieser Plan beiträgt, und die Pläne und Tasks, die zu ihm beitragen. Nie eine Mitgliedschaft: Sie zählen nicht in seinen Fortschritt.',
+  'hint.plan.paths': 'Die Lernpfade, die diesen Plan nennen, mit ihrem mittleren Fortschritt. Sie sind keine Tasks: Sie zählen nicht in den Fortschritt des Plans und halten ihn nicht offen.',
   'hint.plan.contributions': 'Die offenen Tasks, die in diesen Plan hineinspielen: die ihn nennen und die Tasks der Pläne, die ihn nennen. Sie stehen nicht in seinen Etappen und nicht im Fortschritt.',
   'hint.ui.plan.close': 'Den gewählten Plan von Hand erledigen: ein Plan ohne offene Tasks erledigt sich nicht von selbst. Die Engine sagt vorher, was passiert oder welche Tasks ihn offen halten.',
   'hint.ui.project.close': 'Einen Plan oder ein Projekt erledigen, das sich nicht von selbst erledigt (ein Plan ohne Tasks, ein Projekt nur mit geparkten Plänen). Die Engine sagt vorher, was passiert oder was es offen hält.',

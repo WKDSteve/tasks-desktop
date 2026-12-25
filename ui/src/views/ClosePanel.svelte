@@ -55,6 +55,7 @@
     <p class="muted">{t('state.loading')}</p>
   {:else if shown.kind === 'ok'}
     <p>{t(kind === 'plan' ? 'project.close.will_plan' : 'project.close.will_project', { title: markHidden(title) })}</p>
+    {#if shown.paths}<p data-paths-open>{t('project.close.paths', { paths: shown.paths.map(markHidden).join(', ') })}</p>{/if}
   {:else if shown.kind === 'holding'}
     <p>{t('project.close.holding')}</p>
     <ul class="holding">

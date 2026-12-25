@@ -496,6 +496,10 @@ export interface HeadForm {
   status: PathStatus;
   /** The id of the project the path belongs to, or empty. */
   project: string;
+  /** The id of the plan the path is part of (capability `path_plan`), or empty. */
+  plan: string;
+  /** Its stage in that plan, or without a plan in the project (capability `path_plan`), or empty. */
+  phase: string;
   areas: string;
   /** The tags of the path (capability `path_tags`), comma separated; empty where the engine does not say them. */
   tags: string;
@@ -511,11 +515,13 @@ export type PathStatus = 'planning' | 'doing' | 'parked';
 export const PATH_STATUSES: readonly PathStatus[] = ['planning', 'doing', 'parked'];
 
 /** The head of path `entry` as the form starts from it (what the engine read). */
-export function headForm(entry: Pick<PathEntry, 'title' | 'status' | 'project' | 'areas' | 'tags' | 'links' | 'icon' | 'cover'>): HeadForm {
+export function headForm(entry: Pick<PathEntry, 'title' | 'status' | 'project' | 'plan' | 'phase' | 'areas' | 'tags' | 'links' | 'icon' | 'cover'>): HeadForm {
   return {
     title: entry.title,
     status: entry.status === 'doing' || entry.status === 'parked' ? entry.status : 'planning',
     project: entry.project ?? '',
+    plan: entry.plan ?? '',
+    phase: entry.phase ?? '',
     areas: (entry.areas ?? []).join(', '),
     tags: (entry.tags ?? []).join(', '),
     links: (entry.links ?? []).join(', '),
@@ -546,6 +552,8 @@ export function headOp(
   if (form.status !== before.status) patch['status'] = form.status;
   const project = form.project.trim();
   if (project !== before.project) patch['project'] = project === '' ? null : project;
+  if (form.plan !== before.plan) patch['plan'] = form.plan === '' ? null : form.plan;
+  if (form.phase !== before.phase) patch['phase'] = form.phase === '' ? null : form.phase;
   const areas = parseList(form.areas);
   if (!sameList(areas, parseList(before.areas))) patch['areas'] = areas.length > 0 ? areas : null;
   // an engine that does not say the tags leaves both sides empty, so nothing is sent for a field that is not shown

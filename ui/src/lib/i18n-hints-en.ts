@@ -167,6 +167,7 @@ const hintsEn = {
   'hint.form.intent.file': 'A file an app saved the intent in (.json, at most 64 KiB). It is read into the field above and checked at once; nothing is uploaded or kept.',
   'hint.plan.release': 'Which releases a plan or project leads to (release: in its file) and whether the tag is in the checkout on this PC. "tag due": the plan is finished, the tag is missing. "not checked": the tags could not be read, for example because the repository is not here. A tag is made by hand.',
   'hint.plan.touches': 'The plans this plan contributes to, and the plans and tasks that contribute to it. Never a membership: they do not count in its progress.',
+  'hint.plan.paths': 'The learning paths that name this plan, with their mean progress. They are no tasks: they do not count in the progress of the plan and do not keep it open.',
   'hint.plan.contributions': 'The open tasks that play into this plan: those that name it and the tasks of the plans that name it. They are not in its stages or its progress.',
   'hint.ui.plan.close': 'Finish the chosen plan by hand: a plan without open tasks does not finish by itself. The engine first says what would happen, or which tasks hold it open.',
   'hint.ui.project.close': 'Finish a plan or a project that does not finish by itself (a plan without tasks, a project with only parked plans). The engine first says what would happen, or what holds it open.',

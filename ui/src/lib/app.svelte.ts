@@ -2284,7 +2284,7 @@ export class App {
         ops: [{ op: kind === 'plan' ? 'plan_close' : 'project_close', id }],
       });
       const entry = result.results[0];
-      if (entry?.ok) return { kind: 'ok' };
+      if (entry?.ok) return { kind: 'ok', ...(entry.paths_open ? { paths: entry.paths_open } : {}) };
       const holding = (entry?.error?.details as { holding?: unknown } | undefined)?.holding;
       if (Array.isArray(holding)) return { kind: 'holding', ids: holding.filter((x): x is string => typeof x === 'string') };
       return { kind: 'refused', message: entry?.error?.message ?? '' };
@@ -2305,8 +2305,11 @@ export class App {
       onAnswer: (answer) => {
         const entry = answer.results[0];
         const project = kind === 'plan' ? entry?.projects_closed?.[0] : undefined;
-        if (!entry?.ok || project === undefined) return false;
-        this.say('ok', 'project.closed_with', { project });
+        const paths = entry?.paths_open?.join(', ');
+        if (!entry?.ok || (project === undefined && paths === undefined)) return false;
+        if (paths === undefined) this.say('ok', 'project.closed_with', { project: project! });
+        else if (project === undefined) this.say('ok', 'project.closed_paths', { paths });
+        else this.say('ok', 'project.closed_with_paths', { project, paths });
         return true;
       },
     });
@@ -5525,7 +5528,19 @@ export class App {
   private async finishNow(id: string, confirm: string, remind?: string): Promise<void> {
     await this.write(
       [{ op: 'done', id, confirm, ...(remind ? { remind } : {}) }],
-      // The way back is to bring the task back (see `inverseOf`).
+      // The way back is to bring the task back (see `inverseOf`); there is none for a finish that closed a plan, so
+      // the learning paths that plan leaves open can take its place in the message.
+      {
+        onAnswer: (answer) => {
+          const entry = answer.results[0];
+          if (!entry?.ok || !entry.paths_open) return false;
+          const paths = entry.paths_open.join(', ');
+          const project = entry.projects_closed?.[0];
+          if (project === undefined) this.say('ok', 'project.closed_paths', { paths });
+          else this.say('ok', 'project.closed_with_paths', { project, paths });
+          return true;
+        },
+      },
     );
   }
 

@@ -21,6 +21,8 @@ describe('headForm', () => {
       title: 'Lua lernen',
       status: 'doing',
       project: 'lib/curriculum',
+      plan: '',
+      phase: '',
       areas: 'lib, tools',
       tags: 'on-workstation, rust',
       links: 'https://www.lua.org',
@@ -30,7 +32,7 @@ describe('headForm', () => {
   });
 
   it('reads a path without a head field as empty, and a status that is none (or done) as planning', () => {
-    expect(headForm({ title: 'T', areas: [] })).toEqual({ title: 'T', status: 'planning', project: '', areas: '', tags: '', links: '', icon: '', cover: '' });
+    expect(headForm({ title: 'T', areas: [] })).toEqual({ title: 'T', status: 'planning', project: '', plan: '', phase: '', areas: '', tags: '', links: '', icon: '', cover: '' });
     expect(headForm({ title: 'T', areas: [], status: 'done' }).status).toBe('planning');
   });
 
@@ -41,6 +43,15 @@ describe('headForm', () => {
 
 describe('headOp', () => {
   const before = headForm(ENTRY);
+
+  it('sends the plan and the stage it changed, and removes an emptied one', () => {
+    const inPlan = headForm({ ...ENTRY, plan: 'lib/app', phase: 'lernen' });
+    expect(headOp('lib/lua', 'e1', before, { ...before, plan: 'lib/app', phase: 'lernen' })).toEqual({
+      op: 'path_set', id: 'lib/lua', patch: { plan: 'lib/app', phase: 'lernen' }, if_match: 'e1',
+    });
+    expect(headOp('lib/lua', 'e1', inPlan, { ...inPlan, phase: 'bau' })).toMatchObject({ patch: { phase: 'bau' } });
+    expect(headOp('lib/lua', 'e1', inPlan, { ...inPlan, plan: '', phase: '' })).toMatchObject({ patch: { plan: null, phase: null } });
+  });
 
   it('sends nothing for a form that was not changed', () => {
     expect(headOp('lib/lua', 'e1', before, { ...before })).toBeNull();

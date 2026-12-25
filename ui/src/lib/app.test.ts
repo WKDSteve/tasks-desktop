@@ -4304,6 +4304,31 @@ describe('writing', () => {
       expect(app.toast?.undo).toBeUndefined();
     });
 
+    it('names the learning paths a finished plan leaves open, before and after', async () => {
+      const { app, hub } = await ready([task('a/x', { etag: 'e1' })], { capabilities: ['plan_close'] });
+      const answer = (entry: object, dry_run = false) =>
+        ({ kind: 'tasks.result', ok: true, dry_run, results: [{ n: 1, ok: true, changed_ids: [], ...entry }] }) as unknown as Result;
+      const closed = { op: 'plan_close', id: 'a/app', outcome: 'closed', plans_closed: ['a/app'], paths_open: ['a/lua', 'a/sql'] };
+      hub.next_ops = answer({ ...closed, outcome: 'would_close' }, true);
+      expect(await app.previewClose('plan', 'a/app')).toEqual({ kind: 'ok', paths: ['a/lua', 'a/sql'] });
+      hub.next_ops = answer(closed);
+      await app.closePlanFile('plan', 'a/app');
+      expect(app.toast?.text).toBe(translate(app.lang, 'project.closed_paths', { paths: 'a/lua, a/sql' }));
+      hub.next_ops = answer({ ...closed, projects_closed: ['ALL/mobile'] });
+      await app.closePlanFile('plan', 'a/app');
+      expect(app.toast?.text).toBe(translate(app.lang, 'project.closed_with_paths', { project: 'ALL/mobile', paths: 'a/lua, a/sql' }));
+      // the last task of the plan finished
+      app.finishing = { id: 'a/x', preview: { confirm: 'c' } as never };
+      hub.next_ops = answer({ op: 'done', id: 'a/x', plans_closed: ['a/app'], paths_open: ['a/lua'] });
+      await app.confirmFinish();
+      expect(app.toast?.text).toBe(translate(app.lang, 'project.closed_paths', { paths: 'a/lua' }));
+      expect(app.toast?.undo).toBeUndefined();
+      app.finishing = { id: 'a/x', preview: { confirm: 'c' } as never };
+      hub.next_ops = answer({ op: 'done', id: 'a/x', plans_closed: ['a/app'], projects_closed: ['ALL/mobile'], paths_open: ['a/lua'] });
+      await app.confirmFinish();
+      expect(app.toast?.text).toBe(translate(app.lang, 'project.closed_with_paths', { project: 'ALL/mobile', paths: 'a/lua' }));
+    });
+
     it('offers no finishing by hand without the capability', async () => {
       const { app, hub } = await ready();
       expect(await app.previewClose('plan', 'a/app')).toEqual({ kind: 'unknown' });

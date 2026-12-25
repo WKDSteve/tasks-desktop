@@ -63,11 +63,11 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-async function show(opts: { capabilities?: string[] | null; doc?: PathDocument } = {}): Promise<{ m: Made; page: HTMLElement }> {
+async function show(opts: { capabilities?: string[] | null; doc?: PathDocument; snapshot?: object } = {}): Promise<{ m: Made; page: HTMLElement }> {
   const m = make({ token: 't' });
   made = m;
   m.hub.capabilities = opts.capabilities === undefined ? null : opts.capabilities;
-  m.hub.doc = snapshot([], 'rev:1');
+  m.hub.doc = { ...snapshot([], 'rev:1'), ...opts.snapshot };
   m.hub.pathsDoc = { kind: 'tasks.paths', rev: 'p1', digest: 'd', items: [entry()], incomplete: [] };
   m.hub.pathDocs.set('lib/lua', opts.doc ?? doc());
   await m.app.start(null);
@@ -273,6 +273,54 @@ describe('PathsView: setting the head of a path', () => {
     type(field(form, 'path-head-title'), 'Lua anders');
     form.requestSubmit();
     await vi.waitFor(() => expect(sentOps(m)).toEqual([{ op: 'path_set', id: 'lib/lua', patch: { title: 'Lua anders' }, if_match: 'e1' }]));
+  });
+
+  const HOSTS = {
+    plans: [
+      { id: 'lib/app', title: 'App', areas: ['lib'], phase_order: ['lernen', 'bau'], valid: true },
+      { id: 'lib/two', title: 'Zwei', areas: ['lib'], phase_order: ['bau', 'ende'], valid: true },
+    ],
+    projects: [{ id: 'lib/curriculum', title: 'Curriculum', areas: ['lib'], phase_order: ['eins'], valid: true, rollup: {} }],
+  };
+  const options = (form: HTMLElement, id: string) => [...form.querySelectorAll<HTMLOptionElement>(`#${id} option`)].map((o) => o.value);
+
+  it('sets the plan and its stage beside the project, and drops a stage the next plan does not name', async () => {
+    const { m, page } = await show({ snapshot: HOSTS });
+    const form = await openForm(page);
+    // without a plan the stages are those of the project
+    expect(options(form, 'path-head-phase')).toEqual(['', 'eins']);
+    choose(form.querySelector('#path-head-plan')!, 'lib/app');
+    await settle();
+    expect(options(form, 'path-head-phase')).toEqual(['', 'lernen', 'bau']);
+    choose(form.querySelector('#path-head-phase')!, 'lernen');
+    choose(form.querySelector('#path-head-plan')!, 'lib/two');
+    await settle();
+    expect(field(form, 'path-head-phase').value).toBe('');
+    // nothing chosen after that: the dropped stage must not be sent for the plan that does not name it
+    form.requestSubmit();
+    await vi.waitFor(() => expect(sentOps(m)).toEqual([{ op: 'path_set', id: 'lib/lua', patch: { plan: 'lib/two' }, if_match: 'e1' }]));
+  });
+
+  it('names plan and stage under the title and opens the plan; a finished plan stays named and offered', async () => {
+    const { m, page } = await show({ snapshot: HOSTS, doc: doc({ plan: 'lib/app', phase: 'lernen' }) });
+    const line = () => page.querySelector<HTMLElement>('[data-path-plan]')!;
+    expect(line().textContent!.replace(/\s+/g, ' ').trim()).toBe('Plan: App · Etappe lernen');
+    line().querySelector('button')!.click();
+    expect([m.app.view, m.app.planChoice]).toEqual(['plan', 'lib/app']);
+  });
+
+  it('keeps a plan and a stage it does not know as the file names them', async () => {
+    const { page } = await show({ snapshot: HOSTS, doc: doc({ plan: 'lib/gone', phase: 'alt' }) });
+    expect(page.querySelector('[data-path-plan] button')).toBeNull();
+    expect(page.querySelector('[data-path-plan]')!.textContent).toContain('lib/gone');
+    const form = await openForm(page);
+    expect([field(form, 'path-head-plan').value, field(form, 'path-head-phase').value]).toEqual(['lib/gone', 'alt']);
+  });
+
+  it('offers no plan to an engine without path_plan', async () => {
+    const { page } = await show({ capabilities: ['paths', 'path', 'path_set'] });
+    expect((await openForm(page)).querySelector('#path-head-plan')).toBeNull();
+    expect(page.querySelector('[data-path-plan]')).toBeNull();
   });
 
   it('offers nothing without the capability', async () => {
