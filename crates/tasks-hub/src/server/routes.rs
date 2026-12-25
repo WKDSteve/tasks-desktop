@@ -2881,6 +2881,7 @@ pub(super) async fn agent_send(State(st): State<Arc<Shared>>, body: Bytes) -> Re
         private: !rt.classes.allows(&area, crate::classes::Use::CloudRunner),
         choices: None,
         image: None,
+        model: None,
     };
     match intake.send(&job).await {
         Ok(answer) => (StatusCode::CREATED, axum::Json(answer)).into_response(),
@@ -3199,7 +3200,7 @@ async fn vault_choices(st: &Shared) -> Result<serde_json::Value, Response> {
 }
 
 /// The answer to the page when the job did not reach ai-desktop.
-fn agent_refusal(refusal: &crate::agent::Refusal) -> Response {
+pub(super) fn agent_refusal(refusal: &crate::agent::Refusal) -> Response {
     let status = if *refusal == crate::agent::Refusal::NotRunning {
         StatusCode::CONFLICT
     } else {
@@ -3271,6 +3272,7 @@ pub(super) async fn draft_send(State(st): State<Arc<Shared>>, body: Bytes) -> Re
         private: true,
         choices: Some(choices),
         image: None,
+        model: None,
     };
     match intake.send(&job).await {
         Ok(answer) => (StatusCode::CREATED, axum::Json(answer)).into_response(),
@@ -3636,6 +3638,7 @@ pub(super) async fn split_send(State(st): State<Arc<Shared>>, body: Bytes) -> Re
         private: !rt.classes.allows(&area, crate::classes::Use::CloudRunner),
         choices: None,
         image: None,
+        model: None,
     };
     match intake.send(&job).await {
         Ok(answer) => (StatusCode::CREATED, axum::Json(answer)).into_response(),
@@ -3851,6 +3854,7 @@ async fn path_send(st: &Arc<Shared>, what: PathJob, body: &Bytes) -> Response {
         private,
         choices: Some(built.choices),
         image: None,
+        model: None,
     };
     match intake.send(&job).await {
         Ok(answer) => (StatusCode::CREATED, axum::Json(answer)).into_response(),
@@ -3952,6 +3956,7 @@ pub(super) async fn badge_send(State(st): State<Arc<Shared>>, body: Bytes) -> Re
         private: true,
         choices: None,
         image: Some(json!({ "size": BADGE_SIZE, "style": "badge" })),
+        model: None,
     };
     match intake.send(&job).await {
         Ok(answer) => (StatusCode::CREATED, axum::Json(answer)).into_response(),

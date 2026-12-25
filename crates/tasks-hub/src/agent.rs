@@ -64,6 +64,42 @@ pub struct Job {
     /// For a job of the kind `image`: what to draw (`{ "size", "style" }`, `docs/JOBS.md` "Images" of ai-desktop).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<serde_json::Value>,
+    /// The model of the run; none: the one of the settings of ai-desktop. Set only for a job with text of a repository
+    /// (`agent_code`), which names a local one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+}
+
+/// A model that runs on this machine, as ai-desktop lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LocalModel {
+    pub id: String,
+    pub name: String,
+}
+
+/// The local models in the answer of `GET /models` of ai-desktop: the entries of the category `local` that are there. A
+/// model the person added (`custom`) says nothing of where it runs, so it is not one; neither is a cloud model.
+#[must_use]
+pub fn local_models(doc: &serde_json::Value) -> Vec<LocalModel> {
+    let plain = |text: &str| {
+        !text.trim().is_empty() && text.len() <= 200 && !text.chars().any(char::is_control)
+    };
+    doc["models"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter(|m| m["category"] == "local" && m["available"] != false)
+        .filter_map(|m| {
+            let id = m["id"].as_str().filter(|id| plain(id))?;
+            let name = m["name"].as_str().filter(|n| plain(n)).unwrap_or(id);
+            Some(LocalModel {
+                id: id.to_owned(),
+                name: name.to_owned(),
+            })
+        })
+        .take(100)
+        .collect()
 }
 
 /// The kind of a job that draws a picture from a short prompt (a badge).
@@ -205,6 +241,11 @@ pub trait JobIntake: Send + Sync {
         Box::pin(async { Err(Refusal::NotRunning) })
     }
 
+    /// The models that run on this machine (`GET /models` with the secret, [`local_models`]).
+    fn models<'a>(&'a self) -> BoxFuture<'a, Result<Vec<LocalModel>, Refusal>> {
+        Box::pin(async { Err(Refusal::NotRunning) })
+    }
+
     /// Takes the picture of an image job (`POST /jobs/<id>/image/accept` with the secret): ai-desktop hands over the
     /// bytes and deletes its file. Once only: a second call is refused (`409`). A picture nobody takes goes with its
     /// job (`discard`).
@@ -303,6 +344,13 @@ impl JobIntake for AiDesktop {
         Box::pin(async move {
             let (dir, record) = self.found().await?;
             ticket_at(record.port, &record.instance, &dir).await
+        })
+    }
+
+    fn models<'a>(&'a self) -> BoxFuture<'a, Result<Vec<LocalModel>, Refusal>> {
+        Box::pin(async move {
+            let (dir, record) = self.found().await?;
+            models_of(record.port, &record.instance, &dir).await
         })
     }
 
@@ -445,6 +493,34 @@ async fn job_of(
         .ok()
         .filter(serde_json::Value::is_object)
         .ok_or_else(|| Refusal::Failed("ai-desktop answered, but not with the job".to_owned()))
+}
+
+/// `GET /models` of the ai-desktop on `port`, with the secret of `dir`: only the local ones come out.
+async fn models_of(
+    port: u16,
+    instance: &str,
+    dir: &std::path::Path,
+) -> Result<Vec<LocalModel>, Refusal> {
+    same_instance(port, instance).await?;
+    let auth = format!("Bearer {}", secret_in(dir)?);
+    let reply = crate::client::request_with(
+        port,
+        "GET",
+        "/models",
+        &[("Authorization", auth.as_str())],
+        "",
+        JOB_READ,
+    )
+    .await
+    .map_err(|e| Refusal::Failed(e.to_string()))?;
+    if reply.status != 200 {
+        return Err(refused(&reply));
+    }
+    serde_json::from_str::<serde_json::Value>(&body_of(&reply))
+        .ok()
+        .filter(serde_json::Value::is_object)
+        .map(|doc| local_models(&doc))
+        .ok_or_else(|| Refusal::Failed("ai-desktop answered, but not with its models".to_owned()))
 }
 
 /// `POST /jobs/<id>/run` `{ "confirm_private": true }` with the secret of `dir`.
@@ -651,6 +727,7 @@ mod tests {
             private: false,
             choices: None,
             image: None,
+            model: None,
         }
     }
 
@@ -1213,5 +1290,30 @@ mod tests {
             );
         }
         assert!(seen.lock().unwrap().is_empty(), "nothing was asked");
+    }
+
+    #[test]
+    fn only_a_model_ai_desktop_lists_as_local_is_one() {
+        let doc = serde_json::json!({ "models": [
+            { "id": "qwen3:8b", "name": "Qwen 3", "category": "local", "available": true },
+            { "id": "plain", "category": "local" },
+            { "id": "gone", "category": "local", "available": false },
+            { "id": "claude-x", "category": "cloud", "provider": "anthropic", "available": true },
+            { "id": "mine", "category": "custom", "provider": "local", "available": true },
+            { "id": "bad\nid", "category": "local" },
+            { "category": "local" },
+        ] });
+        let ids: Vec<(String, String)> = local_models(&doc)
+            .into_iter()
+            .map(|m| (m.id, m.name))
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                ("qwen3:8b".to_owned(), "Qwen 3".to_owned()),
+                ("plain".to_owned(), "plain".to_owned())
+            ]
+        );
+        assert!(local_models(&serde_json::Value::Null).is_empty());
     }
 }

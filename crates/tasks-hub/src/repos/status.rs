@@ -497,6 +497,12 @@ pub struct Status {
 }
 
 impl Status {
+    /// The programs it asks, for another question about a repo (`agent_code`: is this file tracked).
+    #[must_use]
+    pub fn tools(&self) -> Arc<dyn Tools> {
+        Arc::clone(&self.tools)
+    }
+
     #[must_use]
     pub fn new(tools: Arc<dyn Tools>) -> Self {
         Self {

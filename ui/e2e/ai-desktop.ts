@@ -10,7 +10,7 @@ import { removeTree } from '../web/tmp.mjs';
  * given (`AI_DESKTOP_CONFIG_DIR`, see `env` in hub.ts), a server that answers `/health` and `/jobs` and keeps what came.
  * This process stands in for its pid, so the record counts as running. `config` is the config folder of the run.
  */
-export async function aiDesktopDoubleIn(config: string, jobs: (body: Record<string, unknown>, path: string) => { status: number; body: unknown }) {
+export async function aiDesktopDoubleIn(config: string, jobs: (body: Record<string, unknown>, path: string, method: string) => { status: number; body: unknown }) {
   const dir = join(config, '..', 'ai-desktop');
   mkdirSync(dir, { recursive: true });
   const secret = 'ab'.repeat(32);
@@ -22,7 +22,7 @@ export async function aiDesktopDoubleIn(config: string, jobs: (body: Record<stri
     req.on('end', () => {
       const body = text === '' ? {} : (JSON.parse(text) as Record<string, unknown>);
       seen.push({ path: req.url ?? '', headers: req.headers, body });
-      const answer = req.url === '/health' ? { status: 200, body: { app: 'ai-desktop', version: '0.1.0', instance } } : jobs(body, req.url ?? '');
+      const answer = req.url === '/health' ? { status: 200, body: { app: 'ai-desktop', version: '0.1.0', instance } } : jobs(body, req.url ?? '', req.method ?? '');
       res.writeHead(answer.status, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(answer.body));
     });

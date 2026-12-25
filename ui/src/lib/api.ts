@@ -392,6 +392,27 @@ export interface DocmapPlaces {
 }
 
 /** A task handed to an agent: the job ai-desktop made of it (`POST /api/tasks/agent`). */
+/** A file of a repository a task names (`agent_files`): it may go to a local model, or `why` it may not. */
+export interface AgentFile {
+  repo: string;
+  file: string;
+  ok: boolean;
+  bytes?: number;
+  sha256?: string;
+  why?: string;
+}
+export interface AgentFiles {
+  files: AgentFile[];
+  /** The models of ai-desktop that run on this machine; nothing else is offered. */
+  models: { id: string; name: string }[];
+  models_error?: string;
+}
+/** Where a hand-over with files stands. `left`: the job could not be put away in ai-desktop. */
+export type AgentCodeState =
+  | { status: 'running' }
+  | { status: 'done'; answer: string; cut: boolean; left: boolean }
+  | { status: 'failed'; error: string; left: boolean };
+
 export interface AgentJob {
   job_id: string;
   /** `prefilled`, `running` or `needs_confirmation` (a private area on a model that is not local). */
@@ -934,6 +955,25 @@ export class Hub extends HubClient<Snapshot> {
    */
   handToAgent(id: string, mode: 'prefill' | 'run', kind: AgentKind): Promise<AgentJob> {
     return this.postJson<AgentJob>('/api/tasks/agent', { id, mode, kind });
+  }
+
+  /** The files of repositories a task names and the local models; nothing is sent to a model by it. */
+  agentFiles(id: string): Promise<AgentFiles> {
+    return this.postJson<AgentFiles>('/api/tasks/agent_files', { id });
+  }
+
+  /** Hand a task and the chosen files to a local model; the hub refuses any other, and a file that changed since. */
+  sendAgentCode(id: string, model: string, files: { repo: string; file: string; sha256: string }[]): Promise<{ job_id: string }> {
+    return this.postJson<{ job_id: string }>('/api/tasks/agent_code', { id, model, files });
+  }
+
+  agentCodeResult(job: string): Promise<AgentCodeState> {
+    return this.postJson<AgentCodeState>('/api/tasks/agent_code_result', { job });
+  }
+
+  /** Put such a job away (a running one ends). */
+  async dropAgentCode(job: string): Promise<void> {
+    await this.postJson<unknown>('/api/tasks/agent_code_drop', { job });
   }
 
   /**

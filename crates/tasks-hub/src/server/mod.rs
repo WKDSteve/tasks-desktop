@@ -56,6 +56,7 @@ use crate::usage::UsageLog;
 use crate::watch::{self as fswatch, Hint};
 use appkit_hub::streams::StreamCounter;
 
+mod agent_code;
 mod answer;
 mod assets;
 mod badge;
@@ -99,6 +100,7 @@ pub use appkit_hub::{
     VaultList,
 };
 
+use self::agent_code::CodeJobs;
 use self::answer::*;
 use self::check::*;
 use self::events::*;
@@ -292,6 +294,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         upload_engine,
         repos,
         repo_status,
+        code_jobs: CodeJobs::default(),
         vault_sync,
         calendars,
         time_export,
@@ -604,6 +607,23 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(
             &r("agent_result"),
             post(agent_result).layer(DefaultBodyLimit::max(small)),
+        )
+        // Files of repositories for a local model: which there are, the hand-over, the answer, and to put it away.
+        .route(
+            &r("agent_files"),
+            post(self::agent_code::files).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("agent_code"),
+            post(self::agent_code::send).layer(DefaultBodyLimit::max(self::agent_code::MAX_ASK)),
+        )
+        .route(
+            &r("agent_code_result"),
+            post(self::agent_code::result).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("agent_code_drop"),
+            post(self::agent_code::drop_job).layer(DefaultBodyLimit::max(small)),
         )
         // The one-time ticket that signs the dashboard of ai-desktop in (the page puts it into the fragment of the address).
         .route(
@@ -958,6 +978,7 @@ mod tests {
                 mail_account: None,
                 meetings: None,
                 repo_status: None,
+                code_jobs: CodeJobs::default(),
                 vault_sync: None,
             },
         ))
