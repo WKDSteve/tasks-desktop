@@ -5,7 +5,7 @@
   // page nobody plays anything on never gets this chunk.
   import VideoFloat from 'appkit-ui/VideoFloat.svelte';
   import { sourceHolder } from 'appkit-ui/video-source';
-  import { videoFloatLabels } from 'appkit-ui/video-time';
+  import { stampLink, videoFloatLabels } from 'appkit-ui/video-time';
   import { untrack } from 'svelte';
   import type { AssetOwner } from '../lib/api';
   import type { App } from '../lib/app.svelte';
@@ -14,6 +14,7 @@
   import { chaptersFor, type ShownChapter } from '../lib/chapters';
   import { readRecording, RecordingError } from '../lib/recordingRead';
   import { isSound, recordingName, type RecordingAsk } from '../lib/recordings';
+  import { insertAtPlace, rememberWritePlace } from '../lib/writePlace';
 
   let {
     app,
@@ -95,6 +96,30 @@
     return () => stop.abort();
   });
 
+  // "Insert timestamp": a link to the running second goes into the text the person writes in, at the caret; saving it
+  // is that field's own way (through the engine, as every change). The field is one of the container the player stands
+  // in (its page, its detail), the one that last had the focus: a press of the button takes the focus from it. Without
+  // such a field the player says so. A recording whose name the reader would not take back gets no button: a link
+  // nobody can open is never offered.
+  let anchor: HTMLElement | undefined = $state();
+  let places: ReturnType<typeof rememberWritePlace> | null = null;
+  $effect(() => {
+    const root = anchor?.parentElement;
+    if (!root || file === null) return;
+    const remembered = rememberWritePlace(root, (el) => el.closest('[data-video-float]') !== null);
+    places = remembered;
+    return () => {
+      remembered.stop();
+      places = null;
+    };
+  });
+  const linkable = $derived(file !== null && stampLink(file, 0) !== null);
+  function insertStamp(seconds: number): void {
+    const link = file === null ? null : stampLink(file, seconds);
+    const field = places?.current() ?? null;
+    if (link === null || field === null || !insertAtPlace(field, link)) app.say('error', 'recording.stamp.no_place');
+  }
+
   // The same place asked a second time while it plays: the second it names is the same, so the window is led.
   $effect(() => {
     const ask = place?.ask ?? 0;
@@ -112,6 +137,7 @@
   });
 </script>
 
+<span hidden bind:this={anchor}></span>
 <VideoFloat
   bind:this={player}
   open={place !== null}
@@ -124,6 +150,7 @@
   {labels}
   sound={place !== null && isSound(place.file)}
   {onclose}
+  oninsertstamp={linkable ? insertStamp : undefined}
   float={floating}
   floatParams={{ kind: 'recording', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
 />

@@ -1326,6 +1326,7 @@ const viewsDe: Record<ViewKey, string> = {
   'recording.forbidden': 'Dieses Gerät darf keine Aufnahmen abspielen.',
   'recording.changed': 'Die Aufnahme {file} wurde geändert, während sie gelesen wurde. Öffne sie noch einmal.',
   'recording.failed': 'Die Aufnahme {file} ließ sich nicht lesen.',
+  'recording.stamp.no_place': 'Klicke zuerst in den Text, den du schreibst: die Zeitmarke kommt an die Schreibstelle.',
   'recording.too_large': 'Die Aufnahme {file} ist zu groß, um sie in der Seite abzuspielen. Öffne die Datei selbst.',
   'meeting.documents.add': 'Link oder Pfad',
   'meeting.documents.add_button': 'Hinzufügen',

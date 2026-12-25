@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { insertAtPlace, rememberWritePlace } from './writePlace';
+
+afterEach(() => document.body.replaceChildren());
+
+function page(): { root: HTMLElement; a: HTMLTextAreaElement; b: HTMLTextAreaElement; search: HTMLInputElement; own: HTMLTextAreaElement; outside: HTMLTextAreaElement } {
+  document.body.innerHTML =
+    '<textarea id="outside"></textarea><div id="root"><textarea id="a"></textarea><textarea id="b"></textarea><input id="search"><div data-own><textarea id="own"></textarea><button id="go">go</button></div></div>';
+  const q = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  return { root: q('root'), a: q('a'), b: q('b'), search: q('search'), own: q('own'), outside: q('outside') };
+}
+const skip = (el: Element) => el.closest('[data-own]') !== null;
+
+describe('the place somebody writes at', () => {
+  it('is the text field within the root that last had the focus, not a field of another kind, of the asker or outside', () => {
+    const { root, a, b, search, own, outside } = page();
+    const place = rememberWritePlace(root, skip);
+    expect(place.current()).toBeNull();
+    a.focus();
+    expect(place.current()).toBe(a);
+    b.focus();
+    search.focus();
+    own.focus();
+    outside.focus();
+    document.getElementById('go')!.focus();
+    expect(place.current()).toBe(b);
+    place.stop();
+    expect(place.current()).toBeNull();
+  });
+
+  it('knows a field that had the focus before the listening began', () => {
+    const { root, a } = page();
+    a.focus();
+    expect(rememberWritePlace(root, skip).current()).toBe(a);
+  });
+
+  it('is none once the field is gone, read-only or disabled', () => {
+    const { root, a, b } = page();
+    const place = rememberWritePlace(root, skip);
+    a.focus();
+    a.readOnly = true;
+    expect(place.current()).toBeNull();
+    a.readOnly = false;
+    a.disabled = true;
+    expect(place.current()).toBeNull();
+    b.focus();
+    b.remove();
+    expect(place.current()).toBeNull();
+  });
+});
+
+describe('text put at the place', () => {
+  function field(value: string, from: number, to = from): HTMLTextAreaElement {
+    const f = document.createElement('textarea');
+    document.body.append(f);
+    f.value = value;
+    f.setSelectionRange(from, to);
+    return f;
+  }
+
+  it('goes to the caret, over what is selected, with a blank where it would touch a word, and tells the page', () => {
+    const heard: string[] = [];
+    const f = field('We agreed. Next', 10);
+    f.addEventListener('input', () => heard.push(f.value));
+    expect(insertAtPlace(f, '[05:12](a.webm#t=312)')).toBe(true);
+    expect(f.value).toBe('We agreed. [05:12](a.webm#t=312) Next');
+    expect(heard).toEqual([f.value]);
+    expect(document.activeElement).toBe(f);
+    // the caret stands behind the link
+    expect(f.selectionStart).toBe('We agreed. [05:12](a.webm#t=312)'.length);
+
+    const g = field('at XX.', 3, 5);
+    insertAtPlace(g, '[00:07](a.webm#t=7)');
+    expect(g.value).toBe('at [00:07](a.webm#t=7).');
+
+    const empty = field('', 0);
+    insertAtPlace(empty, '[00:07](a.webm#t=7)');
+    expect(empty.value).toBe('[00:07](a.webm#t=7)');
+  });
+
+  it('changes nothing in a field that takes no text', () => {
+    const f = field('kept', 4);
+    f.readOnly = true;
+    expect(insertAtPlace(f, 'x')).toBe(false);
+    expect(f.value).toBe('kept');
+  });
+});

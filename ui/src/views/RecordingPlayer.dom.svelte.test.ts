@@ -5,6 +5,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { make } from '../lib/appDouble';
+import { translate } from '../lib/i18n';
 import type { RecordingAsk } from '../lib/recordings';
 import RecordingPlayer from './RecordingPlayer.svelte';
 
@@ -191,6 +192,41 @@ describe('the player of a recording in a DOM', () => {
       await settle();
       expect(made.hub.chaptersCalls).toEqual([]);
       expect(video()?.getAttribute('src')).toBe('blob:test/1');
+    });
+  });
+  describe('insert timestamp', () => {
+    const stamp = () => target.querySelector<HTMLButtonElement>('[data-video-stamp]');
+
+    it('puts a link to the running second into the text field of the container that last had the focus', async () => {
+      const field = document.createElement('textarea');
+      target.append(field);
+      made.hub.mediaAnswers.set('assets/videos/weekly call.webm', new Blob(['0123'], { type: 'video/webm' }));
+      show({ file: 'assets/videos/weekly call.webm', start: 0, ask: 1 });
+      await settle();
+      // nothing to write into yet: the player says so, and nothing is changed
+      stamp()!.click();
+      flushSync();
+      expect(made.app.toast).toEqual({ kind: 'error', text: translate(made.app.lang, 'recording.stamp.no_place') });
+      made.app.toast = null;
+
+      field.value = 'Agreed here';
+      field.focus();
+      field.setSelectionRange(6, 6);
+      Object.defineProperty(video()!, 'currentTime', { value: 312.7, configurable: true });
+      stamp()!.focus();
+      stamp()!.click();
+      flushSync();
+      expect(field.value).toBe('Agreed [05:12](assets/videos/weekly%20call.webm#t=312) here');
+      expect(document.activeElement).toBe(field);
+      expect(made.app.toast).toBeNull();
+    });
+
+    it('is not offered for a recording whose name a link cannot carry', async () => {
+      made.hub.mediaAnswers.set('assets/videos/a%20b.webm', new Blob(['0123'], { type: 'video/webm' }));
+      show({ file: 'assets/videos/a%20b.webm', start: 0, ask: 1 });
+      await settle();
+      expect(video()).not.toBeNull();
+      expect(stamp()).toBeNull();
     });
   });
 });
