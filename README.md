@@ -339,7 +339,8 @@ released areas alone and cut), the meetings (`meetings`,
 `meeting`, cut by the class of their area; a line of the minutes is written with `meeting_capture`), the reports and
 reference works of the released areas (`reports`, `report`, `report_named_by` with released documents and tasks
 alone, without files, rules, commits and references into another
-area) and the milestone a notice names (`milestone`, its released members by name, any other as `hidden` with its state; its `## Verlauf` stays
+area), the working order of a released area (`work_order`, read only: what a task waits for in another area is said
+without its name) and the milestone a notice names (`milestone`, its released members by name, any other as `hidden` with its state; its `## Verlauf` stays
 on the PC). Everything else, the choice of vault among it, answers a phone `403 not_for_devices`.
 
 The hub also cuts what these routes tell a phone (`MOB-02`, the hub cuts, never the phone): only the areas of the

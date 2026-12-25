@@ -605,6 +605,55 @@ pub(crate) fn reports(classes: &AreaPolicy, doc: &Value) -> Value {
     Value::Object(out)
 }
 
+/// `tasks.work_order` for a phone: the tasks of released areas in the engine's order, each with the reason of its place,
+/// and those that cannot be started with the code of the reason. The engine's words of a held task name what it waits
+/// for, so they stay on the PC: `waits_for` keeps the released ids, `hidden` says that there is another. The words of a
+/// place name no task today; one that holds a `/` (an id, a path) is not given.
+pub(crate) fn work_order(classes: &AreaPolicy, doc: &Value) -> Value {
+    let given = |list: &Value| -> Vec<Value> {
+        list.as_array()
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .filter(|e| e["id"].as_str().is_some_and(|id| released_id(classes, id)))
+            .cloned()
+            .collect()
+    };
+    let mut out = copy(doc, HEAD_FIELDS);
+    out.extend(copy(doc, &["area", "variant"]));
+    let entries = given(&doc["entries"])
+        .iter()
+        .map(|e| {
+            let mut entry = copy(e, &["id"]);
+            if let Some(why) = e["why"].as_str().filter(|why| !why.contains('/')) {
+                entry.insert("why".to_owned(), Value::from(why));
+            }
+            Value::Object(entry)
+        })
+        .collect();
+    out.insert("entries".to_owned(), Value::Array(entries));
+    let held = given(&doc["held"])
+        .iter()
+        .map(|e| {
+            let mut entry = copy(e, &["id", "code"]);
+            if let Some(all) = e["waits_for"].as_array() {
+                let kept = ids(classes, &e["waits_for"]);
+                let hidden = kept.as_array().is_none_or(|k| k.len() < all.len());
+                entry.insert("waits_for".to_owned(), kept);
+                if hidden {
+                    entry.insert("hidden".to_owned(), Value::Bool(true));
+                }
+            }
+            Value::Object(entry)
+        })
+        .collect();
+    out.insert("held".to_owned(), Value::Array(held));
+    let partial = doc["incomplete"]
+        .as_array()
+        .is_some_and(|list| !list.is_empty());
+    out.insert("partial".to_owned(), Value::Bool(partial));
+    Value::Object(out)
+}
+
 /// `tasks.report` for a phone, or `None` (the hub answers `not_found`) when it is not of a released area. Of its table
 /// of references only the tasks and reports of released areas: the table names ids of every area, and says of each that
 /// it exists. A file, a rule or a commit leads nowhere on a phone. The text is the report's own, as the text of a task.

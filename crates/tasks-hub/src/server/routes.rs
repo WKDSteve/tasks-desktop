@@ -1956,21 +1956,34 @@ pub(super) async fn waits(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
 
 /// `GET /api/tasks/work_order?area=&variant=&first_plan=&actor=`: the open tasks of an area (or area group) in the
 /// order to work through them, each with the reason for its place, and apart what cannot be started (capability
-/// `work_order`). A read: the order is the engine's, computed on each call and stored nowhere.
+/// `work_order`). A read: the order is the engine's, computed on each call and stored nowhere. A phone asks for a
+/// released area and a variant only, and gets the answer cut (`device_cut::work_order`).
 pub(super) async fn work_order(
     State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
     RawQuery(query): RawQuery,
 ) -> Response {
-    let params = match parse_query(
-        query.as_deref(),
-        &["area", "variant", "first_plan", "actor"],
-    ) {
+    let device = is_device(caller.as_deref());
+    let known: &[&str] = if device {
+        &["area", "variant"]
+    } else {
+        &["area", "variant", "first_plan", "actor"]
+    };
+    let params = match parse_query(query.as_deref(), known) {
         Ok(p) => p,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
     };
     let bad = |why: &'static str| error_body(StatusCode::BAD_REQUEST, "bad_query", why);
     let mut request = serde_json::Map::new();
     match params.get("area") {
+        // An area a phone may not see is not there, and the engine is not asked.
+        Some(area)
+            if device
+                && crate::config::valid_area_name(area).is_ok()
+                && !device_cut::released(&st.rt().classes, area) =>
+        {
+            return not_found();
+        }
         Some(area) if crate::config::valid_area_name(area).is_ok() => {
             request.insert("area".to_owned(), json!(area));
         }
@@ -1996,7 +2009,12 @@ pub(super) async fn work_order(
         request.insert("actor".to_owned(), json!(actor));
     }
     let request = serde_json::Value::Object(request);
-    match ask(&st, Calls::WorkOrder, Some(&request)).await {
+    match ask_as(&st, device, Calls::WorkOrder, Some(&request)).await {
+        Ok(reply) if device => {
+            let doc = serde_json::from_str::<serde_json::Value>(&reply.text).unwrap_or_default();
+            let cut = device_cut::work_order(&st.rt().classes, &doc);
+            json_response(StatusCode::OK, cut.to_string(), None)
+        }
         Ok(reply) => json_response(StatusCode::OK, reply.text, None),
         Err(response) => response,
     }
@@ -4369,6 +4387,8 @@ pub(super) fn guard_rules() -> GuardRules {
     .with_device_route(crate::IDENTITY.route("reports"), Level::Read)
     .with_device_route(crate::IDENTITY.route("report"), Level::Read)
     .with_device_route(crate::IDENTITY.route("report_named_by"), Level::Read)
+    // The working order of a released area, cut (`device_cut::work_order`): read only. `reorder` is not for devices.
+    .with_device_route(crate::IDENTITY.route("work_order"), Level::Read)
     // The milestone a notice `milestone` names, of a released area, cut (`device_cut::milestone`).
     .with_device_route(crate::IDENTITY.route("milestone"), Level::Read)
     // The page Lernen of the phone: the next steps and the series of the released areas (`learn::read_for`).

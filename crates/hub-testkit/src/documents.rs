@@ -26,7 +26,8 @@
 //! * `agent_answer`: one section `## Prüfung` whose text is the `output` it was given, and a follow-up when the output
 //!   says `follow-up`; an output `broken` is refused (`invalid_argument`);
 //! * `.fake-calls-areas`, `.fake-calls-next`, `.fake-calls-contacts`, `.fake-calls-finished`, `.fake-calls-time_stats`,
-//!   `.fake-calls-time_by_path`, `.fake-calls-time_type_list`, `.fake-calls-time_entries`, `.fake-calls-reports`, `.fake-calls-report`:
+//!   `.fake-calls-time_by_path`, `.fake-calls-time_type_list`, `.fake-calls-time_entries`, `.fake-calls-reports`, `.fake-calls-report`,
+//!   `.fake-calls-work_order`:
 //!   every question of that name is counted, one line each with what it was asked (only in a vault with `.fake-n`);
 //! * `.fake-check-ms`, `.fake-check-done`, `.fake-check-fail`: a `check` takes that long, leaves a
 //!   note when it ran to its end, or fails;
@@ -121,6 +122,7 @@ fn tasks_before(call: &Call<'_>) {
             | "time_type_list"
             | "time_entries"
             | "done_preview"
+            | "work_order"
     ) && state(base).is_some()
         && let Ok(mut calls) = std::fs::OpenOptions::new()
             .create(true)
