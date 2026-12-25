@@ -99,6 +99,8 @@
   let editing = $state<{ id: string; kind: EditKind; state?: PointState; missing: boolean } | null>(null);
   // The point whose task float is open (by its name, so that a read after a change keeps it).
   let exercising = $state<string | null>(null);
+  // Counts the openings: the same point opened again gets a float of its own, not the one that is just closing.
+  let exerciseTurn = $state(0);
   // The form of the levels of the open path (loaded when first opened; PathLevels.svelte).
   let editingLevels = $state(false);
   let editingHead = $state(false);
@@ -433,6 +435,7 @@
     const had = document.activeElement;
     exerciseOpener = had instanceof HTMLElement && had !== document.body ? had : null;
     exercising = idOf(node);
+    exerciseTurn += 1;
   }
   /** The float closes: the focus goes back to what opened it, else to the point's menu or mark, never to the page. */
   async function closeExercise(): Promise<void> {
@@ -1029,22 +1032,24 @@
 
           {#if exerciseNode}
             {@const node = exerciseNode}
-            <Lazy
-              {app}
-              load={() => import('./PathExercise.svelte')}
-              extra={{
-                label: shownLabel(node),
-                note: node.note,
-                pointState: node.state,
-                stateWord: stateWord(node.derived),
-                marking: isMarkable(node) && node.state !== undefined,
-                writable: writesNotes,
-                busy,
-                act: (action: ExerciseAction) => writeResult(node, action),
-                onclose: () => void closeExercise(),
-              }}
-              onfailed={() => (exercising = null)}
-            />
+            {#key exerciseTurn}
+              <Lazy
+                {app}
+                load={() => import('./PathExercise.svelte')}
+                extra={{
+                  label: shownLabel(node),
+                  note: node.note,
+                  pointState: node.state,
+                  stateWord: stateWord(node.derived),
+                  marking: isMarkable(node) && node.state !== undefined,
+                  writable: writesNotes,
+                  busy,
+                  act: (action: ExerciseAction) => writeResult(node, action),
+                  onclose: () => void closeExercise(),
+                }}
+                onfailed={() => (exercising = null)}
+              />
+            {/key}
           {/if}
 
           <ul class="tree" aria-label={t('paths.tree', { title })}>
