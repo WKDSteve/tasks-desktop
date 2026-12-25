@@ -31,10 +31,11 @@ function entry(slug: string, tags: string[]): ChecklistEntry {
 let mounted: ReturnType<typeof mount>[] = [];
 let made: Made | undefined;
 
+/** The clock of the test stands still and is moved here, never by the real one: a busy machine makes no case longer. */
 async function settle(): Promise<void> {
   for (let i = 0; i < 8; i += 1) {
     await tick();
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.advanceTimersByTimeAsync(20);
     flushSync();
   }
 }
@@ -74,7 +75,7 @@ function type(input: HTMLInputElement | HTMLTextAreaElement, value: string): voi
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
 
 afterEach(() => {

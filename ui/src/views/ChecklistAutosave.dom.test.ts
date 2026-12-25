@@ -35,10 +35,12 @@ function entry(slug: string, more: Partial<ChecklistEntry> = {}): ChecklistEntry
 let mounted: ReturnType<typeof mount>[] = [];
 let made: Made | undefined;
 
+/** What is under way comes to its end. The clock of the test stands still and is moved here, never by the real one: a
+ *  busy machine makes no case longer and none run into its time limit. */
 async function settle(): Promise<void> {
   for (let i = 0; i < 8; i += 1) {
     await tick();
-    await new Promise((r) => setTimeout(r, 0));
+    await vi.advanceTimersByTimeAsync(20);
     flushSync();
   }
 }
@@ -116,7 +118,7 @@ function type(input: HTMLInputElement | HTMLTextAreaElement, value: string): voi
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
 
 afterEach(() => {
