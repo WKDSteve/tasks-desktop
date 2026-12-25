@@ -218,7 +218,7 @@
   // ── dragging a row by its grip ─────────────────────────────────────────
   // One pointer is followed (a second touch starts nothing); the row stays in its slot and a line marks where it would
   // go; the list is changed once, on release, by the engine's answer. Escape and a lost pointer cancel.
-  let drag = $state<{ id: string; pointer: number; slot: number | null; startY: number; moved: boolean }>();
+  let drag = $state<{ id: string; pointer: number; target: Target | null; startY: number; moved: boolean }>();
   let list = $state<HTMLOListElement | null>(null);
   let markerTop = $state(0);
   let lastY = 0;
@@ -231,15 +231,42 @@
     if (!drag || !list) return;
     const rects = rowsOf().map((row) => row.getBoundingClientRect());
     const slot = slotOf(rects.map((r) => r.top + r.height / 2), y);
-    const target = dropTarget(ids, drag.id, slot);
-    drag.slot = target ? slot : null;
-    if (!target) return;
+    // What is kept is the row the line stands at, not its number: the list may be another one on release.
+    drag.target = dropTarget(ids, drag.id, slot);
+    mark();
+  }
+
+  /** Put the line at the edge of the row the drag aims at, as the list stands now. */
+  function mark(): void {
+    const target = drag?.target;
+    if (!target || !list) return;
+    const rows = rowsOf();
+    const at = rows.findIndex((row) => row.dataset['id'] === target.id);
+    if (at < 0) return;
+    const slot = target.place === 'before' ? at : at + 1;
     const box = list.getBoundingClientRect();
-    const above = rects[slot - 1];
-    const below = rects[slot];
+    const above = rows[slot - 1]?.getBoundingClientRect();
+    const below = rows[slot]?.getBoundingClientRect();
     const edge = above && below ? (above.bottom + below.top) / 2 : below ? below.top : (above?.bottom ?? box.top);
     markerTop = edge - box.top;
   }
+
+  // A new list while a row is held (another session wrote): the line follows its row; a held row that left the list
+  // ends the drag, and so does a row to aim at that left - the pointer finds a new one with its next move.
+  $effect(() => {
+    const now = ids;
+    untrack(() => {
+      if (!drag) return;
+      if (!now.includes(drag.id)) {
+        const title = titleOf(drag.id);
+        endDrag(true);
+        note = { kind: 'kept', text: t('workorder.gone', { title }) };
+        return;
+      }
+      if (drag.target && !now.includes(drag.target.id)) drag.target = null;
+      void tick().then(mark);
+    });
+  });
 
   /** While the pointer is near the top or bottom of what scrolls, scroll it, and find the place again. */
   function autoScroll(): void {
@@ -270,7 +297,7 @@
     if (app.refusesKeyWrite()) return;
     const grip = event.currentTarget as HTMLElement;
     grip.setPointerCapture(event.pointerId);
-    drag = { id, pointer: event.pointerId, slot: null, startY: event.clientY, moved: false };
+    drag = { id, pointer: event.pointerId, target: null, startY: event.clientY, moved: false };
     note = null;
     pending = null;
     lastY = event.clientY;
@@ -297,8 +324,7 @@
       note = { kind: 'ok', text: t('workorder.cancelled') };
       return;
     }
-    const target = was.slot === null ? null : dropTarget(ids, was.id, was.slot);
-    if (target) void move(was.id, target, 'grip');
+    if (was.target && ids.includes(was.id) && ids.includes(was.target.id)) void move(was.id, was.target, 'grip');
   }
 
   function gripUp(event: PointerEvent): void {
@@ -380,6 +406,12 @@
     {#if (doc.incomplete?.length ?? 0) > 0}
       <p class="fixed">{t('workorder.incomplete', { n: doc.incomplete.length })}</p>
     {/if}
+    {#if problem !== null}
+      <p class="stale" role="alert" data-workorder-stale>{t('workorder.stale', { message: problem })}</p>
+    {/if}
+    {#if canMove && entries.length > 1}
+      <p class="fixed" id="workorder-grip-hint">{t('workorder.grip.hint')}</p>
+    {/if}
     <div class="said" role="status" aria-live="polite" data-workorder-note={note?.kind ?? ''}>
       {#if note}<p class={note.kind}>{note.text}</p>{/if}
     </div>
@@ -407,7 +439,7 @@
                 class="grip"
                 data-control="grip"
                 aria-label={t('workorder.grip', { title, n: i + 1, total: entries.length })}
-                data-hint={t('workorder.grip.hint')}
+                aria-describedby="workorder-grip-hint"
                 aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                 disabled={busy}
                 onpointerdown={(e) => gripDown(e, entry.id)}
@@ -457,7 +489,7 @@
             {/if}
           </li>
         {/each}
-        {#if drag && drag.slot !== null}
+        {#if drag && drag.target !== null}
           <li class="marker" aria-hidden="true" style:top="{markerTop}px" data-workorder-marker></li>
         {/if}
       </ol>
@@ -589,6 +621,14 @@
     border-radius: var(--radius);
     background: var(--surface-2);
     border-inline-start: 3px solid var(--ok);
+    font-size: 0.9rem;
+  }
+  .stale {
+    margin: 0;
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--warn);
+    border-radius: var(--radius);
+    background: var(--surface-2);
     font-size: 0.9rem;
   }
   .said p.kept,
