@@ -70,6 +70,8 @@ These are the commands of every hub app of the family (`hub-desktop`, `rules-des
 `open --launch` still works and does what `open` does. The commands of tasks-desktop itself:
 
 ```
+tasks-hub setup                       ask the questions of the first start (vault, installation),
+                                      then start the hub and open the page
 tasks-hub serve [--port 1024-65535]   run the hub until Ctrl-C
 tasks-hub start [--open]               run the hub in the background (no window; log: hub.log
                                       in the config folder); --open also opens the browser.
@@ -80,7 +82,7 @@ tasks-hub autostart on|off|status     start the hub with your login, also in Opt
                                       of hub-desktop; all three show the same: while hub-desktop starts with your
                                       login it starts the hub (start_with_hub), otherwise the hub's own entry
                                       (Windows: Run key; Linux: autostart entry; macOS: launch agent)
-tasks-hub install [--autostart] [--shortcut]
+tasks-hub install [--autostart] [--shortcut] [--open] [--no-path]
                                       copy the program to a fixed place (Windows:
                                       %LOCALAPPDATA%\tasks-desktop\bin; elsewhere:
                                       tasks-desktop/bin in $XDG_DATA_HOME or ~/.local/share),
@@ -99,6 +101,15 @@ tasks-hub open --phone [--no-window]  a pairing link for a phone through Tailsca
 tasks-hub open --intent               the page in the browser at "Paste an intent" (another app handed one over)
 tasks-hub open --task <area/slug>     the page in the browser at that task
 tasks-hub usage [--days=14]           on how many of the last days the interface was opened
+tasks-hub devices [revoke <id> | level <id> read|create|change|trigger]
+                                      the paired phones: list, revoke, set what one may do
+tasks-hub phone export <file>         what a paired phone is given, as a read-only file
+tasks-hub time export [<file.ics>] [--calendar=work|study|meetings|tasks] [--titles=busy|full]
+                                      write one calendar as a file another program subscribes to
+tasks-hub testing link <link> | unlink
+                                      pair this hub with the testing hub, or forget the pairing
+tasks-hub areas propose [--private=a,b] [--write] | check
+                                      propose a data class for every area, or list areas without one
 ```
 
 ## In the browser, without installing
@@ -1009,6 +1020,7 @@ your vault and prints a report. The numbers of this machine and how to read them
 
 ```
 crates/tasks-hub/   the routes, the engine calls and the program of the tasks hub (lib + bin)
+crates/tasks-app/   the window of its own (Tauri) around the page of the hub
 crates/hub-testkit/ the fake tasks engine and the tests that need a process or a socket
 e2e/fixture/vault   synthetic vault (no real data), made by tools/make-fixture-vault.lua
 docs/SECURITY.md    what the server checks, and what it does not
@@ -1573,7 +1585,7 @@ focus back. The numbers of the overview on the Today page (ready, doing, blocked
   To have them in the classic Outlook (**not yet checked with a real Outlook**), switch the address of a calendar on, copy
   it, and add it under *File › Account Settings › Account Settings › Internet Calendars › New*; do the same for each one.
 - **Mail account.** Options › *Mail account ...* sets up the SMTP server the hub sends mail through: server, connection (STARTTLS, mostly port 587, or TLS from the start, mostly port 465; never without TLS, and the certificate is checked), user name, sender address and password. The settings go into `config.json` as `mail`; the password only into the keyring of the system (the Credential Manager on Windows, the login keychain on macOS; elsewhere the dialog says that the hub cannot keep one). It is never shown again: the dialog says whether one is set, an empty field keeps it, *Delete the password* and *Remove the account* take it away. A hub without an account never asks the keyring. Each mail goes to one address, at most 60 in an hour, and a failure is one line without the server's address, the user name or the password.
-- **Notice on this PC.** Options › *Messages ...* › *Notice on this PC for due reminders* (off at first) tells a due reminder with a notice of the system (popup and the system's sound) while a page is open: one with a time of day (`remind_at`) at its minute (late until the end of the day), the others together in one notice from 08:00 on, each reminder once a day (what was told is kept in the browser's storage, so a page opened again does not tell it twice). The browser asks for the permission when it is switched on; if it is refused the switch stays off and a message says where to allow it. It is the page's own channel: nothing leaves the PC, so the class of an area does not matter here, and it does not replace the hub's Web Push, the only way to a phone. A page that is closed tells nothing (a notice from the hub itself, without a page, is the tray in `tasks-app-tauri-huelle`). A click on the notice opens *Reminders*.
+- **Notice on this PC.** Options › *Messages ...* › *Notice on this PC for due reminders* (off at first) tells a due reminder with a notice of the system (popup and the system's sound) while a page is open: one with a time of day (`remind_at`) at its minute (late until the end of the day), the others together in one notice from 08:00 on, each reminder once a day (what was told is kept in the browser's storage, so a page opened again does not tell it twice). The browser asks for the permission when it is switched on; if it is refused the switch stays off and a message says where to allow it. It is the page's own channel: nothing leaves the PC, so the class of an area does not matter here, and it does not replace the hub's Web Push, the only way to a phone. A page that is closed tells nothing (without a page there is only the number on the tray symbol of `tasks-app`). A click on the notice opens *Reminders*.
 - **Repo tiles.** The tab *Repos* (`g r`, the menu View › Repos, or the palette) is a page of favourites: your repositories as tiles in groups under titles of your own. *New group* makes one (rename it, move it up or down, delete it after a question: its tiles stay in the other groups that hold them); *Add the repo* takes a folder (typed, picked from the folders below `REPOS_DIR` that the field suggests by name, or *Choose a folder ...* with the dialog of the system), names the tile after the folder unless you give a name, and puts it into a group. A tile shows the logo or icon of its repo (`logo.*` or `icon.*` in the root, `assets/`, `docs/` or `.github/`, then `favicon.*`, last the first image of the README), else the first letter of its name. A click on a tile opens the tasks of its area (the area of the same name as the folder, or the one whose `repo` in `areas.json` it is); its menu (*⋯*) renames it, copies it into another group, takes it out of one, deletes it everywhere, or opens its folder or Neovim in it on the machine of the hub. The mouse drags a tile to another place or group, a finger by its grip, and `Shift` with the arrow keys moves the tile under the cursor (left and right in its row, up and down into the row above or below). The tiles are of this device: the hub keeps them in `repos.json` (see Settings) and never sends a path to the page.
 
 ## Build
@@ -1618,7 +1630,7 @@ chooses the one that is read), `active` (the name of that one), `nvim`,
 `engine_dir`, `lib_dir`, `extra_areas`, `attach_dirs` (the folders *Image > From the clipboard of the hub* takes the newest screenshot from
 when the clipboard holds no image, at most 8 absolute paths; none: only the clipboard; a change takes effect when the
 hub starts again), `page_in_browser` (`true`: open the page in the browser although the shell is installed beside the hub,
-and start no tray with the login; the way back, see "The window of its own") and `port`. Unknown keys are refused.
+and start no tray with the login; the way back, see "The window of its own") and `port`. It also holds `keep_running`, `upload_max_mb`, `reminders`, `meetings`, `engine_vars`, and what the page writes: `mail`, `calendars`, `time_export`, `time_export_calendars`, `time_feed`, `time_feed_calendars`. Unknown keys are refused.
 Every path falls back to an environment variable (`TASKS_VAULT`,
 `TASKS_NVIM`, `TASKS_ENGINE_DIR`, `LIB_NVIM_DIR`, and `TASKS_DESKTOP_PORT`
 for the port) and then to a search; a value that is set decides, a wrong one
