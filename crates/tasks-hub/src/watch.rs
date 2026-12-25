@@ -205,11 +205,22 @@ pub fn hint_for(event: &Event, bases: &[PathBuf]) -> Option<Hint> {
 /// store tells nobody. The hub tells it as an event of its own.
 #[must_use]
 pub fn backlog(relative: &Path, entry: impl FnOnce() -> Entry) -> bool {
-    // What sits in `Backlog/FEATURES|TASKS`, not those folders themselves; `relevant` decides the rest.
-    let mut parts = relative.components().skip(1);
-    parts.next().is_some_and(|c| c.as_os_str() == "Backlog")
-        && parts.nth(1).is_some()
-        && relevant(relative, entry)
+    // What sits in `Backlog/FEATURES|TASKS`, and those folders themselves when they come or go; `relevant` decides the
+    // rest.
+    let Some(inside) = relative.components().nth(1) else {
+        return new_area(relative, entry);
+    };
+    inside.as_os_str() == "Backlog" && relevant(relative, entry)
+}
+
+/// Is this a new area (or list), as a folder of the vault root? Under Linux a folder is watched only once its making was
+/// reported: what was written into it before that (a `git pull`, the first finished task of an area with its folders)
+/// has no event of its own, so the folder stands for it.
+fn new_area(relative: &Path, entry: impl FnOnce() -> Entry) -> bool {
+    match parts_of(relative).as_deref() {
+        Some([name]) => !name.starts_with('.') && !ignored_name(name) && entry() == Entry::Folder,
+        _ => false,
+    }
 }
 
 /// Is a change at this path one of the checklists (`_list-<slug>/...`, a Markdown file of a list or of an entry in
@@ -259,6 +270,7 @@ pub fn time_file(relative: &Path, entry: impl FnOnce() -> Entry) -> bool {
     };
     match parts.as_slice() {
         [TIME_TYPES_FILE] => true,
+        [_] => new_area(relative, entry),
         [area, "TIME" | "STUDY"] => !area.starts_with('.') && entry() != Entry::File,
         [area, "TIME" | "STUDY", name] => {
             !area.starts_with('.') && is_markdown(name) && !ignored_name(name)
@@ -1066,10 +1078,26 @@ mod tests {
         ] {
             assert!(!backlog(Path::new(no), || Entry::File), "{no}");
         }
-        // The folder itself, whose content changed (Windows says so for the folder too): its files tell it.
-        assert!(!backlog(Path::new("lib.nvim/Backlog/TASKS"), || {
-            Entry::Folder
-        }));
+        // A folder that came or went stands for its files: Linux watches a new folder only once it was reported, and
+        // says nothing of what was written into it before.
+        for yes in [
+            "new.nvim",
+            "lib.nvim/Backlog",
+            "lib.nvim/Backlog/TASKS",
+            "lib.nvim/Backlog/FEATURES",
+        ] {
+            assert!(backlog(Path::new(yes), || Entry::Folder), "{yes}");
+            // Only its content changed (Windows says so for the folder too): its files tell it.
+            assert!(!backlog(Path::new(yes), || Entry::File), "{yes}");
+        }
+        for no in [
+            ".git",
+            ".claims",
+            "lib.nvim/ROADMAP",
+            "lib.nvim/Backlog/OTHER",
+        ] {
+            assert!(!backlog(Path::new(no), || Entry::Folder), "{no}");
+        }
     }
 
     #[test]
@@ -1091,6 +1119,9 @@ mod tests {
         assert!(!time_file(Path::new("lib.nvim/TIME"), || Entry::File));
         assert!(time_file(Path::new("lib.nvim/STUDY"), || Entry::Gone));
         assert!(!time_file(Path::new("lib.nvim/STUDY"), || Entry::File));
+        // A new area may bring day files that have no event of their own (Linux).
+        assert!(time_file(Path::new("new.nvim"), || Entry::Folder));
+        assert!(!time_file(Path::new(".git"), || Entry::Folder));
         for no in [
             "TIME",
             "TIME/2026-12-15.md",
