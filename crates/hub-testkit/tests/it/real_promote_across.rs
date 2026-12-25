@@ -461,3 +461,9 @@ async fn a_delete_of_the_entry_that_stops_half_way_leaves_the_task_with_the_only
     settle(&source).await;
     settle(&target).await;
 }
+
+/// Shown as ignored elsewhere, with the reason, instead of missing from the list.
+#[cfg(not(windows))]
+#[test]
+#[ignore = "n/a: only Windows lets an open file refuse its delete"]
+fn a_delete_of_the_entry_that_stops_half_way_leaves_the_task_with_the_only_copy() {}

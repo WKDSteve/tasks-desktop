@@ -469,4 +469,10 @@ mod tests {
             assert!(names.iter().any(|n| n == "Windows"), "{names:?}");
         }
     }
+
+    /// Shown as ignored elsewhere, with the reason, instead of missing from the list.
+    #[cfg(not(windows))]
+    #[test]
+    #[ignore = "n/a: only Windows has drive roots with hidden folders"]
+    fn a_drive_root_suggests_no_folder_windows_hides() {}
 }

@@ -797,6 +797,12 @@ mod tests {
         assert_eq!(folders.names(), [name]);
     }
 
+    /// Shown as ignored elsewhere, with the reason, instead of missing from the list.
+    #[cfg(not(windows))]
+    #[test]
+    #[ignore = "n/a: only Windows keeps the file of a running program from being replaced"]
+    fn a_held_shell_that_cannot_be_moved_stays_and_nothing_half_is_left() {}
+
     /// The real thing: a program that runs from the installed file (a copy of `ping`, not a shell).
     #[cfg(windows)]
     #[test]
@@ -833,6 +839,12 @@ mod tests {
         assert_eq!(folders.names(), [name]);
     }
 
+    /// Shown as ignored elsewhere, with the reason, instead of missing from the list.
+    #[cfg(not(windows))]
+    #[test]
+    #[ignore = "n/a: only Windows keeps the file of a running program from being replaced"]
+    fn a_shell_that_runs_is_replaced_and_the_text_says_that_the_old_one_runs_on() {}
+
     #[test]
     fn uninstall_takes_the_shell_and_its_leftovers_and_says_nothing_when_there_is_none() {
         let dir = hub_testkit::scratch::Scratch::new("tasks-hub-shell-uninstall");
@@ -868,4 +880,10 @@ mod tests {
         }
         assert!(gone, "the process table still lists the ended program");
     }
+
+    /// Shown as ignored elsewhere, with the reason, instead of missing from the list.
+    #[cfg(not(windows))]
+    #[test]
+    #[ignore = "n/a: the test starts cmd.exe"]
+    fn the_system_sees_a_program_that_ends_at_once() {}
 }
