@@ -110,10 +110,16 @@ async fn rig_with(name: &str, body: &str, refs: &str, kind: Family) -> Rig {
     let log = base.join("docmap.log");
     let family: Option<Arc<dyn FamilyApps>> = match kind {
         Family::None => None,
-        Family::App => Some(Arc::new(Discovered::new(Env::from_pairs([(
-            "TASKS_DESKTOP_DOCMAP_LOG",
-            log.to_string_lossy().into_owned(),
-        )])))),
+        Family::App => Some(Arc::new(Discovered::new(Env::from_pairs([
+            (
+                "TASKS_DESKTOP_DOCMAP_LOG",
+                log.to_string_lossy().into_owned(),
+            ),
+            (
+                "TASKS_DESKTOP_TESTING_LOG",
+                log.to_string_lossy().into_owned(),
+            ),
+        ])))),
         Family::Page(machine) => {
             let mut pairs = vec![(
                 "TASKS_DESKTOP_DOCMAP_PAGE_LOG".to_owned(),
@@ -240,6 +246,39 @@ fn started(r: &Rig) -> Vec<String> {
     std::fs::read_to_string(&r.log)
         .map(|t| t.lines().map(str::to_owned).collect())
         .unwrap_or_default()
+}
+
+/// "Show CI state in testing-desktop": the commits reach it as one checked argument, anything else starts nothing, and
+/// a machine without testing-desktop is an answer of its own.
+#[tokio::test]
+async fn the_commits_of_a_task_go_to_testing_desktop_in_their_form_only() {
+    let route = "/api/tasks/commits_ci";
+    let r = rig("commits", "", "", true).await;
+    let many = serde_json::json!({ "commits": vec!["a@abc1234"; 21] }).to_string();
+    for bad in [
+        "{}",
+        r#"{"commits":[]}"#,
+        r#"{"commits":"a@abc1234"}"#,
+        r#"{"commits":["a@abc1234","--x@abc1234"]}"#,
+        r#"{"commits":["a@abc1234,b@abc1234"]}"#,
+        r#"{"commits":["a@abc1234"],"x":1}"#,
+        &many,
+    ] {
+        let (status, doc) = call(&r, "POST", route, bad).await;
+        assert_eq!(status, 400, "{bad}: {doc}");
+    }
+    assert!(started(&r).is_empty());
+    let good = r#"{"commits":["lib.nvim@abc1234","my_app@0123456789abcdef"]}"#;
+    let (status, doc) = call(&r, "POST", route, good).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(started(&r), ["lib.nvim@abc1234,my_app@0123456789abcdef"]);
+
+    for family in [Family::None, Family::Page(None)] {
+        let r = rig_with("commits-absent", "", "", family).await;
+        let (status, doc) = call(&r, "POST", route, good).await;
+        assert_eq!(status, 404, "{doc}");
+        assert_eq!(doc["error"]["code"], "testing_absent", "{doc}");
+    }
 }
 
 #[tokio::test]

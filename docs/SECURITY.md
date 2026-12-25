@@ -563,6 +563,15 @@ vault), and writes nothing. The old engine answers until the new one is there; o
 `POST` is `404`). A paired phone does not reach the route (it is not one of the device routes;
 `a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else`). Tests: `vaults::the_engine_is_started_anew_by_the_one_action_of_control_and_a_refusal_keeps_the_old_one`.
 
+## The CI state of commits (`POST /api/tasks/commits_ci`)
+
+A session names 1 to 20 commits, each `<repo>@<sha>` (a plain name of letters, digits, `_`, `.`, `-` that does not begin
+with `-`, and 7 to 40 hex digits); anything else is a `400` and starts nothing. The hub finds testing-desktop as the
+family does (the manifest of its installer), reads its `help` once (10 s, 64 KiB) and, if that names `--commits`, starts
+`open --commits <list>` with the list as one argument, without a shell. The answer names no path: `404 testing_absent`,
+`409 testing_old` or `502 testing_failed`. The hub reads no run and writes nothing. A paired phone does not reach the
+route.
+
 ## ai-desktop on this machine (`GET /api/tasks/ai_desktop`)
 
 A session reads whether ai-desktop is installed and running (`{ "installed": bool, "running": bool, "port": number |

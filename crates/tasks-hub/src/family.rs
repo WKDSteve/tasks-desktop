@@ -8,7 +8,10 @@
 use appkit_core::family::{self, Member};
 use serde::Serialize;
 
+use appkit_hub::BoxFuture;
+
 use crate::config::Env;
+use crate::testing_commits::ShowError;
 
 /// ai-desktop as the family knows it: its name and the prefix of its variables (`AI_DESKTOP_CONFIG_DIR`).
 const AI_DESKTOP: Member<'static> = Member {
@@ -30,6 +33,16 @@ pub const DOCMAP_LOG_VAR: &str = "TASKS_DESKTOP_DOCMAP_LOG";
 /// A file the tests give the hub (`TASKS_DESKTOP_DOCMAP_PAGE_LOG`): the hub then writes `<folder>, <page>, <node>`, tab separated, of the
 /// page it would open in the browser, instead of opening it. The page must still be there: only the start is replaced.
 pub const DOCMAP_PAGE_LOG_VAR: &str = "TASKS_DESKTOP_DOCMAP_PAGE_LOG";
+
+/// testing-desktop: shows the CI state of the commits of a task (`crate::testing_commits`).
+const TESTING_DESKTOP: Member<'static> = Member {
+    app: "testing-desktop",
+    env_prefix: "TESTING_DESKTOP",
+};
+
+/// A file the tests give the hub (`TASKS_DESKTOP_TESTING_LOG`): the hub then writes the commits it would start
+/// testing-desktop with, one line each time, instead of starting anything.
+pub const TESTING_LOG_VAR: &str = "TASKS_DESKTOP_TESTING_LOG";
 
 /// The machine role that never opens the generated page of a repo (`MASCHINE-04`; the kit checks it as well).
 const WORKSTATION: &str = "workstation";
@@ -88,6 +101,11 @@ pub trait FamilyApps: Send + Sync {
         _node: Option<&str>,
     ) -> Result<(), String> {
         Err("the page of the repo is not opened here".to_owned())
+    }
+
+    /// Show the CI state of the commits `list` (checked, joined with a comma) in testing-desktop.
+    fn show_commits<'a>(&'a self, _list: &'a str) -> BoxFuture<'a, Result<(), ShowError>> {
+        Box::pin(async { Err(ShowError::Absent) })
     }
 }
 
@@ -188,6 +206,27 @@ impl FamilyApps for Discovered {
             .map_err(|e| e.to_string());
         }
         appkit_hub::browser::open_index_html(folder, relative, node)
+    }
+
+    fn show_commits<'a>(&'a self, list: &'a str) -> BoxFuture<'a, Result<(), ShowError>> {
+        Box::pin(async move {
+            if let Some(log) = self.env.path(TESTING_LOG_VAR) {
+                use std::io::Write as _;
+                return std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(log)
+                    .and_then(|mut file| writeln!(file, "{list}"))
+                    .map_err(|e| ShowError::Failed(e.to_string()));
+            }
+            let vars = |name: &str| self.env.path(name);
+            let app = family::family_app(&vars, TESTING_DESKTOP);
+            let program = app
+                .program
+                .filter(|_| app.installed)
+                .ok_or(ShowError::Absent)?;
+            crate::testing_commits::show(&program, list).await
+        })
     }
 }
 

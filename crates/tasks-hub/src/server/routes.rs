@@ -2759,6 +2759,51 @@ pub(super) async fn docmap_open(State(st): State<Arc<Shared>>, body: Bytes) -> R
     }
 }
 
+/// `POST /api/tasks/commits_ci` `{ "commits": ["<repo>@<sha>", ...] }`: show the CI state of these commits (those of a
+/// task) in testing-desktop. The page of the PC only; nothing is written. A testing-desktop that is not there is
+/// `404 testing_absent`, one that does not know the word yet `409 testing_old`: the page says the next step.
+pub(super) async fn commits_ci(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    use crate::testing_commits::{is_commit, ShowError, MAX_COMMITS};
+    let map = match vault_request(&body, &["commits"]) {
+        Ok(m) => m,
+        Err(r) => return r,
+    };
+    let commits: Option<Vec<&str>> = map
+        .get("commits")
+        .and_then(serde_json::Value::as_array)
+        .filter(|list| (1..=MAX_COMMITS).contains(&list.len()))
+        .and_then(|list| {
+            list.iter()
+                .map(|c| c.as_str().filter(|c| is_commit(c)))
+                .collect()
+        });
+    let Some(commits) = commits else {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_commits",
+            "commits are 1 to 20 of <repo>@<sha>",
+        );
+    };
+    let shown = match st.rt().family.clone() {
+        Some(family) => family.show_commits(&commits.join(",")).await,
+        None => Err(ShowError::Absent),
+    };
+    match shown {
+        Ok(()) => axum::Json(json!({ "ok": true })).into_response(),
+        Err(ShowError::Absent) => error_body(
+            StatusCode::NOT_FOUND,
+            "testing_absent",
+            "testing-desktop is not installed on this machine",
+        ),
+        Err(ShowError::Old) => error_body(
+            StatusCode::CONFLICT,
+            "testing_old",
+            "this testing-desktop does not know `open --commits` yet",
+        ),
+        Err(ShowError::Failed(why)) => error_body(StatusCode::BAD_GATEWAY, "testing_failed", &why),
+    }
+}
+
 /// `POST /api/tasks/agent` `{ "id", "mode", "kind" }`: hand a task to an agent of ai-desktop (`crate::agent`). The page
 /// names the task and what it asks for; the engine names the file, the hub checks that it lies in the vault, reads it
 /// and sends it with the secret of ai-desktop, which the page never sees. A private or unclassified area goes with

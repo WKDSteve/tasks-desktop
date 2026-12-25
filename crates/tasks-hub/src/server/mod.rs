@@ -583,6 +583,10 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             post(docmap_open).layer(DefaultBodyLimit::max(small)),
         )
         .route(
+            &r("commits_ci"),
+            post(commits_ci).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
             &r("agent"),
             post(agent_send).layer(DefaultBodyLimit::max(small)),
         )

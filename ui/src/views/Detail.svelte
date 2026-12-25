@@ -1531,6 +1531,9 @@
            that names a place in code; before the buttons that attach they pushed those aside after a click was aimed. -->
       {#if app.machineActions}<Lazy {app} load={() => import('./DocmapButtons.svelte')} words={false} extra={{ task, text: body }} />{/if}
     </p>
+    {#if app.machineActions && task.commits && task.commits.length > 0}
+      <p><Lazy {app} load={() => import('./TestingCommits.svelte')} words={false} extra={{ commits: task.commits }} /></p>
+    {/if}
     {#if app.canAttach && detail.state === 'ok' && detail.id === task.id && (detail.doc.assets ?? []).some((f) => f.startsWith('assets/boards/'))}
       <!-- The boards of a task in its folder form, as the engine lists its files (capability `task_assets`) -->
       <Lazy {app} load={loadBoardFiles} words={false} extra={{ owner: 'task' as const, id: task.id, assets: detail.doc.assets ?? [] }} />
