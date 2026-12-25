@@ -24,7 +24,8 @@ import {
   type TestInfo,
 } from '@playwright/test';
 import { STATE } from './global';
-import { removeFile } from './hub';
+import { origin, removeFile } from './hub';
+import { vaultSettled } from './vault-settled';
 import { joinVault, registryOf, vaultTasks } from './vault-share';
 
 export { vaultTasks };
@@ -239,6 +240,8 @@ export interface E2eFixtures {
   /** Removes what the test made in the vault (at once, and again when the test ends: see `context`). */
   vaultClean: () => void;
   machineFaults: string[];
+  /** Starts the test on a hub that no longer shows what the test before made (vault-settled.ts). */
+  hubSettled: void;
   /** Instead of `browser.newContext`: a context the test makes itself, kept whole and watched for the retry. */
   newContext: (options?: BrowserContextOptions) => Promise<BrowserContext>;
 }
@@ -306,6 +309,15 @@ export const fixtures: Fixtures<E2eFixtures, object, PlaywrightTestArgs & Playwr
       } finally {
         share.leave();
       }
+    },
+    { auto: true },
+  ],
+  hubSettled: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright asks for a destructured first argument
+    async ({}, use) => {
+      const { token, vault } = JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; vault: string };
+      await vaultSettled(origin(), token, vault);
+      await use();
     },
     { auto: true },
   ],
