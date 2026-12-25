@@ -31,7 +31,7 @@
   const hub = untrack(() => app.env.hub);
   const pathId = untrack(() => path);
 
-  type Stage = 'prompt' | 'asking' | 'confirm' | 'preview' | 'failed';
+  type Stage = 'prompt' | 'asking' | 'confirm' | 'preview' | 'answered' | 'failed';
   let stage = $state<Stage>('prompt');
   let prompt = $state('');
   let missing = $state(false);
@@ -116,7 +116,11 @@
       else if (outcome.kind === 'no_picture') fail(w('badge.no_picture'));
       else fail(w('badge.failed', { why: markHidden(outcome.why) }));
     } catch (error) {
-      if (wanted()) fail(reason(error));
+      if (!wanted()) return;
+      // The picture was accepted or rejected in ai-desktop itself (or its file is no longer the one drawn): that is an
+      // answer already given, not a failure.
+      if (error instanceof ApiError && error.code === 'no_picture') void go('answered', '[data-badge-again]');
+      else fail(reason(error));
     }
   }
   function accept(): void {
@@ -134,7 +138,7 @@
     // Enter in the field draws; it never saves the levels around it.
     if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
-    if (stage === 'prompt' || stage === 'failed' || stage === 'preview') void draw();
+    if (stage === 'prompt' || stage === 'failed' || stage === 'answered' || stage === 'preview') void draw();
   }
 
   onMount(() => document.getElementById(`${uid}-prompt`)?.focus());
@@ -190,6 +194,12 @@
       <button type="button" class="primary" onclick={accept} data-badge-accept>{w('badge.accept')}</button>
       <button type="button" onclick={reject} data-badge-reject>{w('badge.reject')}</button>
       <button type="button" onclick={() => void draw()} data-badge-again>{w('badge.again')}</button>
+    </span>
+  {:else if stage === 'answered'}
+    <p class="hint" role="status" data-badge-answered>{w('badge.answered')}</p>
+    <span class="buttons">
+      <button type="button" onclick={() => void draw()} data-badge-again>{w('badge.again')}</button>
+      <button type="button" onclick={onclose} data-badge-close>{w('badge.close')}</button>
     </span>
   {:else}
     <p class="missing" role="alert" data-badge-failed>{why}</p>

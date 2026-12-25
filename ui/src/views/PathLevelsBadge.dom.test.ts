@@ -73,6 +73,7 @@ async function show(o: { ai?: boolean; wanted?: boolean; capabilities?: string[]
     state: { status: 'done', image: { state: 'ready', format: 'svg' } } as BadgeJobState,
     picture: SVG,
     refuse: null as ApiError | null,
+    taken: null as ApiError | null,
   };
   Object.assign(m.hub, {
     askBadge: async (path: string, prompt: string) => {
@@ -85,6 +86,7 @@ async function show(o: { ai?: boolean; wanted?: boolean; capabilities?: string[]
     dropBadge: async () => void calls.push('drop'),
     badgePicture: async () => {
       calls.push('picture');
+      if (answers.taken) throw answers.taken;
       return new Blob([answers.picture], { type: 'image/svg+xml' });
     },
   });
@@ -125,7 +127,7 @@ async function draw(page: HTMLElement, prompt = 'ein roter Stern'): Promise<void
   }
   type(q<HTMLInputElement>(page, '[data-badge-prompt]')!, prompt);
   q<HTMLButtonElement>(page, '[data-badge-draw], [data-badge-again]')!.click();
-  await vi.waitFor(() => expect(q(page, '[data-badge-preview], [data-badge-failed], [data-badge-yes]')).not.toBeNull());
+  await vi.waitFor(() => expect(q(page, '[data-badge-preview], [data-badge-failed], [data-badge-answered], [data-badge-yes]')).not.toBeNull());
   await settle();
 }
 const badgeSelect = (page: HTMLElement, i: number) => q<HTMLSelectElement>(page, `#level-badge-${i}`)!;
@@ -270,6 +272,23 @@ describe('PathLevels: a badge drawn by ai-desktop', () => {
     expect(q(page, '[data-badge-preview]')).toBeNull();
     expect(q(page, '[data-badge-failed]')!.textContent).toBe('Die Antwort ist kein Bild, das ein Abzeichen sein kann (SVG oder PNG).');
     expect(made_urls).toEqual([]);
+  });
+
+  it('says that a picture answered in ai-desktop itself is answered, as a note and not as an error, and draws again', async () => {
+    const { page, answers } = await show();
+    answers.taken = new ApiError(409, 'no_picture', 'this job has no picture to take (any more)');
+    await draw(page);
+    const note = q(page, '[data-badge-answered]')!;
+    expect(note.getAttribute('role')).toBe('status');
+    expect(note.textContent).toContain('schon beantwortet');
+    expect(q(page, '[data-badge-failed]')).toBeNull();
+    expect(q(page, '[role="alert"]')).toBeNull();
+    expect(q(page, '[data-badge-preview]')).toBeNull();
+    expect(q(page, '[data-badge-accept]')).toBeNull();
+    answers.taken = null;
+    q<HTMLButtonElement>(page, '[data-badge-again]')!.click();
+    await vi.waitFor(() => expect(q(page, '[data-badge-preview]')).not.toBeNull());
+    expect(q(page, '[data-badge-answered]')).toBeNull();
   });
 
   it('says why there is no badge: ai-desktop not running, too old, or a job that drew nothing', async () => {
