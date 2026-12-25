@@ -85,7 +85,9 @@ did not have.
 | Menu bar | Only the page's (the menu bar of `appkit-ui`); the shell builds no menu of the system. |
 
 What stays by hand is in the live sheet of `tasks-desktop/huelle-handlauf-live-sheet`; what a webview sheet can check is
-`TESTS/sheets/shell-window.sheet.lua` (app `shell-window` of `.testing.lua`).
+`TESTS/sheets/shell-window.sheet.lua` and, for the start in the remembered language, the window of a task, files and
+screenshots, `TESTS/sheets/window-language.sheet.lua` (both with the app `shell-window` of `.testing.lua`; each opens a
+window on the screen).
 
 ## The tray and its badge
 
