@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
@@ -11,6 +11,26 @@ import { STATE } from './global';
 test.use({ locale: 'en-US' });
 
 const state = (): { token: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string };
+
+/**
+ * The next answers of the history come late, as they did on a busy runner: until the answer for a new period is there
+ * the chart still draws the days of the period before, and a day shown on that chart goes away with it.
+ */
+async function lateHistory(page: Page): Promise<void> {
+  await page.route(/\/api\/tasks\/history\?/, async (route) => {
+    await new Promise((done) => setTimeout(done, 700));
+    await route.continue().catch(() => undefined);
+  });
+}
+
+/**
+ * The chart draws the seven days that were just chosen. The name of the chart is no sign of it: it reads the same for
+ * the period before. A test that pointed at the chart before this showed a day of the old chart (the thirtieth), and
+ * the readout went away when the seven days came (seen on the runner: a hover waited a minute for it).
+ */
+async function sevenDaysDrawn(section: Locator): Promise<void> {
+  await expect(section.getByRole('slider', { name: 'Days of the history' })).toHaveAttribute('aria-valuemax', '6');
+}
 
 async function pair(page: Page, path = '/'): Promise<string[]> {
   const problems: string[] = [];
@@ -251,9 +271,11 @@ test('the pointer anywhere over the history names the figures of the nearest day
   const section = page.getByRole('region', { name: 'History' });
   // what the files say about every day needs no series: the same line in every vault
   await section.locator('[data-history-metric]').selectOption('created');
+  await lateHistory(page);
   await section.locator('[data-history-period]').selectOption('7d');
   const chart = section.getByRole('img');
   await expect(chart).toHaveAccessibleName(/^Created per day from /);
+  await sevenDaysDrawn(section);
   const today = await localDay(page);
   const readout = section.locator('[data-probe-readout]');
   await expect(readout).toHaveCount(0);
@@ -323,8 +345,10 @@ test('a finger shows the figures of a day with the first tap and chooses with th
   const problems = await pair(page, '/#view=stats');
   const section = page.getByRole('region', { name: 'History' });
   await section.locator('[data-history-metric]').selectOption('created');
+  await lateHistory(page);
   await section.locator('[data-history-period]').selectOption('7d');
   await expect(section.getByRole('img')).toHaveAccessibleName(/^Created per day from /);
+  await sevenDaysDrawn(section);
   const today = await localDay(page);
   const probe = section.locator('[data-probe]');
   const size = await probe.boundingBox();
