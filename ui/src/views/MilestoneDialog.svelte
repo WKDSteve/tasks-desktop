@@ -17,6 +17,9 @@
   let { app, id, onclose }: { app: App; id: string | null; onclose: () => void } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
+  // several may stand in a page: the one of the view and the one of a congratulation
+  const uid = $props.id();
+
   type Member = MilestoneDocument['members'][number];
 
   let dialog: HTMLDialogElement | undefined = $state();
@@ -102,13 +105,13 @@
   bind:this={dialog}
   use:floating={{ kind: 'milestone', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
   use:closeOnBackdrop
-  aria-labelledby="milestone-title"
+  aria-labelledby="{uid}-title"
   {onclose}
   data-milestone-dialog
 >
   {#if doc !== null && standing !== null}
     {@const m = doc.milestone}
-    <h2 id="milestone-title">{markHidden(m.title)}</h2>
+    <h2 id="{uid}-title">{markHidden(m.title)}</h2>
     {#if m.summary}<p class="summary">{markHidden(m.summary)}</p>{/if}
     <dl>
       <dt>{t('stats.ms.d.state')}</dt>
@@ -130,11 +133,11 @@
       </dd>
     </dl>
 
-    <h3 id="milestone-members">{t('stats.ms.members', { done: m.progress.members_done, n: m.progress.members })}</h3>
+    <h3 id="{uid}-members">{t('stats.ms.members', { done: m.progress.members_done, n: m.progress.members })}</h3>
     {#if doc.members.length === 0}
       <p class="muted">{t('stats.ms.members.none')}</p>
     {:else}
-      <ul class="members" aria-labelledby="milestone-members">
+      <ul class="members" aria-labelledby="{uid}-members">
         <!-- by place, not by id: a file written by hand may name a member twice -->
         {#each doc.members as member, at (at)}
           {@const via = twice.get(member.id)}
@@ -162,9 +165,9 @@
     {/if}
 
     {#if doc.history.length > 0}
-      <h3 id="milestone-history">{t('stats.ms.history')}</h3>
+      <h3 id="{uid}-history">{t('stats.ms.history')}</h3>
       <!-- the lines are the engine's, as the file has them -->
-      <ul class="history" aria-labelledby="milestone-history">
+      <ul class="history" aria-labelledby="{uid}-history">
         {#each doc.history as line, i (i)}
           <li>{markHidden(line)}</li>
         {/each}
@@ -174,10 +177,10 @@
       <p class="muted" data-milestone-problems>{t('stats.ms.invalid', { problem: m.problems.join('; ') })}</p>
     {/if}
   {:else if failed}
-    <h2 id="milestone-title">{t('stats.ms.title')}</h2>
+    <h2 id="{uid}-title">{t('stats.ms.title')}</h2>
     <p role="alert">{t('stats.ms.one_failed')}</p>
   {:else}
-    <h2 id="milestone-title">{t('stats.ms.title')}</h2>
+    <h2 id="{uid}-title">{t('stats.ms.title')}</h2>
     <p class="muted" role="status">{t('stats.ms.reading')}</p>
   {/if}
   {#if refusal !== null}

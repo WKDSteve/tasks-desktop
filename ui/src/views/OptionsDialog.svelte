@@ -12,6 +12,7 @@
   import OptionsCalendar from './OptionsCalendar.svelte';
   import OptionsDefaults from './OptionsDefaults.svelte';
   import OptionsDurationMark from './OptionsDurationMark.svelte';
+  import OptionsMilestones from './OptionsMilestones.svelte';
   import OptionsLists from './OptionsLists.svelte';
   import Toast from './Toast.svelte';
 
@@ -192,6 +193,7 @@
           </fieldset>
           <OptionsDurationMark {app} />
           <OptionsCalendar {app} />
+          <OptionsMilestones {app} />
           <fieldset>
             <legend>{t('options.more')}</legend>
             <label class="check" data-hint={t('hint.item.menu.gamification')}>
