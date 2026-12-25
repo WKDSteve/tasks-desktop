@@ -447,7 +447,7 @@
                   {:else if d.kind === 'asset' && assetOwner !== null && isRecording(d.href)}
                     {@const recording = d.href}
                     <span>{markHidden(d.text)}</span>
-                    <button type="button" class="quiet" data-document-recording={recording} onclick={() => play(recording, 0)}
+                    <button type="button" class="quiet" data-document-recording={recording} aria-label={t('recording.play.named', { title: d.text })} onclick={() => play(recording, 0)}
                       >{t('recording.play')}</button
                     >
                   {:else}

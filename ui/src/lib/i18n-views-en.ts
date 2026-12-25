@@ -1320,6 +1320,7 @@ const viewsEn = {
   'meeting.field.prep': 'Make a preparation task (due the day before)',
   'meeting.documents': 'Documents',
   'recording.play': 'Play',
+  'recording.play.named': 'Play: {title}',
   'recording.missing': 'The recording {file} is not there any more.',
   'recording.forbidden': 'This device may not play recordings.',
   'recording.changed': 'The recording {file} was changed while it was read. Open it again.',

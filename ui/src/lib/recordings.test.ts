@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askFor, hasRecordingLink, isRecording, recordingName } from './recordings';
+import { askFor, hasRecordingLink, isRecording, isSound, recordingName } from './recordings';
 
 describe('the recordings of a container', () => {
   it('knows a recording below assets/ by its kind of file', () => {
@@ -24,6 +24,11 @@ describe('the recordings of a container', () => {
     expect(hasRecordingLink('plain text with assets/videos/weekly.webm in it')).toBe(false);
     expect(hasRecordingLink('![a](assets/a.png) and [b](https://example.org/a.webm#t=3)')).toBe(false);
     expect(hasRecordingLink('[x](assets/a.webm#t=%)')).toBe(false);
+  });
+
+  it('knows a sound by its ending; an ending that may hold a picture keeps the picture', () => {
+    for (const file of ['assets/a.wav', 'assets/a.MP3', 'assets/x/a.m4a', 'assets/a.flac', 'assets/a.opus', 'assets/a.oga']) expect(isSound(file), file).toBe(true);
+    for (const file of ['assets/a.webm', 'assets/a.mp4', 'assets/a.ogg', 'assets/wav', 'assets/a.wav.mov']) expect(isSound(file), file).toBe(false);
   });
 
   it('counts the asks, so the same place asked again is a new ask', () => {

@@ -15,6 +15,14 @@ export function isRecording(path: string | undefined): path is string {
   return typeof path === 'string' && safeRecordingPlace(encodeURI(path)) !== null;
 }
 
+// The endings that hold a sound and never a picture (`ogg` and `webm` may hold either: they keep the picture).
+const SOUNDS: readonly string[] = ['mp3', 'm4a', 'oga', 'opus', 'wav', 'flac'];
+
+/** Whether a recording is a sound alone: the player then shows its controls and no empty picture. */
+export function isSound(file: string): boolean {
+  return SOUNDS.includes(file.slice(file.lastIndexOf('.') + 1).toLowerCase());
+}
+
 /** The name of a recording for the title of the player: its file name. */
 export function recordingName(file: string): string {
   return file.slice(file.lastIndexOf('/') + 1);

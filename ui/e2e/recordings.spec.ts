@@ -99,8 +99,12 @@ Agreed at [05:12](assets/videos/weekly-recplay.wav#t=312), questions at [07:00](
     expect(media).toEqual([]);
 
     // From the documents: read in parts with the session, played as a blob, from the beginning.
-    await docs.nth(0).getByRole('button', { name: 'Play' }).click();
+    // each button says which recording it plays
+    await expect(docs.nth(1).getByRole('button')).toHaveAccessibleName('Play: Lost recplay');
+    await docs.nth(0).getByRole('button', { name: 'Play: Recording recplay' }).click();
     await expect(player).toBeVisible();
+    // a sound has no picture: the player is its controls, not an empty screen
+    expect((await player.locator('[data-video]').boundingBox())?.height ?? 999).toBeLessThan(80);
     await expect(player.getByRole('heading', { name: 'weekly-recplay.wav' })).toBeVisible();
     const video = player.locator('[data-video]');
     await expect(video).toHaveAttribute('src', /^blob:/, { timeout: 20_000 });

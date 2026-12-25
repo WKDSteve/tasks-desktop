@@ -12,7 +12,7 @@
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
   import { readRecording, RecordingError } from '../lib/recordingRead';
-  import { recordingName, type RecordingAsk } from '../lib/recordings';
+  import { isSound, recordingName, type RecordingAsk } from '../lib/recordings';
 
   let {
     app,
@@ -100,6 +100,7 @@
   {progress}
   {problem}
   {labels}
+  sound={place !== null && isSound(place.file)}
   {onclose}
   float={floating}
   floatParams={{ kind: 'recording', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}

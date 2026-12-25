@@ -1320,6 +1320,7 @@ const viewsDe: Record<ViewKey, string> = {
   'meeting.field.prep': 'Vorbereitungs-Task anlegen (fällig am Vortag)',
   'meeting.documents': 'Unterlagen',
   'recording.play': 'Abspielen',
+  'recording.play.named': 'Abspielen: {title}',
   'recording.missing': 'Die Aufnahme {file} ist nicht mehr da.',
   'recording.forbidden': 'Dieses Gerät darf keine Aufnahmen abspielen.',
   'recording.changed': 'Die Aufnahme {file} wurde geändert, während sie gelesen wurde. Öffne sie noch einmal.',
