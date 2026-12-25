@@ -90,7 +90,7 @@ function main() {
     process.exit(1);
   }
   const sha = writePage(out, 'tasks.html', html);
-  console.log(`${sha}  ${join(out, 'tasks.html')} (${html.length} bytes: script ${js.length}, style ${css.length}, parts ${JSON.stringify(Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.length])))})`);
+  console.log(`${sha}  ${join(out, 'tasks.html')} (${Buffer.byteLength(html)} bytes: script ${Buffer.byteLength(js)}, style ${Buffer.byteLength(css)}, unpacked parts ${JSON.stringify(Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.length])))})`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

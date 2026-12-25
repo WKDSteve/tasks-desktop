@@ -1,13 +1,14 @@
 // Takes the long texts out of the script of the single-file page (a Vite plugin, `vite build --mode web` only): the
-// documents, the reference of the engine and the names of the emojis. Each of these modules becomes one line that asks
+// documents, the reference of the engine, the names of the emojis and the explanations of the popups. Each of these modules becomes one line that asks
 // src/web/text-parts.ts for its content, and the content goes into a part of the page (web/pack.mjs, gzip as base64).
 //
-// All of them are modules the page loads with `import()` when something is opened, so no caller changes. The words of
-// the page itself (i18n) stay in the script, in both languages: the start draws with them.
+// All of them are modules the page loads with `import()` when something is opened (the explanations: once the page is
+// drawn, `loadHints`), so no caller changes. The other words of the page (i18n) stay in the script, in both languages:
+// the start draws with them.
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(fileURLToPath(import.meta.url), '..', '..', '..').replaceAll('\\', '/');
 const reader = `${root}/ui/src/web/text-parts.ts`;
@@ -18,6 +19,8 @@ export const TEXT_PARTS = [
   { id: 'text-reference', name: (path) => (path.startsWith(`${root}/ui/src/reference/`) ? path.slice(`${root}/ui/src/reference/`.length) : null) },
   { id: 'text-emoji-en', name: (path) => (/\/emoji-data\/en\.json$/.test(path) ? 'en' : null) },
   { id: 'text-emoji-de', name: (path) => (/\/emoji-data\/de\.json$/.test(path) ? 'de' : null) },
+  { id: 'text-hints-en', name: (path) => (path === `${root}/ui/src/lib/i18n-hints-en.ts` ? 'en' : null) },
+  { id: 'text-hints-de', name: (path) => (path === `${root}/ui/src/lib/i18n-hints-de.ts` ? 'de' : null) },
 ];
 export const TEXT_PART_IDS = TEXT_PARTS.map((part) => part.id);
 
@@ -27,12 +30,19 @@ const FOLDER = 'text-parts';
 export function textOf(id) {
   const [file, query] = id.replaceAll('\\', '/').split('?');
   if (query !== undefined && query !== 'raw') return null;
-  if (query === undefined && !file.endsWith('.json')) return null;
+  if (query === undefined && !/\.(json|ts)$/.test(file)) return null;
   for (const part of TEXT_PARTS) {
     const name = part.name(file);
     if (name !== null) return { part: part.id, name, file };
   }
   return null;
+}
+
+/** What a module gives as its default. The dictionaries (`.ts`) import nothing at run time, so Node reads them itself. */
+async function contentOf(file) {
+  if (file.endsWith('.ts')) return (await import(`${pathToFileURL(file).href}?at=${statSync(file).mtimeMs}`)).default;
+  const content = readFileSync(file, 'utf8');
+  return file.endsWith('.json') ? JSON.parse(content) : content;
 }
 
 /** The plugin. The parts are written beside the script, `<dist>/text-parts/<id>.json`, for the packer. */
@@ -41,12 +51,11 @@ export function textPartsPlugin() {
   return {
     name: 'tasks-text-parts',
     enforce: 'pre',
-    load(id) {
+    async load(id) {
       const text = textOf(id);
       if (text === null) return null;
       this.addWatchFile(text.file);
-      const content = readFileSync(text.file, 'utf8');
-      found.get(text.part).set(text.name, text.file.endsWith('.json') ? JSON.parse(content) : content);
+      found.get(text.part).set(text.name, await contentOf(text.file));
       const call = `await pageText(${JSON.stringify(text.part)}, ${JSON.stringify(text.name)})`;
       return { code: `import { pageText } from ${JSON.stringify(reader)};\nexport default ${call};\n`, moduleType: 'js', map: null };
     },

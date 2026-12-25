@@ -14,7 +14,7 @@ import { App as AppState, type Env } from './lib/app.svelte';
 import { indexedDbStore } from './lib/cache';
 import { browserNotifier } from './lib/deskNotice';
 import { copyText, printSheet, saveText } from './lib/exportDom';
-import { detectLang, loadHints, loadLang, translate, type Key } from './lib/i18n';
+import { detectLang, loadLang, translate, type Key } from './lib/i18n';
 import { logo } from './lib/logo';
 import { trackHistory } from './lib/trackHistory.svelte';
 import { missingLearnView } from './lib/learnViews';
@@ -185,8 +185,7 @@ const entry = new Entry({
 guardUnload(window, () => vault?.isWriting ?? false);
 
 // The words of the way in come before it is drawn (in this single file the language is part of the script: no fetch).
-// the explanations too: in this single file they are part of the script, there is no later to wait for
-await Promise.all([loadLang(lang), loadHints(lang)]).catch(() => {});
+await loadLang(lang).catch(() => {});
 const entryUi = mount(WebEntry, { target, props: { entry, lang } });
 
 let began = false;
@@ -337,7 +336,7 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
   void unmount(entryUi);
   target.replaceChildren();
   mount(App, { target, props: { app: state, code: CODE } });
-  // the explanations of the language the page keeps (it may not be the one of the way in)
+  // the explanations come once the page is drawn, out of their part (web/text-parts.mjs): until then no popup opens
   state.loadHints();
   trackHistory(state, window);
   followTaskRoute(state, window);

@@ -87,7 +87,7 @@ function main() {
   }
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, html);
-  console.log(`${createHash('sha256').update(html).digest('hex')}  ${out} (${html.length} bytes; parts ${JSON.stringify(sizes)})`);
+  console.log(`${createHash('sha256').update(html).digest('hex')}  ${out} (${Buffer.byteLength(html)} bytes; parts ${JSON.stringify(sizes)})`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

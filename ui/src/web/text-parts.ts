@@ -1,7 +1,8 @@
-// The long texts of the single-file page: the documents, the reference of the engine and the names of the emojis lie
-// beside the script as gzip parts (web/text-parts.mjs puts them there) and are unpacked when something first asks for
-// them. A part is unpacked once. A part that is missing or damaged is an error for the one who asked (the page Look up,
-// the documentation and the picker of emojis each say so); the rest of the page does not need it.
+// The long texts of the single-file page: the documents, the reference of the engine, the names of the emojis and the
+// explanations of the popups lie beside the script as gzip parts (web/text-parts.mjs puts them there) and are unpacked
+// when something first asks for them. A part is unpacked once. A part that is missing or damaged is an error for the
+// one who asked (the page Look up, the documentation and the picker of emojis each say so; without the explanations no
+// popup opens); the rest of the page does not need it.
 
 import { base64Bytes } from 'appkit-web/lua-client';
 import { ensureDecompression } from './gzip-stream.ts';
