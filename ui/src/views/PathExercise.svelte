@@ -14,9 +14,12 @@
   import type { App } from '../lib/app.svelte';
   import { parseExercise, type ExerciseAction, type ExerciseKey } from '../lib/exercise';
   import { exerciseWord, type ExerciseWord } from './pathExerciseWords';
+  import { askFor, type RecordingAsk } from '../lib/recordingAsk';
+  import Lazy from './Lazy.svelte';
 
   let {
     app,
+    owner = null,
     label,
     note,
     pointState,
@@ -28,6 +31,8 @@
     onclose,
   }: {
     app: App;
+    /** The path the point is of, when it is a folder: a place of a recording in the texts plays a file of that folder. */
+    owner?: string | null;
     /** The title of the point as shown. */
     label: string;
     /** The note of the point as the engine read it. */
@@ -62,6 +67,21 @@
   const isDirty = (): boolean => draft.trim() !== (parts.ergebnis ?? '').trim();
 
   const shown: ExerciseKey[] = ['aufgabe', 'fertig', 'nachweis'];
+
+  // A place of a recording in the texts opens the player, which stands in this float (a float over the page would be
+  // behind it and take no key); it is a chunk of its own, loaded when the first place is opened.
+  let playing = $state<RecordingAsk | null>(null);
+  let playerWanted = $state(false);
+  function play(file: string, start: number): void {
+    playerWanted = true;
+    playing = askFor(playing, file, start);
+  }
+  // Another point or another path: the recording asked for was of the one before.
+  $effect(() => {
+    void owner;
+    void note;
+    untrack(() => (playing = null));
+  });
 
   onMount(() => {
     dialog?.showModal();
@@ -119,7 +139,7 @@
         {#if parts[key]}
           <div data-part={key}>
             <dt>{w(`ex.${key}` as ExerciseWord)}</dt>
-            <dd class="prose"><Blocks blocks={parseMarkdown(parts[key]!)} headingBase={4} /></dd>
+            <dd class="prose"><Blocks blocks={parseMarkdown(parts[key]!, { recordings: owner !== null })} headingBase={4} onrecording={play} /></dd>
           </div>
         {/if}
       {/each}
@@ -165,6 +185,14 @@
     {/if}
     <button type="button" data-exercise-close onclick={() => dialog?.close()}>{w('ex.close')}</button>
   </div>
+  {#if owner !== null}
+    <Lazy
+      {app}
+      load={() => import('./RecordingPlayer.svelte')}
+      when={playerWanted}
+      extra={{ kind: 'path' as const, owner, place: playing, onclose: () => (playing = null) }}
+    />
+  {/if}
 </dialog>
 
 <style>

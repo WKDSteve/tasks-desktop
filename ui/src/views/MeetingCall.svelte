@@ -430,4 +430,8 @@
   .muted {
     color: var(--muted);
   }
+  /* the button beside the name of the file is no muted text: it would look as if it could not be pressed */
+  .muted button {
+    color: var(--text);
+  }
 </style>

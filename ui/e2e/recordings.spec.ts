@@ -11,12 +11,11 @@ import { removeFile } from './hub';
 
 const state = (): { token: string; vault: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; vault: string };
 
-const SECONDS = 600;
 const RATE = 8000;
 
 /** A sound of ten minutes every browser plays (8 bit PCM): larger than one part of the hub (4 MiB), so it is read in two. */
-function wav(): Buffer {
-  const data = SECONDS * RATE;
+function wav(seconds = 600): Buffer {
+  const data = seconds * RATE;
   const file = Buffer.alloc(44 + data, 128);
   file.write('RIFF', 0, 'latin1');
   file.writeUInt32LE(36 + data, 4);
@@ -69,6 +68,8 @@ date: 2030-11-11
 time: "10:00"
 duration: 1h
 tasks: [lib.nvim/alpha]
+transcript: assets/transcripts/weekly-recplay.vtt
+recording: assets/videos/weekly-recplay.wav
 ---
 
 A meeting of one browser test.
@@ -81,7 +82,16 @@ A meeting of one browser test.
 ## Ergebnis
 
 Agreed at [05:12](assets/videos/weekly-recplay.wav#t=312), questions at [07:00](assets/videos/weekly-recplay.wav#t=420).
+
+## Zusammenfassung
+
+The budget was settled at [08:20](assets/videos/weekly-recplay.wav#t=500).
 `,
+  );
+  mkdirSync(join(folder, 'assets', 'transcripts'), { recursive: true });
+  writeFileSync(
+    join(folder, 'assets', 'transcripts', 'weekly-recplay.vtt'),
+    'WEBVTT\n\n00:01:40.000 --> 00:01:44.000\n<v Rick>Welcome recplay.</v>\n\n00:09:10.000 --> 00:09:14.000\nThe last point recplay.\n',
   );
   try {
     const { problems, foreign, media } = await pair(page, '/#task=lib.nvim%2Falpha');
@@ -109,14 +119,14 @@ Agreed at [05:12](assets/videos/weekly-recplay.wav#t=312), questions at [07:00](
     const video = player.locator('[data-video]');
     await expect(video).toHaveAttribute('src', /^blob:/, { timeout: 20_000 });
     // Pictures for a person to look at, only when a folder for them is named (never in the CI).
-    const shots = process.env.RECORDING_SHOTS;
-    if (shots) {
+    const firstShots = process.env.RECORDING_SHOTS;
+    if (firstShots) {
       for (const scheme of ['light', 'dark'] as const) {
         for (const [name, width, height] of [['wide', 1280, 800], ['narrow', 390, 800]] as const) {
           await page.emulateMedia({ colorScheme: scheme });
           await page.setViewportSize({ width, height });
           await expect(player).toBeVisible();
-          await page.screenshot({ path: join(shots, `meeting-${scheme}-${name}.png`) });
+          await page.screenshot({ path: join(firstShots, `meeting-${scheme}-${name}.png`) });
         }
       }
       await page.emulateMedia({ colorScheme: null });
@@ -157,7 +167,8 @@ Agreed at [05:12](assets/videos/weekly-recplay.wav#t=312), questions at [07:00](
 
     // A place in the text opens it at its second; the same recording is read again (its address was given back).
     await meetingPage.getByRole('tab').nth(2).click();
-    const places = meetingPage.locator('button[data-recording]');
+    // (the places of the result; the call below it has its own)
+    const places = meetingPage.locator('button[data-recording]:not([data-meeting-call] *)');
     await expect(places).toHaveCount(2);
     await places.nth(0).click();
     await expect(video).toHaveAttribute('src', /^blob:/, { timeout: 20_000 });
@@ -175,10 +186,128 @@ Agreed at [05:12](assets/videos/weekly-recplay.wav#t=312), questions at [07:00](
     expect(await at(page)).toBeGreaterThanOrEqual(420);
     await expectAccessible(page, 'a place of a recording in the result of a meeting');
 
+    // The call below the result: its recording by its name, the times of its transcript, a place in its summary.
+    const call = meetingPage.locator('[data-meeting-call]');
+    await expect(call.locator('[data-call-recording]')).toHaveAccessibleName('Play: weekly-recplay.wav');
+    await call.locator('details[data-transcript] summary').click();
+    const times = call.locator('button[data-cue-at]');
+    await expect(times).toHaveCount(2);
+    await expect(times.nth(1)).toHaveAccessibleName('Play the recording at 09:10');
+    await times.nth(1).click();
+    await expect.poll(() => at(page)).toBeGreaterThanOrEqual(550);
+    await times.nth(0).click();
+    await expect.poll(() => at(page)).toBeLessThan(120);
+    expect(await at(page)).toBeGreaterThanOrEqual(100);
+    await call.locator('[data-recap-places] button[data-recording]').click();
+    await expect.poll(() => at(page)).toBeGreaterThanOrEqual(500);
+    expect(await at(page)).toBeLessThan(520);
+    await expectAccessible(page, 'the transcript and the summary of a call with their places');
+    const shots = process.env.RECORDING_SHOTS;
+    if (shots) {
+      await times.nth(0).scrollIntoViewIfNeeded();
+      for (const [scheme, name, width] of [['light', 'wide', 1280], ['dark', 'wide', 1280], ['light', 'narrow', 390], ['dark', 'narrow', 390]] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.setViewportSize({ width, height: 800 });
+        await times.nth(0).scrollIntoViewIfNeeded();
+        await page.screenshot({ path: join(shots, `call-${scheme}-${name}.png`) });
+      }
+      await page.emulateMedia({ colorScheme: null });
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
+
     expect(foreign, 'no request to another host').toEqual([]);
     expect(await violations(page)).toEqual([]);
     expect(problems.filter((p) => !p.includes('404'))).toEqual([]);
   } finally {
     removeFile(folder);
+  }
+});
+
+test('a place of a recording plays in the text of a task and of a learning path', async ({ page }) => {
+  const task = 'recplay-e2e-t01';
+  const taskFolder = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', task);
+  mkdirSync(join(taskFolder, 'assets', 'audio'), { recursive: true });
+  writeFileSync(join(taskFolder, 'assets', 'audio', 'memo-recplay.wav'), wav(120));
+  writeFileSync(
+    join(taskFolder, `${task}.md`),
+    `---
+title: Recplay e2e t01
+status: open
+created: 2026-11-20
+updated: 2026-11-20
+---
+
+A task with a memo: the point is made at [01:10](assets/audio/memo-recplay.wav#t=70).
+`,
+  );
+  const path = 'recplay-e2e-p01';
+  const pathFolder = join(state().vault, 'lib.nvim', 'ROADMAP', 'paths', path);
+  mkdirSync(join(pathFolder, 'assets'), { recursive: true });
+  writeFileSync(join(pathFolder, 'assets', 'intro-recplay.wav'), wav(120));
+  writeFileSync(
+    join(pathFolder, `${path}.md`),
+    `---
+title: Recplay path e2e
+status: doing
+---
+
+The introduction starts at [00:40](assets/intro-recplay.wav#t=40).
+
+## Lernpunkte
+
+- [ ] Listen recplay {#listen}
+  - [ ] Üben: Hören recplay {#hear}
+    > **Aufgabe:** Hear the part from [01:00](assets/intro-recplay.wav#t=60).
+`,
+  );
+  try {
+    const { problems, foreign, media } = await pair(page, `/#task=lib.nvim%2F${task}`);
+    const player = page.locator('[data-video-float]');
+    const place = page.locator('aside.detail .prose button[data-recording]');
+    await expect(place).toHaveText('01:10', { timeout: 20_000 });
+    expect(media).toEqual([]);
+    await place.click();
+    await expect(player.getByRole('heading', { name: 'memo-recplay.wav' })).toBeVisible();
+    await expect.poll(() => at(page), { timeout: 20_000 }).toBeGreaterThanOrEqual(70);
+    expect(await at(page)).toBeLessThan(90);
+    await expectAccessible(page, 'a recording playing beside the detail of a task');
+    await player.getByRole('button', { name: 'Close the player' }).click();
+    await expect(player).toBeHidden();
+
+    await page.goto('/#view=paths');
+    await page.locator(`button[data-path="lib.nvim/${path}"]`).click();
+    const text = page.locator('[data-path-text] button[data-recording]');
+    await expect(text).toHaveText('00:40');
+    await text.click();
+    await expect(player.getByRole('heading', { name: 'intro-recplay.wav' })).toBeVisible();
+    await expect.poll(() => at(page), { timeout: 20_000 }).toBeGreaterThanOrEqual(40);
+    expect(await at(page)).toBeLessThan(60);
+    await expectAccessible(page, 'a recording playing over a learning path');
+    await player.getByRole('button', { name: 'Close the player' }).click();
+    await expect(player).toBeHidden();
+
+    // The task of a point: its place plays in the float of the task, and Escape closes the player, not the float.
+    await page.locator('[data-point="hear"] button.title-open').click();
+    const float = page.locator('dialog[data-exercise]');
+    await expect(float).toBeVisible();
+    await float.locator('button[data-recording]').click();
+    const inFloat = float.locator('[data-video-float]');
+    await expect(inFloat.getByRole('heading', { name: 'intro-recplay.wav' })).toBeVisible();
+    // (the player of the page may still stand closed in the page: ask the one of the float)
+    await expect
+      .poll(() => inFloat.locator('[data-video]').evaluate((v) => (v as HTMLVideoElement).currentTime), { timeout: 20_000 })
+      .toBeGreaterThanOrEqual(60);
+    await expectAccessible(page, 'a recording playing in the task of a learning point');
+    await inFloat.getByRole('button', { name: 'Close the player' }).focus();
+    await page.keyboard.press('Escape');
+    await expect(inFloat).toBeHidden();
+    await expect(float).toBeVisible();
+
+    expect(foreign, 'no request to another host').toEqual([]);
+    expect(await violations(page)).toEqual([]);
+    expect(problems.filter((p) => !p.includes('404'))).toEqual([]);
+  } finally {
+    removeFile(taskFolder);
+    removeFile(pathFolder);
   }
 });

@@ -11,6 +11,10 @@ import type { PathDocument, PathNode, PathProgress, Result } from '../lib/contra
 import { task } from '../lib/fixtures';
 import PathsView from './PathsView.svelte';
 
+// the player of a recording opens beside the page (`show`)
+HTMLDialogElement.prototype.show ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.open = true;
 };
@@ -319,5 +323,46 @@ describe('task float of a learning point', () => {
       await vi.waitFor(() => expect(sentOps(m)).toHaveLength(1));
       expect(sentOps(m)[0]).toMatchObject({ op: 'node_set', point: '#2', state: 'learned', result: 'total 12', if_match: 'e2' });
     });
+  });
+});
+
+describe('a place of a recording in the task of a learning point', () => {
+  const NOTE = '**Aufgabe:** Sieh dir [02:00](assets/videos/ls.webm#t=120) an.';
+  function pathWith(folder: boolean): PathDocument {
+    const d = doc();
+    (d as unknown as { path: object }).path = { ...ENTRY, ...(folder ? { folder: true } : {}) };
+    (d.nodes as PathNode[])[0] = node(1, { key: 'ls', label: 'Üben: ls', note: NOTE });
+    (d.nodes as PathNode[])[2] = node(3, { key: 'noproof', label: 'Üben: zwei', note: '**Aufgabe:** Ab [00:30](assets/videos/two.webm#t=30).' });
+    return d;
+  }
+
+  it('plays a file of the folder of the path, in the float, and the player goes with the float', async () => {
+    const { m, page } = await show(null, pathWith(true));
+    const float = await openFloat(page, 'ls');
+    const place = float.querySelector<HTMLButtonElement>('[data-part="aufgabe"] button[data-recording]')!;
+    expect(`${place.textContent} ${place.dataset.at}`).toBe('02:00 120');
+    expect(m.hub.mediaReads).toEqual([]);
+    place.click();
+    await vi.waitFor(() => expect(m.hub.mediaReads).toEqual(['path all/cli assets/videos/ls.webm bytes=0-']));
+    // the player stands in the float: over the page it would be behind a modal float
+    await vi.waitFor(() => expect(float.querySelector<HTMLDialogElement>('[data-video-float]')?.open).toBe(true));
+
+    // another exercise: nothing of the player of the one before is there
+    button(float, 'data-exercise-close').click();
+    await vi.waitFor(() => expect(page.querySelector('dialog[data-exercise]')).toBeNull());
+    expect(page.querySelector('[data-video-float]')).toBeNull();
+    const second = await openFloat(page, 'noproof');
+    expect(second.querySelector<HTMLDialogElement>('[data-video-float]')?.open ?? false).toBe(false);
+    expect(m.hub.mediaReads).toHaveLength(1);
+    second.querySelector<HTMLButtonElement>('button[data-recording]')!.click();
+    await vi.waitFor(() => expect(m.hub.mediaReads.at(-1)).toBe('path all/cli assets/videos/two.webm bytes=0-'));
+  });
+
+  it('stays its words in a path that is one file', async () => {
+    const { m, page } = await show(null, pathWith(false));
+    const float = await openFloat(page, 'ls');
+    expect(float.querySelector('button[data-recording]')).toBeNull();
+    expect(float.querySelector('[data-part="aufgabe"]')?.textContent).toContain('02:00');
+    expect(m.hub.mediaReads).toEqual([]);
   });
 });
