@@ -625,7 +625,7 @@ pub(super) async fn search_route(
 /// the path below the task and its link, never the image. `project_new`, `plan_set` and `project_set` make a project file
 /// and change the frontmatter of an open plan or project file (the project level); the engine judges the relation.
 /// `plan_close` and `project_close` finish a plan or a project by hand; the engine refuses while something holds it open.
-pub(super) const OPS_ALLOWED: [&str; 65] = [
+pub(super) const OPS_ALLOWED: [&str; 66] = [
     "set",
     "new",
     "reorder",
@@ -717,6 +717,7 @@ pub(super) const OPS_ALLOWED: [&str; 65] = [
     // never into the task file, and refuses a valid claim of somebody else (`conflict` with the holder). Not for devices.
     "claim",
     "release",
+    "chapters_set",
 ];
 /// The fields of a request of `ops` (the engine checks the rest, strictly).
 pub(super) const OPS_FIELDS: [&str; 4] = ["schema", "client_op_id", "dry_run", "ops"];

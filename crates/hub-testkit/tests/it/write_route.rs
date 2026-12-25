@@ -405,6 +405,8 @@ async fn a_plan_may_be_asked_for_and_an_unknown_operation_is_not() {
         // A milestone made, and its members and state changed.
         r#"{"dry_run":true,"ops":[{"op":"milestone_new","area":"alpha.nvim","title":"A milestone"}]}"#,
         r#"{"dry_run":true,"ops":[{"op":"milestone_set","id":"alpha.nvim/m","patch":{"includes":["alpha.nvim/t1"]}}]}"#,
+        // The chapters of a recording of an item (capability `chapters`): the engine checks them and the version read.
+        r#"{"dry_run":true,"ops":[{"op":"chapters_set","id":"alpha.nvim/t1","asset":"assets/videos/a.webm","chapters":{"list":[{"start_ms":0,"title":"Intro"}]},"if_match":"sha256:00000000000000c1"}]}"#,
     ] {
         let (status, doc) = post(&r, "/api/tasks/ops", body, JSON, true).await;
         assert_eq!(status, 200, "the door refused {body}: {doc}");
