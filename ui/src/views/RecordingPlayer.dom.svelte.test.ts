@@ -295,6 +295,8 @@ describe('the player of a recording in a DOM', () => {
       expect(chaptersOps()).toEqual([]);
 
       type(title, 'Budget');
+      // said until the row is typed in, not longer
+      expect(title.getAttribute('aria-invalid')).toBeNull();
       holds([{ start_ms: 0, title: 'Intro' }, { start_ms: 65000, title: 'Budget' }], 'e2');
       save();
       await until(() => expect(q('[data-chapter-form]')).toBeNull());

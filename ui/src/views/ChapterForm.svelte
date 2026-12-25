@@ -47,6 +47,11 @@
     void focusRow(read.key, read.problem === 'no_title' ? 'title' : 'at');
   }
 
+  /** What was said of a row goes as soon as the row is typed in; it is looked at again when it is sent. */
+  function corrected(key: number): void {
+    if (wrong?.key === key) wrong = null;
+  }
+
   async function remove(index: number, key: number): Promise<void> {
     draft.remove(key);
     if (wrong?.key === key) wrong = null;
@@ -63,7 +68,7 @@
   <ul>
     {#each draft.rows as row, i (row.key)}
       {@const bad = wrong?.key === row.key ? wrong.problem : null}
-      <li data-chapter-row={row.key}>
+      <li data-chapter-row={row.key} oninput={() => corrected(row.key)}>
         <input
           class="at"
           data-field="at"

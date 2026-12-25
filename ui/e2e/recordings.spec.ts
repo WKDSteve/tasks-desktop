@@ -223,6 +223,116 @@ The budget was settled at [08:20](assets/videos/weekly-recplay.wav#t=500).
   }
 });
 
+test('the chapters of a recording are written in its player, and a second of it goes into the text', async ({ page }) => {
+  const slug = 'recplay-e2e-m02';
+  const folder = join(state().vault, 'lib.nvim', 'MEETINGS', slug);
+  const videos = join(folder, 'assets', 'videos');
+  const chaptersFile = join(videos, 'chapters-recplay.chapters.vtt');
+  mkdirSync(videos, { recursive: true });
+  writeFileSync(join(videos, 'chapters-recplay.wav'), wav());
+  writeFileSync(chaptersFile, 'WEBVTT\n\n00:00:00.000 --> 00:02:00.000\nWelcome recplay\n');
+  writeFileSync(
+    join(folder, `${slug}.md`),
+    `---
+title: Recplay e2e m02
+status: planned
+date: 2030-11-12
+time: "10:00"
+duration: 1h
+tasks: [lib.nvim/alpha]
+recording: assets/videos/chapters-recplay.wav
+---
+
+A meeting of one browser test.
+
+## Unterlagen
+
+- [Recording chapters](assets/videos/chapters-recplay.wav)
+`,
+  );
+  const seek = (seconds: number) =>
+    page.evaluate((s) => {
+      const v = document.querySelector<HTMLVideoElement>('[data-video]');
+      v?.pause();
+      if (v) v.currentTime = s;
+    }, seconds);
+  try {
+    const { problems, foreign } = await pair(page, '/#task=lib.nvim%2Falpha');
+    const detail = page.locator('aside.detail');
+    await detail.getByRole('button', { name: 'Recplay e2e m02' }).click({ timeout: 20_000 });
+    const meetingPage = page.getByRole('dialog', { name: /Recplay e2e m02/ });
+    await meetingPage.getByRole('tab').nth(2).click();
+    // The place to write at: the summary, with the caret behind its words.
+    const recap = meetingPage.locator('textarea[name="recap"]');
+    await recap.fill('The budget:');
+    await recap.press('End');
+
+    await meetingPage.locator('[data-call-recording]').click();
+    const player = page.locator('[data-video-float]');
+    const list = player.locator('[data-video-chapters] li');
+    await expect(player.locator('[data-video]')).toHaveAttribute('src', /^blob:/, { timeout: 20_000 });
+    await expect(list).toHaveText([/Welcome recplay/], { timeout: 20_000 });
+    await page.waitForFunction(() => (document.querySelector<HTMLVideoElement>('[data-video]')?.readyState ?? 0) >= 1);
+
+    await seek(312.4);
+    await player.locator('[data-video-stamp]').click();
+    await expect(recap).toHaveValue('The budget: [05:12](assets/videos/chapters-recplay.wav#t=312)');
+    await expect(recap).toBeFocused();
+
+    // A chapter at the running second: a row with the title to type; a key typed there is text.
+    await player.locator('[data-video-chapter-here]').click();
+    const rows = player.locator('[data-chapter-row]');
+    await expect(rows).toHaveCount(2);
+    const title = rows.nth(1).locator('[data-field="title"]');
+    await expect(title).toBeFocused();
+    await expect(rows.nth(1).locator('[data-field="at"]')).toHaveValue('05:12');
+    await page.keyboard.press('Enter');
+    await expect(title).toHaveAttribute('aria-invalid', 'true');
+    await expectAccessible(page, 'a chapter without a title');
+    await page.keyboard.type('Budget and vote');
+    await expect(title).not.toHaveAttribute('aria-invalid');
+    expect(await at(page)).toBeCloseTo(312.4, 0);
+    const shots = process.env.RECORDING_SHOTS;
+    const shoot = async (what: string): Promise<void> => {
+      if (!shots) return;
+      for (const [scheme, name, width] of [['light', 'wide', 1280], ['dark', 'wide', 1280], ['light', 'narrow', 390], ['dark', 'narrow', 390]] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.setViewportSize({ width, height: 800 });
+        await page.screenshot({ path: join(shots, `${what}-${scheme}-${name}.png`) });
+      }
+      await page.emulateMedia({ colorScheme: null });
+      await page.setViewportSize({ width: 1280, height: 720 });
+    };
+    await shoot('chapters-form');
+
+    // Somebody else changed the file meanwhile: nothing is lost, neither theirs nor what is typed here.
+    const theirs = 'WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nTheirs recplay\n';
+    writeFileSync(chaptersFile, theirs);
+    await player.locator('[data-chapters-save]').click();
+    await expect(player.locator('[data-chapter-form] [role="status"]')).toContainText('Not saved', { timeout: 15_000 });
+    await expect(title).toHaveValue('Budget and vote');
+    await expect(list).toHaveText([/Theirs recplay/]);
+    expect(readFileSync(chaptersFile, 'utf8')).toBe(theirs);
+    await expectAccessible(page, 'chapters that were changed elsewhere');
+    await shoot('chapters-conflict');
+
+    await player.locator('[data-chapters-save]').click();
+    await expect(player.locator('[data-chapter-form]')).toHaveCount(0, { timeout: 15_000 });
+    await expect(list).toHaveText([/Welcome recplay/, /05:12\s*Budget and vote/]);
+    expect(readFileSync(chaptersFile, 'utf8')).toContain('00:05:12.000 --> ');
+    await list.nth(1).getByRole('button').click();
+    await expect.poll(() => at(page)).toBeGreaterThanOrEqual(312);
+    await expectAccessible(page, 'the chapters of a recording');
+    await shoot('chapters-list');
+
+    expect(foreign, 'no request to another host').toEqual([]);
+    expect(await violations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  } finally {
+    removeFile(folder);
+  }
+});
+
 test('a place of a recording plays in the text of a task and of a learning path', async ({ page }) => {
   const task = 'recplay-e2e-t01';
   const taskFolder = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', task);
