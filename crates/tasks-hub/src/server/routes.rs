@@ -1156,6 +1156,39 @@ pub(super) async fn release_state(
     }
 }
 
+/// `GET /api/tasks/claims_refresh`: how fresh the claims of other machines are, after the engine asked `origin` for them
+/// (capability `claims_refresh`; at most once a minute for a clone, it only fetches). A page asks now and then while it is
+/// looked at. The claims themselves are in the entries of the list: when `origin` holds others than at the last answer
+/// (`claims_rev`), the vault is read again and the event streams say so. The watcher does not see them come, the engine
+/// keeps them in the git folder. Not for devices (the guard lets no phone here).
+pub(super) async fn claims_refresh(
+    State(st): State<Arc<Shared>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    if let Some(response) = no_query(query.as_deref()) {
+        return response;
+    }
+    let rt = st.rt();
+    let reply = match ask(&st, Calls::ClaimsRefresh, None).await {
+        Ok(reply) => reply,
+        Err(response) => return response,
+    };
+    let rev = serde_json::from_str::<serde_json::Value>(&reply.text)
+        .ok()
+        .and_then(|doc| doc["claims_rev"].as_str().map(str::to_owned));
+    if rev.is_some() {
+        let mut held = rt
+            .claims_rev
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *held != rev {
+            *held = rev;
+            rt.store.request_rescan();
+        }
+    }
+    json_response(StatusCode::OK, reply.text, None)
+}
+
 /// `GET /api/tasks/enums`: the ranges of the fields (status, kind, prio, value, effort, ...) as the engine names them in
 /// its `hello`, so that the page offers what the engine accepts and keeps no list of its own. A read without
 /// parameters; the engine alone says what the ranges are.

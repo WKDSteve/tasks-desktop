@@ -510,6 +510,15 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             ]);
             doc["incomplete"] = json!([]);
         }
+        "claims_refresh" => {
+            doc["digest"] = json!("sha256:00000000000000aa");
+            doc["shared"] = json!(true);
+            doc["reached"] = json!(true);
+            doc["as_of"] = json!("2026-12-25T09:00:00Z");
+            doc["age"] = json!(0);
+            doc["claims_rev"] =
+                json!(std::fs::read_to_string(vault.join(".fake-claims-rev")).unwrap_or_default());
+        }
         "links" => {
             doc["rev"] = json!("rev:aaaaaa");
             doc["digest"] = json!("sha256:00000000000000aa");

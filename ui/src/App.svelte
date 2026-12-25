@@ -123,7 +123,11 @@
     document.addEventListener('visibilitychange', onVisible);
     // A reminder that comes due is told by a system notice: the clock looks twice a minute (a minute is the finest a
     // reminder has), and at once when the window is back (a PC that slept).
-    const noticeClock = setInterval(() => app.tellDueReminders(), 30_000);
+    // The same clock asks for the claims of other machines when it is time (lib/claimsFresh.svelte.ts).
+    const noticeClock = setInterval(() => {
+      app.tellDueReminders();
+      void app.claimsFresh.beat();
+    }, 30_000);
     // A middle click or Ctrl+click on a task opens it in a new tab, as a link does.
     const stopApart = installTaskApart(app, window);
     // Where somebody writes, for what puts text there from elsewhere (the timestamp of a recording).
@@ -1029,6 +1033,9 @@
         {/if}
         {#if app.cachedAt !== null}
           <p class="banner">{t('state.stale', { age })}</p>
+        {:else if app.claimsFresh.old}
+          <!-- No live region: its age changes with the clock. -->
+          <p class="banner" data-testid="claims-old">{app.claimsFresh.text(app.lang)}</p>
         {/if}
         {#if (app.snapshot?.incomplete.length ?? 0) > 0}
           <p class="banner" role="alert">{t('data.incomplete')}</p>

@@ -46,6 +46,7 @@ import type {
   PlanCompare,
   PlanFor,
   ReleaseState,
+  ClaimsRefresh,
   ReportDocument,
   Reports,
   Result,
@@ -1724,6 +1725,11 @@ export class Hub extends HubClient<Snapshot> {
   /** Where the releases of the plans and projects stand (capability `release_state`): every state is the engine's. */
   releaseState(signal?: AbortSignal): Promise<ReleaseState> {
     return this.json<ReleaseState>('/api/tasks/release_state', signal ? { signal } : undefined);
+  }
+
+  /** Has the engine ask `origin` for the claims of other machines (capability `claims_refresh`): how fresh they are. */
+  claimsRefresh(): Promise<ClaimsRefresh> {
+    return this.json<ClaimsRefresh>('/api/tasks/claims_refresh');
   }
 
   /**

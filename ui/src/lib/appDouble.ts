@@ -756,6 +756,14 @@ export class FakeHub {
   /** What `release_state` answers; null: the engine refuses. `releaseCalls` counts the questions. */
   releaseDoc: unknown = null;
   releaseCalls = 0;
+  /** What `claims_refresh` answers; null: the engine refuses. `claimsCalls` counts the questions. */
+  claimsDoc: unknown = null;
+  claimsCalls = 0;
+  async claimsRefresh() {
+    this.claimsCalls += 1;
+    if (this.claimsDoc === null) throw new ApiError(503, 'engine_busy', 'x');
+    return this.claimsDoc as never;
+  }
   async releaseState() {
     this.releaseCalls += 1;
     if (this.releaseDoc === null) throw new ApiError(503, 'engine_busy', 'x');

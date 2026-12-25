@@ -92,6 +92,7 @@ import type {
   ViewSelect,
   Waits,
 } from './contract';
+import { ClaimsFresh } from './claimsFresh.svelte';
 import { entryOf, patchOf, type TimeEntryForm, type TimeNear, type TimeOrigin } from './timeEntries';
 import { bookOf, FALLBACK_BOOK, isStudy, type TimeBook } from './timeTypes';
 import { expandAreas, isAreaGroup, NO_AREA, type AreaGroupInfo } from './areaGroups';
@@ -2055,6 +2056,18 @@ export class App {
   planCompare(signal?: AbortSignal): Promise<PlanCompare> {
     return this.env.hub.planCompare(signal);
   }
+
+  /** How fresh the claims of other machines are: asked while somebody looks, on the clock of the page. */
+  readonly claimsFresh = new ClaimsFresh({
+    now: () => this.env.now(),
+    asks: () =>
+      this.phase === 'ready' &&
+      this.sessionHeld &&
+      this.env.mode !== 'web' &&
+      this.capabilities?.includes('claims_refresh') === true &&
+      (this.env.visible?.() ?? true),
+    ask: () => this.env.hub.claimsRefresh(),
+  });
 
   /** Where the releases of the plans and projects stand (`tasks.release_state`): every state is the engine's. */
   releaseState(signal?: AbortSignal): Promise<ReleaseState> {
@@ -8611,6 +8624,7 @@ export class App {
     if (this.autostart !== null && this.env.now() - this.#autostartReadAt >= AUTOSTART_EVERY_MS) {
       void this.readAutostart();
     }
+    void this.claimsFresh.beat(true);
     // The settings file may have been edited by hand meanwhile.
     if (this.keepRunning !== null) void this.readKeepRunning();
     // ai-desktop may have been installed or started meanwhile: one file read in the hub, no request to another app.

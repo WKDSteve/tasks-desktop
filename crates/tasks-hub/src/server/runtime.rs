@@ -66,6 +66,8 @@ pub(super) struct VaultRuntime {
     /// The search over the meetings; none: no vault, or an engine without `meeting_bodies`.
     pub(super) meeting_search: Option<Arc<crate::meeting_search::MeetingSearch>>,
     pub(super) details: StdMutex<Details>,
+    /// The state of the claims `origin` held at the last answer (`claims_refresh`), of this vault.
+    pub(super) claims_rev: StdMutex<Option<String>>,
     /// The check of the vault, run as a job: at most one at a time, and gone with the vault.
     pub(super) check: StdMutex<CheckJob>,
     /// When the last check was started, by a person or by the hub itself.
@@ -487,6 +489,7 @@ pub(super) fn build_runtime(
         search,
         meeting_search,
         details: StdMutex::new(Details::default()),
+        claims_rev: StdMutex::new(None),
         check: StdMutex::new(CheckJob::default()),
         check_started: StdMutex::new(None),
         auto_check: std::sync::atomic::AtomicBool::new(false),

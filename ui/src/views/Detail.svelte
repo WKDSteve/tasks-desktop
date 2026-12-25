@@ -1071,6 +1071,11 @@
         {labelOf(app.lang, 'status', shownStatus(task))}{#if shownStatus(task) !== task.status}
           <span class="muted">({t('detail.status_file', { status: labelOf(app.lang, 'status', task.status) })})</span>{/if}
       </dd>
+      {#snippet claimsAge()}
+        <!-- A free task is only as free as the claims of the other machines are known. -->
+        {@const fresh = app.claimsFresh.text(app.lang)}
+        {#if fresh !== ''}<span class="muted" data-testid="claims-fresh">{fresh}</span>{/if}
+      {/snippet}
       {#snippet claimToggle()}
         <!-- Take the task under this browser's name, or give back its own claim (App.toggleClaim names a foreign one). -->
         {#if app.canClaim && task.status !== 'done'}
@@ -1106,10 +1111,14 @@
           {/if}
           {@render claimToggle()}
           {#if app.claimsNote}<span class="muted" data-testid="claims-note">{t(`note.${app.claimsNote}`)}</span>{/if}
+          {@render claimsAge()}
         </dd>
       {:else if app.canClaim && task.status !== 'done'}
         <dt>{t('prop.claim')}</dt>
-        <dd>{@render claimToggle()}</dd>
+        <dd>
+          {@render claimToggle()}
+          {@render claimsAge()}
+        </dd>
       {:else if app.claimsNote && app.claimsNote !== 'claims_read_only' && task.status !== 'done'}
         <!-- Not a word would read as "free". -->
         <dt>{t('prop.claim')}</dt>

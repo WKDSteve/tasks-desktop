@@ -882,6 +882,15 @@ A read like `done_preview`: the id must be `<area>/<slug>` and the direction `ne
 query is refused at the door. The tasks it names, the edges between them and the walk of the graph are the engine's; the
 page lists what it is given and reckons nothing. The answer holds at most 500 tasks, which the page draws in steps.
 
+## The claims of other machines (`GET /api/tasks/claims_refresh`)
+
+A read without parameters: any query is refused at the door, and the guard lets no paired phone here. The engine asks the
+`origin` of the vault for the claims other machines pushed (`git fetch` of `refs/claims/*`), at most once a minute for a
+clone however often the route is called, and only when the vault shares its claims (`claims.json`). It never pushes. The
+answer says whether `origin` answered, when it last did and a digest of the claims; it holds no address and no text of git.
+It runs as a process of its own beside the queue, so a slow network holds up no other question. When the digest is another
+one than before, the hub reads the vault again.
+
 ## The plans compared (`GET /api/tasks/plan_compare`)
 
 A read without parameters like `links`: any query is refused at the door. It reads the open tasks and the Backlogs of

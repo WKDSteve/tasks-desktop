@@ -783,6 +783,39 @@ async fn a_client_can_ask_for_a_scan() {
     assert_eq!(change["cause"], "rescan");
 }
 
+/// The claims of other machines come into the git folder, which the watcher does not follow: the answer that names other
+/// claims than the one before has the vault read again, the same answer has not.
+#[tokio::test]
+async fn other_claims_on_origin_have_the_vault_read_again() {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    let r = rig("claims", Timing::default()).await;
+    let claims = |rev: &str| std::fs::write(r.vault.join(".fake-claims-rev"), rev).unwrap();
+    let mut sse = Sse::open(r.server.addr(), Some(&r.token)).await.unwrap();
+    let _hello = sse.next(WAIT).await.unwrap();
+    claims("sha256:one");
+    set_n(&r.vault, 1);
+    let first = get(&r, "/api/tasks/claims_refresh").await;
+    assert_eq!(first.status, 200, "{first:?}");
+    let doc: Value = serde_json::from_str(&first.body).unwrap();
+    assert_eq!(doc["claims_rev"], "sha256:one");
+    let change = sse.next_change(WAIT).await.expect("the first answer reads");
+    assert_eq!(change["cause"], "rescan");
+
+    // The same claims: nothing is read, so what changed unseen stays unseen.
+    set_n(&r.vault, 2);
+    assert_eq!(get(&r, "/api/tasks/claims_refresh").await.status, 200);
+    let quiet = sse.next_change(Duration::from_secs(2)).await;
+    assert!(quiet.is_none(), "{quiet:?}");
+
+    claims("sha256:two");
+    assert_eq!(get(&r, "/api/tasks/claims_refresh").await.status, 200);
+    let change = sse.next_change(WAIT).await.expect("other claims read");
+    assert_eq!(change["cause"], "rescan");
+
+    let refused = get(&r, "/api/tasks/claims_refresh?x=1").await;
+    assert_eq!(refused.status, 400, "{refused:?}");
+}
+
 #[tokio::test]
 async fn a_state_in_the_middle_of_a_change_is_read_again_before_it_is_shown() {
     let _one_at_a_time = ONE_AT_A_TIME.lock().await;

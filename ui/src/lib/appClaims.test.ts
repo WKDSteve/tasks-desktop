@@ -166,3 +166,42 @@ describe('the action claim', () => {
     expect(hub.sent).toHaveLength(0);
   });
 });
+
+describe('the claims of other machines', () => {
+  const fresh = { kind: 'tasks.claims_refresh', shared: true, reached: true, age: 60, claims_rev: 'sha256:a' };
+  async function page(capabilities: string[] | null, over: Parameters<typeof make>[0] = {}) {
+    const m = make({ token: 't', ...over });
+    m.hub.capabilities = capabilities;
+    m.hub.claimsDoc = fresh;
+    m.hub.doc = snapshot([card('pub/free', 'open')]);
+    await m.app.start(null);
+    expect(m.app.phase).toBe('ready');
+    return m;
+  }
+
+  it('are asked for on the clock and when the window is back, once at first', async () => {
+    const { app, hub } = await page(['claims', 'claims_refresh']);
+    await app.claimsFresh.beat();
+    expect(hub.claimsCalls).toBe(1);
+    expect(app.claimsFresh.text('en')).toBe('Claims of other machines: as of 60 s ago.');
+    app.stop();
+    const back = await page(['claims', 'claims_refresh']);
+    await back.app.focused();
+    expect(back.hub.claimsCalls).toBe(1);
+    back.app.stop();
+  });
+
+  it('are not asked for by an engine that cannot say, a page that names no capabilities, a hidden tab and the web variant', async () => {
+    for (const [capabilities, over] of [
+      [['claims'], {}],
+      [null, {}],
+      [['claims', 'claims_refresh'], { visible: () => false }],
+      [['claims', 'claims_refresh'], { mode: 'web' as const }],
+    ] as const) {
+      const { app, hub } = await page(capabilities === null ? null : [...capabilities], over);
+      await app.claimsFresh.beat();
+      expect(hub.claimsCalls, JSON.stringify(capabilities)).toBe(0);
+      app.stop();
+    }
+  });
+});
