@@ -68,8 +68,16 @@ return {
     default = "full",
     profiles = {
       fast = { "fmt", "control-chars", "process-starts", "color-literals", "testing-lua" },
-      quick = { "fast", "ui-install", "ui-check", "ui-lint-css", "ui-lint-legacy", "ui-test" },
-      full = { "quick", "ui-build", "clippy", "rust-test", "hub-testkit" },
+      quick = {
+        "fast",
+        "lint-ps1-changed",
+        "ui-install",
+        "ui-check",
+        "ui-lint-css",
+        "ui-lint-legacy",
+        "ui-test",
+      },
+      full = { "quick", "lint-ps1", "ui-build", "clippy", "rust-test", "hub-testkit" },
       -- the browser tests of the hub in two halves, and apart from them the web variant and the sheets (each of them
       -- alone stays well inside the 60 min of `ci commit`; one profile with all of it ran past them here)
       ["browser-1"] = {
@@ -132,6 +140,20 @@ return {
           "ui/src/palette.css",
         },
         timeout = "2m",
+      },
+      -- PSScriptAnalyzer as in the CI (one script, one version). It takes seconds, so quick runs it only when a .ps1 was
+      -- changed. Without the module it skips itself; nothing is installed here.
+      ["lint-ps1-changed"] = {
+        run = { "scripts/lint-ps1.ps1", "-Changed" },
+        when = { os = { "windows" } },
+        skip_exit = 3,
+        timeout = "3m",
+      },
+      ["lint-ps1"] = {
+        run = { "scripts/lint-ps1.ps1" },
+        when = { os = { "windows" } },
+        skip_exit = 3,
+        timeout = "3m",
       },
       ["ui-install"] = {
         run = { pnpm, "--dir", "ui", "install", "--frozen-lockfile", "--prefer-offline" },

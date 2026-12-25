@@ -591,14 +591,7 @@ jobs:
           node tools/run-with-temp.mjs -- sh scripts/test-install.sh target/debug/tasks-hub.exe
       - name: PSScriptAnalyzer on the scripts
         if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force
-          Import-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -ErrorAction Stop
-          (Get-Module PSScriptAnalyzer).Version
-          $found = @(Invoke-ScriptAnalyzer -Path scripts -Recurse -Severity Error, Warning)
-          $found | Format-Table -AutoSize | Out-String | Write-Output
-          if ($found) { exit 1 }
+        run: pwsh -NoProfile -File scripts/lint-ps1.ps1 -Install
 
   # The shell (crates/tasks-app, Tauri): built, linted and tested here only, on Linux against WebKitGTK and on Windows
   # against WebView2. The jobs rust and macos leave it out of their workspace (`--exclude tasks-app`): its Tauri tree
