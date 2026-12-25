@@ -1132,7 +1132,7 @@ export function createWebHub(deps: HubDeps): WebHub {
       case 'activity': {
         // created and finished per day or week of a window (capability `activity`); the engine checks the days, `by`
         // and the number of rows, as for the hub of the machine
-        const q = parseQuery(query, ['area', 'since', 'until', 'by']);
+        const q = parseQuery(query, ['area', 'since', 'until', 'by', 'gap']);
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);
         const area = q.get('area');
         if (area !== undefined && !validAreaName(area)) return errorBody(400, 'bad_query', 'area is not a name');
@@ -1140,6 +1140,13 @@ export function createWebHub(deps: HubDeps): WebHub {
         for (const key of ['area', 'since', 'until', 'by']) {
           const v = q.get(key);
           if (v !== undefined) params[key] = v;
+        }
+        // the pause of the sessions (`by=session`, capability `activity_sessions`): a number for the engine, which
+        // checks its range; a folder in the browser has no history, the engine says so (`unavailable`)
+        const gap = q.get('gap');
+        if (gap !== undefined) {
+          if (!/^[0-9]{1,9}$/.test(gap)) return errorBody(400, 'bad_query', 'gap is a whole number of minutes');
+          params['gap'] = Number(gap);
         }
         return passOn('activity', params);
       }

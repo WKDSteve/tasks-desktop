@@ -427,6 +427,12 @@
     </ul>
   {/if}
 
+  {#if app.can('activity')}
+    <p class="more">
+      <button type="button" class="linkish" data-daily-stats data-hint={t('hint.ui.daily.stats')} onclick={() => app.openActivity(period)}>{t('daily.stats')}</button>
+    </p>
+  {/if}
+
   <DailyList {app} title={listTitle} {groups} onclose={() => (listed = null)} />
 </section>
 
@@ -553,6 +559,21 @@
   .failed {
     margin: 0.3rem 0 0;
     color: var(--bad);
+  }
+  .more {
+    margin: 0.4rem 0 0;
+    font-size: 0.85rem;
+  }
+  .linkish {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+  }
+  .linkish:hover {
+    text-decoration: underline;
   }
   .none,
   .filtered {

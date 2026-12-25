@@ -41,6 +41,7 @@
   import StatsCard from './StatsCard.svelte';
   import AreaSums from './AreaSums.svelte';
   import ViewFilter from './ViewFilter.svelte';
+  import StatsActivity from './StatsActivity.svelte';
   import StatsHistory from './StatsHistory.svelte';
   import StatsTiles from './StatsTiles.svelte';
 
@@ -318,6 +319,7 @@
   {#if shows('history')}
     <StatsHistory {app} classOf={bucketClass} />
   {/if}
+  {#if shows('activity')}<StatsActivity {app} />{/if}
 
   {#if shows('table') && legend.rows.length > 0}
     <StatsCard {app} card="table" title={t('stats.table')} tables={(released) => areaTable(true, released)} areas={cardAreas}>

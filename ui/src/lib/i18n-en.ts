@@ -590,6 +590,7 @@ const en = {
   'daily.none': 'Nothing is chosen to be counted.',
   'daily.failed': 'Asking for the finished tasks failed: the numbers shown as ! are missing.',
   'daily.retry': 'Ask again',
+  'daily.stats': 'See this period in the statistics',
   'daily.filtered': 'Filtered',
   'daily.ignored': 'not taken for the finished ones: {parts}',
   'daily.m.finished': 'finished',

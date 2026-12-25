@@ -1616,11 +1616,13 @@ async fn held_finished(
     Err(busy)
 }
 
-/// `GET /api/tasks/activity?area=&since=&until=&by=`: the tasks created and finished per day or week of a window, from
-/// the files alone (capability `activity`). A read the page asks once per filter and window and then plays back (the
-/// time travel of the timeline); the counting is the engine's, which also checks the days, `by` and the number of rows.
+/// `GET /api/tasks/activity?area=&since=&until=&by=&gap=`: the tasks created and finished per day or week of a window,
+/// from the files alone (capability `activity`), or with `by=session` the working sessions of the window from the
+/// history of the vault (capability `activity_sessions`; `gap` is the longest pause inside one, in minutes). A read the
+/// page asks once per filter and window and then plays back (the time travel of the timeline); the counting is the
+/// engine's, which also checks the days, `by`, the range of `gap` and the number of rows.
 pub(super) async fn activity(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
-    let params = match parse_query(query.as_deref(), &["area", "since", "until", "by"]) {
+    let params = match parse_query(query.as_deref(), &["area", "since", "until", "by", "gap"]) {
         Ok(p) => p,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
     };
@@ -1634,6 +1636,17 @@ pub(super) async fn activity(State(st): State<Arc<Shared>>, RawQuery(query): Raw
         if let Some(value) = params.get(key) {
             request.insert(key.to_owned(), json!(value));
         }
+    }
+    // the engine takes the pause as a number; which numbers, and that it is for sessions only, is its rule
+    if let Some(value) = params.get("gap") {
+        let Ok(minutes) = value.parse::<u32>() else {
+            return error_body(
+                StatusCode::BAD_REQUEST,
+                "bad_query",
+                "gap is a whole number of minutes",
+            );
+        };
+        request.insert("gap".to_owned(), json!(minutes));
     }
     let request = serde_json::Value::Object(request);
     match ask(&st, Calls::Activity, Some(&request)).await {

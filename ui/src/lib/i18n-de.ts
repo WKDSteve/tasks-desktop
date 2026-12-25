@@ -593,6 +593,7 @@ const de: Record<MainKey, string> = {
   'daily.none': 'Es ist nichts zum Zählen gewählt.',
   'daily.failed': 'Die Abfrage der erledigten Tasks ist gescheitert: die Zahlen mit ! fehlen.',
   'daily.retry': 'Noch einmal fragen',
+  'daily.stats': 'Diesen Zeitraum in der Statistik ansehen',
   'daily.filtered': 'Gefiltert',
   'daily.ignored': 'bei den Erledigten nicht beachtet: {parts}',
   'daily.m.finished': 'erledigt',

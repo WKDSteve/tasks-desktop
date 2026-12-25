@@ -162,6 +162,43 @@ async fn the_activity_by_day_has_a_row_per_day_and_the_size_the_page_asks() {
     );
 }
 
+/// The section "Period and sessions" of the statistics asks the sessions of a window with the pause as a number
+/// (`by: session`, capability `activity_sessions`): the engine answers with sessions or says why it has no history to
+/// read, keeps the sum of the window from the files, and refuses a pause outside 30 to 240 minutes and one that is text.
+#[tokio::test]
+async fn the_activity_by_session_takes_the_pause_as_a_number_and_keeps_the_sum() {
+    let Some((engine, _)) = engine().await else {
+        return;
+    };
+    let params =
+        json!({ "since": "2026-01-01", "until": "2026-01-14", "by": "session", "gap": 90 });
+    let reply = engine
+        .call(Calls::Activity, Some(&params))
+        .await
+        .expect("activity by session");
+    let doc: Value = serde_json::from_str(&reply.text).unwrap();
+    assert_eq!(doc["by"], "session", "{doc}");
+    assert_eq!(doc["gap"], 90, "{doc}");
+    assert_eq!(doc["rows"].as_array().map(Vec::len), Some(0), "{doc}");
+    assert!(doc["total"]["created"].is_u64(), "{doc}");
+    // a vault that is a repository has sessions (maybe none in the window); any other says why it has none
+    assert!(
+        doc["sessions"].is_array() || doc["unavailable"].is_string(),
+        "{doc}"
+    );
+    for bad in [json!(29), json!(241), json!("90"), json!(60.5)] {
+        let params =
+            json!({ "since": "2026-01-01", "until": "2026-01-14", "by": "session", "gap": bad });
+        assert!(
+            engine.call(Calls::Activity, Some(&params)).await.is_err(),
+            "a pause of {bad} is refused"
+        );
+    }
+    // the pause is for the sessions only
+    let by_day = json!({ "since": "2026-01-01", "until": "2026-01-14", "by": "day", "gap": 60 });
+    assert!(engine.call(Calls::Activity, Some(&by_day)).await.is_err());
+}
+
 #[tokio::test]
 async fn the_engine_is_found_and_probed() {
     let Some((engine, setup)) = engine().await else {

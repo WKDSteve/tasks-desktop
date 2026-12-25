@@ -206,7 +206,7 @@ test('Review: the views of the statistics in their section, each with its cards,
   // The overview has every card, as the statistics had before.
   await page.goto('/#view=stats');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics: Overview');
-  await expect(cards).toHaveCount(5);
+  await expect(cards).toHaveCount(6);
   expect(problems).toEqual([]);
 });
 

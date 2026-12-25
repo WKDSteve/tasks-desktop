@@ -4,7 +4,7 @@ import { cardFileName, cardText } from './statsExport';
 
 describe('the cards of the statistics', () => {
   it('stand in the order: the headline numbers, bars per area, history, the table', () => {
-    expect(STATS_CARDS).toEqual(['chart', 'figures', 'history', 'table', 'sums']);
+    expect(STATS_CARDS).toEqual(['chart', 'figures', 'history', 'activity', 'table', 'sums']);
   });
 
   it('remember the folded ones as a list of names; anything else is none folded', () => {

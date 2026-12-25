@@ -457,6 +457,15 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
                 })
             };
             doc["rows"] = json!([row("2026-01-01", 2, 1), row("2026-01-02", 1, 0)]);
+            // by session: no rows, the sessions and the pause as it was asked (a test sees what reached the engine)
+            if doc["by"] == "session" {
+                doc["rows"] = json!([]);
+                doc["gap"] = params.get("gap").cloned().unwrap_or(json!(60));
+                doc["sessions"] = json!([
+                    { "start": "2026-01-01T08:12", "end": "2026-01-01T11:40", "commits": 41, "created": 2, "finished": 1 },
+                    { "start": "2026-01-02T14:05", "end": "2026-01-02T14:05", "commits": 1, "created": 1, "finished": 0 },
+                ]);
+            }
             doc["total"] = row("2026-01-01", 3, 1);
             doc["total"]["end"] = json!("2026-01-02");
             doc["undated"] = json!(0);

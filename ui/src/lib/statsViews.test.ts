@@ -14,7 +14,7 @@ describe('statsViews', () => {
   it('draws every card in the overview and some in the other views', () => {
     expect(cardsOf('stats')).toEqual(STATS_CARDS);
     expect(cardsOf('statsareas')).toEqual(['chart', 'table', 'sums']);
-    expect(cardsOf('statshistory')).toEqual(['history']);
+    expect(cardsOf('statshistory')).toEqual(['history', 'activity']);
     expect(cardsOf('statsfigures')).toEqual(['figures']);
     expect(cardsOf('list')).toEqual([]);
     // every card is drawn by a view of its own besides the overview

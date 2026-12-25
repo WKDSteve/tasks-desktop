@@ -350,6 +350,29 @@ async fn activity_passes_the_area_the_days_and_the_resolution_on() {
     assert_eq!(doc["rows"].as_array().map(Vec::len), Some(2), "{doc}");
 }
 
+#[tokio::test]
+async fn activity_by_session_passes_the_pause_on_as_a_number() {
+    let h = hub(Some(fake_engine()), ready()).await;
+    let r = get(
+        &h,
+        "/api/tasks/activity?since=2026-01-01&until=2026-01-02&by=session&gap=90",
+        &[],
+    )
+    .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc: Value = serde_json::from_str(&r.body).unwrap();
+    assert_eq!(doc["by"], "session", "{doc}");
+    // a number, not the text of the query: the engine refuses "90"
+    assert_eq!(doc["gap"], serde_json::json!(90), "{doc}");
+    assert_eq!(doc["sessions"].as_array().map(Vec::len), Some(2), "{doc}");
+
+    for bad in ["gap=", "gap=ninety", "gap=-30", "gap=60.5", "gap=60&gap=90"] {
+        let r = get(&h, &format!("/api/tasks/activity?by=session&{bad}"), &[]).await;
+        assert_eq!(r.status, 400, "{bad}: {r:?}");
+        assert!(r.body.contains("bad_query"), "{bad}: {r:?}");
+    }
+}
+
 /// The task calendar asks the finished tasks made in a period (`window=created`, capability `finished_window`): the
 /// word reaches the engine as it is, beside the days and the CI states; the engine checks it.
 #[tokio::test]

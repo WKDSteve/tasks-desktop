@@ -154,10 +154,11 @@ import { TodayState } from './state/today.svelte';
 import { GraphState } from './state/graph.svelte';
 import { VaultSyncState } from './state/vaultSync.svelte';
 import { ReposState } from './state/repos.svelte';
-import type { DailyPrefs } from './daily';
+import { holdsDay, type DailyPrefs, type Period } from './daily';
 import { parseConflictMode, type ConflictMode } from 'appkit-ui/conflicts';
 import type { CountKey, CountView } from './counts';
 import { parseStatsPrefs, type StatDim, type StatSort } from './stats';
+import { defaultActivityPrefs, parseActivityPrefs, type ActivityPrefs } from './statsActivity';
 import { defaultHistoryPrefs, isDefaultHistory, parseHistoryPrefs, type DayChoice, type HistoryMetric, type HistoryPrefs } from './statsHistory';
 import { defaultTilePrefs, isDefaultTiles, parseTilePrefs, type TilePrefs } from './statsTiles';
 import { conflictsOf, conflictsOfRequest, retryOp, type Conflict } from './conflicts';
@@ -748,6 +749,12 @@ export class App {
   statsCard = $state<StatsCard | null>(null);
   /** The history in the statistics: the figure, the period and the days of a period of the person's own. */
   statsHistory = $state.raw<HistoryPrefs>(defaultHistoryPrefs());
+  /** The section "Period and sessions" of the statistics: the kind of period, the days of a named one, the pause of the sessions. */
+  statsActivity = $state.raw<ActivityPrefs>(defaultActivityPrefs());
+  /** The day that section is turned to; null follows today. Not remembered: a visit starts at today. */
+  statsActivityAnchor = $state<string | null>(null);
+  /** Counted up when the section is opened from the tile Today: it comes into view once. */
+  activityShown = $state(0);
   /** Where the history was opened from (a number of the overview) and how far that page was scrolled: the way back. */
   historyFrom = $state.raw<{ view: View; scroll: number } | null>(null);
   /** Counted up each time the history is opened from elsewhere: the section then comes into view. */
@@ -1409,6 +1416,7 @@ export class App {
     this.filterOpenViews = parseFilterViews(safe(() => env.prefs.getItem('tasks-desktop.filter-open')));
     this.statsFolded = parseCardFolds(safe(() => env.prefs.getItem('tasks-desktop.stats-folds')));
     this.statsHistory = parseHistoryPrefs(safe(() => env.prefs.getItem('tasks-desktop.stats-history')));
+    this.statsActivity = parseActivityPrefs(safe(() => env.prefs.getItem('tasks-desktop.stats-activity')));
     this.saveMode = safe(() => env.prefs.getItem('tasks-desktop.save-mode')) === 'manual' ? 'manual' : 'auto';
     this.listColumns = parseColumns(safe(() => env.prefs.getItem('tasks-desktop.list-columns')));
     const display = safe(() => env.prefs.getItem('tasks-desktop.plan-display'));
@@ -6449,6 +6457,30 @@ export class App {
   /** The page for the printer of a card could not be made. */
   sayPrintFailed(): void {
     this.say('error', 'print.failed');
+  }
+
+  /** The period and the pause of the section "Period and sessions", remembered in this browser. */
+  setStatsActivity(prefs: ActivityPrefs): void {
+    this.statsActivity = prefs;
+    safe(() => this.env.prefs.setItem('tasks-desktop.stats-activity', JSON.stringify(prefs)));
+  }
+
+  /**
+   * The section "Period and sessions" of the statistics with the period of the tile Today: the same kind of period,
+   * turned to the same days. A view that draws the section brings it into view, any other opens the statistics.
+   */
+  openActivity(period: Period): void {
+    if (!this.can('activity')) return;
+    const { mode, from, to } = period;
+    this.setStatsActivity({
+      ...this.statsActivity,
+      mode,
+      ...(mode === 'custom' && from !== undefined && to !== undefined ? { from, to } : {}),
+    });
+    this.statsActivityAnchor = mode === 'custom' || holdsDay(period, this.today) ? null : period.anchor;
+    this.activityShown += 1;
+    const drawn = this.statsCard === null ? cardsOf(this.view).includes('activity') : this.statsCard === 'activity';
+    if (!drawn) this.setView('stats');
   }
 
   /** The figure and the period of the history, remembered. */

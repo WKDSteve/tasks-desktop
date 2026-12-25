@@ -529,6 +529,8 @@ test('the cards of the statistics: their order, "Cut up by" over the bars, a fol
     'chart',
     'figures',
     'history',
+    // the period and its sessions (capability `activity`)
+    'activity',
     'table',
     // the engine's sums per area (capability `list_query`)
     'sums',
@@ -598,7 +600,7 @@ test('a card alone: in a window of its own with the same field, on paper without
   expect(new URL(tab.url()).hash).toMatch(/^#view=stats&card=chart&stats=kind%3A/);
   await expectAccessible(tab, 'one card of the statistics in a window of its own');
   await tab.getByRole('button', { name: 'Show all statistics' }).click();
-  await expect(tab.locator('[data-card]')).toHaveCount(5);
+  await expect(tab.locator('[data-card]')).toHaveCount(6);
   await tab.close();
 
   // The menu of the card: print leaves the other cards off the paper.

@@ -7,9 +7,9 @@ import type { StatsCard } from './statsCards';
 
 /** The views of the statistics and the cards each of them draws, in the order of the menu. */
 export const STATS_VIEW_CARDS = {
-  stats: ['chart', 'figures', 'history', 'table', 'sums'],
+  stats: ['chart', 'figures', 'history', 'activity', 'table', 'sums'],
   statsareas: ['chart', 'table', 'sums'],
-  statshistory: ['history'],
+  statshistory: ['history', 'activity'],
   statsfigures: ['figures'],
 } as const satisfies Record<string, readonly StatsCard[]>;
 

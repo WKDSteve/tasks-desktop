@@ -72,12 +72,16 @@ import { ApiError, failure, HubClient, textOf, type Hello, type SnapshotResult a
 // kit's; this file is the routes of the tasks.
 export { ApiError, type Hello };
 
-/** What `activity` is asked for: an area (or group), the days of the window (both included), day or week. */
+/**
+ * What `activity` is asked for: an area (or group), the days of the window (both included), and per day, per week or
+ * the working sessions (capability `activity_sessions`) with the longest pause inside one, in minutes.
+ */
 export interface ActivityQuery {
   area?: string;
   since?: string;
   until?: string;
-  by?: 'day' | 'week';
+  by?: 'day' | 'week' | 'session';
+  gap?: number;
 }
 
 /** What `finished` is asked for: the days, an area or a plan, a page, and the CI states (capability `finished_ci`). */
