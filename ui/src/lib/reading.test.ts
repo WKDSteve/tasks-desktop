@@ -95,6 +95,24 @@ describe('the reading places', () => {
     expect(hub.linksOpened).toHaveLength(3);
   });
 
+  it('names the folder the hub does not take, in the language of the page', async () => {
+    const answer = (error: Record<string, unknown>) =>
+      new Hub((async () => new Response(JSON.stringify({ error }), { status: 400, headers: { 'Content-Type': 'application/json' } })) as typeof fetch);
+    const { app, hub } = make();
+    const save = async (error: Record<string, unknown>): Promise<string | null> => {
+      hub.setReading = (folders, viewer) => answer(error).setReading(folders, viewer);
+      return app.saveReading(['E:/books', 'Q:/no'], 'system');
+    };
+    const refused = { code: 'bad_folder', message: 'there is no such folder', folder: 1 };
+    app.setLang('de');
+    expect(await save(refused)).toMatch(/^Der Ordner Q:\/no wird nicht angenommen/);
+    app.setLang('en');
+    expect(await save(refused)).toMatch(/^The folder Q:\/no is not accepted/);
+    // a number that names no folder of the request, or another refusal: the words of the hub
+    for (const folder of [2, -1, 0.5, '1', undefined]) expect(await save({ ...refused, folder }), String(folder)).toBe('there is no such folder');
+    expect(await save({ code: 'bad_reading', message: 'too many folders', folder: 1 })).toBe('too many folders');
+  });
+
   it('does not ask for a file while no folder is entered, and sees one entered in another tab', async () => {
     const { app, hub } = make();
     app.setLang('en');

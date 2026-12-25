@@ -5,7 +5,7 @@ import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { ChapterDraft } from './chapterDraft.svelte';
 import type { EngineVars } from './engineVars';
-import type { LinkPlace, Reading, Viewer } from './reading';
+import { FolderRefused, type LinkPlace, type Reading, type Viewer } from './reading';
 import type { AccountSettings, MailAccount } from './mailAccount';
 import type { CalendarOrder, CalendarsState, ForeignRead } from './foreignCalendars';
 import type { TimeCalendar, TimeExportOrder, TimeExportState } from './timeExport';
@@ -6839,6 +6839,7 @@ export class App {
       this.say('ok', 'reading.saved');
       return null;
     } catch (error) {
+      if (error instanceof FolderRefused) return translate(this.lang, 'reading.bad_folder', { folder: error.folder });
       return error instanceof Error && error.message !== '' ? error.message : translate(this.lang, 'reading.failed');
     }
   }

@@ -33,6 +33,23 @@ export interface OpenedLink {
   at_page: boolean;
 }
 
+/** The hub does not take a folder of the list (`bad_folder`): not there, on the network, or not a whole path. */
+export class FolderRefused extends Error {
+  constructor(
+    readonly folder: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** The folder of the list a refusal of the hub names by its number, or null when it names none. */
+export function refusedFolder(doc: unknown, folders: string[]): string | null {
+  const error = (doc as { error?: { code?: unknown; folder?: unknown } } | null)?.error;
+  if (error?.code !== 'bad_folder' || typeof error.folder !== 'number') return null;
+  return folders[error.folder] ?? null;
+}
+
 const viewerOf = (value: unknown): Viewer | null => VIEWERS.find((v) => v === value) ?? null;
 
 /** What the hub answers, or null for anything else (a hub without reading places, the web variant). */

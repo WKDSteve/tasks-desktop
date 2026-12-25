@@ -1,7 +1,7 @@
 // The hub's routes, as typed calls. Only the shapes the UI needs.
 
 import { parseEngineVars, type EngineVars } from './engineVars';
-import { parseReading, type LinkPlace, type OpenedLink, type Reading, type Viewer } from './reading';
+import { FolderRefused, parseReading, refusedFolder, type LinkPlace, type OpenedLink, type Reading, type Viewer } from './reading';
 import { parseHubControl, RESTART_ENGINE, type HubControl } from './hubControl';
 import { parseTimeFeed, type TimeFeedOrder, type TimeFeedState } from './timeFeed';
 import { parseCalendarEvents, parseCalendars, type CalendarOrder, type CalendarsState, type ForeignRead } from './foreignCalendars';
@@ -1168,9 +1168,22 @@ export class Hub extends HubClient<Snapshot> {
     }
   }
 
-  /** Keep the folders and the viewer; the answer is what the settings say afterwards. The hub's refusal throws. */
+  /**
+   * Keep the folders and the viewer; the answer is what the settings say afterwards. The hub's refusal throws, with the
+   * folder when it is about one (`FolderRefused`).
+   */
   async setReading(folders: string[], viewer: Viewer): Promise<Reading> {
-    const doc = parseReading(await this.postJson<unknown>('/api/tasks/reading', { folders, viewer }));
+    const response = await this.request('/api/tasks/reading', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folders, viewer }),
+    });
+    if (!response.ok) {
+      const refusal = await failure(response.clone());
+      const folder = refusedFolder(await response.json().catch(() => null), folders);
+      throw folder === null ? refusal : new FolderRefused(folder, refusal.message);
+    }
+    const doc = parseReading(await response.json());
     if (!doc) throw new Error('the hub answered no settings');
     return doc;
   }
