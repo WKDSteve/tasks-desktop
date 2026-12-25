@@ -1,7 +1,9 @@
 //! The real `tasks-hub` binary: `serve`, `open`, pairing, a second start.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use hub_testkit::scratch::Scratch;
@@ -26,10 +28,32 @@ fn temp_dir(name: &str) -> Scratch {
     Scratch::new(&format!("cli-{name}"))
 }
 
-/// A port nobody uses right now (best effort: it is released again).
+/// A port nothing listens on, given to one test only: the port is let go again, and the system names it a second time
+/// to a test that asks at the same moment. The later of the two hubs then says that one is already running.
 fn free_port() -> u16 {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap().port()
+    static GIVEN: Mutex<BTreeSet<u16>> = Mutex::new(BTreeSet::new());
+    loop {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let new = GIVEN
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(port);
+        if new {
+            return port;
+        }
+    }
+}
+
+#[test]
+fn a_free_port_is_given_once() {
+    // Asked from several threads, as the tests run: one after the other the system names no port twice so soon.
+    let askers: Vec<_> = (0..16)
+        .map(|_| std::thread::spawn(|| (0..200).map(|_| free_port()).collect::<Vec<u16>>()))
+        .collect();
+    let ports: Vec<u16> = askers.into_iter().flat_map(|a| a.join().unwrap()).collect();
+    let once: BTreeSet<u16> = ports.iter().copied().collect();
+    assert_eq!(once.len(), ports.len(), "a port was given twice");
 }
 
 /// When a wait for a hub is given up. Not a measure of how fast a hub starts: what is waited for is its record or its
