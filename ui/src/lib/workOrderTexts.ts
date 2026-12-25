@@ -34,6 +34,7 @@ const EN = {
   'workorder.down': 'Move "{title}" down',
   'workorder.open': 'Open "{title}"',
   'workorder.claimed': 'claimed by {by}',
+  'workorder.old_engine': 'Moving a row needs a newer engine (tasks.nvim) that keeps a move inside its area.',
   'workorder.fixed':
     'Rows are moved in the standard order without a plan put first: there a place means the same as on screen. Choose it to move a row.',
   'workorder.read_only': 'This vault is read only here: rows cannot be moved.',
@@ -91,6 +92,7 @@ const DE: Record<keyof typeof EN, string> = {
   'workorder.down': '„{title}“ nach unten',
   'workorder.open': '„{title}“ öffnen',
   'workorder.claimed': 'beansprucht von {by}',
+  'workorder.old_engine': 'Verschieben braucht eine neuere Engine (tasks.nvim), die eine Bewegung im Bereich hält.',
   'workorder.fixed':
     'Verschoben wird in der Standard-Reihenfolge ohne vorgezogenen Plan: dort bedeutet ein Platz dasselbe wie auf dem Bildschirm. Wähle sie, um eine Zeile zu verschieben.',
   'workorder.read_only': 'Dieser Vault ist hier nur lesbar: Zeilen lassen sich nicht verschieben.',

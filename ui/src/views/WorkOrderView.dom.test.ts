@@ -49,7 +49,7 @@ async function settle(): Promise<void> {
 async function show(opts: { caps?: string[]; ids?: string[]; readOnly?: boolean } = {}) {
   const m = make({ token: 't', ...(opts.readOnly ? { readOnly: true } : {}) });
   made = m;
-  m.hub.capabilities = opts.caps ?? ['ops', 'reorder', 'work_order', 'reorder_basis'];
+  m.hub.capabilities = opts.caps ?? ['ops', 'reorder', 'work_order', 'reorder_basis', 'reorder_area'];
   m.hub.doc = snapshot(TASKS, 'rev:1');
   m.hub.workOrderDoc = order(opts.ids ?? ['pub/one', 'pub/two', 'pub/three']);
   await m.app.start(null);
@@ -134,7 +134,7 @@ describe('WorkOrderView', () => {
     await vi.waitFor(() => expect(note(page).dataset['workorderNote']).toBe('ok'));
     const sent = m.hub.sent.slice(-2);
     expect(sent[0]!.dry_run).toBe(true);
-    expect(sent[0]!.ops).toEqual([{ op: 'reorder', id: 'pub/one', after: 'pub/two', basis: 'work_order', if_match: 'sha256:one' }]);
+    expect(sent[0]!.ops).toEqual([{ op: 'reorder', id: 'pub/one', after: 'pub/two', basis: 'work_order', area: 'pub', if_match: 'sha256:one' }]);
     expect(sent[1]!.dry_run).toBeUndefined();
     expect(sent[1]!.ops).toEqual(sent[0]!.ops);
     expect(rows(page).map((li) => li.dataset['id'])).toEqual(['pub/two', 'pub/one', 'pub/three']);
@@ -295,7 +295,7 @@ describe('WorkOrderView', () => {
     page.querySelector<HTMLButtonElement>('[data-workorder-confirm] button')!.click();
     await vi.waitFor(() => expect(note(page).dataset['workorderNote']).toBe('ok'));
     expect(m.hub.sent.at(-1)!.dry_run).toBeUndefined();
-    expect(m.hub.sent.at(-1)!.ops[0]).toMatchObject({ op: 'reorder', id: 'pub/one', after: 'pub/two', basis: 'work_order' });
+    expect(m.hub.sent.at(-1)!.ops[0]).toMatchObject({ op: 'reorder', id: 'pub/one', after: 'pub/two', basis: 'work_order', area: 'pub' });
   });
 
   it('exactly five files are written without a question', async () => {
@@ -313,6 +313,13 @@ describe('WorkOrderView', () => {
     await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
     expect(page.querySelector('button[data-control="grip"]')).toBeNull();
     expect(page.querySelector('[data-workorder-fixed]')!.textContent).toContain('read only');
+  });
+
+  it('offers no move with an engine that would number tasks of other areas', async () => {
+    const { page } = await show({ caps: ['ops', 'reorder', 'work_order', 'reorder_basis'] });
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    expect(page.querySelector('button[data-control="grip"]')).toBeNull();
+    expect(page.querySelector('[data-workorder-fixed]')!.textContent).toContain('newer engine');
   });
 
   it('says that the engine gives no working order, without asking for one', async () => {

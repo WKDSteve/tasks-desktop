@@ -7,11 +7,11 @@ import type { Result, TaskEntry } from './contract';
 // reason), the write with its way back for every file, and a way back of which one file changed meanwhile.
 
 const task = (slug: string): TaskEntry => ({ id: `pub/${slug}`, area: 'pub', slug, title: slug, status: 'open', etag: `e-${slug}` }) as unknown as TaskEntry;
-const MOVE: Op = { op: 'reorder', id: 'pub/a', after: 'pub/b', basis: 'work_order', if_match: 'e-a' };
+const MOVE: Op = { op: 'reorder', id: 'pub/a', after: 'pub/b', basis: 'work_order', area: 'pub', if_match: 'e-a' };
 
 async function ready(readOnly = false) {
   const m = make({ token: 't', ...(readOnly ? { readOnly: true } : {}) });
-  m.hub.capabilities = ['ops', 'reorder', 'work_order', 'reorder_basis'];
+  m.hub.capabilities = ['ops', 'reorder', 'work_order', 'reorder_basis', 'reorder_area'];
   m.hub.doc = snapshot([task('a'), task('b'), task('c')], 'rev:1');
   await m.app.start(null);
   m.app.setLang('en');

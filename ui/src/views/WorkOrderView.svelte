@@ -2,7 +2,7 @@
   // The working order of an area: the open tasks in the order to work through them, each row with what decided its
   // place, and apart what cannot be started now. The order and every reason are the engine's (`tasks.work_order`,
   // capability `work_order`; WEB-13): the page asks, shows and sends a wish to place one task before or after another
-  // (`reorder` with `basis: work_order`, capability `reorder_basis`). Dependencies always win: whether a place can be
+  // (`reorder` with `basis: work_order` and the area, capability `reorder_area`). Dependencies always win: whether a place can be
   // taken is the engine's answer, shown as it is, and after a write the list is read again and compared - a row the
   // engine left where it was is said so. A row is moved by its grip (mouse, pen, finger), by Alt+Up and Alt+Down on the
   // grip, or by the two arrow buttons of the row; the way back is the Undo of the toast, for every file written.
@@ -106,7 +106,7 @@
   const entries = $derived(doc?.entries ?? []);
   const ids = $derived(entries.map((e) => e.id));
   const held = $derived(doc?.held ?? []);
-  const canMove = $derived(!app.readOnly && app.can('reorder_basis') && movable(query));
+  const canMove = $derived(!app.readOnly && app.can('reorder_area') && movable(query));
 
   /** What came of the last move, said in the page (the toast keeps the way back). */
   let note = $state<{ kind: 'ok' | 'kept' | 'refused'; text: string } | null>(null);
@@ -160,7 +160,7 @@
     note = null;
     pending = null;
     try {
-      const op = moveOp(id, target, byId.get(id)?.etag);
+      const op = moveOp(id, target, query.area, byId.get(id)?.etag);
       const preview = await app.previewOrderMove(op);
       if (preview === null) return;
       if (!preview.ok) {
@@ -402,6 +402,8 @@
       <p class="fixed" data-workorder-fixed>{t('workorder.read_only')}</p>
     {:else if !movable(query)}
       <p class="fixed" data-workorder-fixed>{t('workorder.fixed')}</p>
+    {:else if !canMove}
+      <p class="fixed" data-workorder-fixed>{t('workorder.old_engine')}</p>
     {/if}
     {#if (doc.incomplete?.length ?? 0) > 0}
       <p class="fixed">{t('workorder.incomplete', { n: doc.incomplete.length })}</p>
