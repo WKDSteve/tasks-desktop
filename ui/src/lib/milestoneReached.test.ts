@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { make } from './appDouble';
 import type { MilestoneEntry } from './contract';
-import { newlyReached, parseKnown } from './milestoneReached.svelte';
+import { lookForReached, newlyReached, parseKnown } from './milestoneReached.svelte';
 
 const m = (id: string, status: MilestoneEntry['status'], reached?: string) => ({ id, status, ...(reached ? { reached } : {}) }) as MilestoneEntry;
 const ids = (list: MilestoneEntry[]) => list.map((x) => x.id);
@@ -13,6 +14,22 @@ describe('what is newly reached', () => {
     expect(ids(newlyReached(new Map([['a/x', '2026-04-01'], ['a/z', '']]), items))).toEqual([]);
     // reached on another day than the one known: another reaching
     expect(ids(newlyReached(new Map([['a/x', '2026-03-01'], ['a/z', '']]), items))).toEqual(['a/x']);
+  });
+});
+
+describe('the look', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is taken in a browser without locks too, whether it has no such name or nothing behind it', async () => {
+    for (const nav of [{}, { locks: undefined }]) {
+      vi.stubGlobal('navigator', nav);
+      const { app, hub } = make({ token: 't' });
+      hub.milestoneItems = [];
+      const asked = vi.spyOn(app, 'milestones');
+      await expect(lookForReached(app, new AbortController().signal)).resolves.toEqual([]);
+      expect(asked).toHaveBeenCalledTimes(1);
+      app.stop();
+    }
   });
 });
 

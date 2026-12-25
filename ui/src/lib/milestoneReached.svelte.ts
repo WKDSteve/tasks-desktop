@@ -59,7 +59,9 @@ const vaultOf = (doc: Pick<Milestones, 'vault'>): string => (doc as { vault?: { 
 
 /** One look after another, over all pages of this browser; a browser without locks looks at once. */
 function alone<T>(run: () => Promise<T>): Promise<T> {
-  return typeof navigator !== 'undefined' && 'locks' in navigator ? navigator.locks.request(LOCK, run) : run();
+  // the name may be there with nothing behind it
+  const locks = globalThis.navigator?.locks as LockManager | undefined;
+  return locks ? locks.request(LOCK, run) : run();
 }
 
 /**
