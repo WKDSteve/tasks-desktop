@@ -14,22 +14,39 @@ import { routedCard } from './statsCards';
 /** What the start asks of the app. */
 export type StartApp = Pick<App, 'openPlace' | 'openMissingLearnView' | 'openRoute' | 'openCardRoute' | 'openIntentRoute'>;
 
-/** Open what `location` names now; an address that names nothing leaves the app as it is. */
-export function openStartAddress(app: StartApp, location: { pathname: string; search: string; hash: string }): void {
-  // A view (and the task open in it): a link opened in a new tab, a reload.
+type Address = { pathname: string; search: string; hash: string };
+
+/** Go to the view (and the task open in it) `location` names; false when it names none. */
+function openPlaceOf(app: Pick<App, 'openPlace'>, location: Address): boolean {
   const place = placeOf(placeAddress(location, () => false));
-  if (place !== null) {
-    app.openPlace(place.view, place.selectedId, place.filter, {
-      ...(place.plan !== undefined ? { plan: place.plan } : {}),
-      ...(place.sort !== undefined ? { sort: place.sort } : {}),
-      ...(place.report !== undefined ? { report: place.report } : {}),
-      ...(place.rule !== undefined ? { rule: place.rule } : {}),
-      ...(place.file !== undefined ? { file: place.file } : {}),
-      ...(place.path !== undefined && place.path !== '' ? { path: place.path } : {}),
-    });
-  }
+  if (place === null) return false;
+  app.openPlace(place.view, place.selectedId, place.filter, {
+    ...(place.plan !== undefined ? { plan: place.plan } : {}),
+    ...(place.sort !== undefined ? { sort: place.sort } : {}),
+    ...(place.report !== undefined ? { report: place.report } : {}),
+    ...(place.rule !== undefined ? { rule: place.rule } : {}),
+    ...(place.file !== undefined ? { file: place.file } : {}),
+    ...(place.path !== undefined && place.path !== '' ? { path: place.path } : {}),
+  });
+  return true;
+}
+
+/**
+ * Go to the place a pairing link names that was pasted into the open tab, once its code left the address
+ * (`takePairingCode` with `keepRoute`). The history does not: it sees the address while the code is still in it, and
+ * leaves such an address to the pairing; taking the code out is no event. Without this the page stayed where it was
+ * and wrote its old place over the one the link named. False when the address names no place.
+ */
+export function openPastedPlace(app: Pick<App, 'openPlace'>, location: Address): boolean {
+  return openPlaceOf(app, location);
+}
+
+/** Open what `location` names now; an address that names nothing leaves the app as it is. */
+export function openStartAddress(app: StartApp, location: Address): void {
+  // A view (and the task open in it): a link opened in a new tab, a reload.
+  const place = openPlaceOf(app, location);
   // A view of the tab Learning plans that is planned but not built yet: the page shows where such a link lands.
-  const missing = place === null ? missingLearnView(location.hash) : null;
+  const missing = place ? null : missingLearnView(location.hash);
   if (missing !== null) app.openMissingLearnView(missing);
   // A window a task was detached into names the task in the fragment (route.ts).
   const task = routedTask(location.hash);

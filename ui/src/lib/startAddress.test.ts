@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openStartAddress, type StartApp } from './startAddress';
+import { openPastedPlace, openStartAddress, type StartApp } from './startAddress';
 
 /** The calls the address leads to, in order. */
 function opened(hash: string): unknown[][] {
@@ -48,6 +48,29 @@ describe('the address the page opens on', () => {
   it('leaves the app as it is for an address that names nothing, and for a pairing link', () => {
     for (const hash of ['', '#', '#view=nothing', `#pair=${'ab'.repeat(16)}`, `#pair=${'ab'.repeat(16)}&view=list`]) {
       expect(opened(hash), hash).toEqual([]);
+    }
+  });
+});
+
+describe('a pairing link pasted into the open tab', () => {
+  /** The places gone to for the address the pairing left behind. */
+  function pasted(hash: string): { went: boolean; calls: unknown[][] } {
+    const calls: unknown[][] = [];
+    const went = openPastedPlace({ openPlace: (...args) => void calls.push(args) }, { pathname: '/', search: '', hash });
+    return { went, calls };
+  }
+
+  it('goes to the place the link named besides its code, with what the place keeps', () => {
+    const tree = pasted('#view=tree');
+    expect(tree.went).toBe(true);
+    expect(tree.calls.map((c) => c[0])).toEqual(['tree']);
+    const list = pasted('#view=list&open=pub%2Fa');
+    expect(list.calls.map((c) => c.slice(0, 2))).toEqual([['list', 'pub/a']]);
+  });
+
+  it('stays where it is for a link that names no place, and while the code is still in the address', () => {
+    for (const hash of ['', '#view=nothing', `#pair=${'ab'.repeat(16)}&view=tree`]) {
+      expect(pasted(hash), hash).toEqual({ went: false, calls: [] });
     }
   });
 });

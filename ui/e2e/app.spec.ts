@@ -273,6 +273,21 @@ test('a link pasted into the tab that is open pairs it without a reload', async 
   expect(await violations(page)).toEqual([]);
 });
 
+test('a link with a place pasted into the paired tab goes to that place', async ({ page }) => {
+  await watchViolations(page);
+  await pair(page);
+  await showList(page);
+  const code = pairingLink(state().config).split('#pair=')[1] ?? '';
+  // The link of the hub with a view behind its code, in the tab that is open: only the fragment changes.
+  await page.evaluate((c) => {
+    window.location.hash = `#pair=${c}&view=tree`;
+  }, code);
+  await expect(page.locator('section.card.tree')).toBeVisible();
+  // The code left the address, the place the link named is what it says now.
+  await expect(page).toHaveURL(/#view=tree$/);
+  expect(await violations(page)).toEqual([]);
+});
+
 test('a code that is refused is said so, with the way out', async ({ page }) => {
   await watchViolations(page);
   await page.goto(`/#pair=${'ab'.repeat(16)}`);

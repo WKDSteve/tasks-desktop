@@ -17,7 +17,7 @@ import { takeInjected } from './lib/inject';
 import { missingLearnView } from './lib/learnViews';
 import { routedIntent, withoutIntentRoute } from './lib/route';
 import { takeLateAddress, wasReloaded } from './lib/lateAddress';
-import { openStartAddress } from './lib/startAddress';
+import { openPastedPlace, openStartAddress } from './lib/startAddress';
 import { askForSession, shareSession, type ChannelLike } from 'appkit-ui/handoff';
 import { takePairingCode } from 'appkit-ui/pair';
 import { installTooltips } from 'appkit-ui/tooltip';
@@ -141,5 +141,9 @@ void loadLang(state.lang)
 window.addEventListener('hashchange', () => {
   // A place typed into the address is not the pairing's: it stays (the history goes to it).
   const later = takePairingCode(window.location, window.history, undefined, { keepRoute: true });
-  if (later) state.offerCode(later);
+  if (later) {
+    state.offerCode(later);
+    // The place the link names besides its code: the history left the address to the pairing (startAddress.ts).
+    openPastedPlace(state, window.location);
+  }
 });
