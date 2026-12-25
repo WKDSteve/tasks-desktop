@@ -15,6 +15,7 @@ web = @common,@page
 # rust builds the interface into the hub, but its tests read only these files of ui/ (the words of the sorts, the data
 # classes of the web page: routes.rs, classes_cases.rs); a change of the rest of ui/src is not theirs.
 rust = @common,crates,scripts,assets,e2e,ui/web,ui/src/web,ui/src/lib/sort.ts
+rust-linux = @common,crates,scripts,assets,e2e,ui/web,ui/src/web,ui/src/lib/sort.ts
 # What a built hub reads: the crates, the page, the scripts, the assets, the fixture. Four parts, E2E_SHARD=<part>/4.
 browser x4 = @common,crates,@page,scripts,assets,e2e
 # The test sheets: a hub of each app of .testing.lua (crates, page, fixture vault of e2e/, the vault scripts in tools/).

@@ -16,6 +16,8 @@
 # - browser (Windows, four parts in parallel): the browser tests of the hub against that binary, E2E_SHARD=<part>/4
 #   (ui/e2e/shard.ts); each part starts its own hub.
 # - rust (Windows): clippy, the Rust tests, the release build as a window program, the install scripts.
+# - rust-linux (Linux): clippy and the Rust tests again: Linux is a target of the builds, and the rolling build only
+#   compiles for it.
 # - web (Windows): the web variant, the engine against nvim and the page in three browsers; reads ui/ only.
 # - plan (Linux, first, seconds; appkit ci-kit/plan): `testing ci reuse` of testing.nvim decides per job whether an
 #   earlier push run of this workflow had it green for an ancestor of the commit with its paths unchanged since; such a
@@ -601,6 +603,79 @@ jobs:
       - name: PSScriptAnalyzer on the scripts
         if: ${{ !cancelled() }}
         run: pwsh -NoProfile -File scripts/lint-ps1.ps1 -Install
+
+  # The same Rust checks under Linux, which the rolling build and the release build for (their legs only compile): the
+  # branches for Unix, the paths and the rights. The release build as a window program, the install scripts and
+  # PSScriptAnalyzer stay with rust; the shell has the job shell.
+  rust-linux:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.results).rust-linux != 'reuse' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: pnpm
+        run: npm install --global "pnpm@${PNPM_VERSION}"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Fetch the pinned engine (tasks.nvim) and lib.nvim
+        run: |
+          commit="$(sed -n 's/^commit *= *//p' engine.lock)"
+          lib_commit="$(sed -n 's/^lib_commit *= *//p' engine.lock)"
+          rm -rf engine
+          mkdir engine
+          git clone --quiet https://github.com/WKDSteve/tasks.nvim engine/tasks.nvim
+          git -C engine/tasks.nvim checkout --quiet "$commit"
+          git clone --quiet https://github.com/WKDSteve/lib.nvim engine/lib.nvim
+          git -C engine/lib.nvim checkout --quiet "$lib_commit"
+      # As in the job shell: a checksum that does not match stops the job before the archive is unpacked.
+      - name: Neovim of tools/nvim.lock (Linux x86-64)
+        run: |
+          url="$(sed -n 's/^linux_x86_64_url *= *//p' tools/nvim.lock)"
+          sum="$(sed -n 's/^linux_x86_64_sha256 *= *//p' tools/nvim.lock)"
+          test -n "$url" && test -n "$sum"
+          dir="$RUNNER_TEMP/nvim"
+          mkdir -p "$dir"
+          curl --fail --silent --show-error --location --output "$dir/nvim.tar.gz" "$url"
+          echo "$sum  $dir/nvim.tar.gz" | sha256sum --check
+          tar -xzf "$dir/nvim.tar.gz" -C "$dir"
+          bin="$(dirname "$(find "$dir" -path '*/bin/nvim' -type f | head -n1)")"
+          test -x "$bin/nvim"
+          echo "$bin" >> "$GITHUB_PATH"
+      - run: nvim --version | head -n1 && cargo --version && pnpm --version
+      # The interface and the phone page are part of the binary (build.rs embeds both): built first.
+      - name: Build the interface
+        working-directory: ui
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Build the phone page
+        run: python3 tools/build-mobile.py
+      # A temp dir of this job, empty at the start; the count after the tests sees only what they left.
+      - name: Temp dir of this job
+        id: job_temp
+        run: |
+          dir="$RUNNER_TEMP/job-temp-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir "$dir"
+          { echo "TMPDIR=$dir"; echo "TEMP=$dir"; echo "TMP=$dir"; echo "JOB_TEMP=$dir"; } >> "$GITHUB_ENV"
+      - run: cargo clippy --workspace --exclude tasks-app --all-targets --locked -- -D warnings
+      # As in the job rust: the tests of hub-testkit two at a time, the rest four at a time.
+      - id: test_workspace
+        if: ${{ !cancelled() && steps.job_temp.outcome == 'success' }}
+        run: cargo test --workspace --locked --no-fail-fast --exclude hub-testkit --exclude tasks-app
+        env:
+          RUST_TEST_THREADS: "4"
+      - id: test_testkit
+        if: ${{ !cancelled() && steps.job_temp.outcome == 'success' }}
+        run: cargo test --locked --no-fail-fast -p hub-testkit -- --test-threads=2
+      # `nvim.<user>` is what the real Neovim of the engine tests makes itself on a Unix system.
+      - name: The tests left nothing in the temp dir
+        if: ${{ !cancelled() && steps.test_workspace.outcome == 'success' && steps.test_testkit.outcome == 'success' }}
+        run: node tools/check-temp-leftovers.mjs --dir "$JOB_TEMP" --strict --allow "nvim.$(id -un)"
 
   # The shell (crates/tasks-app, Tauri): built, linted and tested here only, on Linux against WebKitGTK and on Windows
   # against WebView2. The jobs rust and macos leave it out of their workspace (`--exclude tasks-app`): its Tauri tree
