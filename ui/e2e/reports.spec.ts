@@ -166,6 +166,118 @@ for (const width of [1300, 390]) {
   });
 }
 
+// The bar of the reader: the headings as jumps and the search in the open text. The text is long enough that a hit and a
+// heading are out of sight, and the bar covers neither.
+test('Reports: the contents jump to a heading, the search finds in the open text, Enter goes on, Escape clears; axe', async ({ page }) => {
+  const long = '2026-10-02_e2e-rep-long';
+  const file = join(reports(), `${long}.md`);
+  mkdirSync(reports(), { recursive: true });
+  const filler = 'A line of the text.\n\n'.repeat(40);
+  writeFileSync(file, `# E2e rep long\n\n${filler}## First part\n\nThe **needle** `.concat('`one`', ` is here.\n\n${filler}### Second `, '`part`', `\n\n${filler}Needle one again.\n\n${filler}`));
+  try {
+    await page.setViewportSize({ width: 1300, height: 700 });
+    const problems = await pair(page, `/#view=reports&report=lib.nvim/${long}`);
+    const reader = page.locator('[data-report-reader]');
+    const second = reader.getByRole('heading', { name: 'Second part' });
+    await expect(reader.locator('[data-report-text]')).toContainText('needle');
+    await expect(second).not.toBeInViewport();
+
+    const contents = reader.locator('[data-report-contents]');
+    await contents.locator('summary').click();
+    await expect(contents.getByRole('button')).toHaveText(['First part', 'Second part']);
+    await expectAccessible(page, 'the contents of a report, open');
+    await contents.getByRole('button', { name: 'Second part' }).click();
+    await expect(contents).not.toHaveAttribute('open');
+    await expect(second).toBeFocused();
+    await expect(second).toBeInViewport({ ratio: 1 });
+    const bar = (await reader.locator('[data-report-tools]').boundingBox())!;
+    expect((await second.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+
+    // from here on the next hit is the second one; after the last comes the first
+    const field = reader.locator('[data-report-find]');
+    const found = reader.locator('[data-report-found]');
+    await field.fill('NEEDLE one');
+    await expect(found).toHaveText('2 of 2');
+    await expect(reader.getByText('Needle one again.')).toBeInViewport({ ratio: 1 });
+    await field.press('Enter');
+    await expect(found).toHaveText('1 of 2');
+    await expect(reader.locator('strong', { hasText: 'needle' })).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => [...(CSS.highlights.get('report-find-now') ?? [])].map(String))).toEqual(['needle one']);
+    await field.press('Shift+Enter');
+    await expect(found).toHaveText('2 of 2');
+    await expectAccessible(page, 'the search in a report');
+    await field.fill('no such words');
+    await expect(found).toHaveText('No hit');
+    await field.press('Escape');
+    await expect(field).toHaveValue('');
+    await expect(found).toHaveText('');
+    expect(await page.evaluate(() => CSS.highlights.get('report-find')?.size)).toBe(0);
+    expect(problems).toEqual([]);
+  } finally {
+    removeFile(file);
+  }
+});
+
+// At the width of a phone a table and a code block scroll in a box of their own: the hit itself comes into it, not only
+// its line, and the bar does not cover it. Escape is the bar's first: it closes the contents, then clears the field.
+test('Reports: a hit far to the side comes into view at the width of a phone; Escape stays in the view', async ({ page }) => {
+  const wide = '2026-10-03_e2e-rep-wide';
+  const file = join(reports(), `${wide}.md`);
+  mkdirSync(reports(), { recursive: true });
+  const filler = 'A line of the text.\n\n'.repeat(30);
+  const code = `${'word '.repeat(60)}codeneedle ${'word '.repeat(60)}`;
+  const cells = Array.from({ length: 9 }, (_, i) => (i === 7 ? 'cellneedle' : `Column${i}Long`));
+  const table = [cells.map((_, i) => `Head${i}`), cells.map(() => '---'), cells].map((row) => `| ${row.join(' | ')} |`).join('\n');
+  writeFileSync(file, `# E2e rep wide\n\n${filler}## Code\n\n\`\`\`text\n${code}\n\`\`\`\n\n${filler}## Table\n\n${table}\n\n${filler}`);
+  try {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await pair(page, `/#view=reports&report=lib.nvim/${wide}`);
+    const reader = page.locator('[data-report-reader]');
+    await expect(reader.locator('[data-report-text]')).toContainText('cellneedle');
+    const field = reader.locator('[data-report-find]');
+    const found = reader.locator('[data-report-found]');
+    /** Whether the hit is in every box around it and below the bar, in words that say where it is instead. */
+    const seen = () =>
+      page.evaluate(() => {
+        const hit = [...CSS.highlights.get('report-find-now')!][0] as Range;
+        const rect = hit.getBoundingClientRect();
+        const out: string[] = [];
+        for (let el = hit.startContainer.parentElement; el; el = el.parentElement) {
+          const box = el.getBoundingClientRect();
+          const clips = getComputedStyle(el).overflowX !== 'visible';
+          if (clips && (rect.left < box.left - 1 || rect.right > box.right + 1)) out.push(`${el.tagName}: ${rect.left}-${rect.right} in ${box.left}-${box.right}`);
+        }
+        if (rect.left < 0 || rect.right > innerWidth) out.push(`page: ${rect.left}-${rect.right}`);
+        const bar = document.querySelector('[data-report-tools]')!.getBoundingClientRect();
+        if (rect.top < bar.bottom || rect.bottom > innerHeight) out.push(`down: ${rect.top}-${rect.bottom}, bar to ${bar.bottom}`);
+        return out;
+      });
+    for (const word of ['codeneedle', 'cellneedle', 'Column0Long', 'codeneedle']) {
+      await field.fill(word);
+      await expect(found).toHaveText('1 of 1');
+      expect(await seen(), word).toEqual([]);
+    }
+
+    const at = page.url();
+    const contents = reader.locator('[data-report-contents]');
+    await contents.locator('summary').click();
+    await expect(contents).toHaveAttribute('open');
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press('Escape');
+    await expect(contents).not.toHaveAttribute('open');
+    await expect(field).toHaveValue('codeneedle');
+    await field.press('Escape');
+    await expect(field).toHaveValue('');
+    await expect(field).toBeFocused();
+    // nothing left to close: the document stays open all the same
+    await field.press('Escape');
+    await expect(reader.locator('[data-report-text]')).toBeVisible();
+    expect(page.url()).toBe(at);
+  } finally {
+    removeFile(file);
+  }
+});
+
 test('Reports: a middle click on a reference opens a new tab at its route; this page stays', async ({ page, context }) => {
   write();
   await pair(page, `/#view=reports&report=lib.nvim/${SPIKE}`);
