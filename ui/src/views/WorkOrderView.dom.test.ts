@@ -5,6 +5,7 @@
 // than five files wait for a yes, and after the write the list is read again and compared.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../lib/api';
 import { make, snapshot } from '../lib/appDouble';
 import type { Result, TaskEntry } from '../lib/contract';
 import WorkOrderView from './WorkOrderView.svelte';
@@ -200,6 +201,76 @@ describe('WorkOrderView', () => {
     await vi.waitFor(() => expect(note(page).dataset['workorderNote']).not.toBe(''));
     expect(note(page).dataset['workorderNote']).toBe('ok');
     expect(note(page).textContent).toContain('Moved "One" to place 2.');
+  });
+
+  // jsdom knows no layout (every row is at 0) and no pointer capture: a pointer above 0 is before the first row.
+  const pointer = (el: Element, type: string, y: number) =>
+    el.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientY: y, button: 0 }), { pointerId: 1 }));
+  async function hold(page: HTMLElement, id: string): Promise<HTMLButtonElement> {
+    const grip = control(page, id, 'grip');
+    grip.setPointerCapture = () => {};
+    pointer(grip, 'pointerdown', 0);
+    pointer(grip, 'pointermove', -10);
+    await settle();
+    expect(page.querySelector('[data-workorder-marker]')).not.toBeNull();
+    return grip;
+  }
+
+  it('places a dragged row where the line stood, also when the list changed while it was held', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    const grip = await hold(page, 'pub/three');
+    // another session wrote: the first row is another one now
+    m.hub.workOrderDoc = order(['pub/two', 'pub/one', 'pub/three']);
+    m.hub.doc = snapshot(TASKS, 'rev:2');
+    await m.app.refresh();
+    await vi.waitFor(() => expect(rows(page).map((li) => li.dataset['id'])).toEqual(['pub/two', 'pub/one', 'pub/three']));
+    m.hub.ops_queue = [result({ id: 'pub/three', outcome: 'would_change', writes: 1 }, true), result({ id: 'pub/three', writes: 1 })];
+    pointer(grip, 'pointerup', -10);
+    await vi.waitFor(() => expect(m.hub.sent.at(-1)?.ops[0]).toMatchObject({ op: 'reorder', id: 'pub/three' }));
+    expect(m.hub.sent.at(-1)!.ops[0]).toMatchObject({ before: 'pub/one' });
+  });
+
+  it('cancels a drag, and says so, when the held row left the list', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    const grip = await hold(page, 'pub/three');
+    const sent = m.hub.sent.length;
+    m.hub.workOrderDoc = order(['pub/one', 'pub/two']);
+    m.hub.doc = snapshot(TASKS, 'rev:2');
+    await m.app.refresh();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(2));
+    await vi.waitFor(() => expect(note(page).textContent).toContain('"Three" is no longer in the list'));
+    expect(page.querySelector('[data-workorder-marker]')).toBeNull();
+    pointer(grip, 'pointerup', -10);
+    await settle();
+    expect(m.hub.sent.length).toBe(sent);
+  });
+
+  it('says above the list that it could not be read again, and keeps what stood there', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    expect(page.querySelector('[data-workorder-stale]')).toBeNull();
+    m.hub.workOrderError = new ApiError(503, 'engine_unavailable', 'the engine does not answer');
+    m.hub.doc = snapshot(TASKS, 'rev:2');
+    await m.app.refresh();
+    await vi.waitFor(() => expect(page.querySelector('[data-workorder-stale]')).not.toBeNull());
+    expect(page.querySelector('[data-workorder-stale]')!.textContent).toContain('the engine does not answer');
+    expect(rows(page)).toHaveLength(3);
+    // the next read that works takes the line away
+    m.hub.workOrderError = null;
+    m.hub.doc = snapshot(TASKS, 'rev:3');
+    await m.app.refresh();
+    await vi.waitFor(() => expect(page.querySelector('[data-workorder-stale]')).toBeNull());
+  });
+
+  it('keeps the hint of the grip off the rows: one line above the list, which every grip names', async () => {
+    const { page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    const grip = control(page, 'pub/one', 'grip');
+    expect(grip.hasAttribute('data-hint')).toBe(false);
+    const line = page.querySelector<HTMLElement>(`#${grip.getAttribute('aria-describedby')}`)!;
+    expect(line.textContent).toContain('Alt+Up');
   });
 
   it('waits for a yes before more than five files are written, and writes nothing on a no', async () => {
