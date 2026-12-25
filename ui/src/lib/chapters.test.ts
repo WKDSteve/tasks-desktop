@@ -27,11 +27,12 @@ describe('the chapters of a recording', () => {
         { start: 65.5, end: 90, title: 'Budget' },
         { start: 120, end: Number.POSITIVE_INFINITY, title: 'Questions' },
       ],
+      written: d.recordings[1]!.chapters,
       etag: 'sha256:0000000000000001',
       problems: 1,
     });
     // a recording without a chapters file: no chapters, and no version to write on
-    expect(chaptersFor(d, 'assets/a.webm')).toEqual({ chapters: [], etag: undefined, problems: 0 });
+    expect(chaptersFor(d, 'assets/a.webm')).toEqual({ chapters: [], written: [], etag: undefined, problems: 0 });
   });
 
   it('are null for a recording the document does not name (never those of another one)', () => {

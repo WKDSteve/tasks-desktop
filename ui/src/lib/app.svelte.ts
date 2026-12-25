@@ -3818,6 +3818,18 @@ export class App {
         });
         continue;
       }
+      // The chapters of a recording written: those there were, on the version the write left (capability `chapters`).
+      if (inv.op === 'chapters_set') {
+        if (typeof inv.asset !== 'string' || !inv.chapters) return undefined;
+        inverses.push({
+          op: 'chapters_set',
+          id: inv.id,
+          asset: inv.asset,
+          chapters: { list: inv.chapters.list },
+          ...(inv.if_match ? { if_match: inv.if_match } : {}),
+        });
+        continue;
+      }
       // A reward of a level granted (or not): the mark it had (capability `path_reward`).
       if (inv.op === 'path_reward') {
         if (typeof inv.level !== 'string' || typeof inv.given !== 'boolean') return undefined;

@@ -6,15 +6,19 @@
   import VideoFloat from 'appkit-ui/VideoFloat.svelte';
   import { sourceHolder } from 'appkit-ui/video-source';
   import { stampLink, videoFloatLabels } from 'appkit-ui/video-time';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
   import type { AssetOwner } from '../lib/api';
   import type { App } from '../lib/app.svelte';
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
-  import { chaptersFor, type ShownChapter } from '../lib/chapters';
+  import { ChapterDraft } from '../lib/chapterDraft.svelte';
+  import { chaptersFor, type RecordingChapters } from '../lib/chapters';
+  import type { Chapter } from '../lib/contract';
   import { readRecording, RecordingError } from '../lib/recordingRead';
   import { isSound, recordingName, type RecordingAsk } from '../lib/recordings';
   import { insertAtPlace, rememberWritePlace } from '../lib/writePlace';
+  import ChapterForm from './ChapterForm.svelte';
 
   let {
     app,
@@ -77,24 +81,109 @@
   }
 
   // The chapters of the recording, as the engine reads them (capability `chapters`). They are asked with every
-  // recording opened: a chapters file is no task, so nothing tells the page when it changed. An engine without them, a
-  // read that fails or a recording the answer does not name: the player has no chapters, and plays all the same.
-  let chapters = $state<ShownChapter[]>([]);
-  $effect(() => {
+  // recording opened, and again after every write of the page (its own, and an undo): a chapters file is no task, so
+  // nothing else tells the page when it changed. An engine without them, a read that fails or a recording the answer
+  // does not name: the player has no chapters, offers no change of them, and plays all the same.
+  let read = $state<RecordingChapters | null>(null);
+  let asked: AbortController | null = null;
+  /** The newest read: one that was overtaken is done when that one is. */
+  let latest: Promise<void> = Promise.resolve();
+  const readChapters = (): Promise<void> => (latest = askChapters());
+  async function askChapters(): Promise<void> {
+    asked?.abort();
     const wanted = file;
-    const from = owner;
-    const can = app.can('chapters');
-    chapters = [];
-    if (wanted === null || !can) return;
+    if (wanted === null || !app.can('chapters')) return;
     const stop = new AbortController();
-    app.chapters(from, stop.signal).then(
-      (doc) => {
-        if (!stop.signal.aborted) chapters = chaptersFor(doc, wanted)?.chapters ?? [];
-      },
-      () => undefined,
-    );
-    return () => stop.abort();
+    asked = stop;
+    try {
+      const doc = await app.chapters(owner, stop.signal);
+      if (!stop.signal.aborted) read = chaptersFor(doc, wanted);
+    } catch {
+      // what was read before stands
+    }
+    if (asked !== stop) await latest;
+  }
+  $effect(() => {
+    void file;
+    void owner;
+    untrack(() => {
+      read = null;
+      void readChapters();
+    });
+    return () => asked?.abort();
   });
+  let writesSeen = untrack(() => app.writes);
+  $effect(() => {
+    const writes = app.writes;
+    untrack(() => {
+      if (writes === writesSeen) return;
+      writesSeen = writes;
+      void readChapters();
+    });
+  });
+
+  // Changing them: one draft for each recording, kept while the player is on the page, so a window closed by mistake or
+  // turned to another recording loses nothing that was typed.
+  const drafts = new SvelteMap<string, ChapterDraft>();
+  const draftKey = $derived(file === null ? null : `${owner}\n${file}`);
+  const draft = $derived(draftKey === null ? undefined : drafts.get(draftKey));
+  const changeable = $derived(read !== null && !app.readOnly);
+  let form: { focusRow(key: number): Promise<void> } | undefined = $state();
+  let editButton: HTMLButtonElement | undefined = $state();
+
+  function editing(): ChapterDraft | null {
+    if (draft) return draft;
+    if (draftKey === null || read === null) return null;
+    const made = new ChapterDraft(read.written, read.etag);
+    drafts.set(draftKey, made);
+    return made;
+  }
+  async function edit(): Promise<void> {
+    const first = editing()?.rows[0];
+    await tick();
+    if (first) await form?.focusRow(first.key);
+  }
+  async function chapterHere(seconds: number): Promise<void> {
+    const key = editing()?.add(seconds);
+    await tick();
+    if (key !== undefined) await form?.focusRow(key);
+  }
+  async function endEdit(key: string): Promise<void> {
+    drafts.delete(key);
+    await tick();
+    if (key === draftKey) editButton?.focus();
+  }
+
+  /**
+   * Writes the draft on the version it was made from. Refused because the file is another one by now, the draft stays,
+   * says so and is of the new version from then on: the list above it shows what is there, and saving again replaces it.
+   */
+  async function saveChapters(list: Chapter[]): Promise<void> {
+    const key = draftKey;
+    const asset = file;
+    const sent = draft;
+    if (key === null || asset === null || !sent) return;
+    const id = owner;
+    const base = sent.base;
+    let conflict = false;
+    const result = await app.write([{ op: 'chapters_set', id, asset, chapters: { list }, ...(base === undefined ? {} : { if_match: base }) }], {
+      onAnswer: (answer) => (conflict = answer.results.some((r) => !r.ok && r.error?.code === 'conflict')),
+    });
+    if (result !== null && result.results.every((r) => r.ok)) {
+      await endEdit(key);
+      return;
+    }
+    if (key !== draftKey) {
+      sent.overtaken ||= conflict;
+      return;
+    }
+    await readChapters();
+    if (key !== draftKey) return;
+    if (conflict || read?.etag !== base) {
+      sent.overtaken = true;
+      if (read !== null) sent.base = read.etag;
+    }
+  }
 
   // "Insert timestamp": a link to the running second goes into the text the person writes in, at the caret; saving it
   // is that field's own way (through the engine, as every change). The field is one of the container the player stands
@@ -146,11 +235,21 @@
   start={place?.start ?? 0}
   {progress}
   {problem}
-  {chapters}
+  chapters={read?.chapters ?? []}
   {labels}
   sound={place !== null && isSound(place.file)}
   {onclose}
   oninsertstamp={linkable ? insertStamp : undefined}
+  onchapterhere={changeable ? (s) => void chapterHere(s) : undefined}
   float={floating}
   floatParams={{ kind: 'recording', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
-/>
+>
+  {#if changeable && draft && draftKey !== null}
+    {@const key = draftKey}
+    {#key key}
+      <ChapterForm bind:this={form} {app} {draft} lossy={(read?.problems ?? 0) > 0} onsave={(list) => void saveChapters(list)} ondiscard={() => void endEdit(key)} />
+    {/key}
+  {:else if changeable && (read?.chapters.length ?? 0) > 0}
+    <button type="button" bind:this={editButton} data-chapters-edit onclick={() => void edit()}>{t('recording.chapters.edit')}</button>
+  {/if}
+</VideoFloat>

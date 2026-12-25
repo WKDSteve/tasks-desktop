@@ -1,0 +1,78 @@
+// The chapters of a recording while somebody changes them: rows of a time and a title, made from the chapters read, and
+// turned back into the list the engine writes. The draft is of the version it was made from (`base`): the engine
+// refuses it when the file is another one by then, and what was typed stays here.
+import { stampSeconds, stampText } from 'appkit-ui/video-time';
+import type { Chapter } from './contract';
+
+export interface ChapterRow {
+  /** Which row it is, for as long as the draft lives. */
+  key: number;
+  /** The time as typed. */
+  at: string;
+  title: string;
+  /** The chapter the row was made from, with the time as it was shown: an untouched time keeps its milliseconds. */
+  was?: { chapter: Chapter; at: string };
+}
+
+export type RowProblem = 'bad_time' | 'no_title' | 'same_time';
+
+/** The start of a row in whole milliseconds; null: what is typed is no time. */
+function startOf(row: ChapterRow): number | null {
+  if (row.was && row.was.at === row.at) return row.was.chapter.start_ms;
+  const seconds = stampSeconds(row.at);
+  return seconds === null ? null : Math.round(seconds * 1000);
+}
+
+/**
+ * The rows as the engine takes them, by their start, or the first row that does not hold and why. An end that was
+ * written stays while it lies between the start and the next chapter; else the chapter runs up to the next one.
+ */
+export function chaptersOf(rows: readonly ChapterRow[]): { list: Chapter[] } | { key: number; problem: RowProblem } {
+  const found: { start: number; row: ChapterRow }[] = [];
+  for (const row of rows) {
+    const start = startOf(row);
+    if (start === null) return { key: row.key, problem: 'bad_time' };
+    if (row.title.trim() === '') return { key: row.key, problem: 'no_title' };
+    if (found.some((f) => f.start === start)) return { key: row.key, problem: 'same_time' };
+    found.push({ start, row });
+  }
+  const sorted = found.toSorted((a, b) => a.start - b.start);
+  const list = sorted.map(({ start, row }, i): Chapter => {
+    const end = row.was?.chapter.end_ms;
+    const next = sorted[i + 1]?.start ?? Number.POSITIVE_INFINITY;
+    const title = row.title.trim();
+    return end !== undefined && end > start && end <= next ? { start_ms: start, end_ms: end, title } : { start_ms: start, title };
+  });
+  return { list };
+}
+
+export class ChapterDraft {
+  rows = $state<ChapterRow[]>([]);
+  /** The version of the chapters file the draft is made from; undefined: there was none. */
+  base: string | undefined = $state();
+  /** The file was another one when the draft was to be written. */
+  overtaken = $state(false);
+  #keys = 0;
+
+  constructor(written: readonly Chapter[], base: string | undefined) {
+    this.base = base;
+    this.rows = written.map((chapter) => {
+      const at = stampText(chapter.start_ms / 1000);
+      return { key: ++this.#keys, at, title: chapter.title, was: { chapter, at } };
+    });
+  }
+
+  /** A new row at a second, among the others by its time; its key. */
+  add(seconds: number): number {
+    const key = ++this.#keys;
+    const at = stampText(seconds);
+    const start = Math.floor(seconds) * 1000;
+    const behind = this.rows.findIndex((r) => (startOf(r) ?? -1) > start);
+    this.rows.splice(behind < 0 ? this.rows.length : behind, 0, { key, at, title: '' });
+    return key;
+  }
+
+  remove(key: number): void {
+    this.rows = this.rows.filter((r) => r.key !== key);
+  }
+}

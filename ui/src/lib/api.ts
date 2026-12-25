@@ -37,6 +37,7 @@ import type {
   Next,
   Order,
   List,
+  Chapter,
   ChaptersDocument,
   PathDocument,
   TaskTree,
@@ -225,6 +226,11 @@ export type Op =
    * one write, all or nothing (capability `path_xp`); `''` takes a value away.
    */
   | { op: 'path_xp'; id: string; points?: Record<string, number | ''>; rewards?: Record<string, string>; if_match?: string }
+  /**
+   * The chapters of a recording of an item written as a whole (capability `chapters`), on the version of the chapters file
+   * that was read; an empty list takes the file away. The engine judges them.
+   */
+  | { op: 'chapters_set'; id: string; asset: string; chapters: { list: Chapter[] }; if_match?: string }
   /** A learning point of a path (or of a task's `## Lernpunkte`) made a task of its own, and taken back. */
   | { op: 'promote'; container: string; point: string; if_match?: string }
   | { op: 'unpromote'; container: string; point: string; id?: string; if_match?: string }

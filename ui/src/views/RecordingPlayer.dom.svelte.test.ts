@@ -229,4 +229,110 @@ describe('the player of a recording in a DOM', () => {
       expect(stamp()).toBeNull();
     });
   });
+
+  describe('changing the chapters', () => {
+    const FILE = 'assets/videos/weekly.webm';
+    const q = <T extends HTMLElement>(sel: string) => target.querySelector<T>(sel);
+    const holds = (chapters: object[], etag?: string, problems: object[] = []) =>
+      made.hub.chaptersDocs.set('pub/weekly', {
+        kind: 'tasks.chapters', rev: 'r', digest: 'd', id: 'pub/weekly', valid: true, problems: [],
+        recordings: [{ asset: FILE, file: 'x', ...(etag ? { etag } : {}), chapters, problems }],
+      });
+    const type = (el: HTMLInputElement, value: string) => {
+      el.value = value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      flushSync();
+    };
+    const rows = () => [...target.querySelectorAll('[data-chapter-row]')].map((li) => [...li.querySelectorAll('input')].map((i) => i.value).join(' '));
+    const until = (check: () => void) =>
+      vi.waitFor(() => {
+        flushSync();
+        check();
+      });
+    const save = () => q<HTMLButtonElement>('[data-chapters-save]')!.click();
+    const chaptersOps = () => made.hub.sent.flatMap((r) => r.ops).filter((o) => o.op === 'chapters_set');
+    async function open(): Promise<void> {
+      made.hub.mediaAnswers.set(FILE, new Blob(['0123'], { type: 'video/webm' }));
+      made.hub.capabilities = null;
+      await made.app.start(null);
+      show({ file: FILE, start: 0, ask: 1 });
+      await settle();
+      await until(() => expect(q('[data-video-chapter-here]')).not.toBeNull());
+    }
+
+    it('adds one at the running second, writes the whole list on the version read, and shows what is there then', async () => {
+      holds([{ start_ms: 0, title: 'Intro' }], 'e1');
+      await open();
+      Object.defineProperty(video()!, 'currentTime', { value: 65.4, configurable: true });
+      q<HTMLButtonElement>('[data-video-chapter-here]')!.click();
+      await until(() => expect(rows()).toEqual(['00:00 Intro', '01:05 ']));
+      await until(() => expect(document.activeElement?.getAttribute('data-field')).toBe('title'));
+      const title = document.activeElement as HTMLInputElement;
+      expect(title.value).toBe('');
+
+      // no title yet: said at the row, nothing sent
+      save();
+      await until(() => expect(title.getAttribute('aria-invalid')).toBe('true'));
+      expect(document.getElementById(title.getAttribute('aria-describedby')!)?.textContent).toBe(translate(made.app.lang, 'recording.chapters.no_title'));
+      expect(chaptersOps()).toEqual([]);
+
+      type(title, 'Budget');
+      holds([{ start_ms: 0, title: 'Intro' }, { start_ms: 65000, title: 'Budget' }], 'e2');
+      save();
+      await until(() => expect(q('[data-chapter-form]')).toBeNull());
+      expect(chaptersOps()).toEqual([
+        { op: 'chapters_set', id: 'pub/weekly', asset: FILE, chapters: { list: [{ start_ms: 0, title: 'Intro' }, { start_ms: 65000, title: 'Budget' }] }, if_match: 'e1' },
+      ]);
+      await until(() => expect(target.querySelectorAll('[data-video-chapters] li')).toHaveLength(2));
+      await until(() => expect(document.activeElement).toBe(q('[data-chapters-edit]')));
+    });
+
+    it('keeps what was typed when the chapters were changed elsewhere, says why, and saves on the new version then', async () => {
+      holds([{ start_ms: 0, title: 'Intro' }], 'e1');
+      await open();
+      q<HTMLButtonElement>('[data-chapters-edit]')!.click();
+      await until(() => expect(rows()).toEqual(['00:00 Intro']));
+      type(q<HTMLInputElement>('[data-field="title"]')!, 'Mine');
+      holds([{ start_ms: 0, title: 'Theirs' }], 'e9');
+      made.hub.next_ops = {
+        kind: 'tasks.result', ok: false, dry_run: false,
+        results: [{ n: 1, op: 'chapters_set', id: 'pub/weekly', ok: false, error: { code: 'conflict', message: 'changed' } }],
+      } as never;
+      save();
+      await until(() => expect(q('[data-chapter-form] [role="status"]')?.textContent).toBe(translate(made.app.lang, 'recording.chapters.overtaken')));
+      expect(rows()).toEqual(['00:00 Mine']);
+      expect(q('[data-video-chapters]')?.textContent).toContain('Theirs');
+      save();
+      await until(() => expect(chaptersOps()).toHaveLength(2));
+      expect(chaptersOps().map((o) => (o as { if_match?: string }).if_match)).toEqual(['e1', 'e9']);
+    });
+
+    it('keeps the draft when the window is closed, and drops it on Discard', async () => {
+      holds([]);
+      await open();
+      q<HTMLButtonElement>('[data-video-chapter-here]')!.click();
+      await until(() => expect(rows()).toEqual(['00:00 ']));
+      type(q<HTMLInputElement>('[data-field="title"]')!, 'Half');
+      props.place = null;
+      flushSync();
+      props.place = { file: FILE, start: 0, ask: 2 };
+      flushSync();
+      await settle();
+      await until(() => expect(rows()).toEqual(['00:00 Half']));
+      q<HTMLButtonElement>('[data-chapters-discard]')!.click();
+      await until(() => expect(q('[data-chapter-form]')).toBeNull());
+      expect(chaptersOps()).toEqual([]);
+    });
+
+    it('warns before a write that would lose something of the file, and takes a write back with its chapters', async () => {
+      holds([{ start_ms: 0, title: 'Intro' }], 'e1', [{ code: 'bad-cue', line: 4 }]);
+      await open();
+      q<HTMLButtonElement>('[data-chapters-edit]')!.click();
+      await until(() => expect(q('[data-chapters-lossy]')).not.toBeNull());
+      const inverse = { op: 'chapters_set', id: 'pub/weekly', asset: FILE, chapters: { list: [{ start_ms: 0, title: 'Intro' }] }, if_match: 'e2' };
+      made.hub.next_ops = { kind: 'tasks.result', ok: true, dry_run: false, results: [{ n: 1, op: 'chapters_set', id: 'pub/weekly', ok: true, inverse }] } as never;
+      save();
+      await until(() => expect(made.app.toast?.undo).toEqual([inverse]));
+    });
+  });
 });
