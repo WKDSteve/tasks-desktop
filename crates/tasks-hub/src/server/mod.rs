@@ -584,7 +584,8 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         )
         .route(
             &r("commits_ci"),
-            post(commits_ci).layer(DefaultBodyLimit::max(small)),
+            // 20 commits, each up to 141 bytes: more than the small limit
+            post(commits_ci).layer(DefaultBodyLimit::max(4 * 1024)),
         )
         .route(
             &r("agent"),

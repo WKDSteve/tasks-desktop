@@ -272,6 +272,12 @@ async fn the_commits_of_a_task_go_to_testing_desktop_in_their_form_only() {
     let (status, doc) = call(&r, "POST", route, good).await;
     assert_eq!(status, 200, "{doc}");
     assert_eq!(started(&r), ["lib.nvim@abc1234,my_app@0123456789abcdef"]);
+    // the most commits the page sends, each with its whole id, pass the limit of the body
+    let all = vec![format!("{}@{}", "r".repeat(40), "0123456789".repeat(4)); 20];
+    let whole = serde_json::json!({ "commits": all }).to_string();
+    let (status, doc) = call(&r, "POST", route, &whole).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(started(&r).last(), Some(&all.join(",")));
 
     for family in [Family::None, Family::Page(None)] {
         let r = rig_with("commits-absent", "", "", family).await;
