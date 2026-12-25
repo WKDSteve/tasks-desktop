@@ -274,6 +274,13 @@
   .tag {
     white-space: nowrap;
   }
+  /* One mark wider than the column (a claim with a long name) is cut there; it does not run over the title. */
+  .meta > :global(*) {
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .tag.due,
   .tag.overdue {
     color: var(--warn);
@@ -297,5 +304,25 @@
   .bad {
     color: var(--bad);
     border-color: var(--bad);
+  }
+  /* A narrow row stacks: the title, the id and the marks, each over the whole width. In one line the title is left its
+     6rem there, and the area and the marks lie over it. The dragged widths hold for the columns of a wide row only; the
+     head shows no columns here either (ListColumnsHead.svelte, the same width). */
+  @container row-line (max-width: 36rem) {
+    .row {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 0.2rem;
+      @supports (content-visibility: auto) {
+        contain-intrinsic-size: auto calc(4.2rem + 2 * var(--row-pad-y, 0.4rem));
+      }
+    }
+    /* The title is what a row is read for: it stands first (in the markup the id does, and it is read out so). */
+    .what {
+      order: -1;
+    }
+    .meta {
+      justify-content: flex-start;
+      max-width: none;
+    }
   }
 </style>

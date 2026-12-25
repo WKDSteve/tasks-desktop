@@ -81,3 +81,148 @@ test.describe('a window as narrow as a phone', () => {
     expect(sideways).toBeLessThanOrEqual(1);
   });
 });
+
+// A narrow row stacks: the title over its whole width, below it the id, below that the marks. In one line the title
+// keeps 6rem, and the name of the area and the marks lay over it
+// (tasks-desktop/schmale-liste-marken-ueberdecken-den-titel-einer-task). The width asked is the one of the row, not of
+// the window: 36rem.
+for (const width of [320, 390, 480, 600, 640, 700, 1280]) {
+  test.describe(`marks beside a long title, ${width} px`, () => {
+    test.use({ viewport: { width, height: 800 } });
+
+    test('no mark, id or area lies over the title', async ({ page }, info) => {
+      await page.route(
+        (url) => url.pathname === '/api/tasks/snapshot',
+        async (route) => {
+          const res = await route.fetch();
+          // "Not changed" has no body.
+          if (res.status() !== 200) return route.fulfill({ response: res });
+          const body = (await res.json()) as { tasks: Record<string, unknown>[] };
+          for (const task of body.tasks) {
+            Object.assign(task, {
+              title: `A long title that says what is to be done here: ${String(task.title)}`,
+              prio: 1,
+              effort: 'XL',
+              open_questions: 3,
+              steps: { ticked: 3, total: 12 },
+              due: '2025-01-02',
+              remind: '2025-01-01',
+              claim: { by: 'a-chat-with-a-long-name', at: '2026-01-01T00:00:00Z', until: '2099-01-01T00:00:00Z', expired: false },
+            });
+          }
+          await route.fulfill({ response: res, json: body });
+        },
+      );
+      const letGo = await listWithLinksHeld(page);
+      letGo();
+      await expect(page.locator('button.row .meta', { hasText: '↔' })).not.toHaveCount(0);
+      await expect(page.locator('button.row .title').first()).toContainText('A long title');
+      await expect(page.locator('button.row .meta').first()).toContainText('a-chat-with-a-long-name');
+      await info.attach(`list-${width}`, { body: await page.screenshot(), contentType: 'image/png' });
+      if (width === 390) {
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await info.attach(`list-${width}-dark`, { body: await page.screenshot(), contentType: 'image/png' });
+        await page.emulateMedia({ colorScheme: 'light' });
+      }
+      // A mark is a mark: it keeps its frame, in a narrow row too.
+      const bare = await page.locator('button.row .tag').evaluateAll((els) => els.filter((e) => getComputedStyle(e).borderTopWidth === '0px').length);
+      expect(bare).toBe(0);
+      const seen = await page.locator('button.row').evaluateAll((rows) => {
+        const covered: string[] = [];
+        const outside: string[] = [];
+        let checked = 0;
+        for (const row of rows.slice(0, 10)) {
+          const box = row.getBoundingClientRect();
+          const title = row.querySelector('.title')!.getBoundingClientRect();
+          // Every cell against every other one: a mark over the id hides it just as well.
+          const cells = [...row.querySelectorAll('.tag, .id, .area')].map((el) => el.getBoundingClientRect());
+          cells.forEach((a, i) =>
+            cells.slice(i + 1).forEach((b) => {
+              if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5) {
+                covered.push(`${row.getAttribute('data-mark-id')}: two cells`);
+              }
+            }),
+          );
+          for (const el of row.querySelectorAll('.tag, .id, .area')) {
+            const r = el.getBoundingClientRect();
+            checked += 1;
+            const across = Math.min(r.right, title.right) - Math.max(r.left, title.left);
+            const down = Math.min(r.bottom, title.bottom) - Math.max(r.top, title.top);
+            if (across > 0.5 && down > 0.5) covered.push(`${row.getAttribute('data-mark-id')}: ${el.textContent}`);
+            if (r.right > box.right + 0.5 || r.left < box.left - 0.5) outside.push(`${row.getAttribute('data-mark-id')}: ${el.textContent}`);
+          }
+        }
+        const top = (name: string) => rows[0]!.querySelector(name)!.getBoundingClientRect().top;
+        return {
+          covered,
+          outside,
+          checked,
+          title: rows[0]!.querySelector('.title')!.getBoundingClientRect().width,
+          areas: rows[0]!.querySelectorAll('.area').length,
+          order: { title: top('.title'), id: top('.id'), meta: top('.meta') },
+        };
+      });
+      expect(seen.checked).toBeGreaterThan(30);
+      expect(seen.covered).toEqual([]);
+      expect(seen.outside).toEqual([]);
+      expect(seen.areas).toBe(1);
+      if (width <= 600) {
+        expect(seen.title, 'the title has most of a narrow row').toBeGreaterThan(width * 0.5);
+        expect(seen.order.title).toBeLessThan(seen.order.id);
+        expect(seen.order.id).toBeLessThan(seen.order.meta);
+      }
+    });
+  });
+}
+
+test('the head of a narrow list names no columns, and the box for all rows stays', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const letGo = await listWithLinksHeld(page);
+  letGo();
+  const edges = page.getByRole('separator', { name: /Width of the column/ });
+  await expect(edges).toHaveCount(0);
+  await expect(page.locator('.head input[type="checkbox"]')).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(edges).toHaveCount(2);
+});
+
+test('actions shown in every row of a narrow list stand below the row and leave its marks their width', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('tasks-desktop.row-actions', JSON.stringify({ shown: ['status', 'prio', 'move', 'finish'], always: true })));
+  await page.setViewportSize({ width: 700, height: 800 });
+  const letGo = await listWithLinksHeld(page);
+  letGo();
+  const rows = page.locator('.line');
+  await expect(rows.first().locator('.row-actions.always')).toBeVisible();
+  const seen = await rows.first().evaluate((line) => {
+    const row = line.querySelector('button.row')!;
+    return {
+      below: line.querySelector('.row-actions')!.getBoundingClientRect().top - row.getBoundingClientRect().bottom,
+      marks: Number.parseFloat(getComputedStyle(row).gridTemplateColumns.split(' ')[2] ?? '0'),
+      sideways: line.scrollWidth - line.clientWidth,
+    };
+  });
+  expect(seen.below).toBeGreaterThan(-1);
+  expect(seen.marks, 'the column of the marks').toBeGreaterThan(8 * 16);
+  expect(seen.sideways).toBeLessThanOrEqual(1);
+});
+
+// A list with a scroll bar is narrower than its head (a headless browser draws none: the padding stands for it).
+test('the head of a list names no columns where its rows, beside a scroll bar, have none', async ({ page }) => {
+  await page.setViewportSize({ width: 620, height: 800 });
+  const letGo = await listWithLinksHeld(page);
+  letGo();
+  // (set by script: the page's policy refuses a style element)
+  await page.locator('.rows').evaluate((el) => (el as HTMLElement).style.setProperty('padding-right', '17px'));
+  for (const width of [610, 620, 625, 630]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const stacked = getComputedStyle(document.querySelector('button.row')!).gridTemplateColumns.split(' ').length === 1;
+          const names = getComputedStyle(document.querySelector('.head .cols')!).display !== 'none';
+          return stacked && names;
+        }),
+      )
+      .toBe(false);
+  }
+});

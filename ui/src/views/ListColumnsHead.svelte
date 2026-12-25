@@ -167,6 +167,8 @@
     display: flex;
     align-items: center;
     border-bottom: 1px solid var(--border);
+    /* As wide as a row, and asked the same question (TaskRow.svelte). */
+    container: list-head / inline-size;
     font-size: 0.75rem;
     color: var(--muted);
     @supports (user-select: none) {
@@ -186,6 +188,19 @@
     grid-template-columns: var(--col-id, minmax(8rem, 14rem)) minmax(6rem, 1fr) var(--col-meta, minmax(0, min(18rem, 30%)));
     gap: 0.75rem;
     padding: 0.25rem 0.6rem;
+  }
+  /* The rows below have two lines and no columns: no names and no edges to drag. The box for all rows stays. The head
+     is wider than a row by the scroll bar of the list (at most 1.25rem), so it asks for that much more. */
+  @container list-head (max-width: 37.25rem) {
+    .cols {
+      display: none;
+    }
+  }
+  /* The actions of a narrow row stand below it (RowActions.svelte): no room for them is kept beside the names. */
+  @container list-head (max-width: 53.25rem) {
+    :global(.actions-space) {
+      display: none;
+    }
   }
   .cell {
     position: relative;

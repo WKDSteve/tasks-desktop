@@ -222,6 +222,18 @@
     flex: none;
     background: none;
   }
+  /* Shown all the time in a narrow row, they take a line of their own: beside the row they left its marks a few pixels
+     wide. (The line is the container itself, so it cannot be asked about its own wrapping: it may always wrap, and
+     only a narrow one has something that does not fit beside the row.) */
+  :global(.line:has(> .row-actions.always)) {
+    flex-wrap: wrap;
+  }
+  @container row-line (max-width: 52rem) {
+    .row-actions.always {
+      flex: 1 0 100%;
+      justify-content: flex-end;
+    }
+  }
   .row-actions.shown,
   :global(.row-host:hover) > .row-actions,
   :global(.row-host:focus-within) > .row-actions {
