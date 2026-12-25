@@ -19,11 +19,13 @@ export type TasksExport =
   | AgentAnswer
   | Next
   | WorkOrder
+  | ClaimsRefresh
   | Areas
   | ReleaseState
   | Finished
   | History
   | Activity
+  | Machines
   | Links
   | Groupings
   | Views
@@ -541,6 +543,436 @@ export type Ci = "pending" | "green" | "red";
  */
 export type Outcome = "learned" | "seen" | "not-applicable";
 /**
+ * The machines the task was worked on, oldest first. Absent when nobody wrote it. Capability `machines`.
+ *
+ * @minItems 1
+ * @maxItems 20
+ */
+export type MachineNames =
+  | [MachineName]
+  | [MachineName, MachineName]
+  | [MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ];
+/**
+ * A machine by name (the host name or a chosen one), never an address. Two names that differ in case only are one machine. Capability `machines`.
+ */
+export type MachineName = string;
+/**
+ * Reserved: the machines its commits were tested on. This engine never writes it; a reader takes it as absent until a capability of its own names it.
+ *
+ * @minItems 1
+ * @maxItems 20
+ */
+export type MachineNames1 =
+  | [MachineName]
+  | [MachineName, MachineName]
+  | [MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ];
+/**
  * The learning point a task was promoted from: `<container id>#<key>`, the container a learning path or a task with `## Lernpunkte` (capability `outcome`).
  */
 export type Point = string;
@@ -975,6 +1407,10 @@ export type Next = Head & {
    */
   left_out?: number;
   /**
+   * Ready tasks left out because they recommend another model than the `model` of the request (capability `task_model`); absent when none.
+   */
+  left_out_model?: number;
+  /**
    * Present when there is no task to start: which kind of nothing it is. `all_done` is only said when nothing is open at all.
    */
   empty?: {
@@ -1052,6 +1488,37 @@ export type WorkOrder = Head & {
   incomplete: string[];
 };
 /**
+ * tasks.claims_refresh: how fresh the claims of other machines are, after asking `origin` for them when nobody did within the last minute. Only fetches, never pushes. Capability `claims_refresh`.
+ */
+export type ClaimsRefresh = Head & {
+  kind: "tasks.claims_refresh";
+  digest: Digest;
+  /**
+   * Does the vault share its claims (`claims.json`)? When not, nothing was asked and the fields below are absent; when it does, `reached` and `claims_rev` are there.
+   */
+  shared: boolean;
+  /**
+   * Why a `claims.json` that is there does not count.
+   */
+  problem?: string;
+  /**
+   * `origin` answered when it was last asked. False: what is known is from `as_of`.
+   */
+  reached?: boolean;
+  /**
+   * When `origin` last answered; absent when it never did.
+   */
+  as_of?: string;
+  /**
+   * The seconds since `as_of`.
+   */
+  age?: number;
+  /**
+   * A digest of the claims `origin` held then: another one means the claims of the tasks may have changed, whoever asked.
+   */
+  claims_rev?: string;
+};
+/**
  * tasks.areas: the areas of the vault with their open counts.
  */
 export type Areas = Head & {
@@ -1117,6 +1584,432 @@ export type Finished = Head & {
   incomplete: string[];
 };
 /**
+ * The machines the task was worked on, oldest first. Absent when nobody wrote it. Capability `machines`.
+ *
+ * @minItems 1
+ * @maxItems 20
+ */
+export type MachineNames2 =
+  | [MachineName]
+  | [MachineName, MachineName]
+  | [MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ];
+/**
+ * Reserved: the machines its commits were tested on. This engine never writes it; a reader takes it as absent until a capability of its own names it.
+ *
+ * @minItems 1
+ * @maxItems 20
+ */
+export type MachineNames3 =
+  | [MachineName]
+  | [MachineName, MachineName]
+  | [MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [MachineName, MachineName, MachineName, MachineName, MachineName, MachineName, MachineName, MachineName]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ]
+  | [
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName,
+      MachineName
+    ];
+/**
  * tasks.history (capability `history`): the figures of the overview over time, one point per day or week of the window `since`..`until` (both included), oldest first. The levels come from the series the engine writes down below `_Telemetry/history/` of the vault (a row per day and area whose figures changed; `first` and `last` are the first and last day that has a row of the areas asked for, absent without a series). The series lies outside the revision, as the finished tasks do.
  */
 export type History = Head & {
@@ -1181,6 +2074,40 @@ export type Activity = Head & {
   undated: number;
   /**
    * What was skipped: a folder or a file that could not be read; the rest is still the answer.
+   */
+  incomplete: string[];
+};
+/**
+ * tasks.machines: what each machine did in the window `since`..`until` (both included; default: the 90 days up to today; at most 800 days) and works on now. A machine is listed as soon as a finished task or a valid claim names it, so the names are all there is to choose from. Names only, never an address. Capability `machines`.
+ */
+export type Machines = Head & {
+  kind: "tasks.machines";
+  digest: Digest;
+  since: Date;
+  until: Date;
+  /**
+   * The area or area group of the request; it narrows all of the document.
+   */
+  area?: string;
+  /**
+   * Tasks finished in the window, each once: less than the sum of the machines when a task was worked on several.
+   */
+  total: number;
+  /**
+   * The vault shares its claims (`claims.json`). False: only the claims of this clone are known, so no claim on another machine means nothing.
+   */
+  claims_shared: boolean;
+  /**
+   * Most `finished` first, then by name.
+   */
+  machines: MachineSum[];
+  unknown: MachineSum1;
+  /**
+   * Finished tasks without a day in the file name: in no window.
+   */
+  undated: number;
+  /**
+   * Folders that could not be read.
    */
   incomplete: string[];
 };
@@ -2717,6 +3644,16 @@ export interface TaskEntry {
    * Why it ended so (required by the engine for `seen` and `not-applicable`). Capability `outcome`.
    */
   outcome_reason?: string;
+  /**
+   * `model:` of the file, absent when it has none. Capability `task_model`.
+   */
+  model?: string;
+  worked_on?: MachineNames;
+  /**
+   * A machine by name (the host name or a chosen one), never an address. Two names that differ in case only are one machine. Capability `machines`.
+   */
+  finished_on?: string;
+  checked_on?: MachineNames1;
   point?: Point;
   /**
    * The XP of a learning task, as written; its learning point counts them after the outcome. Capability `xp`.
@@ -3138,6 +4075,16 @@ export interface FinishedItem {
    * Why it ended so (required by the engine for `seen` and `not-applicable`). Capability `outcome`.
    */
   outcome_reason?: string;
+  /**
+   * `model:` of the file, absent when it has none. Capability `task_model`.
+   */
+  model?: string;
+  worked_on?: MachineNames2;
+  /**
+   * A machine by name (the host name or a chosen one), never an address. Two names that differ in case only are one machine. Capability `machines`.
+   */
+  finished_on?: string;
+  checked_on?: MachineNames3;
   point?: Point;
   /**
    * The XP of a learning task, as written; its learning point counts them after the outcome. Capability `xp`.
@@ -3333,6 +4280,10 @@ export interface ActivityRow {
   created: number;
   finished: number;
   /**
+   * The tasks every machine finished; only when the request named a `machine`, which then narrows `finished`, the effort and the lead time. `balance` and `ratio` are always those of all. Capability `machines`.
+   */
+  finished_all?: number;
+  /**
    * finished minus created: positive when the backlog shrinks.
    */
   balance: number;
@@ -3363,6 +4314,122 @@ export interface ActivityRow {
     median?: number;
     p90?: number;
   };
+}
+/**
+ * What one machine did and does. A finished task counts for every machine of its `worked_on`; without any, for its `finished_on` (`by_finish`). Capability `machines`.
+ */
+export interface MachineSum {
+  /**
+   * A machine by name (the host name or a chosen one), never an address. Two names that differ in case only are one machine. Capability `machines`.
+   */
+  name?: string;
+  /**
+   * The machine that wrote the document.
+   */
+  here?: true;
+  /**
+   * Tasks finished in the window that count for it.
+   */
+  finished: number;
+  /**
+   * Of `finished`, the tasks known only by where they were finished: say "finished on", not "worked on".
+   */
+  by_finish: number;
+  /**
+   * Tasks of the window that were finished on it, whoever worked on them.
+   */
+  closed: number;
+  /**
+   * `finished` per day, oldest first; a day without a task is not listed.
+   */
+  days: {
+    day: Date;
+    count: number;
+  }[];
+  /**
+   * `finished` per area, the largest first.
+   */
+  areas: {
+    area: string;
+    count: number;
+  }[];
+  /**
+   * The last task that counts for it, of all days (a finish has a day and no hour).
+   */
+  last?: {
+    id: string;
+    title?: string;
+    done: Date;
+  };
+  /**
+   * The valid claims of open tasks it works on, the latest first.
+   */
+  claims: {
+    id: string;
+    title?: string;
+    by: string;
+    since: string;
+    until: string;
+    session_title?: string;
+  }[];
+}
+/**
+ * What one machine did and does. A finished task counts for every machine of its `worked_on`; without any, for its `finished_on` (`by_finish`). Capability `machines`.
+ */
+export interface MachineSum1 {
+  /**
+   * A machine by name (the host name or a chosen one), never an address. Two names that differ in case only are one machine. Capability `machines`.
+   */
+  name?: string;
+  /**
+   * The machine that wrote the document.
+   */
+  here?: true;
+  /**
+   * Tasks finished in the window that count for it.
+   */
+  finished: number;
+  /**
+   * Of `finished`, the tasks known only by where they were finished: say "finished on", not "worked on".
+   */
+  by_finish: number;
+  /**
+   * Tasks of the window that were finished on it, whoever worked on them.
+   */
+  closed: number;
+  /**
+   * `finished` per day, oldest first; a day without a task is not listed.
+   */
+  days: {
+    day: Date;
+    count: number;
+  }[];
+  /**
+   * `finished` per area, the largest first.
+   */
+  areas: {
+    area: string;
+    count: number;
+  }[];
+  /**
+   * The last task that counts for it, of all days (a finish has a day and no hour).
+   */
+  last?: {
+    id: string;
+    title?: string;
+    done: Date;
+  };
+  /**
+   * The valid claims of open tasks it works on, the latest first.
+   */
+  claims: {
+    id: string;
+    title?: string;
+    by: string;
+    since: string;
+    until: string;
+    session_title?: string;
+  }[];
 }
 /**
  * One link between the open tasks of two areas, seen from the task it starts at. `to` is the other task (`blocked_by`, `after`) or the plan (`plan`); `ref` is the ref as written (`refs`).
@@ -4956,6 +6023,9 @@ export interface ResultEntry {
   };
   error?: OperationError;
   file?: string;
+  /**
+   * `reorder`: the group the move happened in, `status|eff_prio` of the plan; `work_order|eff_prio` for a move in the working order of an area (capability `reorder_area`).
+   */
   group?: string;
   renumbered?: boolean;
   /**
@@ -5433,9 +6503,13 @@ export interface Inverse {
    */
   before?: string;
   /**
-   * `reorder`: the list the caller moved in, for the tasks the move has to number (capability `reorder_basis`). `plan` (the default): the order of the plan; `work_order`: the order `tasks.work_order` lists them.
+   * `reorder`: the list the caller moved in, for the tasks the move has to number (capability `reorder_basis`). `plan` (the default): the order of the plan; `work_order`: the order `tasks.work_order` lists them in the `area`.
    */
   basis?: "plan" | "work_order";
+  /**
+   * `reorder` with the basis `work_order`: the area (or group) whose working order the move was made in (capability `reorder_area`).
+   */
+  area?: string;
   /**
    * `time_remove` as the inverse of `time_log`: the entry that `time_log` ended (its place in the day) and the end it had, or `open` (capability `time_log`). Send it back as it is.
    */

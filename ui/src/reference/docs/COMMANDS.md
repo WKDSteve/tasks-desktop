@@ -39,6 +39,7 @@ member areas, and a comma list of areas and groups for all of them (`:Tasks list
 | `--ci=a,b` | the CI state of the task's commits (`ci:`): any of `pending green red`, `none` for a task without one. Mostly with `--done`: `tasks list --done --ci=pending,red` lists the finished tasks whose CI has no verdict yet or is red; `done --ci=pending` writes it with the finish, `set <id> ci=green` the verdict later, on the finished task too ([ENGINE.md](ENGINE.md#the-ci-state-of-the-commits-ci)) |
 | `--waits-for=a,b` | the **parked** tasks that wait for one of these keys (`waits_for:`, see [`:Tasks waits`](#tasks-waits-areaall-and-tasks-release-key---dry-run---yes)); `none` finds the parked tasks without a reason. Only a parked task matches, also where a default would hide parked tasks (`quickwins`) |
 | `--value=4,5` / `--value=>=4` | the written `value` (1-5, the expected benefit), or "this or more"; a task without a value never matches |
+| `--model=a,b` | headless `list` only: the tasks that recommend exactly one of these model families (`model:`, see [which model suits](ENGINE.md#model)), `none` the ones without; case-insensitive |
 | `--actor=a,b` | any of `cdx me pair none`: who can do it. `me` also finds `status: decision` and the tag `needs-user` (derived, nothing to migrate); `none` finds the tasks nobody classified |
 | `--tag=a,b` | any of these tags |
 | `--no-tag=a,b` | none of these tags: a task carrying one of them is left out (`--no-tag=needs-live-test` hides the acceptance lists; nothing is left out by default). With `--tag` both apply. Headless `list`, `next`, `plan`, `estimate`, `quickwins` (a `plan --write` block records it), `:Tasks list` / `plan` / `estimate` / `quickwins`, and the entry `no-tag` of the dashboard's `f` menu (the chip `[without tag: …]`). A named list keeps it as the key `not_tag` (`setup({ lists = { quiet = { not_tag = "needs-live-test" } } })`, `lists save`, saving from the dashboard; `lists show` writes it as `--no-tag=`) |
@@ -169,7 +170,9 @@ each visit adds 1, the old count halves every 14 days (a task opened three times
 outranks one opened five times last month, one left alone fades out after a couple of
 months). The file is `stdpath("state")/tasks/frecency.json` (`$TASKS_FRECENCY_FILE`
 overrides it; at most 500 entries, the lowest scores go first; a corrupt file starts empty and
-is kept as `frecency.json.bad`). `o` -> `frecency` (or `:Tasks list --sort=frecency`,
+is kept as `frecency.json.corrupt`, `.corrupt.2`, ...). A file written by a newer format
+version, or one that cannot be read, is left as it is; the dashboard and the next-task popup
+then warn, once per reason, that the visit was not recorded. `o` -> `frecency` (or `:Tasks list --sort=frecency`,
 `tasks list --sort=frecency` in the CLI) lists the tasks with a score first, highest first,
 and the rest in the default order. It is opt-in because it ignores the status/prio order the
 default list is for: a `parked` task you keep opening is above an untouched `doing` one.
@@ -349,7 +352,7 @@ tasks-desktop and an agent read the code from the task file alone:
 - `excerpt` is the text of the buffer, at most 4096 UTF-8 bytes, cut on a whole character (`truncated: true`); `lines`
   stays the whole marked range.
 - **Private areas**: in an area named in `new.private_areas`, or in any area of a vault whose folder is named in
-  `new.private_vaults` (default `tricentis-vault`), the excerpt is written only after a yes (`Write the code excerpt ...?`);
+  `new.private_vaults` (default `tricentis-vault`), also when it is reached over a link, the excerpt is written only after a yes (`Write the code excerpt ...?`);
   a no writes the reference without it.
 - The block is written before `new.open_after` asks, and the same for the form (no area) and `:'<,'>Tasks new <area>`.
   It is checked with the Lua port of the reader's check (`tasks_nvim.code_ref.problems`, the goldens of appkit are in
@@ -379,7 +382,7 @@ test is the one of the `check` hint `title-near-duplicate` (`docs/ENGINE.md`); f
 
 Changes frontmatter of an *open* task and sets `updated` -- but only when something really
 changed (an identical value rewrites nothing). Settable: `title status waits_for kind prio effort tags
-category scope severity value actor summary blocked_by after order plan phase refs rules done_in commits created remind due start repeat repeat_from repeat_after repeat_step`. A value may contain spaces
+category scope severity value actor model summary blocked_by after order plan phase refs rules done_in commits created remind due start repeat repeat_from repeat_after repeat_step`. A value may contain spaces
 (`title=Fix the thing status=doing`: a word that does not start with a known `key=`
 continues the value before it); an empty value removes the key (`kind=`). `status=done` is
 refused: finishing moves the file, see `task done`. A *finished* task takes `remind=` only (a date, or `+7d` / `+2w` from today;
@@ -437,7 +440,7 @@ already names stays ticked in the list. Without an id it is the task of the curr
 things as `set` does (the own plan, a plan twice, a plan that is none). `tasks show <id>` prints the field as `touches:`,
 and the command line sets it with `set <id> touches=...`.
 
-### `:Tasks task answer <id> [question=<q1|#n> option=<n|clear>]`
+### `:Tasks answer <id> [question=<q1|#n> option=<n|clear>]`
 
 Answers a question of the `## Offene Fragen` section of an open task ([the format](CONTRACT.md#the-questions-of-a-task)). With `question=` and `option=` the answer is written
 (`option=clear` takes it back). Without them the open questions are asked one after the other, with the options as a choice list; the recommended option is
@@ -566,7 +569,7 @@ the task as one prompt in the scratch buffer `tasks://agent/<id>`; `mode=run` se
 answer below it (one answer, no tools). A message says that ai.nvim stands in. Without either: a message that names
 what is missing (`ai-desktop is installed but not running: start it`).
 
-### `:Tasks attach <id> <file> [name=<file name>] [kind=video|image|screenshot]` / `attach <id> from=clipboard|latest [dir=<folder>]` / `task folderize <id>`
+### `:Tasks attach <id> <file> [name=<file name>] [kind=video|image|screenshot]` / `attach <id> from=clipboard|latest [dir=<folder>]` / `folderize <id>`
 
 A task may be a folder `tasks/<slug>/<slug>.md` that holds assets (concept section 12.2).
 `attach` copies the file into `<slug>/assets/` -- a plain task file becomes a folder task
@@ -580,7 +583,7 @@ name become hyphens, and names Windows treats as devices (`nul`, `con`, ...) are
 file argument is resolved once, by the composer (`~`, `$VAR`, `%VAR%`) and never expanded a second time,
 so `report[1].pdf` is that file, not `report1.pdf`, and a backtick in a name never reaches a shell.
 A contact takes files the same way (a business card, a photo): `attach <area>/<slug> <file>` turns `CONTACTS/<slug>.md`
-into `CONTACTS/<slug>/<slug>.md`, and `task folderize <id>` does it without a file.
+into `CONTACTS/<slug>/<slug>.md`, and `:Tasks folderize <id>` does it without a file.
 A failed copy
 leaves the task as it was (no half-made folder task). `folderize` converts a task without
 attaching anything. Windows showing
@@ -712,6 +715,13 @@ path is written as a folder (`paths/<slug>/<slug>.md`) and each file is copied i
 or a linked file is never copied. A relative link of such a draft is judged from the folder, one level deeper than a
 plain path file (`../../tasks/x.md`, not `../tasks/x.md`).
 
+Headless `badge-new <area>/<slug>` puts four standard badges into `assets/badges/` of a learning path: `bronze.svg`,
+`silber.svg`, `gold.svg` and `siegel.svg`, medals with one, two and three stars and a seal with a check mark, drawn for
+light and dark pages. A plain path becomes its folder form, as with `attach`. It prints `added\t<id>\t<file>` per file
+(`kept` for one that was there already: nothing is replaced) and four `level\t…` lines, the rows to copy into `## Level`
+(25 %, 50 %, 75 %, path finished); the section itself is not touched. A picture of your own goes there with
+`attach <id> <file> --kind=badge`.
+
 Headless `path <area>/<slug> [--format=text|json]` is the XP overview of a path while it is planned (`path_stats`):
 
 ```
@@ -836,6 +846,9 @@ categories out, from the pick, the alternatives and the `cdx` queue, and says ho
 `tasks next --no-tag=needs-live-test` does the same for the ready tasks carrying one of those tags (the text answer:
 `left_out: N ready task(s) with an excluded tag (--no-tag)`); with `--format=json` they are left out too, but the
 document does not count them (`left_out` stays the count of `not_category`: `--no-tag` is no parameter of the contract).
+`tasks next --model=sonnet` (and `model` of the contract) offers only the ready tasks recommended for that family **or**
+without a recommendation (`model:`); `--model=none` only those without. This differs from `list --model`, which is exact.
+The text answer says how many it left out (`left_out: N ready task(s) recommended for another model (--model)`).
 When there is nothing, the answer says which kind of nothing: **never** "all done" while work is only waiting
 ("Nothing can be started. Still open: 4 for you, 6 blocked, 3 parked."). Parked tasks that name what they wait for are
 broken down: "30 parked (25 waiting for mac, 3 for licence)".
@@ -1084,6 +1097,20 @@ claim is taken over. `--force --note=<why>` passes a claim of somebody else. `se
 `unclaim` is the verb for giving back (`release <key>` belongs to the parked tasks). `list --claimed=own|foreign|none` lists the tasks by
 their claim, and the dashboard marks a claimed line (`[claim: mine]`, `[claim: <who>]`). A vault with a `claims.json`
 (`{ "schema": 1, "share": "origin" }`) shares its claims with other machines through git. Details: [ENGINE.md](ENGINE.md#claims).
+
+### Headless: `machines` (what each machine did)
+
+```
+nvim --headless -u NONE -l scripts/tasks.lua machines [<area>] [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--format=tsv|json]
+nvim --headless -u NONE -l scripts/tasks.lua list --done --machine=ohana,none
+```
+
+`done` notes on which machine a task was worked on (`worked_on`) and on which it was finished (`finished_on`); the name is
+`$TASKS_MACHINE`, else the host name, never an address. `machines` prints one line per machine,
+`<machine>  <finished>  <by_finish>  <closed>  <claims>  <last day>  <last id>`: the finished tasks that count for it in the
+window (default: the last 90 days), those of them known only by where they were finished, those finished on it, its valid
+claims and its last task. The line `none` holds the tasks that name no machine. `list --done --machine=` and
+`activity --machine=` take the same names. Details: [ENGINE.md](ENGINE.md#machines).
 
 ### Headless: `busy` (who writes in a repository now)
 
@@ -1491,9 +1518,9 @@ is not ordered and why. It is the order of `tasks order` ([the rules](ENGINE.md#
 from the files each time and stored nowhere.
 
 - `<CR>` opens the task under the cursor.
-- `J` and `K` move it down and up by one line. That writes the field `order` (the first move among tasks without one also
-  numbers those before it), so the place stays in every later order. A move past a task of another priority, status or
-  stage is refused with the reason: change the priority or the dependency instead.
+- `J` and `K` move it down and up by one line. That writes the field `order` of the task (of a neighbour only where there is
+  no room between two), so the place stays in every later order. A move past a task of another priority or past what a
+  task waits for is refused with the reason: change the priority or the dependency instead.
 - `v` switches between `default` and `quick` (value per effort first, without the places set by hand), `r` reads the files
   again; `q`, `<Esc>` or leaving the window closes it.
 - `--variant=quick`, `--first-plan=<area>/<plan>` (that plan and what it waits for first) and `--actor=cdx|me|pair|none`
