@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MilestoneEntry } from './contract';
-import { emptyMilestone, formOfMilestone, memberOptions, milestoneDirty, milestoneOp, refusalOf } from './milestoneForm';
+import { emptyMilestone, formOfMilestone, memberOptions, milestoneDirty, milestoneOp, refusalOf, saidOf } from './milestoneForm';
 
 const entry = {
   id: 'a/m',
@@ -81,5 +81,19 @@ describe('the choice of members', () => {
       { value: 'b/p', label: 'Plan', detail: 'Plan · b/p' },
       { value: 'a/t', label: 'a/t', detail: 'Task · a/t', near: true },
     ]);
+  });
+});
+
+describe('the words of a refusal', () => {
+  const said = (message: string, id: string | undefined, title: string) => saidOf({ field: null, message, ids: [] }, id, title);
+  it('name the milestone by its title, and no other one', () => {
+    expect(said('a/x still has 1 member, a/x-2 and a/x/y and b/a/x and a/x.y have none; close a/x.', 'a/x', 'Release $& 1')).toBe(
+      '"Release $& 1" still has 1 member, a/x-2 and a/x/y and b/a/x and a/x.y have none; close "Release $& 1".',
+    );
+    expect(said('axb and a.b', 'a.b', 'T')).toBe('axb and "T"');
+  });
+  it('stay as they are for a milestone that has no id or no title yet', () => {
+    expect(said('a/x is taken', undefined, 'T')).toBe('a/x is taken');
+    expect(said('a/x is taken', 'a/x', ' ')).toBe('a/x is taken');
   });
 });

@@ -9,7 +9,7 @@
   import type { MilestoneDocument } from '../lib/contract';
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
-  import { formOfMilestone, memberTitles, refusalOf, type MilestoneForm as Form, type MilestoneRefusal } from '../lib/milestoneForm';
+  import { formOfMilestone, memberTitles, refusalOf, saidOf, type MilestoneForm as Form, type MilestoneRefusal } from '../lib/milestoneForm';
   import { percentOf, STATE_MARK, stateOf } from '../lib/milestones';
   import { markHidden } from '../lib/text';
   import MilestoneForm from './MilestoneForm.svelte';
@@ -184,8 +184,9 @@
     <p class="muted" role="status">{t('stats.ms.reading')}</p>
   {/if}
   {#if refusal !== null}
-    <p role="alert" data-milestone-refused>
-      {t('stats.ms.form.refused', { message: markHidden(refusal.message) })}{#if refusal.ids.length > 0}: {refusal.ids.map((x) => markHidden(titles.get(x) ?? x)).join(', ')}{/if}
+    <p class="refused" role="alert" data-milestone-refused>
+      <span aria-hidden="true">⚠</span>
+      {t('stats.ms.form.refused', { message: markHidden(saidOf(refusal, doc?.milestone.id, doc?.milestone.title ?? '')) })}{#if refusal.ids.length > 0}: {refusal.ids.map((x) => markHidden(titles.get(x) ?? x)).join(', ')}{/if}
     </p>
   {/if}
   <div class="actions">
@@ -221,6 +222,13 @@
   h3 {
     margin: 0.9rem 0 0.3rem;
     font-size: 0.95rem;
+  }
+  .refused {
+    margin: 0.6rem 0 0;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--bad);
+    border-radius: var(--radius);
+    overflow-wrap: anywhere;
   }
   .summary {
     margin: 0 0 0.6rem;

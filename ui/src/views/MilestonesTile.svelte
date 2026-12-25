@@ -99,7 +99,8 @@
     {/if}
   </section>
   <MilestoneDialog {app} id={openId} onclose={() => (openId = null)} />
-  <MilestoneForm {app} {draft} onclose={() => (draft = null)} />
+  <!-- the new one is shown at once: a slip of the pen is mended there, with Edit -->
+  <MilestoneForm {app} {draft} onclose={() => (draft = null)} onsaved={(id) => (openId = id || null)} />
 {/if}
 
 <style>

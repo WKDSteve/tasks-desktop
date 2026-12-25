@@ -145,7 +145,7 @@ describe('the row of the milestones in the timeline', () => {
     const several = [...root.querySelectorAll<HTMLElement>('[data-milestone-several]')];
     expect(several.map((el) => el.dataset['milestoneSeveral'])).toEqual(['2']);
     expect(several[0]!.getAttribute('aria-label')).toMatch(/^2 milestones on /);
-    expect(several[0]!.textContent!.trim()).toBe('◇2×');
+    expect(several[0]!.textContent!.trim()).toBe('◇ 2×');
     several[0]!.click();
     await settle();
     const list = root.querySelector<HTMLDialogElement>('[data-milestone-list]')!;
@@ -156,6 +156,13 @@ describe('the row of the milestones in the timeline', () => {
     await settle();
     expect(list.open).toBe(false);
     expect(root.querySelector<HTMLDialogElement>('[data-milestone-dialog]')!.querySelector('h2')!.textContent).toBe('Beta');
+  });
+
+  it('says how many of the marks put together are overdue, in the sign and in words', async () => {
+    const { root } = await show(TimelineView, (day) => [entry('pub/a', { status: 'planning', due: addDays(day, -1) }), entry('pub/b', { overdue: true, due: addDays(day, -1) })]);
+    const several = root.querySelector<HTMLElement>('[data-milestone-several]')!;
+    expect(several.textContent!.trim()).toBe('◇! 2×');
+    expect(several.getAttribute('aria-label')).toMatch(/^2 milestones on .*, 1 overdue$/);
   });
 
   it('has no row without milestones, and none with an engine that does not know them', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MilestoneEntry } from './contract';
-import { clusterMarks, inReadingOrder, marksByDay, marksOf, openCount, percentOf, signOf, STATE_MARK, stateOf } from './milestones';
+import { clusterMarks, clusterSign, inReadingOrder, marksByDay, marksOf, openCount, percentOf, signOf, STATE_MARK, stateOf } from './milestones';
 
 const m = (id: string, rest: Partial<{ status: 'planning' | 'doing' | 'parked' | 'done'; overdue: boolean; due: string; reached: string; title: string }> = {}) => ({
   id,
@@ -119,6 +119,16 @@ describe('the days a milestone stands on', () => {
   });
 });
 
+describe('the sign of several marks', () => {
+  const sign = (...of: Record<string, unknown>[]) => clusterSign(marksOf(of.map((rest, i) => whole(`x/m${i}`, { due: '2026-04-20', ...rest }))));
+  it('is the one they share, else the diamond, and that of an overdue one whenever there is one', () => {
+    expect(sign({ status: 'planning' }, { status: 'planning' })).toBe('◌');
+    expect(sign({ status: 'planning' }, { status: 'doing' })).toBe('◇');
+    expect(sign({ status: 'planning' }, { status: 'doing', overdue: true })).toBe('◇!');
+    expect(sign({ status: 'doing', overdue: true }, { status: 'doing', overdue: true })).toBe('◇!');
+  });
+});
+
 describe('marks that stand close', () => {
   const places = (days: string[], width: number) => {
     const marks = marksOf(days.map((day, i) => whole(`x/m${i}`, { due: day })));
@@ -135,6 +145,6 @@ describe('marks that stand close', () => {
     const marks = marksOf(Array.from({ length: 28 }, (_, i) => whole(`x/m${i}`, { due: `2026-04-${String(i + 1).padStart(2, '0')}` })));
     const places = clusterMarks(marks, (day) => Number(day.slice(8)) * 14);
     expect(places.reduce((n, c) => n + c.marks.length, 0)).toBe(28);
-    for (const [i, c] of places.entries()) if (i > 0) expect(c.x - places[i - 1]!.x).toBeGreaterThanOrEqual(places[i - 1]!.marks.length > 1 ? 40 : 26);
+    for (const [i, c] of places.entries()) if (i > 0) expect(c.x - places[i - 1]!.x).toBeGreaterThanOrEqual(places[i - 1]!.marks.length > 1 ? 52 : 26);
   });
 });

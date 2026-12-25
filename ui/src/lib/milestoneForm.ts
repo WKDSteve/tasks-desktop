@@ -112,6 +112,14 @@ export function refusalOf(result: Pick<ResultEntry, 'ok' | 'error'> | undefined)
   return { field: null, message, ids: [] };
 }
 
+/** The words of the engine with the title of the milestone in the place of its id. */
+export function saidOf(refusal: MilestoneRefusal, id: string | undefined, title: string): string {
+  if (id === undefined || id === '' || title.trim() === '') return refusal.message;
+  // the id as a whole: `a/x` is no part of `a/x-2`, `a/x/y` or `b/a/x`
+  const whole = new RegExp(String.raw`(?<![\w/.-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\w/-]|\.\w)`, 'g');
+  return refusal.message.replace(whole, () => `"${title}"`);
+}
+
 /** Something that can be a member, as the page knows it. */
 export interface Candidate {
   id: string;

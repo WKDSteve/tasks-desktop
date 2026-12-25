@@ -12,7 +12,7 @@
   import type { MeetingEntry, TaskEntry } from '../lib/contract';
   import { dayOfMeeting, diamondsByTask, fillOf, withMeetingRows } from '../lib/timelineMeetings';
   import { MilestoneFeed } from '../lib/milestoneFeed.svelte';
-  import { clusterMarks, marksOf, signOf, type MilestoneMark as Mark } from '../lib/milestones';
+  import { clusterMarks, clusterSign, lateIn, marksOf, type MilestoneMark as Mark } from '../lib/milestones';
   import MilestoneMark from './MilestoneMark.svelte';
   import MilestoneDialog from './MilestoneDialog.svelte';
   import MilestoneList from './MilestoneList.svelte';
@@ -614,16 +614,17 @@
               {#each milestonePlaces as place (`${place.marks[0]!.milestone.id}:${place.marks[0]!.kind}`)}
                 {@const first = place.marks[0]!}
                 {@const last = place.marks.at(-1)!}
-                {@const label = first.day === last.day
+                {@const late = lateIn(place.marks)}
+                {@const span = first.day === last.day
                   ? t('stats.ms.mark.several', { n: place.marks.length, day: app.showDate(first.day) })
                   : t('stats.ms.mark.several_days', { n: place.marks.length, from: app.showDate(first.day), to: app.showDate(last.day) })}
+                {@const label = late > 0 ? `${span}, ${late} ${t('stats.ms.state.overdue')}` : span}
                 <li style:left="{place.x}px">
                   {#if place.marks.length === 1}
                     <MilestoneMark {app} mark={first} onopen={(id) => (milestoneOpen = id)} />
                   {:else}
                     <button type="button" class="ms-several" title={label} aria-label={label} aria-haspopup="dialog" data-milestone-several={place.marks.length} onclick={() => (milestoneList = place.marks)}>
-                      <!-- one shape when all of them share it, else the number alone -->
-                      <span aria-hidden="true">{place.marks.every((m) => signOf(m) === signOf(first)) ? signOf(first) : ''}{place.marks.length}×</span>
+                      <span aria-hidden="true">{clusterSign(place.marks)} {place.marks.length}×</span>
                     </button>
                   {/if}
                 </li>

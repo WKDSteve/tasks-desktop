@@ -110,9 +110,9 @@ export interface MarkCluster {
   marks: MilestoneMark[];
 }
 
-/** The room a single mark needs, and one that stands for several (it has a number too), in pixels. */
+/** The room a single mark needs, and one that stands for several (it has a number too, and a sign more), in pixels. */
 const MARK_ROOM = 26;
-const CLUSTER_ROOM = 40;
+const CLUSTER_ROOM = 52;
 
 /**
  * The marks as they can stand side by side: a mark that would lie on the one before it is put together with it (the same
@@ -127,4 +127,14 @@ export function clusterMarks(marks: readonly MilestoneMark[], xOf: (day: string)
     else out.push({ x, marks: [mark] });
   }
   return out;
+}
+
+/** How many of the marks are overdue. */
+export const lateIn = (marks: readonly MilestoneMark[]): number => marks.filter((m) => signOf(m) === STATE_MARK.overdue).length;
+
+/** The shape of a mark that stands for several: the one they share, else the diamond, that of an overdue one if any is. */
+export function clusterSign(marks: readonly MilestoneMark[]): string {
+  if (lateIn(marks) > 0) return STATE_MARK.overdue;
+  const signs = new Set(marks.map(signOf));
+  return signs.size === 1 ? [...signs][0]! : STATE_MARK.open;
 }
