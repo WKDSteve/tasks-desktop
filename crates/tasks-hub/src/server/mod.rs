@@ -676,6 +676,30 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             &r("xp_drop"),
             post(draft_drop).layer(DefaultBodyLimit::max(small)),
         )
+        // A badge for a level of a learning path, drawn by ai-desktop from a few words: ask, where it stands, the
+        // person's yes for a private path, the picture itself, and putting the job away.
+        // The prompt alone may be 2000 bytes (what ai-desktop takes), more than a small body: the path and the JSON
+        // around it fit beside it.
+        .route(
+            &r("badge"),
+            post(badge_send).layer(DefaultBodyLimit::max(4096)),
+        )
+        .route(
+            &r("badge_job"),
+            post(badge_job).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("badge_confirm"),
+            post(draft_confirm).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("badge_picture"),
+            post(badge_picture).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("badge_drop"),
+            post(draft_drop).layer(DefaultBodyLimit::max(small)),
+        )
         .route(
             &r("vault_pick"),
             post(vault_pick).layer(DefaultBodyLimit::max(small)),

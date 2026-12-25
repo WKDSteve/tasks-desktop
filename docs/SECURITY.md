@@ -726,6 +726,28 @@ writes, and only for a point or level of the path the text was made of; a value 
 the same place with the same words, else nowhere. The ticked values go through `/api/tasks/ops` in one operation
 (`path_xp`), where the engine checks each and writes all or none. A paired phone does not reach these routes.
 
+## A badge for a level of a learning path (`POST /api/tasks/badge`, `badge_job`, `badge_confirm`, `badge_picture`, `badge_drop`)
+
+ai-desktop draws a badge from a few words of the person (a job of the kind `image`, run at once). Only those words go
+out, with the id and the title of the path; nothing of its points, notes or levels. The hub judges the class as for the
+questions: one private or unclassified area makes the job private, and ai-desktop then draws with a local model or asks
+first. Only jobs of the kind `image` that this hub sent are read, confirmed, taken or put away through these routes.
+
+The picture is foreign content. The hub takes it from ai-desktop once (which then holds it no more) and does not trust
+what the answer calls it: it keeps a picture only when the bytes are a PNG by their signature, or text whose root element
+is `svg`, and no more than 8 MiB. `badge_job` tells the page the state, the format and the size, never where ai-desktop
+keeps the file. `badge_picture` hands the bytes on as a download with `nosniff` and a policy that runs nothing
+(`sandbox`); the page looks at the bytes again and shows the picture only as the source of an `<img>` from a `blob:`
+address, which it gives back. An SVG in an `<img>` runs no script and loads nothing; the page never links to it, never
+opens it in a tab and never puts its markup into the document.
+
+Nothing is written by these routes. A picture the person takes is held by the page until they save the levels: only
+then it goes through `/api/tasks/upload` with `kind=badge` (the engine's `attach`, capability `attach_badge`, which
+takes a png, jpg, jpeg, webp or svg and puts it below `assets/badges/` of the path), and the levels follow through
+`/api/tasks/ops`. A proposal that is rejected, drawn again or left in a form closed without saving leaves no file. The
+button is there only when ai-desktop is found, the person shows the AI functions and the engine has the capability. A
+paired phone does not reach these routes, and attaches no badge.
+
 ## Vaults (`/api/vaults`)
 
 The hub reads one vault at a time. `config.json` may hold more (`vaults`: a name and an absolute folder each, at most 16)

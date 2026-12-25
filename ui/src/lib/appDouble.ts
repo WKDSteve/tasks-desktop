@@ -1100,7 +1100,7 @@ export class FakeHub {
   uploads: { id: string; name: string; kind?: string }[] = [];
   async upload(id: string, file: File, kind?: string): Promise<Result> {
     this.uploads.push({ id, name: file.name, ...(kind ? { kind } : {}) });
-    const folder = kind === 'image' ? 'images' : kind === 'transcript' ? 'transcripts' : kind === 'video' ? 'videos' : kind;
+    const folder = kind === 'image' ? 'images' : kind === 'transcript' ? 'transcripts' : kind === 'video' ? 'videos' : kind === 'badge' ? 'badges' : kind;
     const asset = `assets/${folder ? `${folder}/` : ''}${file.name}`;
     return {
       kind: 'tasks.result',

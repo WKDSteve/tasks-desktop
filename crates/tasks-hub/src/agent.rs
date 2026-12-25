@@ -61,6 +61,59 @@ pub struct Job {
     /// `count`), for `path-xp` its points and levels (`points`, `levels`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub choices: Option<serde_json::Value>,
+    /// For a job of the kind `image`: what to draw (`{ "size", "style" }`, `docs/JOBS.md` "Images" of ai-desktop).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<serde_json::Value>,
+}
+
+/// The kind of a job that draws a picture from a short prompt (a badge).
+pub const IMAGE_KIND: &str = "image";
+/// The most bytes of a prompt of an image job (ai-desktop refuses more).
+pub const MAX_IMAGE_PROMPT: usize = 2000;
+/// The most bytes of a picture the hub takes from ai-desktop (its own bound for a PNG).
+pub const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
+
+/// The picture of an image job, taken from ai-desktop (`POST /jobs/<id>/image/accept`): after this ai-desktop holds
+/// it no more.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Picture {
+    /// `svg` or `png`: the extension of the file it becomes.
+    pub format: &'static str,
+    pub bytes: Vec<u8>,
+}
+
+// Never the bytes: a picture may be megabytes.
+impl std::fmt::Debug for Picture {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Picture({}, {} bytes)", self.format, self.bytes.len())
+    }
+}
+
+/// The picture in the answer of `POST /jobs/<id>/image/accept` (`{ "image": { "format" }, "data": <base64> }`), if it
+/// is one the hub keeps: an SVG or a PNG that starts as one, not empty, at most `MAX_IMAGE_BYTES`. The format is what
+/// the bytes are, not only what the answer calls them: the file gets its extension from it.
+#[must_use]
+pub fn picture_of(doc: &serde_json::Value) -> Option<Picture> {
+    let data = doc["data"].as_str()?.trim();
+    // Four characters of base64 are three bytes: a text far too long is not decoded at all.
+    if data.len() > MAX_IMAGE_BYTES / 3 * 4 + 8 {
+        return None;
+    }
+    // ai-desktop writes the standard alphabet; the reader of the kit takes the one of addresses. A text that already
+    // uses that one is not what ai-desktop sends.
+    if data.contains(['-', '_']) {
+        return None;
+    }
+    let bytes = appkit_hub::push::b64url_decode(&data.replace('+', "-").replace('/', "_"))?;
+    if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
+        return None;
+    }
+    let format = match doc["image"]["format"].as_str()? {
+        "png" if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) => "png",
+        "svg" if std::str::from_utf8(&bytes).is_ok_and(svg_start) => "svg",
+        _ => return None,
+    };
+    Some(Picture { format, bytes })
 }
 
 /// What ai-desktop answered (`201`).
@@ -151,6 +204,40 @@ pub trait JobIntake: Send + Sync {
     fn ticket<'a>(&'a self) -> BoxFuture<'a, Result<Option<String>, Refusal>> {
         Box::pin(async { Err(Refusal::NotRunning) })
     }
+
+    /// Takes the picture of an image job (`POST /jobs/<id>/image/accept` with the secret): ai-desktop hands over the
+    /// bytes and deletes its file. Once only: a second call is refused (`409`). A picture nobody takes goes with its
+    /// job (`discard`).
+    fn picture<'a>(&'a self, _id: &'a str) -> BoxFuture<'a, Result<Picture, Refusal>> {
+        Box::pin(async { Err(Refusal::NotRunning) })
+    }
+}
+
+/// Does `text` begin as an SVG document does: its root element is `svg`, with nothing before it but a byte order mark,
+/// an XML declaration, comments and a doctype? A page that merely holds an `<svg>` somewhere is none.
+fn svg_start(text: &str) -> bool {
+    let mut rest = text.trim_start_matches('\u{feff}').trim_start();
+    loop {
+        let end = if rest.starts_with("<?") {
+            rest.find("?>").map(|at| at + 2)
+        } else if rest.starts_with("<!--") {
+            rest.find("-->").map(|at| at + 3)
+        } else if rest
+            .get(..9)
+            .is_some_and(|head| head.eq_ignore_ascii_case("<!doctype"))
+        {
+            rest.find('>').map(|at| at + 1)
+        } else {
+            break;
+        };
+        match end {
+            Some(end) => rest = rest[end..].trim_start(),
+            None => return false,
+        }
+    }
+    rest.strip_prefix("<svg")
+        .and_then(|after| after.chars().next())
+        .is_some_and(|next| next.is_whitespace() || next == '>' || next == '/')
 }
 
 /// The running ai-desktop of this machine, found in the environment `env`.
@@ -218,6 +305,59 @@ impl JobIntake for AiDesktop {
             ticket_at(record.port, &record.instance, &dir).await
         })
     }
+
+    fn picture<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Picture, Refusal>> {
+        Box::pin(async move {
+            let (dir, record) = self.found().await?;
+            let reply = picture_at(record.port, &record.instance, &dir, id).await?;
+            if reply.status != 200 {
+                return Err(refused(&reply));
+            }
+            serde_json::from_str::<serde_json::Value>(&body_of(&reply))
+                .ok()
+                .as_ref()
+                .and_then(picture_of)
+                .ok_or_else(|| {
+                    Refusal::Failed("ai-desktop answered, but not with a picture".to_owned())
+                })
+        })
+    }
+}
+
+/// What the kit's client may read of a picture (`POST /jobs/<id>/image/accept`): `MAX_IMAGE_BYTES` in base64 and the
+/// rest of the answer, within 30 s.
+const PICTURE_READ: crate::client::ReadLimits = crate::client::ReadLimits {
+    max_reply_bytes: MAX_IMAGE_BYTES / 3 * 4 + 64 * 1024,
+    timeout: std::time::Duration::from_secs(30),
+};
+
+/// `POST /jobs/<id>/image/accept` of the ai-desktop on `port` with the secret of `dir`.
+async fn picture_at(
+    port: u16,
+    instance: &str,
+    dir: &std::path::Path,
+    id: &str,
+) -> Result<crate::client::Reply, Refusal> {
+    // The id goes into the request line (as in `job_of`): only letters and digits pass.
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err(Refusal::Failed("the job id is not plain".to_owned()));
+    }
+    same_instance(port, instance).await?;
+    let secret = secret_in(dir)?;
+    let auth = format!("Bearer {secret}");
+    crate::client::request_with(
+        port,
+        "POST",
+        &format!("/jobs/{id}/image/accept"),
+        &[
+            ("Authorization", auth.as_str()),
+            ("Content-Type", "application/json"),
+        ],
+        "{}",
+        PICTURE_READ,
+    )
+    .await
+    .map_err(|e| Refusal::Failed(e.to_string()))
 }
 
 /// Whether the program on `port` is the ai-desktop of `instance` (`GET /health`): nothing is sent to another one.
@@ -482,7 +622,7 @@ pub fn kind_fits(kind: &str, status: &str) -> bool {
     match kind {
         "review-done" => status == "done",
         "prepare-decision" => status == "decision",
-        "split-plan" | "path-questions" | "path-xp" => false,
+        "split-plan" | "path-questions" | "path-xp" | IMAGE_KIND => false,
         other => KINDS.contains(&other),
     }
 }
@@ -510,6 +650,7 @@ mod tests {
             kind: "handoff".to_owned(),
             private: false,
             choices: None,
+            image: None,
         }
     }
 
@@ -932,5 +1073,145 @@ mod tests {
             intake(&dir).job("0123456789abcdef").await,
             Err(Refusal::NotAiDesktop)
         );
+    }
+
+    const JOB: &str = "0123456789abcdef";
+    const SVG: &str =
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle r="4"/></svg>"#;
+
+    /// The answer of `image/accept` for `bytes` called `format`.
+    fn accepted(format: &str, bytes: &[u8]) -> serde_json::Value {
+        use base64::Engine as _;
+        serde_json::json!({
+            "job_id": JOB,
+            "image": { "schema": "ai-desktop-image/1", "state": "accepted", "format": format },
+            "data": base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
+    }
+
+    #[tokio::test]
+    async fn the_picture_of_an_image_job_is_taken_with_the_secret_and_without_an_origin() {
+        let dir = Scratch::new("agent-picture");
+        let body: &'static str =
+            Box::leak(accepted("svg", SVG.as_bytes()).to_string().into_boxed_str());
+        let (port, seen) = double("inst1", (200, body)).await;
+        running_at(&dir, port, "inst1");
+        let picture = intake(&dir).picture(JOB).await.unwrap();
+        assert_eq!(picture.format, "svg");
+        assert_eq!(picture.bytes, SVG.as_bytes());
+        let seen = seen.lock().unwrap();
+        let asked = seen.last().unwrap();
+        assert!(
+            asked.starts_with(&format!("POST /jobs/{JOB}/image/accept ")),
+            "{asked}"
+        );
+        assert!(asked.contains(&format!("Authorization: Bearer {SECRET}")));
+        assert!(!asked.to_ascii_lowercase().contains("origin:"));
+    }
+
+    #[test]
+    fn a_picture_is_kept_only_when_its_bytes_are_what_it_is_called() {
+        let png = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3];
+        assert_eq!(
+            picture_of(&accepted("png", &png)).map(|p| p.format),
+            Some("png")
+        );
+        assert_eq!(
+            picture_of(&accepted("svg", SVG.as_bytes())).map(|p| p.format),
+            Some("svg")
+        );
+        // a PNG called an SVG, an SVG called a PNG, another format, nothing at all
+        assert_eq!(picture_of(&accepted("svg", &png)), None);
+        assert_eq!(picture_of(&accepted("png", SVG.as_bytes())), None);
+        assert_eq!(picture_of(&accepted("gif", b"GIF89a")), None);
+        assert_eq!(picture_of(&accepted("svg", b"")), None);
+        // a page that merely holds an SVG, a script naming one, a declaration that never ends: no SVG
+        for no in [
+            &b"<html><body><svg></svg></body></html>"[..],
+            b"alert(1) // <svg>",
+            b"<?xml version=\"1.0\" <svg></svg>",
+            b"<svgx></svgx>",
+            b"<svg",
+        ] {
+            assert_eq!(picture_of(&accepted("svg", no)), None, "{no:?}");
+        }
+        for yes in [
+            &b"\xef\xbb\xbf<?xml version=\"1.0\"?>\n<!-- a badge -->\n<!DOCTYPE svg>\n<svg viewBox=\"0 0 1 1\"/>"[..],
+            b"  <svg>\n</svg>",
+            b"<svg/>",
+        ] {
+            assert_eq!(
+                picture_of(&accepted("svg", yes)).map(|p| p.format),
+                Some("svg"),
+                "{yes:?}"
+            );
+        }
+        assert_eq!(
+            picture_of(
+                &serde_json::json!({ "image": { "format": "svg" }, "data": "not base64 !" })
+            ),
+            None
+        );
+        assert_eq!(
+            picture_of(&serde_json::json!({ "image": { "format": "svg" } })),
+            None
+        );
+        // more than the hub keeps: not decoded
+        let much = "A".repeat(MAX_IMAGE_BYTES / 3 * 4 + 12);
+        assert_eq!(
+            picture_of(&serde_json::json!({ "image": { "format": "png" }, "data": much })),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn an_answer_without_a_picture_and_a_refusal_take_nothing() {
+        let dir = Scratch::new("agent-picture-none");
+        let (port, _) = double(
+            "inst1",
+            (
+                200,
+                r#"{"job_id":"0123456789abcdef","image":{"format":"svg"}}"#,
+            ),
+        )
+        .await;
+        running_at(&dir, port, "inst1");
+        assert_eq!(
+            intake(&dir).picture(JOB).await,
+            Err(Refusal::Failed(
+                "ai-desktop answered, but not with a picture".to_owned()
+            ))
+        );
+        let dir = Scratch::new("agent-picture-409");
+        let (port, _) = double(
+            "inst1",
+            (
+                409,
+                r#"{"error":{"code":"no_image","message":"the job has no picture"}}"#,
+            ),
+        )
+        .await;
+        running_at(&dir, port, "inst1");
+        assert_eq!(
+            intake(&dir).picture(JOB).await,
+            Err(Refusal::Refused {
+                status: 409,
+                message: "the job has no picture".to_owned()
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_job_id_that_is_not_plain_asks_nothing_for_a_picture() {
+        let dir = Scratch::new("agent-picture-id");
+        let (port, seen) = double("inst1", (200, "{}")).await;
+        running_at(&dir, port, "inst1");
+        for id in ["", "../x", "a b", "a/b"] {
+            assert!(
+                matches!(intake(&dir).picture(id).await, Err(Refusal::Failed(_))),
+                "{id}"
+            );
+        }
+        assert!(seen.lock().unwrap().is_empty(), "nothing was asked");
     }
 }

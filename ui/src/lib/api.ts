@@ -389,6 +389,7 @@ export interface AgentTab {
 
 export type { DraftChoices, DraftJob, DraftState } from './suggestFields';
 import type { SplitJob, SplitState } from './split';
+import type { BadgeJobState } from './pathBadge';
 import type { PathJobState } from './pathJob';
 import type { QuestionsText } from './pathQuestions';
 import type { XpText } from './pathXp';
@@ -1043,6 +1044,37 @@ export class Hub extends HubClient<Snapshot> {
     await this.postJson<unknown>('/api/tasks/xp_drop', { job });
   }
 
+  /** Ask ai-desktop to draw a badge for a level of `path` from the person's words; only they go out. */
+  askBadge(path: string, prompt: string): Promise<DraftJob> {
+    return this.postJson<DraftJob>('/api/tasks/badge', { path, prompt });
+  }
+
+  /** Where the badge stands: the status and, once done, `image` or `image_error`. */
+  badgeJob(job: string): Promise<BadgeJobState> {
+    return this.postJson<BadgeJobState>('/api/tasks/badge_job', { job });
+  }
+
+  /** Draw a badge that waits for a yes (a private path, a model that is not local). */
+  async confirmBadge(job: string): Promise<void> {
+    await this.postJson<unknown>('/api/tasks/badge_confirm', { job });
+  }
+
+  /** Put a job for a badge away that waited for a yes nobody gives. */
+  async dropBadge(job: string): Promise<void> {
+    await this.postJson<unknown>('/api/tasks/badge_drop', { job });
+  }
+
+  /** The picture of a badge, once: the hub takes it from ai-desktop, checks it and hands the bytes on. Nothing is written. */
+  async badgePicture(job: string): Promise<Blob> {
+    const response = await this.request('/api/tasks/badge_picture', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ job }),
+    });
+    if (!response.ok) throw await failure(response);
+    return response.blob();
+  }
+
   /** The variables the engine gets besides the fixed ones, named with whether each is set; null: this hub has no list. */
   async engineVars(): Promise<EngineVars | null> {
     try {
@@ -1442,8 +1474,13 @@ export class Hub extends HubClient<Snapshot> {
 
   /** Changes, through the one door of the engine. The answer says per operation what happened. */
   /** A file from this page becomes an asset of the task: the body is the file, the hub streams it to its disk. */
-  async upload(id: string, file: File, kind?: 'video' | 'image' | 'screenshot' | 'audio' | 'transcript'): Promise<Result & { large_for_git?: boolean }> {
-    // `kind` names the folder of the asset below `assets/` of the task; the hub takes these five words only.
+  async upload(
+    id: string,
+    file: File,
+    kind?: 'video' | 'image' | 'screenshot' | 'audio' | 'transcript' | 'badge',
+  ): Promise<Result & { large_for_git?: boolean }> {
+    // `kind` names the folder of the asset below `assets/` of the task; the hub takes these six words only (`badge`:
+    // the picture of a level of a learning path, with the capability `attach_badge`).
     const path = `/api/tasks/upload?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}${kind ? `&kind=${kind}` : ''}`;
     const response = await this.request(path, {
       method: 'POST',

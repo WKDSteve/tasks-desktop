@@ -714,7 +714,12 @@ reached stands beside it, and the badges of all levels below the bar (the ones n
 **Set levels and rewards …** (with an engine that writes them, capability `path_levels`) opens a form below the bar:
 per level a threshold in XP or percent, a name, a badge (a picture of the path's `assets/badges/`) and a reward, and a
 reward for the whole path. The engine writes them into `## Level` as one change (`path_levels`, undone in the toast) and
-judges them; a refusal (thresholds that fall, a name too long) is said and the form stays open. **XP of the task …** in
+judges them; a refusal (thresholds that fall, a name too long) is said and the form stays open. With ai-desktop found, its
+functions shown and an engine that stores a badge (capability `attach_badge`), **Have it drawn …** beside the badge of a
+level lets ai-desktop draw one from a few words: only those words and the title of the path go out, the proposal is
+shown as a picture, and **Accept**, **Reject** or **Again** decide. An accepted picture stands in the row and is stored
+below `assets/badges/` of the path only when the levels are saved; rejected, or in a form closed without saving, it
+leaves nothing. **XP of the task …** in
 the menu of a promoted point sets the `xp:` of its task (`set`), which the point counts.
 **Edit title, status, project and more …** (capability `path_set`) opens the head of the path as a form: title, status (planning,
 doing, parked), project (the open projects), areas, tags (an engine with `path_tags`), links, icon and cover (a picture of the path's `assets/`). Only what

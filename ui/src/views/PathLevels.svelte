@@ -3,7 +3,10 @@
   // a badge (a picture of the path below `assets/badges/`) and a reward, and a reward for the whole path. Loaded only when
   // the person opens it (PathsView). The engine writes `## Level` and judges every rule (thresholds that rise, lengths,
   // the badge); the form says only a threshold that is no whole number, and shows the engine's reason when it refuses.
-  import { untrack } from 'svelte';
+  // With ai-desktop found and shown, and an engine that stores a badge (`attach_badge`), a row can have its badge drawn
+  // (PathBadgeAsk): a picture the person takes is held by the form and stored only when the levels are saved, so a form
+  // closed without saving leaves nothing in the path.
+  import { onDestroy, tick, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
   import type { PathDocument } from '../lib/contract';
@@ -19,7 +22,9 @@
     type DoneRow,
     type LevelRow,
   } from '../lib/paths';
+  import { badgePath, putBadges } from '../lib/pathBadge';
   import { markHidden } from '../lib/text';
+  import PathBadgeAsk from './PathBadgeAsk.svelte';
   import { levelWord, type LevelWord } from './pathLevelsWords';
 
   let {
@@ -50,6 +55,8 @@
   let before = shape(start.rows, start.done);
   let stale = $state(false);
   let invalid = $state<number | null>(null);
+  /** True while `save` stores pictures and then the levels. */
+  let saving = false;
   const badges = $derived(badgeFiles(doc.path.assets));
   const pathId = untrack(() => doc.path.id);
   // The version the form was filled from: sent with the levels, so a path changed meanwhile (a reward granted, another
@@ -59,6 +66,8 @@
     const read = doc.path;
     const levels = doc.levels;
     if (read.etag === untrack(() => etag)) return;
+    // While the form stores its own pictures the path moves by its own hand; `save` carries the version along.
+    if (saving) return;
     untrack(() => {
       if (shape(rows, done) === before) {
         const fresh = levelRows(levels);
@@ -73,9 +82,52 @@
     });
   });
 
-  /** The choices of a row's badge: the pictures of the path, and the one written that is not among them. */
-  const badgeChoices = (row: LevelRow): string[] => (row.badge && !badges.includes(row.badge) ? [row.badge, ...badges] : badges);
-  const fileName = (file: string): string => markHidden(file.slice('assets/badges/'.length) || file);
+  // A badge drawn by ai-desktop. The button is there only with the engine's `attach_badge`, ai-desktop found and its
+  // functions shown; with ai-desktop missing one sentence says so, and with the functions hidden there is nothing.
+  const hub = untrack(() => app.env.hub);
+  const canDraw = $derived(app.can('attach_badge') && app.aiFeatures);
+  const noAi = $derived(app.can('attach_badge') && app.aiWanted && !app.aiFound);
+  /** The row whose badge is being drawn. */
+  let drawing = $state<number | null>(null);
+  /** The pictures the person took and the form has not stored yet, by the name a row holds; each with its address. */
+  let fresh = $state.raw<ReadonlyMap<string, { file: File; url: string }>>(new Map());
+  // Every address made for such a picture and not given back yet; apart from `fresh`, which is state (read while the
+  // form goes it shows what it was before).
+  const live = new Set<string>();
+  function letGo(url: string): void {
+    URL.revokeObjectURL(url);
+    live.delete(url);
+  }
+  let putFailed = $state('');
+  function accept(i: number, file: File): void {
+    const row = rows[i];
+    if (!row) return;
+    const name = badgePath(file);
+    const url = URL.createObjectURL(file);
+    live.add(url);
+    fresh = new Map(fresh).set(name, { file, url });
+    row.badge = name;
+    drawing = null;
+    void tick().then(() => document.getElementById(`level-badge-${i}`)?.focus());
+  }
+  function closeDrawing(i: number): void {
+    drawing = null;
+    void tick().then(() => document.getElementById(`level-badge-ask-${i}`)?.focus());
+  }
+  onDestroy(() => {
+    // A form closed without saving: the pictures were never written, their addresses are given back.
+    for (const url of [...live]) letGo(url);
+  });
+
+  /** The choices of a row's badge: the pictures of the path, the ones just drawn, and the one written that is neither. */
+  const badgeChoices = (row: LevelRow): string[] => {
+    const more = [...fresh.keys()].filter((name) => !badges.includes(name));
+    return [...(row.badge && !badges.includes(row.badge) && !fresh.has(row.badge) ? [row.badge] : []), ...more, ...badges];
+  };
+  const fileName = (file: string): string => {
+    const name = markHidden(file.slice('assets/badges/'.length) || file);
+    return fresh.has(file) ? w('badge.fresh', { file: name }) : name;
+  };
 
   function add(): void {
     if (rows.length >= LEVELS_MAX) return;
@@ -84,6 +136,7 @@
   function remove(i: number): void {
     rows = rows.filter((_, k) => k !== i);
     invalid = null;
+    drawing = null;
   }
   function move(i: number, by: -1 | 1): void {
     const j = i + by;
@@ -91,6 +144,7 @@
     const next = [...rows];
     [next[i], next[j]] = [next[j]!, next[i]!];
     rows = next;
+    drawing = null;
   }
 
   async function save(e: SubmitEvent): Promise<void> {
@@ -106,7 +160,42 @@
       return;
     }
     invalid = null;
-    if (await send(op)) onclose();
+    putFailed = '';
+    const named = rows.map((row) => row.badge).filter((name) => fresh.has(name));
+    // A form on an old version is refused by the engine anyway: no picture is stored for it.
+    if (named.length === 0 || stale) {
+      if (await send(op)) onclose();
+      return;
+    }
+    if (saving) return;
+    saving = true;
+    try {
+      // The pictures the rows name are stored first (the engine refuses a badge that is not there), then the levels go
+      // on the version the last picture left.
+      const put = await putBadges(
+        (file) => hub.upload(pathId, file, 'badge'),
+        named,
+        new Map([...fresh].map(([name, held]) => [name, held.file])),
+        etag,
+      );
+      const left = new Map(fresh);
+      for (const [name, asset] of put.names) {
+        for (const row of rows) if (row.badge === name) row.badge = asset;
+        const held = left.get(name);
+        if (held) letGo(held.url);
+        left.delete(name);
+      }
+      fresh = left;
+      etag = put.etag;
+      if (put.failed !== undefined) {
+        putFailed = w('badge.put_failed', { why: markHidden(put.failed) });
+        return;
+      }
+      const after = levelsOp(pathId, etag, rows, done);
+      if (!('invalid' in after) && (await send(after))) onclose();
+    } finally {
+      saving = false;
+    }
   }
 </script>
 
@@ -154,6 +243,20 @@
               {/each}
             </select>
           </span>
+          {#if fresh.get(row.badge)}
+            <img class="fresh" src={fresh.get(row.badge)?.url} alt="" width="32" height="32" data-badge-fresh />
+          {/if}
+          {#if canDraw}
+            <button
+              type="button"
+              id="level-badge-ask-{i}"
+              aria-label={w('badge.ask_of', { n: i + 1 })}
+              aria-expanded={drawing === i}
+              disabled={drawing !== null && drawing !== i}
+              onclick={() => (drawing = drawing === i ? null : i)}
+              data-badge-open>{w('badge.ask')}</button
+            >
+          {/if}
           <span class="field" data-hint={w('hint.reward')}>
             <label for="level-reward-{i}">{w('reward')}</label>
             <input spellcheck="true" id="level-reward-{i}" type="text" maxlength={LEVEL_REWARD_MAX} bind:value={row.reward} />
@@ -164,15 +267,20 @@
             <button type="button" aria-label={w('remove', { n: i + 1 })} onclick={() => remove(i)}>{w('remove_short')}</button>
           </span>
         </fieldset>
+        {#if drawing === i && canDraw}
+          <PathBadgeAsk {app} path={pathId} level={i + 1} onaccept={(file) => accept(i, file)} onclose={() => closeDrawing(i)} />
+        {/if}
       </li>
     {/each}
   </ol>
   <p>
     <button type="button" onclick={add} disabled={rows.length >= LEVELS_MAX}>{w('add')}</button>
   </p>
-  {#if badges.length === 0}
+  {#if badges.length === 0 && fresh.size === 0}
     <p class="hint">{w('no_badges')}</p>
   {/if}
+  {#if noAi}<p class="hint" data-badge-no-ai>{w('badge.no_ai')}</p>{/if}
+  {#if putFailed}<p class="missing" role="alert" data-badge-put-failed>{putFailed}</p>{/if}
   <fieldset class="done" data-hint={w('hint.done')}>
     <legend>{w('done')}</legend>
     <label class="check"><input type="checkbox" bind:checked={done.on} data-levels-done />{w('done_on')}</label>
@@ -252,6 +360,11 @@
     border-radius: var(--radius);
     padding: 0.3rem 0.4rem;
     min-height: 2rem;
+  }
+  .fresh {
+    width: 2rem;
+    height: 2rem;
+    object-fit: contain;
   }
   .actions,
   .buttons {

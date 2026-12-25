@@ -2874,6 +2874,7 @@ pub(super) async fn agent_send(State(st): State<Arc<Shared>>, body: Bytes) -> Re
         kind,
         private: !rt.classes.allows(&area, crate::classes::Use::CloudRunner),
         choices: None,
+        image: None,
     };
     match intake.send(&job).await {
         Ok(answer) => (StatusCode::CREATED, axum::Json(answer)).into_response(),
@@ -3263,6 +3264,7 @@ pub(super) async fn draft_send(State(st): State<Arc<Shared>>, body: Bytes) -> Re
         kind: "draft-task".to_owned(),
         private: true,
         choices: Some(choices),
+        image: None,
     };
     match intake.send(&job).await {
         Ok(answer) => (StatusCode::CREATED, axum::Json(answer)).into_response(),
@@ -3296,7 +3298,13 @@ fn job_of(map: &serde_json::Map<String, serde_json::Value>) -> Result<String, Re
 }
 
 /// The kinds whose yes and no the page gives through `draft_confirm` and `draft_drop`.
-const ASKED_KINDS: [&str; 4] = ["draft-task", "split-plan", "path-questions", "path-xp"];
+const ASKED_KINDS: [&str; 5] = [
+    "draft-task",
+    "split-plan",
+    "path-questions",
+    "path-xp",
+    crate::agent::IMAGE_KIND,
+];
 
 /// The job `id` of ai-desktop, if this hub sent it (`source`) as one of `kinds` and, with `waiting`, it still waits for
 /// the person's yes (`needs_confirmation`). The draft and split routes act on no other job: an id the page knows (a
@@ -3621,6 +3629,7 @@ pub(super) async fn split_send(State(st): State<Arc<Shared>>, body: Bytes) -> Re
         kind: "split-plan".to_owned(),
         private: !rt.classes.allows(&area, crate::classes::Use::CloudRunner),
         choices: None,
+        image: None,
     };
     match intake.send(&job).await {
         Ok(answer) => (StatusCode::CREATED, axum::Json(answer)).into_response(),
@@ -3835,6 +3844,7 @@ async fn path_send(st: &Arc<Shared>, what: PathJob, body: &Bytes) -> Response {
         kind: what.kind().to_owned(),
         private,
         choices: Some(built.choices),
+        image: None,
     };
     match intake.send(&job).await {
         Ok(answer) => (StatusCode::CREATED, axum::Json(answer)).into_response(),
@@ -3861,6 +3871,196 @@ pub(super) async fn questions_job(State(st): State<Arc<Shared>>, body: Bytes) ->
 /// points, each with its reason, and rewards of levels) or `draft_error`.
 pub(super) async fn xp_job(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
     checked_answer(&st, &body, PathJob::Xp.kind()).await
+}
+
+/// The side of a badge in pixels, as ai-desktop is asked for it (a level shows it small).
+const BADGE_SIZE: u32 = 256;
+
+/// `POST /api/tasks/badge` `{ "path", "prompt" }`: ask ai-desktop to draw a badge for a level of the path from the
+/// person's few words, a job of the kind `image`, run at once. Only the prompt goes out, nothing of the path but its
+/// id and title; the path counts as private as for its questions (one of its areas private or not classified), and
+/// ai-desktop then draws with a local model only or asks first (`badge_confirm`). Nothing is written.
+pub(super) async fn badge_send(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let map = match vault_request(&body, &["path", "prompt"]) {
+        Ok(m) => m,
+        Err(r) => return r,
+    };
+    let id = match path_of(&map) {
+        Ok(id) => id,
+        Err(r) => return r,
+    };
+    // Characters first (no control character), then the bytes ai-desktop counts.
+    let prompt = match vault_text(&map, "prompt", crate::agent::MAX_IMAGE_PROMPT) {
+        Ok(text) => text.trim().to_owned(),
+        Err(r) => return r,
+    };
+    if prompt.is_empty() || prompt.len() > crate::agent::MAX_IMAGE_PROMPT {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "prompt: a few words, at most 2000 bytes",
+        );
+    }
+    let rt = st.rt();
+    let Some(intake) = rt.agent.clone() else {
+        return error_body(
+            StatusCode::NOT_FOUND,
+            "agent_unavailable",
+            "this hub hands no task to an agent",
+        );
+    };
+    let Some(vault) = rt.vault.clone() else {
+        return engine_unavailable(&st);
+    };
+    let reply = match ask(&st, Calls::Path, Some(&json!({ "id": id }))).await {
+        Ok(reply) => reply,
+        Err(r) => return r,
+    };
+    let doc = serde_json::from_str::<serde_json::Value>(&reply.text).unwrap_or_default();
+    let built = match crate::path_questions::Built::of(
+        &id,
+        &doc["path"],
+        prompt,
+        0,
+        serde_json::Value::Null,
+        serde_json::Value::Null,
+    ) {
+        Ok(built) => built,
+        Err(why) => return error_body(StatusCode::CONFLICT, why.code(), why.message()),
+    };
+    let private = built.private(&rt.classes);
+    let job = crate::agent::Job {
+        source: crate::agent::SOURCE.to_owned(),
+        title: if built.title.is_empty() {
+            id.clone()
+        } else {
+            built.title
+        },
+        markdown: built.text,
+        vault: vault.to_string_lossy().replace('\\', "/"),
+        area: id.split('/').next().unwrap_or_default().to_owned(),
+        task_id: id,
+        mode: "run".to_owned(),
+        kind: crate::agent::IMAGE_KIND.to_owned(),
+        private,
+        choices: None,
+        image: Some(json!({ "size": BADGE_SIZE, "style": "badge" })),
+    };
+    match intake.send(&job).await {
+        Ok(answer) => (StatusCode::CREATED, axum::Json(answer)).into_response(),
+        // An ai-desktop older than this kind refuses it as a wrong field: the page says that an update is needed.
+        Err(crate::agent::Refusal::Refused {
+            status: 400,
+            message,
+        }) if message.contains("'kind'") => error_body(
+            StatusCode::CONFLICT,
+            "ai_desktop_too_old",
+            "this ai-desktop does not know this kind of job yet",
+        ),
+        Err(refusal) => agent_refusal(&refusal),
+    }
+}
+
+/// What the page learns of the picture of a job: never the file of ai-desktop, only what a person reads.
+fn picture_facts(image: &serde_json::Value) -> Option<serde_json::Value> {
+    let mut out = serde_json::Map::new();
+    for key in ["state", "format", "backend", "model"] {
+        if let Some(text) = image[key].as_str().filter(|t| t.len() <= 80) {
+            out.insert(key.to_owned(), json!(text));
+        }
+    }
+    for key in ["bytes", "width", "height"] {
+        if let Some(n) = image[key].as_u64() {
+            out.insert(key.to_owned(), json!(n));
+        }
+    }
+    (!out.is_empty()).then_some(serde_json::Value::Object(out))
+}
+
+/// `POST /api/tasks/badge_job` `{ "job" }`: where the badge stands; once done, `image` (its state, format and size,
+/// never where ai-desktop keeps it) or `image_error`.
+pub(super) async fn badge_job(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let id = match draft_job_id(&body) {
+        Ok(id) => id,
+        Err(r) => return r,
+    };
+    let Some(intake) = st.rt().agent.clone() else {
+        return error_body(
+            StatusCode::NOT_FOUND,
+            "agent_unavailable",
+            "this hub hands no task to an agent",
+        );
+    };
+    match own_job(&intake, &id, &[crate::agent::IMAGE_KIND], false).await {
+        Ok(doc) => {
+            let mut out = serde_json::Map::new();
+            for key in ["status", "image_error", "error", "note", "private"] {
+                if let Some(v) = doc.get(key).filter(|v| !v.is_null()) {
+                    out.insert(key.to_owned(), v.clone());
+                }
+            }
+            if let Some(facts) = picture_facts(&doc["image"]) {
+                out.insert("image".to_owned(), facts);
+            }
+            axum::Json(serde_json::Value::Object(out)).into_response()
+        }
+        Err(r) => r,
+    }
+}
+
+/// `POST /api/tasks/badge_picture` `{ "job" }`: the picture of the badge, taken from ai-desktop (which then holds it
+/// no more) and handed to the page as it is, once. The hub looks at the bytes itself (`agent::picture_of`: an SVG or a
+/// PNG by what they are, within the size) and says the type from that. The answer is a download with a policy that
+/// runs nothing: the page shows it as an `<img>` from a `blob:` and never as a document; nothing is written here, the
+/// page sends the picture back (`upload` with `kind=badge`) when the person saves the levels.
+pub(super) async fn badge_picture(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let id = match draft_job_id(&body) {
+        Ok(id) => id,
+        Err(r) => return r,
+    };
+    let Some(intake) = st.rt().agent.clone() else {
+        return error_body(
+            StatusCode::NOT_FOUND,
+            "agent_unavailable",
+            "this hub hands no task to an agent",
+        );
+    };
+    if let Err(r) = own_job(&intake, &id, &[crate::agent::IMAGE_KIND], false).await {
+        return r;
+    }
+    let picture = match intake.picture(&id).await {
+        Ok(picture) => picture,
+        // Taken already, or the job drew none.
+        Err(crate::agent::Refusal::Refused {
+            status: 404 | 409, ..
+        }) => {
+            return error_body(
+                StatusCode::CONFLICT,
+                "no_picture",
+                "this job has no picture to take (any more)",
+            )
+        }
+        Err(refusal) => return agent_refusal(&refusal),
+    };
+    let media = if picture.format == "png" {
+        "image/png"
+    } else {
+        "image/svg+xml"
+    };
+    (
+        [
+            (header::CONTENT_TYPE, media),
+            (header::CACHE_CONTROL, "no-store"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CONTENT_DISPOSITION, "attachment"),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            ),
+        ],
+        picture.bytes,
+    )
+        .into_response()
 }
 
 /// The body of a switch, `{ "on": true | false }` and nothing else; `Err`: the answer to send.

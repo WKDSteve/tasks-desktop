@@ -10,7 +10,7 @@ use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
 use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::Value;
-use tasks_hub::agent::{Job, JobAnswer, JobIntake, Refusal};
+use tasks_hub::agent::{Job, JobAnswer, JobIntake, Picture, Refusal};
 use tasks_hub::classes::AreaPolicy;
 use tasks_hub::config::Env;
 use tasks_hub::editor::terminal_opener;
@@ -561,6 +561,9 @@ struct FakeIntake {
     job_refusal: Mutex<Option<Refusal>>,
     /// What `ticket` answers.
     ticket: Mutex<Result<Option<String>, Refusal>>,
+    /// What `picture` answers, and the jobs it was asked for.
+    picture: Mutex<Result<Picture, Refusal>>,
+    taken: Mutex<Vec<String>>,
 }
 
 impl JobIntake for FakeIntake {
@@ -597,6 +600,13 @@ impl JobIntake for FakeIntake {
     fn ticket<'a>(&'a self) -> appkit_hub::BoxFuture<'a, Result<Option<String>, Refusal>> {
         Box::pin(async move { self.ticket.lock().unwrap().clone() })
     }
+
+    fn picture<'a>(&'a self, id: &'a str) -> appkit_hub::BoxFuture<'a, Result<Picture, Refusal>> {
+        Box::pin(async move {
+            self.taken.lock().unwrap().push(id.to_owned());
+            self.picture.lock().unwrap().clone()
+        })
+    }
 }
 
 fn intake(answer: Result<JobAnswer, Refusal>) -> Arc<FakeIntake> {
@@ -608,6 +618,8 @@ fn intake(answer: Result<JobAnswer, Refusal>) -> Arc<FakeIntake> {
         dropped: Mutex::new(Vec::new()),
         job_refusal: Mutex::new(None),
         ticket: Mutex::new(Ok(None)),
+        picture: Mutex::new(Err(Refusal::NotRunning)),
+        taken: Mutex::new(Vec::new()),
     })
 }
 
@@ -1097,6 +1109,180 @@ async fn xp_of_a_path_go_as_the_text_that_was_shown_and_only_their_own_answer_co
     *fake.doc.lock().unwrap() = serde_json::json!({"source": "tasks-desktop", "kind": "path-xp", "status": "needs_confirmation"});
     assert_eq!(post(&r, "/api/tasks/xp_confirm", job, true).await.0, 200);
     assert_eq!(post(&r, "/api/tasks/xp_drop", job, true).await.0, 200);
+    assert_eq!(
+        fake.dropped.lock().unwrap().as_slice(),
+        ["0123456789abcdef"]
+    );
+}
+
+#[tokio::test]
+async fn a_badge_is_asked_for_with_the_prompt_alone_and_its_picture_comes_back_checked_and_once() {
+    const SVG: &str =
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle r="4"/></svg>"#;
+    let fake = intake(Ok(JobAnswer {
+        job_id: "0123456789abcdef".to_owned(),
+        status: "running".to_owned(),
+        private: true,
+        note: None,
+        port: 47123,
+    }));
+    let r = rig_full(
+        "path-badge",
+        false,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(Arc::clone(&fake) as Arc<dyn JobIntake>),
+    )
+    .await;
+    write_path(&r.vault, "alpha.nvim", "First");
+    let ask = r#"{"path":"alpha.nvim/p1","prompt":"  ein roter Stern auf einem Pferd "}"#;
+    let (status, doc) = post(&r, "/api/tasks/badge", ask, true).await;
+    assert_eq!(status, 201, "{doc}");
+    assert!(doc.get("secret").is_none(), "{doc}");
+    {
+        let jobs = fake.jobs.lock().unwrap();
+        let job = jobs.last().unwrap();
+        assert_eq!(
+            job.markdown, "ein roter Stern auf einem Pferd",
+            "the prompt and nothing of the path"
+        );
+        assert_eq!((job.kind.as_str(), job.mode.as_str()), ("image", "run"));
+        assert_eq!(job.task_id, "alpha.nvim/p1");
+        assert!(job.private, "nobody classified the area");
+        assert_eq!(
+            job.image,
+            Some(serde_json::json!({ "size": 256, "style": "badge" }))
+        );
+        assert_eq!(job.choices, None);
+    }
+    // No prompt, one that is too long, one with a line break, a field too many, a path that is none: nothing is sent.
+    let long = "x".repeat(2001);
+    // Two bytes a letter: within the characters, beyond the bytes ai-desktop counts.
+    let wide = "ä".repeat(1500);
+    for body in [
+        r#"{"path":"alpha.nvim/p1"}"#.to_owned(),
+        r#"{"path":"alpha.nvim/p1","prompt":"   "}"#.to_owned(),
+        serde_json::json!({ "path": "alpha.nvim/p1", "prompt": long }).to_string(),
+        serde_json::json!({ "path": "alpha.nvim/p1", "prompt": wide }).to_string(),
+        serde_json::json!({ "path": "alpha.nvim/p1", "prompt": "a\nb" }).to_string(),
+        r#"{"path":"alpha.nvim/p1","prompt":"x","size":4096}"#.to_owned(),
+        r#"{"path":"../p1","prompt":"x"}"#.to_owned(),
+    ] {
+        assert_eq!(
+            post(&r, "/api/tasks/badge", &body, true).await.0,
+            400,
+            "{body}"
+        );
+    }
+    assert_eq!(fake.jobs.lock().unwrap().len(), 1);
+    let job = r#"{"job":"0123456789abcdef"}"#;
+    for route in [
+        "badge",
+        "badge_job",
+        "badge_confirm",
+        "badge_picture",
+        "badge_drop",
+    ] {
+        let route = format!("/api/tasks/{route}");
+        assert_eq!(post(&r, &route, job, false).await.0, 401, "{route}");
+    }
+
+    // Where it stands: what a person reads of the picture, never the file of ai-desktop or the text of the job.
+    *fake.doc.lock().unwrap() = serde_json::json!({
+        "source": "tasks-desktop", "kind": "image", "status": "done", "markdown": "the prompt", "output": "all",
+        "image": { "schema": "ai-desktop-image/1", "state": "ready", "format": "svg", "media_type": "text/html",
+                   "file": "C:/Users/x/ai-desktop/images/0123456789abcdef-1.svg", "bytes": 81, "width": 256,
+                   "height": 256, "backend": "svg", "model": "llama3.1" }
+    });
+    let (status, doc) = post(&r, "/api/tasks/badge_job", job, true).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(
+        doc["image"],
+        serde_json::json!({ "state": "ready", "format": "svg", "bytes": 81, "width": 256, "height": 256,
+                            "backend": "svg", "model": "llama3.1" })
+    );
+    assert!(
+        doc.get("output").is_none() && doc.get("markdown").is_none(),
+        "{doc}"
+    );
+    assert!(!doc.to_string().contains("C:/Users"), "{doc}");
+    assert_eq!(
+        post(&r, "/api/tasks/xp_job", job, true).await.0,
+        409,
+        "no XP"
+    );
+
+    // The picture: the bytes the hub checked, with the type it found, as a download that runs nothing.
+    *fake.picture.lock().unwrap() = Ok(Picture {
+        format: "svg",
+        bytes: SVG.as_bytes().to_vec(),
+    });
+    let auth = format!("Bearer {}", r.token);
+    let origin = format!("http://127.0.0.1:{}", r.server.addr().port());
+    let headers = [
+        ("Content-Type", "application/json"),
+        ("Origin", origin.as_str()),
+        ("Authorization", auth.as_str()),
+    ];
+    let reply = patient::request(
+        r.server.addr().port(),
+        "POST",
+        "/api/tasks/badge_picture",
+        &headers,
+        job,
+    )
+    .await
+    .unwrap();
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.body, SVG);
+    assert_eq!(reply.header("Content-Type"), Some("image/svg+xml"));
+    assert_eq!(reply.header("X-Content-Type-Options"), Some("nosniff"));
+    assert_eq!(reply.header("Content-Disposition"), Some("attachment"));
+    assert_eq!(reply.header("Cache-Control"), Some("no-store"));
+    assert!(reply
+        .header("Content-Security-Policy")
+        .is_some_and(|p| p.contains("sandbox")));
+    assert_eq!(fake.taken.lock().unwrap().as_slice(), ["0123456789abcdef"]);
+
+    // Taken already (ai-desktop says 409): said as that, not as a failure of ai-desktop.
+    *fake.picture.lock().unwrap() = Err(Refusal::Refused {
+        status: 409,
+        message: "no picture".to_owned(),
+    });
+    let (status, doc) = post(&r, "/api/tasks/badge_picture", job, true).await;
+    assert_eq!(
+        (status, doc["error"]["code"].as_str()),
+        (409, Some("no_picture")),
+        "{doc}"
+    );
+
+    // A job of another kind is not one of these routes: its picture is never asked for.
+    *fake.doc.lock().unwrap() =
+        serde_json::json!({ "source": "tasks-desktop", "kind": "path-xp", "status": "done" });
+    let (status, doc) = post(&r, "/api/tasks/badge_picture", job, true).await;
+    assert_eq!(
+        (status, doc["error"]["code"].as_str()),
+        (409, Some("not_own_job")),
+        "{doc}"
+    );
+    assert_eq!(post(&r, "/api/tasks/badge_job", job, true).await.0, 409);
+    assert_eq!(
+        fake.taken.lock().unwrap().len(),
+        2,
+        "not asked a third time"
+    );
+
+    // The person's yes for a private path, and putting the job away (its picture goes with it in ai-desktop).
+    *fake.doc.lock().unwrap() = serde_json::json!({ "source": "tasks-desktop", "kind": "image", "status": "needs_confirmation" });
+    assert_eq!(post(&r, "/api/tasks/badge_confirm", job, true).await.0, 200);
+    assert_eq!(
+        fake.confirmed.lock().unwrap().as_slice(),
+        ["0123456789abcdef"]
+    );
+    assert_eq!(post(&r, "/api/tasks/badge_drop", job, true).await.0, 200);
     assert_eq!(
         fake.dropped.lock().unwrap().as_slice(),
         ["0123456789abcdef"]

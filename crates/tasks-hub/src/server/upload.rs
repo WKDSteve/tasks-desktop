@@ -168,6 +168,7 @@ fn extension_allowed(name: &str, kind: Option<&str>) -> bool {
         Some("video") => VIDEOS.contains(&ext),
         Some("audio") => AUDIOS.contains(&ext),
         Some("transcript") => TRANSCRIPTS.contains(&ext),
+        Some("badge") => BADGES.contains(&ext),
         _ => [DOCUMENTS, IMAGES, VIDEOS, AUDIOS, TRANSCRIPTS]
             .iter()
             .any(|list| list.contains(&ext)),
@@ -434,7 +435,19 @@ async fn receive(
 /// The kinds of an asset the engine has a folder for (`attach` with `kind`): `audio` since tasks.nvim@53c694e (a
 /// recording of a meeting, `assets/audio/`), `transcript` since the capability `meeting_call_files` (the transcript of a
 /// call, `assets/transcripts/`). `board` is not one: a board is saved with `board_save`, never uploaded.
-const KINDS: [&str; 5] = ["video", "image", "screenshot", "audio", "transcript"];
+/// `badge` with the capability `attach_badge` (the picture of a level of a learning path, `assets/badges/`): an
+/// engine before it refuses the word, which the page then shows.
+const KINDS: [&str; 6] = [
+    "video",
+    "image",
+    "screenshot",
+    "audio",
+    "transcript",
+    "badge",
+];
+
+/// The pictures a level of a learning path may name as its badge (`lernlevel.lua` of the engine).
+const BADGES: &[&str] = &["png", "jpg", "jpeg", "webp", "svg"];
 
 /// The kind the page asked for: none, one of [`KINDS`], or `Err` for another word.
 fn asked_kind(value: Option<&str>) -> Result<Option<&'static str>, ()> {
@@ -555,7 +568,7 @@ pub(super) async fn upload(
         return error_body(
             StatusCode::BAD_REQUEST,
             "bad_query",
-            "kind is video, image, screenshot or audio",
+            "kind is video, image, screenshot, audio, transcript or badge",
         );
     };
     let Some(id) = params
