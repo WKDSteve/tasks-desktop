@@ -51,20 +51,27 @@ pub struct TestingEngine {
 /// `$REPOS_DIR/testing.nvim`. `None` when none of them is there: then there is no pool to show, and nothing else changes.
 /// A folder set by hand is taken as it is, also a wrong one: its error is told instead of another engine answering.
 #[must_use]
-pub fn testing_engine(env: &Env) -> Option<TestingEngine> {
-    testing_engine_of(env, crate::bundle::current(env))
+pub fn testing_engine(file: &FileConfig, env: &Env) -> Option<TestingEngine> {
+    testing_engine_of(file, env, crate::bundle::current(env))
 }
 
-fn testing_engine_of(env: &Env, bundled: Option<&Bundled>) -> Option<TestingEngine> {
+fn testing_engine_of(
+    file: &FileConfig,
+    env: &Env,
+    bundled: Option<&Bundled>,
+) -> Option<TestingEngine> {
     let own = |dir| TestingEngine { dir, lib_dir: None };
     if let Some(dir) = env.path("TESTING_ENGINE_DIR") {
         return Some(own(dir));
     }
     if let Some(bundled) = bundled {
-        let lib_set = env.get("LIB_NVIM_DIR").is_some();
+        // A lib.nvim set by hand is the one of both engines.
+        let lib = file.app.lib_dir.clone();
+        let lib = lib.or_else(|| env.path("LIB_NVIM_DIR"));
+        let lib = lib.or_else(|| env.path("LIB_NVIM_PATH"));
         return Some(TestingEngine {
             dir: bundled.testing_dir.clone(),
-            lib_dir: (!lib_set).then(|| bundled.lib_dir.clone()),
+            lib_dir: Some(lib.unwrap_or_else(|| bundled.lib_dir.clone())),
         });
     }
     let dir = env.path("REPOS_DIR")?.join("testing.nvim");
@@ -164,6 +171,7 @@ mod tests {
             lib_dir: PathBuf::from("B/lib.nvim"),
             testing_dir: PathBuf::from("B/testing.nvim"),
         };
+        let none = FileConfig::default();
         let repos = std::env::temp_dir().join(format!("tasks-testing-dir-{}", std::process::id()));
         let checkout = repos.join("testing.nvim");
         std::fs::create_dir_all(checkout.join("scripts")).unwrap();
@@ -178,26 +186,35 @@ mod tests {
 
         // A folder without the script is no checkout.
         let machine = env(&[("REPOS_DIR", repos_dir)]);
-        let empty = testing_engine_of(&machine, None);
+        let empty = testing_engine_of(&none, &machine, None);
         std::fs::write(testing_script(&checkout), "").unwrap();
-        let there = testing_engine_of(&machine, None);
-        let both = testing_engine_of(&machine, Some(&bundled));
+        let there = testing_engine_of(&none, &machine, None);
+        let both = testing_engine_of(&none, &machine, Some(&bundled));
         std::fs::remove_dir_all(&repos).unwrap();
         assert_eq!(empty, None);
         assert_eq!(there, found(&checkout, None));
         assert_eq!(both, found(Path::new("B/testing.nvim"), Some("B/lib.nvim")));
 
-        assert_eq!(testing_engine_of(&env(&[]), None), None);
+        assert_eq!(testing_engine_of(&none, &env(&[]), None), None);
         // By hand: with the lib it finds itself, and also when nothing is there.
         let set = env(&[("TESTING_ENGINE_DIR", "mine"), ("REPOS_DIR", repos_dir)]);
         assert_eq!(
-            testing_engine_of(&set, Some(&bundled)),
+            testing_engine_of(&none, &set, Some(&bundled)),
             found(Path::new("mine"), None)
         );
-        let lib = env(&[("LIB_NVIM_DIR", "l")]);
+        // A lib set by hand goes with the engine of the program, the settings first.
+        let mut file = FileConfig::default();
+        for (name, value) in [("LIB_NVIM_PATH", "p"), ("LIB_NVIM_DIR", "l")] {
+            let lib = env(&[("LIB_NVIM_PATH", "p"), (name, value)]);
+            assert_eq!(
+                testing_engine_of(&none, &lib, Some(&bundled)),
+                found(Path::new("B/testing.nvim"), Some(value))
+            );
+        }
+        file.app.lib_dir = Some(PathBuf::from("s"));
         assert_eq!(
-            testing_engine_of(&lib, Some(&bundled)),
-            found(Path::new("B/testing.nvim"), None)
+            testing_engine_of(&file, &env(&[("LIB_NVIM_DIR", "l")]), Some(&bundled)),
+            found(Path::new("B/testing.nvim"), Some("s"))
         );
     }
 

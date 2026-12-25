@@ -1,6 +1,6 @@
 //! What this build is: its version, the commit of a rolling build, the platform it runs on, and the
-//! commits of the engine, its library and testing.nvim that `engine.lock` pins. The Info dialog of the page shows
-//! it and a bug report carries it (rule APP-09). Versions and commits only: nothing here names a
+//! commits of the engine and its library that `engine.lock` pins. The Info dialog of the page shows
+//! it and a bug report carries it (rule APP-09); the commit of testing.nvim is in the answer only. Versions and commits only: nothing here names a
 //! path, a vault, a folder or a person (ENG-06), because a report leaves the machine.
 
 use serde_json::{json, Value};
