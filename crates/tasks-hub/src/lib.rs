@@ -49,6 +49,7 @@ pub mod shell;
 pub mod smtp;
 pub mod snapshots;
 pub mod store;
+pub mod testing_commits;
 pub mod testing_link;
 pub mod time_export;
 pub mod time_feed;

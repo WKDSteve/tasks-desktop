@@ -1311,6 +1311,13 @@ export class FakeHub {
     this.docmapOpened.push(`${id} ${index}`);
     if (this.vaultError) throw this.vaultError;
   }
+  /** The commits testing-desktop was asked to show, and how the hub refuses (none: it opens). */
+  commitsShown: string[][] = [];
+  commitsError: Error | null = null;
+  async showCommitsCi(commits: readonly string[]): Promise<void> {
+    this.commitsShown.push([...commits]);
+    if (this.commitsError) throw this.commitsError;
+  }
   /** The places of each task the hub resolves (`code`), what was asked and what was opened (`<id> <place>`). */
   codeDocs = new Map<string, CodePlacesAnswer['places']>();
   codeAsked: string[] = [];

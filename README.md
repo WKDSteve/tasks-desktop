@@ -1643,6 +1643,15 @@ a link. The work machine (`NVIM_MACHINE_ROLE=workstation`) shows no such button.
 
 The web variant has no hub: it offers no button.
 
+### CI state of the commits (testing-desktop)
+
+A task with `commits` has the button *Show CI state in testing-desktop*, in its detail and in the details of a finished
+task. It starts `testing-desktop open --commits <repo>@<sha>,...`, whose page reads the runs of each commit; the hub
+asks GitHub nothing and writes nothing, so the field `ci:` of the task stays as it is. Sent are the entries of the form
+`<repo>@<sha>` (7 to 40 hex digits), at most the last 20. Without testing-desktop, or with one that does not know
+`open --commits` yet, the page says so and names the next step (install or update it). The web variant and a paired
+phone have no such button.
+
 ### Affects: the places in code of a task
 
 The field *Places in code* of the detail holds the places a task is about, comma-separated, each

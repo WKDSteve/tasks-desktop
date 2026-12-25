@@ -1303,6 +1303,11 @@ export class Hub extends HubClient<Snapshot> {
     return this.vaultPost('/api/tasks/docmap_open', { id, index });
   }
 
+  /** Show the CI state of these commits (`<repo>@<sha>`) in testing-desktop; throws with its code when it cannot. */
+  showCommitsCi(commits: readonly string[]): Promise<void> {
+    return this.vaultPost('/api/tasks/commits_ci', { commits });
+  }
+
   /**
    * The places in code of a task (`code:`), as the engine resolves them (`tasks.code_places`: repo, the state of the
    * docmap map, the addresses on GitHub), each with `open` when the hub can open the docmap page of its repo here.

@@ -6844,6 +6844,39 @@ test('"Open in DocMap" at a task starts docmap-desktop with the repo and the lin
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
+test('the commits of a task are shown with their CI state in testing-desktop, on a click and only in their form', async ({ page }) => {
+  await watchViolations(page);
+  const id = 'lib.nvim/commits-ci-e2e';
+  writeFileSync(
+    join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'commits-ci-e2e.md'),
+    [
+      '---',
+      'title: Commits with a CI state',
+      'status: open',
+      'kind: task',
+      'created: 2026-01-01',
+      'updated: 2026-01-01',
+      'commits: [lib.nvim@abc1234, my.nvim@0123456789]',
+      '---',
+      '',
+    ].join('\n'),
+  );
+  await pair(page);
+  await showList(page);
+  await open(page, id);
+  const log = join(state().config, '..', 'testing.log');
+  removeFile(log);
+
+  const detail = page.locator('aside.detail');
+  const button = detail.getByRole('button', { name: 'Show CI state in testing-desktop' });
+  await button.click();
+  await expect(detail.getByText('testing-desktop opens.', { exact: true })).toBeVisible();
+  await expect.poll(() => logLines(log)).toEqual(['lib.nvim@abc1234,my.nvim@0123456789']);
+  await expect(button).toBeFocused();
+  expect(await violations(page)).toEqual([]);
+  expect(consoleProblems.get(page)).toEqual([]);
+});
+
 test('a note that is being typed survives a change of the vault that arrives meanwhile', async ({ page }) => {
   await pair(page);
   await showList(page);

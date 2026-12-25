@@ -5,6 +5,7 @@
   import type { App } from '../lib/app.svelte';
   import { labelOf, translate, type Key } from '../lib/i18n';
   import { markHidden } from '../lib/text';
+  import Lazy from './Lazy.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -72,6 +73,11 @@
         <dd class="ci-{item.ci}" data-ci={item.ci}>{t(`ci.state.${item.ci}` as Key)}</dd>
       {/if}
     </dl>
+    {#if app.machineActions && item.commits && item.commits.length > 0}
+      {#key item.id}
+        <p><Lazy {app} load={() => import('./TestingCommits.svelte')} words={false} extra={{ commits: item.commits }} /></p>
+      {/key}
+    {/if}
   {/if}
 </dialog>
 

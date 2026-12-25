@@ -159,6 +159,8 @@ describe('the details of a finished task', () => {
     const terms = [...root.querySelectorAll('dt')].map((dt) => dt.textContent);
     expect(terms.indexOf('CI')).toBe(terms.indexOf('Commits') + 1);
     expect(root.querySelector<HTMLElement>('dd[data-ci]')?.textContent).toBe('rot');
+    // and the way to the runs of these commits, in testing-desktop
+    await vi.waitFor(() => expect(root.querySelector('[data-testid="commits-ci"]')).not.toBeNull());
     m.app.finishedPeek = item('pub/old', 'Before the field') as never;
     flushSync();
     expect(root.querySelector('dd[data-ci]')).toBeNull();

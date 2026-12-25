@@ -343,6 +343,8 @@ export function env(config: string): NodeJS.ProcessEnv {
     TASKS_DESKTOP_EDITOR_LOG: join(config, '..', 'editor.log'),
     // docmap-desktop is not started in a test: the arguments it would get are written here (and it counts as found).
     TASKS_DESKTOP_DOCMAP_LOG: join(config, '..', 'docmap.log'),
+    // Nor is testing-desktop: the commits it would show are written here.
+    TASKS_DESKTOP_TESTING_LOG: join(config, '..', 'testing.log'),
     // The folder dialog is not shown in a test: the folder it "returns" is this one (see `pickedFolder`).
     TASKS_DESKTOP_PICK_RESULT: pickedFolder(config),
     TASKS_DESKTOP_PORT: String(port()),
