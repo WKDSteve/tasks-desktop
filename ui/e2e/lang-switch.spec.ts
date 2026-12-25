@@ -150,7 +150,7 @@ test('the explanations come after the first paint: before them no popup, no key 
 // Every view of the page, started in each language: its words come with it (`loadViewWords`, a chunk of their own,
 // `Lazy`), so no key shows, neither while the chunk is on its way nor after. Six views to a case: a start each.
 const VIEWS: readonly View[] = [
-  'today', 'list', 'board', 'plan', 'inbox', 'abnahme', 'cross', 'tree', 'meetings', 'contacts', 'lists', 'calendar',
+  'today', 'list', 'board', 'plan', 'workorder', 'inbox', 'abnahme', 'cross', 'tree', 'meetings', 'contacts', 'lists', 'calendar',
   'taskcalendar', 'timeline', 'worktime', 'reminders', 'stats', 'statsareas', 'statshistory', 'statsfigures', 'done',
   'views', 'repos', 'repostatus', 'paths', 'pathmap', 'competences', 'badges', 'rewards', 'evidence', 'learn',
   'learnnext', 'learnstats', 'learntime', 'learnnotes', 'reports', 'references',

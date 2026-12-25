@@ -92,6 +92,7 @@ import type {
   View as SavedView,
   ViewSelect,
   Waits,
+  WorkOrder,
 } from './contract';
 import { ClaimsFresh } from './claimsFresh.svelte';
 import { entryOf, patchOf, type TimeEntryForm, type TimeNear, type TimeOrigin } from './timeEntries';
@@ -283,7 +284,7 @@ const RUN_HIDDEN_MS = 30_000;
 
 export type Phase = 'starting' | 'needs_pairing' | 'offline' | 'unavailable' | 'ready';
 export type Connection = 'live' | 'reconnecting' | 'offline';
-export type View = 'today' | 'list' | 'board' | 'plan' | 'inbox' | 'abnahme' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'worktime' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references' | 'lookup';
+export type View = 'today' | 'list' | 'board' | 'plan' | 'workorder' | 'inbox' | 'abnahme' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'worktime' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references' | 'lookup';
 export type Theme = 'auto' | 'light' | 'dark';
 /** The blocks of the Today view that a person may hide. */
 export { ORDERED_TILES, TILES, type OrderedTile, type Tile } from './tiles-list';
@@ -3978,8 +3979,17 @@ export class App {
     const result = await this.write(ops, {
       undoable: false,
       onAnswer: (answer) => {
-        if (!answer.ok) return false;
-        this.say('ok', 'write.undone');
+        if (answer.ok) {
+          this.say('ok', 'write.undone');
+          return true;
+        }
+        // A way back of several files (a move that numbered its neighbours) of which one changed meanwhile: the engine
+        // took the others back, and the ones it could not are named.
+        const failed = answer.results.filter((r) => !r.ok);
+        const back = answer.results.filter((r) => r.ok && r.outcome !== 'unchanged').length;
+        if (ops.length < 2 || back === 0 || failed.length === 0) return false;
+        const ids = failed.map((r) => r.id ?? (ops[r.n - 1] as { id?: string } | undefined)?.id ?? '?').join(', ');
+        this.say('error', 'write.undone_partly', { n: back, ids });
         return true;
       },
     });
@@ -5270,6 +5280,35 @@ export class App {
       key: dir === 1 ? 'board.moved_down' : 'board.moved_up',
       params: { title: task.title },
     });
+  }
+
+  /** The working order of an area (capability `work_order`): the engine's document, computed on each call. */
+  workOrder(query: Parameters<Hub['workOrder']>[0], signal?: AbortSignal): Promise<WorkOrder> {
+    return this.env.hub.workOrder(query, signal);
+  }
+
+  /**
+   * What a move in the working order would do (a dry run: nothing is written): how many files the engine would write,
+   * or why it does not take the place. Null when the page cannot write now (said in a toast) or the hub did not answer.
+   */
+  async previewOrderMove(op: Op): Promise<{ ok: true; writes: number } | { ok: false; message: string } | null> {
+    if (this.refusesKeyWrite() || this.phase !== 'ready') return null;
+    try {
+      const result = await this.env.hub.ops({ client_op_id: this.opId(), dry_run: true, ops: [op] });
+      const entry = result.results[0];
+      if (!entry) return null;
+      if (!entry.ok) return { ok: false, message: entry.error?.message ?? entry.error?.code ?? '' };
+      return { ok: true, writes: entry.writes ?? 0 };
+    } catch (error) {
+      this.say('error', 'write.failed', { code: error instanceof ApiError ? error.code : 'offline' });
+      return null;
+    }
+  }
+
+  /** Send a move in the working order; the toast carries the way back for every file it wrote. */
+  async moveInOrder(op: Op): Promise<Result | null> {
+    if (this.refusesKeyWrite()) return null;
+    return this.write([op], { renumbers: true });
   }
 
   /** `id` into the column of `status` (a drop on a column, `H` and `L`). */

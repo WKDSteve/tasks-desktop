@@ -552,6 +552,37 @@ async fn waits_passes_the_area_and_the_answer_of_the_engine() {
 }
 
 #[tokio::test]
+async fn work_order_passes_what_was_asked_and_the_answer_of_the_engine() {
+    let h = hub(Some(fake_engine()), ready()).await;
+    let r = get(
+        &h,
+        "/api/tasks/work_order?area=alpha.nvim&variant=quick&first_plan=alpha.nvim/plan-a&actor=none",
+        &[],
+    )
+    .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc: Value = serde_json::from_str(&r.body).unwrap();
+    assert_eq!(doc["kind"], "tasks.work_order");
+    // The order and the reasons are the engine's: they come through as they are.
+    assert_eq!(doc["entries"][0]["id"], "alpha.nvim/first");
+    assert_eq!(doc["entries"][1]["claimed_by"], "someone");
+    assert_eq!(doc["held"][0]["code"], "external");
+    assert_eq!(doc["held"][0]["waits_for"][0], "beta.nvim/other");
+    assert_eq!(
+        doc["asked"],
+        serde_json::json!({ "area": "alpha.nvim", "variant": "quick", "first_plan": "alpha.nvim/plan-a", "actor": "none" })
+    );
+    // Only what was asked reaches the engine: no variant, plan or actor is made up.
+    let r = get(&h, "/api/tasks/work_order?area=alpha.nvim", &[]).await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc: Value = serde_json::from_str(&r.body).unwrap();
+    assert_eq!(doc["asked"], serde_json::json!({ "area": "alpha.nvim" }));
+    let none = hub(None, ready()).await;
+    let r = get(&none, "/api/tasks/work_order?area=alpha.nvim", &[]).await;
+    assert_eq!(r.status, 503, "{r:?}");
+}
+
+#[tokio::test]
 async fn the_views_of_the_engine_come_through_unchanged() {
     let h = hub(Some(fake_engine()), ready()).await;
     let r = get(&h, "/api/tasks/views", &[]).await;
@@ -672,6 +703,14 @@ async fn queries_that_are_not_plain_are_refused_before_the_engine() {
         "/api/tasks/waits?x=1",
         "/api/tasks/waits?area=..",
         "/api/tasks/waits?area=a&area=b",
+        "/api/tasks/work_order",
+        "/api/tasks/work_order?area=..",
+        "/api/tasks/work_order?area=a&area=b",
+        "/api/tasks/work_order?area=a&variant=slow",
+        "/api/tasks/work_order?area=a&first_plan=no-area",
+        "/api/tasks/work_order?area=a&first_plan=a/../b",
+        "/api/tasks/work_order?area=a&actor=you",
+        "/api/tasks/work_order?area=a&x=1",
         "/api/tasks/order?sort=sideways",
         "/api/tasks/order?sort=roi&sort=roi",
         "/api/tasks/order?limit=5",

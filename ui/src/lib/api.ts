@@ -61,6 +61,7 @@ import type {
   TimeTypes,
   Views,
   Waits,
+  WorkOrder,
 } from './contract';
 import type { TimeEntryInput } from './timeEntries';
 import type { SumsQuery } from './areaSums';
@@ -113,7 +114,8 @@ export interface FinishedQuery {
 export type Op =
   | { op: 'set'; id: string; patch: Record<string, unknown>; if_match?: string }
   | { op: 'new'; area: string; title: string; fields?: Record<string, unknown>; body?: string }
-  | { op: 'reorder'; id: string; after?: string; before?: string; group?: string; if_match?: string }
+  /** `basis` `work_order` (capability `reorder_basis`): the place is one of the working order, not of the plan's. */
+  | { op: 'reorder'; id: string; after?: string; before?: string; group?: string; basis?: 'plan' | 'work_order'; if_match?: string }
   | { op: 'done'; id: string; confirm: string; remind?: string }
   | { op: 'reopen'; id: string; status?: string; if_match?: string }
   /** A reservation under a name (capability `claims`): kept in `.claims/` of the vault, never in the task file. */
@@ -1715,6 +1717,20 @@ export class Hub extends HubClient<Snapshot> {
   waits(area?: string): Promise<Waits> {
     const query = area === undefined ? '' : `?area=${encodeURIComponent(area)}`;
     return this.json<Waits>(`/api/tasks/waits${query}`);
+  }
+
+  /**
+   * The open tasks of an area in the order to work through them, each with the reason for its place, and apart what
+   * cannot be started (capability `work_order`). The order is the engine's, computed on each call.
+   */
+  workOrder(
+    query: { area: string; variant?: 'default' | 'quick'; first_plan?: string; actor?: 'cdx' | 'me' | 'pair' | 'none' },
+    signal?: AbortSignal,
+  ): Promise<WorkOrder> {
+    const parts = Object.entries(query)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`);
+    return this.json<WorkOrder>(`/api/tasks/work_order?${parts.join('&')}`, signal ? { signal } : undefined);
   }
 
   /** The open plans side by side (capability `plan_compare`): every figure is the engine's. */

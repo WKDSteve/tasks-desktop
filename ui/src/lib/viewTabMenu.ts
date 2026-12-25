@@ -41,7 +41,7 @@ export const VIEW_TABS: readonly ViewTab<string, ViewNeed, ViewGroupId, ViewTabI
       },
     ],
   },
-  { id: 'plan', groups: [{ id: 'plan', form: 'bare', views: [{ id: 'plan' }, { id: 'tree', needs: ['projects'] }, { id: 'cross' }] }] },
+  { id: 'plan', groups: [{ id: 'plan', form: 'bare', views: [{ id: 'plan' }, { id: 'workorder', needs: ['work_order'] }, { id: 'tree', needs: ['projects'] }, { id: 'cross' }] }] },
   {
     id: 'check',
     groups: [

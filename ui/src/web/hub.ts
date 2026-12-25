@@ -1312,6 +1312,30 @@ export function createWebHub(deps: HubDeps): WebHub {
         if (area !== undefined && !validAreaName(area)) return errorBody(400, 'bad_query', 'area is not a name');
         return passOn('waits', area === undefined ? {} : { area });
       }
+      case 'work_order': {
+        // the open tasks of an area in working order (capability `work_order`): the hub's checks, the engine's order
+        const q = parseQuery(query, ['area', 'variant', 'first_plan', 'actor']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const area = q.get('area');
+        if (area === undefined) return errorBody(400, 'bad_query', 'area is required');
+        if (!validAreaName(area)) return errorBody(400, 'bad_query', 'area is not a name');
+        const variant = q.get('variant');
+        if (variant !== undefined && variant !== 'default' && variant !== 'quick') {
+          return errorBody(400, 'bad_query', 'variant is default or quick');
+        }
+        const plan = q.get('first_plan');
+        if (plan !== undefined && !validTaskId(plan)) return errorBody(400, 'bad_query', 'first_plan is not the id of a plan');
+        const actor = q.get('actor');
+        if (actor !== undefined && !['cdx', 'me', 'pair', 'none'].includes(actor)) {
+          return errorBody(400, 'bad_query', 'actor is cdx, me, pair or none');
+        }
+        return passOn('work_order', {
+          area,
+          ...(variant === undefined ? {} : { variant }),
+          ...(plan === undefined ? {} : { first_plan: plan }),
+          ...(actor === undefined ? {} : { actor }),
+        });
+      }
       case 'links':
       case 'plan_compare':
       case 'release_state':
