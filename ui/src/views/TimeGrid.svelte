@@ -489,7 +489,7 @@
   <div class="head" style:grid-template-columns={columns}>
     <span></span>
     {#each days as day (day)}
-      <h4 class:today={day === app.today} data-head={day}>
+      <h4 class:today={day === app.today} aria-current={day === app.today ? 'date' : undefined} data-head={day}>
         {nameOf(day, single)}
         {#if sumWords(day) !== ''}
           <span class="sums" data-time-sums={day}>{sumWords(day)}</span>
@@ -559,7 +559,7 @@
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
           class="col"
-          class:today={day === app.today}
+          class:today={day === app.today} aria-current={day === app.today ? 'date' : undefined}
           role="group"
           aria-label={t('calendar.hours', { date: nameOf(day, true) })}
           data-col={day}

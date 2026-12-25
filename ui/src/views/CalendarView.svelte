@@ -679,7 +679,7 @@
                 <td
                   role="gridcell"
                   tabindex={day === cursor ? 0 : -1}
-                  class:today={day === app.today}
+                  class:today={day === app.today} aria-current={day === app.today ? 'date' : undefined}
                   class:dim={mode === 'month' && !sameMonth(day, anchor)}
                   class:over={(overDay === day && dragging !== null) || (carried !== null && day === cursor)}
                   data-day={day}

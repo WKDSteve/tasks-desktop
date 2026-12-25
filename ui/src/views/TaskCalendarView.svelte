@@ -202,7 +202,7 @@
     <td
       role="gridcell"
       tabindex={day === focusDay ? 0 : -1}
-      class:today={day === app.today}
+      class:today={day === app.today} aria-current={day === app.today ? 'date' : undefined}
       class:chosen={day === chosen}
       data-day={day}
       data-count={list.length}
@@ -322,7 +322,7 @@
                           role="gridcell"
                           tabindex={day === focusDay ? 0 : -1}
                           class="level-{heatLevel(n, most)}"
-                          class:today={day === app.today}
+                          class:today={day === app.today} aria-current={day === app.today ? 'date' : undefined}
                           class:chosen={day === chosen}
                           data-day={day}
                           data-count={n}

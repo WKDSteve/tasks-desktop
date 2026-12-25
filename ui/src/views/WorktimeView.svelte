@@ -378,7 +378,7 @@
       role="gridcell"
       tabindex={day === focusDay ? 0 : -1}
       class="level-{heatLevel(work, most)}"
-      class:today={day === app.today}
+      class:today={day === app.today} aria-current={day === app.today ? 'date' : undefined}
       class:chosen={day === chosen}
       class:away
       data-day={day}

@@ -93,7 +93,7 @@
               <td class="off"></td>
             {:else}
               {@const list = entriesOf(day)}
-              <td class:today={day === app.today} data-month-cell={day}>
+              <td class:today={day === app.today} aria-current={day === app.today ? 'date' : undefined} data-month-cell={day}>
                 <button
                   type="button"
                   class="num"
