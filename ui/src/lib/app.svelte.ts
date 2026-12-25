@@ -7296,8 +7296,9 @@ export class App {
         break;
       } catch {
         this.connection = 'offline';
-        // A list from the cache stays on the screen: that is its use.
-        if (this.tasks.length === 0) this.phase = 'offline';
+        // A list from the cache stays on the screen: that is its use. So does the card of the first start while the
+        // program is being installed: that stops this hub, and the card says so ("offline" would ask to start it).
+        if (this.tasks.length === 0 && !this.setupState.installing) this.phase = 'offline';
         await this.env.sleep(3000);
         if (this.stopped) return;
       }

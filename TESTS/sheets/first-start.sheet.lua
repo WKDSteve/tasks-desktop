@@ -78,6 +78,10 @@ return {
       note = "install (the seam writes the command to a log instead of running it)",
     },
     {
+      wait = "document.querySelector('.setup [role=alert]') === null",
+      note = "the click is taken: the refusal of the program goes, and no refusal of the installation comes instead",
+    },
+    {
       wait = "document.getElementById('setup-install') === null && document.querySelector('.setup p[role=status]') !== null",
       note = "the page says that the hub starts again from the installed copy, and offers it no more",
     },

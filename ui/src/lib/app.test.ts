@@ -305,6 +305,27 @@ describe('App', () => {
     down.app.stop();
   });
 
+  it('keeps the card of the first start while the installation stops the hub, and says offline without one', async () => {
+    for (const installing of [true, false]) {
+      const m = make({ token: 't' });
+      m.hub.engineReady = false;
+      const started = m.app.start(null);
+      await vi.waitFor(() => expect(m.app.setupState.info).not.toBeNull());
+      if (installing) await m.app.setupState.install(false, true);
+      expect(m.app.phase).toBe('unavailable');
+      const asked = vi.spyOn(m.hub, 'hello');
+      m.hub.hubDown = true;
+      // the second question comes after the first one failed
+      await vi.waitFor(() => expect(asked.mock.calls.length).toBeGreaterThan(1));
+      expect(m.app.phase).toBe(installing ? 'unavailable' : 'offline');
+      m.hub.hubDown = false;
+      m.hub.engineReady = true;
+      await started;
+      expect(m.app.phase).toBe('ready');
+      m.app.stop();
+    }
+  });
+
   it('drops a session the hub refused while the engine was not there, and goes on to the pairing', async () => {
     const m = make({ token: 't' });
     m.hub.engineReady = false;
