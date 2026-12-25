@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Whether a milestone that is reached is congratulated on, in the tab "Look" of the dialog Options.
+  // Whether a milestone that is reached is congratulated on, in the tab "Appearance" of the dialog Options.
   import type { App } from '../lib/app.svelte';
   import { cheerOn, setCheer } from '../lib/milestoneReached.svelte';
   import { cheerTexts } from '../lib/milestoneReachedTexts';

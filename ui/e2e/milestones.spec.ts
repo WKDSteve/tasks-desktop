@@ -5,6 +5,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { closeOptions, openOptions } from './options';
 
 // The tile "Milestones" of the statistics and the dialog of one milestone, against the real engine: the files of
 // `<area>/ROADMAP/milestones/` are read, the state of each is a word and a mark, and a milestone opens its members.
@@ -327,6 +328,19 @@ test('a milestone is made with its members, changed and reached by hand, and the
   }
 });
 
+/** Finish a task past the page, as another client does: with the confirm token of what finishing it would do. */
+function finish(page: Page, id: string): Promise<{ status: number; text: string }> {
+  return page.evaluate(
+    async ({ token, id }) => {
+      const headers = { 'content-type': 'application/json', authorization: `Bearer ${token}` };
+      const preview = (await (await fetch(`/api/tasks/done_preview?id=${id}`, { headers })).json()) as { confirm?: string };
+      const r = await fetch('/api/tasks/ops', { method: 'POST', headers, body: JSON.stringify({ ops: [{ op: 'done', id, confirm: preview.confirm }] }) });
+      return { status: r.status, text: await r.text() };
+    },
+    { token: state().token, id },
+  );
+}
+
 test('a milestone that is reached is congratulated on once: in one of two windows, and not again after a reload', async ({ page, context }) => {
   const dir = join(state().vault, 'cascade.nvim', 'ROADMAP', 'milestones');
   mkdirSync(dir, { recursive: true });
@@ -360,15 +374,7 @@ test('a milestone that is reached is congratulated on once: in one of two window
     await expect(words(page)).toBeEmpty();
 
     // the last member is finished: the engine reaches the milestone, both windows hear of it
-    const answer = await page.evaluate(
-      async ({ token, id }) => {
-        const headers = { 'content-type': 'application/json', authorization: `Bearer ${token}` };
-        const preview = (await (await fetch(`/api/tasks/done_preview?id=${id}`, { headers })).json()) as { confirm?: string };
-        const r = await fetch('/api/tasks/ops', { method: 'POST', headers, body: JSON.stringify({ ops: [{ op: 'done', id, confirm: preview.confirm }] }) });
-        return { status: r.status, text: await r.text() };
-      },
-      { token: state().token, id: `cascade.nvim/${slug}` },
-    );
+    const answer = await finish(page, `cascade.nvim/${slug}`);
     expect(answer.status, answer.text).toBe(200);
     expect(answer.text).toContain('milestones_reached');
     await expect.poll(last, { timeout: 15_000 }).toEqual(['done', 'done']);
@@ -408,5 +414,53 @@ test('a milestone that is reached is congratulated on once: in one of two window
     expect([...problems, ...otherProblems]).toEqual([]);
   } finally {
     removeFile(cheered);
+  }
+});
+
+test('switched off in the options, a milestone that is reached is not asked about and not congratulated on', async ({ page }) => {
+  const dir = join(state().vault, 'cascade.nvim', 'ROADMAP', 'milestones');
+  mkdirSync(dir, { recursive: true });
+  const quiet = join(dir, 'e2e-ms-quiet.md');
+  const slug = 'e2e-ms-quiet-the-last-task';
+  writeFileSync(
+    join(state().vault, 'cascade.nvim', 'ROADMAP', 'tasks', `${slug}.md`),
+    ['---', 'title: E2E ms quiet the last task', 'status: open', `created: ${dayFrom(0)}`, `updated: ${dayFrom(0)}`, '---', '', 'The last one.', ''].join('\n'),
+  );
+  writeFileSync(quiet, file('E2E ms quiet', ['status: doing', `includes: [cascade.nvim/${slug}]`]));
+  const shots = process.env['W16_SHOTS'];
+  try {
+    let asked = 0;
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname === '/api/tasks/milestones') asked += 1;
+    });
+    const problems = await pair(page, '/#view=list');
+    await expect.poll(() => asked, { timeout: 15_000 }).toBeGreaterThan(0);
+    const options = await openOptions(page, 'look');
+    const cheer = options.getByRole('checkbox', { name: 'Congratulate when a milestone is reached' });
+    await expect(cheer).toBeChecked();
+    await cheer.uncheck();
+    await cheer.scrollIntoViewIfNeeded();
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await expectAccessible(page, `the switch of the congratulation, ${scheme}`);
+      if (shots) await page.screenshot({ path: `${shots}/milestone-cheer-switch-${scheme}.png` });
+    }
+    await closeOptions(page);
+    asked = 0;
+    const answer = await finish(page, `cascade.nvim/${slug}`);
+    expect(answer.status, answer.text).toBe(200);
+    expect(answer.text).toContain('milestones_reached');
+    // the list is read again, the milestones are not: longer than a look waits after a change
+    await expect(page.getByText('E2E ms quiet the last task')).toHaveCount(0, { timeout: 15_000 });
+    await page.waitForTimeout(3000);
+    expect(asked).toBe(0);
+    await expect(page.locator('[data-milestone-reached] [role="status"]')).toBeEmpty();
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      if (shots) await page.screenshot({ path: `${shots}/milestone-cheer-off-${scheme}.png` });
+    }
+    expect(problems).toEqual([]);
+  } finally {
+    removeFile(quiet);
   }
 });
