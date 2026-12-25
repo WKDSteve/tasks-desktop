@@ -104,6 +104,20 @@ Agreed at [05:12](assets/videos/weekly-recplay.wav#t=312), questions at [07:00](
     await expect(player.getByRole('heading', { name: 'weekly-recplay.wav' })).toBeVisible();
     const video = player.locator('[data-video]');
     await expect(video).toHaveAttribute('src', /^blob:/, { timeout: 20_000 });
+    // Pictures for a person to look at, only when a folder for them is named (never in the CI).
+    const shots = process.env.RECORDING_SHOTS;
+    if (shots) {
+      for (const scheme of ['light', 'dark'] as const) {
+        for (const [name, width, height] of [['wide', 1280, 800], ['narrow', 390, 800]] as const) {
+          await page.emulateMedia({ colorScheme: scheme });
+          await page.setViewportSize({ width, height });
+          await expect(player).toBeVisible();
+          await page.screenshot({ path: join(shots, `meeting-${scheme}-${name}.png`) });
+        }
+      }
+      await page.emulateMedia({ colorScheme: null });
+      await page.setViewportSize({ width: 1280, height: 720 });
+    }
     await page.waitForFunction(() => (document.querySelector<HTMLVideoElement>('[data-video]')?.readyState ?? 0) >= 1);
     expect(media).toEqual(['bytes=0-', 'bytes=4194304-']);
     expect(await at(page)).toBeLessThan(30);
