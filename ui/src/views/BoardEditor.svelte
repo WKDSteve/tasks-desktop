@@ -43,6 +43,7 @@
   } from '../lib/ink';
   import { inkText, type InkKey } from '../lib/inkTexts';
   import { percentText } from '../lib/numbers';
+  import { rovingToolbar } from '../lib/rovingToolbar';
 
   let {
     app,
@@ -486,7 +487,8 @@
     <button type="button" onclick={() => void close()}>{t('close')}</button>
   </header>
   {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
-  <div class="tools" role="toolbar" aria-label={t('title', { name })}>
+  <!-- One stop for Tab; Left, Right, Home and End walk the tools (lib/rovingToolbar.ts). -->
+  <div class="tools" role="toolbar" aria-label={t('title', { name })} use:rovingToolbar>
     <div class="group">
       {#each ['pen', 'marker', 'eraser'] as const as k (k)}
         <button type="button" aria-pressed={tool === k} onclick={() => (tool = k)}>{t(k)}</button>

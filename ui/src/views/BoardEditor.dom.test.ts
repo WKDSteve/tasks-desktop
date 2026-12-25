@@ -230,4 +230,18 @@ describe('the drawing surface', () => {
     stroke(svg, [100, 100], [300, 200]);
     expect(strokes(svg)).toBe(1);
   });
+
+  it('has a toolbar that is one stop for Tab, walked with the arrow keys', () => {
+    const { host } = open();
+    const bar = host.querySelector<HTMLElement>('[role="toolbar"]')!;
+    const tools = [...bar.querySelectorAll<HTMLElement>('button, select')];
+    const on = tools.filter((el) => !(el as HTMLButtonElement).disabled);
+    expect(tools.filter((el) => el.tabIndex === 0)).toEqual([on[0]]);
+    on[0]!.focus();
+    on[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(on[1]);
+    on[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(on[on.length - 1]);
+    expect(tools.filter((el) => el.tabIndex === 0)).toEqual([on[on.length - 1]]);
+  });
 });
