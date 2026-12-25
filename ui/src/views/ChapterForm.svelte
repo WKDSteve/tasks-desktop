@@ -109,6 +109,26 @@
   input {
     min-inline-size: 0;
     inline-size: 100%;
+    padding: 0.3rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  input[aria-invalid='true'] {
+    border-color: var(--bad);
+  }
+  button {
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    color: var(--text);
+    cursor: pointer;
+  }
+  button:disabled {
+    opacity: 0.6;
+    cursor: default;
   }
   .at {
     font-variant-numeric: tabular-nums;

@@ -430,8 +430,17 @@
   .muted {
     color: var(--muted);
   }
-  /* the button beside the name of the file is no muted text: it would look as if it could not be pressed */
-  .muted button {
+  /* the buttons of the page around it (MeetingPage.svelte): its styles do not reach into this component */
+  button {
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-2);
     color: var(--text);
+    cursor: pointer;
+  }
+  button:disabled {
+    opacity: 0.6;
+    cursor: default;
   }
 </style>
