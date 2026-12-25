@@ -12,6 +12,7 @@ import {
   marksKeyOf,
   moveChecks,
   moveOrder,
+  carryVersions,
   moveUndo,
   pruneMarks,
   toggleMark,
@@ -188,6 +189,35 @@ describe('moving the marked tasks', () => {
     // a move without a way back: no undo at all rather than half of one
     expect(moveUndo([{ n: 1, ok: true, outcome: 'moved' }])).toBeUndefined();
     expect(moveUndo([{ n: 1, ok: false }])).toBeUndefined();
+  });
+
+  const wrote = (n: number, id: string, etag_before: string, etag_after: string) => ({ n, versions: [{ id, etag_before, etag_after }] });
+
+  it('carries the versions earlier requests left into later operations, and only those the engine wrote over', () => {
+    const ops = [
+      { op: 'move_area' as const, id: 'a/one', to_area: 'c', if_match: 'e1' },
+      { op: 'move_area' as const, id: 'a/two', to_area: 'c', if_match: 'e2' },
+      { op: 'move_area' as const, id: 'a/three', to_area: 'c' },
+    ];
+    // Written to twice, told out of order: the chain is followed in the order of the operations.
+    const answers = [wrote(2, 'a/one', 'e1b', 'e1c'), wrote(1, 'a/one', 'e1', 'e1b'), wrote(3, 'a/three', 'e3', 'e3b')];
+    expect(carryVersions(ops, answers).map((o) => o.if_match)).toEqual(['e1c', 'e2', undefined]);
+    // The engine found another version than the page showed: somebody else wrote it, and it stays a conflict.
+    expect(carryVersions(ops, [wrote(1, 'a/one', 'foreign', 'e9')])).toEqual(ops);
+    // An engine that names no versions.
+    expect(carryVersions(ops, [{ n: 1 }])).toEqual(ops);
+  });
+
+  it('takes a move back with the version a later move left, where the engine names it', () => {
+    const inverse = (id: string, if_match: string) => ({ op: 'move_area', id, to_area: 'a', if_match });
+    const one = { n: 1, ok: true, outcome: 'moved', inverse: inverse('c/one', 'e1') };
+    const two = { ...wrote(2, 'c/one', 'e1', 'e1b'), ok: true, outcome: 'moved', inverse: inverse('c/two', 'e2') };
+    const versions = (back: ReturnType<typeof moveUndo>) => Object.fromEntries((back ?? []).map((o) => [o.id, o.if_match]));
+    // by a mended link only (`rewritten` does not name those), and by a changed id
+    expect(versions(moveUndo([one, two]))).toEqual({ 'c/one': 'e1b', 'c/two': 'e2' });
+    expect(versions(moveUndo([one, { ...two, rewritten: [{ id: 'c/one' }] }]))).toEqual({ 'c/one': 'e1b', 'c/two': 'e2' });
+    // Within one request the inverse names the version the whole request left already: it stays.
+    expect(versions(moveUndo([{ ...one, inverse: inverse('c/one', 'e1b') }, two]))).toEqual({ 'c/one': 'e1b', 'c/two': 'e2' });
   });
 
   it('keeps a mark on a moved task under its new id, and the rest as it was', () => {

@@ -59,6 +59,33 @@ export function packetsOf<T extends { op: string }>(ops: readonly T[]): T[][] {
   return out;
 }
 
+/** The files of other tasks an operation wrote to, each with its version before and after (`move_versions`). */
+interface Wrote {
+  n: number;
+  versions?: readonly { id: string; etag_before: string; etag_after: string }[];
+}
+
+/**
+ * `ops` with the versions the answered operations left: moving a task rewrites the files that name it or link to it, so
+ * an operation of a later request would carry the version before, and fail as a conflict of the write with itself. Only
+ * a version the engine says it wrote over is replaced: a file somebody else changed meanwhile stays a conflict. An
+ * engine that names no versions changes nothing here.
+ */
+export function carryVersions<T extends { op: string }>(ops: readonly T[], answered: readonly Wrote[]): T[] {
+  const wrote = new Map<string, { etag_before: string; etag_after: string }[]>();
+  for (const r of answered.toSorted((a, b) => a.n - b.n)) {
+    for (const v of r.versions ?? []) wrote.set(v.id, [...(wrote.get(v.id) ?? []), v]);
+  }
+  if (wrote.size === 0) return [...ops];
+  return ops.map((op) => {
+    const { id, if_match } = op as { id?: unknown; if_match?: unknown };
+    if (typeof id !== 'string' || typeof if_match !== 'string') return op;
+    let etag = if_match;
+    for (const v of wrote.get(id) ?? []) if (v.etag_before === etag) etag = v.etag_after;
+    return etag === if_match ? op : { ...op, if_match: etag };
+  });
+}
+
 /** Whether a key press in a field of the bar means "apply" (Enter, but not the Enter that ends an IME composition). */
 export function isApplyKey(event: { key: string; isComposing?: boolean }): boolean {
   return event.key === 'Enter' && event.isComposing !== true;
@@ -214,7 +241,8 @@ export function moveChecks(
  * The moves in the order they can all be made. Moving a task rewrites the files of the tasks that name it, so a marked
  * task that names another marked one would carry a version that is gone when its own move comes: it goes first (its
  * move rewrites nothing of its own). Otherwise the order of `ops` stays. Where tasks name each other in a circle no
- * order helps: the rest goes in the order of `ops`, and the one whose file changed fails alone (a conflict, told).
+ * order helps: the rest goes in the order of `ops`. An engine with `move_versions` follows its own writes and needs no
+ * order; with an older one the task whose file changed fails alone (a conflict, told).
  */
 export function moveOrder<T extends { id: string }>(ops: readonly T[], checks: readonly MoveCheck[]): T[] {
   const inBatch = new Set(ops.map((o) => o.id));
@@ -233,8 +261,7 @@ export function moveOrder<T extends { id: string }>(ops: readonly T[], checks: r
 }
 
 /** One entry of the answer to a batch of moves, as far as the way back needs it. */
-interface MoveAnswer {
-  n: number;
+interface MoveAnswer extends Wrote {
   ok: boolean;
   outcome?: string;
   inverse?: { op: string; id: string; to_area?: string; if_match?: string };
@@ -244,9 +271,9 @@ interface MoveAnswer {
 /**
  * The way back from a batch of moves: the engine's inverse of each move that was made, in an order they can all be
  * made in (a task that names another goes first, as on the way there). The version an inverse carries is the one its
- * move left; when a later move of the same batch rewrote that file (it names a task moved after it), that version is
- * gone and only the engine knows the new one, so that inverse goes without it rather than fail as a conflict of the
- * batch with itself. Undefined when a made move has no inverse.
+ * request left; when a move of a later request wrote to that file, the engine names the version after it
+ * (`carryVersions`). An engine that names none (before `move_versions`) leaves the page without it: that inverse goes
+ * without a version rather than fail as a conflict of the batch with itself. Undefined when a made move has no inverse.
  */
 export function moveUndo(results: readonly MoveAnswer[]): MoveOp[] | undefined {
   const made = results.filter((r) => r.ok && r.outcome === 'moved').sort((a, b) => a.n - b.n);
@@ -255,13 +282,17 @@ export function moveUndo(results: readonly MoveAnswer[]): MoveOp[] | undefined {
   for (const [k, r] of made.entries()) {
     const inv = r.inverse;
     if (!inv || inv.op !== 'move_area' || typeof inv.to_area !== 'string') return undefined;
-    const rewrittenLater = made.slice(k + 1).some((later) => (later.rewritten ?? []).some((w) => w.id === inv.id));
-    back.push({
+    const later = made.slice(k + 1);
+    const unknown = later.some(
+      (m) => (m.rewritten ?? []).some((w) => w.id === inv.id) && !(m.versions ?? []).some((v) => v.id === inv.id),
+    );
+    const op: MoveOp = {
       op: 'move_area',
       id: inv.id,
       to_area: inv.to_area,
-      ...(inv.if_match && !rewrittenLater ? { if_match: inv.if_match } : {}),
-    });
+      ...(inv.if_match && !unknown ? { if_match: inv.if_match } : {}),
+    };
+    back.push(...carryVersions([op], later));
     const namedBy = (r.rewritten ?? []).map((w) => w.id);
     checks.push({ id: inv.id, newId: '', reasons: [], references: namedBy.length, namedBy });
   }

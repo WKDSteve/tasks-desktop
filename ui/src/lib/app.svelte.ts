@@ -25,6 +25,7 @@ import {
   moveOrder,
   moveUndo,
   pruneMarks,
+  carryVersions,
   packetsOf,
   rangeOf,
   toggleMark,
@@ -3445,6 +3446,7 @@ export class App {
    * answer for all, each entry at the position its operation has in `ops`. A request that fails after others went
    * through ends it there: what went through is written and has its way back, so the rest is answered as failed (the
    * tasks stay marked) rather than the whole as an error. Of a dry run nothing is written: its error is the caller's.
+   * A request takes the versions the ones before it left (`carryVersions`).
    */
   private sendOps(ops: readonly Op[], dryRun = false): Promise<Result> {
     const packets = packetsOf(ops);
@@ -3463,7 +3465,7 @@ export class App {
     for (const packet of packets) {
       const before: Result | undefined = whole;
       try {
-        const answer = await this.sendPacket(packet, dryRun);
+        const answer = await this.sendPacket(carryVersions(packet, before?.results ?? []), dryRun);
         const results = offset === 0 ? answer.results : answer.results.map((r) => ({ ...r, n: r.n + offset }));
         whole = { ...answer, ok: answer.ok && (before?.ok ?? true), results: [...(before?.results ?? []), ...results] };
         offset += packet.length;

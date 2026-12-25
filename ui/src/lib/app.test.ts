@@ -3173,6 +3173,53 @@ describe('writing', () => {
     expect(app.toast?.undo).toHaveLength(MOVE_MAX + 1);
   });
 
+  it('sends the second request of a move, and of its way back, with the versions the first one left', async () => {
+    const many = Array.from({ length: MOVE_MAX + 1 }, (_, i) => task(`pub/m${String(i).padStart(3, '0')}`, { etag: `e${i}` }));
+    const { app, hub } = await ready(many);
+    app.markShown();
+    const other = (id: string) => id.replace('pub/', 'other/');
+    const checks = many.map((t) => ({ id: t.id, newId: other(t.id), reasons: [], references: 0, namedBy: [] }));
+    const first = many[0]?.id ?? '';
+    const last = many.at(-1)?.id ?? '';
+    // Every move is made; `versions` are the files of other tasks the operation at that place wrote to.
+    const answer = (ids: string[], to: (id: string) => string, back: string, versions: Record<number, unknown[]>) =>
+      ({
+        kind: 'tasks.result',
+        ok: true,
+        dry_run: false,
+        results: ids.map((id, i) => ({
+          n: i + 1,
+          op: 'move_area',
+          id,
+          ok: true,
+          outcome: 'moved',
+          new_id: to(id),
+          changed_ids: [id],
+          inverse: { op: 'move_area', id: to(id), to_area: back, if_match: `${to(id)}@1` },
+          ...(versions[i] ? { versions: versions[i] } : {}),
+        })),
+      }) as unknown as Result;
+    const ids = many.map((t) => t.id);
+    // The first request mends a link in the last task, the second one a link in the first task, moved by then.
+    hub.ops_queue = [
+      answer(ids.slice(0, MOVE_MAX), other, 'pub', { 3: [{ id: last, etag_before: `e${MOVE_MAX}`, etag_after: 'mended' }] }),
+      answer(ids.slice(MOVE_MAX), other, 'pub', { 0: [{ id: other(first), etag_before: `${other(first)}@1`, etag_after: 'first-mended' }] }),
+    ];
+    expect(await app.bulkMove('other', checks)).toBe(MOVE_MAX + 1);
+    expect(hub.sent[1]?.ops).toEqual([{ op: 'move_area', id: last, to_area: 'other', if_match: 'mended' }]);
+    expect(app.toast?.undo?.[0]).toEqual({ op: 'move_area', id: other(first), to_area: 'pub', if_match: 'first-mended' });
+
+    hub.sent = [];
+    const home = (id: string) => id.replace('other/', 'pub/');
+    const moved = ids.map(other);
+    hub.ops_queue = [
+      answer(moved.slice(0, MOVE_MAX), home, 'other', { 0: [{ id: other(last), etag_before: `${other(last)}@1`, etag_after: 'back' }] }),
+      answer(moved.slice(MOVE_MAX), home, 'other', {}),
+    ];
+    await app.undo();
+    expect(hub.sent[1]?.ops).toEqual([{ op: 'move_area', id: other(last), to_area: 'pub', if_match: 'back' }]);
+  });
+
   it('writes 250 marked tasks in packets the hub takes, with one message and one way back', async () => {
     const many = Array.from({ length: 250 }, (_, i) => task(`pub/m${String(i).padStart(3, '0')}`, { etag: `e${i}` }));
     const { app, hub } = await ready(many);
