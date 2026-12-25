@@ -282,6 +282,28 @@ impl Rig {
         assert_eq!(status, 200, "{doc}");
     }
 
+    /// Let the hub learn which tasks wait for a decision now, and wait until it did. The first look after a phone
+    /// subscribed learns and tells nothing; when the hub had its first snapshot before that, only the next change makes
+    /// it look, and a decision in that change would be taken for one of before.
+    async fn learn(&self) {
+        self.set_status("alpha.nvim/t0", "doing").await;
+        let file = self._dir.join("settings").join("notices.json");
+        for _ in 0..100 {
+            let doc: Value = std::fs::read_to_string(&file)
+                .ok()
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .unwrap_or_default();
+            let learned = doc["vaults"]
+                .as_object()
+                .is_some_and(|all| all.values().any(|v| v["decision"].is_array()));
+            if learned {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("the hub never learned which tasks wait");
+    }
+
     /// Give a task a status: the fake engine reads it from `.fake-status`, and a write moves the vault on (a new
     /// snapshot, as after a change of a file).
     async fn set_status(&self, id: &str, status: &str) {
@@ -411,7 +433,7 @@ async fn a_task_that_starts_to_wait_for_a_decision_is_told_once_to_the_phones_th
             subscription("https://push.example.com/d2", &["remind"]),
         )
         .unwrap();
-    r.read().await;
+    r.learn().await;
     r.set_status("alpha.nvim/t1", "decision").await;
     assert_eq!(r.wait_for(1).await, 1, "{:?}", r.sent());
     assert_eq!(r.sent(), ["https://push.example.com/d1"]);
@@ -453,7 +475,7 @@ async fn nothing_goes_out_for_a_private_area() {
             subscription("https://push.example.com/d1", &["decision", "remind"]),
         )
         .unwrap();
-    r.read().await;
+    r.learn().await;
     std::fs::write(r.vault.join(".fake-remind"), "alpha.nvim/t2=2026-11-10").unwrap();
     std::fs::write(r.vault.join(".fake-today"), "2026-11-12").unwrap();
     std::fs::write(r.vault.join(".fake-time"), "09:00").unwrap();
@@ -479,7 +501,7 @@ async fn a_notice_no_push_service_took_is_told_again() {
             subscription("https://push.example.com/d1", &["decision"]),
         )
         .unwrap();
-    r.read().await;
+    r.learn().await;
     r.service
         .answer
         .store(500, std::sync::atomic::Ordering::SeqCst);
