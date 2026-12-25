@@ -6,7 +6,7 @@
   import Info from 'appkit-ui/Info.svelte';
   import type { App } from '../lib/app.svelte';
   import { formatNumber, labelOf, translate, type Key } from '../lib/i18n';
-  import { allKeys, treeRows, type TreeRow } from '../lib/projectTree';
+  import { allKeys, treePlaces, treeRows, type TreeRow } from '../lib/projectTree';
   import { subtaskCount, workProjects } from '../lib/projects';
   import { markHidden } from '../lib/text';
   import { isTyped, treeMove, typeAhead, TYPE_AHEAD_MS } from '../lib/treeKeys';
@@ -18,6 +18,8 @@
   let opened = $state<ReadonlySet<string>>(new Set());
   const projects = $derived(workProjects(app.projects));
   const rows = $derived(treeRows(projects, plans, app.tasks, opened));
+  // The rows are a flat list: only these figures tell a screen reader how deep an item is and which of how many.
+  const places = $derived(treePlaces(rows));
 
   function flip(key: string, on: boolean): void {
     const next = new Set(opened);
@@ -112,7 +114,9 @@
               type="button"
               class="link name"
               role="treeitem"
-              aria-level={row.level}
+              aria-level={places.get(row.key)?.level ?? row.level}
+              aria-posinset={places.get(row.key)?.pos}
+              aria-setsize={places.get(row.key)?.size}
               aria-expanded={row.expandable ? row.expanded : undefined}
               aria-describedby="tree-meta-{index}"
               tabindex={stop === row.key ? 0 : -1}

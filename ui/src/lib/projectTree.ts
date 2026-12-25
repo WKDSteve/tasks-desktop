@@ -65,6 +65,34 @@ export function treeRows(
   return rows;
 }
 
+/** Where an item stands for a screen reader: how deep, and which one of how many beside it. */
+export type TreePlace = { level: number; pos: number; size: number };
+
+/**
+ * The place of every item of the tree, by key. The rows are a flat list, so nothing but these figures tells a screen
+ * reader the shape: a browser reckons "2 of 5" from nested groups, and there are none. A stage heading is no item
+ * (nothing stands on it), so it is no level either: a plan under a heading is a child of its project, one level
+ * below it, and counted with the project's other children.
+ */
+export function treePlaces(rows: readonly TreeRow[]): Map<string, TreePlace> {
+  const places = new Map<string, TreePlace>();
+  /** The items above the current row, with the depth they are drawn at and their children so far. */
+  const above: { drawn: number; children: TreePlace[] }[] = [];
+  const top: TreePlace[] = [];
+  for (const row of rows) {
+    if (row.kind === 'stage') continue;
+    while (above.length > 0 && above[above.length - 1]!.drawn >= row.level) above.pop();
+    const beside = above.length > 0 ? above[above.length - 1]!.children : top;
+    const place: TreePlace = { level: above.length + 1, pos: beside.length + 1, size: 0 };
+    beside.push(place);
+    for (const other of beside) other.size = beside.length;
+    places.set(row.key, place);
+    // Only an open node has rows below it: a task drawn at the depth of a stage heading is no parent of the plans there.
+    if (row.expanded) above.push({ drawn: row.level, children: [] });
+  }
+  return places;
+}
+
 /** The keys of every node that can be opened: what "open all" opens. */
 export function allKeys(projects: readonly Project[], plans: readonly PlanInfo[], tasks: readonly TaskEntry[]): Set<string> {
   const keys = new Set<string>();

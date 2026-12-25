@@ -88,6 +88,8 @@ describe('the project tree', () => {
     expect(items().filter((i) => i.tabIndex === 0).length).toBe(1);
     expect(items().every((i) => i.matches('button'))).toBe(true);
     expect(items().map((i) => i.getAttribute('aria-level'))).toEqual(['1', '2', '3', '3']);
+    // Which one of how many: the rows are a flat list, so the tree has to say it.
+    expect(items().map((i) => `${i.getAttribute('aria-posinset')}/${i.getAttribute('aria-setsize')}`)).toEqual(['1/1', '1/1', '1/2', '2/2']);
     expect(items().map((i) => i.getAttribute('aria-expanded'))).toEqual(['true', 'true', null, null]);
 
     items()[0]!.focus();
