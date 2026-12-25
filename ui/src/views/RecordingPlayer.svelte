@@ -148,10 +148,20 @@
     await tick();
     if (key !== undefined) await form?.focusRow(key);
   }
+  /**
+   * The form goes, and with it the button that had the focus: it stays in the player ("Edit chapters", or "Chapter here"
+   * while the recording has none), else it fell to the page, and the keys of the player with it. Who went on elsewhere
+   * while the write was on its way keeps the place.
+   */
   async function endEdit(key: string): Promise<void> {
+    const view = anchor?.nextElementSibling;
+    const at = document.activeElement;
+    const here = at === null || at === document.body || at.closest('[data-chapter-form]') !== null;
     drafts.delete(key);
     await tick();
-    if (key === draftKey) editButton?.focus();
+    if (key !== draftKey || !here) return;
+    const next = editButton ?? view?.querySelector<HTMLElement>('[data-video-chapter-here]') ?? view;
+    if (next instanceof HTMLElement) next.focus();
   }
 
   /**

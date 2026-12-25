@@ -371,6 +371,39 @@ describe('the player of a recording in a DOM', () => {
       expect(chaptersOps()).toEqual([]);
     });
 
+    it('keeps the focus in the player when the recording has no chapters to edit', async () => {
+      holds([]);
+      await open();
+      const here = () => q<HTMLButtonElement>('[data-video-chapter-here]')!;
+      here().click();
+      await until(() => expect(document.activeElement?.getAttribute('data-field')).toBe('title'));
+      const discard = q<HTMLButtonElement>('[data-chapters-discard]')!;
+      discard.focus();
+      discard.click();
+      await until(() => expect(q('[data-chapter-form]')).toBeNull());
+      await until(() => expect(document.activeElement).toBe(here()));
+    });
+
+    it('leaves the focus to a field somebody went on in while the chapters were written', async () => {
+      const field = document.createElement('textarea');
+      target.append(field);
+      holds([{ start_ms: 0, title: 'Intro' }], 'e1');
+      await open();
+      q<HTMLButtonElement>('[data-chapters-edit]')!.click();
+      await until(() => expect(rows()).toEqual(['00:00 Intro']));
+      await until(() => expect(document.activeElement?.getAttribute('data-field')).toBe('title'));
+      const gate = Promise.withResolvers<void>();
+      made.hub.holdOps = gate.promise;
+      save();
+      await until(() => expect(chaptersOps()).toHaveLength(1));
+      field.focus();
+      made.hub.holdOps = null;
+      gate.resolve();
+      await until(() => expect(q('[data-chapter-form]')).toBeNull());
+      await until(() => expect(q('[data-chapters-edit]')).not.toBeNull());
+      expect(document.activeElement).toBe(field);
+    });
+
     it('warns before a write that would lose something of the file, and takes a write back with its chapters', async () => {
       holds([{ start_ms: 0, title: 'Intro' }], 'e1', [{ code: 'bad-cue', line: 4 }]);
       await open();
