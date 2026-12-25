@@ -433,6 +433,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("code"), get(self::code_places::code_get))
         .route(&r("rule"), get(rule))
         .route(&r("waits"), get(waits))
+        .route(&r("work_order"), get(work_order))
         .route(&r("badge"), get(self::badge::badge))
         .route(&r("links"), get(links))
         .route(&r("enums"), get(enums))

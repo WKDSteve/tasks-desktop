@@ -681,6 +681,16 @@ export class FakeHub {
     if (ids === undefined) throw new ApiError(400, 'invalid_argument', 'no such order');
     return { rev: this.doc.rev, ids };
   }
+  /** What `workOrder` answers (the entries in the order of the array), and what it was asked. */
+  workOrderDoc: unknown = { kind: 'tasks.work_order', area: 'pub', variant: 'default', entries: [], held: [], incomplete: [] };
+  workOrderCalls: unknown[] = [];
+  /** An error `workOrder` throws instead of answering. */
+  workOrderError: ApiError | null = null;
+  async workOrder(query: unknown) {
+    this.workOrderCalls.push(query);
+    if (this.workOrderError) throw this.workOrderError;
+    return this.workOrderDoc as never;
+  }
   waitsCalls = 0;
   waitsDoc: unknown = {
     kind: 'tasks.waits',

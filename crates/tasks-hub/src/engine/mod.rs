@@ -109,7 +109,7 @@ pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of the contract `tasks-export/1` and `tasks-ops/1`: the table of this app. The seam
 /// reads the flags of each entry; it knows no call by name.
-static SPECS: [MethodSpec; 58] = [
+static SPECS: [MethodSpec; 59] = [
     MethodSpec::bare("hello", "tasks.hello"),
     MethodSpec::bare("snapshot", "tasks.snapshot"),
     MethodSpec::read("list", "tasks.list"),
@@ -214,6 +214,9 @@ static SPECS: [MethodSpec; 58] = [
     // The decisions AI sessions made by themselves (capability `decisions`); the answer is the operation
     // `decision_answer` of `ops`. Never for a phone.
     MethodSpec::read("decisions", "tasks.decisions"),
+    // The open tasks of an area in the order to work through them, and apart what cannot be started (capability
+    // `work_order`). Computed by the engine on each call; the page shows it and never orders itself.
+    MethodSpec::read("work_order", "tasks.work_order"),
 ];
 
 /// The calls of the tasks engine, by name.
@@ -279,9 +282,10 @@ impl Calls {
     pub const ClaimsRefresh: Method = Method::new(&SPECS[55]);
     pub const ReportNamedBy: Method = Method::new(&SPECS[56]);
     pub const Decisions: Method = Method::new(&SPECS[57]);
+    pub const WorkOrder: Method = Method::new(&SPECS[58]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 58] = [
+    pub const ALL: [Method; 59] = [
         Self::Hello,
         Self::Snapshot,
         Self::List,
@@ -340,6 +344,7 @@ impl Calls {
         Self::ClaimsRefresh,
         Self::ReportNamedBy,
         Self::Decisions,
+        Self::WorkOrder,
     ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.

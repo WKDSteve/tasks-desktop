@@ -64,6 +64,12 @@ test('a request the Rust hub refuses never reaches the engine', async () => {
     ['task?id=nope', 400, 'bad_id'],
     ['task?x=1', 400, 'bad_query'],
     ['task?id=a/b&id=a/c', 400, 'bad_query'],
+    ['work_order', 400, 'bad_query'],
+    ['work_order?area=..', 400, 'bad_query'],
+    ['work_order?area=a&variant=slow', 400, 'bad_query'],
+    ['work_order?area=a&first_plan=no-area', 400, 'bad_query'],
+    ['work_order?area=a&actor=you', 400, 'bad_query'],
+    ['work_order?area=a&x=1', 400, 'bad_query'],
     ['next?n=11', 400, 'bad_query'],
     ['next?n=x', 400, 'bad_query'],
     ['next?area=.hidden', 400, 'bad_query'],
@@ -145,6 +151,9 @@ test('a valid read passes its parameters to the engine and the document back unc
   await h.get('done_preview?id=a/b&by=ui:me@pc');
   await h.get('waits');
   await h.get('waits?area=lib.nvim');
+  // the working order of an area (capability `work_order`): only what was asked reaches the engine
+  await h.get('work_order?area=lib.nvim');
+  await h.get('work_order?area=lib.nvim&variant=quick&first_plan=lib.nvim/plan-a&actor=none');
   // the finished paths too (capability `requires`, the competence map)
   await h.get('paths?include_done=1');
   await h.get('paths?area=lib.nvim');
@@ -175,6 +184,8 @@ test('a valid read passes its parameters to the engine and the document back unc
     ['done_preview', { params: { id: 'a/b', by: 'ui:me@pc' } }],
     ['waits', { params: {} }],
     ['waits', { params: { area: 'lib.nvim' } }],
+    ['work_order', { params: { area: 'lib.nvim' } }],
+    ['work_order', { params: { area: 'lib.nvim', variant: 'quick', first_plan: 'lib.nvim/plan-a', actor: 'none' } }],
     ['paths', { params: { include_done: true } }],
     ['paths', { params: { area: 'lib.nvim' } }],
     ['paths', { params: { levels: true } }],

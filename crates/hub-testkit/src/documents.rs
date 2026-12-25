@@ -528,6 +528,22 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             doc["claims_rev"] =
                 json!(std::fs::read_to_string(vault.join(".fake-claims-rev")).unwrap_or_default());
         }
+        "work_order" => {
+            doc["rev"] = json!("rev:aaaaaa");
+            doc["digest"] = json!("sha256:00000000000000ab");
+            doc["area"] = params.get("area").cloned().unwrap_or(json!(""));
+            doc["variant"] = params.get("variant").cloned().unwrap_or(json!("default"));
+            doc["entries"] = json!([
+                { "id": "alpha.nvim/first", "why": "prio 1, value 4 for S", "actor": "cdx" },
+                { "id": "alpha.nvim/second", "why": "prio 2, set by hand", "claimed_by": "someone" },
+            ]);
+            doc["held"] = json!([
+                { "id": "alpha.nvim/held", "code": "external", "why": "waits for beta.nvim/other",
+                  "waits_for": ["beta.nvim/other"] },
+            ]);
+            doc["incomplete"] = json!([]);
+            doc["asked"] = json!(params);
+        }
         "links" => {
             doc["rev"] = json!("rev:aaaaaa");
             doc["digest"] = json!("sha256:00000000000000aa");

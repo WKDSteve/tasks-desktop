@@ -1,0 +1,252 @@
+// @vitest-environment jsdom
+// The working order in a DOM, with its effects running: it asks the engine for the order of an area and draws the rows
+// as they came, each with its reason, and apart what is held; the choices reach the engine as they were made; a move
+// (Alt+Down on the grip, the arrow buttons) is asked as a dry run first, a refusal is said in the engine's words, more
+// than five files wait for a yes, and after the write the list is read again and compared.
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { make, snapshot } from '../lib/appDouble';
+import type { Result, TaskEntry } from '../lib/contract';
+import WorkOrderView from './WorkOrderView.svelte';
+
+type Made = ReturnType<typeof make>;
+
+Element.prototype.scrollIntoView ??= function () {};
+
+const task = (slug: string, title: string): TaskEntry =>
+  ({ id: `pub/${slug}`, area: 'pub', slug, title, status: 'open', etag: `sha256:${slug}` }) as unknown as TaskEntry;
+const TASKS = [task('one', 'One'), task('two', 'Two'), task('three', 'Three'), task('held', 'Held')];
+
+const order = (ids: string[]) => ({
+  kind: 'tasks.work_order',
+  area: 'pub',
+  variant: 'default',
+  entries: ids.map((id, i) => ({ id, why: `reason of ${id}`, ...(i === 0 ? { actor: 'cdx' } : {}), ...(i === 1 ? { claimed_by: 'someone' } : {}) })),
+  held: [{ id: 'pub/held', code: 'external', why: 'waits for other/x', waits_for: ['other/x'] }],
+  incomplete: [],
+});
+
+const result = (over: Partial<Result['results'][number]>, dry = false): Result =>
+  ({
+    kind: 'tasks.result',
+    ok: over.ok !== false,
+    dry_run: dry,
+    results: [{ n: 1, op: 'reorder', id: 'pub/one', ok: true, outcome: 'changed', ...over }],
+  }) as unknown as Result;
+
+let mounted: ReturnType<typeof mount> | undefined;
+let made: Made | undefined;
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 6; i += 1) {
+    await tick();
+    await Promise.resolve();
+  }
+  flushSync();
+}
+
+async function show(opts: { caps?: string[]; ids?: string[]; readOnly?: boolean } = {}) {
+  const m = make({ token: 't', ...(opts.readOnly ? { readOnly: true } : {}) });
+  made = m;
+  m.hub.capabilities = opts.caps ?? ['ops', 'reorder', 'work_order', 'reorder_basis'];
+  m.hub.doc = snapshot(TASKS, 'rev:1');
+  m.hub.workOrderDoc = order(opts.ids ?? ['pub/one', 'pub/two', 'pub/three']);
+  await m.app.start(null);
+  m.app.setLang('en');
+  const page = document.createElement('div');
+  document.body.append(page);
+  mounted = mount(WorkOrderView, { target: page, props: { app: m.app } });
+  await settle();
+  return { m, page };
+}
+
+const rows = (page: HTMLElement) => [...page.querySelectorAll<HTMLElement>('[data-workorder-rows] > li[data-id]')];
+const control = (page: HTMLElement, id: string, name: string) =>
+  rows(page).find((li) => li.dataset['id'] === id)!.querySelector<HTMLButtonElement>(`button[data-control="${name}"]`)!;
+const note = (page: HTMLElement) => page.querySelector<HTMLElement>('[data-workorder-note]')!;
+const choose = async (page: HTMLElement, name: string, value: string) => {
+  const select = page.querySelector<HTMLSelectElement>(`[data-workorder-${name}]`)!;
+  select.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await settle();
+};
+
+afterEach(() => {
+  if (mounted) void unmount(mounted);
+  mounted = undefined;
+  made?.app.stop();
+  made = undefined;
+  document.body.replaceChildren();
+});
+
+describe('WorkOrderView', () => {
+  it('draws the rows in the order of the engine, each with its reason, and apart what is held', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    expect(m.hub.workOrderCalls[0]).toEqual({ area: 'pub' });
+    expect(rows(page).map((li) => li.dataset['id'])).toEqual(['pub/one', 'pub/two', 'pub/three']);
+    expect(rows(page)[0]!.textContent).toContain('One');
+    expect(rows(page)[0]!.querySelector('[data-workorder-why]')!.textContent).toBe('reason of pub/one');
+    expect(rows(page)[0]!.textContent).toContain('AI');
+    expect(rows(page)[1]!.textContent).toContain('claimed by someone');
+    expect(page.querySelector('[data-workorder-count]')!.textContent).toBe('3 to work through, 1 held');
+    const held = page.querySelector<HTMLElement>('[data-workorder-held] li')!;
+    expect(held.dataset['code']).toBe('external');
+    expect(held.textContent).toContain('waits for a task outside this area');
+    expect(held.textContent).toContain('waits for other/x');
+    // the grip names the task and its place, and the edges have no step further
+    expect(control(page, 'pub/two', 'grip').getAttribute('aria-label')).toBe('Move "Two", place 2 of 3');
+    expect(control(page, 'pub/one', 'up').disabled).toBe(true);
+    expect(control(page, 'pub/three', 'down').disabled).toBe(true);
+  });
+
+  it('asks the engine for what was chosen, and moves rows only in the standard order', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    await choose(page, 'variant', 'quick');
+    await choose(page, 'actor', 'none');
+    await vi.waitFor(() => expect(m.hub.workOrderCalls.at(-1)).toEqual({ area: 'pub', variant: 'quick', actor: 'none' }));
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    expect(page.querySelector('[data-workorder-fixed]')).not.toBeNull();
+    expect(page.querySelector('button[data-control="grip"]')).toBeNull();
+    expect(page.querySelector('button[data-control="up"]')).toBeNull();
+  });
+
+  it('opens the first row with "Open the next task"', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    page.querySelector<HTMLButtonElement>('[data-workorder-next]')!.click();
+    await settle();
+    expect(m.app.selectedId).toBe('pub/one');
+    expect(m.app.peeking).toBe(true);
+  });
+
+  it('moves a row with Alt+Down: a dry run first, then the write, then the list is read again', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    m.hub.ops_queue = [result({ outcome: 'would_change', writes: 1 }, true), result({ writes: 1 })];
+    const grip = control(page, 'pub/one', 'grip');
+    grip.focus();
+    // what the engine answers after the write
+    m.hub.workOrderDoc = order(['pub/two', 'pub/one', 'pub/three']);
+    grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(note(page).dataset['workorderNote']).toBe('ok'));
+    const sent = m.hub.sent.slice(-2);
+    expect(sent[0]!.dry_run).toBe(true);
+    expect(sent[0]!.ops).toEqual([{ op: 'reorder', id: 'pub/one', after: 'pub/two', basis: 'work_order', if_match: 'sha256:one' }]);
+    expect(sent[1]!.dry_run).toBeUndefined();
+    expect(sent[1]!.ops).toEqual(sent[0]!.ops);
+    expect(rows(page).map((li) => li.dataset['id'])).toEqual(['pub/two', 'pub/one', 'pub/three']);
+    expect(note(page).textContent).toContain('Moved "One" to place 2.');
+    // the focus stays on the grip of the row that moved
+    await vi.waitFor(() => expect(document.activeElement).toBe(control(page, 'pub/one', 'grip')));
+  });
+
+  it('a plain arrow key on the grip moves nothing', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    const before = m.hub.sent.length;
+    control(page, 'pub/one', 'grip').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    await settle();
+    expect(m.hub.sent.length).toBe(before);
+  });
+
+  it('says the reason of the engine when it does not take the place, and writes nothing', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    m.hub.ops_queue = [
+      result({ ok: false, outcome: 'failed', error: { code: 'invalid_argument', message: 'pub/three waits for pub/two', retryable: false } }, true),
+    ];
+    const before = m.hub.sent.length;
+    control(page, 'pub/three', 'up').click();
+    await vi.waitFor(() => expect(note(page).dataset['workorderNote']).toBe('refused'));
+    expect(note(page).textContent).toContain('The engine does not place "Three" there: pub/three waits for pub/two');
+    expect(m.hub.sent.length).toBe(before + 1);
+    expect(m.hub.sent.at(-1)!.dry_run).toBe(true);
+  });
+
+  it('says so when the engine took the write and the row still stands where it stood', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    m.hub.ops_queue = [result({ outcome: 'would_change', writes: 1 }, true), result({ writes: 1 })];
+    control(page, 'pub/one', 'down').click();
+    await vi.waitFor(() => expect(note(page).dataset['workorderNote']).toBe('kept'));
+    expect(note(page).textContent).toContain('"One" stands where it stood');
+  });
+
+  it('judges a move by the newest list when the hub tells of a change while the list is read again', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    m.hub.ops_queue = [result({ outcome: 'would_change', writes: 1 }, true), result({ writes: 1 })];
+    const moved = order(['pub/two', 'pub/one', 'pub/three']);
+    // the read after the write is held; meanwhile the hub tells of a change, and the page reads once more
+    // (every read after the write is held until the page has asked again, so the order of the answers is known)
+    const held = Promise.withResolvers<void>();
+    let calls = 0;
+    m.hub.workOrder = async () => {
+      calls += 1;
+      await held.promise;
+      return moved as never;
+    };
+    control(page, 'pub/one', 'down').click();
+    await vi.waitFor(() => expect(m.hub.sent.at(-1)?.dry_run).toBeUndefined());
+    await settle();
+    const before = calls;
+    expect(before).toBeGreaterThan(0);
+    m.hub.doc = snapshot(TASKS, 'rev:2');
+    await m.app.refresh();
+    await vi.waitFor(() => expect(calls).toBeGreaterThan(before));
+    held.resolve();
+    await vi.waitFor(() => expect(note(page).dataset['workorderNote']).not.toBe(''));
+    expect(note(page).dataset['workorderNote']).toBe('ok');
+    expect(note(page).textContent).toContain('Moved "One" to place 2.');
+  });
+
+  it('waits for a yes before more than five files are written, and writes nothing on a no', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    m.hub.ops_queue = [result({ outcome: 'would_change', writes: 23 }, true)];
+    control(page, 'pub/one', 'down').click();
+    await vi.waitFor(() => expect(page.querySelector('[data-workorder-confirm]')).not.toBeNull());
+    const confirm = page.querySelector<HTMLElement>('[data-workorder-confirm]')!;
+    expect(confirm.textContent).toContain('This numbers 23 tasks of this area anew.');
+    const sent = m.hub.sent.length;
+    // no: nothing is sent
+    confirm.querySelectorAll('button')[1]!.click();
+    await settle();
+    expect(page.querySelector('[data-workorder-confirm]')).toBeNull();
+    expect(m.hub.sent.length).toBe(sent);
+    // again, and yes: the same operation goes out for real
+    m.hub.ops_queue = [result({ outcome: 'would_change', writes: 23 }, true), result({ writes: 23 })];
+    m.hub.workOrderDoc = order(['pub/two', 'pub/one', 'pub/three']);
+    control(page, 'pub/one', 'down').click();
+    await vi.waitFor(() => expect(page.querySelector('[data-workorder-confirm]')).not.toBeNull());
+    page.querySelector<HTMLButtonElement>('[data-workorder-confirm] button')!.click();
+    await vi.waitFor(() => expect(note(page).dataset['workorderNote']).toBe('ok'));
+    expect(m.hub.sent.at(-1)!.dry_run).toBeUndefined();
+    expect(m.hub.sent.at(-1)!.ops[0]).toMatchObject({ op: 'reorder', id: 'pub/one', after: 'pub/two', basis: 'work_order' });
+  });
+
+  it('exactly five files are written without a question', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    m.hub.ops_queue = [result({ outcome: 'would_change', writes: 5 }, true), result({ writes: 5 })];
+    m.hub.workOrderDoc = order(['pub/two', 'pub/one', 'pub/three']);
+    control(page, 'pub/one', 'down').click();
+    await vi.waitFor(() => expect(note(page).dataset['workorderNote']).toBe('ok'));
+    expect(page.querySelector('[data-workorder-confirm]')).toBeNull();
+  });
+
+  it('offers no move in a vault that is read only, and says why', async () => {
+    const { page } = await show({ readOnly: true });
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    expect(page.querySelector('button[data-control="grip"]')).toBeNull();
+    expect(page.querySelector('[data-workorder-fixed]')!.textContent).toContain('read only');
+  });
+
+  it('says that the engine gives no working order, without asking for one', async () => {
+    const { m, page } = await show({ caps: ['ops', 'reorder'] });
+    expect(page.textContent).toContain('does not give a working order yet');
+    expect(m.hub.workOrderCalls).toHaveLength(0);
+  });
+});

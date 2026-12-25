@@ -139,6 +139,13 @@ const ACTIVITY_CASES = [
   ['activity', JSON.stringify({ since: '2025-06-01', until: '2026-12-31', by: 'week', area: 'lib.nvim' })],
 ];
 
+/** The working order of an area, plain, the quick variant and for one actor (capability `work_order`). */
+const WORK_ORDER_CASES = [
+  ['work_order', JSON.stringify({ area: 'lib.nvim' })],
+  ['work_order', JSON.stringify({ area: 'lib.nvim', variant: 'quick' })],
+  ['work_order', JSON.stringify({ area: 'lib.nvim', actor: 'none' })],
+];
+
 const mask = (text) =>
   text.trim().replace(/"generated_at":"[^"]*"/g, '"generated_at":"*"').replace(/"time":"\d\d:\d\d"/g, '"time":"*"').replace(/"engine":\{[^}]*\}/g, '"engine":{*}');
 
@@ -165,7 +172,7 @@ function nvimCaller(t, label, vault) {
 test('every read method answers a document of the engine, not an error', async () => {
   const e = await engine();
   const id = JSON.parse(e.call('list', null, { root: ROOT }).text).items[0].id;
-  const cases = [...READ_METHODS.map((m) => [m]), ...BY_ID.map((m) => [m, JSON.stringify({ id })]), PATH_CASE, ...ACTIVITY_CASES];
+  const cases = [...READ_METHODS.map((m) => [m]), ...BY_ID.map((m) => [m, JSON.stringify({ id })]), PATH_CASE, ...ACTIVITY_CASES, ...WORK_ORDER_CASES];
   for (const [method, params] of cases) {
     const doc = JSON.parse(e.call(method, params ? `{"params":${params}}` : null, { root: ROOT }).text);
     assert.notEqual(doc.kind, 'tasks.error', `${method}: ${doc.message}`);
@@ -186,7 +193,7 @@ test('every read method answers as nvim does on the same commit', { skip: NEEDS_
   const nvim = nvimCaller(t, 'compare', () => fixture);
   const e = await engine();
   const id = JSON.parse(e.call('list', null, { root: ROOT }).text).items[0].id;
-  const cases = [...READ_METHODS.map((m) => [m]), ...BY_ID.map((m) => [m, JSON.stringify({ id })]), PATH_CASE, ...ACTIVITY_CASES];
+  const cases = [...READ_METHODS.map((m) => [m]), ...BY_ID.map((m) => [m, JSON.stringify({ id })]), PATH_CASE, ...ACTIVITY_CASES, ...WORK_ORDER_CASES];
   for (const [method, params] of cases) {
     const web = e.call(method, params ? `{"params":${params}}` : null, { root: ROOT }).text;
     assert.equal(mask(web), mask(nvim(method, params)), `${method} differs`);

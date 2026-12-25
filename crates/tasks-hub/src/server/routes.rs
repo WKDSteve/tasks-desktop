@@ -1954,6 +1954,54 @@ pub(super) async fn waits(State(st): State<Arc<Shared>>, RawQuery(query): RawQue
     }
 }
 
+/// `GET /api/tasks/work_order?area=&variant=&first_plan=&actor=`: the open tasks of an area (or area group) in the
+/// order to work through them, each with the reason for its place, and apart what cannot be started (capability
+/// `work_order`). A read: the order is the engine's, computed on each call and stored nowhere.
+pub(super) async fn work_order(
+    State(st): State<Arc<Shared>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    let params = match parse_query(
+        query.as_deref(),
+        &["area", "variant", "first_plan", "actor"],
+    ) {
+        Ok(p) => p,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
+    };
+    let bad = |why: &'static str| error_body(StatusCode::BAD_REQUEST, "bad_query", why);
+    let mut request = serde_json::Map::new();
+    match params.get("area") {
+        Some(area) if crate::config::valid_area_name(area).is_ok() => {
+            request.insert("area".to_owned(), json!(area));
+        }
+        Some(_) => return bad("area is not a name"),
+        None => return bad("area is required"),
+    }
+    if let Some(variant) = params.get("variant") {
+        if !matches!(variant.as_str(), "default" | "quick") {
+            return bad("variant is default or quick");
+        }
+        request.insert("variant".to_owned(), json!(variant));
+    }
+    if let Some(plan) = params.get("first_plan") {
+        if !valid_task_id(plan) {
+            return bad("first_plan is not the id of a plan");
+        }
+        request.insert("first_plan".to_owned(), json!(plan));
+    }
+    if let Some(actor) = params.get("actor") {
+        if !matches!(actor.as_str(), "cdx" | "me" | "pair" | "none") {
+            return bad("actor is cdx, me, pair or none");
+        }
+        request.insert("actor".to_owned(), json!(actor));
+    }
+    let request = serde_json::Value::Object(request);
+    match ask(&st, Calls::WorkOrder, Some(&request)).await {
+        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
+        Err(response) => response,
+    }
+}
+
 /// The orders of `tasks list --sort` that the engine takes in the contract (`default` is the plan's order). A word
 /// outside this list never reaches the engine.
 const SORTS: [&str; 12] = [
