@@ -173,6 +173,11 @@ impl Subject for TasksWithPhonePage {
         true
     }
 
+    // It plays the recordings it read itself (`GuardRules::with_page_playback`).
+    fn page_may_play(&self) -> bool {
+        true
+    }
+
     fn tailnet_name(&self) -> Option<&'static str> {
         self.tailnet
     }
@@ -185,6 +190,11 @@ impl Subject for Tasks {
 
     // The hub lets the desktop page use the camera and the microphone (`GuardRules::with_page_capture`).
     fn page_may_capture(&self) -> bool {
+        true
+    }
+
+    // It plays the recordings it read itself (`GuardRules::with_page_playback`).
+    fn page_may_play(&self) -> bool {
         true
     }
 

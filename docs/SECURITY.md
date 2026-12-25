@@ -912,7 +912,7 @@ The page of the hub says `camera=(self), microphone=(self)` in its `Permissions-
 `GuardRules::with_page_capture`, appkit `SECURITY.md`): the detail of a task records a video or takes a photo as an
 attachment (README, *Attaching*). The header is a ceiling, not a grant: the browser asks the person before it hands out
 either device, for this origin, and the person can take the answer back in the browser. Nothing else of the guard
-changes: the policy of the page names no `media-src` (the preview is the stream set on the element; the recording goes
+changes: the policy of the page names no source for it (the preview is the stream set on the element; the recording goes
 to the hub as an upload like any file), the phone page under `/m/` keeps its own permissions (the microphone for a
 voice note, no camera), and an answer of `hello` or of a route of data carries no permissions at all. The security
 matrix holds the hub to this (`the_page_may_use_the_camera_and_nothing_else_changes`).
@@ -1502,6 +1502,11 @@ change, not a digest, which would read the whole file for every part.
 
 The address carries no key: as for the images, a request without the session header gets nothing, so an address put
 into `<video src>` or opened in a tab shows nothing.
+
+The page plays what it read this way from an address it made itself: its policy names `media-src blob:`
+(`GuardRules::with_page_playback`, appkit `SECURITY.md`) and no other source of sound or pictures in motion, no address
+of the hub and none of another host. The phone page, `hello` and the routes of data stay without it, and the security
+matrix holds the hub to this (`the_page_plays_as_the_subject_says`).
 
 The web variant has no hub to ask: the page finds the file in the chosen folder, part by part by its exact name, after
 the same checks of the query, and hands it to the player as the browser holds it. Its policy names `media-src blob:` for
