@@ -6,3 +6,9 @@ repo       = https://github.com/WKDSteve/tasks.nvim
 commit     = c08d0c3ee5af3c24f05aa485d6d4b276a115a211
 lib_repo   = https://github.com/WKDSteve/lib.nvim
 lib_commit = 31bc860c4c743626b178dc1c5b7f0f9e98618254
+
+# testing.nvim answers `testing machines --json` (testing-machines/1, testing-machine-runs/1): the pool of machines. Only
+# the files that command needs go into the program (TESTING_FILES of tools/pack-engine.py, held by
+# tools/test-engine-bundle.py). It runs with the lib.nvim above. Only a commit of origin/main.
+testing_repo   = https://github.com/WKDSteve/testing.nvim
+testing_commit = 2806d0b59fe4aaa04df0d9c9fe047e0058f611b4

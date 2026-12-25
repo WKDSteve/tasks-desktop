@@ -98,6 +98,46 @@ def zip_of(files):
     return out.getvalue()
 
 
+class Testing(unittest.TestCase):
+    """The part of testing.nvim: what is in it, and that the smoke test sees a module that is missing."""
+
+    def test_its_pin_is_a_commit_and_the_files_are_the_entry_the_licence_and_lua(self):
+        pins = pack_engine.read_pins(pack_engine.ROOT / "engine.lock")
+        self.assertRegex(pins["testing_commit"], r"^[0-9a-f]{40}$")
+        files = pack_engine.TESTING_FILES
+        self.assertEqual(len(files), len(set(files)))
+        rest = [f for f in files if not (f.startswith("lua/testing/") and f.endswith(".lua"))]
+        self.assertEqual(rest, ["LICENSE", "scripts/testing.lua"])
+
+    def smoke(self):
+        path = Path(__file__).with_name("test-engine-bundle.py")
+        spec = importlib.util.spec_from_file_location("test_engine_bundle", path)
+        smoke = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(smoke)
+        return smoke
+
+    def test_two_answers_a_second_apart_are_the_same_and_another_state_is_not(self):
+        answer = '{"generated": "%s", "machines": [{"id": "pc", "checked": "%s", "state": "%s"}]}'
+        settled = self.smoke().settled
+        first = settled(answer % ("10:00:01", "10:00:01", "online"))
+        self.assertEqual(first, settled(answer % ("10:00:02", "10:00:02", "online")))
+        self.assertNotEqual(first, settled(answer % ("10:00:01", "10:00:01", "offline")))
+        self.assertEqual(settled('{"generated_at": "1", "kind": "hello"}'), {"kind": "hello"})
+        self.assertEqual(settled("usage: x"), "usage: x")
+
+    def test_a_loaded_module_without_a_file_is_named(self):
+        import tempfile
+
+        smoke = self.smoke()
+        with tempfile.TemporaryDirectory() as tmp:
+            lua = Path(tmp) / "lua" / "testing"
+            (lua / "export").mkdir(parents=True)
+            (lua / "cli.lua").write_text("")
+            (lua / "export" / "init.lua").write_text("")
+            loaded = ["testing.cli", "testing.export", "testing.export.call"]
+            self.assertEqual(smoke.not_packed(loaded, Path(tmp)), ["testing.export.call"])
+
+
 class Targets(unittest.TestCase):
     def lock(self):
         return pack_engine.read_pins(pack_engine.ROOT / "tools" / "nvim.lock")

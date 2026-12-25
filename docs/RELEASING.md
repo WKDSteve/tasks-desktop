@@ -104,7 +104,7 @@ A rolling build and a release carry their engine, so that a double click needs n
 `tools/pack-engine.py` packs the Neovim of the system (`tools/nvim.lock` holds the build of each: Windows, Linux x86-64,
 macOS arm64), cut down to its program (on Windows with `lua51.dll`) and its Lua runtime (at most 10 MB unpacked on Windows,
 16 MB elsewhere, where the program is one static file), and
-tasks.nvim and lib.nvim at the commits of `engine.lock`; `TASKS_HUB_ENGINE_BUNDLE` embeds the file, and the hub unpacks it
+tasks.nvim, lib.nvim and a part of testing.nvim at the commits of `engine.lock`; `TASKS_HUB_ENGINE_BUNDLE` embeds the file, and the hub unpacks it
 once below its configuration folder. What was set by hand (the settings, `TASKS_NVIM`, `TASKS_ENGINE_DIR`, `LIB_NVIM_DIR`)
 goes first, what is found on the machine comes last. To open a file in an editor the hub looks for a full Neovim on `PATH`.
 
@@ -116,7 +116,13 @@ python tools/pack-engine.py --out target/engine-bundle/engine-bundle.bin
 python tools/test-engine-bundle.py target/engine-bundle/engine-bundle.bin
 ```
 
-The test compares `list`, `plan` and `next` of the cut-down Neovim with a full one. The hub asks for Neovim 0.12 or newer
+The test compares `list`, `plan` and `next` of the cut-down Neovim with a full one, and `testing machines` of the bundle with
+the whole testing.nvim of the lock. The job `engine-bundle` of `ci.yml` runs it on Windows and Linux.
+
+Of testing.nvim only what `testing machines` (the pool of machines) and `testing call hello` need goes along: `TESTING_FILES`
+in `tools/pack-engine.py`. It moves like the other two: `testing_commit` to a commit of `origin/main`, then the two commands
+above; the test names a module the list lacks. `TESTING_ENGINE_DIR` goes before the one in the program.
+ The hub asks for Neovim 0.12 or newer
 (`MIN_NVIM` of appkit), for a Neovim of your own as well; the 0.10 of tasks.nvim is what the plugin needs inside an editor.
 The licence of Neovim (`tools/neovim-LICENSE.txt`, from its tag) goes along as `NOTICE`, in the folder the engine is unpacked to. A run of test sheets takes a full Neovim from `PATH`: the cut-down one has no file types, syntax or plugins.
 

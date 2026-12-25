@@ -996,7 +996,7 @@ crates/tasks-hub/   the routes, the engine calls and the program of the tasks hu
 crates/hub-testkit/ the fake tasks engine and the tests that need a process or a socket
 e2e/fixture/vault   synthetic vault (no real data), made by tools/make-fixture-vault.lua
 docs/SECURITY.md    what the server checks, and what it does not
-engine.lock         the tasks.nvim and lib.nvim commits this is built against
+engine.lock         the tasks.nvim, lib.nvim and testing.nvim commits this is built against
 ui/                 the browser interface (Svelte 5, Vite, TypeScript)
 ui/probe/           the probe of the web variant: one HTML file run from file://, `pnpm probe` builds it
 ui/src/web/         the web variant: the hub in the page, the vault folder, the way in (the Lua VM, the vim shim and the
