@@ -986,6 +986,95 @@ async fn a_phone_reads_the_reports_of_released_areas_without_the_references_it_m
     assert_eq!(doc["refs"].as_array().unwrap().len(), 8, "{doc}");
 }
 
+/// The working order reaches a phone cut: only the released area it names, no word of the engine that names a task it
+/// may not know, and no way to move a task (`reorder` writes files the phone never asked for).
+#[tokio::test]
+async fn a_phone_reads_the_working_order_of_a_released_area_and_moves_nothing() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("workorder").await;
+    r.merge(
+        "work_order",
+        &json!({
+            "entries": [
+                { "id": "alpha.nvim/t1", "why": "prio 1, S", "actor": "cdx", "claimed_by": "someone", "later": "E:/v" },
+                { "id": "secret-area/t2", "why": "prio 1" },
+                { "id": "alpha.nvim/t3", "why": "behind secret-area/t2" },
+            ],
+            "held": [
+                { "id": "alpha.nvim/t4", "code": "external", "why": "waits for secret-area/t2, alpha.nvim/t1",
+                  "waits_for": ["secret-area/t2", "alpha.nvim/t1"] },
+                { "id": "alpha.nvim/t5", "code": "blocked", "why": "waits for alpha.nvim/t4", "waits_for": ["alpha.nvim/t4"] },
+                { "id": "alpha.nvim/t6", "code": "parked", "why": "parked" },
+                { "id": "secret-area/t7", "code": "parked", "why": "parked" },
+            ],
+            "incomplete": ["secret-area/ROADMAP/tasks/x.md"] }),
+    );
+    let (_, phone) = r.phone().await;
+    let (status, doc) = r
+        .send(
+            "GET",
+            "/api/tasks/work_order?area=alpha.nvim&variant=quick",
+            &phone,
+            "",
+        )
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(
+        doc["entries"],
+        json!([{ "id": "alpha.nvim/t1", "why": "prio 1, S" },
+               { "id": "alpha.nvim/t3" }]),
+        "{doc}"
+    );
+    assert_eq!(
+        doc["held"],
+        json!([{ "id": "alpha.nvim/t4", "code": "external", "waits_for": ["alpha.nvim/t1"], "hidden": true },
+               { "id": "alpha.nvim/t5", "code": "blocked", "waits_for": ["alpha.nvim/t4"] },
+               { "id": "alpha.nvim/t6", "code": "parked" }]),
+        "{doc}"
+    );
+    assert_eq!(
+        (&doc["area"], &doc["variant"], &doc["partial"]),
+        (&json!("alpha.nvim"), &json!("quick"), &json!(true))
+    );
+    assert_eq!(tells_secret(&doc), None, "{doc}");
+    for field in ["digest", "rev", "incomplete", "vault"] {
+        assert!(doc.get(field).is_none(), "{field} in {doc}");
+    }
+
+    // An area it may not see is not there, and what the phone page does not ask is refused; the engine is not asked.
+    let calls = || {
+        std::fs::read_to_string(r._dir.join("vault").join(".fake-calls-work_order"))
+            .unwrap_or_default()
+    };
+    let before = calls();
+    assert!(!before.is_empty(), "they are counted");
+    for (query, want) in [
+        ("area=secret-area", 404),
+        ("area=nope", 404),
+        ("", 400),
+        ("area=alpha.nvim&first_plan=secret-area/p", 400),
+        ("area=alpha.nvim&actor=me", 400),
+    ] {
+        let (status, doc) = r
+            .send("GET", &format!("/api/tasks/work_order?{query}"), &phone, "")
+            .await;
+        assert_eq!(status, want, "{query}: {doc}");
+        assert_eq!(tells_secret(&doc), None, "{doc}");
+    }
+    assert_eq!(calls(), before);
+
+    let op = r#"{"client_op_id":"wo-1","dry_run":true,"ops":[{"op":"reorder","id":"alpha.nvim/t1","basis":"work_order"}]}"#;
+    let (status, doc) = r.send("POST", "/api/tasks/ops", &phone, op).await;
+    assert!(refused(status, &doc, "not_for_devices"), "{status} {doc}");
+
+    // The PC reads it whole.
+    let pc = r.pc().await;
+    let (_, doc) = r
+        .send("GET", "/api/tasks/work_order?area=alpha.nvim", &pc, "")
+        .await;
+    assert_eq!(doc["held"].as_array().unwrap().len(), 4, "{doc}");
+}
+
 /// A phone pages the contacts after the cut, not the engine's list over all areas: 150 contacts of a private area that
 /// come first by name leave the first page of a phone with the 5 of a public area, and `next_offset` leads to the rest;
 /// neither the page nor `partial` tells how many the private area holds.

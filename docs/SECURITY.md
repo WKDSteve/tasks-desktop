@@ -1648,6 +1648,17 @@ is, like the text of a task: what somebody wrote there about another area is in 
 stay on the PC. Tested in `devices.rs`,
 `a_phone_reads_the_reports_of_released_areas_without_the_references_it_may_not_know`.
 
+## Working order (`GET /api/tasks/work_order`)
+
+A data route behind a session, a read. A paired phone (released at `read`, for the list *Working order* of the phone page)
+asks for one `public` or `internal` area and the variant, nothing else (`400`); another area is `404` before the engine is
+asked. It gets the answer cut (`device_cut::work_order`): of the ordered tasks the id and what decided the place, of a task
+that cannot be started the id and the code of the reason. The engine's words of such a task name what it waits for, so they
+stay on the PC; `waits_for` keeps the ids of released areas, `hidden` says that there is another. A place whose words hold a
+`/` comes without them. `partial` says that a file could not be read, not which. Moving a task (`reorder` of `ops`) is
+refused for a phone (`403 not_for_devices`). Tested in `devices.rs`,
+`a_phone_reads_the_working_order_of_a_released_area_and_moves_nothing`.
+
 ## Files of a report (`GET /api/tasks/report_file`, `POST /api/tasks/report_file_reveal`)
 
 The file view of the tab Documents. A data route behind a session, not for a paired phone (the guard keeps it from a
