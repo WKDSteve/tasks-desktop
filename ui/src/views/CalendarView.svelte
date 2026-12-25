@@ -37,6 +37,10 @@
   import { emptyForm, emptyStudyForm, formOf, hasNote, holdsOpen, hoursText, layoutEntries, NOTE_MARK, sumsOf, type TimeNear } from '../lib/timeEntries';
   import ForeignCalendars from './ForeignCalendars.svelte';
   import ForeignChip from './ForeignChip.svelte';
+  import { MilestoneFeed } from '../lib/milestoneFeed.svelte';
+  import { marksByDay as milestonesByDay, marksOf as milestoneMarksOf } from '../lib/milestones';
+  import MilestoneMark from './MilestoneMark.svelte';
+  import MilestoneDialog from './MilestoneDialog.svelte';
   import { foreignByDay } from '../lib/foreignCalendars';
   import { foreignOf } from '../lib/foreignCalendars.svelte';
   import TimeLegend from './TimeLegend.svelte';
@@ -209,6 +213,12 @@
   // The events of other calendars, read by `ForeignCalendars` and shown only.
   const foreign = untrack(() => foreignOf(app));
   const foreignDays = $derived(foreignByDay(foreign.shown));
+  // The milestones of the areas on view, each on its target day and on the day it was reached. They are of the vault
+  // the page reads and follow its filter, like the tasks.
+  const milestoneFeed = new MilestoneFeed(untrack(() => app));
+  const milestoneDays = $derived(milestonesByDay(milestoneMarksOf(milestoneFeed.items)));
+  const milestonesOnView = $derived(days.flatMap((day) => milestoneDays.get(day) ?? []));
+  let milestoneOpen = $state<string | null>(null);
   /** The minutes of work of a day, as the engine counted them (the month shows this one sum). */
   const workOf = (day: string): number => workMinutes(app.timeBook, sumsOf(timeSums, day, app.timeBook));
   const typeName = (type: string): string => typeWords(app.timeBook, type, app.lang, t('time.type.unknown'));
@@ -658,6 +668,15 @@
     </p>
   </header>
 
+  {#if hourly && milestonesOnView.length > 0}
+    <!-- the hour grid has no place for a day's milestone: they stand above it, each with its day -->
+    <ul class="ms-days" aria-label={t('calendar.milestones')} data-calendar-milestones>
+      {#each milestonesOnView as mark (`${mark.milestone.id}:${mark.kind}`)}
+        <li><MilestoneMark {app} {mark} titled onopen={(id) => (milestoneOpen = id)} /></li>
+      {/each}
+    </ul>
+  {/if}
+  <MilestoneDialog {app} id={milestoneOpen} onclose={() => (milestoneOpen = null)} />
   <div class="layout">
     {#if hourly}
       <Lazy {app} load={() => import('./TimeGrid.svelte')} extra={{ days, meetings: shownMeetings, marks, time: timeLayout, timeSums, studyMinutes, timeItems: allItems }} />
@@ -690,6 +709,9 @@
                 >
                   <span class="num" aria-hidden="true">{Number(day.slice(8))}</span>
                   <ul>
+                    {#each milestoneDays.get(day) ?? [] as mark (`${mark.milestone.id}:${mark.kind}`)}
+                      <li><MilestoneMark {app} {mark} titled onopen={(id) => (milestoneOpen = id)} /></li>
+                    {/each}
                     {#each timeLayout.allDay.get(day) ?? [] as e (e.id)}
                       <li>
                         <button type="button" class="chip time {entryColour(app.timeBook, e)}" data-time-entry={e.id} onclick={() => openTime(e)}>
@@ -945,6 +967,18 @@
   }
   .chip.carried {
     outline: 2px dashed var(--accent);
+  }
+  .ms-days {
+    list-style: none;
+    margin: 0 0 0.4rem;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+  .ms-days li {
+    min-width: 0;
+    max-width: 100%;
   }
   .chip {
     flex: 1;

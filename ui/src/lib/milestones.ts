@@ -63,3 +63,42 @@ export function inReadingOrder<T extends Pick<MilestoneEntry, 'status' | 'overdu
 export function openCount(items: readonly Stated[]): number {
   return items.filter((m) => stateOf(m) !== 'reached').length;
 }
+
+/** A milestone on one day of a picture of days: the day it is due, or the day it was reached. */
+export interface MilestoneMark {
+  milestone: MilestoneEntry;
+  day: string;
+  /** `due`: its target day; `reached`: the day it was reached. */
+  kind: 'due' | 'reached';
+}
+
+/**
+ * The days a milestone stands on: its target day (when it has one) and the day it was reached (when it is). A milestone
+ * reached on its target day stands there once, as reached. One without a day stands nowhere. In the order of the days.
+ */
+export function marksOf(items: readonly MilestoneEntry[]): MilestoneMark[] {
+  const out: MilestoneMark[] = [];
+  for (const m of items) {
+    const reached = stateOf(m) === 'reached' && m.reached ? m.reached : null;
+    if (reached) out.push({ milestone: m, day: reached, kind: 'reached' });
+    if (m.due && m.due !== reached) out.push({ milestone: m, day: m.due, kind: 'due' });
+  }
+  return out.sort((a, b) => a.day.localeCompare(b.day) || a.milestone.title.localeCompare(b.milestone.title) || a.milestone.id.localeCompare(b.milestone.id) || a.kind.localeCompare(b.kind));
+}
+
+/** The marks of each day. */
+export function marksByDay(marks: readonly MilestoneMark[]): Map<string, MilestoneMark[]> {
+  const by = new Map<string, MilestoneMark[]>();
+  for (const mark of marks) by.set(mark.day, [...(by.get(mark.day) ?? []), mark]);
+  return by;
+}
+
+/**
+ * The shape of a mark: the one of the milestone's state (`STATE_MARK`), on the day it was reached the full diamond.
+ * The target day of a milestone that is reached is the hollow diamond: the day it was meant for, not an open one.
+ */
+export function signOf(mark: MilestoneMark): string {
+  if (mark.kind === 'reached') return STATE_MARK.reached;
+  const state = stateOf(mark.milestone);
+  return state === 'reached' ? STATE_MARK.open : STATE_MARK[state];
+}

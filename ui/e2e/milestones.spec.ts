@@ -107,3 +107,109 @@ test('the milestones of the vault stand in the statistics with their state in wo
     for (const f of Object.values(files)) removeFile(f);
   }
 });
+
+/** A day from today, as the page counts it (the local date). */
+function dayFrom(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const SOON = 'E2E milestone due this week';
+const SLIPPED = 'E2E milestone that slipped';
+const MET = 'E2E milestone met today';
+
+test('the milestones stand on their days in the timeline and in the calendar, the state as a shape and in words', async ({ page }) => {
+  const dir = join(state().vault, 'cascade.nvim', 'ROADMAP', 'milestones');
+  mkdirSync(dir, { recursive: true });
+  const files = {
+    soon: join(dir, 'e2e-ms-days-soon.md'),
+    slipped: join(dir, 'e2e-ms-days-slipped.md'),
+    met: join(dir, 'e2e-ms-days-met.md'),
+  };
+  // the fixture vault has no task with a date, and the timeline draws days only around tasks that have one (the fixture
+  // takes this one away after the test)
+  writeFileSync(
+    join(state().vault, 'cascade.nvim', 'ROADMAP', 'tasks', 'e2e-ms-days-dated-task.md'),
+    ['---', 'title: E2E milestone days dated task', 'status: open', `start: ${dayFrom(-5)}`, `due: ${dayFrom(6)}`, `created: ${dayFrom(0)}`, `updated: ${dayFrom(0)}`, '---', '', 'A dated task.', ''].join('\n'),
+  );
+  writeFileSync(files.soon, file(SOON, ['status: doing', `due: ${dayFrom(2)}`, 'includes: [cascade.nvim/eta]']));
+  writeFileSync(files.slipped, file(SLIPPED, ['status: doing', `due: ${dayFrom(-2)}`, 'includes: [cascade.nvim/eta]']));
+  writeFileSync(files.met, file(MET, ['status: done', `due: ${dayFrom(1)}`, 'includes: [lib.nvim/old-done]', 'close: manual', `reached: ${dayFrom(0)}`]));
+  try {
+    const problems = await pair(page, '/#view=timeline');
+    const shots = process.env['W16_SHOTS'];
+    const lane = page.locator('[data-timeline-milestones]');
+    await expect(lane).toBeVisible();
+    await expect(lane.locator('.label')).toContainText('Milestones');
+    const mark = (title: string, kind: 'due' | 'reached') => lane.locator(`[data-milestone-mark][data-kind="${kind}"]`).and(page.getByRole('button', { name: new RegExp(`^Milestone ${title}:`) }));
+    await expect(mark(SOON, 'due')).toHaveAttribute('data-state', 'open');
+    await expect(mark(SOON, 'due')).toHaveAccessibleName(`Milestone ${SOON}: open, due on ${dayFrom(2)}`);
+    await expect(mark(SOON, 'due').locator('.sign')).toHaveText('◇');
+    await expect(mark(SLIPPED, 'due')).toHaveAccessibleName(`Milestone ${SLIPPED}: overdue, due on ${dayFrom(-2)}`);
+    await expect(mark(SLIPPED, 'due').locator('.sign')).toHaveText('◇!');
+    await expect(mark(MET, 'reached')).toHaveAccessibleName(`Milestone ${MET}: reached on ${dayFrom(0)}`);
+    await expect(mark(MET, 'reached').locator('.sign')).toHaveText('◆');
+    await expect(mark(MET, 'due')).toHaveAccessibleName(`Milestone ${MET}: target day ${dayFrom(1)}, reached on ${dayFrom(0)}`);
+    // each on its day: what slipped is left of today, what is due is right of it
+    const x = async (title: string, kind: 'due' | 'reached') => (await mark(title, kind).boundingBox())!.x;
+    expect(await x(SLIPPED, 'due')).toBeLessThan(await x(MET, 'reached'));
+    expect(await x(MET, 'reached')).toBeLessThan(await x(MET, 'due'));
+    expect(await x(MET, 'due')).toBeLessThan(await x(SOON, 'due'));
+    await mark(MET, 'reached').scrollIntoViewIfNeeded();
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await expectAccessible(page, `the timeline with the milestones, ${scheme}`);
+      if (shots) await page.locator('section.timeline .scroll').screenshot({ path: `${shots}/milestones-timeline-${scheme}.png` });
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+    // a mark is reached with the keyboard and opens the milestone; Escape gives the focus back
+    await mark(SOON, 'due').focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: SOON });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(mark(SOON, 'due')).toBeFocused();
+
+    await page.goto('/#view=calendar');
+    const calendar = page.locator('section.calendar');
+    const cell = (day: string) => calendar.locator(`td[data-day="${day}"]`);
+    const chip = (day: string, title: string) => cell(day).getByRole('button', { name: new RegExp(`^Milestone ${title}:`) });
+    await expect(chip(dayFrom(0), MET)).toHaveText(`◆${MET}`);
+    await expect(chip(dayFrom(0), MET)).toHaveAccessibleName(`Milestone ${MET}: reached on ${dayFrom(0)}`);
+    // a day of the next month may not be on view: the ones of this month are
+    const sameMonth = (days: number) => dayFrom(days).slice(0, 7) === dayFrom(0).slice(0, 7);
+    if (sameMonth(2)) await expect(chip(dayFrom(2), SOON)).toHaveText(`◇${SOON}`);
+    if (sameMonth(-2)) await expect(chip(dayFrom(-2), SLIPPED)).toHaveText(`◇!${SLIPPED}`);
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await expectAccessible(page, `the calendar with the milestones, ${scheme}`);
+      if (shots) {
+        await chip(dayFrom(0), MET).scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${shots}/milestones-calendar-${scheme}.png` });
+      }
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+    await chip(dayFrom(0), MET).click();
+    await expect(page.getByRole('dialog', { name: MET })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // narrow: the marks are still there and named
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expect(chip(dayFrom(0), MET)).toBeVisible();
+    await expectAccessible(page, 'the calendar with the milestones, narrow');
+    if (shots) {
+      await chip(dayFrom(0), MET).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${shots}/milestones-calendar-narrow.png` });
+    }
+    await page.goto('/#view=timeline');
+    await expect(lane).toBeVisible();
+    await mark(MET, 'reached').scrollIntoViewIfNeeded();
+    await expectAccessible(page, 'the timeline with the milestones, narrow');
+    if (shots) await page.locator('section.timeline .scroll').screenshot({ path: `${shots}/milestones-timeline-narrow.png` });
+    expect(problems).toEqual([]);
+  } finally {
+    for (const f of Object.values(files)) removeFile(f);
+  }
+});

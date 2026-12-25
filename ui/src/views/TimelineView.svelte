@@ -11,6 +11,10 @@
   import { parseDate } from '../lib/calendar';
   import type { MeetingEntry, TaskEntry } from '../lib/contract';
   import { dayOfMeeting, diamondsByTask, fillOf, withMeetingRows } from '../lib/timelineMeetings';
+  import { MilestoneFeed } from '../lib/milestoneFeed.svelte';
+  import { marksByDay, marksOf } from '../lib/milestones';
+  import MilestoneMark from './MilestoneMark.svelte';
+  import MilestoneDialog from './MilestoneDialog.svelte';
   import MeetingThumb from './MeetingThumb.svelte';
   import { isOverdue } from '../lib/remind';
   import { translate, type Key } from '../lib/i18n';
@@ -75,6 +79,11 @@
     project: (id) => app.projects.find((p) => p.id === id)?.title ?? id,
     projectOf: (task) => (app.can('projects') ? app.projectOf(task) : undefined),
   };
+  // The milestones of the areas on view: a row of their own above the tasks, each on its target day and on the day it
+  // was reached, in the shapes of the tile (not the diamonds of the meetings below).
+  const milestoneFeed = new MilestoneFeed(untrack(() => app));
+  const milestoneDays = $derived([...marksByDay(marksOf(milestoneFeed.items))].filter(([day]) => clip({ from: day, to: day }, range) !== null));
+  let milestoneOpen = $state<string | null>(null);
   // The meetings of the days shown (concept 7.4): diamonds on the rows of their tasks, a row of their own in a group.
   let meetings = $state<MeetingEntry[]>([]);
   /** The engine's count of the meetings of the range: more than `meetings` when the pages ran out (said under the bar). */
@@ -592,6 +601,22 @@
             {/if}
           </div>
         </div>
+        {#if milestoneDays.length > 0}
+          <div class="row milestones" style:height="{ROW}px" data-timeline-milestones>
+            <div class="label" style:width="{labelWidth}px">
+              <span class="meetings-name">{t('timeline.milestones_row')} <small>({milestoneDays.reduce((n, [, marks]) => n + marks.length, 0)})</small></span>
+            </div>
+            <ul class="track ms-track" style:width="{width}px" aria-label={t('timeline.milestones_row')}>
+              {#each milestoneDays as [day, marks] (day)}
+                {#each marks as mark, at (`${mark.milestone.id}:${mark.kind}`)}
+                  <li style:left="{daysBetween(range.from, day) * dayWidth + dayWidth / 2 - 11 + at * 24}px">
+                    <MilestoneMark {app} {mark} onopen={(id) => (milestoneOpen = id)} />
+                  </li>
+                {/each}
+              {/each}
+            </ul>
+          </div>
+        {/if}
         <div class="rows" style:height="{rows.length * ROW}px">
           <div class="lines" style:left="{labelWidth}px" style:width="{width}px" aria-hidden="true">
             {#each grid.ticks as mark (mark.date)}
@@ -691,6 +716,7 @@
       </div>
     </div>
   {/if}
+  <MilestoneDialog {app} id={milestoneOpen} onclose={() => (milestoneOpen = null)} />
   {#if loose.length > 0}<p class="note" data-timeline-undated>{t('timeline.undated', { n: loose.length })}</p>{/if}
 
   <details class="list">
@@ -949,6 +975,16 @@
   .meetings-head {
     font-size: 0.95rem;
     margin: 0.6rem 0 0;
+  }
+  .ms-track {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .ms-track li {
+    position: absolute;
+    top: 4px;
+    z-index: 1;
   }
   .meetings-name {
     color: var(--muted);

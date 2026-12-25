@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { inReadingOrder, openCount, percentOf, STATE_MARK, stateOf } from './milestones';
+import type { MilestoneEntry } from './contract';
+import { inReadingOrder, marksByDay, marksOf, openCount, percentOf, signOf, STATE_MARK, stateOf } from './milestones';
 
 const m = (id: string, rest: Partial<{ status: 'planning' | 'doing' | 'parked' | 'done'; overdue: boolean; due: string; reached: string; title: string }> = {}) => ({
   id,
@@ -71,5 +72,49 @@ describe('the order the milestones are read in', () => {
 
   it('counts what is not reached', () => {
     expect(openCount([{ status: 'done', overdue: false }, { status: 'doing', overdue: true }, { status: 'parked', overdue: false }])).toBe(2);
+  });
+});
+
+/** A whole entry, as the engine sends it: the marks carry it on to the dialog. */
+const whole = (id: string, rest: Parameters<typeof m>[1] = {}): MilestoneEntry => ({
+  area: 'x',
+  slug: id,
+  close: 'auto',
+  includes: [],
+  progress: { members: 0, members_done: 0, done: 0, total: 0 },
+  complete: false,
+  summary: '',
+  file: `${id}.md`,
+  valid: true,
+  problems: [],
+  status: 'doing',
+  ...m(id, rest),
+});
+
+describe('the days a milestone stands on', () => {
+  it('are its target day and the day it was reached, once when both are one day, nowhere without a day', () => {
+    const items = [
+      whole('x/late', { status: 'done', due: '2026-05-01', reached: '2026-05-09' }),
+      whole('x/onday', { status: 'done', due: '2026-04-02', reached: '2026-04-02' }),
+      whole('x/open', { status: 'doing', due: '2026-04-20' }),
+      whole('x/none', { status: 'doing' }),
+      whole('x/noday', { status: 'done' }),
+    ];
+    expect(marksOf(items).map((x) => `${x.day} ${x.milestone.id} ${x.kind}`)).toEqual(['2026-04-02 x/onday reached', '2026-04-20 x/open due', '2026-05-01 x/late due', '2026-05-09 x/late reached']);
+  });
+
+  it('are grouped by day, in the order of the titles', () => {
+    const by = marksByDay(marksOf([whole('x/b', { title: 'Beta', due: '2026-04-20' }), whole('x/a', { title: 'Alpha', due: '2026-04-20' })]));
+    expect([...by.keys()]).toEqual(['2026-04-20']);
+    expect(by.get('2026-04-20')!.map((x) => x.milestone.title)).toEqual(['Alpha', 'Beta']);
+  });
+
+  it('have a shape of their own per state, and the full diamond only on the day it was reached', () => {
+    const sign = (rest: Record<string, unknown>) => marksOf([whole('x/m', rest)]).map((x) => `${x.kind} ${signOf(x)}`);
+    expect(sign({ status: 'doing', due: '2026-04-20' })).toEqual(['due ◇']);
+    expect(sign({ status: 'doing', overdue: true, due: '2026-04-20' })).toEqual(['due ◇!']);
+    expect(sign({ status: 'planning', due: '2026-04-20' })).toEqual(['due ◌']);
+    expect(sign({ status: 'parked', due: '2026-04-20' })).toEqual(['due ▫']);
+    expect(sign({ status: 'done', due: '2026-04-20', reached: '2026-04-25' })).toEqual(['due ◇', 'reached ◆']);
   });
 });
