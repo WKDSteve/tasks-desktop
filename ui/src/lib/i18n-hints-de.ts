@@ -582,6 +582,8 @@ const hintsDe: Record<HintKey, string> = {
   'hint.form.meeting.result': 'Das Ergebnis des Meetings als Markdown; es ersetzt den Abschnitt Ergebnis.',
   'hint.form.meeting.recording': 'Die Adresse der Aufzeichnung (Teams, Zoom, Freigabe) oder eine Datei des Meetings unter assets/videos/ bzw. assets/audio/; leer entfernt sie.',
   'hint.form.meeting.transcript': 'Die Adresse des Transkripts oder eine Datei des Meetings unter assets/transcripts/ (.vtt, .srt, .txt, .docx, .md); leer entfernt es.',
+  'hint.form.recording.chapter_at': 'Wann das Kapitel beginnt, als 05:12 oder 1:02:03. Danach wird sortiert.',
+  'hint.form.recording.chapter_title': 'Worum es im Kapitel geht, in wenigen Worten; steht im Player.',
   'hint.form.meeting.recap': 'Die Zusammenfassung des Calls (Teams: Recap) oder die Nachbesprechung, als Text; steht im Meeting unter „## Zusammenfassung“.',
   'hint.form.meeting.attend': 'Abgehakt: der Teilnehmer war da.',
   'hint.form.meeting.agenda': 'Abgehakt: der Punkt ist besprochen.',

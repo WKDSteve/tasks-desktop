@@ -582,6 +582,8 @@ const hintsEn = {
   'hint.form.meeting.result': 'The result of the meeting, as Markdown; it replaces the section Result.',
   'hint.form.meeting.recording': 'The address of the recording (Teams, Zoom, a share) or a file of the meeting below assets/videos/ or assets/audio/; empty removes it.',
   'hint.form.meeting.transcript': 'The address of the transcript or a file of the meeting below assets/transcripts/ (.vtt, .srt, .txt, .docx, .md); empty removes it.',
+  'hint.form.recording.chapter_at': 'When the chapter begins, as 05:12 or 1:02:03. The list is sorted by it.',
+  'hint.form.recording.chapter_title': 'What the chapter is about, in a few words; shown in the player.',
   'hint.form.meeting.recap': 'The summary of the call (Teams: recap) or the debrief, as text; written into the meeting under "## Recap".',
   'hint.form.meeting.attend': 'Ticked: the participant was there.',
   'hint.form.meeting.agenda': 'Ticked: the item was dealt with.',

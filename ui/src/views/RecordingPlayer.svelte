@@ -246,6 +246,7 @@
 
 <style>
   .edit {
+    align-self: start;
     justify-self: start;
     margin-block-start: 0.5rem;
     padding: 0.3rem 0.7rem;

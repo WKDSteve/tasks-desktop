@@ -72,6 +72,8 @@
         <input
           class="at"
           data-field="at"
+          spellcheck="false"
+          data-hint={t('hint.form.recording.chapter_at')}
           aria-label={t('recording.chapters.time')}
           autocomplete="off"
           bind:value={row.at}
@@ -81,6 +83,8 @@
         <input
           class="title"
           data-field="title"
+          spellcheck="true"
+          data-hint={t('hint.form.recording.chapter_title')}
           aria-label={t('recording.chapters.title')}
           autocomplete="off"
           bind:value={row.title}
