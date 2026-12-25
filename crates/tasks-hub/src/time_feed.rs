@@ -1512,6 +1512,18 @@ mod tests {
             .unwrap()
     }
 
+    /// Wait until the feed took up the last change (10 s at most). Until then the listener of before may still stand, and
+    /// it hangs up on whoever it let in once it sees the change.
+    async fn settled(feed: &Arc<TimeFeed>) {
+        for _ in 0..200 {
+            if on_a_thread(feed, |f| f.net_settled(&v()).unwrap()).await {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the feed never took up the change");
+    }
+
     /// The same address in another network opens nothing there: not at a request, not after a start of the hub, and
     /// back at home it answers again. A word of the person opens it where the PC is now, and only there.
     #[tokio::test(flavor = "multi_thread")]
@@ -1558,12 +1570,7 @@ mod tests {
             assert!(running.await.unwrap_err().is_cancelled());
             on_a_thread(&feed, |f| f.changed(&v())).await;
             running = serve(&feed);
-            for _ in 0..200 {
-                if on_a_thread(&feed, |f| f.net_settled(&v()).unwrap()).await {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(50)).await;
-            }
+            settled(&feed).await;
             assert!(TcpStream::connect((NET, port)).await.is_err());
 
             WHERE.store(0, Ordering::SeqCst);
@@ -1576,6 +1583,7 @@ mod tests {
         assert!(matches!(refused, Err(Refused::Bad(_))), "{refused:?}");
         WHERE.store(1, Ordering::SeqCst);
         on_a_thread(&feed, |f| f.net(&v(), Some(NET)).unwrap()).await;
+        settled(&feed).await;
         assert_eq!(ask_on(connect(near, port).await, port, &path).await, may);
         WHERE.store(0, Ordering::SeqCst);
         assert_eq!(
