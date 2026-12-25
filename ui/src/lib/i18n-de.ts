@@ -511,6 +511,7 @@ const de: Record<MainKey, string> = {
   'attach.capture.unsupported': 'Dieser Browser kann das hier nicht.',
   'attach.capture.denied': 'Die Kamera wurde nicht erlaubt: nichts aufgenommen.',
   'attach.capture.no_device': 'Keine Kamera gefunden: nichts aufgenommen.',
+  'attach.capture.no_screen': 'Kein Bildschirm oder Fenster gefunden: nichts aufgenommen.',
   'attach.capture.mic_denied': 'Das Mikrofon wurde nicht erlaubt: nichts aufgenommen.',
   'attach.capture.mic_no_device': 'Kein Mikrofon gefunden: nichts aufgenommen.',
   'attach.capture.failed': 'Die Aufnahme ist nicht gelungen: nichts angehängt.',

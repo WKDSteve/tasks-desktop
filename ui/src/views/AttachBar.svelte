@@ -32,8 +32,10 @@
   } from '../lib/capture';
   import { saveBlob } from '../lib/exportDom';
   import { translate, type Key } from '../lib/i18n';
+  import { PART_MS } from '../lib/recording';
   import ChoiceMenu, { type Choice } from './ChoiceMenu.svelte';
   import Lazy from './Lazy.svelte';
+  import RecordingState from './RecordingState.svelte';
   import type { BoardSaved } from '../lib/api';
 
   let { app, id, owner = 'task' }: { app: App; id: string; owner?: 'task' | 'plan' | 'project' | 'meeting' | 'checklist' } = $props();
@@ -60,6 +62,9 @@
   let preview: HTMLVideoElement | undefined = $state();
   let stream: MediaStream | null = null;
   let recorder: MediaRecorder | null = null;
+  /** What the recording that runs records, and how large it is by now: apart, so that a new piece does not start its clock anew. */
+  let running = $state.raw<MediaStream | null>(null);
+  let recorded = $state(0);
   let action: HTMLButtonElement | undefined = $state();
 
   function reasonOf(blocked: Blocked | null): string | undefined {
@@ -99,6 +104,7 @@
     recorder = null;
     stopStream(stream);
     stream = null;
+    running = null;
     if (preview) preview.srcObject = null;
     taking = null;
   }
@@ -130,6 +136,13 @@
     if (!saveBlob(document, one.file.name, one.file)) app.tell('error', 'attach.capture.failed');
   }
 
+  /** A piece of the recording that runs: kept for its file, counted for its size. */
+  function take(parts: Blob[], piece: Blob): void {
+    if (piece.size === 0) return;
+    parts.push(piece);
+    recorded += piece.size;
+  }
+
   /** The camera, shown in the panel: for a photo, or with a recorder that runs from now on for a video. */
   async function startCamera(kind: 'video' | 'photo'): Promise<void> {
     if (taking !== null || busy) return;
@@ -153,16 +166,14 @@
       if (kind === 'video') {
         const format = videoFormat((type) => MediaRecorder.isTypeSupported(type));
         const parts: Blob[] = [];
-        const running = new MediaRecorder(got, format.type === '' ? undefined : { mimeType: format.type });
-        recorder = running;
-        running.ondataavailable = (event) => {
-          if (event.data.size > 0) parts.push(event.data);
-        };
+        const made = new MediaRecorder(got, format.type === '' ? undefined : { mimeType: format.type });
+        recorder = made;
+        made.ondataavailable = (event) => take(parts, event.data);
         // The end of the recording, asked for ("Stop and attach") or not (the camera was unplugged): what was
         // recorded becomes the file either way, so nothing a person recorded is thrown away by an accident.
-        running.onstop = () => {
+        made.onstop = () => {
           if (mine !== session) return;
-          const type = running.mimeType;
+          const type = made.mimeType;
           end();
           if (parts.length === 0) {
             app.tell('error', 'attach.capture.failed');
@@ -171,10 +182,12 @@
           const ext = type.startsWith('video/mp4') ? 'mp4' : 'webm';
           void attach(task, new File(parts, captureName('video', ext, new Date()), { type: type || 'video/webm' }), 'video');
         };
-        running.onerror = () => {
+        made.onerror = () => {
           if (mine === session) failed('video', new Error('recorder'));
         };
-        running.start();
+        recorded = 0;
+        made.start(PART_MS);
+        running = got;
       }
       taking = { kind, ready: true };
       await tick();
@@ -203,15 +216,13 @@
       stream = got;
       const format = audioFormat((type) => MediaRecorder.isTypeSupported(type));
       const parts: Blob[] = [];
-      const running = new MediaRecorder(got, format.type === '' ? undefined : { mimeType: format.type });
-      recorder = running;
-      running.ondataavailable = (event) => {
-        if (event.data.size > 0) parts.push(event.data);
-      };
+      const made = new MediaRecorder(got, format.type === '' ? undefined : { mimeType: format.type });
+      recorder = made;
+      made.ondataavailable = (event) => take(parts, event.data);
       // As with a video: what was recorded becomes the file, asked for or not (the microphone was unplugged).
-      running.onstop = () => {
+      made.onstop = () => {
         if (mine !== session) return;
-        const type = running.mimeType;
+        const type = made.mimeType;
         end();
         if (parts.length === 0) {
           app.tell('error', 'attach.capture.failed');
@@ -219,10 +230,12 @@
         }
         void attach(task, new File(parts, captureName('audio', audioExt(type), new Date()), { type: type || 'audio/webm' }), 'audio');
       };
-      running.onerror = () => {
+      made.onerror = () => {
         if (mine === session) failed('audio', new Error('recorder'));
       };
-      running.start();
+      recorded = 0;
+      made.start(PART_MS);
+      running = got;
       taking = { kind: 'audio', ready: true };
       await tick();
       action?.focus();
@@ -442,6 +455,7 @@
         {t('attach.capture.ready')}
       {/if}
     </p>
+    {#if running}<RecordingState {app} stream={running} bytes={recorded} />{/if}
     <p class="actions">
       {#if taking.kind === 'video' || taking.kind === 'audio'}
         <button type="button" class="attach go" bind:this={action} disabled={!taking.ready || app.uploading !== null} onclick={stopVideo}

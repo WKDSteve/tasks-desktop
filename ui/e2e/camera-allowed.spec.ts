@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator } from '@playwright/test';
+import { expectAccessible } from './a11y';
 import { openTask, WRITE_BUDGET } from './camera';
 import { expect, test } from './fixtures';
 
@@ -30,8 +31,10 @@ test('a video is recorded with the camera of the browser and attached, and a pho
   await bar.locator('details[data-choice="video"] summary').click();
   await page.getByRole('group', { name: 'Video' }).getByRole('button', { name: 'Record a video' }).click();
   const taking = float.getByRole('group', { name: 'Record a video' });
-  await expect(taking.getByRole('status')).toContainText('Recording', { timeout: 15_000 });
+  await expect(taking.getByRole('status').first()).toContainText('Recording', { timeout: 15_000 });
   await picturesFlowed(taking);
+  // a video shows its state too
+  await expect(taking.getByRole('timer')).toHaveText(/^\d+:\d\d$/);
   await taking.getByRole('button', { name: 'Stop and attach' }).click();
   await expect(attached).toHaveValue(/^\[video-\d{8}-\d{6}\.webm\]\(assets\/videos\/video-\d{8}-\d{6}\.webm\)$/, { timeout: WRITE_BUDGET });
   const clips = readdirSync(join(dir, 'assets', 'videos'));
@@ -53,6 +56,91 @@ test('a video is recorded with the camera of the browser and attached, and a pho
   expect(taken.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe(true);
   expect(taken.readUInt32BE(16)).toBeGreaterThan(0);
   expect(problems).toEqual([]);
+});
+
+test('a recording with the microphone shows its time, its level and its size, and is attached', async ({ page }) => {
+  test.slow();
+  const problems: string[] = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  const { float, dir, attached } = await openTask(page, 'Attach browser microphone');
+  await float.getByRole('group', { name: 'Attach to this task' }).locator('details[data-choice="audio"] summary').click();
+  await page.getByRole('group', { name: 'Audio' }).getByRole('button', { name: 'Record with the microphone' }).click();
+  const taking = float.getByRole('group', { name: 'Record with the microphone' });
+  await expect(taking.getByRole('status').first()).toContainText('Recording', { timeout: 15_000 });
+  await expect(taking.getByRole('timer', { name: 'Recorded so far' })).toHaveText(/^0:0[2-9]$/, { timeout: 15_000 });
+  // the stand-in beeps about once a second: the level is measured from the real stream
+  const level = taking.getByRole('meter', { name: 'Sound level' });
+  await expect.poll(() => level.evaluate((m: HTMLMeterElement) => m.value), { timeout: 15_000, intervals: [50] }).toBeGreaterThan(0.3);
+  // the recorder hands out its pieces while it runs, and none of the warnings is due
+  await expect(taking.locator('[data-recording-size]')).toHaveText(/^\d+\.\d MB$/);
+  await expect(taking.locator('[data-recording-warning]')).toHaveCount(0);
+  const shots = process.env['W16_SHOTS'];
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await expectAccessible(page, `a recording that runs, ${scheme}`);
+    if (shots) await taking.screenshot({ path: `${shots}/recording-${scheme}.png` });
+  }
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await taking.evaluate((e) => e.scrollWidth <= e.clientWidth), 'nothing is cut off on a narrow page').toBe(true);
+  if (shots) await taking.screenshot({ path: `${shots}/recording-narrow.png` });
+  if (wide) await page.setViewportSize(wide);
+  await taking.getByRole('button', { name: 'Stop and attach' }).click();
+  await expect(taking).toHaveCount(0);
+  await expect(attached).toHaveValue(/^\[audio-\d{8}-\d{6}\.webm\]\(assets\/audio\/audio-\d{8}-\d{6}\.webm\)$/, { timeout: WRITE_BUDGET });
+  const sounds = readdirSync(join(dir, 'assets', 'audio'));
+  expect(sounds).toHaveLength(1);
+  const sound = readFileSync(join(dir, 'assets', 'audio', sounds[0] ?? ''));
+  // the pieces put together are one WebM file, with more in it than its head
+  expect(sound.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))).toBe(true);
+  expect(sound.length).toBeGreaterThan(2_000);
+  expect(problems).toEqual([]);
+});
+
+test('a recording says when no sound arrives, and when its file gets too large for GitHub', async ({ page }) => {
+  test.slow();
+  // A microphone that is muted: a real stream of silence. And pieces that say they are large: 95 MB are not recorded here.
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const context = new AudioContext();
+      const to = context.createMediaStreamDestination();
+      // a source that sends silence: without any source the recorder hands out nothing at all
+      const source = context.createOscillator();
+      const mute = context.createGain();
+      mute.gain.value = 0;
+      source.connect(mute).connect(to);
+      source.start();
+      return to.stream;
+    };
+    const data = Object.getOwnPropertyDescriptor(BlobEvent.prototype, 'data')!;
+    Object.defineProperty(BlobEvent.prototype, 'data', {
+      get(this: BlobEvent) {
+        const blob = data.get!.call(this) as Blob;
+        const w = window as unknown as { pieceSize?: number };
+        // the next piece says it once, the ones after it are what they are
+        if (w.pieceSize !== undefined) Object.defineProperty(blob, 'size', { value: w.pieceSize });
+        delete w.pieceSize;
+        return blob;
+      },
+    });
+  });
+  const { float, dir } = await openTask(page, 'Attach browser muted');
+  await float.getByRole('group', { name: 'Attach to this task' }).locator('details[data-choice="audio"] summary').click();
+  await page.getByRole('group', { name: 'Audio' }).getByRole('button', { name: 'Record with the microphone' }).click();
+  const taking = float.getByRole('group', { name: 'Record with the microphone' });
+  await expect(taking.locator('[data-recording-warning="rec.silent"]')).toContainText('is the microphone muted?', { timeout: 20_000 });
+  const shots = process.env['W16_SHOTS'];
+  if (shots) await taking.screenshot({ path: `${shots}/recording-silent.png` });
+  await page.evaluate(() => {
+    (window as unknown as { pieceSize?: number }).pieceSize = 95 * 1024 * 1024;
+  });
+  await expect(taking.locator('[data-recording-warning="rec.nearly_large"]')).toContainText('nearly 100 MB', { timeout: 20_000 });
+  await expectAccessible(page, 'a recording with a warning');
+  if (shots) await taking.screenshot({ path: `${shots}/recording-nearly-large.png` });
+  // Discarded: nothing is attached.
+  await taking.getByRole('button', { name: 'Discard' }).click();
+  await expect(taking).toHaveCount(0);
+  expect(existsSync(join(dir, 'assets'))).toBe(false);
 });
 
 test('the buttons that attach stay where they are once the task is open, also when the meetings come late', async ({ page }) => {
@@ -131,7 +219,7 @@ test('a camera that gives no picture for a while: the recording is stopped only 
   await bar.locator('details[data-choice="video"] summary').click();
   await page.getByRole('group', { name: 'Video' }).getByRole('button', { name: 'Record a video' }).click();
   const taking = float.getByRole('group', { name: 'Record a video' });
-  await expect(taking.getByRole('status')).toContainText('Recording', { timeout: 15_000 });
+  await expect(taking.getByRole('status').first()).toContainText('Recording', { timeout: 15_000 });
   await picturesFlowed(taking);
   // The stop waits for the pictures that came after the pause, not for a fixed time: a recording stopped before them
   // would hold no picture of the recording at all when the encoder is late (the 110 bytes of CI run 46159098587).

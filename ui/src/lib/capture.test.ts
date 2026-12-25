@@ -120,6 +120,13 @@ describe('captureFailure', () => {
   });
 });
 
+describe('a screenshot without a screen', () => {
+  it('is not told as a missing camera', () => {
+    for (const name of ['NotFoundError', 'OverconstrainedError'])
+      expect(captureFailure('screenshot', Object.assign(new Error(name), { name }))).toBe('no_screen');
+  });
+});
+
 describe('stopStream', () => {
   it('ends every track, and takes no stream for nothing to do', () => {
     const stopped: string[] = [];

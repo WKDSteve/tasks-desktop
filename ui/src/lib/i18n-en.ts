@@ -510,6 +510,7 @@ const en = {
   'attach.capture.unsupported': 'This browser cannot do it here.',
   'attach.capture.denied': 'The camera was not allowed: nothing was taken.',
   'attach.capture.no_device': 'No camera was found: nothing was taken.',
+  'attach.capture.no_screen': 'No screen or window was found: nothing was taken.',
   'attach.capture.mic_denied': 'The microphone was not allowed: nothing was recorded.',
   'attach.capture.mic_no_device': 'No microphone was found: nothing was recorded.',
   'attach.capture.failed': 'It could not be taken: nothing was attached.',

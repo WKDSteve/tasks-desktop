@@ -116,12 +116,13 @@ export function kindOf(kind: Capture): AssetKind {
 
 /**
  * What a failed start is told as: the person or the system said no (`denied`), there is no camera (`no_device`), the
- * person closed the choice of the screen (`cancelled`: a screenshot only, nothing to tell), or something else.
+ * person closed the choice of the screen (`cancelled`: a screenshot only, nothing to tell), the browser found no screen or
+ * window to show (`no_screen`: a screenshot asks for no camera), or something else.
  */
-export function captureFailure(kind: Capture, error: unknown): 'denied' | 'no_device' | 'cancelled' | 'failed' {
+export function captureFailure(kind: Capture, error: unknown): 'denied' | 'no_device' | 'no_screen' | 'cancelled' | 'failed' {
   const name = error instanceof Error ? error.name : '';
   if (name === 'NotAllowedError' || name === 'SecurityError') return kind === 'screenshot' ? 'cancelled' : 'denied';
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'no_device';
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return kind === 'screenshot' ? 'no_screen' : 'no_device';
   if (name === 'AbortError') return 'cancelled';
   return 'failed';
 }
