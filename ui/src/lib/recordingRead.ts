@@ -57,6 +57,12 @@ export async function readRecording(
     if (response.status === 200) {
       // The whole file in one answer: a small recording, or the version changed and the hub ignored the range.
       if (done > 0) throw new RecordingError('changed', 'the recording changed while it was read');
+      // The size, where the answer names it, before the bytes are taken: a caller with a limit ends the read here.
+      const length = Number(response.headers.get('Content-Length') ?? '');
+      if (Number.isSafeInteger(length) && length > 0) {
+        progress(0, length);
+        signal.throwIfAborted();
+      }
       const whole = await response.arrayBuffer();
       progress(whole.byteLength, whole.byteLength);
       return new Blob([whole], { type: response.headers.get('Content-Type') ?? '' });

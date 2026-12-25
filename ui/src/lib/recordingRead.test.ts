@@ -50,6 +50,32 @@ describe('reading a recording', () => {
     expect(await blob.text()).toBe('abc');
   });
 
+  it('names the size of a recording sent whole before its bytes are taken, so a caller with a limit ends it there', async () => {
+    let taken = false;
+    const whole: PartRequest = async () => {
+      const response = new Response('0123456789A', { status: 200, headers: { 'Content-Length': '11' } });
+      const bytes = response.arrayBuffer.bind(response);
+      response.arrayBuffer = () => {
+        taken = true;
+        return bytes();
+      };
+      return response;
+    };
+    const control = new AbortController();
+    const seen: string[] = [];
+    const read = readRecording(whole, control.signal, (done, total) => {
+      seen.push(`${done}/${total}`);
+      if (total !== null && total > 8) control.abort();
+    });
+    await expect(read).rejects.toThrow();
+    expect(seen).toEqual(['0/11']);
+    expect(taken).toBe(false);
+    // without the header it is read as before
+    const plain = await readRecording(async () => new Response('abc', { status: 200 }), live(), (done, total) => seen.push(`${done}/${total}`));
+    expect(await plain.text()).toBe('abc');
+    expect(seen).toEqual(['0/11', '3/3']);
+  });
+
   it('never joins parts of two versions: a file written meanwhile is `changed`', async () => {
     const first = hub('0123456789', '"m1"');
     const second = hub('ABCDEFGHIJ', '"m2"');
