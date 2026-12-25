@@ -1066,6 +1066,14 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         repo_tools
     };
     let repo_status = Arc::new(crate::repos::status::Status::new(Arc::new(repo_tools)));
+    // The machines testing.nvim takes runs on: asked when a page looks, never by itself.
+    let pool = server::HubPool {
+        pool: Arc::new(appkit_hub::pool::Pool::new(crate::pool::find_engine(
+            dir.clone(),
+            env.clone(),
+        ))),
+        host: crate::pool::host_name(&env),
+    };
     // The vault follows its server, with the same `git`.
     let vault_sync = Arc::new(crate::vault_sync::VaultSync::from_env(&env));
     // A phone through Tailscale Serve (`tailscale serve` forwards https://<name> to this loopback port): only when the
@@ -1144,6 +1152,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         testing: Some(Arc::clone(&testing)),
         repos: Some(Arc::clone(&repos)),
         repo_status: Some(Arc::clone(&repo_status)),
+        pool: Some(pool.clone()),
         vault_sync: Some(Arc::clone(&vault_sync)),
         // The mail account of the settings; until it is set up (`ready`) the route of the reminders by e-mail shows the
         // mail and says that it cannot be sent, and the scheduler sends no mail.

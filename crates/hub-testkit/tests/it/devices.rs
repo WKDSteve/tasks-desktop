@@ -381,6 +381,8 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         ("GET", "/api/tasks/repos"),
         ("GET", "/api/tasks/repos/suggest"),
         ("GET", "/api/tasks/repos/status?id=aaaa0001"),
+        // the machines are for a phone, the name of this computer is not
+        ("GET", "/api/tasks/pool/self"),
         ("POST", "/api/tasks/reminders/mail"),
         ("GET", "/api/tasks/mail_account"),
         ("POST", "/api/tasks/mail_account"),

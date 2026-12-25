@@ -983,6 +983,26 @@ name a folder): why there is no answer is one of `no_git`, `not_a_repo`, `no_fol
 `no_remote`, `failed`. The page checks the address and the command again before it shows them. The route needs a
 session and is not released for a paired phone.
 
+## The machines of the pool (`GET /api/tasks/pool`)
+
+The view *Machines* shows the machines that take runs of testing.nvim. The hub starts one fixed command, the engine's
+`testing machines --json`, as a child (`appkit_hub::pool`: the arguments as a list, no shell, 12 s, at most 1 MiB of
+output, ended with everything it started). A request says at most `refresh=1`; any other query is refused, so a page
+cannot name a machine, a program or a folder. The command wakes no machine and starts no run. The engine connects over
+SSH to the machines of the person's own list (`machines.lua` of testing.nvim) with the person's own login; the hub reads
+neither the list nor a key. An answer younger than 15 s is given again, and `refresh=1` gives one younger than 5 s.
+
+The child gets the environment of the hub, as the engine finds its list, its queue and `ssh` by it, without the variables
+of the tasks engine (`TASKS_*`, among them the vault) and the runtime of another Neovim.
+
+Only the fields of the contract `testing-machines/1` are passed on, with their lengths cut: no address, no user name,
+and never what the engine wrote in words. That there is no list is a word of a fixed set (`empty`, `unavailable`,
+`unsupported`, `timeout`, `failed`).
+
+The route needs a session. A paired phone may read it and gets less: no repository, no commit and no capabilities. The
+name of this computer (`GET /api/tasks/pool/self`, by which the page finds the claims made here) goes to the page of this
+PC only. Which task is worked on where the page works out itself, from the claims it has anyway.
+
 ## The vault and its git server (`GET /api/tasks/vault_sync`)
 
 The hub looks every three minutes how far the vault is behind `origin` and moves it forward when nothing can be lost

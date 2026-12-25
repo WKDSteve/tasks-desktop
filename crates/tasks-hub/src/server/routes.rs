@@ -4190,6 +4190,8 @@ pub(super) fn guard_rules() -> GuardRules {
     // `device_cut::report`): the list and the reader, not the files beside a report nor the rules.
     .with_device_route(crate::IDENTITY.route("reports"), Level::Read)
     .with_device_route(crate::IDENTITY.route("report"), Level::Read)
+    // The machines of the pool, cut for a phone by the kit; not the name of this computer (`pool/self`).
+    .with_device_route(crate::IDENTITY.route("pool"), Level::Read)
     // The milestone a notice `milestone` names, of a released area, cut (`device_cut::milestone`).
     .with_device_route(crate::IDENTITY.route("milestone"), Level::Read)
     // The page Lernen of the phone: the next steps and the series of the released areas (`learn::read_for`).

@@ -233,6 +233,7 @@ row two
             time_export: None,
             time_feed: None,
             mail: None,
+            pool: None,
             mail_account: None,
             meetings: None,
             repo_status: None,

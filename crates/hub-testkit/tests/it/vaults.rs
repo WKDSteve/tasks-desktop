@@ -318,6 +318,7 @@ async fn rig_with(name: &str, with_admin: bool, policy: Arc<AreaPolicy>) -> Rig 
                 opener: None,
                 repos: None,
                 calendars: None,
+                pool: None,
                 time_export: None,
                 time_feed: None,
                 mail: None,

@@ -41,6 +41,7 @@ pub(super) struct VaultRuntime {
     pub(super) snapshot_root: Option<Arc<PathBuf>>,
     pub(super) repos: Option<Arc<crate::repos::Store>>,
     pub(super) repo_status: Option<Arc<crate::repos::status::Status>>,
+    pub(super) pool: Option<HubPool>,
     /// How far the vault lies behind its server.
     pub(super) vault_sync: tokio::sync::watch::Receiver<crate::vault_sync::Standing>,
     /// Held while files of the vault are replaced; a write that does not go through `engine` waits for it itself.
@@ -141,6 +142,7 @@ pub(super) struct AppParts {
     pub(super) snapshot_root: Option<Arc<PathBuf>>,
     pub(super) repos: Option<Arc<crate::repos::Store>>,
     pub(super) repo_status: Option<Arc<crate::repos::status::Status>>,
+    pub(super) pool: Option<HubPool>,
     pub(super) vault_sync: Option<Arc<crate::vault_sync::VaultSync>>,
     pub(super) calendars: Option<Arc<crate::calendars::Calendars>>,
     /// The calendar entries as an `.ics` file; none: this hub writes none.
@@ -466,6 +468,7 @@ pub(super) fn build_runtime(
         snapshot_root: app.snapshot_root.clone(),
         repos: app.repos.clone(),
         repo_status: app.repo_status.clone(),
+        pool: app.pool.clone(),
         vault_sync,
         vault_gate,
         calendars: app.calendars.clone(),

@@ -6,6 +6,9 @@
 //! - `probe/flood`: writes lines without end;
 //! - anything else: says what it was given (the id, the vault, the settings in its environment) and ends with 1.
 //!
+//! As the engine of the pool of machines (`machines-engine <folder> machines --json`, `tests/it/pool_route.rs`) it writes
+//! `<folder>/doc.json` to stdout and ends with the code in `<folder>/exit.txt` (else 0).
+//!
 //! The process it starts listens on a port of this machine and writes the number to `<vault>/.grandchild-port`: a test
 //! sees that it lives (a connection is taken) and that it is gone (it is refused) without asking the system for a pid.
 
@@ -20,6 +23,11 @@ fn main() {
         && flag == "--grandchild"
     {
         grandchild(Path::new(vault));
+    }
+    if let [role, folder, words @ ..] = args.as_slice()
+        && role == "machines-engine"
+    {
+        machines_engine(Path::new(folder), words);
     }
     let id = args
         .iter()
@@ -84,4 +92,12 @@ fn grandchild(vault: &Path) -> ! {
     });
     std::thread::sleep(LIFETIME);
     std::process::exit(0)
+}
+
+fn machines_engine(folder: &Path, words: &[String]) -> ! {
+    assert_eq!(words, ["machines", "--json"]);
+    let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap_or_default();
+    print!("{}", read("doc.json"));
+    let _ = std::io::stdout().flush();
+    std::process::exit(read("exit.txt").trim().parse().unwrap_or(0))
 }

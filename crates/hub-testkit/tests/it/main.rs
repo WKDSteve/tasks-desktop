@@ -21,6 +21,7 @@ mod events;
 mod first_start;
 mod host_engine;
 mod open_file;
+mod pool_route;
 mod promote_across;
 mod push;
 mod real_assets;

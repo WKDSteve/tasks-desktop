@@ -74,6 +74,7 @@ mod mail;
 mod media;
 mod meetings;
 mod paths;
+mod pool;
 mod push;
 mod report_files;
 mod repos;
@@ -176,6 +177,8 @@ pub struct Extras {
     /// The state of the repos of the tiles (their checkout, the CI of their newest push: `crate::repos::status`);
     /// none: the route says this hub looks at none.
     pub repo_status: Option<Arc<crate::repos::status::Status>>,
+    /// The pool of machines of testing.nvim (`crate::pool`); none: the routes say this hub asks for none.
+    pub pool: Option<HubPool>,
     /// How the vault follows its server (`crate::vault_sync`); none: this hub does not look, and says nothing of it.
     pub vault_sync: Option<Arc<crate::vault_sync::VaultSync>>,
     /// The other calendars of this device (`crate::calendars`); none: the routes say this hub keeps none.
@@ -205,6 +208,14 @@ pub struct Extras {
     /// The runtime of the start looks at the areas of the vault once the hub serves (`spawn_area_look`): the start did
     /// not ask them (`app::AreaCheck::Later`). Off where the engine was asked already, and in the tests.
     pub look_at_areas: bool,
+}
+
+/// What the routes of the view *Machines* answer from.
+#[derive(Clone)]
+pub struct HubPool {
+    pub pool: Arc<appkit_hub::pool::Pool>,
+    /// The name of this computer (`crate::pool::host_name`); empty: not known.
+    pub host: String,
 }
 
 /// Bind and serve, with a list of vaults the page may choose from.
@@ -237,6 +248,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         snapshot_root,
         repos,
         repo_status,
+        pool,
         vault_sync,
         calendars,
         time_export,
@@ -292,6 +304,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         upload_engine,
         repos,
         repo_status,
+        pool,
         vault_sync,
         calendars,
         time_export,
@@ -732,6 +745,8 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("repos/image"), get(self::repos::repo_image))
         .route(&r("repos/suggest"), get(self::repos::repo_suggest))
         .route(&r("repos/status"), get(self::repos::repo_status))
+        .route(&r("pool"), get(self::pool::pool))
+        .route(&r("pool/self"), get(self::pool::pool_self))
         .route(
             &r("repos/add"),
             post(self::repos::repo_add).layer(DefaultBodyLimit::max(4 * 1024)),
@@ -958,6 +973,7 @@ mod tests {
                 mail_account: None,
                 meetings: None,
                 repo_status: None,
+                pool: None,
                 vault_sync: None,
             },
         ))

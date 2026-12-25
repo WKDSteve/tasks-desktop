@@ -83,7 +83,7 @@ impl SheetRunner for SystemSheetRunner {
 
 /// Whether a variable of the hub's environment is the engine's own (`TASKS_VAULT`, `TASKS_MARKER_DOCS`,
 /// `TASKS_EXTRA_AREAS`, ...): a sheet run must not inherit it. Windows names are not case sensitive.
-fn is_engine_var(name: &std::ffi::OsStr) -> bool {
+pub(crate) fn is_engine_var(name: &std::ffi::OsStr) -> bool {
     name.to_str()
         // by the bytes: a name may hold any character, and a cut inside one would panic
         .is_some_and(|n| n.len() > 6 && n.as_bytes()[..6].eq_ignore_ascii_case(b"TASKS_"))

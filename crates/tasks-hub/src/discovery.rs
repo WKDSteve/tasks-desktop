@@ -78,6 +78,27 @@ fn testing_engine_of(
     testing_script(&dir).is_file().then(|| own(dir))
 }
 
+/// The Neovim the engines run in, without a probe, in the order of [`discover`]: the settings, `TASKS_NVIM`, what this
+/// program carries, `PATH`. `None` when there is none, or when the one set by hand is not there.
+#[must_use]
+pub fn nvim_program(file: &FileConfig, env: &Env) -> Option<PathBuf> {
+    let set = with_bundled(file, env, crate::bundle::current(env)).nvim;
+    let wanted = set
+        .or_else(|| env.path(SPEC.nvim_var))
+        .unwrap_or_else(|| "nvim".into());
+    // A bare name is looked up on `PATH`; a path is taken as it is.
+    if wanted.components().count() == 1 && wanted.is_relative() {
+        let name = wanted.to_string_lossy();
+        let name = name.strip_suffix(".exe").unwrap_or(&name);
+        return crate::repos::status::program_on(
+            env.get("PATH").map(std::ffi::OsString::as_os_str),
+            name,
+        );
+    }
+    let wanted = std::path::absolute(&wanted).ok()?;
+    wanted.is_file().then_some(wanted)
+}
+
 /// The entry point inside a testing.nvim checkout.
 #[must_use]
 pub fn testing_script(dir: &Path) -> PathBuf {
