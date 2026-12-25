@@ -103,7 +103,8 @@
       <p class="muted">{t('stats.ms.members.none')}</p>
     {:else}
       <ul class="members" aria-labelledby="milestone-members">
-        {#each doc.members as member (member.id)}
+        <!-- by place, not by id: a file written by hand may name a member twice -->
+        {#each doc.members as member, at (at)}
           {@const via = twice.get(member.id)}
           <li data-member={member.id} data-member-state={member.state ?? 'fault'}>
             <span class="mark" aria-hidden="true">{isFault(member) ? '⚠' : member.state === 'done' ? '✓' : '○'}</span>

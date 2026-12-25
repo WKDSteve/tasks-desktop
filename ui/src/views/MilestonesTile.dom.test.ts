@@ -176,6 +176,17 @@ describe('the dialog of one milestone', () => {
     expect(dialog.hasAttribute('open')).toBe(false);
   });
 
+  it('shows a member the file names twice twice, and does not break on it', async () => {
+    // a file written by hand may name a member twice: the engine passes `includes` on as it stands
+    const twice = { ...doc, members: [doc.members[0], doc.members[1], doc.members[0]] };
+    const { root } = await show([doc.milestone], (made) => made.hub.milestoneDocs.set('a/m', twice));
+    rows(root)[0]!.querySelector<HTMLElement>('button')!.click();
+    await settle();
+    const dialog = root.querySelector<HTMLDialogElement>('[data-milestone-dialog]')!;
+    expect([...dialog.querySelectorAll<HTMLElement>('[data-member]')].map((li) => li.dataset['member'])).toEqual(['a/t1', 'a/p1', 'a/t1']);
+    expect(dialog.querySelector('h2')!.textContent).toBe('First release');
+  });
+
   it('leads to the page of a member and closes', async () => {
     const { m, root } = await show([doc.milestone], (made) => made.hub.milestoneDocs.set('a/m', doc));
     rows(root)[0]!.querySelector<HTMLElement>('button')!.click();
