@@ -2,9 +2,11 @@
 -- WebView2) through UI Automation, app `uia-window` of .testing.lua:
 --   testing sheets run --sheet learning-paths-a11y
 -- Checked here:
+-- * a learning project above its paths says its figures, expanded and collapsed, and keeps the focus; one without a path
+--   says so, the other paths have a head of their own, and the way to the page of the project names the project
 -- * a mark names its point, its state and what a click does, before and after a tick
 -- * the button that folds a point says expanded and collapsed and keeps the focus (a step cannot ask that the
---   points below it are gone: PathsView.dom.test.ts does)
+--   points below it are gone: PathsView.dom.test.ts does; the same for the paths of a folded project: ui/e2e/paths.spec.ts)
 -- * More of a point says collapsed and expanded, and after Escape, Cancel and Save in the note the focus is on it again
 -- How that sounds is a person's: learning-paths-live. The same names and the focus in the DOM: PathsView.dom.test.ts.
 -- Needs sheet-driver of appkit at level 3 (`focus`, folds, keys into a web page), else it is a reported skip; not part of
@@ -27,6 +29,33 @@ return {
       timeout = 10000,
       note = "a mark says point, state and what a click does",
     },
+
+    {
+      expect = { name = "Course sheet 0 of 1 paths finished · 0 %", state = "expanded" },
+      note = "the learning project",
+    },
+    { click = "Course sheet 0 of 1 paths finished · 0 %" },
+    {
+      expect = {
+        name = "Course sheet 0 of 1 paths finished · 0 %",
+        state = "collapsed",
+        focus = true,
+      },
+    },
+    { click = "Course sheet 0 of 1 paths finished · 0 %" },
+    {
+      expect = {
+        name = "Course sheet 0 of 1 paths finished · 0 %",
+        state = "expanded",
+        focus = true,
+      },
+    },
+    { expect = "Project page of Course sheet", note = "its content is back" },
+    {
+      expect = { name = "Bare sheet No learning path yet", state = "expanded" },
+      note = "one without a path",
+    },
+    { expect = { contains = "In no learning project" }, note = "the head of the other paths" },
 
     { expect = { name = "Fold Points sheet", state = "expanded" } },
     { click = "Fold Points sheet" },
@@ -73,5 +102,9 @@ return {
       note = "the name says the new state, and the focus stays on the mark",
     },
     { shot = "end" },
+
+    { click = "Project page of Course sheet" },
+    { wait = "All plans", timeout = 10000, note = "the page of the project" },
+    { expect = { contains = "Course sheet" }, note = "of this one" },
   },
 }
