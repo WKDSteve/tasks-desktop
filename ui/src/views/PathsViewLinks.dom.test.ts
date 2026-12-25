@@ -144,10 +144,11 @@ describe('PathsView: points with many links', () => {
   it('asks the hub to open a PDF, by the number of the link and never by its file', async () => {
     const { m, page } = await show();
     const chip = () => point(page, 'week1').querySelector<HTMLButtonElement>('.chip.local')!;
-    // no folder is entered: the chip says what it said, a click where a folder is entered
+    // no folder is entered: the chip says what it said, a click where a folder is entered, and nothing is asked
     chip().click();
     await settle();
-    expect(m.hub.linksOpened).toHaveLength(1);
+    expect(m.hub.linksOpened).toEqual([]);
+    expect(m.app.toast?.kind).toBe('error');
     m.app.reading = { folders: [{ path: 'E:/books', there: true }], viewer: 'sumatra', viewers: ['system', 'sumatra'], max: 16 };
     await settle();
     expect(chip().getAttribute('aria-label')).toBe('3.1 Prozess, Stallings.pdf, Seite 132 (öffnet sich im Betrachter)');
@@ -163,7 +164,7 @@ describe('PathsView: points with many links', () => {
     await settle();
     chip().click();
     await settle();
-    expect(m.hub.linksOpened).toHaveLength(3);
+    expect(m.hub.linksOpened).toHaveLength(2);
     expect(chip().getAttribute('aria-label')).toContain('die Seite nicht öffnet');
   });
 

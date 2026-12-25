@@ -697,10 +697,8 @@ test('a reading place opens in the viewer of the machine, once its folder is ent
     const chip = page.locator('li[data-point="reading"] .chip.local');
     await expect(chip).toHaveAccessibleName(/a file the page does not open/);
     await chip.click();
-    // The refusal of the hub is an answer the browser notes in the console; it is the one expected here.
     await expect(page.getByRole('alert').filter({ hasText: 'No folder is entered' })).toBeVisible();
     expect(pdfs()).toEqual([]);
-    expect(problems.splice(0).filter((p) => !p.includes('409'))).toEqual([]);
     await closeToast(page);
 
     await page.getByRole('menuitem', { name: 'Options', exact: true }).click();

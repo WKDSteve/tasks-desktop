@@ -86,6 +86,7 @@ const CASES: Case[] = [
   { what: 'the export of contacts', start: '/#view=contacts', dialog: 'dialog.contacts-io', by: { button: 'button[data-contacts-export]' } },
   { what: 'a learning path from a draft', start: '/#view=paths', dialog: 'dialog[data-path-draft]', by: { button: '[data-path-from-draft]' } },
   { what: 'the engine variables', start: '/#view=list', dialog: 'dialog[data-engine-vars]', by: { entry: 'Engine variables ...' } },
+  { what: 'the reading places', start: '/#view=list', dialog: 'dialog[data-reading]', by: { entry: 'Reading places ...' } },
   { what: 'the mail account', start: '/#view=list', dialog: 'dialog[data-mail-account]', by: { entry: 'Mail account ...' } },
   { what: 'the calendar address', start: '/#view=list', dialog: 'dialog[data-calendar-address]', by: { entry: 'Calendar address ...' } },
 ];

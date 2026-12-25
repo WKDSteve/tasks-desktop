@@ -6829,6 +6829,12 @@ export class App {
 
   /** Open the PDF a link of a learning point names, in the viewer the person chose, and say where to read. */
   async openReadingPlace(place: LinkPlace): Promise<void> {
+    // Without a folder the hub refuses every link: say so instead of asking. The page may have been loaded before a
+    // folder was entered in another tab, so the settings are read again first (a failed read keeps what was known).
+    if (this.reading?.folders.length === 0) {
+      this.reading = (await this.env.hub.reading()) ?? this.reading;
+      if (this.reading.folders.length === 0) return this.say('error', 'reading.no_folder');
+    }
     try {
       const { instead, page, at_page } = await this.env.hub.openLink(place);
       // A viewer that is not told the page leaves turning to it to the person.

@@ -40,4 +40,17 @@ describe('the reading places', () => {
     expect(await said(new ApiError(409, 'link_changed', 'x'))).toMatch(/^error: The file changed/);
     expect(await said(new ApiError(400, 'open_refused', 'x'))).toMatch(/^error: The PDF was not opened/);
   });
+
+  it('does not ask for a file while no folder is entered, and sees one entered in another tab', async () => {
+    const { app, hub } = make();
+    app.setLang('en');
+    await app.readReading();
+    await app.openReadingPlace(PLACE);
+    expect(hub.linksOpened).toEqual([]);
+    expect(app.toast!.text).toMatch(/^No folder is entered/);
+    hub.readingDoc = { ...hub.readingDoc!, folders: [{ path: 'E:/books', there: true }] };
+    await app.openReadingPlace(PLACE);
+    expect(hub.linksOpened).toEqual([PLACE]);
+    expect(app.reading!.folders).toHaveLength(1);
+  });
 });
