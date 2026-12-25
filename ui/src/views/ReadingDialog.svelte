@@ -229,7 +229,7 @@
   .choice {
     display: flex;
     gap: 0.4rem;
-    align-items: baseline;
+    align-items: center;
   }
   input[type='text'] {
     font: inherit;

@@ -34,6 +34,15 @@ async function pair(page: Page, path: string): Promise<string[]> {
   return problems;
 }
 
+/** How far the middle of the radio button of a label is from the middle of its text, in px. */
+function radioOffset(label: Element): number {
+  const text = document.createRange();
+  text.selectNodeContents(label);
+  text.setStartAfter(label.querySelector('input')!);
+  const middle = (r: DOMRect): number => r.top + r.height / 2;
+  return Math.abs(middle(text.getBoundingClientRect()) - middle(label.querySelector('input')!.getBoundingClientRect()));
+}
+
 /** The answer of the next write the page sends. */
 function nextAnswer(page: Page): Promise<unknown> {
   const answer = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/tasks/ops', {
@@ -706,6 +715,9 @@ test('a reading place opens in the viewer of the machine, once its folder is ent
     const dialog = page.locator('dialog[data-reading]');
     await expect(dialog).toBeVisible();
     await expectAccessible(page, 'the dialog of the reading places');
+    // the button and its text stand on one line (24 px of button beside a line of text: on the baseline it stood above)
+    const viewer = dialog.locator('label.choice').first();
+    expect(await viewer.evaluate(radioOffset)).toBeLessThan(2);
     await dialog.locator('[data-reading-new]').fill(books);
     await dialog.locator('[data-reading-add]').click();
     await dialog.locator('[data-reading-save]').click();
