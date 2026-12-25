@@ -116,8 +116,8 @@ export interface FinishedQuery {
 export type Op =
   | { op: 'set'; id: string; patch: Record<string, unknown>; if_match?: string }
   | { op: 'new'; area: string; title: string; fields?: Record<string, unknown>; body?: string }
-  /** `basis` `work_order` (capability `reorder_basis`): the place is one of the working order, not of the plan's. */
-  | { op: 'reorder'; id: string; after?: string; before?: string; group?: string; basis?: 'plan' | 'work_order'; if_match?: string }
+  /** `basis` `work_order` with its `area` (capability `reorder_area`): the place is one of that area's working order. */
+  | { op: 'reorder'; id: string; after?: string; before?: string; group?: string; basis?: 'plan' | 'work_order'; area?: string; if_match?: string }
   | { op: 'done'; id: string; confirm: string; remind?: string }
   | { op: 'reopen'; id: string; status?: string; if_match?: string }
   /** A reservation under a name (capability `claims`): kept in `.claims/` of the vault, never in the task file. */

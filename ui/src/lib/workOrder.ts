@@ -77,15 +77,16 @@ export function slotOf(middles: readonly number[], y: number): number {
 
 /**
  * The operation of a move. Only one of `after` and `before` is sent (the contract's rule for a client of the working
- * order), no group (the engine names the reason when the place cannot be taken), and the version of the file that was
- * shown.
+ * order), the area whose order is shown (only its tasks are written; capability `reorder_area`), no group (the engine
+ * names the reason when the place cannot be taken), and the version of the file that was shown.
  */
-export function moveOp(id: string, target: Target, etag: string | undefined): Op {
+export function moveOp(id: string, target: Target, area: string, etag: string | undefined): Op {
   return {
     op: 'reorder',
     id,
     ...(target.place === 'before' ? { before: target.id } : { after: target.id }),
     basis: 'work_order',
+    area,
     ...(etag ? { if_match: etag } : {}),
   };
 }

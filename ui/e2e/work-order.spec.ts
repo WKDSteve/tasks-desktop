@@ -81,8 +81,7 @@ test('the working order: rows in the order of the engine, moved by keys, buttons
   seed(B, 'Order e2e r001 b', ['due: 2001-01-02']);
   seed(C, 'Order e2e r001 c', ['due: 2001-01-03']);
   // waits for a: never before it
-  // (its due day is the latest: right behind a it would be the neighbour of a, and the engine places no task beside one
-  // of another stage)
+  // (its due day is the latest: right behind a it would be in the way of a's step down)
   seed(D, 'Order e2e r001 d', ['due: 2001-01-04', `blocked_by: [${A}]`]);
   try {
     const problems = await open(page);
@@ -105,6 +104,8 @@ test('the working order: rows in the order of the engine, moved by keys, buttons
     await moved(page, view, () => page.keyboard.press('Alt+ArrowDown'), 'ok');
     expect((await mine(view)).filter((x) => x !== 'd')).toEqual(['b', 'a', 'c']);
     await expect.poll(() => readFileSync(file(A), 'utf8')).toMatch(/^order: /m);
+    // only the moved task: its neighbours have no number
+    for (const other of [B, C, D]) expect(readFileSync(file(other), 'utf8')).not.toMatch(/^order: /m);
     await expect(row(view, A).locator('button[data-control="grip"]')).toBeFocused();
 
     // Undo of the toast: the old order, and the file has no place by hand any more.

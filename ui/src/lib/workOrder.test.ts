@@ -52,19 +52,21 @@ describe('the working order', () => {
     expect(dropTarget(['a/one'], 'a/one', 1)).toBeNull();
   });
 
-  it('sends one of after and before, the basis and the version shown, and never a group', () => {
-    expect(moveOp('a/three', { id: 'a/one', place: 'before' }, 'sha256:1')).toEqual({
+  it('sends one of after and before, the basis, the area and the version shown, and never a group', () => {
+    expect(moveOp('a/three', { id: 'a/one', place: 'before' }, 'a', 'sha256:1')).toEqual({
       op: 'reorder',
       id: 'a/three',
       before: 'a/one',
       basis: 'work_order',
+      area: 'a',
       if_match: 'sha256:1',
     });
-    expect(moveOp('a/one', { id: 'a/three', place: 'after' }, undefined)).toEqual({
+    expect(moveOp('a/one', { id: 'a/three', place: 'after' }, 'a', undefined)).toEqual({
       op: 'reorder',
       id: 'a/one',
       after: 'a/three',
       basis: 'work_order',
+      area: 'a',
     });
   });
 
