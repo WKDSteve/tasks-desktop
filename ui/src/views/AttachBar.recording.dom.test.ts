@@ -113,7 +113,7 @@ const pass = (ms: number): void => {
   vi.advanceTimersByTime(ms);
   flushSync();
 };
-const warning = (at: HTMLElement): string | null => at.querySelector('[role="status"][data-recording-warning]')?.getAttribute('data-recording-warning') ?? null;
+const warning = (at: HTMLElement): string | null => at.querySelector('[role="alert"][data-recording-warning]')?.getAttribute('data-recording-warning') ?? null;
 
 describe('a screenshot', () => {
   it('that finds no screen says so, and names no camera', async () => {
@@ -136,6 +136,8 @@ describe('a recording that runs', () => {
     expect(meter?.getAttribute('aria-label')).toBeTruthy();
     expect(meter?.value).toBeGreaterThan(0.5);
     expect(page.querySelector('[data-recording]')?.closest('[role="status"], [aria-live]')).toBeNull();
+    // one status in the group: the one that says what is being recorded
+    expect(page.querySelector('[data-recording]')?.parentElement?.querySelectorAll('[role="status"]')).toHaveLength(1);
     expect(warning(page)).toBeNull();
 
     expect(recorder?.slice, 'the pieces come while it runs').toBeGreaterThan(0);

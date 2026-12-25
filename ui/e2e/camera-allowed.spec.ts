@@ -31,7 +31,7 @@ test('a video is recorded with the camera of the browser and attached, and a pho
   await bar.locator('details[data-choice="video"] summary').click();
   await page.getByRole('group', { name: 'Video' }).getByRole('button', { name: 'Record a video' }).click();
   const taking = float.getByRole('group', { name: 'Record a video' });
-  await expect(taking.getByRole('status').first()).toContainText('Recording', { timeout: 15_000 });
+  await expect(taking.getByRole('status')).toContainText('Recording', { timeout: 15_000 });
   await picturesFlowed(taking);
   // a video shows its state too
   await expect(taking.getByRole('timer')).toHaveText(/^\d+:\d\d$/);
@@ -66,7 +66,7 @@ test('a recording with the microphone shows its time, its level and its size, an
   await float.getByRole('group', { name: 'Attach to this task' }).locator('details[data-choice="audio"] summary').click();
   await page.getByRole('group', { name: 'Audio' }).getByRole('button', { name: 'Record with the microphone' }).click();
   const taking = float.getByRole('group', { name: 'Record with the microphone' });
-  await expect(taking.getByRole('status').first()).toContainText('Recording', { timeout: 15_000 });
+  await expect(taking.getByRole('status')).toContainText('Recording', { timeout: 15_000 });
   await expect(taking.getByRole('timer', { name: 'Recorded so far' })).toHaveText(/^0:0[2-9]$/, { timeout: 15_000 });
   // the stand-in beeps about once a second: the level is measured from the real stream
   const level = taking.getByRole('meter', { name: 'Sound level' });
@@ -219,7 +219,7 @@ test('a camera that gives no picture for a while: the recording is stopped only 
   await bar.locator('details[data-choice="video"] summary').click();
   await page.getByRole('group', { name: 'Video' }).getByRole('button', { name: 'Record a video' }).click();
   const taking = float.getByRole('group', { name: 'Record a video' });
-  await expect(taking.getByRole('status').first()).toContainText('Recording', { timeout: 15_000 });
+  await expect(taking.getByRole('status')).toContainText('Recording', { timeout: 15_000 });
   await picturesFlowed(taking);
   // The stop waits for the pictures that came after the pause, not for a fixed time: a recording stopped before them
   // would hold no picture of the recording at all when the encoder is late (the 110 bytes of CI run 46159098587).

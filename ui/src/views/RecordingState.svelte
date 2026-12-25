@@ -1,8 +1,8 @@
 <script lang="ts">
   // What a recording that runs shows of itself: the time, how loud it is, the size of the file by now. Mounted when the
   // recorder starts and gone when it ends. The time and the level change all the while and are not read out by
-  // themselves (`timer`, `meter`); what the person should act on is (`status`): no sound arrives, the file gets too large
-  // for GitHub.
+  // themselves (`timer`, `meter`); what the person should act on is (`alert`, there only then: the `status` of the group stays
+  // the one that says what is being recorded): no sound arrives, the file gets too large for GitHub.
   import type { App } from '../lib/app.svelte';
   import { clockText, earOf, hearsSomething, LARGE_FOR_GIT, megabytesText, NEARLY_LARGE, SILENT_AFTER_MS } from '../lib/recording';
   import { recordingTexts, type RecordingKey } from '../lib/recordingTexts';
@@ -47,7 +47,7 @@
   {/if}
   <span data-recording-size>{megabytesText(app.lang, bytes)}</span>
 </p>
-<p class="warning" role="status" data-recording-warning={warning ?? undefined}>{warning === null ? '' : t(warning)}</p>
+{#if warning !== null}<p class="warning" role="alert" data-recording-warning={warning}>{t(warning)}</p>{/if}
 
 <style>
   .facts {
@@ -71,8 +71,5 @@
     margin: 0 0 0.4rem;
     color: var(--bad);
     font-size: 0.85rem;
-  }
-  .warning:empty {
-    margin: 0;
   }
 </style>
