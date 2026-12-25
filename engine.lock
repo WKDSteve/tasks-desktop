@@ -1,7 +1,7 @@
 # The engine this app is built and tested against (concept 9.6).
 # The engine stays a pure Lua plugin; the contract is `tasks-export/1`
 # (read) and `tasks-ops/1` (write), see docs/CONTRACT.md in tasks.nvim.
-# Both checkouts are pinned by commit; CI reads `commit` and `lib_commit`.
+# Every checkout is pinned by commit; CI reads `commit` and `lib_commit`.
 repo       = https://github.com/WKDSteve/tasks.nvim
 commit     = c08d0c3ee5af3c24f05aa485d6d4b276a115a211
 lib_repo   = https://github.com/WKDSteve/lib.nvim

@@ -121,8 +121,10 @@ the whole testing.nvim of the lock. The job `engine-bundle` of `ci.yml` runs it 
 
 Of testing.nvim only what `testing machines` (the pool of machines) and `testing call hello` need goes along: `TESTING_FILES`
 in `tools/pack-engine.py`. It moves like the other two: `testing_commit` to a commit of `origin/main`, then the two commands
-above; the test names a module the list lacks. `TESTING_ENGINE_DIR` goes before the one in the program.
- The hub asks for Neovim 0.12 or newer
+above; the test names a module the list lacks, whether one of its runs loads it or a packed file names it. `TESTING_ENGINE_DIR` goes
+before the one in the program.
+
+The hub asks for Neovim 0.12 or newer
 (`MIN_NVIM` of appkit), for a Neovim of your own as well; the 0.10 of tasks.nvim is what the plugin needs inside an editor.
 The licence of Neovim (`tools/neovim-LICENSE.txt`, from its tag) goes along as `NOTICE`, in the folder the engine is unpacked to. A run of test sheets takes a full Neovim from `PATH`: the cut-down one has no file types, syntax or plugins.
 
