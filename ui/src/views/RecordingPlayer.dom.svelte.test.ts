@@ -327,6 +327,30 @@ describe('the player of a recording in a DOM', () => {
       expect(chaptersOps().map((o) => (o as { if_match?: string }).if_match)).toEqual(['e1', 'e9']);
     });
 
+    it('keeps what is typed while a write is on its way, on the version the write left', async () => {
+      holds([{ start_ms: 0, title: 'Intro' }], 'e1');
+      await open();
+      q<HTMLButtonElement>('[data-chapters-edit]')!.click();
+      await until(() => expect(rows()).toEqual(['00:00 Intro']));
+      const title = q<HTMLInputElement>('[data-field="title"]')!;
+      type(title, 'First');
+      const gate = Promise.withResolvers<void>();
+      made.hub.holdOps = gate.promise;
+      save();
+      await until(() => expect(chaptersOps()).toHaveLength(1));
+      type(title, 'First and more');
+      holds([{ start_ms: 0, title: 'First' }], 'e2');
+      gate.resolve();
+      made.hub.holdOps = null;
+      await until(() => expect(q('[data-video-chapters]')?.textContent).toContain('First'));
+      await until(() => expect(q<HTMLButtonElement>('[data-chapters-save]')?.disabled).toBe(false));
+      expect(rows()).toEqual(['00:00 First and more']);
+      save();
+      await until(() => expect(chaptersOps()).toHaveLength(2));
+      expect(chaptersOps().map((o) => (o as { if_match?: string }).if_match)).toEqual(['e1', 'e2']);
+      await until(() => expect(q('[data-chapter-form]')).toBeNull());
+    });
+
     it('keeps the draft when the window is closed, and drops it on Discard', async () => {
       holds([]);
       await open();

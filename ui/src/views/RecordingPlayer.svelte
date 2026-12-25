@@ -165,12 +165,21 @@
     if (key === null || asset === null || !sent) return;
     const id = owner;
     const base = sent.base;
+    const typed = JSON.stringify(sent.rows);
     let conflict = false;
     const result = await app.write([{ op: 'chapters_set', id, asset, chapters: { list }, ...(base === undefined ? {} : { if_match: base }) }], {
       onAnswer: (answer) => (conflict = answer.results.some((r) => !r.ok && r.error?.code === 'conflict')),
     });
     if (result !== null && result.results.every((r) => r.ok)) {
-      await endEdit(key);
+      const now = JSON.stringify(sent.rows);
+      if (now === typed) {
+        await endEdit(key);
+        return;
+      }
+      // typed on while the write was on its way: that stays, on the version the write left
+      if (key === draftKey) await readChapters();
+      sent.overtaken = false;
+      sent.base = result.results[0]?.etag ?? (key === draftKey ? read?.etag : undefined);
       return;
     }
     if (key !== draftKey) {
