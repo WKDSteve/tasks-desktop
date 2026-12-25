@@ -14,7 +14,7 @@
   import { areaLabel } from '../lib/filter';
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
-  import { FORM_STATES, memberOptions, milestoneDirty, milestoneOp, refusalOf, type Candidate, type MilestoneForm, type MilestoneRefusal } from '../lib/milestoneForm';
+  import { FORM_STATES, memberOptions, milestoneDirty, milestoneOp, refusalOf, saidOf, type Candidate, type MilestoneForm, type MilestoneRefusal } from '../lib/milestoneForm';
   import { markHidden } from '../lib/text';
   import PickList from './PickList.svelte';
 
@@ -280,7 +280,8 @@
 
       {#if refusal !== null}
         <p id="{uid}-refused" class="refused" role="alert" tabindex="-1" data-milestone-refused>
-          {t('stats.ms.form.refused', { message: markHidden(refusal.message) })}{#if refusal.ids.length > 0 && refusal.field === 'status'}: {refusal.ids.map((id) => markHidden(nameOf(id))).join(', ')}{/if}
+          <span aria-hidden="true">⚠</span>
+          {t('stats.ms.form.refused', { message: markHidden(saidOf(refusal, form.id, opened?.title ?? '')) })}{#if refusal.ids.length > 0 && refusal.field === 'status'}: {refusal.ids.map((id) => markHidden(nameOf(id))).join(', ')}{/if}
         </p>
       {/if}
       <div class="buttons">

@@ -299,10 +299,12 @@ test('a milestone is made with its members, changed and reached by hand, and the
     await expect(row.locator('[data-milestone-when]')).toHaveText(`open, due on ${dayFrom(3)}`, { timeout: 15_000 });
 
     // by hand it is not reached while a member is open: the engine names it
-    await row.getByRole('button').click();
-    const dialog = page.locator('[data-milestone-dialog]');
+    // it stands open after it was made, to be looked over
+    const dialog = page.getByRole('dialog', { name: 'E2E ms form made' });
+    await expect(dialog.getByRole('button', { name: 'Edit' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Mark as reached' }).click();
-    await expect(dialog.locator('[data-milestone-refused]')).toContainText('not done', { timeout: 15_000 });
+    await expect(dialog.locator('[data-milestone-refused]')).toContainText('Not saved: "E2E ms form made"', { timeout: 15_000 });
+    await expect(dialog.locator('[data-milestone-refused]')).toContainText('not done');
     await expectAccessible(page, 'the dialog of a milestone that is held open');
     if (shots) await dialog.screenshot({ path: `${shots}/milestone-refused.png` });
 
@@ -337,12 +339,23 @@ test('a milestone that is reached is congratulated on once: in one of two window
   writeFileSync(cheered, file('E2E ms cheer', ['status: doing', `includes: [cascade.nvim/${slug}]`]));
   const shots = process.env['W16_SHOTS'];
   try {
-    const problems = await pair(page, '/#view=stats');
     const other = await context.newPage();
-    const otherProblems = await pair(other, '/#view=stats');
-    // both know the milestone as not reached: the tile shows it, and the first look is kept
-    for (const p of [page, other]) await expect(p.locator('[data-milestone="cascade.nvim/e2e-ms-cheer"]')).toHaveAttribute('data-state', 'open');
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('tasks-desktop.milestones-reached')), { timeout: 15_000 }).not.toBeNull();
+    // what each window was told of the milestone; in the list nothing but the congratulation asks for the milestones
+    const heard = new Map<Page, string[]>([page, other].map((p) => [p, []]));
+    for (const [p, states] of heard) {
+      p.on('response', (r) => {
+        if (new URL(r.url()).pathname !== '/api/tasks/milestones' || r.status() !== 200) return;
+        void r.json().then(
+          (doc: { items: { id: string; status: string }[] }) => states.push(doc.items.find((m) => m.id === 'cascade.nvim/e2e-ms-cheer')?.status ?? 'none'),
+          () => undefined,
+        );
+      });
+    }
+    const last = () => [...heard.values()].map((states) => states.at(-1));
+    const problems = await pair(page, '/#view=list');
+    const otherProblems = await pair(other, '/#view=list');
+    // both looked while the milestone was not reached
+    await expect.poll(last, { timeout: 15_000 }).toEqual(['doing', 'doing']);
     const words = (p: Page) => p.locator('[data-milestone-reached] [role="status"]');
     await expect(words(page)).toBeEmpty();
 
@@ -358,11 +371,11 @@ test('a milestone that is reached is congratulated on once: in one of two window
     );
     expect(answer.status, answer.text).toBe(200);
     expect(answer.text).toContain('milestones_reached');
-    for (const p of [page, other]) await expect(p.locator('[data-milestone="cascade.nvim/e2e-ms-cheer"]')).toHaveAttribute('data-state', 'reached', { timeout: 15_000 });
+    await expect.poll(last, { timeout: 15_000 }).toEqual(['done', 'done']);
     const told = async (): Promise<number> => (await Promise.all([page, other].map((p) => words(p).textContent()))).filter((x) => x?.includes('E2E ms cheer')).length;
     await expect.poll(told, { timeout: 15_000 }).toBe(1);
-    // time for the look of the other window: it stays at one
-    await page.waitForTimeout(3000);
+    // both have looked: it stays at one
+    await page.waitForTimeout(500);
     expect(await told()).toBe(1);
 
     const winner = (await words(page).textContent())?.includes('E2E ms cheer') ? page : other;
@@ -375,6 +388,7 @@ test('a milestone that is reached is congratulated on once: in one of two window
     await winner.emulateMedia({ colorScheme: 'light' });
     await winner.setViewportSize({ width: 390, height: 800 });
     if (shots) await winner.screenshot({ path: `${shots}/milestone-cheer-narrow.png` });
+    // no view that loads on demand was opened here: the dialog brings the words of the views with it
     const cheer = winner.getByRole('region', { name: 'Milestones reached' });
     await cheer.getByRole('button', { name: 'Show E2E ms cheer' }).click();
     const dialog = winner.getByRole('dialog', { name: 'E2E ms cheer' });
@@ -385,11 +399,11 @@ test('a milestone that is reached is congratulated on once: in one of two window
     await expect(words(winner)).toBeEmpty();
 
     // a reload has nothing to say
-    const looked = winner.waitForResponse((r) => new URL(r.url()).pathname === '/api/tasks/milestones' && r.request().method() === 'GET');
+    const looks = heard.get(winner)!.length;
     await winner.reload();
-    await looked;
     await expect(winner.getByRole('menubar')).toBeVisible();
-    await winner.waitForTimeout(3000);
+    await expect.poll(() => heard.get(winner)!.length, { timeout: 15_000 }).toBeGreaterThan(looks);
+    await winner.waitForTimeout(500);
     await expect(words(winner)).toBeEmpty();
     expect([...problems, ...otherProblems]).toEqual([]);
   } finally {

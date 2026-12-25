@@ -110,6 +110,20 @@ describe('a new milestone', () => {
     expect(m.hub.milestonesQueries.length).toBeGreaterThan(asked);
   });
 
+  it('stands open once it is made, with the button to change it', async () => {
+    const { m, root } = await show();
+    root.querySelector<HTMLElement>('[data-milestone-new]')!.click();
+    await settle();
+    type(field<HTMLInputElement>(root, 'title'), 'Secnd release');
+    m.hub.milestoneDocs.set('pub/secnd-release', { milestone: { ...release(), id: 'pub/secnd-release', title: 'Secnd release' }, body: '', members: [], history: [], overlaps: [] });
+    m.hub.next_ops = { kind: 'tasks.result', schema: 1, ok: true, results: [{ n: 1, op: 'milestone_new', ok: true, outcome: 'done', id: 'pub/secnd-release', changed_ids: ['pub/secnd-release'] }] } as never;
+    await send(root);
+    const dialog = root.querySelector<HTMLDialogElement>('[data-milestone-dialog]')!;
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector('h2')!.textContent).toBe('Secnd release');
+    expect(dialog.querySelector('[data-milestone-edit]')).not.toBeNull();
+  });
+
   it('says what the engine refuses at the members, and keeps what was typed', async () => {
     const { m, root } = await show();
     root.querySelector<HTMLElement>('[data-milestone-new]')!.click();
@@ -169,7 +183,7 @@ describe('a milestone that is there', () => {
     dialog.querySelector<HTMLElement>('[data-milestone-reach]')!.click();
     await settle();
     expect(ops(m)).toEqual([{ op: 'milestone_set', id: 'pub/release', patch: { status: 'done' }, if_match: 'm1' }]);
-    expect(dialog.querySelector('[data-milestone-refused]')!.textContent).toMatch(/still has 1 member that is not done: Gone one/);
+    expect(dialog.querySelector('[data-milestone-refused]')!.textContent).toMatch(/^\s*⚠\s+Not saved: "Release" still has 1 member that is not done: Gone one/);
   });
 
   it('offers nothing to change where the engine does not write milestones', async () => {
