@@ -81,6 +81,21 @@ struct Looked {
     text: Result<Text, Why>,
 }
 
+/// Whether a remote of the repo in `folder` is a repository of the work: a clone or a worktree of one under another
+/// name. When git does not say it, the answer is yes.
+async fn of_work(tools: &dyn Tools, folder: &Path) -> bool {
+    let args = ["config", "--get-regexp", r"^remote\..*\.url$"];
+    match tools.ask(Tool::Git, &args, folder).await {
+        Ok(said) if said.code == Some(0) => said.stdout.lines().any(|line| {
+            let url = line.split_once(' ').map_or(line, |(_, url)| url);
+            crate::vault_sync::of_tricentis(Path::new(""), url)
+        }),
+        // No remote at all.
+        Ok(said) => said.code != Some(1),
+        Err(_) => true,
+    }
+}
+
 /// Whether git tracks `real` in the repo in `folder`. Without git, or when it does not answer: no. What is not tracked
 /// is ignored or was never meant to be shared; `core.fsmonitor` is off, since a repo may name a program there.
 async fn tracked(tools: &dyn Tools, folder: &Path, real: &str) -> bool {
@@ -134,12 +149,14 @@ async fn look(st: &Shared, asked: &Asked) -> Vec<Looked> {
     .unwrap_or_default();
     for one in &mut found {
         if let Ok(text) = &one.text {
-            let known = match &tools {
-                Some(tools) => tracked(&**tools, &root.join(&one.repo), &text.real).await,
-                None => false,
+            let folder = root.join(&one.repo);
+            let refused = match &tools {
+                Some(tools) if of_work(&**tools, &folder).await => Some(Why::Work),
+                Some(tools) if tracked(&**tools, &folder, &text.real).await => None,
+                Some(_) | None => Some(Why::Untracked),
             };
-            if !known {
-                one.text = Err(Why::Untracked);
+            if let Some(why) = refused {
+                one.text = Err(why);
             }
         }
     }

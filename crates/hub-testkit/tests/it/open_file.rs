@@ -2704,6 +2704,56 @@ async fn a_file_that_changed_since_it_was_shown_or_may_not_go_stops_the_hand_ove
 }
 
 #[tokio::test]
+async fn nothing_of_a_repo_of_the_work_goes_to_any_model() {
+    let fake = intake(Ok(code_job("running")));
+    let r = code_rig("code-work", &fake).await;
+    // One by its folder, one a clone under another name, one a clone of something else.
+    for (repo, url) in [
+        ("Some-Tricentis", "https://example.invalid/me/x.git"),
+        (
+            "plain-name",
+            "https://example.invalid/me/Tricentis-Vault.git",
+        ),
+        ("beta-tools", "https://example.invalid/me/beta-tools.git"),
+    ] {
+        let dir = r._base.join("repos").join(repo);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.md"), "text\n").unwrap();
+        crate::vault_sync::git(&dir, &["init", "--quiet"]);
+        crate::vault_sync::git(&dir, &["remote", "add", "server", url]);
+        crate::vault_sync::git(&dir, &["add", "."]);
+    }
+    std::fs::write(
+        r.vault.join(".fake-task-refs"),
+        "Some-Tricentis/a.md\nplain-name/a.md\nbeta-tools/a.md\n",
+    )
+    .unwrap();
+    let ask = r#"{"id":"alpha.nvim/t1"}"#;
+    let (status, doc) = post(&r, "/api/tasks/agent_files", ask, true).await;
+    assert_eq!(status, 200, "{doc}");
+    let whys: Vec<&str> = doc["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["why"].as_str().unwrap_or("ok"))
+        .collect();
+    assert_eq!(whys, ["work", "work", "ok"], "{doc}");
+    let sha = doc["files"][2]["sha256"].as_str().unwrap();
+    for repo in ["Some-Tricentis", "plain-name"] {
+        let body = format!(
+            r#"{{"id":"alpha.nvim/t1","model":"qwen3:8b","files":[{{"repo":"{repo}","file":"a.md","sha256":"{sha}"}}]}}"#
+        );
+        let (status, doc) = post(&r, "/api/tasks/agent_code", &body, true).await;
+        assert_eq!(
+            (status, doc["error"]["code"].as_str()),
+            (409, Some("file_refused")),
+            "{repo}: {doc}"
+        );
+    }
+    assert!(fake.jobs.lock().unwrap().is_empty(), "nothing was sent");
+}
+
+#[tokio::test]
 async fn a_job_with_text_of_a_repo_is_put_away_when_the_person_closes_it() {
     let fake = intake(Ok(code_job("running")));
     let r = code_rig("code-drop", &fake).await;
