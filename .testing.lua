@@ -778,6 +778,41 @@ return {
           AI_DESKTOP_CONFIG_DIR = "${temp}/ai-desktop",
         },
       },
+      -- The same shell as a desktop sheet drives it (TESTS/sheets/learning-paths-a11y.sheet.lua), through what a screen
+      -- reader gets: a vault with a button to the learning path (tools/sheet-uia-vault.mjs), its own port, and the page in
+      -- English on a machine of any language, since the steps go by name.
+      ["uia-window"] = {
+        build = {
+          { "pnpm", "--dir", "ui", "build" },
+          { "cargo", "build", "-p", "tasks-hub", "-p", "tasks-app", "--locked" },
+        },
+        prepare = { "node", "tools/sheet-uia-vault.mjs", "${temp}" },
+        run = { cargo_target .. "/debug/tasks-app" .. exe },
+        window = "Tasks",
+        window_ms = 60000,
+        env = {
+          TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
+          TASKS_DESKTOP_PORT = "47397",
+          TASKS_DESKTOP_ALONE_SECS = "5",
+          TASKS_DESKTOP_NO_LAUNCH = "1",
+          TASKS_DESKTOP_NO_LOGIN_SYNC = "1",
+          WEBVIEW2_USER_DATA_FOLDER = "${temp}/webview",
+          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--lang=en-US",
+          TASKS_VAULT = "${temp}/vault",
+          TASKS_MARKER_DOCS = "",
+          TASKS_EXTRA_AREAS = "",
+          TASKS_LISTS_FILE = "${temp}/lists.json",
+          TASKS_FRECENCY_FILE = "${temp}/frecency.json",
+          TASKS_LINKS = "",
+          TASKS_TRUST_VAULT_LINT = "",
+          TASKS_DESKTOP_TAILNET = "",
+          NVIM_CONFIG_DIR = "",
+          TASKS_DESKTOP_NO_GH = "1",
+          TASKS_DESKTOP_EDITOR_LOG = "${temp}/editor.log",
+          APPKIT_FAMILY_DIR = "${temp}/family",
+          AI_DESKTOP_CONFIG_DIR = "${temp}/ai-desktop",
+        },
+      },
     },
   },
 }

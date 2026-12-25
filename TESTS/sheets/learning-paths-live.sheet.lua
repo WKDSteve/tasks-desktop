@@ -4,7 +4,8 @@
 -- their reason, a change by another program kept, promote and the task finished as seen, shots in both themes),
 -- ui/e2e (paths.spec.ts: real hub and engine, axe, a finger by touch events, the keys, a note, the focus after a write),
 -- ui/e2e-web (paths.spec.ts: the web variant), ui/src/views/PathsView.dom.test.ts (ticking fast, a draft kept on a new
--- read, the focus after Escape and Save, markHidden, folding by name) and ui/src/lib/paths.test.ts. Only on a private
+-- read, the focus after Escape and Save, markHidden, folding by name), ui/src/lib/paths.test.ts and
+-- TESTS/sheets/learning-paths-a11y.sheet.lua (the names, states and the focus a screen reader gets in the real window). Only on a private
 -- machine: the installed app is not for the workstation. A test vault with a path like "Lua lernen" (concept 11.3)
 -- under <area>/ROADMAP/paths/.
 --   testing sheets step learning-paths-live
@@ -27,9 +28,9 @@ return {
         .. " is still being read') get in the way? If it does, note it as a task.",
     },
     {
-      ask = "With NVDA or Narrator: a mark names the point, its state and what a click does; folding says"
-        .. " expanded/collapsed; after Escape, Cancel or Save in a note or reason field the focus is read on 'More' of"
-        .. " that point? (how it sounds, not only the names)",
+      ask = "With NVDA or Narrator, only how it sounds (the names, expanded/collapsed and the focus are checked by the"
+        .. " sheet learning-paths-a11y): ticking, folding and closing a note are read in an order and at a length one can"
+        .. " follow, nothing twice?",
     },
     {
       ask = "On a phone or tablet (web variant or the hub in its browser): mark, menu and folding are easy to hit with"
