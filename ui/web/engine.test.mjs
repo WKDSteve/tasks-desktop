@@ -172,6 +172,16 @@ test('every read method answers a document of the engine, not an error', async (
   }
 });
 
+test('the activity by session says that it has no git to read, and still gives the totals', async () => {
+  // not compared with nvim: its vault of the test is a checkout with commits, the page reads a folder without git
+  const e = await engine();
+  const doc = decode(e.call('activity', '{"params":{"since":"2025-06-01","until":"2026-12-31","by":"session"}}', { root: ROOT }));
+  assert.equal(doc.kind, 'tasks.activity');
+  assert.equal(doc.unavailable, 'no_git');
+  assert.deepEqual(doc.sessions, []);
+  assert.ok(doc.total.created > 0, 'the totals come from the files');
+});
+
 test('every read method answers as nvim does on the same commit', { skip: NEEDS_NVIM }, async (t) => {
   const nvim = nvimCaller(t, 'compare', () => fixture);
   const e = await engine();

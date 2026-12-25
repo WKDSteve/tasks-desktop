@@ -18,6 +18,7 @@ export type TasksExport =
   | TaskDocument
   | AgentAnswer
   | Next
+  | WorkOrder
   | Areas
   | ReleaseState
   | Finished
@@ -34,6 +35,7 @@ export type TasksExport =
   | MeetingParse
   | Contacts
   | ContactDocument
+  | ChaptersDocument
   | ContactsExport
   | TimeEntries
   | TimeStats
@@ -307,6 +309,84 @@ export type Snapshot = Head & {
     status?: "planning" | "doing" | "parked" | "done";
     areas: string[];
     target?: string;
+    /**
+     * Capability `project_includes`: the projects this one is the overview of, in the order of its file; only when it names some.
+     *
+     * @minItems 1
+     */
+    includes?: [
+      {
+        id: string;
+        /**
+         * `unknown`: no project of that id, open or finished; then only `id` is there.
+         */
+        kind: "project" | "unknown";
+        title?: string;
+        /**
+         * `done` for a finished project, which is not in `projects`.
+         */
+        status?: "planning" | "doing" | "parked" | "done";
+        /**
+         * The learning paths of it and of every project below it, open and finished, each once; only when there are some.
+         */
+        paths_total?: number;
+        /**
+         * The finished ones; with `paths_total`.
+         */
+        paths_done?: number;
+        /**
+         * Their mean progress (a finished one counts 100 %); with `paths_total`.
+         */
+        paths_percent?: number;
+      },
+      ...{
+        id: string;
+        /**
+         * `unknown`: no project of that id, open or finished; then only `id` is there.
+         */
+        kind: "project" | "unknown";
+        title?: string;
+        /**
+         * `done` for a finished project, which is not in `projects`.
+         */
+        status?: "planning" | "doing" | "parked" | "done";
+        /**
+         * The learning paths of it and of every project below it, open and finished, each once; only when there are some.
+         */
+        paths_total?: number;
+        /**
+         * The finished ones; with `paths_total`.
+         */
+        paths_done?: number;
+        /**
+         * Their mean progress (a finished one counts 100 %); with `paths_total`.
+         */
+        paths_percent?: number;
+      }[]
+    ];
+    /**
+     * Capability `project_includes`: the learning paths of an overview project together with those of everything below it; `rollup` keeps counting its own only. Absent without `includes` or without any path.
+     */
+    with_included?: {
+      /**
+       * The learning paths of it and of every project below it, open and finished, each once; only when there are some.
+       */
+      paths_total: number;
+      /**
+       * The finished ones; with `paths_total`.
+       */
+      paths_done: number;
+      /**
+       * Their mean progress (a finished one counts 100 %); with `paths_total`.
+       */
+      paths_percent: number;
+    };
+    /**
+     * Capability `project_includes`: the projects whose `includes` names this one, sorted; only when there are some.
+     *
+     * @minItems 1
+     */
+    included_by?: [string, ...string[]];
     /**
      * Capability `project_kind`: a project of learning paths (a curriculum); absent for a project of work.
      */
@@ -905,6 +985,63 @@ export type Next = Head & {
   incomplete: string[];
 };
 /**
+ * tasks.work_order: the open tasks of an area in the order to work through them, and apart what cannot be started. Computed, stored nowhere; a place set by hand is the `order` of a task (`reorder`). Capability `work_order`.
+ */
+export type WorkOrder = Head & {
+  kind: "tasks.work_order";
+  digest: Digest;
+  /**
+   * The area or area group of the request.
+   */
+  area: string;
+  /**
+   * `default`: priority, the place set by hand, due date, value per effort, effort. `quick`: value per effort, effort, priority.
+   */
+  variant: "default" | "quick";
+  /**
+   * The plan whose tasks (and what they wait for) go first, when the request named one.
+   */
+  first_plan?: string;
+  /**
+   * Only the entries of this actor, when the request named one; `held` stays whole.
+   */
+  actor?: "cdx" | "me" | "pair" | "none";
+  /**
+   * In working order: no task before one it waits for or should come after.
+   */
+  entries: {
+    id: string;
+    /**
+     * The figures that decided, who it is for and who has claimed it, in one line.
+     */
+    why: string;
+    /**
+     * Who it is for; absent when the task does not say.
+     */
+    actor?: "cdx" | "me" | "pair";
+    /**
+     * Who holds a valid claim on it.
+     */
+    claimed_by?: string;
+  }[];
+  /**
+   * What cannot be started, by id.
+   */
+  held: {
+    id: string;
+    /**
+     * `external`: waits for a task outside the area; `start`: its day has not come; `blocked`: waits for another held task.
+     */
+    code: "cycle" | "parked" | "decision" | "unknown_status" | "unknown_blocker" | "external" | "start" | "blocked";
+    why: string;
+    /**
+     * With `unknown_blocker`, `external` and `blocked`: the ids it waits for.
+     */
+    waits_for?: string[];
+  }[];
+  incomplete: string[];
+};
+/**
  * tasks.areas: the areas of the vault with their open counts.
  */
 export type Areas = Head & {
@@ -1019,11 +1156,11 @@ export type Activity = Head & {
    */
   sessions?: ActivitySession[];
   /**
-   * `by: session` only: the history was longer than what is read; the oldest sessions are missing.
+   * `by: session` or `commits: true` only: the history was longer than what is read; the oldest commits are missing.
    */
   truncated?: boolean;
   /**
-   * `by: session` only: why there is no history to read.
+   * `by: session` or `commits: true` only: why there is no history to read.
    */
   unavailable?: "no_git" | "no_repository" | "git_failed";
   /**
@@ -1372,6 +1509,47 @@ export type ContactDocument = Head & {
    * More meetings than the list holds.
    */
   history_truncated?: true;
+};
+/**
+ * tasks.chapters: the video and sound files below `assets/` of a task, plan, project, path, meeting, contact or checklist entry, each with its chapters from `<name>.chapters.vtt` (WebVTT) beside it. Capability `chapters`.
+ */
+export type ChaptersDocument = Head & {
+  kind: "tasks.chapters";
+  rev: Rev;
+  digest: Digest;
+  id: string;
+  /**
+   * At most 100, by name.
+   */
+  recordings: {
+    /**
+     * The recording, relative to the folder of its file.
+     */
+    asset: string;
+    /**
+     * Its chapters file, there or not. Two recordings that differ only in their ending share one.
+     */
+    file: string;
+    /**
+     * The version of a file: `sha256:` and 16 hex digits of the hash of its bytes.
+     */
+    etag?: string;
+    /**
+     * By start, at most 500.
+     */
+    chapters: Chapter[];
+    /**
+     * What the file holds and the chapters do not say as written: a write of the chapters loses it and has no inverse.
+     */
+    problems: {
+      code: "bad-header" | "bad-cue" | "order" | "overlap" | "too-many";
+      line: number;
+    }[];
+  }[];
+  /**
+   * There are more than 100 recordings.
+   */
+  recordings_truncated?: true;
 };
 /**
  * tasks.contacts_export: the valid contacts of the vault (or of an area or group, a tag, an organisation) as one vCard or CSV text, by id, as `tasks contacts export` writes it: a CSV cell that starts like a spreadsheet formula gets a leading `'` unless `raw`. The text holds the mail addresses and numbers of third parties: a reader saves it for the person and never logs it. Capability `contacts_export`.
@@ -3113,6 +3291,22 @@ export interface ActivitySession {
   commits: number;
   created: number;
   finished: number;
+  /**
+   * The tasks made in the session (capability `activity_session_ids`), as `<area>/<slug>` where the commit put the file: a task moved or renamed since then has another id now. Each once, so there may be fewer than `created` counts; a file whose name is no slug is counted and not named.
+   *
+   * @maxItems 200
+   */
+  created_ids?: string[];
+  /**
+   * The same for the tasks finished in the session.
+   *
+   * @maxItems 200
+   */
+  finished_ids?: string[];
+  /**
+   * One of the two lists was cut at 200; the counts were not.
+   */
+  ids_truncated?: true;
 }
 /**
  * One day, or one week from Monday to Sunday cut to the window, of `tasks.activity` (or the sum of the window, `total`). `created` counts the tasks, open or finished, whose `created` is a day of the row; `finished` the tasks whose Backlog file names a day of the row.
@@ -3140,6 +3334,10 @@ export interface ActivityRow {
    */
   effort_days_new: number;
   new_without_effort: number;
+  /**
+   * The commits of the vault in the row, by the day of each commit on the clock of the machine of the engine (capability `activity_commits`): in every row and `total` with `commits: true`, in `total` with `by: session`; absent otherwise and when there is no history to read.
+   */
+  commits?: number;
   /**
    * The lead time of the finished tasks, whole days from `created` to the day in the name of the Backlog file. `missing` counts the finished tasks without a `created` day or with one after that day (never estimated); `median` and `p90` (nearest rank) are absent when `count` is 0.
    */
@@ -3406,6 +3604,20 @@ export interface ContactEntry {
   etag?: Etag;
   valid: boolean;
   problems: Problem[];
+}
+/**
+ * A named stretch of a recording, in whole milliseconds.
+ */
+export interface Chapter {
+  start_ms: number;
+  /**
+   * Absent: up to the end of the recording.
+   */
+  end_ms?: number;
+  /**
+   * Untrusted text, one line.
+   */
+  title: string;
 }
 export interface TimeTypeInfo {
   name: string;
@@ -4506,6 +4718,7 @@ export interface ResultEntry {
     | "meeting_attend"
     | "meeting_followups"
     | "board_save"
+    | "chapters_set"
     | "path_new"
     | "path_set"
     | "path_close"
@@ -4611,6 +4824,38 @@ export interface ResultEntry {
     xp?: number;
   };
   affected?: TimeTypesAffected;
+  /**
+   * `time_log`: the entry it began, as it is written, and the running one it ended (capability `time_log_entry`). A dry run says the same with nothing written: the preview of a line.
+   */
+  logged?: {
+    /**
+     * The time after rounding to the quarter hour.
+     */
+    start: string;
+    /**
+     * Absent for an open entry (`open`).
+     */
+    end?: string;
+    /**
+     * The entry has no end yet; absent otherwise.
+     */
+    open?: true;
+    type: TimeType;
+    /**
+     * May be empty (`Pause`).
+     */
+    title: string;
+    tags: string[];
+    /**
+     * The entry that ran and ends now where the new one begins; absent when none ran.
+     */
+    ended?: {
+      start: string;
+      end: string;
+      type: TimeType;
+      title: string;
+    };
+  };
   /**
    * `time_add`, `time_set` with `point`: the learning point the entry names now (capability `time_point`). `changed`: the point got its key by this operation (a dry run: would get it), so the path file changed too and `changed_ids` names the path.
    */
@@ -4743,6 +4988,23 @@ export interface ResultEntry {
     links: number;
     files: number;
   };
+  /**
+   * `move_area`, `done`, `reopen` and `attach`: the files of other tasks this operation wrote to (a changed id, a mended link), each with its version before and after. A caller that holds `etag_before` of such a task may send `etag_after` in the next request; within one request the engine does so itself (capability `move_versions`; only when there were some).
+   *
+   * @minItems 1
+   */
+  versions?: [
+    {
+      id: string;
+      etag_before: Etag;
+      etag_after: Etag;
+    },
+    ...{
+      id: string;
+      etag_before: Etag;
+      etag_after: Etag;
+    }[]
+  ];
   /**
    * The milestones this operation reached: their last member was finished by it (capability `milestones`; only when there is one).
    */
@@ -4955,7 +5217,18 @@ export interface Inverse {
     | "entry_move"
     | "entry_relist"
     | "entry_from_item"
-    | "entry_to_item";
+    | "entry_to_item"
+    | "chapters_set";
+  /**
+   * `chapters_set`: the recording (capability `chapters`).
+   */
+  asset?: string;
+  /**
+   * `chapters_set`: the chapters there were (capability `chapters`); an empty list when there was no file.
+   */
+  chapters?: {
+    list: Chapter[];
+  };
   /**
    * `time_add` as the inverse of `time_remove`: the calendar entry as it was, with where it came from (capability `time_ops`); `id` is its day. `extra` and `unknown_type` are what the engine does not know of it (capability `time_restore`): send them back as they are.
    */
@@ -5129,6 +5402,10 @@ export interface Inverse {
    * `reorder`, `entry_move`: the task or entry to go right before (capability `entry_order` for an entry).
    */
   before?: string;
+  /**
+   * `reorder`: the list the caller moved in, for the tasks the move has to number (capability `reorder_basis`). `plan` (the default): the order of the plan; `work_order`: the order `tasks.work_order` lists them.
+   */
+  basis?: "plan" | "work_order";
   /**
    * `time_remove` as the inverse of `time_log`: the entry that `time_log` ended (its place in the day) and the end it had, or `open` (capability `time_log`). Send it back as it is.
    */

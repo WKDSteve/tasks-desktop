@@ -681,6 +681,17 @@ circle is refused. `tasks path <id>` shows each requirement and what the path wa
 projects` and the generated overview of a project add `waits for <id>` (hard) or `builds on <id> (not finished)`
 (soft); `check` reports `requires-unknown` and `requires-cycle`.
 
+**A project that is the overview of others.** `tasks set <id> "includes=[a/b,c/d]"` writes `includes:` into the file of
+the overview project; the projects it names stay unchanged, may be part of several overviews and may include others
+themselves. Only projects of the vault are taken (open or finished), a circle is refused, an empty value removes the
+list. `tasks projects` then counts the learning paths of everything below the overview too, each path once, and says
+`includes <ids>` in its line and `part of <ids>` in the lines of its parts. The generated overview (`projects --of=<id>`)
+has a table of the sub-projects (status, learning paths, progress) beside its own paths and their sum; it renews itself
+when a path or a project below changes. The overview is not finished while a sub-project is open (a parked one does not
+hold it). `check` reports `project-includes-unknown` and `project-includes-cycle`. It says nothing about the order:
+that is `requires`. `learn next` and `path` do not read it, and the
+snapshot of the contract carries it (capability `project_includes`).
+
 A point of the draft marked `{promote …}` (`- [ ] Exercise {#key} {promote effort=S tags=a,b after=<id>}`; fields
 `area`, `tags`, `after`, `effort`, `actor`, `xp`, all optional, values without blanks) is made a task while the path is
 written: the path then shows `→ <id>` where the mark was, the task's summary is the point's text. Every mark is judged
@@ -902,6 +913,16 @@ missing, `unchecked`: no checkout of the repository), the tag that fulfils it an
 `$REPOS_DIR/<repo>` (or `--repos-dir`), read once per repository. `--format=json` is the `tasks.release_state` document.
 `tasks check` says `release-due` (hint) and `release-missing` (warning, an exact tag missing 7 days after the finish day).
 
+### `tasks release-notes <repo>@<vX.Y.Z> [--format=tsv|json] [--repos-dir=path]`
+
+What is in a release (headless only): the open and finished tasks whose `commits=` lie between the release tag before
+and this one, then the plans and projects whose `release:` names the tag. The first line says since which tag; for the
+first release it is the whole history. "Before" is the highest earlier version the tag has in its history, so a fix release on
+an old branch is compared with its own line. The range comes from the checkout `$REPOS_DIR/<repo>` (or `--repos-dir`).
+
+Without a checkout or the tag it ends with exit 2 and the reason, never with an empty list; exit 1 means a file of the
+vault could not be read and the list may be short. `--format=json` follows `schemas/tasks-release-notes/1`.
+
 ### `tasks merge <target-id> <id>...` and `tasks merge --new=<area> "<title>" <id>...`
 
 Folds acceptance tasks (hand tests, tag `needs-live-test`) into one collection round, the rules of `TOOLS/abnahme-merge`
@@ -1060,7 +1081,8 @@ worktree sees the claim; without git in the vault root), never the task file or 
 claim is taken over. `--force --note=<why>` passes a claim of somebody else. `set`, `done`, `attach` and `folderize` take
 `--by`, `--force` and `--note`; `next` takes `--by` and leaves out what others work on. `show` prints `claim: <by> since ... until ...`.
 `unclaim` is the verb for giving back (`release <key>` belongs to the parked tasks). `list --claimed=own|foreign|none` lists the tasks by
-their claim, and the dashboard marks a claimed line (`[claim: mine]`, `[claim: <who>]`). Details: [ENGINE.md](ENGINE.md#claims).
+their claim, and the dashboard marks a claimed line (`[claim: mine]`, `[claim: <who>]`). A vault with a `claims.json`
+(`{ "schema": 1, "share": "origin" }`) shares its claims with other machines through git. Details: [ENGINE.md](ENGINE.md#claims).
 
 ### Headless: `busy` (who writes in a repository now)
 
@@ -1080,7 +1102,7 @@ only reads, and fetches nothing without `--fetch`. One line per finding, tab-sep
 
 The last line is `busy <repo> …` (exit 1) or `free <repo>` (exit 0); a repository that is not there is exit 2. A session
 that works in the main checkout and commits nothing shows only by its uncommitted changes there; a claim on another
-machine is not seen (claims live on this one).
+machine is seen when the vault shares its claims (`claims.json`, [ENGINE.md](ENGINE.md#claims)), with `--fetch` as of now.
 
 ### Headless: `agent-brief` (the brief for an AI agent)
 
@@ -1351,6 +1373,17 @@ contract: `tasks.learn_next`, `tasks.learn_notes`, `tasks.competences`, [CONTRAC
   whose label starts with `Nachweis:`, `Aufgabe:` or `Ergebnis:`; `{for=t4}` (or `{for=p3.5}`) on such a point names
   the stage of the competence scale it proves. `--competence` keeps the paths that serve it, `--done` adds the
   finished paths.
+- `tasks learn export --to=<folder> [--area=a,b] [--paths=id,id] [--remove=word,word] [--dry-run]`: the study time
+  (`<area>/STUDY/`) and the learning paths, open and finished, with the files of their folders, and the
+  competences, as a vault of its own in an empty folder. The vault it is taken from stays as it is.
+  - A link that leads out of the export becomes its label; `project`, `target`, `requires` and the `path=` of a study
+    entry go when what they name is not part of it. A point that was promoted to a task gets the points of the task back.
+  - Cases never go along: `sap-<n>`, `cs-<n>`, `CS<n>`, `INC<n>` and a bare number of 6 to 10 digits (no date, no SAP note,
+    not in a web address) become `(removed)`. A path or a file with a case in its name, and a text file with one in it,
+    stay behind. `--remove=SWAT,Contoso` takes more words, with a ticket number behind them (`SWAT-5797`).
+  - Output: `left-out <kind> <file> <what> <count>` for each thing left out, `mentioned <prefix>-… <count>` for what only
+    looks like a ticket and stays, `not-looked-into` for pictures. No rule knows a customer by name: run it with
+    `--dry-run` first, and read the export before you pass it on.
 - `tasks learn history [<area>] [--since=…] [--until=…] [--step=day|week|month] [--paths=id,id]`: what the series of the
   learning figures says: per step the points learned, seen, dropped, the XP, hours and learning days, and the streak
   of learning days (`--format=json` adds per path the day each level was reached and each reward granted, the pace
@@ -1435,6 +1468,35 @@ in the editor:
 
 Every write goes through the write door (`time_add`, `time_set`). Changing and removing an entry, the figures and the
 calendar files are headless ([`tasks time`](#headless-time)); in the editor the day file is a Markdown file like any other.
+
+### `:Tasks activity [week|month|<from> [<to>]]`
+
+What happened in a period, in a float: per day the tasks made and finished, the balance, the effort of both in days and the
+lead time (median and p90, in days) with the sum below, then the sessions (runs of commits of the vault with their commits
+and the tasks they made and finished). The figures are those of `tasks activity` (`--by=day`, `--by=session`).
+
+- `week` (the default, from Monday) and `month` are those of today; `<from> [<to>]` is any window, a day written `YYYY-MM-DD`,
+  `today`, `<n>d` or `<n>w` (days or weeks ago), `<to>` today by default. More than 31 days have a row per week.
+- `p` turns to the period before, `n` to the one after (the week, the month, or as many days again); `q`, `<Esc>` or
+  leaving the window closes it.
+- `--gap=<minutes>` is the pause that ends a session (30 to 240, default 60), `--area=` narrows to an area or a group.
+
+A vault that is no git repository has the figures but no sessions, and the float says so.
+
+### `:Tasks order <area>|all`
+
+The open tasks in the order to work through them, in a float: one line per task with its title and the reason, then what
+is not ordered and why. It is the order of `tasks order` ([the rules](ENGINE.md#working-order-tasks-order-area)), computed
+from the files each time and stored nowhere.
+
+- `<CR>` opens the task under the cursor.
+- `J` and `K` move it down and up by one line. That writes the field `order` (the first move among tasks without one also
+  numbers those before it), so the place stays in every later order. A move past a task of another priority, status or
+  stage is refused with the reason: change the priority or the dependency instead.
+- `v` switches between `default` and `quick` (value per effort first, without the places set by hand), `r` reads the files
+  again; `q`, `<Esc>` or leaving the window closes it.
+- `--variant=quick`, `--first-plan=<area>/<plan>` (that plan and what it waits for first) and `--actor=cdx|me|pair|none`
+  (only the lines of that actor) are those of the command line.
 
 ### `:Tasks checklist [<list>]`, `checklist new`, `checklist add`
 

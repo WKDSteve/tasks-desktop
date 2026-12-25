@@ -101,6 +101,13 @@ commands:
                                           on): per step points learned, seen, dropped, XP, hours and learning days,
                                           and the streak of learning days; --format=json adds per path the day each
                                           level was reached and each reward granted, the pace and the forecast
+  learn export --to=<folder> [--area=a,b] [--paths=id,id] [--remove=word,word] [--dry-run]
+                                          the study time and the learning paths (open and finished) with their files
+                                          as a vault of its own in an empty folder; the vault stays as it is. Cases
+                                          (sap-/cs-<n>, CS<n>, INC<n>, a bare number of 6 to 10 digits) become
+                                          (removed), --remove takes more words (a customer, SWAT for SWAT-5797); a
+                                          link out of the export becomes its label. left-out names each, mentioned
+                                          counts what only looks like a ticket and stays; read it before you pass it on
   competences [<area>] [--format=tsv|json]
                                           the competences (<area>/ROADMAP/competences/<slug>.md): id, stage in
                                           theory (T) and practice (P), targets in 12 and 24 months, the learning
@@ -221,10 +228,13 @@ commands:
                                           the figures of today)
   projects [<area>]                       the project files: id, status, location, title, plans finished/all, tasks
                                           finished/all, days still open, learning paths finished/all and their mean
-                                          progress (paths 1/4 40 %)
+                                          progress (paths 1/4 40 %); an overview project (set <id>
+                                          "includes=[a/b,c/d]") counts the paths of the projects it includes too,
+                                          and the line says "includes ..." or "part of ..."
   projects --of=<id>                      print the overview table of one project (add --write=<file> to put it into a block)
-  order <area> [--variant=default|quick] [--first-plan=<area>/<plan>] [--format=json]   the open tasks in working
-                                          order (edges first, then prio or value per effort); what an agent cannot start is listed apart
+  order <area> [--variant=default|quick] [--first-plan=<area>/<plan>] [--actor=cdx|me|pair|none] [--format=json]
+                                          the open tasks in working order (edges first, then prio, the place set by hand,
+                                          value per effort); what cannot be started is listed apart with the reason
   estimate [<area>] [--for=<id>] [filters as for list]   sums of effort and value, what is missing, quick wins
   list|plan|estimate @<name> [more options]   run a named list (see `lists`); options you give override its own
   lists [save <name>|delete <name>|rename <old> <new>|show <name>] [filters] [--sort=] [--area=] [--desc=]
@@ -285,10 +295,11 @@ commands:
                                           pull.rebase=true. Lines pre-rebase|post-merge<TAB><state><TAB><file> and
                                           pull.rebase<TAB>...; status exits 1 unless all three hooks are installed
                                           and a pull rebases
-  activity [<area>] [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--by=day|week|session] [--gap=60] [--format=tsv|json]
+  activity [<area>] [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--by=day|week|session] [--gap=60] [--commits] [--format=tsv|json]
                                           tasks made and finished per day or week (a week from Monday), the balance
                                           (finished minus made), the effort of both and the lead time (median, p90,
-                                          days; tasks without created counted, not guessed); default: last 90 days
+                                          days; tasks without created counted, not guessed); default: last 90 days;
+                                          --commits: also the commits of the vault per row (reads the git history)
   history [<area>] [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--resolution=day|week] [--format=tsv|json]
                                           the overview figures over time (open, ready, with value, ...; default: the
                                           last 90 days); '-' is a day before the first row, '*' a day with a row
@@ -327,6 +338,10 @@ commands:
   waits [<area>] [--format=tsv|json]      what the parked tasks wait for: per `waits_for` key the number of tasks
                                           and their areas, then the parked ones without a reason and the total
                                           (json: the tasks.waits document)
+  release-notes <repo>@<vX.Y.Z> [--format=tsv|json] [--repos-dir=path]
+                                          the tasks whose commits= lie between the previous release tag and this
+                                          one, and the plans and projects whose release: names it (exit 2 without
+                                          a checkout or the tag)
   releases [<area>] [--format=tsv|json] [--repos-dir=path]
                                           where the `release:` of every plan and project stands: per target the
                                           state (tagged, due, open, unchecked), the tag that fulfils it and the tag to
@@ -391,7 +406,10 @@ commands:
                                           one, --ip the address of this machine (never without it); the same name renews,
                                           an expired claim is taken over, one of somebody else is refused;
                                           set, done, attach and folderize of a claimed task need the claim's name
-                                          as --by=<name> (else: refused, as if somebody else held it)
+                                          as --by=<name> (else: refused, as if somebody else held it);
+                                          a vault with claims.json ({ "schema": 1, "share": "origin" }) shares its
+                                          claims with other machines (refs/claims/* on origin): list, show, next,
+                                          claim and busy --fetch ask for them
   unclaim <area>/<slug> [--by=<name>] [--status=open|parked|decision] [--force --note=<why>]
                                           give it back (a doing task goes to open, --status is written; else no
                                           task file is written); `done` releases by itself
@@ -400,10 +418,11 @@ commands:
                                           the area of that name with a claim or status doing, the worktrees with
                                           changes or commits not on the base, the commits on the base since then;
                                           last line `busy` (exit 1) or `free` (exit 0)
-  attach <area>/<slug> <file> [--name=n] [--kind=video|image|screenshot] [--by=<name>] [--force --note=<why>]
+  attach <area>/<slug> <file> [--name=n] [--kind=video|image|screenshot|badge] [--by=<name>] [--force --note=<why>]
                                           copy a file to <slug>/assets/ (a plain task becomes a folder task; a plan
                                           or project id too) and print the Markdown link
-                                          --kind: into assets/videos/, assets/images/ or assets/screenshots/
+                                          --kind: into assets/videos/, assets/images/, assets/screenshots/ or
+                                          assets/badges/ (the picture of a level of a learning path)
                                           (--clipboard and --latest are screenshots without it)
   attach <area>/<slug> --clipboard [--name=n] [--by=<name>]
                                           the image on the clipboard, saved as a PNG named <slug>-<date>-<HHMM>.png

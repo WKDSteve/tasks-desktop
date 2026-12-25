@@ -124,9 +124,14 @@ describe('the page Look up', () => {
     expect(ids).toContain('commands:claim');
     expect(ids.some((id) => id.startsWith('editor:'))).toBe(true);
     expect(ids.some((id) => id.startsWith('workflows:'))).toBe(true);
-    expect(ids.some((id) => id.startsWith('app:'))).toBe(true);
     expect(ids.indexOf('commands:list')).toBeLessThan(ids.findIndex((id) => id.startsWith('editor:')));
+    expect(ids.findIndex((id) => id.startsWith('editor:'))).toBeLessThan(ids.findIndex((id) => id.startsWith('workflows:')));
     expect(root.querySelector('[data-lookup-source=commands]')).not.toBeNull();
+    // the documents of this app come last, with the pinned engine behind the first page of the list (200 entries):
+    // asked for by their source
+    click(root.querySelector('[data-lookup-source=app]')!);
+    expect(items(root).length).toBeGreaterThan(0);
+    expect(items(root).every((id) => id.startsWith('app:'))).toBe(true);
   });
 
   it('finds an entry by a word and says when nothing fits', async () => {

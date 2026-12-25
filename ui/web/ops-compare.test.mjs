@@ -119,6 +119,8 @@ test('every kind of write answers and writes as nvim does on the same commit', {
     ['append_note', () => ops({ op: 'append_note', id: 'lib.nvim/beta', text: 'a note' })],
     ['set_body', () => ops({ op: 'set_body', id: 'lib.nvim/delta', body: 'New body\n\nSecond paragraph\n' })],
     ['reorder after a task', () => ops({ op: 'reorder', id: 'lib.nvim/order-a', after: 'lib.nvim/alpha' })],
+    ['reorder in the working order (basis)', () => ops({ op: 'reorder', id: 'lib.nvim/order-a', before: 'lib.nvim/alpha', basis: 'work_order' })],
+    ['reorder with a basis nobody knows', () => ops({ op: 'reorder', id: 'lib.nvim/order-a', before: 'lib.nvim/alpha', basis: 'mine' })],
     ['tick_step', () => ops({ op: 'tick_step', id: 'lib.nvim/alpha', n: 2, done: true })],
     ['move_area', () => ops({ op: 'move_area', id: 'lib.nvim/gamma', to_area: 'nvim-config' })],
     ['plan_new', () => ops({ op: 'plan_new', area: 'lib.nvim', title: 'A compared plan' })],
