@@ -611,8 +611,9 @@ whatever the class of the area. The hub asks nobody for a yes and has no route t
   choose from that list: `agent_code` finds, checks and reads every file anew, and stops with nothing sent when one
   is not (any more) what `agent_files` said (`sha256`). At most 12 files are offered; nothing is ticked by itself.
 - **What is refused** (`repo_text.rs`, the page says the reason, never the content): a path that is not plainly relative;
-  everything of a repository of the work (`tricentis` in the name of its folder, of the folder a link leads to, or of a
-  remote), for a local model too; a link that leads out of the repository (links are followed first, and the name
+  everything of a repository of the work (`tricentis` in the name of its folder, of the folder a link leads to, of the
+  repository a worktree belongs to, or in the address of a remote), for a local model too, and nothing at all when the
+  vault of the hub is one (the text of the task goes along with the files); a link that leads out of the repository (links are followed first, and the name
   behind them is judged as well); a name of the deny list (`.env*`, `*.env`, `.npmrc`, `.netrc`, `.git-credentials` and other
   logins, private keys, certificates and key stores, `*.tfstate`, `*.tfvars`, `*.log`, `*.har`, databases, data files with `secret`, `credential`, `password` or
   `token` in the name, everything in `.git`, `.ssh`, `.gnupg`, `.aws`, `.azure`, `.gcloud`, `.kube`, `.docker`, `secrets`,
