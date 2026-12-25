@@ -190,6 +190,8 @@ export class FakeHub {
   /** What `setReading` and `openLink` are refused with. */
   readingRefusal: Error | null = null;
   linksOpened: LinkPlace[] = [];
+  /** Holds the answer of `openLink` back until it is settled (a viewer that is starting). */
+  holdLink: Promise<void> | null = null;
   linkAnswer: OpenedLink = { instead: false, page: null, at_page: false };
   /** What `reading` fails with. */
   readingError: Error | null = null;
@@ -206,6 +208,7 @@ export class FakeHub {
   openLink = async (place: LinkPlace): Promise<OpenedLink> => {
     if (this.readingRefusal) throw this.readingRefusal;
     this.linksOpened.push(place);
+    if (this.holdLink) await this.holdLink;
     return this.linkAnswer;
   };
   engineVarsDoc: EngineVars | null = { vars: [{ name: 'RULES_VAULT', set: true }], defaults: ['RULES_VAULT'], max: 32 };

@@ -77,6 +77,24 @@ describe('the reading places', () => {
     expect(hub.linksOpened).toEqual([]);
   });
 
+  it('starts the viewer once while the hub is still opening the same link', async () => {
+    const { app, hub } = make();
+    let settle = (): void => undefined;
+    hub.holdLink = new Promise((resolve) => (settle = resolve));
+    const first = app.openReadingPlace(PLACE);
+    const again = app.openReadingPlace({ ...PLACE });
+    const other = app.openReadingPlace({ ...PLACE, link: 2 });
+    settle();
+    await Promise.all([first, again, other]);
+    expect(hub.linksOpened).toEqual([PLACE, { ...PLACE, link: 2 }]);
+    // answered, or refused: the next click asks again
+    hub.readingRefusal = new ApiError(400, 'open_refused', 'x');
+    await app.openReadingPlace(PLACE);
+    hub.readingRefusal = null;
+    await app.openReadingPlace(PLACE);
+    expect(hub.linksOpened).toHaveLength(3);
+  });
+
   it('does not ask for a file while no folder is entered, and sees one entered in another tab', async () => {
     const { app, hub } = make();
     app.setLang('en');

@@ -168,6 +168,28 @@ describe('PathsView: points with many links', () => {
     expect(chip().getAttribute('aria-label')).toContain('die Seite nicht öffnet');
   });
 
+  it('opens a PDF once for a double click and for Enter held down', async () => {
+    const { m, page } = await show();
+    m.app.reading = { folders: [{ path: 'E:/books', there: true }], viewer: 'system', viewers: ['system'], max: 16 };
+    await settle();
+    const chip = point(page, 'week1').querySelector<HTMLButtonElement>('.chip.local')!;
+    // the hub answers between the two clicks, so the request on its way holds nothing back
+    for (const detail of [1, 2]) {
+      chip.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+      await settle();
+    }
+    expect(m.hub.linksOpened).toHaveLength(1);
+    // a held key repeats its keydown, and the browser turns each into a click unless it is prevented
+    const down = (init: KeyboardEventInit): boolean => chip.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+    expect(down({ key: 'Enter' })).toBe(true);
+    expect(down({ key: 'Enter', repeat: true })).toBe(false);
+    expect(down({ key: 'Tab', repeat: true })).toBe(true);
+    // a click of the keyboard (`detail` 0) opens
+    chip.click();
+    await settle();
+    expect(m.hub.linksOpened).toHaveLength(2);
+  });
+
   it('folds more than four links under their count', async () => {
     const { page } = await show();
     const links = point(page, 'week2').querySelector<HTMLElement>('[data-point-links]')!;

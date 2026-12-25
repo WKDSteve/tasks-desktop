@@ -20,8 +20,13 @@
   /** A PDF of a hub that opens reading places: a click asks for it (without a folder the hub says where to enter one). */
   const asks = (target: string): boolean => app.reading !== null && from.etag !== undefined && isPdf(target);
   const opens = (target: string): boolean => asks(target) && app.reading!.folders.length > 0;
-  function open(link: number): void {
-    if (from.etag !== undefined) void app.openReadingPlace({ ...from, etag: from.etag, link });
+  /** The second click of a double click (`detail` 2) opens nothing: the first one did, and may be answered already. */
+  function open(event: MouseEvent, link: number): void {
+    if (event.detail < 2 && from.etag !== undefined) void app.openReadingPlace({ ...from, etag: from.etag, link });
+  }
+  /** Enter held down: the browser makes a click of every repeat, and each would start a viewer. */
+  function once(event: KeyboardEvent): void {
+    if (event.repeat && event.key === 'Enter') event.preventDefault();
   }
   function whereTo(target: string): string {
     const to = localTarget(target);
@@ -46,7 +51,8 @@
             type="button"
             class="chip local"
             class:opens={opens(link.target)}
-            onclick={asks(link.target) ? () => open(i) : undefined}
+            onclick={asks(link.target) ? (event) => open(event, i) : undefined}
+            onkeydown={asks(link.target) ? once : undefined}
             data-hint={where} data-hint-own aria-label={`${text}, ${where}`} data-target={link.target}
             >{text}</button
           >

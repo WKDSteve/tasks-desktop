@@ -6843,8 +6843,25 @@ export class App {
     }
   }
 
-  /** Open the PDF a link of a learning point names, in the viewer the person chose, and say where to read. */
+  /** The links the hub is opening right now. */
+  readonly #openingLinks = new Set<string>();
+
+  /**
+   * Open the PDF a link of a learning point names, in the viewer the person chose, and say where to read. A link that is
+   * being opened is not asked for again: every request starts a viewer.
+   */
   async openReadingPlace(place: LinkPlace): Promise<void> {
+    const key = JSON.stringify([place.kind, place.id, place.point, place.link]);
+    if (this.#openingLinks.has(key)) return;
+    this.#openingLinks.add(key);
+    try {
+      await this.#askForReadingPlace(place);
+    } finally {
+      this.#openingLinks.delete(key);
+    }
+  }
+
+  async #askForReadingPlace(place: LinkPlace): Promise<void> {
     // Without a folder the hub refuses every link: say so instead of asking. The page may have been loaded before a
     // folder was entered in another tab, so the settings are read again first.
     if (this.reading?.folders.length === 0) {
