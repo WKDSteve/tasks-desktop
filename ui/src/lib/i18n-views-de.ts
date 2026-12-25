@@ -1338,6 +1338,7 @@ const viewsDe: Record<ViewKey, string> = {
   'recording.chapters.no_title': 'Das Kapitel braucht einen Titel.',
   'recording.chapters.same_time': 'Zu dieser Zeit beginnt schon ein anderes Kapitel.',
   'recording.chapters.overtaken': 'Nicht gespeichert: die Kapitel wurden inzwischen anderswo geändert. Deine Eingabe steht noch hier. Erneutes Speichern ersetzt sie durch deine.',
+  'recording.chapters.stale': 'Die Kapitel ließen sich nicht neu lesen und können veraltet sein. Öffne die Aufnahme noch einmal, um sie zu ändern.',
   'recording.chapters.lossy': 'Die Kapiteldatei enthält Stellen, die sich nicht lesen lassen. Beim Speichern fallen sie weg, und das lässt sich nicht zurücknehmen.',
   'recording.too_large': 'Die Aufnahme {file} ist zu groß, um sie in der Seite abzuspielen. Öffne die Datei selbst.',
   'meeting.documents.add': 'Link oder Pfad',

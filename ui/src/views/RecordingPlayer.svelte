@@ -85,6 +85,8 @@
   // nothing else tells the page when it changed. An engine without them, a read that fails or a recording the answer
   // does not name: the player has no chapters, offers no change of them, and plays all the same.
   let read = $state<RecordingChapters | null>(null);
+  /** They were read, and reading them again failed: what is shown may be old, so no change begins on it. */
+  let stale = $state(false);
   let asked: AbortController | null = null;
   /** The newest read: one that was overtaken is done when that one is. */
   let latest: Promise<void> = Promise.resolve();
@@ -97,9 +99,13 @@
     asked = stop;
     try {
       const doc = await app.chapters(owner, stop.signal);
-      if (!stop.signal.aborted) read = chaptersFor(doc, wanted);
+      if (!stop.signal.aborted) {
+        read = chaptersFor(doc, wanted);
+        stale = false;
+      }
     } catch {
-      // what was read before stands
+      // what was read before stands, and the player says that it may be old
+      if (!stop.signal.aborted) stale = read !== null;
     }
     if (asked !== stop) await latest;
   }
@@ -108,6 +114,7 @@
     void owner;
     untrack(() => {
       read = null;
+      stale = false;
       void readChapters();
     });
     return () => asked?.abort();
@@ -133,7 +140,7 @@
 
   function editing(): ChapterDraft | null {
     if (draft) return draft;
-    if (draftKey === null || read === null) return null;
+    if (draftKey === null || read === null || stale) return null;
     const made = new ChapterDraft(read.written, read.etag);
     drafts.set(draftKey, made);
     return made;
@@ -181,15 +188,12 @@
       onAnswer: (answer) => (conflict = answer.results.some((r) => !r.ok && r.error?.code === 'conflict')),
     });
     if (result !== null && result.results.every((r) => r.ok)) {
-      const now = JSON.stringify(sent.rows);
-      if (now === typed) {
-        await endEdit(key);
-        return;
-      }
-      // typed on while the write was on its way: that stays, on the version the write left
-      if (key === draftKey) await readChapters();
       sent.overtaken = false;
-      sent.base = result.results[0]?.etag ?? (key === draftKey ? read?.etag : undefined);
+      sent.base = result.results[0]?.etag;
+      // The form goes only when the list above it is the one just written: the next change begins on that list.
+      if (key === draftKey) await readChapters();
+      // typed on while the write was on its way: that stays, on the version the write left
+      if (JSON.stringify(sent.rows) === typed && drafts.get(key) === sent) await endEdit(key);
       return;
     }
     if (key !== draftKey) {
@@ -249,7 +253,7 @@
   sound={place !== null && isSound(place.file)}
   {onclose}
   oninsertstamp={linkable ? insertStamp : undefined}
-  onchapterhere={changeable ? (s) => void chapterHere(s) : undefined}
+  onchapterhere={changeable && (draft || !stale) ? (s) => void chapterHere(s) : undefined}
   float={floating}
   floatParams={{ kind: 'recording', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
 >
@@ -258,12 +262,18 @@
     {#key key}
       <ChapterForm bind:this={form} {app} {draft} lossy={(read?.problems ?? 0) > 0} onsave={(list) => void saveChapters(list)} ondiscard={() => void endEdit(key)} />
     {/key}
+  {:else if changeable && stale}
+    <p class="stale" data-chapters-stale>{t('recording.chapters.stale')}</p>
   {:else if changeable && (read?.chapters.length ?? 0) > 0}
     <button type="button" class="edit" bind:this={editButton} data-chapters-edit onclick={() => void edit()}>{t('recording.chapters.edit')}</button>
   {/if}
 </VideoFloat>
 
 <style>
+  .stale {
+    margin: 0.5rem 0 0;
+    color: var(--muted);
+  }
   .edit {
     align-self: start;
     justify-self: start;

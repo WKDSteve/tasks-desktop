@@ -335,6 +335,7 @@ describe('the player of a recording in a DOM', () => {
       const title = q<HTMLInputElement>('[data-field="title"]')!;
       type(title, 'First');
       const gate = Promise.withResolvers<void>();
+      made.hub.next_ops = { kind: 'tasks.result', ok: true, dry_run: false, results: [{ n: 1, op: 'chapters_set', id: 'pub/weekly', ok: true, etag: 'e2' }] } as never;
       made.hub.holdOps = gate.promise;
       save();
       await until(() => expect(chaptersOps()).toHaveLength(1));
@@ -402,6 +403,53 @@ describe('the player of a recording in a DOM', () => {
       await until(() => expect(q('[data-chapter-form]')).toBeNull());
       await until(() => expect(q('[data-chapters-edit]')).not.toBeNull());
       expect(document.activeElement).toBe(field);
+    });
+
+    it('begins a new change on the chapters just written, not on those before', async () => {
+      holds([{ start_ms: 0, title: 'Intro' }], 'e1');
+      await open();
+      q<HTMLButtonElement>('[data-chapters-edit]')!.click();
+      await until(() => expect(rows()).toEqual(['00:00 Intro']));
+      type(q<HTMLInputElement>('[data-field="title"]')!, 'First');
+      // the read after the write takes its time
+      const gate = Promise.withResolvers<void>();
+      const plain = made.hub.chapters.bind(made.hub);
+      vi.spyOn(made.hub, 'chapters').mockImplementation(async (id) => {
+        await gate.promise;
+        return plain(id);
+      });
+      holds([{ start_ms: 0, title: 'First' }], 'e2');
+      save();
+      await until(() => expect(chaptersOps()).toHaveLength(1));
+      await until(() => expect(made.app.saving).toBe(false));
+      expect(q('[data-chapters-edit]')).toBeNull();
+      gate.resolve();
+      await until(() => expect(q('[data-chapters-edit]')).not.toBeNull());
+      q<HTMLButtonElement>('[data-chapters-edit]')!.click();
+      await until(() => expect(rows()).toEqual(['00:00 First']));
+      save();
+      await until(() => expect(chaptersOps()).toHaveLength(2));
+      expect((chaptersOps()[1] as { if_match?: string }).if_match).toBe('e2');
+    });
+
+    it('says when they cannot be read again after a write, and begins no change on the old ones', async () => {
+      holds([{ start_ms: 0, title: 'Intro' }], 'e1');
+      await open();
+      q<HTMLButtonElement>('[data-chapters-edit]')!.click();
+      await until(() => expect(rows()).toEqual(['00:00 Intro']));
+      type(q<HTMLInputElement>('[data-field="title"]')!, 'First');
+      made.hub.chaptersDocs.set('pub/weekly', new Error('no engine'));
+      save();
+      await until(() => expect(q('[data-chapters-stale]')?.textContent).toBe(translate(made.app.lang, 'recording.chapters.stale')));
+      expect(q('[data-chapter-form]')).toBeNull();
+      expect(q('[data-chapters-edit]')).toBeNull();
+      expect(q('[data-video-chapter-here]')).toBeNull();
+
+      // read again with the next write of the page: they are those of the file, and can be changed
+      holds([{ start_ms: 0, title: 'First' }], 'e2');
+      made.app.writes += 1;
+      await until(() => expect(q('[data-chapters-edit]')).not.toBeNull());
+      expect(q('[data-chapters-stale]')).toBeNull();
     });
 
     it('warns before a write that would lose something of the file, and takes a write back with its chapters', async () => {

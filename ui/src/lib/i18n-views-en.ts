@@ -1338,6 +1338,7 @@ const viewsEn = {
   'recording.chapters.no_title': 'The chapter needs a title.',
   'recording.chapters.same_time': 'Another chapter begins at this time already.',
   'recording.chapters.overtaken': 'Not saved: the chapters were changed elsewhere in the meantime. What you typed is still here. Saving again replaces them with yours.',
+  'recording.chapters.stale': 'The chapters could not be read again, so they may be old. Open the recording again to change them.',
   'recording.chapters.lossy': 'The chapters file holds places that cannot be read. Saving drops them, and this cannot be undone.',
   'recording.too_large': 'The recording {file} is too large to play in the page. Open the file itself.',
   'meeting.documents.add': 'A link or a path',
