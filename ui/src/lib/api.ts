@@ -37,6 +37,7 @@ import type {
   Next,
   Order,
   List,
+  ChaptersDocument,
   PathDocument,
   TaskTree,
   Paths,
@@ -1679,6 +1680,12 @@ export class Hub extends HubClient<Snapshot> {
    */
   pathsWithLevels(signal?: AbortSignal, includeDone = false): Promise<Paths> {
     return this.json<Paths>(includeDone ? '/api/tasks/paths?include_done=1&levels=1' : '/api/tasks/paths?levels=1', signal ? { signal } : undefined);
+  }
+
+  /** The recordings of an item with their chapters (capability `chapters`); the id is the item's, whatever its kind. */
+  chapters(id: string, signal?: AbortSignal): Promise<ChaptersDocument> {
+    const path = `/api/tasks/chapters?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
+    return this.json<ChaptersDocument>(path, signal ? { signal } : undefined);
   }
 
   /** One learning path with its tree, a flat list in document order (capability `path`). */

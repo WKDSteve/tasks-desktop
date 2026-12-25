@@ -11,6 +11,7 @@
   import type { App } from '../lib/app.svelte';
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
+  import { chaptersFor, type ShownChapter } from '../lib/chapters';
   import { readRecording, RecordingError } from '../lib/recordingRead';
   import { isSound, recordingName, type RecordingAsk } from '../lib/recordings';
 
@@ -74,6 +75,26 @@
     else problem = t(`recording.${answer.failed instanceof RecordingError ? answer.failed.problem : 'failed'}` as Key, { file: wanted });
   }
 
+  // The chapters of the recording, as the engine reads them (capability `chapters`). They are asked with every
+  // recording opened: a chapters file is no task, so nothing tells the page when it changed. An engine without them, a
+  // read that fails or a recording the answer does not name: the player has no chapters, and plays all the same.
+  let chapters = $state<ShownChapter[]>([]);
+  $effect(() => {
+    const wanted = file;
+    const from = owner;
+    const can = app.can('chapters');
+    chapters = [];
+    if (wanted === null || !can) return;
+    const stop = new AbortController();
+    app.chapters(from, stop.signal).then(
+      (doc) => {
+        if (!stop.signal.aborted) chapters = chaptersFor(doc, wanted)?.chapters ?? [];
+      },
+      () => undefined,
+    );
+    return () => stop.abort();
+  });
+
   // The same place asked a second time while it plays: the second it names is the same, so the window is led.
   $effect(() => {
     const ask = place?.ask ?? 0;
@@ -99,6 +120,7 @@
   start={place?.start ?? 0}
   {progress}
   {problem}
+  {chapters}
   {labels}
   sound={place !== null && isSound(place.file)}
   {onclose}

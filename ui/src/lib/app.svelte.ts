@@ -62,6 +62,7 @@ import type {
   Meetings,
   MovePlan,
   Next,
+  ChaptersDocument,
   PathDocument,
   TaskTree,
   Paths,
@@ -2941,6 +2942,11 @@ export class App {
   }
 
   /** A part of a recording below `assets/` of a container, as the hub answers it (`lib/recordingRead.ts` joins them). */
+  /** The recordings of an item with their chapters (`tasks.chapters`), as the engine reads them. */
+  chapters(id: string, signal?: AbortSignal): Promise<ChaptersDocument> {
+    return this.env.hub.chapters(id, signal);
+  }
+
   media(kind: AssetOwner, id: string, file: string, headers: Record<string, string>, signal: AbortSignal): Promise<Response> {
     return this.env.hub.media(kind, id, file, headers, signal);
   }

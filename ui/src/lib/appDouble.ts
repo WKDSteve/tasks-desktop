@@ -1045,6 +1045,16 @@ export class FakeHub {
   mediaReads: string[] = [];
   mediaAnswers = new Map<string, Blob>();
   mediaPart = 4;
+  /** The chapters of the recordings of each item (`chapters`), and what was asked. Without an entry: no recordings. */
+  chaptersDocs = new Map<string, unknown>();
+  chaptersCalls: string[] = [];
+  async chapters(id: string) {
+    this.chaptersCalls.push(id);
+    const doc = this.chaptersDocs.get(id);
+    if (doc instanceof Error) throw doc;
+    return (doc ?? { kind: 'tasks.chapters', rev: 'r', digest: 'd', id, recordings: [], valid: true, problems: [] }) as never;
+  }
+
   async media(kind: string, id: string, file: string, headers: Record<string, string>, signal: AbortSignal): Promise<Response> {
     signal.throwIfAborted();
     this.mediaReads.push(`${kind} ${id} ${file} ${headers.Range ?? ''}`);

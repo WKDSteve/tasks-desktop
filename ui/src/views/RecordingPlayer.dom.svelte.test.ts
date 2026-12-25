@@ -140,4 +140,57 @@ describe('the player of a recording in a DOM', () => {
     mounted = undefined;
     expect(urls).toEqual(['create blob:test/1', 'revoke blob:test/1']);
   });
+  describe('the chapters of the recording', () => {
+    const chaptersDoc = (recordings: object[]) => ({ kind: 'tasks.chapters', rev: 'r', digest: 'd', id: 'pub/weekly', recordings, valid: true, problems: [] });
+    const names = () => [...target.querySelectorAll('[data-video-chapters] li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
+
+    it('are those the engine reads for this recording, never those of another one of the item', async () => {
+      made.hub.mediaAnswers.set('assets/videos/weekly.webm', new Blob(['0123'], { type: 'video/webm' }));
+      made.hub.mediaAnswers.set('assets/videos/other.webm', new Blob(['0123'], { type: 'video/webm' }));
+      made.hub.chaptersDocs.set(
+        'pub/weekly',
+        chaptersDoc([
+          { asset: 'assets/videos/other.webm', file: 'x', chapters: [{ start_ms: 0, title: 'Of the other one' }], problems: [] },
+          { asset: 'assets/videos/weekly.webm', file: 'y', etag: 'e', chapters: [{ start_ms: 0, title: 'Intro' }, { start_ms: 65000, title: 'Budget' }], problems: [] },
+        ]),
+      );
+      show({ file: 'assets/videos/weekly.webm', start: 0, ask: 1 });
+      await settle();
+      await vi.waitFor(() => {
+        flushSync();
+        expect(names()).toEqual(['00:00 Intro', '01:05 Budget']);
+      });
+      expect(made.hub.chaptersCalls).toEqual(['pub/weekly']);
+
+      // the other recording of the item: its own chapters, asked again
+      props.place = { file: 'assets/videos/other.webm', start: 0, ask: 2 };
+      flushSync();
+      await settle();
+      await vi.waitFor(() => {
+        flushSync();
+        expect(names()).toEqual(['00:00 Of the other one']);
+      });
+      expect(made.hub.chaptersCalls).toEqual(['pub/weekly', 'pub/weekly']);
+    });
+
+    it('are none, and the recording plays all the same, when they cannot be read', async () => {
+      made.hub.mediaAnswers.set('assets/videos/weekly.webm', new Blob(['0123'], { type: 'video/webm' }));
+      made.hub.chaptersDocs.set('pub/weekly', new Error('no engine'));
+      show({ file: 'assets/videos/weekly.webm', start: 0, ask: 1 });
+      await settle();
+      expect(made.hub.chaptersCalls).toEqual(['pub/weekly']);
+      expect(video()?.getAttribute('src')).toBe('blob:test/1');
+      expect(target.querySelector('[data-video-chapters]')).toBeNull();
+      expect(target.querySelector('[data-video-problem]')).toBeNull();
+    });
+
+    it('are not asked of an engine that has none', async () => {
+      (made.app as unknown as { capabilities: string[] }).capabilities = ['path'];
+      made.hub.mediaAnswers.set('assets/videos/weekly.webm', new Blob(['0123'], { type: 'video/webm' }));
+      show({ file: 'assets/videos/weekly.webm', start: 0, ask: 1 });
+      await settle();
+      expect(made.hub.chaptersCalls).toEqual([]);
+      expect(video()?.getAttribute('src')).toBe('blob:test/1');
+    });
+  });
 });
