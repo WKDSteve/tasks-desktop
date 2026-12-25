@@ -400,7 +400,8 @@ whose reminders are all of such areas sends none. The phone reads the rest over 
 (`push-key.json`, secret), the subscriptions (`push.json`) and what it told (`notices.json`, per vault, so a restart
 or a change of vault tells nothing twice) in its settings folder; revoking a phone forgets its subscription. A notice
 no push service took (refused or unanswered for every phone) is told again on the next look. What waits for a
-decision or a milestone reached while no phone is subscribed is not told later. If `notices.json` cannot be written, the hub says so on its
+decision or a milestone reached while no phone is subscribed is not told later; from the moment a phone subscribes on,
+the first change counts already. If `notices.json` cannot be written, the hub says so on its
 console and still sends; only after a restart might such a notice come twice. While a phone is subscribed, the hub
 looks at the vault every 5 minutes even when no page is open.
 

@@ -33,6 +33,9 @@ pub(super) fn data_class(shown: Shown) -> DataClass {
 }
 
 /// Follow the snapshots of one vault and tell the phones. Ends with the runtime (the job is aborted with it).
+///
+/// A phone that subscribes makes it look at once: the first look only learns what waits already, so it must not be
+/// the one of the next change, which may bring the first decision.
 pub(super) fn spawn_notices(
     parts: HubPush,
     engine: Arc<dyn Engine>,
@@ -42,6 +45,7 @@ pub(super) fn spawn_notices(
     vault: String,
 ) -> JoinHandle<()> {
     let mut changes = store.subscribe_quiet();
+    let mut phones = parts.push.changes();
     tokio::spawn(async move {
         // What was told is kept per vault, by its one name: the same folder by another spelling is the same vault.
         let vault = {
@@ -61,6 +65,8 @@ pub(super) fn spawn_notices(
                         return;
                     }
                 }
+                // The sender lives in `parts`: this ends only with the job.
+                _ = phones.changed() => {}
                 _ = tick.tick() => {}
             }
             // The snapshot that is held names tasks: on a server not while the vault is closed.

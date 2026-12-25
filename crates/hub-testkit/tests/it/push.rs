@@ -274,7 +274,7 @@ impl Rig {
         )
     }
 
-    /// The hub's snapshot, read once: the job of the notices learns the tasks as they are.
+    /// The hub's snapshot, read once: the hub has read the vault.
     async fn read(&self) {
         let (status, doc) = self
             .send("GET", "/api/tasks/snapshot", &self.token, "")
@@ -282,26 +282,24 @@ impl Rig {
         assert_eq!(status, 200, "{doc}");
     }
 
-    /// Let the hub learn which tasks wait for a decision now, and wait until it did. The first look after a phone
-    /// subscribed learns and tells nothing; when the hub had its first snapshot before that, only the next change makes
-    /// it look, and a decision in that change would be taken for one of before.
-    async fn learn(&self) {
-        self.set_status("alpha.nvim/t0", "doing").await;
-        let file = self._dir.join("settings").join("notices.json");
+    /// What the hub keeps of what it told, of its one vault.
+    fn kept(&self) -> Value {
+        std::fs::read_to_string(self._dir.join("settings").join("notices.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .and_then(|doc| doc["vaults"].as_object()?.values().next().cloned())
+            .unwrap_or_default()
+    }
+
+    /// Wait until the hub follows `kind` (it knows what there is of it, so the next one is new), or no longer does.
+    async fn follows(&self, kind: &str, yes: bool) {
         for _ in 0..100 {
-            let doc: Value = std::fs::read_to_string(&file)
-                .ok()
-                .and_then(|text| serde_json::from_str(&text).ok())
-                .unwrap_or_default();
-            let learned = doc["vaults"]
-                .as_object()
-                .is_some_and(|all| all.values().any(|v| v["decision"].is_array()));
-            if learned {
+            if self.kept()[kind].is_array() == yes {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        panic!("the hub never learned which tasks wait");
+        panic!("the hub follows {kind}: not {yes} in 10 s, {}", self.kept());
     }
 
     /// Give a task a status: the fake engine reads it from `.fake-status`, and a write moves the vault on (a new
@@ -330,25 +328,6 @@ impl Rig {
             .await;
         assert_eq!(code, 200, "{doc}");
         assert_eq!(doc["results"][0]["outcome"], "changed", "{doc}");
-    }
-
-    /// Wait until the hub's snapshot shows the task in `status`.
-    async fn wait_for_status(&self, id: &str, status: &str) {
-        for _ in 0..50 {
-            let (_, doc) = self
-                .send("GET", "/api/tasks/snapshot", &self.token, "")
-                .await;
-            let seen = doc["tasks"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .any(|t| t["id"] == id && t["status"] == status);
-            if seen {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        panic!("the snapshot never showed {id} as {status}");
     }
 
     /// The endpoints told, in order.
@@ -433,7 +412,7 @@ async fn a_task_that_starts_to_wait_for_a_decision_is_told_once_to_the_phones_th
             subscription("https://push.example.com/d2", &["remind"]),
         )
         .unwrap();
-    r.learn().await;
+    r.follows("decision", true).await;
     r.set_status("alpha.nvim/t1", "decision").await;
     assert_eq!(r.wait_for(1).await, 1, "{:?}", r.sent());
     assert_eq!(r.sent(), ["https://push.example.com/d1"]);
@@ -466,6 +445,41 @@ async fn a_task_that_starts_to_wait_for_a_decision_is_told_once_to_the_phones_th
 }
 
 #[tokio::test]
+async fn the_first_decision_after_a_phone_subscribed_is_told_and_none_from_before() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("first", Class::Internal).await;
+    // The hub has looked and nobody waits for a notice: another phone came and went.
+    r.push
+        .subscribe(
+            "d0",
+            subscription("https://push.example.com/d0", &["decision", "milestone"]),
+        )
+        .unwrap();
+    r.set_status("alpha.nvim/t0", "doing").await;
+    r.follows("decision", true).await;
+    r.push.forget("d0").unwrap();
+    r.set_status("alpha.nvim/t3", "decision").await;
+    r.follows("decision", false).await;
+    // The watcher tells of the write once more (after at most 1 s, `RefreshOptions` above); that look must be over, or it
+    // would learn in place of the one asked for here. Too short a wait weakens the test, it does not make it red.
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    // From here on the vault does not change until the decision: the subscription alone makes the hub look.
+    r.push
+        .subscribe(
+            "d1",
+            subscription("https://push.example.com/d1", &["decision"]),
+        )
+        .unwrap();
+    r.follows("decision", true).await;
+    r.set_status("alpha.nvim/t1", "decision").await;
+    assert_eq!(r.wait_for(1).await, 1, "{:?}", r.sent());
+    assert_eq!(
+        r.said(),
+        [json!({ "kind": "decision", "id": "alpha.nvim/t1" })]
+    );
+}
+
+#[tokio::test]
 async fn nothing_goes_out_for_a_private_area() {
     let _one = ONE_AT_A_TIME.lock().await;
     let r = Rig::new("private", Class::Private).await;
@@ -475,7 +489,7 @@ async fn nothing_goes_out_for_a_private_area() {
             subscription("https://push.example.com/d1", &["decision", "remind"]),
         )
         .unwrap();
-    r.learn().await;
+    r.follows("decision", true).await;
     std::fs::write(r.vault.join(".fake-remind"), "alpha.nvim/t2=2026-11-10").unwrap();
     std::fs::write(r.vault.join(".fake-today"), "2026-11-12").unwrap();
     std::fs::write(r.vault.join(".fake-time"), "09:00").unwrap();
@@ -501,7 +515,7 @@ async fn a_notice_no_push_service_took_is_told_again() {
             subscription("https://push.example.com/d1", &["decision"]),
         )
         .unwrap();
-    r.learn().await;
+    r.follows("decision", true).await;
     r.service
         .answer
         .store(500, std::sync::atomic::Ordering::SeqCst);
@@ -609,13 +623,7 @@ fn milestones(r: &Rig, items: &[(&str, &str)]) {
 async fn a_milestone_that_is_reached_is_told_once_and_only_of_a_released_area() {
     let _one = ONE_AT_A_TIME.lock().await;
     let r = Rig::new("milestone", Class::Internal).await;
-    r.push
-        .subscribe(
-            "d1",
-            subscription("https://push.example.com/d1", &["milestone"]),
-        )
-        .unwrap();
-    // The first look learns: the milestone reached before is not told.
+    // Reached before the phone subscribed: not told.
     milestones(
         &r,
         &[
@@ -624,9 +632,13 @@ async fn a_milestone_that_is_reached_is_told_once_and_only_of_a_released_area() 
             ("beta.nvim/m2", "doing"),
         ],
     );
-    r.set_status("alpha.nvim/t1", "doing").await;
-    r.wait_for_status("alpha.nvim/t1", "doing").await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    r.push
+        .subscribe(
+            "d1",
+            subscription("https://push.example.com/d1", &["milestone"]),
+        )
+        .unwrap();
+    r.follows("milestone", true).await;
     assert!(r.sent().is_empty(), "{:?}", r.said());
     // Both reached in one look: only the one of the released area goes out (`beta.nvim` has no class).
     milestones(
