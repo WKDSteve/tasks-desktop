@@ -4,6 +4,7 @@
 // below `assets/transcripts/` and named in `transcript`; a transcript of text is read through the hub and shown as
 // lines with their times, and taken into the summary, which is written as `## Zusammenfassung` on the version read; a
 // meeting in a room has the same rows without the call; an older engine gives only the link of the recording.
+import { markHidden } from '../lib/text';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
@@ -230,6 +231,21 @@ describe('the call of a meeting', () => {
     expect(place.textContent).toBe('01:05');
     expect(target.querySelector('[data-recap-places]')?.textContent).toContain('Termin bei');
     expect(target.querySelector('pre.recap')).toBeNull();
+  });
+
+  it('shows a hidden or a direction sign of the summary as its code point also where the summary is drawn as Markdown', async () => {
+    const m = await ready();
+    const call = m.hub.meetingItems.find((x) => x.id === 'pub/call')!;
+    (call as { recording?: string }).recording = 'assets/audio/call.wav';
+    const recap = 'Invoice\u202Egnp.exe at [01\u200B:05](assets/audio/call.wav#t=65).';
+    m.hub.meetingBodies.set('pub/call', { body: 'Kurz.', recap } as never);
+    const target = await open(m, 'pub/call');
+    const drawn = target.querySelector('[data-recap-places]')!;
+    // as the plain summary shows them (`markHidden`): never a sign nobody can see
+    expect(drawn.textContent).toBe(markHidden(recap.replace(/\[([^\]]*)\]\([^)]*\)/, '$1')));
+    expect(drawn.textContent).toContain('U+202E');
+    expect(drawn.querySelector('button[data-recording]')?.textContent).toContain('U+200B');
+    expect(/[\u202E\u200B]/.test(drawn.textContent ?? '')).toBe(false);
   });
 
   it('plays nothing where the recording is an address: the times stay times and the summary its text', async () => {
