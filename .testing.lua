@@ -393,6 +393,38 @@ return {
         },
         ready = { stdout = "^http://127%.0%.0%.1:%d+/#pair=", as = "link" },
       },
+      -- `contacts-hub` for the phone page (TESTS/sheets/phone-finish-dialog-live.sheet.lua): the page of mobile.lock
+      -- built into the hub and the link of /m/ (TASKS_SETUP_HUB_PHONE). Its vault is the one of the contacts sheet
+      -- because that one comes with the data classes of the areas (`areas.json`): a phone is shown the tasks of a
+      -- classified area only, and `busy-hub` has none.
+      ["phone-hub"] = {
+        build = {
+          { "python", "tools/build-mobile.py" },
+          { "pnpm", "--dir", "ui", "build" },
+          { "cargo", "build", "-p", "tasks-hub", "--example", "setup-hub", "--locked" },
+        },
+        prepare = { "node", "tools/sheet-contacts-vault.mjs", "${temp}" },
+        run = { setup_hub },
+        env = {
+          TASKS_SETUP_HUB_PHONE = "1",
+          TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
+          TASKS_VAULT = "${temp}/vault",
+          TASKS_MARKER_DOCS = "",
+          TASKS_EXTRA_AREAS = "",
+          TASKS_LISTS_FILE = "${temp}/lists.json",
+          TASKS_FRECENCY_FILE = "${temp}/frecency.json",
+          TASKS_LINKS = "",
+          TASKS_TRUST_VAULT_LINT = "",
+          TASKS_DESKTOP_TAILNET = "",
+          NVIM_CONFIG_DIR = "",
+          TASKS_DESKTOP_NO_GH = "1",
+          TASKS_DESKTOP_EDITOR_LOG = "${temp}/editor.log",
+          TASKS_DESKTOP_PICK_RESULT = "${temp}/picked",
+          APPKIT_FAMILY_DIR = "${temp}/family",
+          AI_DESKTOP_CONFIG_DIR = "${temp}/ai-desktop",
+        },
+        ready = { stdout = "^http://127%.0%.0%.1:%d+/m/#pair=", as = "link" },
+      },
       -- The same hub with one learning path and its exercise point (tools/sheet-exercise-vault.mjs: the task float of
       -- TESTS/sheets/exercise-float.sheet.lua); everything else as `levels-hub`.
       ["exercise-hub"] = {
