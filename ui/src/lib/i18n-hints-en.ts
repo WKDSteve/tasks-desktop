@@ -389,6 +389,7 @@ const hintsEn = {
   'hint.stats.tiles': 'Which tiles "The vault in numbers" shows: tick a tile to bring it back, untick it to hide it. Remembered on this device.',
   'hint.stats.tile.hide': 'Takes this tile out of the view. The choice "Tiles" at the top right brings it back.',
   'hint.stats.tile.number': 'How many of the tasks the filter keeps are counted here. A click shows them in the list.',
+  'hint.stats.ms.open': 'Shows the members of this milestone, what each of them counts, and its history.',
   'hint.stats.tile.finished': 'What the engine counts as finished in the last 30 days. A click shows the finished tasks.',
   'hint.stats.dim': 'Cuts the open tasks of every area up by {field}: one stack per value.',
   'hint.stats.dim.multi': 'Cuts the open tasks of every area up by {field}: one stack per value. A task with several values counts in each of them.',

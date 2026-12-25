@@ -51,6 +51,8 @@ import type {
   TaskDocument,
   TimeEntries,
   TimeByPath,
+  Milestones,
+  MilestoneDocument,
   TimeStats,
   TimeTypes,
   Views,
@@ -1653,6 +1655,16 @@ export class Hub extends HubClient<Snapshot> {
   path(id: string, signal?: AbortSignal): Promise<PathDocument> {
     const path = `/api/tasks/path?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
     return this.json<PathDocument>(path, signal ? { signal } : undefined);
+  }
+
+  /** The milestones of the vault or of an area, each with its progress (`tasks.milestones`, capability `milestones`). */
+  milestones(query: { area?: string }, signal?: AbortSignal): Promise<Milestones> {
+    return this.json<Milestones>(this.listPath('milestones', query), signal ? { signal } : undefined);
+  }
+
+  /** One milestone with its members and its history (`tasks.milestone`, capability `milestone`). */
+  milestone(id: string, signal?: AbortSignal): Promise<MilestoneDocument> {
+    return this.json<MilestoneDocument>(this.listPath('milestone', { id }), signal ? { signal } : undefined);
   }
 
   /** The learning tree of an open task, the section `## Lernpunkte` of its file (capability `task_tree`). */

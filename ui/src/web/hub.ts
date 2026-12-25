@@ -1372,6 +1372,21 @@ export function createWebHub(deps: HubDeps): WebHub {
         const id = idRequired(q);
         return typeof id === 'string' ? passOn('path', { id }) : id;
       }
+      case 'milestones': {
+        // Every milestone with its progress (`tasks.milestones`, `GET /api/tasks/milestones` of the hub).
+        const q = parseQuery(query, ['area']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const area = q.get('area');
+        if (area !== undefined && !validAreaName(area)) return errorBody(400, 'bad_query', 'area is not a name');
+        return passOn('milestones', area === undefined ? {} : { area });
+      }
+      case 'milestone': {
+        // One milestone with its members and its history (`tasks.milestone`).
+        const q = parseQuery(query, ['id']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const id = idRequired(q);
+        return typeof id === 'string' ? passOn('milestone', { id }) : id;
+      }
       case 'task_tree': {
         // The learning tree of an open task (`tasks.task_tree`, `GET /api/tasks/task_tree` of the hub).
         const q = parseQuery(query, ['id']);

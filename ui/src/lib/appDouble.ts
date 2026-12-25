@@ -797,6 +797,23 @@ export class FakeHub {
     if (doc === undefined) throw new ApiError(404, 'not_found', `no path ${id}`);
     return doc as never;
   }
+  /** What `milestones` answers (its items), what was asked, and the documents `milestone` answers by id. */
+  milestoneItems: unknown[] = [];
+  milestonesQueries: Array<{ area?: string }> = [];
+  milestonesError: ApiError | null = null;
+  async milestones(query: { area?: string } = {}) {
+    this.milestonesQueries.push({ ...query });
+    if (this.milestonesError) throw this.milestonesError;
+    return { kind: 'tasks.milestones', schema: 1, items: this.milestoneItems, incomplete: [] } as never;
+  }
+  milestoneDocs = new Map<string, unknown>();
+  milestoneCalls: string[] = [];
+  async milestone(id: string) {
+    this.milestoneCalls.push(id);
+    const doc = this.milestoneDocs.get(id);
+    if (doc === undefined) throw new ApiError(404, 'not_found', `no milestone ${id}`);
+    return doc as never;
+  }
   /** The learning tree of each task (`task_tree`), what was asked, and a gate to hold an answer back. */
   taskTrees = new Map<string, unknown>();
   taskTreeCalls: string[] = [];

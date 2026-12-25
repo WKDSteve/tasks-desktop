@@ -15,6 +15,7 @@
   import { contextTarget } from 'appkit-ui/contextmenu';
   import { figureTarget } from '../lib/context';
   import { metricOfFigure } from '../lib/statsHistory';
+  import MilestonesTile from './MilestonesTile.svelte';
 
   let {
     app,
@@ -286,6 +287,7 @@
       {/each}
     </ul>
   {/if}
+  <MilestonesTile {app} />
 </div>
 
 <style>

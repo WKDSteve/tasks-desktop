@@ -1,0 +1,65 @@
+// What the page says of a milestone (`tasks.milestones`). Every figure and state is the engine's: whether it is
+// reached, overdue or complete, and what its members count. This file only picks the one word and the one mark for a
+// state and puts the milestones in the order they are read in.
+
+import type { MilestoneEntry } from './contract';
+
+/** The one state a milestone is shown in. */
+export type MilestoneState = 'reached' | 'overdue' | 'parked' | 'planning' | 'open';
+
+type Stated = Pick<MilestoneEntry, 'status' | 'overdue'>;
+
+/** The state of a milestone: reached before parked, parked before overdue (the engine never calls a parked one overdue). */
+export function stateOf(m: Stated): MilestoneState {
+  if (m.status === 'done') return 'reached';
+  if (m.status === 'parked') return 'parked';
+  if (m.overdue) return 'overdue';
+  return m.status === 'planning' ? 'planning' : 'open';
+}
+
+/**
+ * The mark of a state: a shape of its own for each, so that the states differ without their colour. The word of the
+ * state stands beside it as text; the mark itself is hidden from a screen reader.
+ */
+export const STATE_MARK: Readonly<Record<MilestoneState, string>> = {
+  reached: '◆',
+  overdue: '◇!',
+  open: '◇',
+  planning: '◌',
+  parked: '▫',
+};
+
+/** The share of a milestone that is done, 0 to 100, rounded down: 100 only when everything is done. */
+export function percentOf(progress: Pick<MilestoneEntry['progress'], 'done' | 'total'>): number {
+  if (!(progress.total > 0)) return 0;
+  return Math.max(0, Math.min(100, Math.floor((progress.done / progress.total) * 100)));
+}
+
+const RANK: Readonly<Record<MilestoneState, number>> = { overdue: 0, open: 1, planning: 2, parked: 3, reached: 4 };
+
+/**
+ * The milestones in the order they are read in: what is overdue, then what is open by its day (one without a day
+ * last), then what is planned and parked, the reached ones at the end with the last reached first. The title decides
+ * among equals, so the order does not depend on that of the engine.
+ */
+export function inReadingOrder<T extends Pick<MilestoneEntry, 'status' | 'overdue' | 'due' | 'reached' | 'title' | 'id'>>(items: readonly T[]): T[] {
+  const late = '9999-99-99';
+  return items.toSorted((a, b) => {
+    const sa = stateOf(a);
+    const sb = stateOf(b);
+    if (sa !== sb) return RANK[sa] - RANK[sb];
+    if (sa === 'reached') {
+      const byDay = (b.reached ?? '').localeCompare(a.reached ?? '');
+      if (byDay !== 0) return byDay;
+    } else {
+      const byDay = (a.due ?? late).localeCompare(b.due ?? late);
+      if (byDay !== 0) return byDay;
+    }
+    return a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
+  });
+}
+
+/** The milestones that are not reached, of `items`. */
+export function openCount(items: readonly Stated[]): number {
+  return items.filter((m) => stateOf(m) !== 'reached').length;
+}

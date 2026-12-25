@@ -79,6 +79,8 @@ import type {
   TaskEntry,
   TimeEntries,
   TimeByPath,
+  Milestones,
+  MilestoneDocument,
   TimeStats,
   TimeTypes,
   TimeEntryItem,
@@ -2112,6 +2114,16 @@ export class App {
   /** One learning path with its tree (`tasks.path`): the states, the progress and the derived state are the engine's. */
   path(id: string, signal?: AbortSignal): Promise<PathDocument> {
     return this.env.hub.path(id, signal);
+  }
+
+  /** The milestones of the vault or of `area` (`tasks.milestones`): their progress and state are the engine's. */
+  milestones(area?: string, signal?: AbortSignal): Promise<Milestones> {
+    return this.env.hub.milestones(area === undefined ? {} : { area }, signal);
+  }
+
+  /** One milestone with its members and its history (`tasks.milestone`). */
+  milestone(id: string, signal?: AbortSignal): Promise<MilestoneDocument> {
+    return this.env.hub.milestone(id, signal);
   }
 
   /** The learning tree of an open task (`tasks.task_tree`): its points, progress and version are the engine's. */

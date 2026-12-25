@@ -389,6 +389,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.stats.tiles': 'Welche Kacheln "Der Vault in Zahlen" zeigt: eine Kachel anhaken holt sie zurück, den Haken entfernen blendet sie aus. Wird auf diesem Gerät gemerkt.',
   'hint.stats.tile.hide': 'Nimmt diese Kachel aus der Ansicht. Die Auswahl "Kacheln" oben rechts holt sie zurück.',
   'hint.stats.tile.number': 'Wie viele der Tasks, die der Filter lässt, hier gezählt werden. Ein Klick zeigt sie in der Liste.',
+  'hint.stats.ms.open': 'Zeigt die Mitglieder dieses Meilensteins, was jedes von ihnen zählt, und seinen Verlauf.',
   'hint.stats.tile.finished': 'Was die Engine in den letzten 30 Tagen als erledigt zählt. Ein Klick zeigt die erledigten Tasks.',
   'hint.stats.dim': 'Teilt die offenen Tasks jedes Bereichs nach {field} auf: ein Stapel je Wert.',
   'hint.stats.dim.multi': 'Teilt die offenen Tasks jedes Bereichs nach {field} auf: ein Stapel je Wert. Eine Task mit mehreren Werten zählt in jedem davon.',
