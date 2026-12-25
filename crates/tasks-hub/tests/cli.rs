@@ -32,6 +32,10 @@ fn free_port() -> u16 {
     listener.local_addr().unwrap().port()
 }
 
+/// When a wait for a hub is given up. Not a measure of how fast a hub starts: what is waited for is its record or its
+/// end, whichever comes first, and a busy machine may take as long as it needs. This only ends a hub that hangs.
+const STUCK: Duration = Duration::from_secs(300);
+
 fn command(config: &Path) -> Command {
     command_of(&binary(), config)
 }
@@ -49,6 +53,8 @@ fn command_of(program: &Path, config: &Path) -> Command {
         .env("TASKS_DESKTOP_NO_LOGIN_SYNC", "1")
         // An installed hub of a test starts no shell that stays (`try_shell`): the tests of the shell take this off.
         .env("TASKS_DESKTOP_NO_SHELL", "1")
+        // `start` waits for the hub's answer and tells an end of the hub at once; its limit only ends a hang.
+        .env("TASKS_DESKTOP_START_SECS", STUCK.as_secs().to_string())
         .env_remove("TASKS_DESKTOP_PORT")
         // With the tailnet name of the machine `open` prints a second link (the phone's), and the tests that read
         // the link took both lines for one: red on every machine that has the variable set.
@@ -69,20 +75,31 @@ impl Drop for Hub {
 }
 
 fn start_hub(config: &Path, port: u16) -> Hub {
-    let child = command(config)
+    serve(&mut command(config), config, port)
+}
+
+/// `serve` on `port` with the environment of `cmd`, until `hub.json` names that port (a record of a hub that died may
+/// lie there before). A hub that ends instead is told at once.
+fn serve(cmd: &mut Command, config: &Path, port: u16) -> Hub {
+    let child = cmd
         .args(["serve", "--port", &port.to_string()])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .expect("tasks-hub starts");
-    let hub = Hub { child, port };
-    let record = config.join("hub.json");
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !record.exists() {
+    let mut hub = Hub { child, port };
+    let deadline = Instant::now() + STUCK;
+    loop {
+        let text = std::fs::read_to_string(config.join("hub.json")).unwrap_or_default();
+        if serde_json::from_str::<Value>(&text).is_ok_and(|v| v["port"] == port) {
+            return hub;
+        }
+        if let Some(status) = hub.child.try_wait().unwrap() {
+            panic!("the hub ended before it wrote hub.json: {status}");
+        }
         assert!(Instant::now() < deadline, "the hub never wrote hub.json");
         std::thread::sleep(Duration::from_millis(50));
     }
-    hub
 }
 
 async fn get_hello(port: u16) -> Value {
@@ -251,32 +268,9 @@ async fn a_second_hub_does_not_start_and_a_stale_record_is_replaced() {
 
     // A new hub starts over the stale record.
     let next_port = free_port();
-    let _next = start_hub_after_stale(&config, next_port);
+    let _next = start_hub(&config, next_port);
     let hello = get_hello(next_port).await;
     assert_eq!(hello["app"], "tasks-desktop");
-}
-
-/// Like `start_hub`, but the record already exists, so wait for the new port.
-fn start_hub_after_stale(config: &Path, port: u16) -> Hub {
-    let child = command(config)
-        .args(["serve", "--port", &port.to_string()])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("tasks-hub starts");
-    let hub = Hub { child, port };
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        let text = std::fs::read_to_string(config.join("hub.json")).unwrap_or_default();
-        if serde_json::from_str::<Value>(&text).is_ok_and(|v| v["port"] == port) {
-            return hub;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the new hub never wrote hub.json"
-        );
-        std::thread::sleep(Duration::from_millis(50));
-    }
 }
 
 #[test]
@@ -1154,22 +1148,11 @@ async fn a_hub_with_an_order_to_stay_and_a_hub_in_a_terminal_do_not_end_themselv
 
     let terminal = temp_dir("terminal");
     let terminal_port = free_port();
-    let child = command(&terminal)
-        .env("TASKS_DESKTOP_ALONE_SECS", "1")
-        .args(["serve", "--port", &terminal_port.to_string()])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("tasks-hub starts");
-    let _hub = Hub {
-        child,
-        port: terminal_port,
-    };
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !terminal.join("hub.json").exists() {
-        assert!(Instant::now() < deadline, "the hub never wrote hub.json");
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    let _hub = serve(
+        command(&terminal).env("TASKS_DESKTOP_ALONE_SECS", "1"),
+        &terminal,
+        terminal_port,
+    );
 
     tokio::time::sleep(Duration::from_secs(6)).await;
     assert_eq!(get_hello(port).await["app"], "tasks-desktop");

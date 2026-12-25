@@ -33,6 +33,10 @@ fn policy() -> AreaPolicy {
     .unwrap()
 }
 
+/// How long the hub believes an answer it holds (`DETAILS_TTL`). A round of questions slower than that says nothing
+/// about what is held, so it is asked once more; a faster one is judged at once.
+const HELD_FOR: Duration = Duration::from_secs(30);
+
 /// The tests of this file each start a hub with an engine process; one after the other, as the write tests.
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
@@ -1804,9 +1808,11 @@ async fn the_pages_of_one_question_are_read_once_until_the_finished_tasks_change
         .collect();
     r.merge("finished", &json!({ "paged_items": all }));
     let (_device, phone) = r.phone().await;
-    // The hub holds a state of the vault first (the snapshot); before that it keeps nothing.
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    let read_once = loop {
+    r.holds_a_state(&phone).await;
+    let mut rounds = 0;
+    loop {
+        rounds += 1;
+        let round = std::time::Instant::now();
         let _ = r
             .send("GET", "/api/tasks/finished?limit=50", &phone, "")
             .await;
@@ -1819,14 +1825,13 @@ async fn the_pages_of_one_question_are_read_once_until_the_finished_tasks_change
             Some("gamma.nvim/f00050")
         );
         if r.finished_calls() == before {
-            break true;
+            break;
         }
-        if std::time::Instant::now() > deadline {
-            break false;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    };
-    assert!(read_once, "every page asked the engine again");
+        assert!(
+            round.elapsed() >= HELD_FOR && rounds < 10,
+            "every page asked the engine again"
+        );
+    }
     let held = r.finished_calls();
     let backlog = r
         ._dir
@@ -1870,9 +1875,11 @@ async fn the_pages_of_a_walk_over_four_mib_are_read_once() {
     assert!(json!(all).to_string().len() > 4 * 1024 * 1024);
     r.merge("finished", &json!({ "paged_items": all }));
     let (_device, phone) = r.phone().await;
-    // The hub holds a state of the vault first (the snapshot); before that it keeps nothing.
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    let read_once = loop {
+    r.holds_a_state(&phone).await;
+    let mut rounds = 0;
+    loop {
+        rounds += 1;
+        let round = std::time::Instant::now();
         let (_, first) = r
             .send("GET", "/api/tasks/finished?limit=2", &phone, "")
             .await;
@@ -1903,17 +1910,13 @@ async fn the_pages_of_a_walk_over_four_mib_are_read_once() {
             Some("gamma.nvim/f00249")
         );
         if r.finished_calls() == before {
-            break true;
+            break;
         }
-        if std::time::Instant::now() > deadline {
-            break false;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    };
-    assert!(
-        read_once,
-        "every page of a large walk asked the engine again"
-    );
+        assert!(
+            round.elapsed() >= HELD_FOR && rounds < 10,
+            "every page of a large walk asked the engine again"
+        );
+    }
 }
 
 #[tokio::test]
@@ -2606,6 +2609,13 @@ impl Rig {
             areas.join("\n"),
         )
         .unwrap();
+    }
+
+    /// The hub holds a state of the vault from here on: the snapshot is answered from it. Before that it holds no
+    /// answer of the engine at all.
+    async fn holds_a_state(&self, token: &str) {
+        let (status, _) = self.send("GET", "/api/tasks/snapshot", token, "").await;
+        assert_eq!(status, 200);
     }
 
     /// How many `finished` questions reached the engine.
