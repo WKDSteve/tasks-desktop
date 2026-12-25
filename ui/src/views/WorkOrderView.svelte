@@ -96,13 +96,15 @@
     void query;
     untrack(() => {
       doc = null;
+      problem = null;
       note = null;
       pending = null;
     });
   });
 
   const byId = $derived(new Map(app.tasks.map((task) => [task.id, task])));
-  const titleOf = (id: string): string => byId.get(id)?.title ?? id;
+  /** The title as it is shown and said: characters that cannot be seen are marked, in a row and in a note alike. */
+  const titleOf = (id: string): string => markHidden(byId.get(id)?.title ?? id);
   const entries = $derived(doc?.entries ?? []);
   const ids = $derived(entries.map((e) => e.id));
   const held = $derived(doc?.held ?? []);
@@ -121,6 +123,9 @@
     await tick();
     const row = [...(root?.querySelectorAll<HTMLElement>('li[data-id]') ?? [])].find((li) => li.dataset['id'] === id);
     if (!row) return;
+    // Whoever went on to another control meanwhile (the search, the area) stays there.
+    const now = document.activeElement;
+    if (now && now !== document.body && !list?.contains(now)) return;
     row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const wanted = row.querySelector<HTMLButtonElement>(`button[data-control="${control}"]`);
     // A row that reached the edge has its arrow disabled: the grip of the same row takes the focus.
@@ -143,13 +148,16 @@
     const of = query;
     const result = await app.moveInOrder(op);
     if (result?.ok) {
-      const list = await read();
+      const answer = await read();
       // Another area or order was chosen meanwhile: the list now shown says nothing about this move.
       if (of !== query) return;
-      const after = list?.entries.map((e) => e.id) ?? before;
-      note = sameOrder(before, after)
-        ? { kind: 'kept', text: t('workorder.kept', { title }) }
-        : { kind: 'ok', text: t('workorder.moved', { title, n: placeOf(after, id) }) };
+      // Without a new list nobody knows where the row stands now: the line above the list says that it is an old one.
+      if (answer) {
+        const after = answer.entries.map((e) => e.id);
+        note = sameOrder(before, after)
+          ? { kind: 'kept', text: t('workorder.kept', { title }) }
+          : { kind: 'ok', text: t('workorder.moved', { title, n: placeOf(after, id) }) };
+      }
     }
     back = { id, control };
   }
@@ -159,10 +167,12 @@
     busy = true;
     note = null;
     pending = null;
+    const of = query;
     try {
-      const op = moveOp(id, target, query.area, byId.get(id)?.etag);
+      const op = moveOp(id, target, of.area, byId.get(id)?.etag);
       const preview = await app.previewOrderMove(op);
-      if (preview === null) return;
+      // Another area or order was chosen meanwhile: the move is dropped, as an open question is.
+      if (preview === null || of !== query) return;
       if (!preview.ok) {
         note = { kind: 'refused', text: t('workorder.refused', { title: titleOf(id), message: preview.message }) };
         back = { id, control };
@@ -432,7 +442,7 @@
     {:else}
       <ol class="rows" bind:this={list} aria-label={t('workorder.list', { area })} data-workorder-rows>
         {#each entries as entry, i (entry.id)}
-          {@const title = markHidden(titleOf(entry.id))}
+          {@const title = titleOf(entry.id)}
           <li data-id={entry.id} class:lifted={drag?.id === entry.id}>
             <span class="place" aria-hidden="true">{t('workorder.place', { n: i + 1 })}</span>
             {#if canMove}
@@ -461,7 +471,7 @@
             <div class="what">
               <button type="button" class="title" aria-label={t('workorder.open', { title })} onclick={() => app.peek(entry.id)}>{title}</button>
               <span class="id" translate="no">{entry.id}</span>
-              <p class="why" data-workorder-why>{entry.why}</p>
+              <p class="why" data-workorder-why>{markHidden(entry.why)}</p>
             </div>
             <div class="who">
               {#if entry.actor}<span class="chip">{t(`actor.${entry.actor}` as Key)}</span>{/if}
@@ -503,7 +513,7 @@
         <p class="about">{t('workorder.held.intro')}</p>
         <ul data-workorder-held>
           {#each held as entry (entry.id)}
-            {@const title = markHidden(titleOf(entry.id))}
+            {@const title = titleOf(entry.id)}
             <li data-id={entry.id} data-code={entry.code}>
               <div class="what">
                 {#if byId.has(entry.id)}
@@ -515,7 +525,7 @@
                 <p class="why">
                   <span class="code">{t(`workorder.held.${entry.code}`)}</span>
                   {#if (entry.waits_for?.length ?? 0) > 0}
-                    <span>{t('workorder.held.waits_for', { ids: (entry.waits_for ?? []).join(', ') })}</span>
+                    <span>{t('workorder.held.waits_for', { ids: markHidden((entry.waits_for ?? []).join(', ')) })}</span>
                   {/if}
                 </p>
               </div>
