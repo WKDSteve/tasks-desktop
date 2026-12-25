@@ -2941,12 +2941,12 @@ export class App {
     return this.env.hub.asset(kind, id, file, held);
   }
 
-  /** A part of a recording below `assets/` of a container, as the hub answers it (`lib/recordingRead.ts` joins them). */
   /** The recordings of an item with their chapters (`tasks.chapters`), as the engine reads them. */
   chapters(id: string, signal?: AbortSignal): Promise<ChaptersDocument> {
     return this.env.hub.chapters(id, signal);
   }
 
+  /** A part of a recording below `assets/` of a container, as the hub answers it (`lib/recordingRead.ts` joins them). */
   media(kind: AssetOwner, id: string, file: string, headers: Record<string, string>, signal: AbortSignal): Promise<Response> {
     return this.env.hub.media(kind, id, file, headers, signal);
   }

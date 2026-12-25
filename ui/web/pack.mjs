@@ -67,7 +67,8 @@ export function coreStyle(palette = readFileSync(join(ui, 'src', 'palette.css'),
  * Nothing may leave the page: no request of any kind; scripts and styles only inline; workers only from blob:. A string
  * reaches no HTML or script sink: Svelte's policy (its templates) and the page's own (src/web/trusted-types.ts).
  */
-export const CSP = `${CSP_WASM_WORKER}; require-trusted-types-for 'script'; trusted-types svelte-trusted-html tasks-web`;
+// (`media-src blob:`: a recording of the folder plays from bytes the page holds, as its pictures are shown)
+export const CSP = `${CSP_WASM_WORKER}; media-src blob:; require-trusted-types-for 'script'; trusted-types svelte-trusted-html tasks-web`;
 
 /** The single file. `parts` maps each id of PAGE_PART_IDS but the one of the style (`css`) to its bytes. */
 export function assemble({ css, js, parts, build }) {

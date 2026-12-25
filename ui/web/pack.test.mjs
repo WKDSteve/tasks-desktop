@@ -44,6 +44,7 @@ test('the policy forbids every request and every outside source', () => {
   }
   assert.ok(!/https?:|\*/.test(CSP), 'no address and no wildcard in the policy');
   assert.ok(!CSP.includes("'unsafe-eval'"), 'wasm-unsafe-eval only');
+  assert.ok(CSP.split('; ').includes('media-src blob:'), 'a recording plays from bytes the page holds, from nowhere else');
 });
 
 test('the policy demands Trusted Types with the two policies of the page and no wider one', () => {

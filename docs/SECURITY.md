@@ -1503,6 +1503,11 @@ change, not a digest, which would read the whole file for every part.
 The address carries no key: as for the images, a request without the session header gets nothing, so an address put
 into `<video src>` or opened in a tab shows nothing.
 
+The web variant has no hub to ask: the page finds the file in the chosen folder, part by part by its exact name, after
+the same checks of the query, and hands it to the player as the browser holds it. Its policy names `media-src blob:` for
+that, and no other source of sound or pictures in motion: a recording plays from bytes the page made an address for
+itself, never from a host (`ui/web/pack.test.mjs`, `ui/e2e-web/recordings.spec.ts` counts the requests).
+
 The chapters of the recordings of an item (`GET /api/tasks/chapters?id=<area>/<slug>`, capability `chapters`) are the
 document of the engine, passed on as it wrote it: the route reads no file itself, takes nothing but an id of the form
 `<area>/<slug>` (`400 bad_id` before the engine is asked) and is, like `media`, in the security matrix and not released

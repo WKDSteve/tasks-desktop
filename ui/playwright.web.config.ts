@@ -31,7 +31,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'chrome', use: { channel: 'chrome' } },
-    { name: 'firefox', use: { browserName: 'firefox' }, testMatch: /(readonly|engines|images|touches|text-parts|first-picture)\.spec\.ts/ },
-    { name: 'webkit', use: { browserName: 'webkit' }, testMatch: /(readonly|engines|images|touches|text-parts|first-picture)\.spec\.ts/ },
+    { name: 'firefox', use: { browserName: 'firefox' }, testMatch: /(readonly|engines|images|touches|text-parts|recordings|first-picture)\.spec\.ts/ },
+    { name: 'webkit', use: { browserName: 'webkit' }, testMatch: /(readonly|engines|images|touches|text-parts|recordings|first-picture)\.spec\.ts/ },
   ],
 });

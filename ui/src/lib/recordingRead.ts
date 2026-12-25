@@ -10,11 +10,11 @@ export type PartRequest = (headers: Record<string, string>, signal: AbortSignal)
 export type RecordingProblem = 'missing' | 'forbidden' | 'changed' | 'failed';
 
 export class RecordingError extends Error {
-  constructor(
-    readonly problem: RecordingProblem,
-    detail: string,
-  ) {
+  readonly problem: RecordingProblem;
+
+  constructor(problem: RecordingProblem, detail: string) {
     super(detail);
+    this.problem = problem;
     this.name = 'RecordingError';
   }
 }

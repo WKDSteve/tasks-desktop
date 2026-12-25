@@ -175,11 +175,12 @@ async function claimFiles(root: DirHandleLike): Promise<{ place: ClaimsPlace; fi
 
 /**
  * An attachment whose bytes the VM holds whole: the boards of the drawing surface (`assets/boards/`, the strokes and
- * their SVG), whose version the engine compares when one is saved again (`board_save` with `if_match`). Every other
+ * their SVG), whose version the engine compares when one is saved again (`board_save` with `if_match`), and the chapters
+ * of a recording (`<name>.chapters.vtt`), which it reads and writes on the version read. Every other
  * attachment is a stub: the VM needs its name, never its bytes.
  */
 export function loadsWhole(path: string): boolean {
-  return /(^|\/)assets\/boards\/[^/]+\.(?:ink\.json|svg)$/i.test(path) && !path.toLowerCase().endsWith('.md');
+  return /(^|\/)assets\/(?:boards\/[^/]+\.(?:ink\.json|svg)|(?:[^/]+\/)*[^/]+\.chapters\.vtt)$/i.test(path);
 }
 
 /**
@@ -210,8 +211,9 @@ function namesOf(path: string): { name: string; parent: string } {
 
 /**
  * What the page reads of the folder: the task files and the named files at the root, and below the `assets/` of an item
- * everything, of which the VM holds a stub (its name, not its bytes) unless it is a text or a board. A board larger than
- * a text (`maxFileBytes`) is a stub too. The series and the claims are not in it: they are read apart.
+ * everything, of which the VM holds a stub (its name, not its bytes) unless it is a text, a board or the chapters of a
+ * recording. A board or chapters larger than a text (`maxFileBytes`) are a stub too. The series and the claims are not
+ * in it: they are read apart.
  */
 export function vaultSelection(maxFileBytes: number = DEFAULT_LIMITS.maxFileBytes): FolderSelection {
   return {

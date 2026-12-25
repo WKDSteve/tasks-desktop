@@ -28,9 +28,9 @@
 import { classesOfVault, NO_CLASSES, type AreaClasses } from './classes.ts';
 import type { CallResult } from 'appkit-web/lua-vm';
 import type { MountedVault } from './entry.ts';
-import type { AssetRead, DataClass, OpsOutcome } from './hub.ts';
-import type { DirHandleLike, WritableDirHandle } from 'appkit-web/folder';
-import { readFileAt, signatureOf, stampText, type FolderChanges, type SkippedFile } from 'appkit-web/folder-files';
+import type { AssetRead, DataClass, OpsOutcome, RecordingFile } from './hub.ts';
+import type { DirHandleLike, FileHandleLike, WritableDirHandle } from 'appkit-web/folder';
+import { readFileAt, safeName, signatureOf, stampText, type FolderChanges, type SkippedFile } from 'appkit-web/folder-files';
 import { makeBaseline, type Baseline, type Hash } from 'appkit-web/write-back';
 import { assertVault, isGitOrClaims, readVaultFolder, vaultStamps, type ClaimsPlace, type LoadLimits } from './vault-files.ts';
 import { writeBack } from './write-back.ts';
@@ -222,6 +222,29 @@ export class VaultSession {
     } catch {
       return 'missing';
     }
+  }
+
+  /**
+   * The recording at `path` as the folder holds it now, its bytes unread (`readFileAt` would take them all). Each part is
+   * looked up by its exact name, as there. Null when it is not there.
+   */
+  async recording(path: string): Promise<RecordingFile | null> {
+    const parts = path.split('/');
+    if (!parts.every(safeName)) return null;
+    let dir: DirHandleLike = this.deps.handle;
+    for (const [i, part] of parts.entries()) {
+      let found: FileHandleLike | DirHandleLike | undefined;
+      for await (const entry of dir.values()) {
+        if (entry.name === part) {
+          found = entry;
+          break;
+        }
+      }
+      if (i === parts.length - 1) return found?.kind === 'file' ? found.getFile() : null;
+      if (found?.kind !== 'directory') return null;
+      dir = found;
+    }
+    return null;
   }
 
   /** The signature of the folder now (sizes and times, no content), for the watcher. */

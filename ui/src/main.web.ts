@@ -232,6 +232,7 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
     // The images of a container are read from the folder, one at a time (the VM holds only the text files).
     // `head`: only the first bytes of a larger file (a report's, the look whether an attachment is there)
     asset: (path, maxBytes, head) => session.asset(path, maxBytes, head),
+    recording: (path) => session.recording(path),
     // The history says which of its months could not be read.
     unreadSeries: () => session.unreadSeries(),
     // A file of the page (an attachment, a board): into the engine's upload folder, through the engine into the folder.

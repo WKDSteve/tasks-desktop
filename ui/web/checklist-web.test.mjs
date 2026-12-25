@@ -95,6 +95,9 @@ test('an attachment is held by name, a board whole', async () => {
   assert.equal(isAssetPath('assets/x.png'), false, 'never the root of the vault');
   assert.equal(loadsWhole('_list-a/e/assets/boards/b.ink.json'), true);
   assert.equal(loadsWhole('_list-a/e/assets/images/b.png'), false);
+  assert.equal(loadsWhole('A/MEETINGS/m/assets/videos/weekly.chapters.vtt'), true, 'the chapters of a recording');
+  assert.equal(loadsWhole('A/MEETINGS/m/assets/transcripts/weekly.vtt'), false, 'a transcript is held by name');
+  assert.equal(loadsWhole('A/MEETINGS/m/weekly.chapters.vtt'), false, 'only below assets/');
   assert.equal(stubPath(stubOf('a/assets/x.png')), 'a/assets/x.png');
   assert.equal(stubPath(new TextEncoder().encode('appkit-web-stub/1\nx\n')), null, 'a text is no placeholder');
 

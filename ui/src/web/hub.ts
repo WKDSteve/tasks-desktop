@@ -67,6 +67,11 @@ export interface HubDeps {
    * every asset is missing.
    */
   asset?(path: string, maxBytes: number, head?: boolean): Promise<AssetRead>;
+  /**
+   * A recording of the folder (`path` relative to the vault, checked by the hub before) as the browser holds it: its
+   * size, and its bytes when they are asked for. Null when there is no such file. Without it every recording is missing.
+   */
+  recording?(path: string): Promise<RecordingFile | null>;
   /** The months of the history that are in the folder and were not read (`VaultSession.unreadSeries`). */
   unreadSeries?(): ReadonlyArray<{ path: string; reason: string }>;
   /**
@@ -140,6 +145,12 @@ function acrossStatus(code: string): number {
   return 502;
 }
 
+/** A file of the folder whose bytes were not read yet (a `File` of the browser is one). */
+export interface RecordingFile {
+  size: number;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
 /** What reading an asset gave (`HubDeps.asset`). */
 export type AssetRead = { bytes: Uint8Array; truncated?: true } | 'missing' | 'too_large';
 
@@ -167,11 +178,46 @@ export function assetContentType(file: string): string | null {
 
 /** A plain path below `assets/` of an image kind (`assets::valid_asset_path`): no `..`, no root, no drive. */
 export function validAssetPath(file: string): boolean {
+  return plainAssetPath(file) && assetContentType(file) !== null;
+}
+
+const MEDIA_TYPES: Readonly<Record<string, string>> = {
+  webm: 'video/webm',
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  mkv: 'video/x-matroska',
+  ogv: 'video/ogg',
+  weba: 'audio/webm',
+  m4a: 'audio/mp4',
+  mp3: 'audio/mpeg',
+  aac: 'audio/aac',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  opus: 'audio/ogg',
+  wav: 'audio/wav',
+  flac: 'audio/flac',
+};
+
+/** The media type of a recording by its kind (`assets::media_type`), or null. */
+export function mediaType(file: string): string | null {
+  const dot = file.lastIndexOf('.');
+  if (dot < 0) return null;
+  const ending = file.slice(dot + 1).toLowerCase();
+  if (ending === 'webm' && file.startsWith('assets/audio/')) return 'audio/webm';
+  return Object.hasOwn(MEDIA_TYPES, ending) ? (MEDIA_TYPES[ending] ?? null) : null;
+}
+
+/** A plain path below `assets/` of a kind the page may play (`assets::valid_media_path`). */
+export function validMediaPath(file: string): boolean {
+  return plainAssetPath(file) && mediaType(file) !== null;
+}
+
+function plainAssetPath(file: string): boolean {
   if (!file.startsWith('assets/') || file.length > 512) return false;
   // eslint-disable-next-line no-control-regex
   if (/[\\:\u0000-\u001f\u007f-\u009f]/.test(file)) return false;
-  if (file.split('/').some((part) => part === '' || part === '.' || part === '..')) return false;
-  return assetContentType(file) !== null;
+  return !file.split('/').some((part) => part === '' || part === '.' || part === '..');
 }
 
 /** The kinds of container whose assets the hub hands on (`assets::Owner`). */
@@ -179,13 +225,17 @@ export const ASSET_OWNERS = ['task', 'plan', 'project', 'path', 'meeting', 'chec
 export type AssetOwner = (typeof ASSET_OWNERS)[number];
 
 /** The query of `asset`, as the hub reads it (`asset_request`), or why it is refused. */
-export function assetRequest(q: Map<string, string>): { kind: AssetOwner; id: string; file: string } | string {
+export function assetRequest(
+  q: Map<string, string>,
+  valid: (file: string) => boolean = validAssetPath,
+  what = 'an image',
+): { kind: AssetOwner; id: string; file: string } | string {
   const kind = q.get('kind');
   if (!ASSET_OWNERS.includes(kind as AssetOwner)) return 'kind is task, plan, project, path, meeting or checklist';
   const id = q.get('id');
   if (!validTaskId(id)) return 'id must be <area>/<slug>';
   const file = q.get('file');
-  if (file === undefined || !validAssetPath(file)) return 'file is an image below assets/';
+  if (file === undefined || !valid(file)) return `file is ${what} below assets/`;
   return { kind: kind as AssetOwner, id, file };
 }
 
@@ -221,7 +271,11 @@ export function decodedFile(raw: string): string | null {
 }
 
 /** The query of `asset` as the hub reads it (`asset_request`): `file` alone percent-decoded, the rest plain. */
-export function assetQuery(query: string): { kind: AssetOwner; id: string; file: string } | string {
+export function assetQuery(
+  query: string,
+  valid: (file: string) => boolean = validAssetPath,
+  what = 'an image',
+): { kind: AssetOwner; id: string; file: string } | string {
   let fileRaw: string | undefined;
   const rest: string[] = [];
   for (const pair of query.split('&').filter((p) => p !== '')) {
@@ -235,7 +289,7 @@ export function assetQuery(query: string): { kind: AssetOwner; id: string; file:
   if (typeof q === 'string') return q;
   const file = fileRaw === undefined ? null : decodedFile(fileRaw);
   if (file !== null) q.set('file', file);
-  return assetRequest(q);
+  return assetRequest(q, valid, what);
 }
 
 /** The answer headers of an asset: its type, sealed like a meeting's preview (`sealed` of the hub). */
@@ -251,6 +305,34 @@ export function assetTag(bytes: Uint8Array): string {
     b = Math.imul(b ^ byte, 0x5bd1e995) >>> 0;
   }
   return `a${bytes.length}-${a.toString(16).padStart(8, '0')}${b.toString(16).padStart(8, '0')}`;
+}
+
+/**
+ * A recording as one answer. The hub gives it in parts because it holds a part in memory while it sends it; here the
+ * browser holds the file, and its bytes are read only when the answer is (the size is in the headers before that, so a
+ * reader with a limit ends there).
+ */
+function sealedRecording(file: RecordingFile, type: string): Response {
+  const lazy = (): ReadableStream<Uint8Array> =>
+    new ReadableStream<Uint8Array>(
+      {
+        async pull(out) {
+          if (file.size > 0) out.enqueue(new Uint8Array(await file.arrayBuffer()));
+          out.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+  return new Response(file instanceof Blob ? file : lazy(), {
+    status: 200,
+    headers: {
+      'Content-Type': type,
+      'Content-Length': String(file.size),
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cache-Control': 'no-store',
+    },
+  });
 }
 
 function sealedAsset(bytes: Uint8Array, type: string, seen: string | null): Response {
@@ -1346,6 +1428,26 @@ export function createWebHub(deps: HubDeps): WebHub {
         if (read === 'missing') return missing;
         return sealedAsset(read.bytes, type, headers.get('if-none-match'));
       }
+      case 'media': {
+        // A recording below `assets/` of a container's folder (`GET /api/tasks/media` of the hub), all of it at once.
+        const request = assetQuery(query, validMediaPath, 'a recording');
+        if (typeof request === 'string') return errorBody(400, 'bad_query', request);
+        const container = await containerFile(request.kind, request.id);
+        if (container instanceof Response) return container;
+        const file =
+          container === null || !deps.recording
+            ? null
+            : await deps.recording(`${container.slice(0, container.lastIndexOf('/'))}/${request.file}`).catch(() => null);
+        if (file === null) return errorBody(404, 'no_media', 'the container has no such recording');
+        return sealedRecording(file, mediaType(request.file) as string);
+      }
+      case 'chapters': {
+        // The recordings of an item with their chapters (`tasks.chapters`).
+        const q = parseQuery(query, ['id']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const id = idRequired(q);
+        return typeof id === 'string' ? passOn('chapters', { id }) : id;
+      }
       case 'meeting/transcript': {
         // The transcript of a meeting as text (`meeting_transcript` of the hub): only the file the engine names in
         // `transcript`, directly below `assets/transcripts/` of the meeting's own folder, of a text ending.
@@ -2004,6 +2106,8 @@ export const OPS_ALLOWED = [
   // a reservation under a name: in the list as in the Rust hub, refused by `ops` (this page does not read `.claims/`)
   'claim',
   'release',
+  // the chapters of a recording, `<name>.chapters.vtt` beside it
+  'chapters_set',
 ];
 const OPS_FIELDS = ['schema', 'client_op_id', 'dry_run', 'ops'];
 /** The most operations in one request (the engine's limit). */
