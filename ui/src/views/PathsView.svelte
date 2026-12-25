@@ -1180,7 +1180,7 @@
                 </div>
 
                 {#if inner}
-                  <div class="links"><PointLinks {app} links={inner.links} {label} /></div>
+                  <div class="links"><PointLinks {app} links={inner.links} {label} from={{ kind: 'path', id: doc.path.id, point: node.index, etag: doc.path.etag }} /></div>
                 {/if}
 
                 {#if node.image && images}

@@ -9,7 +9,7 @@ use std::time::Duration;
 use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
 use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
-use serde_json::Value;
+use serde_json::{json, Value};
 use tasks_hub::agent::{Job, JobAnswer, JobIntake, LocalModel, Picture, Refusal};
 use tasks_hub::classes::AreaPolicy;
 use tasks_hub::config::Env;
@@ -220,6 +220,12 @@ row two
             opener,
             login: login_entry,
             keep_running: stay,
+            reading: with_opener.then(|| {
+                let settings = base.join("reading");
+                std::fs::create_dir_all(&settings).unwrap();
+                Arc::new(tasks_hub::reading::SettingsFile::new(settings))
+                    as Arc<dyn tasks_hub::reading::ReadingAdmin>
+            }),
             engine_vars: None,
             family,
             agent,
@@ -2816,4 +2822,109 @@ async fn a_job_with_text_of_a_repo_is_put_away_when_the_person_closes_it() {
     assert_eq!(post(&r, drop, job, true).await.0, 200);
     assert_eq!(*fake.dropped.lock().unwrap(), ["3f9c0a1b2c3d4e5f"]);
     assert_eq!(post(&r, drop, job, true).await.0, 404);
+}
+
+/// A link of a learning point opens the PDF it names, below a folder the person entered and nowhere else; the page
+/// names the point and the number of the link, never the file.
+#[tokio::test]
+async fn a_link_of_a_learning_point_opens_its_pdf_below_an_entered_folder() {
+    const READING: &str = "/api/tasks/reading";
+    const OPEN: &str = "/api/tasks/open_link";
+    let r = rig("reading", true).await;
+    let base = r.vault.parent().unwrap().to_path_buf();
+    let books = base.join("books");
+    std::fs::create_dir(&books).unwrap();
+    std::fs::write(books.join("a b.pdf"), "x").unwrap();
+    std::fs::write(base.join("other.pdf"), "x").unwrap();
+    std::fs::write(books.join("run.exe"), "x").unwrap();
+    // The file is alpha.nvim/ROADMAP/tasks/t1.md: four folders up is the one beside the vault.
+    let nodes = json!([{ "index": 2, "label": "Read [a](../../../../books/a%20b.pdf#page=7), [b](../../../../other.pdf), \
+        [c](../../../../books/run.exe), [d](../../../../books/gone.pdf) or [web](https://x.org)" }]);
+    let file = "alpha.nvim/ROADMAP/tasks/t1.md";
+    let path = json!({ "nodes": nodes, "path": { "id": "alpha.nvim/p", "file": file, "etag": "sha256:1" } });
+    std::fs::write(r.vault.join(".fake-merge-path.json"), path.to_string()).unwrap();
+    let tree = json!({ "nodes": nodes, "etag": "sha256:2" });
+    std::fs::write(r.vault.join(".fake-merge-task_tree.json"), tree.to_string()).unwrap();
+    let body = |kind: &str, link: u64, etag: &str| {
+        json!({ "kind": kind, "id": "alpha.nvim/t1", "point": 2, "link": link, "etag": etag })
+            .to_string()
+    };
+    let code = |doc: &Value| doc["error"]["code"].as_str().unwrap_or("").to_owned();
+
+    // By default no folder is entered, and nothing opens.
+    let (status, doc) = get(&r, READING).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(
+        (&doc["folders"], &doc["viewer"]),
+        (&json!([]), &json!("system"))
+    );
+    assert_eq!(doc["viewers"], json!(["system"]), "SumatraPDF is not there");
+    let (status, doc) = post(&r, OPEN, &body("path", 0, "sha256:1"), true).await;
+    assert_eq!((status, code(&doc).as_str()), (409, "no_reading_folder"));
+
+    // A folder that is not there is refused by its number; the credential comes first.
+    let gone = json!({ "folders": [books, base.join("no")], "viewer": "system" }).to_string();
+    let (status, doc) = post(&r, READING, &gone, true).await;
+    assert_eq!((status, code(&doc).as_str()), (400, "bad_folder"));
+    assert_eq!(doc["error"]["folder"], 1);
+    let wanted = json!({ "folders": [books], "viewer": "sumatra" }).to_string();
+    assert_eq!(post(&r, READING, &wanted, false).await.0, 401);
+    assert_eq!(get(&r, READING).await.1["folders"], json!([]));
+    let (status, doc) = post(&r, READING, &wanted, true).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["folders"][0]["there"], true);
+    assert_eq!(doc["viewer"], "sumatra");
+
+    // The chosen viewer is not on this machine: the system's opens the file, and the answer says so.
+    let real = tasks_hub::editor::strip_verbatim(books.join("a b.pdf").canonicalize().unwrap());
+    let line = format!("pdf {}", real.display());
+    for (kind, etag) in [("path", "sha256:1"), ("task", "sha256:2")] {
+        let (status, doc) = post(&r, OPEN, &body(kind, 0, etag), true).await;
+        assert_eq!(status, 200, "{kind}: {doc}");
+        assert_eq!(
+            doc,
+            json!({ "ok": true, "viewer": "system", "instead": true, "page": 7, "at_page": false })
+        );
+    }
+    assert_eq!(opened(&r), [line.clone(), line.clone()]);
+
+    // Outside the folder, another kind of file, a file that is gone, an address, no such link, another state of the file.
+    for (link, etag, want) in [
+        (1, "sha256:1", (400, "open_refused")),
+        (2, "sha256:1", (400, "open_refused")),
+        (3, "sha256:1", (400, "open_refused")),
+        (4, "sha256:1", (404, "no_link")),
+        (5, "sha256:1", (404, "no_link")),
+        (0, "sha256:9", (409, "link_changed")),
+    ] {
+        let (status, doc) = post(&r, OPEN, &body("path", link, etag), true).await;
+        assert_eq!((status, code(&doc).as_str()), want, "link {link}: {doc}");
+        assert!(!doc.to_string().contains("books"), "no path in an answer");
+    }
+    // A file named by the page is no request at all.
+    for bad in [
+        r#"{"kind":"path","id":"alpha.nvim/t1","point":2,"link":0,"etag":"sha256:1","file":"x.pdf"}"#,
+        r#"{"kind":"plan","id":"alpha.nvim/t1","point":2,"link":0,"etag":"sha256:1"}"#,
+        r#"{"kind":"path","id":"../x","point":2,"link":0,"etag":"sha256:1"}"#,
+        r#"{"kind":"path","id":"alpha.nvim/t1","point":"2","link":0,"etag":"sha256:1"}"#,
+        r#"{"kind":"path","id":"alpha.nvim/t1","point":2,"link":-1,"etag":"sha256:1"}"#,
+        r#"{"kind":"path","id":"alpha.nvim/t1","point":2,"link":0}"#,
+    ] {
+        assert_eq!(post(&r, OPEN, bad, true).await.0, 400, "{bad}");
+    }
+    assert_eq!(
+        post(&r, OPEN, &body("path", 0, "sha256:1"), false).await.0,
+        401
+    );
+    assert_eq!(opened(&r).len(), 2, "what is refused opens nothing");
+
+    // A hub without an opener has no reading places.
+    let none = rig("reading-none", false).await;
+    assert_eq!(get(&none, READING).await.0, 404);
+    assert_eq!(
+        post(&none, OPEN, &body("path", 0, "sha256:1"), true)
+            .await
+            .0,
+        404
+    );
 }

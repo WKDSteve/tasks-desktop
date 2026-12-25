@@ -318,7 +318,9 @@ const hintsDe: Record<HintKey, string> = {
   'hint.item.menu.desk_notice':
     'Meldet eine fällige Erinnerung mit einem Hinweis des Systems (Popup, Ton), solange diese Seite offen ist, je Erinnerung einmal: eine mit Uhrzeit zu ihrer Minute, die ohne Uhrzeit gesammelt ab 08:00. Der Browser fragt beim ersten Einschalten nach der Erlaubnis. Aufs Handy geht weiter nur das Web Push des Hubs.',
   'hint.item.menu.engine_vars': 'Welche Variablen dieses Rechners die Engine zusätzlich zu den festen bekommt, etwa RULES_VAULT für die Regeln, die ein Report nennt. Nur Namen; ein Wert wird nie gezeigt.',
+  'hint.item.menu.reading': 'Aus welchen Ordnern dieses Rechners sich die PDFs deiner Lernpunkte öffnen lassen, und in welchem Betrachter.',
   'hint.dialog.engine_vars': 'Die Werte bleiben die dieses Rechners: die Seite erfährt nur, ob eine Variable gesetzt ist. Die Handy-Seite und die Web-Variante haben keine solche Liste.',
+  'hint.dialog.reading': 'Es öffnen sich nur PDFs, und nur, wenn du einen Link eines Lernpunkts anklickst. Der Standard-Betrachter öffnet die Datei am Anfang; SumatraPDF öffnet sie auf der Seite, die der Link nennt, und steht zur Wahl, wenn es installiert ist. Die Handy-Seite und die Web-Variante öffnen keine Dateien.',
   'hint.item.menu.calendar_address': 'Die Kalendereinträge unter einer geheimen Adresse zum Abonnieren: ein- und ausschalten, und auf Wunsch auch im lokalen Netz antworten lassen.',
   'hint.item.menu.time_types': 'Die Typen und Kategorien der Kalendereinträge: eigene anlegen und ändern, nicht gebrauchte ausblenden.',
   'hint.item.menu.mail_account': 'Das SMTP-Konto, über das der Hub Erinnerungen per E-Mail schickt: Server, TLS, Benutzer und Absender; das Passwort im Schlüsselbund des Systems.',

@@ -1133,6 +1133,9 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
             crate::keeprunning::SettingsFile::new(dir.clone())
                 .with_gate(Arc::clone(&settings_gate)),
         )),
+        reading: Some(Arc::new(
+            crate::reading::SettingsFile::new(dir.clone()).with_gate(Arc::clone(&settings_gate)),
+        )),
         engine_vars: Some(Arc::clone(&engine_vars_admin)),
         // ai-desktop as the discovery of appkit finds it (its manifest, its hub.json), read anew on each request.
         family: Some(Arc::new(crate::family::Discovered::new(env.clone()))),

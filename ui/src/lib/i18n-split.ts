@@ -57,6 +57,7 @@ export const LOADS_WITH_VIEWS: Readonly<Record<string, string>> = {
   'options.': 'the options dialog',
   'paths.': 'the learning paths and their views',
   'plan.': 'the plan view, its graph, files and wizard',
+  'reading.': 'the dialog of the reading places',
   'project.': 'the project page and tree',
   'reminders.': 'the reminders',
   'release.': 'the release targets of the plan view and the project page',

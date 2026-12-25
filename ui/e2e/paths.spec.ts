@@ -1,11 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { closeToast } from './toast';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { logLines } from './lines';
+import { removeTree } from '../web/tmp.mjs';
 import { closeOptions, openOptions } from './options';
 
 // The view of the learning paths (`PathsView`) against the real hub and the real engine: the tree with its folding by
@@ -14,7 +16,7 @@ import { closeOptions, openOptions } from './options';
 
 test.use({ locale: 'en-US', hasTouch: true });
 
-const state = (): { token: string; vault: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; vault: string };
+const state = (): { token: string; vault: string; config: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; vault: string; config: string };
 
 /** How long a write may take to be answered (the engine's 5 s for a call, and a call it may wait behind). */
 const WRITE_BUDGET = 15_000;
@@ -672,5 +674,62 @@ test('a learning project stands above its paths in the learning plans and not in
     expect(await violations(page)).toEqual([]);
   } finally {
     for (const file of Object.keys(files)) removeFile(file);
+  }
+});
+
+test('a reading place opens in the viewer of the machine, once its folder is entered', async ({ page }) => {
+  const slug = 'paths-e2e-h01';
+  const title = 'Path e2e h01';
+  const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'paths');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${slug}.md`);
+  const books = join(state().config, '..', 'books-h01');
+  mkdirSync(books, { recursive: true });
+  writeFileSync(join(books, 'os h01.pdf'), '%PDF-1.4');
+  const link = `${relative(dir, books).replaceAll('\\', '/')}/os%20h01.pdf#page=132`;
+  writeFileSync(file, `---\ntitle: ${title}\nstatus: doing\n---\n\n## Lernpunkte\n\n- [ ] Lesen h01: [3.1 Prozess](${link}) und [web](https://example.org/h01) {#reading}\n`);
+  const log = join(state().config, '..', 'editor.log');
+  const pdfs = (): string[] => logLines(log).filter((line) => line.startsWith('pdf ') && line.includes('h01'));
+  let entered = false;
+  try {
+    const problems = await pair(page, '/#view=paths');
+    await page.locator(`button[data-path="lib.nvim/${slug}"]`).click();
+    const chip = page.locator('li[data-point="reading"] .chip.local');
+    await expect(chip).toHaveAccessibleName(/a file the page does not open/);
+    await chip.click();
+    // The refusal of the hub is an answer the browser notes in the console; it is the one expected here.
+    await expect(page.getByRole('alert').filter({ hasText: 'No folder is entered' })).toBeVisible();
+    expect(pdfs()).toEqual([]);
+    expect(problems.splice(0).filter((p) => !p.includes('409'))).toEqual([]);
+    await closeToast(page);
+
+    await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Reading places ...' }).click();
+    const dialog = page.locator('dialog[data-reading]');
+    await expect(dialog).toBeVisible();
+    await expectAccessible(page, 'the dialog of the reading places');
+    await dialog.locator('[data-reading-new]').fill(books);
+    await dialog.locator('[data-reading-add]').click();
+    await dialog.locator('[data-reading-save]').click();
+    entered = true;
+    await expect(dialog).toBeHidden();
+    await closeToast(page);
+
+    await expect(chip).toHaveAccessibleName('3.1 Prozess, os h01.pdf, page 132 (opens in the viewer)');
+    await expectAccessible(page, 'a reading place that opens');
+    await chip.click();
+    await expect.poll(() => pdfs().length).toBe(1);
+    await expect(page.getByText('Turn to page 132')).toBeVisible();
+    expect(problems).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    if (entered) {
+      await page.request.post('/api/tasks/reading', {
+        headers: { Authorization: `Bearer ${state().token}`, Origin: new URL(page.url()).origin },
+        data: { folders: [], viewer: 'system' },
+      });
+    }
+    removeFile(file);
+    removeTree(books);
   }
 });

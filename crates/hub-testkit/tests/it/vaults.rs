@@ -299,6 +299,7 @@ async fn rig_with(name: &str, with_admin: bool, policy: Arc<AreaPolicy>) -> Rig 
             Extras {
                 login: None,
                 keep_running: None,
+                reading: None,
                 engine_vars: Some(
                     Arc::clone(&fake) as Arc<dyn tasks_hub::enginevars::EngineVarsAdmin>
                 ),

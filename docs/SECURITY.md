@@ -555,6 +555,22 @@ read again right before the change, so what a person wrote into it meanwhile sta
 the change (nothing is written over it). Off takes the key out. A paired phone does not reach the route (it is not one of
 the device routes). The order only keeps a hub running; it starts nothing and registers nothing with the system.
 
+## Reading places (`GET` and `POST /api/tasks/reading`, `POST /api/tasks/open_link`)
+
+A session of the PC lets the hub open a PDF beside the vault in the viewer of the machine. The request never names a file:
+it names the learning path or task, the point, the number of the link in the point's label and the `etag` of the file the
+page shows (another state: `409 link_changed`). The hub reads the label out of the engine's document and appkit
+(`appkit_hub::document`) opens the target only when, after `..` and links are resolved, it is a file named `.pdf` on a
+drive of this machine below one of the folders of the settings (`reading.folders`). No folder is entered by default, and
+then nothing opens (`409 no_reading_folder`); a network share, a device name and a stream of a file are refused before the
+disk is asked. The refusal names no path. The viewer is one of two words, never a program of the request: the system's, or
+SumatraPDF from the folders it installs itself into, which gets the page and the file as arguments of their own, no shell.
+
+`POST /api/tasks/reading` `{ "folders": [...], "viewer" }` keeps at most 16 folders; a new one must be there on this
+machine. A session can therefore enter any local folder: what that gives is that a PDF there can be shown on the screen of
+the PC, never its content to the page. A paired phone reaches none of the routes (`not_for_devices`). Tests:
+`open_file::a_link_of_a_learning_point_opens_its_pdf_below_an_entered_folder`, `reading::tests`.
+
 ## The state of the engine and its new start (`GET` and `POST /api/tasks/control`)
 
 A session of the PC reads whether the engine answers and the code of its problem (`{ "engine": { "ready", "problem" },

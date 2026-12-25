@@ -66,6 +66,7 @@
   let shortcutOpen = $state(false);
   let installOpen = $state(false);
   let engineVarsOpen = $state(false);
+  let readingOpen = $state(false);
   let calendarAddressOpen = $state(false);
   /** The dialog Options is open on this tab; null: closed. */
   let optionsOpen = $state<OptionSection | null>(null);
@@ -773,6 +774,20 @@
                   onselect: () => (engineVarsOpen = true),
                 },
               ]),
+          // the folders and the viewer of the reading places (a hub that opens files, not the web variant)
+          ...(app.reading === null
+            ? []
+            : [
+                {
+                  kind: 'action' as const,
+                  label: t('menu.reading'),
+                  hint: t('hint.item.menu.reading'),
+                  onselect: () => {
+                    // read again first: a drive may be there or gone since the page was loaded
+                    void app.readReading().then(() => (readingOpen = true));
+                  },
+                },
+              ]),
           // the mail account of the hub (not the web variant): the reminders are sent through it
           ...(app.mailAccount === null
             ? []
@@ -1245,6 +1260,13 @@
     load={() => import('./views/EngineVarsDialog.svelte')}
     extra={{ open: engineVarsOpen, onclose: () => (engineVarsOpen = false) }}
     onfailed={() => (engineVarsOpen = false)}
+  />
+  <Lazy
+    {app}
+    when={readingOpen}
+    load={() => import('./views/ReadingDialog.svelte')}
+    extra={{ open: readingOpen, onclose: () => (readingOpen = false) }}
+    onfailed={() => (readingOpen = false)}
   />
   <Lazy
     {app}

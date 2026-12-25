@@ -141,6 +141,32 @@ describe('PathsView: points with many links', () => {
     expect([web.textContent, web.href, web.target]).toEqual(['Notes', 'https://example.org/os', '_blank']);
   });
 
+  it('asks the hub to open a PDF, by the number of the link and never by its file', async () => {
+    const { m, page } = await show();
+    const chip = () => point(page, 'week1').querySelector<HTMLButtonElement>('.chip.local')!;
+    // no folder is entered: the chip says what it said, a click where a folder is entered
+    chip().click();
+    await settle();
+    expect(m.hub.linksOpened).toHaveLength(1);
+    m.app.reading = { folders: [{ path: 'E:/books', there: true }], viewer: 'sumatra', viewers: ['system', 'sumatra'], max: 16 };
+    await settle();
+    expect(chip().getAttribute('aria-label')).toBe('3.1 Prozess, Stallings.pdf, Seite 132 (öffnet sich im Betrachter)');
+    chip().click();
+    await settle();
+    expect(m.hub.linksOpened.at(-1)).toEqual({ kind: 'path', id: 'lib/lua', point: 4, link: 0, etag: 'e1' });
+    // the second link of its label
+    point(page, 'week3').querySelector<HTMLButtonElement>('.chip.local')!.click();
+    await settle();
+    expect(m.hub.linksOpened.at(-1)).toEqual({ kind: 'path', id: 'lib/lua', point: 6, link: 1, etag: 'e1' });
+    // a hub that opens nothing (the web variant)
+    m.app.reading = null;
+    await settle();
+    chip().click();
+    await settle();
+    expect(m.hub.linksOpened).toHaveLength(3);
+    expect(chip().getAttribute('aria-label')).toContain('die Seite nicht öffnet');
+  });
+
   it('folds more than four links under their count', async () => {
     const { page } = await show();
     const links = point(page, 'week2').querySelector<HTMLElement>('[data-point-links]')!;

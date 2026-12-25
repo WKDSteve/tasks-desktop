@@ -5,6 +5,7 @@ import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { ChapterDraft } from './chapterDraft.svelte';
 import type { EngineVars } from './engineVars';
+import type { LinkPlace, Reading, Viewer } from './reading';
 import type { AccountSettings, MailAccount } from './mailAccount';
 import type { CalendarOrder, CalendarsState, ForeignRead } from './foreignCalendars';
 import type { TimeCalendar, TimeExportOrder, TimeExportState } from './timeExport';
@@ -1253,6 +1254,8 @@ export class App {
   keepRunning = $state<boolean | null>(null);
   /** The variables the engine gets besides the fixed ones (`engine_vars`); null: this hub offers no list (web variant). */
   engineVars = $state<EngineVars | null>(null);
+  /** The folders whose PDFs the hub may open from a learning point, and the viewer; null: this hub opens none. */
+  reading = $state<Reading | null>(null);
   /** The mail account of the hub (never its password); null: this hub offers none (web variant). */
   mailAccount = $state<MailAccount | null>(null);
   /** The dialog of the mail account is open (Options, or the reminders without an account). */
@@ -1873,6 +1876,7 @@ export class App {
       if (this.env.mode !== 'web') void this.setupState.load();
       void this.readKeepRunning();
       void this.readEngineVars();
+      void this.readReading();
       void this.readMailAccount();
       void this.readHubControl();
       void this.readAiDesktop();
@@ -6805,6 +6809,39 @@ export class App {
 
   private async readEngineVars(): Promise<void> {
     this.engineVars = await this.env.hub.engineVars();
+  }
+
+  /** Read the folders and the viewer of the reading places again (the dialog does when it opens). */
+  async readReading(): Promise<void> {
+    this.reading = await this.env.hub.reading();
+  }
+
+  /** Keep the folders and the viewer (Options, "Reading places"). Null when it is done (told), else what the hub said. */
+  async saveReading(folders: string[], viewer: Viewer): Promise<string | null> {
+    try {
+      this.reading = await this.env.hub.setReading(folders, viewer);
+      this.say('ok', 'reading.saved');
+      return null;
+    } catch (error) {
+      return error instanceof Error && error.message !== '' ? error.message : translate(this.lang, 'reading.failed');
+    }
+  }
+
+  /** Open the PDF a link of a learning point names, in the viewer the person chose, and say where to read. */
+  async openReadingPlace(place: LinkPlace): Promise<void> {
+    try {
+      const { instead, page, at_page } = await this.env.hub.openLink(place);
+      // A viewer that is not told the page leaves turning to it to the person.
+      const turn = page !== null && !at_page;
+      const params: Record<string, number> = page === null ? {} : { page };
+      if (instead) this.say('ok', turn ? 'reading.instead_page' : 'reading.instead', params);
+      else this.say('ok', turn ? 'reading.opened_page' : 'reading.opened', params);
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : '';
+      if (code === 'no_reading_folder') this.say('error', 'reading.no_folder');
+      else if (code === 'link_changed') this.say('error', 'reading.changed');
+      else this.say('error', 'reading.not_opened');
+    }
   }
 
   /** Read the mail account of the hub again (the dialog does when it opens). */

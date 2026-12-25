@@ -5,6 +5,7 @@
 import type { CopyPayload } from 'appkit-ui/copy';
 import type { SumsQuery } from './areaSums';
 import type { EngineVars } from './engineVars';
+import type { LinkPlace, OpenedLink, Reading, Viewer } from './reading';
 import { sameLogin, type AccountSettings, type MailAccount } from './mailAccount';
 import type { CalendarOrder, CalendarsState, ForeignRead } from './foreignCalendars';
 import { CALENDARS, type TimeCalendar, type TimeExportOrder, type TimeExportState } from './timeExport';
@@ -184,6 +185,24 @@ export class FakeHub {
   };
   keepRunningRefused = false;
   /** The variables the engine gets (`engine_vars`); null: the hub has no list. A name `FAILS` is refused as the hub would. */
+  readingDoc: Reading | null = { folders: [], viewer: 'system', viewers: ['system'], max: 16 };
+  readingSaved: { folders: string[]; viewer: Viewer }[] = [];
+  /** What `setReading` and `openLink` are refused with. */
+  readingRefusal: Error | null = null;
+  linksOpened: LinkPlace[] = [];
+  linkAnswer: OpenedLink = { instead: false, page: null, at_page: false };
+  reading = async (): Promise<Reading | null> => this.readingDoc;
+  setReading = async (folders: string[], viewer: Viewer): Promise<Reading> => {
+    if (this.readingRefusal) throw this.readingRefusal;
+    this.readingSaved.push({ folders: [...folders], viewer });
+    this.readingDoc = { ...this.readingDoc!, folders: folders.map((path) => ({ path, there: true })), viewer };
+    return this.readingDoc;
+  };
+  openLink = async (place: LinkPlace): Promise<OpenedLink> => {
+    if (this.readingRefusal) throw this.readingRefusal;
+    this.linksOpened.push(place);
+    return this.linkAnswer;
+  };
   engineVarsDoc: EngineVars | null = { vars: [{ name: 'RULES_VAULT', set: true }], defaults: ['RULES_VAULT'], max: 32 };
   engineVarsSaved: string[][] = [];
   engineVars = async (): Promise<EngineVars | null> => this.engineVarsDoc;

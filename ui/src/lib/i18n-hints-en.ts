@@ -317,7 +317,9 @@ const hintsEn = {
   'hint.item.menu.desk_notice':
     'Tells a due reminder with a notice of the system (popup, sound) while this page is open, once per reminder: one with a time at its minute, the ones without a time together from 08:00. The browser asks for permission the first time it is switched on. A phone is still reached only by the hub\'s Web Push.',
   'hint.item.menu.engine_vars': 'Which variables of this machine the engine gets besides the ones it always has, such as RULES_VAULT for the rules a report names. Names only; a value is never shown.',
+  'hint.item.menu.reading': 'Which folders of this machine the PDFs of your learning points may be opened from, and in which viewer.',
   'hint.dialog.engine_vars': 'The values stay those of this machine: the page only learns whether a variable is set. The phone page and the web variant have no such list.',
+  'hint.dialog.reading': 'Only PDFs open, and only when you click a link of a learning point. The standard viewer opens the file at its beginning; SumatraPDF opens it at the page the link names and is offered when it is installed. The phone page and the web variant open no files.',
   'hint.item.menu.calendar_address': 'The calendar entries under a secret address to subscribe to: switch it on or off, and let it answer in the local network too if you want.',
   'hint.item.menu.time_types': 'The types and categories of the calendar entries: make and change your own, hide those you do not need.',
   'hint.item.menu.mail_account': 'The SMTP account the hub sends reminders by e-mail through: server, TLS, user and sender; the password in the keyring of the system.',

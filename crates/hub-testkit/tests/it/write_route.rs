@@ -103,6 +103,7 @@ async fn rig_sized(
         Extras {
             login: None,
             keep_running: None,
+            reading: None,
             attach_dirs,
             upload_dir: Some(vault.join(".uploads")),
             upload_max_bytes,

@@ -32,6 +32,7 @@ import {
   xpOp,
   xpPercent,
 } from './paths';
+import cases from './point-links.cases.json';
 
 describe('paths: XP and rewards', () => {
   it('reads the XP field: a whole number up to the most the engine takes, empty for none, nothing else', () => {
@@ -295,6 +296,21 @@ describe('paths: a point with links inside its text', () => {
     expect(labelText({ label: `[Prozess](${wiki})` })).toBe('Prozess');
     expect(pointLinks({ label: `[Prozess](${wiki})` })).toBeNull();
     expect(labelText({ label: '![Plan](assets/plan_(v2).png)' })).toBe('Plan');
+  });
+
+  it('numbers the links as the hub does, which is told the number only (point-links.cases.json, held by reading.rs too)', () => {
+    for (const { label, targets } of cases.labels) {
+      const inner = pointLinks({ label });
+      // a label that is one link as a whole has the number 0 for it
+      const whole = inner === null && targets.length === 1;
+      if (whole) expect(labelText({ label }), label).not.toContain('](');
+      else expect(inner?.links.map((l) => l.target) ?? [], label).toEqual(targets);
+    }
+    for (const { target, file, page } of cases.files) {
+      const to = localTarget(target);
+      expect(to.kind === 'file' ? to.file : undefined, target).toBe(file?.split(/[\\/]/).pop());
+      if (file !== null) expect(to.kind === 'file' ? to.page : undefined, target).toBe(page);
+    }
   });
 
   it('gives an inner link that is no web address no href', () => {

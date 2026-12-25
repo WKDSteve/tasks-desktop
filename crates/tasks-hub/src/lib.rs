@@ -37,6 +37,7 @@ pub mod path_questions;
 pub mod path_xp;
 pub mod place;
 pub mod precompress;
+pub mod reading;
 pub mod released;
 pub mod repo_text;
 pub mod report_files;

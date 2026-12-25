@@ -9,6 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
+pub use appkit_hub::document::{Opened, Viewer};
 pub use appkit_hub::editor::{
     pick_plan, picked_folder, plan, reveal_plan, strip_verbatim, FileOpener, Launch, TerminalOpener,
 };
@@ -69,6 +70,21 @@ impl FileOpener for HubOpener {
 
     fn pick_folder(&self) -> Result<Option<PathBuf>, String> {
         self.base.pick_folder()
+    }
+
+    // A viewer is no Neovim: like a folder, a PDF opens before one is found.
+    fn open_pdf(
+        &self,
+        file: &Path,
+        roots: &[PathBuf],
+        page: Option<std::num::NonZeroU32>,
+        viewer: Viewer,
+    ) -> Result<Opened, String> {
+        self.base.open_pdf(file, roots, page, viewer)
+    }
+
+    fn has_viewer(&self, viewer: Viewer) -> bool {
+        self.base.has_viewer(viewer)
     }
 }
 

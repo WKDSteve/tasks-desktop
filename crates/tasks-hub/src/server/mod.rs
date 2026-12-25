@@ -77,6 +77,7 @@ mod media;
 mod meetings;
 mod paths;
 mod push;
+mod reading;
 mod report_files;
 mod repos;
 mod routes;
@@ -153,6 +154,9 @@ pub struct Extras {
     pub login: Option<Arc<dyn crate::loginentry::LoginEntry>>,
     /// The order to stay of a hub in the background (`keep_running` of the settings); none: the page offers no switch.
     pub keep_running: Option<Arc<dyn crate::keeprunning::KeepRunning>>,
+    /// The folders whose PDFs a learning point may open, and the viewer (`reading` of the settings); none: the page
+    /// opens no file.
+    pub reading: Option<Arc<dyn crate::reading::ReadingAdmin>>,
     /// The variables the engine gets besides the fixed ones (`engine_vars` of the settings); none: the page offers no
     /// list to change.
     pub engine_vars: Option<Arc<dyn crate::enginevars::EngineVarsAdmin>>,
@@ -229,6 +233,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         other_vaults,
         login,
         keep_running,
+        reading,
         engine_vars,
         family,
         agent,
@@ -283,6 +288,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         other_vaults,
         login,
         keep_running,
+        reading,
         engine_vars,
         family,
         agent,
@@ -580,6 +586,16 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             get(keep_running_get)
                 .post(keep_running_set)
                 .layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("reading"),
+            get(self::reading::reading_get)
+                .post(self::reading::reading_set)
+                .layer(DefaultBodyLimit::max(crate::reading::MAX_BODY_BYTES)),
+        )
+        .route(
+            &r("open_link"),
+            post(self::reading::open_link).layer(DefaultBodyLimit::max(small)),
         )
         .route(&r("ai_desktop"), get(ai_desktop_get))
         .route(&r("docmap"), get(docmap_get))
@@ -965,6 +981,7 @@ mod tests {
                 other_vaults: None,
                 login: None,
                 keep_running: None,
+                reading: None,
                 engine_vars: None,
                 family: None,
                 agent: None,

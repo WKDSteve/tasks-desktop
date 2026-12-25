@@ -1,0 +1,32 @@
+{
+  "about": "Labels of learning points and the targets of their links, in order: the page (lib/paths.ts pointLinks) and the hub (crates/tasks-hub/src/reading.rs) number them alike, because the page names a link by its number only. `file` is what the hub reads out of a target: the path, percent-decoded, and the page; null: no file.",
+  "labels": [
+    { "label": "Lesen: [3.1 Prozess](../../../../Literatur/OS/Stallings.pdf#page=132) · [3.2](../../../../Literatur/OS/Stallings.pdf#page=140)", "targets": ["../../../../Literatur/OS/Stallings.pdf#page=132", "../../../../Literatur/OS/Stallings.pdf#page=140"] },
+    { "label": "[Kapitel 3](book.pdf#page=7)", "targets": ["book.pdf#page=7"] },
+    { "label": "Metatables", "targets": [] },
+    { "label": "![Bild](assets/a.svg)", "targets": [] },
+    { "label": "Bild ![a](assets/a.png) und [b](x.pdf)", "targets": ["x.pdf"] },
+    { "label": "[![Logo](assets/logo.png)](https://example.org) und [b](x.pdf)", "targets": ["https://example.org", "x.pdf"] },
+    { "label": "[siehe ![x](a.png) hier](y.pdf) dann [z](z.pdf)", "targets": ["y.pdf", "z.pdf"] },
+    { "label": "Lesen: [Prozess](https://de.wikipedia.org/wiki/Prozess_(Informatik)) · [b](b_(2).pdf)", "targets": ["https://de.wikipedia.org/wiki/Prozess_(Informatik)", "b_(2).pdf"] },
+    { "label": "Mit Titel [a](a.pdf \"ein ) Titel\") und [b](b.pdf 'zwei') und [c](c.pdf )", "targets": ["a.pdf", "b.pdf", "c.pdf"] },
+    { "label": "Kaputt [a](a b.pdf) [](leer.pdf) [c](offen.pdf und [d](d.pdf)", "targets": ["d.pdf"] },
+    { "label": "Zwei ((tief)) [a](a((b)).pdf) [b](b.pdf)", "targets": ["b.pdf"] },
+    { "label": "Klammer [x[a](a.pdf)] und \\[b](b.pdf)", "targets": ["a.pdf", "b.pdf"] },
+    { "label": "Umlaut [Ü](Bücher/Übung%201.pdf#zoom=50&page=3) x [n](a\u00a0b.pdf)", "targets": ["Bücher/Übung%201.pdf#zoom=50&page=3", "a\u00a0b.pdf"] }
+  ],
+  "files": [
+    { "target": "../../../../Literatur/OS/Stallings.pdf#page=132", "file": "../../../../Literatur/OS/Stallings.pdf", "page": 132 },
+    { "target": "Bücher/Übung%201.pdf#zoom=50&page=3", "file": "Bücher/Übung 1.pdf", "page": 3 },
+    { "target": "book.pdf?dl=1#page=12&zoom=50", "file": "book.pdf", "page": 12 },
+    { "target": "book.pdf#page=x", "file": "book.pdf" },
+    { "target": "book.pdf#page=0", "file": "book.pdf", "page": 0 },
+    { "target": "a%zz.pdf", "file": "a%zz.pdf" },
+    { "target": "a%ff.pdf", "file": "a%ff.pdf" },
+    { "target": "C:\\Books\\os.pdf#chapter=2", "file": "C:\\Books\\os.pdf" },
+    { "target": "#page=3", "file": null },
+    { "target": "https://example.org/a.pdf#page=2", "file": null },
+    { "target": "mailto:a@example.org", "file": null },
+    { "target": "file:///C:/a.pdf", "file": null }
+  ]
+}

@@ -1,6 +1,7 @@
 // The hub's routes, as typed calls. Only the shapes the UI needs.
 
 import { parseEngineVars, type EngineVars } from './engineVars';
+import { parseReading, type LinkPlace, type OpenedLink, type Reading, type Viewer } from './reading';
 import { parseHubControl, RESTART_ENGINE, type HubControl } from './hubControl';
 import { parseTimeFeed, type TimeFeedOrder, type TimeFeedState } from './timeFeed';
 import { parseCalendarEvents, parseCalendars, type CalendarOrder, type CalendarsState, type ForeignRead } from './foreignCalendars';
@@ -1152,6 +1153,27 @@ export class Hub extends HubClient<Snapshot> {
     } catch {
       return null;
     }
+  }
+
+  /** The folders whose PDFs the hub may open, and the viewer; null: this hub opens no reading place. */
+  async reading(): Promise<Reading | null> {
+    try {
+      return parseReading(await this.json<unknown>('/api/tasks/reading'));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Keep the folders and the viewer; the answer is what the settings say afterwards. The hub's refusal throws. */
+  async setReading(folders: string[], viewer: Viewer): Promise<Reading> {
+    const doc = parseReading(await this.postJson<unknown>('/api/tasks/reading', { folders, viewer }));
+    if (!doc) throw new Error('the hub answered no settings');
+    return doc;
+  }
+
+  /** Let the hub open the PDF a link of a learning point names. Its refusal throws (`no_reading_folder`, `link_changed`, ...). */
+  openLink(place: LinkPlace): Promise<OpenedLink> {
+    return this.postJson<OpenedLink>('/api/tasks/open_link', place);
   }
 
   /** Keep `names` as the list and start the engine anew with it; the answer is the list afterwards. The hub's refusal throws. */

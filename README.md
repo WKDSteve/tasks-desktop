@@ -637,6 +637,16 @@ a list the engine does not start with is refused and nothing changes. The routes
 `GET /api/tasks/engine_vars` (`{ vars: [{ name, set }], defaults, max }`) and `POST /api/tasks/engine_vars`
 `{ "vars": ["NAME", ...] }`.
 
+**Reading places** (Options > *Reading places ...*, only in the page of the hub). A link of a learning point
+to a PDF beside the vault (`[3.1 Processes](../../../../Books/os.pdf#page=132)`) opens with a click in the viewer of this
+machine, but only when the PDF lies below one of the folders entered here; by default there is none, and nothing opens.
+The *standard viewer* is the program the system opens a PDF with: it opens the file at its beginning, and the page says
+which page to turn to. *SumatraPDF* opens it at the page; it is offered when it is installed, and nothing installs it. When
+it is gone later, the standard viewer opens the file and the page says so. Only PDFs open. The settings are `reading` of
+`config.json` (`{ "folders": [...], "viewer": "system" | "sumatra" }`). The routes, the page of the PC only:
+`GET` and `POST /api/tasks/reading`, and `POST /api/tasks/open_link` `{ "kind": "path" | "task", "id", "point", "link",
+"etag" }`: the page names the point and the number of the link, never a file. See `docs/SECURITY.md`.
+
 **Hub** (Options > *Hub ...*, only in the page of the hub). Shows that the hub runs (with its version), whether its
 engine is ready or the code of its problem (`nvim_not_found`, ...), and whether the hub starts at login. **Restart
 engine** starts the engine of the vault that is read anew without choosing another vault, for example after Neovim or

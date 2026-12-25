@@ -207,7 +207,7 @@
             {/if}
           </div>
           {#if inner}
-            <div class="links"><PointLinks {app} links={inner.links} {label} /></div>
+            <div class="links"><PointLinks {app} links={inner.links} {label} from={{ kind: 'task', id: task.id, point: node.index, etag: doc.etag }} /></div>
           {/if}
           {#if node.reason}
             <p class="reason">{t(node.state === 'blocked' ? 'paths.key' : 'paths.reason', { reason: markHidden(node.reason) })}</p>

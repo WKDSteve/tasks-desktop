@@ -401,6 +401,10 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         ("POST", "/api/tasks/intent"),
         ("POST", "/api/tasks/estimate"),
         ("POST", "/api/tasks/open"),
+        // the folders of books on this machine, and opening one of them
+        ("GET", "/api/tasks/reading"),
+        ("POST", "/api/tasks/reading"),
+        ("POST", "/api/tasks/open_link"),
         ("GET", "/api/tasks/meeting/ics?id=alpha.nvim/m1"),
         ("GET", "/api/tasks/meeting/thumb?id=alpha.nvim/m1"),
         (
