@@ -6,6 +6,7 @@ import {
   barsOf,
   DAYS_MAX,
   defaultActivityPrefs,
+  commitsOf,
   figuresOf,
   GAPS,
   parseActivityPrefs,
@@ -129,6 +130,22 @@ describe('the figures', () => {
     expect(per(0, 0)).toEqual({ finished: 0, created: 0 });
   });
 
+  it('counts the commits by their own day, beside the sessions, and leaves the figure out when there is no history', () => {
+    const doc = (commits: number | undefined, more: Partial<Activity> = {}): Activity =>
+      bySession([], { total: row(1, 1, commits !== undefined ? { commits } : {}), ...more });
+    expect(commitsOf(doc(553), doc(500))).toEqual({ now: 553, before: 500, atLeast: false });
+    // nothing committed is a count, no history is none
+    expect(commitsOf(doc(0), null)).toEqual({ now: 0, before: null, atLeast: false });
+    expect(commitsOf(doc(undefined, { unavailable: 'no_git' }), null)).toBeNull();
+    expect(commitsOf(null, doc(5))).toBeNull();
+    // a history that was cut, here or there, has no fair difference
+    expect(commitsOf(doc(9, { truncated: true }), doc(5))).toEqual({ now: 9, before: null, atLeast: true });
+    expect(commitsOf(doc(9), doc(5, { truncated: true }))).toEqual({ now: 9, before: null, atLeast: false });
+
+    expect(figuresOf(row(1, 1), row(1, 1), commitsOf(doc(553), doc(500))).at(-1)).toEqual({ figure: 'commits', value: 553, delta: 53 });
+    expect(figuresOf(row(1, 1), null, commitsOf(doc(9, { truncated: true }), null)).at(-1)).toEqual({ figure: 'commits', value: 9, delta: null, atLeast: true });
+  });
+
   it('has no difference where one side is not known', () => {
     const figures = figuresOf(row(2, 1), null);
     for (const f of figures) expect(f.delta).toBeNull();
@@ -152,6 +169,14 @@ describe('the sessions', () => {
     const rows = sessionRows(all, week);
     expect(rows.map((r) => r.key)).toEqual(['2026-11-15T23:10', '2026-11-10T14:05', '2026-11-10T08:12']);
     expect(rows[2]).toEqual({ key: '2026-11-10T08:12', day: '2026-11-10', from: '08:12', to: '11:40', minutes: 208, commits: 41, created: 4, finished: 9, balance: 5 });
+  });
+
+  it('names the tasks of a session where the engine does, and none where nothing changed', () => {
+    const named = { ...session('2026-11-10T08:12', '2026-11-10T11:40', 41, 1, 2), created_ids: ['lib/a'], finished_ids: ['lib/a', 'pub/b'], ids_truncated: true as const };
+    const quiet = { ...session('2026-11-11T08:12', '2026-11-11T11:40', 3), created_ids: [], finished_ids: [] };
+    const rows = sessionRows([named, quiet], week);
+    expect(rows[1]?.tasks).toEqual({ created: ['lib/a'], finished: ['lib/a', 'pub/b'], cut: true });
+    expect(rows[0]?.tasks).toBeUndefined();
   });
 
   it('knows one commit and a session over midnight', () => {

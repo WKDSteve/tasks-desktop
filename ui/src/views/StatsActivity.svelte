@@ -13,8 +13,9 @@
   import type { ProbePoint } from '../lib/dayProbe';
   import { narrows } from '../lib/filter';
   import { translate, type Key } from '../lib/i18n';
+  import { markHidden } from '../lib/text';
   import { decimalText } from '../lib/numbers';
-  import { activityAsk, barsOf, figuresOf, GAPS, sessionRows, type ActivityPrefs, type FigureValue, type SessionRow } from '../lib/statsActivity';
+  import { activityAsk, barsOf, commitsOf, figuresOf, GAPS, sessionRows, type ActivityPrefs, type FigureValue, type SessionRow } from '../lib/statsActivity';
   import type { CardTable } from '../lib/statsExport';
   import DayProbe from './DayProbe.svelte';
   import StatsCard from './StatsCard.svelte';
@@ -96,11 +97,13 @@
     const scope = name !== undefined ? { area: name } : {};
     const gap = untrack(() => prefs.gap);
     const sessions = untrack(() => withSessions);
+    // the commits of the period come with its sessions; those it is compared with have to be asked for
+    const commits = sessions && untrack(() => app.can('activity_commits'));
     loading = true;
     void Promise.allSettled([
       app.activity({ ...scope, since: now.since, until: now.until, by }, abort.signal),
       // of what it is compared with only the sum is shown: by week keeps the answer short
-      before === null ? Promise.resolve(null) : app.activity({ ...scope, since: before.since, until: before.until, by: 'week' }, abort.signal),
+      before === null ? Promise.resolve(null) : app.activity({ ...scope, since: before.since, until: before.until, by: 'week', ...(commits ? { commits: 1 } : {}) }, abort.signal),
       sessions ? app.activity({ ...scope, since: now.since, until: now.until, by: 'session', gap }, abort.signal) : Promise.resolve(null),
     ]).then(([nowDoc, beforeDoc, sessionDoc]) => {
       if (abort.signal.aborted) return;
@@ -125,7 +128,7 @@
   const read = $derived(answer !== null && answer.key === shownKey ? answer : null);
 
   // ── the figures ──────────────────────────────────────────────────────────────────────────────────────────────────
-  const figures = $derived(read === null ? [] : figuresOf(read.now.total, read.before?.total ?? null));
+  const figures = $derived(read === null ? [] : figuresOf(read.now.total, read.before?.total ?? null, commitsOf(read.sessions, read.before)));
   const whole2 = (n: number): string => decimalText(app.lang, Math.round(n * 100) / 100);
   const signed = (n: number): string => (n > 0 ? `+${whole2(n)}` : n < 0 ? `−${whole2(-n)}` : '±0');
 
@@ -166,6 +169,29 @@
   const timeText = (row: SessionRow): string =>
     row.minutes === 0 ? row.from : `${row.from}–${row.to}${row.endDay !== undefined ? ` (${w('until.day', { day: dayText(row.endDay) })})` : ''}`;
   const oneDay = (day: string) => ({ since: day, until: day });
+
+  // A row unfolds into the tasks its session made and finished. The engine names them by the id their file had then:
+  // an open one opens over this view, any other is looked up among the finished ones, which says when it is not there.
+  const uid = $props.id();
+  /** The tasks of one list shown before the button that shows the rest. */
+  const TASKS_FIRST = 25;
+  let unfolded = $state<readonly string[]>([]);
+  let shownWhole = $state<readonly string[]>([]);
+  const titles = $derived(new Map(unfolded.length > 0 ? app.tasks.map((task) => [task.id, task.title]) : []));
+  const tasksRowId = (row: SessionRow): string => `${uid}-tasks-${row.key.replaceAll(':', '-')}`;
+  function toggleTasks(row: SessionRow): void {
+    unfolded = unfolded.includes(row.key) ? unfolded.filter((key) => key !== row.key) : [...unfolded, row.key];
+  }
+  async function showWhole(key: string, list: HTMLElement | null): Promise<void> {
+    shownWhole = [...shownWhole, key];
+    // the button is gone with the next drawing: the focus goes to the first task it brought
+    await tick();
+    list?.querySelectorAll<HTMLElement>('button')[TASKS_FIRST]?.focus();
+  }
+  function openTask(id: string): void {
+    if (titles.has(id)) app.peek(id);
+    else void app.openFinishedTask(id);
+  }
 
   // ── the bars ─────────────────────────────────────────────────────────────────────────────────────────────────────
   const chart = $derived(barsOf(read?.now.rows ?? []));
@@ -232,6 +258,30 @@
     });
   });
 </script>
+
+{#snippet taskList(session: string, which: 'created' | 'finished', ids: readonly string[])}
+  {#if ids.length > 0}
+    {@const key = `${session}|${which}`}
+    {@const shown = shownWhole.includes(key) ? ids : ids.slice(0, TASKS_FIRST)}
+    <section data-session-list={which}>
+      <h4 id="{uid}-{which}-{session.replaceAll(':', '-')}">{w(`tasks.${which}`, { n: ids.length })}</h4>
+      <ul aria-labelledby="{uid}-{which}-{session.replaceAll(':', '-')}">
+        {#each shown as id (id)}
+          {@const title = titles.get(id)}
+          <li>
+            <button type="button" class="linkish" data-session-task={id} data-hint={w('hint.task')} onclick={() => openTask(id)}>{markHidden(title ?? id)}</button>
+            {#if title !== undefined}<span class="aside" translate="no">{markHidden(id)}</span>{/if}
+          </li>
+        {/each}
+      </ul>
+      {#if shown.length < ids.length}
+        <button type="button" class="linkish" data-session-all data-hint={w('hint.tasks.all')} onclick={(e) => void showWhole(key, e.currentTarget.closest('section'))}
+          >{w('tasks.all', { n: ids.length })}</button
+        >
+      {/if}
+    </section>
+  {/if}
+{/snippet}
 
 {#if app.can('activity')}
   <StatsCard {app} card="activity" title={w('title')} {tables} bind:section>
@@ -328,6 +378,9 @@
               {#if f.figure === 'effort' && (f.without ?? 0) > 0}
                 <span class="aside">{w('effort.without', { n: f.without ?? 0 })}</span>
               {/if}
+              {#if f.atLeast}
+                <span class="aside" data-commits-least>{w('commits.least')}</span>
+              {/if}
               {#if f.delta !== null}
                 <span class="delta" data-delta={f.delta} data-hint={deltaWords(f.delta)}><span aria-hidden="true">{signed(f.delta)}</span><span class="sr-only">{deltaWords(f.delta)}</span></span>
               {/if}
@@ -346,7 +399,8 @@
           {:else if unavailable !== null}
             <p class="empty" data-sessions-empty={unavailable}>{w(`sessions.${unavailable}`)}</p>
           {:else if sessions.length === 0}
-            <p class="empty" data-sessions-empty="none">{w('sessions.none')}</p>
+            {@const commits = read.sessions.total.commits ?? 0}
+            <p class="empty" data-sessions-empty={commits > 0 ? 'none_began' : 'none'}>{commits > 0 ? w('sessions.none_began', { n: commits }) : w('sessions.none')}</p>
           {:else}
             {#if read.sessions.truncated}
               <p class="note" data-sessions-truncated>{w('sessions.truncated')}</p>
@@ -367,7 +421,21 @@
               <tbody>
                 {#each sessions as s (s.key)}
                   <tr data-session={s.key}>
-                    <th scope="row" data-label={w('col.day')}>{dayText(s.day)}</th>
+                    <th scope="row" data-label={w('col.day')}>
+                      {#if s.tasks}
+                        {@const open = unfolded.includes(s.key)}
+                        <button
+                          type="button"
+                          class="more"
+                          data-session-more
+                          data-hint={w('hint.tasks')}
+                          aria-expanded={open}
+                          aria-controls={open ? tasksRowId(s) : undefined}
+                          onclick={() => toggleTasks(s)}
+                          ><span class="caret" aria-hidden="true">{open ? '▾' : '▸'}</span>{dayText(s.day)}<span class="sr-only">, {w('tasks.of', { time: s.from })}</span></button
+                        >
+                      {:else}<span class="caret" aria-hidden="true"></span>{dayText(s.day)}{/if}
+                    </th>
                     <td data-label={w('col.time')}>{timeText(s)}</td>
                     <td data-label={w('col.duration')}>{durationText(s)}</td>
                     <td class="n" data-label={w('col.commits')}>{s.commits}</td>
@@ -387,6 +455,17 @@
                     </td>
                     <td class="n" data-label={w('col.balance')}>{signed(s.balance)}</td>
                   </tr>
+                  {#if s.tasks && unfolded.includes(s.key)}
+                    <tr class="tasks-row" id={tasksRowId(s)} data-session-tasks={s.key}>
+                      <td colspan="7">
+                        <div class="tasks">
+                          {@render taskList(s.key, 'finished', s.tasks.finished)}
+                          {@render taskList(s.key, 'created', s.tasks.created)}
+                        </div>
+                        {#if s.tasks.cut}<p class="note" data-session-tasks-cut>{w('tasks.cut')}</p>{/if}
+                      </td>
+                    </tr>
+                  {/if}
                 {/each}
               </tbody>
             </table>
@@ -581,6 +660,47 @@
   .sessions .n {
     text-align: end;
   }
+  .more {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    text-align: start;
+  }
+  .more:hover {
+    text-decoration: underline;
+  }
+  .caret {
+    display: inline-block;
+    inline-size: 1.1em;
+    color: var(--muted);
+  }
+  .tasks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+    gap: 0.5rem 1.5rem;
+    inline-size: 100%;
+    padding-block: 0.25rem 0.5rem;
+  }
+  .tasks h4 {
+    margin: 0 0 0.2rem;
+    font-size: 0.85rem;
+  }
+  .tasks ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.25rem;
+  }
+  .tasks li {
+    overflow-wrap: anywhere;
+  }
+  .tasks li .linkish {
+    text-align: start;
+  }
   /* Narrow: a card per session, every value with its name before it. */
   @container (max-width: 34rem) {
     /* the names of the columns stand before every value instead (`data-label`) */
@@ -612,12 +732,26 @@
     }
     .sessions tbody th {
       grid-column: 1 / -1;
+      justify-content: flex-start;
+      gap: 0;
       font-weight: 600;
     }
     .sessions td::before {
       content: attr(data-label);
       color: var(--muted);
       font-size: 0.85rem;
+    }
+    /* the tasks hang on the card they belong to */
+    .sessions tr.tasks-row {
+      display: block;
+      margin-block-start: -0.5rem;
+      border-block-start: 0;
+    }
+    .sessions .tasks-row td {
+      display: block;
+    }
+    .sessions .tasks-row td::before {
+      content: none;
     }
   }
 

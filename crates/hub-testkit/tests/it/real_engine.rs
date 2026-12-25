@@ -194,6 +194,18 @@ async fn the_activity_by_session_takes_the_pause_as_a_number_and_keeps_the_sum()
             "a pause of {bad} is refused"
         );
     }
+    // the commits of what the period is compared with are asked for by week: counted, or said why not
+    let counted =
+        json!({ "since": "2026-01-01", "until": "2026-01-14", "by": "week", "commits": true });
+    let reply = engine
+        .call(Calls::Activity, Some(&counted))
+        .await
+        .expect("activity with the commits");
+    let doc: Value = serde_json::from_str(&reply.text).unwrap();
+    assert!(
+        doc["total"]["commits"].is_u64() || doc["unavailable"].is_string(),
+        "{doc}"
+    );
     // the pause is for the sessions only
     let by_day = json!({ "since": "2026-01-01", "until": "2026-01-14", "by": "day", "gap": 60 });
     assert!(engine.call(Calls::Activity, Some(&by_day)).await.is_err());

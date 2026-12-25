@@ -1622,13 +1622,17 @@ async fn held_finished(
     Err(busy)
 }
 
-/// `GET /api/tasks/activity?area=&since=&until=&by=&gap=`: the tasks created and finished per day or week of a window,
+/// `GET /api/tasks/activity?area=&since=&until=&by=&gap=&commits=1`: the tasks created and finished per day or week of a window,
 /// from the files alone (capability `activity`), or with `by=session` the working sessions of the window from the
-/// history of the vault (capability `activity_sessions`; `gap` is the longest pause inside one, in minutes). A read the
+/// history of the vault (capability `activity_sessions`; `gap` is the longest pause inside one, in minutes).
+/// `commits=1` asks for the commits per row and in the sum too (capability `activity_commits`). A read the
 /// page asks once per filter and window and then plays back (the time travel of the timeline); the counting is the
 /// engine's, which also checks the days, `by`, the range of `gap` and the number of rows.
 pub(super) async fn activity(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
-    let params = match parse_query(query.as_deref(), &["area", "since", "until", "by", "gap"]) {
+    let params = match parse_query(
+        query.as_deref(),
+        &["area", "since", "until", "by", "gap", "commits"],
+    ) {
         Ok(p) => p,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
     };
@@ -1653,6 +1657,13 @@ pub(super) async fn activity(State(st): State<Arc<Shared>>, RawQuery(query): Raw
             );
         };
         request.insert("gap".to_owned(), json!(minutes));
+    }
+    match params.get("commits").map(String::as_str) {
+        None => {}
+        Some("1") => {
+            request.insert("commits".to_owned(), json!(true));
+        }
+        Some(_) => return error_body(StatusCode::BAD_REQUEST, "bad_query", "commits is 1"),
     }
     let request = serde_json::Value::Object(request);
     match ask(&st, Calls::Activity, Some(&request)).await {

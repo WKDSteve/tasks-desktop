@@ -1132,7 +1132,7 @@ export function createWebHub(deps: HubDeps): WebHub {
       case 'activity': {
         // created and finished per day or week of a window (capability `activity`); the engine checks the days, `by`
         // and the number of rows, as for the hub of the machine
-        const q = parseQuery(query, ['area', 'since', 'until', 'by', 'gap']);
+        const q = parseQuery(query, ['area', 'since', 'until', 'by', 'gap', 'commits']);
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);
         const area = q.get('area');
         if (area !== undefined && !validAreaName(area)) return errorBody(400, 'bad_query', 'area is not a name');
@@ -1147,6 +1147,12 @@ export function createWebHub(deps: HubDeps): WebHub {
         if (gap !== undefined) {
           if (!/^[0-9]{1,9}$/.test(gap)) return errorBody(400, 'bad_query', 'gap is a whole number of minutes');
           params['gap'] = Number(gap);
+        }
+        // the commits per row and in the sum (capability `activity_commits`)
+        const commits = q.get('commits');
+        if (commits !== undefined) {
+          if (commits !== '1') return errorBody(400, 'bad_query', 'commits is 1');
+          params['commits'] = true;
         }
         return passOn('activity', params);
       }

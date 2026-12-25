@@ -84,6 +84,8 @@ export interface ActivityQuery {
   until?: string;
   by?: 'day' | 'week' | 'session';
   gap?: number;
+  /** The commits of the vault per row and in the sum too (capability `activity_commits`; by session they come anyway). */
+  commits?: 1;
 }
 
 /** What `finished` is asked for: the days, an area or a plan, a page, and the CI states (capability `finished_ci`). */

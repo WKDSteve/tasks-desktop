@@ -86,6 +86,7 @@ test('a request the Rust hub refuses never reaches the engine', async () => {
     ['activity?by=day&by=week', 400, 'bad_query'],
     ['activity?by=session&gap=ninety', 400, 'bad_query'],
     ['activity?by=session&gap=60.5', 400, 'bad_query'],
+    ['activity?by=week&commits=yes', 400, 'bad_query'],
     ['waits?area=..', 400, 'bad_query'],
     ['links?x=1', 400, 'bad_query'],
     ['areas?x=1', 400, 'bad_query'],
@@ -151,6 +152,7 @@ test('a valid read passes its parameters to the engine and the document back unc
   // created and finished per day of a window (capability `activity`, the time travel)
   await h.get('activity?area=lib.nvim&since=2026-01-01&until=2026-03-31&by=day');
   await h.get('activity?since=2026-01-01&until=2026-01-07&by=session&gap=90');
+  await h.get('activity?since=2026-01-01&until=2026-01-07&by=week&commits=1');
   // the reports and reference works of the tab Documents (capability `reports`)
   await h.get('reports?area=lib.nvim&kind=reference');
   await h.get('report?id=lib.nvim/2026-01-10_spike');
@@ -178,6 +180,7 @@ test('a valid read passes its parameters to the engine and the document back unc
     ['paths', { params: { levels: true } }],
     ['activity', { params: { area: 'lib.nvim', since: '2026-01-01', until: '2026-03-31', by: 'day' } }],
     ['activity', { params: { since: '2026-01-01', until: '2026-01-07', by: 'session', gap: 90 } }],
+    ['activity', { params: { since: '2026-01-01', until: '2026-01-07', by: 'week', commits: true } }],
     ['reports', { params: { area: 'lib.nvim', kind: 'reference' } }],
     ['report', { params: { id: 'lib.nvim/2026-01-10_spike' } }],
     ['report', { params: { id: 'lib.nvim/ref/status' } }],

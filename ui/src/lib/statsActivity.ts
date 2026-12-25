@@ -3,7 +3,7 @@
 // (`tasks.activity`, WEB-13): the page puts two of its answers side by side (the period and the one before it), it
 // counts no task. The period itself is the one of the tile Today (`daily.ts`).
 
-import type { ActivityRow, ActivitySession } from './contract';
+import type { Activity, ActivityRow, ActivitySession } from './contract';
 import { PERIOD_MODES, periodDays, shiftPeriod, type Days, type Period, type PeriodMode } from './daily';
 import { isDay } from './finished';
 
@@ -81,7 +81,7 @@ export function activityAsk(period: Period, today: string): ActivityAsk {
 
 // ── the figures ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const ACTIVITY_FIGURES = ['created', 'finished', 'balance', 'ratio', 'effort', 'lead'] as const;
+export const ACTIVITY_FIGURES = ['created', 'finished', 'balance', 'ratio', 'effort', 'lead', 'commits'] as const;
 export type ActivityFigure = (typeof ACTIVITY_FIGURES)[number];
 
 export interface FigureValue {
@@ -96,6 +96,8 @@ export interface FigureValue {
   p90?: number;
   /** `effort`: the finished tasks that name no effort (not estimated, said beside the sum). */
   without?: number;
+  /** `commits`: the history was longer than what is read, there are at least this many. */
+  atLeast?: true;
 }
 
 const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
@@ -105,10 +107,10 @@ const minus = (a: number | null | undefined, b: number | null | undefined): numb
 
 /**
  * The figures of a period beside those it is compared with (null: nothing to compare with, or not read). The effort is
- * that of the finished tasks. The commits of the vault are no figure here: the engine counts them by session, and a
- * session belongs to the day it began, so the sum over a period would be off by what was committed across its edges.
+ * that of the finished tasks. The commits are those `commitsOf` found; null (no history to read, an engine that does
+ * not count them) leaves the figure out.
  */
-export function figuresOf(now: ActivityRow, before: ActivityRow | null): FigureValue[] {
+export function figuresOf(now: ActivityRow, before: ActivityRow | null, commits: CommitCount | null = null): FigureValue[] {
   // with nothing on one side there is nothing to shorten: "5 finished per 0 new" stands as counted
   const divisor = now.finished === 0 || now.created === 0 ? 1 : gcd(now.finished, now.created);
   return [
@@ -123,7 +125,27 @@ export function figuresOf(now: ActivityRow, before: ActivityRow | null): FigureV
       delta: minus(now.lead_days.median, before?.lead_days.median),
       ...(now.lead_days.p90 !== undefined ? { p90: now.lead_days.p90 } : {}),
     },
+    ...(commits !== null ? [{ figure: 'commits' as const, value: commits.now, delta: minus(commits.now, commits.before), ...(commits.atLeast ? { atLeast: true as const } : {}) }] : []),
   ];
+}
+
+export interface CommitCount {
+  now: number;
+  /** Of what the period is compared with; null: not known. */
+  before: number | null;
+  atLeast: boolean;
+}
+
+/**
+ * The commits of the vault in the period, each by its own day: the sum the engine gives beside the sessions, not the
+ * sum of the sessions (one of them belongs whole to the day it began). A history cut on either side has no fair
+ * difference.
+ */
+export function commitsOf(sessions: Activity | null, before: Activity | null): CommitCount | null {
+  const now = sessions?.total.commits;
+  if (now === undefined) return null;
+  const cut = sessions?.truncated === true;
+  return { now, before: cut || before?.truncated === true ? null : (before?.total.commits ?? null), atLeast: cut };
 }
 
 // ── the sessions ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -144,6 +166,8 @@ export interface SessionRow {
   created: number;
   finished: number;
   balance: number;
+  /** The tasks it made and finished, by id; absent when the engine names none (nothing changed, or it cannot). */
+  tasks?: { created: readonly string[]; finished: readonly string[]; /** The engine cut one of the two lists. */ cut: boolean };
 }
 
 const minuteOf = (stamp: string): number => Date.parse(`${stamp}:00Z`) / 60_000;
@@ -167,6 +191,9 @@ export function sessionRows(sessions: readonly ActivitySession[], days: Days): S
       created: s.created,
       finished: s.finished,
       balance: s.finished - s.created,
+      ...((s.created_ids?.length ?? 0) + (s.finished_ids?.length ?? 0) > 0
+        ? { tasks: { created: s.created_ids ?? [], finished: s.finished_ids ?? [], cut: s.ids_truncated === true } }
+        : {}),
     });
   }
   return rows.toSorted((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0));

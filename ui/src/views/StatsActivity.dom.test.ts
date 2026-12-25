@@ -96,7 +96,7 @@ describe('StatsActivity', () => {
     expect(page.querySelector('[data-activity-gap]')).toBeNull();
     expect(page.querySelector('[data-sessions]')).toBeNull();
     expect(page.querySelector('[data-sessions-empty]')).toBeNull();
-    // the commits of the vault are no figure: the engine counts them by session, not by day
+    // an engine that does not count the commits: no figure for them
     expect(page.querySelector('[data-activity-figure="commits"]')).toBeNull();
     expect(text(figure(page, 'created'))).toContain('14');
   });
@@ -153,6 +153,69 @@ describe('StatsActivity', () => {
     // a number of a session leads to its day
     page.querySelector<HTMLElement>('[data-session="2026-11-10T08:12"] [data-session-open="finished"]')?.click();
     expect(m.app.finishedPrefs).toMatchObject({ from: '2026-11-10', to: '2026-11-10' });
+  });
+
+  it('unfolds a session into its tasks: an open one opens over the view, any other is looked up among the finished', async () => {
+    const named: ActivitySession[] = SESSIONS.map((s, i) => (i === 1 ? { ...s, created_ids: ['pub/alpha'], finished_ids: Array.from({ length: 30 }, (_, n) => `lib/done-${n}`), ids_truncated: true } : s));
+    const { m, page } = await show(['activity', 'activity_sessions', 'activity_session_ids', 'finished'], engine({ sessions: named }));
+    // a session that names no task has nothing to unfold
+    expect(page.querySelectorAll('[data-session-more]')).toHaveLength(1);
+    const more = page.querySelector<HTMLButtonElement>('[data-session="2026-11-10T08:12"] [data-session-more]') as HTMLButtonElement;
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    more.click();
+    await settle();
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    const row = page.querySelector<HTMLElement>('[data-session-tasks="2026-11-10T08:12"]') as HTMLElement;
+    expect(more.getAttribute('aria-controls')).toBe(row.id);
+    expect(row.querySelector('[data-session-tasks-cut]')).not.toBeNull();
+
+    // a long list is shown in part; the rest on request, with the focus on the first of it
+    const done = () => [...row.querySelectorAll<HTMLElement>('[data-session-list="finished"] [data-session-task]')];
+    expect(done()).toHaveLength(25);
+    row.querySelector<HTMLButtonElement>('[data-session-all]')?.click();
+    await settle();
+    expect(done()).toHaveLength(30);
+    expect(document.activeElement).toBe(done()[25]);
+    expect(row.querySelector('[data-session-all]')).toBeNull();
+
+    const lookup = vi.spyOn(m.app, 'openFinishedTask').mockResolvedValue();
+    done()[0]?.click();
+    expect(lookup).toHaveBeenCalledWith('lib/done-0');
+    expect(m.app.peeking).toBe(false);
+    const open = row.querySelector<HTMLElement>('[data-session-task="pub/alpha"]') as HTMLElement;
+    // an open task goes by its title, its id beside it
+    expect(text(open.closest('li'))).toContain('pub/alpha');
+    open.click();
+    expect(m.app.selectedId).toBe('pub/alpha');
+    expect(m.app.peeking).toBe(true);
+    expect(lookup).toHaveBeenCalledTimes(1);
+
+    more.click();
+    await settle();
+    expect(page.querySelector('[data-session-tasks]')).toBeNull();
+  });
+
+  it('counts the commits of the period and compares them, asking for those before only where the engine can', async () => {
+    const counted = (query: ActivityQuery) => {
+      const doc = engine()(query) as Activity;
+      const commits = query.by === 'session' ? 42 : query.commits === 1 ? 30 : undefined;
+      return commits === undefined ? doc : { ...doc, total: { ...doc.total, commits } };
+    };
+    const { m, page } = await show(['activity', 'activity_sessions', 'activity_commits'], counted);
+    expect(m.hub.activityCalls[1]).toEqual({ since: '2026-11-02', until: '2026-11-05', by: 'week', commits: 1 });
+    expect(figure(page, 'commits').querySelector('.num')?.textContent).toBe('42');
+    expect(figure(page, 'commits').querySelector('[data-delta]')?.getAttribute('data-delta')).toBe('12');
+    expect(figure(page, 'commits').querySelector('button')).toBeNull();
+  });
+
+  it('tells a period without commits from one whose commits belong to a session that began earlier', async () => {
+    const { page } = await show(['activity', 'activity_sessions'], (query) => {
+      const doc = engine({ sessions: [] })(query) as Activity;
+      return query.by === 'session' ? { ...doc, total: { ...doc.total, commits: 553 } } : doc;
+    });
+    const empty = page.querySelector('[data-sessions-empty]');
+    expect(empty?.getAttribute('data-sessions-empty')).toBe('none_began');
+    expect(text(empty)).toContain('553');
   });
 
   it('offers no way to the finished tasks of an engine that has none, and none for a figure of zero', async () => {

@@ -44,9 +44,10 @@ async function withSessions(page: Page, asked: string[]): Promise<void> {
     const doc = (await response.json()) as Record<string, unknown>;
     delete doc['unavailable'];
     doc['sessions'] = [
-      { start: `${today}T08:12`, end: `${today}T11:40`, commits: 41, created: 2, finished: 1 },
+      { start: `${today}T08:12`, end: `${today}T11:40`, commits: 41, created: 2, finished: 1, created_ids: ['lib.nvim/activity-e2e-made-today'], finished_ids: ['lib.nvim/activity-e2e-long-gone'] },
       { start: `${today}T14:05`, end: `${today}T14:05`, commits: 1, created: 0, finished: 0 },
     ];
+    (doc['total'] as Record<string, unknown>)['commits'] = 42;
     await route.fulfill({ response, json: doc }).catch(() => undefined);
   });
 }
@@ -70,7 +71,8 @@ test('the figures of a period, its sessions and a bar per day; a number opens th
 
   // the figures: every one of them with its name and its explanation, the made ones at least the task of this test
   const figures = section.locator('[data-activity-figures] > li');
-  await expect(figures).toHaveCount(6);
+  await expect(figures).toHaveCount(7);
+  await expect(section.locator('[data-activity-figure="commits"] .num')).toHaveText('42');
   // the week holds today: it is compared with as many days of the week before, and says so
   await expect(section.locator('[data-activity-running]')).toContainText('still running');
   await expect(section.locator('[data-activity-figure="created"] .num')).toHaveText(/^[1-9]\d*$/);
@@ -85,6 +87,30 @@ test('the figures of a period, its sessions and a bar per day; a number opens th
   await expect(rows.nth(0)).toContainText('single commit');
   await expect(rows.nth(1)).toContainText('08:12–11:40');
   await expect(rows.nth(1)).toContainText('3 h 28 min');
+
+  // a session that names its tasks unfolds, by the keys too; an open one opens over the view and Escape comes back
+  const more = rows.nth(1).locator('[data-session-more]');
+  await expect(rows.nth(0).locator('[data-session-more]')).toHaveCount(0);
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  const made = section.locator('[data-session-task="lib.nvim/activity-e2e-made-today"]');
+  await expect(made).toHaveText('Activity e2e made today');
+  await expect(section.locator('[data-session-task="lib.nvim/activity-e2e-long-gone"]')).toBeVisible();
+  const shots = process.env['W16_SHOTS'];
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await expectAccessible(page, `a session unfolded into its tasks, ${scheme}`);
+    if (shots) await section.screenshot({ path: `${shots}/sessions-${scheme}.png` });
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await made.click();
+  await expect(page.getByRole('dialog').getByText('Activity e2e made today').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(made).toBeFocused();
+  await more.click();
+  await expect(made).toHaveCount(0);
 
   // a bar per day of the week, walked by the keys
   await expect(section.locator('[data-bar]')).toHaveCount(7);
@@ -167,11 +193,29 @@ test('a vault without a git history says so and keeps the figures; on a narrow p
   await expect(row).toBeVisible();
   await expect(row).toHaveCSS('display', 'grid');
   await expect(row.locator('td').first()).toHaveAttribute('data-label', 'Time');
+  // the day stands at the left of its card, with tasks to unfold or without
+  await expect(row.locator('[data-session-more]')).toHaveCount(0);
+  const dayAt = await row.locator('th').evaluate((th) => {
+    const day = [...th.childNodes].find((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+    if (!day) throw new Error('the card names no day');
+    const text = document.createRange();
+    text.selectNodeContents(day);
+    return (text.getBoundingClientRect().left - th.getBoundingClientRect().left) / th.getBoundingClientRect().width;
+  });
+  expect(dayAt).toBeLessThan(0.2);
   const box = await section.boundingBox();
   const table = await section.locator('[data-sessions]').boundingBox();
   if (!box || !table) throw new Error('the section has no box');
   expect(table.x + table.width).toBeLessThanOrEqual(box.x + box.width + 1);
+  await section.locator('[data-session-more]').click();
+  const tasksRow = section.locator('[data-session-tasks]');
+  await expect(tasksRow).toBeVisible();
+  const card = await tasksRow.boundingBox();
+  if (!card) throw new Error('the tasks have no box');
+  expect(card.x + card.width).toBeLessThanOrEqual(box.x + box.width + 1);
   await expectAccessible(page, 'the sessions as cards on a narrow page');
+  const shots = process.env['W16_SHOTS'];
+  if (shots) await section.screenshot({ path: `${shots}/sessions-narrow.png` });
   expect(problems).toEqual([]);
 });
 

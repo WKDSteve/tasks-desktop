@@ -468,6 +468,9 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             }
             doc["total"] = row("2026-01-01", 3, 1);
             doc["total"]["end"] = json!("2026-01-02");
+            if params.get("commits") == Some(&json!(true)) {
+                doc["total"]["commits"] = json!(42);
+            }
             doc["undated"] = json!(0);
             doc["incomplete"] = json!([]);
         }
