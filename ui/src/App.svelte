@@ -31,6 +31,7 @@
   import SignOutButton from 'appkit-ui/SignOutButton.svelte';
   import { contextTarget } from 'appkit-ui/contextmenu';
   import { routeHref } from 'appkit-ui/route';
+  import { watchWriting } from './lib/writePlace';
   import { installTaskApart } from './lib/taskApart';
   import { createContextRegistry, taskTarget, viewTarget } from './lib/context';
   import { vaultMenuItems, vaultMenuOpened } from './lib/vaultMenu';
@@ -124,7 +125,10 @@
     const noticeClock = setInterval(() => app.tellDueReminders(), 30_000);
     // A middle click or Ctrl+click on a task opens it in a new tab, as a link does.
     const stopApart = installTaskApart(app, window);
+    // Where somebody writes, for what puts text there from elsewhere (the timestamp of a recording).
+    const stopWriting = watchWriting(document);
     return () => {
+      stopWriting();
       stopApart();
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisible);

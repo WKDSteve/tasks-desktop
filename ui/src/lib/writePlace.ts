@@ -7,26 +7,39 @@ export type WriteField = HTMLTextAreaElement;
 
 const writable = (el: WriteField): boolean => el.isConnected && !el.readOnly && !el.disabled;
 
+/** When each text field last had the focus (a count): the fields themselves are not held on to. */
+const written = new WeakMap<Element, number>();
+let turn = 0;
+
 /**
- * Remembers the text field within `root` that last had the focus. `skip` names what is no write place (the window that
- * asks). `current()` is that field while it is still in the page and takes text, else null; `stop()` ends listening.
+ * Notes from now on which text field of the page has the focus. The page does this from its start: whoever asks for the
+ * place comes later (the player is loaded when somebody first plays something, long after the words were typed).
  */
-export function rememberWritePlace(root: HTMLElement, skip: (el: Element) => boolean): { current(): WriteField | null; stop(): void } {
-  let last: WriteField | null = null;
+export function watchWriting(doc: Document): () => void {
   const note = (target: EventTarget | null): void => {
-    if (target instanceof HTMLTextAreaElement && !skip(target)) last = target;
+    if (target instanceof HTMLTextAreaElement) written.set(target, ++turn);
   };
   const onFocus = (e: FocusEvent): void => note(e.target);
-  root.addEventListener('focusin', onFocus);
-  // a field that has the focus already when the listening begins
-  note(root.ownerDocument.activeElement && root.contains(root.ownerDocument.activeElement) ? root.ownerDocument.activeElement : null);
-  return {
-    current: () => (last && root.contains(last) && writable(last) ? last : null),
-    stop: () => {
-      root.removeEventListener('focusin', onFocus);
-      last = null;
-    },
-  };
+  doc.addEventListener('focusin', onFocus);
+  note(doc.activeElement);
+  return () => doc.removeEventListener('focusin', onFocus);
+}
+
+/**
+ * The text field within `root` that last had the focus and still takes text, or null. `skip` names what is no write
+ * place (the window that asks).
+ */
+export function writePlaceIn(root: Element, skip: (el: Element) => boolean): WriteField | null {
+  let found: WriteField | null = null;
+  let newest = 0;
+  for (const field of root.querySelectorAll('textarea')) {
+    const at = written.get(field) ?? 0;
+    if (at > newest && writable(field) && !skip(field)) {
+      found = field;
+      newest = at;
+    }
+  }
+  return found;
 }
 
 /**

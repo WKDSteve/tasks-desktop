@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { make } from '../lib/appDouble';
 import { translate } from '../lib/i18n';
 import type { RecordingAsk } from '../lib/recordings';
+import { watchWriting } from '../lib/writePlace';
 import RecordingPlayer from './RecordingPlayer.svelte';
 
 HTMLDialogElement.prototype.show ??= function (this: HTMLDialogElement) {
@@ -196,6 +197,23 @@ describe('the player of a recording in a DOM', () => {
   });
   describe('insert timestamp', () => {
     const stamp = () => target.querySelector<HTMLButtonElement>('[data-video-stamp]');
+
+    let stopWriting: () => void = () => undefined;
+    beforeEach(() => (stopWriting = watchWriting(document)));
+    afterEach(() => stopWriting());
+
+    it('knows the field somebody wrote in before the player was there', async () => {
+      const field = document.createElement('textarea');
+      target.append(field);
+      field.focus();
+      field.blur();
+      made.hub.mediaAnswers.set('assets/videos/weekly.webm', new Blob(['0123'], { type: 'video/webm' }));
+      show({ file: 'assets/videos/weekly.webm', start: 0, ask: 1 });
+      await settle();
+      stamp()!.click();
+      flushSync();
+      expect(field.value).toBe('[00:00](assets/videos/weekly.webm#t=0)');
+    });
 
     it('puts a link to the running second into the text field of the container that last had the focus', async () => {
       const field = document.createElement('textarea');

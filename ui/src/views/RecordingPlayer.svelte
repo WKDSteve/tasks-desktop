@@ -17,7 +17,7 @@
   import type { Chapter } from '../lib/contract';
   import { readRecording, RecordingError } from '../lib/recordingRead';
   import { isSound, recordingName, type RecordingAsk } from '../lib/recordings';
-  import { insertAtPlace, rememberWritePlace } from '../lib/writePlace';
+  import { insertAtPlace, writePlaceIn } from '../lib/writePlace';
   import ChapterForm from './ChapterForm.svelte';
 
   let {
@@ -191,21 +191,11 @@
   // such a field the player says so. A recording whose name the reader would not take back gets no button: a link
   // nobody can open is never offered.
   let anchor: HTMLElement | undefined = $state();
-  let places: ReturnType<typeof rememberWritePlace> | null = null;
-  $effect(() => {
-    const root = anchor?.parentElement;
-    if (!root || file === null) return;
-    const remembered = rememberWritePlace(root, (el) => el.closest('[data-video-float]') !== null);
-    places = remembered;
-    return () => {
-      remembered.stop();
-      places = null;
-    };
-  });
   const linkable = $derived(file !== null && stampLink(file, 0) !== null);
   function insertStamp(seconds: number): void {
     const link = file === null ? null : stampLink(file, seconds);
-    const field = places?.current() ?? null;
+    const root = anchor?.parentElement;
+    const field = root ? writePlaceIn(root, (el) => el.closest('[data-video-float]') !== null) : null;
     if (link === null || field === null || !insertAtPlace(field, link)) app.say('error', 'recording.stamp.no_place');
   }
 
@@ -250,6 +240,18 @@
       <ChapterForm bind:this={form} {app} {draft} lossy={(read?.problems ?? 0) > 0} onsave={(list) => void saveChapters(list)} ondiscard={() => void endEdit(key)} />
     {/key}
   {:else if changeable && (read?.chapters.length ?? 0) > 0}
-    <button type="button" bind:this={editButton} data-chapters-edit onclick={() => void edit()}>{t('recording.chapters.edit')}</button>
+    <button type="button" class="edit" bind:this={editButton} data-chapters-edit onclick={() => void edit()}>{t('recording.chapters.edit')}</button>
   {/if}
 </VideoFloat>
+
+<style>
+  .edit {
+    margin-block-start: 0.5rem;
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    color: var(--text);
+    cursor: pointer;
+  }
+</style>

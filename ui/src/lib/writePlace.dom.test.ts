@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { insertAtPlace, rememberWritePlace } from './writePlace';
+import { insertAtPlace, watchWriting, writePlaceIn } from './writePlace';
 
-afterEach(() => document.body.replaceChildren());
+let stop: () => void = () => undefined;
+afterEach(() => {
+  stop();
+  document.body.replaceChildren();
+});
 
 function page(): { root: HTMLElement; a: HTMLTextAreaElement; b: HTMLTextAreaElement; search: HTMLInputElement; own: HTMLTextAreaElement; outside: HTMLTextAreaElement } {
   document.body.innerHTML =
@@ -15,38 +19,42 @@ const skip = (el: Element) => el.closest('[data-own]') !== null;
 describe('the place somebody writes at', () => {
   it('is the text field within the root that last had the focus, not a field of another kind, of the asker or outside', () => {
     const { root, a, b, search, own, outside } = page();
-    const place = rememberWritePlace(root, skip);
-    expect(place.current()).toBeNull();
+    stop = watchWriting(document);
+    expect(writePlaceIn(root, skip)).toBeNull();
     a.focus();
-    expect(place.current()).toBe(a);
+    expect(writePlaceIn(root, skip)).toBe(a);
     b.focus();
     search.focus();
     own.focus();
     outside.focus();
     document.getElementById('go')!.focus();
-    expect(place.current()).toBe(b);
-    place.stop();
-    expect(place.current()).toBeNull();
+    expect(writePlaceIn(root, skip)).toBe(b);
+    a.focus();
+    expect(writePlaceIn(root, skip)).toBe(a);
   });
 
-  it('knows a field that had the focus before the listening began', () => {
-    const { root, a } = page();
+  it('knows a field that had the focus before the watching began, and none that only comes after it ended', () => {
+    const { root, a, b } = page();
     a.focus();
-    expect(rememberWritePlace(root, skip).current()).toBe(a);
+    stop = watchWriting(document);
+    expect(writePlaceIn(root, skip)).toBe(a);
+    stop();
+    b.focus();
+    expect(writePlaceIn(root, skip)).toBe(a);
   });
 
   it('is none once the field is gone, read-only or disabled', () => {
     const { root, a, b } = page();
-    const place = rememberWritePlace(root, skip);
+    stop = watchWriting(document);
     a.focus();
     a.readOnly = true;
-    expect(place.current()).toBeNull();
+    expect(writePlaceIn(root, skip)).toBeNull();
     a.readOnly = false;
     a.disabled = true;
-    expect(place.current()).toBeNull();
+    expect(writePlaceIn(root, skip)).toBeNull();
     b.focus();
     b.remove();
-    expect(place.current()).toBeNull();
+    expect(writePlaceIn(root, skip)).toBeNull();
   });
 });
 
