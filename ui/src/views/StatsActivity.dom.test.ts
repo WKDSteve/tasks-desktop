@@ -51,8 +51,8 @@ async function settle(): Promise<void> {
   flushSync();
 }
 
-async function show(caps: string[], doc = engine(), prefs?: Map<string, string>): Promise<{ m: Made; page: HTMLElement }> {
-  const m = make({ token: 't', now: NOW, ...(prefs ? { prefs } : {}) });
+async function show(caps: string[], doc = engine(), prefs?: Map<string, string>, mode?: 'web'): Promise<{ m: Made; page: HTMLElement }> {
+  const m = make({ token: 't', now: NOW, ...(prefs ? { prefs } : {}), ...(mode ? { mode } : {}) });
   m.hub.capabilities = [...(m.hub.capabilities ?? []), ...caps];
   m.hub.activityDoc = doc;
   m.hub.doc = snapshot([task('pub/alpha', { status: 'open' }), task('lib/beta', { status: 'open' })]);
@@ -285,6 +285,19 @@ describe('StatsActivity', () => {
 
     const second = await show(['activity', 'activity_sessions'], engine({ sessions: [] }));
     expect(second.page.querySelector('[data-sessions-empty]')?.getAttribute('data-sessions-empty')).toBe('none');
+  });
+
+  it('names the page, not the machine, as the reason in the variant without a hub', async () => {
+    const none = engine({ sessions: [], unavailable: 'no_git' });
+    const web = await show(['activity', 'activity_sessions'], none, undefined, 'web');
+    expect(web.page.querySelector('[data-sessions-empty]')?.textContent).toMatch(/without a hub|ohne Hub/);
+    if (mounted) void unmount(mounted);
+    mounted = undefined;
+    web.m.app.stop();
+    document.body.replaceChildren();
+
+    const hub = await show(['activity', 'activity_sessions'], none);
+    expect(hub.page.querySelector('[data-sessions-empty]')?.textContent).toMatch(/on this machine|auf diesem Rechner/);
   });
 
   it('keeps the figures when only the sessions fail, and says so without a word about git', async () => {

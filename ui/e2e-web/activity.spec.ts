@@ -36,7 +36,7 @@ test('the figures of a period come from the folder; the sessions say that they n
   await expect(section.locator('[data-activity-figure="balance"] [data-direction]')).toContainText('the backlog grows');
 
   // no history in a folder of the browser: said in words
-  await expect(section.locator('[data-sessions-empty]')).toContainText('Sessions need the git history of the vault');
+  await expect(section.locator('[data-sessions-empty]')).toContainText('This page opens the folder without a hub and cannot read the history');
   await expect(section.locator('[data-sessions]')).toHaveCount(0);
   // today is not over: compared with nothing, and that is said
   await expect(section.locator('[data-activity-running]')).toContainText('still running');

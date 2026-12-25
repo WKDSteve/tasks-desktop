@@ -397,7 +397,8 @@
               <button type="button" class="linkish" data-hint={w('hint.retry')} onclick={() => (retries += 1)}>{w('retry')}</button>
             </p>
           {:else if unavailable !== null}
-            <p class="empty" data-sessions-empty={unavailable}>{w(`sessions.${unavailable}`)}</p>
+            <!-- the page without a hub has no git to start, whatever is installed: it does not blame the machine -->
+            <p class="empty" data-sessions-empty={unavailable}>{w(unavailable === 'no_git' && !app.machineActions ? 'sessions.web' : `sessions.${unavailable}`)}</p>
           {:else if sessions.length === 0}
             {@const commits = read.sessions.total.commits ?? 0}
             <p class="empty" data-sessions-empty={commits > 0 ? 'none_began' : 'none'}>{commits > 0 ? w('sessions.none_began', { n: commits }) : w('sessions.none')}</p>
