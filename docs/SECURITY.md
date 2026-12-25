@@ -1503,6 +1503,12 @@ change, not a digest, which would read the whole file for every part.
 The address carries no key: as for the images, a request without the session header gets nothing, so an address put
 into `<video src>` or opened in a tab shows nothing.
 
+The chapters of the recordings of an item (`GET /api/tasks/chapters?id=<area>/<slug>`, capability `chapters`) are the
+document of the engine, passed on as it wrote it: the route reads no file itself, takes nothing but an id of the form
+`<area>/<slug>` (`400 bad_id` before the engine is asked) and is, like `media`, in the security matrix and not released
+for a paired phone (guard and handler, `403 not_for_devices`). A title of a chapter is untrusted text; the page draws
+it as text.
+
 
 ## An SVG of one's own (the mark before the length in the calendar)
 

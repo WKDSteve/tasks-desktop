@@ -61,6 +61,7 @@ mod assets;
 mod badge;
 mod boards;
 mod calendars;
+mod chapters;
 mod check;
 mod checklists;
 mod code_places;
@@ -478,6 +479,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         // The image files below `assets/` of a task, plan, project, path or meeting (concept "Lernplan" 11.3, E12).
         .route(&r("asset"), get(self::assets::asset))
         .route(&r("media"), get(self::media::media))
+        .route(&r("chapters"), get(self::chapters::chapters))
         // The learning paths (concept "Lernplan" 11.3): the open paths, one path with its tree; the writes are `ops`.
         .route(&r("paths"), get(self::paths::paths))
         .route(&r("path"), get(self::paths::path))

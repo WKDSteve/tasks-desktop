@@ -809,8 +809,11 @@ everything*. Its `cover` stands in its head. The page reads each image with the 
   parts: `Range: bytes=<from>-` answers `206` with at most 4 MiB from there (`Content-Range` says which bytes and how
   many there are), so any place of a long video can be read without the rest. Without a range only a file of at most
   4 MiB is answered (`413 range_needed`); a range behind the end is `416 bad_range`. `ETag` is the version (size and
-  time of change), `If-Range` and `If-None-Match` count. `404 no_media`: none; not for a paired phone. The page plays
-  no recording yet, and the web variant has no such route.
+  time of change), `If-Range` and `If-None-Match` count. `404 no_media`: none; not for a paired phone. The web
+  variant has no such route.
+- `GET /api/tasks/chapters?id=<area>/<slug>`: the recordings of an item with their chapters (`tasks.chapters`,
+  capability `chapters`), as the engine reads them from `<name>.chapters.vtt` beside each recording. `400 bad_id`: the
+  id is no `<area>/<slug>`; not for a paired phone.
 
 **Making a meeting in the interface.** *New meeting ...* in the *Project* menu, *New meeting* in the command palette
 (`Ctrl+K`, for the task that is selected) and the button *New meeting* in the section *Meetings* of a task's detail (the

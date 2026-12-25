@@ -332,6 +332,29 @@ async fn rule_passes_its_id_on() {
 }
 
 #[tokio::test]
+async fn chapters_passes_its_id_on_and_the_chapters_as_the_engine_wrote_them() {
+    let h = hub(Some(fake_engine()), ready()).await;
+    let r = get(&h, "/api/tasks/chapters?id=alpha.nvim/t2", &[]).await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc: Value = serde_json::from_str(&r.body).unwrap();
+    assert_eq!(doc["kind"], "tasks.chapters", "{doc}");
+    assert_eq!(doc["id"], "alpha.nvim/t2", "{doc}");
+    assert_eq!(
+        doc["recordings"][0]["chapters"][1]["start_ms"], 65000,
+        "{doc}"
+    );
+    assert_eq!(
+        doc["recordings"][0]["etag"], "sha256:00000000000000c1",
+        "{doc}"
+    );
+    // an id that is no <area>/<slug>, or a word the route does not know, never reaches the engine
+    for bad in ["", "?id=../x", "?id=alpha.nvim/t2&asset=a.webm"] {
+        let r = get(&h, &format!("/api/tasks/chapters{bad}"), &[]).await;
+        assert_eq!(r.status, 400, "{bad}: {r:?}");
+    }
+}
+
+#[tokio::test]
 async fn activity_passes_the_area_the_days_and_the_resolution_on() {
     let h = hub(Some(fake_engine()), ready()).await;
     let r = get(

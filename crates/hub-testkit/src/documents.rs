@@ -431,6 +431,17 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
                                      "docmap": "found", "github": "https://github.com/o/alpha.nvim",
                                      "github_file": "https://github.com/o/alpha.nvim/blob/HEAD/lua/x.lua" }]);
         }
+        "chapters" => {
+            doc["digest"] = json!("sha256:00000000000000ac");
+            doc["id"] = params.get("id").cloned().unwrap_or(json!("alpha.nvim/t1"));
+            doc["recordings"] = json!([{ "asset": "assets/videos/demo.webm", "file": "assets/videos/demo.chapters.vtt",
+                                         "etag": "sha256:00000000000000c1",
+                                         "chapters": [{ "start_ms": 0, "title": "Intro" },
+                                                      { "start_ms": 65000, "end_ms": 90000, "title": "Budget" }],
+                                         "problems": [] }]);
+            doc["valid"] = json!(true);
+            doc["problems"] = json!([]);
+        }
         "rule" => {
             doc["digest"] = json!("sha256:00000000000000ad");
             let id = params.get("id").cloned().unwrap_or(json!("ABC-12"));
