@@ -80,7 +80,7 @@ fn start_phone_hub(
     })
 }
 
-const DATA_ROUTES: [&str; 61] = [
+const DATA_ROUTES: [&str; 62] = [
     "snapshot",
     "task",
     "next",
