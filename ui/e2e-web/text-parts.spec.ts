@@ -47,6 +47,8 @@ test('the file stays within its budget, and the long texts are not in the script
     expect(readFileSync(join(dirname(FILE), 'text-parts', `${part}.json`), 'utf8'), `${part} has the words`).toContain(words);
     expect(html.includes(words), `${words}: in the page as plain text`).toBe(false);
   }
+  // What needs the hub is not carried along: the form that has ai-desktop draw a badge (PathBadgeAsk).
+  expect(html.includes('data-badge-prompt'), 'the form to draw a badge is in the page').toBe(false);
 });
 
 test('without DecompressionStream the engine starts, the vault opens and every text is there', async ({ page }) => {

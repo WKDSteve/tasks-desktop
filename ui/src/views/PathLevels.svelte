@@ -84,9 +84,11 @@
 
   // A badge drawn by ai-desktop. The button is there only with the engine's `attach_badge`, ai-desktop found and its
   // functions shown; with ai-desktop missing one sentence says so, and with the functions hidden there is nothing.
+  // The web variant has no hub and so no ai-desktop to ask: the form to draw one is left out of that build.
+  const DRAWS = import.meta.env.MODE !== 'web';
   const hub = untrack(() => app.env.hub);
-  const canDraw = $derived(app.can('attach_badge') && app.aiFeatures);
-  const noAi = $derived(app.can('attach_badge') && app.aiWanted && !app.aiFound);
+  const canDraw = $derived(DRAWS && app.can('attach_badge') && app.aiFeatures);
+  const noAi = $derived(DRAWS && app.can('attach_badge') && app.aiWanted && !app.aiFound);
   /** The row whose badge is being drawn. */
   let drawing = $state<number | null>(null);
   /** The pictures the person took and the form has not stored yet, by the name a row holds; each with its address. */
@@ -267,7 +269,7 @@
             <button type="button" aria-label={w('remove', { n: i + 1 })} onclick={() => remove(i)}>{w('remove_short')}</button>
           </span>
         </fieldset>
-        {#if drawing === i && canDraw}
+        {#if DRAWS && drawing === i && canDraw}
           <PathBadgeAsk {app} path={pathId} level={i + 1} onaccept={(file) => accept(i, file)} onclose={() => closeDrawing(i)} />
         {/if}
       </li>
