@@ -1935,6 +1935,7 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
             "meeting_parse",
             "board",
             "task_tree",
+            "milestones",
         ],
     )
     .await;
@@ -1978,6 +1979,7 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
             r#"{"id":"alpha.nvim/m1","name":"b","ink":"{}","svg":"<svg/>"}"#,
         ),
         ("GET", "/api/tasks/task_tree?id=alpha.nvim/t1", ""),
+        ("GET", "/api/tasks/milestones", ""),
     ] {
         let (status, doc) = r.send(method, path, &phone, body).await;
         assert_eq!(
@@ -2048,6 +2050,42 @@ async fn the_pc_reads_the_learning_tree_of_a_task_and_a_phone_does_not() {
     let (status, doc) = r
         .send("GET", "/api/tasks/task_tree?id=alpha.nvim/t1", &phone, "")
         .await;
+    assert_eq!(
+        (status, doc["error"]["code"].clone()),
+        (403, json!("not_for_devices")),
+        "{doc}"
+    );
+}
+
+/// The list of the milestones (`milestones`): the PC reads the engine's document, of the vault or of one area; a query
+/// that names no area is refused before the engine is asked, and a phone gets nothing of it.
+#[tokio::test]
+async fn the_pc_reads_the_milestones_and_a_phone_does_not() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("milestones-list").await;
+    r.merge(
+        "milestones",
+        &json!({ "items": [{ "id": "alpha.nvim/m1", "title": "First release" }], "incomplete": [] }),
+    );
+    let pc = r.pc().await;
+    for path in [
+        "/api/tasks/milestones",
+        "/api/tasks/milestones?area=alpha.nvim",
+    ] {
+        let (status, doc) = r.send("GET", path, &pc, "").await;
+        assert_eq!(status, 200, "{path}: {doc}");
+        assert_eq!(doc["kind"], "tasks.milestones", "{doc}");
+        assert_eq!(doc["items"][0]["id"], "alpha.nvim/m1", "{doc}");
+    }
+    for path in [
+        "/api/tasks/milestones?area=..",
+        "/api/tasks/milestones?id=alpha.nvim/m1",
+    ] {
+        let (status, doc) = r.send("GET", path, &pc, "").await;
+        assert_eq!(status, 400, "{path}: {doc}");
+    }
+    let (_, phone) = r.phone().await;
+    let (status, doc) = r.send("GET", "/api/tasks/milestones", &phone, "").await;
     assert_eq!(
         (status, doc["error"]["code"].clone()),
         (403, json!("not_for_devices")),

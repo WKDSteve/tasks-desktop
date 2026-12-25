@@ -1625,6 +1625,16 @@ areas) stay on the PC: the field `history` is not passed, and the section is cut
 carries only its kind and the milestone's id, and goes out only for a released area (`server::push`; the area is the
 first part of the id, never an `area` field beside it, as for a decision).
 
+## The list of the milestones (`GET /api/tasks/milestones`)
+
+A data route behind a session: every milestone of the vault, or of the area the query names (`area`, a folder name,
+`400` otherwise, before the engine is asked), each with its progress (`tasks.milestones`, capability `milestones`). The
+document is passed on as the engine wrote it and asked each time. Not for a paired phone: an entry names its members as
+the file writes them (`includes`, ids of any area), the route is not one of its routes, and the handler refuses a device
+again with `403 not_for_devices` (`hub-testkit/tests/it/devices.rs`, `the_pc_reads_the_milestones_and_a_phone_does_not`).
+A phone keeps the one milestone its notice names, cut (`milestone`, above). The page draws every title and summary as
+text.
+
 ## The learning tree of a task (`GET /api/tasks/task_tree`)
 
 A data route behind a session: the tree of the section `## Lernpunkte` of an open task (`tasks.task_tree`, capability

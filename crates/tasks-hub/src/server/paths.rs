@@ -139,6 +139,44 @@ pub(super) async fn milestone(
     }
 }
 
+/// The question of `milestones` to the engine from the query of the route; `Err`: why it is refused.
+pub(super) fn milestones_request(query: Option<&str>) -> Result<serde_json::Value, &'static str> {
+    let params = parse_query(query, &["area"])?;
+    let mut request = serde_json::Map::new();
+    if let Some(area) = params.get("area") {
+        if crate::config::valid_area_name(area).is_err() {
+            return Err("area is not a name");
+        }
+        request.insert("area".to_owned(), json!(area));
+    }
+    Ok(serde_json::Value::Object(request))
+}
+
+/// `GET /api/tasks/milestones?area=`: the milestones of the vault or of an area, each with its progress
+/// (`tasks.milestones`, capability `milestones`). Not for a paired phone: the list names the members of every area as
+/// the files write them, the route is not one of its routes, and a request that gets here as one is not answered.
+pub(super) async fn milestones(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    if is_device(caller.as_deref()) {
+        return error_body(
+            StatusCode::FORBIDDEN,
+            "not_for_devices",
+            "the list of the milestones is not released for devices",
+        );
+    }
+    let request = match milestones_request(query.as_deref()) {
+        Ok(r) => r,
+        Err(why) => return bad_query(why),
+    };
+    match ask_as(&st, false, Calls::Milestones, Some(&request)).await {
+        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
+        Err(response) => response,
+    }
+}
+
 /// `GET /api/tasks/task_tree?id=<area>/<slug>`: the learning tree of an open task, its section `## Lernpunkte`
 /// (`tasks.task_tree`, capability `task_tree`): the points as `path` has them and the `etag` of the file for the writes
 /// of `ops`. Not for a paired phone: the route is not one of its routes, and a request that gets here as one is not
@@ -168,6 +206,20 @@ pub(super) async fn task_tree(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_query_of_milestones_names_an_area_or_nothing() {
+        assert_eq!(milestones_request(None), Ok(json!({})));
+        assert_eq!(
+            milestones_request(Some("area=learning")),
+            Ok(json!({ "area": "learning" }))
+        );
+        assert_eq!(
+            milestones_request(Some("area=..")),
+            Err("area is not a name")
+        );
+        assert!(milestones_request(Some("id=a/b")).is_err());
+    }
 
     #[test]
     fn the_query_of_paths_becomes_the_engine_s_question_or_is_refused() {

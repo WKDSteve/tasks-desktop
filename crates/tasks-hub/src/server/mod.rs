@@ -484,6 +484,8 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("task_tree"), get(self::paths::task_tree))
         // One milestone (the phone opens the one its notice names; cut for it).
         .route(&r("milestone"), get(self::paths::milestone))
+        // Every milestone with its progress (the tile of the statistics). Not for a phone.
+        .route(&r("milestones"), get(self::paths::milestones))
         // The reads of the tab "Lernpläne" over all paths (concept "Reiter Lernpläne"); a phone has the first and the
         // fourth, for its released areas (`learn::read_for`).
         .route(&r("learn_next"), get(self::learn::learn_next))
