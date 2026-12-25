@@ -92,7 +92,10 @@ const some = (today: string) => [
 
 describe('the row of the milestones in the timeline', () => {
   it('has each on its target day and on the day it was reached, with a shape and words for the state', async () => {
-    const { root } = await show(TimelineView, some);
+    const { m, root } = await show(TimelineView, some);
+    // the widest days: every mark has room of its own
+    m.app.setTimelinePrefs({ ...m.app.timelinePrefs, zoom: 'week' });
+    await settle();
     const row = root.querySelector<HTMLElement>('[data-timeline-milestones]')!;
     expect(row.querySelector('.label')!.textContent).toContain('Milestones');
     expect(row.querySelector('.label')!.textContent).toContain('(5)');
@@ -129,10 +132,30 @@ describe('the row of the milestones in the timeline', () => {
   it('opens the milestone', async () => {
     const { m, root, today } = await show(TimelineView, some);
     m.hub.milestoneDocs.set('pub/release', { milestone: some(today)[0], body: '', members: [], history: [], overlaps: [] });
+    m.app.setTimelinePrefs({ ...m.app.timelinePrefs, zoom: 'week' });
+    await settle();
     marks(root).find((el) => el.dataset['milestoneMark'] === 'pub/release')!.click();
     await settle();
     expect(m.hub.milestoneCalls).toEqual(['pub/release']);
     expect(root.querySelector<HTMLDialogElement>('[data-milestone-dialog]')!.querySelector('h2')!.textContent).toBe('Release');
+  });
+
+  it('puts marks that would lie on each other together, and the one of them opens the list', async () => {
+    const { m, root, today } = await show(TimelineView, (day) => [entry('pub/a', { title: 'Alpha', due: addDays(day, 1) }), entry('pub/b', { title: 'Beta', due: addDays(day, 1) }), entry('pub/c', { title: 'Gamma', due: addDays(day, 5) })]);
+    const several = [...root.querySelectorAll<HTMLElement>('[data-milestone-several]')];
+    expect(several.map((el) => el.dataset['milestoneSeveral'])).toEqual(['2']);
+    expect(several[0]!.getAttribute('aria-label')).toMatch(/^2 milestones on /);
+    expect(several[0]!.textContent!.trim()).toBe('◇2×');
+    several[0]!.click();
+    await settle();
+    const list = root.querySelector<HTMLDialogElement>('[data-milestone-list]')!;
+    expect(list.open).toBe(true);
+    expect(marks(list).map((el) => el.getAttribute('aria-label')!.replace(/ due on .*/, ''))).toEqual(['Milestone Alpha: open,', 'Milestone Beta: open,']);
+    m.hub.milestoneDocs.set('pub/b', { milestone: entry('pub/b', { title: 'Beta', due: today }), body: '', members: [], history: [], overlaps: [] });
+    marks(list)[1]!.click();
+    await settle();
+    expect(list.open).toBe(false);
+    expect(root.querySelector<HTMLDialogElement>('[data-milestone-dialog]')!.querySelector('h2')!.textContent).toBe('Beta');
   });
 
   it('has no row without milestones, and none with an engine that does not know them', async () => {

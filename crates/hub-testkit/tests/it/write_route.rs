@@ -402,6 +402,9 @@ async fn a_plan_may_be_asked_for_and_an_unknown_operation_is_not() {
         r#"{"dry_run":true,"ops":[{"op":"path_set","id":"alpha.nvim/p","patch":{"status":"doing"}}]}"#,
         r#"{"dry_run":true,"ops":[{"op":"project_new","area":"alpha.nvim","title":"A curriculum","template":"learning"}]}"#,
         r#"{"dry_run":true,"ops":[{"op":"project_close","id":"alpha.nvim/p"}]}"#,
+        // A milestone made, and its members and state changed.
+        r#"{"dry_run":true,"ops":[{"op":"milestone_new","area":"alpha.nvim","title":"A milestone"}]}"#,
+        r#"{"dry_run":true,"ops":[{"op":"milestone_set","id":"alpha.nvim/m","patch":{"includes":["alpha.nvim/t1"]}}]}"#,
     ] {
         let (status, doc) = post(&r, "/api/tasks/ops", body, JSON, true).await;
         assert_eq!(status, 200, "the door refused {body}: {doc}");

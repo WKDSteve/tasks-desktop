@@ -102,3 +102,29 @@ export function signOf(mark: MilestoneMark): string {
   const state = stateOf(mark.milestone);
   return state === 'reached' ? STATE_MARK.open : STATE_MARK[state];
 }
+
+/** Marks of a picture of days that stand so close that one would cover the other, shown as one. */
+export interface MarkCluster {
+  /** Where it stands: the place of its first mark. */
+  x: number;
+  marks: MilestoneMark[];
+}
+
+/** The room a single mark needs, and one that stands for several (it has a number too), in pixels. */
+const MARK_ROOM = 26;
+const CLUSTER_ROOM = 40;
+
+/**
+ * The marks as they can stand side by side: a mark that would lie on the one before it is put together with it (the same
+ * day, or a near one when the days are narrow). `marks` in the order of their days; `xOf` the place of a day.
+ */
+export function clusterMarks(marks: readonly MilestoneMark[], xOf: (day: string) => number): MarkCluster[] {
+  const out: MarkCluster[] = [];
+  for (const mark of marks) {
+    const x = xOf(mark.day);
+    const last = out.at(-1);
+    if (last && x - last.x < (last.marks.length > 1 ? CLUSTER_ROOM : MARK_ROOM)) last.marks.push(mark);
+    else out.push({ x, marks: [mark] });
+  }
+  return out;
+}

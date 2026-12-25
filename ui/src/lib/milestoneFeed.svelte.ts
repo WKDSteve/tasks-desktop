@@ -17,6 +17,8 @@ export class MilestoneFeed {
       const offered = app.capabilities !== null && app.can('milestones');
       // one area or one group is asked of the engine; several names are a choice the page makes among all of them
       const area = app.filter.areas.length > 0 ? app.finishedArea : undefined;
+      // a milestone made or changed here is in no figure of the tasks: every write is a reason to ask again
+      void app.writes;
       void app.snapshot?.rev;
       if (!offered || app.phase !== 'ready') return;
       const abort = new AbortController();

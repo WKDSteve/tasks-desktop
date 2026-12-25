@@ -1991,6 +1991,9 @@ export const OPS_ALLOWED = [
   'entry_promote',
   'entry_from_item',
   'entry_to_item',
+  // the milestones: their files are files of the folder like a plan's
+  'milestone_new',
+  'milestone_set',
   'history_record',
   // a reservation under a name: in the list as in the Rust hub, refused by `ops` (this page does not read `.claims/`)
   'claim',

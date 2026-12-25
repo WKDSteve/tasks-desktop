@@ -457,6 +457,9 @@ async fn a_phone_sees_and_writes_only_the_lists_of_a_released_class_and_never_th
         json!({ "op": "entry_delete", "id": entry("Open") }),
         // a learning path from a draft is the PC's, whatever the draft (`device_op_level` knows none)
         json!({ "op": "path_from_draft", "area": "pub", "text": "---\ntitle: By phone\n---\n\n## Lernpunkte\n\n- [ ] A {#a}\n" }),
+        // a milestone names members of every area: the PC's
+        json!({ "op": "milestone_new", "area": "pub", "title": "By phone" }),
+        json!({ "op": "milestone_set", "id": "pub/by-phone", "patch": { "title": "Sneak" } }),
     ] {
         let (status, doc) = rig.phone_op(op.clone()).await;
         assert!(status >= 400, "{op}: {status} {doc}");

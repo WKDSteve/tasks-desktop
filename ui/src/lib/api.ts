@@ -163,6 +163,19 @@ export type Op =
       /** `learning`: a curriculum of learning paths (`## Lernpfade` with the generated overview block of its paths). */
       template?: 'learning';
     }
+  /** A milestone `<area>/ROADMAP/milestones/<slug>.md` (capability `milestone_new`); the engine judges its members. */
+  | {
+      op: 'milestone_new';
+      area: string;
+      title: string;
+      due?: string;
+      includes?: string[];
+      close?: 'auto' | 'manual';
+      status?: 'planning' | 'doing' | 'parked';
+      summary?: string;
+    }
+  /** The head of a milestone; `null` removes a key, `status: done` reaches it by hand (capability `milestone_set`). */
+  | { op: 'milestone_set'; id: string; patch: Record<string, unknown>; if_match?: string }
   /** The frontmatter of an open plan or project file; `null` removes a key (capabilities `plan_set`, `project_set`). */
   | { op: 'plan_set' | 'project_set'; id: string; patch: Record<string, unknown>; if_match?: string }
   /**

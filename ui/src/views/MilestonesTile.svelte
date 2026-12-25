@@ -8,8 +8,10 @@
   import type { MilestoneEntry } from '../lib/contract';
   import { translate, type Key } from '../lib/i18n';
   import { inReadingOrder, openCount, percentOf, STATE_MARK, stateOf } from '../lib/milestones';
+  import { emptyMilestone, type MilestoneForm as Form } from '../lib/milestoneForm';
   import { markHidden } from '../lib/text';
   import MilestoneDialog from './MilestoneDialog.svelte';
+  import MilestoneForm from './MilestoneForm.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -23,7 +25,7 @@
   let failed = $state(false);
   let retries = $state(0);
   // the state of the vault is a reason to ask again: a member finished elsewhere moves the progress
-  const askKey = $derived(`${area ?? ''}|${app.snapshot?.rev ?? ''}`);
+  const askKey = $derived(`${area ?? ''}|${app.snapshot?.rev ?? ''}|${app.writes}`);
   $effect(() => {
     void askKey;
     void retries;
@@ -56,14 +58,19 @@
   }
 
   let openId = $state<string | null>(null);
+  let draft = $state.raw<Form | null>(null);
+  const canMake = $derived(app.can('milestone_new') && !app.readOnly);
 </script>
 
 {#if offered && (items !== null || failed)}
   <section class="milestones" aria-labelledby="stats-milestones-title" data-milestones>
-    <h3 id="stats-milestones-title">
-      {t('stats.ms.title')}
-      {#if shown.length > 0}<span class="sub">{t('stats.ms.count', { open, reached: shown.length - open })}</span>{/if}
-    </h3>
+    <div class="head">
+      <h3 id="stats-milestones-title">
+        {t('stats.ms.title')}
+        {#if shown.length > 0}<span class="sub">{t('stats.ms.count', { open, reached: shown.length - open })}</span>{/if}
+      </h3>
+      {#if canMake}<button type="button" class="new" onclick={() => (draft = emptyMilestone(app.writeArea ?? app.allAreaNames[0] ?? ''))} data-milestone-new>{t('stats.ms.new')}</button>{/if}
+    </div>
     {#if failed}
       <p class="sub" role="alert">
         {t('stats.ms.failed')}
@@ -92,6 +99,7 @@
     {/if}
   </section>
   <MilestoneDialog {app} id={openId} onclose={() => (openId = null)} />
+  <MilestoneForm {app} {draft} onclose={() => (draft = null)} />
 {/if}
 
 <style>
@@ -169,6 +177,27 @@
     color: var(--muted);
     font-size: 0.85em;
     font-weight: 400;
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.3rem 0.5rem;
+    margin-block-end: 0.4rem;
+  }
+  .head h3 {
+    margin: 0;
+  }
+  .new {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.15rem 0.6rem;
+    font: inherit;
+    cursor: pointer;
+    font-size: 0.85rem;
   }
   .link {
     background: none;

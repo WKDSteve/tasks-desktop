@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MilestoneEntry } from './contract';
-import { inReadingOrder, marksByDay, marksOf, openCount, percentOf, signOf, STATE_MARK, stateOf } from './milestones';
+import { clusterMarks, inReadingOrder, marksByDay, marksOf, openCount, percentOf, signOf, STATE_MARK, stateOf } from './milestones';
 
 const m = (id: string, rest: Partial<{ status: 'planning' | 'doing' | 'parked' | 'done'; overdue: boolean; due: string; reached: string; title: string }> = {}) => ({
   id,
@@ -116,5 +116,25 @@ describe('the days a milestone stands on', () => {
     expect(sign({ status: 'planning', due: '2026-04-20' })).toEqual(['due ◌']);
     expect(sign({ status: 'parked', due: '2026-04-20' })).toEqual(['due ▫']);
     expect(sign({ status: 'done', due: '2026-04-20', reached: '2026-04-25' })).toEqual(['due ◇', 'reached ◆']);
+  });
+});
+
+describe('marks that stand close', () => {
+  const places = (days: string[], width: number) => {
+    const marks = marksOf(days.map((day, i) => whole(`x/m${i}`, { due: day })));
+    return clusterMarks(marks, (day) => (Date.parse(day) - Date.parse('2026-04-01')) / 86_400_000 * width).map((c) => `${c.x}:${c.marks.length}`);
+  };
+  it('are one with their number on the same day, whatever the width', () => {
+    expect(places(['2026-04-03', '2026-04-03', '2026-04-05'], 30)).toEqual(['60:2', '120:1']);
+  });
+  it('are one on neighbouring days only where a day is narrower than a mark', () => {
+    expect(places(['2026-04-03', '2026-04-04'], 30)).toEqual(['60:1', '90:1']);
+    expect(places(['2026-04-03', '2026-04-04', '2026-04-08'], 14)).toEqual(['28:2', '98:1']);
+  });
+  it('leave no two places closer than what stands there needs', () => {
+    const marks = marksOf(Array.from({ length: 28 }, (_, i) => whole(`x/m${i}`, { due: `2026-04-${String(i + 1).padStart(2, '0')}` })));
+    const places = clusterMarks(marks, (day) => Number(day.slice(8)) * 14);
+    expect(places.reduce((n, c) => n + c.marks.length, 0)).toBe(28);
+    for (const [i, c] of places.entries()) if (i > 0) expect(c.x - places[i - 1]!.x).toBeGreaterThanOrEqual(places[i - 1]!.marks.length > 1 ? 40 : 26);
   });
 });

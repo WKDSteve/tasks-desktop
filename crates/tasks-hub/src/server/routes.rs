@@ -625,7 +625,7 @@ pub(super) async fn search_route(
 /// the path below the task and its link, never the image. `project_new`, `plan_set` and `project_set` make a project file
 /// and change the frontmatter of an open plan or project file (the project level); the engine judges the relation.
 /// `plan_close` and `project_close` finish a plan or a project by hand; the engine refuses while something holds it open.
-pub(super) const OPS_ALLOWED: [&str; 63] = [
+pub(super) const OPS_ALLOWED: [&str; 65] = [
     "set",
     "new",
     "reorder",
@@ -707,6 +707,10 @@ pub(super) const OPS_ALLOWED: [&str; 63] = [
     // a whole learning path made of the text of a draft (capability `path_from_draft`): checked as `check` checks a path and
     // written only when nothing is wrong; a dry run is the probe. Not for devices (`device_op_level` knows none).
     "path_from_draft",
+    // the milestones (capabilities `milestone_new`, `milestone_set`): one made, its head and members changed, reached by
+    // hand. A member may be of any area, so not for devices.
+    "milestone_new",
+    "milestone_set",
     // no task changes: the engine writes down the figures of today in its series (`tasks.history`); not for devices
     "history_record",
     // a reservation of an open task under a name (capability `claims`): the engine writes it into `.claims/` of the vault,

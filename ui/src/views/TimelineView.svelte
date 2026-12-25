@@ -12,9 +12,10 @@
   import type { MeetingEntry, TaskEntry } from '../lib/contract';
   import { dayOfMeeting, diamondsByTask, fillOf, withMeetingRows } from '../lib/timelineMeetings';
   import { MilestoneFeed } from '../lib/milestoneFeed.svelte';
-  import { marksByDay, marksOf } from '../lib/milestones';
+  import { clusterMarks, marksOf, signOf, type MilestoneMark as Mark } from '../lib/milestones';
   import MilestoneMark from './MilestoneMark.svelte';
   import MilestoneDialog from './MilestoneDialog.svelte';
+  import MilestoneList from './MilestoneList.svelte';
   import MeetingThumb from './MeetingThumb.svelte';
   import { isOverdue } from '../lib/remind';
   import { translate, type Key } from '../lib/i18n';
@@ -80,9 +81,12 @@
     projectOf: (task) => (app.can('projects') ? app.projectOf(task) : undefined),
   };
   // The milestones of the areas on view: a row of their own above the tasks, each on its target day and on the day it
-  // was reached, in the shapes of the tile (not the diamonds of the meetings below).
+  // was reached, in the shapes of the tile (not the diamonds of the meetings below). Marks that would lie on each other
+  // stand as one with their number, which opens the list of them.
   const milestoneFeed = new MilestoneFeed(untrack(() => app));
-  const milestoneDays = $derived([...marksByDay(marksOf(milestoneFeed.items))].filter(([day]) => clip({ from: day, to: day }, range) !== null));
+  const milestoneMarks = $derived(marksOf(milestoneFeed.items).filter((mark) => clip({ from: mark.day, to: mark.day }, range) !== null));
+  const milestonePlaces = $derived(clusterMarks(milestoneMarks, (day) => daysBetween(range.from, day) * dayWidth + dayWidth / 2 - 11));
+  let milestoneList = $state.raw<Mark[] | null>(null);
   let milestoneOpen = $state<string | null>(null);
   // The meetings of the days shown (concept 7.4): diamonds on the rows of their tasks, a row of their own in a group.
   let meetings = $state<MeetingEntry[]>([]);
@@ -601,18 +605,28 @@
             {/if}
           </div>
         </div>
-        {#if milestoneDays.length > 0}
+        {#if milestoneMarks.length > 0}
           <div class="row milestones" style:height="{ROW}px" data-timeline-milestones>
             <div class="label" style:width="{labelWidth}px">
-              <span class="meetings-name">{t('timeline.milestones_row')} <small>({milestoneDays.reduce((n, [, marks]) => n + marks.length, 0)})</small></span>
+              <span class="meetings-name">{t('timeline.milestones_row')} <small>({milestoneMarks.length})</small></span>
             </div>
             <ul class="track ms-track" style:width="{width}px" aria-label={t('timeline.milestones_row')}>
-              {#each milestoneDays as [day, marks] (day)}
-                {#each marks as mark, at (`${mark.milestone.id}:${mark.kind}`)}
-                  <li style:left="{daysBetween(range.from, day) * dayWidth + dayWidth / 2 - 11 + at * 24}px">
-                    <MilestoneMark {app} {mark} onopen={(id) => (milestoneOpen = id)} />
-                  </li>
-                {/each}
+              {#each milestonePlaces as place (`${place.marks[0]!.milestone.id}:${place.marks[0]!.kind}`)}
+                {@const first = place.marks[0]!}
+                {@const last = place.marks.at(-1)!}
+                {@const label = first.day === last.day
+                  ? t('stats.ms.mark.several', { n: place.marks.length, day: app.showDate(first.day) })
+                  : t('stats.ms.mark.several_days', { n: place.marks.length, from: app.showDate(first.day), to: app.showDate(last.day) })}
+                <li style:left="{place.x}px">
+                  {#if place.marks.length === 1}
+                    <MilestoneMark {app} mark={first} onopen={(id) => (milestoneOpen = id)} />
+                  {:else}
+                    <button type="button" class="ms-several" title={label} aria-label={label} aria-haspopup="dialog" data-milestone-several={place.marks.length} onclick={() => (milestoneList = place.marks)}>
+                      <!-- one shape when all of them share it, else the number alone -->
+                      <span aria-hidden="true">{place.marks.every((m) => signOf(m) === signOf(first)) ? signOf(first) : ''}{place.marks.length}×</span>
+                    </button>
+                  {/if}
+                </li>
               {/each}
             </ul>
           </div>
@@ -716,6 +730,7 @@
       </div>
     </div>
   {/if}
+  <MilestoneList {app} marks={milestoneList} onopen={(id) => (milestoneOpen = id)} onclose={() => (milestoneList = null)} />
   <MilestoneDialog {app} id={milestoneOpen} onclose={() => (milestoneOpen = null)} />
   {#if loose.length > 0}<p class="note" data-timeline-undated>{t('timeline.undated', { n: loose.length })}</p>{/if}
 
@@ -980,6 +995,18 @@
     list-style: none;
     margin: 0;
     padding: 0;
+  }
+  .ms-several {
+    padding: 0 0.2rem;
+    min-width: 24px;
+    font: inherit;
+    line-height: 1.2;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    cursor: pointer;
+    white-space: nowrap;
   }
   .ms-track li {
     position: absolute;

@@ -1,15 +1,18 @@
 <script lang="ts">
-  // One milestone (`tasks.milestone`): its state and day, its members in the order of its file with what each counts,
-  // the members that are in it twice, and the lines of its history. Only shown; a member that can be opened leads to its
-  // own page. A member the engine calls a fault (another milestone, an id of nothing) is said as one, not left out.
+  // One milestone (`tasks.milestone`), read again after a change: its state and day, its members in the order of its
+  // file with what each counts, the members that are in it twice, and the lines of its history. A member that can be
+  // opened leads to its own page. The form changes the milestone; one that is reached by hand is said to be reached
+  // here. A member the engine calls a fault (another milestone, an id of nothing) is said as one, not left out.
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
   import { tick, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import type { MilestoneDocument } from '../lib/contract';
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
+  import { formOfMilestone, memberTitles, refusalOf, type MilestoneForm as Form, type MilestoneRefusal } from '../lib/milestoneForm';
   import { percentOf, STATE_MARK, stateOf } from '../lib/milestones';
   import { markHidden } from '../lib/text';
+  import MilestoneForm from './MilestoneForm.svelte';
 
   let { app, id, onclose }: { app: App; id: string | null; onclose: () => void } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -20,7 +23,12 @@
   // kept while the dialog closes, so that it does not empty before it is gone
   let doc = $state.raw<MilestoneDocument | null>(null);
   let failed = $state(false);
+  let draft = $state.raw<Form | null>(null);
+  let refusal = $state.raw<MilestoneRefusal | null>(null);
+  // a change made here is read again
+  let again = $state(0);
   $effect(() => {
+    void again;
     const box = dialog;
     if (!box) return;
     if (id === null) {
@@ -30,6 +38,7 @@
     const asked = id;
     const abort = new AbortController();
     failed = false;
+    refusal = null;
     // read outside the effect's dependencies: the answer below must not ask again
     if (untrack(() => doc)?.milestone.id !== asked) doc = null;
     void tick().then(() => {
@@ -61,6 +70,29 @@
     else if (m.kind === 'path') app.openPath(m.id);
     else if (m.kind === 'meeting') app.openMeeting(m.id);
     else app.select(m.id);
+  }
+
+  const canSet = $derived(app.can('milestone_set') && !app.readOnly);
+  const titles = $derived(memberTitles(doc));
+
+  /** Say that a milestone of `close: manual` is reached; the engine refuses while a member is not done, and names it. */
+  async function reach(): Promise<void> {
+    const m = doc?.milestone;
+    if (!m) return;
+    refusal = null;
+    const result = await app.write([{ op: 'milestone_set', id: m.id, patch: { status: 'done' }, ...(m.etag ? { if_match: m.etag } : {}) }], {
+      onAnswer: (answer) => {
+        const first = answer.results[0];
+        if (first?.ok || first?.error?.code !== 'invalid_argument') return false;
+        refusal = refusalOf(first);
+        return true;
+      },
+    });
+    if (result?.results[0]?.ok) {
+      again += 1;
+      // the button that was pressed is gone with the state it was for
+      dialog?.querySelector<HTMLElement>('[data-milestone-close]')?.focus();
+    }
   }
 
   const isFault = (m: Member): boolean => m.state === undefined;
@@ -148,11 +180,23 @@
     <h2 id="milestone-title">{t('stats.ms.title')}</h2>
     <p class="muted" role="status">{t('stats.ms.reading')}</p>
   {/if}
+  {#if refusal !== null}
+    <p role="alert" data-milestone-refused>
+      {t('stats.ms.form.refused', { message: markHidden(refusal.message) })}{#if refusal.ids.length > 0}: {refusal.ids.map((x) => markHidden(titles.get(x) ?? x)).join(', ')}{/if}
+    </p>
+  {/if}
   <div class="actions">
+    {#if doc !== null && canSet}
+      {#if doc.milestone.close === 'manual' && standing !== 'reached'}
+        <button type="button" disabled={app.saving} onclick={() => void reach()} data-milestone-reach>{t('stats.ms.reach')}</button>
+      {/if}
+      <button type="button" onclick={() => (draft = doc === null ? null : formOfMilestone(doc.milestone))} data-milestone-edit>{t('stats.ms.edit')}</button>
+    {/if}
     <!-- svelte-ignore a11y_autofocus -->
     <button type="button" autofocus onclick={() => dialog?.close()} data-milestone-close>{t('stats.ms.close')}</button>
   </div>
 </dialog>
+<MilestoneForm {app} {draft} {titles} onclose={() => (draft = null)} onsaved={() => (again += 1)} />
 
 <style>
   dialog {
@@ -246,6 +290,8 @@
   }
   .actions {
     display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
     justify-content: flex-end;
     margin-top: 0.9rem;
   }

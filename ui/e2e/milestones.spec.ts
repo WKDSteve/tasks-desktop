@@ -34,7 +34,8 @@ const LATE = 'E2E milestone that is late';
 const AHEAD = 'E2E milestone still ahead';
 const REACHED = 'E2E milestone reached by hand';
 
-test('the milestones of the vault stand in the statistics with their state in words, and one opens its members', async ({ page }) => {
+/** Three milestones for the statistics: one late, one ahead, one reached; the files to take away again. */
+function threeStates(): string[] {
   const dir = join(state().vault, 'cascade.nvim', 'ROADMAP', 'milestones');
   mkdirSync(dir, { recursive: true });
   const files = {
@@ -48,6 +49,11 @@ test('the milestones of the vault stand in the statistics with their state in wo
     files.reached,
     file(REACHED, ['status: done', 'includes: [lib.nvim/old-done]', 'close: manual', 'reached: 2026-01-02'], ['## Verlauf', '', '- 2026-01-02 reached']),
   );
+  return Object.values(files);
+}
+
+test('the milestones of the vault stand in the statistics with their state in words', async ({ page }) => {
+  const files = threeStates();
   try {
     const problems = await pair(page, '/#view=stats');
     const tile = page.getByRole('region', { name: /^Milestones/ });
@@ -77,6 +83,26 @@ test('the milestones of the vault stand in the statistics with their state in wo
     }
     await page.emulateMedia({ colorScheme: 'light' });
 
+    // narrow: the tiles stand under each other and nothing scrolls sideways
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expect(tile).toBeVisible();
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(sideways).toBeLessThanOrEqual(0);
+    await expectAccessible(page, 'the statistics with the milestones, narrow');
+    if (shots) await tile.screenshot({ path: `${shots}/milestones-tile-narrow.png` });
+    expect(problems).toEqual([]);
+  } finally {
+    for (const f of files) removeFile(f);
+  }
+});
+
+test('a milestone of the statistics opens with its members, and Escape goes back to it', async ({ page }) => {
+  const files = threeStates();
+  try {
+    const problems = await pair(page, '/#view=stats');
+    const tile = page.getByRole('region', { name: /^Milestones/ });
+    const row = (title: string) => tile.locator('[data-milestone]').filter({ hasText: title });
+    const shots = process.env['W16_SHOTS'];
     await row(LATE).getByRole('button', { name: LATE }).click();
     const dialog = page.getByRole('dialog', { name: LATE });
     await expect(dialog).toBeVisible();
@@ -94,17 +120,9 @@ test('the milestones of the vault stand in the statistics with their state in wo
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(row(LATE).getByRole('button', { name: LATE })).toBeFocused();
-
-    // narrow: the tiles stand under each other and nothing scrolls sideways
-    await page.setViewportSize({ width: 390, height: 800 });
-    await expect(tile).toBeVisible();
-    const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(sideways).toBeLessThanOrEqual(0);
-    await expectAccessible(page, 'the statistics with the milestones, narrow');
-    if (shots) await tile.screenshot({ path: `${shots}/milestones-tile-narrow.png` });
     expect(problems).toEqual([]);
   } finally {
-    for (const f of Object.values(files)) removeFile(f);
+    for (const f of files) removeFile(f);
   }
 });
 
@@ -119,7 +137,8 @@ const SOON = 'E2E milestone due this week';
 const SLIPPED = 'E2E milestone that slipped';
 const MET = 'E2E milestone met today';
 
-test('the milestones stand on their days in the timeline and in the calendar, the state as a shape and in words', async ({ page }) => {
+/** Three milestones around today, and a task with a date; the files to take away again (the fixture takes the task). */
+function threeDays(): string[] {
   const dir = join(state().vault, 'cascade.nvim', 'ROADMAP', 'milestones');
   mkdirSync(dir, { recursive: true });
   const files = {
@@ -136,12 +155,30 @@ test('the milestones stand on their days in the timeline and in the calendar, th
   writeFileSync(files.soon, file(SOON, ['status: doing', `due: ${dayFrom(2)}`, 'includes: [cascade.nvim/eta]']));
   writeFileSync(files.slipped, file(SLIPPED, ['status: doing', `due: ${dayFrom(-2)}`, 'includes: [cascade.nvim/eta]']));
   writeFileSync(files.met, file(MET, ['status: done', `due: ${dayFrom(1)}`, 'includes: [lib.nvim/old-done]', 'close: manual', `reached: ${dayFrom(0)}`]));
+  return Object.values(files);
+}
+
+test('the milestones stand on their days in the timeline, the state as a shape and in words; close ones stand as one', async ({ page }) => {
+  const files = threeDays();
   try {
     const problems = await pair(page, '/#view=timeline');
     const shots = process.env['W16_SHOTS'];
     const lane = page.locator('[data-timeline-milestones]');
     await expect(lane).toBeVisible();
     await expect(lane.locator('.label')).toContainText('Milestones');
+    // in the month the days are narrower than a mark: the three neighbours stand as one, which opens the list of them
+    const several = lane.locator('[data-milestone-several]').first();
+    await expect(several).toHaveAttribute('data-milestone-several', /^[2-9]$/);
+    if (shots) await page.locator('section.timeline .scroll').screenshot({ path: `${shots}/milestones-several.png` });
+    await several.click();
+    const list = page.locator('[data-milestone-list]');
+    await expect(list.getByRole('button', { name: `Milestone ${MET}: reached on ${dayFrom(0)}` })).toBeVisible();
+    await expectAccessible(page, 'the list of the milestones of one place');
+    if (shots) await list.screenshot({ path: `${shots}/milestones-several-list.png` });
+    await page.keyboard.press('Escape');
+    await expect(several).toBeFocused();
+    // in the week each has its own place
+    await page.locator('[data-timeline-zoom]').selectOption('week');
     const mark = (title: string, kind: 'due' | 'reached') => lane.locator(`[data-milestone-mark][data-kind="${kind}"]`).and(page.getByRole('button', { name: new RegExp(`^Milestone ${title}:`) }));
     await expect(mark(SOON, 'due')).toHaveAttribute('data-state', 'open');
     await expect(mark(SOON, 'due')).toHaveAccessibleName(`Milestone ${SOON}: open, due on ${dayFrom(2)}`);
@@ -172,7 +209,22 @@ test('the milestones stand on their days in the timeline and in the calendar, th
     await expect(dialog).toBeHidden();
     await expect(mark(SOON, 'due')).toBeFocused();
 
-    await page.goto('/#view=calendar');
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expect(lane).toBeVisible();
+    await mark(MET, 'reached').scrollIntoViewIfNeeded();
+    await expectAccessible(page, 'the timeline with the milestones, narrow');
+    if (shots) await page.locator('section.timeline .scroll').screenshot({ path: `${shots}/milestones-timeline-narrow.png` });
+    expect(problems).toEqual([]);
+  } finally {
+    for (const f of files) removeFile(f);
+  }
+});
+
+test('the milestones stand on their days in the calendar', async ({ page }) => {
+  const files = threeDays();
+  try {
+    const problems = await pair(page, '/#view=calendar');
+    const shots = process.env['W16_SHOTS'];
     const calendar = page.locator('section.calendar');
     const cell = (day: string) => calendar.locator(`td[data-day="${day}"]`);
     const chip = (day: string, title: string) => cell(day).getByRole('button', { name: new RegExp(`^Milestone ${title}:`) });
@@ -203,13 +255,72 @@ test('the milestones stand on their days in the timeline and in the calendar, th
       await chip(dayFrom(0), MET).scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${shots}/milestones-calendar-narrow.png` });
     }
-    await page.goto('/#view=timeline');
-    await expect(lane).toBeVisible();
-    await mark(MET, 'reached').scrollIntoViewIfNeeded();
-    await expectAccessible(page, 'the timeline with the milestones, narrow');
-    if (shots) await page.locator('section.timeline .scroll').screenshot({ path: `${shots}/milestones-timeline-narrow.png` });
     expect(problems).toEqual([]);
   } finally {
-    for (const f of Object.values(files)) removeFile(f);
+    for (const f of files) removeFile(f);
+  }
+});
+
+test('a milestone is made with its members, changed and reached by hand, and the engine says what holds it', async ({ page }) => {
+  const dir = join(state().vault, 'cascade.nvim', 'ROADMAP', 'milestones');
+  const made = join(dir, 'e2e-ms-form-made.md');
+  removeFile(made);
+  const shots = process.env['W16_SHOTS'];
+  try {
+    const problems = await pair(page, '/#view=stats');
+    const tile = page.getByRole('region', { name: /^Milestones/ });
+    await tile.getByRole('button', { name: 'New milestone' }).click();
+    const form = page.getByRole('dialog', { name: 'New milestone' });
+    await expect(form).toBeVisible();
+    // nothing typed: the send says what is missing and goes there
+    await form.getByRole('button', { name: 'Create milestone' }).click();
+    const title = form.getByRole('textbox', { name: /^Title|^Name/ });
+    await expect(title).toHaveAttribute('aria-invalid', 'true');
+    await expect(title).toBeFocused();
+    await title.fill('E2E ms form made');
+    await form.locator('[data-milestone-field="area"]').selectOption('cascade.nvim');
+    await form.locator('[data-milestone-field="due"]').fill(dayFrom(3));
+    await form.getByRole('radio', { name: 'by hand' }).check();
+    // a member by the keys alone: typed, chosen with Enter
+    const search = form.getByRole('combobox', { name: /^Search tasks/ });
+    await search.fill('cascade.nvim/eta');
+    await search.press('Enter');
+    await expect(form.locator('[data-milestone-members] [data-member="cascade.nvim/eta"]')).toBeVisible();
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await expectAccessible(page, `the form of a milestone, ${scheme}`);
+      if (shots) await form.screenshot({ path: `${shots}/milestone-form-${scheme}.png` });
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+    await form.getByRole('button', { name: 'Create milestone' }).click();
+    await expect(form).toBeHidden({ timeout: 15_000 });
+    await expect.poll(() => readFileSync(made, 'utf8')).toContain('cascade.nvim/eta');
+    const row = tile.locator('[data-milestone="cascade.nvim/e2e-ms-form-made"]');
+    await expect(row.locator('[data-milestone-when]')).toHaveText(`open, due on ${dayFrom(3)}`, { timeout: 15_000 });
+
+    // by hand it is not reached while a member is open: the engine names it
+    await row.getByRole('button').click();
+    const dialog = page.locator('[data-milestone-dialog]');
+    await dialog.getByRole('button', { name: 'Mark as reached' }).click();
+    await expect(dialog.locator('[data-milestone-refused]')).toContainText('not done', { timeout: 15_000 });
+    await expectAccessible(page, 'the dialog of a milestone that is held open');
+    if (shots) await dialog.screenshot({ path: `${shots}/milestone-refused.png` });
+
+    // changed: another day, and the member that holds it for one that is finished is refused nowhere
+    await dialog.getByRole('button', { name: 'Edit' }).click();
+    const edit = page.getByRole('dialog', { name: 'Edit milestone' });
+    await edit.locator('[data-milestone-field="due"]').fill(dayFrom(5));
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expectAccessible(page, 'the form of a milestone, narrow');
+    if (shots) await edit.screenshot({ path: `${shots}/milestone-form-narrow.png` });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await edit.getByRole('button', { name: 'Save' }).click();
+    await expect(edit).toBeHidden({ timeout: 15_000 });
+    await expect(dialog).toContainText(dayFrom(5), { timeout: 15_000 });
+    await expect(dialog.getByRole('button', { name: 'Edit' })).toBeFocused();
+    expect(readFileSync(made, 'utf8')).toContain(`due: ${dayFrom(5)}`);
+    expect(problems).toEqual([]);
+  } finally {
+    removeFile(made);
   }
 });
