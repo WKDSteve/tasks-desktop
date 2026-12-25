@@ -12,7 +12,7 @@ import type { TimeFeedOrder, TimeFeedState } from './timeFeed';
 import type { HubControl } from './hubControl';
 import type { VaultMarker } from './marker';
 import type { IntentAnswer } from './intent';
-import { ApiError, type ActivityQuery, type AssetAnswer, type CodePlacesAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type PromoteAcross, type PromoteTargets, type SetupInfo, type SetupStep, type VaultList } from './api';
+import { ApiError, type ActivityQuery, type AgentCodeState, type AgentFiles, type AssetAnswer, type CodePlacesAnswer, type ReportFileAnswer, type BoardRequest, type BoardSaved, type ChecklistQuery, type ContactsExportQuery, type DocmapPlaces, type FinishedQuery, type Hub, type HubArea, type OpsRequest, type PromoteAcross, type PromoteTargets, type SetupInfo, type SetupStep, type VaultList } from './api';
 import { App, type Env } from './app.svelte';
 import type { CachedList, ListStore } from './cache';
 import type {
@@ -340,6 +340,25 @@ export class FakeHub {
     this.agentCalls.push({ id, mode, kind });
     if (this.agentRefusal) throw this.agentRefusal;
     return this.agentAnswer;
+  };
+  /** Files of repositories for a local model: what the hub lists and says of the job, and what was sent and dropped. */
+  codeFiles: AgentFiles | ApiError = { files: [], models: [] };
+  codeSent: { id: string; model: string; files: { repo: string; file: string; sha256: string }[] }[] = [];
+  codeRefusal: ApiError | null = null;
+  codeState: AgentCodeState = { status: 'running' };
+  codeDropped: string[] = [];
+  agentFiles = async (_id: string): Promise<AgentFiles> => {
+    if (this.codeFiles instanceof ApiError) throw this.codeFiles;
+    return this.codeFiles;
+  };
+  sendAgentCode = async (id: string, model: string, files: { repo: string; file: string; sha256: string }[]) => {
+    if (this.codeRefusal) throw this.codeRefusal;
+    this.codeSent.push({ id, model, files });
+    return { job_id: '3f9c0a1b2c3d4e5f' };
+  };
+  agentCodeResult = async (_job: string): Promise<AgentCodeState> => this.codeState;
+  dropAgentCode = async (job: string) => {
+    this.codeDropped.push(job);
   };
   /** A review or a prepared decision: what `agent_result` answers, one each (the last one again), and what was asked. */
   resultQueue: unknown[] = [];

@@ -52,7 +52,7 @@ impl CodeRef {
 /// Why `file` is refused as the path of a place, in the words of `code-ref/1`; none when it may be used. The path is
 /// checked by the port of the schema itself (a minimal document around it), so a ref of tasks.nvim and a block follow
 /// one rule.
-fn path_problem(file: &str) -> Option<String> {
+pub(crate) fn path_problem(file: &str) -> Option<String> {
     // The schema lets a tab, a line feed and a carriage return through (they are no NUL); no file of a repo the hub
     // opens is named with one, and a name with a line break would only make a strange label on the page.
     if file.chars().any(char::is_control) {

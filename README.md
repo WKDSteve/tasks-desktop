@@ -1766,6 +1766,14 @@ bring another program to the front, so by default Windows only flashes the butto
 tick *Open the dashboard of ai-desktop afterwards* (off by default, kept) opens a tab of the browser at the dashboard
 of ai-desktop with the job selected (`http://127.0.0.1:<port>/#job=<id>`).
 
+**With files of repositories.** *With files of repositories (local model only) ...* in the same dialog lists the files
+the task names in its refs and code blocks, if they lie in a repository below `REPOS_DIR`. Tick what should go along,
+choose one of the models ai-desktop runs on this machine, and the task goes there with these files. They never go to any
+other model: without a local one there is nothing to send to. Files that may hold a login or a key, files git does not
+track, links out of the repository and files over 128 KiB are listed with the reason and cannot be ticked. A file that
+changed since you looked stops the hand-over. The answer is shown as plain text in the dialog and saved nowhere; closing
+the dialog ends the job. What is checked is in [docs/SECURITY.md](docs/SECURITY.md).
+
 **What the agent does.** An agent of ai-desktop claims the task under its own name `ai-desktop:<job>`; the list, the
 board and the detail mark it *agent* like any other claim (no colour of its own), and the detail links *Open the job
 in ai-desktop* while ai-desktop runs. When the list comes again the page says what an agent did since: it took a task,

@@ -10,7 +10,7 @@ use appkit_core::authn::{ManualClock, Secret, CODE_BYTES, TOKEN_BYTES};
 use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::Value;
-use tasks_hub::agent::{Job, JobAnswer, JobIntake, Picture, Refusal};
+use tasks_hub::agent::{Job, JobAnswer, JobIntake, LocalModel, Picture, Refusal};
 use tasks_hub::classes::AreaPolicy;
 use tasks_hub::config::Env;
 use tasks_hub::editor::terminal_opener;
@@ -235,7 +235,11 @@ row two
             mail: None,
             mail_account: None,
             meetings: None,
-            repo_status: None,
+            // The real git, for the files of a repo that go to a local model; GitHub is never asked.
+            repo_status: Some(Arc::new(tasks_hub::repos::status::Status::new(Arc::new(
+                tasks_hub::repos::status::SystemTools::on_path(std::env::var_os("PATH").as_deref())
+                    .without_gh(),
+            )))),
             vault_sync: None,
             tailnet: None,
             push: None,
@@ -564,6 +568,8 @@ struct FakeIntake {
     /// What `picture` answers, and the jobs it was asked for.
     picture: Mutex<Result<Picture, Refusal>>,
     taken: Mutex<Vec<String>>,
+    /// What `models` answers.
+    models: Mutex<Result<Vec<LocalModel>, Refusal>>,
 }
 
 impl JobIntake for FakeIntake {
@@ -581,6 +587,10 @@ impl JobIntake for FakeIntake {
                 None => Ok(self.doc.lock().unwrap().clone()),
             }
         })
+    }
+
+    fn models<'a>(&'a self) -> appkit_hub::BoxFuture<'a, Result<Vec<LocalModel>, Refusal>> {
+        Box::pin(async move { self.models.lock().unwrap().clone() })
     }
 
     fn confirm<'a>(&'a self, id: &'a str) -> appkit_hub::BoxFuture<'a, Result<(), Refusal>> {
@@ -620,6 +630,10 @@ fn intake(answer: Result<JobAnswer, Refusal>) -> Arc<FakeIntake> {
         ticket: Mutex::new(Ok(None)),
         picture: Mutex::new(Err(Refusal::NotRunning)),
         taken: Mutex::new(Vec::new()),
+        models: Mutex::new(Ok(vec![LocalModel {
+            id: "qwen3:8b".to_owned(),
+            name: "Qwen 3".to_owned(),
+        }])),
     })
 }
 
@@ -2419,4 +2433,286 @@ async fn the_page_gets_a_ticket_for_the_dashboard_of_ai_desktop_only_when_signed
         let (status, doc) = post(&r, "/api/tasks/agent_ticket", "{}", true).await;
         assert_eq!((status, doc["ticket"].is_null()), (200, true), "{doc}");
     }
+}
+
+/// A hub whose task `alpha.nvim/t1` names files of the repo of its area, and that repo with git in it.
+async fn code_rig(name: &str, fake: &Arc<FakeIntake>) -> Rig {
+    let r = rig_full(
+        name,
+        false,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(Arc::clone(fake) as Arc<dyn JobIntake>),
+    )
+    .await;
+    let repo = r._base.join("repos/alpha.nvim");
+    std::fs::create_dir_all(repo.join("lua")).unwrap();
+    for (file, text) in [
+        ("lua/a.lua", "return { a = 1 }\n"),
+        ("lua/b.lua", "return { b = 2 }\n"),
+        (".env", "KEY=1\n"),
+    ] {
+        std::fs::write(repo.join(file), text).unwrap();
+    }
+    crate::vault_sync::git(&repo, &["init", "--quiet"]);
+    crate::vault_sync::git(&repo, &["add", "--force", "."]);
+    // In the folder, not in git.
+    std::fs::write(repo.join("lua/new.lua"), "return {}\n").unwrap();
+    std::fs::write(
+        r.vault.join(".fake-task-refs"),
+        "lua/a.lua:1\nlua/b.lua\n.env\nlua/new.lua\nlua/none.lua\nbeta.nvim/other\n",
+    )
+    .unwrap();
+    r
+}
+
+fn code_job(status: &str) -> JobAnswer {
+    JobAnswer {
+        job_id: "3f9c0a1b2c3d4e5f".to_owned(),
+        status: status.to_owned(),
+        private: true,
+        note: None,
+        port: 47123,
+    }
+}
+
+/// The body of `agent_code` for `lua/a.lua` as the hub lists it now.
+async fn choose_a(r: &Rig, model: &str) -> String {
+    let (status, doc) = post(
+        r,
+        "/api/tasks/agent_files",
+        r#"{"id":"alpha.nvim/t1"}"#,
+        true,
+    )
+    .await;
+    assert_eq!(status, 200, "{doc}");
+    let sha = doc["files"][0]["sha256"].as_str().unwrap().to_owned();
+    serde_json::json!({
+        "id": "alpha.nvim/t1", "model": model,
+        "files": [{ "repo": "alpha.nvim", "file": "lua/a.lua", "sha256": sha }],
+    })
+    .to_string()
+}
+
+#[tokio::test]
+async fn the_files_a_task_names_are_listed_with_what_may_go_to_a_local_model() {
+    let fake = intake(Ok(code_job("running")));
+    let r = code_rig("code-files", &fake).await;
+    let body = r#"{"id":"alpha.nvim/t1"}"#;
+    let (status, doc) = post(&r, "/api/tasks/agent_files", body, true).await;
+    assert_eq!(status, 200, "{doc}");
+    let seen: Vec<(&str, &str)> = doc["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["file"].as_str().unwrap(),
+                f["why"].as_str().unwrap_or("ok"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("lua/a.lua", "ok"),
+            ("lua/b.lua", "ok"),
+            (".env", "denied"),
+            ("lua/new.lua", "untracked"),
+        ],
+        "{doc}"
+    );
+    assert_eq!(doc["models"][0]["id"], "qwen3:8b", "{doc}");
+    // Neither a path of this machine nor a text of a file.
+    let text = doc.to_string();
+    assert!(!text.contains("return {"), "{text}");
+    assert!(
+        !text.contains(&*r._base.file_name().unwrap().to_string_lossy()),
+        "{text}"
+    );
+    assert!(fake.jobs.lock().unwrap().is_empty(), "nothing was sent");
+    // Only with a session, only the id.
+    for route in [
+        "agent_files",
+        "agent_code",
+        "agent_code_result",
+        "agent_code_drop",
+    ] {
+        let route = format!("/api/tasks/{route}");
+        assert_eq!(post(&r, &route, body, false).await.0, 401, "{route}");
+    }
+    let more = r#"{"id":"alpha.nvim/t1","files":[]}"#;
+    assert_eq!(post(&r, "/api/tasks/agent_files", more, true).await.0, 400);
+    // ai-desktop is not there: the files are said all the same, and why there is no model.
+    *fake.models.lock().unwrap() = Err(Refusal::NotRunning);
+    let (status, doc) = post(&r, "/api/tasks/agent_files", body, true).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["models_error"], "ai-desktop is not running", "{doc}");
+}
+
+#[tokio::test]
+async fn chosen_files_go_to_the_named_local_model_and_the_job_is_put_away_with_its_answer() {
+    let fake = intake(Ok(code_job("running")));
+    let r = code_rig("code-send", &fake).await;
+    let body = choose_a(&r, "qwen3:8b").await;
+    let (status, doc) = post(&r, "/api/tasks/agent_code", &body, true).await;
+    assert_eq!(status, 201, "{doc}");
+    {
+        let jobs = fake.jobs.lock().unwrap();
+        assert_eq!(jobs.len(), 1);
+        let job = &jobs[0];
+        assert_eq!(job.model.as_deref(), Some("qwen3:8b"));
+        assert_eq!(
+            (job.mode.as_str(), job.kind.as_str(), job.private),
+            ("run", "handoff", true)
+        );
+        assert!(
+            job.markdown.contains("return { a = 1 }"),
+            "{}",
+            job.markdown
+        );
+        assert!(
+            !job.markdown.contains("return { b = 2 }") && !job.markdown.contains("KEY=1"),
+            "only what was chosen: {}",
+            job.markdown
+        );
+    }
+    let job = r#"{"job":"3f9c0a1b2c3d4e5f"}"#;
+    let result = "/api/tasks/agent_code_result";
+    *fake.doc.lock().unwrap() = serde_json::json!({ "status": "running", "output": "half", "markdown": "return { a = 1 }" });
+    let (status, doc) = post(&r, result, job, true).await;
+    assert_eq!(
+        (status, doc),
+        (200, serde_json::json!({ "status": "running" }))
+    );
+    assert!(fake.dropped.lock().unwrap().is_empty());
+    *fake.doc.lock().unwrap() = serde_json::json!({ "status": "done", "output": "<b>Look</b>\u{202e} at a.", "markdown": "x" });
+    let (status, doc) = post(&r, result, job, true).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(
+        doc,
+        serde_json::json!({ "status": "done", "answer": "<b>Look</b> at a.", "cut": false, "left": false })
+    );
+    assert_eq!(*fake.dropped.lock().unwrap(), ["3f9c0a1b2c3d4e5f"]);
+    // The answer was given once; the job is none of this hub any more.
+    assert_eq!(post(&r, result, job, true).await.0, 404);
+}
+
+#[tokio::test]
+async fn text_of_a_repo_goes_to_no_model_but_a_local_one() {
+    let route = "/api/tasks/agent_code";
+    // A model ai-desktop does not list as local: nothing is sent at all.
+    let fake = intake(Ok(code_job("running")));
+    let r = code_rig("code-cloud", &fake).await;
+    let body = choose_a(&r, "claude-code").await;
+    let (status, doc) = post(&r, route, &body, true).await;
+    assert_eq!(
+        (status, doc["error"]["code"].as_str()),
+        (409, Some("model_not_local")),
+        "{doc}"
+    );
+    assert!(fake.jobs.lock().unwrap().is_empty());
+
+    // ai-desktop holds the job after all (its Ollama is on another machine): it is put away, never confirmed.
+    for (name, held, code) in [
+        ("code-held", "needs_confirmation", "model_not_local"),
+        ("code-busy", "prefilled", "agent_busy"),
+    ] {
+        let fake = intake(Ok(code_job(held)));
+        let r = code_rig(name, &fake).await;
+        let body = choose_a(&r, "qwen3:8b").await;
+        let (status, doc) = post(&r, route, &body, true).await;
+        assert_eq!(
+            (status, doc["error"]["code"].as_str()),
+            (409, Some(code)),
+            "{doc}"
+        );
+        assert_eq!(
+            *fake.dropped.lock().unwrap(),
+            ["3f9c0a1b2c3d4e5f"],
+            "{held}"
+        );
+        assert!(fake.confirmed.lock().unwrap().is_empty(), "{held}");
+        // No route of the hub reads or runs it.
+        let job = r#"{"job":"3f9c0a1b2c3d4e5f"}"#;
+        assert_eq!(
+            post(&r, "/api/tasks/agent_code_result", job, true).await.0,
+            404
+        );
+        *fake.doc.lock().unwrap() = serde_json::json!({
+            "source": "tasks-desktop", "kind": "handoff", "status": "needs_confirmation",
+        });
+        assert_eq!(post(&r, "/api/tasks/draft_confirm", job, true).await.0, 409);
+        assert!(fake.confirmed.lock().unwrap().is_empty(), "{held}");
+    }
+}
+
+#[tokio::test]
+async fn a_file_that_changed_since_it_was_shown_or_may_not_go_stops_the_hand_over() {
+    let route = "/api/tasks/agent_code";
+    let fake = intake(Ok(code_job("running")));
+    let r = code_rig("code-changed", &fake).await;
+    let body = choose_a(&r, "qwen3:8b").await;
+    let file = r._base.join("repos/alpha.nvim/lua/a.lua");
+    std::fs::write(&file, "return { a = 9 }\n").unwrap();
+    let (status, doc) = post(&r, route, &body, true).await;
+    assert_eq!(
+        (status, doc["error"]["code"].as_str()),
+        (409, Some("file_changed")),
+        "{doc}"
+    );
+    // Chosen, then a password came in: the file is refused, whatever digest the page names.
+    let secret = format!("password = \"{}\"\n", "Tr0ub4dor&3xyz");
+    std::fs::write(&file, secret).unwrap();
+    let ask =
+        |files: &str| format!(r#"{{"id":"alpha.nvim/t1","model":"qwen3:8b","files":{files}}}"#);
+    for files in [
+        r#"[{"repo":"alpha.nvim","file":"lua/a.lua","sha256":"sha256:0"}]"#,
+        r#"[{"repo":"alpha.nvim","file":".env","sha256":"sha256:0"}]"#,
+        r#"[{"repo":"alpha.nvim","file":"lua/new.lua","sha256":"sha256:0"}]"#,
+        // Not named by the task.
+        r#"[{"repo":"ui.nvim","file":"TESTS/__snapshots__/sheets/a.sheet/float.80x24.snap","sha256":"sha256:0"}]"#,
+        r#"[{"repo":"..","file":"outside.md","sha256":"sha256:0"}]"#,
+    ] {
+        let (status, doc) = post(&r, route, &ask(files), true).await;
+        assert_eq!(
+            (status, doc["error"]["code"].as_str()),
+            (409, Some("file_refused")),
+            "{files}: {doc}"
+        );
+    }
+    // As many files as are offered, with long names, are judged and not cut off by the size of a small request.
+    let twelve: Vec<String> = (0..12)
+        .map(|n| {
+            let (file, sha) = (format!("{}{n:02}.lua", "long/".repeat(60)), "0".repeat(64));
+            format!(r#"{{"repo":"alpha.nvim","file":"{file}","sha256":"sha256:{sha}"}}"#)
+        })
+        .collect();
+    let (status, doc) = post(&r, route, &ask(&format!("[{}]", twelve.join(","))), true).await;
+    assert_eq!(
+        (status, doc["error"]["code"].as_str()),
+        (409, Some("file_refused")),
+        "{doc}"
+    );
+    for files in ["[]", "{}", r#"[{"repo":"alpha.nvim"}]"#] {
+        assert_eq!(post(&r, route, &ask(files), true).await.0, 400, "{files}");
+    }
+    assert!(fake.jobs.lock().unwrap().is_empty(), "nothing was sent");
+}
+
+#[tokio::test]
+async fn a_job_with_text_of_a_repo_is_put_away_when_the_person_closes_it() {
+    let fake = intake(Ok(code_job("running")));
+    let r = code_rig("code-drop", &fake).await;
+    let drop = "/api/tasks/agent_code_drop";
+    let job = r#"{"job":"3f9c0a1b2c3d4e5f"}"#;
+    assert_eq!(post(&r, drop, job, true).await.0, 404, "not sent by it");
+    let body = choose_a(&r, "qwen3:8b").await;
+    assert_eq!(post(&r, "/api/tasks/agent_code", &body, true).await.0, 201);
+    assert_eq!(post(&r, drop, job, true).await.0, 200);
+    assert_eq!(*fake.dropped.lock().unwrap(), ["3f9c0a1b2c3d4e5f"]);
+    assert_eq!(post(&r, drop, job, true).await.0, 404);
 }

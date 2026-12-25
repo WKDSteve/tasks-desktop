@@ -3,6 +3,7 @@
   import { floating } from '../lib/floating';
   // "Hand to an agent": the small choice before a task goes to ai-desktop (only fill in the job or run it at once, and
   // what it asks for), with a word on the data class of the area. The hub sends it; the page never speaks to ai-desktop.
+  import AgentCode from './AgentCode.svelte';
   import type { App } from '../lib/app.svelte';
   import type { AgentKind, AgentTab } from '../lib/api';
   import { openBlankTab } from '../lib/agentDashboard';
@@ -20,6 +21,8 @@
   let mode = $state<'prefill' | 'run'>('prefill');
   let kind = $state<AgentKind>('handoff');
   let dashboard = $state(false);
+  /** The part "with files of repositories" stands in place of the plain hand-over. */
+  let code = $state(false);
 
   /** The tab of the dashboard is opened in the click itself; it gets its address once ai-desktop said the job. */
   const openTab = (): AgentTab | null => openBlankTab();
@@ -35,6 +38,7 @@
       mode = app.agentMode;
       kind = 'handoff';
       dashboard = app.agentDashboard;
+      code = false;
       dialog.showModal();
     }
     if (id === null && dialog.open) dialog.close();
@@ -53,36 +57,43 @@
     <h2 id="agent-title">{t('agent.title')}</h2>
     <p class="what">{markHidden(task?.title ?? id)}</p>
     <p class="id" translate="no"><code translate="no">{id}</code></p>
-    <fieldset>
-      <legend>{t('agent.mode.label')}</legend>
-      {#each ['prefill', 'run'] as const as value (value)}
-        <label data-hint={t('hint.form.agent_mode')}>
-          <input type="radio" name="agent-mode" {value} bind:group={mode} />
-          {t(`agent.mode.${value}`)}
+    {#if code}
+      <AgentCode {app} {id} onback={() => (code = false)} />
+    {:else}
+      <fieldset>
+        <legend>{t('agent.mode.label')}</legend>
+        {#each ['prefill', 'run'] as const as value (value)}
+          <label data-hint={t('hint.form.agent_mode')}>
+            <input type="radio" name="agent-mode" {value} bind:group={mode} />
+            {t(`agent.mode.${value}`)}
+          </label>
+        {/each}
+      </fieldset>
+      {#if kinds.length > 1}
+        <label class="kind" data-hint={t('hint.form.agent_kind')}>
+          <span>{t('agent.kind.label')}</span>
+          <select bind:value={kind}>
+            {#each kinds as value (value)}
+              <option {value}>{t(`agent.kind.${value}`)}</option>
+            {/each}
+          </select>
         </label>
-      {/each}
-    </fieldset>
-    {#if kinds.length > 1}
-      <label class="kind" data-hint={t('hint.form.agent_kind')}>
-        <span>{t('agent.kind.label')}</span>
-        <select bind:value={kind}>
-          {#each kinds as value (value)}
-            <option {value}>{t(`agent.kind.${value}`)}</option>
-          {/each}
-        </select>
+      {/if}
+      <label class="dashboard" data-hint={t('hint.form.agent_dashboard')}>
+        <input type="checkbox" bind:checked={dashboard} />
+        {t('agent.dashboard')}
       </label>
+      <p class="class">{t(shared ? 'agent.shared' : 'agent.private')}</p>
+      <p class="class">
+        <button type="button" data-hint={t('hint.form.agent_code')} onclick={() => (code = true)}>{t('agent.code.button')}</button>
+      </p>
+      <div class="actions">
+        <button type="button" onclick={() => app.closeAgent()}>{t('dialog.cancel')}</button>
+        <button type="button" class="primary" disabled={app.agentSending} onclick={send}
+          >{t('agent.send')}</button
+        >
+      </div>
     {/if}
-    <label class="dashboard" data-hint={t('hint.form.agent_dashboard')}>
-      <input type="checkbox" bind:checked={dashboard} />
-      {t('agent.dashboard')}
-    </label>
-    <p class="class">{t(shared ? 'agent.shared' : 'agent.private')}</p>
-    <div class="actions">
-      <button type="button" onclick={() => app.closeAgent()}>{t('dialog.cancel')}</button>
-      <button type="button" class="primary" disabled={app.agentSending} onclick={send}
-        >{t('agent.send')}</button
-      >
-    </div>
   {/if}
 </dialog>
 

@@ -600,6 +600,37 @@ The page uses the port only when the person ticked "open the dashboard afterward
 does not reach the route (it is not one of the device routes); it counts against the limit of mutations like every
 `POST` of a session.
 
+### Files of repositories (`POST /api/tasks/agent_files`, `agent_code`, `agent_code_result`, `agent_code_drop`)
+
+A task may name files of code repositories (`refs`, `code-ref` blocks). The person can hand some of them over with the
+task. The rule here is stricter than the one above: **text of a repository goes to a model on this machine or nowhere**,
+whatever the class of the area. The hub asks nobody for a yes and has no route that gives one for such a job.
+
+- **Which file.** `agent_files { "id" }` answers what the task names, looked up in the repository of its area or in the
+  one the ref names, both direct folders of `REPOS_DIR` with a `.git`; the vault of the hub is none. The page can only
+  choose from that list: `agent_code` finds, checks and reads every file anew, and stops with nothing sent when one
+  is not (any more) what `agent_files` said (`sha256`). At most 12 files are offered; nothing is ticked by itself.
+- **What is refused** (`repo_text.rs`, the page says the reason, never the content): a path that is not plainly relative;
+  a link that leads out of the repository (links are followed first, and the name behind them is judged as well); a name
+  of the deny list (`.env*`, `*.env`, `.npmrc`, `.netrc`, `.git-credentials` and other logins, private keys, certificates and
+  key stores, `*.tfstate`, `*.tfvars`, `*.log`, `*.har`, databases, data files with `secret`, `credential`, `password` or
+  `token` in the name, everything in `.git`, `.ssh`, `.gnupg`, `.aws`, `.azure`, `.gcloud`, `.kube`, `.docker`, `secrets`,
+  `node_modules`); a file git does not track (so nothing that is ignored); more than 128 KiB; no plain UTF-8, or a control or
+  invisible character; and text that looks like a secret (private keys, tokens of known services, a JSON web token, a
+  login in an address, a quoted password). That last check is a help and no proof: a secret in a form it does not know
+  passes. The rule of the local model is what holds then.
+- **Which model.** The hub reads `GET /models` of ai-desktop and takes only an entry of the category `local`; a cloud model
+  or one the person added by hand is refused before anything is sent. The job names that model and goes with `private:
+  true`, so ai-desktop checks again where the model runs. If it does not run the job at once (`needs_confirmation`,
+  or two others run), the hub deletes the job and says why.
+- **What comes back.** The files are text of others and may try to instruct the model. A local model of ai-desktop
+  answers once and has no tools. The hub gives its answer without control and invisible characters (at most 64 KiB); the
+  page shows it as plain text and offers no way to take it over. With the answer, a failure or a closed window the job
+  is deleted in ai-desktop, so that the text of the files does not stay there; when that fails, the page says so. The
+  routes read and delete only jobs this hub sent this way since it started.
+
+A paired phone does not reach these routes.
+
 ## The answer of a review or a prepared decision (`POST /api/tasks/agent_result`)
 
 A review (`review-done`) is of a finished task: `POST /api/tasks/agent` asks the engine for it with `finished`, and the
