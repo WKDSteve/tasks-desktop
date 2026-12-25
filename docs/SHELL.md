@@ -2,7 +2,8 @@
 
 `tasks-app` (`crates/tasks-app`, Tauri 2) shows the page of the tasks hub in a window instead of a browser tab. It is
 the small cut decided on 2026-12-07: a window, one instance, no IPC, around the hub that is there already. The tray with
-its badge came after it (below); the capture hotkey and the installation beside the hub come later, each on its own.
+its badge came after it (below), then the installation beside the hub (README, "The window of its own"); the capture
+hotkey comes later, on its own.
 
 ## What it does
 
@@ -112,6 +113,6 @@ The shell of the person (not a run with its own config folder, not `--smoke`) pu
 ## Not yet
 
 - A start that fails (no hub program, the hub does not come up) is said on stderr only; a release build is a window
-  program and has none, so the person sees nothing. A message box for that belongs with the installation beside the hub.
-- The capture hotkey, the installation beside the hub and a setup are tasks of their own. The window cannot be hidden
+  program and has none, so the person sees nothing. There is no message box for that yet.
+- The capture hotkey and a setup are tasks of their own. The window cannot be hidden
   to the tray yet (closing it ends the shell); there is no *New task* in the tray until the hotkey task gives it a capture of its own.
