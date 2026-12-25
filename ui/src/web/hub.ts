@@ -1444,7 +1444,8 @@ export function createWebHub(deps: HubDeps): WebHub {
       case 'chapters': {
         // The recordings of an item with their chapters (`tasks.chapters`).
         const q = parseQuery(query, ['id']);
-        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        // the hub has one answer for whatever does not name an item (`chapters.rs`)
+        if (typeof q === 'string') return errorBody(400, 'bad_id', q);
         const id = idRequired(q);
         return typeof id === 'string' ? passOn('chapters', { id }) : id;
       }

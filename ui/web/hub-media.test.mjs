@@ -57,8 +57,11 @@ test('a query the Rust hub refuses reaches neither the engine nor the folder', a
     assert.equal(r.status, 400, path);
     assert.equal((await r.json()).error.code, 'bad_query', path);
   }
-  assert.equal((await h.get('chapters')).status, 400);
-  assert.equal((await h.get('chapters?id=../x')).status, 400);
+  for (const path of ['chapters', 'chapters?id=../x', 'chapters?id=a%2Ft', 'chapters?id=a/t&n=1']) {
+    const r = await h.get(path);
+    assert.equal(r.status, 400, path);
+    assert.equal((await r.json()).error.code, 'bad_id', path);
+  }
   assert.deepEqual([h.calls, h.asked], [[], []]);
 });
 
