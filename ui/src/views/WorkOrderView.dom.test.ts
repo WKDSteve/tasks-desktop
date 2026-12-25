@@ -203,6 +203,95 @@ describe('WorkOrderView', () => {
     expect(note(page).textContent).toContain('Moved "One" to place 2.');
   });
 
+  it('claims nothing about the place when the list could not be read after the write', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    m.hub.ops_queue = [result({ outcome: 'would_change', writes: 1 }, true), result({ writes: 1 })];
+    m.hub.workOrder = async () => {
+      throw new ApiError(504, 'timeout', 'no answer in time');
+    };
+    control(page, 'pub/one', 'down').click();
+    await vi.waitFor(() => expect(page.querySelector('[data-workorder-stale]')).not.toBeNull());
+    await vi.waitFor(() => expect(control(page, 'pub/one', 'down').disabled).toBe(false));
+    expect(note(page).textContent.trim()).toBe('');
+  });
+
+  it('leaves the focus where the person went while the move was written', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    m.hub.ops_queue = [result({ outcome: 'would_change', writes: 1 }, true), result({ writes: 1 })];
+    const held = Promise.withResolvers<void>();
+    m.hub.workOrder = async () => {
+      await held.promise;
+      return order(['pub/two', 'pub/one', 'pub/three']) as never;
+    };
+    control(page, 'pub/one', 'grip').focus();
+    control(page, 'pub/one', 'down').click();
+    await vi.waitFor(() => expect(m.hub.sent.at(-1)?.dry_run).toBeUndefined());
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    held.resolve();
+    await vi.waitFor(() => expect(note(page).dataset['workorderNote']).toBe('ok'));
+    await vi.waitFor(() => expect(control(page, 'pub/one', 'grip').disabled).toBe(false));
+    await settle();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('drops a move, and what the engine says of it, when another order was chosen before the answer', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    const held = Promise.withResolvers<void>();
+    const ops = m.hub.ops.bind(m.hub);
+    m.hub.ops = async (body) => {
+      await held.promise;
+      return ops(body);
+    };
+    m.hub.ops_queue = [result({ outcome: 'would_change', writes: 9 }, true)];
+    const before = m.hub.sent.length;
+    control(page, 'pub/one', 'down').click();
+    await settle();
+    await choose(page, 'variant', 'quick');
+    held.resolve();
+    await vi.waitFor(() => expect(m.hub.sent.length).toBe(before + 1));
+    await settle();
+    expect(page.querySelector('[data-workorder-confirm]')).toBeNull();
+    expect(m.hub.sent.length).toBe(before + 1);
+  });
+
+  it('shows no failure of the order before while the next one is asked for', async () => {
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    m.hub.workOrder = async () => {
+      throw new ApiError(504, 'timeout', 'no answer in time');
+    };
+    await choose(page, 'variant', 'quick');
+    await vi.waitFor(() => expect(page.querySelector('[role="alert"]')?.textContent).toContain('no answer in time'));
+    m.hub.workOrder = () => new Promise(() => {});
+    await choose(page, 'variant', 'default');
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('marks characters nobody can see in a note and in a reason, as in the row', async () => {
+    const hidden = String.fromCharCode(0x202e);
+    const { m, page } = await show();
+    await vi.waitFor(() => expect(rows(page)).toHaveLength(3));
+    const moved = order(['pub/one', 'pub/two', 'pub/three']);
+    moved.entries[1]!.why = `claimed by ${hidden}x`;
+    moved.held[0]!.waits_for = [`other/${hidden}x`];
+    m.hub.workOrderDoc = moved;
+    m.hub.doc = snapshot([task('one', `On${hidden}e`), ...TASKS.slice(1)], 'rev:2');
+    await m.app.refresh();
+    await vi.waitFor(() => expect(rows(page)[0]!.textContent).not.toContain('One'));
+    await vi.waitFor(() => expect(rows(page)[1]!.textContent).toContain('claimed by'));
+    m.hub.ops_queue = [result({ outcome: 'would_change', writes: 1 }, true), result({ writes: 1 })];
+    control(page, 'pub/one', 'down').click();
+    await vi.waitFor(() => expect(note(page).dataset['workorderNote']).toBe('kept'));
+    expect(note(page).textContent).not.toContain(hidden);
+    expect(rows(page)[1]!.textContent).not.toContain(hidden);
+    expect(page.querySelector('[data-workorder-held]')!.textContent).not.toContain(hidden);
+  });
+
   // jsdom knows no layout (every row is at 0) and no pointer capture: a pointer above 0 is before the first row.
   const pointer = (el: Element, type: string, y: number) =>
     el.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientY: y, button: 0 }), { pointerId: 1 }));
