@@ -11006,6 +11006,43 @@ test('an x in a choice of the filter takes that choice away in one click, and th
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
+// The address takes a filter once it has stayed a moment (`FILTER_SETTLE_MS`), and the start reads the address first: a
+// reload within that moment brought the filter of before back, and kept it.
+test('a filter and an order changed right before a reload are the ones after it', async ({ page }) => {
+  await pair(page);
+  await showList(page);
+  await page.getByRole('button', { name: /^Status(: .+)?$/ }).click();
+  await page.getByRole('group', { name: 'Status' }).getByRole('checkbox', { name: 'doing' }).check();
+  await page.keyboard.press('Escape');
+  const order = page.locator('select[data-sort]');
+  await order.selectOption('due');
+  const keptInAddress = () => ['filter=', 'sort='].filter((part) => new URL(page.url()).hash.includes(part));
+  await expect.poll(keptInAddress).toEqual(['filter=', 'sort=']);
+
+  // The choice is taken away, the order set back and the page reloaded in one turn: no step of the test lies between.
+  const loaded = page.waitForEvent('load');
+  await page.getByRole('button', { name: 'Remove the selection Status', exact: true }).evaluate((x: HTMLElement) => {
+    x.click();
+    const select = document.querySelector<HTMLSelectElement>('select[data-sort]')!;
+    select.value = 'default';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    setTimeout(() => location.reload(), 0);
+  });
+  await loaded;
+  await expect(page.getByRole('button', { name: 'Status', exact: true })).toBeVisible();
+  await expect(order).toHaveValue('default');
+  expect(keptInAddress()).toEqual([]);
+  // It is also the one that is kept: the next reload has it too.
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Status', exact: true })).toBeVisible();
+
+  // A link says what it says, also right after a change.
+  const link = `${new URL(page.url()).origin}/#view=list&filter=${encodeURIComponent('{"statuses":["doing"]}')}`;
+  await page.goto('about:blank');
+  await page.goto(link);
+  await expect(page.getByRole('button', { name: 'Status: doing', exact: true })).toBeVisible();
+});
+
 test('repo tiles: groups and tiles are made, an image or a letter, moved with the keys and the mouse, kept, and a tile opens its area and its folder', async ({ page }) => {
   test.slow();
   const info = test.info();

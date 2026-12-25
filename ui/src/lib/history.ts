@@ -181,6 +181,8 @@ export interface HistoryApp {
 export interface AppHistory {
   /** The app may have changed its place or what it keeps: record it. Called whenever the view, the selection, the filter, the plan, the order or the statistics changed. */
   sync(): void;
+  /** The page goes: write what still waits for its moment into the entry of the place, now. */
+  flush(): void;
   stop(): void;
 }
 
@@ -272,6 +274,12 @@ export function installAppHistory(
       if (view !== place.view || (!open && place.selectedId !== null) || KEPT.some((key) => place[key] !== kept[key])) nav.record(last, { replace: true });
     },
   });
+  /** Write a change still waiting into the entry of its place. */
+  const flush = (): void => {
+    if (settling === null || last === null) return;
+    settle();
+    nav.record(last, { replace: true });
+  };
   return {
     sync() {
       // A view the start fell back from is no place the person went to: its entry takes the view shown instead.
@@ -299,10 +307,7 @@ export function installAppHistory(
         return;
       }
       // Another place: the entry left keeps the filter it had last.
-      if (settling !== null && last !== null) {
-        settle();
-        nav.record(last, { replace: true });
-      }
+      flush();
       // The open task vanished by itself (finished, moved away): that place is left, not a new step.
       const vanished =
         last !== null &&
@@ -315,6 +320,7 @@ export function installAppHistory(
       nav.record(now, vanished || fellBack || arrived ? { replace: true } : undefined);
       last = now;
     },
+    flush,
     stop: () => {
       settle();
       nav.stop();

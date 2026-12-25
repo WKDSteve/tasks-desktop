@@ -538,6 +538,21 @@ describe('the filter of a place', () => {
     expect(filterOf(t, 2)).toBe(filterText({ ...open, areas: ['a'] }));
   });
 
+  it('writes a waiting filter at once when the page goes, and nothing when none waits', () => {
+    const t = tab();
+    const c = clock();
+    const app = fakeApp([]);
+    const h = installAppHistory(app, t, undefined, c);
+    h.flush();
+    h.sync();
+    app.filter = open;
+    h.sync();
+    h.flush();
+    expect(c.pending).toBe(0);
+    expect(filterOf(t, 0)).toBe(filterText(open));
+    expect(t.entries.length).toBe(1);
+  });
+
   it('does not write a waiting filter into the entry Back comes to', () => {
     const t = tab();
     const c = clock();

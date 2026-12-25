@@ -18,6 +18,7 @@ import { detectLang, loadHints, loadLang, translate, type Key } from './lib/i18n
 import { logo } from './lib/logo';
 import { trackHistory } from './lib/trackHistory.svelte';
 import { missingLearnView } from './lib/learnViews';
+import { takeLateAddress, wasReloaded } from './lib/lateAddress';
 import { openStartAddress } from './lib/startAddress';
 import { followTaskRoute } from './lib/followRoute.svelte';
 import { installTooltips } from 'appkit-ui/tooltip';
@@ -326,6 +327,7 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
   // fragment of a window of one task (`#task=<id>`) stays in the address while the window shows that task alone: there
   // is no code to hide here, and a reload of that window opens the task again (once the folder is open). It leaves the
   // address when the window lets go of the task (followRoute.svelte.ts).
+  takeLateAddress(window, wasReloaded(performance));
   openStartAddress(state, window.location);
   installTooltips(document, window, { regionLabel: () => translate(state.lang, 'hint.region') });
   void unmount(entryUi);

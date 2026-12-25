@@ -16,6 +16,7 @@ import { followTaskRoute } from './lib/followRoute.svelte';
 import { takeInjected } from './lib/inject';
 import { missingLearnView } from './lib/learnViews';
 import { routedIntent, withoutIntentRoute } from './lib/route';
+import { takeLateAddress, wasReloaded } from './lib/lateAddress';
 import { openStartAddress } from './lib/startAddress';
 import { askForSession, shareSession, type ChannelLike } from 'appkit-ui/handoff';
 import { takePairingCode } from 'appkit-ui/pair';
@@ -110,6 +111,7 @@ void loadLang(state.lang)
     installTooltips(document, window, { regionLabel: () => translate(state.lang, 'hint.region') });
     // The place the address names now, not when the script started: a link opened in the tab, or Back, while the words
     // were loading counts. From here to `trackHistory` nothing else runs, so no change of the address falls in between.
+    takeLateAddress(window, wasReloaded(performance));
     openStartAddress(state, window.location);
     // "Paste an intent" was asked for once (`tasks-desktop open --intent`): it leaves the address, so that a reload
     // does not open the dialog again. No event comes of it, and the history reads no such part.

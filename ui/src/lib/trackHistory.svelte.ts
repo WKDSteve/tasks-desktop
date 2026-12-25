@@ -4,6 +4,7 @@
 import type { NavHistory, NavWindow } from 'appkit-ui/nav';
 import type { App } from './app.svelte';
 import { installAppHistory, placeAddress } from './history';
+import { leaveAddress, type LateWindow } from './lateAddress';
 
 /**
  * Make every change of the view or of the open task an entry of the history of the tab, with the place in the
@@ -11,7 +12,7 @@ import { installAppHistory, placeAddress } from './history';
  */
 export function trackHistory(
   app: App,
-  win: NavWindow & { history: NavHistory; location: { pathname: string; search: string; hash: string } },
+  win: NavWindow & LateWindow & { history: NavHistory } & Pick<EventTarget, 'addEventListener' | 'removeEventListener'>,
 ): () => void {
   const history = installAppHistory(
     app,
@@ -39,7 +40,10 @@ export function trackHistory(
       history.sync();
     });
   });
+  const onLeave = (): void => leaveAddress(win, () => history.flush());
+  win.addEventListener('pagehide', onLeave);
   return () => {
+    win.removeEventListener('pagehide', onLeave);
     stopEffect();
     history.stop();
   };
