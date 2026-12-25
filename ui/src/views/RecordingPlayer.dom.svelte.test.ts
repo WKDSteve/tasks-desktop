@@ -452,6 +452,26 @@ describe('the player of a recording in a DOM', () => {
       expect(q('[data-chapters-stale]')).toBeNull();
     });
 
+    it('keeps the draft when the meeting it stands in is closed, and the page knows of it until it is saved', async () => {
+      holds([{ start_ms: 0, title: 'Intro' }], 'e1');
+      await open();
+      q<HTMLButtonElement>('[data-chapters-edit]')!.click();
+      await until(() => expect(rows()).toEqual(['00:00 Intro']));
+      expect(made.app.hasChapterDrafts).toBe(false);
+      type(q<HTMLInputElement>('[data-field="title"]')!, 'Half');
+      expect(made.app.hasChapterDrafts).toBe(true);
+      await unmount(mounted!);
+      mounted = undefined;
+      expect(made.app.hasChapterDrafts).toBe(true);
+      show({ file: FILE, start: 0, ask: 1 });
+      await settle();
+      await until(() => expect(rows()).toEqual(['00:00 Half']));
+      save();
+      await until(() => expect(q('[data-chapter-form]')).toBeNull());
+      expect((chaptersOps()[0] as { if_match?: string }).if_match).toBe('e1');
+      expect(made.app.hasChapterDrafts).toBe(false);
+    });
+
     it('warns before a write that would lose something of the file, and takes a write back with its chapters', async () => {
       holds([{ start_ms: 0, title: 'Intro' }], 'e1', [{ code: 'bad-cue', line: 4 }]);
       await open();

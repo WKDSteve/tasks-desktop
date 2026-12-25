@@ -22,6 +22,21 @@ describe('the chapters while they are changed', () => {
     });
   });
 
+  it('say whether something in them is not in the file, also after a write that was typed on', () => {
+    const draft = new ChapterDraft(written, 'e');
+    expect(draft.changed).toBe(false);
+    draft.rows[0]!.title = 'First';
+    const sent = draft.typed;
+    draft.rows[0]!.title = 'Intro';
+    draft.filed(sent, 'e2');
+    // what stands there now is what the file had before the write, not what it has
+    expect(draft.changed).toBe(true);
+    draft.rows[0]!.title = 'First';
+    expect(draft.changed).toBe(false);
+    draft.remove(draft.rows[2]!.key);
+    expect(draft.changed).toBe(true);
+  });
+
   it('are sorted by the time typed, and one taken out is gone', () => {
     const draft = new ChapterDraft(written, 'e');
     draft.rows[0]!.at = '3:00.5';

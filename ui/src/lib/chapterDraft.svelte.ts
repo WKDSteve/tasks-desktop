@@ -53,6 +53,8 @@ export class ChapterDraft {
   /** The file was another one when the draft was to be written. */
   overtaken = $state(false);
   #keys = 0;
+  /** The rows as the file has them, as text. */
+  #filed = $state('');
 
   constructor(written: readonly Chapter[], base: string | undefined) {
     this.base = base;
@@ -60,6 +62,24 @@ export class ChapterDraft {
       const at = stampText(chapter.start_ms / 1000);
       return { key: ++this.#keys, at, title: chapter.title, was: { chapter, at } };
     });
+    this.#filed = this.typed;
+  }
+
+  /** What stands in the rows, as text: to tell whether something was typed meanwhile. */
+  get typed(): string {
+    return JSON.stringify(this.rows.map((r) => [r.key, r.at, r.title]));
+  }
+
+  /** Something in it is not in the file: the page asks before it is left. */
+  get changed(): boolean {
+    return this.typed !== this.#filed;
+  }
+
+  /** `typed` was written, and the file has the version `base` now. */
+  filed(typed: string, base: string | undefined): void {
+    this.#filed = typed;
+    this.base = base;
+    this.overtaken = false;
   }
 
   /** A new row at a second, among the others by its time; its key. */

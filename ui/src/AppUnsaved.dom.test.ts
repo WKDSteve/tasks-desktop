@@ -8,6 +8,7 @@ import App from './App.svelte';
 vi.mock('./lib/logo', () => ({ logo: '' }));
 import { make, snapshot } from './lib/appDouble';
 import { task } from './lib/fixtures';
+import { ChapterDraft } from './lib/chapterDraft.svelte';
 
 let page: ReturnType<typeof mount> | undefined;
 let made: ReturnType<typeof make> | undefined;
@@ -47,6 +48,20 @@ it('asks before the page goes only while a task holds unsaved fields', async () 
   expect(app.hasDrafts).toBe(true);
   expect(asks()).toBe(true);
   app.drafts = {};
+  flushSync();
+  expect(asks()).toBe(false);
+});
+
+it('asks while chapters of a recording were typed and not saved, wherever they were typed', async () => {
+  const { app } = await start();
+  const draft = new ChapterDraft([{ start_ms: 0, title: 'Intro' }], 'e1');
+  app.chapterDrafts.set('meeting\npub/weekly\nassets/a.webm', draft);
+  flushSync();
+  expect(asks()).toBe(false);
+  draft.rows[0]!.title = 'Half';
+  flushSync();
+  expect(asks()).toBe(true);
+  draft.filed(draft.typed, 'e2');
   flushSync();
   expect(asks()).toBe(false);
 });

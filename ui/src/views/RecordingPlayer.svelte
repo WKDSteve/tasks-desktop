@@ -7,7 +7,6 @@
   import { sourceHolder } from 'appkit-ui/video-source';
   import { stampLink, videoFloatLabels } from 'appkit-ui/video-time';
   import { tick, untrack } from 'svelte';
-  import { SvelteMap } from 'svelte/reactivity';
   import type { AssetOwner } from '../lib/api';
   import type { App } from '../lib/app.svelte';
   import { floating } from '../lib/floating';
@@ -129,10 +128,10 @@
     });
   });
 
-  // Changing them: one draft for each recording, kept while the player is on the page, so a window closed by mistake or
-  // turned to another recording loses nothing that was typed.
-  const drafts = new SvelteMap<string, ChapterDraft>();
-  const draftKey = $derived(file === null ? null : `${owner}\n${file}`);
+  // Changing them: one draft for each recording, kept by the page (`App.chapterDrafts`), so a window closed by mistake,
+  // the meeting or the task it stands in closed, or another recording opened loses nothing that was typed.
+  const drafts = $derived(app.chapterDrafts);
+  const draftKey = $derived(file === null ? null : `${kind}\n${owner}\n${file}`);
   const draft = $derived(draftKey === null ? undefined : drafts.get(draftKey));
   const changeable = $derived(read !== null && !app.readOnly);
   let form: { focusRow(key: number): Promise<void> } | undefined = $state();
@@ -182,18 +181,17 @@
     if (key === null || asset === null || !sent) return;
     const id = owner;
     const base = sent.base;
-    const typed = JSON.stringify(sent.rows);
+    const typed = sent.typed;
     let conflict = false;
     const result = await app.write([{ op: 'chapters_set', id, asset, chapters: { list }, ...(base === undefined ? {} : { if_match: base }) }], {
       onAnswer: (answer) => (conflict = answer.results.some((r) => !r.ok && r.error?.code === 'conflict')),
     });
     if (result !== null && result.results.every((r) => r.ok)) {
-      sent.overtaken = false;
-      sent.base = result.results[0]?.etag;
+      sent.filed(typed, result.results[0]?.etag);
       // The form goes only when the list above it is the one just written: the next change begins on that list.
       if (key === draftKey) await readChapters();
       // typed on while the write was on its way: that stays, on the version the write left
-      if (JSON.stringify(sent.rows) === typed && drafts.get(key) === sent) await endEdit(key);
+      if (sent.typed === typed && drafts.get(key) === sent) await endEdit(key);
       return;
     }
     if (key !== draftKey) {

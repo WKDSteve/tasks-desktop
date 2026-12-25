@@ -3,6 +3,7 @@
 
 import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import type { ChapterDraft } from './chapterDraft.svelte';
 import type { EngineVars } from './engineVars';
 import type { AccountSettings, MailAccount } from './mailAccount';
 import type { CalendarOrder, CalendarsState, ForeignRead } from './foreignCalendars';
@@ -850,6 +851,17 @@ export class App {
    * again meanwhile, an entry takes what was typed from here and goes on where those writes end.
    */
   readonly checklistLeaving = new Map<string, ChecklistLeaving>();
+
+  /**
+   * The chapters of recordings that are being changed (`RecordingPlayer`), by container and file: kept for this page, so
+   * a draft comes back with its recording after the meeting or the task was closed.
+   */
+  readonly chapterDrafts = new SvelteMap<string, ChapterDraft>();
+
+  /** Chapters of a recording were typed and not saved: the page asks before it is left. */
+  get hasChapterDrafts(): boolean {
+    return [...this.chapterDrafts.values()].some((draft) => draft.changed);
+  }
 
   /** Something typed into an entry of a checklist is not saved (yet): the page asks before it is left. */
   get hasChecklistUnsaved(): boolean {
