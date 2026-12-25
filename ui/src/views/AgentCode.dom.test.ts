@@ -86,11 +86,11 @@ describe('files of repositories for a local model', () => {
     boxes(root)[0]!.click();
     await settle();
     expect(root.textContent).toMatch(/1 file\(s\), 2\sKiB, with the task to Qwen 3 on this machine/);
-    m.hub.codeState = { status: 'done', answer: '<img src=x onerror=alert(1)> **Look** at a.', cut: true, left: false };
+    m.hub.codeState = { status: 'done', answer: '<img src=x onerror=alert(1)> **Look** at a\u202e.', cut: true, left: false };
     button(root, SEND).click();
     await settle();
     expect(m.hub.codeSent).toEqual([{ id: 'pub/a', model: 'qwen3:8b', files: [{ repo: 'app', file: 'src/a.rs', sha256: 'sha256:a' }] }]);
-    expect(root.querySelector('pre')?.textContent).toBe('<img src=x onerror=alert(1)> **Look** at a.');
+    expect(root.querySelector('pre')?.textContent).toBe('<img src=x onerror=alert(1)> **Look** at a⟦U+202E⟧.');
     expect(root.querySelector('img')).toBeNull();
     expect(root.textContent).toContain('The answer was longer');
     button(root, 'Close').click();

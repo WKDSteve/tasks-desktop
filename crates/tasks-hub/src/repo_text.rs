@@ -5,6 +5,7 @@
 //!
 //! - the name is a plain relative path (the rule of `code-ref/1`), looked up in the repo of the area of the task or in the
 //!   repo the ref names, both below the folder of the checkouts (`REPOS_DIR`);
+//! - nothing of a repo of the work, whichever model and whatever its folder is called ([`of_work`]);
 //! - links are followed, and what they lead to must lie in the same repo;
 //! - no name of the deny list ([`denied`]), neither as the task writes it nor as the file is really called;
 //! - text only: UTF-8 without the characters ai-desktop refuses, at most [`MAX_FILE`];
@@ -39,6 +40,8 @@ pub enum Why {
     Missing,
     /// A link leads out of the repo.
     Outside,
+    /// The repo belongs to the work: nothing of it goes to any model.
+    Work,
     /// Its name is on the deny list.
     Denied,
     /// Git does not track it (or could not be asked).
@@ -58,6 +61,7 @@ impl Why {
         match self {
             Self::Missing => "missing",
             Self::Outside => "outside",
+            Self::Work => "work",
             Self::Denied => "denied",
             Self::Untracked => "untracked",
             Self::Large => "large",
@@ -232,6 +236,17 @@ pub fn place(root: &Path, area_repo: &str, one: &Named) -> Option<(String, Strin
         .then(|| (repo.to_owned(), file.to_owned()))
 }
 
+/// Whether the repo in `folder` is one of the work by its name, as it is written or as the folder is really called
+/// (another spelling, a link). Its remotes are asked by the caller, who starts git.
+#[must_use]
+pub fn of_work(folder: &Path) -> bool {
+    let named = |path: &Path| crate::vault_sync::of_tricentis(path, "");
+    named(folder)
+        || folder
+            .canonicalize()
+            .is_ok_and(|real| real.ancestors().any(named))
+}
+
 /// Read `file` of the repo in `folder`, once: what comes back is what was checked. The caller asks git afterwards whether
 /// [`Text::real`] is tracked.
 ///
@@ -241,6 +256,9 @@ pub fn place(root: &Path, area_repo: &str, one: &Named) -> Option<(String, Strin
 pub fn read(folder: &Path, file: &str) -> Result<Text, Why> {
     if !plain(file) {
         return Err(Why::Missing);
+    }
+    if of_work(folder) {
+        return Err(Why::Work);
     }
     if denied(file) {
         return Err(Why::Denied);
@@ -617,6 +635,30 @@ mod tests {
             std::fs::write(root.join("app/hidden.rs"), format!("a{c}b")).unwrap();
             assert_eq!(read("hidden.rs"), Why::Binary, "{hidden:x}");
         }
+    }
+
+    /// A link to a folder: on Windows a junction would do as well, both are followed.
+    fn folder_link(target: &Path, at: &Path) -> bool {
+        #[cfg(windows)]
+        return std::os::windows::fs::symlink_dir(target, at).is_ok();
+        #[cfg(not(windows))]
+        return std::os::unix::fs::symlink(target, at).is_ok();
+    }
+
+    #[test]
+    fn nothing_of_a_repo_of_the_work_is_read_whatever_it_is_called() {
+        let root = repo("work");
+        for name in ["tricentis-vault", "WKD-Tricentis", "TRICENTIS"] {
+            std::fs::create_dir_all(root.join(name).join(".git")).unwrap();
+            std::fs::write(root.join(name).join("a.md"), "x\n").unwrap();
+            assert_eq!(read(&root.join(name), "a.md").unwrap_err(), Why::Work);
+        }
+        assert!(read(&root.join("kit"), "b.ts").is_ok());
+        if !folder_link(&root.join("tricentis-vault"), &root.join("harmless")) {
+            eprintln!("n/a  this account may not make links");
+            return;
+        }
+        assert_eq!(read(&root.join("harmless"), "a.md").unwrap_err(), Why::Work);
     }
 
     #[test]

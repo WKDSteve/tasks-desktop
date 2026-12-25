@@ -12,7 +12,7 @@
   let { app, id, onback }: { app: App; id: string; onback: () => void } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
-  const WHYS = ['missing', 'outside', 'denied', 'untracked', 'large', 'binary', 'secret'] as const;
+  const WHYS = ['missing', 'outside', 'work', 'denied', 'untracked', 'large', 'binary', 'secret'] as const;
   /** How often the job is asked for. */
   const EVERY_MS = 1500;
 
@@ -133,7 +133,7 @@
     <h3 id="agent-code-answer">{t('agent.code.answer')}</h3>
     <p class="muted">{t('agent.code.answer_note')}</p>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <pre bind:this={answer} tabindex="0" role="region" aria-labelledby="agent-code-answer">{over.answer}</pre>
+    <pre bind:this={answer} tabindex="0" role="region" aria-labelledby="agent-code-answer" translate="yes">{markHidden(over.answer)}</pre>
     {#if over.cut}<p class="muted">{t('agent.code.cut')}</p>{/if}
   {:else}
     <p role="alert">{t('agent.code.failed', { why: markHidden(over.error) })}</p>
@@ -243,7 +243,6 @@
     padding: 0.5rem 0.6rem;
     max-height: 50vh;
     overflow: auto;
-    overscroll-behavior: contain;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }

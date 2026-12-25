@@ -1135,6 +1135,7 @@ const en = {
   'agent.code.left_note': 'The job could not be deleted in ai-desktop: the text of the files is still there. Delete it in the dashboard.',
   'agent.code.why.missing': 'cannot be read',
   'agent.code.why.outside': 'a link leads out of the repository',
+  'agent.code.why.work': 'the repository belongs to the work: nothing of it goes to a model',
   'agent.code.why.denied': 'its name is on the deny list (keys, logins, logs)',
   'agent.code.why.untracked': 'git does not track it',
   'agent.code.why.large': 'larger than 128 KiB',

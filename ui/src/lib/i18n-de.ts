@@ -1138,6 +1138,7 @@ const de: Record<MainKey, string> = {
   'agent.code.left_note': 'Der Auftrag ließ sich in ai-desktop nicht löschen: Der Text der Dateien steht dort noch. Lösche ihn im Dashboard.',
   'agent.code.why.missing': 'lässt sich nicht lesen',
   'agent.code.why.outside': 'ein Link führt aus dem Repo hinaus',
+  'agent.code.why.work': 'das Repo gehört zur Arbeit: Daraus geht nichts an ein Modell',
   'agent.code.why.denied': 'der Name steht auf der Sperrliste (Schlüssel, Zugangsdaten, Logs)',
   'agent.code.why.untracked': 'git führt sie nicht',
   'agent.code.why.large': 'größer als 128 KiB',

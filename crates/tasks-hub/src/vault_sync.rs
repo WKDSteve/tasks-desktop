@@ -975,8 +975,8 @@ fn now_ms() -> u64 {
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
-/// A vault of the work, by the name of its folder or of its repository.
-fn of_tricentis(vault: &Path, origin: &str) -> bool {
+/// A vault (or any repository) of the work, by the name of its folder or of its repository.
+pub(crate) fn of_tricentis(vault: &Path, origin: &str) -> bool {
     let named = |text: &str| text.to_ascii_lowercase().contains("tricentis");
     let last = origin
         .trim_end_matches(['/', '\\'])
