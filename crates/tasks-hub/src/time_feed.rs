@@ -57,6 +57,11 @@ const MAX_ANSWERS: usize = 60;
 /// How long until a port that was taken is tried again, and how often it is looked whether the network is still the one
 /// that was chosen.
 const AGAIN: Duration = Duration::from_secs(15);
+/// How often a port that is taken is tried at once, and the time between two tries (half a second in all). Under Unix a
+/// program this hub starts holds a copy of every socket until it runs (between fork and exec): the port a listener just
+/// gave back is taken for that moment.
+const BIND_TRIES: usize = 11;
+const BIND_STEP: Duration = Duration::from_millis(50);
 
 /// What the person chooses; the rest of the address is the hub's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -811,10 +816,24 @@ impl Drop for Place {
     }
 }
 
+/// A listener at `ip`; a port that is taken is tried for a moment.
+async fn bind(ip: Ipv4Addr, port: u16) -> std::io::Result<TcpListener> {
+    let mut tries = 1;
+    loop {
+        match TcpListener::bind((ip, port)).await {
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && tries < BIND_TRIES => {
+                tries += 1;
+                tokio::time::sleep(BIND_STEP).await;
+            }
+            done => return done,
+        }
+    }
+}
+
 /// Listen at `ip` until that fails; the answer is why.
 async fn listen(desk: Arc<Desk>, ip: Ipv4Addr) -> String {
     let port = desk.feed.port;
-    let listener = match TcpListener::bind((ip, port)).await {
+    let listener = match bind(ip, port).await {
         Ok(listener) => listener,
         Err(_) => return format!("the port {port} is taken by another program: switch the address off and on again for another one"),
     };
@@ -1410,6 +1429,22 @@ mod tests {
         text.lines().next().unwrap_or_default().to_owned()
     }
 
+    /// A port that is taken for a moment only does not cost the address the wait for the next try.
+    #[tokio::test]
+    async fn a_port_that_is_free_again_at_once_is_taken_at_once() {
+        let held = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = held.local_addr().unwrap().port();
+        let opened = tokio::spawn(bind(Ipv4Addr::LOCALHOST, port));
+        tokio::time::sleep(3 * BIND_STEP).await;
+        assert!(!opened.is_finished(), "given up, or not taken at all");
+        drop(held);
+        let listener = opened.await.unwrap().unwrap();
+        assert_eq!(listener.local_addr().unwrap().port(), port);
+
+        let taken = bind(Ipv4Addr::LOCALHOST, port).await.unwrap_err();
+        assert_eq!(taken.kind(), std::io::ErrorKind::AddrInUse);
+    }
+
     /// One device that opens connections and says nothing keeps no other device out.
     #[tokio::test(flavor = "multi_thread")]
     #[cfg_attr(
@@ -1575,8 +1610,23 @@ mod tests {
         ));
         for home in [true, false, true] {
             HOME.store(home, Ordering::SeqCst);
-            tokio::time::sleep(3 * AGAIN).await;
-            let told = feed.told().get(&v()).cloned().unwrap_or_default();
+            let mut told;
+            let mut looks = 0;
+            loop {
+                tokio::time::sleep(3 * AGAIN).await;
+                told = feed.told().get(&v()).cloned().unwrap_or_default();
+                // Held for a real moment by a program another test starts (`BIND_TRIES`), which the clock of this test
+                // jumps over: give it real time.
+                let taken = told
+                    .net_error
+                    .as_ref()
+                    .is_some_and(|e| e.contains("is taken"));
+                if !taken || looks == 100 {
+                    break;
+                }
+                looks += 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
             assert_eq!(
                 (told.net_up, told.net_error.is_none()),
                 (home, home),
