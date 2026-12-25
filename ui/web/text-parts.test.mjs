@@ -12,6 +12,7 @@ import { constants, crc32 as nodeCrc, gunzipSync, gzipSync } from 'node:zlib';
 import { packPart } from 'appkit-web/pack';
 import { ensureDecompression } from '../src/web/gzip-stream.ts';
 import { crc32, gunzipBytes } from '../src/web/inflate.ts';
+import { putStyle } from '../src/web/page-style.ts';
 import { textParts, unpackText } from '../src/web/text-parts.ts';
 import { TEXT_PART_IDS, textOf } from './text-parts.mjs';
 
@@ -149,4 +150,21 @@ test('the fallback is Node\'s own result for the largest part of the kind the pa
   const large = Buffer.concat(Array.from({ length: 40 }, () => readme));
   const packed = gzipSync(large, { level: 9 });
   assert.ok(Buffer.from(gunzipBytes(packed, LIMIT)).equals(gunzipSync(packed)));
+});
+
+test('the style of the page: put at the end of the head, and an error when it is missing, cut or empty', async () => {
+  const css = '.a{color:var(--text)}/* ü */';
+  const page = () => {
+    const head = [];
+    return { head: { append: (el) => void head.push(el) }, createElement: (tag) => ({ tag }), put: head };
+  };
+  const doc = page();
+  await putStyle(doc, (id) => (id === 'page-style' ? packPart(css) : null));
+  assert.deepEqual(doc.put, [{ tag: 'style', textContent: css }]);
+  const packed = packPart(readme).replace(/\s+/g, '');
+  for (const [name, part] of Object.entries({ missing: null, blank: ' \n', empty: packPart(''), cut: packed.slice(0, 4000), noise: 'AAAA' })) {
+    const broken = page();
+    await assert.rejects(putStyle(broken, () => part), name);
+    assert.deepEqual(broken.put, [], `${name}: nothing half done`);
+  }
 });

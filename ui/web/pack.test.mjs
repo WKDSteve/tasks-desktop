@@ -6,23 +6,36 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { assemble, CSP, inlineScript, inlineStyle, PAGE_PART_IDS, verifyShell } from './pack.mjs';
+import { PAGE_STYLE } from '../src/web/page-style.ts';
+import { assemble, coreStyle, CSP, inlineScript, inlineStyle, PAGE_PART_IDS, STYLE_PART_ID, verifyShell } from './pack.mjs';
 
-const parts = Object.fromEntries(PAGE_PART_IDS.map((id) => [id, Buffer.from(`part ${id} ☃`)]));
+const parts = Object.fromEntries(PAGE_PART_IDS.filter((id) => id !== STYLE_PART_ID).map((id) => [id, Buffer.from(`part ${id} ☃`)]));
 const page = (over = {}) => assemble({ css: 'body{margin:0}', js: 'console.log(1)', parts, build: 'abc1234', ...over });
 
-test('the file holds the policy, the script and style inline, and every part packed', () => {
+test('the file holds the policy, the script inline, and the style and every part packed', () => {
   const html = page();
   assert.deepEqual(verifyShell(html), []);
   assert.ok(html.includes(`<meta http-equiv="Content-Security-Policy" content="${CSP}">`));
-  assert.match(html, /<style>body\{margin:0\}<\/style>/);
+  assert.ok(html.includes(`<style>${coreStyle()}</style>`), 'the colours of the start are in the head');
+  assert.ok(!html.includes('body{margin:0}'), 'the style is not there as plain text');
   assert.match(html, /<script type="module">console\.log\(1\)<\/script>/);
   assert.match(html, /build abc1234/);
   for (const id of PAGE_PART_IDS) {
     const m = html.match(new RegExp(`<script id="${id}" type="application/octet-stream">([^<]*)</script>`));
     assert.ok(m, id);
-    assert.equal(gunzipSync(Buffer.from(m[1].replace(/\s+/g, ''), 'base64')).toString('utf8'), `part ${id} ☃`, id);
+    assert.equal(gunzipSync(Buffer.from(m[1].replace(/\s+/g, ''), 'base64')).toString('utf8'), id === STYLE_PART_ID ? 'body{margin:0}' : `part ${id} ☃`, id);
   }
+});
+
+test('the head has the ground and the colour of the text out of the palette, for every theme', () => {
+  assert.equal(STYLE_PART_ID, PAGE_STYLE, 'the packer and the page name the same part');
+  const core = coreStyle('/* x */ :root {\n  --bg: light-dark(#eee, #111);\n  --text: light-dark(#222, #ddd);\n  --bad: red;\n}');
+  assert.equal(
+    core,
+    ':root{color-scheme:light dark;--bg: light-dark(#eee, #111);--text: light-dark(#222, #ddd)}' +
+      ':root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}body{background:var(--bg);color:var(--text)}',
+  );
+  assert.throws(() => coreStyle(':root { --bg: #fff; }'), /palette has no --text/);
 });
 
 test('the policy forbids every request and every outside source', () => {

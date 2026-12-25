@@ -26,6 +26,7 @@ import { loadParts, startBlobWorker, WorkerClient, type EngineParts } from 'appk
 import { createBrowserHub } from './web/client';
 import { engineInit } from './web/engine';
 import { ensureDecompression } from './web/gzip-stream';
+import { PAGE_STYLE, putStyle, sayNoStyle } from './web/page-style';
 import { pageTrust } from './web/trusted-types';
 import { pageCache } from './web/page-cache';
 import { forgetList } from './web/scoped-cache';
@@ -79,6 +80,9 @@ const workerUrl = (blob: Blob, urls: Pick<typeof URL, 'createObjectURL'>): strin
 
 // Before the first part is unpacked: a browser without `DecompressionStream` gets one (web/gzip-stream.ts).
 ensureDecompression(globalThis);
+// The style is unpacked before the engine: nothing is drawn without it.
+const styled = putStyle(document, (id) => document.getElementById(id)?.textContent ?? null);
+styled.catch(() => {});
 
 // The engine starts while the person is still choosing a folder.
 const started: Promise<{ client: WorkerClient; parts: EngineParts }> = (async () => {
@@ -186,6 +190,12 @@ guardUnload(window, () => vault?.isWriting ?? false);
 
 // The words of the way in come before it is drawn (in this single file the language is part of the script: no fetch).
 await loadLang(lang).catch(() => {});
+try {
+  await styled;
+} catch (cause) {
+  sayNoStyle(target, translate(lang, 'web.entry.no_style'));
+  throw new Error(`the part "${PAGE_STYLE}" of the page is damaged`, { cause });
+}
 const entryUi = mount(WebEntry, { target, props: { entry, lang } });
 
 let began = false;

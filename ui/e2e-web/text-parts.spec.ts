@@ -2,14 +2,14 @@
 // (web/text-parts.mjs) and are unpacked when something asks for them: what the page shows while that lasts, when a part
 // is damaged, and in a browser without `DecompressionStream`. Also the size of the file.
 
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import type { Page } from '@playwright/test';
 import { watchPage as watchKitPage } from 'appkit-web/e2e';
 import { setOption } from '../e2e/options';
 import { expect, isMachineFault, test } from './load-guard';
 import { fakePicker, FILE, FIXTURE, openVault, pageUrl, vaultFiles, violations, watchPage } from './page';
+import { cutFile, holdUnpacking } from './parts';
 
 /**
  * What the file may weigh. It was 5.25 MB before the long texts were compressed and 4.71 MB after (2026-12-25). When the
@@ -20,6 +20,7 @@ import { fakePicker, FILE, FIXTURE, openVault, pageUrl, vaultFiles, violations, 
  * waiting. Making the file lighter is its own work, not a reason to raise this again.
  *
  * Lowered from 4.9 MB on 2026-12-25: the explanations of the popups became parts too, 4 846 565 -> 4 764 677 bytes.
+ * The style became one later that day (first-picture.spec.ts), 4 816 306 -> 4 532 968 bytes; the budget stayed.
  */
 const BUDGET = 4_820_000;
 
@@ -32,21 +33,6 @@ async function openList(page: Page): Promise<void> {
   await page.getByRole('menuitemradio', { name: /^(List|Liste)$/ }).click();
 }
 
-/** From now on nothing is unpacked until the test calls `__go`. */
-async function holdUnpacking(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const w = window as unknown as { DecompressionStream: typeof DecompressionStream; __go: () => void };
-    const Own = w.DecompressionStream;
-    const gate = new Promise<void>((resolve) => (w.__go = resolve));
-    w.DecompressionStream = class {
-      constructor(format: CompressionFormat) {
-        const own = new Own(format);
-        const wait = new TransformStream({ transform: async (chunk, c) => (await gate, c.enqueue(chunk)) });
-        return { readable: own.readable.pipeThrough(wait), writable: own.writable };
-      }
-    } as unknown as typeof DecompressionStream;
-  });
-}
 const letGo = (page: Page) => page.evaluate(() => (window as unknown as { __go: () => void }).__go());
 
 const claim = (page: Page) => page.locator('[data-lookup-item="commands:claim"]');
@@ -54,18 +40,6 @@ const claim = (page: Page) => page.locator('[data-lookup-item="commands:claim"]'
 async function openLookUp(page: Page): Promise<void> {
   await page.getByRole('menuitem', { name: /^(Help|Hilfe)$/ }).click();
   await page.getByRole('menuitem', { name: /^(Look up|Nachschlagen)$/ }).click();
-}
-
-/** The file with one of its parts cut in the middle, as another file. */
-function cutFile(part: string, path: string): string {
-  const html = readFileSync(FILE, 'utf8');
-  const open = `<script id="${part}" type="application/octet-stream">`;
-  const from = html.indexOf(open) + open.length;
-  const to = html.indexOf('</script>', from);
-  expect(from, `the page has the part ${part}`).toBeGreaterThan(open.length);
-  const text = html.slice(from, to).replace(/\s+/g, '');
-  writeFileSync(path, html.slice(0, from) + text.slice(0, Math.floor(text.length / 8) * 4) + html.slice(to));
-  return pathToFileURL(path).href;
 }
 
 test('the file stays within its budget, and the long texts are not in the script', () => {
@@ -82,6 +56,7 @@ test('the file stays within its budget, and the long texts are not in the script
     expect(readFileSync(join(dirname(FILE), 'text-parts', `${part}.json`), 'utf8'), `${part} has the words`).toContain(words);
     expect(html.includes(words), `${words}: in the page as plain text`).toBe(false);
   }
+  expect(html.split('<style>')[1]?.split('</style>')[0]?.length, 'the head has the colours of the start only').toBeLessThan(500);
   // What needs the hub is not carried along: the form that has ai-desktop draw a badge (PathBadgeAsk).
   expect(html.includes('data-badge-prompt'), 'the form to draw a badge is in the page').toBe(false);
 });

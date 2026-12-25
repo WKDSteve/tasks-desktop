@@ -4,10 +4,11 @@
 //   node web/pack.mjs [--dist=<folder of vite build --mode web>] [--out=<folder>]    (from ui/)
 //
 // In:  dist-web/index.web.html with its one script and its one style (vite build --mode web).
-// Out: <out>/tasks.html and <out>/SHA256SUMS. Everything is in the file: the script and the style inline, the four
-//      parts of the engine (worker, WASM, Lua sources, vim shim) and the long texts (documents, reference, emoji names:
-//      web/text-parts.mjs) gzip-compressed as base64, and a Content-Security-Policy as a meta tag that
-//      forbids every request. The page is opened from disk (file://) and needs no server.
+// Out: <out>/tasks.html and <out>/SHA256SUMS. Everything is in the file: the script inline, the four parts of the engine
+//      (worker, WASM, Lua sources, vim shim), the style (src/web/page-style.ts puts it into the page) and the long texts
+//      (documents, reference, emoji names: web/text-parts.mjs) gzip-compressed as base64, and a
+//      Content-Security-Policy as a meta tag that forbids every request. The page is opened from disk (file://) and
+//      needs no server.
 //
 // The packing and the check are the kit's (appkit-web/pack); this names what the tasks page carries: its parts,
 // the policy of a page that runs an engine (WASM, a worker from a blob), its title. The build refuses a file whose shell
@@ -17,6 +18,7 @@
 
 import { noticesText, readLock } from './notices.mjs';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -35,8 +37,31 @@ import { ui, wasmBytes, workerSource } from './worker-source.mjs';
 export { inlineScript, inlineStyle } from 'appkit-web/pack';
 export { PART_IDS };
 
-/** Every part of the page: the four of the engine and the long texts (web/text-parts.mjs). */
-export const PAGE_PART_IDS = Object.freeze([...PART_IDS, ...TEXT_PART_IDS]);
+/** The part that holds the style of the page (`PAGE_STYLE` in src/web/page-style.ts). */
+export const STYLE_PART_ID = 'page-style';
+
+/** Every part of the page: the style, the four of the engine and the long texts (web/text-parts.mjs). */
+export const PAGE_PART_IDS = Object.freeze([STYLE_PART_ID, ...PART_IDS, ...TEXT_PART_IDS]);
+
+/**
+ * What stays in the head as it is: the ground and the colour of the text, for the system's choice and for the one of the
+ * person (`data-theme`). So the first picture has its colours before the style is unpacked, and a page whose style is
+ * damaged can still say so. The colours are read out of the palette, never written here; the style comes after this and
+ * says the same again.
+ */
+export function coreStyle(palette = readFileSync(join(ui, 'src', 'palette.css'), 'utf8')) {
+  const token = (name) => {
+    const found = palette.match(new RegExp(`(?:^|[\\s{;])(--${name}:[^;}]+);`));
+    if (!found) throw new Error(`pack: the palette has no --${name}`);
+    return found[1];
+  };
+  return [
+    `:root{color-scheme:light dark;${token('bg')};${token('text')}}`,
+    ':root[data-theme=light]{color-scheme:light}',
+    ':root[data-theme=dark]{color-scheme:dark}',
+    'body{background:var(--bg);color:var(--text)}',
+  ].join('');
+}
 
 /**
  * Nothing may leave the page: no request of any kind; scripts and styles only inline; workers only from blob:. A string
@@ -44,9 +69,9 @@ export const PAGE_PART_IDS = Object.freeze([...PART_IDS, ...TEXT_PART_IDS]);
  */
 export const CSP = `${CSP_WASM_WORKER}; require-trusted-types-for 'script'; trusted-types svelte-trusted-html tasks-web`;
 
-/** The single file. `parts` maps each id of PAGE_PART_IDS to its bytes. */
+/** The single file. `parts` maps each id of PAGE_PART_IDS but the one of the style (`css`) to its bytes. */
 export function assemble({ css, js, parts, build }) {
-  return assemblePage({ css, js, partIds: PAGE_PART_IDS, parts, csp: CSP, title: 'tasks', comment: `tasks-desktop web variant, build ${build}\n\n${noticesText(readLock())}\n` });
+  return assemblePage({ css: coreStyle(), js, partIds: PAGE_PART_IDS, parts: { [STYLE_PART_ID]: Buffer.from(css, 'utf8'), ...parts }, csp: CSP, title: 'tasks', comment: `tasks-desktop web variant, build ${build}\n\n${noticesText(readLock())}\n` });
 }
 
 /** What the page without the contents of its scripts and styles may not hold; empty when it is fine. */
@@ -90,7 +115,7 @@ function main() {
     process.exit(1);
   }
   const sha = writePage(out, 'tasks.html', html);
-  console.log(`${sha}  ${join(out, 'tasks.html')} (${Buffer.byteLength(html)} bytes: script ${Buffer.byteLength(js)}, style ${Buffer.byteLength(css)}, unpacked parts ${JSON.stringify(Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.length])))})`);
+  console.log(`${sha}  ${join(out, 'tasks.html')} (${Buffer.byteLength(html)} bytes: script ${Buffer.byteLength(js)}, style ${Buffer.byteLength(css)}, unpacked, parts ${JSON.stringify(Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.length])))})`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

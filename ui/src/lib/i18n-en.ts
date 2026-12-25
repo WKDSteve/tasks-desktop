@@ -764,6 +764,7 @@ const en = {
     'The code was not accepted: it is used up or older than 60 seconds. Run the command below again and open the new link.',
   'state.needs_pairing.limited':
     'Too many pairing attempts just now. Wait a minute, then run the command below and open the new link.',
+  'web.entry.no_style': 'The page could not load its look: the file is damaged or incomplete. Load it again, or download it anew.',
   'web.entry.title': 'Open a vault',
   'web.entry.lead':
     'Choose the folder of your vault. This page reads it in your browser and sends nothing anywhere.',
