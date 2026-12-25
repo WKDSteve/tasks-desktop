@@ -18,7 +18,7 @@ cargo test --workspace --locked --exclude hub-testkit
 cargo test --locked -p hub-testkit -- --test-threads=1   # Hubs mit Engine und Zeitgrenzen: lokal nacheinander (die CI fährt zwei zugleich, nur dort gemessen); ein Programm `tests/it`, einzeln `--test it <modul>::`
 cd ui && pnpm e2e                        # echtes Binary, echte Engine, axe
 cd ui && pnpm e2e:device                 # Handy-Seite am echten Android-Handy (adb); ohne Handy übersprungen
-python tools/check-control-chars.py
+python tools/check-control-chars.py --allow tools/neovim-LICENSE.txt
 python tools/gen-reference.py --engine <checkout at the pin of engine.lock> --check   # the page Look up: ui/src/reference is what the pinned engine says (`tasks --help`, COMMANDS.md, WORKFLOWS.md); without --check it rewrites; also ui/web/reference.test.mjs in web:test
 python tools/check-process-starts.py    # no process is started by hand (appkit_core::child, appkit_hub::launch); tools/process-starts.allow
 python tools/check-color-literals.py --root ui/src --tokens ui/src/palette.css   # no colour outside tokens and palette (CI job hygiene)
