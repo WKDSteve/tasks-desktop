@@ -1003,6 +1003,10 @@
         {/if}
         <HubNotice {app} />
         <VaultSyncNotice {app} />
+        {#if app.can('milestones')}
+          <!-- comes after the start, as a chunk of its own; without it the page is whole -->
+          {#await import('./views/MilestoneReached.svelte') then { default: MilestoneReached }}<MilestoneReached {app} />{:catch}<!-- not loaded: no congratulation -->{/await}
+        {/if}
         {#if app.cachedAt !== null}
           <p class="banner">{t('state.stale', { age })}</p>
         {/if}

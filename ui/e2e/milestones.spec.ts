@@ -324,3 +324,75 @@ test('a milestone is made with its members, changed and reached by hand, and the
     removeFile(made);
   }
 });
+
+test('a milestone that is reached is congratulated on once: in one of two windows, and not again after a reload', async ({ page, context }) => {
+  const dir = join(state().vault, 'cascade.nvim', 'ROADMAP', 'milestones');
+  mkdirSync(dir, { recursive: true });
+  const cheered = join(dir, 'e2e-ms-cheer.md');
+  const slug = 'e2e-ms-cheer-the-last-task';
+  writeFileSync(
+    join(state().vault, 'cascade.nvim', 'ROADMAP', 'tasks', `${slug}.md`),
+    ['---', 'title: E2E ms cheer the last task', 'status: open', `created: ${dayFrom(0)}`, `updated: ${dayFrom(0)}`, '---', '', 'The last one.', ''].join('\n'),
+  );
+  writeFileSync(cheered, file('E2E ms cheer', ['status: doing', `includes: [cascade.nvim/${slug}]`]));
+  const shots = process.env['W16_SHOTS'];
+  try {
+    const problems = await pair(page, '/#view=stats');
+    const other = await context.newPage();
+    const otherProblems = await pair(other, '/#view=stats');
+    // both know the milestone as not reached: the tile shows it, and the first look is kept
+    for (const p of [page, other]) await expect(p.locator('[data-milestone="cascade.nvim/e2e-ms-cheer"]')).toHaveAttribute('data-state', 'open');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('tasks-desktop.milestones-reached')), { timeout: 15_000 }).not.toBeNull();
+    const words = (p: Page) => p.locator('[data-milestone-reached] [role="status"]');
+    await expect(words(page)).toBeEmpty();
+
+    // the last member is finished: the engine reaches the milestone, both windows hear of it
+    const answer = await page.evaluate(
+      async ({ token, id }) => {
+        const headers = { 'content-type': 'application/json', authorization: `Bearer ${token}` };
+        const preview = (await (await fetch(`/api/tasks/done_preview?id=${id}`, { headers })).json()) as { confirm?: string };
+        const r = await fetch('/api/tasks/ops', { method: 'POST', headers, body: JSON.stringify({ ops: [{ op: 'done', id, confirm: preview.confirm }] }) });
+        return { status: r.status, text: await r.text() };
+      },
+      { token: state().token, id: `cascade.nvim/${slug}` },
+    );
+    expect(answer.status, answer.text).toBe(200);
+    expect(answer.text).toContain('milestones_reached');
+    for (const p of [page, other]) await expect(p.locator('[data-milestone="cascade.nvim/e2e-ms-cheer"]')).toHaveAttribute('data-state', 'reached', { timeout: 15_000 });
+    const told = async (): Promise<number> => (await Promise.all([page, other].map((p) => words(p).textContent()))).filter((x) => x?.includes('E2E ms cheer')).length;
+    await expect.poll(told, { timeout: 15_000 }).toBe(1);
+    // time for the look of the other window: it stays at one
+    await page.waitForTimeout(3000);
+    expect(await told()).toBe(1);
+
+    const winner = (await words(page).textContent())?.includes('E2E ms cheer') ? page : other;
+    await expect(words(winner)).toContainText('Milestone reached: E2E ms cheer. Well done!');
+    for (const scheme of ['light', 'dark'] as const) {
+      await winner.emulateMedia({ colorScheme: scheme });
+      await expectAccessible(winner, `the congratulation, ${scheme}`);
+      if (shots) await winner.screenshot({ path: `${shots}/milestone-cheer-${scheme}.png` });
+    }
+    await winner.emulateMedia({ colorScheme: 'light' });
+    await winner.setViewportSize({ width: 390, height: 800 });
+    if (shots) await winner.screenshot({ path: `${shots}/milestone-cheer-narrow.png` });
+    const cheer = winner.getByRole('region', { name: 'Milestones reached' });
+    await cheer.getByRole('button', { name: 'Show E2E ms cheer' }).click();
+    const dialog = winner.getByRole('dialog', { name: 'E2E ms cheer' });
+    await expect(dialog.locator('[data-milestone-state]')).toContainText('reached');
+    await winner.keyboard.press('Escape');
+    await expect(cheer.getByRole('button', { name: 'Show E2E ms cheer' })).toBeFocused();
+    await cheer.getByRole('button', { name: 'Close' }).click();
+    await expect(words(winner)).toBeEmpty();
+
+    // a reload has nothing to say
+    const looked = winner.waitForResponse((r) => new URL(r.url()).pathname === '/api/tasks/milestones' && r.request().method() === 'GET');
+    await winner.reload();
+    await looked;
+    await expect(winner.getByRole('menubar')).toBeVisible();
+    await winner.waitForTimeout(3000);
+    await expect(words(winner)).toBeEmpty();
+    expect([...problems, ...otherProblems]).toEqual([]);
+  } finally {
+    removeFile(cheered);
+  }
+});
