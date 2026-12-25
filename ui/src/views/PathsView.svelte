@@ -18,6 +18,7 @@
   import ItemIcon from './ItemIcon.svelte';
   import PointLinks from './PointLinks.svelte';
   import Lazy from './Lazy.svelte';
+  import { askFor, type RecordingAsk } from '../lib/recordingAsk';
   import { learnTimeText, pointHours } from '../lib/learnTimeTexts';
   import PathSessions from './PathSessions.svelte';
   import LearnScopeNote from './LearnScopeNote.svelte';
@@ -133,8 +134,21 @@
   // The text of the path above its tree (untrusted): the reader of the app draws it as text, an image only from the
   // folder of the path.
   const prose = $derived(doc ? pathProse(doc.body) : { text: '', cut: true });
-  const proseBlocks = $derived(prose.text === '' ? [] : parseMarkdown(prose.text, { assets: images !== null }));
+  const proseBlocks = $derived(prose.text === '' ? [] : parseMarkdown(prose.text, { assets: images !== null, recordings: assetOwner !== null }));
   const imageSource = $derived(images?.source(t('image.missing')));
+  // A place of a recording in the text (`[05:12](assets/videos/x.webm#t=312)`) opens the player of the page there;
+  // the player is a chunk of its own, loaded when the first one is opened.
+  let playing = $state<RecordingAsk | null>(null);
+  let playerWanted = $state(false);
+  function play(file: string, start: number): void {
+    playerWanted = true;
+    playing = askFor(playing, file, start);
+  }
+  // Another owner: its recordings are not this one's.
+  $effect(() => {
+    void assetOwner;
+    untrack(() => (playing = null));
+  });
   $effect(() => {
     const id = assetOwner;
     if (id === null) {
@@ -869,7 +883,7 @@
           {/if}
           {#if doc.path.summary}<p class="summary">{markHidden(doc.path.summary)}</p>{/if}
           {#if proseBlocks.length > 0}
-            <div class="prose path-text" data-path-text><Blocks blocks={proseBlocks} headingBase={2} images={imageSource} /></div>
+            <div class="prose path-text" data-path-text><Blocks blocks={proseBlocks} headingBase={2} images={imageSource} onrecording={play} /></div>
             {@const source = prose.text}
             <p class="copy-text"><CopyAs {app} name="path" text={() => source} /></p>
           {/if}
@@ -1316,6 +1330,14 @@
         {/if}
       </div>
     </div>
+  {/if}
+  {#if assetOwner !== null}
+    <Lazy
+      {app}
+      load={() => import('./RecordingPlayer.svelte')}
+      when={playerWanted}
+      extra={{ kind: 'path' as const, owner: assetOwner, place: playing, onclose: () => (playing = null) }}
+    />
   {/if}
   <ImageViewer image={viewing} close={() => (viewing = null)} label={{ close: t('image.close'), view: t('image.view') }} />
 </section>

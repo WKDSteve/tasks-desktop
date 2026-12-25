@@ -74,6 +74,11 @@ function shifted(): PathDocument {
   ]);
 }
 
+// jsdom has no dialog that opens beside the page (the player of a recording)
+HTMLDialogElement.prototype.show ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+
 let mounted: ReturnType<typeof mount> | undefined;
 let made: Made | undefined;
 
@@ -151,6 +156,26 @@ describe('PathsView', () => {
     // The points are not drawn a second time as text.
     expect(text.textContent).not.toContain('Lua {#lua}');
     expect(page.querySelector('[data-path-text-cut]')).toBeNull();
+  });
+
+  it('makes a place of a recording in the text of a path in its folder form a button that reads the recording of the path', async () => {
+    const d = doc();
+    (d as unknown as { body: string }).body = 'Die Einführung ab [01:30](assets/videos/intro.webm#t=90).\n\n## Lernpunkte\n\n- [ ] Lua {#lua}\n';
+    (d.path as { folder?: boolean }).folder = true;
+    const { m, page } = await show(d);
+    const place = page.querySelector<HTMLButtonElement>('[data-path-text] button[data-recording]')!;
+    expect(`${place.textContent} ${place.dataset.at}`).toBe('01:30 90');
+    expect(m.hub.mediaReads).toEqual([]);
+    place.click();
+    await vi.waitFor(() => expect(m.hub.mediaReads).toEqual(['path lib/lua assets/videos/intro.webm bytes=0-']));
+  });
+
+  it('leaves the place its words in a path that is one file', async () => {
+    const d = doc();
+    (d as unknown as { body: string }).body = 'Die Einführung ab [01:30](assets/videos/intro.webm#t=90).\n\n## Lernpunkte\n\n- [ ] Lua {#lua}\n';
+    const { page } = await show(d);
+    expect(page.querySelector('[data-path-text] button[data-recording]')).toBeNull();
+    expect(page.querySelector('[data-path-text]')?.textContent).toContain('01:30');
   });
 
   it('says that a text the engine cut short ends there', async () => {

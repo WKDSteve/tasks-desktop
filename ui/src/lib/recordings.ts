@@ -3,12 +3,7 @@
 
 import { safeRecordingPlace } from 'appkit-ui';
 
-/** A place somebody asked the player for. `ask` counts the asks, so the same place asked again leads there again. */
-export interface RecordingAsk {
-  file: string;
-  start: number;
-  ask: number;
-}
+export { askFor, type RecordingAsk } from './recordingAsk';
 
 /** A path below `assets/` that names a recording the player plays. */
 export function isRecording(path: string | undefined): path is string {
@@ -39,9 +34,4 @@ export function hasRecordingLink(text: string): boolean {
     if (safeRecordingPlace(m[1] ?? m[2] ?? '') !== null) return true;
   }
   return false;
-}
-
-/** The next ask for a place: one more than the last. */
-export function askFor(last: RecordingAsk | null, file: string, start: number): RecordingAsk {
-  return { file, start, ask: (last?.ask ?? 0) + 1 };
 }

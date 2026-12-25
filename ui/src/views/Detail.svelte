@@ -22,6 +22,7 @@
   import { kindOfFile } from '../lib/capture';
   import { loadAttachBar, loadBoardFiles } from './attachLoader';
   import Lazy from './Lazy.svelte';
+  import { askFor, type RecordingAsk } from '../lib/recordingAsk';
   import FieldError from 'appkit-ui/FieldError.svelte';
   import { Incomplete, invalidAttrs } from '../lib/incomplete.svelte';
   import PickField from './PickField.svelte';
@@ -86,6 +87,19 @@
     const etag = task?.etag;
     untrack(() => store?.refresh(etag));
   });
+  // A place of a recording in the text (`[05:12](assets/videos/x.webm#t=312)`) opens the player of the page there;
+  // the player is a chunk of its own, loaded when the first one is opened.
+  let playing = $state<RecordingAsk | null>(null);
+  let playerWanted = $state(false);
+  function play(file: string, start: number): void {
+    playerWanted = true;
+    playing = askFor(playing, file, start);
+  }
+  // Another owner: its recordings are not this one's.
+  $effect(() => {
+    void assetOwner;
+    untrack(() => (playing = null));
+  });
   // An image of the text, larger (a click on it).
   let viewing = $state<{ url: string; alt: string } | null>(null);
   const openImage = (_src: string, url: string, alt: string) => (viewing = { url, alt });
@@ -101,7 +115,7 @@
       () => undefined,
     );
   });
-  const blocks = $derived(raw || !markdown ? [] : markdown.parseMarkdown(body, { assets: images !== null }));
+  const blocks = $derived(raw || !markdown ? [] : markdown.parseMarkdown(body, { assets: images !== null, recordings: assetOwner !== null }));
   // The colours of a code block: the highlighter of the kit, loaded when the text has one.
   let highlighter = $state(loadHighlight.loaded());
   $effect(() => {
@@ -1359,7 +1373,7 @@
       {:else}
         <!-- A long text scrolls in its box: the box takes the focus, so the keyboard can scroll it (as the plain text). -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <div class="body prose" tabindex="0"><Blocks {blocks} headingBase={2} images={imageSource} highlight={highlighter?.highlight} /></div>
+        <div class="body prose" tabindex="0"><Blocks {blocks} headingBase={2} images={imageSource} highlight={highlighter?.highlight} onrecording={play} /></div>
       {/if}
       {#if detail.doc.body_truncated}<p class="muted">{t('detail.body_truncated')}</p>{/if}
       {#if app.can('append_note')}
@@ -1565,6 +1579,14 @@
         ><span class="finish-icon" aria-hidden="true">✓</span> {t('done.button')}</button
       >
     </div>
+  {/if}
+  {#if assetOwner !== null}
+    <Lazy
+      {app}
+      load={() => import('./RecordingPlayer.svelte')}
+      when={playerWanted}
+      extra={{ kind: 'task' as const, owner: assetOwner, place: playing, onclose: () => (playing = null) }}
+    />
   {/if}
   <ImageViewer image={viewing} close={() => (viewing = null)} label={{ close: t('image.close'), view: t('image.view') }} />
 </aside>
