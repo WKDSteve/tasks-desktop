@@ -338,12 +338,15 @@ describe('the player of a recording in a DOM', () => {
       made.hub.holdOps = gate.promise;
       save();
       await until(() => expect(chaptersOps()).toHaveLength(1));
+      // the button says that it waits and keeps the focus: Escape must still reach the player
+      expect(q('[data-chapters-save]')!.getAttribute('aria-disabled')).toBe('true');
+      expect(q<HTMLButtonElement>('[data-chapters-save]')!.disabled).toBe(false);
       type(title, 'First and more');
       holds([{ start_ms: 0, title: 'First' }], 'e2');
       gate.resolve();
       made.hub.holdOps = null;
       await until(() => expect(q('[data-video-chapters]')?.textContent).toContain('First'));
-      await until(() => expect(q<HTMLButtonElement>('[data-chapters-save]')?.disabled).toBe(false));
+      await until(() => expect(q('[data-chapters-save]')?.getAttribute('aria-disabled')).toBeNull());
       expect(rows()).toEqual(['00:00 First and more']);
       save();
       await until(() => expect(chaptersOps()).toHaveLength(2));

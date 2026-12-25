@@ -97,7 +97,8 @@
     {/each}
   </ul>
   <div class="actions">
-    <button type="submit" data-chapters-save disabled={app.saving}>{t('recording.chapters.save')}</button>
+    <!-- not `disabled` while it writes: a button that is loses the focus, and Escape then misses the player -->
+    <button type="submit" data-chapters-save aria-disabled={app.saving ? 'true' : undefined}>{t('recording.chapters.save')}</button>
     <button type="button" data-chapters-discard onclick={ondiscard}>{t('recording.chapters.discard')}</button>
   </div>
 </form>
@@ -135,7 +136,7 @@
     color: var(--text);
     cursor: pointer;
   }
-  button:disabled {
+  button[aria-disabled='true'] {
     opacity: 0.6;
     cursor: default;
   }
