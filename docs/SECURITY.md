@@ -729,9 +729,9 @@ the same place with the same words, else nowhere. The ticked values go through `
 ## A badge for a level of a learning path (`POST /api/tasks/badge`, `badge_job`, `badge_confirm`, `badge_picture`, `badge_drop`)
 
 ai-desktop draws a badge from a few words of the person (a job of the kind `image`, run at once). Only those words go
-out, with the id and the title of the path; nothing of its points, notes or levels. The hub judges the class as for the
-questions: one private or unclassified area makes the job private, and ai-desktop then draws with a local model or asks
-first. Only jobs of the kind `image` that this hub sent are read, confirmed, taken or put away through these routes.
+out, with the id and the title of the path; nothing of its points, notes or levels. The hub sends every such job as
+private, whatever the class of the path's areas: ai-desktop then draws with a local model or asks first, and a model
+that is not on this machine gets the words only after the person's yes in this dialog (`badge_confirm`). Only jobs of the kind `image` that this hub sent are read, confirmed, taken or put away through these routes.
 
 The picture is foreign content. The hub takes it from ai-desktop once (which then holds it no more) and does not trust
 what the answer calls it: it keeps a picture only when the bytes are a PNG by their signature, or text whose root element

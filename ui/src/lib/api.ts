@@ -1054,7 +1054,7 @@ export class Hub extends HubClient<Snapshot> {
     return this.postJson<BadgeJobState>('/api/tasks/badge_job', { job });
   }
 
-  /** Draw a badge that waits for a yes (a private path, a model that is not local). */
+  /** Draw a badge that waits for a yes (a model that is not local; the hub sends every badge as private). */
   async confirmBadge(job: string): Promise<void> {
     await this.postJson<unknown>('/api/tasks/badge_confirm', { job });
   }

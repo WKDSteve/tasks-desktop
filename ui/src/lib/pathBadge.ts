@@ -73,8 +73,8 @@ export function badgeName(format: BadgeFormat, random: () => Uint8Array = () => 
 export type BadgeOutcome = { kind: 'picture'; file: File } | { kind: 'declined' } | { kind: 'no_picture' } | { kind: 'failed'; why: string };
 
 /**
- * Ask ai-desktop to draw a badge for `path` from `prompt` and wait for the picture. A private path on a model that is not
- * local is drawn only after `confirm()`. Nothing is written: the picture is a file the page holds.
+ * Ask ai-desktop to draw a badge for `path` from `prompt` and wait for the picture. The hub sends every such job as
+ * private, so a model that is not local draws only after `confirm()`, whatever the class of the path. Nothing is written: the picture is a file the page holds.
  */
 export async function drawBadge(steps: BadgeSteps, path: string, prompt: string, opts: PathJobOptions): Promise<BadgeOutcome> {
   let job = '';

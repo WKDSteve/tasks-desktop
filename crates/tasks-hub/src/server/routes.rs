@@ -3878,8 +3878,9 @@ const BADGE_SIZE: u32 = 256;
 
 /// `POST /api/tasks/badge` `{ "path", "prompt" }`: ask ai-desktop to draw a badge for a level of the path from the
 /// person's few words, a job of the kind `image`, run at once. Only the prompt goes out, nothing of the path but its
-/// id and title; the path counts as private as for its questions (one of its areas private or not classified), and
-/// ai-desktop then draws with a local model only or asks first (`badge_confirm`). Nothing is written.
+/// id and title. The job always goes as private, also for a path whose areas are all public: the person's own words
+/// leave this machine only after a yes in this very dialog (`badge_confirm`), so ai-desktop draws with a local model
+/// or asks first, whatever its image backend is set to. Nothing is written.
 pub(super) async fn badge_send(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
     let map = match vault_request(&body, &["path", "prompt"]) {
         Ok(m) => m,
@@ -3928,7 +3929,6 @@ pub(super) async fn badge_send(State(st): State<Arc<Shared>>, body: Bytes) -> Re
         Ok(built) => built,
         Err(why) => return error_body(StatusCode::CONFLICT, why.code(), why.message()),
     };
-    let private = built.private(&rt.classes);
     let job = crate::agent::Job {
         source: crate::agent::SOURCE.to_owned(),
         title: if built.title.is_empty() {
@@ -3942,7 +3942,8 @@ pub(super) async fn badge_send(State(st): State<Arc<Shared>>, body: Bytes) -> Re
         task_id: id,
         mode: "run".to_owned(),
         kind: crate::agent::IMAGE_KIND.to_owned(),
-        private,
+        // Never the class of the path: a public path would let a cloud backend draw without a question.
+        private: true,
         choices: None,
         image: Some(json!({ "size": BADGE_SIZE, "style": "badge" })),
     };

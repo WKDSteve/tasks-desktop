@@ -1116,6 +1116,47 @@ async fn xp_of_a_path_go_as_the_text_that_was_shown_and_only_their_own_answer_co
 }
 
 #[tokio::test]
+async fn a_badge_for_a_public_path_goes_as_private_too() {
+    let fake = intake(Ok(JobAnswer {
+        job_id: "0123456789abcdef".to_owned(),
+        status: "running".to_owned(),
+        private: true,
+        note: None,
+        port: 47123,
+    }));
+    let entry = |class| tasks_hub::classes::Entry { class, repo: None };
+    let policy = AreaPolicy::new(std::collections::BTreeMap::from([(
+        "alpha.nvim".to_owned(),
+        entry(tasks_hub::classes::Class::Public),
+    )]))
+    .unwrap();
+    let r = rig_with_classes(
+        "path-badge-public",
+        false,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(Arc::clone(&fake) as Arc<dyn JobIntake>),
+        policy,
+    )
+    .await;
+    write_path(&r.vault, "alpha.nvim", "First");
+    // The same path asks its questions as public: the class is known, and it is not what decides here.
+    let ask = r#"{"path":"alpha.nvim/p1","prompt":"ein roter Stern"}"#;
+    let (status, doc) = post(&r, "/api/tasks/badge", ask, true).await;
+    assert_eq!(status, 201, "{doc}");
+    let jobs = fake.jobs.lock().unwrap();
+    let job = jobs.last().unwrap();
+    assert_eq!(job.kind, "image");
+    assert!(
+        job.private,
+        "the words of a badge leave the machine only after a yes, whatever the class of the path"
+    );
+}
+
+#[tokio::test]
 async fn a_badge_is_asked_for_with_the_prompt_alone_and_its_picture_comes_back_checked_and_once() {
     const SVG: &str =
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle r="4"/></svg>"#;
@@ -1151,7 +1192,7 @@ async fn a_badge_is_asked_for_with_the_prompt_alone_and_its_picture_comes_back_c
         );
         assert_eq!((job.kind.as_str(), job.mode.as_str()), ("image", "run"));
         assert_eq!(job.task_id, "alpha.nvim/p1");
-        assert!(job.private, "nobody classified the area");
+        assert!(job.private, "a badge always goes as private");
         assert_eq!(
             job.image,
             Some(serde_json::json!({ "size": 256, "style": "badge" }))
