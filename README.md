@@ -604,7 +604,9 @@ stays text. A commit opens its page on GitHub in a new tab, in the web variant a
 another document in the reader (with **Back** to the one before), a rule in a float with its title, ruleset, severity
 and text (`&rule=<ID>` in the link; Escape or Back closes it) and a file in the file view in place of the text
 (`&file=<path>` in the link; *Back to the text* or Back closes it); a middle click or Ctrl+click opens the link in a new
-tab. The files of the folders beside a report are listed below it and open the same way. The file view shows a file by
+tab. A bar stays above the text while it scrolls: **Contents** lists the headings, each a jump, and *Find in the text*
+marks the hits in the open document with their number (Enter goes to the next one, Shift+Enter to the one before, Escape
+clears the field). The files of the folders beside a report are listed below it and open the same way. The file view shows a file by
 its kind (the module of appkit-ui): a CSV or TSV as a table with a switch to its raw text, JSON, YAML, TOML, INI, Lua
 and log lines coloured, other text plain with line numbers (only the first 512 kB, with a note), markdown in the reader,
 a picture. A PDF or an HTML file is only a link into a new tab: the PDF as it is, the HTML behind a first line of its

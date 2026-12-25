@@ -13,6 +13,7 @@
   import Info from 'appkit-ui/Info.svelte';
   import { parseMarkdown, type RefInline } from 'appkit-ui/markdown';
   import type { App } from '../lib/app.svelte';
+  import ReportTools from './ReportTools.svelte';
   import RuleFloat from './RuleFloat.svelte';
   import { hasFence, loadHighlight } from './highlightLoader';
   import type { ReportDocument, ReportEntry } from '../lib/contract';
@@ -127,6 +128,7 @@
   });
 
   let reader = $state<HTMLElement>();
+  let textBox = $state<HTMLElement>();
 
   // Another document, or a file of it, begins at its top: it takes the place of a text the person may have read far
   // down, and on a narrow page it stands below the list. A top already in the upper half of the window stays put.
@@ -261,7 +263,10 @@
         {:else if file === ''}
           {@const source = doc.text}
           <p class="copy-text"><CopyAs {app} name="report" text={() => source} /></p>
-          <div class="text" data-report-text={doc.report.id}>
+          {#key doc.report.id}
+            <ReportTools lang={app.lang} text={textBox} drawn={[blocks, highlighter]} />
+          {/key}
+          <div class="text" data-report-text={doc.report.id} bind:this={textBox}>
             <Blocks {blocks} headingBase={2} {onref} highlight={highlighter?.highlight} />
           </div>
           {#if doc.text_truncated}<p class="note" data-report-truncated>{t('reports.truncated')}</p>{/if}
