@@ -317,7 +317,7 @@
       {/if}
       {#if current.status !== 'open'}
         <p class="answered">
-          {t('decisions.answer')}: <bdi>{current.status === 'ok' ? t('decisions.answer.ok') : markHidden(current.answer ?? '')}</bdi>
+          {t('decisions.answer')}: <bdi>{current.status === 'ok' ? t('decisions.answer.ok') : markHidden(current.answer || current.options.filter((o) => o.chosen).map((o) => o.text).join(', '))}</bdi>
           {#if current.follow}
             {@const follow = current.follow}
             · {t('decisions.follow')}: <button type="button" class="link" onclick={() => app.reveal(follow)}>{follow}</button>
@@ -447,6 +447,29 @@
     padding: 0;
     color: var(--accent);
     text-decoration: underline;
+    text-align: start;
+  }
+  /* The look of the page's buttons, not the browser's: in dark the browser's own face under the page's text is below
+     4.5 (as in AbnahmeView). */
+  button:not(.link),
+  select,
+  textarea,
+  input[type='text'] {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.35rem 0.8rem;
+  }
+  button:not(.link) {
+    cursor: pointer;
+  }
+  button:not(.link).primary {
+    border-color: var(--accent);
+  }
+  button:not(.link):disabled {
+    opacity: 0.6;
+    cursor: default;
   }
   @media (pointer: coarse) {
     .actions button,

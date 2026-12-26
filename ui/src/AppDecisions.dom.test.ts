@@ -128,6 +128,19 @@ describe('the decisions in the whole page', () => {
     await vi.waitFor(() => expect(ops()).toMatchObject([{ id: 'lib/dec/b' }]));
   });
 
+  it('an answer that only picked an option names that option', async () => {
+    await start([decision('a')]);
+    const other = decision('a', { status: 'other', options: [{ n: 1, text: 'first', ai: true, chosen: false }, { n: 2, text: 'second', ai: false, chosen: true }] });
+    made!.hub.decisionsDoc = doc([other]);
+    document.querySelector<HTMLInputElement>('.check input')!.click();
+    made!.hub.doc = { ...snapshot([task('pub/alpha', { status: 'doing' })], 'rev:2'), incomplete: [] };
+    await made!.app.refresh();
+    await vi.waitFor(() => {
+      flushSync();
+      expect(document.querySelector('.answered')?.textContent).toContain('second');
+    });
+  });
+
   it('two p in a row, or p and a click while it is written, send one operation', async () => {
     const { m, ops } = await start([decision('a'), decision('b', { decided: '2026-01-11T10:00:00+01:00' })]);
     let release: () => void = () => undefined;
