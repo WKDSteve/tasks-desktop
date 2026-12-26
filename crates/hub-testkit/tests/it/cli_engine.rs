@@ -580,6 +580,13 @@ async fn the_scans_of_the_hubs_engine_may_take_longer_than_the_other_calls() {
     }
     // The others keep the engine's limit.
     let slow = fake(json!({ "sleep_ms": 1500 }));
+    // Who names a document: with the finished tasks it runs beside the queue and so has longer (appkit), without them
+    // it keeps the engine's limit, though the engine knows both by one name.
+    hubs.call(tasks_hub::engine::NAMED_BY_FINISHED, Some(&slow))
+        .await
+        .unwrap_or_else(|e| panic!("the read of the finished tasks has its own limit: {e:?}"));
+    let named = hubs.call(Calls::ReportNamedBy, Some(&slow)).await;
+    assert!(matches!(named, Err(EngineError::Timeout)), "{named:?}");
     let list = hubs.call(Calls::List, Some(&slow)).await;
     assert!(matches!(list, Err(EngineError::Timeout)), "{list:?}");
 }

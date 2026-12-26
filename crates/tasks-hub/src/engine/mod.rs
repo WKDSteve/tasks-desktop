@@ -77,7 +77,8 @@ pub fn warm_finished() -> serde_json::Value {
 
 /// `report_named_by` with the finished tasks too (capability `report_named_by_finished`): the same question of the
 /// engine, which then reads every finished task of the vault (seconds), so it runs beside the queue and no other
-/// question waits behind it. Not in [`Calls::ALL`]: the name is that of [`Calls::ReportNamedBy`].
+/// question waits behind it. A call beside the queue has ten times the engine's limit by itself (appkit), so none is
+/// set here; the route's limit is in `guard_rules`. Not in [`Calls::ALL`]: the name is that of [`Calls::ReportNamedBy`].
 pub const NAMED_BY_FINISHED: Method = Method::new(&MethodSpec::aside(
     "report_named_by",
     "tasks.report_named_by",

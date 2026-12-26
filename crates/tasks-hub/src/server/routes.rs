@@ -4426,6 +4426,12 @@ pub(super) fn guard_rules() -> GuardRules {
         crate::IDENTITY.route("activity"),
         crate::engine::SCAN_TIMEOUT + std::time::Duration::from_secs(30),
     )
+    // With `finished=1` it reads every finished task too (`engine::NAMED_BY_FINISHED`), past the guard's 30 s on a
+    // large vault whose files were never read; without, the call of the engine still ends at its own 30 s.
+    .with_long_path(
+        crate::IDENTITY.route("report_named_by"),
+        crate::engine::SCAN_TIMEOUT + std::time::Duration::from_secs(30),
+    )
     .with_long_path(
         crate::IDENTITY.route("calendar_events"),
         super::calendars::ROUTE_TIME,
@@ -5196,5 +5202,20 @@ mod list_ops {
             let allowed = device_op_level(name).is_some() && device_op_shape(&op);
             assert!(!allowed, "{op}");
         }
+    }
+}
+
+#[cfg(test)]
+mod named_by_limit_tests {
+    use super::guard_rules;
+
+    /// The read of the finished tasks that name a document must not be cut off by the guard's 30 s.
+    #[test]
+    fn who_names_a_document_may_take_as_long_as_the_other_scans() {
+        let rules = guard_rules();
+        let limit = rules.long_limit("/api/tasks/report_named_by");
+        assert!(limit.is_some());
+        assert_eq!(limit, rules.long_limit("/api/tasks/finished"));
+        assert_eq!(rules.long_limit("/api/tasks/report"), None);
     }
 }
