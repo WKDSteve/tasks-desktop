@@ -13,8 +13,8 @@ vault through the engine (create, set fields, finish, move), searches the text
 of the tasks, tells open pages when the vault changed, runs in the background
 with an optional login entry and serves the interface to the browser and to a
 phone (`/m/`). The same interface runs without any install as one HTML file
-([tasks-web](https://github.com/WKDSteve/tasks-web)). There is no window of its
-own: the app is the hub program and your browser. The newest green `main` is the
+([tasks-web](https://github.com/WKDSteve/tasks-web)). The released builds have no window of their
+own: the app is the hub program and your browser (a window shell, `crates/tasks-app`, is built from source only). The newest green `main` is the
 [rolling build](#the-rolling-build-the-newest-main-one-click) (pre-release
 `latest`); a release `vX.Y.Z` has not been published.
 
@@ -79,7 +79,7 @@ tasks-hub autostart on|off|status     start the hub with your login, also in Opt
                                       of hub-desktop; all three show the same: while hub-desktop starts with your
                                       login it starts the hub (start_with_hub), otherwise the hub's own entry
                                       (Windows: Run key; Linux: autostart entry; macOS: launch agent)
-tasks-hub install [--autostart] [--shortcut]
+tasks-hub install [--autostart] [--shortcut] [--open] [--no-path]
                                       copy the program to a fixed place (Windows:
                                       %LOCALAPPDATA%\tasks-desktop\bin; elsewhere:
                                       tasks-desktop/bin in $XDG_DATA_HOME or ~/.local/share),
@@ -207,7 +207,7 @@ settings file) still goes first.
 
 `tasks-hub install` copies the program to its place in one step and brings a running hub back. It ends with the whole
 call that starts it (`start it: "...\bin\tasks-hub.exe" start --open`) and says whether that folder is on `PATH`
-(install does not add it there; the Start menu entry starts it too). The installation that is there is found and
+(that folder is not added to it; the command `tasks-desktop` is what `install` puts on the `PATH`, see [Use](#use); the Start menu entry starts it too). The installation that is there is found and
 replaced, never a second one beside it: to update, download the newer program and install it the same way. The Options
 menu of the page registers the hub with your login, if you want that. With the GitHub CLI, check the attestation of
 the file too: `gh attestation verify <file> -R WKDSteve/tasks-desktop`. Every build also carries the install scripts of
@@ -1606,7 +1606,8 @@ chooses the one that is read), `active` (the name of that one), `nvim`,
 `engine_dir`, `lib_dir`, `extra_areas`, `attach_dirs` (the folders *Image > From the clipboard of the hub* takes the newest screenshot from
 when the clipboard holds no image, at most 8 absolute paths; none: only the clipboard; a change takes effect when the
 hub starts again), `page_in_browser` (`true`: open the page in the browser although the shell is installed beside the hub,
-and start no tray with the login; the way back, see "The window of its own") and `port`. Unknown keys are refused.
+and start no tray with the login; the way back, see "The window of its own") and `port`. Further keys, described with their feature:
+`upload_max_mb`, `keep_running`, `engine_vars`, `reminders`, `meetings`, `mail`, `calendars` and `time_export`. Unknown keys are refused.
 Every path falls back to an environment variable (`TASKS_VAULT`,
 `TASKS_NVIM`, `TASKS_ENGINE_DIR`, `LIB_NVIM_DIR`, and `TASKS_DESKTOP_PORT`
 for the port) and then to a search; a value that is set decides, a wrong one
