@@ -258,6 +258,21 @@ pub(super) fn learn_history_request(
     Ok(serde_json::Value::Object(request))
 }
 
+/// The question of `decisions` from the query: an area and `since` as the engine reads it (`30m`, `8h`, `2d`).
+pub(super) fn decisions_request(query: Option<&str>) -> Result<serde_json::Value, &'static str> {
+    let params = parse_query(query, &["area", "since"])?;
+    let mut request = serde_json::Map::new();
+    take_area(&params, &mut request)?;
+    if let Some(since) = params.get("since") {
+        let digits = since.strip_suffix(['m', 'h', 'd']).unwrap_or_default();
+        if digits.is_empty() || digits.len() > 4 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("since is a number of minutes, hours or days, like 30m, 8h or 2d");
+        }
+        request.insert("since".to_owned(), serde_json::Value::from(since.as_str()));
+    }
+    Ok(serde_json::Value::Object(request))
+}
+
 /// The question of `competences` from the query (`area`, `areas`).
 pub(super) fn competences_request(query: Option<&str>) -> Result<serde_json::Value, &'static str> {
     let params = parse_query(query, &["area", "areas"])?;
@@ -474,9 +489,37 @@ pub(super) async fn competences(
     .await
 }
 
+/// `GET /api/tasks/decisions?area=&since=`: what AI sessions decided by themselves (`tasks.decisions`, capability
+/// `decisions`). Not for a phone.
+pub(super) async fn decisions(
+    State(st): State<Arc<Shared>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    read(&st, Calls::Decisions, decisions_request(query.as_deref())).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_query_of_decisions_is_an_area_and_a_window_or_is_refused() {
+        assert_eq!(decisions_request(None), Ok(json!({})));
+        assert_eq!(
+            decisions_request(Some("area=lib&since=8h")),
+            Ok(json!({ "area": "lib", "since": "8h" }))
+        );
+        for bad in [
+            "since=8",
+            "since=h",
+            "since=-1d",
+            "since=12345d",
+            "area=..",
+            "open=true",
+        ] {
+            assert!(decisions_request(Some(bad)).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn the_query_of_learn_next_becomes_the_engine_s_question_or_is_refused() {

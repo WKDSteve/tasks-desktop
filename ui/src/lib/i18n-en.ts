@@ -1489,6 +1489,7 @@ const en = {
   'about.report.expected': 'What was expected:',
   'about.report.steps': 'Steps to see it:',
   'nav.abnahme': 'Acceptance',
+  'nav.decisions': 'Decisions',
   'abnahme.none': 'No live check waits for acceptance.',
   'abnahme.progress': '{ticked} of {total} ticked',
   'abnahme.judge': 'To judge',

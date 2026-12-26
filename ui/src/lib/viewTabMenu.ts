@@ -45,7 +45,7 @@ export const VIEW_TABS: readonly ViewTab<string, ViewNeed, ViewGroupId, ViewTabI
   {
     id: 'check',
     groups: [
-      { id: 'check', form: 'bare', views: [{ id: 'abnahme' }] },
+      { id: 'check', form: 'bare', views: [{ id: 'abnahme' }, { id: 'decisions', needs: ['decisions'] }] },
       // The statistics cut into views of their own (statsViews.ts): the overview draws every card, the others a part.
       {
         id: 'stats',

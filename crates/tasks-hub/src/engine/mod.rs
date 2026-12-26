@@ -109,7 +109,7 @@ pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of the contract `tasks-export/1` and `tasks-ops/1`: the table of this app. The seam
 /// reads the flags of each entry; it knows no call by name.
-static SPECS: [MethodSpec; 57] = [
+static SPECS: [MethodSpec; 58] = [
     MethodSpec::bare("hello", "tasks.hello"),
     MethodSpec::bare("snapshot", "tasks.snapshot"),
     MethodSpec::read("list", "tasks.list"),
@@ -211,6 +211,9 @@ static SPECS: [MethodSpec; 57] = [
     // Who names a report or reference work: documents and open tasks (capability `report_named_by`), asked apart from
     // its text.
     MethodSpec::read("report_named_by", "tasks.report_named_by"),
+    // The decisions AI sessions made by themselves (capability `decisions`); the answer is the operation
+    // `decision_answer` of `ops`. Never for a phone.
+    MethodSpec::read("decisions", "tasks.decisions"),
 ];
 
 /// The calls of the tasks engine, by name.
@@ -275,9 +278,10 @@ impl Calls {
     pub const Chapters: Method = Method::new(&SPECS[54]);
     pub const ClaimsRefresh: Method = Method::new(&SPECS[55]);
     pub const ReportNamedBy: Method = Method::new(&SPECS[56]);
+    pub const Decisions: Method = Method::new(&SPECS[57]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 57] = [
+    pub const ALL: [Method; 58] = [
         Self::Hello,
         Self::Snapshot,
         Self::List,
@@ -335,6 +339,7 @@ impl Calls {
         Self::Chapters,
         Self::ClaimsRefresh,
         Self::ReportNamedBy,
+        Self::Decisions,
     ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.
@@ -394,6 +399,6 @@ mod table_tests {
             assert_eq!(Calls::parse(m.as_str()), Some(m));
             assert!(m.reply_kind().starts_with("tasks."), "{}", m.as_str());
         }
-        assert_eq!(Calls::ALL.len(), 57);
+        assert_eq!(Calls::ALL.len(), 58);
     }
 }

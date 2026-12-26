@@ -1491,6 +1491,7 @@ const de: Record<MainKey, string> = {
   'about.report.expected': 'Was war erwartet:',
   'about.report.steps': 'Schritte, um es zu sehen:',
   'nav.abnahme': 'Abnahme',
+  'nav.decisions': 'Entscheidungen',
   'abnahme.none': 'Kein Live-Check wartet auf Abnahme.',
   'abnahme.progress': '{ticked} von {total} abgehakt',
   'abnahme.judge': 'Zu beurteilen',

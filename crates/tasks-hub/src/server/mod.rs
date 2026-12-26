@@ -506,6 +506,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("learn_evidence"), get(self::learn::learn_evidence))
         .route(&r("learn_history"), get(self::learn::learn_history))
         .route(&r("competences"), get(self::learn::competences))
+        .route(&r("decisions"), get(self::learn::decisions))
         .route(
             &r("meeting_parse"),
             post(self::meetings::meeting_parse).layer(DefaultBodyLimit::max(small)),

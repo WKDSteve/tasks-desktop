@@ -840,6 +840,15 @@ export class FakeHub {
   learnHistory(query: unknown = {}) {
     return this.learnRead('learn_history', query);
   }
+  /** The answer of `decisions`: a document, or a function of the question. */
+  decisionsDoc: unknown;
+  decisionsAsked: unknown[] = [];
+  async decisions(query: unknown = {}) {
+    this.decisionsAsked.push(query);
+    const doc = this.decisionsDoc;
+    if (doc === undefined) throw new ApiError(400, 'not_supported', 'decisions is not faked here');
+    return (typeof doc === 'function' ? (doc as (q: unknown) => unknown)(query) : doc) as never;
+  }
   competences(query: unknown = {}) {
     return this.learnRead('competences', query);
   }

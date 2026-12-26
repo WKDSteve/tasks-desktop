@@ -17,6 +17,7 @@ import type {
   CodePlaceResolved,
   CodePlacesDocument,
   Competences,
+  Decisions,
   ContactDocument,
   Contacts,
   ContactsExport,
@@ -121,6 +122,8 @@ export type Op =
   /** `renew`: only an own claim that still holds; it then ends the engine's default time (four hours) from now. */
   | { op: 'claim'; id: string; by: string; renew?: true }
   | { op: 'release'; id: string; by: string }
+  /** Answer a decision of a session (capability `decisions`); `if_match` is required, there is no inverse. */
+  | { op: 'decision_answer'; id: string; choice: { ok: true } | { option: number; text?: string } | { other: string }; follow?: string; if_match: string }
   /** A step of a task, or an item of a meeting's agenda (`section` `followups`: of its follow-ups). */
   | { op: 'tick_step'; id: string; n: number; done?: boolean; section?: 'agenda' | 'followups'; if_match?: string }
   /** Tick option `option` of a question (by its key), or take the answer back with `clear`. */
@@ -1765,6 +1768,12 @@ export class Hub extends HubClient<Snapshot> {
   /** The series of the learning figures over a window (capability `learn_history`). */
   learnHistory(query: LearnHistoryQuery = {}, signal?: AbortSignal): Promise<LearnHistory> {
     return this.json<LearnHistory>(`/api/tasks/learn_history${learnQuery(query)}`, signal ? { signal } : undefined);
+  }
+
+  /** The decisions of the sessions (capability `decisions`); `since` as the engine reads it (`30m`, `8h`, `2d`). */
+  decisions(query: { area?: string; since?: string } = {}, signal?: AbortSignal): Promise<Decisions> {
+    const params = new URLSearchParams(query).toString();
+    return this.json<Decisions>(`/api/tasks/decisions${params ? `?${params}` : ''}`, signal ? { signal } : undefined);
   }
 
   /** The fields of knowledge with their stages and the scale (capability `competences`). */
