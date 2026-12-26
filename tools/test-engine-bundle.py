@@ -218,6 +218,9 @@ def settled(text):
 
     def walk(value):
         if isinstance(value, dict):
+            # `engine.nvim` names the Neovim that answered: the bundle runs its own, the whole one that of the machine.
+            if isinstance(value.get("engine"), dict):
+                value = {**value, "engine": {k: v for k, v in value["engine"].items() if k != "nvim"}}
             return {k: walk(v) for k, v in value.items() if k not in MOVING}
         return [walk(v) for v in value] if isinstance(value, list) else value
 
