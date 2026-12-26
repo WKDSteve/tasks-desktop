@@ -995,7 +995,9 @@ export function createWebHub(deps: HubDeps): WebHub {
       case 'hello': {
         const r = await engine('hello');
         const told = r instanceof Response ? null : (JSON.parse(r.text) as { capabilities?: string[] }).capabilities ?? null;
-        const caps = told === null ? null : claimCapabilities(told, deps.claims?.() ?? 'unreadable');
+        // The engine keeps the decisions of sessions, this page has no route for them yet: without the capability the
+        // view is not offered.
+        const caps = told === null ? null : claimCapabilities(told.filter((c) => c !== 'decisions'), deps.claims?.() ?? 'unreadable');
         // The engine says hello for a folder whose marker file it refuses, and refuses every other question.
         const refused = !(r instanceof Response) && Boolean(parseMarker((JSON.parse(r.text) as { marker?: unknown }).marker)?.problem);
         return respond(
@@ -2112,6 +2114,8 @@ export const OPS_ALLOWED = [
   'milestone_new',
   'milestone_set',
   'history_record',
+  // the word of the person on a decision of a session (in the list as in the Rust hub; the view is not offered here)
+  'decision_answer',
   // a reservation under a name: in the list as in the Rust hub, refused by `ops` (this page does not read `.claims/`)
   'claim',
   'release',

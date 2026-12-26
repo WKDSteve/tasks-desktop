@@ -299,6 +299,9 @@ test('hello needs no session and says whether the engine answers', async () => {
   assert.deepEqual(await said('elsewhere'), ['list', 'ops', 'claims_elsewhere']);
   assert.deepEqual(await said('unreadable'), ['list', 'ops', 'claims_unreadable']);
   assert.deepEqual(await said(undefined), ['list', 'ops', 'claims_unreadable']);
+  // The decisions of sessions have no route here: the capability does not reach the page.
+  const kept = hub({ hello: '{"engine":{},"capabilities":["list","decisions","ops"]}' });
+  assert.deepEqual((await (await kept.get('hello')).json()).engine.capabilities, ['list', 'ops']);
   const down = hub({}, { hello: { code: 'internal', message: 'x' } });
   assert.deepEqual((await (await down.get('hello')).json()).engine, { ready: false, problem: 'engine_failed', capabilities: null });
 });
