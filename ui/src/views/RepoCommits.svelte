@@ -82,7 +82,7 @@
         <ul>
           {#each all as repo (repo.id)}
             <li>
-              <label><input type="checkbox" data-repo={repo.id} checked={!leftOut.has(repo.id)} onchange={(e) => count(repo.id, e.currentTarget.checked)} /> {repo.name}{#if 'times' in repo}: {repo.times.length}{/if}</label>
+              <label data-hint={w('hint.choose')}><input type="checkbox" data-repo={repo.id} checked={!leftOut.has(repo.id)} onchange={(e) => count(repo.id, e.currentTarget.checked)} /> {repo.name}{#if 'times' in repo}: {repo.times.length}{/if}</label>
             </li>
           {/each}
         </ul>
