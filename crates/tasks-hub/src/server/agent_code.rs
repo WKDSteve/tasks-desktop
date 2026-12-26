@@ -87,14 +87,10 @@ struct Looked {
 /// Whether the checkout in `folder` is one of the work whatever its folder is called: by the address of a remote (a
 /// clone), or by the repository it belongs to (a worktree). When git cannot be asked, the answer is yes. A folder without
 /// git has neither.
-pub(super) async fn of_work(tools: &dyn Tools, folder: &Path) -> bool {
-    let questions: [&[&str]; 2] = [
-        &["config", "--get-regexp", r"^remote\..*url$"],
-        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-    ];
-    for args in questions {
+async fn of_work(tools: &dyn Tools, folder: &Path) -> bool {
+    for args in repo_text::WORK_QUESTIONS {
         match tools.ask(Tool::Git, args, folder).await {
-            Ok(said) if said.stdout.to_ascii_lowercase().contains("tricentis") => return true,
+            Ok(said) if repo_text::names_the_work(&said.stdout) => return true,
             Ok(_) => {}
             Err(_) => return true,
         }

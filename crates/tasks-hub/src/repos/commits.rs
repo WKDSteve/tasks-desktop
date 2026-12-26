@@ -2,8 +2,9 @@
 //! the page. Read with `git log` of all local branches (each commit once), by the addresses git has for the person in
 //! that repo (`user.email`, and every `tasks.commitAuthor`). No message, path, name or address leaves the hub.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use super::status::{Silent, Status, Tool};
 
@@ -40,6 +41,73 @@ struct Key {
 
 #[derive(Default)]
 pub struct Cache(std::sync::Mutex<HashMap<Key, Times>>);
+
+/// What the repos of the tiles answered: those read, those that could not be read with a word for why, and how many
+/// of the work were left out.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Gathered {
+    pub repos: Vec<(String, String, Times)>,
+    pub failed: Vec<(String, String, &'static str)>,
+    pub work: u32,
+}
+
+/// Whether the repo in `folder` is one of the work (`crate::repo_text`). Asked through [`Status::ask`], so that many
+/// tiles share its few places; when git cannot be asked, the answer is yes. A folder that is gone is nobody's.
+async fn of_work(status: &Status, folder: &Path) -> bool {
+    if !folder.is_dir() {
+        return false;
+    }
+    if crate::repo_text::of_work(folder) {
+        return true;
+    }
+    for args in crate::repo_text::WORK_QUESTIONS {
+        match status.ask(Tool::Git, args, folder).await {
+            Ok(said) if crate::repo_text::names_the_work(&said.stdout) => return true,
+            Ok(_) => {}
+            Err(_) => return true,
+        }
+    }
+    false
+}
+
+/// [`times_of`] for every tile `(id, name, folder)`, by id. On a private machine (`workstation` false) a repo of the
+/// work is not read.
+pub async fn gather(
+    status: &Arc<Status>,
+    tiles: Vec<(String, String, PathBuf)>,
+    since: &str,
+    until: &str,
+    workstation: bool,
+) -> Gathered {
+    let mut asked = tokio::task::JoinSet::new();
+    for (id, name, folder) in tiles {
+        let status = Arc::clone(status);
+        let (since, until) = (since.to_owned(), until.to_owned());
+        asked.spawn(async move {
+            let read = if !workstation && of_work(&status, &folder).await {
+                Err("work")
+            } else {
+                times_of(&status, &folder, &since, &until).await
+            };
+            (id, name, read)
+        });
+    }
+    let mut read = BTreeMap::new();
+    while let Some(one) = asked.join_next().await {
+        if let Ok((id, name, times)) = one {
+            read.insert(id, (name, times));
+        }
+    }
+    let mut all = Gathered::default();
+    for (id, (name, times)) in read {
+        match times {
+            Ok(t) => all.repos.push((id, name, t)),
+            Err("work") => all.work += 1,
+            Err(why) => all.failed.push((id, name, why)),
+        }
+    }
+    all
+}
 
 /// A day `YYYY-MM-DD`: digits and dashes only, so it can stand in an argument.
 #[must_use]
@@ -165,7 +233,7 @@ mod tests {
     use std::process::Command;
     use std::sync::Arc;
 
-    use super::super::status::SystemTools;
+    use super::super::status::{Said, SystemTools, Tools};
     use super::*;
 
     fn git(folder: &Path, args: &[&str], date: &str) {
@@ -267,6 +335,48 @@ mod tests {
         );
         let said = times_of(&status, dir.path(), "2026-03-01", "2026-03-02").await;
         assert!(matches!(said, Err("not_a_repo" | "no_git")), "{said:?}");
+    }
+
+    /// Answers every question with nothing after a moment, and keeps how many were open at once.
+    #[derive(Default)]
+    struct Counting {
+        open: std::sync::atomic::AtomicUsize,
+        most: std::sync::atomic::AtomicUsize,
+    }
+
+    impl Tools for Counting {
+        fn ask<'a>(
+            &'a self,
+            _: Tool,
+            _: &'a [&'a str],
+            _: &'a Path,
+        ) -> appkit_hub::BoxFuture<'a, Result<Said, Silent>> {
+            use std::sync::atomic::Ordering::SeqCst;
+            Box::pin(async move {
+                self.most
+                    .fetch_max(self.open.fetch_add(1, SeqCst) + 1, SeqCst);
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                self.open.fetch_sub(1, SeqCst);
+                Ok(Said {
+                    code: Some(0),
+                    ..Said::default()
+                })
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn many_tiles_start_only_a_few_programs_at_a_time_the_work_question_too() {
+        let dir = hub_testkit::scratch::Scratch::new("commit-places");
+        let tools = Arc::new(Counting::default());
+        let status = Arc::new(Status::new(Arc::clone(&tools) as Arc<dyn Tools>));
+        let tiles = (0..12)
+            .map(|i| (format!("{i:08}"), format!("r{i}"), dir.path().to_owned()))
+            .collect();
+        let read = gather(&status, tiles, "2026-03-01", "2026-03-02", false).await;
+        assert_eq!(read.failed.len(), 12, "{read:?}");
+        let most = tools.most.load(std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(most, super::super::status::MAX_AT_ONCE, "at once: {most}");
     }
 
     #[test]

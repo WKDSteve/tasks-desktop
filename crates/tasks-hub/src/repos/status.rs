@@ -488,9 +488,9 @@ pub struct Status {
     rows: tokio::sync::Mutex<HashMap<PathBuf, Row>>,
     /// One look at a repo at a time: who looks holds the lock of its folder.
     looking: std::sync::Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
-    /// The jobs of failed runs that were read, by the id of the run (ids are GitHub's, one for each run anywhere).
     /// The times of the commits of a repo as last read (`crate::repos::commits`).
     pub(crate) commits: super::commits::Cache,
+    /// The jobs of failed runs that were read, by the id of the run (ids are GitHub's, one for each run anywhere).
     jobs: std::sync::Mutex<HashMap<u64, Vec<Job>>>,
     /// At most [`MAX_AT_ONCE`] programs at a time, for all repos together.
     running: tokio::sync::Semaphore,

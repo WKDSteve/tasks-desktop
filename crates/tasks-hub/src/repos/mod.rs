@@ -410,14 +410,6 @@ impl Store {
         Ok(())
     }
 
-    /// Add the repo in `folder` (already checked: absolute, local, there) as a tile of the group `group`, named `name`
-    /// or after its folder. A folder that is a repo already is placed again, not added twice; a repo the group holds
-    /// is not placed twice.
-    ///
-    /// # Errors
-    ///
-    /// [`Refused`]: no such group, a name that is not one, a limit, the file.
-    /// The folders that are a tile already.
     /// Every repo of the tiles as (id, name, folder).
     #[must_use]
     pub fn all(&self) -> Vec<(String, String, PathBuf)> {
@@ -428,12 +420,20 @@ impl Store {
             .collect()
     }
 
+    /// The folders that are a tile already.
     #[must_use]
     pub fn folders(&self) -> Vec<PathBuf> {
         let (file, _) = self.current();
         file.repos.into_values().map(|r| r.path).collect()
     }
 
+    /// Add the repo in `folder` (already checked: absolute, local, there) as a tile of the group `group`, named `name`
+    /// or after its folder. A folder that is a repo already is placed again, not added twice; a repo the group holds
+    /// is not placed twice.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`]: no such group, a name that is not one, a limit, the file.
     pub fn add(&self, folder: &Path, name: Option<&str>, group: &str) -> Result<(), Refused> {
         let _one = self
             .one

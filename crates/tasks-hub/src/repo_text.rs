@@ -236,6 +236,19 @@ pub fn place(root: &Path, area_repo: &str, one: &Named) -> Option<(String, Strin
         .then(|| (repo.to_owned(), file.to_owned()))
 }
 
+/// What `git` is asked to tell a repo of the work from its remotes (a clone) and the repository it belongs to (a
+/// worktree), for a folder whose name does not say it.
+pub const WORK_QUESTIONS: [&[&str]; 2] = [
+    &["config", "--get-regexp", r"^remote\..*url$"],
+    &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+];
+
+/// Whether an answer to [`WORK_QUESTIONS`] names the work.
+#[must_use]
+pub fn names_the_work(answer: &str) -> bool {
+    answer.to_ascii_lowercase().contains("tricentis")
+}
+
 /// Whether the repo in `folder` is one of the work by its name, as it is written or as the folder is really called
 /// (another spelling, a link). Its remotes are asked by the caller, who starts git.
 #[must_use]

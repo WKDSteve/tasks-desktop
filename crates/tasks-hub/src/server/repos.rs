@@ -289,43 +289,20 @@ pub(super) async fn repo_commits(
     }
     let workstation = std::env::var("NVIM_MACHINE_ROLE")
         .is_ok_and(|role| role.trim().eq_ignore_ascii_case("workstation"));
-    let mut asked = tokio::task::JoinSet::new();
-    for (id, name, folder) in store.all() {
-        let status = Arc::clone(&status);
-        let (since, until) = (since.clone(), until.clone());
-        asked.spawn(async move {
-            // A folder that is not there is said as that: git cannot say whose it is.
-            let work = !workstation
-                && folder.is_dir()
-                && (crate::repo_text::of_work(&folder)
-                    || super::agent_code::of_work(&*status.tools(), &folder).await);
-            let read = if work {
-                Err("work")
-            } else {
-                commits::times_of(&status, &folder, &since, &until).await
-            };
-            (id, name, read)
-        });
-    }
-    let mut read = BTreeMap::new();
-    while let Some(one) = asked.join_next().await {
-        if let Ok((id, name, times)) = one {
-            read.insert(id, (name, times));
-        }
-    }
-    let (mut repos, mut failed, mut work) = (Vec::new(), Vec::new(), 0_u32);
-    for (id, (name, times)) in read {
-        match times {
-            Ok(t) => repos.push(
-                json!({ "id": id, "name": name, "times": t.times, "truncated": t.truncated }),
-            ),
-            Err("work") => work += 1,
-            Err(why) => failed.push(json!({ "id": id, "name": name, "why": why })),
-        }
-    }
+    let read = commits::gather(&status, store.all(), &since, &until, workstation).await;
+    let repos: Vec<_> = read
+        .repos
+        .iter()
+        .map(|(id, name, t)| json!({ "id": id, "name": name, "times": t.times, "truncated": t.truncated }))
+        .collect();
+    let failed: Vec<_> = read
+        .failed
+        .iter()
+        .map(|(id, name, why)| json!({ "id": id, "name": name, "why": why }))
+        .collect();
     let doc = json!({
         "kind": "hub.commits", "since": since, "until": until,
-        "repos": repos, "skipped": { "work": work, "failed": failed },
+        "repos": repos, "skipped": { "work": read.work, "failed": failed },
     });
     json_response(StatusCode::OK, doc.to_string(), None)
 }
