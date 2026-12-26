@@ -358,6 +358,46 @@ describe('a place of a recording in the task of a learning point', () => {
     await vi.waitFor(() => expect(m.hub.mediaReads.at(-1)).toBe('path all/cli assets/videos/two.webm bytes=0-'));
   });
 
+  it('keeps the player and the typed chapters when the path is read again or the result is saved', async () => {
+    const d = pathWith(true);
+    const { m, page } = await show(null, d);
+    m.hub.mediaAnswers.set('assets/videos/ls.webm', new Blob(['0123'], { type: 'video/webm' }));
+    m.hub.chaptersDocs.set('all/cli', {
+      kind: 'tasks.chapters', rev: 'r', digest: 'd', id: 'all/cli', valid: true, problems: [],
+      recordings: [{ asset: 'assets/videos/ls.webm', file: 'y', etag: 'e', chapters: [{ start_ms: 0, title: 'Intro' }], problems: [] }],
+    });
+    const float = await openFloat(page, 'ls');
+    float.querySelector<HTMLButtonElement>('[data-part="aufgabe"] button[data-recording]')!.click();
+    const player = () => float.querySelector<HTMLDialogElement>('[data-video-float]');
+    await vi.waitFor(() => expect(float.querySelector('[data-chapters-edit]')).not.toBeNull());
+    float.querySelector<HTMLButtonElement>('[data-chapters-edit]')!.click();
+    await vi.waitFor(() => expect(float.querySelector('[data-chapter-form]')).not.toBeNull());
+
+    // the path read again, nothing in it changed
+    const read = m.hub.pathCalls.length;
+    const asked = m.hub.chaptersCalls.length;
+    m.app.writes += 1;
+    await vi.waitFor(() => expect(m.hub.pathCalls.length).toBeGreaterThan(read));
+    await settle();
+    expect(player()?.open).toBe(true);
+    expect(float.querySelector('[data-chapter-form]')).not.toBeNull();
+    // the chapters are asked once for the write, not once more for the player taken for another item
+    expect(m.hub.chaptersCalls.length).toBe(asked + 1);
+
+    // the result saved: the note of the point is another one, the point and its recording are the same
+    const saved = pathWith(true);
+    (saved.nodes as PathNode[])[0] = node(1, { key: 'ls', label: 'Üben: ls', note: `${NOTE}\n**Ergebnis:** total 12` });
+    m.hub.pathDocs.set('all/cli', saved);
+    type(float, 'total 12');
+    float.querySelector<HTMLButtonElement>('.actions button:not(.primary)')!.click();
+    await vi.waitFor(() => expect(sentOps(m)).toHaveLength(1));
+    await settle();
+    await vi.waitFor(() => expect(m.hub.pathCalls.length).toBeGreaterThan(read + 1));
+    await settle();
+    expect(player()?.open).toBe(true);
+    expect(float.querySelector('[data-chapter-form]')).not.toBeNull();
+  });
+
   it('stays its words in a path that is one file', async () => {
     const { m, page } = await show(null, pathWith(false));
     const float = await openFloat(page, 'ls');

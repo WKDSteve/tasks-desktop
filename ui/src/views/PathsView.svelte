@@ -1048,6 +1048,7 @@
               load={() => import('./PathExercise.svelte')}
               extra={{
                 owner: assetOwner,
+                point: idOf(node),
                 label: shownLabel(node),
                 note: node.note,
                 pointState: node.state,

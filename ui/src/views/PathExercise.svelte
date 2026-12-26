@@ -20,6 +20,7 @@
   let {
     app,
     owner = null,
+    point,
     label,
     note,
     pointState,
@@ -33,6 +34,8 @@
     app: App;
     /** The path the point is of, when it is a folder: a place of a recording in the texts plays a file of that folder. */
     owner?: string | null;
+    /** The name of the point in its path (`pointIds`): the same one for as long as this is the float of that point. */
+    point: string;
     /** The title of the point as shown. */
     label: string;
     /** The note of the point as the engine read it. */
@@ -76,10 +79,13 @@
     playerWanted = true;
     playing = askFor(playing, file, start);
   }
-  // Another point or another path: the recording asked for was of the one before.
+  // Another point or another path: the recording asked for was of the one before. The page hands a new set of props in on
+  // every read of the path, so the effect goes by derived values, which tell only of another one: a read of the path or a
+  // saved result (which changes the note) leaves the player and what is typed in it.
+  const recordingOwner = $derived(owner);
+  const spot = $derived(JSON.stringify([owner, point]));
   $effect(() => {
-    void owner;
-    void note;
+    void spot;
     untrack(() => (playing = null));
   });
 
@@ -185,12 +191,12 @@
     {/if}
     <button type="button" data-exercise-close onclick={() => dialog?.close()}>{w('ex.close')}</button>
   </div>
-  {#if owner !== null}
+  {#if recordingOwner !== null}
     <Lazy
       {app}
       load={() => import('./RecordingPlayer.svelte')}
       when={playerWanted}
-      extra={{ kind: 'path' as const, owner, place: playing, onclose: () => (playing = null) }}
+      extra={{ kind: 'path' as const, owner: recordingOwner, place: playing, onclose: () => (playing = null) }}
     />
   {/if}
 </dialog>
