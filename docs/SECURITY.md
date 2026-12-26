@@ -1414,6 +1414,11 @@ the id names is no longer what was asked for) gives `404 not_found` and nothing 
 guard matrix (`crates/hub-testkit/tests/it/devices.rs`)
 and against the real engine (`real_meetings.rs`).
 
+Nor does a phone write chapters through it. `chapters_set` is no operation of a device, and a file it would attach under
+a name the engine reads as chapters (`<name>.chapters.vtt`, whatever the case) is refused with `403 not_for_devices`
+before any byte is taken (`upload.rs`, `is_chapters_name`, on the cleaned name; tested in `devices.rs`). The PC may
+attach such a file.
+
 `meeting/ics` is a download (`Content-Disposition: attachment`, `text/calendar`, `nosniff`, a sandboxing CSP, not
 kept): nothing is mailed or sent. It follows the class of the meeting's area, read from the id, never from the page,
 fail closed: private and unclassified give `403 not_released`; `internal` gives no participant and its address to join

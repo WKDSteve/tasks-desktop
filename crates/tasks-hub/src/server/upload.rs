@@ -447,6 +447,15 @@ const KINDS: [&str; 6] = [
 ];
 
 /// The pictures a level of a learning path may name as its badge (`lernlevel.lua` of the engine).
+/// Would the engine read the (cleaned) `name` as the chapters of a recording (`<name>.chapters.vtt`)? Compared with the
+/// case folded both ways: a file system that ignores case (Windows, macOS) finds `X.Chapters.VTT` under that name, and
+/// macOS takes a long s for an `s`, which only the way over the capitals sees.
+fn is_chapters_name(name: &str) -> bool {
+    name.to_uppercase()
+        .to_lowercase()
+        .ends_with(".chapters.vtt")
+}
+
 const BADGES: &[&str] = &["png", "jpg", "jpeg", "webp", "svg"];
 
 /// The kind the page asked for: none, one of [`KINDS`], or `Err` for another word.
@@ -619,6 +628,14 @@ pub(super) async fn upload(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "unsupported_type",
             "the hub takes no file of this type here",
+        );
+    }
+    // Chapters are written on the PC only (`chapters_set` is no operation of a phone): nor as a file it attaches.
+    if device && is_chapters_name(&name) {
+        return error_body(
+            StatusCode::FORBIDDEN,
+            "not_for_devices",
+            "a phone does not write the chapters of a recording",
         );
     }
     let size = match single(&headers, &header::CONTENT_LENGTH) {

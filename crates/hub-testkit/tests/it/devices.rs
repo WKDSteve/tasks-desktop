@@ -1356,6 +1356,73 @@ async fn a_phone_uploads_to_a_task_and_only_a_photo_or_voice_note_to_a_meeting()
     }
 }
 
+/// The chapters of a recording are written on the PC only (`chapters_set` is no operation of a phone), so a phone does
+/// not attach a file the engine would read as them either, however its name is spelled; the PC does.
+#[tokio::test]
+async fn a_phone_does_not_upload_the_chapters_of_a_recording() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("phone-chapters").await;
+    let vault = r._dir.join("vault");
+    let (_, phone) = r.phone().await;
+    let pc = r.pc().await;
+    let upload = |token: String, name: &'static str, kind: &'static str| {
+        let origin = r.origin();
+        let auth = format!("Bearer {token}");
+        let port = r.server.addr().port();
+        async move {
+            let reply = hub_testkit::patient::request(
+                port,
+                "POST",
+                &format!("/api/tasks/upload?id=alpha.nvim/t1{kind}"),
+                &[
+                    ("Authorization", auth.as_str()),
+                    ("Origin", origin.as_str()),
+                    ("Content-Type", "application/octet-stream"),
+                    ("X-Upload-Name", name),
+                ],
+                b"WEBVTT\n".to_vec(),
+            )
+            .await
+            .unwrap();
+            let doc: Value = serde_json::from_str(&reply.body).unwrap_or(Value::Null);
+            (reply.status, doc)
+        }
+    };
+    for name in [
+        "weekly.chapters.vtt",
+        "Weekly.Chapters.VTT",
+        "weekly.chapters.vtt.",
+        "weekly.chapters.vtt%20",
+        "weekly..chapters..vtt",
+        "clips%5Cweekly.chapters.vtt",
+        // a long s: a file system that folds case (macOS) takes it for an `s`
+        "weekly.chapter%C5%BF.vtt",
+    ] {
+        for kind in ["", "&kind=transcript"] {
+            let (status, doc) = upload(phone.clone(), name, kind).await;
+            assert_eq!(
+                (status, doc["error"]["code"].clone()),
+                (403, json!("not_for_devices")),
+                "{name} {kind}: {doc}"
+            );
+        }
+    }
+    let taken = std::fs::read_dir(r._dir.join("uploads"))
+        .map(|d| d.count())
+        .unwrap_or(0);
+    assert_eq!(taken, 0, "a file was taken into the upload folder");
+    assert!(
+        !vault.join(".fake-exact").exists(),
+        "the engine was not asked"
+    );
+    // Another `.vtt` (the transcript of a call) goes from the phone, and the PC attaches the chapters as before.
+    let (status, doc) = upload(phone.clone(), "weekly.vtt", "&kind=transcript").await;
+    assert_eq!(status, 200, "{doc}");
+    let (status, doc) = upload(pc.clone(), "weekly.chapters.vtt", "").await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["results"][0]["ok"], json!(true), "{doc}");
+}
+
 /// A photo for an id that is no open task asks the engine whether it is a meeting; a refusal of that question (other than
 /// `not_found`) reaches the phone by its code alone, never with the engine's wording (which may name a file of the vault).
 #[tokio::test]
