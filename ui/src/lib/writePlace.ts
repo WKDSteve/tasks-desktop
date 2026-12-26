@@ -43,19 +43,19 @@ export function writePlaceIn(root: Element, skip: (el: Element) => boolean): Wri
 }
 
 /**
- * Puts `text` into the field at its caret (over what is selected), tells the page as typing does (`input`), and gives
- * the field the focus back with the caret behind the text. A blank is set before or after where the text would
+ * Puts `text` into the field at its caret, tells the page as typing does (`input`), and gives the field the focus back
+ * with the caret behind the text. Nothing is replaced: the field was left, so a selection in it is no longer seen, and
+ * the text goes behind it. A blank is set before or after where the text would
  * otherwise touch a word. False: the field takes no text any more, nothing was changed.
  */
 export function insertAtPlace(field: WriteField, text: string): boolean {
   if (!writable(field)) return false;
-  const from = field.selectionStart ?? field.value.length;
-  const to = field.selectionEnd ?? from;
-  const before = field.value.slice(0, from);
-  const after = field.value.slice(to);
+  const at = field.selectionEnd ?? field.value.length;
+  const before = field.value.slice(0, at);
+  const after = field.value.slice(at);
   const lead = before !== '' && !/\s$/.test(before) ? ' ' : '';
   const trail = after !== '' && !/^[\s.,;:!?)]/.test(after) ? ' ' : '';
-  field.setRangeText(lead + text + trail, from, to, 'end');
+  field.setRangeText(lead + text + trail, at, at, 'end');
   field.dispatchEvent(new Event('input', { bubbles: true }));
   field.focus();
   return true;
