@@ -226,3 +226,23 @@ test('the head of a list names no columns where its rows, beside a scroll bar, h
       .toBe(false);
   }
 });
+
+test('the column names of a list stand over their columns where the actions of a row stand below it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('tasks-desktop.row-actions', JSON.stringify({ shown: ['status', 'prio', 'move', 'finish'], always: true })));
+  await page.setViewportSize({ width: 700, height: 800 });
+  const letGo = await listWithLinksHeld(page);
+  letGo();
+  await expect(page.locator('.line .row-actions.always').first()).toBeVisible();
+  // A headless browser draws no scroll bar, so head and row have the same room; the box that marks a row is 3px off.
+  const columns = () =>
+    page.evaluate(() =>
+      ['.head .cols', 'button.row'].map((selector) => {
+        const grid = document.querySelector(selector)!;
+        const widths = getComputedStyle(grid).gridTemplateColumns.split(' ').map((w) => Math.round(Number.parseFloat(w)));
+        return [Math.round(grid.getBoundingClientRect().left), ...widths];
+      }),
+    );
+  const [head, row] = await columns();
+  expect(head!.length).toBe(4);
+  head!.forEach((value, i) => expect(Math.abs(value - row![i]!), `head ${head} against row ${row}`).toBeLessThanOrEqual(4));
+});

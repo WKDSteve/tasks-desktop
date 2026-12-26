@@ -476,6 +476,13 @@
     flex: none;
     display: inline-flex;
   }
+  /* The actions of a narrow row stand below it (RowActions.svelte): no room for them is kept beside the names. Asked of
+     the head (ListColumnsHead.svelte), and here so that it wins over the rule above. */
+  @container list-head (max-width: 53.25rem) {
+    .actions-space {
+      display: none;
+    }
+  }
   /* As high as the main area, and higher when its bars and a few rows do not fit in it (a short or narrow window, the
      more filters open): the main area scrolls then, the rows never shrink to nothing. */
   .list {

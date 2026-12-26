@@ -196,12 +196,6 @@
       display: none;
     }
   }
-  /* The actions of a narrow row stand below it (RowActions.svelte): no room for them is kept beside the names. */
-  @container list-head (max-width: 53.25rem) {
-    :global(.actions-space) {
-      display: none;
-    }
-  }
   .cell {
     position: relative;
     overflow: hidden;
