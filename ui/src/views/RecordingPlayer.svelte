@@ -212,7 +212,13 @@
     const writing = app.stillReadsChapterVault(written).then((still) =>
       still
         ? app.write([{ op: 'chapters_set', id, asset, chapters: { list }, ...(base === undefined ? {} : { if_match: base }) }], {
-            onAnswer: (said) => (conflict = said.results.some((r) => !r.ok && r.error?.code === 'conflict')),
+            onAnswer: (said) => {
+              conflict = said.results.some((r) => !r.ok && r.error?.code === 'conflict');
+              // The form says it itself. When it went meanwhile (the window shut, another recording), nothing would:
+              // the page says it, and names the recording.
+              if (conflict && !sent.shown) app.say('error', 'recording.chapters.refused', { file: recordingName(asset) });
+              return conflict;
+            },
           })
         : null,
     );
