@@ -9,7 +9,8 @@ that is there already (development) and says which commit that is. Then `pnpm in
 quarantine of tasks-mobile's pnpm-workspace.yaml applies) and `pnpm build`, and the result is copied to the output
 folder, which is emptied first. Every command is run with an argument list, never through a shell.
 
-With --shell it builds the page of the Android app instead: the commit of mobile/mobile.lock, `pnpm build:shell`, into
+With --shell it builds the page of the Android app instead: the commit of mobile/mobile.lock (which has to be on main
+of its repository, unless --source is given), `pnpm build:shell`, into
 mobile/dist-page/ (what mobile/tauri.conf.json embeds). The hub's page and its pin are not touched.
 
 Exit 0: built. Exit 1: a step failed (said on stderr). Exit 2: mobile.lock cannot be read.
@@ -94,6 +95,12 @@ def copy_page(dist, out):
     return copied
 
 
+def on_main(src, commit):
+    """Whether `commit` is part of the main branch of the clone's origin."""
+    asked = subprocess.run(["git", "merge-base", "--is-ancestor", commit, "origin/main"], cwd=src, capture_output=True)
+    return asked.returncode == 0
+
+
 def target(shell):
     """What is built: the lock file, the pnpm script, the folder of the result and the default output folder."""
     if shell:
@@ -128,6 +135,10 @@ def main(argv=None):
                 remove_tree(src)
             src.parent.mkdir(parents=True, exist_ok=True)
             run(["git", "clone", "--quiet", repo, str(src)], ROOT)
+            # The app is signed with what it builds: only a state that was landed goes into it.
+            if args.shell and not on_main(src, commit):
+                print(f"build-mobile: {commit} of mobile/mobile.lock is not on main of {repo}", file=sys.stderr)
+                return 1
             run(["git", "-c", "advice.detachedHead=false", "checkout", "--quiet", commit], src)
         run(["pnpm", "install", "--frozen-lockfile"], src)
         run(["pnpm", script], src)

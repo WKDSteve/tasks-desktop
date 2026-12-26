@@ -1,4 +1,5 @@
 import importlib.util
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -60,6 +61,25 @@ class RemoveTree(unittest.TestCase):
             os.chmod(pack, stat.S_IREAD)
             build_mobile.remove_tree(Path(d) / "clone")
             self.assertFalse((Path(d) / "clone").exists())
+
+
+class OnMain(unittest.TestCase):
+    def test_only_a_commit_of_main_counts(self):
+        with tempfile.TemporaryDirectory() as folder:
+
+            def git(*args):
+                base = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+                done = subprocess.run([*base, "-c", "core.hooksPath=none", *args], cwd=folder, check=True, capture_output=True, text=True)
+                return done.stdout.strip()
+
+            git("init", "--quiet")
+            git("commit", "--quiet", "--allow-empty", "-m", "landed")
+            landed = git("rev-parse", "HEAD")
+            git("update-ref", "refs/remotes/origin/main", landed)
+            git("commit", "--quiet", "--allow-empty", "-m", "not landed")
+            self.assertTrue(build_mobile.on_main(folder, landed))
+            self.assertFalse(build_mobile.on_main(folder, git("rev-parse", "HEAD")))
+            self.assertFalse(build_mobile.on_main(folder, "0" * 40))
 
 
 class CopyPage(unittest.TestCase):

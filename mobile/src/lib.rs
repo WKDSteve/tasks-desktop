@@ -189,17 +189,24 @@ fn state_of(hub: Option<String>, confirm: bool) -> PhoneState {
     }
 }
 
-/// The word of a failed `link_fetch`. The page sends a write again only when the request never left, and the bridge
-/// knows only a few words: a login that did not come about (so nothing was sent) is `not_allowed` there, where it would
-/// else read `failed`, which counts as sent.
+/// The word of a failed `link_fetch`. The page sends a write again only when the request never left. A login that did
+/// not come about sent nothing: an update or a refusal keeps its own word (the page says it), the rest is
+/// `not_allowed`, where it would else read `failed`, which counts as sent.
 fn fetch_failure(e: LinkError) -> Failure {
     match e {
-        LinkError::Refused { .. }
-        | LinkError::AppTooOld
-        | LinkError::HubTooOld
-        | LinkError::OtherApp
-        | LinkError::BadReply => failure("not_allowed"),
+        LinkError::OtherApp | LinkError::BadReply => failure("not_allowed"),
         LinkError::Sign(SignError::Gone | SignError::Failed(_)) => failure("not_allowed"),
+        other => Failure::from(other),
+    }
+}
+
+/// The word of a failed `link_trigger`. What ends before the start is sent is never "unknown whether it started": the
+/// kit gives these errors only for the login and the signature. A network error stays what it is.
+fn trigger_failure(e: LinkError) -> Failure {
+    match e {
+        LinkError::OtherApp | LinkError::BadReply | LinkError::Sign(SignError::Failed(_)) => {
+            failure("refused")
+        }
         other => Failure::from(other),
     }
 }
@@ -271,6 +278,8 @@ async fn phone_pair<R: Runtime>(
 ) -> Result<PhoneState, Failure> {
     let parsed = pair_link(&request.link).ok_or_else(|| failure("bad_link"))?;
     let login: Arc<dyn Signer> = Arc::new(DeviceKey::new(&app, LOGIN_KEY, false));
+    // Held to the end: a late refusal of the pairing before must not wipe what is made here.
+    let mut slot = shell.link.lock().await;
     // The trigger key needs a screen lock; without one the phone pairs all the same and starts nothing.
     let trigger = DeviceKey::new(&app, TRIGGER_KEY, true);
     let confirm: Option<Arc<dyn Signer>> = match trigger.public_key().await {
@@ -292,19 +301,30 @@ async fn phone_pair<R: Runtime>(
         .state_file
         .save(&paired)
         .map_err(|_| failure("failed"))?;
-    *shell.link.lock().await = Some(Arc::new(link));
-    if can_confirm {
-        std::fs::write(&shell.confirm_file, b"1").map_err(|_| failure("failed"))?;
+    *slot = Some(Arc::new(link));
+    let confirm = mark_confirm(&shell.confirm_file, can_confirm);
+    Ok(state_of(Some(paired.hub.clone()), confirm))
+}
+
+/// Keep that this phone can confirm a start. The pairing is stored by now: a mark that cannot be written costs the
+/// confirmation, it does not make the pairing fail.
+fn mark_confirm(file: &std::path::Path, can: bool) -> bool {
+    if can {
+        std::fs::write(file, b"1").is_ok()
     } else {
-        let _ = std::fs::remove_file(&shell.confirm_file);
+        let _ = std::fs::remove_file(file);
+        false
     }
-    Ok(state_of(Some(paired.hub.clone()), can_confirm))
 }
 
 /// Remove everything of the pairing from the phone (`MSEC-12`): the link, the pairing and both keys. What could not be
 /// removed is named.
-async fn wipe<R: Runtime>(app: &AppHandle<R>, shell: &Shell) -> Vec<&'static str> {
-    *shell.link.lock().await = None;
+async fn wipe<R: Runtime>(
+    app: &AppHandle<R>,
+    shell: &Shell,
+    slot: &mut Option<Arc<Link>>,
+) -> Vec<&'static str> {
+    *slot = None;
     let mut left = Vec::new();
     if shell.state_file.forget().is_err() {
         left.push("pairing");
@@ -315,7 +335,7 @@ async fn wipe<R: Runtime>(app: &AppHandle<R>, shell: &Shell) -> Vec<&'static str
         let app = app.clone();
         let removed = tauri::async_runtime::spawn_blocking(move || {
             let platform = app.state::<tauri_plugin_appkit::Platform<R>>();
-            platform.delete_key(LOGIN_KEY).is_ok() && platform.delete_key(TRIGGER_KEY).is_ok()
+            delete_both(|alias| platform.delete_key(alias).is_ok())
         })
         .await
         .unwrap_or(false);
@@ -328,12 +348,23 @@ async fn wipe<R: Runtime>(app: &AppHandle<R>, shell: &Shell) -> Vec<&'static str
     left
 }
 
+/// Both keys, the second also when the first could not be deleted.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+fn delete_both(delete: impl Fn(&'static str) -> bool) -> bool {
+    let mut all = true;
+    for alias in [LOGIN_KEY, TRIGGER_KEY] {
+        all &= delete(alias);
+    }
+    all
+}
+
 #[tauri::command]
 async fn phone_forget<R: Runtime>(
     app: AppHandle<R>,
     shell: State<'_, Shell>,
 ) -> Result<(), Failure> {
-    if wipe(&app, &shell).await.is_empty() {
+    let mut slot = shell.link.lock().await;
+    if wipe(&app, &shell, &mut slot).await.is_empty() {
         Ok(())
     } else {
         Err(failure("failed"))
@@ -341,17 +372,26 @@ async fn phone_forget<R: Runtime>(
 }
 
 /// The hub does not take this phone any more (revoked, or another hub answers): the phone forgets all of it and pairs
-/// again (`MSEC-12`). The failure is passed on for the page to say.
+/// again (`MSEC-12`). Only the pairing the request went by: an answer that comes late, after the phone was paired anew,
+/// takes nothing from the new one. The failure is passed on for the page to say.
 async fn refused<R: Runtime>(
     app: &AppHandle<R>,
     shell: &Shell,
+    used: &Arc<Link>,
     e: LinkError,
     word: fn(LinkError) -> Failure,
 ) -> Failure {
     if matches!(e, LinkError::Unpaired | LinkError::OtherHub) {
-        let _ = wipe(app, shell).await;
+        let mut slot = shell.link.lock().await;
+        if still_current(slot.as_ref(), used) {
+            let _ = wipe(app, shell, &mut slot).await;
+        }
     }
     word(e)
+}
+
+fn still_current<T>(slot: Option<&Arc<T>>, used: &Arc<T>) -> bool {
+    slot.is_some_and(|now| Arc::ptr_eq(now, used))
 }
 
 /// A request of the page (`appkit-ui/mobile`, `BridgeRequest`). `ifNoneMatch` is not passed on: nothing is kept here,
@@ -409,7 +449,7 @@ async fn link_fetch<R: Runtime>(
         .await
     {
         Ok(r) => r,
-        Err(e) => return Err(refused(&app, &shell, e, fetch_failure).await),
+        Err(e) => return Err(refused(&app, &shell, &link, e, fetch_failure).await),
     };
     answer(r.status, r.content_type, r.etag, r.body)
 }
@@ -429,7 +469,7 @@ async fn link_trigger<R: Runtime>(
     let link = link_of(&app, &shell).await?;
     let r = match link.trigger(&request.path, request.body.as_bytes()).await {
         Ok(r) => r,
-        Err(e) => return Err(refused(&app, &shell, e, Failure::from).await),
+        Err(e) => return Err(refused(&app, &shell, &link, e, trigger_failure).await),
     };
     answer(r.status, r.content_type, None, r.body)
 }
@@ -576,6 +616,49 @@ mod tests {
     }
 
     #[test]
+    fn a_late_refusal_is_only_for_the_pairing_it_asked_with() {
+        let used = Arc::new(1);
+        assert!(still_current(Some(&used), &used));
+        // Paired anew (also with the same PC) or forgotten since.
+        assert!(!still_current(Some(&Arc::new(1)), &used));
+        assert!(!still_current(None, &used));
+    }
+
+    #[test]
+    fn the_second_key_is_deleted_also_when_the_first_is_not() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let all = delete_both(|alias| {
+            asked.borrow_mut().push(alias);
+            alias != LOGIN_KEY
+        });
+        assert!(!all);
+        assert_eq!(*asked.borrow(), [LOGIN_KEY, TRIGGER_KEY]);
+    }
+
+    #[test]
+    fn a_confirm_mark_that_cannot_be_written_costs_the_confirmation_only() {
+        let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        // A folder cannot be written as a file.
+        assert!(!mark_confirm(here, true));
+    }
+
+    #[test]
+    fn a_start_that_was_never_sent_is_not_unknown() {
+        for e in [
+            LinkError::BadReply,
+            LinkError::OtherApp,
+            LinkError::Sign(SignError::Failed("failed")),
+        ] {
+            assert_eq!(trigger_failure(e.clone()).kind, "refused", "{e:?}");
+        }
+        assert_eq!(trigger_failure(LinkError::AppTooOld).kind, "app_too_old");
+        assert_eq!(
+            trigger_failure(LinkError::Net(NetError::AnswerLost)).kind,
+            "answer_lost"
+        );
+    }
+
+    #[test]
     fn the_android_side_reads_text_only_and_hands_out_no_files() {
         let clipboard = include_str!(
             "../gen/android/app/src/main/java/io/github/wkdsteve/tasks/ClipboardPlugin.kt"
@@ -589,16 +672,19 @@ mod tests {
 
     #[test]
     fn a_login_that_did_not_come_about_tells_the_page_that_nothing_was_sent() {
-        for e in [
-            LinkError::Refused {
-                status: 429,
-                code: "busy".into(),
-            },
-            LinkError::AppTooOld,
-            LinkError::HubTooOld,
-            LinkError::Sign(SignError::Gone),
+        for (e, word) in [
+            (
+                LinkError::Refused {
+                    status: 429,
+                    code: "busy".into(),
+                },
+                "refused",
+            ),
+            (LinkError::AppTooOld, "app_too_old"),
+            (LinkError::HubTooOld, "hub_too_old"),
+            (LinkError::Sign(SignError::Gone), "not_allowed"),
         ] {
-            assert_eq!(fetch_failure(e.clone()).kind, "not_allowed", "{e:?}");
+            assert_eq!(fetch_failure(e.clone()).kind, word, "{e:?}");
         }
         assert_eq!(
             fetch_failure(LinkError::Net(NetError::AnswerLost)).kind,
