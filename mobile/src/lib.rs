@@ -605,6 +605,7 @@ mod tests {
     fn the_routes_are_those_of_the_tasks_app() {
         let routes = routes();
         assert!(routes.allows("/api/tasks/next?actor=me"));
+        assert!(routes.allows("/api/tasks/work_order?area=garden&variant=default"));
         assert!(!routes.allows("/api/control/pair"));
         assert!(!routes.allows("/api/testing/fleet"));
     }
