@@ -118,10 +118,10 @@ pub struct Gathered {
 /// Whether the repository `folder` belongs to (that of a worktree) is one of the work (`crate::repo_text`). Asked
 /// through [`Status::ask`], so that many tiles share its few places; when git cannot be asked, the answer is yes.
 async fn home_of_work(status: &Status, folder: &Path) -> bool {
-    if let Some((at, work)) = held(&status.commits.homes).get(folder) {
-        if at.elapsed() < HOME_FOR {
-            return *work;
-        }
+    if let Some((at, work)) = held(&status.commits.homes).get(folder)
+        && at.elapsed() < HOME_FOR
+    {
+        return *work;
     }
     let [_, home] = crate::repo_text::WORK_QUESTIONS;
     let Ok(said) = status.ask(Tool::Git, home, folder).await else {
@@ -175,10 +175,10 @@ pub async fn gather(
         workstation,
         tiles: tiles.clone(),
     };
-    if let Some((at, known)) = held(&status.commits.answers).get(&question) {
-        if at.elapsed() < ANSWER_FOR {
-            return Arc::clone(known);
-        }
+    if let Some((at, known)) = held(&status.commits.answers).get(&question)
+        && at.elapsed() < ANSWER_FOR
+    {
+        return Arc::clone(known);
     }
     let mut asked = tokio::task::JoinSet::new();
     for (id, name, folder) in tiles {
