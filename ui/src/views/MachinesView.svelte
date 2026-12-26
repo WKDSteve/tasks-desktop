@@ -231,6 +231,14 @@
     margin: 0;
     font-size: 1.4rem;
   }
+  .link {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    cursor: pointer;
+    text-align: left;
+  }
   button:not(.link) {
     align-self: flex-start;
     min-height: 2rem;

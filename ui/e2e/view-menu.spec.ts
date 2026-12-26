@@ -84,7 +84,7 @@ test('View: the daily views and More, a view chosen in Review, its link and its 
   // The tab Review: its views are links to their places, and the view shown is named by the tab.
   await menuTab(page, 'Review').click();
   const check = page.getByRole('menu', { name: /^Review/ });
-  await expect(check.getByRole('menuitemradio').locator('.mb-text')).toHaveText(['Acceptance', 'Decisions', 'Overview', 'Areas', 'History', 'Figures', 'Finished']);
+  await expect(check.getByRole('menuitemradio').locator('.mb-text')).toHaveText(['Acceptance', 'Decisions', 'Overview', 'Areas', 'History', 'Figures', 'Machines', 'Finished']);
   await expect(check.getByRole('menuitemradio', { name: 'Finished' })).toHaveAttribute('href', /#view=done/);
   await check.getByRole('menuitemradio', { name: 'Overview' }).click();
   await expect(page).toHaveURL(/#view=stats/);
