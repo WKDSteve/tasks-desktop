@@ -318,6 +318,11 @@ async fn reports_and_report_pass_their_parameters_on() {
         let doc: Value = serde_json::from_str(&r.body).unwrap();
         assert_eq!(doc["kind"], "tasks.report", "{doc}");
         assert_eq!(doc["report"]["id"], id, "{doc}");
+        let r = get(&h, &format!("/api/tasks/report_named_by?id={id}"), &[]).await;
+        assert_eq!(r.status, 200, "{id}: {r:?}");
+        let doc: Value = serde_json::from_str(&r.body).unwrap();
+        assert_eq!(doc["kind"], "tasks.report_named_by", "{doc}");
+        assert_eq!(doc["id"], id, "{doc}");
     }
 }
 
@@ -660,6 +665,9 @@ async fn queries_that_are_not_plain_are_refused_before_the_engine() {
         "/api/tasks/report?id=ALL/ref/../x",
         "/api/tasks/report?id=ALL/ref/",
         "/api/tasks/report?id=ALL/x&id=ALL/y",
+        "/api/tasks/report_named_by",
+        "/api/tasks/report_named_by?id=ALL/../x",
+        "/api/tasks/report_named_by?id=ALL/x&id=ALL/y",
         "/api/tasks/rule",
         "/api/tasks/rule?id=abc-12",
         "/api/tasks/rule?id=ABC",

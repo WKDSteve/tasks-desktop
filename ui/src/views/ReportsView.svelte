@@ -23,6 +23,7 @@
   import { filterReports, NO_REPORT_FILTER, plainTitle, reportChoices, type ReportFilter } from '../lib/reportsList';
   import { isReportsKey, reportsText, type ReportsKey } from '../lib/reportsTexts';
   import { markHidden } from '../lib/text';
+  import ReportNamedBy from './ReportNamedBy.svelte';
 
   let { app, view }: { app: App; view: 'reports' | 'references' } = $props();
   const t = (key: Key | ReportsKey, params: Record<string, string | number> = {}) =>
@@ -288,6 +289,9 @@
               </li>
             {/each}
           </ul>
+        {/if}
+        {#if file === '' && app.canNamedBy}
+          <ReportNamedBy {app} id={doc.report.id} onreport={choose} />
         {/if}
       {/if}
     </article>

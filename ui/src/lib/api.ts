@@ -48,6 +48,7 @@ import type {
   ReleaseState,
   ClaimsRefresh,
   ReportDocument,
+  ReportNamedByDocument,
   Reports,
   Result,
   RuleDocument,
@@ -1554,6 +1555,12 @@ export class Hub extends HubClient<Snapshot> {
   report(id: string, signal?: AbortSignal): Promise<ReportDocument> {
     const path = `/api/tasks/report?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
     return this.json<ReportDocument>(path, signal ? { signal } : undefined);
+  }
+
+  /** The documents and open tasks whose text names one report or reference work (`tasks.report_named_by`). */
+  reportNamedBy(id: string, signal?: AbortSignal): Promise<ReportNamedByDocument> {
+    const path = `/api/tasks/report_named_by?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
+    return this.json<ReportNamedByDocument>(path, signal ? { signal } : undefined);
   }
 
   /**

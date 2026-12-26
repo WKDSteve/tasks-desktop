@@ -114,6 +114,7 @@ fn tasks_before(call: &Call<'_>) {
             | "contacts"
             | "reports"
             | "report"
+            | "report_named_by"
             | "finished"
             | "time_stats"
             | "time_by_path"
@@ -423,6 +424,14 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             doc["text_truncated"] = json!(false);
             doc["refs"] =
                 json!([{ "raw": "alpha.nvim/t1", "kind": "task", "target": "alpha.nvim/t1" }]);
+        }
+        "report_named_by" => {
+            doc["digest"] = json!("sha256:00000000000000af");
+            doc["id"] = params.get("id").cloned().unwrap_or(json!("alpha.nvim/x"));
+            doc["items"] =
+                json!([{ "kind": "task", "id": "alpha.nvim/t1", "title": "T1", "status": "open" }]);
+            doc["total"] = json!(1);
+            doc["incomplete"] = json!([]);
         }
         "code_places" => {
             doc["digest"] = json!("sha256:00000000000000ae");

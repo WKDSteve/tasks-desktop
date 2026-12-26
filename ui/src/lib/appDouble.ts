@@ -25,7 +25,7 @@ import type {
   ContactDocument,
   ContactsExport,
   ContactEntry,
-  Contacts, ReportDocument, ReportEntry, Reports, RuleDocument, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, TimeEntries, TimeEntryItem, TimeByPath, TimeGap, TimeStats, TimeTypes, TimeStatsPeriod, TimeSum, View, Views } from './contract';
+  Contacts, ReportDocument, ReportEntry, ReportNamedByDocument, Reports, RuleDocument, DonePreview, Groupings, MeetingDocument, MeetingEntry, MeetingParse, Meetings, Next, Result, Snapshot, TaskDocument, TaskEntry, TimeEntries, TimeEntryItem, TimeByPath, TimeGap, TimeStats, TimeTypes, TimeStatsPeriod, TimeSum, View, Views } from './contract';
 import { task } from './fixtures';
 import { HubPrefs } from './hubPrefs';
 import type { PrintSheet } from './export';
@@ -1286,6 +1286,14 @@ export class FakeHub {
     const items = this.reportItems.filter((r) => (query.area === undefined || r.area === query.area) && (query.kind === undefined || r.kind === query.kind));
     return { kind: 'tasks.reports', items, incomplete: [] } as unknown as Reports;
   }
+  namedBy = new Map<string, ReportNamedByDocument['items']>();
+  namedByAsked: string[] = [];
+  async reportNamedBy(id: string): Promise<ReportNamedByDocument> {
+    this.namedByAsked.push(id);
+    const items = this.namedBy.get(id) ?? [];
+    return { kind: 'tasks.report_named_by', id, items, total: items.length, incomplete: [] } as unknown as ReportNamedByDocument;
+  }
+
   async report(id: string): Promise<ReportDocument> {
     this.reportReads.push(id);
     const report = this.reportItems.find((r) => r.id === id);

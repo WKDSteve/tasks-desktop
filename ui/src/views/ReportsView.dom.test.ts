@@ -399,3 +399,44 @@ describe('the tab Documents', () => {
     expect(root.querySelector('[data-report-text]')).toBeNull();
   });
 });
+
+describe('what names a document', () => {
+  const task_ = (n: number) => ({ kind: 'task' as const, id: `pub/t${n}`, title: `Task ${n}`, status: 'open' });
+  const doc_ = { kind: 'report' as const, id: OLDER.id, title: 'Analyse', date: '2026-10-30' };
+
+  async function open(items: unknown[], capabilities = ['reports', 'report', 'report_named_by']): Promise<[Made, HTMLElement]> {
+    const m = await boot();
+    m.hub.capabilities = capabilities;
+    await m.app.start(null);
+    m.hub.namedBy.set(SPIKE.id, items as never);
+    const root = await show(m, 'reports');
+    m.app.openReport(SPIKE.id);
+    await settle();
+    return [m, root];
+  }
+
+  it('lists the documents and tasks under the text, the first ones at once and the rest on request', async () => {
+    const [, root] = await open([doc_, ...Array.from({ length: 9 }, (_, i) => task_(i))]);
+    const box = root.querySelector('[data-report-named-by]')!;
+    expect(box.querySelector('h3')!.textContent).toContain('10');
+    expect(box.querySelectorAll(':scope > ul a').length).toBe(8);
+    expect(box.querySelectorAll('[data-named-by-more] a').length).toBe(2);
+    expect(box.querySelector<HTMLAnchorElement>(`a[data-named-by="${OLDER.id}"]`)!.getAttribute('href')).toContain('#view=reports&report=');
+    expect(box.textContent).toContain('2026-10-30');
+  });
+
+  it('opens a document in the reader by a plain click, and asks again for that one', async () => {
+    const [m, root] = await open([doc_]);
+    root.querySelector<HTMLAnchorElement>(`a[data-named-by="${OLDER.id}"]`)!.click();
+    await settle();
+    expect(root.querySelector('[data-report-text]')!.getAttribute('data-report-text')).toBe(OLDER.id);
+    expect(m.hub.namedByAsked).toContain(OLDER.id);
+    expect(root.querySelector('[data-report-named-by]')!.textContent).toMatch(/No document and no open task|Kein Dokument und keine offene Task/);
+  });
+
+  it('is not asked of an engine that cannot say it', async () => {
+    const [m, root] = await open([doc_], ['reports', 'report']);
+    expect(root.querySelector('[data-report-named-by]')).toBeNull();
+    expect(m.hub.namedByAsked).toEqual([]);
+  });
+});

@@ -51,6 +51,7 @@ import { cacheableClass, cacheableList, type CachedList, type ListStore } from '
 import type {
   Activity,
   ReportDocument,
+  ReportNamedByDocument,
   RuleDocument,
   Reports,
   ContactDocument,
@@ -3245,6 +3246,16 @@ export class App {
 
   private readContactsOf(refused: readonly Conflict[]): void {
     if (refused.some((c) => c.op.op === 'contact_set')) void import('./contactConflicts').then((m) => m.readContactsOf(this, refused));
+  }
+
+  /** The engine says who names a document: the reader shows it under the text. */
+  get canNamedBy(): boolean {
+    return this.capabilities?.includes('report_named_by') === true;
+  }
+
+  /** The documents and open tasks that name the report or reference work `id` (`tasks.report_named_by`). */
+  readNamedBy(id: string, signal?: AbortSignal): Promise<ReportNamedByDocument> {
+    return this.env.hub.reportNamedBy(id, signal);
   }
 
   /** One contact with its text and its notes. */

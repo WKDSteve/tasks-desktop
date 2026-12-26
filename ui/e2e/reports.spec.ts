@@ -526,3 +526,29 @@ test('Options: the mail account of the hub opens with its fields and a password 
   await expect(dialog).toBeHidden();
   expect(problems).toEqual([]);
 });
+
+test('Reports: under a document stand the reports and the open tasks that name it', async ({ page }) => {
+  write();
+  const slug = 'e2e-rep-names';
+  const task = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${slug}.md`);
+  writeFileSync(
+    task,
+    ['---', 'title: E2e rep names', 'status: open', 'created: 2026-11-20', 'updated: 2026-11-20', '---', '', `See \`lib.nvim/${OLDER}\`.`, ''].join('\n'),
+  );
+  try {
+    const problems = await pair(page, `/#view=reports&report=lib.nvim/${OLDER}`);
+    const reader = page.locator('[data-report-reader]');
+    const named = reader.locator('[data-report-named-by]');
+    await expect(named.locator('a[data-named-by]')).toHaveText(['E2e rep spike', 'E2e rep names']);
+    await expectAccessible(page, 'what names a report');
+    // a document opens in the reader; a task, as a task named in the text, in its float over the list
+    await named.locator(`a[data-named-by="lib.nvim/${SPIKE}"]`).click();
+    await expect(reader.locator('[data-report-text]')).toContainText('The task');
+    await reader.locator('[data-report-back]').click();
+    await named.locator(`a[data-named-by="lib.nvim/${slug}"]`).click();
+    await expect(page.getByRole('dialog', { name: 'Task' }).getByRole('textbox').first()).toHaveValue('E2e rep names');
+    expect(problems).toEqual([]);
+  } finally {
+    removeFile(task);
+  }
+});

@@ -337,7 +337,8 @@ without its id; a point is ticked with `node_set`), the next learning steps and
 the series of the learning figures for its page Lernen (`learn_next`, `learn_history`, asked of the engine for the
 released areas alone and cut), the meetings (`meetings`,
 `meeting`, cut by the class of their area; a line of the minutes is written with `meeting_capture`), the reports and
-reference works of the released areas (`reports`, `report`, without files, rules, commits and references into another
+reference works of the released areas (`reports`, `report`, `report_named_by` with released documents and tasks
+alone, without files, rules, commits and references into another
 area) and the milestone a notice names (`milestone`, its released members by name, any other as `hidden` with its state; its `## Verlauf` stays
 on the PC). Everything else, the choice of vault among it, answers a phone `403 not_for_devices`.
 
@@ -619,7 +620,9 @@ and text (`&rule=<ID>` in the link; Escape or Back closes it) and a file in the 
 (`&file=<path>` in the link; *Back to the text* or Back closes it); a middle click or Ctrl+click opens the link in a new
 tab. A bar stays above the text while it scrolls: **Contents** lists the headings, each a jump, and *Find in the text*
 marks the hits in the open document with their number (Enter goes to the next one, Shift+Enter to the one before, Escape
-clears the field). The files of the folders beside a report are listed below it and open the same way. The file view shows a file by
+clears the field). The files of the folders beside a report are listed below it and open the same way. Under them, **Named by** lists the
+other documents and the open tasks whose text names this one (finished tasks are not searched; there only when the
+engine serves `report_named_by`). The file view shows a file by
 its kind (the module of appkit-ui): a CSV or TSV as a table with a switch to its raw text, JSON, YAML, TOML, INI, Lua
 and log lines coloured, other text plain with line numbers (only the first 512 kB, with a note), markdown in the reader,
 a picture. A PDF or an HTML file is only a link into a new tab: the PDF as it is, the HTML behind a first line of its

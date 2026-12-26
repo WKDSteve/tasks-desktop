@@ -227,6 +227,7 @@ test('the edge cases of a real vault answer as nvim does, for every read method 
   const documents = JSON.parse(e.call('reports', null, { root: ROOT }).text).items ?? [];
   assert.ok(documents.length >= 5, `the reports of the edge vault are read: ${documents.length}`);
   for (const item of documents) check('report', JSON.stringify({ id: item.id }));
+  for (const item of documents) check('report_named_by', JSON.stringify({ id: item.id }));
   // the web engine reads commit-links.json of the vault too: the commit of the spike carries its address
   const spike = JSON.parse(e.call('report', JSON.stringify({ params: { id: 'edge.nvim/2026-01-05_spike' } }), { root: ROOT }).text);
   const commit = (spike.refs ?? []).find((r) => r.kind === 'commit');

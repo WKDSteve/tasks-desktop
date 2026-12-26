@@ -633,6 +633,33 @@ pub(crate) fn report(classes: &AreaPolicy, doc: &Value) -> Option<Value> {
     Some(Value::Object(out))
 }
 
+/// `tasks.report_named_by` for a phone: the documents and tasks of released areas that name the document. `total` counts
+/// those, so it says nothing of the others; `partial` that a folder could not be read, not which one.
+pub(crate) fn report_named_by(classes: &AreaPolicy, doc: &Value) -> Value {
+    let mut out = copy(doc, HEAD_FIELDS);
+    if let Some(id) = doc.get("id") {
+        out.insert("id".to_owned(), id.clone());
+    }
+    let items: Vec<Value> = doc["items"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter(|item| {
+            item["id"]
+                .as_str()
+                .is_some_and(|id| released_id(classes, id))
+        })
+        .map(|item| Value::Object(copy(item, &["kind", "id", "title", "date", "status"])))
+        .collect();
+    out.insert("total".to_owned(), Value::from(items.len()));
+    out.insert("items".to_owned(), Value::Array(items));
+    let partial = doc["incomplete"]
+        .as_array()
+        .is_some_and(|list| !list.is_empty());
+    out.insert("partial".to_owned(), Value::Bool(partial));
+    Value::Object(out)
+}
+
 /// `tasks.donepreview` for a phone, or `None` when the task is not of a released area. What finishing it frees is told
 /// only for released areas; a plan or project it closes only when every area of it is released (the snapshot of the
 /// phone names those).
@@ -1733,6 +1760,32 @@ mod tests {
             ),
         ]))
         .unwrap()
+    }
+
+    #[test]
+    fn a_phone_is_told_only_the_released_areas_that_name_a_document() {
+        let doc = json!({
+            "schema": "tasks-export/1", "kind": "tasks.report_named_by", "id": "pub/2026-01-01_x",
+            "items": [
+                { "kind": "report", "id": "secret/2026-01-02_y", "title": "Secret report", "date": "2026-01-02" },
+                { "kind": "reference", "id": "open/ref/status", "title": "Status", "file": "x" },
+                { "kind": "task", "id": "secret/t", "title": "Secret task", "status": "open" },
+                { "kind": "task", "id": "pub/t", "title": "Task", "status": "doing" },
+            ],
+            "total": 900,
+            "incomplete": ["secret/ROADMAP/tasks"],
+        });
+        let cut = report_named_by(&classes(), &doc);
+        assert_eq!(
+            cut["items"],
+            json!([
+                { "kind": "reference", "id": "open/ref/status", "title": "Status" },
+                { "kind": "task", "id": "pub/t", "title": "Task", "status": "doing" },
+            ])
+        );
+        assert_eq!(cut["total"], 2);
+        assert_eq!(cut["partial"], true);
+        assert!(!cut.to_string().contains("secret"), "{cut}");
     }
 
     /// A next point to learn reaches a phone with `needs_result` (an exercise learned with a result): the page offers

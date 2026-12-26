@@ -1810,6 +1810,47 @@ pub(super) async fn report(
     }
 }
 
+/// `GET /api/tasks/report_named_by?id=<area>/<name>`: the documents and open tasks whose text names one report or
+/// reference work (capability `report_named_by`). A phone asks for one of a released area and gets the names of released
+/// areas (`device_cut::report_named_by`).
+pub(super) async fn report_named_by(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    let device = is_device(caller.as_deref());
+    let params = match parse_query(query.as_deref(), &["id"]) {
+        Ok(p) => p,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
+    };
+    let Some(id) = params.get("id").filter(|id| valid_report_id(id)) else {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_query",
+            "id must be <area>/<name>",
+        );
+    };
+    if device && !device_cut::released_id(&st.rt().classes, id) {
+        return not_found();
+    }
+    match ask_as(
+        &st,
+        device,
+        Calls::ReportNamedBy,
+        Some(&json!({ "id": id })),
+    )
+    .await
+    {
+        Ok(reply) if device => {
+            let doc = serde_json::from_str::<serde_json::Value>(&reply.text).unwrap_or_default();
+            let cut = device_cut::report_named_by(&st.rt().classes, &doc);
+            json_response(StatusCode::OK, cut.to_string(), None)
+        }
+        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
+        Err(response) => response,
+    }
+}
+
 /// A rule id as the engine takes it (`ABC-12`: capital letters, a dash, digits; at most 100 bytes). Checked here so a
 /// request that cannot be one never reaches the engine.
 pub(super) fn valid_rule_id(id: &str) -> bool {
@@ -4273,9 +4314,11 @@ pub(super) fn guard_rules() -> GuardRules {
     .with_device_route(crate::IDENTITY.route("checklists"), Level::Read)
     .with_device_route(crate::IDENTITY.route("checklist"), Level::Read)
     // The reports and reference works of the released areas, cut for a phone (`device_cut::reports`,
-    // `device_cut::report`): the list and the reader, not the files beside a report nor the rules.
+    // `device_cut::report`): the list and the reader, who names a document (`device_cut::report_named_by`), not the
+    // files beside a report nor the rules.
     .with_device_route(crate::IDENTITY.route("reports"), Level::Read)
     .with_device_route(crate::IDENTITY.route("report"), Level::Read)
+    .with_device_route(crate::IDENTITY.route("report_named_by"), Level::Read)
     // The milestone a notice `milestone` names, of a released area, cut (`device_cut::milestone`).
     .with_device_route(crate::IDENTITY.route("milestone"), Level::Read)
     // The page Lernen of the phone: the next steps and the series of the released areas (`learn::read_for`).

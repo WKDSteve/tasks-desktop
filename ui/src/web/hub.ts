@@ -1258,6 +1258,14 @@ export function createWebHub(deps: HubDeps): WebHub {
         if (id === undefined || !validReportId(id)) return errorBody(400, 'bad_query', 'id must be <area>/<name>');
         return passOn('report', { id });
       }
+      case 'report_named_by': {
+        // who names one document (capability `report_named_by`): the id as the hub judges it
+        const q = parseQuery(query, ['id']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const id = q.get('id');
+        if (id === undefined || !validReportId(id)) return errorBody(400, 'bad_query', 'id must be <area>/<name>');
+        return passOn('report_named_by', { id });
+      }
       case 'report_file': {
         // A file a report names (`GET /api/tasks/report_file` of the hub): the engine's report says which files are
         // its own; the file is read from the folder itself, sealed, an HTML file as plain text.

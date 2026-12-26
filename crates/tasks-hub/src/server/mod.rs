@@ -426,6 +426,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("activity"), get(activity))
         .route(&r("reports"), get(reports))
         .route(&r("report"), get(report))
+        .route(&r("report_named_by"), get(report_named_by))
         // The files a report names (the folders beside it, its links to files), for the file view.
         .route(&r("report_file"), get(self::report_files::report_file))
         // The places in code a task names, resolved by the engine (section "Betrifft" of the detail).
