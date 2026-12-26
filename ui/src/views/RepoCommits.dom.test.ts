@@ -67,6 +67,13 @@ describe('the commits of the repos of the tiles', () => {
     expect(sums.at(-1)).toEqual({ value: 1, atLeast: false });
   });
 
+  it('says in the list why a repo has no number: one with no address is not one with no commits', async () => {
+    const { root } = await show({ ...DOC, skipped: { work: 0, failed: [{ id: 'dddddddd', name: 'quiet', why: 'no_author' }] } });
+    const said = (id: string) => root.querySelector(`input[data-repo="${id}"]`)!.parentElement!.textContent.trim();
+    expect(said('dddddddd')).toBe('quiet: no address set');
+    expect(said('aaaaaaaa')).toBe('lib: 3');
+  });
+
   it('writes the number of the span before apart from the one of this span', async () => {
     const { root } = await show(DOC, { since: '2026-02-22', until: '2026-02-28' });
     expect(root.querySelector('[data-repo-commits-figure]')!.textContent).toContain('Commits in the repos · before ≥ 4');

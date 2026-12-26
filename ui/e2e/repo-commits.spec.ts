@@ -60,6 +60,16 @@ test('the statistics count the commits of the person in the repos of the tiles',
     await expect(commits).toContainText('Your commits on all local branches');
     await commits.getByText('Choose repos').click();
     await expect(commits.getByLabel('counted: 2')).toBeChecked();
+    // The box and its text stand on one line, middle to middle.
+    const apart = await commits.locator('li label').first().evaluate((label) => {
+      const box = label.querySelector('input')!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      range.setStartAfter(label.querySelector('input')!);
+      const text = range.getBoundingClientRect();
+      return Math.abs(box.top + box.height / 2 - (text.top + text.height / 2));
+    });
+    expect(apart).toBeLessThan(2);
     await expectAccessible(page, 'the commits of the repos');
   } finally {
     const now = (await hub(page, '/api/tasks/repos')) as unknown as { rev: string };

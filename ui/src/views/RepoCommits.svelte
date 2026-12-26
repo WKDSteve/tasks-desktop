@@ -86,7 +86,7 @@
         <ul>
           {#each all as repo (repo.id)}
             <li>
-              <label data-hint={w('hint.choose')}><input type="checkbox" data-repo={repo.id} checked={!leftOut.has(repo.id)} onchange={(e) => count(repo.id, e.currentTarget.checked)} /> {repo.name}{#if 'times' in repo}: {repo.times.length}{/if}</label>
+              <label data-hint={w('hint.choose')}><input type="checkbox" data-repo={repo.id} checked={!leftOut.has(repo.id)} onchange={(e) => count(repo.id, e.currentTarget.checked)} /> {repo.name}: {'times' in repo ? repo.times.length : why(repo.why)}</label>
             </li>
           {/each}
         </ul>
@@ -110,6 +110,11 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.2rem 1rem;
+  }
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
   }
   summary {
     cursor: pointer;
