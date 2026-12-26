@@ -213,7 +213,7 @@ commands:
                                           by area, newest first: id, day, kind, title (tasks.reports)
   report <area>/<name> [--format=json]    the text of a report and the references in it that lead somewhere: tasks
                                           (open or finished), reports, files of the vault, commits, rules (tasks.report)
-  report-named-by <area>/<name> [--format=json]
+  report-named-by <area>/<name> [--finished] [--format=json]
                                           the documents and open tasks whose text names a report: kind, id, day or
                                           status, title (tasks.report_named_by)
   rule <ID> [--format=json]               a rule of the rules-vault (setting reports.rules_vault or $RULES_VAULT) by
