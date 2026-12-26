@@ -39,7 +39,7 @@ The ways:
 
 What the hub does **not** start any more: `taskkill.exe` (`stop` asks the hub over its control
 route and ends it with `TerminateProcess` only when it does not answer), `reg.exe` (the login
-entry and the uninstall entry go through the registry API), `icacls.exe` (the rights of the
+entry is a link in the Startup folder; the uninstall entry and an old `Run` value go through the registry API), `icacls.exe` (the rights of the
 control secret go through the security API), `wscript.exe` or `cmd.exe` (the hub starts itself),
 `explorer.exe` (a folder is shown through the shell).
 

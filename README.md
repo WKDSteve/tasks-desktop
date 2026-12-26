@@ -88,7 +88,7 @@ tasks-hub install [--autostart] [--shortcut] [--open] [--no-path]
                                       tasks-desktop/bin in $XDG_DATA_HOME or ~/.local/share),
                                       so a build in the repository does not fight the running hub
                                       for the file; --autostart and --shortcut register that copy
-                                      (Windows: registry and desktop link; Linux: an autostart
+                                      (Windows: Startup-folder link, registry and desktop link; Linux: an autostart
                                       entry and a launcher; macOS: a launch agent). Build with
                                       `cargo build --release` first (about 3.9 MB: full LTO,
                                       stripped).
