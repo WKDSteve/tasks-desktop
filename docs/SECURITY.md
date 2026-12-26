@@ -1030,6 +1030,10 @@ A repository of the work (the same test as for the files of repositories below) 
 (`NVIM_MACHINE_ROLE` is not `workstation`): commit times show working hours. The answer only says how many were left
 out. A paired phone does not reach the route.
 
+The sessions of the statistics take the same times (`GET /api/tasks/activity?by=session&repos=1`, without an area):
+the hub hands the engine the numbers only, the newest 20000, without the repository of the vault itself (its commits are
+read by the engine already). The route is not one of a paired device.
+
 ## The state of a repository (`GET /api/tasks/repos/status`)
 
 The view *Repo status* shows, for each repo of the tiles, its checkout and the CI of its newest pushed commit. The page

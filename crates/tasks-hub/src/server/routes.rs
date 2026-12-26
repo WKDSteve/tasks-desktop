@@ -1664,10 +1664,16 @@ async fn held_finished(
 /// `commits=1` asks for the commits per row and in the sum too (capability `activity_commits`). A read the
 /// page asks once per filter and window and then plays back (the time travel of the timeline); the counting is the
 /// engine's, which also checks the days, `by`, the range of `gap` and the number of rows.
+///
+/// `repos=1` (with `by=session`, without an area; capability `activity_extra_commits`): the commit times of the repos of
+/// the tiles go with the question, without the repos `out` names, and the answer says in `repo_commits.cut` whether
+/// commits are missing.
 pub(super) async fn activity(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
     let params = match parse_query(
         query.as_deref(),
-        &["area", "since", "until", "by", "gap", "commits"],
+        &[
+            "area", "since", "until", "by", "gap", "commits", "repos", "out",
+        ],
     ) {
         Ok(p) => p,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
@@ -1701,9 +1707,52 @@ pub(super) async fn activity(State(st): State<Arc<Shared>>, RawQuery(query): Raw
         }
         Some(_) => return error_body(StatusCode::BAD_REQUEST, "bad_query", "commits is 1"),
     }
+    let mut cut = None;
+    match params.get("repos").map(String::as_str) {
+        None => {}
+        Some("1") => {
+            let (Some(since), Some(until)) = (params.get("since"), params.get("until")) else {
+                return error_body(
+                    StatusCode::BAD_REQUEST,
+                    "bad_query",
+                    "repos needs since and until",
+                );
+            };
+            // An area does not narrow commit times: with one, those of every repo would count in it.
+            if params.get("by").map(String::as_str) != Some("session")
+                || params.contains_key("area")
+                || !crate::repos::commits::is_day(since)
+                || !crate::repos::commits::is_day(until)
+                || since > until
+            {
+                return error_body(
+                    StatusCode::BAD_REQUEST,
+                    "bad_query",
+                    "repos is for sessions of days, without an area",
+                );
+            }
+            let out = params.get("out").map_or("", String::as_str);
+            if let Some((times, missing)) =
+                super::repos::session_commit_times(&st, since, until, out).await
+            {
+                request.insert("commit_times".to_owned(), json!(times));
+                cut = Some(missing);
+            }
+        }
+        Some(_) => return error_body(StatusCode::BAD_REQUEST, "bad_query", "repos is 1"),
+    }
     let request = serde_json::Value::Object(request);
     match ask(&st, Calls::Activity, Some(&request)).await {
-        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
+        Ok(reply) => {
+            let text = match (cut, serde_json::from_str::<serde_json::Value>(&reply.text)) {
+                (Some(cut), Ok(mut doc)) if doc.is_object() => {
+                    doc["repo_commits"] = json!({ "cut": cut });
+                    doc.to_string()
+                }
+                _ => reply.text,
+            };
+            json_response(StatusCode::OK, text, None)
+        }
         Err(response) => response,
     }
 }

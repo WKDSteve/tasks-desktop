@@ -19,6 +19,8 @@
   import type { CardTable } from '../lib/statsExport';
   import DayProbe from './DayProbe.svelte';
   import RepoCommits from './RepoCommits.svelte';
+  import { repoCommitsWord } from './repoCommitsWords';
+  import { readLeftOut } from '../lib/repoCommits';
   import StatsCard from './StatsCard.svelte';
   import { activityWord, type ActivityWord } from './statsActivityWords';
 
@@ -37,11 +39,18 @@
   const rangeText = $derived(days.since === days.until ? days.since : `${days.since} – ${days.until}`);
   const away = $derived(!holdsDay(period, app.today));
   const withSessions = $derived(app.can('activity_sessions'));
+  // The sessions take the commits of the repos of the tiles too, where the engine can: not with an area, which would
+  // not narrow them.
+  let leftOut = $state.raw<ReadonlySet<string>>(readLeftOut());
+  // The page without a hub has no repos to read.
+  const canRepos = $derived(withSessions && app.machineActions && app.can('activity_extra_commits'));
 
   // Of the filter the engine takes one area (or one area group): several names count the whole vault, and the page
   // says so; the other parts of the filter (status, tags, a search) do not narrow what the engine counts from the files.
   const area = $derived(app.filter.areas.length > 0 ? app.finishedArea : undefined);
   const whole = $derived(app.filter.areas.length > 0 && area === undefined);
+  const withRepos = $derived(canRepos && area === undefined);
+  const out = $derived(withRepos ? [...leftOut].sort().join(',') : '');
   const narrowed = $derived(!whole && narrows({ ...app.filter, areas: [] }));
 
   function choose(next: Partial<ActivityPrefs>): void {
@@ -72,7 +81,7 @@
     /** The sum the period is compared with; null: nothing to compare with, or that answer failed (`missing`). */
     before: Activity | null;
     /** By session; null: not asked (no capability) or that answer failed (`missing`). */
-    sessions: Activity | null;
+    sessions: (Activity & { repo_commits?: { cut: boolean } }) | null;
     /** The answers that failed while the figures of the period came: said by name, the rest stands. */
     missing: { before: boolean; sessions: boolean };
   }
@@ -82,7 +91,7 @@
   let retries = $state(0);
   // what the answers are for; the state of the vault is a reason to ask again, not a part of what is shown
   const shownKey = $derived(`${days.since}|${days.until}|${ask.before?.since ?? ''}|${ask.before?.until ?? ''}|${ask.by}|${area ?? ''}|${withSessions ? prefs.gap : ''}`);
-  const askKey = $derived(`${shownKey}|${app.snapshot?.rev ?? ''}`);
+  const askKey = $derived(`${shownKey}|${app.snapshot?.rev ?? ''}|${withRepos}|${out}`);
 
   // Three questions for one choice, each answered on its own: the figures of the period, the sum they are compared
   // with, the sessions. A choice made meanwhile ends them (the signal), and an answer that comes all the same is
@@ -100,12 +109,14 @@
     const sessions = untrack(() => withSessions);
     // the commits of the period come with its sessions; those it is compared with have to be asked for
     const commits = sessions && untrack(() => app.can('activity_commits'));
+    const extra = untrack(() => (withRepos ? { repos: 1 as const, ...(out !== '' ? { out } : {}) } : null));
     loading = true;
     void Promise.allSettled([
       app.activity({ ...scope, since: now.since, until: now.until, by }, abort.signal),
       // of what it is compared with only the sum is shown: by week keeps the answer short
-      before === null ? Promise.resolve(null) : app.activity({ ...scope, since: before.since, until: before.until, by: 'week', ...(commits ? { commits: 1 } : {}) }, abort.signal),
-      sessions ? app.activity({ ...scope, since: now.since, until: now.until, by: 'session', gap }, abort.signal) : Promise.resolve(null),
+      // with the repos, the commits it is compared with have to count them too: by session, whose sum is the same
+      before === null ? Promise.resolve(null) : app.activity({ ...scope, since: before.since, until: before.until, ...(extra ? { by: 'session' as const, gap, ...extra } : { by: 'week' as const, ...(commits ? { commits: 1 as const } : {}) }) }, abort.signal),
+      sessions ? app.activity({ ...scope, since: now.since, until: now.until, by: 'session', gap, ...extra }, abort.signal) : Promise.resolve(null),
     ]).then(([nowDoc, beforeDoc, sessionDoc]) => {
       if (abort.signal.aborted) return;
       loading = false;
@@ -388,10 +399,16 @@
             </li>
           {/each}
         </ul>
-        <RepoCommits {app} {days} before={ask.before} figure />
+        <RepoCommits {app} {days} before={ask.before} figure onchoice={(next) => (leftOut = next)} />
 
         {#if withSessions}
           <h3 class="sub">{w('sessions')}</h3>
+          {#if canRepos}
+            <p class="note" data-sessions-repos>
+              {repoCommitsWord(app.lang, withRepos ? 'sessions.with' : 'sessions.area')}
+              {#if read.sessions?.repo_commits?.cut}<span data-sessions-repos-cut>{repoCommitsWord(app.lang, 'sessions.cut')}</span>{/if}
+            </p>
+          {/if}
           {#if read.sessions === null}
             <!-- the question itself failed (the hub, the network): not a word about git, which was never asked -->
             <p class="empty" data-sessions-empty="failed">

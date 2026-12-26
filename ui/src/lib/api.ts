@@ -93,6 +93,13 @@ export interface ActivityQuery {
   gap?: number;
   /** The commits of the vault per row and in the sum too (capability `activity_commits`; by session they come anyway). */
   commits?: 1;
+  /**
+   * By session, without an area: the commit times of the repos of the tiles go with the question (capability
+   * `activity_extra_commits`); the answer says in `repo_commits.cut` whether commits are missing.
+   */
+  repos?: 1;
+  /** With `repos`: the repos the person left out, their ids with commas. */
+  out?: string;
 }
 
 /** What `finished` is asked for: the days, an area or a plan, a page, and the CI states (capability `finished_ci`). */

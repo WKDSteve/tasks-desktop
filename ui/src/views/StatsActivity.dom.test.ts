@@ -69,6 +69,28 @@ async function show(caps: string[], doc = engine(), prefs?: Map<string, string>,
 const figure = (page: HTMLElement, name: string): HTMLElement => page.querySelector<HTMLElement>(`[data-activity-figure="${name}"]`) as HTMLElement;
 const text = (el: Element | null): string => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
+describe('the sessions with the commits of the repos', () => {
+  const CAPS = ['activity', 'activity_sessions', 'activity_commits', 'activity_extra_commits'];
+  const asked = (m: Made) => m.hub.activityCalls.filter((q) => q.by === 'session');
+
+  it('asks for them by session, for the span compared with too, and says when commits are missing', async () => {
+    const { m, page } = await show(CAPS, engine({ repo_commits: { cut: true } } as Partial<Activity>));
+    await settle();
+    expect(asked(m).map((q) => [q.since, q.repos])).toEqual([
+      ['2026-11-02', 1],
+      ['2026-11-09', 1],
+    ]);
+    expect(text(page.querySelector('[data-sessions-repos]'))).toContain('Nicht alle Commits der Repos sind dabei');
+  });
+
+  it('asks without them of an engine that takes none', async () => {
+    const { m, page } = await show(CAPS.slice(0, 3));
+    await settle();
+    expect(asked(m).map((q) => q.repos)).toEqual([undefined]);
+    expect(page.querySelector('[data-sessions-repos]')).toBeNull();
+  });
+});
+
 afterEach(() => {
   if (mounted) void unmount(mounted);
   mounted = undefined;

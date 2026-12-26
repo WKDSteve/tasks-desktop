@@ -13,7 +13,7 @@
     days,
     before = null,
     figure = false,
-    onvalue,
+    onvalue, onchoice,
   }: {
     app: App;
     days: Span;
@@ -23,6 +23,8 @@
     figure?: boolean;
     /** The sum; `undefined` while it is asked, `null` when there is nothing to tell. */
     onvalue?: (sum: { value: number; atLeast: boolean } | null | undefined) => void;
+    /** The person changed which repos are counted. */
+    onchoice?: (leftOut: ReadonlySet<string>) => void;
   } = $props();
   const w = (key: Parameters<typeof repoCommitsWord>[1], params: Record<string, string | number> = {}) => repoCommitsWord(app.lang, key, params);
 
@@ -64,6 +66,7 @@
     else next.add(id);
     leftOut = next;
     writeLeftOut(next);
+    onchoice?.(next);
   }
 </script>
 

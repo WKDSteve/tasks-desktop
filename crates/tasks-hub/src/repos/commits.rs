@@ -13,6 +13,8 @@ use super::status::{Silent, Status, Tool};
 pub const MAX_PER_REPO: usize = 2000;
 /// The most answers kept; beyond that the memory starts anew.
 const MAX_KEPT: usize = 512;
+/// The most commit times handed to the engine for its sessions (`tasks.activity`, `commit_times`).
+pub const MAX_TIMES: usize = 20_000;
 /// How long the answer for all tiles is given again without asking git: the tile Today asks on every opening, and one
 /// round over many tiles takes seconds.
 const ANSWER_FOR: Duration = Duration::from_secs(60);
@@ -63,8 +65,8 @@ struct Asked {
 #[derive(Default)]
 pub struct Cache {
     logs: Mutex<HashMap<Key, Times>>,
-    /// Whether the repository a folder belongs to is one of the work.
-    homes: Mutex<HashMap<PathBuf, (Instant, bool)>>,
+    /// The repository a folder belongs to (its common git folder; empty outside one).
+    homes: Mutex<HashMap<PathBuf, (Instant, String)>>,
     answers: Mutex<HashMap<Asked, (Instant, Arc<Gathered>)>>,
 }
 
@@ -119,25 +121,87 @@ pub struct Gathered {
     pub work: u32,
 }
 
-/// Whether the repository `folder` belongs to (that of a worktree) is one of the work (`crate::repo_text`). Asked
-/// through [`Status::ask`], so that many tiles share its few places; when git cannot be asked, the answer is yes.
-async fn home_of_work(status: &Status, folder: &Path) -> bool {
-    if let Some((at, work)) = held(&status.commits.homes).get(folder)
+/// The repository `folder` belongs to (that of a worktree), empty outside one; `None` when git cannot be asked. Asked
+/// through [`Status::ask`], so that many tiles share its few places.
+async fn home_of(status: &Status, folder: &Path) -> Option<String> {
+    if let Some((at, home)) = held(&status.commits.homes).get(folder)
         && at.elapsed() < HOME_FOR
     {
-        return *work;
+        return Some(home.clone());
     }
-    let [_, home] = crate::repo_text::WORK_QUESTIONS;
-    let Ok(said) = status.ask(Tool::Git, home, folder).await else {
-        return true;
-    };
-    let work = crate::repo_text::names_the_work(&said.stdout);
+    let [_, question] = crate::repo_text::WORK_QUESTIONS;
+    let home = status.ask(Tool::Git, question, folder).await.ok()?;
+    let home = home.stdout.trim().to_owned();
     keep(
         &status.commits.homes,
         folder.to_owned(),
-        (Instant::now(), work),
+        (Instant::now(), home.clone()),
     );
-    work
+    Some(home)
+}
+
+/// The tiles without those of the repository `vault` belongs to: the engine reads the commits of the vault itself, so
+/// they would be counted twice.
+pub async fn without_repository(
+    status: &Status,
+    mut tiles: Vec<(String, String, PathBuf)>,
+    vault: &Path,
+) -> Vec<(String, String, PathBuf)> {
+    let Some(of_vault) = home_of(status, vault).await.filter(|h| !h.is_empty()) else {
+        return tiles;
+    };
+    let mut kept = Vec::with_capacity(tiles.len());
+    for tile in tiles.drain(..) {
+        let same = tile.2.is_dir() && home_of(status, &tile.2).await.as_deref() == Some(&of_vault);
+        if !same {
+            kept.push(tile);
+        }
+    }
+    kept
+}
+
+/// The times of what was read, without the repos the person left out: the newest [`MAX_TIMES`], oldest first, and
+/// whether commits are missing (cut here or in one repo).
+#[must_use]
+pub fn session_times(read: &Gathered, out: &[&str]) -> (Vec<i64>, bool) {
+    let mut times = Vec::new();
+    let mut cut = false;
+    for (_, _, repo) in read.repos.iter().filter(|r| !out.contains(&r.0.as_str())) {
+        times.extend_from_slice(&repo.times);
+        cut |= repo.truncated;
+    }
+    times.sort_unstable();
+    if times.len() > MAX_TIMES {
+        times.drain(..times.len() - MAX_TIMES);
+        cut = true;
+    }
+    (times, cut)
+}
+
+/// The day before `day` (`YYYY-MM-DD`, see [`is_day`]); what is no day stays as it is.
+#[must_use]
+pub fn day_before(day: &str) -> String {
+    let part = |from: usize, to: usize| day.get(from..to).and_then(|p| p.parse::<u32>().ok());
+    let (Some(y), Some(m), Some(d)) = (part(0, 4), part(5, 7), part(8, 10)) else {
+        return day.to_owned();
+    };
+    let (y, m, d) = if d > 1 {
+        (y, m, d - 1)
+    } else {
+        let (y, m) = if m > 1 {
+            (y, m - 1)
+        } else {
+            (y.saturating_sub(1), 12)
+        };
+        let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+        let last = match m {
+            4 | 6 | 9 | 11 => 30,
+            2 => 28 + u32::from(leap),
+            _ => 31,
+        };
+        (y, m, last)
+    };
+    format!("{y:04}-{m:02}-{d:02}")
 }
 
 /// One tile: what its repo says, or the word for why not; on a private machine a repo of the work is `work`.
@@ -157,7 +221,10 @@ async fn one(
     let settings = settings(status, folder).await;
     // A checkout that cannot be asked whose it is counts as one of the work.
     if !workstation
-        && (settings.as_ref().map_or(true, |s| s.work_remote) || home_of_work(status, folder).await)
+        && (settings.as_ref().map_or(true, |s| s.work_remote)
+            || home_of(status, folder)
+                .await
+                .is_none_or(|home| crate::repo_text::names_the_work(&home)))
     {
         return Err("work");
     }
@@ -505,6 +572,66 @@ mod tests {
         assert_eq!(read.failed.len(), 12, "{read:?}");
         let most = tools.most.load(std::sync::atomic::Ordering::SeqCst);
         assert_eq!(most, super::super::status::MAX_AT_ONCE, "at once: {most}");
+    }
+
+    #[test]
+    fn the_times_for_the_sessions_are_the_newest_without_the_repos_left_out() {
+        let repo = |id: &str, times: Vec<i64>, truncated| {
+            (id.to_owned(), id.to_owned(), Times { times, truncated })
+        };
+        let many = i64::try_from(MAX_TIMES).unwrap();
+        let read = Gathered {
+            repos: vec![repo("a", vec![5, 3], false), repo("b", vec![4], true)],
+            ..Gathered::default()
+        };
+        assert_eq!(session_times(&read, &[]), (vec![3, 4, 5], true));
+        assert_eq!(session_times(&read, &["b"]), (vec![3, 5], false));
+        let read = Gathered {
+            repos: vec![repo("a", (0..=many).collect(), false)],
+            ..Gathered::default()
+        };
+        let (times, cut) = session_times(&read, &[]);
+        assert_eq!(
+            (times.len(), times.first(), cut),
+            (MAX_TIMES, Some(&1), true)
+        );
+    }
+
+    #[tokio::test]
+    async fn the_repository_of_the_vault_is_not_counted_again_nor_a_worktree_of_it() {
+        if Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let dir = hub_testkit::scratch::Scratch::new("commit-vault");
+        let date = "2026-03-02T10:00:00";
+        let (vault, other) = (dir.path().join("vault"), dir.path().join("other"));
+        for folder in [&vault, &other] {
+            std::fs::create_dir(folder).unwrap();
+            git(folder, &["init", "-q", "-b", "main"], date);
+            commit(folder, "me@example.org", date);
+        }
+        git(&vault, &["worktree", "add", "-q", "../side"], date);
+        let tile = |name: &str| (name.to_owned(), name.to_owned(), dir.path().join(name));
+        let left = without_repository(
+            &status(),
+            vec![tile("vault"), tile("side"), tile("other")],
+            &vault,
+        )
+        .await;
+        assert_eq!(left, vec![tile("other")]);
+    }
+
+    #[test]
+    fn the_day_before_crosses_months_and_years() {
+        for (day, before) in [
+            ("2026-03-02", "2026-03-01"),
+            ("2026-03-01", "2026-02-28"),
+            ("2028-03-01", "2028-02-29"),
+            ("2026-01-01", "2025-12-31"),
+            ("2026-05-01", "2026-04-30"),
+        ] {
+            assert_eq!(day_before(day), before);
+        }
     }
 
     #[test]
