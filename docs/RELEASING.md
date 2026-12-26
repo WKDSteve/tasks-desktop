@@ -82,7 +82,8 @@ fork too, must never run its own workflow on that machine.
 - The Linux leg (`ubuntu-22.04`, for an older glibc) and the macOS leg (`macos-latest`, arm64) of `rolling.yml` and
   `release.yml` build on GitHub-hosted throw-away VMs, which cost nothing for a public repository; each runs
   `scripts/test-install.sh` on the program it built. All three legs are required (macOS since 2026-11-30, after 31
-  green rolling runs in a row): a red one stops publish, and a release draft is never cut without one of them; the
+  green rolling runs in a row): a red one stops publish (the one exception: a macOS job GitHub never gave a runner lets
+  the rolling build go up without its file, `tools/rolling-files.py`), and a release draft is never cut without one of them; the
   macOS program has never been started on a real Mac. `tools/check-rolling-workflow.py` (CI job `hygiene`) keeps the
   guards of these legs in `rolling.yml` and `release.yml`. The CI of a commit (`ci.yml`) still builds and tests only Windows.
 - The other sources (the engine at the pinned commit of `engine.lock`, appkit through Cargo and pnpm) are public

@@ -14,7 +14,8 @@
 #
 # Windows builds on the self-hosted Windows runner of the maintainer (`runs-on: [self-hosted, windows]`); Linux
 # (ubuntu-22.04, for an older glibc) and macOS (macos-latest, arm64) build on GitHub-hosted throw-away VMs, which
-# cost nothing for a public repository. All three legs are required: macOS was experimental until it had been
+# cost nothing for a public repository. All three legs are required (but for a Mac GitHub did not have, see below):
+# macOS was experimental until it had been
 # green in 31 rolling runs in a row (2026-11-30); it is built and installed by the CI, never started on a real
 # Mac. Each Unix leg runs scripts/test-install.sh on the program it built (install.sh and uninstall.sh of this
 # commit in a throw-away HOME). Every program carries the engine: tools/nvim.lock holds the Neovim of each system.
@@ -211,7 +212,7 @@ jobs:
   publish:
     needs: [prepare, build]
     # A failed leg makes the result of build `failure` and stops here; a cancelled one leaves its file missing,
-    # and the step "Which files are there" stops publish then (every leg is required).
+    # and the step "Which files go up" stops publish then, unless it is the Mac job that never got a runner.
     if: ${{ !cancelled() && needs.prepare.outputs.current == 'true' && needs.build.result != 'failure' }}
     runs-on: [self-hosted, windows]
     timeout-minutes: 15
@@ -229,14 +230,26 @@ jobs:
           pattern: rolling-*-${{ needs.prepare.outputs.short }}
           path: dist
           merge-multiple: true
-      # Windows, Linux and macOS are all required.
-      - name: Which files are there
+      # Windows and Linux are required. macOS is too, unless GitHub never gave its job a runner (tools/rolling-files.py
+      # reads that from the jobs of this run, which anybody may read on a public repository): then the build goes up
+      # without a macOS file, the page says so, and publish takes the macOS file of the earlier build off.
+      - name: Which files go up
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           ls -la dist
           test -f dist/tasks-hub-windows-x86_64.exe
           test -f dist/tasks-hub-x86_64-unknown-linux-gnu.tar.gz
-          test -f dist/tasks-hub-aarch64-apple-darwin.tar.gz
+          if [ -f dist/tasks-hub-aarch64-apple-darwin.tar.gz ]; then
+            echo "expect=3" >> "$GITHUB_OUTPUT"
+            cp .github/rolling-notes.md rolling-notes.md
+          else
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json
+            python tools/rolling-files.py --dist dist --notes .github/rolling-notes.md --notes-out rolling-notes.md \
+              < jobs.json >> "$GITHUB_OUTPUT"
+          fi
       # The publish job has no ui/node_modules: the notices file is the one the Linux archive got at its build (copied
       # from appkit-ui). publish still opens every archive and stops when one lacks it.
       - name: Notices file of the build
@@ -250,7 +263,7 @@ jobs:
           tag: latest
           sha: ${{ needs.prepare.outputs.sha }}
           files: dist
-          expect: 3
+          expect: ${{ steps.files.outputs.expect }}
           app: tasks-desktop
           notices: notices/THIRD_PARTY_NOTICES.md
           windows-kind: hub
@@ -264,4 +277,4 @@ jobs:
           extra: |
             scripts/uninstall.ps1
             scripts/uninstall.sh
-          notes-file: .github/rolling-notes.md
+          notes-file: rolling-notes.md

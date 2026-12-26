@@ -37,16 +37,25 @@ GOOD = """jobs:
       - uses: actions/download-artifact@x
         with:
           pattern: rolling-*-${{ needs.prepare.outputs.short }}
-      - run: |
+      - name: Which files go up
+        id: files
+        run: |
           test -f dist/tasks-hub-windows-x86_64.exe
           test -f dist/tasks-hub-x86_64-unknown-linux-gnu.tar.gz
-          test -f dist/tasks-hub-aarch64-apple-darwin.tar.gz
+          if [ -f dist/tasks-hub-aarch64-apple-darwin.tar.gz ]; then
+            echo "expect=3" >> "$GITHUB_OUTPUT"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json
+            python tools/rolling-files.py --dist dist --notes .github/rolling-notes.md --notes-out rolling-notes.md \\
+              < jobs.json >> "$GITHUB_OUTPUT"
+          fi
       - run: |
           tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices
       - uses: WKDSteve/appkit/release-kit/publish@x
         with:
-          expect: 3
+          expect: ${{ steps.files.outputs.expect }}
           notices: notices/THIRD_PARTY_NOTICES.md
+          notes-file: rolling-notes.md
 """
 
 
@@ -243,15 +252,20 @@ class CheckRollingRequiredLegs(unittest.TestCase):
         text = GOOD.replace("- name: macos\n            experimental: false", "- name: macos\n            experimental: true")
         self.assertIn("build: the macos leg is not experimental: false", check.problems(text))
 
-    def test_rolling_without_the_macos_file_check(self):
-        text = GOOD.replace("          test -f dist/tasks-hub-aarch64-apple-darwin.tar.gz\n", "")
-        self.assertIn("publish: no test -f requires the macOS file", check.problems(text))
+    def test_rolling_that_does_not_decide_about_a_missing_mac(self):
+        for gone, problem in (
+            ("        id: files\n", "publish: no step has the id files"),
+            ('            echo "expect=3" >> "$GITHUB_OUTPUT"\n', "publish: 3 files are not expected when the macOS file is there"),
+            ('            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json\n',
+             "publish: it does not ask for the jobs of this run"),
+            ("          notes-file: rolling-notes.md\n", "publish: the page does not get the words of the step files"),
+        ):
+            self.assertIn(gone, GOOD)
+            self.assertIn(problem, check.problems(GOOD.replace(gone, "")), problem)
 
     def test_rolling_that_counts_its_files(self):
-        text = GOOD.replace("expect: 3", "expect: ${{ steps.files.outputs.count }}")
-        self.assertIn("publish: expect is not fixed at 3 (Windows, Linux and macOS are all required)",
-                      check.problems(text))
-
+        text = GOOD.replace("          expect: ${{ steps.files.outputs.expect }}", "          expect: 2")
+        self.assertIn("publish: expect is not the number of the step files", check.problems(text))
 
 class CheckMain(unittest.TestCase):
     def test_a_name_ending_in_release_yml_gets_the_rolling_rules(self):

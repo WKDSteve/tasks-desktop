@@ -911,6 +911,8 @@ After every green CI run on `main`, the workflow `rolling` builds the program of
 macOS and puts it on the pre-release [`latest`](https://github.com/WKDSteve/tasks-desktop/releases/tag/latest) (public,
 no login needed);
 the files are replaced each time. It is not a release (see `release.yml` for that): not signed, not tried by hand.
+GitHub sometimes has no Mac for a build; the build then goes up without the macOS file and its page says so, and a
+later build brings the file back.
 
 | File | Use |
 | --- | --- |
