@@ -5,6 +5,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import type { Snapshot } from '../lib/contract';
+import { forgetMachineNames } from '../lib/machineNames';
 import DailyTile from './DailyTile.svelte';
 import MachineFilter from './MachineFilter.svelte';
 import MachineNotice from './MachineNotice.svelte';
@@ -83,6 +84,31 @@ describe('the choice of a machine', () => {
     m.app.setMachine('BOX-A');
     flushSync();
     expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('asks for the names once a day, not for every new list, and anew after the page of the machines', async () => {
+    const m = await start();
+    const root = draw(MachineFilter, m.app);
+    await vi.waitFor(() => expect(buttons(root)).toHaveLength(4));
+    m.app.snapshot = { ...m.app.snapshot!, rev: 'rev-2' };
+    flushSync();
+    draw(MachineFilter, m.app);
+    expect(m.hub.machinesAsked).toHaveLength(1);
+    forgetMachineNames(m.app);
+    draw(MachineFilter, m.app);
+    expect(m.hub.machinesAsked).toHaveLength(2);
+  });
+
+  it('does not ask before the first list of the hub', async () => {
+    const m = await start();
+    const list = m.app.snapshot;
+    m.app.snapshot = null;
+    const root = draw(MachineFilter, m.app);
+    expect(m.hub.machinesAsked).toHaveLength(0);
+    m.app.snapshot = list;
+    flushSync();
+    await vi.waitFor(() => expect(buttons(root)).toHaveLength(4));
+    expect(m.hub.machinesAsked).toHaveLength(1);
   });
 
   it('says on a page that cannot narrow that its numbers are of all machines', async () => {

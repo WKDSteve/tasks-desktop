@@ -8,6 +8,7 @@
   import { countsTwice, machineCards, machinesWindow, type MachineCard } from '../lib/machinesView';
   import { machinesText, type MachinesKey } from '../lib/machinesTexts';
   import { claimUntil } from '../lib/claims';
+  import { forgetMachineNames } from '../lib/machineNames';
   import { markHidden } from '../lib/text';
 
   let { app }: { app: App } = $props();
@@ -15,6 +16,9 @@
 
   /** The most finished tasks the details list at once. */
   const LISTED = 100;
+
+  // The choice above the finished tasks learns of a new machine from here.
+  untrack(() => forgetMachineNames(app));
 
   let doc = $state<Machines | null>(null);
   let problem = $state(false);

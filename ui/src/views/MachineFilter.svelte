@@ -4,27 +4,22 @@
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { ALL_MACHINES, NO_MACHINE } from '../lib/machineChoice';
+  import { machineNames } from '../lib/machineNames';
   import { machinesText, type MachinesKey } from '../lib/machinesTexts';
   import { markHidden } from '../lib/text';
-  import { addDays } from '../lib/calendar';
 
   let { app, note }: { app: App; note?: MachinesKey } = $props();
   const t = (key: MachinesKey, params: Record<string, string> = {}) => machinesText(app.lang, key, params);
 
   // `null` until the engine said which machines there are.
   let names = $state<string[] | null>(null);
-  let asked = 0;
   $effect(() => {
     void app.snapshot?.rev;
+    void app.today;
     if (!app.can('machines')) return;
-    const mine = ++asked;
     untrack(() => {
-      // the machines of the longest window the engine counts (800 days), not only those of the last weeks
-      app
-        .machines({ since: addDays(app.today, -799), until: app.today })
-        .then((doc) => {
-          if (mine === asked) names = doc.machines.map((m) => m.name ?? '').filter((n) => n !== '');
-        })
+      void machineNames(app)
+        ?.then((known) => (names = known))
         .catch(() => undefined);
     });
   });
