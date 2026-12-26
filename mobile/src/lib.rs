@@ -6,7 +6,8 @@
 //!
 //! | command | what |
 //! |---|---|
-//! | `phone_state` | paired or not, whether this phone can confirm a start |
+//! | `phone_state` | paired or not, whether this phone can confirm a start, the id of the hub (no secret) |
+//! | `clipboard_text` | the text of the clipboard, to paste a pairing link |
 //! | `phone_scan` | the text of a QR code (`null` when the person went back) |
 //! | `phone_pair` | pair with the hub of a link of `tasks-hub open --phone` |
 //! | `phone_forget` | remove the pairing and both keys from the phone |
@@ -21,6 +22,7 @@ use appkit_mobile::link::{
 use appkit_mobile::state::{Paired, StateFile};
 use appkit_mobile::way::{self, PairLink};
 use serde::{Deserialize, Serialize};
+use tauri::plugin::{Builder as PluginBuilder, PluginHandle, TauriPlugin};
 use tauri::{AppHandle, Manager, Runtime, State};
 use tokio::sync::Mutex;
 
@@ -162,11 +164,13 @@ impl<R: Runtime> Signer for DeviceKey<R> {
     }
 }
 
-/// What the page may know of the pairing; never a key, a token or the code.
+/// What the page may know of the pairing; never a key, a token or the code. The id of the hub is what the page keeps
+/// its data apart by.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct PhoneState {
     paired: bool,
     confirm: bool,
+    hub: Option<String>,
 }
 
 struct Shell {
@@ -177,10 +181,26 @@ struct Shell {
     confirm_file: std::path::PathBuf,
 }
 
-fn state_of(paired: bool, confirm: bool) -> PhoneState {
+fn state_of(hub: Option<String>, confirm: bool) -> PhoneState {
     PhoneState {
-        paired,
-        confirm: paired && confirm,
+        paired: hub.is_some(),
+        confirm: hub.is_some() && confirm,
+        hub,
+    }
+}
+
+/// The word of a failed `link_fetch`. The page sends a write again only when the request never left, and the bridge
+/// knows only a few words: a login that did not come about (so nothing was sent) is `not_allowed` there, where it would
+/// else read `failed`, which counts as sent.
+fn fetch_failure(e: LinkError) -> Failure {
+    match e {
+        LinkError::Refused { .. }
+        | LinkError::AppTooOld
+        | LinkError::HubTooOld
+        | LinkError::OtherApp
+        | LinkError::BadReply => failure("not_allowed"),
+        LinkError::Sign(SignError::Gone | SignError::Failed(_)) => failure("not_allowed"),
+        other => Failure::from(other),
     }
 }
 
@@ -212,7 +232,10 @@ async fn link_of<R: Runtime>(app: &AppHandle<R>, shell: &Shell) -> Result<Arc<Li
 #[tauri::command]
 async fn phone_state(shell: State<'_, Shell>) -> Result<PhoneState, Failure> {
     let paired: Option<Paired> = shell.state_file.load().map_err(|_| failure("failed"))?;
-    Ok(state_of(paired.is_some(), shell.confirm_file.is_file()))
+    Ok(state_of(
+        paired.map(|p| p.hub),
+        shell.confirm_file.is_file(),
+    ))
 }
 
 #[tauri::command]
@@ -275,7 +298,7 @@ async fn phone_pair<R: Runtime>(
     } else {
         let _ = std::fs::remove_file(&shell.confirm_file);
     }
-    Ok(state_of(true, can_confirm))
+    Ok(state_of(Some(paired.hub.clone()), can_confirm))
 }
 
 /// Remove everything of the pairing from the phone (`MSEC-12`): the link, the pairing and both keys. What could not be
@@ -319,11 +342,16 @@ async fn phone_forget<R: Runtime>(
 
 /// The hub does not take this phone any more (revoked, or another hub answers): the phone forgets all of it and pairs
 /// again (`MSEC-12`). The failure is passed on for the page to say.
-async fn refused<R: Runtime>(app: &AppHandle<R>, shell: &Shell, e: LinkError) -> Failure {
+async fn refused<R: Runtime>(
+    app: &AppHandle<R>,
+    shell: &Shell,
+    e: LinkError,
+    word: fn(LinkError) -> Failure,
+) -> Failure {
     if matches!(e, LinkError::Unpaired | LinkError::OtherHub) {
         let _ = wipe(app, shell).await;
     }
-    Failure::from(e)
+    word(e)
 }
 
 /// A request of the page (`appkit-ui/mobile`, `BridgeRequest`). `ifNoneMatch` is not passed on: nothing is kept here,
@@ -381,7 +409,7 @@ async fn link_fetch<R: Runtime>(
         .await
     {
         Ok(r) => r,
-        Err(e) => return Err(refused(&app, &shell, e).await),
+        Err(e) => return Err(refused(&app, &shell, e, fetch_failure).await),
     };
     answer(r.status, r.content_type, r.etag, r.body)
 }
@@ -401,9 +429,61 @@ async fn link_trigger<R: Runtime>(
     let link = link_of(&app, &shell).await?;
     let r = match link.trigger(&request.path, request.body.as_bytes()).await {
         Ok(r) => r,
-        Err(e) => return Err(refused(&app, &shell, e).await),
+        Err(e) => return Err(refused(&app, &shell, e, Failure::from).await),
     };
     answer(r.status, r.content_type, None, r.body)
+}
+
+/// The clipboard is read by the Android side of this app (`ClipboardPlugin.kt`): the WebView gives the page none.
+struct Clipboard<R: Runtime>(#[cfg_attr(not(mobile), allow(dead_code))] Option<PluginHandle<R>>);
+
+fn clipboard<R: Runtime>() -> TauriPlugin<R> {
+    PluginBuilder::new("clipboard")
+        .setup(|app, api| {
+            #[cfg(target_os = "android")]
+            let handle =
+                Some(api.register_android_plugin("io.github.wkdsteve.tasks", "ClipboardPlugin")?);
+            #[cfg(not(target_os = "android"))]
+            let handle = {
+                let _ = api;
+                None
+            };
+            app.manage(Clipboard::<R>(handle));
+            Ok(())
+        })
+        .build()
+}
+
+/// What the Android side answers.
+#[cfg(mobile)]
+#[derive(Deserialize)]
+struct ClipboardText {
+    text: Option<String>,
+}
+
+#[tauri::command]
+async fn clipboard_text<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>, Failure> {
+    #[cfg(mobile)]
+    {
+        let handle = app
+            .state::<Clipboard<R>>()
+            .0
+            .clone()
+            .ok_or_else(|| failure("unsupported"))?;
+        tauri::async_runtime::spawn_blocking(move || {
+            handle
+                .run_mobile_plugin::<ClipboardText>("text", ())
+                .map(|c| c.text)
+                .map_err(|_| failure("failed"))
+        })
+        .await
+        .unwrap_or(Err(failure("failed")))
+    }
+    #[cfg(not(mobile))]
+    {
+        let _ = app;
+        Err(failure("unsupported"))
+    }
 }
 
 /// The app.
@@ -415,6 +495,7 @@ async fn link_trigger<R: Runtime>(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_appkit::init())
+        .plugin(clipboard())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             app.manage(Shell {
@@ -434,6 +515,7 @@ pub fn run() {
             phone_forget,
             link_fetch,
             link_trigger,
+            clipboard_text,
         ])
         .run(tauri::generate_context!())
         .expect("tasks mobile starts");
@@ -469,6 +551,10 @@ mod tests {
             format!("https://pc.example.ts.net/m/#pair={CODE}&app=other"),
             format!("https://pc.example.ts.net/m/#pair={}", &CODE[1..]),
             format!("https://pc.example.ts.net/m/#other={CODE}"),
+            // Plain http is taken for the loopback of a tunnel and nothing else.
+            format!("http://192.168.0.2:17615/m/#pair={CODE}"),
+            format!("http://pc.example.ts.net:17615/#appkit-pair=1&app=tasks&code={CODE}"),
+            format!("http://127.0.0.1.example.ts.net/m/#pair={CODE}"),
             String::new(),
         ] {
             assert!(pair_link(&bad).is_none(), "{bad:?}");
@@ -485,8 +571,31 @@ mod tests {
 
     #[test]
     fn a_state_without_a_pairing_confirms_nothing() {
-        assert_eq!(state_of(false, true), state_of(false, false));
-        assert!(state_of(true, true).confirm);
+        assert_eq!(state_of(None, true), state_of(None, false));
+        assert!(state_of(Some("ab".repeat(16)), true).confirm);
+    }
+
+    #[test]
+    fn a_login_that_did_not_come_about_tells_the_page_that_nothing_was_sent() {
+        for e in [
+            LinkError::Refused {
+                status: 429,
+                code: "busy".into(),
+            },
+            LinkError::AppTooOld,
+            LinkError::HubTooOld,
+            LinkError::Sign(SignError::Gone),
+        ] {
+            assert_eq!(fetch_failure(e.clone()).kind, "not_allowed", "{e:?}");
+        }
+        assert_eq!(
+            fetch_failure(LinkError::Net(NetError::AnswerLost)).kind,
+            "answer_lost"
+        );
+        assert_eq!(
+            fetch_failure(LinkError::Net(NetError::TooLarge)).kind,
+            "too_large"
+        );
     }
 
     #[test]

@@ -39,7 +39,11 @@ makes another certificate an error.
 2. On the phone open `https://github.com/WKDSteve/tasks-desktop/releases/tag/android-dev`, load the `.apk` and open it.
    Android asks once to let the browser install apps. With a cable: `adb install -r <file>.apk`.
 3. On the PC run `tasks-desktop open --phone`. A QR code appears, valid for 60 seconds.
-4. In the app tap *Scan*, scan it, and confirm. With a screen lock the phone can also confirm a start; without one it
-   only reads and writes what its level allows (`tasks-desktop devices`).
+4. In the app tap *Scan the QR code* and scan it. Away from the PC, copy the pairing link to the phone's clipboard
+   and tap *Paste the link* instead. With a screen lock the phone can also confirm a start; without one it only reads
+   and writes what its level allows (`tasks-desktop devices`).
+
+What the app keeps belongs to one PC. Paired with another one, it shows none of it and sends nothing of it there;
+changes that were still waiting are listed and stay until that PC is paired again, or until you discard them.
 
 To unpair, use *Disconnect and delete the data* in the app, or `tasks-desktop devices revoke <id>` on the PC.
