@@ -72,7 +72,7 @@
     {#if figure && sum}
       <p data-repo-commits-figure>
         <strong>{sum.atLeast ? '≥ ' : ''}{sum.value}</strong>
-        {w('figure')}{#if sumBefore}<span> · {w('before', { n: `${sumBefore.atLeast ? '≥ ' : ''}${sumBefore.value}` })}</span>{/if}
+        {w('figure')}{#if sumBefore}<span>{` · ${w('before', { n: `${sumBefore.atLeast ? '≥ ' : ''}${sumBefore.value}` })}`}</span>{/if}
       </p>
     {/if}
     <p>

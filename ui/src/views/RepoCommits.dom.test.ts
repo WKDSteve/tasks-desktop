@@ -25,7 +25,7 @@ const DOC = {
   skipped: { work: 2, failed: [{ id: 'cccccccc', name: 'gone', why: 'no_folder' }] },
 };
 
-async function show(doc: unknown) {
+async function show(doc: unknown, before: { since: string; until: string } | null = null) {
   const m = make({ token: 't' });
   m.hub.commitDoc = doc;
   await m.app.start(null);
@@ -35,7 +35,7 @@ async function show(doc: unknown) {
   document.body.append(root);
   const view = mount(RepoCommits, {
     target: root,
-    props: { app: m.app, days: { since: '2026-03-01', until: '2026-03-07' }, figure: true, onvalue: (s: unknown) => sums.push(s) },
+    props: { app: m.app, days: { since: '2026-03-01', until: '2026-03-07' }, before, figure: true, onvalue: (s: unknown) => sums.push(s) },
   });
   for (let i = 0; i < 4; i += 1) {
     await tick();
@@ -65,6 +65,11 @@ describe('the commits of the repos of the tiles', () => {
     root.querySelector<HTMLInputElement>('input[data-repo="cccccccc"]')!.click();
     flushSync();
     expect(sums.at(-1)).toEqual({ value: 1, atLeast: false });
+  });
+
+  it('writes the number of the span before apart from the one of this span', async () => {
+    const { root } = await show(DOC, { since: '2026-02-22', until: '2026-02-28' });
+    expect(root.querySelector('[data-repo-commits-figure]')!.textContent).toContain('Commits in the repos · before ≥ 4');
   });
 
   it('draws nothing and gives no figure with a hub that has no such route', async () => {
