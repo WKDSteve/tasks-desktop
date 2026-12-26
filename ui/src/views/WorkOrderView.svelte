@@ -721,7 +721,9 @@
     cursor: grab;
     touch-action: none;
     -webkit-user-select: none;
-    user-select: none;
+    @supports (user-select: none) {
+      user-select: none;
+    }
   }
   .grip:is(:hover, :focus-visible):not(:disabled) {
     background: var(--surface-2);
