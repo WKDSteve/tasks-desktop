@@ -3,7 +3,7 @@
 // still usable behind it.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
@@ -350,7 +350,17 @@ A meeting of one browser test.
   }
 });
 
-test('a place of a recording plays in the text of a task and of a learning path', async ({ page }) => {
+/**
+ * The hub answers with what a test just wrote to the vault: its watcher sees a new file a moment later. A page opened
+ * before reads a list without it, and an address naming the task is let go of ("gone").
+ */
+async function served(request: APIRequestContext, url: string, id: string): Promise<void> {
+  await expect
+    .poll(async () => (await request.get(url, { headers: { authorization: `Bearer ${state().token}` } })).text(), { timeout: 20_000 })
+    .toContain(`"${id}"`);
+}
+
+test('a place of a recording plays in the text of a task and of a learning path', async ({ page, request }) => {
   const task = 'recplay-e2e-t01';
   const taskFolder = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', task);
   mkdirSync(join(taskFolder, 'assets', 'audio'), { recursive: true });
@@ -388,6 +398,8 @@ The introduction starts at [00:40](assets/intro-recplay.wav#t=40).
 `,
   );
   try {
+    await served(request, '/api/tasks/snapshot', `lib.nvim/${task}`);
+    await served(request, '/api/tasks/paths', `lib.nvim/${path}`);
     const { problems, foreign, media } = await pair(page, `/#task=lib.nvim%2F${task}`);
     const player = page.locator('[data-video-float]');
     const place = page.locator('aside.detail .prose button[data-recording]');
