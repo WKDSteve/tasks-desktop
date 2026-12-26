@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "tasks",
+  "version": "0.1.0",
+  "identifier": "io.github.wkdsteve.tasks",
+  "build": {
+    "frontendDist": "dist-page"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "title": "tasks",
+        "width": 420,
+        "height": 860
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'none'",
+        "script-src": "'self'",
+        "style-src": "'self'",
+        "img-src": "'self' blob:",
+        "media-src": "'self' blob:",
+        "connect-src": "ipc: http://ipc.localhost",
+        "base-uri": "'none'",
+        "object-src": "'none'",
+        "frame-ancestors": "'none'",
+        "form-action": "'none'",
+        "require-trusted-types-for": "'script'",
+        "trusted-types": "svelte-trusted-html"
+      },
+      "freezePrototype": true,
+      "capabilities": []
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "../assets/icons/tasks-desktop/png/tasks-desktop-32.png",
+      "../assets/icons/tasks-desktop/png/tasks-desktop-128.png",
+      "../assets/icons/tasks-desktop/png/tasks-desktop-256.png",
+      "../assets/icons/tasks-desktop/tasks-desktop.ico"
+    ],
+    "android": {
+      "minSdkVersion": 24
+    }
+  }
+}

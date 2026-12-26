@@ -10,6 +10,19 @@ SPEC.loader.exec_module(build_mobile)
 GOOD = "repo = https://github.com/WKDSteve/tasks-mobile\ncommit = " + "a" * 40 + "\n"
 
 
+class Targets(unittest.TestCase):
+    def test_the_page_of_the_hub_and_the_page_of_the_app_have_their_own_pin_and_folder(self):
+        hub, app = build_mobile.target(False), build_mobile.target(True)
+        self.assertEqual(hub[0:3], (build_mobile.ROOT / "mobile.lock", "build", "dist"))
+        self.assertEqual(app[0:3], (build_mobile.ROOT / "mobile" / "mobile.lock", "build:shell", "dist-shell"))
+        self.assertEqual(app[3], build_mobile.ROOT / "mobile" / "dist-page")
+
+    def test_the_pin_of_the_app_reads(self):
+        repo, commit = build_mobile.read_pins(build_mobile.target(True)[0])
+        self.assertEqual(repo, "https://github.com/WKDSteve/tasks-mobile")
+        self.assertRegex(commit, "^[0-9a-f]{40}$")
+
+
 class ReadPins(unittest.TestCase):
     def pins(self, text):
         with tempfile.TemporaryDirectory() as d:
