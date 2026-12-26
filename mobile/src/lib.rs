@@ -576,6 +576,18 @@ mod tests {
     }
 
     #[test]
+    fn the_android_side_reads_text_only_and_hands_out_no_files() {
+        let clipboard = include_str!(
+            "../gen/android/app/src/main/java/io/github/wkdsteve/tasks/ClipboardPlugin.kt"
+        );
+        // Turning a clip into text would open the file a content address points at.
+        assert!(!clipboard.contains("coerceToText"));
+        // Nothing in the app shares a file, so no other app gets a way to one.
+        let manifest = include_str!("../gen/android/app/src/main/AndroidManifest.xml");
+        assert!(!manifest.contains("<provider"));
+    }
+
+    #[test]
     fn a_login_that_did_not_come_about_tells_the_page_that_nothing_was_sent() {
         for e in [
             LinkError::Refused {
