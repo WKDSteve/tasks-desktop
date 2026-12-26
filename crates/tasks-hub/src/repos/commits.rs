@@ -94,9 +94,13 @@ async fn settings(status: &Status, folder: &Path) -> Result<Settings, &'static s
         authors: Vec::new(),
         work_remote: false,
     };
-    for (key, value) in text.lines().filter_map(|l| l.split_once(' ')) {
+    for line in text.lines() {
+        let Some((key, value)) = line.split_once(' ') else {
+            continue;
+        };
         if key.starts_with("remote.") {
-            found.work_remote |= crate::repo_text::names_the_work(value);
+            // The whole line: the name of a remote says it as well as its address.
+            found.work_remote |= crate::repo_text::names_the_work(line);
         } else if !value.trim().is_empty() {
             found.authors.push(value.trim().to_owned());
         }
@@ -359,6 +363,24 @@ mod tests {
         until: &str,
     ) -> Result<Times, &'static str> {
         one(status, folder, since, until, false).await
+    }
+
+    #[tokio::test]
+    async fn a_remote_that_names_the_work_by_name_or_by_address_leaves_the_repo_out() {
+        if Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        for (name, url) in [
+            ("tricentis", "https://example.org/x.git"),
+            ("origin", "https://example.org/Tricentis/x.git"),
+        ] {
+            let dir = hub_testkit::scratch::Scratch::new("commit-remote");
+            let date = "2026-03-02T10:00:00";
+            git(dir.path(), &["init", "-q", "-b", "main"], date);
+            git(dir.path(), &["remote", "add", name, url], date);
+            let read = read_one(&status(), dir.path(), "2026-03-01", "2026-03-31").await;
+            assert_eq!(read, Err("work"), "{name} {url}");
+        }
     }
 
     #[tokio::test]
