@@ -91,6 +91,14 @@ describe('reading a recording', () => {
     expect(await problemOf(readRecording((h, s) => (calls++ === 0 ? first.request(h, s) : longer.request(h, s)), live()))).toBe('changed');
   });
 
+  it('is `changed`, not failed, when the file written meanwhile is too large to be sent whole', async () => {
+    const first = hub('0123456789');
+    let calls = 0;
+    // the range of another version is ignored, and a whole file of this size is not sent: the hub answers 413
+    const large: PartRequest = (h, s) => (calls++ === 0 ? first.request(h, s) : Promise.resolve(new Response('', { status: 413 })));
+    expect(await problemOf(readRecording(large, live()))).toBe('changed');
+  });
+
   it('says why there is nothing to play', async () => {
     const status = (code: number): PartRequest => async () => new Response('', { status: code });
     expect(await problemOf(readRecording(status(404), live()))).toBe('missing');
