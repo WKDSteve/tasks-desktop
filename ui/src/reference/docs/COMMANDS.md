@@ -476,6 +476,8 @@ from the app, comes later:
 * `draft` puts a hand-over document into a scratch buffer of its own (`tasks://sheet-ai/draft/<id>`) and onto the
   clipboard: the task, the rules of the sheet format and the skeleton (testing.nvim's `testing sheets prompt draft`).
   Paste it into the AI of your choice and its answer below the marker line of the buffer.
+  When you went to another window or began to type meanwhile, the buffer opens below the window you asked in and the
+  focus stays where you are.
 * `accept` (in that buffer) shows the whole sheet of the answer (its last ```lua block, any case) and, after you
   confirm, hands exactly that to `testing sheets accept`, which writes `TESTS/sheets/<id>.sheet.lua` only when it
   loads, names the task and no such sheet exists. A second `draft` of the same task reuses its buffer; the buffer is
@@ -530,7 +532,10 @@ of ai-desktop is said with its message (`ai-desktop refused the task (403): jobs
 `Backlog/` (and only a review takes one), `mode` is `run` unless said. ai-desktop reads the diffs of the task's
 `commits` itself and lets its agent only read (ai-desktop `docs/JOBS.md`, "Reviews"). The editor watches the job
 (`GET /jobs/<id>`, every 3 s, at most an hour) and, when it is done, shows the review block of the answer in
-`tasks://review/<id>`: `## Prüfung`, one line per criterion (met, open, not checkable, with evidence). Only after a yes
+`tasks://review/<id>`: `## Prüfung`, one line per criterion (met, open, not checkable, with evidence). The question
+whether to add it comes at once only when you are still where you asked for it; when you have gone on (another window,
+another buffer, typing), a message names the buffer instead, and `:w` in it asks. `:w` also asks again after a no. What
+is added is the answer as it was checked, not your changes to the buffer. Only after a yes
 is it written into the task file as that section (a review of the same heading replaces the last one; `updated`
 changes), through the engine's operation `set_section`, which also takes a finished file in `Backlog/`. When the review proposes a follow-up
 task (`### Folgetask (Vorschlag)` with `- title:` and `- summary:`), a second question creates it in the same area.
@@ -538,11 +543,11 @@ Without a block, or when the job failed, a message says so and nothing is writte
 does not stand in, since it cannot read the commits. While the AI functions are on, `:Tasks done` ends with the line
 `check it against its acceptance: :Tasks agent <id> kind=review-done` (a hint; nothing runs).
 
-**The summary of a hand-over** (`kind=handoff mode=run`): the editor watches the job like a review's. When it ended well, ai-desktop's `summary` (`handoff-summary/1`, `docs/JOBS.md` of ai-desktop, "Summary of a hand-over") is checked here (`review.handoff_summary`): the schema, `job_id` is this job, the date is `YYYY-MM-DD`, at most 4096 bytes, no control character but line break and tab, and `## Getan`, `## Commits`, `## Prüfungen`, `## Offen` each alone on its line, in that order. It is shown as text in `tasks://summary/<id>`, and only after a yes it is written as the section `## Agent-Verlauf (Job <id>, <date>)` (an earlier one of the same job and date is replaced) with the four headings one level down (`### Getan` ...; the engine takes no `## ` inside a section), through `set_section`. A summary that breaks a rule is named with its reason and nothing is written; a run without one says `summary_error`; a failed or cancelled run only says how it ended. `mode=prefill` runs nothing and watches nothing. The summary is an agent's text: it is shown, never executed, and its size is checked before it is written. On the workstation ai-desktop does not run; ai.nvim's answer has no summary.
+**The summary of a hand-over** (`kind=handoff mode=run`): the editor watches the job like a review's. When it ended well, ai-desktop's `summary` (`handoff-summary/1`, `docs/JOBS.md` of ai-desktop, "Summary of a hand-over") is checked here (`review.handoff_summary`): the schema, `job_id` is this job, the date is `YYYY-MM-DD`, at most 4096 bytes, no control character but line break and tab, and `## Getan`, `## Commits`, `## Prüfungen`, `## Offen` each alone on its line, in that order. It is shown as text in `tasks://summary/<id>` and offered as a review is (at once when you are still there, else with `:w` in that buffer), and only after a yes it is written as the section `## Agent-Verlauf (Job <id>, <date>)` (an earlier one of the same job and date is replaced) with the four headings one level down (`### Getan` ...; the engine takes no `## ` inside a section), through `set_section`. A summary that breaks a rule is named with its reason and nothing is written; a run without one says `summary_error`; a failed or cancelled run only says how it ended. `mode=prefill` runs nothing and watches nothing. The summary is an agent's text: it is shown, never executed, and its size is checked before it is written. On the workstation ai-desktop does not run; ai.nvim's answer has no summary.
 
 **A prepared decision** (`kind=prepare-decision`) is for a task that waits for the person (`status: decision`; any
 other status is refused). ai-desktop's agent reads the task, the commits and files its `refs` name and the
-repository of the area, and decides nothing. Its answer comes back as for a review, in `tasks://decision/<id>`: a
+repository of the area, and decides nothing. Its answer comes back as for a review (`:w` in the buffer asks later), in `tasks://decision/<id>`: a
 section `## Vorschlag` (2 to 4 options with consequences, the recommendation with its reason, open assumptions) and
 `## Offene Fragen` in the format of the questions (`### ...? [q1]`, unticked options, one `(empfohlen)`). Both go into
 the task only after a yes, through the engine (`set_section`): the proposal replaces an earlier one, the
@@ -849,6 +854,7 @@ document does not count them (`left_out` stays the count of `not_category`: `--n
 `tasks next --model=sonnet` (and `model` of the contract) offers only the ready tasks recommended for that family **or**
 without a recommendation (`model:`); `--model=none` only those without. This differs from `list --model`, which is exact.
 The text answer says how many it left out (`left_out: N ready task(s) recommended for another model (--model)`).
+`tasks next --machine=<id>` asks for one of your machines instead of for you: see [ENGINE.md](ENGINE.md#next-machine).
 When there is nothing, the answer says which kind of nothing: **never** "all done" while work is only waiting
 ("Nothing can be started. Still open: 4 for you, 6 blocked, 3 parked."). Parked tasks that name what they wait for are
 broken down: "30 parked (25 waiting for mac, 3 for licence)".
@@ -1028,6 +1034,11 @@ Reads a `wkd-intent/1` from the file, else from the clipboard, and checks it as 
 form of `:Tasks new` filled in (nothing is written until it is submitted); `tasks.show`, or a finding that has a task
 already, opens that task.
 
+The mode of the intent decides what comes with the form: `form` nothing more; `ai-draft` offers a draft of title, summary,
+acceptance and estimates by a model first (asked before anything is sent; without a draft the form opens all the same);
+`agent` prepares the task for an agent once you created it, as `:Tasks agent <id> mode=prefill` does (nothing runs).
+Details: [ENGINE.md](ENGINE.md#taking-an-intent-wkd-intent1).
+
 ### Headless: `intent` (an intent from another app)
 
 ```
@@ -1111,6 +1122,24 @@ nvim --headless -u NONE -l scripts/tasks.lua list --done --machine=ohana,none
 window (default: the last 90 days), those of them known only by where they were finished, those finished on it, its valid
 claims and its last task. The line `none` holds the tasks that name no machine. `list --done --machine=` and
 `activity --machine=` take the same names. Details: [ENGINE.md](ENGINE.md#machines).
+
+### Headless: `models` (your rule about AI models)
+
+```
+nvim --headless -u NONE -l scripts/tasks.lua models                               # the rule, what it comes to, since when
+nvim --headless -u NONE -l scripts/tasks.lua models set "prefer Opus, no Fable"
+nvim --headless -u NONE -l scripts/tasks.lua models clear
+nvim --headless -u NONE -l scripts/tasks.lua models --format=json                 # tasks-models/1
+```
+
+One rule per machine, in plain words (German or English), in the file all tools of the family share:
+`~/.local/share/ai-family/model-rule.json`, or the one `AI_MODEL_RULE_FILE` names. `applies:` says what programs read in
+it; a part they do not understand is listed as `not understood`, never dropped. `agent-brief` hands the rule to an agent
+word for word. It is a rule to follow, not a lock: a program that does not read it is not stopped by it.
+
+A file that cannot be read is not "no rule": `models` says why, and `set` and `clear` leave it alone without `--force`. The
+JSON has `state` (`none`, `ok`, `unreadable`), `text`, `applies` and per family the `verdict` (`ok`, `off`, `ask`). It needs
+a lib.nvim with `lib.nvim.model_rule`; without it the command says so (exit 1). It reads no vault.
 
 ### Headless: `busy` (who writes in a repository now)
 
@@ -1567,7 +1596,8 @@ the documents `tasks.checklists` / `tasks.checklist`.
 The reports and reference works of the vault ([Reports](ENGINE.md#reports-roadmapreports-and-roadmapnachschlagewerke)):
 `tasks reports [<area>] [--kind=report|reference] [--format=json]` lists them by area, newest first (id, day, kind,
 title; `tasks.reports`), `tasks report <area>/<name> [--format=json]` shows one with the references in it that lead
-somewhere, one line `ref <kind> <target>` each (`tasks.report`). `tasks rule <ID> [--format=json]` shows a rule the
+somewhere, one line `ref <kind> <target>` each (`tasks.report`). `tasks report-named-by <area>/<name>
+[--format=json]` lists the documents and open tasks whose text names it (`tasks.report_named_by`). `tasks rule <ID> [--format=json]` shows a rule the
 reports name (`ABC-12`): its id, ruleset and title, then its text (`tasks.rule`), read from the rules-vault the setting
 `reports.rules_vault` or `$RULES_VAULT` names (`<rules-vault>/rulesets/<ruleset>/_rules/<FAMILY>/<ID>.md`).
 

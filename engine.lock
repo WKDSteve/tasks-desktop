@@ -3,9 +3,9 @@
 # (read) and `tasks-ops/1` (write), see docs/CONTRACT.md in tasks.nvim.
 # Every checkout is pinned by commit; CI reads `commit` and `lib_commit`.
 repo       = https://github.com/WKDSteve/tasks.nvim
-commit     = 32cb20515991b0f2cee96272b5bef600aa310fa2
+commit     = 2455f41e2001d384cf06f45cd423724c9d3ea08e
 lib_repo   = https://github.com/WKDSteve/lib.nvim
-lib_commit = 31bc860c4c743626b178dc1c5b7f0f9e98618254
+lib_commit = 425316dbb80d1c23661d782d03686bdb01f32e95
 
 # testing.nvim answers `testing machines --json` (testing-machines/1, testing-machine-runs/1): the pool of machines. Only
 # the files that command needs go into the program (TESTING_FILES of tools/pack-engine.py, held by

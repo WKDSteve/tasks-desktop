@@ -203,6 +203,9 @@ commands:
                                           by area, newest first: id, day, kind, title (tasks.reports)
   report <area>/<name> [--format=json]    the text of a report and the references in it that lead somewhere: tasks
                                           (open or finished), reports, files of the vault, commits, rules (tasks.report)
+  report-named-by <area>/<name> [--format=json]
+                                          the documents and open tasks whose text names a report: kind, id, day or
+                                          status, title (tasks.report_named_by)
   rule <ID> [--format=json]               a rule of the rules-vault (setting reports.rules_vault or $RULES_VAULT) by
                                           its id: id, ruleset, title, then its text (tasks.rule)
   plan-close <area>/<slug> [--commit] [--commit-message=text]
@@ -222,6 +225,12 @@ commands:
                                           recommendation; none: only without; unlike `list --model`, which is exact)
                                           (--not-category: leave the ready tasks of these categories out, e.g. learning;
                                           --no-tag: leave the ready tasks carrying one of these tags out, e.g. needs-live-test)
+  next [<area>] --machine=<id>|here [--n=8] [--why] [--format=text|json|list]   the ready tasks that suit one of your
+                                          machines (--actor: cdx unless you say another), by the file
+                                          $TASKS_MACHINES_FILE, else <config>/tasks/machines.json; claimed tasks are left out;
+                                          --why: every other open task with the reason; --json: --format=json;
+                                          --format=list: a list to send to a machine without the vault, never with anything
+                                          of an area that is not public
   call <method> [--params=<json>|-] [--pretty]   the machine contract (tasks-export/1): hello, snapshot, list, task, next,
                                           areas, done_preview and ops (the write door); `-` reads the JSON from stdin; the document
                                           on stdout, a tasks.error on failure (exit 1, 2 for a bad request)
@@ -432,6 +441,11 @@ commands:
                                           what each machine did and does: tasks finished in the window (default: last
                                           90 days), those of them known only by where they were finished, those it
                                           closed, valid claims, day and id of the last one; `none` names no machine
+  models [--format=text|json]             the user's rule about AI models on this machine, in plain words, and what it
+                                          comes to; no vault
+  models set "<text>" [--force] | models clear [--force]
+                                          write it ("prefer Opus, no Fable") or take it away; --force also replaces
+                                          a file that cannot be read
   busy <repo> [--since=2h] [--format=tsv|json] [--fetch] [--base=<ref>]
                                           who writes in $REPOS_DIR/<repo> (or a path) now, read only: the tasks of
                                           the area of that name with a claim or status doing, the worktrees with

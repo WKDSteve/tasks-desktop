@@ -300,13 +300,15 @@ test('a write of the engine through its own functions leaves the files as the en
     local path = "/vault/atomic/over.md"
     local made = { fsio.create_exclusive(path, "first\\n") }
     local again = { fsio.create_exclusive(path, "second\\n") }
-    local over = { fsio.write_atomic(path, "third\\0\\255\\n") }
+    -- a NUL or a byte that is no UTF-8 would damage a note: the engine writes neither into a .md file
+    local damaged = fsio.write_atomic(path, "bad\\0\\255\\n")
+    local over = { fsio.write_atomic(path, "thïrd\\n") }
     local locked = { fsio.with_lock(path, function() return "inside", fsio.read(path) end) }
     local names = {}
     for _, n in ipairs(vim.fn.readdir("/vault/atomic")) do names[#names + 1] = n end
-    return table.concat({ tostring(made[1]), tostring(again[1]), tostring(again[2]), tostring(over[1]), locked[1], #locked[2], table.concat(names, ",") }, "|")
+    return table.concat({ tostring(made[1]), tostring(again[1]), tostring(again[2]), tostring(damaged), tostring(over[1]), locked[1], #locked[2], table.concat(names, ",") }, "|")
   `);
-  assert.equal(result, 'true|false|exists|true|inside|8|over.md', 'no temporary file and no lock file stays behind');
+  assert.equal(result, 'true|false|exists|false|true|inside|7|over.md', 'no temporary file and no lock file stays behind');
 });
 
 // "Paste an intent" (wkd-intent/1): the engine in the page is the check, as it is beside a hub. The golden examples are

@@ -45,6 +45,7 @@ export type TasksExport =
   | TimeTypes
   | Reports
   | ReportDocument
+  | ReportNamedByDocument
   | RuleDocument
   | CodePlacesDocument
   | Checklists
@@ -760,7 +761,7 @@ export type MachineNames =
  */
 export type MachineName = string;
 /**
- * Reserved: the machines its commits were tested on. This engine never writes it; a reader takes it as absent until a capability of its own names it.
+ * The machines its commits were checked on, from the run history of testing.nvim where the engine reads it; absent without one. Capability `checked_on`.
  *
  * @minItems 1
  * @maxItems 20
@@ -1411,6 +1412,35 @@ export type Next = Head & {
    */
   left_out_model?: number;
   /**
+   * The machine the request asked for (its id in the user's file about their machines). Only with `machine` in the request; capability `next_machine`.
+   */
+  machine?: {
+    id: string;
+    label: string;
+  };
+  /**
+   * How many open tasks the machine is not offered, per reason, in the order the reasons are asked. Only with `machine`.
+   */
+  omitted?: {
+    reason: OmitReason;
+    count: number;
+  }[];
+  /**
+   * The same tasks one by one. Only with `why`. It names tasks of private areas: for this machine, not to be sent.
+   */
+  omitted_tasks?: {
+    id: string;
+    reason: OmitReason;
+  }[];
+  /**
+   * How many of the offered tasks name no system they need (`needs-windows`, `needs-linux`, `needs-macos`). Only with `machine`.
+   */
+  no_system?: number;
+  /**
+   * What looks wrong in the file about the machines, like a pattern that matches no area; absent when nothing does.
+   */
+  machine_notes?: string[];
+  /**
    * Present when there is no task to start: which kind of nothing it is. `all_done` is only said when nothing is open at all.
    */
   empty?: {
@@ -1430,6 +1460,26 @@ export type Next = Head & {
   };
   incomplete: string[];
 };
+/**
+ * Why a machine is not offered an open task: the first that holds. `excluded` is what the request itself left out.
+ */
+export type OmitReason =
+  | "private_area"
+  | "area"
+  | "workstation_only"
+  | "not_on_workstation"
+  | "system"
+  | "actor"
+  | "parked"
+  | "blocked"
+  | "decision"
+  | "claimed"
+  | "doing"
+  | "later"
+  | "effort"
+  | "effort_unknown"
+  | "model"
+  | "excluded";
 /**
  * tasks.work_order: the open tasks of an area in the order to work through them, and apart what cannot be started. Computed, stored nowhere; a place set by hand is the `order` of a task (`reorder`). Capability `work_order`.
  */
@@ -1797,7 +1847,7 @@ export type MachineNames2 =
       MachineName
     ];
 /**
- * Reserved: the machines its commits were tested on. This engine never writes it; a reader takes it as absent until a capability of its own names it.
+ * The machines its commits were checked on, from the run history of testing.nvim where the engine reads it; absent without one. Capability `checked_on`.
  *
  * @minItems 1
  * @maxItems 20
@@ -2738,6 +2788,27 @@ export type ReportDocument = Head & {
    */
   refs: ReportRef[];
   refs_truncated?: true;
+};
+/**
+ * tasks.report_named_by: the reports, reference works and open tasks whose text names one document (`id`), by its id or by a link to its file: the documents newest first, then the tasks by id. Finished tasks are not in it. Capability `report_named_by`.
+ */
+export type ReportNamedByDocument = Head & {
+  kind: "tasks.report_named_by";
+  rev: Rev;
+  digest: Digest;
+  id: string;
+  /**
+   * @maxItems 500
+   */
+  items: ReportNamedByItem[];
+  /**
+   * How many there are, also those beyond the 500 listed.
+   */
+  total: number;
+  /**
+   * Folders that could not be read.
+   */
+  incomplete: string[];
 };
 /**
  * tasks.rule: one rule of the rules-vault (setting `reports.rules_vault`, else `$RULES_VAULT`) by its id, with its text. An id that is not there, that two rulesets have, or no rules-vault at all is `not_found`. Capability `rule`.
@@ -5102,6 +5173,25 @@ export interface ReportRef {
    * rule: the ruleset of the rules-vault that has it (only one does).
    */
   ruleset?: string;
+}
+/**
+ * A document or an open task whose text names a report. Titles are untrusted text.
+ */
+export interface ReportNamedByItem {
+  kind: "report" | "reference" | "task";
+  /**
+   * `<area>/<name>`, `<area>/ref/<name>` or `<area>/<slug>`.
+   */
+  id: string;
+  title: string;
+  /**
+   * The day of a document.
+   */
+  date?: string;
+  /**
+   * The status of a task.
+   */
+  status?: string;
 }
 /**
  * A rule of the rules-vault: its id, the ruleset that has it, its family (the part before the number), its title (its first heading without the id) and its severity when the file names one.
