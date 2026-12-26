@@ -6,6 +6,8 @@ export interface RepoCommitTimes {
   name: string;
   times: number[];
   truncated: boolean;
+  /** The same for the tiles of one repository (a clone and its worktree). */
+  repo: string;
 }
 
 export interface RepoCommits {
@@ -24,7 +26,7 @@ export function parseRepoCommits(doc: unknown): RepoCommits | null {
   const skipped = doc['skipped'];
   const repos = (doc['repos'] as unknown[]).flatMap((r) =>
     record(r) && text(r['id']) && text(r['name']) && Array.isArray(r['times'])
-      ? [{ id: r['id'], name: r['name'], times: r['times'].filter((n): n is number => typeof n === 'number'), truncated: r['truncated'] === true }]
+      ? [{ id: r['id'], name: r['name'], times: r['times'].filter((n): n is number => typeof n === 'number'), truncated: r['truncated'] === true, repo: text(r['repo']) ? r['repo'] : r['id'] }]
       : [],
   );
   const failed = (Array.isArray(skipped['failed']) ? (skipped['failed'] as unknown[]) : []).flatMap((f) =>
@@ -36,8 +38,10 @@ export function parseRepoCommits(doc: unknown): RepoCommits | null {
 /** The sum over the repos not left out; `atLeast` when one of them was cut or could not be read. */
 export function sumCommits(doc: RepoCommits, leftOut: ReadonlySet<string>): { value: number; atLeast: boolean; repos: number } {
   const counted = doc.repos.filter((r) => !leftOut.has(r.id));
+  // A clone and a worktree of it are one repository: its commits count once.
+  const once = new Map(counted.map((r) => [r.repo, r.times.length]));
   return {
-    value: counted.reduce((n, r) => n + r.times.length, 0),
+    value: [...once.values()].reduce((n, commits) => n + commits, 0),
     atLeast: counted.some((r) => r.truncated) || doc.failed.some((f) => !leftOut.has(f.id)),
     repos: counted.length,
   };

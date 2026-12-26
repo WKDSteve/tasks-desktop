@@ -71,6 +71,13 @@ test('the statistics count the commits of the person in the repos of the tiles',
     });
     expect(apart).toBeLessThan(2);
     await expectAccessible(page, 'the commits of the repos');
+    // The sessions take the same commits, where the pinned engine takes commit times. The vault of this run is no git
+    // repository, so there is no session to see: what is checked is that the engine takes the question.
+    const sessions = page.locator('[data-activity] [data-sessions-repos]');
+    if ((await sessions.count()) > 0) {
+      await expect(sessions).toContainText('commits of the counted repos');
+      await expect(page.locator('[data-activity] [data-sessions-empty="failed"]')).toHaveCount(0);
+    }
   } finally {
     const now = (await hub(page, '/api/tasks/repos')) as unknown as { rev: string };
     await hub(page, '/api/tasks/repos/save', { rev: now.rev, groups: before.groups, names: {} });

@@ -1658,6 +1658,27 @@ async fn held_finished(
     Err(busy)
 }
 
+/// The `out` of a query apart from the rest: the repos the person left out, more than a plain value of `parse_query`
+/// may hold (128 bytes), so checked here.
+fn take_left_out(query: &str) -> Result<(String, String), &'static str> {
+    const MOST: usize = 4096;
+    let (mut rest, mut out) = (Vec::new(), None);
+    for pair in query.split('&') {
+        match pair.strip_prefix("out=") {
+            None => rest.push(pair),
+            Some(ids)
+                if out.is_none()
+                    && ids.len() <= MOST
+                    && ids.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.') =>
+            {
+                out = Some(ids.to_owned());
+            }
+            Some(_) => return Err("out is ids of repos with dots between them"),
+        }
+    }
+    Ok((rest.join("&"), out.unwrap_or_default()))
+}
+
 /// `GET /api/tasks/activity?area=&since=&until=&by=&gap=&commits=1`: the tasks created and finished per day or week of a window,
 /// from the files alone (capability `activity`), or with `by=session` the working sessions of the window from the
 /// history of the vault (capability `activity_sessions`; `gap` is the longest pause inside one, in minutes).
@@ -1667,13 +1688,15 @@ async fn held_finished(
 ///
 /// `repos=1` (with `by=session`, without an area; capability `activity_extra_commits`): the commit times of the repos of
 /// the tiles go with the question, without the repos `out` names, and the answer says in `repo_commits.cut` whether
-/// commits are missing.
+/// commits are missing. `out` is ids with dots between them.
 pub(super) async fn activity(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+    let (query, out) = match take_left_out(query.as_deref().unwrap_or_default()) {
+        Ok(split) => split,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
+    };
     let params = match parse_query(
-        query.as_deref(),
-        &[
-            "area", "since", "until", "by", "gap", "commits", "repos", "out",
-        ],
+        Some(&query),
+        &["area", "since", "until", "by", "gap", "commits", "repos"],
     ) {
         Ok(p) => p,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
@@ -1731,11 +1754,12 @@ pub(super) async fn activity(State(st): State<Arc<Shared>>, RawQuery(query): Raw
                     "repos is for sessions of days, without an area",
                 );
             }
-            let out = params.get("out").map_or("", String::as_str);
             if let Some((times, missing)) =
-                super::repos::session_commit_times(&st, since, until, out).await
+                super::repos::session_commit_times(&st, since, until, &out).await
             {
-                request.insert("commit_times".to_owned(), json!(times));
+                if !times.is_empty() {
+                    request.insert("commit_times".to_owned(), json!(times));
+                }
                 cut = Some(missing);
             }
         }

@@ -74,6 +74,18 @@ describe('the commits of the repos of the tiles', () => {
     expect(said('aaaaaaaa')).toBe('lib: 3');
   });
 
+  it('counts a clone and its worktree once, and the worktree alone when the clone is left out', async () => {
+    const twice = [
+      { id: 'aaaaaaaa', name: 'lib', times: [1, 2, 3], truncated: false, repo: 'aaaaaaaa' },
+      { id: 'bbbbbbbb', name: 'lib-side', times: [1, 2, 3], truncated: false, repo: 'aaaaaaaa' },
+    ];
+    const { root, sums } = await show({ ...DOC, repos: twice, skipped: { work: 0, failed: [] } });
+    expect(sums.at(-1)).toEqual({ value: 3, atLeast: false });
+    root.querySelector<HTMLInputElement>('input[data-repo="aaaaaaaa"]')!.click();
+    flushSync();
+    expect(sums.at(-1)).toEqual({ value: 3, atLeast: false });
+  });
+
   it('writes the number of the span before apart from the one of this span', async () => {
     const { root } = await show(DOC, { since: '2026-02-22', until: '2026-02-28' });
     expect(root.querySelector('[data-repo-commits-figure]')!.textContent).toContain('Commits in the repos · before ≥ 4');

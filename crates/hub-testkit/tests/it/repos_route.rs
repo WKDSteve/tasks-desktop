@@ -457,3 +457,30 @@ async fn the_folders_below_repos_dir_are_suggested_by_name_and_a_name_adds_that_
     .await;
     assert_eq!(status, 400);
 }
+
+#[tokio::test]
+async fn the_commit_times_of_the_repos_go_with_a_question_for_sessions_of_days_only() {
+    let r = rig("sessions").await;
+    let days = "since=2026-03-01&until=2026-03-07";
+    for bad in [
+        format!("{days}&by=week&repos=1"),
+        format!("{days}&by=session&repos=2"),
+        format!("{days}&by=session&repos=1&area=pub"),
+        "since=2026-03-01&by=session&repos=1".to_owned(),
+        "since=2026-03-07&until=2026-03-01&by=session&repos=1".to_owned(),
+    ] {
+        let reply = get(&r, &format!("/api/tasks/activity?{bad}")).await;
+        assert_eq!(reply.status, 400, "{bad}: {}", reply.body);
+    }
+    // A good question reaches the engine, which this hub has none of: also with many repos left out, far more than one
+    // plain value of a query holds.
+    let ids: Vec<String> = (0..60).map(|i| format!("{i:08}")).collect();
+    let good = format!(
+        "/api/tasks/activity?{days}&by=session&repos=1&out={}",
+        ids.join(".")
+    );
+    let reply = get(&r, &good).await;
+    assert_ne!(reply.status, 400, "{}", reply.body);
+    let bad = format!("/api/tasks/activity?{days}&by=session&repos=1&out=a,b");
+    assert_eq!(get(&r, &bad).await.status, 400);
+}

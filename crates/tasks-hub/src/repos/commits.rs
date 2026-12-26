@@ -2,7 +2,7 @@
 //! the page. Read with `git log` of all local branches (each commit once), by the addresses git has for the person in
 //! that repo (`user.email`, and every `tasks.commitAuthor`). No message, path, name or address leaves the hub.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -40,6 +40,9 @@ const QUIET: [&str; 4] = [
 pub struct Times {
     pub times: Vec<i64>,
     pub truncated: bool,
+    /// The repository the folder belongs to: its common git folder here, and in [`Gathered`] the id of the first tile
+    /// of that repository, so that a clone and a worktree of it are counted once.
+    pub repo: String,
 }
 
 /// What an answer was read from: the folder, the span, the tips of the branches and the addresses. Another of any of
@@ -141,34 +144,43 @@ async fn home_of(status: &Status, folder: &Path) -> Option<String> {
 }
 
 /// The tiles without those of the repository `vault` belongs to: the engine reads the commits of the vault itself, so
-/// they would be counted twice.
+/// they would be counted twice. `None` when git cannot say which repository that is.
 pub async fn without_repository(
     status: &Status,
-    mut tiles: Vec<(String, String, PathBuf)>,
+    tiles: Vec<(String, String, PathBuf)>,
     vault: &Path,
-) -> Vec<(String, String, PathBuf)> {
-    let Some(of_vault) = home_of(status, vault).await.filter(|h| !h.is_empty()) else {
-        return tiles;
-    };
+) -> Option<Vec<(String, String, PathBuf)>> {
+    let of_vault = home_of(status, vault).await?;
+    // Outside a repository the engine reads no commits of the vault: nothing to count twice.
+    if of_vault.is_empty() {
+        return Some(tiles);
+    }
     let mut kept = Vec::with_capacity(tiles.len());
-    for tile in tiles.drain(..) {
+    for tile in tiles {
         let same = tile.2.is_dir() && home_of(status, &tile.2).await.as_deref() == Some(&of_vault);
         if !same {
             kept.push(tile);
         }
     }
-    kept
+    Some(kept)
 }
 
-/// The times of what was read, without the repos the person left out: the newest [`MAX_TIMES`], oldest first, and
-/// whether commits are missing (cut here or in one repo).
+/// The times of what was read, without the repos the person left out, each repository once: the newest [`MAX_TIMES`],
+/// oldest first, and whether commits are missing (cut here or in one repo, or a repo that could not be read; one
+/// without an address of the person has none to miss).
 #[must_use]
 pub fn session_times(read: &Gathered, out: &[&str]) -> (Vec<i64>, bool) {
     let mut times = Vec::new();
-    let mut cut = false;
+    let mut cut = read
+        .failed
+        .iter()
+        .any(|(id, _, why)| *why != "no_author" && !out.contains(&id.as_str()));
+    let mut seen = HashSet::new();
     for (_, _, repo) in read.repos.iter().filter(|r| !out.contains(&r.0.as_str())) {
-        times.extend_from_slice(&repo.times);
-        cut |= repo.truncated;
+        if seen.insert(repo.repo.as_str()) {
+            times.extend_from_slice(&repo.times);
+            cut |= repo.truncated;
+        }
     }
     times.sort_unstable();
     if times.len() > MAX_TIMES {
@@ -219,16 +231,18 @@ async fn one(
         return Err("work");
     }
     let settings = settings(status, folder).await;
-    // A checkout that cannot be asked whose it is counts as one of the work.
-    if !workstation
-        && (settings.as_ref().map_or(true, |s| s.work_remote)
-            || home_of(status, folder)
-                .await
-                .is_none_or(|home| crate::repo_text::names_the_work(&home)))
-    {
+    // A checkout that cannot be asked whose it is is not read either, and is said as unreadable, not as of the work.
+    let settings = settings?;
+    if !workstation && settings.work_remote {
         return Err("work");
     }
-    times_of(status, folder, since, until, settings?.authors).await
+    let home = home_of(status, folder).await.ok_or("failed")?;
+    if !workstation && crate::repo_text::names_the_work(&home) {
+        return Err("work");
+    }
+    let mut times = times_of(status, folder, since, until, settings.authors).await?;
+    times.repo = home;
+    Ok(times)
 }
 
 /// The commits of every tile `(id, name, folder)`, by id. On a private machine (`workstation` false) a repo of the
@@ -267,9 +281,15 @@ pub async fn gather(
         }
     }
     let mut all = Gathered::default();
+    // The first tile of each repository, in id order.
+    let mut first = HashMap::new();
     for (id, (name, times)) in read {
         match times {
-            Ok(t) => all.repos.push((id, name, t)),
+            Ok(mut t) => {
+                let of = std::mem::take(&mut t.repo);
+                t.repo = first.entry(of).or_insert_with(|| id.clone()).clone();
+                all.repos.push((id, name, t));
+            }
             Err("work") => all.work += 1,
             Err(why) => all.failed.push((id, name, why)),
         }
@@ -371,7 +391,11 @@ async fn times_of(
     let mut times: Vec<i64> = text.lines().filter_map(|l| l.trim().parse().ok()).collect();
     let truncated = times.len() > MAX_PER_REPO;
     times.truncate(MAX_PER_REPO);
-    let times = Times { times, truncated };
+    let times = Times {
+        times,
+        truncated,
+        repo: String::new(),
+    };
     keep(&status.commits.logs, key, times.clone());
     Ok(times)
 }
@@ -577,7 +601,12 @@ mod tests {
     #[test]
     fn the_times_for_the_sessions_are_the_newest_without_the_repos_left_out() {
         let repo = |id: &str, times: Vec<i64>, truncated| {
-            (id.to_owned(), id.to_owned(), Times { times, truncated })
+            let of = Times {
+                times,
+                truncated,
+                repo: id.to_owned(),
+            };
+            (id.to_owned(), id.to_owned(), of)
         };
         let many = i64::try_from(MAX_TIMES).unwrap();
         let read = Gathered {
@@ -586,6 +615,15 @@ mod tests {
         };
         assert_eq!(session_times(&read, &[]), (vec![3, 4, 5], true));
         assert_eq!(session_times(&read, &["b"]), (vec![3, 5], false));
+        // A repo that could not be read is missing, one without an address or one left out is not.
+        let unread = |why| Gathered {
+            failed: vec![("c".to_owned(), "c".to_owned(), why)],
+            ..Gathered::default()
+        };
+        assert!(session_times(&unread("failed"), &[]).1);
+        assert!(session_times(&unread("no_folder"), &[]).1);
+        assert!(!session_times(&unread("failed"), &["c"]).1);
+        assert!(!session_times(&unread("no_author"), &[]).1);
         let read = Gathered {
             repos: vec![repo("a", (0..=many).collect(), false)],
             ..Gathered::default()
@@ -618,7 +656,61 @@ mod tests {
             &vault,
         )
         .await;
-        assert_eq!(left, vec![tile("other")]);
+        assert_eq!(left, Some(vec![tile("other")]));
+        // git cannot say which repository the vault is: no tile is handed on.
+        let silent = Status::new(Arc::new(Silence) as Arc<dyn Tools>);
+        assert_eq!(
+            without_repository(&silent, vec![tile("other")], &vault).await,
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn a_clone_and_its_worktree_are_one_repository_and_counted_once() {
+        if Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let dir = hub_testkit::scratch::Scratch::new("commit-twice");
+        let date = "2026-03-02T10:00:00";
+        let clone = dir.path().join("clone");
+        std::fs::create_dir(&clone).unwrap();
+        git(&clone, &["init", "-q", "-b", "main"], date);
+        git(&clone, &["config", "user.email", "me@example.org"], date);
+        commit(&clone, "me@example.org", date);
+        git(&clone, &["worktree", "add", "-q", "../side"], date);
+        let tile = |id: &str, name: &str| (id.to_owned(), name.to_owned(), dir.path().join(name));
+        let status = Arc::new(status());
+        let tiles = vec![tile("1", "clone"), tile("2", "side")];
+        let read = gather(&status, tiles, "2026-03-01", "2026-03-31", false).await;
+        let groups: Vec<&str> = read.repos.iter().map(|r| r.2.repo.as_str()).collect();
+        assert_eq!(groups, ["1", "1"], "{read:?}");
+        assert_eq!(session_times(&read, &[]).0.len(), 1);
+        // The first left out, the second still counts.
+        assert_eq!(session_times(&read, &["1"]).0.len(), 1);
+    }
+
+    /// Answers no question in time.
+    struct Silence;
+
+    impl Tools for Silence {
+        fn ask<'a>(
+            &'a self,
+            _: Tool,
+            _: &'a [&'a str],
+            _: &'a Path,
+        ) -> appkit_hub::BoxFuture<'a, Result<Said, Silent>> {
+            Box::pin(async { Err(Silent::Failed) })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_git_that_does_not_answer_leaves_a_repo_unread_and_says_so() {
+        let dir = hub_testkit::scratch::Scratch::new("commit-silent");
+        let status = Status::new(Arc::new(Silence) as Arc<dyn Tools>);
+        for workstation in [false, true] {
+            let read = one(&status, dir.path(), "2026-03-01", "2026-03-02", workstation).await;
+            assert_eq!(read, Err("failed"));
+        }
     }
 
     #[test]

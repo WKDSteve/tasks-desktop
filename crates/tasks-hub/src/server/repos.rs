@@ -271,7 +271,7 @@ fn on_workstation() -> bool {
 }
 
 /// The commit times of the repos of the tiles for the sessions of `since`..`until`, without those left out (`out`, ids
-/// with commas) and without the vault's own, and whether commits are missing. `None`: this hub keeps no tiles.
+/// with dots) and without the vault's own, and whether commits are missing. `None`: this hub keeps no tiles.
 pub(super) async fn session_commit_times(
     st: &Shared,
     since: &str,
@@ -282,12 +282,16 @@ pub(super) async fn session_commit_times(
     let (store, status) = (rt.repos.clone()?, rt.repo_status.clone()?);
     let mut tiles = store.all();
     if let Some(vault) = &rt.vault {
-        tiles = commits::without_repository(&status, tiles, vault).await;
+        // Rather without the repos than with the vault counted twice.
+        let Some(others) = commits::without_repository(&status, tiles, vault).await else {
+            return Some((Vec::new(), true));
+        };
+        tiles = others;
     }
     // The engine reads from two days before `since`: a session that began then is not one of the window.
     let from = commits::day_before(&commits::day_before(since));
     let read = commits::gather(&status, tiles, &from, until, on_workstation()).await;
-    let out: Vec<&str> = out.split(',').collect();
+    let out: Vec<&str> = out.split('.').collect();
     Some(commits::session_times(&read, &out))
 }
 
@@ -318,7 +322,9 @@ pub(super) async fn repo_commits(
     let repos: Vec<_> = read
         .repos
         .iter()
-        .map(|(id, name, t)| json!({ "id": id, "name": name, "times": t.times, "truncated": t.truncated }))
+        .map(|(id, name, t)| {
+            json!({ "id": id, "name": name, "times": t.times, "truncated": t.truncated, "repo": t.repo })
+        })
         .collect();
     let failed: Vec<_> = read
         .failed

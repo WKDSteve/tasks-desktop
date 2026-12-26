@@ -83,6 +83,17 @@ describe('the sessions with the commits of the repos', () => {
     expect(text(page.querySelector('[data-sessions-repos]'))).toContain('Nicht alle Commits der Repos sind dabei');
   });
 
+  it('names the repos left out with dots between them, which the query of the hub takes', async () => {
+    localStorage.setItem('tasks-desktop.commits.left-out', JSON.stringify(['bbbbbbbb', 'aaaaaaaa']));
+    try {
+      const { m } = await show(CAPS);
+      await settle();
+      expect(asked(m).map((q) => q.out)).toEqual(['aaaaaaaa.bbbbbbbb', 'aaaaaaaa.bbbbbbbb']);
+    } finally {
+      localStorage.clear();
+    }
+  });
+
   it('asks without them of an engine that takes none', async () => {
     const { m, page } = await show(CAPS.slice(0, 3));
     await settle();

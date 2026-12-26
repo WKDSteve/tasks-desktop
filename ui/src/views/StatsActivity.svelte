@@ -50,7 +50,7 @@
   const area = $derived(app.filter.areas.length > 0 ? app.finishedArea : undefined);
   const whole = $derived(app.filter.areas.length > 0 && area === undefined);
   const withRepos = $derived(canRepos && area === undefined);
-  const out = $derived(withRepos ? [...leftOut].sort().join(',') : '');
+  const out = $derived(withRepos ? [...leftOut].sort().join('.') : '');
   const narrowed = $derived(!whole && narrows({ ...app.filter, areas: [] }));
 
   function choose(next: Partial<ActivityPrefs>): void {
@@ -79,7 +79,7 @@
     key: string;
     now: Activity;
     /** The sum the period is compared with; null: nothing to compare with, or that answer failed (`missing`). */
-    before: Activity | null;
+    before: (Activity & { repo_commits?: { cut: boolean } }) | null;
     /** By session; null: not asked (no capability) or that answer failed (`missing`). */
     sessions: (Activity & { repo_commits?: { cut: boolean } }) | null;
     /** The answers that failed while the figures of the period came: said by name, the rest stands. */
@@ -406,7 +406,7 @@
           {#if canRepos}
             <p class="note" data-sessions-repos>
               {repoCommitsWord(app.lang, withRepos ? 'sessions.with' : 'sessions.area')}
-              {#if read.sessions?.repo_commits?.cut}<span data-sessions-repos-cut>{repoCommitsWord(app.lang, 'sessions.cut')}</span>{/if}
+              {#if read.sessions?.repo_commits?.cut || read.before?.repo_commits?.cut}<span data-sessions-repos-cut>{repoCommitsWord(app.lang, 'sessions.cut')}</span>{/if}
             </p>
           {/if}
           {#if read.sessions === null}

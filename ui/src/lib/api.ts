@@ -98,7 +98,7 @@ export interface ActivityQuery {
    * `activity_extra_commits`); the answer says in `repo_commits.cut` whether commits are missing.
    */
   repos?: 1;
-  /** With `repos`: the repos the person left out, their ids with commas. */
+  /** With `repos`: the repos the person left out, their ids with dots between them. */
   out?: string;
 }
 
