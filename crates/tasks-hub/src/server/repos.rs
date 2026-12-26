@@ -280,18 +280,25 @@ pub(super) async fn session_commit_times(
 ) -> Option<(Vec<i64>, bool)> {
     let rt = st.rt();
     let (store, status) = (rt.repos.clone()?, rt.repo_status.clone()?);
-    let mut tiles = store.all();
+    let tiles = store.all();
+    // The same read the commit numbers of the page ask for (`commits::gather`), also while they ask.
+    let read = commits::gather(&status, tiles.clone(), since, until, on_workstation(), true).await;
+    let mut out: Vec<&str> = out.split('.').collect();
+    let mut of_vault = Vec::new();
     if let Some(vault) = &rt.vault {
         // Rather without the repos than with the vault counted twice.
-        let Some(others) = commits::without_repository(&status, tiles, vault).await else {
+        let Some(others) = commits::without_repository(&status, tiles.clone(), vault).await else {
             return Some((Vec::new(), true));
         };
-        tiles = others;
+        let others: std::collections::HashSet<_> = others.into_iter().map(|t| t.0).collect();
+        of_vault.extend(
+            tiles
+                .into_iter()
+                .map(|t| t.0)
+                .filter(|id| !others.contains(id)),
+        );
     }
-    // The engine reads from two days before `since`: a session that began then is not one of the window.
-    let from = commits::day_before(&commits::day_before(since));
-    let read = commits::gather(&status, tiles, &from, until, on_workstation()).await;
-    let out: Vec<&str> = out.split('.').collect();
+    out.extend(of_vault.iter().map(String::as_str));
     Some(commits::session_times(&read, &out))
 }
 
@@ -318,7 +325,15 @@ pub(super) async fn repo_commits(
     if !commits::is_day(&since) || !commits::is_day(&until) || since > until {
         return bad("since and until are days, YYYY-MM-DD, in this order");
     }
-    let read = commits::gather(&status, store.all(), &since, &until, on_workstation()).await;
+    let read = commits::gather(
+        &status,
+        store.all(),
+        &since,
+        &until,
+        on_workstation(),
+        false,
+    )
+    .await;
     let repos: Vec<_> = read
         .repos
         .iter()

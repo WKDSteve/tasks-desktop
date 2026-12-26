@@ -45,8 +45,8 @@ pub struct Times {
     pub repo: String,
 }
 
-/// What an answer was read from: the folder, the span, the tips of the branches and the addresses. Another of any of
-/// them reads again.
+/// What a log was read from: the folder, the span, the tips of the branches and the addresses. Another of any of them
+/// reads again.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct Key {
     folder: PathBuf,
@@ -56,21 +56,55 @@ struct Key {
     authors: Vec<String>,
 }
 
-/// What a whole answer was asked for.
+/// What one tile was asked: its folder, the span as read (see [`gather`]) and whether the machine is the one for work.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct Asked {
+    folder: PathBuf,
     since: String,
     until: String,
     workstation: bool,
-    tiles: Vec<(String, String, PathBuf)>,
 }
+
+/// Commits as `git log` tells them: time and local day, newest first.
+type Stamps = Arc<Vec<(i64, String)>>;
+
+/// The commits of one repo as read: time and local day, newest first, at most one more than [`MAX_PER_REPO`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Log {
+    stamps: Stamps,
+    /// The common git folder.
+    repo: String,
+}
+
+impl Log {
+    /// The commits from the day `from` on. One more than the bound was read, so a cut is told exactly: were all of
+    /// them in the span, there are more than the bound.
+    fn span_from(&self, from: &str) -> Times {
+        let mut times: Vec<i64> = self
+            .stamps
+            .iter()
+            .filter(|(_, day)| day.as_str() >= from)
+            .map(|(time, _)| *time)
+            .collect();
+        let truncated = times.len() > MAX_PER_REPO;
+        times.truncate(MAX_PER_REPO);
+        Times {
+            times,
+            truncated,
+            repo: self.repo.clone(),
+        }
+    }
+}
+
+/// The last answer of a tile; whoever holds it reads, the others wait for what was read.
+type Cell = Arc<tokio::sync::Mutex<Option<(Instant, Result<Log, &'static str>)>>>;
 
 #[derive(Default)]
 pub struct Cache {
-    logs: Mutex<HashMap<Key, Times>>,
+    logs: Mutex<HashMap<Key, Stamps>>,
     /// The repository a folder belongs to (its common git folder; empty outside one).
     homes: Mutex<HashMap<PathBuf, (Instant, String)>>,
-    answers: Mutex<HashMap<Asked, (Instant, Arc<Gathered>)>>,
+    answers: Mutex<HashMap<Asked, Cell>>,
 }
 
 fn held<T>(map: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -223,7 +257,7 @@ async fn one(
     since: &str,
     until: &str,
     workstation: bool,
-) -> Result<Times, &'static str> {
+) -> Result<Log, &'static str> {
     if !folder.is_dir() {
         return Err("no_folder");
     }
@@ -240,37 +274,64 @@ async fn one(
     if !workstation && crate::repo_text::names_the_work(&home) {
         return Err("work");
     }
-    let mut times = times_of(status, folder, since, until, settings.authors).await?;
-    times.repo = home;
-    Ok(times)
+    let stamps = log_of(status, folder, since, until, settings.authors).await?;
+    Ok(Log { stamps, repo: home })
+}
+
+/// [`one`], read once for all who ask within [`ANSWER_FOR`], also while it is being read.
+async fn remembered(status: &Status, asked: Asked) -> Result<Log, &'static str> {
+    let cell = {
+        let mut cells = held(&status.commits.answers);
+        if cells.len() >= MAX_KEPT {
+            cells.clear();
+        }
+        Arc::clone(cells.entry(asked.clone()).or_default())
+    };
+    let mut last = cell.lock().await;
+    if let Some((at, known)) = &*last
+        && at.elapsed() < ANSWER_FOR
+    {
+        return known.clone();
+    }
+    let read = one(
+        status,
+        &asked.folder,
+        &asked.since,
+        &asked.until,
+        asked.workstation,
+    )
+    .await;
+    *last = Some((Instant::now(), read.clone()));
+    read
 }
 
 /// The commits of every tile `(id, name, folder)`, by id. On a private machine (`workstation` false) a repo of the
-/// work is not read. The same question again within [`ANSWER_FOR`] gets the same answer without a `git`.
+/// work is not read.
+///
+/// Every log is read from two days before `since`, where the engine begins to read for its sessions: the commit numbers
+/// and the sessions of a page then share one read, also when they ask at once. `lead` answers with those two days too.
+/// What was read is given again for [`ANSWER_FOR`] without a `git`.
 pub async fn gather(
     status: &Arc<Status>,
     tiles: Vec<(String, String, PathBuf)>,
     since: &str,
     until: &str,
     workstation: bool,
-) -> Arc<Gathered> {
-    let question = Asked {
-        since: since.to_owned(),
-        until: until.to_owned(),
-        workstation,
-        tiles: tiles.clone(),
-    };
-    if let Some((at, known)) = held(&status.commits.answers).get(&question)
-        && at.elapsed() < ANSWER_FOR
-    {
-        return Arc::clone(known);
-    }
+    lead: bool,
+) -> Gathered {
+    let read_from = day_before(&day_before(since));
+    let from = if lead { read_from.as_str() } else { since };
     let mut asked = tokio::task::JoinSet::new();
     for (id, name, folder) in tiles {
         let status = Arc::clone(status);
-        let (since, until) = (since.to_owned(), until.to_owned());
+        let question = Asked {
+            folder,
+            since: read_from.clone(),
+            until: until.to_owned(),
+            workstation,
+        };
         asked.spawn(async move {
-            let read = one(&status, &folder, &since, &until, workstation).await;
+            let read = remembered(&status, question).await;
             (id, name, read)
         });
     }
@@ -285,7 +346,8 @@ pub async fn gather(
     let mut first = HashMap::new();
     for (id, (name, times)) in read {
         match times {
-            Ok(mut t) => {
+            Ok(log) => {
+                let mut t = log.span_from(from);
                 let of = std::mem::take(&mut t.repo);
                 t.repo = first.entry(of).or_insert_with(|| id.clone()).clone();
                 all.repos.push((id, name, t));
@@ -294,12 +356,6 @@ pub async fn gather(
             Err(why) => all.failed.push((id, name, why)),
         }
     }
-    let all = Arc::new(all);
-    keep(
-        &status.commits.answers,
-        question,
-        (Instant::now(), Arc::clone(&all)),
-    );
     all
 }
 
@@ -336,13 +392,13 @@ async fn said(
 ///
 /// A word of a fixed set: `no_folder`, `not_a_repo`, `no_author` (git has no address for the person there), `no_git`,
 /// `failed` (too slow or too much).
-async fn times_of(
+async fn log_of(
     status: &Status,
     folder: &Path,
     since: &str,
     until: &str,
     authors: Vec<String>,
-) -> Result<Times, &'static str> {
+) -> Result<Stamps, &'static str> {
     if !folder.is_dir() {
         return Err("no_folder");
     }
@@ -374,7 +430,9 @@ async fn times_of(
         "--no-show-signature",
         "--fixed-strings",
         "--regexp-ignore-case",
-        "--format=%ct",
+        // The day as git compares it with `--since`: local.
+        "--date=short-local",
+        "--format=%ct %cd",
     ]
     .map(str::to_owned)
     .into();
@@ -388,16 +446,16 @@ async fn times_of(
     if code != Some(0) && !key.tips.is_empty() {
         return Err("failed");
     }
-    let mut times: Vec<i64> = text.lines().filter_map(|l| l.trim().parse().ok()).collect();
-    let truncated = times.len() > MAX_PER_REPO;
-    times.truncate(MAX_PER_REPO);
-    let times = Times {
-        times,
-        truncated,
-        repo: String::new(),
-    };
-    keep(&status.commits.logs, key, times.clone());
-    Ok(times)
+    let stamps: Stamps = Arc::new(
+        text.lines()
+            .filter_map(|line| {
+                let (time, day) = line.trim().split_once(' ')?;
+                Some((time.parse().ok()?, day.to_owned()))
+            })
+            .collect(),
+    );
+    keep(&status.commits.logs, key, Arc::clone(&stamps));
+    Ok(stamps)
 }
 
 #[cfg(test)]
@@ -457,7 +515,8 @@ mod tests {
         since: &str,
         until: &str,
     ) -> Result<Times, &'static str> {
-        one(status, folder, since, until, false).await
+        let log = one(status, folder, since, until, false).await?;
+        Ok(log.span_from(since))
     }
 
     #[tokio::test]
@@ -485,13 +544,29 @@ mod tests {
         let status = Arc::new(Status::new(Arc::clone(&tools) as Arc<dyn Tools>));
         let tiles = vec![("00000000".to_owned(), "r".to_owned(), dir.path().to_owned())];
         let asked = || tools.asked.load(std::sync::atomic::Ordering::SeqCst);
-        let first = gather(&status, tiles.clone(), "2026-03-01", "2026-03-02", false).await;
+        let first = gather(
+            &status,
+            tiles.clone(),
+            "2026-03-01",
+            "2026-03-02",
+            false,
+            false,
+        )
+        .await;
         let after_one = asked();
         assert!(after_one > 0);
-        let again = gather(&status, tiles.clone(), "2026-03-01", "2026-03-02", false).await;
+        let again = gather(
+            &status,
+            tiles.clone(),
+            "2026-03-01",
+            "2026-03-02",
+            false,
+            false,
+        )
+        .await;
         assert_eq!((asked(), &again), (after_one, &first));
         // Another span asks again; the repository the folder belongs to is remembered.
-        gather(&status, tiles, "2026-03-01", "2026-03-03", false).await;
+        gather(&status, tiles, "2026-03-01", "2026-03-03", false, false).await;
         assert_eq!(asked(), after_one * 2 - 1);
     }
 
@@ -545,6 +620,87 @@ mod tests {
         assert_eq!(read.times.len(), 5, "{read:?}");
     }
 
+    /// The programs of the machine, counted.
+    struct Real(SystemTools, std::sync::atomic::AtomicUsize);
+
+    impl Tools for Real {
+        fn ask<'a>(
+            &'a self,
+            tool: Tool,
+            args: &'a [&'a str],
+            cwd: &'a Path,
+        ) -> appkit_hub::BoxFuture<'a, Result<Said, Silent>> {
+            self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.0.ask(tool, args, cwd)
+        }
+    }
+
+    #[tokio::test]
+    async fn the_numbers_and_the_sessions_read_once_and_cut_at_the_first_second_of_the_day() {
+        if Command::new("git").arg("--version").output().is_err() {
+            return;
+        }
+        let dir = hub_testkit::scratch::Scratch::new("commit-edge");
+        let folder = dir.path();
+        git(folder, &["init", "-q", "-b", "main"], "2026-03-01T10:00:00");
+        let first = "2026-03-01T10:00:00";
+        git(folder, &["config", "user.email", "me@example.org"], first);
+        for date in [
+            "2026-03-07T23:59:59",
+            "2026-03-09T23:59:59",
+            "2026-03-10T00:00:00",
+        ] {
+            commit(folder, "me@example.org", date);
+        }
+        let counted = || {
+            let path = std::env::var_os("PATH");
+            let real = SystemTools::on_path(path.as_deref());
+            let tools = Arc::new(Real(real, 0.into()));
+            let status = Arc::new(Status::new(Arc::clone(&tools) as Arc<dyn Tools>));
+            (tools, status)
+        };
+        let tiles = vec![("1".to_owned(), "r".to_owned(), folder.to_owned())];
+        let ask = |status: Arc<Status>, lead| {
+            let tiles = tiles.clone();
+            async move { gather(&status, tiles, "2026-03-10", "2026-03-31", false, lead).await }
+        };
+        let (alone, status) = counted();
+        ask(status, false).await;
+        let (both, status) = counted();
+        let (numbers, sessions) = tokio::join!(ask(Arc::clone(&status), false), ask(status, true));
+        let asked = |tools: &Real| tools.1.load(std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(asked(&both), asked(&alone));
+        // The second before the day is none of its numbers; the sessions begin two days earlier, not three.
+        assert_eq!(numbers.repos[0].2.times.len(), 1, "{numbers:?}");
+        assert_eq!(sessions.repos[0].2.times.len(), 2, "{sessions:?}");
+    }
+
+    #[test]
+    fn a_cut_log_says_so_only_when_the_span_holds_more_than_the_bound() {
+        let log = |older: usize| Log {
+            stamps: Arc::new(
+                (0..=MAX_PER_REPO)
+                    .map(|i| {
+                        let day = if i > MAX_PER_REPO - older {
+                            "2026-03-09"
+                        } else {
+                            "2026-03-10"
+                        };
+                        (0, day.to_owned())
+                    })
+                    .collect(),
+            ),
+            repo: String::new(),
+        };
+        let cut = |older: usize| {
+            let times = log(older).span_from("2026-03-10");
+            (times.times.len(), times.truncated)
+        };
+        assert_eq!(cut(0), (MAX_PER_REPO, true));
+        assert_eq!(cut(1), (MAX_PER_REPO, false));
+        assert_eq!(cut(2), (MAX_PER_REPO - 1, false));
+    }
+
     #[tokio::test]
     async fn a_folder_that_is_gone_or_no_checkout_is_a_word() {
         let dir = hub_testkit::scratch::Scratch::new("commit-times-none");
@@ -594,9 +750,14 @@ mod tests {
         let tools = Arc::new(Counting::default());
         let status = Arc::new(Status::new(Arc::clone(&tools) as Arc<dyn Tools>));
         let tiles = (0..12)
-            .map(|i| (format!("{i:08}"), format!("r{i}"), dir.path().to_owned()))
+            .map(|i| {
+                // One folder each: tiles of one folder share one read.
+                let folder = dir.path().join(format!("r{i}"));
+                std::fs::create_dir(&folder).unwrap();
+                (format!("{i:08}"), format!("r{i}"), folder)
+            })
             .collect();
-        let read = gather(&status, tiles, "2026-03-01", "2026-03-02", false).await;
+        let read = gather(&status, tiles, "2026-03-01", "2026-03-02", false, false).await;
         assert_eq!(read.failed.len(), 12, "{read:?}");
         let most = tools.most.load(std::sync::atomic::Ordering::SeqCst);
         assert_eq!(most, super::super::status::MAX_AT_ONCE, "at once: {most}");
@@ -685,7 +846,7 @@ mod tests {
         let tile = |id: &str, name: &str| (id.to_owned(), name.to_owned(), dir.path().join(name));
         let status = Arc::new(status());
         let tiles = vec![tile("1", "clone"), tile("2", "side")];
-        let read = gather(&status, tiles, "2026-03-01", "2026-03-31", false).await;
+        let read = gather(&status, tiles, "2026-03-01", "2026-03-31", false, false).await;
         let groups: Vec<&str> = read.repos.iter().map(|r| r.2.repo.as_str()).collect();
         assert_eq!(groups, ["1", "1"], "{read:?}");
         assert_eq!(session_times(&read, &[]).0.len(), 1);
