@@ -417,6 +417,10 @@ mod tests {
                 "core.hooksPath=no-hooks",
             ])
             .args(args)
+            // A machine of the CI has no identity of its own.
+            .env("GIT_COMMITTER_NAME", "A Person")
+            .env("GIT_COMMITTER_EMAIL", "me@example.org")
+            .env("GIT_AUTHOR_NAME", "A Person")
             .env("GIT_AUTHOR_DATE", date)
             .env("GIT_COMMITTER_DATE", date)
             .current_dir(folder)
