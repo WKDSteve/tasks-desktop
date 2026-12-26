@@ -1886,15 +1886,16 @@ pub(super) async fn report(
 }
 
 /// `GET /api/tasks/report_named_by?id=<area>/<name>`: the documents and open tasks whose text names one report or
-/// reference work (capability `report_named_by`). A phone asks for one of a released area and gets the names of released
-/// areas (`device_cut::report_named_by`).
+/// reference work (capability `report_named_by`); with `finished=1` the finished tasks too (capability
+/// `report_named_by_finished`), read beside the queue (`NAMED_BY_FINISHED`), one such read at a time. A phone asks for
+/// one of a released area and gets the names of released areas (`device_cut::report_named_by`).
 pub(super) async fn report_named_by(
     State(st): State<Arc<Shared>>,
     caller: Option<axum::Extension<Caller>>,
     RawQuery(query): RawQuery,
 ) -> Response {
     let device = is_device(caller.as_deref());
-    let params = match parse_query(query.as_deref(), &["id"]) {
+    let params = match parse_query(query.as_deref(), &["id", "finished"]) {
         Ok(p) => p,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
     };
@@ -1905,17 +1906,31 @@ pub(super) async fn report_named_by(
             "id must be <area>/<name>",
         );
     };
+    let finished = match params.get("finished").map(String::as_str) {
+        None => false,
+        Some("1") => true,
+        Some(_) => return error_body(StatusCode::BAD_REQUEST, "bad_query", "finished must be 1"),
+    };
     if device && !device_cut::released_id(&st.rt().classes, id) {
         return not_found();
     }
-    match ask_as(
-        &st,
-        device,
-        Calls::ReportNamedBy,
-        Some(&json!({ "id": id })),
-    )
-    .await
-    {
+    // A process of its own reads every finished task: one at a time, however many pages and phones ask. A caller
+    // that gives up while it waits or reads takes its process down with it.
+    static ONE_FINISHED_READ: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _turn = if finished {
+        Some(ONE_FINISHED_READ.lock().await)
+    } else {
+        None
+    };
+    let (method, question) = if finished {
+        (
+            crate::engine::NAMED_BY_FINISHED,
+            json!({ "id": id, "finished": true }),
+        )
+    } else {
+        (Calls::ReportNamedBy, json!({ "id": id }))
+    };
+    match ask_as(&st, device, method, Some(&question)).await {
         Ok(reply) if device => {
             let doc = serde_json::from_str::<serde_json::Value>(&reply.text).unwrap_or_default();
             let cut = device_cut::report_named_by(&st.rt().classes, &doc);

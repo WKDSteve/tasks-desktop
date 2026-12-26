@@ -433,7 +433,12 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             doc["id"] = params.get("id").cloned().unwrap_or(json!("alpha.nvim/x"));
             doc["items"] =
                 json!([{ "kind": "task", "id": "alpha.nvim/t1", "title": "T1", "status": "open" }]);
-            doc["total"] = json!(1);
+            if params.get("finished") == Some(&json!(true)) {
+                doc["items"].as_array_mut().expect("items").push(json!(
+                    { "kind": "task", "id": "alpha.nvim/old", "title": "Old", "status": "done", "date": "2026-01-07" }
+                ));
+            }
+            doc["total"] = json!(doc["items"].as_array().map_or(0, Vec::len));
             doc["incomplete"] = json!([]);
         }
         "code_places" => {

@@ -439,6 +439,56 @@ describe('what names a document', () => {
     expect(root.querySelectorAll(`[data-report-named-by] a[data-named-by="${OLDER.id}"]`).length).toBe(2);
   });
 
+  const both = ['reports', 'report', 'report_named_by', 'report_named_by_finished'];
+  const finished_ = { kind: 'task' as const, id: 'pub/old', title: 'Old task', status: 'done', date: '2026-09-01' };
+
+  it('reads the finished tasks only on a click, shows them apart and takes the focus along', async () => {
+    const [m, root] = await open([task_(1)], both);
+    m.hub.namedByDone.set(SPIKE.id, [finished_] as never);
+    expect(m.hub.namedByAsked).toEqual([SPIKE.id]);
+    const button = root.querySelector<HTMLButtonElement>('[data-named-by-finished]')!;
+    button.focus();
+    button.click();
+    await settle();
+    expect(m.hub.namedByAsked).toEqual([SPIKE.id, `${SPIKE.id}?finished`]);
+    const box = root.querySelector('[data-report-named-by]')!;
+    expect(box.querySelectorAll('a[data-named-by="pub/old"]').length).toBe(1);
+    expect(box.querySelectorAll('a[data-named-by="pub/t1"]').length).toBe(1);
+    expect(box.querySelector('h4')!.textContent).toContain('1');
+    expect(box.textContent).toContain('2026-09-01');
+    expect(document.activeElement).toBe(box.querySelector('h4'));
+    expect(box.querySelector('[data-named-by-finished]')).toBeNull();
+  });
+
+  it('gives a read of the finished tasks up when another document is opened', async () => {
+    const [m, root] = await open([doc_], both);
+    m.hub.namedByDone.set(SPIKE.id, [finished_] as never);
+    let signal: AbortSignal | undefined;
+    let answer = (): void => {};
+    m.hub.namedByDoneGate = (s) => {
+      signal = s;
+      return new Promise<void>((done) => (answer = done));
+    };
+    const button = root.querySelector<HTMLButtonElement>('[data-named-by-finished]')!;
+    button.click();
+    button.click();
+    await settle();
+    expect(m.hub.namedByAsked.filter((a) => a.endsWith('?finished')).length).toBe(1);
+    expect(root.querySelector('[data-named-by-done-status]')!.textContent).not.toBe('');
+    m.app.openReport(OLDER.id);
+    await settle();
+    expect(signal!.aborted).toBe(true);
+    answer();
+    await settle();
+    expect(root.querySelector('a[data-named-by="pub/old"]')).toBeNull();
+    expect(root.querySelector('[data-named-by-done-status]')!.textContent).toBe('');
+  });
+
+  it('offers no finished tasks where the engine cannot list them', async () => {
+    const [, root] = await open([doc_]);
+    expect(root.querySelector('[data-named-by-finished]')).toBeNull();
+  });
+
   it('is not asked of an engine that cannot say it', async () => {
     const [m, root] = await open([doc_], ['reports', 'report']);
     expect(root.querySelector('[data-report-named-by]')).toBeNull();

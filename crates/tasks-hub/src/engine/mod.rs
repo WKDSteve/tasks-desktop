@@ -75,6 +75,14 @@ pub fn warm_finished() -> serde_json::Value {
     serde_json::json!({ "limit": 1, "window": "created" })
 }
 
+/// `report_named_by` with the finished tasks too (capability `report_named_by_finished`): the same question of the
+/// engine, which then reads every finished task of the vault (seconds), so it runs beside the queue and no other
+/// question waits behind it. Not in [`Calls::ALL`]: the name is that of [`Calls::ReportNamedBy`].
+pub const NAMED_BY_FINISHED: Method = Method::new(&MethodSpec::aside(
+    "report_named_by",
+    "tasks.report_named_by",
+));
+
 /// The engine of the hub for `cfg`: a persistent host, or a process per question (`one_process`), with the calls that
 /// read the whole vault given their own limit ([`SCAN_TIMEOUT`]).
 #[must_use]
@@ -362,6 +370,12 @@ mod table_tests {
     /// when the names were still matched in the seam.
     #[test]
     fn only_ops_writes_and_only_check_and_the_claims_run_aside() {
+        // Outside `ALL`: the read of the finished tasks that name a document takes seconds, so it runs aside too.
+        assert!(super::NAMED_BY_FINISHED.is_aside() && !super::NAMED_BY_FINISHED.writes());
+        assert_eq!(
+            super::NAMED_BY_FINISHED.as_str(),
+            Calls::ReportNamedBy.as_str()
+        );
         for m in Calls::ALL {
             assert_eq!(m.writes(), m == Calls::Ops, "{}", m.as_str());
             assert_eq!(m.needs_params(), m == Calls::Ops, "{}", m.as_str());

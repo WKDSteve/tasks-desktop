@@ -1820,6 +1820,8 @@ mod tests {
                 { "kind": "reference", "id": "open/ref/status", "title": "Status", "file": "x" },
                 { "kind": "task", "id": "secret/t", "title": "Secret task", "status": "open" },
                 { "kind": "task", "id": "pub/t", "title": "Task", "status": "doing" },
+                { "kind": "task", "id": "secret/old", "title": "Secret old", "status": "done", "date": "2026-01-03" },
+                { "kind": "task", "id": "pub/old", "title": "Old", "status": "done", "date": "2026-01-04" },
             ],
             "total": 900,
             "incomplete": ["secret/ROADMAP/tasks"],
@@ -1830,9 +1832,10 @@ mod tests {
             json!([
                 { "kind": "reference", "id": "open/ref/status", "title": "Status" },
                 { "kind": "task", "id": "pub/t", "title": "Task", "status": "doing" },
+                { "kind": "task", "id": "pub/old", "title": "Old", "status": "done", "date": "2026-01-04" },
             ])
         );
-        assert_eq!(cut["total"], 2);
+        assert_eq!(cut["total"], 3);
         assert_eq!(cut["partial"], true);
         assert!(!cut.to_string().contains("secret"), "{cut}");
     }

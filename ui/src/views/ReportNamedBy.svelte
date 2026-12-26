@@ -3,6 +3,7 @@
   the other direction of the references in the text. A call of its own, so the text never waits for it.
 -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import type { ReportNamedByDocument } from '../lib/contract';
   import { reportRoute } from '../lib/reportRefs';
@@ -38,7 +39,46 @@
     return () => abort.abort();
   });
 
+  // The finished tasks are read only on a click: the first read of them takes seconds.
+  let done = $state.raw<ReportNamedByDocument | null>(null);
+  let doneState = $state<'idle' | 'reading' | 'failed'>('idle');
+  let doneRead: AbortController | null = null;
+  let button = $state<HTMLButtonElement>();
+  let heading = $state<HTMLHeadingElement>();
+
+  // Another document, or gone: what was asked for is given up, and nothing of it is shown.
+  $effect(() => {
+    void id;
+    done = null;
+    doneState = 'idle';
+    return () => doneRead?.abort();
+  });
+
+  function readDone(): void {
+    // The button stays while it reads, so the focus has a place; a second click asks nothing.
+    if (doneState === 'reading') return;
+    const abort = new AbortController();
+    doneRead = abort;
+    doneState = 'reading';
+    app
+      .readNamedBy(id, abort.signal, true)
+      .then(async (answer) => {
+        if (abort.signal.aborted) return;
+        const held = document.activeElement === button;
+        done = answer;
+        doneState = 'idle';
+        // The button goes with the answer: a reader of the keyboard is taken to what came.
+        await tick();
+        if (held) heading?.focus();
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) doneState = 'failed';
+      });
+  }
+
   // Never the answer for the document shown before this one.
+  const doneDoc = $derived(done?.id === id ? done : null);
+  const doneItems = $derived(doneDoc?.items.filter((i) => i.kind === 'task' && i.status === 'done') ?? []);
   const doc = $derived(found?.id === id ? found : null);
   type Item = ReportNamedByDocument['items'][number];
 
@@ -59,7 +99,7 @@
           >{markHidden(plainTitle(item.title))}</a
         >
         <span class="meta">
-          {#if item.kind === 'task'}{t('reports.named_by.open_task', { status: item.status ?? '' })}{:else}{item.date ?? t('reports.undated')}{/if}
+          {#if item.status === 'done'}{t('reports.named_by.done_task', { date: item.date ?? t('reports.undated') })}{:else if item.kind === 'task'}{t('reports.named_by.open_task', { status: item.status ?? '' })}{:else}{item.date ?? t('reports.undated')}{/if}
           · <span translate="no">{item.id}</span>
         </span>
       </li>
@@ -83,7 +123,30 @@
       {#if doc.total > doc.items.length}<p class="note">{t('reports.named_by.cut', { n: doc.items.length })}</p>{/if}
     {/if}
     {#if ('partial' in doc && doc.partial) || (doc.incomplete?.length ?? 0) > 0}<p class="note">{t('reports.named_by.partial')}</p>{/if}
-    <p class="note">{t('reports.named_by.open_only')}</p>
+    {#if doneDoc}
+      <h4 tabindex="-1" bind:this={heading}>{t('reports.named_by.done_heading', { n: doneItems.length })}</h4>
+      {#if doneItems.length === 0}
+        <p class="note">{t('reports.named_by.done_none')}</p>
+      {:else}
+        {@render rows(doneItems.slice(0, FIRST))}
+        {#if doneItems.length > FIRST}
+          <details data-named-by-done-more>
+            <summary>{t('reports.named_by.more', { n: doneItems.length - FIRST })}</summary>
+            {@render rows(doneItems.slice(FIRST))}
+          </details>
+        {/if}
+      {/if}
+      {#if doneDoc.total > doneDoc.items.length}<p class="note">{t('reports.named_by.cut', { n: doneDoc.items.length })}</p>{/if}
+    {:else}
+      <p class="note">{t('reports.named_by.open_only')}</p>
+      {#if app.canNamedByFinished}
+        {#if doneState === 'failed'}<p class="note" role="alert">{t('reports.named_by.done_failed')}</p>{/if}
+        <button type="button" bind:this={button} data-named-by-finished aria-disabled={doneState === 'reading'} onclick={readDone}
+          >{t('reports.named_by.done_show')}</button
+        >
+        <p class="note" role="status" data-named-by-done-status>{doneState === 'reading' ? t('reports.named_by.done_reading') : ''}</p>
+      {/if}
+    {/if}
   </section>
 {:else if failed}
   <p class="note" role="alert" data-named-by-failed>{t('reports.named_by.failed')}</p>

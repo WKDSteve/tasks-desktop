@@ -1570,8 +1570,8 @@ export class Hub extends HubClient<Snapshot> {
   }
 
   /** The documents and open tasks whose text names one report or reference work (`tasks.report_named_by`). */
-  reportNamedBy(id: string, signal?: AbortSignal): Promise<ReportNamedByDocument> {
-    const path = `/api/tasks/report_named_by?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
+  reportNamedBy(id: string, signal?: AbortSignal, finished?: boolean): Promise<ReportNamedByDocument> {
+    const path = `/api/tasks/report_named_by?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}${finished ? '&finished=1' : ''}`;
     return this.json<ReportNamedByDocument>(path, signal ? { signal } : undefined);
   }
 

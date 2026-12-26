@@ -1316,9 +1316,13 @@ export class FakeHub {
   }
   namedBy = new Map<string, ReportNamedByDocument['items']>();
   namedByAsked: string[] = [];
-  async reportNamedBy(id: string): Promise<ReportNamedByDocument> {
-    this.namedByAsked.push(id);
-    const items = this.namedBy.get(id) ?? [];
+  namedByDone = new Map<string, ReportNamedByDocument['items']>();
+  /** Set by a test to hold the answer with the finished tasks back; it gets the signal of the request. */
+  namedByDoneGate: ((signal?: AbortSignal) => Promise<void>) | null = null;
+  async reportNamedBy(id: string, signal?: AbortSignal, finished?: boolean): Promise<ReportNamedByDocument> {
+    this.namedByAsked.push(finished ? `${id}?finished` : id);
+    if (finished) await this.namedByDoneGate?.(signal);
+    const items = [...(this.namedBy.get(id) ?? []), ...(finished ? (this.namedByDone.get(id) ?? []) : [])];
     return { kind: 'tasks.report_named_by', id, items, total: items.length, incomplete: [] } as unknown as ReportNamedByDocument;
   }
 

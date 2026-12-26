@@ -622,8 +622,10 @@ and text (`&rule=<ID>` in the link; Escape or Back closes it) and a file in the 
 tab. A bar stays above the text while it scrolls: **Contents** lists the headings, each a jump, and *Find in the text*
 marks the hits in the open document with their number (Enter goes to the next one, Shift+Enter to the one before, Escape
 clears the field). The files of the folders beside a report are listed below it and open the same way. Under them, **Named by** lists the
-other documents and the open tasks whose text names this one (finished tasks are not searched; there only when the
-engine serves `report_named_by`). The file view shows a file by
+other documents and the open tasks whose text names this one (there only when the engine serves `report_named_by`).
+The finished tasks are searched only on **Also show finished tasks** (an engine with `report_named_by_finished`): the
+first read takes a few seconds, runs beside the other questions of the page and is given up when another document is
+opened. The file view shows a file by
 its kind (the module of appkit-ui): a CSV or TSV as a table with a switch to its raw text, JSON, YAML, TOML, INI, Lua
 and log lines coloured, other text plain with line numbers (only the first 512 kB, with a note), markdown in the reader,
 a picture. A PDF or an HTML file is only a link into a new tab: the PDF as it is, the HTML behind a first line of its

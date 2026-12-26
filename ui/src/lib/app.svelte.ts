@@ -3264,9 +3264,15 @@ export class App {
     return this.capabilities?.includes('report_named_by') === true;
   }
 
-  /** The documents and open tasks that name the report or reference work `id` (`tasks.report_named_by`). */
-  readNamedBy(id: string, signal?: AbortSignal): Promise<ReportNamedByDocument> {
-    return this.env.hub.reportNamedBy(id, signal);
+  /** The engine lists the finished tasks that name a document too, when asked. */
+  get canNamedByFinished(): boolean {
+    return this.capabilities?.includes('report_named_by_finished') === true;
+  }
+
+  /** The documents and tasks that name the report or reference work `id` (`tasks.report_named_by`); `finished` also the
+      finished tasks, which takes seconds. */
+  readNamedBy(id: string, signal?: AbortSignal, finished?: boolean): Promise<ReportNamedByDocument> {
+    return this.env.hub.reportNamedBy(id, signal, finished);
   }
 
   /** One contact with its text and its notes. */
