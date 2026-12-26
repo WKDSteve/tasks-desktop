@@ -66,6 +66,7 @@ mod chapters;
 mod check;
 mod checklists;
 mod code_places;
+mod cold_read;
 mod contacts;
 mod crossvault;
 pub(crate) mod device_cut;
@@ -966,15 +967,23 @@ mod tests {
     }
 
     fn runtime_over(engine: Option<Arc<dyn Engine>>) -> Arc<VaultRuntime> {
+        runtime_of(engine, true, None)
+    }
+
+    fn runtime_of(
+        engine: Option<Arc<dyn Engine>>,
+        engine_ready: bool,
+        vault: Option<std::path::PathBuf>,
+    ) -> Arc<VaultRuntime> {
         let status = HubStatus {
-            engine_ready: true,
+            engine_ready,
             problem: None,
             capabilities: Vec::new(),
         };
         Arc::new(build_runtime(
             engine,
             status,
-            None,
+            vault,
             None,
             RefreshOptions::default(),
             &AppParts {
@@ -1084,6 +1093,21 @@ mod tests {
         let status = Runtime::status(rt.as_ref());
         assert!(!status.engine_ready);
         assert_eq!(status.problem, Some("vault_empty"));
+    }
+
+    /// Every runtime of a vault whose engine can be asked (at the start and after another vault is chosen) has the
+    /// task files opened when the first list is late: one job more than without an engine to read them for.
+    #[tokio::test]
+    async fn a_vault_with_an_engine_has_the_reader_of_a_late_list() {
+        let vault = hub_testkit::scratch::Scratch::new("cold-read-wired");
+        let jobs = |ready| {
+            let engine: Arc<dyn Engine> = HeldAreas::new(vec!["pub"]);
+            let rt = runtime_of(Some(engine), ready, Some(vault.to_path_buf()));
+            let count = rt.jobs.lock().unwrap().len();
+            VaultRuntime::stop(&rt);
+            count
+        };
+        assert_eq!(jobs(true), jobs(false) + 1);
     }
 
     #[tokio::test]

@@ -373,6 +373,10 @@ pub(super) fn build_runtime(
             }
         }
         jobs.push(store::spawn_refresher(Arc::clone(&store), rx, refresh));
+        // The first list of a vault whose files were never read takes minutes: they are opened ahead of it then.
+        if status.engine_ready && engine.is_some() {
+            jobs.push(super::cold_read::spawn(vault, Arc::clone(&store)));
+        }
         hints = Some(tx);
     }
     // The indexer reads the first snapshot: only once the watcher runs, so that what changed before it is in that

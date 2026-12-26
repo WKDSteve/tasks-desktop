@@ -73,6 +73,10 @@ start times only within one run.
   (`snapshot`, and `areas`, which the hub asks before it serves) therefore have their own limit of 180 s
   (`SCAN_TIMEOUT`, the other calls of the engine keep 30 s), the read of the list waits for it past the guard's
   30 s, and a read the guard ended anyway is not lost: the hub keeps it for the next request.
+- **A first list that is late has the files opened ahead of it.** The time of such a start goes into the first open
+  of each file, one after the other. When the snapshot is not there 5 s after the start of a vault, the hub opens the
+  `.md` files under `ROADMAP` and `Backlog` of every area with 16 readers, keeps nothing of them, follows no link and
+  stops as soon as the snapshot is there; it says in its log how many it read. It happens once per start of a vault.
 - **A write answers after the engine's write, not after the scan behind it.** The scan runs in the background; the
   read that follows the write waits for it, so the page still gets the new state (statuses, boards: the answer took
   0.65 to 3.9 s with 6000 tasks while it waited for the scan, the engine alone 0.18 s).
