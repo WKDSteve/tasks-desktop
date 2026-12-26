@@ -106,14 +106,17 @@ so a new view cannot land in the start unnoticed. The start is 815 kB (main 500)
 the rule of 2026-11-25; decision of 2026-11-30 in the orchestrator chat feedback-kataloge-umsetzen), 82 kB of room.
 What is left in the start of the candidates named above is no view: `Detail` and `Capture`, drawn from every view.
 
-usage: check-bundle-size.py [--dist ui/dist] [--budget-kb 897]
+On 2026-12-26 the card of a task and its float left the start too (896 to 818 kB); the budget is the measured start plus
+30 kB, so that the room that was won does not fill up again unnoticed.
+
+usage: check-bundle-size.py [--dist ui/dist] [--budget-kb 848]
 """
 import argparse
 import pathlib
 import re
 import sys
 
-BUDGET_KB = 897
+BUDGET_KB = 848
 
 # `from"./x.js"` and `import"./x.js"` of a built chunk: a static import. A dynamic `import("./x.js")` has a bracket.
 STATIC_IMPORT = re.compile(r'(?:from|import)\s*"\./([^"]+\.js)"')
