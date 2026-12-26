@@ -63,12 +63,24 @@ test('decisions: fits, another answer with a follow-up, change, and one answered
     const heading = card.getByRole('heading', { level: 3 });
     await expect(heading).toHaveText('E2E decision cache');
     await expect(card).toContainText('Chosen by the session');
+    // The box of "Answered ones too" sits level with its words and not against them.
+    const box = (await page.locator('.decisions .check input').boundingBox())!;
+    const words = await page.locator('.decisions .check').evaluate((label) => {
+      const range = document.createRange();
+      range.selectNodeContents([...label.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim()).at(-1)!);
+      const r = range.getBoundingClientRect();
+      return { x: r.x, y: r.y, height: r.height };
+    });
+    expect(Math.abs(box.y + box.height / 2 - (words.y + words.height / 2))).toBeLessThanOrEqual(3);
+    expect(words.x - (box.x + box.width)).toBeGreaterThanOrEqual(4);
+    await expect(page.locator('.decisions .keys')).toBeVisible();
     await expectAccessible(page, 'a decision, light');
     await page.screenshot({ path: info.outputPath('light.png'), fullPage: true });
     await page.emulateMedia({ colorScheme: 'dark' });
     await expectAccessible(page, 'a decision, dark');
     await page.screenshot({ path: info.outputPath('dark.png'), fullPage: true });
     await page.setViewportSize({ width: 375, height: 812 });
+    await expect(page.locator('.decisions .keys')).toBeHidden();
     await page.screenshot({ path: info.outputPath('phone.png'), fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 
@@ -105,7 +117,12 @@ test('decisions: fits, another answer with a follow-up, change, and one answered
     await card.locator('textarea').fill('my words stay');
     cli('decision', 'answer', thirdId, '--option=2');
     await expect.poll(() => readFileSync(fileOf(thirdId), 'utf8')).toMatch(/^status: other$/m);
-    if (await card.getByRole('button', { name: 'Send answer' }).isVisible()) await card.getByRole('button', { name: 'Send answer' }).click();
+    // Two right ways from here: the news arrives first and the page puts the next decision up (the button goes, at any
+    // moment, so the click may find nothing), or the send goes first and is refused as a conflict.
+    await card
+      .getByRole('button', { name: 'Send answer' })
+      .click({ timeout: 2000 })
+      .catch(() => undefined);
     await expect(page.getByRole('alert').first()).toBeVisible();
     await page.screenshot({ path: info.outputPath('conflict.png'), fullPage: true });
     expect(readFileSync(fileOf(thirdId), 'utf8')).not.toContain('my words stay');

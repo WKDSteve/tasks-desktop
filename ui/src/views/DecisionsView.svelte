@@ -381,6 +381,11 @@
   .effect {
     color: var(--muted);
   }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
   article,
   .saved {
     border: 1px solid var(--border);
@@ -477,6 +482,12 @@
     fieldset label,
     .check {
       min-height: 2.75rem;
+    }
+  }
+  /* No keyboard to name the keys of: a finger, or a window as narrow as a phone. The keys keep working. */
+  @media (pointer: coarse), (max-width: 30rem) {
+    .keys {
+      display: none;
     }
   }
   @media (max-width: 30rem) {
