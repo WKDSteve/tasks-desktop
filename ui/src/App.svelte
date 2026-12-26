@@ -993,6 +993,9 @@
     <!-- The data is somebody else's text: one task that breaks a view must
          not take the whole page with it. -->
     <svelte:boundary>
+      {#if app.phase === 'ready' && app.machine !== ''}
+        <Lazy {app} words={false} load={() => import('./views/MachineNotice.svelte')} />
+      {/if}
       {#if app.phase === 'starting'}
         <!-- The first list of a large vault can take long (its first scan): said, not a bare "Loading". -->
         <p class="note" role="status">{t(app.readingVault ? 'state.reading_vault' : 'state.loading')}</p>
@@ -1042,57 +1045,12 @@
           <p class="banner" role="alert">{t('data.incomplete')}</p>
         {/if}
         <h1 class="sr-only">
+          <!-- Every view is named as its entry of the menu (`nav.<view>`; Look up has none); the statistics say what they are too. -->
           {alone
             ? t('peek.label')
-            : app.view === 'today'
-            ? t('nav.today')
-            : app.view === 'plan'
-              ? t('nav.plan')
-              : app.view === 'board'
-                ? t('nav.board')
-                : app.view === 'inbox'
-                  ? t('nav.inbox')
-                  : app.view === 'abnahme'
-                    ? t('nav.abnahme')
-                  : app.view === 'decisions'
-                    ? t('nav.decisions')
-                  : app.view === 'workorder'
-                    ? t('nav.workorder')
-                  : app.view === 'cross'
-                    ? t('nav.cross')
-                  : app.view === 'tree'
-                    ? t('nav.tree')
-                  : app.view === 'meetings'
-                    ? t('nav.meetings')
-                  : app.view === 'contacts'
-                    ? t('nav.contacts')
-                  : app.view === 'reports' || app.view === 'references'
-                    ? t(`nav.${app.view}`)
-                  : app.view === 'lists'
-                    ? t('nav.lists')
-                  : app.view === 'calendar'
-                    ? t('nav.calendar')
-                  : app.view === 'taskcalendar'
-                    ? t('nav.taskcalendar')
-                  : app.view === 'timeline'
-                    ? t('nav.timeline')
-                  : app.view === 'worktime'
-                    ? t('nav.worktime')
-                  : app.view === 'reminders'
-                    ? t('nav.reminders')
-                  : isStatsView(app.view)
-                    ? t('stats.heading', { view: t(`nav.${app.view}` as Key) })
-                    : app.view === 'done'
-                      ? t('nav.done')
-                      : app.view === 'views'
-                        ? t('nav.views')
-                        : app.view === 'repos'
-                          ? t('nav.repos')
-                          : app.view === 'repostatus'
-                            ? t('nav.repostatus')
-                            : isLearnView(app.view)
-                              ? t(`nav.${app.view}` as Key)
-                              : t('nav.list')}
+            : isStatsView(app.view)
+              ? t('stats.heading', { view: t(`nav.${app.view}` as Key) })
+              : t(app.view === 'lookup' ? 'nav.list' : (`nav.${app.view}` as Key))}
         </h1>
         {#if alone}
           <!-- A window of one task (detached from a float): its detail, alone, as wide as the window allows. -->
@@ -1143,6 +1101,8 @@
           <Lazy {app} load={loadViews} />
         {:else if app.view === 'repos'}
           <Lazy {app} load={() => import('./views/ReposView.svelte')} />
+        {:else if app.view === 'machines'}
+          <Lazy {app} load={() => import('./views/MachinesView.svelte')} />
         {:else if app.view === 'repostatus'}
           <Lazy {app} load={() => import('./views/RepoStatusView.svelte')} />
         {:else if app.view === 'paths'}

@@ -1534,6 +1534,7 @@ const de: Record<MainKey, string> = {
   'nav.statsareas': 'Bereiche',
   'nav.statshistory': 'Verlauf',
   'nav.statsfigures': 'Kennzahlen',
+  'nav.machines': 'Rechner',
   'stats.heading': 'Statistik: {view}',
   'view.filter.label.stats': 'Filter der Statistik',
   'view.filter.label.plan': 'Filter des Plans',

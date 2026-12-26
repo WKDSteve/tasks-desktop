@@ -1231,7 +1231,7 @@ pub(super) async fn finished(
     let params = match parse_query(
         query.as_deref(),
         &[
-            "area", "plan", "since", "until", "window", "limit", "offset", "ci",
+            "area", "plan", "since", "until", "window", "limit", "offset", "ci", "machine",
         ],
     ) {
         Ok(p) => p,
@@ -1246,6 +1246,20 @@ pub(super) async fn finished(
     if let Some(value) = params.get("ci") {
         let states: Vec<&str> = value.split('.').collect();
         request.insert("ci".to_owned(), json!(states));
+    }
+    if let Some(value) = params.get("machine") {
+        // A phone is told no name of a machine, so it may not narrow by one either.
+        if is_device(caller.as_deref()) {
+            return error_body(
+                StatusCode::BAD_REQUEST,
+                "bad_query",
+                "unknown query parameter",
+            );
+        }
+        let Some(names) = machine_list(value) else {
+            return bad_machine();
+        };
+        request.insert("machine".to_owned(), names);
     }
     for key in ["limit", "offset"] {
         if let Some(value) = params.get(key) {
@@ -1696,7 +1710,9 @@ pub(super) async fn activity(State(st): State<Arc<Shared>>, RawQuery(query): Raw
     };
     let params = match parse_query(
         Some(&query),
-        &["area", "since", "until", "by", "gap", "commits", "repos"],
+        &[
+            "area", "since", "until", "by", "gap", "commits", "repos", "machine",
+        ],
     ) {
         Ok(p) => p,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
@@ -1711,6 +1727,12 @@ pub(super) async fn activity(State(st): State<Arc<Shared>>, RawQuery(query): Raw
         if let Some(value) = params.get(key) {
             request.insert(key.to_owned(), json!(value));
         }
+    }
+    if let Some(value) = params.get("machine") {
+        let Some(names) = machine_list(value) else {
+            return bad_machine();
+        };
+        request.insert("machine".to_owned(), names);
     }
     // the engine takes the pause as a number; which numbers, and that it is for sessions only, is its rule
     if let Some(value) = params.get("gap") {
@@ -1777,6 +1799,54 @@ pub(super) async fn activity(State(st): State<Arc<Shared>>, RawQuery(query): Raw
             };
             json_response(StatusCode::OK, text, None)
         }
+        Err(response) => response,
+    }
+}
+
+/// The names of `machine=a.b.none`, or `None` when one is no name of a machine. A name is what the engine takes
+/// (letters, digits, `_` and `-`, at most 63; no dot), `none` stands for the tasks that name none.
+fn machine_list(value: &str) -> Option<serde_json::Value> {
+    let names: Vec<&str> = value.split('.').collect();
+    let name = |n: &&str| {
+        (1..=63).contains(&n.len())
+            && n.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    };
+    (names.len() <= MAX_MACHINES && names.iter().all(name)).then(|| json!(names))
+}
+
+/// The most names one question holds: the 20 machines a task may name, and `none` (the engine's limit).
+const MAX_MACHINES: usize = 21;
+
+fn bad_machine() -> Response {
+    error_body(
+        StatusCode::BAD_REQUEST,
+        "bad_query",
+        "machine is not a list of machine names",
+    )
+}
+
+/// `GET /api/tasks/machines?area=&since=&until=`: what each machine did and does (capability `machines`). Not for a
+/// phone: it holds the names of the machines and who works on what.
+pub(super) async fn machines(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+    let params = match parse_query(query.as_deref(), &["area", "since", "until"]) {
+        Ok(p) => p,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
+    };
+    if let Some(area) = params.get("area")
+        && crate::config::valid_area_name(area).is_err()
+    {
+        return error_body(StatusCode::BAD_REQUEST, "bad_query", "area is not a name");
+    }
+    let mut request = serde_json::Map::new();
+    for key in ["area", "since", "until"] {
+        if let Some(value) = params.get(key) {
+            request.insert(key.to_owned(), json!(value));
+        }
+    }
+    let request = serde_json::Value::Object(request);
+    match ask(&st, Calls::Machines, Some(&request)).await {
+        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
         Err(response) => response,
     }
 }
@@ -4430,6 +4500,11 @@ pub(super) fn guard_rules() -> GuardRules {
     // large vault whose files were never read; without, the call of the engine still ends at its own 30 s.
     .with_long_path(
         crate::IDENTITY.route("report_named_by"),
+        crate::engine::SCAN_TIMEOUT + std::time::Duration::from_secs(30),
+    )
+    // And the machines: they are counted over every finished task too.
+    .with_long_path(
+        crate::IDENTITY.route("machines"),
         crate::engine::SCAN_TIMEOUT + std::time::Duration::from_secs(30),
     )
     .with_long_path(

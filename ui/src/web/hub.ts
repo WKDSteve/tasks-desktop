@@ -399,6 +399,12 @@ function errorBody(status: number, code: string, message: string): Response {
   return respond(status, JSON.stringify({ error: { code, message } }));
 }
 
+/** The names of `machine=a.b.none`, as `machine_list` of the hub takes them; `null` when one is no name. */
+function machineNames(value: string): string[] | null {
+  const names = value.split('.');
+  return names.length <= 21 && names.every((n) => /^[A-Za-z0-9_-]{1,63}$/.test(n)) ? names : null;
+}
+
 /** The folder name rule of `config::valid_area_name`. */
 export function validAreaName(name: string): boolean {
   if (name === '' || [...name].length > MAX_AREA_NAME) return false;
@@ -1178,7 +1184,7 @@ export function createWebHub(deps: HubDeps): WebHub {
         return typeof id === 'string' ? passOn('done_preview', { id, ...(by ? { by: by[1] } : {}) }) : id;
       }
       case 'finished': {
-        const q = parseQuery(query, ['area', 'plan', 'since', 'until', 'window', 'limit', 'offset', 'ci']);
+        const q = parseQuery(query, ['area', 'plan', 'since', 'until', 'window', 'limit', 'offset', 'ci', 'machine']);
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);
         const params: Record<string, unknown> = {};
         // `window` (`done`, `created` or another day of the file; capabilities `finished_window` and `finished_window_dates`)
@@ -1191,6 +1197,12 @@ export function createWebHub(deps: HubDeps): WebHub {
         // machine takes them; the engine checks the words.
         const ci = q.get('ci');
         if (ci !== undefined) params.ci = ci.split('.');
+        const machine = q.get('machine');
+        if (machine !== undefined) {
+          const names = machineNames(machine);
+          if (names === null) return errorBody(400, 'bad_query', 'machine is not a list of machine names');
+          params.machine = names;
+        }
         for (const key of ['limit', 'offset']) {
           const v = q.get(key);
           if (v === undefined) continue;
@@ -1200,6 +1212,14 @@ export function createWebHub(deps: HubDeps): WebHub {
           params[key] = Number(v);
         }
         return passOn('finished', params);
+      }
+      case 'machines': {
+        // what each machine did and does (`GET /api/tasks/machines`, capability `machines`), as the hub of the machine
+        const q = parseQuery(query, ['area', 'since', 'until']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const area = q.get('area');
+        if (area !== undefined && !validAreaName(area)) return errorBody(400, 'bad_query', 'area is not a name');
+        return passOn('machines', Object.fromEntries(q));
       }
       case 'history': {
         const q = parseQuery(query, ['area', 'since', 'until', 'resolution']);
@@ -1216,7 +1236,7 @@ export function createWebHub(deps: HubDeps): WebHub {
       case 'activity': {
         // created and finished per day or week of a window (capability `activity`); the engine checks the days, `by`
         // and the number of rows, as for the hub of the machine
-        const q = parseQuery(query, ['area', 'since', 'until', 'by', 'gap', 'commits']);
+        const q = parseQuery(query, ['area', 'since', 'until', 'by', 'gap', 'commits', 'machine']);
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);
         const area = q.get('area');
         if (area !== undefined && !validAreaName(area)) return errorBody(400, 'bad_query', 'area is not a name');
@@ -1231,6 +1251,12 @@ export function createWebHub(deps: HubDeps): WebHub {
         if (gap !== undefined) {
           if (!/^[0-9]{1,9}$/.test(gap)) return errorBody(400, 'bad_query', 'gap is a whole number of minutes');
           params['gap'] = Number(gap);
+        }
+        const machine = q.get('machine');
+        if (machine !== undefined) {
+          const names = machineNames(machine);
+          if (names === null) return errorBody(400, 'bad_query', 'machine is not a list of machine names');
+          params['machine'] = names;
         }
         // the commits per row and in the sum (capability `activity_commits`)
         const commits = q.get('commits');

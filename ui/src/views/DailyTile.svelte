@@ -33,10 +33,10 @@
   } from '../lib/daily';
   import { dailyPng, printDaily, saveBlob, type DailyRow } from '../lib/dailyExport';
   import { narrows } from '../lib/filter';
+  import Lazy from './Lazy.svelte';
   import { uniqueFinished } from '../lib/finishedRead';
   import { translate, type Key } from '../lib/i18n';
   import DailyList, { type DailyGroup } from './DailyList.svelte';
-  import Lazy from './Lazy.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -105,7 +105,9 @@
     /** `created`: the tasks made in the days, whenever finished (capability `finished_window`); else finished in them. */
     window?: 'created',
   ): Promise<Finished | null> {
-    const asked = { ...(area !== undefined ? { area } : {}), ...(window !== undefined ? { window } : {}), since, until };
+    // The tasks made in the days are not narrowed to a machine: a task is made on none.
+    const scope = window === undefined ? app.machineScope() : {};
+    const asked = { ...(area !== undefined ? { area } : {}), ...(window !== undefined ? { window } : {}), since, until, ...scope };
     try {
       // The figures (total, effort, kinds, priorities) are the engine's over all that match, whatever the page: one
       // question of one entry is enough unless the entries themselves are needed (see `needsItems`).
@@ -138,9 +140,12 @@
   let madeFailed = $state(false);
   let retries = $state(0);
   const failed = $derived(finishedFailed || madeFailed);
-  let answer = $state<{ since: string; until: string; area: string | undefined; full: boolean; doc: Finished } | null>(null);
+  const machine = $derived(app.machineScope().machine?.[0] ?? '');
+  let answer = $state<{ since: string; until: string; area: string | undefined; machine: string; full: boolean; doc: Finished } | null>(null);
   const read = $derived(
-    answer !== null && answer.since === days.since && answer.until === days.until && answer.area === area ? answer.doc : null,
+    answer !== null && answer.since === days.since && answer.until === days.until && answer.area === area && answer.machine === machine
+      ? answer.doc
+      : null,
   );
   // The tasks made in the period and finished since are the engine's to count (`finished_created`): made and balance need them.
   const madeKnown = $derived(app.can('finished_created'));
@@ -168,6 +173,7 @@
     const { since, until } = days;
     const name = area;
     const items = needsItems;
+    const on = machine;
     void app.snapshot?.rev;
     void retries;
     finishedFailed = false;
@@ -178,7 +184,7 @@
     const controller = new AbortController();
     void readFinished(since, until, name, items, controller.signal).then((doc) => {
       if (controller.signal.aborted) return;
-      answer = doc === null ? null : { since, until, area: name, full: items, doc };
+      answer = doc === null ? null : { since, until, area: name, machine: on, full: items, doc };
       finishedFailed = doc === null;
     });
     return () => controller.abort();
@@ -230,12 +236,16 @@
   const fromRepos = $derived(wantsCommits ? repoSum : null);
   const asking = $derived(wantsCommits && repoSum === undefined);
   const counts = $derived(metricValues(counted, finished, days, narrowed?.cut ?? false, madeKnown, madeFinished));
+  // Made minus finished says nothing of one machine (a task is made on none), and the repos do not say on which
+  // machine a commit was made: with a machine chosen the commits are those its finished tasks name.
   const values = $derived(
-    asking
-      ? { ...counts, commits: { value: null, partial: false } }
-      : fromRepos
-        ? { ...counts, commits: { value: fromRepos.value, partial: fromRepos.atLeast } }
-        : counts,
+    machine !== ''
+      ? { ...counts, balance: { value: null, partial: false } }
+      : asking
+        ? { ...counts, commits: { value: null, partial: false } }
+        : fromRepos
+          ? { ...counts, commits: { value: fromRepos.value, partial: fromRepos.atLeast } }
+          : counts,
   );
   /** What a figure means: made and balance take the tasks finished after the period too, where the engine counts them. */
   const hintOf = (metric: Metric): string =>
@@ -341,6 +351,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section data-tile="daily" class="card daily" aria-label={t('daily.title')} bind:this={card} onkeydown={onKey}>
+  <Lazy {app} words={false} load={() => import('./MachineFilter.svelte')} extra={{ note: 'machines.daily' as const }} />
   <header>
     <h2 class="eyebrow" data-hint={t('hint.ui.daily')}>
       <button type="button" class="all" data-all data-hint={t('daily.list.all', { range: rangeText })} onclick={() => (listed = 'all')}

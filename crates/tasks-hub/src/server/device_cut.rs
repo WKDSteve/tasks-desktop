@@ -1840,6 +1840,15 @@ mod tests {
         assert!(!cut.to_string().contains("secret"), "{cut}");
     }
 
+    #[test]
+    fn a_finished_task_reaches_a_phone_without_the_names_of_machines() {
+        let task = json!({ "id": "open/t1", "area": "open", "title": "Done",
+                           "worked_on": ["box-a"], "finished_on": "box-b", "checked_on": "box-c" });
+        let cut = finished_entry(&classes(), &task).expect("the area is released");
+        assert_eq!(cut["title"], "Done", "{cut}");
+        assert!(!cut.to_string().contains("box-"), "{cut}");
+    }
+
     /// A next point to learn reaches a phone with `needs_result` (an exercise learned with a result): the page offers
     /// no plain tick for it but leads to its sheet. Only what the engine says is carried, nothing is added.
     #[test]

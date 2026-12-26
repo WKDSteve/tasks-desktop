@@ -65,6 +65,7 @@ export function paletteActions(app: App): PaletteAction[] {
   if (app.can('history'))
     add('go.statshistory', t('palette.go', { view: t('stats.heading', { view: t('nav.statshistory') }) }), () => app.setView('statshistory'));
   add('go.statsfigures', t('palette.go', { view: t('stats.heading', { view: t('nav.statsfigures') }) }), () => app.setView('statsfigures'));
+  if (app.can('machines')) add('go.machines', t('palette.go', { view: t('nav.machines') }), () => app.setView('machines'));
   if (app.can('finished')) add('go.done', t('palette.go', { view: t('nav.done') }), () => app.setView('done'));
   add('go.repos', t('palette.go', { view: t('nav.repos') }), () => app.setView('repos'));
   if (app.machineActions) add('go.repostatus', t('palette.go', { view: t('nav.repostatus') }), () => app.setView('repostatus'));

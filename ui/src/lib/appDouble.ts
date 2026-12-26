@@ -792,6 +792,14 @@ export class FakeHub {
     this.waitsCalls += 1;
     return this.waitsDoc as never;
   }
+  /** The answer of `machines`, and what it was asked. */
+  machinesDoc: unknown = null;
+  machinesAsked: unknown[] = [];
+  async machines(query: unknown) {
+    this.machinesAsked.push(query);
+    if (this.machinesDoc === null) throw new TypeError('machines is not faked here');
+    return this.machinesDoc as never;
+  }
   /**
    * The finished tasks (`tasks.finished`): a document, or one made from the question. Until a test sets one the call
    * fails, as it did while the double had no `finished` (the views that ask treat that as "cannot say").

@@ -48,6 +48,6 @@ describe('viewTabMenu', () => {
     expect(isMenuView('stats', groupsOf('plan'))).toBe(false);
     expect(isMenuView('calendar')).toBe(false);
     expect(isMenuView('learn')).toBe(false);
-    expect(VIEW_GROUPS.flatMap((g) => g.views.map((v) => v.id))).toHaveLength(18);
+    expect(VIEW_GROUPS.flatMap((g) => g.views.map((v) => v.id))).toHaveLength(19);
   });
 });

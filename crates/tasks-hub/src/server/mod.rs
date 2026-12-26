@@ -424,6 +424,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("finished"), get(finished))
         .route(&r("history"), get(history))
         .route(&r("activity"), get(activity))
+        .route(&r("machines"), get(machines))
         .route(&r("reports"), get(reports))
         .route(&r("report"), get(report))
         .route(&r("report_named_by"), get(report_named_by))
@@ -854,7 +855,7 @@ mod tests {
     #[test]
     fn the_list_may_wait_for_the_scan_and_nothing_else_may() {
         let rules = guard_rules();
-        for scan in ["snapshot", "finished", "activity"] {
+        for scan in ["snapshot", "finished", "activity", "machines"] {
             let limit = rules
                 .long_limit(&crate::IDENTITY.route(scan))
                 .unwrap_or_else(|| panic!("{scan} has a limit of its own"));

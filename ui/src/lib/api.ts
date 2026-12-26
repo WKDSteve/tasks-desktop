@@ -26,6 +26,7 @@ import type {
   Finished,
   Groupings,
   History,
+  Machines,
   LearnEvidence,
   LearnHistory,
   LearnNext,
@@ -117,6 +118,8 @@ export interface FinishedQuery {
   offset?: number;
   /** The CI states of the commits to keep; `none` for a task without one. */
   ci?: readonly (Ci | 'none')[];
+  /** The tasks that count for one of these machines (`none`: those that name none; capability `machines`). */
+  machine?: readonly string[];
 }
 
 /** One operation of a write. The engine checks the rules; the form is the page's. */
@@ -650,6 +653,14 @@ export interface ChecklistQuery {
   state?: 'open' | 'done' | 'all';
   limit?: number;
   offset?: number;
+}
+
+/** `path` with the values of `query` that are there. */
+function withQuery(path: string, query: object): string {
+  const parts = Object.entries(query)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`);
+  return parts.length > 0 ? `${path}?${parts.join('&')}` : path;
 }
 
 export class Hub extends HubClient<Snapshot> {
@@ -1716,11 +1727,14 @@ export class Hub extends HubClient<Snapshot> {
   }
 
   activity(query: ActivityQuery, signal?: AbortSignal): Promise<Activity> {
-    const parts = Object.entries(query)
-      .filter(([, value]) => value !== undefined)
-      .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`);
-    const path = `/api/tasks/activity${parts.length > 0 ? `?${parts.join('&')}` : ''}`;
+    const path = withQuery('/api/tasks/activity', query);
     return this.json<Activity>(path, signal ? { signal } : undefined);
+  }
+
+  /** What each machine did in a window and what is claimed on it (capability `machines`). Not for a phone. */
+  machines(query: { since?: string; until?: string }, signal?: AbortSignal): Promise<Machines> {
+    const path = withQuery('/api/tasks/machines', query);
+    return this.json<Machines>(path, signal ? { signal } : undefined);
   }
 
   /** The figures of the overview over time, one point per day or week (the engine keeps the series). */
@@ -1728,10 +1742,7 @@ export class Hub extends HubClient<Snapshot> {
     query: { area?: string; since?: string; until?: string; resolution?: 'day' | 'week' },
     signal?: AbortSignal,
   ): Promise<History> {
-    const parts = Object.entries(query)
-      .filter(([, value]) => value !== undefined)
-      .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`);
-    const path = `/api/tasks/history${parts.length > 0 ? `?${parts.join('&')}` : ''}`;
+    const path = withQuery('/api/tasks/history', query);
     return this.json<History>(path, signal ? { signal } : undefined);
   }
 

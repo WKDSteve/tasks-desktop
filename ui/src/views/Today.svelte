@@ -56,6 +56,7 @@
   $effect(() => {
     void app.snapshot?.rev;
     void app.finishedTick;
+    void app.machine;
     void app.writes;
     if (!showOverview) return;
     untrack(() => void app.readCiOpen());

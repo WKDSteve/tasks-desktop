@@ -7,6 +7,7 @@
   import { areaBand, severalAreas } from '../lib/areaBands';
   import type { App } from '../lib/app.svelte';
   import type { Finished } from '../lib/contract';
+  import Lazy from './Lazy.svelte';
   import { ApiError } from '../lib/api';
   import { rangeOf, type Preset } from '../lib/finished';
   import { areaLabel } from '../lib/filter';
@@ -47,7 +48,7 @@
   // The areas set apart as in the list (Options > "Separate areas in lists"): a band per row; the row names its area.
   const banded = $derived(app.areaSplit && severalAreas(shown));
 
-  async function load(query: { area?: string; since?: string; until?: string }, offset: number): Promise<void> {
+  async function load(query: { area?: string; since?: string; until?: string; machine?: string[] }, offset: number): Promise<void> {
     seq += 1;
     const mine = seq;
     loading = true;
@@ -69,7 +70,7 @@
     }
   }
 
-  const query = $derived({ ...(oneArea ? { area: oneArea } : {}), ...rangeOf(period, app.today, { from: '', to: '' }) });
+  const query = $derived({ ...(oneArea ? { area: oneArea } : {}), ...rangeOf(period, app.today, { from: '', to: '' }), ...app.machineScope() });
   $effect(() => {
     const q = query;
     void app.snapshot?.rev;
@@ -78,6 +79,7 @@
 </script>
 
 <section class="finished" aria-labelledby="finished-list-title">
+  <Lazy {app} words={false} load={() => import('./MachineFilter.svelte')} />
   <div class="head">
     <h2 id="finished-list-title">{t('nav.done')}</h2>
     <label data-hint={t('hint.form.period')}

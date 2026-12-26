@@ -50,7 +50,7 @@ export const VIEW_TABS: readonly ViewTab<string, ViewNeed, ViewGroupId, ViewTabI
       {
         id: 'stats',
         form: 'section',
-        views: [{ id: 'stats' }, { id: 'statsareas' }, { id: 'statshistory', needs: ['history'] }, { id: 'statsfigures' }],
+        views: [{ id: 'stats' }, { id: 'statsareas' }, { id: 'statshistory', needs: ['history'] }, { id: 'statsfigures' }, { id: 'machines', needs: ['machines'] }],
       },
       { id: 'past', form: 'section', views: [{ id: 'done', needs: ['finished'] }] },
     ],

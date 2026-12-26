@@ -467,7 +467,19 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             doc["text"] = json!("#### `ABC-12` - A rule\n\nIts text.\n");
             doc["text_truncated"] = json!(false);
         }
+        // the names asked for are handed back, so a test sees what reached the engine
+        "machines" => {
+            doc["since"] = params.get("since").cloned().unwrap_or(json!("2026-01-01"));
+            doc["until"] = params.get("until").cloned().unwrap_or(json!("2026-01-02"));
+            if let Some(area) = params.get("area") {
+                doc["area"] = area.clone();
+            }
+            doc["machines"] = json!([]);
+        }
         "activity" => {
+            if let Some(machine) = params.get("machine") {
+                doc["machine"] = machine.clone();
+            }
             doc["digest"] = json!("sha256:00000000000000aa");
             doc["since"] = params.get("since").cloned().unwrap_or(json!("2026-01-01"));
             doc["until"] = params.get("until").cloned().unwrap_or(json!("2026-01-02"));
@@ -503,6 +515,9 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             doc["incomplete"] = json!([]);
         }
         "finished" => {
+            if let Some(machine) = params.get("machine") {
+                doc["machine"] = machine.clone();
+            }
             // An empty page that names what it was asked (`asked`), so a test sees what reached the engine.
             doc["digest"] = json!("sha256:00000000000000af");
             doc["items"] = json!([]);

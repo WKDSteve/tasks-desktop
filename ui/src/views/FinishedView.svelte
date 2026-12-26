@@ -12,6 +12,7 @@
   import { formatNumber, labelOf, translate, type Key } from '../lib/i18n';
   import { markHidden } from '../lib/text';
   import Info from 'appkit-ui/Info.svelte';
+  import Lazy from './Lazy.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -66,7 +67,7 @@
   }
 
   // What is asked: the area, the period and, from the overview, only the tasks whose CI is open or red.
-  const query = $derived<FinishedQuery>({ ...(area ? { area } : {}), ...range, ...(ciOpen ? { ci: CI_OPEN } : {}) });
+  const query = $derived<FinishedQuery>({ ...(area ? { area } : {}), ...range, ...(ciOpen ? { ci: CI_OPEN } : {}), ...app.machineScope() });
 
   // Asks again when the period, the area, the CI filter, the vault or the finished tasks change (a task finished
   // meanwhile shows up, a CI state set in the Backlog too).
@@ -102,6 +103,7 @@
 {/snippet}
 
 <div class="done" class:pending={loading} aria-busy={loading}>
+  <Lazy {app} words={false} load={() => import('./MachineFilter.svelte')} />
   <section class="card head" aria-label={t('done.controls')}>
     <div class="headline">
       <h2 class="eyebrow">{t('nav.done')}</h2>

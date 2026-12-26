@@ -59,6 +59,7 @@ import type {
   DonePreview,
   Estimate,
   Finished,
+  Machines,
   History,
   Links,
   MeetingDocument,
@@ -137,6 +138,7 @@ import { cleanClaimName, agentNews, asClaimant, claimClass, claimStep, shownStat
 /** How the plan view draws: the stages or the graph of a plan, or the plans compared. */
 export type PlanDisplay = 'stages' | 'graph' | 'compare';
 import { CI_OPEN, parsePrefs, type Prefs as FinishedPrefs } from './finished';
+import { machineQuery, parseMachineChoice } from './machineChoice';
 import { finishedItemOf } from './finishedRead';
 import { groupedByArea } from './areaBands';
 import { kindOfFile, type AssetKind, type Taken } from './capture';
@@ -286,7 +288,7 @@ const RUN_HIDDEN_MS = 30_000;
 
 export type Phase = 'starting' | 'needs_pairing' | 'offline' | 'unavailable' | 'ready';
 export type Connection = 'live' | 'reconnecting' | 'offline';
-export type View = 'today' | 'list' | 'board' | 'plan' | 'workorder' | 'inbox' | 'abnahme' | 'decisions' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'worktime' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references' | 'lookup';
+export type View = 'today' | 'list' | 'board' | 'plan' | 'workorder' | 'inbox' | 'abnahme' | 'decisions' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'worktime' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'machines' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references' | 'lookup';
 export type Theme = 'auto' | 'light' | 'dark';
 /** The blocks of the Today view that a person may hide. */
 export { ORDERED_TILES, TILES, type OrderedTile, type Tile } from './tiles-list';
@@ -819,6 +821,8 @@ export class App {
   showFinished = $state(false);
   /** The period and the step the view of the finished tasks was left on. */
   finishedPrefs = $state<FinishedPrefs>(parsePrefs(null));
+  /** The machine the finished tasks are narrowed to (machineChoice.ts), '' for all. */
+  machine = $state('');
   /** What the task calendar shows (date field, period, finished tasks or not), kept between visits. */
   taskCalendarPrefs = $state<TaskCalendarPrefs>(parseCalendarPrefs(null));
   /** What Worktime shows at once (a week, a month, a year), kept between visits. */
@@ -1495,6 +1499,7 @@ export class App {
     this.sort = this.#readVaultPrefs();
     this.conflictsState.mode = parseConflictMode(safe(() => env.prefs.getItem('tasks-desktop.conflict-mode')));
     this.finishedPrefs = parsePrefs(safe(() => env.prefs.getItem('tasks-desktop.finished')));
+    this.machine = parseMachineChoice(safe(() => env.prefs.getItem('tasks-desktop.machine')));
     this.timelinePrefs = parseTimelinePrefs(safe(() => env.prefs.getItem('tasks-desktop.timeline')));
     this.taskCalendarPrefs = parseCalendarPrefs(safe(() => env.prefs.getItem('tasks-desktop.task-calendar')));
     this.worktimeSpan = worktimeSpan(safe(() => env.prefs.getItem('tasks-desktop.worktime')) ?? null);
@@ -2090,6 +2095,16 @@ export class App {
     safe(() => this.env.prefs.setItem('tasks-desktop.calendar-study', on ? 'on' : 'off'));
   }
 
+  setMachine(choice: string): void {
+    this.machine = parseMachineChoice(choice);
+    safe(() => this.env.prefs.setItem('tasks-desktop.machine', this.machine));
+  }
+
+  /** The `machine` of a question about finished tasks: empty for all, and where the engine knows no machines. */
+  machineScope(): { machine?: string[] } {
+    return this.can('machines') ? machineQuery(this.machine) : {};
+  }
+
   setFinishedPrefs(prefs: FinishedPrefs): void {
     this.finishedPrefs = prefs;
     safe(() => this.env.prefs.setItem('tasks-desktop.finished', JSON.stringify(prefs)));
@@ -2214,6 +2229,10 @@ export class App {
     return this.env.hub.finished(query, signal);
   }
 
+  machines(query: { since?: string; until?: string }): Promise<Machines> {
+    return this.env.hub.machines(query);
+  }
+
   /**
    * How many finished tasks have commits whose CI has no verdict yet or a red one (`ci: pending|red`), as the engine
    * counts them (capability `finished_ci`); null while not known or when the engine cannot say.
@@ -2242,7 +2261,7 @@ export class App {
     }
     const mine = ++this.#ciReads;
     try {
-      const doc = await this.env.hub.finished({ ci: CI_OPEN, limit: 1 });
+      const doc = await this.env.hub.finished({ ci: CI_OPEN, limit: 1, ...this.machineScope() });
       if (mine === this.#ciReads) this.ciOpen = doc.total;
     } catch {
       if (mine === this.#ciReads) this.ciOpen = null;

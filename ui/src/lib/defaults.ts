@@ -30,6 +30,7 @@ export const START_VIEWS: readonly View[] = [
   'statsareas',
   'statshistory',
   'statsfigures',
+  'machines',
   'done',
   'views',
   'repos',

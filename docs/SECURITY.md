@@ -891,6 +891,15 @@ answer says whether `origin` answered, when it last did and a digest of the clai
 It runs as a process of its own beside the queue, so a slow network holds up no other question. When the digest is another
 one than before, the hub reads the vault again.
 
+## The machines (`GET /api/tasks/machines`)
+
+A read like `activity`: at most `area`, `since` and `until`, anything else is refused at the door. The answer holds the
+names of the machines and who works on which task, so a paired phone does not get it (`not_for_devices`). The parameter
+`machine` of `finished` narrows to the tasks of some machines; a phone is refused it too (`bad_query`, as a parameter it
+does not know), so that counting cannot stand in for the names, and the finished tasks a phone is given carry no
+`worked_on`, `finished_on` or `checked_on`. The hub takes as a name only letters, digits, `_` and `-`, at most 63, and at
+most 21 names in one question. The claim of an open task reaches a phone with its `host` as before.
+
 ## The plans compared (`GET /api/tasks/plan_compare`)
 
 A read without parameters like `links`: any query is refused at the door. It reads the open tasks and the Backlogs of

@@ -371,6 +371,8 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         ("GET", "/api/tasks/release_state"),
         ("GET", "/api/tasks/claims_refresh"),
         ("GET", "/api/tasks/activity"),
+        // the names of the machines and who works on what
+        ("GET", "/api/tasks/machines"),
         ("GET", "/api/tasks/badge"),
         ("GET", "/api/tasks/report_file?id=alpha.nvim/x&file=a.csv"),
         ("GET", "/api/tasks/rule"),
@@ -1804,6 +1806,11 @@ async fn a_phone_reads_the_finished_tasks_of_released_areas_counted_after_the_cu
     assert_eq!(doc["items"].as_array().unwrap().len(), 100, "{doc}");
     assert_eq!(doc["total"], json!(156), "{doc}");
     assert!(doc["items"][0]["file"].is_string(), "{doc}");
+    // no name of a machine reaches a phone, so it may not narrow by one either
+    let (status, doc) = r
+        .send("GET", "/api/tasks/finished?machine=box-1", &phone, "")
+        .await;
+    assert_eq!(status, 400, "{doc}");
 }
 
 /// A finished task for the tests of `/api/tasks/finished`: `n` makes the id, `done` the day it was finished.

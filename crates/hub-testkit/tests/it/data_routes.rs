@@ -394,6 +394,49 @@ async fn activity_passes_the_area_the_days_and_the_resolution_on() {
 }
 
 #[tokio::test]
+async fn the_machines_of_a_question_reach_the_engine_as_a_list() {
+    let h = hub(Some(fake_engine()), ready()).await;
+    for route in ["finished?limit=5&", "activity?by=week&"] {
+        let r = get(
+            &h,
+            &format!("/api/tasks/{route}machine=box-1.box_2.none"),
+            &[],
+        )
+        .await;
+        assert_eq!(r.status, 200, "{route}: {r:?}");
+        let doc: Value = serde_json::from_str(&r.body).unwrap();
+        assert_eq!(
+            doc["machine"],
+            serde_json::json!(["box-1", "box_2", "none"]),
+            "{route}: {doc}"
+        );
+    }
+    let long = "x".repeat(64);
+    let many = vec!["a"; 22].join(".");
+    for bad in ["", "a..b", "a/b", "a%20b", "a%0Ab", "a%00", &long, &many] {
+        for route in ["finished", "activity"] {
+            let r = get(&h, &format!("/api/tasks/{route}?machine={bad}"), &[]).await;
+            assert_eq!(r.status, 400, "{route} {bad}: {r:?}");
+        }
+    }
+    let r = get(
+        &h,
+        "/api/tasks/machines?area=alpha.nvim&since=2026-03-01&until=2026-03-31",
+        &[],
+    )
+    .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc: Value = serde_json::from_str(&r.body).unwrap();
+    assert_eq!(doc["kind"], "tasks.machines", "{doc}");
+    assert_eq!(doc["area"], "alpha.nvim", "{doc}");
+    assert_eq!(doc["since"], "2026-03-01", "{doc}");
+    for bad in ["?area=../x", "?machine=box", "?since=a%20b"] {
+        let r = get(&h, &format!("/api/tasks/machines{bad}"), &[]).await;
+        assert_eq!(r.status, 400, "{bad}: {r:?}");
+    }
+}
+
+#[tokio::test]
 async fn activity_by_session_passes_the_pause_on_as_a_number() {
     let h = hub(Some(fake_engine()), ready()).await;
     let r = get(

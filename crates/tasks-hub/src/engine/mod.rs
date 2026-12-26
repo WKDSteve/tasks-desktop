@@ -60,11 +60,12 @@ pub const SCAN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180
 /// `finished` and `activity` read every file of the Backlog folders the first time (the engine keeps them after, while
 /// no Backlog folder changes): 40 to 60 s for 6000 finished tasks on a fresh start under the virus scanner
 /// (2026-12-19), so the Today tile showed a dash where the count of finished tasks belonged.
-pub const SCAN_CALLS: [Method; 4] = [
+pub const SCAN_CALLS: [Method; 5] = [
     Calls::Snapshot,
     Calls::Areas,
     Calls::Finished,
     Calls::Activity,
+    Calls::Machines,
 ];
 
 /// The question the hub asks `finished` once it serves, after the areas ([`SCAN_CALLS`]): its answer is thrown away,
@@ -118,7 +119,7 @@ pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of the contract `tasks-export/1` and `tasks-ops/1`: the table of this app. The seam
 /// reads the flags of each entry; it knows no call by name.
-static SPECS: [MethodSpec; 59] = [
+static SPECS: [MethodSpec; 60] = [
     MethodSpec::bare("hello", "tasks.hello"),
     MethodSpec::bare("snapshot", "tasks.snapshot"),
     MethodSpec::read("list", "tasks.list"),
@@ -226,6 +227,8 @@ static SPECS: [MethodSpec; 59] = [
     // The open tasks of an area in the order to work through them, and apart what cannot be started (capability
     // `work_order`). Computed by the engine on each call; the page shows it and never orders itself.
     MethodSpec::read("work_order", "tasks.work_order"),
+    // What each machine did and does: finished tasks and the claims it works on (capability `machines`).
+    MethodSpec::read("machines", "tasks.machines"),
 ];
 
 /// The calls of the tasks engine, by name.
@@ -292,9 +295,10 @@ impl Calls {
     pub const ReportNamedBy: Method = Method::new(&SPECS[56]);
     pub const Decisions: Method = Method::new(&SPECS[57]);
     pub const WorkOrder: Method = Method::new(&SPECS[58]);
+    pub const Machines: Method = Method::new(&SPECS[59]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 59] = [
+    pub const ALL: [Method; 60] = [
         Self::Hello,
         Self::Snapshot,
         Self::List,
@@ -354,6 +358,7 @@ impl Calls {
         Self::ReportNamedBy,
         Self::Decisions,
         Self::WorkOrder,
+        Self::Machines,
     ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.
@@ -419,6 +424,6 @@ mod table_tests {
             assert_eq!(Calls::parse(m.as_str()), Some(m));
             assert!(m.reply_kind().starts_with("tasks."), "{}", m.as_str());
         }
-        assert_eq!(Calls::ALL.len(), 59);
+        assert_eq!(Calls::ALL.len(), 60);
     }
 }
