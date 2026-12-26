@@ -1703,6 +1703,11 @@ export class Hub extends HubClient<Snapshot> {
    * What was created and finished per day or week of a window, from the files alone (capability `activity`): asked
    * once per filter and window and played back by the page (the time travel), never once per frame.
    */
+  /** The commits of the person in the repos of the tiles (`repoCommits.ts` reads the answer). */
+  repoCommits(since: string, until: string, signal?: AbortSignal): Promise<unknown> {
+    return this.json<unknown>(`/api/tasks/repos/commits?since=${since}&until=${until}`, { signal });
+  }
+
   activity(query: ActivityQuery, signal?: AbortSignal): Promise<Activity> {
     const parts = Object.entries(query)
       .filter(([, value]) => value !== undefined)

@@ -489,6 +489,8 @@ pub struct Status {
     /// One look at a repo at a time: who looks holds the lock of its folder.
     looking: std::sync::Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
     /// The jobs of failed runs that were read, by the id of the run (ids are GitHub's, one for each run anywhere).
+    /// The times of the commits of a repo as last read (`crate::repos::commits`).
+    pub(crate) commits: super::commits::Cache,
     jobs: std::sync::Mutex<HashMap<u64, Vec<Job>>>,
     /// At most [`MAX_AT_ONCE`] programs at a time, for all repos together.
     running: tokio::sync::Semaphore,
@@ -510,6 +512,7 @@ impl Status {
             rows: tokio::sync::Mutex::new(HashMap::new()),
             looking: std::sync::Mutex::new(HashMap::new()),
             jobs: std::sync::Mutex::new(HashMap::new()),
+            commits: super::commits::Cache::default(),
             running: tokio::sync::Semaphore::new(MAX_AT_ONCE),
             local_every: LOCAL_EVERY,
             ci_every: CI_EVERY,
@@ -526,7 +529,12 @@ impl Status {
 
     /// Ask a program, when one of the few places is free: a page with many tiles (or anything that asks for many
     /// repos at once) queues here instead of starting a process for each.
-    async fn ask(&self, tool: Tool, args: &[&str], folder: &Path) -> Result<Said, Silent> {
+    pub(crate) async fn ask(
+        &self,
+        tool: Tool,
+        args: &[&str],
+        folder: &Path,
+    ) -> Result<Said, Silent> {
         let _place = self.running.acquire().await.map_err(|_| Silent::Failed)?;
         self.tools.ask(tool, args, folder).await
     }

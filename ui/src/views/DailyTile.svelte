@@ -36,6 +36,7 @@
   import { uniqueFinished } from '../lib/finishedRead';
   import { translate, type Key } from '../lib/i18n';
   import DailyList, { type DailyGroup } from './DailyList.svelte';
+  import Lazy from './Lazy.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -221,7 +222,13 @@
   });
 
   const counted = $derived(filtered ? app.shown : app.tasks);
-  const values = $derived(metricValues(counted, finished, days, narrowed?.cut ?? false, madeKnown, madeFinished));
+  // The commits of the person in the repos of the tiles stand for the figure where the hub tells them; else it counts
+  // the commits the finished tasks name.
+  let repoSum = $state<{ value: number; atLeast: boolean } | null>(null);
+  const wantsCommits = $derived(prefs.metrics.includes('commits'));
+  const fromRepos = $derived(wantsCommits ? repoSum : null);
+  const counts = $derived(metricValues(counted, finished, days, narrowed?.cut ?? false, madeKnown, madeFinished));
+  const values = $derived(fromRepos === null ? counts : { ...counts, commits: { value: fromRepos.value, partial: fromRepos.atLeast } });
   /** What a figure means: made and balance take the tasks finished after the period too, where the engine counts them. */
   const hintOf = (metric: Metric): string =>
     t((windowKnown && (metric === 'created' || metric === 'balance') ? `hint.ui.daily.m.${metric}.all` : `hint.ui.daily.m.${metric}`) as Key);
@@ -408,7 +415,7 @@
     <ul class="figures">
       {#each shownMetrics as metric (metric)}
         <li data-figure={metric} data-hint={hintOf(metric)}>
-          {#if values[metric].value === null || metric === 'balance'}
+          {#if values[metric].value === null || metric === 'balance' || (metric === 'commits' && fromRepos !== null)}
             <span class="num">{textOf(metric)}</span>
             <span class="muted">{t(`daily.m.${metric}` as Key)}</span>
           {:else}
@@ -425,6 +432,10 @@
         </li>
       {/each}
     </ul>
+  {/if}
+
+  {#if wantsCommits}
+    <Lazy {app} load={() => import('./RepoCommits.svelte')} words={false} extra={{ days, onvalue: (sum: typeof repoSum) => (repoSum = sum) }} />
   {/if}
 
   {#if app.can('activity')}

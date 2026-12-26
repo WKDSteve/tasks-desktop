@@ -20,6 +20,7 @@ use serde_json::{json, Value};
 
 use crate::classes::AreaPolicy;
 
+pub mod commits;
 pub mod image;
 pub mod status;
 
@@ -417,6 +418,16 @@ impl Store {
     ///
     /// [`Refused`]: no such group, a name that is not one, a limit, the file.
     /// The folders that are a tile already.
+    /// Every repo of the tiles as (id, name, folder).
+    #[must_use]
+    pub fn all(&self) -> Vec<(String, String, PathBuf)> {
+        let (file, _) = self.current();
+        file.repos
+            .into_iter()
+            .map(|(id, r)| (id, r.name, r.path))
+            .collect()
+    }
+
     #[must_use]
     pub fn folders(&self) -> Vec<PathBuf> {
         let (file, _) = self.current();

@@ -1059,6 +1059,10 @@ export class App {
     return this.env.hub.repoStatus(id, fresh);
   }
 
+  repoCommits(since: string, until: string, signal?: AbortSignal): Promise<unknown> {
+    return this.env.hub.repoCommits(since, until, signal);
+  }
+
   /** A text onto the clipboard (a command to paste into a terminal); false when the browser did not let it. */
   copyText(text: string): Promise<boolean> {
     return this.env.out.copy(text);

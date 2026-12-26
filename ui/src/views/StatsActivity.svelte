@@ -18,6 +18,7 @@
   import { activityAsk, barsOf, commitsOf, figuresOf, GAPS, sessionRows, type ActivityPrefs, type FigureValue, type SessionRow } from '../lib/statsActivity';
   import type { CardTable } from '../lib/statsExport';
   import DayProbe from './DayProbe.svelte';
+  import RepoCommits from './RepoCommits.svelte';
   import StatsCard from './StatsCard.svelte';
   import { activityWord, type ActivityWord } from './statsActivityWords';
 
@@ -387,6 +388,7 @@
             </li>
           {/each}
         </ul>
+        <RepoCommits {app} {days} before={ask.before} figure />
 
         {#if withSessions}
           <h3 class="sub">{w('sessions')}</h3>

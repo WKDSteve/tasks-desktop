@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::repos::{self, Group, Refused, Store};
+use crate::repos::{self, commits, Group, Refused, Store};
 
 /// The longest name of a repo or title of a group, in characters (as the file holds them).
 const TEXT_MAX: usize = repos::MAX_TEXT;
@@ -261,6 +261,72 @@ pub(super) async fn repo_status(
     };
     let mut doc = status.look(&folder, fresh).await;
     doc["id"] = json!(id);
+    json_response(StatusCode::OK, doc.to_string(), None)
+}
+
+/// `GET /api/tasks/repos/commits?since=&until=`: per tile the times of the person's commits in the days from `since`
+/// to `until` (`crate::repos::commits`): times and numbers, no message, path or address. A repo of the work is not read
+/// on a private machine and only counted as left out; one that cannot be read is named with a word for why, and the
+/// others are told all the same. Not for paired devices (the guard lets no route through that is not released).
+pub(super) async fn repo_commits(
+    State(st): State<Arc<Shared>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    let rt = st.rt();
+    let (Some(store), Some(status)) = (rt.repos.clone(), rt.repo_status.clone()) else {
+        return unavailable();
+    };
+    let bad = |why: &str| error_body(StatusCode::BAD_REQUEST, "bad_request", why);
+    let (since, until) = match parse_query(query.as_deref(), &["since", "until"]) {
+        Ok(q) => (
+            q.get("since").cloned().unwrap_or_default(),
+            q.get("until").cloned().unwrap_or_default(),
+        ),
+        Err(why) => return bad(why),
+    };
+    if !commits::is_day(&since) || !commits::is_day(&until) || since > until {
+        return bad("since and until are days, YYYY-MM-DD, in this order");
+    }
+    let workstation = std::env::var("NVIM_MACHINE_ROLE")
+        .is_ok_and(|role| role.trim().eq_ignore_ascii_case("workstation"));
+    let mut asked = tokio::task::JoinSet::new();
+    for (id, name, folder) in store.all() {
+        let status = Arc::clone(&status);
+        let (since, until) = (since.clone(), until.clone());
+        asked.spawn(async move {
+            // A folder that is not there is said as that: git cannot say whose it is.
+            let work = !workstation
+                && folder.is_dir()
+                && (crate::repo_text::of_work(&folder)
+                    || super::agent_code::of_work(&*status.tools(), &folder).await);
+            let read = if work {
+                Err("work")
+            } else {
+                commits::times_of(&status, &folder, &since, &until).await
+            };
+            (id, name, read)
+        });
+    }
+    let mut read = BTreeMap::new();
+    while let Some(one) = asked.join_next().await {
+        if let Ok((id, name, times)) = one {
+            read.insert(id, (name, times));
+        }
+    }
+    let (mut repos, mut failed, mut work) = (Vec::new(), Vec::new(), 0_u32);
+    for (id, (name, times)) in read {
+        match times {
+            Ok(t) => repos.push(
+                json!({ "id": id, "name": name, "times": t.times, "truncated": t.truncated }),
+            ),
+            Err("work") => work += 1,
+            Err(why) => failed.push(json!({ "id": id, "name": name, "why": why })),
+        }
+    }
+    let doc = json!({
+        "kind": "hub.commits", "since": since, "until": until,
+        "repos": repos, "skipped": { "work": work, "failed": failed },
+    });
     json_response(StatusCode::OK, doc.to_string(), None)
 }
 

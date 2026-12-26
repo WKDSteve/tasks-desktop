@@ -755,6 +755,15 @@ export class FakeHub {
   activityCalls: ActivityQuery[] = [];
   activityHold: Promise<void> | null = null;
   activityFail = false;
+  /** What `repos/commits` answers; null: a hub without the route. */
+  commitDoc: unknown = null;
+  commitAsks: string[] = [];
+  async repoCommits(since: string, until: string): Promise<unknown> {
+    this.commitAsks.push(`${since}..${until}`);
+    if (this.commitDoc === null) throw new ApiError(404, 'not_found', 'no such route');
+    return this.commitDoc;
+  }
+
   async activity(query: ActivityQuery, signal?: AbortSignal): Promise<Activity> {
     this.activityCalls.push(query);
     if (this.activityHold) await this.activityHold;

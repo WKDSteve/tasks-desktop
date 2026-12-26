@@ -1014,6 +1014,22 @@ would pass): an SVG of a tile is therefore drawn only as a background, never as 
 (below, "Images of an item"; `lib/pictures.ts`, `views/Picture.svelte`). A repository folder has no data class: nothing
 of it but this image and the folder's last name leaves the hub, and only to the paired page of this device.
 
+## The commits of the repositories (`GET /api/tasks/repos/commits`)
+
+For the figures of a period the hub counts the person's own commits in the repositories of the tiles. The page names the
+days (`since`, `until`, both `YYYY-MM-DD`), never a folder; the answer holds per tile its id, its name and the times of
+the commits (seconds since 1970, at most 2000, `truncated` says when there were more), **no message, path, branch name,
+author or address**. In each folder the hub runs `git` only for reading, as children of the hub like the status below
+(no shell, a time limit, a limit for the output), with `core.fsmonitor` and `log.showSignature` of the checkout's config
+switched off (both can name a program): the tips of the local branches, `user.email` and `tasks.commitAuthor` of the
+git config (the addresses that are the person), and `git log --branches` with those as `--author`. A folder where git
+knows no address is named as not read, not counted as none. An answer is kept until a branch tip, the address or the
+days change.
+
+A repository of the work (the same test as for the files of repositories below) is not read on a private machine
+(`NVIM_MACHINE_ROLE` is not `workstation`): commit times show working hours. The answer only says how many were left
+out. A paired phone does not reach the route.
+
 ## The state of a repository (`GET /api/tasks/repos/status`)
 
 The view *Repo status* shows, for each repo of the tiles, its checkout and the CI of its newest pushed commit. The page

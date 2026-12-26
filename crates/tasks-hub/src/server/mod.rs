@@ -779,6 +779,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("repos/image"), get(self::repos::repo_image))
         .route(&r("repos/suggest"), get(self::repos::repo_suggest))
         .route(&r("repos/status"), get(self::repos::repo_status))
+        .route(&r("repos/commits"), get(self::repos::repo_commits))
         .route(
             &r("repos/add"),
             post(self::repos::repo_add).layer(DefaultBodyLimit::max(4 * 1024)),
