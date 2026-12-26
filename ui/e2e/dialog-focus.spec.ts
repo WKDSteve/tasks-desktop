@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
+import { reachedOutside } from './dialog-walk';
 import { expect, test } from './fixtures';
 import { violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { menuTab } from './menu';
 
-// APG modal dialog: the focus goes into the dialog when it opens, Escape closes it, and the focus is back on the page
+// APG modal dialog: the focus goes into the dialog when it opens, Tab stays in it, Escape closes it, and the focus is back on the page
 // afterwards (never lost on the body). One case per dialog that a menu, a key or a button opens without more set-up;
 // the rest of the dialogs are held by `dialogs.guard.test.ts` (their shape) and by the cases of their own features.
 
@@ -55,6 +56,7 @@ async function checkDialog(page: Page, name: string | RegExp, open: (page: Page)
   await expect(dialog).toBeVisible();
   // In: the focused element is the dialog or inside it.
   await expect.poll(() => dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+  expect(await reachedOutside(page, dialog)).toEqual([]);
   expect(await violations(page)).toEqual([]);
   // A hint that is open on the focused element takes the first Escape (WCAG 1.4.13); the dialog the next.
   await page.keyboard.press('Escape');

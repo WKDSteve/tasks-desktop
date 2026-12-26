@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
+import { reachedOutside } from './dialog-walk';
 import { expect, test } from './fixtures';
 import { violations, watchViolations } from './a11y';
 import { aiDesktopDoubleIn } from './ai-desktop';
@@ -44,6 +45,7 @@ async function dialogCase(page: Page, name: string | RegExp, open: () => Promise
   const dialog = page.getByRole('dialog', { name });
   await expect(dialog).toBeVisible();
   await expect.poll(() => dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+  expect(await reachedOutside(page, dialog)).toEqual([]);
   expect(await violations(page)).toEqual([]);
   // A hint that is open on the focused element takes the first Escape (WCAG 1.4.13); the dialog the next.
   await page.keyboard.press('Escape');

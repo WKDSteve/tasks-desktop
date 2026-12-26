@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { reachedOutside } from './dialog-walk';
 import { expect, test } from './fixtures';
 import { violations, watchViolations } from './a11y';
 import { STATE } from './global';
@@ -19,32 +20,6 @@ async function pair(page: Page, start: string): Promise<void> {
   await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
   await page.goto(start);
   await expect(page.getByRole('menubar')).toBeVisible();
-}
-
-/**
- * What Tab and Shift+Tab reached outside the open dialog. Between its last and its first field the browser has the focus
- * itself, which the page sees as its body: that is no way out of the dialog.
- */
-async function reachedOutside(page: Page, dialog: Locator): Promise<string[]> {
-  const outside: string[] = [];
-  let inside = 0;
-  const step = async (key: string): Promise<'inside' | 'browser' | 'outside'> => {
-    await page.keyboard.press(key);
-    const at = await dialog.evaluate((d) => {
-      const el = document.activeElement;
-      if (el === null || el === document.body) return { where: 'browser' as const, what: '' };
-      return { where: d.contains(el) ? ('inside' as const) : ('outside' as const), what: el.outerHTML.slice(0, 90) };
-    });
-    if (at.where === 'outside') outside.push(`${key}: ${at.what}`);
-    if (at.where === 'inside') inside += 1;
-    return at.where;
-  };
-  // backwards from the first field over the edge of the dialog, then forwards over the same edge again
-  for (let i = 0; i < 4; i++) await step('Shift+Tab');
-  for (let i = 0; i < 6; i++) await step('Tab');
-  // a walk that never stood in the dialog says nothing about it
-  expect(inside, 'fields of the dialog that had the focus').toBeGreaterThan(0);
-  return outside;
 }
 
 const options = async (page: Page, entry: string): Promise<void> => {
