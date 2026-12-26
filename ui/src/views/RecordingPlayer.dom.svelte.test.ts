@@ -531,6 +531,26 @@ describe('the player of a recording in a DOM', () => {
       expect([version(0), version(1)]).toEqual(['e1', 'e9']);
     });
 
+    it('writes nothing into another vault: chosen in another tab, the chapters stay with the vault they were typed in', async () => {
+      await made.app.loadVaults();
+      await typed('Half');
+      made.hub.vaultDoc = { ...made.hub.vaultDoc!, active: 'native' };
+      save();
+      await until(() => expect(made.app.toast?.text).toBe(translate(made.app.lang, 'recording.chapters.other_vault', { vault: 'main' })));
+      expect(chaptersOps()).toEqual([]);
+      // the item of the same name in the vault read now has its own chapters, not what was typed for the other one
+      await until(() => expect(q('[data-chapter-form]')).toBeNull());
+      await openAgain();
+      await until(() => expect(q('[data-chapters-edit]')).not.toBeNull());
+      expect(q('[data-chapter-form]')).toBeNull();
+      // back in its vault, it is there again
+      made.hub.vaultDoc = { ...made.hub.vaultDoc!, active: 'main' };
+      await made.app.loadVaults();
+      await until(() => expect(rows()).toEqual(['00:00 Half']));
+      save();
+      await until(() => expect(chaptersOps()).toHaveLength(1));
+    });
+
     it('lets an edit without a word typed go with its recording, and the focus stays in the player', async () => {
       holds([{ start_ms: 0, title: 'Intro' }], 'e1');
       await open();

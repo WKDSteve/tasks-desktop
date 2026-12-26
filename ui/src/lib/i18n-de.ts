@@ -1196,6 +1196,8 @@ const de: Record<MainKey, string> = {
   'write.saved_many': 'Gespeichert ({n} Dateien geschrieben, die Reihenfolge ist dort neu nummeriert).',
   'write.renumbered': '{n} Dateien geschrieben, die Reihenfolge ist dort neu nummeriert.',
   'vault.switch.saving': 'Ein Eintrag einer Liste ist noch nicht gespeichert (siehe Eintrag): er wird gerade gespeichert oder wartet auf dich. Gleich nochmal versuchen.',
+  'recording.chapters.other_vault': 'Inzwischen wird ein anderer Vault gelesen: diese Kapitel wurden nicht geschrieben. Sie bleiben für den Vault {vault}.',
+  'vault.switch.chapters': 'Getippte Kapitel einer Aufnahme sind nicht gespeichert (siehe die Zeile oben auf der Seite oder den Player). Erst speichern oder verwerfen, dann den Vault wechseln.',
   'vault.switch.unsaved': 'Ein Eintrag einer Liste hat Änderungen, die nicht gespeichert werden konnten (siehe Eintrag). Erst klären, dann den Vault wechseln.',
   'write.busy': 'Speichert noch - gleich noch einmal versuchen.',
   'board.more': 'Mehr anzeigen ({n})',

@@ -12,6 +12,7 @@
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
   import { ChapterDraft } from '../lib/chapterDraft.svelte';
+  import { chapterDraftKey } from '../lib/chapterDraftKey';
   import { chaptersFor, type RecordingChapters } from '../lib/chapters';
   import type { Chapter } from '../lib/contract';
   import { readRecording, RecordingError } from '../lib/recordingRead';
@@ -111,9 +112,12 @@
     }
     if (asked !== stop) await latest;
   }
+  // derived: `app` is a prop too, and reading it in an effect would follow every new set of props
+  const vault = $derived(app.chapterVault);
   $effect(() => {
     void file;
     void owner;
+    void vault;
     untrack(() => {
       read = null;
       answer = null;
@@ -134,7 +138,7 @@
   // Changing them: one draft for each recording, kept by the page (`App.chapterDrafts`), so a window closed by mistake,
   // the meeting or the task it stands in closed, or another recording opened loses nothing that was typed.
   const drafts = $derived(app.chapterDrafts);
-  const draftKey = $derived(file === null ? null : `${kind}\n${owner}\n${file}`);
+  const draftKey = $derived(file === null ? null : chapterDraftKey(app.chapterVault, kind, owner, file));
   const draft = $derived(draftKey === null ? undefined : drafts.get(draftKey));
   const changeable = $derived(read !== null && !app.readOnly);
   // A draft is shown whatever became of its recording: what cannot be seen could be neither saved nor thrown away, and
@@ -202,11 +206,16 @@
     const id = owner;
     const base = sent.base;
     const typed = sent.typed;
+    const written = vault;
     let conflict = false;
     sent.sending = true;
-    const writing = app.write([{ op: 'chapters_set', id, asset, chapters: { list }, ...(base === undefined ? {} : { if_match: base }) }], {
-      onAnswer: (said) => (conflict = said.results.some((r) => !r.ok && r.error?.code === 'conflict')),
-    });
+    const writing = app.stillReadsChapterVault(written).then((still) =>
+      still
+        ? app.write([{ op: 'chapters_set', id, asset, chapters: { list }, ...(base === undefined ? {} : { if_match: base }) }], {
+            onAnswer: (said) => (conflict = said.results.some((r) => !r.ok && r.error?.code === 'conflict')),
+          })
+        : null,
+    );
     const result = await writing.finally(() => (sent.sending = false));
     if (result !== null && result.results.every((r) => r.ok)) {
       sent.filed(typed, result.results[0]?.etag);

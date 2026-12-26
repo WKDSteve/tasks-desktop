@@ -1340,6 +1340,7 @@ const viewsDe: Record<ViewKey, string> = {
   'recording.chapters.overtaken': 'Nicht gespeichert: die Kapitel wurden inzwischen anderswo geändert. Deine Eingabe steht noch hier. Erneutes Speichern ersetzt sie durch deine.',
   'recording.chapters.stale': 'Die Kapitel ließen sich nicht neu lesen und können veraltet sein. Öffne die Aufnahme noch einmal, um sie zu ändern.',
   'recording.chapters.unread': 'Die Kapitel dieser Aufnahme lassen sich gerade nicht lesen. Deine Eingabe steht noch hier.',
+  'recording.chapters.left.vault': 'Im Vault {vault} getippte, nicht gespeicherte Kapitel: {file} ({id}).',
   'recording.chapters.left': 'Getippte, nicht gespeicherte Kapitel: {file} ({id}). Sie sind wieder da, wenn die Aufnahme dort geöffnet wird.',
   'recording.chapters.left.discard': 'Getippte Kapitel von {file} verwerfen',
   'recording.chapters.lossy': 'Die Kapiteldatei enthält Stellen, die sich nicht lesen lassen. Beim Speichern fallen sie weg, und das lässt sich nicht zurücknehmen.',

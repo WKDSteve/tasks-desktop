@@ -4,6 +4,7 @@
 import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { ChapterDraft } from './chapterDraft.svelte';
+import { chapterDraftKey, chapterDraftPlace } from './chapterDraftKey';
 import type { EngineVars } from './engineVars';
 import type { AccountSettings, MailAccount } from './mailAccount';
 import type { CalendarOrder, CalendarsState, ForeignRead } from './foreignCalendars';
@@ -853,14 +854,50 @@ export class App {
   readonly checklistLeaving = new Map<string, ChecklistLeaving>();
 
   /**
-   * The chapters of recordings that are being changed (`RecordingPlayer`), by container and file: kept for this page, so
-   * a draft comes back with its recording after the meeting or the task was closed.
+   * The chapters of recordings that are being changed (`RecordingPlayer`), by vault, container and file
+   * (`chapterDraftKey`): kept for this page, so a draft comes back with its recording after the meeting or the task was
+   * closed, and only in the vault it was typed in.
    */
   readonly chapterDrafts = new SvelteMap<string, ChapterDraft>();
 
   /** Chapters of a recording were typed and not saved: the page asks before it is left. */
   get hasChapterDrafts(): boolean {
     return [...this.chapterDrafts.values()].some((draft) => draft.changed);
+  }
+
+  /** The vault the drafts of the chapters are of: the one the hub named; empty where it names none. */
+  get chapterVault(): string {
+    return this.minutesDraftsVault ?? '';
+  }
+
+  /**
+   * Whether the hub still reads `vault`, asked right before chapters are written: another tab or browser may have chosen
+   * another one a moment ago, where an item of the same name would take them. When it does not, or does not say, nothing
+   * is to be written, and that is said.
+   */
+  async stillReadsChapterVault(vault: string): Promise<boolean> {
+    if (vault === '') return true;
+    let now: { name: string | null };
+    try {
+      now = await this.hubVaultName();
+    } catch (error) {
+      this.say('error', 'write.failed', { code: error instanceof ApiError ? error.code : 'offline' });
+      return false;
+    }
+    if (now.name === vault) return true;
+    await this.loadVaults();
+    this.say('error', 'recording.chapters.other_vault', { vault });
+    return false;
+  }
+
+  /**
+   * A switch of vault loads the page again and typed chapters would be gone: refused while there are some, with the
+   * reason. They are saved or thrown away first.
+   */
+  private refusedWhileChapterDrafts(): boolean {
+    if (!this.hasChapterDrafts) return false;
+    this.say('error', 'vault.switch.chapters');
+    return true;
   }
 
   /** Something typed into an entry of a checklist is not saved (yet): the page asks before it is left. */
@@ -3372,6 +3409,13 @@ export class App {
   private keepDraftsFor(vault: string): void {
     if (this.minutesDraftsVault === vault) return;
     safe(() => takeOverDrafts(this.env.prefs, vault));
+    // Chapters typed before the hub named its vault are of the one it names now.
+    for (const [key, draft] of [...this.chapterDrafts]) {
+      const at = chapterDraftPlace(key);
+      if (at.vault !== '') continue;
+      this.chapterDrafts.delete(key);
+      this.chapterDrafts.set(chapterDraftKey(vault, at.kind, at.owner, at.file), draft);
+    }
     this.minutesDraftsVault = vault;
   }
 
@@ -8073,7 +8117,7 @@ export class App {
 
   /** Leave this folder for the way in, where another one is chosen. */
   chooseFolder(): void {
-    if (this.refusedWhileChecklistUnsaved()) return;
+    if (this.refusedWhileChapterDrafts() || this.refusedWhileChecklistUnsaved()) return;
     this.env.chooseFolder?.();
   }
 
@@ -8100,7 +8144,7 @@ export class App {
     const vaults = this.env.folderVaults;
     if (!vaults || this.folderSwitching) return;
     if (this.folderVaultList?.find((v) => v.id === id)?.active) return;
-    if (this.refusedWhileSaving() || this.refusedWhileChecklistUnsaved()) return;
+    if (this.refusedWhileSaving() || this.refusedWhileChapterDrafts() || this.refusedWhileChecklistUnsaved()) return;
     this.folderSwitching = true;
     let result: Awaited<ReturnType<typeof vaults.select>>;
     try {
@@ -8123,6 +8167,7 @@ export class App {
   /** Read another vault. What the page holds of the old one (the list, the cache) goes; the page loads again. */
   async selectVault(name: string): Promise<void> {
     if (this.vaultList?.active === name) return;
+    if (this.refusedWhileChapterDrafts()) return;
     // The page loads again for the other vault: what was typed into an entry of a checklist is written first, and what
     // cannot be (a conflict, a failure) keeps the page where it is.
     if (!(await this.saveChecklists())) {
@@ -8163,6 +8208,7 @@ export class App {
    */
   async moveVault(name: string, path: string): Promise<boolean> {
     const isRead = this.vaultList?.active === name;
+    if (isRead && this.refusedWhileChapterDrafts()) return false;
     if (isRead && !(await this.saveChecklists())) {
       this.say('error', 'vault.switch.unsaved');
       return false;
