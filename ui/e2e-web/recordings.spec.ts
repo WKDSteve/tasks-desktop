@@ -60,7 +60,12 @@ The point is made at [01:10](assets/audio/memo-recplay.wav#t=70).
   await expect.poll(state, { timeout: 20_000 }).not.toBe('waits');
   const plays = (await state()) === 'plays';
   if (!plays) {
-    expect(browserName).toBe('webkit');
+    // What the browser says about it: a refusal elsewhere (Firefox on the Windows runner, seen 2026-12-26) has no other trace.
+    const why = await video.evaluate((v) => {
+      const m = v as HTMLVideoElement;
+      return `media error ${m.error?.code} "${m.error?.message}", network state ${m.networkState}`;
+    });
+    expect(browserName, `${why}; page: ${seen.errors.join(' | ')}`).toBe('webkit');
     testInfo.annotations.push({ type: 'n/a', description: 'this build of WebKit plays no sound: the place and the keys were not tested' });
   } else {
     await expect.poll(() => at(page), { timeout: 20_000 }).toBeGreaterThanOrEqual(70);
