@@ -224,11 +224,19 @@
   const counted = $derived(filtered ? app.shown : app.tasks);
   // The commits of the person in the repos of the tiles stand for the figure where the hub tells them; else it counts
   // the commits the finished tasks name.
-  let repoSum = $state<{ value: number; atLeast: boolean } | null>(null);
+  // Asking takes seconds with many repos: until then a dash stands there, not the other figure.
+  let repoSum = $state<{ value: number; atLeast: boolean } | null | undefined>(undefined);
   const wantsCommits = $derived(prefs.metrics.includes('commits'));
   const fromRepos = $derived(wantsCommits ? repoSum : null);
+  const asking = $derived(wantsCommits && repoSum === undefined);
   const counts = $derived(metricValues(counted, finished, days, narrowed?.cut ?? false, madeKnown, madeFinished));
-  const values = $derived(fromRepos === null ? counts : { ...counts, commits: { value: fromRepos.value, partial: fromRepos.atLeast } });
+  const values = $derived(
+    asking
+      ? { ...counts, commits: { value: null, partial: false } }
+      : fromRepos
+        ? { ...counts, commits: { value: fromRepos.value, partial: fromRepos.atLeast } }
+        : counts,
+  );
   /** What a figure means: made and balance take the tasks finished after the period too, where the engine counts them. */
   const hintOf = (metric: Metric): string =>
     t((windowKnown && (metric === 'created' || metric === 'balance') ? `hint.ui.daily.m.${metric}.all` : `hint.ui.daily.m.${metric}`) as Key);
@@ -415,7 +423,7 @@
     <ul class="figures">
       {#each shownMetrics as metric (metric)}
         <li data-figure={metric} data-hint={hintOf(metric)}>
-          {#if values[metric].value === null || metric === 'balance' || (metric === 'commits' && fromRepos !== null)}
+          {#if values[metric].value === null || metric === 'balance' || (metric === 'commits' && fromRepos)}
             <span class="num">{textOf(metric)}</span>
             <span class="muted">{t(`daily.m.${metric}` as Key)}</span>
           {:else}

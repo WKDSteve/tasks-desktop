@@ -21,13 +21,16 @@
     before?: Span | null;
     /** Draw the number itself (the statistics; the tile Today has its own figure). */
     figure?: boolean;
-    onvalue?: (sum: { value: number; atLeast: boolean } | null) => void;
+    /** The sum; `undefined` while it is asked, `null` when there is nothing to tell. */
+    onvalue?: (sum: { value: number; atLeast: boolean } | null | undefined) => void;
   } = $props();
   const w = (key: Parameters<typeof repoCommitsWord>[1], params: Record<string, string | number> = {}) => repoCommitsWord(app.lang, key, params);
 
   let leftOut = $state(readLeftOut());
   // An answer is kept with the days it is for: the old numbers are not shown under new days.
   let answer = $state<{ key: string; now: RepoCommits; before: RepoCommits | null } | null>(null);
+  /** The days whose question came to an end, with an answer or without one. */
+  let settled = $state('');
   const key = $derived(`${days.since}|${days.until}|${before?.since ?? ''}|${before?.until ?? ''}`);
 
   $effect(() => {
@@ -38,6 +41,7 @@
     const read = async (span: Span) => parseRepoCommits(await app.repoCommits(span.since, span.until, controller.signal));
     void Promise.allSettled([read(now), earlier === null ? Promise.resolve(null) : read(earlier)]).then(([a, b]) => {
       if (controller.signal.aborted) return;
+      settled = asked;
       answer = a.status === 'fulfilled' && a.value !== null ? { key: asked, now: a.value, before: b.status === 'fulfilled' ? b.value : null } : null;
     });
     return () => controller.abort();
@@ -52,7 +56,7 @@
   const REASONS = new Set(['no_folder', 'not_a_repo', 'no_author', 'no_git', 'failed']);
   const why = (word: string) => (REASONS.has(word) ? w(`why.${word}` as Parameters<typeof repoCommitsWord>[1]) : w('why.failed'));
 
-  $effect(() => onvalue?.(sum === null ? null : { value: sum.value, atLeast: sum.atLeast }));
+  $effect(() => onvalue?.(settled !== key ? undefined : sum === null ? null : { value: sum.value, atLeast: sum.atLeast }));
 
   function count(id: string, on: boolean): void {
     const next = new Set(leftOut);

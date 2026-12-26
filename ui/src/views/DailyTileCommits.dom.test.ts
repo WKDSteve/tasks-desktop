@@ -31,6 +31,9 @@ describe('the commits of the tile Today', () => {
       void unmount(view);
       m.app.stop();
     };
+    // While the repos are asked, no other figure stands in for theirs.
+    flushSync();
+    expect(root.querySelector('[data-figure="commits"] .num')!.textContent).toBe('–');
     await vi.waitFor(
       async () => {
         await tick();
