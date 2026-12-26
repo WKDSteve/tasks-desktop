@@ -4,6 +4,7 @@
   // The text of a finished task is not here; its review by an agent is (only while the AI functions are offered).
   import type { App } from '../lib/app.svelte';
   import { labelOf, translate, type Key } from '../lib/i18n';
+  import { machineRows } from '../lib/machines';
   import { markHidden } from '../lib/text';
   import Lazy from './Lazy.svelte';
 
@@ -72,6 +73,12 @@
         <dt>{t('done.read.ci')}</dt>
         <dd class="ci-{item.ci}" data-ci={item.ci}>{t(`ci.state.${item.ci}` as Key)}</dd>
       {/if}
+      {#each machineRows(item, (capability) => app.can(capability)) as row (row.id)}
+        <dt>{t(row.label)}</dt>
+        <dd data-testid="finished-machines-{row.id}">
+          <span translate="no">{row.names}</span>{#if row.note}{' '}<span class="note">{t(row.note)}</span>{/if}
+        </dd>
+      {/each}
     </dl>
     {#if !__WEB_PAGE__ && app.machineActions && item.commits && item.commits.length > 0}
       {#key item.id}

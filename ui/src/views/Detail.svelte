@@ -1,5 +1,6 @@
 <script lang="ts">
   import ClaimPlace from './ClaimPlace.svelte';
+  import { machineRows } from '../lib/machines';
   import ClaimTag from './ClaimTag.svelte';
   import { agentJob, claimClass, shownStatus } from '../lib/claims';
   import { contextTarget } from 'appkit-ui/contextmenu';
@@ -1148,6 +1149,12 @@
       {/if}
       <dt>{t('prop.updated')}</dt>
       <dd>{show(task.updated)}</dd>
+      {#each machineRows(task, (capability) => app.can(capability)) as row (row.id)}
+        <dt>{t(row.label)}</dt>
+        <dd data-testid="detail-machines-{row.id}">
+          <span translate="no">{row.names}</span>{#if row.note}{' '}<span class="muted">{t(row.note)}</span>{/if}
+        </dd>
+      {/each}
     </dl>
 
     {#if task.blocked_by.length > 0}
