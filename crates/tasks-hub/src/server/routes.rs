@@ -3039,6 +3039,7 @@ pub(super) async fn agent_send(State(st): State<Arc<Shared>>, body: Bytes) -> Re
         .filter(|t| !t.trim().is_empty())
         .unwrap_or(&id)
         .to_owned();
+    let recommended = entry["model"].as_str().map(str::to_owned);
     let file = match crate::editor::file_in_vault(&vault, name) {
         Ok(f) => f,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "agent_refused", why),
@@ -3048,7 +3049,13 @@ pub(super) async fn agent_send(State(st): State<Arc<Shared>>, body: Bytes) -> Re
         if size > crate::agent::MAX_MARKDOWN {
             return Err("too_large");
         }
-        std::fs::read_to_string(&file).map_err(|_| "unreadable")
+        let text = std::fs::read_to_string(&file).map_err(|_| "unreadable")?;
+        let rule = crate::model_rule::current();
+        let text = crate::model_rule::with_note(text, recommended.as_deref(), &rule);
+        if text.len() as u64 > crate::agent::MAX_MARKDOWN {
+            return Err("too_large");
+        }
+        Ok(text)
     })
     .await;
     let markdown = match read {

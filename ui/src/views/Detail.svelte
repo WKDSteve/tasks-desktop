@@ -765,6 +765,32 @@
             </datalist>
           </label>
         {/if}
+        <!-- The model the task recommends: a word of the family (`sonnet`, `local`, …), free, since the engine takes any
+             word and only says when it does not know one. -->
+        {#if app.can('task_model')}
+          <label data-hint={hintOf(app.lang, 'hint.field', 'model')}>
+            <span>{t('field.model')}</span>
+            <input
+              type="text"
+              value={shown.model ?? ''}
+              data-field="model"
+              list="task-models"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+              disabled={app.locked}
+              onchange={(e) => {
+                const value = e.currentTarget.value.trim();
+                if (value !== (shown.model ?? '')) void app.editField(shown.id, 'model', value === '' ? null : value);
+              }}
+            />
+            <datalist id="task-models">
+              {#each ['fable', 'opus', 'sonnet', 'haiku', 'local'] as family (family)}
+                <option value={family}></option>
+              {/each}
+            </datalist>
+          </label>
+        {/if}
         {#each ['due', 'start'] as const as key (key)}
           <label data-hint={hintOf(app.lang, 'hint.field', key)}>
             <span>{t(`field.${key}`)}</span>
@@ -1135,6 +1161,10 @@
       <dd>{show(task.effort)}</dd>
       <dt data-hint={hintOf(app.lang, 'hint.field', 'value')}>{t('prop.value')}</dt>
       <dd>{show(task.value)}</dd>
+      {#if task.model}
+        <dt data-hint={hintOf(app.lang, 'hint.field', 'model')}>{t('prop.model')}</dt>
+        <dd data-testid="prop-model">{task.model}</dd>
+      {/if}
       <dt data-hint={hintOf(app.lang, 'hint.field', 'roi')}>{t('prop.roi')}</dt>
       <dd>{task.roi === undefined ? unknown : formatNumber(app.lang, task.roi)}</dd>
       <dt data-hint={hintOf(app.lang, 'hint.field', 'actor')}>{t('prop.actor')}</dt>

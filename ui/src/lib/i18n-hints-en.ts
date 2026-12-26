@@ -119,6 +119,7 @@ const hintsEn = {
   'hint.field.actor': 'Who does it: you (Me), an AI session (AI) or both (Together: the AI drafts, you decide).',
   'hint.field.kind': 'What sort of task it is: a bug, a feature, a plain task, an idea or research.',
   'hint.field.effort': 'How much work: XS is a quarter of a day, S half a day, M one day, L three days, XL five days, or the days written on the task.',
+  'hint.field.model': 'Which model suits the task (sonnet, opus, local …). A hint, not a must; empty: no recommendation.',
   'hint.field.value': 'How much it is worth, from 1 (little) to 5 (a lot). With the effort it gives the value per day.',
   'hint.field.roi': 'The value divided by the effort in days: what a day of work on this task brings.',
   'hint.field.tags': 'Words to group and find tasks by, separated by commas.',

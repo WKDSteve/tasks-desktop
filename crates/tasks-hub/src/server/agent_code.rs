@@ -37,6 +37,8 @@ struct Asked {
     area: String,
     file: String,
     named: Vec<Named>,
+    /// The model the task recommends (`model:`), a hint.
+    model: Option<String>,
 }
 
 #[allow(clippy::result_large_err)]
@@ -71,6 +73,7 @@ async fn ask_task(st: &Shared, id: &str) -> Result<Asked, Response> {
             .to_owned(),
         file: file.to_owned(),
         named: repo_text::named(doc["body"].as_str().unwrap_or_default(), &refs),
+        model: entry["model"].as_str().map(str::to_owned),
     })
 }
 
@@ -349,6 +352,8 @@ pub(super) async fn send(State(st): State<Arc<Shared>>, body: Bytes) -> Response
             "the task file cannot be read as text of at most 256 KiB",
         );
     };
+    let task =
+        crate::model_rule::with_note(task, asked.model.as_deref(), &crate::model_rule::current());
     let job = crate::agent::Job {
         source: crate::agent::SOURCE.to_owned(),
         task_id: id,

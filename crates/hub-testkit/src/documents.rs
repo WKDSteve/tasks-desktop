@@ -21,6 +21,7 @@
 //!   counted in `.fake-calls`, so a hub that never holds a state can be told from one that never asked;
 //! * `.fake-task-ms`, `.fake-task-calls`: a `task` read takes that long, and every one is counted;
 //! * `.fake-task-body`, `.fake-task-refs`: the body every task has and its refs (one per line);
+//! * `.fake-task-model`: the model every task recommends;
 //! * `.fake-task-file`: the file every task is in; `.fake-task-done-file`: the file a finished one (`task` with
 //!   `finished`) is in, which then says `status: done` and `finished: true` (without it: `not_found`);
 //! * `agent_answer`: one section `## Prüfung` whose text is the `output` it was given, and a follow-up when the output
@@ -671,6 +672,9 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
                 doc["task"] = json!({ "id": id });
                 if let Ok(file) = std::fs::read_to_string(vault.join(".fake-task-file")) {
                     doc["task"]["file"] = json!(file.trim());
+                }
+                if let Ok(model) = std::fs::read_to_string(vault.join(".fake-task-model")) {
+                    doc["task"]["model"] = json!(model.trim());
                 }
                 // The text the vault gives every task (`.fake-task-body`) and its refs (`.fake-task-refs`, one per line).
                 doc["body"] = json!(

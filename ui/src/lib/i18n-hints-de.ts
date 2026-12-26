@@ -119,6 +119,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.field.actor': 'Wer es erledigt: du (Ich), eine KI-Sitzung (KI) oder beide (Gemeinsam: die KI entwirft, du entscheidest).',
   'hint.field.kind': 'Was für ein Task es ist: ein Fehler (bug), ein Feature, ein einfacher Task, eine Idee oder eine Recherche.',
   'hint.field.effort': 'Wie viel Arbeit: XS ist ein Viertel Tag, S ein halber, M ein Tag, L drei Tage, XL fünf Tage, oder die am Task eingetragenen Tage.',
+  'hint.field.model': 'Welches Modell sich für die Task eignet (sonnet, opus, local …). Ein Hinweis, kein Zwang; leer: keine Empfehlung.',
   'hint.field.value': 'Wie viel es wert ist, von 1 (wenig) bis 5 (viel). Mit dem Aufwand ergibt es den Wert pro Tag.',
   'hint.field.roi': 'Der Wert geteilt durch den Aufwand in Tagen: was ein Arbeitstag an diesem Task bringt.',
   'hint.field.tags': 'Wörter, mit denen man Tasks gruppiert und findet, durch Kommas getrennt.',

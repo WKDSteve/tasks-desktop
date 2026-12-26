@@ -1689,6 +1689,7 @@ async fn a_task_is_handed_to_the_agent_with_its_file_and_only_with_a_session() {
         "---\ntitle: t1\n---\n\n## Akzeptanz\n\n- [ ] it works\n",
     )
     .unwrap();
+    std::fs::write(r.vault.join(".fake-task-model"), "opus\n").unwrap();
     let body = r#"{"id":"alpha.nvim/t1","mode":"prefill","kind":"handoff"}"#;
     let (status, doc) = post(&r, route, body, true).await;
     assert_eq!(status, 201, "{doc}");
@@ -1720,6 +1721,13 @@ async fn a_task_is_handed_to_the_agent_with_its_file_and_only_with_a_session() {
             !sent.vault.contains('\\'),
             "the vault with forward slashes: {}",
             sent.vault
+        );
+        // The model the task recommends goes with it, as a hint.
+        assert!(
+            sent.markdown
+                .contains("Recommended for this task: opus (a hint"),
+            "{}",
+            sent.markdown
         );
         // No classes in this hub: the area is unclassified, so it goes as private.
         assert!(sent.private);
@@ -2563,6 +2571,7 @@ async fn the_files_a_task_names_are_listed_with_what_may_go_to_a_local_model() {
 async fn chosen_files_go_to_the_named_local_model_and_the_job_is_put_away_with_its_answer() {
     let fake = intake(Ok(code_job("running")));
     let r = code_rig("code-send", &fake).await;
+    std::fs::write(r.vault.join(".fake-task-model"), "opus").unwrap();
     let body = choose_a(&r, "qwen3:8b").await;
     let (status, doc) = post(&r, "/api/tasks/agent_code", &body, true).await;
     assert_eq!(status, 201, "{doc}");
@@ -2574,6 +2583,11 @@ async fn chosen_files_go_to_the_named_local_model_and_the_job_is_put_away_with_i
         assert_eq!(
             (job.mode.as_str(), job.kind.as_str(), job.private),
             ("run", "handoff", true)
+        );
+        assert!(
+            job.markdown.contains("Recommended for this task: opus"),
+            "{}",
+            job.markdown
         );
         assert!(
             job.markdown.contains("return { a = 1 }"),

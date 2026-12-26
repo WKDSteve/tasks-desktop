@@ -384,3 +384,22 @@ describe('the copy of the body', () => {
     expect(detail(app)).not.toContain('data-copy-as');
   });
 });
+
+describe('the recommended model', () => {
+  it('stands among the facts only when the task names one', () => {
+    const app = page(false);
+    app.tasks = [task('pub/a', { model: 'opus' })];
+    expect(detail(app)).toMatch(/<dd[^>]*data-testid="prop-model"[^>]*>opus<\/dd>/);
+    app.tasks = [task('pub/a')];
+    expect(detail(app)).not.toContain('prop-model');
+  });
+
+  it('can be set and emptied where the engine knows the field', () => {
+    const app = page(false);
+    app.tasks = [task('pub/a', { model: 'sonnet' })];
+    app.capabilities = [];
+    expect(detail(app)).not.toContain('data-field="model"');
+    app.capabilities = ['task_model'];
+    expect(detail(app)).toMatch(/<input type="text" value="sonnet"[^>]*data-field="model"/);
+  });
+});

@@ -16,6 +16,8 @@ export const FIELD_KEYS = [
   'category',
   'scope',
   'severity',
+  // The model a task recommends (capability `task_model`); `none` is a task without a recommendation.
+  'model',
   'state',
   'plan',
   'phase',
@@ -211,6 +213,8 @@ export function fieldValues(task: TaskEntry, key: FieldKey, projectOf?: ProjectO
       return one(task.value);
     case 'severity':
       return one(task.severity);
+    case 'model':
+      return one(task.model);
     case 'state':
       return one(task.readiness?.state);
     case 'plan':

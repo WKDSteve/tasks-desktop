@@ -111,3 +111,15 @@ describe('the plans a task plays into', () => {
     expect(applyFilter(tasks, filter).map((t) => t.id)).toEqual(['a/x']);
   });
 });
+
+describe('the recommended model', () => {
+  const tasks = [task('a/opus', { model: 'opus' }), task('a/sonnet', { model: 'sonnet' }), task('a/none')];
+  const ids = (choice: string[]) =>
+    applyFilter(tasks, { ...emptyFilter, fields: { model: choice } }, '2026-11-05').map((t) => t.id);
+
+  it('is a field to filter by, also for the tasks without a recommendation', () => {
+    expect(ids(['opus'])).toEqual(['a/opus']);
+    expect(ids([NONE])).toEqual(['a/none']);
+    expect(ids(['sonnet', NONE])).toEqual(['a/sonnet', 'a/none']);
+  });
+});
