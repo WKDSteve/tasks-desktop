@@ -339,3 +339,23 @@ test('the columns of the list stand still while the head measures their widths a
   for (const f of frames) expect(widths(f), 'the columns of every frame as in the first').toEqual(first);
   expect(problems).toEqual([]);
 });
+
+// The card of a task and its float are chunks of their own too: fetched while idle, so the first task opens at once,
+// and with the hub gone the page says so instead of staying without a word.
+test('the card of a task is fetched while idle after the start', async ({ page }) => {
+  await pair(page, '/#view=today');
+  await expect.poll(async () => (await fetched(page)).filter((name) => /^(Detail|TaskDialog)$/.test(name)).length).toBe(2);
+});
+
+test('a task opened when its card cannot be loaded says so, and can be asked again', async ({ page }) => {
+  await page.route(/\/assets\/TaskDialog-[^/]+\.js$/, (route) => route.abort());
+  await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
+  await page.goto('/#view=list');
+  const row = page.locator('button.row').first();
+  await row.click();
+  const notice = page.getByRole('alert').filter({ hasText: 'This part of the page could not be loaded' });
+  await expect(notice).toBeVisible();
+  await expect(notice.getByRole('button', { name: 'Load again' })).toBeVisible();
+  await row.click();
+  await expect(notice).toBeVisible();
+});

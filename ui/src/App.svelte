@@ -7,11 +7,9 @@
   import { chordOf, keymap, pressOf } from './lib/keymap';
   import { ago, hasKey, loadViewWords, translate, type Key } from './lib/i18n';
   import Today from './views/Today.svelte';
-  import TaskDialog from './views/TaskDialog.svelte';
   import { floating } from './lib/floating';
   import ConflictsButton from './views/ConflictsButton.svelte';
   import FinishedDialog from './views/FinishedDialog.svelte';
-  import Detail from './views/Detail.svelte';
   import { triageKey } from './lib/inbox';
   import { copyText } from './lib/exportDom';
   import { exportWord } from './lib/exportWord';
@@ -86,13 +84,16 @@
   const loadViews = loader(() => import('./views/ViewsView.svelte'));
   const loadBoard = loader(() => import('./views/BoardView.svelte'));
   const loadInbox = loader(() => import('./views/InboxView.svelte'));
+  // The card of a task and its float are drawn after the start, and are about 45 kB of it: loaded with the idle chunks.
+  const loadDetail = loader(() => import('./views/Detail.svelte'));
+  const loadTaskDialog = loader(() => import('./views/TaskDialog.svelte'));
   const loadDocsDialog = loader(() => import('appkit-ui/DocsDialog.svelte'));
   let preloaded = false;
   $effect(() => {
     if (app.phase !== 'ready' || preloaded) return;
     preloaded = true;
     // The words of the views that load on demand too (i18n.ts `loadViewWords`): `Lazy` draws a view once they are there.
-    preload([loadList, loadViews, loadBoard, loadInbox, loadAttachBar, loadMarkdown, loader(() => loadViewWords(app.lang))]);
+    preload([loadList, loadViews, loadBoard, loadInbox, loadDetail, loadTaskDialog, loadAttachBar, loadMarkdown, loader(() => loadViewWords(app.lang))]);
     // The fonts of the signs the page's font lacks, found while idle too: else the first view that shows one finds it
     // in its layout (lib/fallbackFonts.ts).
     resolveFallbackFonts(document);
@@ -1093,7 +1094,7 @@
         </h1>
         {#if alone}
           <!-- A window of one task (detached from a float): its detail, alone, as wide as the window allows. -->
-          <div class="solo"><Detail {app} /></div>
+          <div class="solo"><Lazy {app} load={loadDetail} words={false} /></div>
         {:else if app.view === 'today'}
           <Today {app} />
         {:else if app.view === 'plan'}
@@ -1202,7 +1203,7 @@
     <DoneDialog {app} />
     <PrioDialog {app} />
     <Lazy {app} when={app.matrix !== null} load={() => import('./views/Matrix.svelte')} onfailed={() => app.closeMatrix()} />
-    <TaskDialog {app} />
+    <Lazy {app} when={app.peeking && app.selectedId !== null} load={loadTaskDialog} words={false} onfailed={() => app.closePeek()} />
     <FinishedDialog {app} />
     <Lazy {app} when={app.checking} load={() => import('./views/CheckDialog.svelte')} onfailed={() => app.closeChecks()} />
     <BlockDialog {app} />

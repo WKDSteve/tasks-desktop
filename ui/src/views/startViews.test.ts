@@ -35,6 +35,14 @@ describe('the views of the start', () => {
     expect(startFiles(['main.ts'])).not.toContain('web/WebEntry.svelte');
   });
 
+  it('keeps the card of a task and its float out of the start: about 80 kB of it', () => {
+    const files = startFiles();
+    for (const file of ['views/Detail.svelte', 'views/TaskDialog.svelte']) {
+      expect(file in SOURCES, file).toBe(true);
+      expect(files, `${file}: load it with <Lazy>, as App.svelte does`).not.toContain(file);
+    }
+  });
+
   it('has no view but the start view: every other one loads on demand (Lazy, import())', () => {
     const views = [...startFiles()].filter((file) => /View\.svelte$/.test(file) && !START_VIEWS.includes(file));
     expect(views, 'load these with `<Lazy load={() => import(...)} />` in App.svelte').toEqual([]);
