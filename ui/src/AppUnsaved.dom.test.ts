@@ -59,7 +59,7 @@ it('asks before the page goes only while a task holds unsaved fields', async () 
 it('asks while chapters of a recording were typed and not saved, wherever they were typed', async () => {
   const { app } = await start();
   const draft = new ChapterDraft([{ start_ms: 0, title: 'Intro' }], 'e1');
-  app.chapterDrafts.set('meeting\npub/weekly\nassets/a.webm', draft);
+  app.chapterDrafts.set('\nmeeting\npub/weekly\nassets/a.webm', draft);
   flushSync();
   expect(asks()).toBe(false);
   draft.rows[0]!.title = 'Half';

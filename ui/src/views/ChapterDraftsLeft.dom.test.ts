@@ -40,9 +40,9 @@ const buttons = () => [...document.querySelectorAll('button')];
 it('names the recordings with typed chapters whose player is not open, and none else', () => {
   const { app } = show();
   expect(lines()).toEqual([]);
-  app.chapterDrafts.set('meeting\npub/weekly\nassets/untouched.webm', new ChapterDraft([], undefined));
+  app.chapterDrafts.set('\nmeeting\npub/weekly\nassets/untouched.webm', new ChapterDraft([], undefined));
   const draft = draftOf('Half');
-  app.chapterDrafts.set('meeting\npub/weekly\nassets/videos/call.webm', draft);
+  app.chapterDrafts.set('\nmeeting\npub/weekly\nassets/videos/call.webm', draft);
   flushSync();
   expect(lines()).toHaveLength(1);
   expect(lines()[0]).toContain('call.webm');
@@ -54,8 +54,8 @@ it('names the recordings with typed chapters whose player is not open, and none 
 
 it('throws a draft away, and the focus goes to the next one, at last to the content of the page', async () => {
   const { app, main } = show();
-  app.chapterDrafts.set('task\npub/a\nassets/a.webm', draftOf('One'));
-  app.chapterDrafts.set('task\npub/b\nassets/b.webm', draftOf('Two'));
+  app.chapterDrafts.set('\ntask\npub/a\nassets/a.webm', draftOf('One'));
+  app.chapterDrafts.set('\ntask\npub/b\nassets/b.webm', draftOf('Two'));
   flushSync();
   buttons()[0]!.focus();
   buttons()[0]!.click();
@@ -69,4 +69,15 @@ it('throws a draft away, and the focus goes to the next one, at last to the cont
   expect(app.hasChapterDrafts).toBe(false);
   expect(app.chapterDrafts.size).toBe(0);
   await vi.waitFor(() => expect(document.activeElement).toBe(main));
+});
+
+it('names the vault of a draft that was typed in another vault than the one read now', () => {
+  const { app } = show();
+  app.minutesDraftsVault = 'native';
+  app.chapterDrafts.set('main\nmeeting\npub/weekly\nassets/a.webm', draftOf('Theirs'));
+  app.chapterDrafts.set('native\nmeeting\npub/weekly\nassets/b.webm', draftOf('Here'));
+  flushSync();
+  expect(lines()).toHaveLength(2);
+  expect(lines()[0]).toContain('main');
+  expect(lines()[1]).not.toContain('native');
 });

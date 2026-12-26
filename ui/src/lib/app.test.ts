@@ -21,6 +21,8 @@ import { DRAFT_ID } from './state/views.svelte';
 import { vaultMenuItems, vaultMenuOpened } from './vaultMenu';
 import { answerExport, FakeHub, make as makeDouble, snapshot } from './appDouble';
 import { CATEGORY_ICONS, DEFAULT_CATEGORY_ICON_PREFS, withCategoryIcon } from './icons';
+import { ChapterDraft } from './chapterDraft.svelte';
+import { chapterDraftKey } from './chapterDraftKey';
 
 /** The apps the cases made, stopped after each case (`afterEach` below). */
 const made: { app: App }[] = [];
@@ -5623,6 +5625,37 @@ describe('writing', () => {
       expect(app.toast?.kind).toBe('error');
       expect(app.toast?.text).toContain('network folder');
       expect(app.switchingVault).toBe(false);
+    });
+
+    it('keeps the vault while chapters of a recording are typed and not saved: a switch and a move of it are refused', async () => {
+      const { app, hub, cleared, reloads } = await readyVaults();
+      const before = cleared();
+      const draft = new ChapterDraft([{ start_ms: 0, title: 'Intro' }], 'e1');
+      app.chapterDrafts.set(chapterDraftKey('main', 'meeting', 'pub/weekly', 'assets/a.webm'), draft);
+      draft.rows[0]!.title = 'Half';
+      await app.selectVault('native');
+      expect(app.toast?.kind).toBe('error');
+      expect(app.toast?.text).toBe(translate(app.lang, 'vault.switch.chapters'));
+      expect(await app.moveVault('main', 'D:/moved/main')).toBe(false);
+      expect(hub.vaultCalls).toEqual([]);
+      expect([reloads(), cleared() - before]).toEqual([0, 0]);
+      // another vault's folder is not the page's: it moves
+      expect(await app.moveVault('native', 'D:/moved/native')).toBe(true);
+      // thrown away, the switch goes through
+      app.chapterDrafts.clear();
+      await app.selectVault('native');
+      expect(reloads()).toBe(1);
+    });
+
+    it('does not leave the folder of the web variant while chapters are typed and not saved', () => {
+      let chosen = 0;
+      const web = make({ token: 't', mode: 'web', chooseFolder: () => void (chosen += 1) });
+      const draft = new ChapterDraft([{ start_ms: 0, title: 'Intro' }], 'e1');
+      web.app.chapterDrafts.set(chapterDraftKey('', 'meeting', 'pub/weekly', 'assets/a.webm'), draft);
+      draft.rows[0]!.title = 'Half';
+      web.app.chooseFolder();
+      expect(chosen).toBe(0);
+      expect(web.app.toast?.text).toBe(translate(web.app.lang, 'vault.switch.chapters'));
     });
 
     it('forgets a vault and reads the list again', async () => {

@@ -115,7 +115,7 @@ describe('a page whose hub is gone', () => {
     expect(region().textContent).not.toContain(t(m, 'hub.unsaved'));
     const draft = new ChapterDraft([], undefined);
     draft.add(5);
-    m.app.chapterDrafts.set('task\npub/a\nassets/a.webm', draft);
+    m.app.chapterDrafts.set('\ntask\npub/a\nassets/a.webm', draft);
     flushSync();
     expect(region().textContent).toContain(t(m, 'hub.unsaved'));
     m.app.chapterDrafts.clear();

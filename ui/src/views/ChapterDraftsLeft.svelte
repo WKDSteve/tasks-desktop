@@ -4,10 +4,11 @@
   // links the recording, opens no player for it, and the page would go on asking before it is left.
   import { tick } from 'svelte';
   import type { App } from '../lib/app.svelte';
+  import { chapterDraftPlace } from '../lib/chapterDraftKey';
   import { translate, type Key } from '../lib/i18n';
   import { recordingName } from '../lib/recordings';
 
-  let { app }: { app: Pick<App, 'lang' | 'chapterDrafts'> } = $props();
+  let { app }: { app: Pick<App, 'lang' | 'chapterDrafts' | 'chapterVault'> } = $props();
   const t = (key: Key, params?: Record<string, string | number>) => translate(app.lang, key, params);
   let region: HTMLElement | undefined = $state();
 
@@ -15,8 +16,9 @@
     [...app.chapterDrafts]
       .filter(([, draft]) => draft.changed && !draft.shown)
       .map(([key]) => {
-        const [, owner = '', file = ''] = key.split('\n');
-        return { key, owner, name: recordingName(file) };
+        const { vault, owner, file } = chapterDraftPlace(key);
+        // A draft of another vault than the one read now (chosen in another tab) names it: the item is not this one.
+        return { key, owner, name: recordingName(file), other: vault === app.chapterVault ? null : vault };
       }),
   );
 
@@ -29,9 +31,9 @@
 </script>
 
 <div role="status" bind:this={region} data-chapter-drafts-left>
-  {#each left as { key, owner, name } (key)}
+  {#each left as { key, owner, name, other } (key)}
     <p>
-      {t('recording.chapters.left', { file: name, id: owner })}
+      {other === null ? t('recording.chapters.left', { file: name, id: owner }) : t('recording.chapters.left.vault', { file: name, id: owner, vault: other })}
       <button type="button" aria-label={t('recording.chapters.left.discard', { file: name })} onclick={() => void discard(key)}>{t('recording.chapters.discard')}</button>
     </p>
   {/each}

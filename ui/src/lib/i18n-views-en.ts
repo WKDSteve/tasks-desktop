@@ -1364,6 +1364,7 @@ const viewsEn = {
   'recording.chapters.overtaken': 'Not saved: the chapters were changed elsewhere in the meantime. What you typed is still here. Saving again replaces them with yours.',
   'recording.chapters.stale': 'The chapters could not be read again, so they may be old. Open the recording again to change them.',
   'recording.chapters.unread': 'The chapters of this recording cannot be read at the moment. What you typed is still here.',
+  'recording.chapters.left.vault': 'Chapters typed in the vault {vault} and not saved: {file} ({id}).',
   'recording.chapters.left': 'Chapters typed and not saved: {file} ({id}). They come back when the recording is opened there.',
   'recording.chapters.left.discard': 'Discard the typed chapters of {file}',
   'recording.chapters.lossy': 'The chapters file holds places that cannot be read. Saving drops them, and this cannot be undone.',
