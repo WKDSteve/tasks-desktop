@@ -67,6 +67,8 @@ export async function readRecording(
       progress(whole.byteLength, whole.byteLength);
       return new Blob([whole], { type: response.headers.get('Content-Type') ?? '' });
     }
+    // The range of another version is ignored (`If-Range`), and a file too large for one answer is not sent whole.
+    if (response.status === 413 && tag !== null) throw new RecordingError('changed', 'the recording changed while it was read');
     if (response.status !== 206) throw refused(response.status);
     const range = contentRange(response.headers.get('Content-Range'));
     const now = response.headers.get('ETag');
