@@ -115,11 +115,12 @@ const OWN_USAGE: [(&str, &str); 11] = [
     ),
 ];
 
-/// The own commands of the app, for the tab completion (`usage` explains `areas`).
+/// The own commands of the app, for the tab completion (the lines of `usage` explain `areas` too).
 fn own_words() -> Vec<&'static str> {
     OWN_USAGE
         .iter()
-        .map(|(name, _)| if *name == "usage" { "areas" } else { *name })
+        .map(|(name, _)| *name)
+        .chain(["areas"])
         .collect()
 }
 
@@ -779,5 +780,17 @@ mod tests {
         let (said, stopped) = run(STARTED, Ok(()), Ok(String::new())).await;
         assert_eq!(said, Ok(()));
         assert!(!stopped);
+    }
+
+    #[test]
+    fn the_tab_key_completes_usage_and_areas() {
+        let words = super::own_words();
+        for word in ["usage", "areas"] {
+            assert_eq!(
+                words.iter().filter(|w| **w == word).count(),
+                1,
+                "{word}: {words:?}"
+            );
+        }
     }
 }
