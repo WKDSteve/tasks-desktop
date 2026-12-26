@@ -146,8 +146,9 @@ test('every kind of write answers and writes as nvim does on the same commit', {
     ['a wrong id and a good change in one request', () => ops({ op: 'set', id: 'lib.nvim/nope', patch: { prio: 1 } }, { op: 'set', id: 'lib.nvim/epsilon', patch: { prio: 1 } })],
     ['a stale if_match', () => ops({ op: 'set', id: 'lib.nvim/alpha', patch: { prio: 3 }, if_match: 'sha256:0000000000000000' })],
     ['a dry run', () => JSON.stringify({ client_op_id: 'cmp', dry_run: true, ops: [{ op: 'new', area: 'lib.nvim', title: 'Dry' }] })],
-    ['done of a file task', () => ops({ op: 'done', id: 'lib.nvim/beta', confirm: confirm('lib.nvim/beta') })],
-    ['done of a folder task', () => ops({ op: 'done', id: 'lib.nvim/fold', confirm: confirm('lib.nvim/fold') })],
+    // nvim names the machine it runs on (`finished_on`), a browser knows none (ops.test.mjs): both are told one here
+    ['done of a file task', () => ops({ op: 'done', id: 'lib.nvim/beta', confirm: confirm('lib.nvim/beta'), finished_on: 'compare-box' })],
+    ['done of a folder task', () => ops({ op: 'done', id: 'lib.nvim/fold', confirm: confirm('lib.nvim/fold'), finished_on: 'compare-box' })],
     ['reopen', () => ops({ op: 'reopen', id: 'lib.nvim/done-here' })],
     ['a request the engine refuses as a whole', () => JSON.stringify({ client_op_id: 'cmp', schema: 99, ops: [{ op: 'set', id: 'lib.nvim/alpha', patch: {} }] })],
     // the contacts: a file of their own per person, the notes as the section of the language, the taken id gets -2

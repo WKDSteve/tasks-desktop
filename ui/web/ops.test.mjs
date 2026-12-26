@@ -159,6 +159,21 @@ test('a task is finished: its file moves to the Backlog, the Backlog index is up
   assert.equal(snapshot.tasks.find((t) => t.id === 'lib.nvim/alpha'), undefined, 'no longer an open task');
 });
 
+test('a browser knows no machine name: finishing writes none, a given one is written', async () => {
+  for (const [given, expected] of [
+    [undefined, null],
+    ['compare-box', 'finished_on: compare-box'],
+  ]) {
+    const p = await page();
+    const asked = await p.get('done_preview?id=lib.nvim/alpha');
+    const { status, body } = await p.send(ops({ op: 'done', id: 'lib.nvim/alpha', confirm: asked.confirm, finished_on: given }));
+    assert.equal(status, 200, JSON.stringify(body));
+    const written = p.disk.read('lib.nvim/Backlog/FEATURES/2026-10-29_alpha.md');
+    if (expected) assert.match(written, new RegExp(`\n${expected}\n`));
+    else assert.doesNotMatch(written, /\nfinished_on:/);
+  }
+});
+
 test('a task moves to another area', async () => {
   const p = await page();
   const { status, body } = await p.send(ops({ op: 'move_area', id: 'lib.nvim/gamma', to_area: 'nvim-config' }));
