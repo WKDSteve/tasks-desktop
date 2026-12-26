@@ -78,14 +78,14 @@ tasks-hub stop                        stop the hub that runs in the background
 tasks-hub autostart on|off|status     start the hub with your login, also in Options > Behaviour ... of the page and the tile
                                       of hub-desktop; all three show the same: while hub-desktop starts with your
                                       login it starts the hub (start_with_hub), otherwise the hub's own entry
-                                      (Windows: Run key; Linux: autostart entry; macOS: launch agent)
+                                      (Windows: a link in the Startup folder; Linux: autostart entry; macOS: launch agent)
 tasks-hub install [--autostart] [--shortcut] [--open] [--no-path]
                                       copy the program to a fixed place (Windows:
                                       %LOCALAPPDATA%\tasks-desktop\bin; elsewhere:
                                       tasks-desktop/bin in $XDG_DATA_HOME or ~/.local/share),
                                       so a build in the repository does not fight the running hub
                                       for the file; --autostart and --shortcut register that copy
-                                      (Windows: registry and desktop link; Linux: an autostart
+                                      (Windows: Startup-folder link, registry and desktop link; Linux: an autostart
                                       entry and a launcher; macOS: a launch agent). Build with
                                       `cargo build --release` first (about 3.9 MB: full LTO,
                                       stripped).
