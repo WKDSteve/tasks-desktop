@@ -198,6 +198,16 @@ commands:
   contacts export --format=vcf|csv [<area>] [--tag=] [--org=] [--version=3|4] [--delimiter=] [--bom] [--raw] [--out=<file>]
                                           the contacts as one vCard or CSV text (stdout, or the file); a CSV cell that
                                           starts like a spreadsheet formula gets a leading ' (--raw: written as is)
+  decision add <area> "<title>" --question=<q> --option=<a> --option=<b> --chosen=<n> --why=<text>
+      [--effect=<what it means> per option, same order] [--task=<area>/<slug>] [--ref=repo@sha ...]
+      [--weight=important|normal] [--irreversible] [--by=<name>] [--dry-run]
+                                          record what a session decided (2 to 6 options, --chosen is what was done)
+  decision list [area] [--open] [--since=8h|2d] [--format=json]
+                                          newest first; --open: nobody answered yet (tasks.decisions)
+  decision show <area>/dec/<name>         one decision with its options, the effects and the version (etag)
+  decision answer <id> --ok | --option=<n> [--text=] | --other=<text> [--follow="<title>"] [--if-match=] [--dry-run]
+                                          the word of the person; an answer that differs leaves a follow-up (a note
+                                          on the open task, else a new one) and undoes nothing; "later" is no answer
   reports [area] [--kind=report|reference] [--format=json]
                                           the reports (ROADMAP/reports) and reference works (ROADMAP/nachschlagewerke),
                                           by area, newest first: id, day, kind, title (tasks.reports)
