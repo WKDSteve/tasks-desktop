@@ -254,8 +254,11 @@ is read for the plans there are today. What a released file itself says about an
 that is open stays open and gets nothing new; what a browser has loaded before stays there. The names of the areas are
 in the log only.
 
-The consumers of these rules (another panel, a cloud runner, the client
-cache) do not exist yet; the rules are in place and tested for them.
+Two consumers of these rules exist: a job handed to ai-desktop says whether its
+areas may go to a model in the cloud (`private` of the job, `routes.rs` and
+`path_questions.rs`), and the caches of the web variant and of the phone keep
+`public` and `internal` only. Another panel does not exist yet; the rule is in
+place and tested for it.
 
 ### In the web variant
 
