@@ -44,11 +44,52 @@
     untrack(() => void read());
   });
 
-  /** The one looked at; an answered one stays reachable through "Change" while it is named here. */
+  /** The one on screen. Named as soon as it is drawn, so that nothing can take its place unseen. */
   let currentId = $state<string | null>(null);
-  const queue = $derived(queueOf(doc?.items ?? [], withAnswered));
-  const current = $derived<Decision | undefined>((doc?.items ?? []).find((d) => d.id === currentId) ?? queue[0]);
+  /** Its version as drawn. */
+  let shownEtag = '';
+  /** The answered one opened with "Change": it stays although it is no longer in the queue. */
+  let reopened = $state<string | null>(null);
+  /** The one being written, and the ones written whose new state the list has not brought yet. */
+  let sending: string | null = null;
+  let sent = $state.raw<Record<string, string>>({});
+  /** The page put another decision (or another text) in front of the person: the next answer only says so. */
+  let swapped = $state(false);
+  const items = $derived((doc?.items ?? []).filter((d) => sent[d.id] !== d.etag));
+  const queue = $derived(queueOf(items, withAnswered));
+  const current = $derived<Decision | undefined>(items.find((d) => d.id === currentId));
   const position = $derived(current ? queue.findIndex((d) => d.id === current.id) + 1 : 0);
+  $effect.pre(() => {
+    const all = items;
+    const first = queue[0];
+    untrack(() => {
+      if (!doc) return;
+      const shown = all.find((d) => d.id === currentId);
+      const stays = shown && (withAnswered || shown.status === 'open' || shown.id === reopened);
+      if (stays) {
+        if (shownEtag && shown.etag !== shownEtag && shown.id !== sending) swapped = true;
+        shownEtag = shown.etag;
+        return;
+      }
+      if (currentId !== null && currentId === sending) return;
+      if (currentId !== null) {
+        swapped = first !== undefined;
+        changing = false;
+      }
+      currentId = first?.id ?? null;
+      shownEtag = first?.etag ?? '';
+    });
+  });
+
+  /** The person asked for another one: nothing was swapped under their hand. */
+  function show(id: string | null): void {
+    const next = items.find((d) => d.id === id);
+    currentId = next?.id ?? null;
+    shownEtag = next?.etag ?? '';
+    swapped = false;
+    changing = false;
+  }
+
   const older = $derived(doc && period ? olderOpen(doc, area) : 0);
   const areas = $derived([...new Set([...Object.keys(doc?.open_by_area ?? {}), ...(area ? [area] : [])])].toSorted());
   const parts = $derived(current ? split(current) : null);
@@ -67,9 +108,7 @@
   }
 
   function go(step: number): void {
-    if (!current) return;
-    currentId = after(queue, current.id, step);
-    changing = false;
+    if (current) show(after(queue, current.id, step));
   }
 
   async function openChange(): Promise<void> {
@@ -80,28 +119,45 @@
 
   async function answer(picked: Choice, follow: string): Promise<void> {
     const decision = current;
-    if (!decision || app.refusesKeyWrite()) return;
+    if (!decision || sending !== null || app.refusesKeyWrite()) return;
+    // The first answer after a swap may have been meant for the one that was there before: it answers nothing.
+    if (swapped) {
+      swapped = false;
+      return;
+    }
     // Where the page goes afterwards, taken before the list loses this one.
     const next = after(queue, decision.id);
     conflict = null;
     saved = null;
-    const result = await app.write(
-      [{ op: 'decision_answer', id: decision.id, choice: picked, ...(follow ? { follow } : {}), if_match: decision.etag }],
-      { undoable: false },
-    );
+    sending = decision.id;
+    let result: Awaited<ReturnType<typeof app.write>>;
+    try {
+      result = await app.write(
+        [{ op: 'decision_answer', id: decision.id, choice: picked, ...(follow ? { follow } : {}), if_match: decision.etag }],
+        { undoable: false },
+      );
+    } catch {
+      sending = null;
+      return;
+    }
     const entry = result?.results[0] as { ok?: boolean; error?: { code?: string }; follow?: string; notes?: string[] } | undefined;
     if (!entry?.ok) {
       // Read again so the next try carries the version there is now; the words stay.
       if (entry?.error?.code === 'conflict') conflict = decision.id;
-      currentId = decision.id;
       await read();
+      sending = null;
+      // The words stay, and the person sends again after having seen the new text: no second guard on top of that.
+      swapped = false;
       return;
     }
+    sent = { ...sent, [decision.id]: decision.etag };
+    reopened = null;
     const { [decision.id]: _sent, ...rest } = drafts;
     drafts = rest;
     changing = false;
     saved = { id: decision.id, title: decision.title, ...(entry.follow ? { follow: entry.follow } : {}), notes: entry.notes ?? [] };
-    currentId = next === decision.id ? null : next;
+    sending = null;
+    show(next === decision.id ? null : next);
   }
 
   function send(): void {
@@ -110,8 +166,13 @@
 
   async function changeSaved(): Promise<void> {
     if (!saved) return;
-    currentId = saved.id;
+    const id = saved.id;
+    await read();
+    const { [id]: _old, ...rest } = sent;
+    sent = rest;
+    reopened = id;
     saved = null;
+    show(id);
     await openChange();
   }
 
@@ -137,6 +198,24 @@
       if (current?.options.some((o) => o.n === Number(key))) keep({ option: Number(key) });
     } else return false;
     return true;
+  }
+
+  /**
+   * The keys of the open answer form. The page leaves every key in a field alone (`typing` of App.svelte), and after
+   * `a` the focus is on a radio button: Esc (from anywhere in the form) and the digits (on the radios) are read here.
+   */
+  function formKey(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      changing = false;
+      return;
+    }
+    const radio = event.target instanceof HTMLInputElement && event.target.type === 'radio';
+    if (radio && /^[1-6]$/.test(event.key) && current?.options.some((o) => o.n === Number(event.key))) {
+      event.preventDefault();
+      keep({ option: Number(event.key) });
+    }
   }
 
   $effect(() => {
@@ -168,13 +247,13 @@
     <div class="filters">
       <label data-hint={t('decisions.hint.period')}
         >{t('decisions.period')}
-        <select bind:value={period}>
+        <select bind:value={period} onchange={() => show(null)}>
           {#each PERIODS as p (p)}<option value={p}>{t(`decisions.period.${p || 'all'}`)}</option>{/each}
         </select></label
       >
       <label data-hint={t('decisions.hint.area')}
         >{t('decisions.area')}
-        <select bind:value={area}>
+        <select bind:value={area} onchange={() => show(null)}>
           <option value="">{t('decisions.area.all')}</option>
           {#each areas as a (a)}<option value={a}>{a} ({doc?.open_by_area[a] ?? 0})</option>{/each}
         </select></label
@@ -182,7 +261,7 @@
       <label class="check" data-hint={t('decisions.hint.answered')}><input type="checkbox" bind:checked={withAnswered} />{t('decisions.answered_too')}</label>
     </div>
     {#if older > 0}
-      <p class="older" role="status">{t('decisions.older', { n: older })} <button type="button" onclick={() => (period = '')}>{t('decisions.show_all')}</button></p>
+      <p class="older" role="status">{t('decisions.older', { n: older })} <button type="button" onclick={() => { period = ''; show(null); }}>{t('decisions.show_all')}</button></p>
     {/if}
     {#if (doc?.incomplete.length ?? 0) > 0}
       <p class="older" role="alert">{t('decisions.incomplete', { files: markHidden(doc?.incomplete.join(', ') ?? '') })}</p>
@@ -245,11 +324,14 @@
           {/if}
         </p>
       {/if}
+      {#if swapped}<p role="alert" data-swapped>{t('decisions.swapped')}</p>{/if}
       {#if conflict === current.id}<p role="alert">{t('decisions.conflict')}</p>{/if}
 
       {#if changing}
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <form
           class="change"
+          onkeydown={formKey}
           onsubmit={(event) => {
             event.preventDefault();
             send();

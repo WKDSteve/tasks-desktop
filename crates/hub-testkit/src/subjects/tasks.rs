@@ -127,6 +127,7 @@ const DATA_ROUTES: [&str; 60] = [
     "learn_evidence",
     "learn_history",
     "competences",
+    "decisions",
     "time_entries",
     "time_stats",
     "time_by_path",

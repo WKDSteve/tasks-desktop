@@ -18,6 +18,7 @@ export const START_VIEWS: readonly View[] = [
   'tree',
   'inbox',
   'abnahme',
+  'decisions',
   'cross',
   'meetings',
   'contacts',

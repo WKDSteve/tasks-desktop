@@ -8445,6 +8445,7 @@ export class App {
   #leaveViewsNotThere(): void {
     // A board left open by an older engine would offer what it refuses.
     if (this.view === 'board' && !this.can('reorder')) this.#fallBack('today');
+    if (this.view === 'decisions' && !this.can('decisions')) this.#fallBack('today');
     if (this.view === 'done' && !this.can('finished')) this.#fallBack('today');
     if (this.view === 'views' && !this.can('views')) this.#fallBack('today');
     if (this.view === 'tree' && !this.can('projects')) this.#fallBack('today');
@@ -8469,7 +8470,7 @@ export class App {
     // the start falls back once it has (after hello).
     if (view === 'statshistory' && !this.can('history')) view = 'stats';
     // The project tree and the finished tasks likewise where the engine has not got them: Today, as the start does.
-    if ((view === 'tree' && !this.can('projects')) || (view === 'done' && !this.can('finished'))) view = 'today';
+    if ((view === 'tree' && !this.can('projects')) || (view === 'done' && !this.can('finished')) || (view === 'decisions' && !this.can('decisions'))) view = 'today';
     // A finished task looked up for the view left behind opens nothing here: its requests end now.
     if (view !== this.view) this.#finishedAbort?.abort();
     // A window of one task (or of one card of the statistics) becomes a page of views when one is chosen.

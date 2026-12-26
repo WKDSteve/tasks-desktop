@@ -19,6 +19,7 @@
   const NEEDS = new Map([
     ['tree', 'projects'],
     ['statshistory', 'history'],
+    ['decisions', 'decisions'],
   ]);
   const offeredStart = (view: string): boolean => {
     const need = NEEDS.get(view);
