@@ -41,4 +41,6 @@ Invoke-Case 'a keystore inside the repository is refused' @{} @('-Keystore', (Jo
 Invoke-Case 'the variable of the app names the keystore' @{ TASKS_ANDROID_DEV_KEYSTORE = (Join-Path $repo 'Cargo.toml') } @() 'lies inside this repository'
 Invoke-Case 'else the shared one does' @{ TESTING_ANDROID_DEV_KEYSTORE = (Join-Path $repo 'Cargo.toml') } @() 'lies inside this repository'
 
+Invoke-Case '-Upload is switched off and names the workflow' @{} @('-Upload') 'gh workflow run android-dev'
+
 if ($failed) { Write-Line "$failed failed"; exit 1 }

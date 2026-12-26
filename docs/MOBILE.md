@@ -9,26 +9,32 @@ The page in the browser (`/m/`, see the README) is unchanged and keeps working.
 
 ## Build, sign and publish
 
-On the private machine only, with the Android SDK, NDK, JDK and `cargo tauri` that are there already. In PowerShell,
-from the checkout of the hub:
+GitHub does it: the workflow `android-dev` runs after every green CI run on `main` that changed something that lands in
+the app (`mobile/` with `mobile.lock`, `tools/build-mobile.py`) and puts the APK, `android.json` and
+`SHA256SUMS-android` on the pre-release `android-dev` (never the latest release), never on an older commit than the
+published one. By hand: `gh workflow run android-dev -f force=true`. The page is the commit of `mobile/mobile.lock`: a
+change in tasks-mobile reaches the phone when that pin is moved here.
+
+The development key lies in the environment `android-dev` of the repository (branch `main` only) and is not the key of
+a later release; it was made once with `ci-kit/new-android-dev-key.ps1` of appkit, whose README lists the four jobs and
+their rights. An app installed with another key has to be uninstalled once and paired again; changes that were still
+waiting on the phone are lost with it.
+
+### On the private machine
+
+With the Android SDK, NDK, JDK and `cargo tauri` that are there already, a package that stays on the machine:
 
 ```powershell
-pwsh scripts\android-sign-and-upload.ps1 -Upload
+pwsh scripts\android-sign-and-upload.ps1
 ```
 
-It builds the tip of `origin/main` in a temporary worktree, aligns and signs the APK with the development key and puts
-it on the pre-release `android-dev` (never the latest release). The commit must be on `origin/main` with a green CI, and
-the commit of `mobile/mobile.lock` must be on the `main` of tasks-mobile. Without `-Upload` the signed APK stays in
-`%TEMP%\tasks-android-dev` and the commands that would publish it are printed.
+It builds the tip of `origin/main` in a temporary worktree and leaves the signed APK in `%TEMP%\tasks-android-dev`
+(`-Upload` is switched off). The build needs about 6 GB of free space below `%TEMP%` for a while. The hosted `ci` does
+not build the app (its host tests are `cargo test` in `mobile/`, the signing script's refusals
+`pwsh scripts\test-android-sign.ps1`).
 
-The build runs below `%TEMP%` and needs about 6 GB of free space there for a while. The hosted CI does not build the app yet (it has no job with
-the Android SDK and NDK); its host tests are `cargo test` in `mobile/`, the signing script's refusals
-`pwsh scripts\test-android-sign.ps1`.
-
-### Signing
-
-The keystore is a file outside every repository. Its path is `-Keystore`, else `TASKS_ANDROID_DEV_KEYSTORE`, else
-`TESTING_ANDROID_DEV_KEYSTORE` (the two apps share one development key, alias `testing-dev`). Its password is asked for
+The keystore of this script is a file outside every repository. Its path is `-Keystore`, else
+`TASKS_ANDROID_DEV_KEYSTORE`, else `TESTING_ANDROID_DEV_KEYSTORE` (alias `testing-dev`). Its password is asked for
 when the APK is signed and written nowhere. `TASKS_ANDROID_DEV_CERT_SHA256` (else `TESTING_ANDROID_DEV_CERT_SHA256`)
 makes another certificate an error.
 
