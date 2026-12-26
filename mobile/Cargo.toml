@@ -1,0 +1,56 @@
+# tasks mobile: the Android app of tasks-desktop, a Tauri 2 shell around the phone page of tasks-mobile.
+#
+# Its own Cargo project beside the workspace of the hub, as Tauri's `src-tauri` is: it builds for Android with the NDK,
+# which the hub never needs. Built and checked on the private machine only (`not-on-workstation`, `MREL-06`). The page
+# is the build `--mode shell` of the commit in `mobile.lock` (`tools/build-mobile.py --shell`); the shell holds the way
+# to the hub, the keys and the session (appkit-mobile).
+
+# A workspace root of its own: from a git worktree nested below the main checkout, cargo would otherwise walk up, find
+# the main checkout's `Cargo.toml` and refuse.
+[workspace]
+
+[package]
+name = "tasks-mobile-shell"
+version = "0.1.0"
+description = "tasks mobile: the tasks of tasks-desktop on a phone"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+authors = ["Stefan Bartl"]
+repository = "https://github.com/WKDSteve/tasks-desktop"
+publish = false
+
+[lib]
+name = "tasks_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+
+[build-dependencies]
+tauri-build = { version = "2.7", default-features = false, features = [] }
+
+[dependencies]
+# The way to the hub, pairing, the device login, bounded requests and the kept pairing (appkit's mobile basis), at the
+# tag of the hub's workspace.
+appkit-mobile = { version = "0.0.0", git = "https://github.com/WKDSteve/appkit", tag = "v0.123.0" }
+# The Android side of the basis: device keys in the Keystore (the trigger key behind the biometrics), the QR code.
+tauri-plugin-appkit = { version = "0.0.0", git = "https://github.com/WKDSteve/appkit", tag = "v0.123.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2.12", default-features = false, features = ["wry", "compression"] }
+tokio = { version = "1", default-features = false, features = ["rt", "sync", "time"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+
+# On a desktop (the preview of a developer) the device keys are keys in memory: there is no Keystore.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+appkit-mobile = { version = "0.0.0", git = "https://github.com/WKDSteve/appkit", tag = "v0.123.0", features = ["software-signer"] }

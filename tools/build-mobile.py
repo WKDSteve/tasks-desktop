@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Build the phone page (tasks-mobile) of mobile.lock into ui/dist-mobile/, which build.rs embeds under /m/.
 
-    python tools/build-mobile.py [--source DIR] [--out DIR]
+    python tools/build-mobile.py [--shell] [--source DIR] [--out DIR]
 
 Without --source it clones the repository of mobile.lock into target/mobile-src (a fresh clone each time, no
 credentials: the repository is public) and checks out exactly the pinned commit; with --source it builds a checkout
 that is there already (development) and says which commit that is. Then `pnpm install --frozen-lockfile` (the
 quarantine of tasks-mobile's pnpm-workspace.yaml applies) and `pnpm build`, and the result is copied to the output
 folder, which is emptied first. Every command is run with an argument list, never through a shell.
+
+With --shell it builds the page of the Android app instead: the commit of mobile/mobile.lock, `pnpm build:shell`, into
+mobile/dist-page/ (what mobile/tauri.conf.json embeds). The hub's page and its pin are not touched.
 
 Exit 0: built. Exit 1: a step failed (said on stderr). Exit 2: mobile.lock cannot be read.
 """
@@ -91,15 +94,25 @@ def copy_page(dist, out):
     return copied
 
 
+def target(shell):
+    """What is built: the lock file, the pnpm script, the folder of the result and the default output folder."""
+    if shell:
+        return ROOT / "mobile" / "mobile.lock", "build:shell", "dist-shell", ROOT / "mobile" / "dist-page"
+    return ROOT / "mobile.lock", "build", "dist", ROOT / "ui" / "dist-mobile"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source", help="a checkout of tasks-mobile to build instead of cloning the pin")
-    parser.add_argument("--out", default=str(ROOT / "ui" / "dist-mobile"))
+    parser.add_argument("--shell", action="store_true", help="the page of the Android app (mobile/mobile.lock)")
+    parser.add_argument("--out", help="the output folder (emptied first)")
     args = parser.parse_args(argv)
+    lock, script, dist, default_out = target(args.shell)
+    out = args.out or str(default_out)
     try:
-        repo, commit = read_pins(ROOT / "mobile.lock")
+        repo, commit = read_pins(lock)
     except (OSError, ValueError) as error:
-        print(f"build-mobile: mobile.lock: {error}", file=sys.stderr)
+        print(f"build-mobile: {lock.relative_to(ROOT).as_posix()}: {error}", file=sys.stderr)
         return 2
     try:
         if args.source:
@@ -108,7 +121,7 @@ def main(argv=None):
                 ["git", "rev-parse", "HEAD"], cwd=src, check=True, capture_output=True, text=True
             ).stdout.strip()
             if head != commit:
-                print(f"build-mobile: {src} is at {head}, mobile.lock pins {commit}", file=sys.stderr)
+                print(f"build-mobile: {src} is at {head}, the lock pins {commit}", file=sys.stderr)
         else:
             src = ROOT / "target" / "mobile-src"
             if src.exists():
@@ -117,12 +130,12 @@ def main(argv=None):
             run(["git", "clone", "--quiet", repo, str(src)], ROOT)
             run(["git", "-c", "advice.detachedHead=false", "checkout", "--quiet", commit], src)
         run(["pnpm", "install", "--frozen-lockfile"], src)
-        run(["pnpm", "build"], src)
-        copied = copy_page(src / "dist", args.out)
+        run(["pnpm", script], src)
+        copied = copy_page(src / dist, out)
     except (OSError, subprocess.SubprocessError) as error:
         print(f"build-mobile: {error}", file=sys.stderr)
         return 1
-    print(f"build-mobile: {len(copied)} files of {commit[:7]} in {args.out}")
+    print(f"build-mobile: {len(copied)} files of {commit[:7]} in {out}")
     return 0
 
 

@@ -1,0 +1,505 @@
+//! The shell of tasks mobile: the Android app around the phone page of tasks-mobile (its build `--mode shell`). The
+//! page asks over the bridge; the shell holds what the page must not: the way to the hub, the device keys (Android
+//! Keystore, through appkit's plugin) and the session (in memory). Every request of the page is a route of the app
+//! (`/api/tasks/...`); the shell adds the address, the origin, the session and the limits. No answer is kept on the
+//! phone: the page does not show a kept copy, so none is written.
+//!
+//! | command | what |
+//! |---|---|
+//! | `phone_state` | paired or not, whether this phone can confirm a start |
+//! | `phone_scan` | the text of a QR code (`null` when the person went back) |
+//! | `phone_pair` | pair with the hub of a link of `tasks-hub open --phone` |
+//! | `phone_forget` | remove the pairing and both keys from the phone |
+//! | `link_fetch` | one `GET` or `POST` of a route of the app |
+//! | `link_trigger` | a start the phone confirms behind its lock |
+
+use std::sync::Arc;
+
+use appkit_mobile::link::{
+    self, AppRoutes, BoxFuture, Limits, Link, LinkError, Method, NetError, SignError, Signer,
+};
+use appkit_mobile::state::{Paired, StateFile};
+use appkit_mobile::way::{self, PairLink};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, Runtime, State};
+use tokio::sync::Mutex;
+
+/// The app the link is for: its hub says `tasks-desktop` in `hello`, its routes are below `/api/tasks/`.
+fn routes() -> AppRoutes {
+    AppRoutes::new("tasks-desktop", "tasks")
+}
+
+/// The aliases of the two device keys in the Keystore.
+const LOGIN_KEY: &str = "tasks-mobile-login";
+const TRIGGER_KEY: &str = "tasks-mobile-trigger";
+
+/// The link of `tasks-hub open --phone` (`https://<pc>/m/#pair=<code>`, the one the browser's page takes) or the link
+/// of the kit (`https://<pc>/#appkit-pair=1&app=tasks&code=<code>`). Both are judged by the kit's parser: a tailnet
+/// name or a loopback port, a code of 32 hex digits, nothing else.
+fn pair_link(text: &str) -> Option<PairLink> {
+    let text = text.trim();
+    if let Some(found) = way::parse_pair_link(text) {
+        return Some(found);
+    }
+    if text.len() > way::MAX_PAIR_LINK {
+        return None;
+    }
+    let (base, code) = text.split_once("/m/#pair=")?;
+    way::parse_pair_link(&format!("{base}/#appkit-pair=1&app=tasks&code={code}"))
+}
+
+/// A failure as the page reads it: one word (`appkit-ui/mobile`, `LinkFailure`).
+#[derive(Debug, Serialize)]
+pub struct Failure {
+    kind: &'static str,
+}
+
+fn failure(kind: &'static str) -> Failure {
+    Failure { kind }
+}
+
+impl From<LinkError> for Failure {
+    fn from(e: LinkError) -> Self {
+        failure(match e {
+            LinkError::Net(NetError::Unreachable(_)) => "unreachable",
+            LinkError::Net(NetError::AnswerLost) => "answer_lost",
+            LinkError::Net(NetError::TooLarge) => "too_large",
+            LinkError::Unpaired => "unpaired",
+            LinkError::OtherHub => "other_hub",
+            LinkError::NotAllowed => "not_allowed",
+            LinkError::Sign(SignError::Cancelled) => "cancelled",
+            LinkError::Sign(SignError::Gone) => "no_confirm",
+            LinkError::OtherApp => "other_app",
+            LinkError::Refused { .. } => "refused",
+            // which side needs an update: the app ("update needed") or the hub on the PC
+            LinkError::AppTooOld => "app_too_old",
+            LinkError::HubTooOld => "hub_too_old",
+            _ => "failed",
+        })
+    }
+}
+
+// ── the keys ────────────────────────────────────────────────────────────────
+
+/// A device key of the platform: the Android Keystore through appkit's plugin; on a desktop (the preview of a
+/// developer) a key in memory that ends with the app.
+struct DeviceKey<R: Runtime> {
+    app: AppHandle<R>,
+    alias: &'static str,
+    /// Signs only after the biometrics or the device lock (the trigger key).
+    user_auth: bool,
+    #[cfg(not(target_os = "android"))]
+    soft: Arc<link::SoftwareSigner>,
+}
+
+impl<R: Runtime> DeviceKey<R> {
+    fn new(app: &AppHandle<R>, alias: &'static str, user_auth: bool) -> Self {
+        Self {
+            app: app.clone(),
+            alias,
+            user_auth,
+            #[cfg(not(target_os = "android"))]
+            soft: Arc::new(link::SoftwareSigner::random()),
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+fn sign_error(word: &str) -> SignError {
+    match word {
+        "cancelled" => SignError::Cancelled,
+        "gone" => SignError::Gone,
+        "no_lock" => SignError::Failed("no_lock"),
+        _ => SignError::Failed("failed"),
+    }
+}
+
+impl<R: Runtime> Signer for DeviceKey<R> {
+    fn public_key(&self) -> BoxFuture<'_, Result<String, SignError>> {
+        #[cfg(not(target_os = "android"))]
+        {
+            self.soft.public_key()
+        }
+        #[cfg(target_os = "android")]
+        {
+            let app = self.app.clone();
+            let (alias, auth) = (self.alias, self.user_auth);
+            Box::pin(async move {
+                tauri::async_runtime::spawn_blocking(move || {
+                    let platform = app.state::<tauri_plugin_appkit::Platform<R>>();
+                    platform
+                        .public_key(alias, auth)
+                        .map_err(|r| sign_error(&r.0))
+                })
+                .await
+                .unwrap_or(Err(SignError::Failed("failed")))
+            })
+        }
+    }
+
+    fn sign<'a>(&'a self, message: &'a [u8]) -> BoxFuture<'a, Result<String, SignError>> {
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = (&self.app, self.user_auth, self.alias);
+            self.soft.sign(message)
+        }
+        #[cfg(target_os = "android")]
+        {
+            let app = self.app.clone();
+            let (alias, auth) = (self.alias, self.user_auth);
+            let message = message.to_vec();
+            Box::pin(async move {
+                tauri::async_runtime::spawn_blocking(move || {
+                    let platform = app.state::<tauri_plugin_appkit::Platform<R>>();
+                    platform
+                        .sign(alias, &message, auth, "tasks", "Start the test sheets")
+                        .map_err(|r| sign_error(&r.0))
+                })
+                .await
+                .unwrap_or(Err(SignError::Failed("failed")))
+            })
+        }
+    }
+}
+
+/// What the page may know of the pairing; never a key, a token or the code.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct PhoneState {
+    paired: bool,
+    confirm: bool,
+}
+
+struct Shell {
+    state_file: StateFile,
+    transport: Arc<dyn link::Transport>,
+    link: Mutex<Option<Arc<Link>>>,
+    /// There when this phone could make the key that confirms a start (it has a screen lock).
+    confirm_file: std::path::PathBuf,
+}
+
+fn state_of(paired: bool, confirm: bool) -> PhoneState {
+    PhoneState {
+        paired,
+        confirm: paired && confirm,
+    }
+}
+
+/// The link of the kept pairing, made once.
+async fn link_of<R: Runtime>(app: &AppHandle<R>, shell: &Shell) -> Result<Arc<Link>, Failure> {
+    let mut slot = shell.link.lock().await;
+    if let Some(link) = slot.as_ref() {
+        return Ok(Arc::clone(link));
+    }
+    let paired = shell
+        .state_file
+        .load()
+        .map_err(|_| failure("failed"))?
+        .ok_or_else(|| failure("unpaired"))?;
+    let made = Arc::new(
+        Link::new(
+            Arc::clone(&shell.transport),
+            Arc::new(DeviceKey::new(app, LOGIN_KEY, false)),
+            routes(),
+            paired,
+            Limits::default(),
+        )
+        .with_confirm(Some(Arc::new(DeviceKey::new(app, TRIGGER_KEY, true)))),
+    );
+    *slot = Some(Arc::clone(&made));
+    Ok(made)
+}
+
+#[tauri::command]
+async fn phone_state(shell: State<'_, Shell>) -> Result<PhoneState, Failure> {
+    let paired: Option<Paired> = shell.state_file.load().map_err(|_| failure("failed"))?;
+    Ok(state_of(paired.is_some(), shell.confirm_file.is_file()))
+}
+
+#[tauri::command]
+async fn phone_scan<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>, Failure> {
+    #[cfg(target_os = "android")]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            app.state::<tauri_plugin_appkit::Platform<R>>()
+                .scan_qr()
+                .map_err(|_| failure("failed"))
+        })
+        .await
+        .unwrap_or(Err(failure("failed")))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err(failure("unsupported"))
+    }
+}
+
+#[derive(Deserialize)]
+struct PairRequest {
+    link: String,
+    name: String,
+}
+
+#[tauri::command]
+async fn phone_pair<R: Runtime>(
+    app: AppHandle<R>,
+    shell: State<'_, Shell>,
+    request: PairRequest,
+) -> Result<PhoneState, Failure> {
+    let parsed = pair_link(&request.link).ok_or_else(|| failure("bad_link"))?;
+    let login: Arc<dyn Signer> = Arc::new(DeviceKey::new(&app, LOGIN_KEY, false));
+    // The trigger key needs a screen lock; without one the phone pairs all the same and starts nothing.
+    let trigger = DeviceKey::new(&app, TRIGGER_KEY, true);
+    let confirm: Option<Arc<dyn Signer>> = match trigger.public_key().await {
+        Ok(_) => Some(Arc::new(trigger)),
+        Err(_) => None,
+    };
+    let can_confirm = confirm.is_some();
+    let (paired, link) = link::pair(
+        Arc::clone(&shell.transport),
+        login,
+        confirm,
+        &routes(),
+        &parsed,
+        request.name.trim(),
+        Limits::default(),
+    )
+    .await?;
+    shell
+        .state_file
+        .save(&paired)
+        .map_err(|_| failure("failed"))?;
+    *shell.link.lock().await = Some(Arc::new(link));
+    if can_confirm {
+        std::fs::write(&shell.confirm_file, b"1").map_err(|_| failure("failed"))?;
+    } else {
+        let _ = std::fs::remove_file(&shell.confirm_file);
+    }
+    Ok(state_of(true, can_confirm))
+}
+
+/// Remove everything of the pairing from the phone (`MSEC-12`): the link, the pairing and both keys. What could not be
+/// removed is named.
+async fn wipe<R: Runtime>(app: &AppHandle<R>, shell: &Shell) -> Vec<&'static str> {
+    *shell.link.lock().await = None;
+    let mut left = Vec::new();
+    if shell.state_file.forget().is_err() {
+        left.push("pairing");
+    }
+    let _ = std::fs::remove_file(&shell.confirm_file);
+    #[cfg(target_os = "android")]
+    {
+        let app = app.clone();
+        let removed = tauri::async_runtime::spawn_blocking(move || {
+            let platform = app.state::<tauri_plugin_appkit::Platform<R>>();
+            platform.delete_key(LOGIN_KEY).is_ok() && platform.delete_key(TRIGGER_KEY).is_ok()
+        })
+        .await
+        .unwrap_or(false);
+        if !removed {
+            left.push("keys");
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = app;
+    left
+}
+
+#[tauri::command]
+async fn phone_forget<R: Runtime>(
+    app: AppHandle<R>,
+    shell: State<'_, Shell>,
+) -> Result<(), Failure> {
+    if wipe(&app, &shell).await.is_empty() {
+        Ok(())
+    } else {
+        Err(failure("failed"))
+    }
+}
+
+/// The hub does not take this phone any more (revoked, or another hub answers): the phone forgets all of it and pairs
+/// again (`MSEC-12`). The failure is passed on for the page to say.
+async fn refused<R: Runtime>(app: &AppHandle<R>, shell: &Shell, e: LinkError) -> Failure {
+    if matches!(e, LinkError::Unpaired | LinkError::OtherHub) {
+        let _ = wipe(app, shell).await;
+    }
+    Failure::from(e)
+}
+
+/// A request of the page (`appkit-ui/mobile`, `BridgeRequest`). `ifNoneMatch` is not passed on: nothing is kept here,
+/// so there is nothing a 304 could stand for.
+#[derive(Deserialize)]
+struct BridgeRequest {
+    method: String,
+    path: String,
+    body: Option<String>,
+}
+
+/// The answer (`BridgeResponse`).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BridgeResponse {
+    status: u16,
+    content_type: Option<String>,
+    etag: Option<String>,
+    body: String,
+    kept_at: Option<u64>,
+}
+
+fn answer(
+    status: u16,
+    content_type: Option<String>,
+    etag: Option<String>,
+    body: Vec<u8>,
+) -> Result<BridgeResponse, Failure> {
+    Ok(BridgeResponse {
+        status,
+        content_type,
+        etag,
+        body: String::from_utf8(body).map_err(|_| failure("failed"))?,
+        kept_at: None,
+    })
+}
+
+#[tauri::command]
+async fn link_fetch<R: Runtime>(
+    app: AppHandle<R>,
+    shell: State<'_, Shell>,
+    request: BridgeRequest,
+) -> Result<BridgeResponse, Failure> {
+    let (method, body) = match request.method.as_str() {
+        "GET" => (Method::Get, String::new()),
+        "POST" => (
+            Method::Post,
+            request.body.unwrap_or_else(|| "{}".to_owned()),
+        ),
+        _ => return Err(failure("not_allowed")),
+    };
+    let link = link_of(&app, &shell).await?;
+    let r = match link
+        .fetch(method, &request.path, body.as_bytes(), None)
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => return Err(refused(&app, &shell, e).await),
+    };
+    answer(r.status, r.content_type, r.etag, r.body)
+}
+
+#[derive(Deserialize)]
+struct TriggerRequest {
+    path: String,
+    body: String,
+}
+
+#[tauri::command]
+async fn link_trigger<R: Runtime>(
+    app: AppHandle<R>,
+    shell: State<'_, Shell>,
+    request: TriggerRequest,
+) -> Result<BridgeResponse, Failure> {
+    let link = link_of(&app, &shell).await?;
+    let r = match link.trigger(&request.path, request.body.as_bytes()).await {
+        Ok(r) => r,
+        Err(e) => return Err(refused(&app, &shell, e).await),
+    };
+    answer(r.status, r.content_type, None, r.body)
+}
+
+/// The app.
+///
+/// # Panics
+///
+/// When Tauri cannot start (no WebView, a broken build).
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_appkit::init())
+        .setup(|app| {
+            let dir = app.path().app_data_dir()?;
+            app.manage(Shell {
+                state_file: StateFile::new(dir.join("pairing.json")),
+                transport: Arc::new(
+                    appkit_mobile::net::NetTransport::new().map_err(std::io::Error::other)?,
+                ),
+                link: Mutex::new(None),
+                confirm_file: dir.join("confirm.flag"),
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            phone_state,
+            phone_scan,
+            phone_pair,
+            phone_forget,
+            link_fetch,
+            link_trigger,
+        ])
+        .run(tauri::generate_context!())
+        .expect("tasks mobile starts");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CODE: &str = "0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn the_link_of_the_hub_pairs_and_so_does_the_link_of_the_kit() {
+        for text in [
+            format!("https://pc.example.ts.net/m/#pair={CODE}"),
+            format!("  https://pc.example.ts.net/#appkit-pair=1&app=tasks&code={CODE}\n"),
+        ] {
+            let link = pair_link(&text).unwrap_or_else(|| panic!("{text}"));
+            assert_eq!(link.address.base(), "https://pc.example.ts.net");
+            assert_eq!(link.app, "tasks");
+            assert_eq!(link.code, CODE);
+        }
+    }
+
+    #[test]
+    fn anything_else_is_no_link() {
+        for bad in [
+            CODE.to_owned(),
+            format!("http://pc.example.ts.net/m/#pair={CODE}"),
+            format!("https://10.0.0.1/m/#pair={CODE}"),
+            format!("https://user@pc.example.ts.net/m/#pair={CODE}"),
+            format!("https://pc.example.ts.net/x/m/#pair={CODE}"),
+            format!("https://pc.example.ts.net/m/#pair={CODE}&app=other"),
+            format!("https://pc.example.ts.net/m/#pair={}", &CODE[1..]),
+            format!("https://pc.example.ts.net/m/#other={CODE}"),
+            String::new(),
+        ] {
+            assert!(pair_link(&bad).is_none(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_routes_are_those_of_the_tasks_app() {
+        let routes = routes();
+        assert!(routes.allows("/api/tasks/next?actor=me"));
+        assert!(!routes.allows("/api/control/pair"));
+        assert!(!routes.allows("/api/testing/fleet"));
+    }
+
+    #[test]
+    fn a_state_without_a_pairing_confirms_nothing() {
+        assert_eq!(state_of(false, true), state_of(false, false));
+        assert!(state_of(true, true).confirm);
+    }
+
+    #[test]
+    fn a_failure_of_the_link_is_one_word_of_the_page() {
+        assert_eq!(Failure::from(LinkError::Unpaired).kind, "unpaired");
+        assert_eq!(
+            Failure::from(LinkError::Net(NetError::Unreachable("connect"))).kind,
+            "unreachable"
+        );
+        assert_eq!(
+            Failure::from(LinkError::Sign(SignError::Cancelled)).kind,
+            "cancelled"
+        );
+        assert_eq!(Failure::from(LinkError::OtherHub).kind, "other_hub");
+    }
+}

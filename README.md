@@ -898,6 +898,9 @@ Copy it to the phone however you like (a synced folder, a cable, a cloned reposi
 it with the time of the file. Creating or changing a task still needs the hub. With no area released at all, nothing is
 written.
 
+For Android there is also an app around the same page, **tasks mobile** (`mobile/`, built and signed by hand on a
+private machine): [docs/MOBILE.md](docs/MOBILE.md).
+
 ## The rolling build (the newest `main`, one click)
 
 After every green CI run on `main`, the workflow `rolling` builds the program of that commit for Windows, Linux and

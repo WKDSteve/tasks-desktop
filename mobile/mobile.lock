@@ -1,0 +1,5 @@
+# The phone page of the Android app (tasks-mobile, its build `--mode shell`), built by
+# `tools/build-mobile.py --shell` into mobile/dist-page/. Separate from ../mobile.lock: the page the hub serves under
+# /m/ moves on its own.
+repo   = https://github.com/WKDSteve/tasks-mobile
+commit = d2599adeee2df95ee1b8258628f3d9da12224f5b
