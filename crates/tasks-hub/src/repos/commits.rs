@@ -4,7 +4,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use super::status::{Silent, Status, Tool};
 
@@ -12,6 +13,17 @@ use super::status::{Silent, Status, Tool};
 pub const MAX_PER_REPO: usize = 2000;
 /// The most answers kept; beyond that the memory starts anew.
 const MAX_KEPT: usize = 512;
+/// How long the answer for all tiles is given again without asking git: the tile Today asks on every opening, and one
+/// round over many tiles takes seconds.
+const ANSWER_FOR: Duration = Duration::from_secs(60);
+/// How long the repository a folder belongs to is remembered (it changes only when a checkout is made anew).
+const HOME_FOR: Duration = Duration::from_secs(600);
+/// The one question for the addresses of the person and the remotes of a checkout.
+const SETTINGS: [&str; 3] = [
+    "config",
+    "--get-regexp",
+    r"^(remote\..*url|user\.email|tasks\.commitauthor)$",
+];
 /// What every `git` of this module starts with: the config of a checkout must not make git start a program
 /// (`core.fsmonitor`, a signature check), and a clone may be somebody else's.
 const QUIET: [&str; 4] = [
@@ -39,8 +51,60 @@ struct Key {
     authors: Vec<String>,
 }
 
+/// What a whole answer was asked for.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct Asked {
+    since: String,
+    until: String,
+    workstation: bool,
+    tiles: Vec<(String, String, PathBuf)>,
+}
+
 #[derive(Default)]
-pub struct Cache(std::sync::Mutex<HashMap<Key, Times>>);
+pub struct Cache {
+    logs: Mutex<HashMap<Key, Times>>,
+    /// Whether the repository a folder belongs to is one of the work.
+    homes: Mutex<HashMap<PathBuf, (Instant, bool)>>,
+    answers: Mutex<HashMap<Asked, (Instant, Arc<Gathered>)>>,
+}
+
+fn held<T>(map: &Mutex<T>) -> MutexGuard<'_, T> {
+    map.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Keep `value`; a memory grown past its bound starts anew.
+fn keep<K: std::hash::Hash + Eq, V>(map: &Mutex<HashMap<K, V>>, key: K, value: V) {
+    let mut kept = held(map);
+    if kept.len() >= MAX_KEPT {
+        kept.clear();
+    }
+    kept.insert(key, value);
+}
+
+/// What the config of a checkout says: the addresses that are the person, and whether a remote names the work.
+struct Settings {
+    authors: Vec<String>,
+    work_remote: bool,
+}
+
+async fn settings(status: &Status, folder: &Path) -> Result<Settings, &'static str> {
+    // Exit 1: none of the keys is set.
+    let (_, text) = said(status, &SETTINGS, folder).await?;
+    let mut found = Settings {
+        authors: Vec::new(),
+        work_remote: false,
+    };
+    for (key, value) in text.lines().filter_map(|l| l.split_once(' ')) {
+        if key.starts_with("remote.") {
+            found.work_remote |= crate::repo_text::names_the_work(value);
+        } else if !value.trim().is_empty() {
+            found.authors.push(value.trim().to_owned());
+        }
+    }
+    found.authors.sort_unstable();
+    found.authors.dedup();
+    Ok(found)
+}
 
 /// What the repos of the tiles answered: those read, those that could not be read with a word for why, and how many
 /// of the work were left out.
@@ -51,44 +115,77 @@ pub struct Gathered {
     pub work: u32,
 }
 
-/// Whether the repo in `folder` is one of the work (`crate::repo_text`). Asked through [`Status::ask`], so that many
-/// tiles share its few places; when git cannot be asked, the answer is yes. A folder that is gone is nobody's.
-async fn of_work(status: &Status, folder: &Path) -> bool {
-    if !folder.is_dir() {
-        return false;
-    }
-    if crate::repo_text::of_work(folder) {
-        return true;
-    }
-    for args in crate::repo_text::WORK_QUESTIONS {
-        match status.ask(Tool::Git, args, folder).await {
-            Ok(said) if crate::repo_text::names_the_work(&said.stdout) => return true,
-            Ok(_) => {}
-            Err(_) => return true,
+/// Whether the repository `folder` belongs to (that of a worktree) is one of the work (`crate::repo_text`). Asked
+/// through [`Status::ask`], so that many tiles share its few places; when git cannot be asked, the answer is yes.
+async fn home_of_work(status: &Status, folder: &Path) -> bool {
+    if let Some((at, work)) = held(&status.commits.homes).get(folder) {
+        if at.elapsed() < HOME_FOR {
+            return *work;
         }
     }
-    false
+    let [_, home] = crate::repo_text::WORK_QUESTIONS;
+    let Ok(said) = status.ask(Tool::Git, home, folder).await else {
+        return true;
+    };
+    let work = crate::repo_text::names_the_work(&said.stdout);
+    keep(
+        &status.commits.homes,
+        folder.to_owned(),
+        (Instant::now(), work),
+    );
+    work
 }
 
-/// [`times_of`] for every tile `(id, name, folder)`, by id. On a private machine (`workstation` false) a repo of the
-/// work is not read.
+/// One tile: what its repo says, or the word for why not; on a private machine a repo of the work is `work`.
+async fn one(
+    status: &Status,
+    folder: &Path,
+    since: &str,
+    until: &str,
+    workstation: bool,
+) -> Result<Times, &'static str> {
+    if !folder.is_dir() {
+        return Err("no_folder");
+    }
+    if !workstation && crate::repo_text::of_work(folder) {
+        return Err("work");
+    }
+    let settings = settings(status, folder).await;
+    // A checkout that cannot be asked whose it is counts as one of the work.
+    if !workstation
+        && (settings.as_ref().map_or(true, |s| s.work_remote) || home_of_work(status, folder).await)
+    {
+        return Err("work");
+    }
+    times_of(status, folder, since, until, settings?.authors).await
+}
+
+/// The commits of every tile `(id, name, folder)`, by id. On a private machine (`workstation` false) a repo of the
+/// work is not read. The same question again within [`ANSWER_FOR`] gets the same answer without a `git`.
 pub async fn gather(
     status: &Arc<Status>,
     tiles: Vec<(String, String, PathBuf)>,
     since: &str,
     until: &str,
     workstation: bool,
-) -> Gathered {
+) -> Arc<Gathered> {
+    let question = Asked {
+        since: since.to_owned(),
+        until: until.to_owned(),
+        workstation,
+        tiles: tiles.clone(),
+    };
+    if let Some((at, known)) = held(&status.commits.answers).get(&question) {
+        if at.elapsed() < ANSWER_FOR {
+            return Arc::clone(known);
+        }
+    }
     let mut asked = tokio::task::JoinSet::new();
     for (id, name, folder) in tiles {
         let status = Arc::clone(status);
         let (since, until) = (since.to_owned(), until.to_owned());
         asked.spawn(async move {
-            let read = if !workstation && of_work(&status, &folder).await {
-                Err("work")
-            } else {
-                times_of(&status, &folder, &since, &until).await
-            };
+            let read = one(&status, &folder, &since, &until, workstation).await;
             (id, name, read)
         });
     }
@@ -106,6 +203,12 @@ pub async fn gather(
             Err(why) => all.failed.push((id, name, why)),
         }
     }
+    let all = Arc::new(all);
+    keep(
+        &status.commits.answers,
+        question,
+        (Instant::now(), Arc::clone(&all)),
+    );
     all
 }
 
@@ -142,11 +245,12 @@ async fn said(
 ///
 /// A word of a fixed set: `no_folder`, `not_a_repo`, `no_author` (git has no address for the person there), `no_git`,
 /// `failed` (too slow or too much).
-pub async fn times_of(
+async fn times_of(
     status: &Status,
     folder: &Path,
     since: &str,
     until: &str,
+    authors: Vec<String>,
 ) -> Result<Times, &'static str> {
     if !folder.is_dir() {
         return Err("no_folder");
@@ -160,19 +264,6 @@ pub async fn times_of(
     if code != Some(0) {
         return Err("not_a_repo");
     }
-    let mut authors = Vec::new();
-    for key in ["user.email", "tasks.commitAuthor"] {
-        // Exit 1: the key is not set.
-        let (_, text) = said(status, &["config", "--get-all", key], folder).await?;
-        authors.extend(
-            text.lines()
-                .map(str::trim)
-                .filter(|l| !l.is_empty())
-                .map(str::to_owned),
-        );
-    }
-    authors.sort_unstable();
-    authors.dedup();
     if authors.is_empty() {
         return Err("no_author");
     }
@@ -183,13 +274,7 @@ pub async fn times_of(
         tips,
         authors,
     };
-    if let Some(known) = status
-        .commits
-        .0
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get(&key)
-    {
+    if let Some(known) = held(&status.commits.logs).get(&key) {
         return Ok(known.clone());
     }
     let mut args: Vec<String> = [
@@ -216,15 +301,7 @@ pub async fn times_of(
     let truncated = times.len() > MAX_PER_REPO;
     times.truncate(MAX_PER_REPO);
     let times = Times { times, truncated };
-    let mut kept = status
-        .commits
-        .0
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if kept.len() >= MAX_KEPT {
-        kept.clear();
-    }
-    kept.insert(key, times.clone());
+    keep(&status.commits.logs, key, times.clone());
     Ok(times)
 }
 
@@ -274,6 +351,33 @@ mod tests {
         Status::new(Arc::new(SystemTools::on_path(path.as_deref())))
     }
 
+    /// One tile read afresh, as `gather` reads it (without its memory of a whole answer).
+    async fn read_one(
+        status: &Status,
+        folder: &Path,
+        since: &str,
+        until: &str,
+    ) -> Result<Times, &'static str> {
+        one(status, folder, since, until, false).await
+    }
+
+    #[tokio::test]
+    async fn the_same_question_within_a_minute_starts_no_git_and_another_day_does() {
+        let dir = hub_testkit::scratch::Scratch::new("commit-again");
+        let tools = Arc::new(Counting::default());
+        let status = Arc::new(Status::new(Arc::clone(&tools) as Arc<dyn Tools>));
+        let tiles = vec![("00000000".to_owned(), "r".to_owned(), dir.path().to_owned())];
+        let asked = || tools.asked.load(std::sync::atomic::Ordering::SeqCst);
+        let first = gather(&status, tiles.clone(), "2026-03-01", "2026-03-02", false).await;
+        let after_one = asked();
+        assert!(after_one > 0);
+        let again = gather(&status, tiles.clone(), "2026-03-01", "2026-03-02", false).await;
+        assert_eq!((asked(), &again), (after_one, &first));
+        // Another span asks again; the repository the folder belongs to is remembered.
+        gather(&status, tiles, "2026-03-01", "2026-03-03", false).await;
+        assert_eq!(asked(), after_one * 2 - 1);
+    }
+
     #[tokio::test]
     async fn the_commits_of_the_person_of_every_local_branch_are_counted_once_and_read_again_on_a_new_tip(
     ) {
@@ -306,7 +410,7 @@ mod tests {
         commit(folder, "me@example.org", "2026-03-04T10:00:00");
 
         let status = status();
-        let read = times_of(&status, folder, "2026-03-01", "2026-03-31")
+        let read = read_one(&status, folder, "2026-03-01", "2026-03-31")
             .await
             .unwrap();
         assert_eq!(read.times.len(), 3, "{read:?}");
@@ -318,7 +422,7 @@ mod tests {
             "2026-03-05T10:00:00",
         );
         commit(folder, "me@example.org", "2026-03-05T10:00:00");
-        let read = times_of(&status, folder, "2026-03-01", "2026-03-31")
+        let read = read_one(&status, folder, "2026-03-01", "2026-03-31")
             .await
             .unwrap();
         assert_eq!(read.times.len(), 5, "{read:?}");
@@ -330,10 +434,10 @@ mod tests {
         let status = status();
         let gone = dir.path().join("gone");
         assert_eq!(
-            times_of(&status, &gone, "2026-03-01", "2026-03-02").await,
+            read_one(&status, &gone, "2026-03-01", "2026-03-02").await,
             Err("no_folder")
         );
-        let said = times_of(&status, dir.path(), "2026-03-01", "2026-03-02").await;
+        let said = read_one(&status, dir.path(), "2026-03-01", "2026-03-02").await;
         assert!(matches!(said, Err("not_a_repo" | "no_git")), "{said:?}");
     }
 
@@ -342,6 +446,7 @@ mod tests {
     struct Counting {
         open: std::sync::atomic::AtomicUsize,
         most: std::sync::atomic::AtomicUsize,
+        asked: std::sync::atomic::AtomicUsize,
     }
 
     impl Tools for Counting {
@@ -352,6 +457,7 @@ mod tests {
             _: &'a Path,
         ) -> appkit_hub::BoxFuture<'a, Result<Said, Silent>> {
             use std::sync::atomic::Ordering::SeqCst;
+            self.asked.fetch_add(1, SeqCst);
             Box::pin(async move {
                 self.most
                     .fetch_max(self.open.fetch_add(1, SeqCst) + 1, SeqCst);

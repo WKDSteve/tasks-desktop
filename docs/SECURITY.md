@@ -1023,8 +1023,8 @@ author or address**. In each folder the hub runs `git` only for reading, as chil
 (no shell, a time limit, a limit for the output), with `core.fsmonitor` and `log.showSignature` of the checkout's config
 switched off (both can name a program): the tips of the local branches, `user.email` and `tasks.commitAuthor` of the
 git config (the addresses that are the person), and `git log --branches` with those as `--author`. A folder where git
-knows no address is named as not read, not counted as none. An answer is kept until a branch tip, the address or the
-days change.
+knows no address is named as not read, not counted as none. The log of a repository is kept until a branch tip, the
+address or the days change, and the answer for all tiles is given again for 60 seconds without asking `git`.
 
 A repository of the work (the same test as for the files of repositories below) is not read on a private machine
 (`NVIM_MACHINE_ROLE` is not `workstation`): commit times show working hours. The answer only says how many were left
