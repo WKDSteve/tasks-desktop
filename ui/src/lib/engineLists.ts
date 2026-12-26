@@ -35,6 +35,7 @@ const FIELDS: readonly (readonly [string, FieldKey])[] = [
   ['kind', 'kind'],
   ['category', 'category'],
   ['severity', 'severity'],
+  ['model', 'model'],
   ['tag', 'tag'],
   ['plan', 'plan'],
   ['phase', 'phase'],

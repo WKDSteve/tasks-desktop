@@ -237,7 +237,7 @@ export function metricValues(
 // ── the filter of the list ────────────────────────────────────────────────────────────────────────────────────────
 
 /** The fields of the filter a finished task carries (an entry of `tasks.finished`); the others it has no word for. */
-const FINISHED_FIELDS: ReadonlySet<FieldKey> = new Set<FieldKey>(['kind', 'prio', 'effort', 'value', 'tag', 'plan', 'phase']);
+const FINISHED_FIELDS: ReadonlySet<FieldKey> = new Set<FieldKey>(['kind', 'prio', 'effort', 'value', 'model', 'tag', 'plan', 'phase']);
 
 /** With the capability `finished_dates` a finished entry carries its category and its severity too. */
 const FINISHED_FIELDS_DATED: ReadonlySet<FieldKey> = new Set<FieldKey>([...FINISHED_FIELDS, 'category', 'severity']);
@@ -339,6 +339,7 @@ function asTask(item: FinishedItem): TaskEntry {
     effort: item.effort,
     effort_days: item.effort_days,
     value: item.value,
+    model: item.model,
     tags: item.tags,
     category: item.category ?? [],
     plan: item.plan,

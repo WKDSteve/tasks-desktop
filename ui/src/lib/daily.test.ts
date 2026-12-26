@@ -250,3 +250,13 @@ describe('made and the balance of a past period, by the day made', () => {
     expect(v.balance).toEqual({ value: null, partial: false });
   });
 });
+
+describe('the finished tasks of a tile and the recommended model', () => {
+  it('are judged by the model their entry carries', () => {
+    const items = [{ id: 'a/x', model: 'opus' }, { id: 'a/y' }].map((i) => ({ area: 'a', slug: i.id, title: 't', tags: [], ...i }) as unknown as FinishedItem);
+    const { filter, ignored } = finishedFilter({ ...freshFilter(), fields: { model: ['opus'] } });
+    expect(ignored).toEqual([]);
+    const doc = { items, total: items.length, stats: {} } as unknown as Finished;
+    expect(narrowFinished(doc, filter).doc.items.map((i) => i.id)).toEqual(['a/x']);
+  });
+});

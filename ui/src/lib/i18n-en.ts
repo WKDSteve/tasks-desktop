@@ -1128,6 +1128,8 @@ const en = {
   'agent.private': 'This area is private or not classified: ai-desktop sends it to a local model only, or asks you first.',
   'agent.shared': 'This area is public or internal: ai-desktop may send it to the model of its settings.',
   'agent.send': 'Hand over',
+  'agent.model': 'Recommended model: {model}. It goes with the task.',
+  'agent.model.none': 'The task recommends no model.',
   'agent.dashboard': 'Open the dashboard of ai-desktop afterwards',
   'agent.one_only': 'Only one task at a time goes to an agent: unmark the others first.',
   'agent.sent': 'Handed to ai-desktop (job {job}).',

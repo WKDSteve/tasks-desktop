@@ -1131,6 +1131,8 @@ const de: Record<MainKey, string> = {
   'agent.private': 'Dieser Bereich ist privat oder nicht klassifiziert: ai-desktop schickt ihn nur an ein lokales Modell oder fragt dich vorher.',
   'agent.shared': 'Dieser Bereich ist öffentlich oder intern: ai-desktop darf ihn an das Modell seiner Einstellungen schicken.',
   'agent.send': 'Übergeben',
+  'agent.model': 'Empfohlenes Modell: {model}. Es geht mit der Task mit.',
+  'agent.model.none': 'Die Task empfiehlt kein Modell.',
   'agent.dashboard': 'Danach das Dashboard von ai-desktop öffnen',
   'agent.one_only': 'Es geht nur ein Task auf einmal an einen Agenten: die anderen Markierungen zuerst lösen.',
   'agent.sent': 'An ai-desktop übergeben (Auftrag {job}).',

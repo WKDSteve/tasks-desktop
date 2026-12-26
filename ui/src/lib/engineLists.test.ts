@@ -108,3 +108,11 @@ describe('a list of the engine on the page', () => {
     expect(fromEngineList(list({ blocked: false, status: '' }), tasks).unsupported).toEqual([]);
   });
 });
+
+describe('a list of the engine that names a model', () => {
+  it('lays the words onto the filter of the recommended model', () => {
+    const applied = fromEngineList(list({ model: 'opus,sonnet' }), tasks);
+    expect(applied.filter.fields.model).toEqual(['opus', 'sonnet']);
+    expect(applied.unsupported).toEqual([]);
+  });
+});

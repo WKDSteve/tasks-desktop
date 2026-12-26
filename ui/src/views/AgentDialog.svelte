@@ -84,6 +84,9 @@
         {t('agent.dashboard')}
       </label>
       <p class="class">{t(shared ? 'agent.shared' : 'agent.private')}</p>
+      {#if app.can('task_model')}
+        <p class="class" data-agent-model>{task?.model ? t('agent.model', { model: task.model }) : t('agent.model.none')}</p>
+      {/if}
       <p class="class">
         <button type="button" data-hint={t('hint.form.agent_code')} onclick={() => (code = true)}>{t('agent.code.button')}</button>
       </p>
