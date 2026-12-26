@@ -67,7 +67,7 @@ describe('text put at the place', () => {
     return f;
   }
 
-  it('goes to the caret, over what is selected, with a blank where it would touch a word, and tells the page', () => {
+  it('goes to the caret, with a blank where it would touch a word, and tells the page', () => {
     const heard: string[] = [];
     const f = field('We agreed. Next', 10);
     f.addEventListener('input', () => heard.push(f.value));
@@ -78,13 +78,20 @@ describe('text put at the place', () => {
     // the caret stands behind the link
     expect(f.selectionStart).toBe('We agreed. [05:12](a.webm#t=312)'.length);
 
-    const g = field('at XX.', 3, 5);
-    insertAtPlace(g, '[00:07](a.webm#t=7)');
-    expect(g.value).toBe('at [00:07](a.webm#t=7).');
-
     const empty = field('', 0);
     insertAtPlace(empty, '[00:07](a.webm#t=7)');
     expect(empty.value).toBe('[00:07](a.webm#t=7)');
+  });
+
+  it('replaces no text: what was selected in the field when it was left stays, and the text goes behind it', () => {
+    const f = field('at XX.', 3, 5);
+    expect(insertAtPlace(f, '[00:07](a.webm#t=7)')).toBe(true);
+    expect(f.value).toBe('at XX [00:07](a.webm#t=7).');
+    expect([f.selectionStart, f.selectionEnd]).toEqual(Array(2).fill('at XX [00:07](a.webm#t=7)'.length));
+
+    const all = field('Keep every word', 0, 15);
+    insertAtPlace(all, '[00:07](a.webm#t=7)');
+    expect(all.value).toBe('Keep every word [00:07](a.webm#t=7)');
   });
 
   it('changes nothing in a field that takes no text', () => {
