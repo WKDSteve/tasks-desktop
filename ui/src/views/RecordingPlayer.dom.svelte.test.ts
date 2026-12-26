@@ -524,6 +524,8 @@ describe('the player of a recording in a DOM', () => {
       gate.resolve();
       await until(() => expect(made.app.saving).toBe(false));
       expect(q('[data-chapter-form]')).toBeNull();
+      // the form that would have said it is gone: the page says it
+      expect(made.app.toast).toEqual({ kind: 'error', text: translate(made.app.lang, 'recording.chapters.refused', { file: 'weekly.webm' }) });
       await openAgain();
       await until(() => expect(note()).toBe(translate(made.app.lang, 'recording.chapters.overtaken')));
       save();
@@ -549,6 +551,34 @@ describe('the player of a recording in a DOM', () => {
       await until(() => expect(rows()).toEqual(['00:00 Half']));
       save();
       await until(() => expect(chaptersOps()).toHaveLength(1));
+    });
+
+    it('says a refused save once: in the form while it is there, by the page after another recording was opened', async () => {
+      const refusal = {
+        kind: 'tasks.result',
+        ok: false,
+        dry_run: false,
+        results: [{ n: 1, op: 'chapters_set', id: 'pub/weekly', ok: false, error: { code: 'conflict', message: 'changed' } }],
+      } as never;
+      await typed('Mine');
+      made.hub.next_ops = refusal;
+      holds([{ start_ms: 0, title: 'Theirs' }], 'e9');
+      save();
+      await until(() => expect(note()).toBe(translate(made.app.lang, 'recording.chapters.overtaken')));
+      expect(made.app.toast?.kind).not.toBe('error');
+
+      const gate = Promise.withResolvers<void>();
+      made.hub.next_ops = refusal;
+      made.hub.holdOps = gate.promise;
+      made.hub.mediaAnswers.set('assets/videos/other.webm', new Blob(['0123'], { type: 'video/webm' }));
+      save();
+      await until(() => expect(chaptersOps()).toHaveLength(2));
+      props.place = { file: 'assets/videos/other.webm', start: 0, ask: 2 };
+      flushSync();
+      made.hub.holdOps = null;
+      gate.resolve();
+      await until(() => expect(made.app.saving).toBe(false));
+      expect(made.app.toast).toEqual({ kind: 'error', text: translate(made.app.lang, 'recording.chapters.refused', { file: 'weekly.webm' }) });
     });
 
     it('lets an edit without a word typed go with its recording, and the focus stays in the player', async () => {
