@@ -51,8 +51,10 @@ async function show(doc: unknown) {
 
 describe('the commits of the repos of the tiles', () => {
   it('sums the repos, names what is left out and follows the choice of the person', async () => {
-    const { root, sums } = await show(DOC);
+    const { m, root, sums } = await show(DOC);
     expect(sums.at(-1)).toEqual({ value: 4, atLeast: true });
+    // Asked once for the days it was given.
+    expect(m.hub.commitAsks).toEqual(['2026-03-01..2026-03-07']);
     expect(root.querySelector('[data-repo-commits-work]')!.textContent).toBe('Repos of the work left out: 2.');
     expect(root.querySelector('[data-repo-commits-failed]')!.textContent).toBe('Not read: gone (folder is gone).');
     const box = root.querySelector<HTMLInputElement>('input[data-repo="aaaaaaaa"]')!;

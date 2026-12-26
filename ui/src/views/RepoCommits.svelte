@@ -2,6 +2,7 @@
   // The commits of the person in the repos of the tiles for a span of days, with what they were counted from and which
   // repos are counted. It draws nothing for a hub without repos (or without the route), so that what stands around it
   // stays as it is; `onvalue` gives the sum to the tile Today, which shows it as its figure.
+  import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { parseRepoCommits, readLeftOut, sumCommits, writeLeftOut, type RepoCommits } from '../lib/repoCommits';
   import { repoCommitsWord } from './repoCommitsWords';
@@ -31,7 +32,8 @@
 
   $effect(() => {
     const asked = key;
-    const [now, earlier] = [days, before];
+    // Asked again for other days only, not for every new object that names the same ones.
+    const [now, earlier] = untrack(() => [days, before] as const);
     const controller = new AbortController();
     const read = async (span: Span) => parseRepoCommits(await app.repoCommits(span.since, span.until, controller.signal));
     void Promise.allSettled([read(now), earlier === null ? Promise.resolve(null) : read(earlier)]).then(([a, b]) => {
