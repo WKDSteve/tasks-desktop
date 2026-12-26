@@ -434,6 +434,11 @@ describe('what names a document', () => {
     expect(root.querySelector('[data-report-named-by]')!.textContent).toMatch(/No document and no open task|Kein Dokument und keine offene Task/);
   });
 
+  it('keeps a report and a task of one id apart', async () => {
+    const [, root] = await open([doc_, { ...task_(1), id: OLDER.id }]);
+    expect(root.querySelectorAll(`[data-report-named-by] a[data-named-by="${OLDER.id}"]`).length).toBe(2);
+  });
+
   it('is not asked of an engine that cannot say it', async () => {
     const [m, root] = await open([doc_], ['reports', 'report']);
     expect(root.querySelector('[data-report-named-by]')).toBeNull();

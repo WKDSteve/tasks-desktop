@@ -53,7 +53,7 @@
 
 {#snippet rows(items: Item[])}
   <ul>
-    {#each items as item (item.id)}
+    {#each items as item (`${item.kind}:${item.id}`)}
       <li>
         <a href={item.kind === 'task' ? taskRoute(item.id) : reportRoute(item.id)} data-named-by={item.id} onclick={(e) => open(e, item)}
           >{markHidden(plainTitle(item.title))}</a
