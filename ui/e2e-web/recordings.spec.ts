@@ -32,6 +32,14 @@ const seek = (page: Page, seconds: number) =>
 
 test('a recording plays in the web variant, each key acts once, and its chapters are written into the folder', async ({ page, browserName }, testInfo) => {
   const seen = await watchPage(page);
+  // The hosted Windows runner has no sound card, and Firefox then stops every playing that has sound with a media error
+  // (code 3, OnMediaSinkAudioError; a plain WAV without this page too). A muted element opens no sound output. Nothing
+  // here asks for a sound, so the playing and the keys are tested as before.
+  if (browserName === 'firefox') {
+    await page.addInitScript(() =>
+      document.addEventListener('loadstart', (e) => e.target instanceof HTMLMediaElement && (e.target.muted = true), true),
+    );
+  }
   await openVault(page, {
     ...vaultFiles(),
     [`${dir}/${slug}.md`]: `---
