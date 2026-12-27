@@ -508,6 +508,57 @@ async fn the_finished_task_of_an_id_is_read_for_the_pc_and_refused_to_a_phone() 
     assert_eq!(status, 200, "{doc}");
 }
 
+/// The finished tasks that name a report take the engine seconds: they are read once for a state of the finished tasks.
+/// A second question reads no Backlog, and after a change of one the new answer is there.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_finished_namers_of_a_report_are_read_once_until_a_backlog_changes() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::watched("named-finished").await;
+    let vault = r._dir.join("vault");
+    let title = vault.join(".fake-finished-title");
+    std::fs::write(&title, "before").unwrap();
+    let pc = r.pc().await;
+    r.holds_a_state(&pc).await;
+    let path = "/api/tasks/report_named_by?id=alpha.nvim/x&finished=1";
+    let read = || {
+        std::fs::read_to_string(vault.join(".fake-calls-report_named_by"))
+            .unwrap_or_default()
+            .lines()
+            .filter(|line| line.contains("\"finished\":true"))
+            .count()
+    };
+
+    // Two at once share one read.
+    let (a, b) = tokio::join!(r.send("GET", path, &pc, ""), r.send("GET", path, &pc, ""));
+    for (status, doc) in [a, b] {
+        assert_eq!(status, 200, "{doc}");
+        assert_eq!(doc["items"][1]["title"], "before", "{doc}");
+        assert_eq!(doc["total"], 2, "{doc}");
+    }
+    assert_eq!(read(), 1, "the finished tasks were read once");
+    let (_, doc) = r.send("GET", path, &pc, "").await;
+    assert_eq!(doc["items"][1]["title"], "before", "{doc}");
+    assert_eq!(read(), 1, "a later question reads nothing");
+
+    std::fs::write(&title, "after").unwrap();
+    let backlog = vault.join("alpha.nvim").join("Backlog").join("TASKS");
+    std::fs::create_dir_all(&backlog).unwrap();
+    std::fs::write(backlog.join("2026-01-07_old.md"), "x").unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let (status, doc) = r.send("GET", path, &pc, "").await;
+        assert_eq!(status, 200, "{doc}");
+        if doc["items"][1]["title"] == "after" {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "a change of a Backlog left the held namers in place: {doc}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 /// The finished task of an id is held for the state of the finished tasks too: a change of a Backlog alone (the
 /// snapshot of the open tasks stays as it was) has it read again, long before the time the hub believes a detail.
 #[tokio::test]

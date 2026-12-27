@@ -1984,31 +1984,110 @@ pub(super) async fn report_named_by(
     if device && !device_cut::released_id(&st.rt().classes, id) {
         return not_found();
     }
-    // A process of its own reads every finished task: one at a time, however many pages and phones ask. A caller
-    // that gives up while it waits or reads takes its process down with it.
-    static ONE_FINISHED_READ: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-    let _turn = if finished {
-        Some(ONE_FINISHED_READ.lock().await)
-    } else {
-        None
+    let question = json!({ "id": id });
+    let plain = match ask_as(&st, device, Calls::ReportNamedBy, Some(&question)).await {
+        Ok(reply) => reply.text,
+        Err(response) => return response,
     };
-    let (method, question) = if finished {
-        (
-            crate::engine::NAMED_BY_FINISHED,
-            json!({ "id": id, "finished": true }),
-        )
-    } else {
-        (Calls::ReportNamedBy, json!({ "id": id }))
-    };
-    match ask_as(&st, device, method, Some(&question)).await {
-        Ok(reply) if device => {
-            let doc = serde_json::from_str::<serde_json::Value>(&reply.text).unwrap_or_default();
-            let cut = device_cut::report_named_by(&st.rt().classes, &doc);
-            json_response(StatusCode::OK, cut.to_string(), None)
+    let text = if finished {
+        match with_finished_naming(&st, device, id, &plain).await {
+            Ok(text) => text,
+            Err(response) => return response,
         }
-        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
-        Err(response) => response,
+    } else {
+        plain
+    };
+    if device {
+        let doc = serde_json::from_str::<serde_json::Value>(&text).unwrap_or_default();
+        let cut = device_cut::report_named_by(&st.rt().classes, &doc);
+        json_response(StatusCode::OK, cut.to_string(), None)
+    } else {
+        json_response(StatusCode::OK, text, None)
     }
+}
+
+/// The most items an answer of `report_named_by` lists (the engine's bound).
+const NAMED_BY_LISTED: usize = 500;
+
+/// `plain` (the answer without the finished tasks, asked just now) with the finished tasks that name `id` behind it.
+///
+/// Reading them takes the engine seconds, so what it found is held in `Details` for the state of the snapshot and the
+/// count of changes of the finished tasks (`finished_seen`): an edit, a new or deleted file or a pull in a Backlog
+/// counts, and the next question reads again. Only the finished tasks are held; the documents and open tasks of `plain`
+/// are those of now, so a report written meanwhile is named at once. One read at a time, however many ask: who waited
+/// takes what the read before them found. A failed read is not held.
+// The error is the answer to send, as everywhere in this file: a response is large, and rare.
+#[allow(clippy::result_large_err)]
+async fn with_finished_naming(
+    st: &Shared,
+    device: bool,
+    id: &str,
+    plain: &str,
+) -> Result<String, Response> {
+    static ONE_FINISHED_READ: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _turn = ONE_FINISHED_READ.lock().await;
+    let rt = st.rt();
+    let seen = rt.finished_seen.load(std::sync::atomic::Ordering::Relaxed);
+    let key = format!("named-finished {seen} {id}");
+    let rev = rt.store.latest().and_then(|c| c.rev.clone());
+    let epoch = rt.details.lock().map_or(0, |d| d.epoch);
+    let held = rev.as_ref().and_then(|rev| {
+        let found = rt.details.lock().ok()?.get_within(rev, &key, DETAILS_TTL)?;
+        serde_json::from_slice::<serde_json::Value>(&found).ok()
+    });
+    let mut doc: serde_json::Value = serde_json::from_str(plain).unwrap_or_default();
+    let found = if let Some(found) = held {
+        found
+    } else {
+        let question = json!({ "id": id, "finished": true });
+        let reply = ask_as(
+            st,
+            device,
+            crate::engine::NAMED_BY_FINISHED,
+            Some(&question),
+        )
+        .await?;
+        let full: serde_json::Value = serde_json::from_str(&reply.text).unwrap_or_default();
+        let done: Vec<&serde_json::Value> = full["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|item| item["kind"] == "task" && item["status"] == "done")
+            .collect();
+        let count = |doc: &serde_json::Value| doc["total"].as_u64().unwrap_or(0);
+        let found = json!({
+            "items": done,
+            "total": count(&full).saturating_sub(count(&doc)),
+            "incomplete": full["incomplete"],
+        });
+        if let Some(rev) = &rev {
+            let now = rt.store.latest().and_then(|c| c.rev.clone());
+            let unchanged = rt.finished_seen.load(std::sync::atomic::Ordering::Relaxed) == seen;
+            let table = rt
+                .details
+                .lock()
+                .ok()
+                .filter(|_| unchanged && now.as_ref() == Some(rev));
+            if let Some(mut details) = table {
+                details.put_since(epoch, rev, &key, Bytes::from(found.to_string()));
+            }
+        }
+        found
+    };
+    let total = doc["total"].as_u64().unwrap_or(0) + found["total"].as_u64().unwrap_or(0);
+    doc["total"] = json!(total);
+    if let Some(items) = doc["items"].as_array_mut() {
+        items.extend(found["items"].as_array().into_iter().flatten().cloned());
+        items.truncate(NAMED_BY_LISTED);
+    }
+    if let Some(folders) = doc["incomplete"].as_array_mut() {
+        for folder in found["incomplete"].as_array().into_iter().flatten() {
+            if !folders.contains(folder) {
+                folders.push(folder.clone());
+            }
+        }
+    }
+    Ok(doc.to_string())
 }
 
 /// A rule id as the engine takes it (`ABC-12`: capital letters, a dash, digits; at most 100 bytes). Checked here so a

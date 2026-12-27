@@ -437,6 +437,10 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
                 doc["items"].as_array_mut().expect("items").push(json!(
                     { "kind": "task", "id": "alpha.nvim/old", "title": "Old", "status": "done", "date": "2026-01-07" }
                 ));
+                // A test changes the finished task: the file holds its title.
+                if let Ok(title) = std::fs::read_to_string(vault.join(".fake-finished-title")) {
+                    doc["items"][1]["title"] = json!(title);
+                }
             }
             doc["total"] = json!(doc["items"].as_array().map_or(0, Vec::len));
             doc["incomplete"] = json!([]);
