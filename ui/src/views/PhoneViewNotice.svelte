@@ -21,7 +21,11 @@
   $effect(() => {
     let gone = false;
     app.phoneView().then(
-      (view) => !gone && (show = view.paired && !view.told),
+      (view) => {
+        if (!gone) show = view.paired && !view.told;
+        // Switched on before the hub was told of it.
+        if (app.briefShown && !view.brief) app.setBriefShown(true);
+      },
       () => undefined,
     );
     return () => (gone = true);

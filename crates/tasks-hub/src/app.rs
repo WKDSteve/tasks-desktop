@@ -1414,7 +1414,7 @@ pub async fn devices(command: DevicesCommand) -> Result<String, String> {
             check_device_id(&id)?;
             let dir = app_dir(&Env::from_process())?;
             phone_view_of(&Env::from_process(), dir)
-                .change(Some((&id, hide)), false)
+                .change(Some((&id, hide)), false, None)
                 .map_err(|why| format!("not saved: {why}"))?;
             Ok(format!(
                 "{id} {} the private areas and those without a class, from its next request on",

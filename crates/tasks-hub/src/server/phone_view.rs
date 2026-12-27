@@ -24,10 +24,23 @@ pub(super) async fn apply(State(st): State<Arc<Shared>>, request: Request, next:
     }
 }
 
+/// Whether the phone of the request being answered may read the short report: switched on at the PC, and it sees
+/// every area (the texts of the hours cannot be cut by area).
+pub(super) fn brief_for_this_phone(st: &Shared) -> bool {
+    crate::classes::phone_sees_all()
+        && st
+            .rt()
+            .phone_view
+            .as_ref()
+            .and_then(|kept| kept.read())
+            .is_some_and(|view| view.brief)
+}
+
 fn answer(view: &crate::phoneview::View, paired: bool) -> Response {
     json_response(
         StatusCode::OK,
-        json!({ "hidden": view.hidden, "told": view.told, "paired": paired }).to_string(),
+        json!({ "hidden": view.hidden, "told": view.told, "paired": paired, "brief": view.brief })
+            .to_string(),
         None,
     )
 }
@@ -69,7 +82,7 @@ pub(super) async fn get(
     }
 }
 
-/// `{"device": "<id>", "hide": true|false}` and/or `{"told": true}`.
+/// `{"device": "<id>", "hide": true|false}`, `{"told": true}`, `{"brief": true|false}`, together or alone.
 pub(super) async fn set(
     State(st): State<Arc<Shared>>,
     caller: Option<axum::Extension<Caller>>,
@@ -84,18 +97,20 @@ pub(super) async fn set(
         _ => None,
     };
     let told = doc["told"].as_bool() == Some(true);
-    if hide.is_none() && !told {
+    let brief = doc["brief"].as_bool();
+    if hide.is_none() && !told && brief.is_none() {
         return error_body(
             StatusCode::BAD_REQUEST,
             "bad_request",
-            "device and hide, or told",
+            "device and hide, told, or brief",
         );
     }
     let Some(kept) = st.rt().phone_view.clone() else {
         return unavailable();
     };
     let done = tokio::task::spawn_blocking(move || {
-        kept.change(hide.as_ref().map(|(id, hide)| (id.as_str(), *hide)), told)
+        let hide = hide.as_ref().map(|(id, hide)| (id.as_str(), *hide));
+        kept.change(hide, told, brief)
             .map(|view| (view, kept.paired()))
     })
     .await;

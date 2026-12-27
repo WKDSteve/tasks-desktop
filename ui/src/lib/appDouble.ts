@@ -756,11 +756,12 @@ export class FakeHub {
   activityHold: Promise<void> | null = null;
   activityFail = false;
   /** What `brief` answers; null: a hub without the route. */
-  phoneViewDoc = { paired: false, told: false };
-  async phoneView(): Promise<{ paired: boolean; told: boolean }> {
+  phoneViewDoc = { paired: false, told: false, brief: false };
+  async phoneView(): Promise<{ paired: boolean; told: boolean; brief: boolean }> {
     return this.phoneViewDoc;
   }
   async phoneViewTold(): Promise<void> {}
+  async phoneBrief(): Promise<void> {}
   briefDoc: unknown = null;
   async setBriefMine(_address: string, _mine: boolean): Promise<void> {}
   async brief(_since: number, _until: number): Promise<unknown> {

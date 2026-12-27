@@ -802,9 +802,14 @@ export class Hub extends HubClient<Snapshot> {
   }
 
   /** Whether phones are paired and the person was told what they see now (`PhoneViewNotice`). */
-  async phoneView(): Promise<{ paired: boolean; told: boolean }> {
-    const doc = await this.json<{ paired?: unknown; told?: unknown }>('/api/tasks/phone_view');
-    return { paired: doc.paired === true, told: doc.told === true };
+  async phoneView(): Promise<{ paired: boolean; told: boolean; brief: boolean }> {
+    const doc = await this.json<{ paired?: unknown; told?: unknown; brief?: unknown }>('/api/tasks/phone_view');
+    return { paired: doc.paired === true, told: doc.told === true, brief: doc.brief === true };
+  }
+
+  /** Whether phones may read the short report: as it is switched on here. */
+  async phoneBrief(on: boolean): Promise<void> {
+    await this.postJson('/api/tasks/phone_view', { brief: on });
   }
 
   async phoneViewTold(): Promise<void> {

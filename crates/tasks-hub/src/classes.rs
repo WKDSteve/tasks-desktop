@@ -50,6 +50,12 @@ pub async fn for_a_phone_that_sees_all<T>(request: impl std::future::Future<Outp
     PHONE_SEES_ALL.scope((), request).await
 }
 
+/// Whether the request being answered is of a phone that sees every area.
+#[must_use]
+pub fn phone_sees_all() -> bool {
+    PHONE_SEES_ALL.try_with(|()| ()).is_ok()
+}
+
 /// The class of an area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

@@ -68,7 +68,11 @@ pub(super) async fn device(
     match st.devices.as_ref().and_then(|d| d.level_of(id)) {
         Some(level) => json_response(
             StatusCode::OK,
-            json!({ "kind": "tasks.device", "schema": 1, "level": level.word() }).to_string(),
+            json!({
+                "kind": "tasks.device", "schema": 1, "level": level.word(),
+                "brief": super::phone_view::brief_for_this_phone(&st),
+            })
+            .to_string(),
             None,
         ),
         None => error_body(StatusCode::UNAUTHORIZED, "unauthorized", "session required"),
@@ -4678,6 +4682,8 @@ pub(super) fn guard_rules() -> GuardRules {
     // The learning paths of the released areas, cut for a phone (`device_cut::paths`, `device_cut::path`).
     .with_device_route(crate::IDENTITY.route("paths"), Level::Read)
     // The meetings of the released areas, cut for a phone (`device_cut::meetings`, `device_cut::meeting`).
+    // The short report, read only: the handler refuses a phone it is not there for.
+    .with_device_route(crate::IDENTITY.route("brief"), Level::Read)
     .with_device_route(crate::IDENTITY.route("meetings"), Level::Read)
     .with_device_route(crate::IDENTITY.route("meeting"), Level::Read)
     // The contacts of the released areas, cut for a phone (`device_cut::contacts`, `device_cut::contact`).

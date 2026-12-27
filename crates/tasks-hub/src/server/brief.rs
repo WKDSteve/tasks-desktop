@@ -52,11 +52,12 @@ pub(super) async fn brief(
     caller: Option<axum::Extension<Caller>>,
     RawQuery(query): RawQuery,
 ) -> Response {
-    if is_device(caller.as_deref()) {
+    let phone = is_device(caller.as_deref());
+    if phone && !super::phone_view::brief_for_this_phone(&st) {
         return error_body(
-            StatusCode::FORBIDDEN,
-            "not_for_devices",
-            "the short report is shown on the PC only",
+            StatusCode::NOT_FOUND,
+            "brief_off",
+            "the short report is not there for this phone",
         );
     }
     let bad = |why: &str| error_body(StatusCode::BAD_REQUEST, "bad_request", why);
@@ -182,7 +183,9 @@ pub(super) async fn brief(
     let (releases, rolling) = (tagged(releases), tagged(rolling));
     let mut others: Vec<(String, u32)> = others.into_iter().collect();
     others.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    others.truncate(MAX_OTHERS);
+    // Addresses are for the PC, where it is said whose they are.
+    others.truncate(if phone { 0 } else { MAX_OTHERS });
+    let mine = if phone { Vec::new() } else { mine };
     let others: Vec<serde_json::Value> = others
         .into_iter()
         .map(|(address, commits)| json!({ "address": address, "commits": commits }))

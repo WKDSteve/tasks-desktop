@@ -28,6 +28,9 @@ pub struct View {
     /// The vaults of the work the person opened for phones, by their real path.
     #[serde(default)]
     pub work_vaults: BTreeSet<String>,
+    /// The short report is switched on at the PC: then a phone that sees every area may read it.
+    #[serde(default)]
+    pub brief: bool,
     /// The person was told once that phones now see every area.
     #[serde(default)]
     pub told: bool,
@@ -158,7 +161,12 @@ impl PhoneView {
     /// # Errors
     ///
     /// Too many devices, or the file cannot be read or written; then nothing changed.
-    pub fn change(&self, hide: Option<(&str, bool)>, told: bool) -> Result<View, &'static str> {
+    pub fn change(
+        &self,
+        hide: Option<(&str, bool)>,
+        told: bool,
+        brief: Option<bool>,
+    ) -> Result<View, &'static str> {
         let _one = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut view = self.read().ok_or("the file cannot be read")?;
         match hide {
@@ -174,6 +182,7 @@ impl PhoneView {
             None => {}
         }
         view.told |= told;
+        view.brief = brief.unwrap_or(view.brief);
         self.write(&view)?;
         Ok(view)
     }
@@ -246,9 +255,9 @@ mod tests {
         view.work_vault(&at("tricentis-vault"), true).unwrap();
         assert!(sees("tricentis-vault").await);
         assert!(!sees("WKDBook-Tricentis").await, "one vault at a time");
-        view.change(Some(("phone", true)), false).unwrap();
+        view.change(Some(("phone", true)), false, None).unwrap();
         assert!(!sees("tricentis-vault").await, "hidden from this phone");
-        view.change(Some(("phone", false)), false).unwrap();
+        view.change(Some(("phone", false)), false, None).unwrap();
         view.work_vault(&at("tricentis-vault"), false).unwrap();
         assert!(!sees("tricentis-vault").await);
         std::fs::remove_dir_all(&dir).unwrap();

@@ -1086,7 +1086,7 @@ export class App {
   }
 
   /** Whether phones are paired and the person was told that they see every area. */
-  phoneView(): Promise<{ paired: boolean; told: boolean }> {
+  phoneView(): Promise<{ paired: boolean; told: boolean; brief: boolean }> {
     return this.env.hub.phoneView();
   }
 
@@ -6677,6 +6677,8 @@ export class App {
     if (import.meta.env.MODE === 'web') return;
     this.briefShown = on;
     safe(() => this.env.prefs.setItem('tasks-desktop.brief', on ? 'on' : 'off'));
+    // A hub that cuts phones by class (a server) keeps nothing of this.
+    this.env.hub.phoneBrief(on).catch(() => undefined);
   }
 
   setBriefRange(range: BriefRange): void {

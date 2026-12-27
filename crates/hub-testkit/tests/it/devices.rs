@@ -402,7 +402,6 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         ("POST", "/api/tasks/control"),
         ("GET", "/api/tasks/vault_sync"),
         ("GET", "/api/tasks/repos"),
-        ("GET", "/api/tasks/brief?since=1&until=2"),
         ("GET", "/api/tasks/repos/suggest"),
         ("GET", "/api/tasks/repos/status?id=aaaa0001"),
         ("POST", "/api/tasks/reminders/mail"),
@@ -1518,6 +1517,29 @@ async fn a_phone_sees_every_area_until_the_pc_hides_the_private_ones_from_it() {
         "{doc}"
     );
     assert_eq!(seen(&pc).await, (true, 200));
+
+    // The short report: not before the PC switched it on, and never for a phone that does not see every area.
+    let span = "/api/tasks/brief?since=1&until=2";
+    let off = async || {
+        let (status, doc) = r.send("GET", span, &phone, "").await;
+        (status, doc["error"]["code"].clone())
+    };
+    assert_eq!(off().await, (404, json!("brief_off")));
+    let show = json!({ "device": id, "hide": false, "brief": true }).to_string();
+    let (status, doc) = r.send("POST", "/api/tasks/phone_view", &pc, &show).await;
+    assert_eq!(status, 200, "{doc}");
+    let (status, doc) = r.send("GET", span, &phone, "").await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(
+        (&doc["mine"], &doc["others"]),
+        (&json!([]), &json!([])),
+        "{doc}"
+    );
+    let (_, doc) = r.send("GET", "/api/tasks/device", &phone, "").await;
+    assert_eq!(doc["brief"], true, "{doc}");
+    let (status, _) = r.send("POST", "/api/tasks/phone_view", &pc, &hide).await;
+    assert_eq!(status, 200);
+    assert_eq!(off().await, (404, json!("brief_off")));
 }
 
 #[tokio::test]
