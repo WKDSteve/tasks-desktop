@@ -81,12 +81,12 @@
   }
 
   // takt, the player of the family, on the PC of the hub: offered for a film while it is installed there (it takes no
-  // sound alone). A page without a hub and a paired phone get no answer, so no button.
+  // sound alone). A paired phone gets no answer, so no button; the web variant has no hub and is built without it.
   let takt = $state(false);
   $effect(() => {
     const wanted = file;
     takt = false;
-    if (wanted === null || isSound(wanted)) return;
+    if (import.meta.env.MODE === 'web' || wanted === null || isSound(wanted)) return;
     const stop = new AbortController();
     untrack(
       () =>
@@ -316,7 +316,7 @@
   float={floating}
   floatParams={{ kind: 'recording', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
 >
-  {#if takt}
+  {#if import.meta.env.MODE !== 'web' && takt}
     <button type="button" class="edit" data-video-takt onclick={(event) => void openInTakt(event)}>{t('recording.takt')}</button>
   {/if}
   {#if !app.readOnly && draft && draftKey !== null}

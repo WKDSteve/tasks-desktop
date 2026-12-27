@@ -571,14 +571,9 @@ machine. A session can therefore enter any local folder: what that gives is that
 the PC, never its content to the page. A paired phone reaches none of the routes (`not_for_devices`). Tests:
 `open_file::a_link_of_a_learning_point_opens_its_pdf_below_an_entered_folder`, `reading::tests`.
 
-## Opening a recording in takt (`GET` and `POST /api/tasks/takt`)
+## takt (`/api/tasks/takt`)
 
-A session of the PC lets the hub start takt, the video player, with one recording. `GET` answers only whether takt is
-there. `POST` names the container (`kind`, `id`), a plain path below its `assets/` (`file`) and the position in whole
-milliseconds (`at_ms`, up to 99:59:59.999); any other field or form is refused. The hub resolves the file with the checks
-of the player (inside `assets/`, also once links are resolved) and hands it to appkit's brick, which accepts only a video
-on this machine and starts takt with each argument on its own, without a shell, the file behind `--`. takt is looked for
-only in its own install folder. A paired phone does not reach either method.
+PC only. A film below `assets/`, checked as the player checks it, goes to takt without a shell.
 
 ## The state of the engine and its new start (`GET` and `POST /api/tasks/control`)
 
@@ -855,13 +850,9 @@ old vault said of an area of the same name. What a page may do here is what a pe
 may do: a page that is paired could point the hub at any folder, so adding is a deliberate step with a confirmation, and an
 error never holds a path (the terminal of whoever runs the hub gets the reason).
 
-## Opening a conflict copy of a sync service (`POST /api/tasks/check_open`)
+## Conflict copies (`/api/tasks/check_open`)
 
-A vault inside the folder of a sync service gets conflict copies. The engine counts none of them as a task and names each
-in its check (`sync-conflict`). The page offers to open such a copy in the editor, and the route takes nothing but that:
-the `file` must be one the last finished check of this vault named in a `sync-conflict` finding, and it is checked again
-to be a plain file inside the vault before the editor gets it as its one argument. A paired phone is refused (403). The
-hub never merges, renames or removes a copy.
+PC only. Opens a copy the last check named (`sync-conflict`) in the editor, nothing else.
 
 ## The check as a job (`POST` and `GET /api/tasks/check`)
 

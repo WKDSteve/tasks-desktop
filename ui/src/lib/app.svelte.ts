@@ -3040,6 +3040,7 @@ export class App {
 
   /** Whether takt can open a recording: asked anew each time, as takt may be installed meanwhile. */
   async taktAvailable(signal?: AbortSignal): Promise<boolean> {
+    if (import.meta.env.MODE === 'web') return false;
     try {
       return (await this.env.hub.taktAvailable(signal)).available === true;
     } catch {
@@ -3049,6 +3050,7 @@ export class App {
 
   /** Opens the recording in takt; false (and it says why) when the hub did not. */
   async openInTakt(kind: AssetOwner, id: string, file: string, atMs: number): Promise<boolean> {
+    if (import.meta.env.MODE === 'web') return false;
     try {
       await this.env.hub.openInTakt(kind, id, file, atMs);
       return true;
@@ -5778,6 +5780,7 @@ export class App {
 
   /** Open a conflict copy the last check found in Neovim: the person compares and deletes, the page does neither. */
   async openFinding(file: string): Promise<void> {
+    if (import.meta.env.MODE === 'web') return;
     try {
       await this.env.hub.openFinding(file);
       this.say('ok', 'editor.opened');

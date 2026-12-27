@@ -1246,7 +1246,7 @@ const en = {
   'write.renumbered': '{n} files written, the order is renumbered there.',
   'vault.switch.saving': 'An entry of a list is not saved yet (see the entry): it is being saved now, or it waits for you. Try again in a moment.',
   'recording.chapters.other_vault': 'Another vault is read by now: these chapters were not written. They are kept for the vault {vault}.',
-  'recording.takt.failed': 'takt did not open the recording: {why}',
+  'recording.takt.failed': 'takt: {why}',
   'vault.switch.chapters': 'Typed chapters of a recording are not saved (see the line at the top of the page, or the player). Save or discard them first, then switch the vault.',
   'vault.switch.unsaved': 'An entry of a list has changes that could not be saved (see the entry). Settle them first, then switch the vault.',
   'write.busy': 'Still saving - try again in a moment.',
