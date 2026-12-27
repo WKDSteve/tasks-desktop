@@ -1,0 +1,144 @@
+// @vitest-environment jsdom
+// The views beyond the finished lists that follow the chosen machine: the period of the statistics, the finished column
+// of the areas, the timeline of what happened and the task calendar. What the engine cannot narrow is not shown as if it
+// were, and the page says which pages do not follow.
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { activityOf, activityRow, make, snapshot } from '../lib/appDouble';
+import type { ActivityQuery } from '../lib/api';
+import { task } from '../lib/fixtures';
+import MachineNotice from './MachineNotice.svelte';
+import StatsActivity from './StatsActivity.svelte';
+import StatsView from './StatsView.svelte';
+import TaskCalendarView from './TaskCalendarView.svelte';
+import TimelineView from './TimelineView.svelte';
+
+let mounted: ReturnType<typeof mount>[] = [];
+let made: ReturnType<typeof make> | undefined;
+
+Element.prototype.scrollIntoView ??= function () {};
+// jsdom has no layout: the time travel of the timeline watches its width
+globalThis.ResizeObserver ??= class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+};
+
+afterEach(() => {
+  for (const component of mounted) void unmount(component);
+  mounted = [];
+  made?.app.stop();
+  made = undefined;
+  document.body.replaceChildren();
+});
+
+const sum = { finished: 1, by_finish: 1, closed: 1, days: [], areas: [], claims: [] };
+const none = { kind: 'tasks.finished', items: [], total: 0, offset: 0, limit: 100, undated: 0, incomplete: [], stats: { effort_days: 0, without_effort: 0, by_area: [], by_kind: [], by_prio: [], by_month: [], by_week: [] } };
+
+async function start(machine = 'box-a') {
+  const m = make({ token: 't', now: Date.parse('2026-11-12T12:00:00') });
+  made = m;
+  m.hub.capabilities = [...(m.hub.capabilities ?? []), 'finished', 'machines', 'activity', 'activity_sessions', 'activity_commits'];
+  m.hub.doc = snapshot([task('pub/alpha', { status: 'open' })]);
+  m.hub.machinesDoc = { machines: [{ ...sum, name: 'box-a' }], unknown: sum, total: 2 };
+  m.hub.finishedDoc = none;
+  m.hub.activityDoc = (query: ActivityQuery) =>
+    query.by === 'session'
+      ? { ...activityOf(query, []), sessions: [], gap: 60, total: { ...activityOf(query, []).total, commits: 7 } }
+      : activityOf(query, [activityRow(query.since ?? '', 2, 3, query.until)]);
+  await m.app.start(null);
+  m.app.setMachine(machine);
+  return m;
+}
+
+function draw(component: unknown, app: unknown): HTMLElement {
+  const root = document.createElement('div');
+  document.body.append(root);
+  mounted.push(mount(component as typeof MachineNotice, { target: root, props: { app: app as never } }));
+  flushSync();
+  return root;
+}
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 6; i += 1) {
+    await tick();
+    await Promise.resolve();
+    flushSync();
+  }
+}
+
+const figures = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-activity-figure]')].map((el) => el.dataset.activityFigure);
+
+describe('the period of the statistics with a machine chosen', () => {
+  it('asks for the finished tasks of it, not for its sessions, and drops the figures that mix', async () => {
+    const m = await start();
+    const root = draw(StatsActivity, m.app);
+    await vi.waitFor(() => expect(figures(root)).toContain('finished'));
+    const counted = m.hub.activityCalls.filter((q) => q.by !== 'session');
+    expect(counted.length).toBeGreaterThan(0);
+    expect(counted.every((q) => q.machine?.[0] === 'box-a')).toBe(true);
+    expect(m.hub.activityCalls.filter((q) => q.by === 'session').some((q) => q.machine !== undefined)).toBe(false);
+    expect(figures(root)).toEqual(['created', 'finished', 'effort', 'lead']);
+    expect(root.querySelector('[data-activity-machine]')?.textContent).toContain('box-a');
+  });
+
+  it('shows every figure and says nothing for all machines', async () => {
+    const m = await start('');
+    const root = draw(StatsActivity, m.app);
+    await vi.waitFor(() => expect(figures(root)).toContain('balance'));
+    expect(figures(root)).toContain('commits');
+    expect(m.hub.activityCalls.some((q) => q.machine !== undefined)).toBe(false);
+    expect(root.querySelector('[data-activity-machine]')).toBeNull();
+  });
+});
+
+describe('the other views of the finished tasks with a machine chosen', () => {
+  const asked = () => made!.hub.finishedQueries.filter((q) => q.since !== undefined);
+
+  it('narrows the finished column of the areas and offers the choice there', async () => {
+    const m = await start();
+    m.app.setView('stats');
+    const root = draw(StatsView, m.app);
+    await vi.waitFor(() => expect(asked().some((q) => q.limit === 1)).toBe(true));
+    expect(asked().filter((q) => q.limit === 1).every((q) => q.machine?.[0] === 'box-a')).toBe(true);
+    await vi.waitFor(() => expect(root.querySelector('.machine-filter')).not.toBeNull());
+  });
+
+  it('narrows the task calendar and offers the choice there', async () => {
+    const m = await start();
+    const root = draw(TaskCalendarView, m.app);
+    await vi.waitFor(() => expect(asked().length).toBeGreaterThan(0));
+    expect(asked().every((q) => q.machine?.[0] === 'box-a')).toBe(true);
+    await vi.waitFor(() => expect(root.querySelector('.machine-filter')).not.toBeNull());
+  });
+
+  it('narrows the timeline of what happened, and the notice knows it is shown', async () => {
+    const m = await start();
+    m.app.setView('timeline');
+    const notice = draw(MachineNotice, m.app);
+    const root = draw(TimelineView, m.app);
+    await settle();
+    // planned: nothing there follows the choice
+    expect(notice.querySelector('.machine-notice')).not.toBeNull();
+    const mode = root.querySelector<HTMLSelectElement>('[data-timeline-mode]')!;
+    mode.value = 'actual';
+    mode.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    await vi.waitFor(() => expect(asked().length).toBeGreaterThan(0));
+    expect(asked().every((q) => q.machine?.[0] === 'box-a')).toBe(true);
+    await vi.waitFor(() => expect(root.querySelector('.machine-filter')).not.toBeNull());
+    expect(notice.querySelector('.machine-notice')).toBeNull();
+  });
+
+  it('keeps the notice on the pages that follow nothing, and drops it on those that do', async () => {
+    const m = await start();
+    const notice = draw(MachineNotice, m.app);
+    const shown = (view: string) => {
+      m.app.setView(view as never);
+      flushSync();
+      return notice.querySelector('.machine-notice') !== null;
+    };
+    expect([shown('statsfigures'), shown('board')]).toEqual([true, true]);
+    expect([shown('stats'), shown('statshistory'), shown('statsareas'), shown('taskcalendar')]).toEqual([false, false, false, false]);
+  });
+});

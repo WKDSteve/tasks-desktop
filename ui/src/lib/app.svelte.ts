@@ -829,6 +829,8 @@ export class App {
   finishedPrefs = $state<FinishedPrefs>(parsePrefs(null));
   /** The machine the finished tasks are narrowed to (machineChoice.ts), '' for all. */
   machine = $state('');
+  /** The timeline draws the finished tasks right now (its mode "actual"): it then follows the machine chosen. */
+  timelineActual = $state(false);
   /** What the task calendar shows (date field, period, finished tasks or not), kept between visits. */
   taskCalendarPrefs = $state<TaskCalendarPrefs>(parseCalendarPrefs(null));
   /** What Worktime shows at once (a week, a month, a year), kept between visits. */

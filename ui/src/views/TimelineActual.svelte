@@ -15,6 +15,7 @@
   import { markHidden } from '../lib/text';
   import { clip, DAY_WIDTH, DAYS_BEFORE, daysBetween, rangeOf, ticksOf, type TimelineGrouping, type TimelineZoom } from '../lib/timeline';
   import TimeTravel from './TimeTravel.svelte';
+  import Lazy from './Lazy.svelte';
   import { ACTUAL_SPANS, ACTUAL_STARTS, actualBars, actualRows, type ActualBar, type ActualSpan, type ActualStart } from '../lib/timelineActual';
 
   let { app, zoom, grouping }: { app: App; zoom: TimelineZoom; grouping: TimelineGrouping } = $props();
@@ -48,12 +49,17 @@
     }
     const abort = new AbortController();
     loading = true;
-    void readFinished((q, signal) => app.finished(q, signal), { since, until, ...(area ? { area } : {}) }, abort.signal).then((got) => {
+    void readFinished((q, signal) => app.finished(q, signal), { since, until, ...(area ? { area } : {}), ...app.machineScope() }, abort.signal).then((got) => {
       if (abort.signal.aborted) return;
       read = got;
       loading = false;
     });
     return () => abort.abort();
+  });
+  // The page follows the chosen machine while this is drawn (MachineNotice).
+  $effect(() => {
+    app.timelineActual = true;
+    return () => (app.timelineActual = false);
   });
   const narrowed = $derived(filterFinished(read?.items ?? [], app.filter, dated));
   const placed = $derived(actualBars(app.shown, narrowed.items, span, app.today, start));
@@ -122,6 +128,9 @@
 <svelte:window bind:innerWidth={pageWidth} />
 
 <div class="actual" bind:this={root} data-timeline-actual>
+  {#if app.can('finished')}
+    <Lazy {app} words={false} load={() => import('./MachineFilter.svelte')} extra={{ note: 'machines.finished_only' as const }} />
+  {/if}
   <div class="tools">
     <label data-hint={t('hint.form.timeline.actual_span')}>
       <span>{t('timeline.actual.span')}</span>

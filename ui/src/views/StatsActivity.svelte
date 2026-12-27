@@ -13,6 +13,7 @@
   import type { ProbePoint } from '../lib/dayProbe';
   import { narrows } from '../lib/filter';
   import { translate, type Key } from '../lib/i18n';
+  import { machinesText } from '../lib/machinesTexts';
   import { markHidden } from '../lib/text';
   import { decimalText } from '../lib/numbers';
   import { activityAsk, barsOf, commitsOf, figuresOf, GAPS, sessionRows, type ActivityPrefs, type FigureValue, type SessionRow } from '../lib/statsActivity';
@@ -37,6 +38,9 @@
   const ask = $derived(activityAsk(period, app.today));
   const days = $derived(ask.now);
   const rangeText = $derived(days.since === days.until ? days.since : `${days.since} – ${days.until}`);
+  // With a machine chosen the engine counts its finished tasks only (no session, no commit of the vault names one), and
+  // the balance stays that of all machines: what would mix both is not shown.
+  const machine = $derived(app.machineScope().machine?.[0] ?? '');
   const away = $derived(!holdsDay(period, app.today));
   const withSessions = $derived(app.can('activity_sessions'));
   // The sessions take the commits of the repos of the tiles too, where the engine can: not with an area, which would
@@ -90,7 +94,7 @@
   let loading = $state(false);
   let retries = $state(0);
   // what the answers are for; the state of the vault is a reason to ask again, not a part of what is shown
-  const shownKey = $derived(`${days.since}|${days.until}|${ask.before?.since ?? ''}|${ask.before?.until ?? ''}|${ask.by}|${area ?? ''}|${withSessions ? prefs.gap : ''}`);
+  const shownKey = $derived(`${days.since}|${days.until}|${ask.before?.since ?? ''}|${ask.before?.until ?? ''}|${ask.by}|${area ?? ''}|${withSessions ? prefs.gap : ''}|${machine}`);
   const askKey = $derived(`${shownKey}|${app.snapshot?.rev ?? ''}|${withRepos}|${out}`);
 
   // Three questions for one choice, each answered on its own: the figures of the period, the sum they are compared
@@ -105,17 +109,19 @@
     const { now, before, by } = untrack(() => ask);
     const name = untrack(() => area);
     const scope = name !== undefined ? { area: name } : {};
+    const on = untrack(() => app.machineScope());
     const gap = untrack(() => prefs.gap);
     const sessions = untrack(() => withSessions);
     // the commits of the period come with its sessions; those it is compared with have to be asked for
     const commits = sessions && untrack(() => app.can('activity_commits'));
     const extra = untrack(() => (withRepos ? { repos: 1 as const, ...(out !== '' ? { out } : {}) } : null));
+    const mixed = on.machine !== undefined;
     loading = true;
     void Promise.allSettled([
-      app.activity({ ...scope, since: now.since, until: now.until, by }, abort.signal),
+      app.activity({ ...scope, ...on, since: now.since, until: now.until, by }, abort.signal),
       // of what it is compared with only the sum is shown: by week keeps the answer short
       // with the repos, the commits it is compared with have to count them too: by session, whose sum is the same
-      before === null ? Promise.resolve(null) : app.activity({ ...scope, since: before.since, until: before.until, ...(extra ? { by: 'session' as const, gap, ...extra } : { by: 'week' as const, ...(commits ? { commits: 1 as const } : {}) }) }, abort.signal),
+      before === null ? Promise.resolve(null) : app.activity({ ...scope, ...on, since: before.since, until: before.until, ...(extra && !mixed ? { by: 'session' as const, gap, ...extra } : { by: 'week' as const, ...(commits ? { commits: 1 as const } : {}) }) }, abort.signal),
       sessions ? app.activity({ ...scope, since: now.since, until: now.until, by: 'session', gap, ...extra }, abort.signal) : Promise.resolve(null),
     ]).then(([nowDoc, beforeDoc, sessionDoc]) => {
       if (abort.signal.aborted) return;
@@ -140,7 +146,13 @@
   const read = $derived(answer !== null && answer.key === shownKey ? answer : null);
 
   // ── the figures ──────────────────────────────────────────────────────────────────────────────────────────────────
-  const figures = $derived(read === null ? [] : figuresOf(read.now.total, read.before?.total ?? null, commitsOf(read.sessions, read.before)));
+  const figures = $derived(
+    read === null
+      ? []
+      : figuresOf(read.now.total, read.before?.total ?? null, machine === '' ? commitsOf(read.sessions, read.before) : null).filter(
+          (f) => machine === '' || (f.figure !== 'balance' && f.figure !== 'ratio'),
+        ),
+  );
   const whole2 = (n: number): string => decimalText(app.lang, Math.round(n * 100) / 100);
   const signed = (n: number): string => (n > 0 ? `+${whole2(n)}` : n < 0 ? `−${whole2(-n)}` : '±0');
 
@@ -216,8 +228,8 @@
         key: bar.start,
         at: (i + 0.5) / all.length,
         head: barHead(bar.start, bar.end),
-        total: signed(bar.finished - bar.created),
-        totalName: w('f.balance'),
+        total: machine === '' ? signed(bar.finished - bar.created) : String(bar.finished),
+        totalName: w(machine === '' ? 'f.balance' : 'f.finished'),
         lines: [
           { name: w('f.finished'), value: String(bar.finished), swatch: 'up' },
           { name: w('f.created'), value: String(bar.created), swatch: 'down' },
@@ -241,7 +253,7 @@
     ];
     if (sessions.length > 0) {
       out.push({
-        title: w('sessions'),
+        title: machine === '' ? w('sessions') : `${w('sessions')} (${machinesText(app.lang, 'machines.all')})`,
         headers: [w('col.day'), w('col.time'), w('col.duration'), w('col.commits'), w('col.created'), w('col.finished'), w('col.balance')],
         rows: sessions.map((s) => [s.day, timeText(s), durationText(s), String(s.commits), String(s.created), String(s.finished), signed(s.balance)]),
       });
@@ -344,6 +356,9 @@
         {/if}
       </div>
       <div class="muted" role="status">{loading && read === null ? t('state.loading') : ''}</div>
+      {#if machine !== ''}
+        <p class="note" data-activity-machine>{machinesText(app.lang, 'machines.activity', { name: markHidden(machine) })}</p>
+      {/if}
       {#if whole}
         <p class="note" data-activity-whole>{w('whole')}</p>
       {:else if narrowed}

@@ -3,18 +3,21 @@
   // machines and must not be read as those of the chosen one.
   import type { App } from '../lib/app.svelte';
   import { ALL_MACHINES, NO_MACHINE } from '../lib/machineChoice';
+  import { pageNarrows } from '../lib/machineNarrows';
   import { machinesText } from '../lib/machinesTexts';
   import { markHidden } from '../lib/text';
 
   let { app }: { app: App } = $props();
 
-  // Whether the page shows the choice itself (or each machine): the finished view and the page of the machines, the list
-  // while the finished tasks are shown below it, Today while its tile with the choice is shown.
   const narrows = $derived(
-    app.view === 'done' ||
-      app.view === 'machines' ||
-      (app.view === 'list' && app.showFinished && app.can('finished')) ||
-      (app.view === 'today' && !app.hiddenTiles.includes('daily')),
+    pageNarrows({
+      view: app.view,
+      showFinished: app.showFinished,
+      hiddenTiles: app.hiddenTiles,
+      calendarFinished: app.taskCalendarPrefs.finished,
+      timelineActual: app.timelineActual,
+      can: (capability) => app.can(capability),
+    }),
   );
   const name = $derived(app.machine === NO_MACHINE ? machinesText(app.lang, 'machines.unknown') : markHidden(app.machine));
 </script>

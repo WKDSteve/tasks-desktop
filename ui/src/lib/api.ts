@@ -101,6 +101,8 @@ export interface ActivityQuery {
   repos?: 1;
   /** With `repos`: the repos the person left out, their ids with dots between them. */
   out?: string;
+  /** Only the finished tasks of these machines are counted; not with `by=session` (capability `machines`). */
+  machine?: readonly string[];
 }
 
 /** What `finished` is asked for: the days, an area or a plan, a page, and the CI states (capability `finished_ci`). */

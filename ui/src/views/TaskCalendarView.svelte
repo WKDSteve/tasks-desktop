@@ -34,6 +34,7 @@
   } from '../lib/taskCalendar';
   import ViewFilter from './ViewFilter.svelte';
   import TaskIcon from './TaskIcon.svelte';
+  import Lazy from './Lazy.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -63,7 +64,7 @@
       : null,
   );
   // Read again only when the question changes: a field without a window (an older engine) asks the same for every period.
-  const askedKey = $derived(askKey(asked, app.finishedArea));
+  const askedKey = $derived(`${askKey(asked, app.finishedArea)}|${app.machine}`);
   let read = $state<FinishedRead | null>(null);
   let loading = $state(false);
   $effect(() => {
@@ -79,7 +80,7 @@
     }
     const abort = new AbortController();
     loading = true;
-    void readFinished((q, signal) => app.finished(q, signal), { ...w, ...(area ? { area } : {}) }, abort.signal).then((got) => {
+    void readFinished((q, signal) => app.finished(q, signal), { ...w, ...(area ? { area } : {}), ...untrack(() => app.machineScope()) }, abort.signal).then((got) => {
       if (abort.signal.aborted) return;
       read = got;
       loading = false;
@@ -242,6 +243,9 @@
 
 <section class="taskcal" aria-label={t('nav.taskcalendar')} bind:this={root}>
   <ViewFilter {app} view="taskcalendar" />
+  {#if prefs.finished && app.can('finished')}
+    <Lazy {app} words={false} load={() => import('./MachineFilter.svelte')} extra={{ note: 'machines.finished_only' as const }} />
+  {/if}
   <header class="intro">
     <div class="head">
       <h2>{t('taskcal.title')}</h2>

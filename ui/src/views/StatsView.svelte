@@ -42,6 +42,8 @@
   import AreaSums from './AreaSums.svelte';
   import ViewFilter from './ViewFilter.svelte';
   import StatsActivity from './StatsActivity.svelte';
+  import Lazy from './Lazy.svelte';
+  import { statsFollow } from '../lib/machineNarrows';
   import StatsHistory from './StatsHistory.svelte';
   import StatsTiles from './StatsTiles.svelte';
 
@@ -117,7 +119,7 @@
   });
   // What was finished in the last 30 days comes from the engine too: a question of its own, asked again when the vault
   // changes. No answer: the number and the column stay away, the rest of the view stands.
-  const period = $derived(rangeOf('30', app.today, { from: '', to: '' }));
+  const period = $derived({ ...rangeOf('30', app.today, { from: '', to: '' }), ...app.machineScope() });
   let finishedDoc = $state.raw<{ area: string; count: number }[] | null>(null);
   $effect(() => {
     if (!app.can('finished')) return;
@@ -222,6 +224,9 @@
     </div>
   {/if}
 
+  {#if statsFollow(app.statsCard === null ? cardsOf(app.view) : [app.statsCard], (c) => app.can(c))}
+    <Lazy {app} words={false} load={() => import('./MachineFilter.svelte')} extra={{ note: 'machines.finished_only' as const }} />
+  {/if}
   {#if shows('chart')}
     <StatsCard {app} card="chart" title={t('stats.chart')} tables={(released) => areaTable(false, released)} areas={cardAreas} svg={legend.rows.length > 0 ? chartSvg : undefined} bind:section={chartCard}>
       <div class="bar">
