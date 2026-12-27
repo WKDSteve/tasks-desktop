@@ -4642,8 +4642,12 @@ pub(super) fn guard_rules() -> GuardRules {
     .with_device_route(crate::IDENTITY.route("reports"), Level::Read)
     .with_device_route(crate::IDENTITY.route("report"), Level::Read)
     .with_device_route(crate::IDENTITY.route("report_named_by"), Level::Read)
-    // The working order of a released area, cut (`device_cut::work_order`): read only. `reorder` is not for devices.
+    // The working order of a released area, cut (`device_cut::work_order`). A task is moved in it through `ops`
+    // (`reorder` with the basis `work_order`, level `change`).
     .with_device_route(crate::IDENTITY.route("work_order"), Level::Read)
+    // What AI sessions decided by themselves in the released areas, cut (`device_cut::decisions`); a phone answers one
+    // through `ops` (`decision_answer`, level `change`) with an option that is there, never with text of its own.
+    .with_device_route(crate::IDENTITY.route("decisions"), Level::Read)
     // The milestone a notice `milestone` names, of a released area, cut (`device_cut::milestone`).
     .with_device_route(crate::IDENTITY.route("milestone"), Level::Read)
     // The page Lernen of the phone: the next steps and the series of the released areas (`learn::read_for`).
@@ -4656,15 +4660,16 @@ pub(super) fn guard_rules() -> GuardRules {
 }
 
 /// The level a device needs for one operation of `ops`; `None`: the operation is not for devices at all. Only what
-/// tasks-mobile sends: a new task and the answer to a question create, a status and finishing a task change. The rest
-/// stays on the PC: `attach` reads the clipboard of this machine, the others (plans, projects, views, order, moving a
-/// task to another area, the text of a task) the phone page does not offer.
+/// tasks-mobile sends: a new task and the answer to a question create; a status, finishing a task, moving a task in the
+/// working order of its area and picking an answer to a decision change. The rest stays on the PC: `attach` reads the
+/// clipboard of this machine, the others (plans, projects, views, the order of the plan, moving a task to another area,
+/// the text of a task) the phone page does not offer.
 pub(super) fn device_op_level(op: &str) -> Option<Level> {
     match op {
         "new" | "answer" | "contact_new" | "entry_add" => Some(Level::Create),
         // A participant ticked present: only where the people of the meeting may reach the phone (`device_refusal`).
         "set" | "done" | "node_set" | "meeting_capture" | "meeting_attend" | "contact_set"
-        | "entry_set" => Some(Level::Change),
+        | "entry_set" | "reorder" | "decision_answer" => Some(Level::Change),
         _ => None,
     }
 }
@@ -4693,6 +4698,10 @@ pub(super) fn device_op_fields(op: &str) -> &'static [&'static str] {
         // A contact written on the phone: only where the data of the contacts is released (`device_refusal`).
         "contact_new" => &["op", "area", "name", "fields"],
         "contact_set" => &["op", "id", "patch", "if_match"],
+        // A task moved in the working order of its area (`device_reorder`).
+        "reorder" => &["op", "id", "before", "after", "basis", "area", "if_match"],
+        // An answer picked for a decision of a session (`device_choice`): no `follow`, the title of a task.
+        "decision_answer" => &["op", "id", "choice", "if_match"],
         // An entry of a list written on the phone (`device_cut::lists`, where the class of its list is judged).
         "entry_add" | "entry_set" => device_cut::lists::op_fields(op),
         _ => &[],
@@ -4726,6 +4735,12 @@ pub(super) fn device_op_shape(op: &serde_json::Value) -> bool {
     // A contact: the name and the fields of the form, nothing else (no `type`, no id by hand).
     if device_cut::lists::is_entry_op(name) {
         return device_cut::lists::op_shape(map);
+    }
+    if name == "reorder" {
+        return device_reorder(map);
+    }
+    if name == "decision_answer" {
+        return device_choice(map);
     }
     if name == "contact_set" {
         return map
@@ -4765,6 +4780,41 @@ pub(super) fn device_op_shape(op: &serde_json::Value) -> bool {
                     .keys()
                     .all(|k| DEVICE_PATCH_FIELDS.contains(&k.as_str()))
         })
+}
+
+/// A `reorder` of a phone: in the working order of one area only (the basis `work_order`), the task and its neighbours of
+/// that area, so that nothing of another area is moved or numbered; `if_match` is the version the phone read. The order
+/// of the plan, over the whole vault, is not for a phone. Whether the area is released is judged by the id of the task
+/// (`device_refusal`).
+fn device_reorder(map: &serde_json::Map<String, serde_json::Value>) -> bool {
+    let text = |key: &str| map.get(key).and_then(serde_json::Value::as_str);
+    let Some(area) = text("area") else {
+        return false;
+    };
+    let of_area = |id: &str| id.split_once('/').is_some_and(|(a, _)| a == area);
+    text("basis") == Some("work_order")
+        && text("if_match").is_some()
+        && text("id").is_some_and(of_area)
+        && ["before", "after"]
+            .iter()
+            .all(|key| !map.contains_key(*key) || text(key).is_some_and(of_area))
+}
+
+/// A `decision_answer` of a phone: exactly one of "as the session chose" (`{"ok": true}`) and one of the options that are
+/// there (`{"option": n}`; the engine refuses one that is not). No `other` and no `text`: a phone writes no words of its
+/// own into a decision. `if_match` is the version it read.
+fn device_choice(map: &serde_json::Map<String, serde_json::Value>) -> bool {
+    let Some(choice) = map.get("choice").and_then(serde_json::Value::as_object) else {
+        return false;
+    };
+    map.get("if_match")
+        .is_some_and(serde_json::Value::is_string)
+        && choice.len() == 1
+        && (choice.get("ok").and_then(serde_json::Value::as_bool) == Some(true)
+            || choice
+                .get("option")
+                .and_then(serde_json::Value::as_u64)
+                .is_some_and(|n| n >= 1))
 }
 
 /// The entry of a `meeting_capture` of a phone: a line of text (`text`, `task`, `decision`, `question`; its text and a
@@ -5371,5 +5421,67 @@ mod named_by_limit_tests {
         assert!(limit.is_some());
         assert_eq!(limit, rules.long_limit("/api/tasks/finished"));
         assert_eq!(rules.long_limit("/api/tasks/report"), None);
+    }
+}
+
+#[cfg(test)]
+mod phone_order_and_decision_ops {
+    use super::{device_op_level, device_op_shape, Level};
+    use serde_json::{json, Value};
+
+    #[test]
+    fn a_phone_moves_a_task_only_in_the_working_order_of_its_own_area() {
+        assert_eq!(device_op_level("reorder"), Some(Level::Change));
+        let good = json!({ "op": "reorder", "id": "a/x", "before": "a/y", "basis": "work_order",
+            "area": "a", "if_match": "e" });
+        assert!(device_op_shape(&good));
+        let with = |key: &str, value: Value| {
+            let mut op = good.clone();
+            op[key] = value;
+            op
+        };
+        for bad in [
+            with("basis", json!("plan")),
+            with("basis", Value::Null),
+            // another area (an area group, a private area) than the one of the task: it would number its tasks
+            with("area", json!("b")),
+            with("area", Value::Null),
+            with("id", json!("b/x")),
+            with("before", json!("b/y")),
+            with("after", json!("b/y")),
+            with("before", json!(1)),
+            with("if_match", Value::Null),
+            with("group", json!("doing|1")),
+        ] {
+            assert!(!device_op_shape(&bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_phone_picks_an_answer_that_is_there_and_writes_no_words() {
+        assert_eq!(device_op_level("decision_answer"), Some(Level::Change));
+        let of = |choice: Value| json!({ "op": "decision_answer", "id": "a/dec/x", "choice": choice, "if_match": "e" });
+        for good in [json!({ "ok": true }), json!({ "option": 2 })] {
+            assert!(device_op_shape(&of(good.clone())), "{good}");
+        }
+        for bad in [
+            json!({ "other": "my own words" }),
+            json!({ "option": 1, "text": "and why" }),
+            json!({ "ok": true, "option": 1 }),
+            json!({ "ok": false }),
+            json!({ "option": 0 }),
+            json!({ "option": -1 }),
+            json!({ "option": "1" }),
+            json!({}),
+            json!("ok"),
+        ] {
+            assert!(!device_op_shape(&of(bad.clone())), "{bad}");
+        }
+        let mut follow = of(json!({ "option": 2 }));
+        follow["follow"] = json!("A title of the phone");
+        assert!(!device_op_shape(&follow), "no title of a task");
+        let mut unread = of(json!({ "ok": true }));
+        unread.as_object_mut().unwrap().remove("if_match");
+        assert!(!device_op_shape(&unread), "the version that was read");
     }
 }

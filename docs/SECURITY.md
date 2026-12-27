@@ -1698,9 +1698,27 @@ asks for one `public` or `internal` area and the variant, nothing else (`400`); 
 asked. It gets the answer cut (`device_cut::work_order`): of the ordered tasks the id and what decided the place, of a task
 that cannot be started the id and the code of the reason. The engine's words of such a task name what it waits for, so they
 stay on the PC; `waits_for` keeps the ids of released areas, `hidden` says that there is another. A place whose words hold a
-`/` comes without them. `partial` says that a file could not be read, not which. Moving a task (`reorder` of `ops`) is
-refused for a phone (`403 not_for_devices`). Tested in `devices.rs`,
-`a_phone_reads_the_working_order_of_a_released_area_and_moves_nothing`.
+`/` comes without them. `partial` says that a file could not be read, not which. Tested in `devices.rs`,
+`a_phone_reads_the_working_order_of_a_released_area_cut`.
+
+A phone at `change` may move a task in it (`reorder` of `ops`; allowed 2026-12-27), only with the basis `work_order`, an
+`area`, the task and its neighbours (`before`, `after`) of that very area and `if_match` (`device_reorder`): the engine
+numbers the tasks of the list it moves in, so nothing of another area, and none of an area group, is written. The order
+of the plan stays on the PC. The answer says how many files the move writes (`writes`); the way back is the inverse
+move, not the `set` of the old numbers (a phone may not set `order`).
+
+## Decisions of AI sessions for a phone (`GET /api/tasks/decisions`, `decision_answer`)
+
+Allowed 2026-12-27. A paired phone (route released at `read`) reads the decisions of `public` and `internal` areas, cut
+(`device_cut::decisions`): the question, the options and why as the session wrote them, never who made it (`by`), the
+machine (`host`), the file or the references; `task` and `follow` only of released areas; the counts over the released
+areas alone. Asking for another area is `404`. At `change` it answers one (`decision_answer` of `ops`) with exactly one
+of `{"ok": true}` or `{"option": n}` and `if_match` (`device_choice`): no free text (`other`, `text`) and no `follow`,
+refused by the hub, not only by the page; an option that is not there and an old version are the engine's
+`invalid_argument` and `conflict`. An answer that differs from what the session chose leaves a follow-up in the same
+way as on the PC (a note on the task it names, else a new task, in the engine's own words). The answer can be picked
+again. Tested in `real_lists.rs`, `a_phone_reads_and_answers_decisions_and_moves_a_task_in_the_working_order`, and the
+`phone_order_and_decision_ops` tests of `routes.rs`.
 
 ## Files of a report (`GET /api/tasks/report_file`, `POST /api/tasks/report_file_reveal`)
 

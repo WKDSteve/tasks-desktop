@@ -654,6 +654,64 @@ pub(crate) fn work_order(classes: &AreaPolicy, doc: &Value) -> Value {
     Value::Object(out)
 }
 
+/// What a decision says to a phone. Not the session that made it (`by`), the machine (`host`), the file or the refs.
+const DECISION_FIELDS: &[&str] = &[
+    "id",
+    "area",
+    "title",
+    "decided",
+    "weight",
+    "reversible",
+    "status",
+    "why",
+    "question",
+    "options",
+    "answer",
+    "answered",
+    "etag",
+];
+
+/// `tasks.decisions` for a phone: the decisions of released areas, each with its question and options as the session
+/// wrote them, the task it is about and the one an answer left only when they are of released areas. The counts are those
+/// of the released areas, so that they tell nothing of another.
+pub(crate) fn decisions(classes: &AreaPolicy, doc: &Value) -> Value {
+    let items: Vec<Value> = doc["items"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter(|d| {
+            d["id"].as_str().is_some_and(|id| released_id(classes, id))
+                && d["area"].as_str().is_some_and(|a| released(classes, a))
+        })
+        .map(|d| {
+            let mut entry = copy(d, DECISION_FIELDS);
+            for field in ["task", "follow"] {
+                if let Some(id) = d[field].as_str().filter(|id| released_id(classes, id)) {
+                    entry.insert(field.to_owned(), Value::from(id));
+                }
+            }
+            Value::Object(entry)
+        })
+        .collect();
+    let by_area: Map<String, Value> = doc["open_by_area"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(area, _)| released(classes, area))
+        .map(|(area, count)| (area.clone(), count.clone()))
+        .collect();
+    let open: u64 = by_area.values().filter_map(Value::as_u64).sum();
+    let mut out = copy(doc, HEAD_FIELDS);
+    out.insert("items".to_owned(), Value::Array(items));
+    out.insert("open_count".to_owned(), Value::from(open));
+    out.insert("open_by_area".to_owned(), Value::Object(by_area));
+    let partial = doc["incomplete"]
+        .as_array()
+        .is_some_and(|list| !list.is_empty());
+    out.insert("partial".to_owned(), Value::Bool(partial));
+    Value::Object(out)
+}
+
 /// `tasks.report` for a phone, or `None` (the hub answers `not_found`) when it is not of a released area. Of its table
 /// of references only the tasks and reports of released areas: the table names ids of every area, and says of each that
 /// it exists. A file, a rule or a commit leads nowhere on a phone. The text is the report's own, as the text of a task.
@@ -775,6 +833,8 @@ const RESULT_FIELDS: &[&str] = &[
     "etag_after",
     "to",
     "steps_ticked",
+    // how many files a `reorder` writes (or would write): a count, the phone names it before it moves many
+    "writes",
 ];
 
 /// `tasks.result` (of `ops`, of an upload) for a phone: each entry with its own fields, the ids it names only of
@@ -1783,6 +1843,33 @@ mod tests {
     use crate::classes::{Class, Entry};
     use serde_json::json;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn a_phone_reads_the_decisions_of_released_areas_without_who_and_where() {
+        let decision = |area: &str, n: u32| {
+            json!({ "id": format!("{area}/dec/d{n}"), "area": area, "title": "T", "question": "Q",
+                "options": [{ "n": 1, "text": "a", "ai": true, "chosen": false }], "status": "open",
+                "etag": "e", "by": "a chat", "host": "A-PC", "file": "x.md", "refs": ["secret/x"],
+                "task": "secret/t", "follow": "open/f" })
+        };
+        let doc = json!({ "schema": 1, "kind": "tasks.decisions",
+            "items": [decision("open", 1), decision("secret", 2)],
+            "open_count": 5, "open_by_area": { "open": 1, "secret": 4 }, "incomplete": [] });
+        let cut = decisions(&classes(), &doc);
+        assert_eq!(cut["items"].as_array().unwrap().len(), 1, "{cut}");
+        let item = cut["items"][0].as_object().unwrap();
+        for gone in ["by", "host", "file", "refs", "task"] {
+            assert!(!item.contains_key(gone), "{gone} in {cut}");
+        }
+        assert_eq!(item["follow"], "open/f");
+        assert_eq!(item["options"][0]["text"], "a");
+        assert_eq!(
+            (&cut["open_count"], &cut["open_by_area"]),
+            (&json!(1), &json!({ "open": 1 })),
+            "the counts tell nothing of another area"
+        );
+        assert!(!cut.to_string().contains("secret"), "{cut}");
+    }
 
     fn classes() -> AreaPolicy {
         AreaPolicy::new(BTreeMap::from([

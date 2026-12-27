@@ -490,12 +490,35 @@ pub(super) async fn competences(
 }
 
 /// `GET /api/tasks/decisions?area=&since=`: what AI sessions decided by themselves (`tasks.decisions`, capability
-/// `decisions`). Not for a phone.
+/// `decisions`). A phone gets those of the released areas, cut (`device_cut::decisions`); an area it may not see is not
+/// there for it.
 pub(super) async fn decisions(
     State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
     RawQuery(query): RawQuery,
 ) -> Response {
-    read(&st, Calls::Decisions, decisions_request(query.as_deref())).await
+    let request = decisions_request(query.as_deref());
+    if !is_device(caller.as_deref()) {
+        return read(&st, Calls::Decisions, request).await;
+    }
+    let request = match request {
+        Ok(r) => r,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
+    };
+    if request["area"]
+        .as_str()
+        .is_some_and(|area| !device_cut::released(&st.rt().classes, area))
+    {
+        return not_found();
+    }
+    match ask_as(&st, true, Calls::Decisions, Some(&request)).await {
+        Ok(reply) => {
+            let doc = serde_json::from_str::<serde_json::Value>(&reply.text).unwrap_or_default();
+            let cut = device_cut::decisions(&st.rt().classes, &doc);
+            json_response(StatusCode::OK, cut.to_string(), None)
+        }
+        Err(response) => response,
+    }
 }
 
 #[cfg(test)]

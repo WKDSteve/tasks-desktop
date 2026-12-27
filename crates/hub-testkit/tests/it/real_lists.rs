@@ -684,3 +684,161 @@ async fn the_tags_of_a_line_are_the_same_from_the_phone_and_from_the_pc() {
         assert_eq!(tags, case["tags"], "{id} {case}");
     }
 }
+
+/// The three rights of a phone beside its lists (2026-12-27), against the real engine: reading the decisions of released
+/// areas, answering one with an option that is there, and moving a task in the working order of its area.
+#[tokio::test]
+async fn a_phone_reads_and_answers_decisions_and_moves_a_task_in_the_working_order() {
+    let Some((rig, vault, _dir, engine, _home, server)) = start("real-phone-rights").await else {
+        return;
+    };
+    let info = probe(engine.as_ref()).await.expect("hello");
+    for needed in ["decisions", "reorder_area", "work_order"] {
+        assert!(
+            info.capabilities.iter().any(|c| c == needed),
+            "the pinned engine has {needed}"
+        );
+    }
+    // A decision of a session in a released and in a private area, as the engine writes the file (no page makes one).
+    for area in ["lib.nvim", "cascade.nvim"] {
+        let folder = vault.join(area).join("ROADMAP").join("decisions");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("2026-12-27_which-way.md"), "---\ntitle: Which way\ndecided: 2026-12-27T10:00:00+01:00\nby: a-session\nchosen: 1\nweight: normal\nreversible: true\nstatus: open\n---\n\n## Kontext\n\nShorter.\n\n## Offene Fragen\n\n### Which way? [q1]\n\n- [ ] Left\n- [ ] Right\n").unwrap();
+    }
+    let stranger = "Bearer nobody";
+    let code = |doc: &Value| doc["results"][0]["error"]["code"].clone();
+    let answer = |id: &str, choice: Value, etag: &str| json!({ "op": "decision_answer", "id": id, "choice": choice, "if_match": etag });
+
+    // -- reading
+    let (status, doc) = rig.call(stranger, "GET", "/api/tasks/decisions", "").await;
+    assert_eq!(status, 401, "without a pairing: {doc}");
+    let (status, doc) = rig.phone_get("/api/tasks/decisions").await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(
+        (doc["items"].as_array().unwrap().len(), &doc["open_count"]),
+        (1, &json!(1)),
+        "the private area is not there: {doc}"
+    );
+    assert!(!doc.to_string().contains("cascade"), "{doc}");
+    let (status, _) = rig
+        .phone_get("/api/tasks/decisions?area=cascade.nvim")
+        .await;
+    assert_eq!(status, 404);
+    let id = doc["items"][0]["id"].as_str().unwrap().to_owned();
+    let first = doc["items"][0]["etag"].as_str().unwrap().to_owned();
+    let (_, all) = rig.call(&rig.pc, "GET", "/api/tasks/decisions", "").await;
+    let private = all["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["area"] == "cascade.nvim")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // -- answering
+    let body =
+        json!({ "client_op_id": "c-0", "ops": [answer(&id, json!({ "ok": true }), &first)] });
+    let (status, doc) = rig
+        .call(stranger, "POST", "/api/tasks/ops", &body.to_string())
+        .await;
+    assert_eq!(status, 401, "without a pairing: {doc}");
+    let (status, doc) = rig
+        .phone_op(answer(&id, json!({ "other": "my own way" }), &first))
+        .await;
+    assert_eq!(
+        (status, &doc["error"]["code"]),
+        (403, &json!("not_for_devices")),
+        "free text: {doc}"
+    );
+    let (status, doc) = rig
+        .phone_op(answer(&private, json!({ "ok": true }), &first))
+        .await;
+    assert_eq!(status, 404, "a decision of a private area: {doc}");
+    let (status, doc) = rig
+        .phone_op(answer(&id, json!({ "option": 9 }), &first))
+        .await;
+    assert_eq!(
+        (status, code(&doc)),
+        (200, json!("invalid_argument")),
+        "an answer that is not there: {doc}"
+    );
+    let (status, doc) = rig
+        .phone_op(answer(&id, json!({ "option": 2 }), &first))
+        .await;
+    assert_eq!(
+        (status, &doc["results"][0]["ok"]),
+        (200, &json!(true)),
+        "{doc}"
+    );
+    let second = doc["results"][0]["etag_after"].as_str().unwrap().to_owned();
+    let (_, doc) = rig
+        .phone_op(answer(&id, json!({ "option": 1 }), &first))
+        .await;
+    assert_eq!(code(&doc), json!("conflict"), "an old version: {doc}");
+    let (_, doc) = rig
+        .phone_op(answer(&id, json!({ "ok": true }), &second))
+        .await;
+    assert_eq!(
+        doc["results"][0]["ok"], true,
+        "the choice is changed: {doc}"
+    );
+    let (_, doc) = rig.phone_get("/api/tasks/decisions").await;
+    assert_eq!(doc["items"][0]["status"], "ok", "{doc}");
+
+    // -- the working order
+    for title in ["Order one", "Order two"] {
+        rig.pc_op(json!({ "op": "new", "area": "lib.nvim", "title": title }))
+            .await;
+    }
+    let order = |doc: &Value| -> Vec<String> {
+        doc["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let read = "/api/tasks/work_order?area=lib.nvim";
+    let (_, doc) = rig.phone_get(read).await;
+    let before = order(&doc);
+    let at = before
+        .iter()
+        .position(|id| id.ends_with("order-two"))
+        .unwrap();
+    let (moved, neighbour) = (before[at].clone(), before[at - 1].clone());
+    let (_, snapshot) = rig.phone_get("/api/tasks/snapshot").await;
+    let etag = snapshot["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == moved.as_str())
+        .unwrap()["etag"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let reorder = |etag: &str| {
+        json!({ "op": "reorder", "id": moved, "before": neighbour, "basis": "work_order",
+            "area": "lib.nvim", "if_match": etag })
+    };
+    let body = json!({ "client_op_id": "c-2", "ops": [reorder(&etag)] });
+    let (status, doc) = rig
+        .call(stranger, "POST", "/api/tasks/ops", &body.to_string())
+        .await;
+    assert_eq!(status, 401, "without a pairing: {doc}");
+    let (_, doc) = rig.phone_op(reorder("sha256:0000000000000000")).await;
+    assert_eq!(code(&doc), json!("conflict"), "an old version: {doc}");
+    let (status, doc) = rig.phone_op(reorder(&etag)).await;
+    assert_eq!(
+        (status, &doc["results"][0]["ok"]),
+        (200, &json!(true)),
+        "{doc}"
+    );
+    assert!(doc["results"][0]["writes"].as_u64().is_some(), "{doc}");
+    let (_, doc) = rig.phone_get(read).await;
+    let after = order(&doc);
+    let place = |id: &str| after.iter().position(|e| e == id).unwrap();
+    assert!(place(&moved) < place(&neighbour), "{before:?} -> {after:?}");
+    drop(server);
+}

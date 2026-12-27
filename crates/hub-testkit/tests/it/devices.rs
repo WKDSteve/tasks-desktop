@@ -306,7 +306,7 @@ beta.nvim/loose
 }
 
 /// The operations the phone page sends, one of each, and what they need.
-fn phone_ops() -> [(Value, &'static str); 4] {
+fn phone_ops() -> [(Value, &'static str); 6] {
     [
         (
             json!({ "op": "new", "area": "alpha.nvim", "title": "From the phone" }),
@@ -322,6 +322,16 @@ fn phone_ops() -> [(Value, &'static str); 4] {
         ),
         (
             json!({ "op": "done", "id": "alpha.nvim/t2", "confirm": "x" }),
+            "change",
+        ),
+        (
+            json!({ "op": "reorder", "id": "alpha.nvim/t2", "before": "alpha.nvim/t1",
+                "basis": "work_order", "area": "alpha.nvim", "if_match": "e" }),
+            "change",
+        ),
+        (
+            json!({ "op": "decision_answer", "id": "alpha.nvim/dec/2026-12-27_x",
+                "choice": { "option": 2 }, "if_match": "e" }),
             "change",
         ),
     ]
@@ -1046,7 +1056,7 @@ async fn a_phone_reads_the_reports_of_released_areas_without_the_references_it_m
 /// The working order reaches a phone cut: only the released area it names, no word of the engine that names a task it
 /// may not know, and no way to move a task (`reorder` writes files the phone never asked for).
 #[tokio::test]
-async fn a_phone_reads_the_working_order_of_a_released_area_and_moves_nothing() {
+async fn a_phone_reads_the_working_order_of_a_released_area_cut() {
     let _one = ONE_AT_A_TIME.lock().await;
     let r = Rig::new("workorder").await;
     r.merge(
