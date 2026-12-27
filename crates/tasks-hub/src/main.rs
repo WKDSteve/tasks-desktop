@@ -77,17 +77,20 @@ const OWN_USAGE: [(&str, &str); 11] = [
         "  tasks-desktop devices                       list the phones paired with a key of their own
   tasks-desktop devices revoke <id>           revoke one: its sessions end, it has to pair again
   tasks-desktop devices level <id> read|create|change|trigger
-  tasks-desktop devices hide-private <id>     that phone no longer sees private areas
-  tasks-desktop devices show-private <id>     it sees every area again (the default)
-  tasks-desktop phone export <file> [--without-private]
                                               what one may do (a new phone: change); its open
-                                              sessions follow at once\n",
+                                              sessions follow at once
+  tasks-desktop devices hide-private <id>     that phone no longer sees private areas
+  tasks-desktop devices show-private <id>     it sees every area again (the default)\n",
     ),
     (
         "phone",
-        "  tasks-desktop phone export <file>           write what a paired phone is given (every area, or with --without-private public and internal
-                                              areas only) as a file the phone opens, read only (no
-                                              running hub needed)\n",
+        "  tasks-desktop phone export <file> [--without-private]
+                                              write what a paired phone is given (with the option:
+                                              public and internal areas only) as a file the phone
+                                              opens, read only (no running hub needed)
+  tasks-desktop phone work-vault on|off <folder>
+                                              whether phones see every area of a vault of the work
+                                              (off: the released areas only)\n",
     ),
     (
         "time",
@@ -345,6 +348,10 @@ fn wait_for_enter() {
         let _ = std::io::stdin().lock().lines().next();
     }
 }
+
+const WORK_VAULT_WARNING: &str = "A vault of the work holds company and customer data. A phone that sees it keeps a \
+copy, and whoever has a lost or stolen phone and its lock may read it. If that is what you want for this vault:\n\
+  tasks-hub phone work-vault on <folder> --company-and-customer-data";
 
 /// `phone export <file>`, run as a task of the runtime: its worker threads have a larger stack than the main thread of
 /// Windows (1 MB), which the engine calls of the export overflow in a debug build. `run` holds only the handle.
@@ -666,6 +673,21 @@ async fn run_own(args: &[String]) -> Result<(), Failed> {
             if args.len() == 4 && args[1] == "export" && args[3] == "--without-private" =>
         {
             phone_export(&args[2], true).await?;
+        }
+        Some("phone")
+            if args.len() >= 4
+                && args[1] == "work-vault"
+                && matches!(args[2].as_str(), "on" | "off") =>
+        {
+            let open = args[2] == "on";
+            let confirmed = args.len() == 5 && args[4] == "--company-and-customer-data";
+            if open && !confirmed {
+                return Err(Failed::usage(WORK_VAULT_WARNING.to_owned()));
+            }
+            println!(
+                "{}",
+                app::phone_work_vault(std::path::Path::new(&args[3]), open)?
+            );
         }
         Some("time") if args.get(1).is_some_and(|a| a == "export") => {
             time_export(parse_time_export(&args[2..]).map_err(Failed::usage)?).await?;

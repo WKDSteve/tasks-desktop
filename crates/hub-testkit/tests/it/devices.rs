@@ -82,9 +82,15 @@ impl Rig {
         watched: bool,
     ) -> Self {
         let dir = Scratch::new(&format!("devices-{name}"));
-        let phone_view = name
-            .starts_with("sees-all")
-            .then(|| Arc::new(tasks_hub::phoneview::PhoneView::new(dir.to_path_buf())));
+        let phone_view = name.starts_with("sees-all").then(|| {
+            let path = std::env::var_os("PATH");
+            Arc::new(tasks_hub::phoneview::PhoneView::new(
+                dir.to_path_buf(),
+                Arc::new(tasks_hub::repos::status::SystemTools::on_path(
+                    path.as_deref(),
+                )),
+            ))
+        });
         let vault = dir.join("vault");
         std::fs::create_dir_all(vault.join("alpha.nvim").join("ROADMAP").join("tasks")).unwrap();
         std::fs::write(vault.join(".fake-n"), "2").unwrap();
@@ -1482,7 +1488,8 @@ async fn a_tailnet_name_needs_devices_and_a_plain_name() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_sees_every_area_until_the_pc_hides_the_private_ones_from_it() {
     let _one = ONE_AT_A_TIME.lock().await;
-    let r = Rig::new("sees-all").await;
+    // Watched: then the hub knows its vault, without which every phone stays cut.
+    let r = Rig::watched("sees-all").await;
     let (id, phone) = r.phone().await;
     let pc = r.pc().await;
     let areas = |doc: &Value| doc.to_string();

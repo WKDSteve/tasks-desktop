@@ -7,8 +7,14 @@ use axum::middleware::Next;
 use super::*;
 
 pub(super) async fn apply(State(st): State<Arc<Shared>>, request: Request, next: Next) -> Response {
-    let all = match request.extensions().get::<Caller>() {
-        Some(Caller::Device(id)) => st.rt().phone_view.as_ref().is_some_and(|v| v.sees_all(id)),
+    let all = match request.extensions().get::<Caller>().cloned() {
+        Some(Caller::Device(id)) => {
+            let rt = st.rt();
+            match &rt.phone_view {
+                Some(view) => view.sees_all(&id, rt.vault.as_deref()).await,
+                None => false,
+            }
+        }
         _ => false,
     };
     if all {
@@ -51,9 +57,14 @@ pub(super) async fn get(
     if let Some(refused) = pc_only(caller.as_deref()) {
         return refused;
     }
-    let kept = st.rt().phone_view.clone();
-    match kept.and_then(|v| v.read().map(|view| (view, v.paired()))) {
-        Some((view, paired)) => answer(&view, paired),
+    let rt = st.rt();
+    let Some(kept) = rt.phone_view.clone() else {
+        return unavailable();
+    };
+    // Nothing to tell of a vault whose phones are cut as before.
+    let open = kept.vault_open(rt.vault.as_deref()).await;
+    match kept.read() {
+        Some(view) => answer(&view, kept.paired() && open),
         None => unavailable(),
     }
 }

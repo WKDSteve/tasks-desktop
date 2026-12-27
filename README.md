@@ -331,6 +331,7 @@ in its settings folder; on the PC:
 tasks-hub devices                          the paired phones: id, name, level, when paired, when last used
 tasks-hub devices revoke <id>              revoke one: its sessions end, it has to pair again
 tasks-hub devices hide-private <id>        that phone no longer sees private areas (show-private: again)
+tasks-hub phone work-vault on|off <folder> what phones see of a vault of the work (off: only released areas)
 tasks-hub devices level <id> read|create|change|trigger
                                            what one may do; its open sessions follow at once
 ```
@@ -343,6 +344,10 @@ the areas of the class `public` or `internal` only. The page on the PC says this
 `docs/SECURITY.md` call a *released area* of a phone is: every area, or `public` and `internal` for a phone they are
 hidden from. A hub on a server (`TASKS_DESKTOP_SERVER`), what is shared and pushes still go by the class alone. What a
 phone sees it can also keep: its offline copy holds those areas.
+
+A vault of the work (`tricentis` in its folder, its real path or a remote, or a vault git cannot say that of) is
+not opened by this: its phones see the released areas only until you open that one vault with
+`tasks-hub phone work-vault on <folder> --company-and-customer-data`. No update opens it.
 
 A paired phone reaches only what the phone page asks: the list (`snapshot`,
 `areas`, `next`), a task (`task`), what finishing it sets off (`done_preview`), the finished tasks of the released

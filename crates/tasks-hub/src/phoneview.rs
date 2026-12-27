@@ -1,21 +1,33 @@
 //! What a paired phone sees: every area of the vault, unless the person hid the private ones for that device.
 //! `phone_view.json` in the folder of settings. A hub without this (a server) cuts by class as before.
+//!
+//! A vault of the work (by its folder, its real path or a remote; or one git cannot say that of) is cut by class for
+//! every phone until the person opens it, per vault (`tasks-hub phone work-vault on <folder>`).
 
-use std::collections::BTreeSet;
-use std::path::PathBuf;
-use std::sync::Mutex;
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+
+use crate::repo_text;
+use crate::repos::status::{Tool, Tools};
 
 const FILE: &str = "phone_view.json";
 /// The most devices named.
 const MOST: usize = 100;
+/// How long what git said about a vault is believed.
+const ASKED_FOR: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 pub struct View {
     /// Ids of the devices the private areas and those without a class are hidden from.
     #[serde(default)]
     pub hidden: BTreeSet<String>,
+    /// The vaults of the work the person opened for phones, by their real path.
+    #[serde(default)]
+    pub work_vaults: BTreeSet<String>,
     /// The person was told once that phones now see every area.
     #[serde(default)]
     pub told: bool,
@@ -24,14 +36,26 @@ pub struct View {
 pub struct PhoneView {
     dir: PathBuf,
     writing: Mutex<()>,
+    tools: Arc<dyn Tools>,
+    asked: Mutex<HashMap<PathBuf, (Instant, bool)>>,
+}
+
+/// The one spelling a vault is kept by.
+fn key(vault: &Path) -> Option<String> {
+    vault
+        .canonicalize()
+        .ok()
+        .map(|real| real.display().to_string())
 }
 
 impl PhoneView {
     #[must_use]
-    pub fn new(dir: PathBuf) -> Self {
+    pub fn new(dir: PathBuf, tools: Arc<dyn Tools>) -> Self {
         Self {
             dir,
             writing: Mutex::new(()),
+            tools,
+            asked: Mutex::new(HashMap::new()),
         }
     }
 
@@ -51,10 +75,82 @@ impl PhoneView {
         }
     }
 
-    /// Whether the device `id` sees every area.
-    #[must_use]
-    pub fn sees_all(&self, id: &str) -> bool {
-        self.read().is_some_and(|view| !view.hidden.contains(id))
+    /// Whether the device `id` sees every area of `vault`.
+    pub async fn sees_all(&self, id: &str, vault: Option<&Path>) -> bool {
+        self.read().is_some_and(|view| !view.hidden.contains(id)) && self.vault_open(vault).await
+    }
+
+    /// Whether phones may see every area of `vault`: not one of the work the person has not opened, and not when there
+    /// is no vault to say that of.
+    pub async fn vault_open(&self, vault: Option<&Path>) -> bool {
+        let (Some(vault), Some(view)) = (vault, self.read()) else {
+            return false;
+        };
+        key(vault).is_some_and(|key| view.work_vaults.contains(&key))
+            || !self.of_the_work(vault).await
+    }
+
+    async fn of_the_work(&self, vault: &Path) -> bool {
+        // The folder and where it really lies are looked at every time; git is asked once a while.
+        if repo_text::of_work(vault) {
+            return true;
+        }
+        let held = self
+            .asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(vault)
+            .copied();
+        if let Some((at, work)) = held
+            && at.elapsed() < ASKED_FOR
+        {
+            return work;
+        }
+        for args in repo_text::WORK_QUESTIONS {
+            match self.tools.ask(Tool::Git, args, vault).await {
+                Ok(said) if repo_text::names_the_work(&said.stdout) => {
+                    self.keep(vault, true);
+                    return true;
+                }
+                Ok(_) => {}
+                // Not kept: asked again with the next request.
+                Err(_) => return true,
+            }
+        }
+        self.keep(vault, false);
+        false
+    }
+
+    fn keep(&self, vault: &Path, work: bool) {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(vault.to_owned(), (Instant::now(), work));
+    }
+
+    /// Open a vault of the work for phones, or close it again.
+    ///
+    /// # Errors
+    ///
+    /// No such folder, too many vaults, or the file cannot be read or written; then nothing changed.
+    pub fn work_vault(&self, vault: &Path, open: bool) -> Result<(), &'static str> {
+        let key = key(vault).ok_or("no such folder")?;
+        let _one = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut view = self.read().ok_or("the file cannot be read")?;
+        if open {
+            if view.work_vaults.len() >= MOST {
+                return Err("too many vaults");
+            }
+            view.work_vaults.insert(key);
+        } else {
+            view.work_vaults.remove(&key);
+        }
+        self.write(&view)
+    }
+
+    fn write(&self, view: &View) -> Result<(), &'static str> {
+        let text = serde_json::to_string(view).map_err(|_| "cannot be written")?;
+        appkit_core::fs::replace(&self.dir.join(FILE), text).map_err(|_| "cannot be written")
     }
 
     /// Hide the private areas from a device or show them again (`hide`), or note that the person was told.
@@ -63,10 +159,7 @@ impl PhoneView {
     ///
     /// Too many devices, or the file cannot be read or written; then nothing changed.
     pub fn change(&self, hide: Option<(&str, bool)>, told: bool) -> Result<View, &'static str> {
-        let _one = self
-            .writing
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _one = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut view = self.read().ok_or("the file cannot be read")?;
         match hide {
             Some((id, true)) => {
@@ -81,8 +174,83 @@ impl PhoneView {
             None => {}
         }
         view.told |= told;
-        let text = serde_json::to_string(&view).map_err(|_| "cannot be written")?;
-        std::fs::write(self.dir.join(FILE), text).map_err(|_| "cannot be written")?;
+        self.write(&view)?;
         Ok(view)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use appkit_hub::BoxFuture;
+
+    use super::*;
+    use crate::repos::status::{Said, Silent};
+
+    /// Git by the folder asked about: `remote-*` has a remote of the work, `mute-*` gives no answer.
+    struct Git;
+
+    impl Tools for Git {
+        fn ask<'a>(
+            &'a self,
+            _tool: Tool,
+            _args: &'a [&'a str],
+            cwd: &'a Path,
+        ) -> BoxFuture<'a, Result<Said, Silent>> {
+            let name = cwd.file_name().unwrap().to_string_lossy().into_owned();
+            Box::pin(async move {
+                if name.starts_with("mute") {
+                    return Err(Silent::Failed);
+                }
+                let stdout = if name.starts_with("remote") {
+                    "remote.origin.url https://example.invalid/me/Tricentis-vault.git"
+                } else {
+                    ""
+                };
+                Ok(Said {
+                    code: Some(0),
+                    stdout: stdout.to_owned(),
+                    stderr: String::new(),
+                })
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_vault_of_the_work_stays_cut_until_it_is_opened_also_after_the_vault_changes() {
+        let dir = std::env::temp_dir().join(format!("phoneview-{}", std::process::id()));
+        let at = |name: &str| dir.join(name);
+        for name in [
+            "notes",
+            "tricentis-vault",
+            "WKDBook-Tricentis",
+            "remote-renamed",
+            "mute",
+        ] {
+            std::fs::create_dir_all(at(name)).unwrap();
+        }
+        let view = PhoneView::new(dir.clone(), Arc::new(Git));
+        // The same phone, one vault after the other, as the PC changes its vault.
+        let sees = async |name: &str| view.sees_all("phone", Some(&at(name))).await;
+        assert!(sees("notes").await);
+        for name in [
+            "tricentis-vault",
+            "WKDBook-Tricentis",
+            "remote-renamed",
+            "mute",
+        ] {
+            assert!(!sees(name).await, "{name}");
+        }
+        assert!(sees("notes").await);
+        assert!(!view.sees_all("phone", None).await);
+
+        view.work_vault(&at("tricentis-vault"), true).unwrap();
+        assert!(sees("tricentis-vault").await);
+        assert!(!sees("WKDBook-Tricentis").await, "one vault at a time");
+        view.change(Some(("phone", true)), false).unwrap();
+        assert!(!sees("tricentis-vault").await, "hidden from this phone");
+        view.change(Some(("phone", false)), false).unwrap();
+        view.work_vault(&at("tricentis-vault"), false).unwrap();
+        assert!(!sees("tricentis-vault").await);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

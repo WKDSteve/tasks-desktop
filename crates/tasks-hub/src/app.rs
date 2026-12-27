@@ -1065,7 +1065,9 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
     } else {
         repo_tools
     };
-    let repo_status = Arc::new(crate::repos::status::Status::new(Arc::new(repo_tools)));
+    let repo_tools = Arc::new(repo_tools);
+    let phone_tools: Arc<dyn crate::repos::status::Tools> = repo_tools.clone();
+    let repo_status = Arc::new(crate::repos::status::Status::new(repo_tools));
     // The vault follows its server, with the same `git`.
     let vault_sync = Arc::new(crate::vault_sync::VaultSync::from_env(&env));
     // A phone through Tailscale Serve (`tailscale serve` forwards https://<name> to this loopback port): only when the
@@ -1134,8 +1136,12 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
                 .with_gate(Arc::clone(&settings_gate)),
         )),
         // A hub on a server keeps cutting by class: its phones are not of this machine alone.
-        phone_view: (!crate::released::is_server(&env))
-            .then(|| Arc::new(crate::phoneview::PhoneView::new(dir.clone()))),
+        phone_view: (!crate::released::is_server(&env)).then(|| {
+            Arc::new(crate::phoneview::PhoneView::new(
+                dir.clone(),
+                phone_tools.clone(),
+            ))
+        }),
         brief_mine: Some(Arc::new(crate::briefmine::Mine::new(dir.clone()))),
         reading: Some(Arc::new(
             crate::reading::SettingsFile::new(dir.clone()).with_gate(Arc::clone(&settings_gate)),
@@ -1407,7 +1413,7 @@ pub async fn devices(command: DevicesCommand) -> Result<String, String> {
         DevicesCommand::HidePrivate(id, hide) => {
             check_device_id(&id)?;
             let dir = app_dir(&Env::from_process())?;
-            crate::phoneview::PhoneView::new(dir)
+            phone_view_of(&Env::from_process(), dir)
                 .change(Some((&id, hide)), false)
                 .map_err(|why| format!("not saved: {why}"))?;
             Ok(format!(
@@ -1647,6 +1653,31 @@ fn utc_now() -> String {
 /// `tasks.phone_export` the phone opens as a file, read only. Asks the engine directly, as `areas` does; a running hub
 /// is not needed. The file is written whole or not at all (a temporary file next to it, then renamed).
 ///
+/// What phones see, for a command: with the `git` of this machine.
+fn phone_view_of(env: &Env, dir: PathBuf) -> crate::phoneview::PhoneView {
+    let tools =
+        crate::repos::status::SystemTools::on_path(env.get("PATH").map(std::ffi::OsStr::new));
+    crate::phoneview::PhoneView::new(dir, Arc::new(tools))
+}
+
+/// Open a vault of the work for phones, or close it again (`tasks-hub phone work-vault`).
+///
+/// # Errors
+///
+/// No such folder, or the setting cannot be written.
+pub fn phone_work_vault(vault: &Path, open: bool) -> Result<String, String> {
+    let env = Env::from_process();
+    let dir = app_dir(&env)?;
+    phone_view_of(&env, dir)
+        .work_vault(vault, open)
+        .map_err(|why| format!("not saved: {why}"))?;
+    Ok(if open {
+        "paired phones see every area of this vault from their next request on; 'off' closes it again".to_owned()
+    } else {
+        "paired phones see the released areas of this vault only".to_owned()
+    })
+}
+
 /// # Errors
 ///
 /// No engine, an engine that fails, no data class at all, or a file that cannot be written.
@@ -1675,7 +1706,11 @@ pub async fn phone_export(target: &Path, without_private: bool) -> Result<String
     // The file is a way onto the phone: it holds what a paired phone sees.
     let exported_at = utc_now();
     let cut = async { server::device_cut::phone_export(&policy, &snapshot, &next, &exported_at) };
-    let doc = if without_private || crate::released::is_server(&env) {
+    let vault = file.effective().vault;
+    let open = phone_view_of(&env, dir.clone())
+        .vault_open(vault.as_deref())
+        .await;
+    let doc = if without_private || crate::released::is_server(&env) || !open {
         cut.await
     } else {
         crate::classes::for_a_phone_that_sees_all(cut).await
