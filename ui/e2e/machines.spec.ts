@@ -83,6 +83,9 @@ test('the page of the machines counts each, and the finished tasks follow the ch
 
     await page.goto('/#view=done');
     const choice = page.getByRole('group', { name: 'Finished on' });
+    // the tile comes folded, its head saying what is chosen
+    await expect(choice.locator('summary')).toHaveText('Finished on: All machines');
+    await choice.locator('summary').click();
     await choice.getByRole('button', { name: 'e2e-box-b' }).click();
     await expect(choice.getByRole('button', { name: 'e2e-box-b' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByText('Machine task bravo')).toBeVisible();

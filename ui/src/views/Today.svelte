@@ -245,6 +245,8 @@
 
 <div class="today" class:solo={!showOverview}>
   {#if showOverview}
+    <!-- The overview and right under it the choice of a machine, which narrows the finished tasks of this page. -->
+    <div class="side">
     <aside use:sizeable={sizeParams('counts')} class="card overview" aria-label={t('today.overview')}>
       <header>
         <h2 class="eyebrow" data-hint={t('hint.ui.today.overview')}>{t('today.overview')}</h2>
@@ -300,6 +302,10 @@
         >
       {/if}
     </aside>
+    {#if app.can('machines') && shown('daily')}
+      <Lazy {app} words={false} load={() => import('./MachineFilter.svelte')} extra={{ note: 'machines.daily' as const }} />
+    {/if}
+    </div>
   {/if}
 
   <div class="main">
@@ -307,7 +313,7 @@
       <CountPanel {app} key={opened.key} label={t(opened.label)} tasks={opened.tasks} unfiltered={opened.unfiltered} total={opened.total} />
     {/if}
     {#if shown('daily') && snapshot !== null}
-      <DailyTile {app} />
+      <DailyTile {app} machineChoice={!showOverview} />
     {/if}
     <FilterNote {app} />
     <p class="sr-only" aria-live="polite">{app.tileNote}</p>
@@ -605,10 +611,13 @@
     margin-left: auto;
     display: inline-flex;
   }
-  .overview {
+  .side {
     grid-area: overview;
     position: sticky;
     top: 0;
+    display: grid;
+    gap: 0.5rem;
+    min-width: 0;
   }
   .main {
     grid-area: main;
@@ -623,7 +632,7 @@
         'overview'
         'main';
     }
-    .overview {
+    .side {
       position: static;
     }
   }

@@ -22,6 +22,7 @@
   import RepoCommits from './RepoCommits.svelte';
   import { repoCommitsWord } from './repoCommitsWords';
   import { readLeftOut } from '../lib/repoCommits';
+  import Lazy from './Lazy.svelte';
   import StatsCard from './StatsCard.svelte';
   import { activityWord, type ActivityWord } from './statsActivityWords';
 
@@ -312,6 +313,7 @@
     {#snippet head()}
       <Info hint={w('about')} label={t('hint.about', { what: w('title') })} />
     {/snippet}
+    <Lazy {app} words={false} load={() => import('./MachineFilter.svelte')} />
     <div class="activity" data-activity data-activity-days="{days.since}..{days.until}" data-activity-read={read ? `${read.now.since}..${read.now.until}` : undefined}>
       <div class="bar">
         <label class="field" data-hint={w('hint.mode')}

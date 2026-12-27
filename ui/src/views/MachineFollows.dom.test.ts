@@ -8,6 +8,7 @@ import { activityOf, activityRow, make, snapshot } from '../lib/appDouble';
 import type { ActivityQuery } from '../lib/api';
 import { task } from '../lib/fixtures';
 import MachineNotice from './MachineNotice.svelte';
+import Today from './Today.svelte';
 import StatsActivity from './StatsActivity.svelte';
 import StatsView from './StatsView.svelte';
 import TaskCalendarView from './TaskCalendarView.svelte';
@@ -104,6 +105,25 @@ describe('the other views of the finished tasks with a machine chosen', () => {
     await vi.waitFor(() => expect(root.querySelector('.machine-filter')).not.toBeNull());
   });
 
+  it('offers the choice of the statistics in the cards that follow it, and nowhere else', async () => {
+    const m = await start();
+    m.app.setView('stats');
+    const root = draw(StatsView, m.app);
+    const where = () => [...root.querySelectorAll('.machine-filter')].map((el) => el.closest<HTMLElement>('[data-card]')?.dataset.card ?? 'outside');
+    await vi.waitFor(() => expect(where()).toEqual(['figures', 'activity', 'table']));
+    // a folded card draws nothing that follows
+    m.app.setStatsCardOpen('activity', false);
+    m.app.setStatsCardOpen('table', false);
+    flushSync();
+    expect(where()).toEqual(['figures']);
+    // nor do the numbers once the tile of the finished tasks is taken away
+    m.app.setStatsTiles({ on: [], off: ['n:finished'] });
+    flushSync();
+    expect(where()).toEqual([]);
+    const notice = draw(MachineNotice, m.app);
+    expect(notice.querySelector('.machine-notice')).not.toBeNull();
+  });
+
   it('narrows the task calendar and offers the choice there', async () => {
     const m = await start();
     const root = draw(TaskCalendarView, m.app);
@@ -128,6 +148,26 @@ describe('the other views of the finished tasks with a machine chosen', () => {
     expect(asked().every((q) => q.machine?.[0] === 'box-a')).toBe(true);
     await vi.waitFor(() => expect(root.querySelector('.machine-filter')).not.toBeNull());
     expect(notice.querySelector('.machine-notice')).toBeNull();
+  });
+
+  it('puts the choice of Today under the overview, and into the tile of the day without one', async () => {
+    const m = await start();
+    // what the overview draws its numbers from: the figures the engine gives with every list
+    m.app.snapshot = {
+      ...m.app.snapshot!,
+      plans: [],
+      projects: [],
+      plan: { summary: { tasks: 1, ready: 1, decision: 0, waiting: 0, stuck: 0, freed: 0, parked: 0 }, critical_path: { days: 0, path: [], unknown_effort: 0 }, stage_sizes: [], cycles: [], conflict_groups: [], warnings: [] },
+      estimate: { tasks: 1, days: 0, n_with_effort: 0, n_without_effort: 1, value: 0, n_with_value: 0, quick_wins: [], unestimated: [] },
+    } as never;
+    const root = draw(Today, m.app);
+    const places = () => [...root.querySelectorAll('.machine-filter')].map((el) => (el.closest('[data-tile="daily"]') ? 'daily' : el.closest('.side') ? 'side' : 'outside'));
+    await vi.waitFor(() => expect(places()).toEqual(['side']));
+    expect(root.querySelector('.side > aside.overview + .machine-filter')).not.toBeNull();
+    m.app.hideTile('counts');
+    await vi.waitFor(() => expect(places()).toEqual(['daily']));
+    m.app.hideTile('daily');
+    await vi.waitFor(() => expect(places()).toEqual([]));
   });
 
   it('keeps the notice on the pages that follow nothing, and drops it on those that do', async () => {

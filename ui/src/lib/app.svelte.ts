@@ -830,6 +830,8 @@ export class App {
   finishedPrefs = $state<FinishedPrefs>(parsePrefs(null));
   /** The machine the finished tasks are narrowed to (machineChoice.ts), '' for all. */
   machine = $state('');
+  /** The tile of that choice is unfolded; folded is how it comes. */
+  machineOpen = $state(false);
   /** The timeline draws the finished tasks right now (its mode "actual"): it then follows the machine chosen. */
   timelineActual = $state(false);
   /** The display names of the machines, of this page only (machineLabels.ts). */
@@ -1525,6 +1527,7 @@ export class App {
     this.conflictsState.mode = parseConflictMode(safe(() => env.prefs.getItem('tasks-desktop.conflict-mode')));
     this.finishedPrefs = parsePrefs(safe(() => env.prefs.getItem('tasks-desktop.finished')));
     this.machine = parseMachineChoice(safe(() => env.prefs.getItem('tasks-desktop.machine')));
+    this.machineOpen = safe(() => env.prefs.getItem('tasks-desktop.machine-open')) === 'open';
     this.machineLabels = parseLabels(safe(() => env.prefs.getItem('tasks-desktop.machine-names')));
     this.timelinePrefs = parseTimelinePrefs(safe(() => env.prefs.getItem('tasks-desktop.timeline')));
     this.taskCalendarPrefs = parseCalendarPrefs(safe(() => env.prefs.getItem('tasks-desktop.task-calendar')));
@@ -2125,6 +2128,11 @@ export class App {
   setMachine(choice: string): void {
     this.machine = parseMachineChoice(choice);
     safe(() => this.env.prefs.setItem('tasks-desktop.machine', this.machine));
+  }
+
+  setMachineOpen(open: boolean): void {
+    this.machineOpen = open;
+    safe(() => this.env.prefs.setItem('tasks-desktop.machine-open', open ? 'open' : 'closed'));
   }
 
   /** What the page calls a machine: the name given here, else its own. */

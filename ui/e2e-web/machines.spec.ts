@@ -64,6 +64,7 @@ test('the machines of a folder: their page, the finished tasks of one, the perio
 
   await go(page, 'done');
   const choice = page.getByRole('group', { name: 'Finished on' });
+  await choice.locator('summary').click();
   await choice.getByRole('button', { name: 'web-box-b' }).click();
   await expect(page.getByText('Machine task bravo')).toBeVisible();
   await expect(page.getByText('Machine task alpha')).toBeHidden();

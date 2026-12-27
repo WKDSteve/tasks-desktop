@@ -43,7 +43,7 @@
   import ViewFilter from './ViewFilter.svelte';
   import StatsActivity from './StatsActivity.svelte';
   import Lazy from './Lazy.svelte';
-  import { statsFollow } from '../lib/machineNarrows';
+  import { followingCards } from '../lib/machineNarrows';
   import StatsHistory from './StatsHistory.svelte';
   import StatsTiles from './StatsTiles.svelte';
 
@@ -141,6 +141,8 @@
     app.finishedStartArea = app.finishedArea;
     app.setView('done');
   }
+  // The choice of a machine stands in the cards that follow it, not above those that count what is open.
+  const follows = $derived(followingCards(app.view, app));
   function open(bucket: string | null, area: string | null): void {
     app.openStatsInList(filterFor(app.filter, cut, bucket, area, tasks));
   }
@@ -211,6 +213,10 @@
   }
 </script>
 
+{#snippet machineChoice()}
+  <Lazy {app} words={false} load={() => import('./MachineFilter.svelte')} extra={{ note: 'machines.finished_only' as const }} />
+{/snippet}
+
 <div class="stats">
   {#if app.statsCard === null}
     <ViewFilter {app} />
@@ -224,9 +230,6 @@
     </div>
   {/if}
 
-  {#if statsFollow(app.statsCard === null ? cardsOf(app.view) : [app.statsCard], (c) => app.can(c))}
-    <Lazy {app} words={false} load={() => import('./MachineFilter.svelte')} extra={{ note: 'machines.finished_only' as const }} />
-  {/if}
   {#if shows('chart')}
     <StatsCard {app} card="chart" title={t('stats.chart')} tables={(released) => areaTable(false, released)} areas={cardAreas} svg={legend.rows.length > 0 ? chartSvg : undefined} bind:section={chartCard}>
       <div class="bar">
@@ -317,6 +320,7 @@
       {#snippet head()}
         <Info hint={t('hint.stats')} label={t('hint.about', { what: t('stats.title') })} />
       {/snippet}
+      {#if follows.includes('figures')}{@render machineChoice()}{/if}
       <StatsTiles {app} {tasks} {figures} {finished} {effort} onfinished={openFinished} />
     </StatsCard>
   {/if}
@@ -328,6 +332,7 @@
 
   {#if shows('table') && legend.rows.length > 0}
     <StatsCard {app} card="table" title={t('stats.table')} tables={(released) => areaTable(true, released)} areas={cardAreas}>
+      {#if follows.includes('table')}{@render machineChoice()}{/if}
       <!-- A wide table scrolls in its own box, which the keyboard can reach. -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div class="scroll" tabindex="0">

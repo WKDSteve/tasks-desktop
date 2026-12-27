@@ -16,6 +16,9 @@
       hiddenTiles: app.hiddenTiles,
       calendarFinished: app.taskCalendarPrefs.finished,
       timelineActual: app.timelineActual,
+      statsCard: app.statsCard,
+      statsFolded: app.statsFolded,
+      statsTiles: app.statsTiles,
       can: (capability) => app.can(capability),
     }),
   );

@@ -38,7 +38,8 @@
   import { translate, type Key } from '../lib/i18n';
   import DailyList, { type DailyGroup } from './DailyList.svelte';
 
-  let { app }: { app: App } = $props();
+  // `machineChoice`: the tile offers the choice of a machine itself, where the page has no overview to put it under.
+  let { app, machineChoice = true }: { app: App; machineChoice?: boolean } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
   const prefs = $derived(app.dailyPrefs);
@@ -351,7 +352,9 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section data-tile="daily" class="card daily" aria-label={t('daily.title')} bind:this={card} onkeydown={onKey}>
-  <Lazy {app} words={false} load={() => import('./MachineFilter.svelte')} extra={{ note: 'machines.daily' as const }} />
+  {#if machineChoice}
+    <Lazy {app} words={false} load={() => import('./MachineFilter.svelte')} extra={{ note: 'machines.daily' as const }} />
+  {/if}
   <header>
     <h2 class="eyebrow" data-hint={t('hint.ui.daily')}>
       <button type="button" class="all" data-all data-hint={t('daily.list.all', { range: rangeText })} onclick={() => (listed = 'all')}

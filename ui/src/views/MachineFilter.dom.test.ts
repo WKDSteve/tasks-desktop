@@ -67,6 +67,33 @@ describe('the choice of a machine', () => {
     expect(m.app.machineScope()).toEqual({});
   });
 
+  it('comes folded, says in its head what is chosen, and keeps how it was left', async () => {
+    const m = await start();
+    const root = draw(MachineFilter, m.app);
+    await vi.waitFor(() => expect(root.querySelector('summary')).not.toBeNull());
+    const details = root.querySelector('details')!;
+    const head = () => root.querySelector('summary')!.textContent;
+    expect([details.open, m.app.machine]).toEqual([false, '']);
+    expect(head()).toBe('Erledigt auf: Alle Rechner');
+    expect(root.querySelector('.restore')).toBeNull();
+    // a restriction is said and can be taken off while folded
+    m.app.setMachine('box-a');
+    flushSync();
+    expect(head()).toBe('Erledigt auf: box-a');
+    root.querySelector<HTMLButtonElement>('.restore')!.click();
+    flushSync();
+    expect([m.app.machine, head()]).toEqual(['', 'Erledigt auf: Alle Rechner']);
+    m.app.setMachine('box-a');
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    flushSync();
+    expect(m.prefs.get('tasks-desktop.machine-open')).toBe('open');
+    expect(root.querySelector('.restore')).toBeNull();
+    const again = make({ token: 't', prefs: m.prefs });
+    expect(again.app.machineOpen).toBe(true);
+    again.app.stop();
+  });
+
   it('is not there where the engine knows no machines, and then narrows nothing', async () => {
     const m = await start(['finished']);
     m.app.setMachine('box-a');
