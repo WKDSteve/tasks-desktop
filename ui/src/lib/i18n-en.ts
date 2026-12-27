@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 // The English words of the page. Loaded on demand (`loadLang` in i18n.ts): the start carries only the language it
 // shows. This table is also the source of the type `Key`: every key of the page is one of these (the kit's words are
 // added when the language is loaded). The file imports nothing: a chunk of its own that shares no code with the start.
@@ -1533,7 +1534,7 @@ const en = {
   'nav.statsareas': 'Areas',
   'nav.statshistory': 'History',
   'nav.statsfigures': 'Figures',
-  'nav.brief': 'Short report (experimental)',
+  'nav.brief': import.meta.env.MODE === 'web' ? '' : 'Short report (experimental)',
   'nav.machines': 'Machines',
   'stats.heading': 'Statistics: {view}',
   'view.filter.label.stats': 'Filter of the statistics',

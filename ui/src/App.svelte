@@ -1101,7 +1101,7 @@
           <Lazy {app} load={loadViews} />
         {:else if app.view === 'repos'}
           <Lazy {app} load={() => import('./views/ReposView.svelte')} />
-        {:else if app.view === 'brief'}
+        {:else if import.meta.env.MODE !== 'web' && app.view === 'brief'}
           <Lazy {app} load={() => import('./views/BriefView.svelte')} />
         {:else if app.view === 'machines'}
           <Lazy {app} load={() => import('./views/MachinesView.svelte')} />

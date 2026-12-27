@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 // The German words of the page, the same keys as the English ones. Loaded on demand (`loadLang` in i18n.ts), which adds
 // the kit's words. The file imports nothing at run time: a chunk of its own that shares no code with the start.
 
@@ -1535,7 +1536,7 @@ const de: Record<MainKey, string> = {
   'nav.statsareas': 'Bereiche',
   'nav.statshistory': 'Verlauf',
   'nav.statsfigures': 'Kennzahlen',
-  'nav.brief': 'Kurzbericht (experimentell)',
+  'nav.brief': import.meta.env.MODE === 'web' ? '' : 'Kurzbericht (experimentell)',
   'nav.machines': 'Rechner',
   'stats.heading': 'Statistik: {view}',
   'view.filter.label.stats': 'Filter der Statistik',

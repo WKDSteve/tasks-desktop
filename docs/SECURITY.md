@@ -1031,16 +1031,9 @@ would pass): an SVG of a tile is therefore drawn only as a background, never as 
 (below, "Images of an item"; `lib/pictures.ts`, `views/Picture.svelte`). A repository folder has no data class: nothing
 of it but this image and the folder's last name leaves the hub, and only to the paired page of this device.
 
-## The short report (`GET /api/tasks/brief?since=&until=`)
+## The short report (`/api/tasks/brief`)
 
-The page of the PC only; a paired device gets 403. Two numbers (seconds since 1970, at most 32 days apart) are all the
-page sends. The hub answers with commit counts per kind from the repos of the tiles (read as for the commit times, so a
-repo of the work is not read on a private machine), headlines of `feat`, `fix` and `perf` commits, the number of task
-files added and finished in the vault's log, and the report files of `ALL/ROADMAP/kurzberichte` (three name forms,
-plain files, 256 KiB each; a folder that leads out of the vault is not read). Headlines are withheld for private areas
-and for repos whose name, folder or area says `casedesk`, `tricentis` or starts with `wkdbook` (`brief.rs`,
-`headlines_allowed`). A vault of the work has no report. The texts are drawn by the Markdown reader, which makes no
-markup of HTML.
+PC only. Headlines are withheld for private areas and for what `brief.rs` (`headlines_allowed`) names.
 
 ## The commits of the repositories (`GET /api/tasks/repos/commits`)
 

@@ -174,20 +174,8 @@ writing, data classes and limits: the web variant section under "Layout" and `do
 
 ## Short report (experimental)
 
-A view under **Check** that says what a stretch of time held. It is off until you switch it on (Settings, "More"), and
-the choice stays on the device. Pick the last 1 to 24 hours, the last week or month, or a From and a To to the minute.
-
-- **Numbers** come by themselves: your commits in the repos of the tiles by kind (features, fixes, faster, docs), and
-  the task files that are new or finished since the start of the range, from the vault's git log. "In progress",
-  "Blocked" and "Waiting for a decision" are the state of now, and say so.
-- **Headlines** of features, fixes and speedups are listed per repo, except for repos and areas that are private or
-  belong to the work.
-- **Texts** are what somebody wrote into the vault: `ALL/ROADMAP/kurzberichte/<YYYY-MM-DD>.md` with a line
-  `tz: +01:00` and one section `## 14:00 bis 15:00` per hour, its first line optionally `Zahlen: ci_red=1 releases=2`;
-  `## Tag` in the same file, `Woche-<YYYY>-W<NN>.md` and `Monat-<YYYY-MM>.md` summarize. An hour without a text is
-  simply not there.
-
-It is on the page of the PC only: not on a phone, and not yet in the web variant.
+Off until switched on (Settings, "More"), then under **Check**: what a range of time held. Commits and tasks are counted,
+texts come from `ALL/ROADMAP/kurzberichte/<day>.md` in the vault (`tz: +01:00`, `## 14:00 bis 15:00`). PC only.
 
 ## Install from a release
 

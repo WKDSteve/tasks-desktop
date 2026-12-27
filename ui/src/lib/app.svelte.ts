@@ -1469,8 +1469,10 @@ export class App {
     this.shortAreas = safe(() => env.prefs.getItem('tasks-desktop.short-areas')) !== 'off';
     this.areaCountsShown = safe(() => env.prefs.getItem('tasks-desktop.area-counts')) !== 'off';
     this.areaSplit = safe(() => env.prefs.getItem('tasks-desktop.area-split')) !== 'off';
-    this.briefShown = safe(() => env.prefs.getItem('tasks-desktop.brief')) === 'on';
-    this.briefRange = parseRange(safe(() => env.prefs.getItem('tasks-desktop.brief-range')) ?? null);
+    if (import.meta.env.MODE !== 'web') {
+      this.briefShown = safe(() => env.prefs.getItem('tasks-desktop.brief')) === 'on';
+      this.briefRange = parseRange(safe(() => env.prefs.getItem('tasks-desktop.brief-range')) ?? null);
+    }
     this.zebra = safe(() => env.prefs.getItem('tasks-desktop.zebra')) === 'on';
     this.copyFormat = readCopyFormat(safe(() => env.prefs.getItem(COPY_FORMAT_KEY)) ?? null);
     this.density = parseDensity(safe(() => env.prefs.getItem('tasks-desktop.density')) ?? null);
@@ -6634,11 +6636,13 @@ export class App {
   }
 
   setBriefShown(on: boolean): void {
+    if (import.meta.env.MODE === 'web') return;
     this.briefShown = on;
     safe(() => this.env.prefs.setItem('tasks-desktop.brief', on ? 'on' : 'off'));
   }
 
   setBriefRange(range: BriefRange): void {
+    if (import.meta.env.MODE === 'web') return;
     this.briefRange = range;
     safe(() => this.env.prefs.setItem('tasks-desktop.brief-range', serializeRange(range)));
   }
