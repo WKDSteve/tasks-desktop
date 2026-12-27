@@ -842,3 +842,56 @@ async fn a_phone_reads_and_answers_decisions_and_moves_a_task_in_the_working_ord
     assert!(place(&moved) < place(&neighbour), "{before:?} -> {after:?}");
     drop(server);
 }
+
+/// A decision of a released area whose `task` is in a private one: an answer that differs leaves its note there, and
+/// nothing the phone is told names that task or its area.
+#[tokio::test]
+async fn a_follow_up_in_a_private_area_is_never_named_to_the_phone() {
+    let Some((rig, vault, _dir, _engine, _home, server)) = start("real-phone-follow").await else {
+        return;
+    };
+    let made = rig
+        .pc_op(json!({ "op": "new", "area": "cascade.nvim", "title": "Hidden errand" }))
+        .await;
+    let task = made["id"].as_str().unwrap().to_owned();
+    let folder = vault.join("lib.nvim").join("ROADMAP").join("decisions");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("2026-12-27_which-way.md"),
+        format!("---\ntitle: Which way\ndecided: 2026-12-27T10:00:00+01:00\nby: a-session\nchosen: 1\nweight: normal\nreversible: true\nstatus: open\ntask: {task}\n---\n\n## Kontext\n\nShorter.\n\n## Offene Fragen\n\n### Which way? [q1]\n\n- [ ] Left\n- [ ] Right\n"),
+    )
+    .unwrap();
+    let id = "lib.nvim/dec/2026-12-27_which-way";
+    let tells = |doc: &Value| {
+        let text = doc.to_string();
+        text.contains("cascade") || text.contains("hidden-errand") || text.contains("Hidden errand")
+    };
+    let (_, doc) = rig.phone_get("/api/tasks/decisions").await;
+    assert_eq!(doc["items"][0]["id"], id, "{doc}");
+    assert!(!tells(&doc), "{doc}");
+    let etag = doc["items"][0]["etag"].as_str().unwrap().to_owned();
+
+    let (status, doc) = rig
+        .phone_op(json!({ "op": "decision_answer", "id": id, "choice": { "option": 2 }, "if_match": etag }))
+        .await;
+    assert_eq!(
+        (status, &doc["results"][0]["ok"]),
+        (200, &json!(true)),
+        "{doc}"
+    );
+    assert!(!tells(&doc), "{doc}");
+
+    // The PC is told where the note went: the follow-up was made there.
+    let (_, all) = rig.call(&rig.pc, "GET", "/api/tasks/decisions", "").await;
+    assert_eq!(all["items"][0]["follow"], task.as_str(), "{all}");
+    for path in [
+        "/api/tasks/decisions",
+        "/api/tasks/snapshot",
+        "/api/tasks/next",
+    ] {
+        let (status, doc) = rig.phone_get(path).await;
+        assert_eq!(status, 200, "{path}: {doc}");
+        assert!(!tells(&doc), "{path}: {doc}");
+    }
+    drop(server);
+}
