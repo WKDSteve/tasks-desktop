@@ -645,6 +645,73 @@ async fn a_slow_read_of_the_finished_namers_is_shared_by_who_asks_meanwhile() {
     assert_eq!(reads, 1, "the finished tasks were read once");
 }
 
+/// The finished tasks of one document are read for seconds; what is held of another, and the read of another, do not
+/// wait for that.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_read_of_one_report_holds_up_no_other_report() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::watched("named-finished-apart").await;
+    let vault = r._dir.join("vault");
+    let ms = vault.join(".fake-finished-ms");
+    let pc = r.pc().await;
+    r.holds_a_state(&pc).await;
+    let path = |name: &str| format!("/api/tasks/report_named_by?id=alpha.nvim/{name}&finished=1");
+    let reads = || {
+        std::fs::read_to_string(vault.join(".fake-calls-report_named_by"))
+            .unwrap_or_default()
+            .lines()
+            .filter(|line| line.contains("\"finished\":true"))
+            .count()
+    };
+    let (status, doc) = r.send("GET", &path("held"), &pc, "").await;
+    assert_eq!(status, 200, "{doc}");
+
+    for other in ["held", "new"] {
+        let before = reads();
+        std::fs::write(&ms, "6000").unwrap();
+        let slow_path = path(&format!("slow-{other}"));
+        let slow = async {
+            let (status, doc) = r.send("GET", &slow_path, &pc, "").await;
+            assert_eq!(status, 200, "{doc}");
+            std::time::Instant::now()
+        };
+        let quick = async {
+            while reads() == before {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            std::fs::write(&ms, "0").unwrap();
+            let (status, doc) = r.send("GET", &path(other), &pc, "").await;
+            assert_eq!(status, 200, "{doc}");
+            std::time::Instant::now()
+        };
+        let (slow, quick) = tokio::join!(slow, quick);
+        assert!(
+            quick < slow,
+            "{other} waited for the read of another report"
+        );
+    }
+}
+
+/// An answer of the engine that cannot be read is an error, and is not held as "no finished task names it".
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unreadable_answer_of_the_finished_namers_is_not_held_as_empty() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::watched("named-finished-broken").await;
+    let vault = r._dir.join("vault");
+    let broken = vault.join(".fake-finished-broken");
+    std::fs::write(&broken, "").unwrap();
+    let pc = r.pc().await;
+    r.holds_a_state(&pc).await;
+    let path = "/api/tasks/report_named_by?id=alpha.nvim/x&finished=1";
+    let (status, doc) = r.send("GET", path, &pc, "").await;
+    assert_eq!(status, 502, "{doc}");
+
+    std::fs::remove_file(&broken).unwrap();
+    let (status, doc) = r.send("GET", path, &pc, "").await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["total"], 2, "{doc}");
+}
+
 /// A read of the finished tasks that fails is not held: the next question reads again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_read_of_the_finished_namers_is_not_held() {
