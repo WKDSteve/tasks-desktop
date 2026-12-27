@@ -9,7 +9,7 @@ import { App as AppState, TOKEN_KEY, type Env } from './lib/app.svelte';
 import { indexedDbStore } from './lib/cache';
 import { browserNotifier } from './lib/deskNotice';
 import { copyText, printSheet, saveText } from './lib/exportDom';
-import { loadLang, translate } from './lib/i18n';
+import { loadStartLang, translate } from './lib/i18n';
 import { HubPrefs } from './lib/hubPrefs';
 import { trackHistory } from './lib/trackHistory.svelte';
 import { followTaskRoute } from './lib/followRoute.svelte';
@@ -100,10 +100,11 @@ if (channel) {
   });
 }
 // The words of the page's language come before anything is drawn: no key stands in for a word. Only this language is
-// loaded; the other comes when the person switches (i18n.ts). Should even this fail, the page still starts, with keys.
+// loaded (the other one should it fail); the other comes when the person switches (i18n.ts). Should both fail, the page
+// still starts, with keys.
 // Not a top-level await: the bundler would then keep every module that a lazy chunk shares with the start out of the
 // main chunk (a lazy chunk must not wait for the entry), and the start would be made of fifty small files.
-void loadLang(state.lang)
+void loadStartLang(state.lang)
   .catch(() => {
     // drawn with the keys; a reload tries again
   })

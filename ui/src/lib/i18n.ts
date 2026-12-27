@@ -7,9 +7,10 @@
 // before it draws (`main.ts`, `main.web.ts`), and a switch shows the new language only once its words are there
 // (`langSwitcher`), so no key ever stands in for a word. Two parts of a language come later: the explanations of the
 // popups after the first paint (`loadHints`), and the words of the views that load on demand with the first of them
-// (`loadViewWords`, asked for by `Lazy`; which words those are: i18n-split.ts).
+// (`loadViewWords`, asked for by `Lazy`; which words those are: i18n-split.ts). The words of the kit's own components
+// come the same way, one language a chunk (`appkit-ui/kit-words-*`), together with the page's.
 
-import { ago as kitAgo, formatNumber as kitFormatNumber, hintOf as kitHintOf, kitTexts, labelOf as kitLabelOf, lookup, pickLang } from 'appkit-ui/i18n';
+import { ago as kitAgo, formatNumber as kitFormatNumber, hintOf as kitHintOf, labelOf as kitLabelOf, lookup, pickLang, type KitKey } from 'appkit-ui/i18n';
 
 export type Lang = 'de' | 'en';
 
@@ -22,7 +23,7 @@ export type ViewKey = keyof typeof import('./i18n-views-en').default;
 /** A key of the page's own words. */
 export type PageKey = MainKey | HintKey | ViewKey;
 /** A key of the page's words or of the kit's (`kit.ago.minutes`), which the kit's parts look up in the same table. */
-export type Key = PageKey | keyof typeof kitTexts.en;
+export type Key = PageKey | KitKey;
 
 /** The page's words of one language that its first chunk has (no explanations). */
 export type PageWords = Readonly<Record<MainKey, string>>;
@@ -30,6 +31,8 @@ export type PageWords = Readonly<Record<MainKey, string>>;
 export type HintWords = Readonly<Record<HintKey, string>>;
 /** The words of the views of one language, as their chunk has them. */
 export type ViewWords = Readonly<Record<ViewKey, string>>;
+/** The words of the kit's components in one language, as their chunk has them. */
+export type KitWords = Readonly<Record<KitKey, string>>;
 /** The words of one language: every key. */
 export type Dictionary = Readonly<Record<Key, string>>;
 
@@ -54,6 +57,10 @@ const importers: Record<Lang, () => Promise<{ default: PageWords }>> = {
   en: () => import('./i18n-en'),
   de: () => import('./i18n-de'),
 };
+const kitImporters: Record<Lang, () => Promise<{ default: KitWords }>> = {
+  en: () => import('appkit-ui/kit-words-en'),
+  de: () => import('appkit-ui/kit-words-de'),
+};
 
 /** Whether the words of `lang` are there: `translate` gives them at once. */
 export function isLoaded(lang: Lang): boolean {
@@ -61,12 +68,12 @@ export function isLoaded(lang: Lang): boolean {
 }
 
 /**
- * Hand the page's words of a language over directly (the tests, which have both at once). The kit's words are added
- * here: the language chunks import nothing, so that they share no code with the start (a shared module would be cut
- * out of the main chunk into a chunk of its own, and the start would be made of dozens of small files).
+ * Hand the words of a language over: the page's and the kit's, which the page's own may reword. The language chunks
+ * import nothing, so that they share no code with the start (a shared module would be cut out of the main chunk into a
+ * chunk of its own, and the start would be made of dozens of small files).
  */
-export function provideLang(lang: Lang, words: PageWords): void {
-  loaded[lang] = { ...kitTexts[lang], ...hintWords[lang], ...viewWords[lang], ...words };
+export function provideLang(lang: Lang, words: PageWords, kit: KitWords): void {
+  loaded[lang] = { ...kit, ...hintWords[lang], ...viewWords[lang], ...words };
 }
 
 /** Hand the explanations of a language over (`loadHints`, and the tests). */
@@ -141,8 +148,8 @@ export function loadLang(lang: Lang): Promise<void> {
   if (isLoaded(lang)) return Promise.resolve();
   const pending =
     loading[lang] ??
-    importers[lang]().then(
-      (module) => provideLang(lang, module.default),
+    Promise.all([importers[lang](), kitImporters[lang]()]).then(
+      ([module, kit]) => provideLang(lang, module.default, kit.default),
       (error: unknown) => {
         delete loading[lang];
         throw error;
@@ -150,6 +157,14 @@ export function loadLang(lang: Lang): Promise<void> {
     );
   loading[lang] = pending;
   return pending;
+}
+
+/**
+ * The words for the first paint. Where those of `lang` do not arrive (one of its two chunks fails), the other language
+ * is loaded and shown instead (`dictionary`), so that the page is not drawn with keys; a switch tries `lang` again.
+ */
+export function loadStartLang(lang: Lang): Promise<void> {
+  return loadLang(lang).catch(() => loadLang(lang === 'de' ? 'en' : 'de'));
 }
 
 /**

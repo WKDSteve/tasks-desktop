@@ -4,6 +4,8 @@
 
 import { vi } from 'vitest';
 import { provideHints, provideLang, provideViewWords } from './lib/i18n';
+import kitDe from 'appkit-ui/kit-words-de';
+import kitEn from 'appkit-ui/kit-words-en';
 import de from './lib/i18n-de';
 import en from './lib/i18n-en';
 import hintsDe from './lib/i18n-hints-de';
@@ -11,8 +13,8 @@ import hintsEn from './lib/i18n-hints-en';
 import viewsDe from './lib/i18n-views-de';
 import viewsEn from './lib/i18n-views-en';
 
-provideLang('en', en);
-provideLang('de', de);
+provideLang('en', en, kitEn);
+provideLang('de', de, kitDe);
 provideHints('en', hintsEn);
 provideHints('de', hintsDe);
 provideViewWords('en', viewsEn);

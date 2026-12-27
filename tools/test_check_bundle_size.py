@@ -19,6 +19,7 @@ class BundleSize(unittest.TestCase):
         (dist / 'index.html').write_text('<script type="module" crossorigin src="./assets/index-abc.js"></script>')
         # The words of the languages: empty here, the cases of the language chunk give them a size.
         (dist / 'assets' / 'i18n-en-x1.js').write_bytes(b'')
+        (dist / 'assets' / 'kit-words-en-x1.js').write_bytes(b'')
         return dist
 
     def test_a_chunk_within_the_budget_passes(self) -> None:
@@ -44,7 +45,7 @@ class BundleSize(unittest.TestCase):
     def test_the_chunks_the_main_chunk_imports_count_with_it_down_the_chain(self) -> None:
         good, words = check.check(self.with_chunks(100, 200), 500)
         self.assertTrue(good)
-        self.assertIn('with 3 chunks', words)
+        self.assertIn('with 4 chunks', words)
         self.assertIn('310 kB', words)
         good, words = check.check(self.with_chunks(100, 200), 300)
         self.assertFalse(good)
@@ -69,6 +70,19 @@ class BundleSize(unittest.TestCase):
         self.assertIn('language i18n-de-y2.js', words)
         self.assertIn('270 kB', words)
         self.assertTrue(check.check(dist, 271)[0])
+
+    def test_the_larger_kit_words_count_with_the_start_too(self) -> None:
+        dist = self.page(100)
+        (dist / 'assets' / 'kit-words-de-y2.js').write_bytes(b'x' * 11_000)
+        good, words = check.check(dist, 110)
+        self.assertFalse(good)
+        self.assertIn('111 kB', words)
+
+    def test_a_page_without_the_kit_words_is_an_error(self) -> None:
+        dist = self.page(100)
+        (dist / 'assets' / 'kit-words-en-x1.js').unlink()
+        with self.assertRaises(ValueError):
+            check.check(dist, 800)
 
     def test_a_page_without_a_language_chunk_is_an_error(self) -> None:
         dist = self.page(100)

@@ -10,6 +10,7 @@ beforeEach(async () => {
   vi.doUnmock('./i18n-de');
   vi.doUnmock('./i18n-hints-de');
   vi.doUnmock('./i18n-views-de');
+  vi.doUnmock('appkit-ui/kit-words-de');
   i18n = await import('./i18n');
 });
 
@@ -217,5 +218,28 @@ describe('i18n, the words of the views that load on demand', () => {
     fail = false;
     await fresh.loadViewWords('de');
     expect(fresh.viewWordsLoaded('de')).toBe(true);
+  });
+});
+
+describe('i18n, the words of the kit', () => {
+  it('come with the language, before anything is drawn', async () => {
+    await i18n.loadLang('de');
+    expect(i18n.translate('de', 'kit.dismiss')).toBe('Schließen');
+  });
+
+  it('that do not arrive at the start leave the page in the other language, never with keys', async () => {
+    // Not a factory that throws: the kit's own `i18n` imports the same module, which only the tests keep whole.
+    vi.doMock('appkit-ui/kit-words-de', async (original) => ({
+      ...(await original<object>()),
+      get default(): never {
+        throw new Error('the hub went away');
+      },
+    }));
+    vi.resetModules();
+    const fresh: I18n = await import('./i18n');
+    await fresh.loadStartLang('de');
+    expect(fresh.isLoaded('de')).toBe(false);
+    expect(fresh.translate('de', 'nav.today')).toBe('Today');
+    expect(fresh.translate('de', 'kit.dismiss')).toBe('Close');
   });
 });

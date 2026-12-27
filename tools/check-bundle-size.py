@@ -109,6 +109,9 @@ What is left in the start of the candidates named above is no view: `Detail` and
 On 2026-12-26 the card of a task and its float left the start too (896 to 818 kB); the budget is the measured start plus
 30 kB, so that the room that was won does not fill up again unnoticed.
 
+On 2026-12-27 the words of the kit's components left the main chunk too, one language a chunk like the page's
+(`appkit-ui/kit-words-*`, counted above): the start went from 820 to 811 kB.
+
 usage: check-bundle-size.py [--dist ui/dist] [--budget-kb 848]
 """
 import argparse
@@ -123,6 +126,8 @@ STATIC_IMPORT = re.compile(r'(?:from|import)\s*"\./([^"]+\.js)"')
 # The words of one language (`ui/src/lib/i18n-de.ts`): loaded on demand, but one of them before the page shows. The
 # languages are named: the hash of the shared `i18n-<hash>.js` may itself start with two letters and a dash.
 LANGUAGE_CHUNK = re.compile(r'^i18n-(?:de|en)-[A-Za-z0-9_-]+\.js$')
+# The words of the kit's components in one language (`appkit-ui/kit-words-de`): loaded with the page's, before it shows.
+KIT_WORDS_CHUNK = re.compile(r'^kit-words-(?:de|en)-[A-Za-z0-9_-]+\.js$')
 # What must never be parsed at the start, by a text only its code holds (the names survive minification). The Markdown
 # reader of the kit (markdown-it, about 100 kB) is read by the detail of a task and the help window, both after the
 # start: one static import of `appkit-ui/markdown` (or of a component of the kit that imports it) brings it back, and
@@ -162,10 +167,20 @@ def language_chunk(dist: pathlib.Path) -> pathlib.Path:
     return max(found, key=lambda path: path.stat().st_size)
 
 
+def kit_words_chunk(dist: pathlib.Path) -> pathlib.Path:
+    """The larger of the kit's word chunks: parsed before the page shows, like the language chunk."""
+    found = [path for path in (dist / 'assets').iterdir() if KIT_WORDS_CHUNK.match(path.name)]
+    if not found:
+        raise ValueError(f'{dist}/assets has no chunk of kit words (kit-words-<lang>-*.js): the start would be counted without them')
+    return max(found, key=lambda path: path.stat().st_size)
+
+
 def check(dist: pathlib.Path, budget_kb: int) -> tuple[bool, str]:
     chunks = startup_chunks(dist)
     language = language_chunk(dist)
     chunks.setdefault(language.name, language.stat().st_size)
+    kit = kit_words_chunk(dist)
+    chunks.setdefault(kit.name, kit.stat().st_size)
     main = main_chunk(dist)
     total = sum(chunks.values()) / 1000
     inside = [
