@@ -6,22 +6,23 @@ Linux and macOS on hosted runners; all three legs are required (macOS since 2026
 runs in a row). Three things went wrong or nearly so and are checked here as text, since a workflow
 cannot be run locally:
 
-  * publish must not run when a required leg failed, and never from a cancelled run:
-    its `if` holds `!cancelled()` and `needs.build.result != 'failure'`, and no `always()`;
-  * the artifacts are named by the commit (`needs.prepare.outputs.short`) on upload and download:
+  * publish runs only after a green job `wait` (appkit release-kit/wait-legs), which is green only over green
+    Windows and Linux legs: it needs [prepare, wait], and its `if` holds no status function;
+  * the artifacts are named by the commit (`needs.prepare.outputs.short`) on upload and download, and are
+    taken by name (a Mac job that ends after the decision must not slip in):
     a re-run whose prepare picks a newer commit must not publish an older leg's file;
   * every archive holds THIRD_PARTY_NOTICES.md of appkit-ui and publish passes `notices:` (see notices_problems);
   * an archive listing is never piped into `grep -q`: GNU tar dies of SIGPIPE when a line follows
     the match, and pipefail turns that into a red Linux leg (the first run failed so).
 
-In both, publish waits for the legs (`needs`), joins its guards with `&&` only, requires the Windows and the Linux
+In both, publish requires the Windows and the Linux
 file with `test -f` before it counts, and the Linux and the macOS leg are `experimental: false`. The rolling build
 holds a fourth file, the shell of Windows (tasks-app-windows-x86_64.exe): required too, and started by no check.
 
-The rolling build may go up without macOS when GitHub had no Mac for it. Whether that is so decides
-tools/rolling-files.py alone: publish runs it on the jobs of this run when the macOS file is missing and takes the
-number of files (`expect`) and the words of the page (`notes-file`) from it. A release has no such way: it requires
-the macOS file with `test -f` too and expects exactly 3 files.
+The rolling build may go up without a macOS file of its own when GitHub had no Mac for it in time: `wait` says
+so, tools/rolling-files.py checks the files and words the page, and publish keeps the macOS file of the earlier
+build (`keep`). `wait` has no rights of its own. A release has no such way: it requires the macOS file with
+`test -f` too and expects exactly 3 files.
 
 The release (.github/workflows/release.yml) builds the Unix legs in a job of its own, build-unix: its publish
 holds `!cancelled()`, `needs.check.result == 'success'`, `needs.build.result == 'success'`,
@@ -176,22 +177,47 @@ def all_legs_required(build: str, job_name: str, publish: str) -> list[str]:
 
 
 def files_decided(publish: str) -> list[str]:
-    """publish asks tools/rolling-files.py when the macOS file is missing, and does what it answers."""
+    """publish asks tools/rolling-files.py what goes up, and does what it answers."""
     wanted = (
         (r"^\s+test -s dist/tasks-app-windows-x86_64\.exe$", "publish: no test -s requires the shell of Windows"),
         (r"^        id: files$", "publish: no step has the id files"),
-        (r"^\s+if \[ -f dist/tasks-hub-aarch64-apple-darwin\.tar\.gz \]; then\n\s+echo \"expect=4\" >> \"\$GITHUB_OUTPUT\"$",
-         "publish: 4 files are not expected when the macOS file is there"),
-        (r"^\s+gh api \"repos/\$GITHUB_REPOSITORY/actions/runs/\$GITHUB_RUN_ID/jobs\?per_page=100\" > jobs\.json$",
-         "publish: it does not ask for the jobs of this run"),
-        (r"^\s+python tools/rolling-files\.py --dist dist --notes \.github/rolling-notes\.md --notes-out rolling-notes\.md"
-         r" \\\n\s+< jobs\.json >> \"\$GITHUB_OUTPUT\"$",
-         "publish: tools/rolling-files.py does not decide whether it goes up without macOS"),
+        (r"^\s+MACOS: \$\{\{ needs\.wait\.outputs\.optional \}\}$", "publish: the step files does not hear what wait said"),
+        (r"^\s+python tools/rolling-files\.py --dist dist --macos \"\$MACOS\" --notes \.github/rolling-notes\.md \\\n"
+         r"\s+--notes-out rolling-notes\.md >> \"\$GITHUB_OUTPUT\"$",
+         "publish: tools/rolling-files.py does not decide what goes up"),
         (r"^\s+expect: \$\{\{ steps\.files\.outputs\.expect \}\}$",
          "publish: expect is not the number of the step files"),
+        (r"^\s+keep: \$\{\{ steps\.files\.outputs\.keep \}\}$",
+         "publish: the macOS file of the earlier build is not kept"),
         (r"^\s+notes-file: rolling-notes\.md$", "publish: the page does not get the words of the step files"),
     )
     return [problem for pattern, problem in wanted if not re.search(pattern, publish, re.M)]
+
+
+def wait_problems(text: str, publish: str) -> list[str]:
+    """publish runs after a green `wait` alone, and takes the files of the legs by name."""
+    found = []
+    wait = job(text, "wait")
+    if not re.search(r"^\s+uses: WKDSteve/appkit/release-kit/wait-legs@", wait, re.M):
+        found.append("wait: no job runs release-kit/wait-legs")
+    if not re.search(r"^      optional: \$\{\{ steps\.wait\.outputs\.optional \}\}$", wait, re.M):
+        found.append("wait: it has no output optional")
+    if re.search(r"^    permissions:", wait, re.M):
+        found.append("wait: it needs no rights of its own")
+    if not re.search(r"^    needs: \[prepare, wait\]$", publish, re.M):
+        found.append("publish: it does not need [prepare, wait]")
+    cond = re.search(r"^    if: (.+)$", publish, re.M)
+    cond = cond.group(1) if cond else ""
+    if cond != "${{ needs.prepare.outputs.current == 'true' }}":
+        found.append("publish: its if is not the current check alone (a status function would pass a red wait)")
+    if re.search(r"^\s+pattern: rolling-", publish, re.M):
+        found.append("publish: it downloads by pattern, a late Mac job could slip in")
+    for leg in ("windows", "linux", "macos"):
+        if f"name: rolling-{leg}-${{{{ needs.prepare.outputs.short }}}}" not in publish:
+            found.append(f"publish: the {leg} artifact is not taken by a name bound to needs.prepare.outputs.short")
+    if not re.search(r"^      - if: needs\.wait\.outputs\.optional == 'true'\n        uses: actions/download-artifact@", publish, re.M):
+        found.append("publish: the macOS artifact is taken although the Mac may not be part of the build")
+    return found
 
 
 def shell_problems(build: str) -> list[str]:
@@ -210,7 +236,7 @@ def problems(text: str) -> list[str]:
     publish = job(text, "publish")
     if not publish:
         return ["no publish job"]
-    found = publish_guard(publish, "build")
+    found = wait_problems(text, publish)
     build = job(text, "build")
     found += leg_required(build, "build", "linux") + leg_required(build, "build", "macos")
     found += required_files(publish) + files_decided(publish)
@@ -218,9 +244,6 @@ def problems(text: str) -> list[str]:
     upload = re.search(r"^\s+name: (rolling-.*)$", build, re.M)
     if not upload or "needs.prepare.outputs.short" not in upload.group(1):
         found.append("build: the artifact name is not bound to needs.prepare.outputs.short")
-    download = re.search(r"^\s+pattern: (rolling-.*)$", publish, re.M)
-    if not download or "needs.prepare.outputs.short" not in download.group(1):
-        found.append("publish: the artifact pattern is not bound to needs.prepare.outputs.short")
     return found + piped_listings(text) + notices_problems(text)
 
 

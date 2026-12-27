@@ -34,31 +34,43 @@ GOOD = """jobs:
       - uses: actions/upload-artifact@x
         with:
           name: rolling-${{ matrix.name }}-${{ needs.prepare.outputs.short }}
+  wait:
+    needs: prepare
+    outputs:
+      optional: ${{ steps.wait.outputs.optional }}
+    steps:
+      - id: wait
+        uses: WKDSteve/appkit/release-kit/wait-legs@x
   publish:
-    needs: [prepare, build]
-    if: ${{ !cancelled() && needs.prepare.outputs.current == 'true' && needs.build.result != 'failure' }}
+    needs: [prepare, wait]
+    if: ${{ needs.prepare.outputs.current == 'true' }}
     steps:
       - uses: actions/download-artifact@x
         with:
-          pattern: rolling-*-${{ needs.prepare.outputs.short }}
+          name: rolling-windows-${{ needs.prepare.outputs.short }}
+      - uses: actions/download-artifact@x
+        with:
+          name: rolling-linux-${{ needs.prepare.outputs.short }}
+      - if: needs.wait.outputs.optional == 'true'
+        uses: actions/download-artifact@x
+        with:
+          name: rolling-macos-${{ needs.prepare.outputs.short }}
       - name: Which files go up
         id: files
+        env:
+          MACOS: ${{ needs.wait.outputs.optional }}
         run: |
           test -f dist/tasks-hub-windows-x86_64.exe
           test -s dist/tasks-app-windows-x86_64.exe
           test -f dist/tasks-hub-x86_64-unknown-linux-gnu.tar.gz
-          if [ -f dist/tasks-hub-aarch64-apple-darwin.tar.gz ]; then
-            echo "expect=4" >> "$GITHUB_OUTPUT"
-          else
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json
-            python tools/rolling-files.py --dist dist --notes .github/rolling-notes.md --notes-out rolling-notes.md \\
-              < jobs.json >> "$GITHUB_OUTPUT"
-          fi
+          python tools/rolling-files.py --dist dist --macos "$MACOS" --notes .github/rolling-notes.md \\
+            --notes-out rolling-notes.md >> "$GITHUB_OUTPUT"
       - run: |
           tar -xzf dist/*x86_64-unknown-linux-gnu.tar.gz -C notices
       - uses: WKDSteve/appkit/release-kit/publish@x
         with:
           expect: ${{ steps.files.outputs.expect }}
+          keep: ${{ steps.files.outputs.keep }}
           notices: notices/THIRD_PARTY_NOTICES.md
           notes-file: rolling-notes.md
 """
@@ -76,18 +88,28 @@ class CheckRollingWorkflow(unittest.TestCase):
         found = check.problems(text)
         self.assertTrue(any(words in line for line in found), found)
 
-    def test_always_instead_of_not_cancelled(self):
-        self.assert_reported(GOOD.replace("!cancelled()", "always()"), "lacks !cancelled()")
-        self.assert_reported(GOOD.replace("!cancelled()", "always()"), "always()")
+    def test_publish_that_would_run_over_a_red_wait(self):
+        for cond in ("always()", "!cancelled()"):
+            text = GOOD.replace("if: ${{ needs.prepare.outputs.current == 'true' }}",
+                                "if: ${{ " + cond + " && needs.prepare.outputs.current == 'true' }}")
+            self.assert_reported(text, "a status function would pass a red wait")
 
-    def test_publish_without_the_failure_guard(self):
-        self.assert_reported(GOOD.replace(" && needs.build.result != 'failure'", ""), "result != 'failure'")
+    def test_publish_that_does_not_wait(self):
+        self.assert_reported(GOOD.replace("needs: [prepare, wait]", "needs: [prepare, build]"), "need [prepare, wait]")
+        self.assert_reported(GOOD.replace("release-kit/wait-legs@x", "release-kit/other@x"), "no job runs release-kit/wait-legs")
+        self.assert_reported(GOOD.replace("    needs: prepare\n    outputs:", "    needs: prepare\n    permissions:\n      actions: read\n    outputs:"),
+                             "no rights of its own")
 
     def test_artifact_names_not_bound_to_the_commit(self):
-        self.assert_reported(GOOD.replace("-${{ needs.prepare.outputs.short }}\n  publish", "\n  publish"),
-                             "artifact name")
-        self.assert_reported(GOOD.replace("pattern: rolling-*-${{ needs.prepare.outputs.short }}",
-                                          "pattern: rolling-*"), "artifact pattern")
+        self.assert_reported(GOOD.replace("-${{ needs.prepare.outputs.short }}\n  wait", "\n  wait"), "artifact name")
+        self.assert_reported(GOOD.replace("name: rolling-linux-${{ needs.prepare.outputs.short }}", "name: rolling-linux"),
+                             "the linux artifact is not taken by a name")
+
+    def test_a_mac_artifact_that_could_slip_in(self):
+        self.assert_reported(GOOD.replace("      - if: needs.wait.outputs.optional == 'true'\n        uses:", "      - uses:"),
+                             "although the Mac may not be part")
+        self.assert_reported(GOOD.replace("name: rolling-windows-${{ needs.prepare.outputs.short }}", "pattern: rolling-*"),
+                             "downloads by pattern")
 
     def test_a_listing_piped_into_grep_q(self):
         piped = GOOD.replace('tar -tzf "dist/$ASSET" > stage.list',
@@ -260,9 +282,9 @@ class CheckRollingRequiredLegs(unittest.TestCase):
     def test_rolling_that_does_not_decide_about_a_missing_mac(self):
         for gone, problem in (
             ("        id: files\n", "publish: no step has the id files"),
-            ('            echo "expect=4" >> "$GITHUB_OUTPUT"\n', "publish: 4 files are not expected when the macOS file is there"),
-            ('            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json\n',
-             "publish: it does not ask for the jobs of this run"),
+            ("          MACOS: ${{ needs.wait.outputs.optional }}\n", "publish: the step files does not hear what wait said"),
+            ('            --notes-out rolling-notes.md >> "$GITHUB_OUTPUT"\n', "publish: tools/rolling-files.py does not decide what goes up"),
+            ("          keep: ${{ steps.files.outputs.keep }}\n", "publish: the macOS file of the earlier build is not kept"),
             ("          notes-file: rolling-notes.md\n", "publish: the page does not get the words of the step files"),
         ):
             self.assertIn(gone, GOOD)
@@ -305,7 +327,7 @@ class CheckMain(unittest.TestCase):
         import io, contextlib, tempfile, pathlib as p
         with tempfile.TemporaryDirectory() as folder:
             bad = p.Path(folder) / "rolling.yml"
-            bad.write_text(GOOD.replace("!cancelled() && ", ""), encoding="utf-8")
+            bad.write_text(GOOD.replace("needs: [prepare, wait]", "needs: [prepare]"), encoding="utf-8")
             argv = check.sys.argv
             check.sys.argv = ["x", str(p.Path(folder) / "missing.yml"), str(bad)]
             out = io.StringIO()
@@ -314,7 +336,7 @@ class CheckMain(unittest.TestCase):
                     self.assertEqual(check.main(), 2)
             finally:
                 check.sys.argv = argv
-            self.assertIn("lacks !cancelled()", out.getvalue())
+            self.assertIn("need [prepare, wait]", out.getvalue())
 
 
 if __name__ == "__main__":

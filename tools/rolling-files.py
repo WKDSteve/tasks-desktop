@@ -1,25 +1,20 @@
 #!/usr/bin/env python3
-"""Decide which files the rolling build publishes, and say on its page when macOS is missing.
+"""Check the files of a rolling build, and say on its page when it has no macOS file of its own.
 
-Windows, Linux and macOS are built for every rolling build. GitHub sometimes has no Mac for a job: it gives up in
-the end (after 25 minutes, or more than an hour) and marks the job cancelled, without a runner and without a step. Only
-then `latest` goes up with the
-files of Windows and Linux alone. A macOS job that ran and is not green stops the publish, whatever it ended as (a job
-that ran into its time limit is `cancelled` too), and so does a missing Windows or Linux file, a file nobody expects, or
-a list of jobs that does not say it. A release (release.yml) does not use this: it always needs all three.
+Whether the Mac is part of the build decides the job `wait` of rolling.yml (appkit release-kit/wait-legs): green Windows
+and Linux legs are its condition, a macOS job that ran and is not green makes it red, and a Mac that GitHub has no
+runner for in time is left out. publish then keeps the macOS file of the earlier build (`keep`) and the page names its
+commit. A release (release.yml) does not use this: it always needs all three.
 
-    gh api "repos/OWNER/NAME/actions/runs/ID/jobs?per_page=100" |
-        python tools/rolling-files.py --dist dist --notes .github/rolling-notes.md --notes-out rolling-notes.md
+    python tools/rolling-files.py --dist dist --macos true|false --notes .github/rolling-notes.md --notes-out out.md
 
-The jobs of the run come in on stdin. `expect=<number of files>` and `macos=<true|false>` go to stdout, for
-$GITHUB_OUTPUT; the words of the page go to --notes-out. What is on `latest` from an earlier build and not part of this
-one is taken off by release-kit/publish, which also makes SHA256SUMS of exactly the files it is given.
+`expect=<number of files>` and `keep=<file or nothing>` go to stdout, for $GITHUB_OUTPUT; the words of the page go to
+--notes-out.
 
 Exit 0: publish these. Exit 1: publish nothing (the reasons are listed). Exit 2: the input cannot be read.
 """
 
 import argparse
-import json
 import pathlib
 import sys
 
@@ -31,62 +26,52 @@ FILES = {
 # The window program, built by the Windows leg beside the hub and as required as it.
 SHELL = "tasks-app-windows-x86_64.exe"
 
-NO_MAC = """> **There is no macOS file in this build.** GitHub had no Mac to build it on, so this page holds Windows and Linux only,
-> and `install.sh` stops on a Mac without installing anything. An installed program stays as it is. A later build brings
-> the file back; what is said about macOS below holds from then on.
+NO_MAC = """> **This build has no macOS file of its own.** GitHub had no Mac for it in time. The macOS archive on this page,
+> where there is one, is that of an earlier build: the line at the end names its commit, and `install.sh` installs that
+> one. Without such a file it stops on a Mac without installing anything. A later build brings the file again.
 
 """
 
 
-def never_started(job):
-    """Whether GitHub gave the job up before any runner took it: cancelled, no runner and not one step."""
-    return job.get("conclusion") == "cancelled" and job.get("runner_id") in (0, None) and job.get("steps") == []
-
-
-def decide(present, jobs):
-    """(whether macOS is part of the build, the reasons not to publish) for the names in dist and the jobs of the run."""
-    legs = {leg: [j for j in jobs if j.get("name") == f"build ({leg})"] for leg in FILES}
+def decide(present, macos):
+    """The reasons not to publish these names of dist, with or without the macOS leg."""
     reasons = [f"unexpected file {name}" for name in sorted(set(present) - set(FILES.values()) - {SHELL})]
     if SHELL not in present:
         reasons.append(f"{SHELL} is missing")
     for leg, name in FILES.items():
-        if len(legs[leg]) != 1:
-            reasons.append(f"{len(legs[leg])} jobs are called build ({leg}) instead of one")
-            continue
-        job = legs[leg][0]
-        if leg == "macos" and name not in present and never_started(job):
-            continue
-        if job.get("conclusion") != "success":
-            reasons.append(f"build ({leg}) ended as {job.get('conclusion')}")
-        if name not in present:
+        if leg == "macos" and not macos:
+            if name in present:
+                reasons.append(f"{name} is there, but the Mac is not part of this build")
+        elif name not in present:
             reasons.append(f"{name} is missing")
-    return FILES["macos"] in present, reasons
+    return reasons
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dist", required=True, type=pathlib.Path)
+    parser.add_argument("--macos", required=True, choices=("true", "false"))
     parser.add_argument("--notes", required=True, type=pathlib.Path)
     parser.add_argument("--notes-out", required=True, type=pathlib.Path)
     args = parser.parse_args()
     try:
-        jobs = json.loads(sys.stdin.buffer.read().decode("utf-8"))["jobs"]
         present = [entry.name for entry in args.dist.iterdir()]
         notes = args.notes.read_text(encoding="utf-8")
-        macos, reasons = decide(present, jobs)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+    except (OSError, ValueError) as error:
         print(f"rolling-files: cannot read the input: {type(error).__name__}: {error}", file=sys.stderr)
         return 2
+    macos = args.macos == "true"
+    reasons = decide(present, macos)
     if reasons:
         for reason in reasons:
             print(f"::error::rolling-files: {reason}", file=sys.stderr)
         return 1
     if not macos:
-        print("::warning::rolling-files: GitHub had no Mac for this build, it goes up without a macOS file", file=sys.stderr)
+        print("::warning::rolling-files: GitHub had no Mac for this build, it keeps the macOS file of the earlier one", file=sys.stderr)
     args.notes_out.write_text(notes if macos else NO_MAC + notes, encoding="utf-8", newline="")
     sys.stdout.reconfigure(newline="\n")  # Windows: no carriage return in $GITHUB_OUTPUT
     print(f"expect={len(present)}")
-    print(f"macos={'true' if macos else 'false'}")
+    print(f"keep={'' if macos else FILES['macos']}")
     return 0
 
 
