@@ -115,6 +115,13 @@
     flex-basis: 100%;
     margin: 0;
   }
+  /* On paper the head stays (it says whose numbers these are), the buttons do not. */
+  @media print {
+    .choices,
+    .restore {
+      display: none;
+    }
+  }
   @media (forced-colors: active) {
     button[aria-pressed='true'] {
       outline: 2px solid Highlight;
