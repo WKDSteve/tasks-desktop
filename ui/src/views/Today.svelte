@@ -302,7 +302,7 @@
         >
       {/if}
     </aside>
-    {#if app.can('machines') && shown('daily')}
+    {#if app.can('machines') && (shown('daily') || (app.ciOpen !== null && (app.ciOpen > 0 || app.machine !== '')))}
       <Lazy {app} words={false} load={() => import('./MachineFilter.svelte')} extra={{ note: 'machines.daily' as const }} />
     {/if}
     </div>

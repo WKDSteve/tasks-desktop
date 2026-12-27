@@ -170,6 +170,29 @@ describe('the other views of the finished tasks with a machine chosen', () => {
     await vi.waitFor(() => expect(places()).toEqual([]));
   });
 
+  it('keeps the choice under the overview for its count of open CI when the tile of the day is gone', async () => {
+    const m = await start();
+    m.app.capabilities = [...(m.app.capabilities ?? []), 'finished_ci'];
+    m.app.snapshot = {
+      ...m.app.snapshot!,
+      plans: [],
+      projects: [],
+      plan: { summary: { tasks: 1, ready: 1, decision: 0, waiting: 0, stuck: 0, freed: 0, parked: 0 }, critical_path: { days: 0, path: [], unknown_effort: 0 }, stage_sizes: [], cycles: [], conflict_groups: [], warnings: [] },
+      estimate: { tasks: 1, days: 0, n_with_effort: 0, n_without_effort: 1, value: 0, n_with_value: 0, quick_wins: [], unestimated: [] },
+    } as never;
+    m.app.hideTile('daily');
+    const notice = draw(MachineNotice, m.app);
+    const root = draw(Today, m.app);
+    await vi.waitFor(() => expect(m.app.ciOpen).toBe(0));
+    // a machine is chosen: its count of zero is the narrowed one, so the way back stays
+    expect(root.querySelector('.side > .machine-filter')).not.toBeNull();
+    expect(notice.querySelector('.machine-notice')).toBeNull();
+    m.app.setMachine('');
+    await settle();
+    // all machines and nothing to count: the choice would change nothing
+    await vi.waitFor(() => expect(root.querySelector('.machine-filter')).toBeNull());
+  });
+
   it('keeps the notice on the pages that follow nothing, and drops it on those that do', async () => {
     const m = await start();
     const notice = draw(MachineNotice, m.app);

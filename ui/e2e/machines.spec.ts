@@ -104,6 +104,12 @@ test('the page of the machines counts each, and the finished tasks follow the ch
     await page.getByRole('group', { name: 'Finished on' }).getByRole('button', { name: 'e2e-box-a' }).click();
     await expect(page.getByText('Only the finished tasks are narrowed to a machine, not the open ones, created, changed or the balance.')).toBeVisible();
     await look(page, 'today-of-one-machine');
+    // in the statistics the choice stands in the cards that follow it, not over the bars of the open tasks
+    await page.goto('/#view=stats');
+    await expect(page.locator('[data-card="figures"] .machine-filter')).toBeVisible();
+    await expect(page.locator('[data-card="chart"]')).toBeVisible();
+    await expect(page.locator('[data-card="chart"] .machine-filter')).toHaveCount(0);
+    await look(page, 'statistics-of-one-machine');
     // a page that cannot narrow says so while a machine is chosen
     await page.goto('/#view=board');
     await expect(page.getByText('The choice of the machine e2e-box-a does not apply here')).toBeVisible();

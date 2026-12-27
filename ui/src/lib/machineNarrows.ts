@@ -24,6 +24,8 @@ export interface NarrowingPage extends NarrowingStats {
   calendarFinished: boolean;
   /** The timeline is in the mode "actual", which draws the finished tasks. */
   timelineActual: boolean;
+  /** The finished tasks with an open or red CI that the overview of Today counts; `null` when it cannot. */
+  ciOpen: number | null;
 }
 
 /**
@@ -52,7 +54,8 @@ export function pageNarrows(page: NarrowingPage): boolean {
     case 'list':
       return page.showFinished && finished;
     case 'today':
-      return !page.hiddenTiles.includes('daily');
+      // the tile of the day, and the link of the overview that counts the finished tasks with an open or red CI
+      return !page.hiddenTiles.includes('daily') || (!page.hiddenTiles.includes('counts') && page.ciOpen !== null);
     case 'taskcalendar':
       return page.calendarFinished && finished;
     case 'timeline':

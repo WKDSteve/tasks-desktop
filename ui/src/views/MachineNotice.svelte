@@ -16,6 +16,7 @@
       hiddenTiles: app.hiddenTiles,
       calendarFinished: app.taskCalendarPrefs.finished,
       timelineActual: app.timelineActual,
+      ciOpen: app.ciOpen,
       statsCard: app.statsCard,
       statsFolded: app.statsFolded,
       statsTiles: app.statsTiles,
