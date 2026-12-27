@@ -144,7 +144,7 @@
         {#if shown.name !== null}
           {@const real = shown.name}
           <p class="rename">
-            <label data-hint={t('machines.label_hint', { name: markHidden(real) })}>
+            <label data-hint={t('machines.label_popup')}>
               <span>{t('machines.label')}</span>
               <input
                 type="text"
