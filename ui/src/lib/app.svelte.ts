@@ -1083,6 +1083,11 @@ export class App {
     return this.env.hub.brief(since, until, signal);
   }
 
+  /** Say whose commits an address is, for the short report. */
+  setBriefMine(address: string, mine: boolean): Promise<void> {
+    return this.env.hub.setBriefMine(address, mine);
+  }
+
   /** A text onto the clipboard (a command to paste into a terminal); false when the browser did not let it. */
   copyText(text: string): Promise<boolean> {
     return this.env.out.copy(text);

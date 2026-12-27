@@ -221,6 +221,7 @@ row two
             opener,
             login: login_entry,
             keep_running: stay,
+            brief_mine: None,
             reading: with_opener.then(|| {
                 let settings = base.join("reading");
                 std::fs::create_dir_all(&settings).unwrap();

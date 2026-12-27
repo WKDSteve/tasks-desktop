@@ -22,6 +22,7 @@
     type Range,
   } from '../lib/brief';
   import { briefText, type BriefKey } from '../lib/briefTexts';
+  import { markHidden } from '../lib/text';
   import BriefMore from './BriefMore.svelte';
 
   let { app }: { app: App } = $props();
@@ -85,9 +86,20 @@
   const stretches = $derived(answer && reports ? stretchesIn(reports.stretches, answer.from, answer.to) : []);
   const summaries = $derived(answer && reports ? summariesIn(reports.summaries, answer.from, answer.to) : []);
   const sums = $derived(answer ? totals(answer.brief.repos) : null);
-  // What is measured here counts, not what the hourly texts say of it.
-  let decisionsMeasured = $state(false);
-  const fromTexts = $derived(textFigures(stretches).filter(([key]) => (key !== 'releases' || !answer?.brief.releases) && (key !== 'decisions' || !decisionsMeasured)));
+  // What is measured here counts, not what the hourly texts say of it; where nothing is found, the texts are believed.
+  let decisionsMeasured = $state(0);
+  const said = $derived(textFigures(stretches));
+  const saidOf = (name: 'releases' | 'decisions') => said.find(([key]) => key === name)?.[1] ?? 0;
+  const fromTexts = $derived(said.filter(([key]) => (key !== 'releases' || !answer?.brief.releases?.length) && (key !== 'decisions' || !decisionsMeasured)));
+  const uncounted = $derived(answer?.brief.others.reduce((sum, other) => sum + other.commits, 0) ?? 0);
+  let mineFailed = $state(false);
+  function setMine(address: string, mine: boolean): void {
+    mineFailed = false;
+    app.setBriefMine(address, mine).then(
+      () => (asked += 1),
+      () => (mineFailed = true),
+    );
+  }
   const byCommits = $derived(answer ? answer.brief.repos.toSorted((a, b) => commitsOf(b) - commitsOf(a) || a.name.localeCompare(b.name)) : []);
   const now = $derived((['doing', 'blocked', 'decision'] as const).map((status) => [status, app.tasks.filter((task) => task.status === status).length] as const));
 </script>
@@ -138,6 +150,20 @@
           {@render figure(t('tasks_new'), answer.brief.tasks.new)}
         {/if}
       </dl>
+      {#if uncounted || answer.brief.mine.length}
+        <details class="others">
+          <summary>{t('others', { n: uncounted })}</summary>
+          <ul>
+            {#each answer.brief.others as other (other.address)}
+              <li>{markHidden(other.address)}: {other.commits} <button type="button" onclick={() => setMine(other.address, true)}>{t('is_mine')}</button></li>
+            {/each}
+            {#each answer.brief.mine as address (address)}
+              <li>{markHidden(address)} <span class="note">({t('counted')})</span> <button type="button" onclick={() => setMine(address, false)}>{t('not_mine')}</button></li>
+            {/each}
+          </ul>
+        </details>
+        {#if mineFailed}<p class="note" role="alert">{t('mine_failed')}</p>{/if}
+      {/if}
       <h4>{t('now')}</h4>
       <dl class="figures">
         {#each now as [status, value] (status)}{@render figure(t(status), value)}{/each}
@@ -160,7 +186,7 @@
       {/each}
 
       {#key `${answer.from}-${answer.to}`}
-        <BriefMore {app} from={answer.from} to={answer.to} releases={answer.brief.releases} unread={answer.brief.releasesUnread} onDecisions={(measured) => (decisionsMeasured = measured)} />
+        <BriefMore {app} from={answer.from} to={answer.to} releases={answer.brief.releases} rolling={answer.brief.rolling} unread={answer.brief.releasesUnread} textReleases={saidOf('releases')} textDecisions={saidOf('decisions')} onDecisions={(measured) => (decisionsMeasured = measured)} />
       {/key}
 
       <h3>{t('repos')}</h3>

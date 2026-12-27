@@ -98,6 +98,36 @@ describe('the short report', () => {
     expect(fromTexts.textContent).not.toMatch(/Releases|Decisions/);
   });
 
+  it('believes the texts where nothing is found, and asks whose another address is', async () => {
+    const at = new Date(Date.now() - 1_800_000).toISOString();
+    const made = make();
+    made.hub.decisionsDoc = { kind: 'tasks.decisions', items: [] };
+    made.hub.briefDoc = {
+      kind: 'hub.brief',
+      releases: [],
+      rolling: [{ id: 'a', repo: 'lib', tag: 'latest', at: Math.floor(Date.now() / 1000) - 60 }],
+      others: [{ address: 'b@example.org', commits: 3 }],
+      files: [{ name: `${at.slice(0, 10)}.md`, text: `tz: +00:00\n\n## ${at.slice(11, 16)} bis ${new Date().toISOString().slice(11, 16)}\nZahlen: releases=1 decisions=8\nText.` }],
+    };
+    const said: [string, boolean][] = [];
+    made.hub.setBriefMine = async (address, mine) => void said.push([address, mine]);
+    await made.app.setLang('en');
+    made.app.setBriefShown(true);
+    view = mount(BriefView, { target: document.body, props: { app: made.app } });
+    for (let i = 0; i < 4; i += 1) {
+      flushSync();
+      await tick();
+      await new Promise((done) => setTimeout(done, 0));
+    }
+    flushSync();
+    const text = document.body.textContent ?? '';
+    for (const part of ['Releases (1, per the hourly texts)', 'Decisions (8, per the hourly texts)', 'Rolling builds (1)', '3 commits of another address not counted']) {
+      expect(text).toContain(part);
+    }
+    [...document.querySelectorAll('button')].find((button) => button.textContent === 'is mine')!.click();
+    expect(said).toEqual([['b@example.org', true]]);
+  });
+
   it('bounds the claims and decisions, says unread tags, and takes a hub without releases', async () => {
     const claims = Array.from({ length: 7 }, (_, i) => ({ id: `a/c${i}`, title: `claim number ${i}`, by: 'chat' }));
     const inside = new Date(Date.now() - 600_000).toISOString();

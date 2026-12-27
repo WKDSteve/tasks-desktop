@@ -757,6 +757,7 @@ export class FakeHub {
   activityFail = false;
   /** What `brief` answers; null: a hub without the route. */
   briefDoc: unknown = null;
+  async setBriefMine(_address: string, _mine: boolean): Promise<void> {}
   async brief(_since: number, _until: number): Promise<unknown> {
     if (this.briefDoc === null) throw new ApiError(404, 'not_found', 'no such route');
     return this.briefDoc;

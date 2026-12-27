@@ -7,6 +7,46 @@ use super::*;
 use crate::brief::{self, Kind};
 use crate::repos::commits;
 
+/// The most other addresses told.
+const MAX_OTHERS: usize = 10;
+
+/// `POST /api/tasks/brief/mine` `{"address": ..., "mine": true|false}`: the person says whose commits those are.
+pub(super) async fn brief_mine(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    body: Bytes,
+) -> Response {
+    if is_device(caller.as_deref()) {
+        return error_body(
+            StatusCode::FORBIDDEN,
+            "not_for_devices",
+            "the short report is shown on the PC only",
+        );
+    }
+    let bad = |why: &str| error_body(StatusCode::BAD_REQUEST, "bad_request", why);
+    let doc: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+    let (Some(address), Some(mine)) = (doc["address"].as_str(), doc["mine"].as_bool()) else {
+        return bad("address and mine");
+    };
+    let Some(kept) = st.rt().brief_mine.clone() else {
+        return error_body(
+            StatusCode::NOT_FOUND,
+            "brief_unavailable",
+            "this hub has no settings to keep the addresses in",
+        );
+    };
+    let address = address.to_owned();
+    match tokio::task::spawn_blocking(move || kept.set(&address, mine)).await {
+        Ok(Ok(list)) => json_response(StatusCode::OK, json!({ "mine": list }).to_string(), None),
+        Ok(Err(why)) => bad(why),
+        Err(_) => error_body(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "brief_mine_failed",
+            "the change stopped unexpectedly",
+        ),
+    }
+}
+
 pub(super) async fn brief(
     State(st): State<Arc<Shared>>,
     caller: Option<axum::Extension<Caller>>,
@@ -50,6 +90,10 @@ pub(super) async fn brief(
     let mut releases = Vec::new();
     let mut releases_unread = 0_u32;
     let mut failed = 0_u32;
+    let mut rolling = Vec::new();
+    let mut others: BTreeMap<String, u32> = BTreeMap::new();
+    let kept = rt.brief_mine.clone();
+    let mine = kept.as_ref().map(|kept| kept.list()).unwrap_or_default();
     let mut tasks = serde_json::Value::Null;
     if let Some(status) = rt.repo_status.clone() {
         if let Ok(log) = commits::file_changes(&status, &vault, since, until).await {
@@ -65,11 +109,19 @@ pub(super) async fn brief(
                 let workstation = super::repos::on_workstation();
                 let area = doc["repos"][&id]["area"].as_str().map(str::to_owned);
                 let titles = brief::headlines_allowed(&name, &folder, area.as_deref(), &rt.classes);
+                let mine = mine.clone();
                 read.spawn(async move {
                     // A repo whose headlines are not shown is not asked for its versions either.
-                    let read =
-                        commits::subjects(&status, &folder, since, until, workstation, titles)
-                            .await;
+                    let read = commits::subjects(
+                        &status,
+                        &folder,
+                        since,
+                        until,
+                        workstation,
+                        &mine,
+                        titles,
+                    )
+                    .await;
                     (id, name, titles, read)
                 });
             }
@@ -85,6 +137,7 @@ pub(super) async fn brief(
                 let commits::Subjects {
                     home,
                     commits,
+                    others: theirs,
                     tags,
                 } = match read {
                     Ok(read) => read,
@@ -97,11 +150,20 @@ pub(super) async fn brief(
                 if !seen.insert(home) {
                     continue;
                 }
+                for (address, n) in theirs {
+                    *others.entry(address).or_insert(0) += n;
+                }
                 match tags {
-                    Some(tags) => releases.extend(
-                        tags.into_iter()
-                            .map(|(at, tag)| (at, name.clone(), tag, id.clone())),
-                    ),
+                    Some(tags) => {
+                        for (at, tag) in tags {
+                            let list = if commits::ROLLING.contains(&tag.as_str()) {
+                                &mut rolling
+                            } else {
+                                &mut releases
+                            };
+                            list.push((at, name.clone(), tag, id.clone()));
+                        }
+                    }
                     None => releases_unread += 1,
                 }
                 if commits.is_empty() {
@@ -111,17 +173,26 @@ pub(super) async fn brief(
             }
         }
     }
-    releases.sort_by(|a, b| b.cmp(a));
-    let releases: Vec<serde_json::Value> = releases
+    let tagged = |mut list: Vec<(u64, String, String, String)>| -> Vec<serde_json::Value> {
+        list.sort_by(|a, b| b.cmp(a));
+        list.into_iter()
+            .map(|(at, repo, tag, id)| json!({ "id": id, "repo": repo, "tag": tag, "at": at }))
+            .collect()
+    };
+    let (releases, rolling) = (tagged(releases), tagged(rolling));
+    let mut others: Vec<(String, u32)> = others.into_iter().collect();
+    others.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    others.truncate(MAX_OTHERS);
+    let others: Vec<serde_json::Value> = others
         .into_iter()
-        .map(|(at, repo, tag, id)| json!({ "id": id, "repo": repo, "tag": tag, "at": at }))
+        .map(|(address, commits)| json!({ "address": address, "commits": commits }))
         .collect();
     let files = tokio::task::spawn_blocking(move || brief::read_files(&vault, since, until))
         .await
         .unwrap_or_default();
     let doc = json!({
         "kind": "hub.brief", "since": since, "until": until,
-        "repos": repos, "releases": releases, "releases_unread": releases_unread, "failed": failed, "tasks": tasks, "files": files,
+        "repos": repos, "releases": releases, "rolling": rolling, "others": others, "mine": mine, "releases_unread": releases_unread, "failed": failed, "tasks": tasks, "files": files,
     });
     json_response(StatusCode::OK, doc.to_string(), None)
 }

@@ -208,6 +208,11 @@ export interface Brief {
   releases: { id: string; repo: string; tag: string; at: number }[] | null;
   /** Repos whose tags could not be read. */
   releasesUnread: number;
+  /** Tags of rolling builds moved in the span. */
+  rolling: { id: string; repo: string; tag: string; at: number }[];
+  /** Other addresses with commits in the span, not counted, and those the person said are theirs. */
+  others: { address: string; commits: number }[];
+  mine: string[];
 }
 
 const count = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0);
@@ -238,11 +243,18 @@ export function readBrief(doc: unknown): Brief | null {
     const f = record(entry);
     return typeof f.name === 'string' && typeof f.text === 'string' ? [{ name: f.name, text: f.text }] : [];
   });
-  const releases = !Array.isArray(d.releases) ? null : list(d.releases).flatMap((entry) => {
-    const r = record(entry);
-    return typeof r.repo === 'string' && typeof r.tag === 'string' ? [{ id: String(r.id), repo: r.repo, tag: r.tag, at: count(r.at) * 1000 }] : [];
+  const tagged = (value: unknown) =>
+    list(value).flatMap((entry) => {
+      const r = record(entry);
+      return typeof r.repo === 'string' && typeof r.tag === 'string' ? [{ id: String(r.id), repo: r.repo, tag: r.tag, at: count(r.at) * 1000 }] : [];
+    });
+  const releases = Array.isArray(d.releases) ? tagged(d.releases) : null;
+  const others = list(d.others).flatMap((entry) => {
+    const o = record(entry);
+    return typeof o.address === 'string' ? [{ address: o.address, commits: count(o.commits) }] : [];
   });
-  return { repos, failed: count(d.failed), tasks: tasks && { new: count(tasks.new), done: count(tasks.done) }, files, releases, releasesUnread: count(d.releases_unread) };
+  const mine = list(d.mine).filter((address): address is string => typeof address === 'string');
+  return { repos, failed: count(d.failed), tasks: tasks && { new: count(tasks.new), done: count(tasks.done) }, files, releases, releasesUnread: count(d.releases_unread), rolling: tagged(d.rolling), others, mine };
 }
 
 export const commitsOf = (repo: BriefRepo): number => KINDS.reduce((sum, kind) => sum + repo.counts[kind], 0);

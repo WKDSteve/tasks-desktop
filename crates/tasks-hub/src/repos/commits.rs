@@ -102,6 +102,8 @@ type Cell = Arc<tokio::sync::Mutex<Option<(Instant, Result<Log, &'static str>)>>
 #[derive(Default)]
 pub struct Cache {
     logs: Mutex<HashMap<Key, Stamps>>,
+    /// What [`landed`] read, by folder, span and the tips of the branches.
+    landed: Mutex<HashMap<(PathBuf, u64, u64, String), Landed>>,
     /// The repository a folder belongs to (its common git folder; empty outside one).
     homes: Mutex<HashMap<PathBuf, (Instant, String)>>,
     answers: Mutex<HashMap<Asked, Cell>>,
@@ -291,12 +293,12 @@ async fn readable(
 
 /// The remote's main branch as this checkout knows it (`refs/remotes/origin/…`), and the local branch of the same name
 /// if there is one; nothing for a checkout without such a remote.
-async fn main_refs(status: &Status, folder: &Path) -> Result<Vec<String>, &'static str> {
+async fn main_refs(status: &Status, folder: &Path) -> Result<(Vec<String>, String), &'static str> {
     let (code, text) = said(
         status,
         &[
             "for-each-ref",
-            "--format=%(refname) %(symref)",
+            "--format=%(refname) %(symref) %(objectname)",
             "refs/remotes/origin/HEAD",
             "refs/remotes/origin/main",
             "refs/remotes/origin/master",
@@ -310,7 +312,10 @@ async fn main_refs(status: &Status, folder: &Path) -> Result<Vec<String>, &'stat
     }
     let found: HashMap<&str, &str> = text
         .lines()
-        .map(|line| line.split_once(' ').unwrap_or((line, "")))
+        .map(|line| {
+            let mut fields = line.split(' ');
+            (fields.next().unwrap_or(""), fields.next().unwrap_or(""))
+        })
         .collect();
     let remote = found
         .get("refs/remotes/origin/HEAD")
@@ -322,14 +327,14 @@ async fn main_refs(status: &Status, folder: &Path) -> Result<Vec<String>, &'stat
                 .find(|name| found.contains_key(name))
         });
     let Some(remote) = remote else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), text));
     };
     let mut refs = vec![remote.to_owned()];
     let local = remote.replacen("refs/remotes/origin/", "refs/heads/", 1);
     if found.contains_key(local.as_str()) {
         refs.push(local);
     }
-    Ok(refs)
+    Ok((refs, text))
 }
 
 /// The version tags of a span, newest first, as time and name; `None` when they could not be read.
@@ -340,13 +345,18 @@ pub type Tags = Option<Vec<(u64, String)>>;
 pub struct Subjects {
     /// The common git folder: a clone and its worktrees share it.
     pub home: String,
-    /// Commit time and subject.
+    /// Commit time and subject of the person's commits.
     pub commits: Vec<(i64, String)>,
+    /// The other addresses that have commits in the span, with how many.
+    pub others: HashMap<String, u32>,
     /// Empty when not asked for.
     pub tags: Tags,
 }
 
-/// The commits of the person that are landed in the repo in `folder`, between `since` and `until` (seconds since 1970,
+/// Commit time, author address in lower case and subject.
+type Landed = Arc<Vec<(i64, String, String)>>;
+
+/// Every commit that is landed in the repo in `folder`, between `since` and `until` (seconds since 1970,
 /// both included), newest first: time and the first line of the message; with the common git folder of the repo. At
 /// most [`MAX_PER_REPO`]. For the short report, which counts them by kind; the same rules as for the times say which
 /// repo is read. Landed is what the main branch of the remote or the local branch of its name holds (`HEAD` without a
@@ -362,61 +372,100 @@ pub async fn subjects(
     since: u64,
     until: u64,
     workstation: bool,
+    mine: &[String],
     tags: bool,
 ) -> Result<Subjects, &'static str> {
-    let (authors, home) = readable(status, folder, workstation).await?;
+    let (mut authors, home) = readable(status, folder, workstation).await?;
     if authors.is_empty() {
         return Err("no_author");
     }
-    let mut refs = main_refs(status, folder).await?;
-    if refs.is_empty() {
+    authors.extend(mine.iter().cloned());
+    for address in &mut authors {
+        *address = address.to_lowercase();
+    }
+    let landed = landed(status, folder, since, until).await?;
+    let mut commits = Vec::new();
+    let mut others = HashMap::new();
+    for (at, address, subject) in landed.iter() {
+        if authors.contains(address) {
+            commits.push((*at, subject.clone()));
+        } else {
+            *others.entry(address.clone()).or_insert(0) += 1;
+        }
+    }
+    Ok(Subjects {
+        home,
+        commits,
+        others,
+        tags: tags_of(status, folder, since, until, tags).await,
+    })
+}
+
+/// The commits of the span that the main branch of the remote holds (without a remote: `HEAD`), of everybody. A closed
+/// span can still grow (a commit is made before it is pushed), so what was read is kept by the tips of the branches.
+async fn landed(
+    status: &Status,
+    folder: &Path,
+    since: u64,
+    until: u64,
+) -> Result<Landed, &'static str> {
+    let (mut refs, tips) = main_refs(status, folder).await?;
+    if refs.iter().any(|name| name.starts_with("refs/remotes/")) {
+        refs.retain(|name| name.starts_with("refs/remotes/"));
+    }
+    let head = refs.is_empty();
+    if head {
         refs.push("HEAD".to_owned());
+    }
+    // `HEAD` of a checkout without a remote moves without a line of `tips` saying which branch it is: never kept.
+    let key = (!head).then(|| (folder.to_owned(), since, until, tips));
+    if let Some(key) = &key
+        && let Some(known) = held(&status.commits.landed).get(key)
+    {
+        return Ok(Arc::clone(known));
     }
     let mut args: Vec<String> = [
         "log",
         "--no-show-signature",
-        "--fixed-strings",
-        "--regexp-ignore-case",
-        "--format=%ct %at %s",
+        "--no-merges",
+        "--format=%ct %at %ae %s",
     ]
     .map(str::to_owned)
     .into();
     args.push(format!("--max-count={MAX_PER_REPO}"));
     args.push(format!("--since=@{since}"));
     args.push(format!("--until=@{until}"));
-    args.extend(authors.iter().map(|a| format!("--author=<{a}>")));
     args.extend(refs);
     args.push("--".to_owned());
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let (code, text) = said(status, &args, folder).await?;
     // A checkout without a commit has nothing to log.
     if code != Some(0) {
-        return Ok(Subjects {
-            home,
-            commits: Vec::new(),
-            tags: tags_of(status, folder, since, until, tags).await,
-        });
+        return Ok(Landed::default());
     }
     let mut seen = HashSet::new();
-    let commits = text
-        .lines()
-        .filter_map(|line| {
-            let (time, rest) = line.split_once(' ')?;
-            let time = time.parse().ok()?;
-            seen.insert(rest.to_owned()).then(|| {
-                let subject = rest.split_once(' ').map_or("", |(_, subject)| subject);
-                (time, subject.to_owned())
+    let found: Landed = Arc::new(
+        text.lines()
+            .filter_map(|line| {
+                let mut fields = line.splitn(4, ' ');
+                let time = fields.next()?.parse().ok()?;
+                let written = fields.next()?;
+                let address = fields.next()?.to_lowercase();
+                let subject = fields.next().unwrap_or("");
+                seen.insert((written.to_owned(), subject.to_owned()))
+                    .then(|| (time, address, subject.to_owned()))
             })
-        })
-        .collect();
-    Ok(Subjects {
-        home,
-        commits,
-        tags: tags_of(status, folder, since, until, tags).await,
-    })
+            .collect(),
+    );
+    if let Some(key) = key {
+        keep(&status.commits.landed, key, Arc::clone(&found));
+    }
+    Ok(found)
 }
 
-/// The most version tags told for one repo.
+/// The tags of a rolling build: moved to each new one.
+pub const ROLLING: [&str; 3] = ["latest", "nightly", "stable"];
+/// The most tags told for one repo.
 const MAX_TAGS: usize = 100;
 
 /// Is `tag` the name of a version: `1.2`, `v1.2.3`, `v1.0.0-rc.1`; letters, digits, `.`, `-` and `+` only.
@@ -460,7 +509,7 @@ async fn tags_of(status: &Status, folder: &Path, since: u64, until: u64, wanted:
             .filter_map(|line| {
                 let (time, tag) = line.split_once(' ')?;
                 let time: u64 = time.parse().ok()?;
-                ((since..=until).contains(&time) && is_version_tag(tag))
+                ((since..=until).contains(&time) && (is_version_tag(tag) || ROLLING.contains(&tag)))
                     .then(|| (time, tag.to_owned()))
             })
             .take(MAX_TAGS)
@@ -483,7 +532,7 @@ pub async fn file_changes(
     let since = format!("--since=@{since}");
     let until = format!("--until=@{until}");
     // A shared checkout is often behind: what the remote holds is read as well.
-    let remote = main_refs(status, vault).await?.into_iter().next();
+    let remote = main_refs(status, vault).await?.0.into_iter().next();
     let mut args = vec![
         "-c",
         "core.quotePath=false",
@@ -1183,7 +1232,7 @@ mod tests {
 
         let status = status();
         let Subjects { commits, .. } =
-            subjects(&status, &base, noon - 60, noon + 120, false, false)
+            subjects(&status, &base, noon - 60, noon + 120, false, &[], false)
                 .await
                 .unwrap();
         let said: Vec<&str> = commits.iter().map(|(_, s)| s.as_str()).collect();

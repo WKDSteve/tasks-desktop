@@ -1133,6 +1133,7 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
             crate::keeprunning::SettingsFile::new(dir.clone())
                 .with_gate(Arc::clone(&settings_gate)),
         )),
+        brief_mine: Some(Arc::new(crate::briefmine::Mine::new(dir.clone()))),
         reading: Some(Arc::new(
             crate::reading::SettingsFile::new(dir.clone()).with_gate(Arc::clone(&settings_gate)),
         )),

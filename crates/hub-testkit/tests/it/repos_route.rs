@@ -98,6 +98,10 @@ async fn rig_full(
             }),
         },
         Extras {
+            brief_mine: vault
+                .as_ref()
+                .and_then(|v| v.parent())
+                .map(|dir| Arc::new(tasks_hub::briefmine::Mine::new(dir.to_path_buf()))),
             repo_status: vault.as_ref().map(|_| {
                 let path = std::env::var_os("PATH");
                 Arc::new(Status::new(Arc::new(SystemTools::on_path(path.as_deref()))))
@@ -666,6 +670,63 @@ async fn the_short_report_counts_by_kind_and_keeps_some_headlines_to_itself() {
         "{doc}"
     );
     std::fs::remove_file(lib.join(".git/refs/tags/v0.0.1")).unwrap();
+    // A commit of another address is not counted, but told; said to be one's own, it counts. A rolling build is told
+    // apart from the versions.
+    git(
+        &lib,
+        date,
+        &[
+            "commit",
+            "-q",
+            "--allow-empty",
+            "--author=Me <Other@Example.org>",
+            "-m",
+            "feat: from elsewhere",
+        ],
+    );
+    git(&lib, date, &["tag", "-a", "-m", "build", "latest"]);
+    let span = format!(
+        "/api/tasks/brief?since={}&until={}",
+        noon - 3600,
+        noon + 3600
+    );
+    let feats = |body: &str| {
+        let doc: Value = serde_json::from_str(body).unwrap();
+        let feat = doc["repos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["name"] == "lib")
+            .unwrap()["counts"]["feat"]
+            .clone();
+        (feat, doc)
+    };
+    let (feat, doc) = feats(&get(&r, &span).await.body);
+    assert_eq!(feat, 1);
+    assert_eq!(
+        doc["others"],
+        json!([{ "address": "other@example.org", "commits": 1 }])
+    );
+    assert_eq!(doc["rolling"][0]["tag"], "latest");
+    assert_eq!(doc["releases"].as_array().unwrap().len(), 1, "{doc}");
+    for (mine, expected) in [(true, 2), (false, 1)] {
+        let (status, answer, _) = post(
+            &r,
+            "/api/tasks/brief/mine",
+            &json!({ "address": "other@example.org", "mine": mine }),
+        )
+        .await;
+        assert_eq!(status, 200, "{answer}");
+        let (feat, doc) = feats(&get(&r, &span).await.body);
+        assert_eq!(feat, expected, "{doc}");
+    }
+    let (status, _, _) = post(
+        &r,
+        "/api/tasks/brief/mine",
+        &json!({ "address": "x<y>", "mine": true }),
+    )
+    .await;
+    assert_eq!(status, 400);
     // Outside the span there is nothing.
     let later = get(
         &r,

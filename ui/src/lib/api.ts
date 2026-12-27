@@ -1733,6 +1733,11 @@ export class Hub extends HubClient<Snapshot> {
     return this.json<unknown>(`/api/tasks/brief?since=${since}&until=${until}`, { signal });
   }
 
+  /** Say whose commits an address is, for the short report. */
+  async setBriefMine(address: string, mine: boolean): Promise<void> {
+    await this.postJson('/api/tasks/brief/mine', { address, mine });
+  }
+
   /** The commits of the person in the repos of the tiles (`repoCommits.ts` reads the answer). */
   repoCommits(since: string, until: string, signal?: AbortSignal): Promise<unknown> {
     return this.json<unknown>(`/api/tasks/repos/commits?since=${since}&until=${until}`, { signal });

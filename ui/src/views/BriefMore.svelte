@@ -6,14 +6,26 @@
   import { briefText, type BriefKey } from '../lib/briefTexts';
   import { markHidden } from '../lib/text';
 
-  type Props = { app: App; from: number; to: number; releases: Brief['releases']; unread: number; onDecisions: (measured: boolean) => void };
-  let { app, from, to, releases, unread, onDecisions }: Props = $props();
+  type Props = {
+    app: App;
+    from: number;
+    to: number;
+    releases: Brief['releases'];
+    rolling: Brief['rolling'];
+    unread: number;
+    /** What the hourly texts say; shown, marked so, where nothing is found here. */
+    textReleases: number;
+    textDecisions: number;
+    onDecisions: (measured: number) => void;
+  };
+  let { app, from, to, releases, rolling, unread, textReleases, textDecisions, onDecisions }: Props = $props();
   /** The most claims named for one machine, and the most decisions. */
   const CLAIMS = 5;
   const DECISIONS = 20;
   const t = (key: BriefKey, params: Record<string, string | number> = {}) => briefText(app.lang, key, params);
   const when = (at: number) => new Intl.DateTimeFormat(app.lang, { dateStyle: 'medium', timeStyle: 'short' }).format(at);
   const day = (at: number) => localInput(at).slice(0, 10);
+  const counted = (found: number, said: number) => (found || !said ? `${found}` : t('per_text', { n: said }));
   const shown = (name: string | null) => (name === null ? t('unknown_machine') : markHidden(name));
 
   // undefined: not answered yet; null: could not be read.
@@ -39,12 +51,12 @@
       (doc) => {
         if (stop.signal.aborted) return;
         decisions = briefDecisions(doc, a, b);
-        onDecisions(decisions !== null);
+        onDecisions(decisions?.length ?? 0);
       },
       () => {
         if (stop.signal.aborted) return;
         decisions = null;
-        onDecisions(false);
+        onDecisions(0);
       },
     );
     return () => stop.abort();
@@ -76,7 +88,7 @@
 {/if}
 
 {#if releases}
-  <h3>{t('releases')} ({releases.length})</h3>
+  <h3>{t('releases')} ({counted(releases.length, textReleases)})</h3>
   <p class="note">{t('releases_source')}</p>
   {#if unread}<p class="note">{t('releases_unread', { n: unread })}</p>{/if}
   <ul>
@@ -86,10 +98,18 @@
       <li class="note">{t('no_releases')}</li>
     {/each}
   </ul>
+  {#if rolling.length}
+    <h4>{t('rolling')} ({rolling.length})</h4>
+    <ul>
+      {#each rolling as build (`${build.id} ${build.tag}`)}
+        <li>{build.repo} <strong>{build.tag}</strong> <span class="note">{when(build.at)}</span></li>
+      {/each}
+    </ul>
+  {/if}
 {/if}
 
 {#if app.can('decisions')}
-  <h3>{t('decisions')}{decisions ? ` (${decisions.length})` : ''}</h3>
+  <h3>{t('decisions')}{decisions ? ` (${counted(decisions.length, textDecisions)})` : ''}</h3>
   <p class="note">{t('decisions_source')}</p>
   {#if decisions === null}
     <p class="note" role="alert">{t('decisions_failed')}</p>

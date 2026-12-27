@@ -157,6 +157,8 @@ pub struct Extras {
     pub login: Option<Arc<dyn crate::loginentry::LoginEntry>>,
     /// The order to stay of a hub in the background (`keep_running` of the settings); none: the page offers no switch.
     pub keep_running: Option<Arc<dyn crate::keeprunning::KeepRunning>>,
+    /// The addresses of the person for the short report; none: only those of git.
+    pub brief_mine: Option<Arc<crate::briefmine::Mine>>,
     /// The folders whose PDFs a learning point may open, and the viewer (`reading` of the settings); none: the page
     /// opens no file.
     pub reading: Option<Arc<dyn crate::reading::ReadingAdmin>>,
@@ -238,6 +240,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         other_vaults,
         login,
         keep_running,
+        brief_mine,
         reading,
         engine_vars,
         takt,
@@ -294,6 +297,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         other_vaults,
         login,
         keep_running,
+        brief_mine,
         reading,
         engine_vars,
         takt,
@@ -798,6 +802,10 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("repos/suggest"), get(self::repos::repo_suggest))
         .route(&r("repos/status"), get(self::repos::repo_status))
         .route(&r("brief"), get(self::brief::brief))
+        .route(
+            &r("brief/mine"),
+            post(self::brief::brief_mine).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
         .route(&r("repos/commits"), get(self::repos::repo_commits))
         .route(
             &r("repos/add"),
@@ -1013,6 +1021,7 @@ mod tests {
                 other_vaults: None,
                 login: None,
                 keep_running: None,
+                brief_mine: None,
                 reading: None,
                 engine_vars: None,
                 takt: None,
