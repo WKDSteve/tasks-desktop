@@ -289,10 +289,55 @@ async fn readable(
     Ok((settings.authors, home))
 }
 
-/// The commits of the person in the repo in `folder` between `since` and `until` (seconds since 1970, both included),
-/// newest first: time and the first line of the message; with the common git folder of the repo. At most
-/// [`MAX_PER_REPO`]. For the short report, which counts them by kind; the same rules as for the times say which repo is
-/// read.
+/// The remote's main branch as this checkout knows it (`refs/remotes/origin/…`), and the local branch of the same name
+/// if there is one; nothing for a checkout without such a remote.
+async fn main_refs(status: &Status, folder: &Path) -> Result<Vec<String>, &'static str> {
+    let (code, text) = said(
+        status,
+        &[
+            "for-each-ref",
+            "--format=%(refname) %(symref)",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+            "refs/remotes/origin/master",
+            "refs/heads",
+        ],
+        folder,
+    )
+    .await?;
+    if code != Some(0) {
+        return Err("not_a_repo");
+    }
+    let found: HashMap<&str, &str> = text
+        .lines()
+        .map(|line| line.split_once(' ').unwrap_or((line, "")))
+        .collect();
+    let remote = found
+        .get("refs/remotes/origin/HEAD")
+        .copied()
+        .filter(|target| found.contains_key(target))
+        .or_else(|| {
+            ["refs/remotes/origin/main", "refs/remotes/origin/master"]
+                .into_iter()
+                .find(|name| found.contains_key(name))
+        });
+    let Some(remote) = remote else {
+        return Ok(Vec::new());
+    };
+    let mut refs = vec![remote.to_owned()];
+    let local = remote.replacen("refs/remotes/origin/", "refs/heads/", 1);
+    if found.contains_key(local.as_str()) {
+        refs.push(local);
+    }
+    Ok(refs)
+}
+
+/// The commits of the person that are landed in the repo in `folder`, between `since` and `until` (seconds since 1970,
+/// both included), newest first: time and the first line of the message; with the common git folder of the repo. At
+/// most [`MAX_PER_REPO`]. For the short report, which counts them by kind; the same rules as for the times say which
+/// repo is read. Landed is what the main branch of the remote or the local branch of its name holds (`HEAD` without a
+/// remote): the copies a rebase or cherry-pick leaves on other branches are not counted, and a commit with the same
+/// author time and first line counts once.
 ///
 /// # Errors
 ///
@@ -308,13 +353,16 @@ pub async fn subjects(
     if authors.is_empty() {
         return Err("no_author");
     }
+    let mut refs = main_refs(status, folder).await?;
+    if refs.is_empty() {
+        refs.push("HEAD".to_owned());
+    }
     let mut args: Vec<String> = [
         "log",
-        "--branches",
         "--no-show-signature",
         "--fixed-strings",
         "--regexp-ignore-case",
-        "--format=%ct %s",
+        "--format=%ct %at %s",
     ]
     .map(str::to_owned)
     .into();
@@ -322,16 +370,24 @@ pub async fn subjects(
     args.push(format!("--since=@{since}"));
     args.push(format!("--until=@{until}"));
     args.extend(authors.iter().map(|a| format!("--author=<{a}>")));
+    args.extend(refs);
+    args.push("--".to_owned());
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let (code, text) = said(status, &args, folder).await?;
+    // A checkout without a commit has nothing to log.
     if code != Some(0) {
-        return Err("not_a_repo");
+        return Ok((home, Vec::new()));
     }
+    let mut seen = HashSet::new();
     let commits = text
         .lines()
         .filter_map(|line| {
-            let (time, subject) = line.split_once(' ')?;
-            Some((time.parse().ok()?, subject.to_owned()))
+            let (time, rest) = line.split_once(' ')?;
+            let time = time.parse().ok()?;
+            seen.insert(rest.to_owned()).then(|| {
+                let subject = rest.split_once(' ').map_or("", |(_, subject)| subject);
+                (time, subject.to_owned())
+            })
         })
         .collect();
     Ok((home, commits))
@@ -351,27 +407,29 @@ pub async fn file_changes(
 ) -> Result<String, &'static str> {
     let since = format!("--since=@{since}");
     let until = format!("--until=@{until}");
-    let (code, text) = said(
-        status,
-        &[
-            "-c",
-            "core.quotePath=false",
-            "log",
-            "--no-show-signature",
-            "--no-renames",
-            "--diff-filter=AD",
-            "--name-status",
-            "--format=%x01%ct",
-            &since,
-            &until,
-            "--",
-            ":(glob)*/ROADMAP/tasks/**",
-            ":(glob)*/Backlog/TASKS/**",
-            ":(glob)*/Backlog/FEATURES/**",
-        ],
-        vault,
-    )
-    .await?;
+    // A shared checkout is often behind: what the remote holds is read as well.
+    let remote = main_refs(status, vault).await?.into_iter().next();
+    let mut args = vec![
+        "-c",
+        "core.quotePath=false",
+        "log",
+        "--no-show-signature",
+        "--no-renames",
+        "--diff-filter=AD",
+        "--name-status",
+        "--format=%x01%ct",
+        &since,
+        &until,
+        "HEAD",
+    ];
+    args.extend(remote.as_deref());
+    args.extend([
+        "--",
+        ":(glob)*/ROADMAP/tasks/**",
+        ":(glob)*/Backlog/TASKS/**",
+        ":(glob)*/Backlog/FEATURES/**",
+    ]);
+    let (code, text) = said(status, &args, vault).await?;
     if code != Some(0) {
         return Err("not_a_repo");
     }
@@ -997,5 +1055,61 @@ mod tests {
         assert!(!is_day("2026-3-1"));
         assert!(!is_day("--all     "));
         assert!(!is_day("2026-03-01 "));
+    }
+
+    #[tokio::test]
+    async fn the_report_counts_what_is_landed_once_and_reads_tasks_the_checkout_is_behind_on() {
+        let base =
+            std::env::temp_dir().join(format!("tasks-desktop-landed-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let date = "2026-12-27T12:00:00Z";
+        let noon = 1_798_372_800_u64;
+        git(&base, &["init", "-q", "--initial-branch=main"], date);
+        git(&base, &["config", "user.email", "me@example.org"], date);
+        commit(&base, "me@example.org", date);
+        let say = |subject: &str, when: &str| {
+            git(
+                &base,
+                &["commit", "-q", "--allow-empty", "-m", subject],
+                when,
+            );
+        };
+        git(&base, &["checkout", "-q", "-b", "side"], date);
+        // The copy a cherry-pick leaves (another time of the commit, so another id), and work that is not landed.
+        say("feat: a door", "2026-12-27T12:01:00Z");
+        say("fix: not landed", date);
+        git(&base, &["checkout", "-q", "main"], date);
+        say("feat: a door", "2026-12-27T12:01:00Z");
+        // The remote holds a task and a commit the checkout does not have yet.
+        git(&base, &["checkout", "-q", "-b", "ahead"], date);
+        let task = base.join("alpha/ROADMAP/tasks");
+        std::fs::create_dir_all(&task).unwrap();
+        std::fs::write(task.join("one.md"), "x").unwrap();
+        git(&base, &["add", "."], date);
+        say("tasks: one", date);
+        git(
+            &base,
+            &["update-ref", "refs/remotes/origin/main", "HEAD"],
+            date,
+        );
+        git(&base, &["checkout", "-q", "main"], date);
+
+        let status = status();
+        let (_, commits) = subjects(&status, &base, noon - 60, noon + 120, false)
+            .await
+            .unwrap();
+        let said: Vec<&str> = commits.iter().map(|(_, s)| s.as_str()).collect();
+        assert_eq!(
+            said.iter().filter(|s| **s == "feat: a door").count(),
+            1,
+            "{said:?}"
+        );
+        assert!(!said.contains(&"fix: not landed"), "{said:?}");
+        assert!(said.contains(&"tasks: one"), "{said:?}");
+        let log = file_changes(&status, &base, noon - 60, noon + 120)
+            .await
+            .unwrap();
+        assert_eq!(crate::brief::task_counts(&log), (1, 0));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

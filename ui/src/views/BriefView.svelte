@@ -126,6 +126,7 @@
       {/each}
 
       <h3>{t('figures')}</h3>
+      <p class="note">{t('landed')}</p>
       <dl class="figures">
         {@render figure(t('commits'), KINDS.reduce((sum, kind) => sum + sums[kind], 0))}
         {#each KINDS as kind (kind)}{@render figure(t(kind), sums[kind])}{/each}
