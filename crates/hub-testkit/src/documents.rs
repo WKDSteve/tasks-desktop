@@ -452,6 +452,12 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             }
             doc["total"] = json!(doc["items"].as_array().map_or(0, Vec::len));
             doc["incomplete"] = json!([]);
+            // `.fake-finished-broken`: the answer with the finished tasks has no list.
+            if params.get("finished") == Some(&json!(true))
+                && vault.join(".fake-finished-broken").exists()
+            {
+                doc["items"] = json!("broken");
+            }
             // `.fake-finished-ms`: the read of the finished tasks takes that long.
             if params.get("finished") == Some(&json!(true))
                 && let Ok(ms) = std::fs::read_to_string(vault.join(".fake-finished-ms"))

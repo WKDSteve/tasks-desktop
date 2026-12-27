@@ -2009,13 +2009,45 @@ pub(super) async fn report_named_by(
 /// The most items an answer of `report_named_by` lists (the engine's bound).
 const NAMED_BY_LISTED: usize = 500;
 
+/// How many documents have their finished tasks read at once: each read is a process of its own over all of them.
+const NAMED_BY_READS: usize = 2;
+
+/// The lock of one document: who asks while it is read waits for that read, not for the read of another one.
+fn naming_lock(id: &str) -> Arc<tokio::sync::Mutex<()>> {
+    type Locks = std::collections::BTreeMap<String, std::sync::Weak<tokio::sync::Mutex<()>>>;
+    static LOCKS: std::sync::Mutex<Locks> = std::sync::Mutex::new(Locks::new());
+    let mut locks = LOCKS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    locks.retain(|_, lock| lock.strong_count() > 0);
+    if let Some(lock) = locks.get(id).and_then(std::sync::Weak::upgrade) {
+        return lock;
+    }
+    let lock = Arc::default();
+    locks.insert(id.to_owned(), Arc::downgrade(&lock));
+    lock
+}
+
+/// What is held under `key` for `rev`. A watched vault tells of every change of a finished task (`finished_seen` is part
+/// of the key), so the entry holds as long as the state does; without a watcher it is believed for `DETAILS_TTL`.
+fn held_naming(
+    details: &mut Details,
+    rev: &str,
+    key: &str,
+    watched: bool,
+) -> Option<serde_json::Value> {
+    let ttl = if watched { Duration::MAX } else { DETAILS_TTL };
+    serde_json::from_slice(&details.get_within(rev, key, ttl)?).ok()
+}
+
 /// `plain` (the answer without the finished tasks, asked just now) with the finished tasks that name `id` behind it.
 ///
 /// Reading them takes the engine seconds, so what it found is held in `Details` for the state of the snapshot and the
 /// count of changes of the finished tasks (`finished_seen`): an edit, a new or deleted file or a pull in a Backlog
 /// counts, and the next question reads again. Only the finished tasks are held; the documents and open tasks of `plain`
-/// are those of now, so a report written meanwhile is named at once. One read at a time, however many ask: who waited
-/// takes what the read before them found. A failed read is not held.
+/// are those of now, so a report written meanwhile is named at once. What is held is answered without waiting. One read
+/// per document, however many ask: who waited takes what the read before them found; no more than `NAMED_BY_READS`
+/// documents are read at once. A failed read, or an answer that cannot be read, is not held.
 // The error is the answer to send, as everywhere in this file: a response is large, and rare.
 #[allow(clippy::result_large_err)]
 async fn with_finished_naming(
@@ -2024,22 +2056,34 @@ async fn with_finished_naming(
     id: &str,
     plain: &str,
 ) -> Result<String, Response> {
-    static ONE_FINISHED_READ: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-    let _turn = ONE_FINISHED_READ.lock().await;
+    static READS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(NAMED_BY_READS);
     let rt = st.rt();
-    let seen = rt.finished_seen.load(std::sync::atomic::Ordering::Relaxed);
-    let key = format!("named-finished {seen} {id}");
-    let rev = rt.store.latest().and_then(|c| c.rev.clone());
+    let look = || {
+        let seen = rt.finished_seen.load(std::sync::atomic::Ordering::Relaxed);
+        let key = format!("named-finished {seen} {id}");
+        let rev = rt.store.latest().and_then(|c| c.rev.clone());
+        let held = rev.as_ref().and_then(|rev| {
+            let mut details = rt.details.lock().ok()?;
+            held_naming(&mut details, rev, &key, rt._watcher.is_some())
+        });
+        (seen, key, rev, held)
+    };
+    let lock = naming_lock(id);
+    let mut turn = None;
+    let mut looked = look();
+    if looked.3.is_none() {
+        // Looked again under the lock: the one before may have read it meanwhile.
+        turn = Some(lock.lock().await);
+        looked = look();
+    }
+    let (seen, key, rev, held) = looked;
     let epoch = rt.details.lock().map_or(0, |d| d.epoch);
-    let held = rev.as_ref().and_then(|rev| {
-        let found = rt.details.lock().ok()?.get_within(rev, &key, DETAILS_TTL)?;
-        serde_json::from_slice::<serde_json::Value>(&found).ok()
-    });
     let mut doc: serde_json::Value = serde_json::from_str(plain).unwrap_or_default();
     let found = if let Some(found) = held {
         found
     } else {
         let question = json!({ "id": id, "finished": true });
+        let _read = READS.acquire().await.ok();
         let reply = ask_as(
             st,
             device,
@@ -2047,7 +2091,14 @@ async fn with_finished_naming(
             Some(&question),
         )
         .await?;
-        let full: serde_json::Value = serde_json::from_str(&reply.text).unwrap_or_default();
+        let full = serde_json::from_str::<serde_json::Value>(&reply.text).ok();
+        let Some(full) = full.filter(|full| full["items"].is_array()) else {
+            return Err(error_body(
+                StatusCode::BAD_GATEWAY,
+                "bad_reply",
+                "the answer of the engine could not be read",
+            ));
+        };
         let done: Vec<&serde_json::Value> = full["items"]
             .as_array()
             .into_iter()
@@ -2074,6 +2125,7 @@ async fn with_finished_naming(
         }
         found
     };
+    drop(turn);
     let total = doc["total"].as_u64().unwrap_or(0) + found["total"].as_u64().unwrap_or(0);
     doc["total"] = json!(total);
     if let Some(items) = doc["items"].as_array_mut() {
@@ -5483,5 +5535,23 @@ mod phone_order_and_decision_ops {
         let mut unread = of(json!({ "ok": true }));
         unread.as_object_mut().unwrap().remove("if_match");
         assert!(!device_op_shape(&unread), "the version that was read");
+    }
+}
+
+#[cfg(test)]
+mod held_naming_rules {
+    use super::{held_naming, Bytes, Details, DETAILS_TTL};
+
+    #[test]
+    fn a_watched_vault_keeps_what_is_held_and_an_unwatched_one_lets_it_run_out() {
+        let mut details = Details::default();
+        details.put("rev:1", "k", Bytes::from_static(br#"{"total":1}"#));
+        let entry = details.docs.get_mut("k").expect("held");
+        entry.0 = std::time::Instant::now()
+            .checked_sub(DETAILS_TTL * 2)
+            .expect("a machine that runs for a minute");
+        assert!(held_naming(&mut details, "rev:1", "k", true).is_some());
+        assert!(held_naming(&mut details, "rev:1", "k", false).is_none());
+        assert!(held_naming(&mut details, "rev:2", "k", true).is_none());
     }
 }
