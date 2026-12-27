@@ -357,7 +357,7 @@
       </div>
       <div class="muted" role="status">{loading && read === null ? t('state.loading') : ''}</div>
       {#if machine !== ''}
-        <p class="note" data-activity-machine>{machinesText(app.lang, 'machines.activity', { name: markHidden(machine) })}</p>
+        <p class="note" data-activity-machine>{machinesText(app.lang, 'machines.activity', { name: markHidden(app.machineLabel(machine)) })}</p>
       {/if}
       {#if whole}
         <p class="note" data-activity-whole>{w('whole')}</p>

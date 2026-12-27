@@ -9,6 +9,7 @@
   import { machinesText, type MachinesKey } from '../lib/machinesTexts';
   import { claimUntil } from '../lib/claims';
   import { forgetMachineNames } from '../lib/machineNames';
+  import { LABEL_MAX } from '../lib/machineLabels';
   import { markHidden } from '../lib/text';
 
   let { app }: { app: App } = $props();
@@ -48,7 +49,7 @@
   const twice = $derived(doc !== null && countsTwice(doc));
   let open = $state<string | null>(null);
   const shown = $derived(cards.find((c) => c.key === open) ?? null);
-  const nameOf = (card: MachineCard) => (card.name === null ? t('machines.unknown') : card.name);
+  const nameOf = (card: MachineCard) => (card.name === null ? t('machines.unknown') : app.machineLabel(card.name));
 
   // The finished tasks of the card that is open, asked again when the figures were.
   let list = $state<{ key: string; doc: Finished } | null>(null);
@@ -99,6 +100,7 @@
         <li class="card" data-machine={card.key}>
           <h3>
             {markHidden(nameOf(card))}
+            {#if card.name !== null && nameOf(card) !== card.name}<span class="muted">{markHidden(card.name)}</span>{/if}
             {#if card.here}<span class="muted">({t('machines.here')})</span>{/if}
           </h3>
           {#if card.claims.length === 0}
@@ -139,6 +141,25 @@
     <div id="machines-details">
       {#if shown}
         <h3>{markHidden(nameOf(shown))}</h3>
+        {#if shown.name !== null}
+          {@const real = shown.name}
+          <p class="rename">
+            <label data-hint={t('machines.label_hint', { name: markHidden(real) })}>
+              <span>{t('machines.label')}</span>
+              <input
+                type="text"
+                spellcheck="false"
+                maxlength={LABEL_MAX}
+                autocomplete="off"
+                placeholder={real}
+                value={app.machineLabels.get(real.toLowerCase()) ?? ''}
+                onchange={(e) => app.setMachineLabel(real, e.currentTarget.value)}
+                data-machine-label
+              />
+            </label>
+            <span class="muted">{t('machines.label_hint', { name: markHidden(real) })}</span>
+          </p>
+        {/if}
         {#if shown.days.length > 0}
           <table>
             <caption>{t('machines.days')}</caption>
@@ -264,6 +285,24 @@
     text-align: start;
     font-weight: normal;
     white-space: nowrap;
+  }
+  .rename,
+  .rename label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  input {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 2rem;
+    padding: 0.2rem 0.5rem;
+    font: inherit;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
   }
   .bar {
     display: inline-block;

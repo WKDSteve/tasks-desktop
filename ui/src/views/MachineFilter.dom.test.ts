@@ -113,7 +113,7 @@ describe('the choice of a machine', () => {
 
   it('says on a page that cannot narrow that its numbers are of all machines', async () => {
     const m = await start();
-    m.app.setView('statsfigures');
+    m.app.setView('board');
     const root = draw(MachineNotice, m.app);
     expect(root.textContent?.trim()).toBe('');
     m.app.setMachine('box-a');
@@ -122,7 +122,7 @@ describe('the choice of a machine', () => {
     m.app.setView('done');
     flushSync();
     expect(root.querySelector('button')).toBeNull();
-    m.app.setView('statsfigures');
+    m.app.setView('board');
     flushSync();
     buttons(root)[0]!.click();
     flushSync();

@@ -19,7 +19,7 @@
       can: (capability) => app.can(capability),
     }),
   );
-  const name = $derived(app.machine === NO_MACHINE ? machinesText(app.lang, 'machines.unknown') : markHidden(app.machine));
+  const name = $derived(app.machine === NO_MACHINE ? machinesText(app.lang, 'machines.unknown') : markHidden(app.machineLabel(app.machine)));
 </script>
 
 {#if app.can('machines') && app.machine !== ALL_MACHINES && !narrows}

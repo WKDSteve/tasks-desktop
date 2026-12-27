@@ -38,10 +38,10 @@
     <span class="muted">{t('machines.choice')}</span>
     <button type="button" aria-pressed={app.machine === ALL_MACHINES} onclick={() => app.setMachine(ALL_MACHINES)}>{t('machines.all')}</button>
     {#each choices as name (name)}
-      <button type="button" aria-pressed={app.machine === name} onclick={() => app.setMachine(name)}>{markHidden(name)}</button>
+      <button type="button" aria-pressed={app.machine === name} onclick={() => app.setMachine(name)}>{markHidden(app.machineLabel(name))}</button>
     {/each}
     <button type="button" aria-pressed={app.machine === NO_MACHINE} onclick={() => app.setMachine(NO_MACHINE)}>{t('machines.unknown')}</button>
-    {#if gone}<p role="alert">{t('machines.gone', { name: app.machine })}</p>{/if}
+    {#if gone}<p role="alert">{t('machines.gone', { name: app.machineLabel(app.machine) })}</p>{/if}
     {#if note && app.machine !== ALL_MACHINES}<p class="muted" role="status">{t(note)}</p>{/if}
   </div>
 {/if}

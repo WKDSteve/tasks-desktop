@@ -140,6 +140,7 @@ import { cleanClaimName, agentNews, asClaimant, claimClass, claimStep, shownStat
 export type PlanDisplay = 'stages' | 'graph' | 'compare';
 import { CI_OPEN, parsePrefs, type Prefs as FinishedPrefs } from './finished';
 import { machineQuery, parseMachineChoice } from './machineChoice';
+import { labelFor, parseLabels, serializeLabels, withLabel, type MachineLabels } from './machineLabels';
 import { finishedItemOf } from './finishedRead';
 import { groupedByArea } from './areaBands';
 import { kindOfFile, type AssetKind, type Taken } from './capture';
@@ -831,6 +832,8 @@ export class App {
   machine = $state('');
   /** The timeline draws the finished tasks right now (its mode "actual"): it then follows the machine chosen. */
   timelineActual = $state(false);
+  /** The display names of the machines, of this page only (machineLabels.ts). */
+  machineLabels = $state.raw<MachineLabels>(new Map());
   /** What the task calendar shows (date field, period, finished tasks or not), kept between visits. */
   taskCalendarPrefs = $state<TaskCalendarPrefs>(parseCalendarPrefs(null));
   /** What Worktime shows at once (a week, a month, a year), kept between visits. */
@@ -1517,6 +1520,7 @@ export class App {
     this.conflictsState.mode = parseConflictMode(safe(() => env.prefs.getItem('tasks-desktop.conflict-mode')));
     this.finishedPrefs = parsePrefs(safe(() => env.prefs.getItem('tasks-desktop.finished')));
     this.machine = parseMachineChoice(safe(() => env.prefs.getItem('tasks-desktop.machine')));
+    this.machineLabels = parseLabels(safe(() => env.prefs.getItem('tasks-desktop.machine-names')));
     this.timelinePrefs = parseTimelinePrefs(safe(() => env.prefs.getItem('tasks-desktop.timeline')));
     this.taskCalendarPrefs = parseCalendarPrefs(safe(() => env.prefs.getItem('tasks-desktop.task-calendar')));
     this.worktimeSpan = worktimeSpan(safe(() => env.prefs.getItem('tasks-desktop.worktime')) ?? null);
@@ -2116,6 +2120,16 @@ export class App {
   setMachine(choice: string): void {
     this.machine = parseMachineChoice(choice);
     safe(() => this.env.prefs.setItem('tasks-desktop.machine', this.machine));
+  }
+
+  /** What the page calls a machine: the name given here, else its own. */
+  machineLabel(name: string): string {
+    return labelFor(this.machineLabels, name);
+  }
+
+  setMachineLabel(name: string, label: string): void {
+    this.machineLabels = withLabel(this.machineLabels, name, label);
+    safe(() => this.env.prefs.setItem('tasks-desktop.machine-names', serializeLabels(this.machineLabels)));
   }
 
   /** The `machine` of a question about finished tasks: empty for all, and where the engine knows no machines. */

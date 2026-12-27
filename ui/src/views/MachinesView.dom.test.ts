@@ -5,6 +5,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import type { Snapshot } from '../lib/contract';
+import MachineFilter from './MachineFilter.svelte';
 import MachinesView from './MachinesView.svelte';
 
 let mounted: ReturnType<typeof mount>[] = [];
@@ -47,5 +48,41 @@ describe('the details of a machine', () => {
     flushSync();
     await vi.waitFor(() => expect(root.querySelector('#machines-details')!.textContent).toContain('In den letzten 30 Tagen wurde'));
     expect(root.querySelector('#machines-details [role="alert"]')).toBeNull();
+  });
+});
+
+describe('the display name of a machine', () => {
+  it('is shown with the real name, on the choice too, while the questions keep the real name', async () => {
+    const prefs = new Map<string, string>();
+    const m = make({ token: 't', now: new Date('2026-11-21T10:00:00').getTime(), prefs });
+    made = m;
+    m.hub.doc = { ...snapshot([]), plans: [], projects: [] } as unknown as Snapshot;
+    m.hub.capabilities = [...(m.hub.capabilities ?? []), 'finished', 'machines'];
+    m.hub.machinesDoc = { machines: [{ ...sum, name: 'box-a' }], unknown: { ...sum, finished: 0 }, total: 1 };
+    m.hub.finishedDoc = { kind: 'tasks.finished', items: [], total: 0, stats: { effort_days: 0, by_area: [], by_kind: [], by_prio: [] } };
+    await m.app.start(null);
+    await vi.waitFor(() => expect(m.app.snapshot).not.toBeNull());
+
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted.push(mount(MachinesView, { target: root, props: { app: m.app } }), mount(MachineFilter, { target: root, props: { app: m.app } }));
+    flushSync();
+    const button = (name: string) => [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === name);
+    await vi.waitFor(() => expect(button('Einzelheiten')).toBeDefined());
+    button('Einzelheiten')!.click();
+    flushSync();
+    const input = root.querySelector<HTMLInputElement>('[data-machine-label]')!;
+    input.value = 'Schreibtisch';
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    flushSync();
+
+    const heading = root.querySelector('.card[data-machine="box-a"] h3')!;
+    expect(heading.textContent).toContain('Schreibtisch');
+    expect(heading.textContent).toContain('box-a');
+    await vi.waitFor(() => expect(button('Schreibtisch')).toBeDefined());
+    button('Schreibtisch')!.click();
+    flushSync();
+    expect(m.app.machineScope()).toEqual({ machine: ['box-a'] });
+    expect(prefs.get('tasks-desktop.machine-names')).toBe('[["box-a","Schreibtisch"]]');
   });
 });
