@@ -562,6 +562,87 @@ async fn the_finished_namers_of_a_report_are_read_once_until_a_backlog_changes()
     }
 }
 
+/// What was read for one side is cut for the other: an entry the PC filled gives a phone the released areas only, and
+/// one a phone filled gives the PC everything.
+#[tokio::test(flavor = "multi_thread")]
+async fn held_finished_namers_are_cut_for_a_phone_whoever_read_them() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::watched("named-finished-cut").await;
+    let vault = r._dir.join("vault");
+    std::fs::write(
+        vault.join(".fake-finished-extra"),
+        "secret-area/done\nbeta.nvim/done\n",
+    )
+    .unwrap();
+    let pc = r.pc().await;
+    r.holds_a_state(&pc).await;
+    let (_, phone) = r.phone().await;
+    let read = || {
+        std::fs::read_to_string(vault.join(".fake-calls-report_named_by"))
+            .unwrap_or_default()
+            .lines()
+            .filter(|line| line.contains("\"finished\":true"))
+            .count()
+    };
+    let ids = |doc: &Value| -> Vec<String> {
+        doc["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| item["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let all = [
+        "alpha.nvim/t1",
+        "alpha.nvim/old",
+        "secret-area/done",
+        "beta.nvim/done",
+    ];
+    let released = ["alpha.nvim/t1", "alpha.nvim/old"];
+
+    // The PC reads and fills; the phone is answered from what is held.
+    let path = "/api/tasks/report_named_by?id=alpha.nvim/x&finished=1";
+    let (status, doc) = r.send("GET", path, &pc, "").await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(ids(&doc), all, "{doc}");
+    let (status, doc) = r.send("GET", path, &phone, "").await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(ids(&doc), released, "{doc}");
+    assert_eq!(doc["total"], 2, "{doc}");
+    assert_eq!(read(), 1, "the phone was answered from what is held");
+
+    // The other way round: the phone reads, the PC is not left with the cut answer.
+    let other = "/api/tasks/report_named_by?id=alpha.nvim/y&finished=1";
+    let (status, doc) = r.send("GET", other, &phone, "").await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(ids(&doc), released, "{doc}");
+    let (status, doc) = r.send("GET", other, &pc, "").await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(ids(&doc), all, "{doc}");
+    assert_eq!(read(), 2, "the PC was answered from what is held");
+}
+
+/// A read of the finished tasks that fails is not held: the next question reads again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_read_of_the_finished_namers_is_not_held() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::watched("named-finished-fail").await;
+    let vault = r._dir.join("vault");
+    let fail = vault.join(".fake-finished-fail");
+    std::fs::write(&fail, "").unwrap();
+    let pc = r.pc().await;
+    r.holds_a_state(&pc).await;
+    let path = "/api/tasks/report_named_by?id=alpha.nvim/x&finished=1";
+    let (status, doc) = r.send("GET", path, &pc, "").await;
+    assert_ne!(status, 200, "{doc}");
+
+    std::fs::remove_file(&fail).unwrap();
+    let (status, doc) = r.send("GET", path, &pc, "").await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["items"][1]["id"], "alpha.nvim/old", "{doc}");
+    assert_eq!(doc["total"], 2, "{doc}");
+}
+
 /// The finished task of an id is held for the state of the finished tasks too: a change of a Backlog alone (the
 /// snapshot of the open tasks stays as it was) has it read again, long before the time the hub believes a detail.
 #[tokio::test]
