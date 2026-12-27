@@ -452,6 +452,13 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             }
             doc["total"] = json!(doc["items"].as_array().map_or(0, Vec::len));
             doc["incomplete"] = json!([]);
+            // `.fake-finished-ms`: the read of the finished tasks takes that long.
+            if params.get("finished") == Some(&json!(true))
+                && let Ok(ms) = std::fs::read_to_string(vault.join(".fake-finished-ms"))
+                && let Ok(ms) = ms.trim().parse::<u64>()
+            {
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+            }
             // `.fake-finished-fail`: the read of the finished tasks is refused.
             if params.get("finished") == Some(&json!(true))
                 && vault.join(".fake-finished-fail").exists()
