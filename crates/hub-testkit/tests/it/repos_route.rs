@@ -11,8 +11,12 @@ use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
 use tasks_hub::classes::AreaPolicy;
 use tasks_hub::editor::FileOpener;
+use tasks_hub::repos::status::{Status, SystemTools};
 use tasks_hub::repos::Store;
-use tasks_hub::server::{start_with, Extras, HubStatus, Limits, RunningServer, ServerConfig};
+use tasks_hub::server::{
+    start_with, Extras, HubStatus, Limits, RunningServer, ServerConfig, WatchConfig,
+};
+use tasks_hub::store::RefreshOptions;
 
 struct Rig {
     server: RunningServer,
@@ -55,6 +59,16 @@ async fn rig_below(
     opener: Option<Arc<dyn FileOpener>>,
     repos_dir: Option<std::path::PathBuf>,
 ) -> Rig {
+    rig_full(name, opener, repos_dir, None).await
+}
+
+/// `vault`: the folder the hub reads as its vault; with one, the hub also asks git (of this machine) about repos.
+async fn rig_full(
+    name: &str,
+    opener: Option<Arc<dyn FileOpener>>,
+    repos_dir: Option<std::path::PathBuf>,
+    vault: Option<PathBuf>,
+) -> Rig {
     let config = Scratch::new(&format!("repos-route-{name}"));
     let control = Secret::generate(TOKEN_BYTES).unwrap();
     let server = start_with(
@@ -78,9 +92,16 @@ async fn rig_below(
             policy: Arc::new(AreaPolicy::default()),
             usage: None,
             ui: tasks_hub::ui::UiFiles::none(),
-            watch: None,
+            watch: vault.clone().map(|vault| WatchConfig {
+                vault,
+                refresh: RefreshOptions::default(),
+            }),
         },
         Extras {
+            repo_status: vault.as_ref().map(|_| {
+                let path = std::env::var_os("PATH");
+                Arc::new(Status::new(Arc::new(SystemTools::on_path(path.as_deref()))))
+            }),
             repos: Some(Arc::new(Store::open(&config))),
             opener,
             snapshot_root: repos_dir,
@@ -483,4 +504,140 @@ async fn the_commit_times_of_the_repos_go_with_a_question_for_sessions_of_days_o
     assert_ne!(reply.status, 400, "{}", reply.body);
     let bad = format!("/api/tasks/activity?{days}&by=session&repos=1&out=a,b");
     assert_eq!(get(&r, &bad).await.status, 400);
+}
+
+/// `git` in a throwaway repo, as the person `me@example.org`, at `date`.
+fn git(folder: &Path, date: &str, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .args([
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=no-hooks",
+        ])
+        .args(args)
+        .env("GIT_COMMITTER_NAME", "A Person")
+        .env("GIT_COMMITTER_EMAIL", "me@example.org")
+        .env("GIT_AUTHOR_NAME", "A Person")
+        .env("GIT_AUTHOR_EMAIL", "me@example.org")
+        .env("GIT_AUTHOR_DATE", date)
+        .env("GIT_COMMITTER_DATE", date)
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{args:?}: {out:?}");
+}
+
+fn repo_with(folder: &Path, date: &str, subjects: &[&str]) {
+    std::fs::create_dir_all(folder).unwrap();
+    git(folder, date, &["init", "-q", "--initial-branch=main"]);
+    git(folder, date, &["config", "user.email", "me@example.org"]);
+    for subject in subjects {
+        git(
+            folder,
+            date,
+            &["commit", "-q", "--allow-empty", "-m", subject],
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_short_report_counts_by_kind_and_keeps_some_headlines_to_itself() {
+    let base = Scratch::new("repos-route-brief");
+    // 2026-12-27 12:00 UTC.
+    let noon = 1_798_372_800_u64;
+    let date = "2026-12-27T12:00:00Z";
+    let vault = base.join("vault");
+    repo_with(&vault, date, &[]);
+    for (file, text) in [
+        ("alpha/ROADMAP/tasks/one.md", "x"),
+        ("alpha/Backlog/TASKS/2026-12-27_two.md", "x"),
+        (
+            "ALL/ROADMAP/kurzberichte/2026-12-27.md",
+            "## 11:00 bis 12:00\nHello",
+        ),
+    ] {
+        let path = vault.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    git(&vault, date, &["add", "."]);
+    git(&vault, date, &["commit", "-q", "-m", "tasks"]);
+    repo_with(
+        &base.join("lib"),
+        date,
+        &["feat: a door", "fix(ui): a handle", "chore: nothing"],
+    );
+    repo_with(&base.join("casedesk.nvim"), date, &["fix: case 4711"]);
+
+    let r = rig_full("brief", None, None, Some(vault)).await;
+    let first: Value = serde_json::from_str(&get(&r, "/api/tasks/repos").await.body).unwrap();
+    let (status, doc, _) = post(&r, "/api/tasks/repos/save", &json!({
+        "rev": first["rev"], "groups": [{ "id": "gggg0001", "title": "UI", "tiles": [] }], "names": {}
+    }))
+    .await;
+    assert_eq!(status, 200, "{doc}");
+    for name in ["lib", "casedesk.nvim"] {
+        let path = base.join(name).to_string_lossy().into_owned();
+        let (status, doc, _) = post(
+            &r,
+            "/api/tasks/repos/add",
+            &json!({ "path": path, "group": "gggg0001" }),
+        )
+        .await;
+        assert_eq!(status, 200, "{doc}");
+    }
+
+    let reply = get(
+        &r,
+        &format!(
+            "/api/tasks/brief?since={}&until={}",
+            noon - 3600,
+            noon + 3600
+        ),
+    )
+    .await;
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    let doc: Value = serde_json::from_str(&reply.body).unwrap();
+    let repo = |name: &str| {
+        doc["repos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["name"] == name)
+            .unwrap_or_else(|| panic!("{name}: {doc}"))
+            .clone()
+    };
+    assert_eq!(repo("lib")["counts"]["feat"], 1);
+    assert_eq!(repo("lib")["counts"]["fix"], 1);
+    assert_eq!(repo("lib")["counts"]["other"], 1);
+    assert_eq!(repo("lib")["titles"].as_array().unwrap().len(), 2);
+    // Counted, but no headline: it can hold a case number.
+    assert_eq!(repo("casedesk.nvim")["counts"]["fix"], 1);
+    assert_eq!(repo("casedesk.nvim")["titles"], json!([]));
+    assert!(!reply.body.contains("4711"), "{}", reply.body);
+    assert_eq!(doc["tasks"], json!({ "new": 1, "done": 1 }));
+    assert_eq!(doc["files"][0]["name"], "2026-12-27.md");
+    // Outside the span there is nothing.
+    let later = get(
+        &r,
+        &format!(
+            "/api/tasks/brief?since={}&until={}",
+            noon + 3600,
+            noon + 7200
+        ),
+    )
+    .await;
+    let doc: Value = serde_json::from_str(&later.body).unwrap();
+    assert_eq!(doc["repos"], json!([]));
+    assert_eq!(doc["tasks"], json!({ "new": 0, "done": 0 }));
+    for bad in [
+        "since=1&until=1",
+        "since=0&until=9999999999",
+        "since=a&until=2",
+        "until=2",
+    ] {
+        let reply = get(&r, &format!("/api/tasks/brief?{bad}")).await;
+        assert_eq!(reply.status, 400, "{bad}: {}", reply.body);
+    }
 }

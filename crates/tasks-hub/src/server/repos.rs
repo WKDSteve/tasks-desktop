@@ -20,7 +20,7 @@ fn unavailable() -> Response {
 }
 
 /// The areas of the vault, as the engine names them; none when it cannot say (a tile then opens no area).
-async fn area_names(st: &Arc<Shared>) -> Vec<String> {
+pub(super) async fn area_names(st: &Arc<Shared>) -> Vec<String> {
     let Ok(text) = ask_held(st, false, AREAS_KEY, Calls::Areas, None).await else {
         return Vec::new();
     };
@@ -265,7 +265,7 @@ pub(super) async fn repo_status(
 }
 
 /// Whether the repos of the work are read here too.
-fn on_workstation() -> bool {
+pub(super) fn on_workstation() -> bool {
     std::env::var("NVIM_MACHINE_ROLE")
         .is_ok_and(|role| role.trim().eq_ignore_ascii_case("workstation"))
 }

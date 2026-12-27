@@ -61,6 +61,7 @@ mod answer;
 mod assets;
 mod badge;
 mod boards;
+mod brief;
 mod calendars;
 mod chapters;
 mod check;
@@ -796,6 +797,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("repos/image"), get(self::repos::repo_image))
         .route(&r("repos/suggest"), get(self::repos::repo_suggest))
         .route(&r("repos/status"), get(self::repos::repo_status))
+        .route(&r("brief"), get(self::brief::brief))
         .route(&r("repos/commits"), get(self::repos::repo_commits))
         .route(
             &r("repos/add"),

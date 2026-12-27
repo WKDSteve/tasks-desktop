@@ -382,6 +382,7 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         ("POST", "/api/tasks/control"),
         ("GET", "/api/tasks/vault_sync"),
         ("GET", "/api/tasks/repos"),
+        ("GET", "/api/tasks/brief?since=1&until=2"),
         ("GET", "/api/tasks/repos/suggest"),
         ("GET", "/api/tasks/repos/status?id=aaaa0001"),
         ("POST", "/api/tasks/reminders/mail"),

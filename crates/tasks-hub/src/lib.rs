@@ -12,6 +12,7 @@ pub mod app;
 pub mod assets;
 pub mod background;
 pub mod badge;
+pub mod brief;
 pub mod bundle;
 pub mod calendars;
 pub mod classes;

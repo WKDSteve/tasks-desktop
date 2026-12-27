@@ -258,6 +258,18 @@ async fn one(
     until: &str,
     workstation: bool,
 ) -> Result<Log, &'static str> {
+    let (authors, home) = readable(status, folder, workstation).await?;
+    let stamps = log_of(status, folder, since, until, authors).await?;
+    Ok(Log { stamps, repo: home })
+}
+
+/// Whether the repo in `folder` may be read on this machine: the addresses of the person there and its common git
+/// folder.
+async fn readable(
+    status: &Status,
+    folder: &Path,
+    workstation: bool,
+) -> Result<(Vec<String>, String), &'static str> {
     if !folder.is_dir() {
         return Err("no_folder");
     }
@@ -274,8 +286,96 @@ async fn one(
     if !workstation && crate::repo_text::names_the_work(&home) {
         return Err("work");
     }
-    let stamps = log_of(status, folder, since, until, settings.authors).await?;
-    Ok(Log { stamps, repo: home })
+    Ok((settings.authors, home))
+}
+
+/// The commits of the person in the repo in `folder` between `since` and `until` (seconds since 1970, both included),
+/// newest first: time and the first line of the message; with the common git folder of the repo. At most
+/// [`MAX_PER_REPO`]. For the short report, which counts them by kind; the same rules as for the times say which repo is
+/// read.
+///
+/// # Errors
+///
+/// The words of [`Times`]' reader: `no_folder`, `work`, `not_a_repo`, `no_author`, `no_git`, `failed`.
+pub async fn subjects(
+    status: &Status,
+    folder: &Path,
+    since: u64,
+    until: u64,
+    workstation: bool,
+) -> Result<(String, Vec<(i64, String)>), &'static str> {
+    let (authors, home) = readable(status, folder, workstation).await?;
+    if authors.is_empty() {
+        return Err("no_author");
+    }
+    let mut args: Vec<String> = [
+        "log",
+        "--branches",
+        "--no-show-signature",
+        "--fixed-strings",
+        "--regexp-ignore-case",
+        "--format=%ct %s",
+    ]
+    .map(str::to_owned)
+    .into();
+    args.push(format!("--max-count={MAX_PER_REPO}"));
+    args.push(format!("--since=@{since}"));
+    args.push(format!("--until=@{until}"));
+    args.extend(authors.iter().map(|a| format!("--author=<{a}>")));
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (code, text) = said(status, &args, folder).await?;
+    if code != Some(0) {
+        return Err("not_a_repo");
+    }
+    let commits = text
+        .lines()
+        .filter_map(|line| {
+            let (time, subject) = line.split_once(' ')?;
+            Some((time.parse().ok()?, subject.to_owned()))
+        })
+        .collect();
+    Ok((home, commits))
+}
+
+/// What `git log` of the vault says of task files added and removed between two times: a commit begins with a `\u{1}`
+/// line holding its time, then `A`/`D` and the path per file.
+///
+/// # Errors
+///
+/// `not_a_repo`, `no_git`, `failed`.
+pub async fn file_changes(
+    status: &Status,
+    vault: &Path,
+    since: u64,
+    until: u64,
+) -> Result<String, &'static str> {
+    let since = format!("--since=@{since}");
+    let until = format!("--until=@{until}");
+    let (code, text) = said(
+        status,
+        &[
+            "-c",
+            "core.quotePath=false",
+            "log",
+            "--no-show-signature",
+            "--no-renames",
+            "--diff-filter=AD",
+            "--name-status",
+            "--format=%x01%ct",
+            &since,
+            &until,
+            "--",
+            ":(glob)*/ROADMAP/tasks/**",
+            ":(glob)*/Backlog/TASKS/**",
+            ":(glob)*/Backlog/FEATURES/**",
+        ],
+        vault,
+    )
+    .await?;
+    if code != Some(0) {
+        return Err("not_a_repo");
+    }
+    Ok(text)
 }
 
 /// [`one`], read once for all who ask within [`ANSWER_FOR`], also while it is being read.
