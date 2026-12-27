@@ -161,6 +161,23 @@ impl Hub {
         (head, reply[end + 4..].to_vec())
     }
 
+    async fn post(&self, path: &str, body: &str) -> (u16, String) {
+        let reply = patient::request(
+            self.port,
+            "POST",
+            path,
+            &[
+                ("Authorization", &self.session),
+                ("Origin", &self.origin),
+                ("Content-Type", "application/json"),
+            ],
+            body,
+        )
+        .await
+        .unwrap();
+        (reply.status, reply.body)
+    }
+
     async fn ops(&self, ops: Value) -> Value {
         let reply = patient::request(
             self.port,
@@ -247,6 +264,88 @@ fn header_of(head: &str, name: &str) -> Option<String> {
 }
 
 /// The recordings of a task (`GET /api/tasks/media`): `task` is its folder, `film` the bytes of its video.
+/// Stands in for takt: it keeps what it was asked to open, and can be away.
+#[derive(Default)]
+struct Takt {
+    away: std::sync::atomic::AtomicBool,
+    opened: std::sync::Mutex<Vec<(PathBuf, PathBuf, u64)>>,
+}
+
+impl tasks_hub::takt::Takt for Takt {
+    fn available(&self) -> bool {
+        !self.away.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn open(&self, file: &Path, root: &Path, at_ms: u64) -> Result<(), String> {
+        self.opened
+            .lock()
+            .unwrap()
+            .push((file.to_path_buf(), root.to_path_buf(), at_ms));
+        Ok(())
+    }
+}
+
+/// `POST /api/tasks/takt`: the recording below `assets/` of the task goes to takt at the position, and nothing else
+/// does: not a file outside `assets/`, not a position that is no whole number of milliseconds, nothing while takt is
+/// away.
+async fn a_recording_opens_in_takt(hub: &Hub, takt: &Takt, task: &Path) {
+    let call = |file: &str, at_ms: Value| {
+        json!({ "kind": "task", "id": "lib.nvim/alpha", "file": file, "at_ms": at_ms }).to_string()
+    };
+    let video = "assets/videos/call.mp4";
+    let (status, doc) = hub
+        .post("/api/tasks/takt", &call(video, json!(61_005)))
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    {
+        let opened = takt.opened.lock().unwrap();
+        let (file, root, at) = opened.first().expect("takt was asked");
+        assert!(file.ends_with("assets/videos/call.mp4"), "{file:?}");
+        assert_eq!(*at, 61_005);
+        assert_eq!(
+            root.canonicalize().unwrap(),
+            task.join("assets").canonicalize().unwrap()
+        );
+    }
+
+    for (body, status) in [
+        (call("outside.mp4", json!(0)), 400),
+        (call("assets/../outside.mp4", json!(0)), 400),
+        (call("assets/p.png", json!(0)), 400),
+        (call("assets/videos/none.mp4", json!(0)), 404),
+        (call(video, json!(-1)), 400),
+        (call(video, json!(1.5)), 400),
+        (call(video, json!("10")), 400),
+        (call(video, json!(360_000_000_u64)), 400),
+        (
+            json!({ "kind": "task", "id": "lib.nvim/alpha", "file": video }).to_string(),
+            400,
+        ),
+        (
+            json!({ "kind": "task", "id": "../x", "file": video, "at_ms": 0 }).to_string(),
+            400,
+        ),
+        (
+            json!({ "kind": "task", "id": "lib.nvim/alpha", "file": video, "at_ms": 0, "path": "C:/x.mp4" })
+                .to_string(),
+            400,
+        ),
+    ] {
+        let (got, doc) = hub.post("/api/tasks/takt", &body).await;
+        assert_eq!(got, status, "{body}: {doc}");
+    }
+    assert_eq!(takt.opened.lock().unwrap().len(), 1, "nothing else opened");
+
+    let asked = hub.get("/api/tasks/takt").await;
+    assert_eq!(asked.body, r#"{"available":true}"#);
+    takt.away.store(true, std::sync::atomic::Ordering::SeqCst);
+    let asked = hub.get("/api/tasks/takt").await;
+    assert_eq!(asked.body, r#"{"available":false}"#);
+    let (status, doc) = hub.post("/api/tasks/takt", &call(video, json!(0))).await;
+    assert_eq!(status, 404, "{doc}");
+    assert_eq!(takt.opened.lock().unwrap().len(), 1);
+}
+
 async fn recordings_come_in_parts(hub: &Hub, task: &Path, film: &[u8]) {
     let video = "/api/tasks/media?kind=task&id=lib.nvim/alpha&file=assets/videos/call.mp4";
     let sound = "/api/tasks/media?kind=task&id=lib.nvim/alpha&file=assets/audio/note.webm";
@@ -419,6 +518,7 @@ async fn the_images_below_assets_of_a_container_are_handed_on_sealed_and_nothing
         return;
     };
     let control = Secret::generate(TOKEN_BYTES).unwrap();
+    let takt = Arc::new(Takt::default());
     let server = start_with(
         ServerConfig {
             devices: None,
@@ -445,7 +545,10 @@ async fn the_images_below_assets_of_a_container_are_handed_on_sealed_and_nothing
                 refresh: RefreshOptions::default(),
             }),
         },
-        Extras::default(),
+        Extras {
+            takt: Some(Arc::clone(&takt) as Arc<dyn tasks_hub::takt::Takt>),
+            ..Extras::default()
+        },
     )
     .await
     .unwrap();
@@ -502,6 +605,7 @@ async fn the_images_below_assets_of_a_container_are_handed_on_sealed_and_nothing
         assert_eq!(body, bytes, "{query}");
     }
 
+    a_recording_opens_in_takt(&hub, &takt, &task).await;
     recordings_come_in_parts(&hub, &task, &film).await;
 
     // A file replaced by hand under the same name is no event of the vault: the page asks again with the tag it holds.

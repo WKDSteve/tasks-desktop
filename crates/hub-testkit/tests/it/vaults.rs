@@ -297,6 +297,7 @@ async fn rig_with(name: &str, with_admin: bool, policy: Arc<AreaPolicy>) -> Rig 
         start_with(
             cfg,
             Extras {
+                takt: None,
                 login: None,
                 keep_running: None,
                 reading: None,

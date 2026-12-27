@@ -1351,6 +1351,7 @@ const viewsEn = {
   'recording.changed': 'The recording {file} was changed while it was read. Open it again.',
   'recording.failed': 'The recording {file} could not be read.',
   'recording.stamp.no_place': 'Click into the text you are writing first: the timestamp goes where the caret stands.',
+  'recording.takt': 'Open in takt',
   'recording.chapters.edit': 'Edit chapters',
   'recording.chapters.form': 'Chapters of the recording',
   'recording.chapters.time': 'Time',

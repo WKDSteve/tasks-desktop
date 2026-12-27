@@ -80,6 +80,30 @@
     else problem = t(`recording.${answer.failed instanceof RecordingError ? answer.failed.problem : 'failed'}` as Key, { file: wanted });
   }
 
+  // takt, the player of the family, on the PC of the hub: offered for a film while it is installed there (it takes no
+  // sound alone). A page without a hub and a paired phone get no answer, so no button.
+  let takt = $state(false);
+  $effect(() => {
+    const wanted = file;
+    takt = false;
+    if (wanted === null || isSound(wanted)) return;
+    const stop = new AbortController();
+    untrack(
+      () =>
+        void app.taktAvailable(stop.signal).then((there) => {
+          if (!stop.signal.aborted) takt = there;
+        }),
+    );
+    return () => stop.abort();
+  });
+  /** takt takes over at the second the page is at, and the page stops playing: two sounds at once help nobody. */
+  async function openInTakt(event: MouseEvent): Promise<void> {
+    const wanted = file;
+    const view = (event.currentTarget as HTMLElement).closest('[data-video-float]')?.querySelector('video');
+    if (wanted === null || !view) return;
+    if (await app.openInTakt(kind, owner, wanted, Math.max(0, Math.floor(view.currentTime * 1000)))) view.pause();
+  }
+
   // The chapters of the recording, as the engine reads them (capability `chapters`). They are asked with every
   // recording opened, and again after every write of the page (its own, and an undo): a chapters file is no task, so
   // nothing else tells the page when it changed. An engine without them, a read that fails or a recording the answer
@@ -292,6 +316,9 @@
   float={floating}
   floatParams={{ kind: 'recording', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
 >
+  {#if takt}
+    <button type="button" class="edit" data-video-takt onclick={(event) => void openInTakt(event)}>{t('recording.takt')}</button>
+  {/if}
   {#if !app.readOnly && draft && draftKey !== null}
     {@const key = draftKey}
     {#key key}

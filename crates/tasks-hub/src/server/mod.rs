@@ -86,6 +86,7 @@ mod runtime;
 mod schedule;
 mod settings;
 mod setup;
+mod takt;
 mod testing;
 mod time;
 mod time_export;
@@ -161,6 +162,8 @@ pub struct Extras {
     /// The variables the engine gets besides the fixed ones (`engine_vars` of the settings); none: the page offers no
     /// list to change.
     pub engine_vars: Option<Arc<dyn crate::enginevars::EngineVarsAdmin>>,
+    /// takt, the player of the family; none: the page offers no way to open a recording in it.
+    pub takt: Option<Arc<dyn crate::takt::Takt>>,
     /// The other apps of the family (ai-desktop); none: the route says none is found.
     pub family: Option<Arc<dyn crate::family::FamilyApps>>,
     /// Where a task is handed to an agent (ai-desktop's job intake); none: the route says this hub hands nothing over.
@@ -236,6 +239,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         keep_running,
         reading,
         engine_vars,
+        takt,
         family,
         agent,
         first_start,
@@ -291,6 +295,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         keep_running,
         reading,
         engine_vars,
+        takt,
         family,
         agent,
         first_start,
@@ -493,6 +498,12 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         // The image files below `assets/` of a task, plan, project, path or meeting (concept "Lernplan" 11.3, E12).
         .route(&r("asset"), get(self::assets::asset))
         .route(&r("media"), get(self::media::media))
+        .route(
+            &r("takt"),
+            get(self::takt::takt_get)
+                .post(self::takt::takt_open)
+                .layer(DefaultBodyLimit::max(small)),
+        )
         .route(&r("chapters"), get(self::chapters::chapters))
         // The learning paths (concept "Lernplan" 11.3): the open paths, one path with its tree; the writes are `ops`.
         .route(&r("paths"), get(self::paths::paths))
@@ -998,6 +1009,7 @@ mod tests {
                 keep_running: None,
                 reading: None,
                 engine_vars: None,
+                takt: None,
                 family: None,
                 agent: None,
                 first_start: None,

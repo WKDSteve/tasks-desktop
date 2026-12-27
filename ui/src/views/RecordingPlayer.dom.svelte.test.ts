@@ -652,3 +652,35 @@ describe('the player of a recording in a DOM', () => {
     });
   });
 });
+
+describe('opening a film in takt', () => {
+  const film = 'assets/videos/weekly.webm';
+  const button = (): HTMLButtonElement | null => target.querySelector('[data-video-takt]');
+  async function play(file: string): Promise<void> {
+    made.hub.mediaAnswers.set(file, new Blob(['0123'], { type: 'video/webm' }));
+    show({ file, start: 0, ask: 1 });
+    await settle();
+  }
+
+  it('opens the film at the second the page is at, and stops the page playing', async () => {
+    made.hub.takt = true;
+    await play(film);
+    Object.defineProperty(video(), 'currentTime', { value: 61.0054, configurable: true });
+    const pause = vi.mocked(HTMLMediaElement.prototype.pause);
+    pause.mockClear();
+    button()?.click();
+    await vi.waitFor(() => expect(pause).toHaveBeenCalled());
+    expect(made.hub.taktOpened).toEqual([`meeting pub/weekly ${film} 61005`]);
+  });
+
+  it('is not offered without takt, nor for a sound', async () => {
+    await play(film);
+    expect(button()).toBeNull();
+    made.hub.takt = true;
+    made.hub.mediaAnswers.set('assets/a.mp3', new Blob(['0123'], { type: 'audio/mpeg' }));
+    props.place = { file: 'assets/a.mp3', start: 0, ask: 2 };
+    await settle();
+    expect(button()).toBeNull();
+  });
+});
+

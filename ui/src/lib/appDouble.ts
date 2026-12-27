@@ -1145,6 +1145,17 @@ export class FakeHub {
     return (doc ?? { kind: 'tasks.chapters', rev: 'r', digest: 'd', id, recordings: [], valid: true, problems: [] }) as never;
   }
 
+  /** Whether takt is on the PC of the hub, what was opened in it, and how the hub refuses (none: it opens). */
+  takt = false;
+  taktOpened: string[] = [];
+  async taktAvailable() {
+    return { available: this.takt };
+  }
+  async openInTakt(kind: string, id: string, file: string, atMs: number): Promise<void> {
+    this.taktOpened.push(`${kind} ${id} ${file} ${atMs}`);
+    if (this.vaultError) throw this.vaultError;
+  }
+
   async media(kind: string, id: string, file: string, headers: Record<string, string>, signal: AbortSignal): Promise<Response> {
     signal.throwIfAborted();
     this.mediaReads.push(`${kind} ${id} ${file} ${headers.Range ?? ''}`);

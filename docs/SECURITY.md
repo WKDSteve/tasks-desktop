@@ -571,6 +571,15 @@ machine. A session can therefore enter any local folder: what that gives is that
 the PC, never its content to the page. A paired phone reaches none of the routes (`not_for_devices`). Tests:
 `open_file::a_link_of_a_learning_point_opens_its_pdf_below_an_entered_folder`, `reading::tests`.
 
+## Opening a recording in takt (`GET` and `POST /api/tasks/takt`)
+
+A session of the PC lets the hub start takt, the video player, with one recording. `GET` answers only whether takt is
+there. `POST` names the container (`kind`, `id`), a plain path below its `assets/` (`file`) and the position in whole
+milliseconds (`at_ms`, up to 99:59:59.999); any other field or form is refused. The hub resolves the file with the checks
+of the player (inside `assets/`, also once links are resolved) and hands it to appkit's brick, which accepts only a video
+on this machine and starts takt with each argument on its own, without a shell, the file behind `--`. takt is looked for
+only in its own install folder. A paired phone does not reach either method.
+
 ## The state of the engine and its new start (`GET` and `POST /api/tasks/control`)
 
 A session of the PC reads whether the engine answers and the code of its problem (`{ "engine": { "ready", "problem" },

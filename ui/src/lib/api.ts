@@ -1828,6 +1828,16 @@ export class Hub extends HubClient<Snapshot> {
     return this.json<Paths>(includeDone ? '/api/tasks/paths?include_done=1&levels=1' : '/api/tasks/paths?levels=1', signal ? { signal } : undefined);
   }
 
+  /** Whether takt on the PC of the hub can open a recording; a hub without the route says so with its refusal. */
+  taktAvailable(signal?: AbortSignal): Promise<{ available: boolean }> {
+    return this.json<{ available: boolean }>('/api/tasks/takt', signal ? { signal } : undefined);
+  }
+
+  /** Open the recording `file` (below `assets/` of the container) in takt at `atMs` milliseconds. */
+  openInTakt(kind: AssetOwner, id: string, file: string, atMs: number): Promise<void> {
+    return this.vaultPost('/api/tasks/takt', { kind, id, file, at_ms: atMs });
+  }
+
   /** The recordings of an item with their chapters (capability `chapters`); the id is the item's, whatever its kind. */
   chapters(id: string, signal?: AbortSignal): Promise<ChaptersDocument> {
     const path = `/api/tasks/chapters?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;

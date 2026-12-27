@@ -2,14 +2,15 @@
 // second a place in the text names, the keys of the player taken once and kept from the page, and the page itself
 // still usable behind it.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
 
-const state = (): { token: string; vault: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; vault: string };
+const state = (): { token: string; vault: string; config: string } =>
+  JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; vault: string; config: string };
 
 const RATE = 8000;
 
@@ -269,6 +270,7 @@ A meeting of one browser test.
     await recap.fill('The budget:');
     await recap.press('End');
 
+    await meetingPage.getByRole('tab', { name: 'Result' }).click();
     await meetingPage.locator('[data-call-recording]').click();
     const player = page.locator('[data-video-float]');
     const list = player.locator('[data-video-chapters] li');
@@ -450,3 +452,51 @@ The introduction starts at [00:40](assets/intro-recplay.wav#t=40).
     removeFile(pathFolder);
   }
 });
+
+// takt is not started in a test: it counts as installed while `takt.log` beside the config of the hub is there, and
+// what it would open is written into it (`TASKS_DESKTOP_TAKT_LOG`, see `env` in hub.ts).
+test('a film opens in takt at the second the page is at, and without takt the player offers nothing', async ({ page }) => {
+  const videos = join(state().vault, 'lib.nvim', 'MEETINGS', 'takt-e2e-m01', 'assets', 'videos');
+  mkdirSync(videos, { recursive: true });
+  // the bytes of a sound under the name of a film: the player decides by the name, the browser by the bytes
+  writeFileSync(join(videos, 'film-takt.mp4'), wav());
+  writeFileSync(
+    join(videos, '..', '..', 'takt-e2e-m01.md'),
+    `---
+title: Takt e2e m01
+status: planned
+date: 2030-11-12
+time: "10:00"
+duration: 1h
+tasks: [lib.nvim/alpha]
+recording: assets/videos/film-takt.mp4
+---
+
+A meeting of one browser test.
+`,
+  );
+  const log = join(dirname(state().config), 'takt.log');
+  removeFile(log);
+  await pair(page, '/#task=lib.nvim%2Falpha');
+  await page.locator('aside.detail').getByRole('button', { name: 'Takt e2e m01' }).click({ timeout: 20_000 });
+  const meetingPage = page.getByRole('dialog', { name: /Takt e2e m01/ });
+  const open = async (): Promise<void> => {
+    await meetingPage.getByRole('tab', { name: 'Result' }).click();
+    await meetingPage.locator('[data-call-recording]').click();
+    await expect.poll(() => at(page)).toBeGreaterThanOrEqual(0);
+  };
+  await open();
+  const player = page.locator('[data-video-float]');
+  await expect(player.locator('[data-video-takt]')).toHaveCount(0);
+  await player.getByRole('button', { name: 'Close the player' }).click();
+
+  writeFileSync(log, '');
+  await open();
+  await player.locator('[data-video]').evaluate((v: HTMLVideoElement) => {
+    v.pause();
+    v.currentTime = 90;
+  });
+  await player.getByRole('button', { name: 'Open in takt' }).click();
+  await expect.poll(() => readFileSync(log, 'utf8')).toMatch(/film-takt\.mp4\t90000\n/);
+});
+

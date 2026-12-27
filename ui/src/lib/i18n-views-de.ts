@@ -1351,6 +1351,7 @@ const viewsDe: Record<ViewKey, string> = {
   'recording.changed': 'Die Aufnahme {file} wurde geändert, während sie gelesen wurde. Öffne sie noch einmal.',
   'recording.failed': 'Die Aufnahme {file} ließ sich nicht lesen.',
   'recording.stamp.no_place': 'Klicke zuerst in den Text, den du schreibst: die Zeitmarke kommt an die Schreibstelle.',
+  'recording.takt': 'In takt öffnen',
   'recording.chapters.edit': 'Kapitel bearbeiten',
   'recording.chapters.form': 'Kapitel der Aufnahme',
   'recording.chapters.time': 'Zeit',

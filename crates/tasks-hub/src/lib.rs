@@ -52,6 +52,7 @@ pub mod shell;
 pub mod smtp;
 pub mod snapshots;
 pub mod store;
+pub mod takt;
 pub mod testing_commits;
 pub mod testing_link;
 pub mod time_export;
@@ -132,6 +133,7 @@ mod tests {
             ("PORT", "TASKS_DESKTOP_PORT"),
             ("INSTALL_DIR", "TASKS_DESKTOP_INSTALL_DIR"),
             ("EDITOR_LOG", "TASKS_DESKTOP_EDITOR_LOG"),
+            ("TAKT_LOG", "TASKS_DESKTOP_TAKT_LOG"),
             ("NO_LAUNCH", "TASKS_DESKTOP_NO_LAUNCH"),
             ("NO_SETUP", "TASKS_DESKTOP_NO_SETUP"),
             ("ASSUME_TERMINAL", "TASKS_DESKTOP_ASSUME_TERMINAL"),

@@ -3038,6 +3038,26 @@ export class App {
     return this.env.hub.asset(kind, id, file, held);
   }
 
+  /** Whether takt can open a recording: asked anew each time, as takt may be installed meanwhile. */
+  async taktAvailable(signal?: AbortSignal): Promise<boolean> {
+    try {
+      return (await this.env.hub.taktAvailable(signal)).available === true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Opens the recording in takt; false (and it says why) when the hub did not. */
+  async openInTakt(kind: AssetOwner, id: string, file: string, atMs: number): Promise<boolean> {
+    try {
+      await this.env.hub.openInTakt(kind, id, file, atMs);
+      return true;
+    } catch (error) {
+      this.say('error', 'recording.takt.failed', { why: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  }
+
   /** The recordings of an item with their chapters (`tasks.chapters`), as the engine reads them. */
   chapters(id: string, signal?: AbortSignal): Promise<ChaptersDocument> {
     return this.env.hub.chapters(id, signal);

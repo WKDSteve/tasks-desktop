@@ -419,6 +419,8 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
             "/api/tasks/media?kind=task&id=alpha.nvim/t1&file=assets/x.mp4",
         ),
         ("GET", "/api/tasks/chapters?id=alpha.nvim/t1"),
+        ("GET", "/api/tasks/takt"),
+        ("POST", "/api/tasks/takt"),
         ("POST", "/api/tasks/meeting_parse"),
         ("POST", "/api/tasks/board"),
         // an entry of a checklist made a task of another vault: no vault reaches a phone this way
@@ -2157,6 +2159,7 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
             "board",
             "task_tree",
             "milestones",
+            "takt",
         ],
     )
     .await;
@@ -2173,6 +2176,12 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
             "",
         ),
         ("GET", "/api/tasks/chapters?id=alpha.nvim/t1", ""),
+        ("GET", "/api/tasks/takt", ""),
+        (
+            "POST",
+            "/api/tasks/takt",
+            r#"{"kind":"task","id":"alpha.nvim/t1","file":"assets/x.mp4","at_ms":0}"#,
+        ),
         (
             "GET",
             "/api/tasks/report_file?id=alpha.nvim/r&file=alpha.nvim/x.csv",

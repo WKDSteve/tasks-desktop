@@ -211,6 +211,7 @@ row two
     let server = start_with(
         cfg,
         Extras {
+            takt: None,
             upload_dir: None,
             upload_max_bytes: None,
             upload_engine: None,
