@@ -12,10 +12,12 @@ ignore = [
     # zbus 5 (and its zvariant, zbus_names) is unmaintained; it enters only on Linux, through tauri-plugin-single-instance
     # and tauri-plugin-opener of the shell (crates/tasks-app). Unmaintained, not a vulnerability: kept until the plugins
     # take zbus 6 (task tasks-desktop/zbus-6-in-den-tauri-plugins-ausnahmen-in-deny-toml-entfernen). A vulnerability is
-    # never ignored here.
+    # ignored here only with the owner's word and until a date.
     { id = "RUSTSEC-2026-0370", reason = "unmaintained zbus 5, Linux only, via the Tauri plugins of the shell" },
     { id = "RUSTSEC-2026-0371", reason = "unmaintained zbus 5, Linux only, via the Tauri plugins of the shell" },
     { id = "RUSTSEC-2026-0372", reason = "unmaintained zbus 5, Linux only, via the Tauri plugins of the shell" },
+    # A vulnerability, ignored until 2027-01-31 (task tasks-desktop/zbus-6-in-den-tauri-plugins-ausnahmen-in-deny-toml-entfernen).
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5, Linux only, local denial of service; until 2027-01-31, approved by the owner" },
 ]
 
 [licenses]
