@@ -94,14 +94,15 @@ test('the page of the machines counts each, and the finished tasks follow the ch
     await choice.getByRole('button', { name: 'All machines' }).click();
     await expect(page.getByText('Machine task alpha')).toBeVisible();
 
-    await page.goto('/#view=statsfigures');
+    await page.goto('/#view=board');
     await expect(page.getByText('does not apply here')).toBeHidden();
+    // the period of the statistics counts the finished tasks of the chosen machine
     await page.goto('/#view=today');
     await page.getByRole('group', { name: 'Finished on' }).getByRole('button', { name: 'e2e-box-a' }).click();
     await expect(page.getByText('Only the finished tasks are narrowed to a machine, not the open ones, created, changed or the balance.')).toBeVisible();
     await look(page, 'today-of-one-machine');
     // a page that cannot narrow says so while a machine is chosen
-    await page.goto('/#view=statsfigures');
+    await page.goto('/#view=board');
     await expect(page.getByText('The choice of the machine e2e-box-a does not apply here')).toBeVisible();
     await page.getByRole('button', { name: 'All machines' }).click();
     await expect(page.getByText('does not apply here')).toBeHidden();

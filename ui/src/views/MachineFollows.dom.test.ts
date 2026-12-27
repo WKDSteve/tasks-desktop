@@ -138,7 +138,8 @@ describe('the other views of the finished tasks with a machine chosen', () => {
       flushSync();
       return notice.querySelector('.machine-notice') !== null;
     };
-    expect([shown('statsfigures'), shown('board')]).toEqual([true, true]);
-    expect([shown('stats'), shown('statshistory'), shown('statsareas'), shown('taskcalendar')]).toEqual([false, false, false, false]);
+    expect([shown('plan'), shown('board')]).toEqual([true, true]);
+    // the figures have the tile of the finished tasks of 30 days
+    expect([shown('stats'), shown('statsfigures'), shown('statshistory'), shown('statsareas'), shown('taskcalendar')]).toEqual([false, false, false, false, false]);
   });
 });

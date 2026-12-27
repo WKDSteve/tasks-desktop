@@ -15,9 +15,9 @@ export interface NarrowingPage {
   can(capability: string): boolean;
 }
 
-/** Whether these cards of the statistics hold one that follows: the period (its finished tasks), the finished column. */
+/** Whether these cards of the statistics hold one that follows: the period, the tile and the column of the finished. */
 export function statsFollow(cards: readonly string[], can: (capability: string) => boolean): boolean {
-  return (cards.includes('activity') && can('activity')) || (cards.includes('table') && can('finished'));
+  return (cards.includes('activity') && can('activity')) || ((cards.includes('table') || cards.includes('figures')) && can('finished'));
 }
 
 export function pageNarrows(page: NarrowingPage): boolean {
