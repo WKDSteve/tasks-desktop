@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 // The state of the page and what keeps it true: pairing, the held list, the
 // event stream and the detail of the selected task.
 
