@@ -26,7 +26,7 @@ interface Sticky {
 /** Sticky rules that need nothing, each with the reason (a different column, or not reachable by the keyboard). */
 const EXEMPT: Record<string, Record<string, string>> = {
   'Today.svelte': {
-    '.overview': 'sidebar in its own grid column (grid-area overview), never over the main column; static below 52rem',
+    '.side': 'sidebar (the overview and the choice under it) in its own grid column (grid-area overview), never over the main column; static below 52rem',
   },
   'TimelineView.svelte': {
     '.month-name': 'inside the aria-hidden month scale, holds no focusable element',
@@ -96,7 +96,7 @@ describe('sticky bars and scroll-padding (ACC-05)', () => {
 
   test('Today: the overview stays in its own grid column', () => {
     const rules = rulesOf(sourceOf('Today.svelte'));
-    const all = rules.filter((r) => r.selector === '.overview').map((r) => r.body).join(';');
+    const all = rules.filter((r) => r.selector === '.side').map((r) => r.body).join(';');
     expect(all).toMatch(/grid-area:\s*overview/);
     expect(rules.some((r) => /grid-template-areas:\s*'main overview'/.test(r.body))).toBe(true);
   });
