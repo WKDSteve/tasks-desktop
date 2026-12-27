@@ -77,12 +77,15 @@ const OWN_USAGE: [(&str, &str); 11] = [
         "  tasks-desktop devices                       list the phones paired with a key of their own
   tasks-desktop devices revoke <id>           revoke one: its sessions end, it has to pair again
   tasks-desktop devices level <id> read|create|change|trigger
+  tasks-desktop devices hide-private <id>     that phone no longer sees private areas
+  tasks-desktop devices show-private <id>     it sees every area again (the default)
+  tasks-desktop phone export <file> [--without-private]
                                               what one may do (a new phone: change); its open
                                               sessions follow at once\n",
     ),
     (
         "phone",
-        "  tasks-desktop phone export <file>           write what a paired phone is given (public and internal
+        "  tasks-desktop phone export <file>           write what a paired phone is given (every area, or with --without-private public and internal
                                               areas only) as a file the phone opens, read only (no
                                               running hub needed)\n",
     ),
@@ -347,9 +350,10 @@ fn wait_for_enter() {
 /// Windows (1 MB), which the engine calls of the export overflow in a debug build. `run` holds only the handle.
 fn phone_export(
     file: &str,
+    without_private: bool,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send>> {
     let file = std::path::PathBuf::from(file);
-    let task = tokio::spawn(async move { app::phone_export(&file).await });
+    let task = tokio::spawn(async move { app::phone_export(&file, without_private).await });
     Box::pin(async move {
         task.await
             .map_err(|e| format!("the export stopped: {e}"))?
@@ -641,6 +645,12 @@ async fn run_own(args: &[String]) -> Result<(), Failed> {
             let level = app::DevicesCommand::Level(args[2].clone(), args[3].clone());
             println!("{}", Box::pin(app::devices(level)).await?);
         }
+        Some("devices")
+            if args.len() == 3 && matches!(args[1].as_str(), "hide-private" | "show-private") =>
+        {
+            let hide = app::DevicesCommand::HidePrivate(args[2].clone(), args[1] == "hide-private");
+            println!("{}", Box::pin(app::devices(hide)).await?);
+        }
         Some("devices") if args.len() == 3 && args[1] == "revoke" => {
             let revoke = app::DevicesCommand::Revoke(args[2].clone());
             println!("{}", Box::pin(app::devices(revoke)).await?);
@@ -649,7 +659,14 @@ async fn run_own(args: &[String]) -> Result<(), Failed> {
             let days = parse_days(&args[1..]).map_err(Failed::usage)?;
             print!("{}", app::usage(days)?);
         }
-        Some("phone") if args.len() == 3 && args[1] == "export" => phone_export(&args[2]).await?,
+        Some("phone") if args.len() == 3 && args[1] == "export" => {
+            phone_export(&args[2], false).await?;
+        }
+        Some("phone")
+            if args.len() == 4 && args[1] == "export" && args[3] == "--without-private" =>
+        {
+            phone_export(&args[2], true).await?;
+        }
         Some("time") if args.get(1).is_some_and(|a| a == "export") => {
             time_export(parse_time_export(&args[2..]).map_err(Failed::usage)?).await?;
         }

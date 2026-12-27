@@ -82,6 +82,9 @@ impl Rig {
         watched: bool,
     ) -> Self {
         let dir = Scratch::new(&format!("devices-{name}"));
+        let phone_view = name
+            .starts_with("sees-all")
+            .then(|| Arc::new(tasks_hub::phoneview::PhoneView::new(dir.to_path_buf())));
         let vault = dir.join("vault");
         std::fs::create_dir_all(vault.join("alpha.nvim").join("ROADMAP").join("tasks")).unwrap();
         std::fs::write(vault.join(".fake-n"), "2").unwrap();
@@ -141,6 +144,7 @@ beta.nvim/loose
                 tailnet: tailnet.map(str::to_owned),
                 past_the_guard,
                 meetings,
+                phone_view,
                 ..Extras::default()
             },
         )
@@ -1472,6 +1476,41 @@ async fn a_tailnet_name_needs_devices_and_a_plain_name() {
         .await
         .expect("a plain name with devices starts");
     server.shutdown().await;
+}
+
+/// The default of a hub of this machine: a paired phone sees every area, until the PC hides the private ones from it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_sees_every_area_until_the_pc_hides_the_private_ones_from_it() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("sees-all").await;
+    let (id, phone) = r.phone().await;
+    let pc = r.pc().await;
+    let areas = |doc: &Value| doc.to_string();
+    let seen = async |token: &str| {
+        let (status, snapshot) = r.send("GET", "/api/tasks/snapshot", token, "").await;
+        assert_eq!(status, 200, "{snapshot}");
+        let (status, _) = r
+            .send("GET", "/api/tasks/task?id=secret-area/plan", token, "")
+            .await;
+        (areas(&snapshot).contains("secret-area/plan"), status)
+    };
+    assert_eq!(seen(&phone).await, (true, 200));
+    let (status, doc) = r.send("GET", "/api/tasks/areas", &phone, "").await;
+    assert_eq!(status, 200, "{doc}");
+    assert!(areas(&doc).contains("beta.nvim"), "{doc}");
+    // The switch is the PC's alone.
+    let hide = json!({ "device": id, "hide": true }).to_string();
+    let (status, doc) = r.send("POST", "/api/tasks/phone_view", &phone, &hide).await;
+    assert_eq!(status, 403, "{doc}");
+    let (status, doc) = r.send("POST", "/api/tasks/phone_view", &pc, &hide).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(seen(&phone).await, (false, 404));
+    let (_, doc) = r.send("GET", "/api/tasks/areas", &phone, "").await;
+    assert!(
+        !areas(&doc).contains("secret-area") && !areas(&doc).contains("beta.nvim"),
+        "{doc}"
+    );
+    assert_eq!(seen(&pc).await, (true, 200));
 }
 
 #[tokio::test]

@@ -1031,6 +1031,9 @@
         <HubNotice {app} />
         <Lazy {app} when={app.hasChapterDrafts} load={() => import('./views/ChapterDraftsLeft.svelte')} />
         <VaultSyncNotice {app} />
+        {#if !__WEB_PAGE__}
+          {#await import('./views/PhoneViewNotice.svelte') then { default: PhoneViewNotice }}<PhoneViewNotice {app} />{:catch}<!-- not loaded: said next time -->{/await}
+        {/if}
         {#if app.can('milestones')}
           <!-- comes after the start, as a chunk of its own; without it the page is whole -->
           {#await import('./views/MilestoneReached.svelte') then { default: MilestoneReached }}<MilestoneReached {app} />{:catch}<!-- not loaded: no congratulation -->{/await}

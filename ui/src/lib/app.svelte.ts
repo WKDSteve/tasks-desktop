@@ -1085,6 +1085,15 @@ export class App {
     return this.env.hub.brief(since, until, signal);
   }
 
+  /** Whether phones are paired and the person was told that they see every area. */
+  phoneView(): Promise<{ paired: boolean; told: boolean }> {
+    return this.env.hub.phoneView();
+  }
+
+  phoneViewTold(): Promise<void> {
+    return this.env.hub.phoneViewTold();
+  }
+
   /** Say whose commits an address is, for the short report. */
   setBriefMine(address: string, mine: boolean): Promise<void> {
     return this.env.hub.setBriefMine(address, mine);

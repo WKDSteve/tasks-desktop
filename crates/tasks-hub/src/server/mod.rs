@@ -78,6 +78,7 @@ mod mail;
 mod media;
 mod meetings;
 mod paths;
+mod phone_view;
 mod push;
 mod reading;
 mod report_files;
@@ -159,6 +160,8 @@ pub struct Extras {
     pub keep_running: Option<Arc<dyn crate::keeprunning::KeepRunning>>,
     /// The addresses of the person for the short report; none: only those of git.
     pub brief_mine: Option<Arc<crate::briefmine::Mine>>,
+    /// What paired phones see; none: cut by class, as on a server.
+    pub phone_view: Option<Arc<crate::phoneview::PhoneView>>,
     /// The folders whose PDFs a learning point may open, and the viewer (`reading` of the settings); none: the page
     /// opens no file.
     pub reading: Option<Arc<dyn crate::reading::ReadingAdmin>>,
@@ -241,6 +244,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         login,
         keep_running,
         brief_mine,
+        phone_view,
         reading,
         engine_vars,
         takt,
@@ -298,6 +302,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         login,
         keep_running,
         brief_mine,
+        phone_view,
         reading,
         engine_vars,
         takt,
@@ -803,6 +808,12 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("repos/status"), get(self::repos::repo_status))
         .route(&r("brief"), get(self::brief::brief))
         .route(
+            &r("phone_view"),
+            get(self::phone_view::get)
+                .post(self::phone_view::set)
+                .layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
             &r("brief/mine"),
             post(self::brief::brief_mine).layer(DefaultBodyLimit::max(4 * 1024)),
         )
@@ -836,6 +847,10 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .layer(axum::middleware::from_fn_with_state(
             Arc::clone(core),
             only_released,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            core.clone(),
+            self::phone_view::apply,
         ))
 }
 
@@ -1022,6 +1037,7 @@ mod tests {
                 login: None,
                 keep_running: None,
                 brief_mine: None,
+                phone_view: None,
                 reading: None,
                 engine_vars: None,
                 takt: None,

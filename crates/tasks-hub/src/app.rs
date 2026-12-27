@@ -1133,6 +1133,9 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
             crate::keeprunning::SettingsFile::new(dir.clone())
                 .with_gate(Arc::clone(&settings_gate)),
         )),
+        // A hub on a server keeps cutting by class: its phones are not of this machine alone.
+        phone_view: (!crate::released::is_server(&env))
+            .then(|| Arc::new(crate::phoneview::PhoneView::new(dir.clone()))),
         brief_mine: Some(Arc::new(crate::briefmine::Mine::new(dir.clone()))),
         reading: Some(Arc::new(
             crate::reading::SettingsFile::new(dir.clone()).with_gate(Arc::clone(&settings_gate)),
@@ -1381,6 +1384,8 @@ pub enum DevicesCommand {
     List,
     /// Revoke one by its id.
     Revoke(String),
+    /// Hide the private areas and those without a class from one, or show them again (`phoneview`).
+    HidePrivate(String, bool),
     /// Set the level of one (`read`, `create`, `change`, `trigger`).
     Level(String, String),
 }
@@ -1398,6 +1403,17 @@ pub async fn devices(command: DevicesCommand) -> Result<String, String> {
                 return Err(format!("the hub refused the request (HTTP {status})"));
             }
             Ok(device_lines(&doc))
+        }
+        DevicesCommand::HidePrivate(id, hide) => {
+            check_device_id(&id)?;
+            let dir = app_dir(&Env::from_process())?;
+            crate::phoneview::PhoneView::new(dir)
+                .change(Some((&id, hide)), false)
+                .map_err(|why| format!("not saved: {why}"))?;
+            Ok(format!(
+                "{id} {} the private areas and those without a class, from its next request on",
+                if hide { "no longer sees" } else { "sees" }
+            ))
         }
         DevicesCommand::Level(id, level) => {
             check_device_id(&id)?;
@@ -1634,7 +1650,7 @@ fn utc_now() -> String {
 /// # Errors
 ///
 /// No engine, an engine that fails, no data class at all, or a file that cannot be written.
-pub async fn phone_export(target: &Path) -> Result<String, String> {
+pub async fn phone_export(target: &Path, without_private: bool) -> Result<String, String> {
     let env = Env::from_process();
     let dir = app_dir(&env)?;
     let file = config::load_file(&dir).map_err(|e| e.to_string())?;
@@ -1656,7 +1672,14 @@ pub async fn phone_export(target: &Path) -> Result<String, String> {
         Some(&serde_json::json!({ "n": 10 })),
     )
     .await?;
-    let doc = server::device_cut::phone_export(&policy, &snapshot, &next, &utc_now());
+    // The file is a way onto the phone: it holds what a paired phone sees.
+    let exported_at = utc_now();
+    let cut = async { server::device_cut::phone_export(&policy, &snapshot, &next, &exported_at) };
+    let doc = if without_private || crate::released::is_server(&env) {
+        cut.await
+    } else {
+        crate::classes::for_a_phone_that_sees_all(cut).await
+    };
     let areas = doc["areas"].as_array().map_or(0, Vec::len);
     if areas == 0 {
         return Err(

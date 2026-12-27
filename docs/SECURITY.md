@@ -400,7 +400,8 @@ summaries, bodies, steps) is only ever put into the page as text, never as
 HTML; invisible and direction-changing characters are shown as `⟦U+XXXX⟧`.
 
 The client cache (IndexedDB) holds the list of tasks of areas that are
-`public` or `internal` and nothing else: a `private` area, an area with no
+`public` or `internal` and nothing else (on a paired phone a hub of this machine shows every area as at least
+`internal` unless the private ones are hidden from it, `phoneview.rs`, so its copy holds them too): a `private` area, an area with no
 class and every id of such a task in the edges of the kept ones are left
 out, as is a `ref` that names a path in such an area. With no class list
 at all nothing is cached. The cache is shown first, also when the hub is

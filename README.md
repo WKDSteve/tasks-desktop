@@ -330,13 +330,21 @@ in its settings folder; on the PC:
 ```
 tasks-hub devices                          the paired phones: id, name, level, when paired, when last used
 tasks-hub devices revoke <id>              revoke one: its sessions end, it has to pair again
+tasks-hub devices hide-private <id>        that phone no longer sees private areas (show-private: again)
 tasks-hub devices level <id> read|create|change|trigger
                                            what one may do; its open sessions follow at once
 ```
 
 A lost phone: revoke it here (and, with a tunnel over Tailscale, remove it from the tailnet).
 
-A paired phone reaches only what the phone page asks (fail closed, appkit's `MOB-02`): the list (`snapshot`,
+**Which areas a phone sees.** Every area of the vault, the `private` ones and those without a class too, as the PC
+does. `tasks-hub devices hide-private <id>` hides those from one phone (`show-private` shows them again); then it sees
+the areas of the class `public` or `internal` only. The page on the PC says this once. What this README and
+`docs/SECURITY.md` call a *released area* of a phone is: every area, or `public` and `internal` for a phone they are
+hidden from. A hub on a server (`TASKS_DESKTOP_SERVER`), what is shared and pushes still go by the class alone. What a
+phone sees it can also keep: its offline copy holds those areas.
+
+A paired phone reaches only what the phone page asks: the list (`snapshot`,
 `areas`, `next`), a task (`task`), what finishing it sets off (`done_preview`), the finished tasks of the released
 areas for its task calendar (`finished`, cut and counted after the cut), the writes (`ops`), its photos and
 voice notes (`upload`), its own level (`device`: what it may do now, so the page offers only that) and the learning

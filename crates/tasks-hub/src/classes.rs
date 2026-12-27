@@ -39,6 +39,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::{valid_area_name, valid_vault_name as vault_name_of_list, MAIN_VAULT};
 
+tokio::task_local! {
+    /// Set while a request of a paired phone is answered that sees every area (`crate::phoneview`).
+    static PHONE_SEES_ALL: ();
+}
+
+/// Answer `request` for a phone that sees every area: in it an area that is private or has no class is shown as
+/// `internal`. Only for what is given to that phone; a task spawned inside does not inherit it and stays strict.
+pub async fn for_a_phone_that_sees_all<T>(request: impl std::future::Future<Output = T>) -> T {
+    PHONE_SEES_ALL.scope((), request).await
+}
+
 /// The class of an area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -334,6 +345,16 @@ impl AreaPolicy {
     /// The class an area is shown with.
     #[must_use]
     pub fn shown(&self, area: &str) -> Shown {
+        match self.class_shown(area) {
+            Shown::Private | Shown::Unclassified if PHONE_SEES_ALL.try_with(|()| ()).is_ok() => {
+                Shown::Internal
+            }
+            shown => shown,
+        }
+    }
+
+    /// The class as the file says it, whoever asks.
+    fn class_shown(&self, area: &str) -> Shown {
         match self.areas.get(area).map(|e| e.class).or(self.default) {
             Some(Class::Public) => Shown::Public,
             Some(Class::Internal) => Shown::Internal,
@@ -349,7 +370,7 @@ impl AreaPolicy {
         // Today every use has the same rule. The parameter is there so a
         // caller says what it wants, and a later rule can tell the uses apart.
         let _ = usage;
-        matches!(self.shown(area), Shown::Public | Shown::Internal)
+        matches!(self.class_shown(area), Shown::Public | Shown::Internal)
     }
 
     /// The entry of an area, if the file has one.
@@ -368,7 +389,7 @@ impl AreaPolicy {
     #[must_use]
     pub fn private_areas<'a>(&self, all: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
         all.into_iter()
-            .filter(|a| self.shown(a) == Shown::Private)
+            .filter(|a| self.class_shown(a) == Shown::Private)
             .collect()
     }
 
@@ -388,7 +409,7 @@ impl AreaPolicy {
     #[must_use]
     pub fn not_released<'a>(&self, all: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
         all.into_iter()
-            .filter(|a| !matches!(self.shown(a), Shown::Public | Shown::Internal))
+            .filter(|a| !matches!(self.class_shown(a), Shown::Public | Shown::Internal))
             .collect()
     }
 
@@ -396,7 +417,7 @@ impl AreaPolicy {
     #[must_use]
     pub fn unclassified<'a>(&self, all: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
         all.into_iter()
-            .filter(|a| self.shown(a) == Shown::Unclassified)
+            .filter(|a| self.class_shown(a) == Shown::Unclassified)
             .collect()
     }
 

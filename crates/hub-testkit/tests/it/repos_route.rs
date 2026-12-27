@@ -98,6 +98,7 @@ async fn rig_full(
             }),
         },
         Extras {
+            phone_view: None,
             brief_mine: vault
                 .as_ref()
                 .and_then(|v| v.parent())

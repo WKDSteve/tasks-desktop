@@ -801,6 +801,16 @@ export class Hub extends HubClient<Snapshot> {
     return parseRepoStatus(await this.json<unknown>(`/api/tasks/repos/status?id=${encodeURIComponent(id)}${fresh ? '&fresh=1' : ''}`));
   }
 
+  /** Whether phones are paired and the person was told what they see now (`PhoneViewNotice`). */
+  async phoneView(): Promise<{ paired: boolean; told: boolean }> {
+    const doc = await this.json<{ paired?: unknown; told?: unknown }>('/api/tasks/phone_view');
+    return { paired: doc.paired === true, told: doc.told === true };
+  }
+
+  async phoneViewTold(): Promise<void> {
+    await this.postJson('/api/tasks/phone_view', { told: true });
+  }
+
   /** How far the vault lies behind its server, as the hub saw it last (it starts no look). */
   async vaultSync(): Promise<VaultSync> {
     return parseVaultSync(await this.json<unknown>('/api/tasks/vault_sync'));
