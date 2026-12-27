@@ -14,7 +14,7 @@ import { ensureDecompression } from '../src/web/gzip-stream.ts';
 import { crc32, gunzipBytes } from '../src/web/inflate.ts';
 import { putStyle } from '../src/web/page-style.ts';
 import { textParts, unpackText } from '../src/web/text-parts.ts';
-import { TEXT_PART_IDS, textOf } from './text-parts.mjs';
+import { TEXT_PART_IDS, textOf, unwrap } from './text-parts.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '..', '..', '..');
 const LIMIT = 16 * 1024 * 1024;
@@ -167,4 +167,27 @@ test('the style of the page: put at the end of the head, and an error when it is
     await assert.rejects(putStyle(broken, () => part), name);
     assert.deepEqual(broken.put, [], `${name}: nothing half done`);
   }
+});
+
+test('the lines of a paragraph of a document are joined, and nothing else', () => {
+  const joined = (text) => unwrap(text);
+  assert.equal(joined('One line\r\nand the next\n**bold** too.\n\nAnother.'), 'One line and the next **bold** too.\n\nAnother.');
+  assert.equal(joined('- an item\n  goes on\n- the next\n1. one\n2) two'), '- an item goes on\n- the next\n1. one\n2) two');
+  const kept = [
+    '# Title\ntext',
+    'text\n# Title',
+    'Title\n=====',
+    'Title\n---',
+    '| a |\n| - |\n| 1 |\nafter a table',
+    '```sh\none\ntwo\n```\nafter the fence',
+    '~~~\n```\nstill code\nmore\n~~~',
+    'a hard break  \nnext',
+    'a hard break\\\nnext',
+    'text\n\n    code\n    more code',
+    '> quoted\n> on two lines',
+    'text\n> a quote',
+    'text\n<br>\nmore',
+    '[a]: https://example.org/a\nnot part of it',
+  ];
+  for (const text of kept) assert.equal(joined(text), text);
 });

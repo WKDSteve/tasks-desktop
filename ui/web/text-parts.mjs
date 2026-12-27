@@ -38,11 +38,42 @@ export function textOf(id) {
   return null;
 }
 
+// Above this the Markdown reader of the page shows a document as its source, line by line (`MAX_SOURCE` of
+// appkit-ui/markdown; the test of the parts compares both sides), so its lines must stay.
+export const AS_SOURCE = 256 * 1024;
+// A line that begins a block of its own: a heading, a table, a quote, a fence, a list item, a rule or the underline of a
+// heading, HTML, a link definition. It is never pulled up into the line before.
+const BLOCK = /^(?:#|\||>|```|~~~|<|[-*+](?:\s|$)|\d+[.)]\s|[-=_*]{3,}|\[[^\]]*\]:)/;
+// A line nothing is pulled up into: empty, a heading, a table, a fence, a rule, HTML, a link definition, a hard break.
+const CLOSED = /^$|^\s*(?:#|\||```|~~~|<|[-=_*]{3,}\s*$|\[[^\]]*\]:)| {2}$|\\$|^ {4}/;
+
+/**
+ * The lines of a paragraph or list item of a document joined into one, which reads the same (a line break there is a
+ * space) and packs smaller: the documents are wrapped at a fixed width, and the single-file page carries them all.
+ * Code blocks, tables, headings and hard breaks stay as they are.
+ */
+export function unwrap(markdown) {
+  if (markdown.length > AS_SOURCE) return markdown;
+  const out = [];
+  let fence = null;
+  for (const line of markdown.replaceAll('\r\n', '\n').split('\n')) {
+    const mark = /^\s*(```|~~~)/.exec(line)?.[1];
+    const text = line.replace(/^ {1,3}(?! )/, '');
+    const before = out.at(-1);
+    const joins = fence === null && mark === undefined && before !== undefined && !CLOSED.test(before) && !/^(?: {4}|\s*$)/.test(line) && !BLOCK.test(line.trimStart());
+    if (joins) out[out.length - 1] = `${before} ${text.trimStart()}`;
+    else out.push(line);
+    if (mark !== undefined) fence = fence === null ? mark : fence === mark ? null : fence;
+  }
+  return out.join('\n');
+}
+
 /** What a module gives as its default. The dictionaries (`.ts`) import nothing at run time, so Node reads them itself. */
 async function contentOf(file) {
   if (file.endsWith('.ts')) return (await import(`${pathToFileURL(file).href}?at=${statSync(file).mtimeMs}`)).default;
   const content = readFileSync(file, 'utf8');
-  return file.endsWith('.json') ? JSON.parse(content) : content;
+  if (file.endsWith('.json')) return JSON.parse(content);
+  return textOf(`${file}?raw`)?.part === 'text-docs' ? unwrap(content) : content;
 }
 
 /** The plugin. The parts are written beside the script, `<dist>/text-parts/<id>.json`, for the packer. */
