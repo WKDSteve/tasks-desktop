@@ -332,6 +332,20 @@ async fn main_refs(status: &Status, folder: &Path) -> Result<Vec<String>, &'stat
     Ok(refs)
 }
 
+/// The version tags of a span, newest first, as time and name; `None` when they could not be read.
+pub type Tags = Option<Vec<(u64, String)>>;
+
+/// What [`subjects`] reads of one repo.
+#[derive(Debug)]
+pub struct Subjects {
+    /// The common git folder: a clone and its worktrees share it.
+    pub home: String,
+    /// Commit time and subject.
+    pub commits: Vec<(i64, String)>,
+    /// Empty when not asked for.
+    pub tags: Tags,
+}
+
 /// The commits of the person that are landed in the repo in `folder`, between `since` and `until` (seconds since 1970,
 /// both included), newest first: time and the first line of the message; with the common git folder of the repo. At
 /// most [`MAX_PER_REPO`]. For the short report, which counts them by kind; the same rules as for the times say which
@@ -348,7 +362,8 @@ pub async fn subjects(
     since: u64,
     until: u64,
     workstation: bool,
-) -> Result<(String, Vec<(i64, String)>), &'static str> {
+    tags: bool,
+) -> Result<Subjects, &'static str> {
     let (authors, home) = readable(status, folder, workstation).await?;
     if authors.is_empty() {
         return Err("no_author");
@@ -376,7 +391,11 @@ pub async fn subjects(
     let (code, text) = said(status, &args, folder).await?;
     // A checkout without a commit has nothing to log.
     if code != Some(0) {
-        return Ok((home, Vec::new()));
+        return Ok(Subjects {
+            home,
+            commits: Vec::new(),
+            tags: tags_of(status, folder, since, until, tags).await,
+        });
     }
     let mut seen = HashSet::new();
     let commits = text
@@ -390,7 +409,11 @@ pub async fn subjects(
             })
         })
         .collect();
-    Ok((home, commits))
+    Ok(Subjects {
+        home,
+        commits,
+        tags: tags_of(status, folder, since, until, tags).await,
+    })
 }
 
 /// The most version tags told for one repo.
@@ -411,20 +434,12 @@ pub fn is_version_tag(tag: &str) -> bool {
 }
 
 /// The version tags of the repo in `folder` set between `since` and `until` (seconds since 1970, both included), newest
-/// first: time and name. The time is the one of an annotated tag, of a plain one that of its commit. The same rules as
-/// for the headlines say whether the repo is read.
-///
-/// # Errors
-///
-/// The words of [`Times`]' reader: `no_folder`, `work`, `not_a_repo`, `no_git`, `failed`.
-pub async fn version_tags(
-    status: &Status,
-    folder: &Path,
-    since: u64,
-    until: u64,
-    workstation: bool,
-) -> Result<Vec<(u64, String)>, &'static str> {
-    readable(status, folder, workstation).await?;
+/// first, if `wanted`: the time of an annotated tag, of a plain one that of its commit. Only for a repo that was found
+/// readable ([`readable`]). `None`: git could not tell (a tag that points at nothing).
+async fn tags_of(status: &Status, folder: &Path, since: u64, until: u64, wanted: bool) -> Tags {
+    if !wanted {
+        return Some(Vec::new());
+    }
     let (code, text) = said(
         status,
         &[
@@ -435,19 +450,22 @@ pub async fn version_tags(
         ],
         folder,
     )
-    .await?;
+    .await
+    .ok()?;
     if code != Some(0) {
-        return Err("not_a_repo");
+        return None;
     }
-    Ok(text
-        .lines()
-        .filter_map(|line| {
-            let (time, tag) = line.split_once(' ')?;
-            let time: u64 = time.parse().ok()?;
-            ((since..=until).contains(&time) && is_version_tag(tag)).then(|| (time, tag.to_owned()))
-        })
-        .take(MAX_TAGS)
-        .collect())
+    Some(
+        text.lines()
+            .filter_map(|line| {
+                let (time, tag) = line.split_once(' ')?;
+                let time: u64 = time.parse().ok()?;
+                ((since..=until).contains(&time) && is_version_tag(tag))
+                    .then(|| (time, tag.to_owned()))
+            })
+            .take(MAX_TAGS)
+            .collect(),
+    )
 }
 
 /// What `git log` of the vault says of task files added and removed between two times: a commit begins with a `\u{1}`
@@ -1164,9 +1182,10 @@ mod tests {
         git(&base, &["checkout", "-q", "main"], date);
 
         let status = status();
-        let (_, commits) = subjects(&status, &base, noon - 60, noon + 120, false)
-            .await
-            .unwrap();
+        let Subjects { commits, .. } =
+            subjects(&status, &base, noon - 60, noon + 120, false, false)
+                .await
+                .unwrap();
         let said: Vec<&str> = commits.iter().map(|(_, s)| s.as_str()).collect();
         assert_eq!(
             said.iter().filter(|s| **s == "feat: a door").count(),

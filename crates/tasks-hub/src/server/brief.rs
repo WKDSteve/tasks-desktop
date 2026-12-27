@@ -66,27 +66,27 @@ pub(super) async fn brief(
                 let area = doc["repos"][&id]["area"].as_str().map(str::to_owned);
                 let titles = brief::headlines_allowed(&name, &folder, area.as_deref(), &rt.classes);
                 read.spawn(async move {
-                    let commits =
-                        commits::subjects(&status, &folder, since, until, workstation).await;
                     // A repo whose headlines are not shown is not asked for its versions either.
-                    let tags = if titles {
-                        commits::version_tags(&status, &folder, since, until, workstation).await
-                    } else {
-                        Ok(Vec::new())
-                    };
-                    (id, name, titles, commits, tags)
+                    let read =
+                        commits::subjects(&status, &folder, since, until, workstation, titles)
+                            .await;
+                    (id, name, titles, read)
                 });
             }
             let mut answered = BTreeMap::new();
             while let Some(one) = read.join_next().await {
-                if let Ok((id, name, titles, commits, tags)) = one {
-                    answered.insert(id, (name, titles, commits, tags));
+                if let Ok((id, name, titles, read)) = one {
+                    answered.insert(id, (name, titles, read));
                 }
             }
             // A clone and a worktree of one repository count once: the first tile in id order.
             let mut seen = HashSet::new();
-            for (id, (name, titles, read, tags)) in answered {
-                let (home, commits) = match read {
+            for (id, (name, titles, read)) in answered {
+                let commits::Subjects {
+                    home,
+                    commits,
+                    tags,
+                } = match read {
                     Ok(read) => read,
                     Err("work") => continue,
                     Err(_) => {
@@ -98,11 +98,11 @@ pub(super) async fn brief(
                     continue;
                 }
                 match tags {
-                    Ok(tags) => releases.extend(
+                    Some(tags) => releases.extend(
                         tags.into_iter()
                             .map(|(at, tag)| (at, name.clone(), tag, id.clone())),
                     ),
-                    Err(_) => releases_unread += 1,
+                    None => releases_unread += 1,
                 }
                 if commits.is_empty() {
                     continue;
