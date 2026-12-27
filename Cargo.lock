@@ -70,7 +70,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 [[package]]
 name = "appkit-check-start"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.123.0#7c0dc5c44e4841179970e62a90e498bfa3ed7664"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
 dependencies = [
  "serde",
  "serde_json",
@@ -80,7 +80,7 @@ dependencies = [
 [[package]]
 name = "appkit-cli-entry"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.123.0#7c0dc5c44e4841179970e62a90e498bfa3ed7664"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -88,7 +88,7 @@ dependencies = [
 [[package]]
 name = "appkit-core"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.123.0#7c0dc5c44e4841179970e62a90e498bfa3ed7664"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
 dependencies = [
  "appkit-check-start",
  "appkit-cli-entry",
@@ -96,6 +96,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "windows-sys 0.61.2",
 ]
@@ -103,7 +104,7 @@ dependencies = [
 [[package]]
 name = "appkit-hub"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.123.0#7c0dc5c44e4841179970e62a90e498bfa3ed7664"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
 dependencies = [
  "aes-gcm",
  "appkit-core",
@@ -127,7 +128,7 @@ dependencies = [
 [[package]]
 name = "appkit-keyring"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.123.0#7c0dc5c44e4841179970e62a90e498bfa3ed7664"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
 dependencies = [
  "apple-native-keyring-store",
  "keyring-core",
@@ -138,7 +139,7 @@ dependencies = [
 [[package]]
 name = "appkit-mobile"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.123.0#7c0dc5c44e4841179970e62a90e498bfa3ed7664"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
 dependencies = [
  "appkit-core",
  "getrandom 0.4.3",
@@ -153,7 +154,7 @@ dependencies = [
 [[package]]
 name = "appkit-scratch"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.123.0#7c0dc5c44e4841179970e62a90e498bfa3ed7664"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
 dependencies = [
  "tempfile",
 ]
@@ -161,7 +162,7 @@ dependencies = [
 [[package]]
 name = "appkit-testkit"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.123.0#7c0dc5c44e4841179970e62a90e498bfa3ed7664"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
 dependencies = [
  "appkit-core",
  "appkit-hub",

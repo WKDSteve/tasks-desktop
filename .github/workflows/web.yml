@@ -147,7 +147,7 @@ jobs:
           git -C engine/lib.nvim checkout --quiet "$lib_commit"
       # The Neovim of tools/nvim.lock, checked by its SHA256 before anything of it is used.
       - name: Neovim of tools/nvim.lock
-        uses: WKDSteve/appkit/ci-kit/nvim@7c0dc5c44e4841179970e62a90e498bfa3ed7664 # v0.123.0
+        uses: WKDSteve/appkit/ci-kit/nvim@56c7f16cf2f98920f7ae90f6981bc0d7d874d1af # v0.124.0
       - name: Install
         working-directory: ui
         run: pnpm install --frozen-lockfile
