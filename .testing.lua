@@ -744,6 +744,34 @@ return {
           NVIM_MACHINE_ROLE = "workstation",
         },
       },
+      -- The release build started as by a double click, with a config folder of the run and an empty vault: the click
+      -- puts the hub in the background and ends (no browser: NO_LAUNCH), and the first start would be in the page. No
+      -- window anywhere, so the app has none for the driver. No shell, no login entry, an own port; `cleanup` stops the
+      -- hub in the background, which is outside the tree of the start. For TESTS/sheets/link-start-clean.sheet.lua.
+      ["link-start-clean"] = {
+        build = { "cargo", "build", "--release", "-p", "tasks-hub", "--locked" },
+        run = { "target/release/tasks-hub.exe" },
+        start = "link",
+        window = false,
+        env = {
+          TASKS_DESKTOP_CONFIG_DIR = "${temp}/cfg",
+          TASKS_DESKTOP_PORT = "47396",
+          TASKS_DESKTOP_NO_LAUNCH = "1",
+          TASKS_DESKTOP_NO_SHELL = "1",
+          TASKS_DESKTOP_NO_LOGIN_SYNC = "1",
+          APPKIT_FAMILY_DIR = "${temp}/family",
+          TASKS_VAULT = "",
+        },
+        cleanup = {
+          "python",
+          "-c",
+          "import os, subprocess, sys; os.environ['TASKS_DESKTOP_CONFIG_DIR'] = sys.argv[1];"
+            .. " os.environ['APPKIT_FAMILY_DIR'] = sys.argv[2];"
+            .. " sys.exit(subprocess.run([os.path.abspath('target/release/tasks-hub.exe'), 'stop']).returncode)",
+          "${temp}/cfg",
+          "${temp}/family",
+        },
+      },
       -- The shell (crates/tasks-app, docs/SHELL.md) as a webview sheet drives it: the debug build from target, the hub
       -- of a build beside it with a copy of the fixture vault (tools/sheet-levels-vault.mjs), everything both write in
       -- a folder of the run, the page's storage too (WEBVIEW2_USER_DATA_FOLDER). Its own port; the hub it starts ends a
