@@ -42,12 +42,17 @@ describe('viewTabMenu', () => {
     expect(viewMenu(facts(['reorder']), groupsOf('view')).find((e) => e.kind === 'view' && e.id === 'board')).toMatchObject({ disabled: false });
   });
 
+  it('offers the short report only when it is switched on and the page has a hub', () => {
+    const has = (machine: boolean, brief: boolean) => viewMenu(viewFacts(() => true, machine, brief), groupsOf('check')).some((e) => e.kind === 'view' && e.id === 'brief');
+    expect([has(true, true), has(true, false), has(false, true)]).toEqual([true, false, false]);
+  });
+
   it('knows which views belong to which tab', () => {
     expect(isMenuView('stats')).toBe(true);
     expect(isMenuView('stats', groupsOf('check'))).toBe(true);
     expect(isMenuView('stats', groupsOf('plan'))).toBe(false);
     expect(isMenuView('calendar')).toBe(false);
     expect(isMenuView('learn')).toBe(false);
-    expect(VIEW_GROUPS.flatMap((g) => g.views.map((v) => v.id))).toHaveLength(19);
+    expect(VIEW_GROUPS.flatMap((g) => g.views.map((v) => v.id))).toHaveLength(20);
   });
 });

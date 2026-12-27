@@ -235,6 +235,7 @@ const hintsEn = {
     'A list that shows several areas sets them apart: a head per area where the order keeps the areas together, a band in the colour of the area on each row where it mixes them.',
   'hint.item.menu.zebra': 'Every second row of a list on a quieter ground.',
   'hint.item.menu.bar_areas': 'The choice of the areas also stands in the bar at the top, in every view (a trial).',
+  'hint.item.menu.brief': 'The view "Short report" (under "Check"): what a span of time held. A trial, off until chosen; the choice stays on this device.',
   'hint.item.menu.gamification': 'The learning paths show the XP of each point, the level reached, what is missing to the next one and the rewards, and say once when a level is reached. Off: none of it; the progress stays.',
   'hint.ui.bar.areas': 'Show only the tasks of these areas, in every view (the same filter as in the list).',
   'hint.ui.list.area_head': 'The tasks of this area in the list. Press to fold them away or show them again.',

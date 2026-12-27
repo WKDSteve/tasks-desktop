@@ -200,6 +200,12 @@
               <input type="checkbox" data-pref="gamification" checked={app.gamification} onchange={(e) => app.setGamification(e.currentTarget.checked)} />
               {t('menu.gamification')}
             </label>
+            {#if app.machineActions}
+              <label class="check" data-hint={t('hint.item.menu.brief')}>
+                <input type="checkbox" data-pref="brief" checked={app.briefShown} onchange={(e) => app.setBriefShown(e.currentTarget.checked)} />
+                {t('nav.brief')}
+              </label>
+            {/if}
           </fieldset>
         {:else if shown === 'lists'}
           <OptionsLists {app} />

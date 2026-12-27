@@ -755,6 +755,13 @@ export class FakeHub {
   activityCalls: ActivityQuery[] = [];
   activityHold: Promise<void> | null = null;
   activityFail = false;
+  /** What `brief` answers; null: a hub without the route. */
+  briefDoc: unknown = null;
+  async brief(_since: number, _until: number): Promise<unknown> {
+    if (this.briefDoc === null) throw new ApiError(404, 'not_found', 'no such route');
+    return this.briefDoc;
+  }
+
   /** What `repos/commits` answers; null: a hub without the route. */
   commitDoc: unknown = null;
   commitAsks: string[] = [];

@@ -416,7 +416,7 @@
    */
   const viewTab = (id: ViewTabId, label: string, hint: string, ready: boolean): Menu[] => {
     const groups = groupsOf(id);
-    const entries = viewMenu(viewFacts((c) => app.can(c), app.machineActions), groups);
+    const entries = viewMenu(viewFacts((c) => app.can(c), app.machineActions, app.briefShown), groups);
     if (entries.length === 0) return [];
     return [
       {
@@ -1101,6 +1101,8 @@
           <Lazy {app} load={loadViews} />
         {:else if app.view === 'repos'}
           <Lazy {app} load={() => import('./views/ReposView.svelte')} />
+        {:else if app.view === 'brief'}
+          <Lazy {app} load={() => import('./views/BriefView.svelte')} />
         {:else if app.view === 'machines'}
           <Lazy {app} load={() => import('./views/MachinesView.svelte')} />
         {:else if app.view === 'repostatus'}

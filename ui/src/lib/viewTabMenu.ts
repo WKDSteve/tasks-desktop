@@ -21,6 +21,8 @@ export type ViewNeed = string;
 
 /** The need that stands for "the hub can run machine actions". */
 export const MACHINE = 'machine-actions';
+/** The need that stands for "the person switched the short report on, and this page has a hub to ask". */
+export const BRIEF = 'brief';
 
 type Group = ViewGroup<string, ViewNeed, ViewGroupId>;
 
@@ -52,7 +54,7 @@ export const VIEW_TABS: readonly ViewTab<string, ViewNeed, ViewGroupId, ViewTabI
         form: 'section',
         views: [{ id: 'stats' }, { id: 'statsareas' }, { id: 'statshistory', needs: ['history'] }, { id: 'statsfigures' }, { id: 'machines', needs: ['machines'] }],
       },
-      { id: 'past', form: 'section', views: [{ id: 'done', needs: ['finished'] }] },
+      { id: 'past', form: 'section', views: [{ id: 'brief', needs: [BRIEF] }, { id: 'done', needs: ['finished'] }] },
     ],
   },
 ];
@@ -64,8 +66,8 @@ export const VIEW_GROUPS: readonly Group[] = VIEW_TABS.flatMap((t) => t.groups);
 export const groupsOf = (id: ViewTabId): readonly Group[] => groupsOfTab(VIEW_TABS, id);
 
 /** What decides which views are offered: the capabilities of the engine and whether the hub runs machine actions. */
-export const viewFacts = (can: (capability: string) => boolean, machine: boolean): ViewFacts<ViewNeed> => ({
-  can: (need) => (need === MACHINE ? machine : can(need)),
+export const viewFacts = (can: (capability: string) => boolean, machine: boolean, brief = false): ViewFacts<ViewNeed> => ({
+  can: (need) => (need === MACHINE ? machine : need === BRIEF ? brief && machine : can(need)),
 });
 
 /** Whether `view` is a view of this tab (and not of the learning plans or one the page keeps to itself). */

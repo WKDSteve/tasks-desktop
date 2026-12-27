@@ -1533,6 +1533,7 @@ const en = {
   'nav.statsareas': 'Areas',
   'nav.statshistory': 'History',
   'nav.statsfigures': 'Figures',
+  'nav.brief': 'Short report (experimental)',
   'nav.machines': 'Machines',
   'stats.heading': 'Statistics: {view}',
   'view.filter.label.stats': 'Filter of the statistics',

@@ -235,6 +235,7 @@ const hintsDe: Record<HintKey, string> = {
     'Eine Liste mit mehreren Bereichen trennt sie sichtbar: ein Kopf je Bereich, wo die Reihenfolge die Bereiche zusammenhält, ein Band in der Farbe des Bereichs an jeder Zeile, wo sie sie mischt.',
   'hint.item.menu.zebra': 'Jede zweite Zeile einer Liste auf ruhigerem Grund.',
   'hint.item.menu.bar_areas': 'Die Auswahl der Bereiche steht zusätzlich oben in der Leiste, in jeder Ansicht (ein Versuch).',
+  'hint.item.menu.brief': 'Die Ansicht „Kurzbericht“ (unter „Prüfen“): was ein Zeitraum gebracht hat. Versuch, ab Werk aus; die Wahl bleibt auf diesem Gerät.',
   'hint.item.menu.gamification': 'Die Lernpfade zeigen die XP je Punkt, das erreichte Level, was zum nächsten fehlt, und die Belohnungen, und sagen einmal, wenn ein Level erreicht ist. Aus: nichts davon; der Fortschritt bleibt.',
   'hint.ui.bar.areas': 'Nur die Tasks dieser Bereiche zeigen, in jeder Ansicht (derselbe Filter wie in der Liste).',
   'hint.ui.list.area_head': 'Die Tasks dieses Bereichs in der Liste. Drücken klappt sie weg oder zeigt sie wieder.',

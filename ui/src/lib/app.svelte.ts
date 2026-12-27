@@ -218,6 +218,7 @@ import {
   type NamedList,
 } from './lists';
 import { KeptChoice } from './keptChoice.svelte';
+import { parseRange, serializeRange, type Range as BriefRange } from './brief';
 import { LEARNING, learningIds, withoutLearning } from './learning';
 import { localToday } from './remind';
 import type { ContactForm } from './contacts';
@@ -289,7 +290,7 @@ const RUN_HIDDEN_MS = 30_000;
 
 export type Phase = 'starting' | 'needs_pairing' | 'offline' | 'unavailable' | 'ready';
 export type Connection = 'live' | 'reconnecting' | 'offline';
-export type View = 'today' | 'list' | 'board' | 'plan' | 'workorder' | 'inbox' | 'abnahme' | 'decisions' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'worktime' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'machines' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references' | 'lookup';
+export type View = 'today' | 'list' | 'board' | 'plan' | 'workorder' | 'inbox' | 'abnahme' | 'decisions' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'worktime' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'machines' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references' | 'lookup' | 'brief';
 export type Theme = 'auto' | 'light' | 'dark';
 /** The blocks of the Today view that a person may hide. */
 export { ORDERED_TILES, TILES, type OrderedTile, type Tile } from './tiles-list';
@@ -710,6 +711,10 @@ export class App {
   shortAreas = $state(true);
   /** The choice of the areas shows beside each area how many tasks it would keep (`areaCounts`). */
   areaCountsShown = $state(true);
+  /** The short report is offered (experimental, off unless chosen here; kept on this device). */
+  briefShown = $state(false);
+  /** The span the short report was last asked about. */
+  briefRange = $state.raw<BriefRange>({ preset: '8h' });
   /**
    * A list that shows several areas sets them apart (lib/areaBands.ts): a head per area where the order keeps the areas
    * together, a band in the area's colour on each row where it mixes them. A trial; off shows the list as before.
@@ -1066,6 +1071,11 @@ export class App {
 
   repoCommits(since: string, until: string, signal?: AbortSignal): Promise<unknown> {
     return this.env.hub.repoCommits(since, until, signal);
+  }
+
+  /** What `/api/tasks/brief` answers for a span in seconds (`lib/brief.ts` reads it). */
+  brief(since: number, until: number, signal?: AbortSignal): Promise<unknown> {
+    return this.env.hub.brief(since, until, signal);
   }
 
   /** A text onto the clipboard (a command to paste into a terminal); false when the browser did not let it. */
@@ -1459,6 +1469,8 @@ export class App {
     this.shortAreas = safe(() => env.prefs.getItem('tasks-desktop.short-areas')) !== 'off';
     this.areaCountsShown = safe(() => env.prefs.getItem('tasks-desktop.area-counts')) !== 'off';
     this.areaSplit = safe(() => env.prefs.getItem('tasks-desktop.area-split')) !== 'off';
+    this.briefShown = safe(() => env.prefs.getItem('tasks-desktop.brief')) === 'on';
+    this.briefRange = parseRange(safe(() => env.prefs.getItem('tasks-desktop.brief-range')) ?? null);
     this.zebra = safe(() => env.prefs.getItem('tasks-desktop.zebra')) === 'on';
     this.copyFormat = readCopyFormat(safe(() => env.prefs.getItem(COPY_FORMAT_KEY)) ?? null);
     this.density = parseDensity(safe(() => env.prefs.getItem('tasks-desktop.density')) ?? null);
@@ -1584,6 +1596,7 @@ export class App {
     this.setShortAreas(true);
     this.setAreaCounts(true);
     this.setAreaSplit(true);
+    this.setBriefShown(false);
     this.setZebra(false);
     this.setCopyFormat('html');
     this.setDensity('normal');
@@ -6618,6 +6631,16 @@ export class App {
   setShortAreas(on: boolean): void {
     this.shortAreas = on;
     safe(() => this.env.prefs.setItem('tasks-desktop.short-areas', on ? 'on' : 'off'));
+  }
+
+  setBriefShown(on: boolean): void {
+    this.briefShown = on;
+    safe(() => this.env.prefs.setItem('tasks-desktop.brief', on ? 'on' : 'off'));
+  }
+
+  setBriefRange(range: BriefRange): void {
+    this.briefRange = range;
+    safe(() => this.env.prefs.setItem('tasks-desktop.brief-range', serializeRange(range)));
   }
 
   setAreaCounts(on: boolean): void {

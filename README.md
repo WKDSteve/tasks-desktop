@@ -172,6 +172,23 @@ What is missing compared to the app: tray, autostart, notifications, "show in Ex
 the picture on the clipboard of the hub's machine (paste it instead), several vaults at once. Details of
 writing, data classes and limits: the web variant section under "Layout" and `docs/SECURITY.md`.
 
+## Short report (experimental)
+
+A view under **Check** that says what a stretch of time held. It is off until you switch it on (Settings, "More"), and
+the choice stays on the device. Pick the last 1 to 24 hours, the last week or month, or a From and a To to the minute.
+
+- **Numbers** come by themselves: your commits in the repos of the tiles by kind (features, fixes, faster, docs), and
+  the task files that are new or finished since the start of the range, from the vault's git log. "In progress",
+  "Blocked" and "Waiting for a decision" are the state of now, and say so.
+- **Headlines** of features, fixes and speedups are listed per repo, except for repos and areas that are private or
+  belong to the work.
+- **Texts** are what somebody wrote into the vault: `ALL/ROADMAP/kurzberichte/<YYYY-MM-DD>.md` with a line
+  `tz: +01:00` and one section `## 14:00 bis 15:00` per hour, its first line optionally `Zahlen: ci_red=1 releases=2`;
+  `## Tag` in the same file, `Woche-<YYYY>-W<NN>.md` and `Monat-<YYYY-MM>.md` summarize. An hour without a text is
+  simply not there.
+
+It is on the page of the PC only: not on a phone, and not yet in the web variant.
+
 ## Install from a release
 
 There are two channels, and both carry an install script that installs exactly their build:
