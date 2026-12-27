@@ -441,9 +441,26 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
                 if let Ok(title) = std::fs::read_to_string(vault.join(".fake-finished-title")) {
                     doc["items"][1]["title"] = json!(title);
                 }
+                // `.fake-finished-extra`: lines `<id>`, further finished tasks that name it, of any area.
+                if let Ok(extra) = std::fs::read_to_string(vault.join(".fake-finished-extra")) {
+                    for id in extra.lines() {
+                        doc["items"].as_array_mut().expect("items").push(json!(
+                            { "kind": "task", "id": id, "title": "Extra", "status": "done", "date": "2026-01-07" }
+                        ));
+                    }
+                }
             }
             doc["total"] = json!(doc["items"].as_array().map_or(0, Vec::len));
             doc["incomplete"] = json!([]);
+            // `.fake-finished-fail`: the read of the finished tasks is refused.
+            if params.get("finished") == Some(&json!(true))
+                && vault.join(".fake-finished-fail").exists()
+            {
+                doc["kind"] = json!(call.dialect.error_kind);
+                doc["code"] = json!("invalid_argument");
+                doc["message"] = json!("the finished tasks cannot be read");
+                doc["retryable"] = json!(false);
+            }
         }
         "code_places" => {
             doc["digest"] = json!("sha256:00000000000000ae");
