@@ -85,14 +85,22 @@ struct Looked {
 }
 
 /// Whether the checkout in `folder` is one of the work whatever its folder is called: by the address of a remote (a
-/// clone), or by the repository it belongs to (a worktree). When git cannot be asked, the answer is yes. A folder without
-/// git has neither.
+/// clone), or by the repository it belongs to (a worktree). When git cannot be asked or does not answer, the answer is
+/// yes; a folder that is in no repository has neither.
 async fn of_work(tools: &dyn Tools, folder: &Path) -> bool {
-    for args in repo_text::WORK_QUESTIONS {
-        match tools.ask(Tool::Git, args, folder).await {
-            Ok(said) if repo_text::names_the_work(&said.stdout) => return true,
-            Ok(_) => {}
-            Err(_) => return true,
+    for (n, args) in repo_text::WORK_QUESTIONS.into_iter().enumerate() {
+        // Ok says that git ran, not that it could answer.
+        let Ok(said) = tools.ask(Tool::Git, args, folder).await else {
+            return true;
+        };
+        match said.code {
+            Some(0) if repo_text::names_the_work(&said.stdout) => return true,
+            Some(0) => {}
+            // `config --get-regexp`: there is no remote.
+            Some(1) if n == 0 => {}
+            // `rev-parse` outside of any repository.
+            Some(128) if n == 1 && !folder.ancestors().any(|d| d.join(".git").exists()) => {}
+            _ => return true,
         }
     }
     false
@@ -512,6 +520,63 @@ pub(super) async fn drop_job(State(st): State<Arc<Shared>>, body: Bytes) -> Resp
 
 #[cfg(test)]
 mod tests {
+    /// Git that answers the first question with `remotes` and the second with `home`.
+    struct Answers {
+        remotes: Option<i32>,
+        home: Option<i32>,
+    }
+
+    impl super::Tools for Answers {
+        fn ask<'a>(
+            &'a self,
+            _tool: super::Tool,
+            args: &'a [&'a str],
+            _cwd: &'a std::path::Path,
+        ) -> appkit_hub::BoxFuture<
+            'a,
+            Result<crate::repos::status::Said, crate::repos::status::Silent>,
+        > {
+            let code = if args[0] == "config" {
+                self.remotes
+            } else {
+                self.home
+            };
+            Box::pin(async move {
+                Ok(crate::repos::status::Said {
+                    code,
+                    stdout: String::new(),
+                    stderr: String::new(),
+                })
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_question_git_could_not_answer_counts_as_work() {
+        let dir = std::env::temp_dir().join(format!("agent-code-work-{}", std::process::id()));
+        let repo = dir.join("repo");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        let plain = dir.join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        let asked = async |remotes, home, folder: &std::path::Path| {
+            super::of_work(&Answers { remotes, home }, folder).await
+        };
+        assert!(!asked(Some(0), Some(0), &repo).await);
+        assert!(!asked(Some(1), Some(0), &repo).await, "no remote");
+        for (remotes, home) in [
+            (Some(128), Some(0)),
+            (None, Some(0)),
+            (Some(0), Some(128)),
+            (Some(0), None),
+            (Some(0), Some(1)),
+        ] {
+            assert!(asked(remotes, home, &repo).await, "{remotes:?} {home:?}");
+        }
+        // A folder in no repository has neither a remote nor a home.
+        assert!(!asked(Some(1), Some(128), &plain).await);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     use super::*;
 
     #[test]
