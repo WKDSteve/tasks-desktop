@@ -99,7 +99,7 @@
     {/each}
   </ul>
   {#if rolling.length}
-    <h4>{t('rolling')} ({rolling.length})</h4>
+    <h3>{t('rolling')} ({rolling.length})</h3>
     <ul>
       {#each rolling as build (`${build.id} ${build.tag}`)}
         <li>{build.repo} <strong>{build.tag}</strong> <span class="note">{when(build.at)}</span></li>

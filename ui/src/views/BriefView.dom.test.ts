@@ -121,6 +121,8 @@ describe('the short report', () => {
     }
     flushSync();
     const text = document.body.textContent ?? '';
+    // A section of its own, set like the others.
+    expect([...document.querySelectorAll('h3')].map((h) => h.textContent)).toContain('Rolling builds (1)');
     for (const part of ['Releases (1, per the hourly texts)', 'Decisions (8, per the hourly texts)', 'Rolling builds (1)', '3 commits of another address not counted']) {
       expect(text).toContain(part);
     }
