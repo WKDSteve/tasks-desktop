@@ -636,8 +636,36 @@ async fn the_short_report_counts_by_kind_and_keeps_some_headlines_to_itself() {
     assert_eq!(releases[0]["tag"], "v1.2.0");
     assert_eq!(releases[0]["at"], noon);
     assert!(!reply.body.contains("v9.0.0"), "{}", reply.body);
+    assert_eq!(doc["releases_unread"], 0);
     assert_eq!(doc["tasks"], json!({ "new": 1, "done": 1 }));
     assert_eq!(doc["files"][0]["name"], "2026-12-27.md");
+    // A tag that points at nothing: the tags of that repo are said to be unread, its commits stay.
+    std::fs::write(
+        lib.join(".git/refs/tags/v0.0.1"),
+        format!("{}\n", "1".repeat(40)),
+    )
+    .unwrap();
+    let broken = get(
+        &r,
+        &format!(
+            "/api/tasks/brief?since={}&until={}",
+            noon - 3600,
+            noon + 3600
+        ),
+    )
+    .await;
+    let doc: Value = serde_json::from_str(&broken.body).unwrap();
+    assert_eq!(doc["releases_unread"], 1, "{doc}");
+    assert_eq!(doc["releases"], json!([]));
+    assert!(
+        doc["repos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["name"] == "lib"),
+        "{doc}"
+    );
+    std::fs::remove_file(lib.join(".git/refs/tags/v0.0.1")).unwrap();
     // Outside the span there is nothing.
     let later = get(
         &r,

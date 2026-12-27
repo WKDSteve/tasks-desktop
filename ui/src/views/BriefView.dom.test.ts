@@ -98,6 +98,42 @@ describe('the short report', () => {
     expect(fromTexts.textContent).not.toMatch(/Releases|Decisions/);
   });
 
+  it('bounds the claims and decisions, says unread tags, and takes a hub without releases', async () => {
+    const claims = Array.from({ length: 7 }, (_, i) => ({ id: `a/c${i}`, title: `claim number ${i}`, by: 'chat' }));
+    const inside = new Date(Date.now() - 600_000).toISOString();
+    const items = Array.from({ length: 23 }, (_, i) => ({ id: `d${i}`, title: `decision number ${i}`, by: 'chat', decided: inside }));
+    const run = async (brief: object) => {
+      const made = make();
+      made.hub.machinesDoc = { kind: 'tasks.machines', total: 0, machines: [{ name: 'alpha-pc', finished: 0, claims }], unknown: { finished: 0, claims: [] } };
+      made.hub.decisionsDoc = { kind: 'tasks.decisions', items };
+      made.hub.briefDoc = { kind: 'hub.brief', ...brief };
+      await made.app.setLang('en');
+      made.app.setBriefShown(true);
+      view = mount(BriefView, { target: document.body, props: { app: made.app } });
+      for (let i = 0; i < 4; i += 1) {
+        flushSync();
+        await tick();
+        await new Promise((done) => setTimeout(done, 0));
+      }
+      flushSync();
+      const text = document.body.textContent ?? '';
+      await unmount(view);
+      view = undefined;
+      document.body.replaceChildren();
+      return text;
+    };
+    const text = await run({ releases: [], releases_unread: 2 });
+    for (const said of ['claim number 4', 'and 2 more', 'decision number 19', 'and 3 more', 'Decisions (23)', 'The tags of 2 repositories could not be read.']) {
+      expect(text).toContain(said);
+    }
+    expect(text).not.toContain('claim number 5');
+    expect(text).not.toContain('decision number 20');
+    expect(text.indexOf('What was written')).toBeLessThan(text.indexOf('Machines'));
+    const older = await run({ repos: [] });
+    expect(older).toContain('What was written');
+    expect(older).not.toContain('Releases');
+  });
+
   it('says that the figures could not be read', async () => {
     await show(null, true);
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('could not be read');

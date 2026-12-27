@@ -48,6 +48,7 @@ pub(super) async fn brief(
     }
     let mut repos = Vec::new();
     let mut releases = Vec::new();
+    let mut releases_unread = 0_u32;
     let mut failed = 0_u32;
     let mut tasks = serde_json::Value::Null;
     if let Some(status) = rt.repo_status.clone() {
@@ -69,11 +70,9 @@ pub(super) async fn brief(
                         commits::subjects(&status, &folder, since, until, workstation).await;
                     // A repo whose headlines are not shown is not asked for its versions either.
                     let tags = if titles {
-                        commits::version_tags(&status, &folder, since, until, workstation)
-                            .await
-                            .unwrap_or_default()
+                        commits::version_tags(&status, &folder, since, until, workstation).await
                     } else {
-                        Vec::new()
+                        Ok(Vec::new())
                     };
                     (id, name, titles, commits, tags)
                 });
@@ -98,8 +97,12 @@ pub(super) async fn brief(
                 if !seen.insert(home) {
                     continue;
                 }
-                for (at, tag) in tags {
-                    releases.push((at, name.clone(), tag, id.clone()));
+                match tags {
+                    Ok(tags) => releases.extend(
+                        tags.into_iter()
+                            .map(|(at, tag)| (at, name.clone(), tag, id.clone())),
+                    ),
+                    Err(_) => releases_unread += 1,
                 }
                 if commits.is_empty() {
                     continue;
@@ -118,7 +121,7 @@ pub(super) async fn brief(
         .unwrap_or_default();
     let doc = json!({
         "kind": "hub.brief", "since": since, "until": until,
-        "repos": repos, "releases": releases, "failed": failed, "tasks": tasks, "files": files,
+        "repos": repos, "releases": releases, "releases_unread": releases_unread, "failed": failed, "tasks": tasks, "files": files,
     });
     json_response(StatusCode::OK, doc.to_string(), None)
 }

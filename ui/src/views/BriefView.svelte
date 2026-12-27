@@ -87,7 +87,7 @@
   const sums = $derived(answer ? totals(answer.brief.repos) : null);
   // What is measured here counts, not what the hourly texts say of it.
   let decisionsMeasured = $state(false);
-  const fromTexts = $derived(textFigures(stretches).filter(([key]) => key !== 'releases' && (key !== 'decisions' || !decisionsMeasured)));
+  const fromTexts = $derived(textFigures(stretches).filter(([key]) => (key !== 'releases' || !answer?.brief.releases) && (key !== 'decisions' || !decisionsMeasured)));
   const byCommits = $derived(answer ? answer.brief.repos.toSorted((a, b) => commitsOf(b) - commitsOf(a) || a.name.localeCompare(b.name)) : []);
   const now = $derived((['doing', 'blocked', 'decision'] as const).map((status) => [status, app.tasks.filter((task) => task.status === status).length] as const));
 </script>
@@ -149,10 +149,6 @@
         </dl>
       {/if}
 
-      {#key `${answer.from}-${answer.to}`}
-        <BriefMore {app} from={answer.from} to={answer.to} releases={answer.brief.releases} onDecisions={(measured) => (decisionsMeasured = measured)} />
-      {/key}
-
       <h3>{t('texts')}</h3>
       {#each stretches as stretch (stretch.from)}
         <article class="stretch">
@@ -162,6 +158,10 @@
       {:else}
         <p class="note">{t('no_texts')}</p>
       {/each}
+
+      {#key `${answer.from}-${answer.to}`}
+        <BriefMore {app} from={answer.from} to={answer.to} releases={answer.brief.releases} unread={answer.brief.releasesUnread} onDecisions={(measured) => (decisionsMeasured = measured)} />
+      {/key}
 
       <h3>{t('repos')}</h3>
       {#each byCommits as repo (repo.id)}

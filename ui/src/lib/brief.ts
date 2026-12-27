@@ -204,8 +204,10 @@ export interface Brief {
   /** Task files new and finished in the span, from the vault's log; null when that could not be read. */
   tasks: { new: number; done: number } | null;
   files: ReportFile[];
-  /** Version tags of the span, newest first; only of repos whose headlines are shown. */
-  releases: { id: string; repo: string; tag: string; at: number }[];
+  /** Version tags of the span, newest first; only of repos whose headlines are shown. Null: the hub tells none. */
+  releases: { id: string; repo: string; tag: string; at: number }[] | null;
+  /** Repos whose tags could not be read. */
+  releasesUnread: number;
 }
 
 const count = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0);
@@ -236,11 +238,11 @@ export function readBrief(doc: unknown): Brief | null {
     const f = record(entry);
     return typeof f.name === 'string' && typeof f.text === 'string' ? [{ name: f.name, text: f.text }] : [];
   });
-  const releases = list(d.releases).flatMap((entry) => {
+  const releases = !Array.isArray(d.releases) ? null : list(d.releases).flatMap((entry) => {
     const r = record(entry);
     return typeof r.repo === 'string' && typeof r.tag === 'string' ? [{ id: String(r.id), repo: r.repo, tag: r.tag, at: count(r.at) * 1000 }] : [];
   });
-  return { repos, failed: count(d.failed), tasks: tasks && { new: count(tasks.new), done: count(tasks.done) }, files, releases };
+  return { repos, failed: count(d.failed), tasks: tasks && { new: count(tasks.new), done: count(tasks.done) }, files, releases, releasesUnread: count(d.releases_unread) };
 }
 
 export const commitsOf = (repo: BriefRepo): number => KINDS.reduce((sum, kind) => sum + repo.counts[kind], 0);

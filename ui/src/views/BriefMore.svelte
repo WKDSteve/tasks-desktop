@@ -6,8 +6,11 @@
   import { briefText, type BriefKey } from '../lib/briefTexts';
   import { markHidden } from '../lib/text';
 
-  type Props = { app: App; from: number; to: number; releases: Brief['releases']; onDecisions: (measured: boolean) => void };
-  let { app, from, to, releases, onDecisions }: Props = $props();
+  type Props = { app: App; from: number; to: number; releases: Brief['releases']; unread: number; onDecisions: (measured: boolean) => void };
+  let { app, from, to, releases, unread, onDecisions }: Props = $props();
+  /** The most claims named for one machine, and the most decisions. */
+  const CLAIMS = 5;
+  const DECISIONS = 20;
   const t = (key: BriefKey, params: Record<string, string | number> = {}) => briefText(app.lang, key, params);
   const when = (at: number) => new Intl.DateTimeFormat(app.lang, { dateStyle: 'medium', timeStyle: 'short' }).format(at);
   const day = (at: number) => localInput(at).slice(0, 10);
@@ -60,7 +63,8 @@
           <strong>{shown(machine.name)}</strong>: {t('finished_n', { n: machine.finished })}, {t('claims_n', { n: machine.claims.length })}
           {#if machine.claims.length}
             <ul>
-              {#each machine.claims as claim (claim.id)}<li>{markHidden(claim.title)} <span class="note">({markHidden(claim.by)})</span></li>{/each}
+              {#each machine.claims.slice(0, CLAIMS) as claim (claim.id)}<li>{markHidden(claim.title)} <span class="note">({markHidden(claim.by)})</span></li>{/each}
+              {#if machine.claims.length > CLAIMS}<li class="note">{t('more', { n: machine.claims.length - CLAIMS })}</li>{/if}
             </ul>
           {/if}
         </li>
@@ -71,15 +75,18 @@
   {/if}
 {/if}
 
-<h3>{t('releases')} ({releases.length})</h3>
-<p class="note">{t('releases_source')}</p>
-<ul>
-  {#each releases as release (`${release.id} ${release.tag}`)}
-    <li>{release.repo} <strong>{release.tag}</strong> <span class="note">{when(release.at)}</span></li>
-  {:else}
-    <li class="note">{t('no_releases')}</li>
-  {/each}
-</ul>
+{#if releases}
+  <h3>{t('releases')} ({releases.length})</h3>
+  <p class="note">{t('releases_source')}</p>
+  {#if unread}<p class="note">{t('releases_unread', { n: unread })}</p>{/if}
+  <ul>
+    {#each releases as release (`${release.id} ${release.tag}`)}
+      <li>{release.repo} <strong>{release.tag}</strong> <span class="note">{when(release.at)}</span></li>
+    {:else}
+      <li class="note">{t('no_releases')}</li>
+    {/each}
+  </ul>
+{/if}
 
 {#if app.can('decisions')}
   <h3>{t('decisions')}{decisions ? ` (${decisions.length})` : ''}</h3>
@@ -88,11 +95,12 @@
     <p class="note" role="alert">{t('decisions_failed')}</p>
   {:else if decisions}
     <ul>
-      {#each decisions as decision (decision.id)}
+      {#each decisions.slice(0, DECISIONS) as decision (decision.id)}
         <li>{markHidden(decision.title)} <span class="note">({markHidden(decision.by)}, {when(decision.at)})</span></li>
       {:else}
         <li class="note">{t('no_decisions')}</li>
       {/each}
+      {#if decisions.length > DECISIONS}<li class="note">{t('more', { n: decisions.length - DECISIONS })}</li>{/if}
     </ul>
     <p><button type="button" data-brief-decisions onclick={() => app.setView('decisions')}>{t('open_decisions')}</button></p>
   {/if}
