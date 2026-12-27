@@ -57,6 +57,47 @@ describe('the short report', () => {
     expect(document.querySelector('img')).toBeNull();
   });
 
+  it('shows the machines, the versions and the decisions measured, not what the texts say of them', async () => {
+    const start = hour(Date.now() - 3_600_000);
+    const end = hour(Date.now());
+    const made = make();
+    made.hub.machinesDoc = {
+      kind: 'tasks.machines',
+      total: 3,
+      machines: [{ name: 'alpha-pc', finished: 2, claims: [{ id: 'a/one', title: 'the first', by: 'chat' }] }],
+      unknown: { finished: 1, claims: [] },
+    };
+    const inside = new Date(Date.now() - 600_000).toISOString();
+    made.hub.decisionsDoc = {
+      kind: 'tasks.decisions',
+      items: [
+        { id: 'd1', title: 'kept the cache', by: 'chat', decided: inside },
+        { id: 'd2', title: 'long ago', by: 'chat', decided: '2020-01-01T10:00:00+00:00' },
+      ],
+    };
+    made.hub.briefDoc = {
+      kind: 'hub.brief',
+      releases: [{ id: 'a', repo: 'lib', tag: 'v1.2.0', at: Math.floor(Date.now() / 1000) - 60 }],
+      files: [{ name: `${start.day}.md`, text: `tz: +00:00\n\n## ${start.time} bis ${end.time}\nZahlen: releases=7 decisions=9 ci_red=2\nText.` }],
+    };
+    await made.app.setLang('en');
+    made.app.setBriefShown(true);
+    view = mount(BriefView, { target: document.body, props: { app: made.app } });
+    for (let i = 0; i < 4; i += 1) {
+      flushSync();
+      await tick();
+      await new Promise((done) => setTimeout(done, 0));
+    }
+    flushSync();
+    const text = document.body.textContent ?? '';
+    for (const said of ['alpha-pc', 'finished: 2', 'the first', 'unknown machine', 'Releases (1)', 'v1.2.0', 'Decisions (1)', 'kept the cache', 'Check runs red']) {
+      expect(text).toContain(said);
+    }
+    expect(text).not.toContain('long ago');
+    const fromTexts = [...document.querySelectorAll('h4')].find((h) => h.textContent === 'From the hourly texts')!.nextElementSibling!;
+    expect(fromTexts.textContent).not.toMatch(/Releases|Decisions/);
+  });
+
   it('says that the figures could not be read', async () => {
     await show(null, true);
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('could not be read');

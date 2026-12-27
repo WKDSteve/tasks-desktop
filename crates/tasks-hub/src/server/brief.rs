@@ -47,6 +47,7 @@ pub(super) async fn brief(
         );
     }
     let mut repos = Vec::new();
+    let mut releases = Vec::new();
     let mut failed = 0_u32;
     let mut tasks = serde_json::Value::Null;
     if let Some(status) = rt.repo_status.clone() {
@@ -66,18 +67,26 @@ pub(super) async fn brief(
                 read.spawn(async move {
                     let commits =
                         commits::subjects(&status, &folder, since, until, workstation).await;
-                    (id, name, titles, commits)
+                    // A repo whose headlines are not shown is not asked for its versions either.
+                    let tags = if titles {
+                        commits::version_tags(&status, &folder, since, until, workstation)
+                            .await
+                            .unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    };
+                    (id, name, titles, commits, tags)
                 });
             }
             let mut answered = BTreeMap::new();
             while let Some(one) = read.join_next().await {
-                if let Ok((id, name, titles, commits)) = one {
-                    answered.insert(id, (name, titles, commits));
+                if let Ok((id, name, titles, commits, tags)) = one {
+                    answered.insert(id, (name, titles, commits, tags));
                 }
             }
             // A clone and a worktree of one repository count once: the first tile in id order.
             let mut seen = HashSet::new();
-            for (id, (name, titles, read)) in answered {
+            for (id, (name, titles, read, tags)) in answered {
                 let (home, commits) = match read {
                     Ok(read) => read,
                     Err("work") => continue,
@@ -86,19 +95,30 @@ pub(super) async fn brief(
                         continue;
                     }
                 };
-                if commits.is_empty() || !seen.insert(home) {
+                if !seen.insert(home) {
+                    continue;
+                }
+                for (at, tag) in tags {
+                    releases.push((at, name.clone(), tag, id.clone()));
+                }
+                if commits.is_empty() {
                     continue;
                 }
                 repos.push(repo_entry(&id, &name, titles, &commits));
             }
         }
     }
+    releases.sort_by(|a, b| b.cmp(a));
+    let releases: Vec<serde_json::Value> = releases
+        .into_iter()
+        .map(|(at, repo, tag, id)| json!({ "id": id, "repo": repo, "tag": tag, "at": at }))
+        .collect();
     let files = tokio::task::spawn_blocking(move || brief::read_files(&vault, since, until))
         .await
         .unwrap_or_default();
     let doc = json!({
         "kind": "hub.brief", "since": since, "until": until,
-        "repos": repos, "failed": failed, "tasks": tasks, "files": files,
+        "repos": repos, "releases": releases, "failed": failed, "tasks": tasks, "files": files,
     });
     json_response(StatusCode::OK, doc.to_string(), None)
 }

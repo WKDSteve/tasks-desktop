@@ -393,6 +393,63 @@ pub async fn subjects(
     Ok((home, commits))
 }
 
+/// The most version tags told for one repo.
+const MAX_TAGS: usize = 100;
+
+/// Is `tag` the name of a version: `1.2`, `v1.2.3`, `v1.0.0-rc.1`; letters, digits, `.`, `-` and `+` only.
+#[must_use]
+pub fn is_version_tag(tag: &str) -> bool {
+    let core = tag.strip_prefix('v').unwrap_or(tag);
+    let core = core.split_once(['-', '+']).map_or(core, |(core, _)| core);
+    let number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    tag.len() <= 80
+        && tag
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+'))
+        && core.contains('.')
+        && core.split('.').all(number)
+}
+
+/// The version tags of the repo in `folder` set between `since` and `until` (seconds since 1970, both included), newest
+/// first: time and name. The time is the one of an annotated tag, of a plain one that of its commit. The same rules as
+/// for the headlines say whether the repo is read.
+///
+/// # Errors
+///
+/// The words of [`Times`]' reader: `no_folder`, `work`, `not_a_repo`, `no_git`, `failed`.
+pub async fn version_tags(
+    status: &Status,
+    folder: &Path,
+    since: u64,
+    until: u64,
+    workstation: bool,
+) -> Result<Vec<(u64, String)>, &'static str> {
+    readable(status, folder, workstation).await?;
+    let (code, text) = said(
+        status,
+        &[
+            "for-each-ref",
+            "--sort=-creatordate",
+            "--format=%(creatordate:unix) %(refname:strip=2)",
+            "refs/tags",
+        ],
+        folder,
+    )
+    .await?;
+    if code != Some(0) {
+        return Err("not_a_repo");
+    }
+    Ok(text
+        .lines()
+        .filter_map(|line| {
+            let (time, tag) = line.split_once(' ')?;
+            let time: u64 = time.parse().ok()?;
+            ((since..=until).contains(&time) && is_version_tag(tag)).then(|| (time, tag.to_owned()))
+        })
+        .take(MAX_TAGS)
+        .collect())
+}
+
 /// What `git log` of the vault says of task files added and removed between two times: a commit begins with a `\u{1}`
 /// line holding its time, then `A`/`D` and the path per file.
 ///
@@ -623,6 +680,18 @@ mod tests {
 
     use super::super::status::{Said, SystemTools, Tools};
     use super::*;
+
+    #[test]
+    fn a_version_tag_is_numbers_with_dots() {
+        for yes in ["1.2", "v1.2.3", "v1.0.0-rc.1", "0.1.0+build.5"] {
+            assert!(is_version_tag(yes), "{yes}");
+        }
+        for no in [
+            "v1", "latest", "nightly", "backup/x", "v1..2", "v1.2.x", "1.2 3", "v.1", "",
+        ] {
+            assert!(!is_version_tag(no), "{no}");
+        }
+    }
 
     fn git(folder: &Path, args: &[&str], date: &str) {
         let out = Command::new("git")

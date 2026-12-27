@@ -50,6 +50,19 @@ const en = {
   summary_day: 'Day {label}',
   summary_week: 'Week {label}',
   summary_month: 'Month {label}',
+  machines: 'Machines',
+  machines_source: 'From the task files and claims, as on the page Machines. Finished tasks count by whole days, {from} to {to}; claims are those running now.',
+  machines_failed: 'The machines could not be read.',
+  no_machines: 'No machine finished a task on these days or holds a claim now.',
+  unknown_machine: 'unknown machine',
+  finished_n: 'finished: {n}',
+  claims_n: 'claims now: {n}',
+  releases_source: 'Version tags in the local checkouts of the tiles, by the date of the tag (of a plain tag: of its commit). Repositories whose headlines are withheld are left out.',
+  no_releases: 'No version tag in this range.',
+  decisions_source: 'Decisions of the sessions made in this range, from the decisions files of the vault.',
+  decisions_failed: 'The decisions could not be read.',
+  no_decisions: 'No decision in this range.',
+  open_decisions: 'Open the view Decisions',
 };
 
 const de: typeof en = {
@@ -101,6 +114,19 @@ const de: typeof en = {
   summary_day: 'Tag {label}',
   summary_week: 'Woche {label}',
   summary_month: 'Monat {label}',
+  machines: 'Maschinen',
+  machines_source: 'Aus den Task-Dateien und Claims, wie auf der Seite Maschinen. Erledigte Tasks zählen nach ganzen Tagen, {from} bis {to}; Claims sind die jetzt laufenden.',
+  machines_failed: 'Die Maschinen konnten nicht gelesen werden.',
+  no_machines: 'An diesen Tagen hat kein Rechner eine Task erledigt, und keiner hält jetzt einen Claim.',
+  unknown_machine: 'unbekannter Rechner',
+  finished_n: 'erledigt: {n}',
+  claims_n: 'Claims jetzt: {n}',
+  releases_source: 'Versions-Tags in den lokalen Checkouts der Kacheln, nach dem Datum des Tags (bei einfachen Tags: des Commits). Repos, deren Überschriften verborgen sind, fehlen.',
+  no_releases: 'Kein Versions-Tag in diesem Zeitraum.',
+  decisions_source: 'Entscheidungen der Sitzungen aus diesem Zeitraum, aus den Entscheidungsdateien des Vaults.',
+  decisions_failed: 'Die Entscheidungen konnten nicht gelesen werden.',
+  no_decisions: 'Keine Entscheidung in diesem Zeitraum.',
+  open_decisions: 'Ansicht Entscheidungen öffnen',
 };
 
 export type BriefKey = keyof typeof en;

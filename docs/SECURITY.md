@@ -1034,6 +1034,8 @@ of it but this image and the folder's last name leaves the hub, and only to the 
 ## The short report (`/api/tasks/brief`)
 
 PC only. Headlines are withheld for private areas and for what `brief.rs` (`headlines_allowed`) names.
+The answer also lists the version tags of the span (names like `1.2` or `v1.2.3-rc.1`), only of repos whose
+headlines are shown. The page adds `/api/tasks/machines` and `/api/tasks/decisions`, both closed to devices.
 
 ## The commits of the repositories (`GET /api/tasks/repos/commits`)
 

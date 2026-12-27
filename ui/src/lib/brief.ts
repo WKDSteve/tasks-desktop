@@ -204,6 +204,8 @@ export interface Brief {
   /** Task files new and finished in the span, from the vault's log; null when that could not be read. */
   tasks: { new: number; done: number } | null;
   files: ReportFile[];
+  /** Version tags of the span, newest first; only of repos whose headlines are shown. */
+  releases: { id: string; repo: string; tag: string; at: number }[];
 }
 
 const count = (value: unknown): number => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0);
@@ -234,7 +236,11 @@ export function readBrief(doc: unknown): Brief | null {
     const f = record(entry);
     return typeof f.name === 'string' && typeof f.text === 'string' ? [{ name: f.name, text: f.text }] : [];
   });
-  return { repos, failed: count(d.failed), tasks: tasks && { new: count(tasks.new), done: count(tasks.done) }, files };
+  const releases = list(d.releases).flatMap((entry) => {
+    const r = record(entry);
+    return typeof r.repo === 'string' && typeof r.tag === 'string' ? [{ id: String(r.id), repo: r.repo, tag: r.tag, at: count(r.at) * 1000 }] : [];
+  });
+  return { repos, failed: count(d.failed), tasks: tasks && { new: count(tasks.new), done: count(tasks.done) }, files, releases };
 }
 
 export const commitsOf = (repo: BriefRepo): number => KINDS.reduce((sum, kind) => sum + repo.counts[kind], 0);
@@ -247,3 +253,52 @@ export function localInput(at: number): string {
   const d = new Date(at - new Date(at).getTimezoneOffset() * 60_000);
   return d.toISOString().slice(0, 16);
 }
+
+/** One machine of the span; `name` null: what names no machine. */
+export interface BriefMachine {
+  name: string | null;
+  finished: number;
+  claims: { id: string; title: string; by: string }[];
+}
+
+/** The machines of `tasks.machines` with something to say, the one without a name last; null for anything else. */
+export function briefMachines(doc: unknown): { total: number; machines: BriefMachine[] } | null {
+  const d = record(doc);
+  if (d.kind !== 'tasks.machines') return null;
+  const one = (entry: unknown, named: boolean): BriefMachine => {
+    const m = record(entry);
+    return {
+      name: named && typeof m.name === 'string' ? m.name : null,
+      finished: count(m.finished),
+      claims: list(m.claims).map((entry) => {
+        const c = record(entry);
+        return { id: String(c.id), title: typeof c.title === 'string' ? c.title : String(c.id), by: String(c.by) };
+      }),
+    };
+  };
+  const machines = [...list(d.machines).map((m) => one(m, true)), one(d.unknown, false)];
+  return { total: count(d.total), machines: machines.filter((m) => m.finished > 0 || m.claims.length > 0) };
+}
+
+export interface BriefDecision {
+  id: string;
+  title: string;
+  by: string;
+  at: number;
+}
+
+/** The decisions of `tasks.decisions` made in the span, newest first; null for anything else. */
+export function briefDecisions(doc: unknown, from: number, to: number): BriefDecision[] | null {
+  const d = record(doc);
+  if (d.kind !== 'tasks.decisions') return null;
+  return list(d.items)
+    .map((entry) => {
+      const i = record(entry);
+      return { id: String(i.id), title: String(i.title), by: String(i.by), at: Date.parse(String(i.decided)) };
+    })
+    .filter((i) => i.at >= from && i.at <= to)
+    .toSorted((a, b) => b.at - a.at);
+}
+
+/** The window of days that holds `from`, as `tasks.decisions` reads it: counted back from `now`. */
+export const sinceDays = (from: number, now: number): string => `${Math.min(9999, Math.max(1, Math.ceil((now - from) / (24 * HOUR)) + 1))}d`;

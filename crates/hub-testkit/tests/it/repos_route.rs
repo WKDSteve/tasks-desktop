@@ -569,6 +569,19 @@ async fn the_short_report_counts_by_kind_and_keeps_some_headlines_to_itself() {
         &["feat: a door", "fix(ui): a handle", "chore: nothing"],
     );
     repo_with(&base.join("casedesk.nvim"), date, &["fix: case 4711"]);
+    let lib = base.join("lib");
+    git(&lib, date, &["tag", "-a", "-m", "release", "v1.2.0"]);
+    git(&lib, date, &["tag", "-a", "-m", "no version", "backup/x"]);
+    git(
+        &lib,
+        "2026-12-01T12:00:00Z",
+        &["tag", "-a", "-m", "old", "v1.1.0"],
+    );
+    git(
+        &base.join("casedesk.nvim"),
+        date,
+        &["tag", "-a", "-m", "release", "v9.0.0"],
+    );
 
     let r = rig_full("brief", None, None, Some(vault)).await;
     let first: Value = serde_json::from_str(&get(&r, "/api/tasks/repos").await.body).unwrap();
@@ -616,6 +629,13 @@ async fn the_short_report_counts_by_kind_and_keeps_some_headlines_to_itself() {
     assert_eq!(repo("casedesk.nvim")["counts"]["fix"], 1);
     assert_eq!(repo("casedesk.nvim")["titles"], json!([]));
     assert!(!reply.body.contains("4711"), "{}", reply.body);
+    // The version of the span, of a repo whose headlines are shown; no other tag.
+    let releases = doc["releases"].as_array().unwrap();
+    assert_eq!(releases.len(), 1, "{doc}");
+    assert_eq!(releases[0]["repo"], "lib");
+    assert_eq!(releases[0]["tag"], "v1.2.0");
+    assert_eq!(releases[0]["at"], noon);
+    assert!(!reply.body.contains("v9.0.0"), "{}", reply.body);
     assert_eq!(doc["tasks"], json!({ "new": 1, "done": 1 }));
     assert_eq!(doc["files"][0]["name"], "2026-12-27.md");
     // Outside the span there is nothing.

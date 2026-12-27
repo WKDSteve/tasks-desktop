@@ -22,6 +22,7 @@
     type Range,
   } from '../lib/brief';
   import { briefText, type BriefKey } from '../lib/briefTexts';
+  import BriefMore from './BriefMore.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: BriefKey, params: Record<string, string | number> = {}) => briefText(app.lang, key, params);
@@ -84,7 +85,9 @@
   const stretches = $derived(answer && reports ? stretchesIn(reports.stretches, answer.from, answer.to) : []);
   const summaries = $derived(answer && reports ? summariesIn(reports.summaries, answer.from, answer.to) : []);
   const sums = $derived(answer ? totals(answer.brief.repos) : null);
-  const fromTexts = $derived(textFigures(stretches));
+  // What is measured here counts, not what the hourly texts say of it.
+  let decisionsMeasured = $state(false);
+  const fromTexts = $derived(textFigures(stretches).filter(([key]) => key !== 'releases' && (key !== 'decisions' || !decisionsMeasured)));
   const byCommits = $derived(answer ? answer.brief.repos.toSorted((a, b) => commitsOf(b) - commitsOf(a) || a.name.localeCompare(b.name)) : []);
   const now = $derived((['doing', 'blocked', 'decision'] as const).map((status) => [status, app.tasks.filter((task) => task.status === status).length] as const));
 </script>
@@ -145,6 +148,10 @@
           {#each fromTexts as [key, value] (key)}{@render figure(t(key), value)}{/each}
         </dl>
       {/if}
+
+      {#key `${answer.from}-${answer.to}`}
+        <BriefMore {app} from={answer.from} to={answer.to} releases={answer.brief.releases} onDecisions={(measured) => (decisionsMeasured = measured)} />
+      {/key}
 
       <h3>{t('texts')}</h3>
       {#each stretches as stretch (stretch.from)}
