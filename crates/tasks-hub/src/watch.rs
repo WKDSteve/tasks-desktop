@@ -33,7 +33,8 @@ pub use appkit_hub::fs_watch::{Entry, Hint};
 
 /// Names that are tools' leftovers, not tasks: temp files of the engine
 /// (`*.tasks-tmp.*`, `*.frontmatter.*`), lock files, editor backups and
-/// swap files, Vim's probe file (`4913`), sync conflicts.
+/// swap files, Vim's probe file (`4913`). The conflict copy of a sync service is not among them: it is a change the
+/// person has to hear of.
 fn ignored_name(name: &str) -> bool {
     name.contains(".tasks-tmp.")
         || name.contains(".frontmatter.")
@@ -43,8 +44,6 @@ fn ignored_name(name: &str) -> bool {
         || name.ends_with(".swn")
         || name.ends_with(".swx")
         || name.starts_with(".#")
-        || name.contains(".sync-conflict-")
-        || name.contains(" (conflicted copy)")
         || (name.starts_with('.') && name.ends_with(".lock"))
         || (!name.is_empty() && name.bytes().all(|b| b.is_ascii_digit()))
 }
@@ -888,6 +887,16 @@ mod tests {
     }
 
     #[test]
+    fn the_conflict_copy_of_a_sync_service_matters() {
+        for yes in [
+            "lib.nvim/ROADMAP/tasks/alpha.sync-conflict-20261012-101500-ABC.md",
+            "lib.nvim/ROADMAP/tasks/alpha (conflicted copy).md",
+        ] {
+            assert!(file(yes), "{yes}");
+        }
+    }
+
+    #[test]
     fn what_the_engine_or_an_editor_leaves_does_not_matter() {
         for no in [
             "lib.nvim/ROADMAP/tasks/alpha.tasks-tmp.123.md",
@@ -898,8 +907,6 @@ mod tests {
             "lib.nvim/ROADMAP/tasks/.alpha.md.swo",
             "lib.nvim/ROADMAP/tasks/.#alpha.md",
             "lib.nvim/ROADMAP/tasks/4913",
-            "lib.nvim/ROADMAP/tasks/alpha.sync-conflict-20261012.md",
-            "lib.nvim/ROADMAP/tasks/alpha (conflicted copy).md",
             "lib.nvim/ROADMAP/tasks/notes.txt",
             "lib.nvim/ROADMAP/tasks/folder/image.png",
         ] {

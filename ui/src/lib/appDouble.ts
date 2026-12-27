@@ -1440,6 +1440,11 @@ export class FakeHub {
       this.vaultDoc = { ...this.vaultDoc, vaults: this.vaultDoc.vaults.filter((v) => v.name !== name) };
     }
   }
+  async openFinding(file: string): Promise<void> {
+    this.vaultCalls.push(`open finding ${file}`);
+    if (this.vaultError) throw this.vaultError;
+  }
+
   async openInEditor(id: string, kind?: 'competence'): Promise<void> {
     this.vaultCalls.push(kind ? `open ${kind} ${id}` : `open ${id}`);
     if (this.vaultError) throw this.vaultError;

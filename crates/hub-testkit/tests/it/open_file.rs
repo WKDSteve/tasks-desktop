@@ -2943,3 +2943,48 @@ async fn a_link_of_a_learning_point_opens_its_pdf_below_an_entered_folder() {
         404
     );
 }
+
+/// A conflict copy of a sync service is no task, so it has no id: it is opened by the file the last check named in a
+/// `sync-conflict` finding, and by no other name.
+#[tokio::test]
+async fn a_conflict_copy_the_check_named_is_opened_and_no_other_file() {
+    let r = rig("copy", true).await;
+    let tasks = r.vault.join("alpha.nvim/ROADMAP/tasks");
+    for name in ["t1 (conflicted copy).md", "other.md"] {
+        std::fs::write(tasks.join(name), "x").unwrap();
+    }
+    let copy = "alpha.nvim/ROADMAP/tasks/t1 (conflicted copy).md";
+    let ask = |file: &str| json!({ "file": file }).to_string();
+    // Before any check there is nothing to open.
+    let (status, doc) = post(&r, "/api/tasks/check_open", &ask(copy), true).await;
+    assert_eq!(status, 404, "{doc}");
+    let findings = json!({ "findings": [
+        { "code": "sync-conflict", "severity": "error", "file": copy },
+        { "code": "slug", "severity": "warn", "file": "alpha.nvim/ROADMAP/tasks/other.md" },
+        { "code": "sync-conflict", "severity": "error", "file": "../outside.md" },
+    ] });
+    std::fs::write(r.vault.join(".fake-merge-check.json"), findings.to_string()).unwrap();
+    let (status, doc) = post(&r, "/api/tasks/check", "{}", true).await;
+    assert_eq!(status, 200, "{doc}");
+    for _ in 0..200 {
+        if get(&r, "/api/tasks/check").await.1["job"]["state"] != "running" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    for (file, want) in [
+        ("alpha.nvim/ROADMAP/tasks/other.md", "no_finding"),
+        ("alpha.nvim/ROADMAP/tasks/t1.md", "no_finding"),
+        // Named by the engine, but not a file inside the vault.
+        ("../outside.md", "open_refused"),
+    ] {
+        let (_, doc) = post(&r, "/api/tasks/check_open", &ask(file), true).await;
+        assert_eq!(doc["error"]["code"].as_str(), Some(want), "{file}: {doc}");
+    }
+    assert!(opened(&r).is_empty(), "{:?}", opened(&r));
+    let (status, doc) = post(&r, "/api/tasks/check_open", &ask(copy), true).await;
+    assert_eq!(status, 200, "{doc}");
+    let seen = opened(&r);
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert!(seen[0].ends_with("t1 (conflicted copy).md"), "{seen:?}");
+}

@@ -922,6 +922,7 @@ const viewsDe: Record<ViewKey, string> = {
   'check.flag': '{n} Fund(e) der Prüfung',
   'check.error': 'Fehler',
   'check.warn': 'Warnung',
+  'check.open_copy': 'Kopie öffnen',
   'check.close': 'Schließen',
   'graph.title.needs': 'Was {id} braucht',
   'graph.title.unlocks': 'Was auf {id} wartet',

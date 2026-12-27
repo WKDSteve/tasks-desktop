@@ -5776,6 +5776,17 @@ export class App {
     }
   }
 
+  /** Open a conflict copy the last check found in Neovim: the person compares and deletes, the page does neither. */
+  async openFinding(file: string): Promise<void> {
+    try {
+      await this.env.hub.openFinding(file);
+      this.say('ok', 'editor.opened');
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : '';
+      this.say('error', 'editor.failed', { message });
+    }
+  }
+
   /** Bring a finished task back (the reminder of a finished task offers it). */
   async reopen(id: string): Promise<void> {
     await this.write([{ op: 'reopen', id }], { undoable: false });

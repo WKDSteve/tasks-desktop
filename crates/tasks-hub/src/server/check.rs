@@ -67,6 +67,63 @@ pub(super) fn check_failure(error: &EngineError) -> (String, String) {
     }
 }
 
+/// `POST /api/tasks/check_open` `{ "file" }`: open a conflict copy the last check found, in the editor. The page names
+/// one of the files of the `sync-conflict` findings and nothing else; the hub checks again that it lies in the vault.
+/// Nothing is merged or removed. The page of the PC only.
+pub(super) async fn check_open(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    body: Bytes,
+) -> Response {
+    if is_device(caller.as_deref()) {
+        return error_body(
+            StatusCode::FORBIDDEN,
+            "not_for_devices",
+            "a file is opened on the PC only",
+        );
+    }
+    let rt = st.rt();
+    let Some(opener) = rt.opener.clone() else {
+        return error_body(
+            StatusCode::NOT_FOUND,
+            "open_unavailable",
+            "this hub cannot open a file in an editor",
+        );
+    };
+    let map = match vault_request(&body, &["file"]) {
+        Ok(m) => m,
+        Err(r) => return r,
+    };
+    let file = match vault_text(&map, "file", 500) {
+        Ok(file) => file,
+        Err(r) => return r,
+    };
+    let found = rt.check.lock().is_ok_and(|job| {
+        matches!(&*job, CheckJob::Done { result, .. } if result["findings"].as_array().is_some_and(|all| {
+            all.iter()
+                .any(|f| f["code"] == "sync-conflict" && f["file"] == file.as_str())
+        }))
+    });
+    if !found {
+        return error_body(
+            StatusCode::NOT_FOUND,
+            "no_finding",
+            "the last check names no conflict copy of this file",
+        );
+    }
+    let Some(vault) = rt.vault.clone() else {
+        return engine_unavailable(&st);
+    };
+    let path = match crate::editor::file_in_vault(&vault, &file) {
+        Ok(path) => path,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "open_refused", why),
+    };
+    match opener.open(&path, None) {
+        Ok(()) => axum::Json(json!({ "ok": true })).into_response(),
+        Err(why) => error_body(StatusCode::BAD_GATEWAY, "open_failed", &why),
+    }
+}
+
 /// `GET /api/tasks/check`: the state of the check job (`idle`, `running`, `done` with the engine's `tasks.check`
 /// document, or `failed`).
 pub(super) async fn check_state(

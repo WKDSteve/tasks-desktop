@@ -1396,6 +1396,11 @@ export class Hub extends HubClient<Snapshot> {
     return doc.reread === true;
   }
 
+  /** Open a conflict copy the last check found (its `file`) in the editor. */
+  openFinding(file: string): Promise<void> {
+    return this.vaultPost('/api/tasks/check_open', { file });
+  }
+
   /**
    * Show the file of a task in Neovim, in a window of its own (the hub starts it; the page names only the task), or of
    * a field of knowledge with `kind` `competence` (its id; the engine names its file).

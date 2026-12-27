@@ -529,6 +529,10 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             &r("check"),
             post(check_start).layer(DefaultBodyLimit::max(small)),
         )
+        .route(
+            &r("check_open"),
+            post(self::check::check_open).layer(DefaultBodyLimit::max(small)),
+        )
         .route(&r("ops"), post(ops))
         .route(&r("estimate"), post(estimate))
         .route(

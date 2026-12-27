@@ -285,6 +285,10 @@ vault is read, so a new area that a pull brings closes it as well, until the are
 hub is started again. The log of the server names the areas; a page only hears `areas_not_released`. Without the variable
 nothing changes.
 
+### A vault in the folder of a sync service
+
+A vault may lie in OneDrive, Dropbox, Google Drive or Syncthing. Keep it "always on this device", do not put a `.git` folder of your own inside the synced folder, and do not point two hubs on two machines at the same folder: the lock of a write holds on one machine only. A conflict copy is no task; the check of the vault names it (`sync-conflict`), and the Check dialog offers *Open the copy* to compare it in the editor. Nothing is merged or deleted for you. A file cut off in its text without zero bytes cannot be told from a whole one.
+
 ## From another device, over an SSH tunnel
 
 The hub binds loopback only and takes no other `Host`, so nothing about it opens to the network. To use it from another

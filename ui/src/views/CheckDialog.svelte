@@ -83,6 +83,9 @@
               <span class="file">{markHidden(f.file)}</span>
             {/if}
             <span class="msg">{markHidden(f.message)}</span>
+            {#if f.code === 'sync-conflict' && i < findings.length && app.machineActions}
+              <button type="button" data-open-copy aria-label={`${t('check.open_copy')}: ${markHidden(f.file)}`} onclick={() => void app.openFinding(f.file)}>{t('check.open_copy')}</button>
+            {/if}
           </li>
         {/each}
       </ul>

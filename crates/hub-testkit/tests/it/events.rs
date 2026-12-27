@@ -548,6 +548,31 @@ async fn a_burst_of_changes_is_one_scan() {
     assert_eq!(calls(&r.vault) - before, 1);
 }
 
+/// A sync service that brings 500 files at once (a first sync, a pull): they are gathered, not scanned one by one.
+#[tokio::test]
+async fn five_hundred_files_at_once_are_not_a_scan_each() {
+    let _one_at_a_time = ONE_AT_A_TIME.lock().await;
+    let r = rig("mass", Timing::default()).await;
+    let mut sse = Sse::open(r.server.addr(), Some(&r.token)).await.unwrap();
+    let _hello = sse.next(WAIT).await.unwrap();
+    let before = calls(&r.vault);
+
+    set_n(&r.vault, 3);
+    let began = std::time::Instant::now();
+    for i in 0..500 {
+        touch_task(&r.vault, &format!("mass{i}.md"));
+    }
+    let wrote = began.elapsed();
+    let _change = sse.next_change(WAIT).await.expect("an event");
+    let told = began.elapsed();
+    while sse.next_change(QUIET).await.is_some() {}
+    let scans = calls(&r.vault) - before;
+    println!("500 files written in {wrote:?}, told after {told:?}, {scans} scans");
+    // One, unless the writing itself took longer than the longest wait of the gathering.
+    let bound = 2 + wrote.as_secs() as usize;
+    assert!(scans <= bound, "{scans} scans for 500 files in {wrote:?}");
+}
+
 #[tokio::test]
 async fn what_tools_leave_behind_does_not_wake_the_scan() {
     let _one_at_a_time = ONE_AT_A_TIME.lock().await;

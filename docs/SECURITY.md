@@ -855,6 +855,14 @@ old vault said of an area of the same name. What a page may do here is what a pe
 may do: a page that is paired could point the hub at any folder, so adding is a deliberate step with a confirmation, and an
 error never holds a path (the terminal of whoever runs the hub gets the reason).
 
+## Opening a conflict copy of a sync service (`POST /api/tasks/check_open`)
+
+A vault inside the folder of a sync service gets conflict copies. The engine counts none of them as a task and names each
+in its check (`sync-conflict`). The page offers to open such a copy in the editor, and the route takes nothing but that:
+the `file` must be one the last finished check of this vault named in a `sync-conflict` finding, and it is checked again
+to be a plain file inside the vault before the editor gets it as its one argument. A paired phone is refused (403). The
+hub never merges, renames or removes a copy.
+
 ## The check as a job (`POST` and `GET /api/tasks/check`)
 
 The check reads every task file and, with `stale: refs`, asks git, which takes longer than a question; so it runs in the

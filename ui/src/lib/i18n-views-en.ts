@@ -922,6 +922,7 @@ const viewsEn = {
   'check.flag': '{n} finding(s) of the check',
   'check.error': 'error',
   'check.warn': 'warning',
+  'check.open_copy': 'Open the copy',
   'check.close': 'Close',
   'graph.title.needs': 'What {id} needs',
   'graph.title.unlocks': 'What waits for {id}',
