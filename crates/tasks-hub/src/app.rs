@@ -1649,10 +1649,6 @@ fn utc_now() -> String {
     )
 }
 
-/// `tasks-hub phone export <file>`: write what a paired phone would be given (the released areas only, MOB-02) as a
-/// `tasks.phone_export` the phone opens as a file, read only. Asks the engine directly, as `areas` does; a running hub
-/// is not needed. The file is written whole or not at all (a temporary file next to it, then renamed).
-///
 /// What phones see, for a command: with the `git` of this machine.
 fn phone_view_of(env: &Env, dir: PathBuf) -> crate::phoneview::PhoneView {
     let tools =
@@ -1678,6 +1674,11 @@ pub fn phone_work_vault(vault: &Path, open: bool) -> Result<String, String> {
     })
 }
 
+/// `tasks-hub phone export <file>`: write what a paired phone would be given (every area, or the released ones only:
+/// `--without-private`, a server, a vault of the work not opened) as a
+/// `tasks.phone_export` the phone opens as a file, read only. Asks the engine directly, as `areas` does; a running hub
+/// is not needed. The file is written whole or not at all (a temporary file next to it, then renamed).
+///
 /// # Errors
 ///
 /// No engine, an engine that fails, no data class at all, or a file that cannot be written.
@@ -1706,7 +1707,8 @@ pub async fn phone_export(target: &Path, without_private: bool) -> Result<String
     // The file is a way onto the phone: it holds what a paired phone sees.
     let exported_at = utc_now();
     let cut = async { server::device_cut::phone_export(&policy, &snapshot, &next, &exported_at) };
-    let vault = file.effective().vault;
+    // The vault the engine was found for: also one named by `TASKS_VAULT`.
+    let vault = state.vault.clone();
     let open = phone_view_of(&env, dir.clone())
         .vault_open(vault.as_deref())
         .await;

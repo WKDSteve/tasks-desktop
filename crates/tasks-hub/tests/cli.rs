@@ -1411,8 +1411,8 @@ fn start_works_in_a_config_folder_with_a_non_ascii_name() {
     let _ = command(&config).arg("stop").output();
 }
 
-/// `phone export` as a program (the debug build too: its engine calls once overflowed the main thread's stack): the file
-/// holds the released areas only; a private area and one without a class are not in it, not even by name.
+/// `phone export --without-private` as a program (the debug build too: its engine calls once overflowed the main thread's
+/// stack): the file holds the released areas only; a private area and one without a class are not in it, not even by name.
 #[test]
 fn phone_export_writes_the_released_areas_only() {
     let config = temp_dir("phone-export");
@@ -1425,6 +1425,7 @@ fn phone_export_writes_the_released_areas_only() {
     let out = command(&config)
         .args(["phone", "export"])
         .arg(&target)
+        .arg("--without-private")
         .output()
         .unwrap();
     if !out.status.success()
@@ -1459,10 +1460,80 @@ fn phone_export_writes_the_released_areas_only() {
     let out = command(&config)
         .args(["phone", "export"])
         .arg(&empty)
+        .arg("--without-private")
         .output()
         .unwrap();
     assert!(!out.status.success());
     assert!(!empty.exists());
+}
+
+/// A vault of the work (invented, by its folder) is exported as before until the person opens it.
+#[test]
+fn phone_export_of_a_vault_of_the_work_holds_the_released_areas_until_it_is_opened() {
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap().map(Result::unwrap) {
+            let target = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+    let config = temp_dir("phone-export-work");
+    let vault = config.join("tricentis-vault");
+    copy(&fixture_vault(), &vault);
+    std::fs::write(
+        config.join("areas.json"),
+        r#"{"schema":1,"areas":{"cascade.nvim":{"class":"internal"},"lib.nvim":{"class":"private"}}}"#,
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        command(&config)
+            .env("TASKS_VAULT", &vault)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let target = config.join("export.json");
+    let target_text = target.to_str().unwrap().to_owned();
+    let export = || {
+        let out = run(&["phone", "export", &target_text]);
+        let err = String::from_utf8_lossy(&out.stderr).into_owned();
+        if !out.status.success()
+            && err.contains("not ready")
+            && std::env::var_os("TASKS_DESKTOP_REQUIRE_ENGINE").is_none()
+        {
+            return None;
+        }
+        assert!(out.status.success(), "{err}");
+        Some(std::fs::read_to_string(&target).unwrap())
+    };
+    let Some(closed) = export() else {
+        eprintln!("skipped: no engine on this machine");
+        return;
+    };
+    assert!(
+        closed.contains("cascade.nvim") && !closed.contains("lib.nvim"),
+        "{closed}"
+    );
+
+    let vault_text = vault.to_str().unwrap().to_owned();
+    // Not without saying what such a vault holds.
+    assert!(!run(&["phone", "work-vault", "on", &vault_text])
+        .status
+        .success());
+    let on = run(&[
+        "phone",
+        "work-vault",
+        "on",
+        &vault_text,
+        "--company-and-customer-data",
+    ]);
+    assert!(on.status.success(), "{on:?}");
+    let opened = export().unwrap();
+    assert!(opened.contains("lib.nvim"), "{opened}");
 }
 
 /// On Linux and macOS the program is also the watcher of the process group of each child it starts (appkit's

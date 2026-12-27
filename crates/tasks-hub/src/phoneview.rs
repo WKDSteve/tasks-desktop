@@ -109,15 +109,20 @@ impl PhoneView {
         {
             return work;
         }
-        for args in repo_text::WORK_QUESTIONS {
-            match self.tools.ask(Tool::Git, args, vault).await {
-                Ok(said) if repo_text::names_the_work(&said.stdout) => {
+        for (n, args) in repo_text::WORK_QUESTIONS.into_iter().enumerate() {
+            // Ok says that git ran, not that it could answer: only an answer counts, and no other is kept.
+            let Ok(said) = self.tools.ask(Tool::Git, args, vault).await else {
+                return true;
+            };
+            match said.code {
+                Some(0) if repo_text::names_the_work(&said.stdout) => {
                     self.keep(vault, true);
                     return true;
                 }
-                Ok(_) => {}
-                // Not kept: asked again with the next request.
-                Err(_) => return true,
+                Some(0) => {}
+                // `config --get-regexp`: there is no remote.
+                Some(1) if n == 0 => {}
+                _ => return true,
             }
         }
         self.keep(vault, false);
@@ -195,17 +200,29 @@ mod tests {
     use super::*;
     use crate::repos::status::{Said, Silent};
 
-    /// Git by the folder asked about: `remote-*` has a remote of the work, `mute-*` gives no answer.
+    /// Git by the folder asked about: `remote-*` has a remote of the work, `mute-*` cannot be run, `noremote-*` has no
+    /// remote, `broken<n>-*` and `killed<n>-*` fail at question `n`.
     struct Git;
 
     impl Tools for Git {
         fn ask<'a>(
             &'a self,
             _tool: Tool,
-            _args: &'a [&'a str],
+            args: &'a [&'a str],
             cwd: &'a Path,
         ) -> BoxFuture<'a, Result<Said, Silent>> {
             let name = cwd.file_name().unwrap().to_string_lossy().into_owned();
+            let question = if args[0] == "config" { '1' } else { '2' };
+            let fails = |how: &str| name.starts_with(&format!("{how}{question}"));
+            let code = if fails("broken") {
+                Some(128)
+            } else if fails("killed") {
+                None
+            } else if name.starts_with("noremote") && question == '1' {
+                Some(1)
+            } else {
+                Some(0)
+            };
             Box::pin(async move {
                 if name.starts_with("mute") {
                     return Err(Silent::Failed);
@@ -216,7 +233,7 @@ mod tests {
                     ""
                 };
                 Ok(Said {
-                    code: Some(0),
+                    code,
                     stdout: stdout.to_owned(),
                     stderr: String::new(),
                 })
@@ -228,26 +245,36 @@ mod tests {
     async fn a_vault_of_the_work_stays_cut_until_it_is_opened_also_after_the_vault_changes() {
         let dir = std::env::temp_dir().join(format!("phoneview-{}", std::process::id()));
         let at = |name: &str| dir.join(name);
+        let unanswered = ["broken1", "broken2", "killed1", "killed2", "mute"];
         for name in [
             "notes",
+            "noremote",
             "tricentis-vault",
             "WKDBook-Tricentis",
             "remote-renamed",
-            "mute",
-        ] {
+        ]
+        .into_iter()
+        .chain(unanswered)
+        {
             std::fs::create_dir_all(at(name)).unwrap();
         }
         let view = PhoneView::new(dir.clone(), Arc::new(Git));
         // The same phone, one vault after the other, as the PC changes its vault.
         let sees = async |name: &str| view.sees_all("phone", Some(&at(name))).await;
         assert!(sees("notes").await);
-        for name in [
-            "tricentis-vault",
-            "WKDBook-Tricentis",
-            "remote-renamed",
-            "mute",
-        ] {
+        assert!(sees("noremote").await);
+        for name in ["tricentis-vault", "WKDBook-Tricentis", "remote-renamed"]
+            .into_iter()
+            .chain(unanswered)
+        {
             assert!(!sees(name).await, "{name}");
+        }
+        // What git could not answer is asked again next time.
+        for name in unanswered {
+            assert!(
+                !view.asked.lock().unwrap().contains_key(&at(name)),
+                "{name}"
+            );
         }
         assert!(sees("notes").await);
         assert!(!view.sees_all("phone", None).await);

@@ -40,6 +40,29 @@ const HELD_FOR: Duration = Duration::from_secs(30);
 /// The tests of this file each start a hub with an engine process; one after the other, as the write tests.
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// Git that answers every question about the vault with nothing: no vault of the work.
+struct NoWork;
+
+impl tasks_hub::repos::status::Tools for NoWork {
+    fn ask<'a>(
+        &'a self,
+        _tool: tasks_hub::repos::status::Tool,
+        _args: &'a [&'a str],
+        _cwd: &'a std::path::Path,
+    ) -> appkit_hub::BoxFuture<
+        'a,
+        Result<tasks_hub::repos::status::Said, tasks_hub::repos::status::Silent>,
+    > {
+        Box::pin(async {
+            Ok(tasks_hub::repos::status::Said {
+                code: Some(0),
+                stdout: String::new(),
+                stderr: String::new(),
+            })
+        })
+    }
+}
+
 struct Rig {
     server: RunningServer,
     control: String,
@@ -83,12 +106,9 @@ impl Rig {
     ) -> Self {
         let dir = Scratch::new(&format!("devices-{name}"));
         let phone_view = name.starts_with("sees-all").then(|| {
-            let path = std::env::var_os("PATH");
             Arc::new(tasks_hub::phoneview::PhoneView::new(
                 dir.to_path_buf(),
-                Arc::new(tasks_hub::repos::status::SystemTools::on_path(
-                    path.as_deref(),
-                )),
+                Arc::new(NoWork),
             ))
         });
         let vault = dir.join("vault");
