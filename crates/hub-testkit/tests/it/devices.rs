@@ -633,6 +633,29 @@ async fn held_finished_namers_are_cut_for_a_phone_whoever_read_them() {
     assert_eq!(read(), 2, "the PC was answered from what is held");
 }
 
+/// Two who ask while the finished tasks are still being read share that one read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_read_of_the_finished_namers_is_shared_by_who_asks_meanwhile() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::watched("named-finished-slow").await;
+    let vault = r._dir.join("vault");
+    std::fs::write(vault.join(".fake-finished-ms"), "1500").unwrap();
+    let pc = r.pc().await;
+    r.holds_a_state(&pc).await;
+    let path = "/api/tasks/report_named_by?id=alpha.nvim/x&finished=1";
+    let (a, b) = tokio::join!(r.send("GET", path, &pc, ""), r.send("GET", path, &pc, ""));
+    for (status, doc) in [a, b] {
+        assert_eq!(status, 200, "{doc}");
+        assert_eq!(doc["total"], 2, "{doc}");
+    }
+    let reads = std::fs::read_to_string(vault.join(".fake-calls-report_named_by"))
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| line.contains("\"finished\":true"))
+        .count();
+    assert_eq!(reads, 1, "the finished tasks were read once");
+}
+
 /// A read of the finished tasks that fails is not held: the next question reads again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_read_of_the_finished_namers_is_not_held() {
