@@ -336,7 +336,7 @@ beta.nvim/loose
 }
 
 /// The operations the phone page sends, one of each, and what they need.
-fn phone_ops() -> [(Value, &'static str); 6] {
+fn phone_ops() -> [(Value, &'static str); 8] {
     [
         (
             json!({ "op": "new", "area": "alpha.nvim", "title": "From the phone" }),
@@ -362,6 +362,16 @@ fn phone_ops() -> [(Value, &'static str); 6] {
         (
             json!({ "op": "decision_answer", "id": "alpha.nvim/dec/2026-12-27_x",
                 "choice": { "option": 2 }, "if_match": "e" }),
+            "change",
+        ),
+        (
+            json!({ "op": "time_add", "area": "alpha.nvim", "date": "2026-12-28",
+                "entry": { "type": "work", "start": "08:00", "open": true } }),
+            "create",
+        ),
+        (
+            json!({ "op": "time_set", "id": "alpha.nvim/2026-12-28#1",
+                "patch": { "end": "17:00" }, "if_match": "e" }),
             "change",
         ),
     ]

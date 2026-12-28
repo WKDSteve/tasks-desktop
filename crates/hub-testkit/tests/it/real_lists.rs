@@ -843,6 +843,119 @@ async fn a_phone_reads_and_answers_decisions_and_moves_a_task_in_the_working_ord
     drop(server);
 }
 
+/// "Work from now" and "End now" of a phone against the real engine: the entry stands in the work time of the PC with the
+/// time of the press, only released areas are written and shown, and nothing but the times is told.
+#[tokio::test]
+async fn a_phone_begins_work_and_ends_it_with_the_times_of_the_press() {
+    let Some((rig, vault, _dir, engine, _home, server)) = start("real-phone-worktime").await else {
+        return;
+    };
+    let info = probe(engine.as_ref()).await.expect("hello");
+    for needed in ["time_entries", "time_ops", "time_open_entries"] {
+        assert!(
+            info.capabilities.iter().any(|c| c == needed),
+            "the pinned engine has {needed}"
+        );
+    }
+    let today = jiff::Zoned::now().date().to_string();
+    let read = format!("/api/tasks/worktime?date={today}");
+    let begin = |area: &str, rest: Value| {
+        let mut entry = json!({ "type": "work", "start": "00:00" });
+        entry
+            .as_object_mut()
+            .unwrap()
+            .extend(rest.as_object().unwrap().clone());
+        json!({ "op": "time_add", "area": area, "date": today, "entry": entry })
+    };
+    // What the PC keeps in the day of the released area and in the one of the private area.
+    let secret = "Fall Muster";
+    for (area, kind) in [("lib.nvim", "meeting"), ("cascade.nvim", "work")] {
+        rig.pc_op(json!({ "op": "time_add", "area": area, "date": today,
+            "entry": { "type": kind, "title": secret, "start": "01:00", "end": "02:00" } }))
+            .await;
+    }
+
+    let (status, doc) = rig.call("Bearer nobody", "GET", &read, "").await;
+    assert_eq!(status, 401, "without a pairing: {doc}");
+    let (status, doc) = rig.phone_get(&read).await;
+    assert_eq!((status, &doc["items"]), (200, &json!([])), "{doc}");
+    let window = format!("/api/tasks/time_entries?since={today}&until={today}");
+    let (status, _) = rig.phone_get(&window).await;
+    assert_eq!(status, 403, "the entries themselves stay on the PC");
+    let (status, doc) = rig
+        .phone_op(begin("cascade.nvim", json!({ "open": true })))
+        .await;
+    assert_eq!(status, 404, "a private area: {doc}");
+    let (status, doc) = rig
+        .phone_op(begin("lib.nvim", json!({ "open": true, "title": "x" })))
+        .await;
+    assert_eq!(
+        (status, &doc["error"]["code"]),
+        (403, &json!("not_for_devices")),
+        "{doc}"
+    );
+
+    // -- begun: open, with the time the phone named
+    let (status, doc) = rig
+        .phone_op(begin("lib.nvim", json!({ "open": true })))
+        .await;
+    assert_eq!(
+        (status, &doc["results"][0]["ok"]),
+        (200, &json!(true)),
+        "{doc}"
+    );
+    let (_, doc) = rig.phone_get(&read).await;
+    let item = doc["items"][0].clone();
+    assert_eq!(doc["items"].as_array().unwrap().len(), 1, "{doc}");
+    assert_eq!(
+        (&item["start"], &item["open"]),
+        (&json!("00:00"), &json!(true)),
+        "{doc}"
+    );
+    assert!(
+        !doc.to_string().contains(secret) && !doc.to_string().contains("cascade"),
+        "{doc}"
+    );
+
+    // -- ended
+    let end = |etag: &Value| json!({ "op": "time_set", "id": item["id"], "patch": { "end": "00:30" }, "if_match": etag });
+    let (_, doc) = rig.phone_op(end(&json!("sha256:0000000000000000"))).await;
+    assert_eq!(
+        doc["results"][0]["error"]["code"], "conflict",
+        "an old version: {doc}"
+    );
+    let (status, doc) = rig.phone_op(end(&item["etag"])).await;
+    assert_eq!(
+        (status, &doc["results"][0]["ok"]),
+        (200, &json!(true)),
+        "{doc}"
+    );
+    let (_, doc) = rig.phone_get(&read).await;
+    assert_eq!(doc["items"][0]["end"], "00:30", "{doc}");
+    assert!(
+        doc["items"][0].get("open").is_none(),
+        "it runs no more: {doc}"
+    );
+    let (_, doc) = rig.call(&rig.pc, "GET", &window, "").await;
+    assert!(
+        doc["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["area"] == "lib.nvim"
+                && e["type"] == "work"
+                && e["start"] == "00:00"
+                && e["end"] == "00:30"),
+        "it stands in the work time of the PC: {doc}"
+    );
+    assert!(vault
+        .join("lib.nvim")
+        .join("TIME")
+        .join(format!("{today}.md"))
+        .is_file());
+    drop(server);
+}
+
 /// A decision of a released area whose `task` is in a private one: an answer that differs leaves its note there, and
 /// nothing the phone is told names that task or its area.
 #[tokio::test]

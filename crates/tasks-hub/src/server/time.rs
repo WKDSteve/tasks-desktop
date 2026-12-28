@@ -3,9 +3,10 @@
 //! page draws them as a layer of the calendar and computes nothing (WEB-13). The writes are the operations `time_add`,
 //! `time_set`, `time_remove` and `time_import` of `ops`.
 //!
-//! Not for devices: a calendar entry is a record of the person's own day (work on a case, an absence), and no phone view
-//! asks for it. The guard lets no paired phone through to this route; the handler refuses one all the same (the second
-//! wall).
+//! Not for devices: a calendar entry is a record of the person's own day (work on a case, an absence). The guard lets no
+//! paired phone through to these routes; the handlers refuse one all the same (the second wall). The one exception is
+//! `worktime`: the work entries of one day of the released areas, their times alone, for "Work from now" and "End now" on
+//! the phone (its writes: `device_op_shape`).
 
 use super::*;
 
@@ -156,6 +157,46 @@ pub(super) async fn time_entries(
     }
 }
 
+/// The question of `worktime` from its query: one day, asked as a window of the entries of the type `work` in the work
+/// time (never the private study time); `Err`: why it is refused.
+fn worktime_request(query: Option<&str>) -> Result<serde_json::Value, &'static str> {
+    let params = parse_query(query, &["date"])?;
+    let Some(day) = params.get("date") else {
+        return Err("date is needed, a day YYYY-MM-DD");
+    };
+    if crate::schedule::day_of(day).is_none() {
+        return Err("date is a day, YYYY-MM-DD");
+    }
+    Ok(json!({ "since": day, "until": day, "type": "work" }))
+}
+
+/// `GET /api/tasks/worktime?date=`: the work entries of a day in the released areas with their times, the running one
+/// (`open`) among them, and the version of their day (`device_cut::worktime`): no title, tag or note, no other type. The
+/// day is the one on the clock of the person, which the phone names. For a paired phone; the page of the PC reads
+/// `time_entries`, and is given the same cut here.
+pub(super) async fn worktime(State(st): State<Arc<Shared>>, RawQuery(query): RawQuery) -> Response {
+    let request = match worktime_request(query.as_deref()) {
+        Ok(r) => r,
+        Err(why) => return bad_query(why),
+    };
+    match ask_held(
+        &st,
+        false,
+        &time_key(&st, "time_entries", &request),
+        Calls::TimeEntries,
+        Some(&request),
+    )
+    .await
+    {
+        Ok(text) => {
+            let doc = serde_json::from_str::<serde_json::Value>(&text).unwrap_or_default();
+            let cut = device_cut::worktime(&st.rt().classes, &doc);
+            json_response(StatusCode::OK, cut.to_string(), None)
+        }
+        Err(response) => response,
+    }
+}
+
 /// The keys of the query of `time_stats` and `time_by_path`.
 const STATS_QUERY: [&str; 3] = ["since", "until", "area"];
 
@@ -284,6 +325,24 @@ mod tests {
             ""
         );
         assert_eq!(live_minute(&json!({}), "2026-12-16", "09:31"), "");
+    }
+
+    #[test]
+    fn the_query_of_worktime_is_one_day_and_asks_for_work_alone() {
+        assert_eq!(
+            worktime_request(Some("date=2026-12-28")),
+            Ok(json!({ "since": "2026-12-28", "until": "2026-12-28", "type": "work" }))
+        );
+        for bad in [
+            None,
+            Some(""),
+            Some("date=today"),
+            Some("date=2026-12-28&type=absence"),
+            Some("date=2026-12-28&calendar=study"),
+            Some("date=2026-12-28&area=lib"),
+        ] {
+            assert!(worktime_request(bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

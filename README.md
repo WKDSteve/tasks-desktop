@@ -382,13 +382,17 @@ outcome, the ids of released areas, the plans and projects it closed that the ph
 (not its text, no notes, no files). No document tells the `rev` or `digest` of the whole vault (they move with a
 change in a private area too); the snapshot has a `rev` of its own, over what the phone is given. The proposals of
 `next` are those of released areas: when the engine's pick over the vault is elsewhere, the hub asks per released area.
+The calendar entries stay on the PC, with one exception for the two buttons of the work time: `worktime?date=<day>` gives
+a phone the entries of the type `work` of that day in the released areas, their times and nothing else (no title, tag
+or note, no sum, no absence or break). `time_add` begins such an entry at the time the phone names (open, or with its end
+when both buttons were pressed without a connection), `time_set` ends one; neither writes anything but the times.
 The PC gets everything as before. Its level decides what it may write (`MOB-03`):
 
 | Level | The phone may |
 |---|---|
 | `read` | read the list and the tasks |
-| `create` | also create a task and answer an open question |
-| `change` | also add a photo or a voice note to a task (`upload`), set a status or a reminder, finish a task, move a task in the working order of its area and pick an answer to a decision; **a newly paired phone starts here** |
+| `create` | also create a task, answer an open question and begin work (*Work from now*) |
+| `change` | also add a photo or a voice note to a task (`upload`), set a status or a reminder, finish a task, move a task in the working order of its area, pick an answer to a decision and end work (*End now*); **a newly paired phone starts here** |
 | `trigger` | also ask this hub to run the test sheets of a task on the PC (`testing_start`, see "The test sheets of a task, from the phone" below), each time with the phone's confirmation of that very request; only the PC raises a phone to it |
 
 Of the operations of `ops` a phone sends for tasks only `new`, `answer` (create), `set`, `done`, `reorder` and

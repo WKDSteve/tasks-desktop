@@ -654,6 +654,32 @@ pub(crate) fn work_order(classes: &AreaPolicy, doc: &Value) -> Value {
     Value::Object(out)
 }
 
+/// What a work entry says to a phone: when it was, and the version of its day (what `time_set` is judged on). Not its
+/// title, tags, note, path or source: they may name a case or a customer, and the two buttons need none of them.
+const WORKTIME_FIELDS: &[&str] = &[
+    "id", "area", "date", "start", "end", "open", "minutes", "etag",
+];
+
+/// `tasks.time_entries` for the two buttons of the phone: the timed entries of the type `work` in the released areas. No
+/// sums (they count the other areas too), no other type: an absence or a break is nothing a phone is told.
+pub(crate) fn worktime(classes: &AreaPolicy, doc: &Value) -> Value {
+    let items: Vec<Value> = doc["items"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter(|e| {
+            e["type"] == "work"
+                && e["start"].is_string()
+                && e["area"].as_str().is_some_and(|a| released(classes, a))
+                && e["id"].as_str().is_some_and(|id| released_id(classes, id))
+        })
+        .map(|e| Value::Object(copy(e, WORKTIME_FIELDS)))
+        .collect();
+    let mut out = copy(doc, HEAD_FIELDS);
+    out.insert("items".to_owned(), Value::Array(items));
+    Value::Object(out)
+}
+
 /// What a decision says to a phone. Not the session that made it (`by`), the machine (`host`), the file or the refs.
 const DECISION_FIELDS: &[&str] = &[
     "id",
@@ -950,7 +976,7 @@ pub(crate) fn result_in(
 /// The area an operation of `ops` touches: the area of its task, or the area a new task goes to.
 pub(crate) fn op_area(op: &Value) -> Option<&str> {
     match op["op"].as_str() {
-        Some("new" | "contact_new") => op["area"].as_str(),
+        Some("new" | "contact_new" | "time_add") => op["area"].as_str(),
         _ => op["id"].as_str().and_then(area_of),
     }
 }

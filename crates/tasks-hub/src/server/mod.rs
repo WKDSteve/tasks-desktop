@@ -477,6 +477,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         // The contacts (Office concept, wave 3): the list and one contact; the writes are `ops`. Not for a phone.
         .route(&r("contacts"), get(self::contacts::contacts))
         .route(&r("time_entries"), get(self::time::time_entries))
+        .route(&r("worktime"), get(self::time::worktime))
         .route(&r("time_stats"), get(self::time::time_stats))
         .route(&r("time_by_path"), get(self::time::time_by_path))
         .route(&r("time_type_list"), get(self::time::time_type_list))

@@ -4789,6 +4789,9 @@ pub(super) fn guard_rules() -> GuardRules {
     // What AI sessions decided by themselves in the released areas, cut (`device_cut::decisions`); a phone answers one
     // through `ops` (`decision_answer`, level `change`) with an option that is there, never with text of its own.
     .with_device_route(crate::IDENTITY.route("decisions"), Level::Read)
+    // The work entries of a day of the released areas, their times alone (`device_cut::worktime`): "Work from now" and
+    // "End now" write through `ops` (`time_add`, level `create`; `time_set`, level `change`).
+    .with_device_route(crate::IDENTITY.route("worktime"), Level::Read)
     // The milestone a notice `milestone` names, of a released area, cut (`device_cut::milestone`).
     .with_device_route(crate::IDENTITY.route("milestone"), Level::Read)
     // The page Lernen of the phone: the next steps and the series of the released areas (`learn::read_for`).
@@ -4807,10 +4810,10 @@ pub(super) fn guard_rules() -> GuardRules {
 /// the text of a task) the phone page does not offer.
 pub(super) fn device_op_level(op: &str) -> Option<Level> {
     match op {
-        "new" | "answer" | "contact_new" | "entry_add" => Some(Level::Create),
+        "new" | "answer" | "contact_new" | "entry_add" | "time_add" => Some(Level::Create),
         // A participant ticked present: only where the people of the meeting may reach the phone (`device_refusal`).
         "set" | "done" | "node_set" | "meeting_capture" | "meeting_attend" | "contact_set"
-        | "entry_set" | "reorder" | "decision_answer" => Some(Level::Change),
+        | "entry_set" | "reorder" | "decision_answer" | "time_set" => Some(Level::Change),
         _ => None,
     }
 }
@@ -4843,6 +4846,9 @@ pub(super) fn device_op_fields(op: &str) -> &'static [&'static str] {
         "reorder" => &["op", "id", "before", "after", "basis", "area", "if_match"],
         // An answer picked for a decision of a session (`device_choice`): no `follow`, the title of a task.
         "decision_answer" => &["op", "id", "choice", "if_match"],
+        // Work begun or ended on the phone (`device_time`): the times of an entry of the type `work`, nothing else.
+        "time_add" => &["op", "area", "date", "entry"],
+        "time_set" => &["op", "id", "patch", "if_match"],
         // An entry of a list written on the phone (`device_cut::lists`, where the class of its list is judged).
         "entry_add" | "entry_set" => device_cut::lists::op_fields(op),
         _ => &[],
@@ -4882,6 +4888,9 @@ pub(super) fn device_op_shape(op: &serde_json::Value) -> bool {
     }
     if name == "decision_answer" {
         return device_choice(map);
+    }
+    if name == "time_add" || name == "time_set" {
+        return device_time(name, map);
     }
     if name == "contact_set" {
         return map
@@ -4939,6 +4948,62 @@ fn device_reorder(map: &serde_json::Map<String, serde_json::Value>) -> bool {
         && ["before", "after"]
             .iter()
             .all(|key| !map.contains_key(*key) || text(key).is_some_and(of_area))
+}
+
+/// Whether `text` is a time of the day, `HH:MM`; `24:00` is one only as an end.
+fn clock(text: &str, end: bool) -> bool {
+    let two = |s: &str, max: u8| {
+        s.len() == 2
+            && s.bytes().all(|b| b.is_ascii_digit())
+            && s.parse().is_ok_and(|n: u8| n <= max)
+    };
+    (end && text == "24:00")
+        || text
+            .split_once(':')
+            .is_some_and(|(h, m)| two(h, 23) && two(m, 59))
+}
+
+/// Work begun or ended on a phone. `time_add` ("Work from now"): an entry of the type `work` with its beginning, open
+/// (`open: true`) or, where both were pressed without a connection, with its end; the times are those of the press, not
+/// of the arrival. `time_set` ("End now"): the end of one entry of the work time (`<area>/<day>#<n>`; the private study
+/// time has an id of another form), on the version the phone read. No title, note, tag, type or beginning is written.
+fn device_time(name: &str, map: &serde_json::Map<String, serde_json::Value>) -> bool {
+    let object = |key: &str| map.get(key).and_then(serde_json::Value::as_object);
+    let end = |fields: &serde_json::Map<String, serde_json::Value>| {
+        fields
+            .get("end")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|t| clock(t, true))
+    };
+    let day = |text: &str| crate::schedule::day_of(text).is_some();
+    if name == "time_set" {
+        return map
+            .get("if_match")
+            .is_some_and(serde_json::Value::is_string)
+            && object("patch").is_some_and(|p| p.len() == 1 && end(p))
+            && map
+                .get("id")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|id| id.split_once('/'))
+                .and_then(|(_, rest)| rest.split_once('#'))
+                .is_some_and(|(date, n)| {
+                    day(date) && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
+                });
+    }
+    map.get("area").is_some_and(serde_json::Value::is_string)
+        && map
+            .get("date")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(day)
+        && object("entry").is_some_and(|e| {
+            let open = e.get("open").and_then(serde_json::Value::as_bool) == Some(true);
+            e.len() == 3
+                && e.get("type").and_then(serde_json::Value::as_str) == Some("work")
+                && e.get("start")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|t| clock(t, false))
+                && (open || end(e))
+        })
 }
 
 /// A `decision_answer` of a phone: exactly one of "as the session chose" (`{"ok": true}`) and one of the options that are
@@ -5417,7 +5482,9 @@ fn writes_time(request: &serde_json::Value) -> bool {
 
 #[cfg(test)]
 mod time_type_ops {
-    use super::{check_ops_request, device_op_fields, device_op_level, writes_time};
+    use super::{
+        check_ops_request, device_op_fields, device_op_level, device_op_shape, writes_time, Level,
+    };
     use serde_json::json;
 
     #[test]
@@ -5434,6 +5501,57 @@ mod time_type_ops {
             assert!(checked.is_ok(), "{op}: {checked:?}");
             assert_eq!(device_op_level(op), None, "{op}");
             assert!(device_op_fields(op).is_empty(), "{op}");
+        }
+    }
+
+    #[test]
+    fn a_phone_begins_and_ends_work_and_writes_nothing_else_of_an_entry() {
+        assert_eq!(device_op_level("time_add"), Some(Level::Create));
+        assert_eq!(device_op_level("time_set"), Some(Level::Change));
+        for op in ["time_remove", "time_import"] {
+            assert_eq!(device_op_level(op), None, "{op}");
+        }
+        let add = |entry: serde_json::Value| json!({ "op": "time_add", "area": "a", "date": "2026-12-28", "entry": entry });
+        let work = |rest: serde_json::Value| {
+            let mut entry = json!({ "type": "work", "start": "08:00" });
+            entry
+                .as_object_mut()
+                .unwrap()
+                .extend(rest.as_object().unwrap().clone());
+            add(entry)
+        };
+        let set = |id: &str, patch: serde_json::Value| json!({ "op": "time_set", "id": id, "patch": patch, "if_match": "e" });
+        for good in [
+            work(json!({ "open": true })),
+            work(json!({ "end": "09:30" })),
+            work(json!({ "end": "24:00" })),
+            set("a/2026-12-28#1", json!({ "end": "17:05" })),
+        ] {
+            assert!(device_op_shape(&good), "{good}");
+        }
+        for bad in [
+            work(json!({})),
+            work(json!({ "open": false })),
+            work(json!({ "open": true, "end": "09:00" })),
+            work(json!({ "open": true, "title": "a case" })),
+            work(json!({ "end": "9:30" })),
+            work(json!({ "end": "25:00" })),
+            work(json!({ "end": "+9:30" })),
+            work(json!({ "start": "24:00", "open": true })),
+            work(json!({ "type": "absence", "open": true })),
+            json!({ "op": "time_add", "area": "a", "date": "today", "entry": { "type": "work", "start": "08:00", "open": true } }),
+            json!({ "op": "time_add", "id": "a/2026-12-28", "date": "2026-12-28", "entry": { "type": "work", "start": "08:00", "open": true } }),
+            json!({ "op": "time_add", "area": "a", "date": "2026-12-28", "calendar": "study", "entry": { "type": "work", "start": "08:00", "open": true } }),
+            set("a/2026-12-28#1", json!({})),
+            set("a/2026-12-28#1", json!({ "end": null })),
+            set("a/2026-12-28#1", json!({ "end": "17:05", "title": "x" })),
+            set("a/2026-12-28#1", json!({ "start": "07:00" })),
+            set("a/STUDY/2026-12-28#1", json!({ "end": "17:05" })),
+            set("a/2026-12-28", json!({ "end": "17:05" })),
+            set("a/2026-12-28#", json!({ "end": "17:05" })),
+            json!({ "op": "time_set", "id": "a/2026-12-28#1", "patch": { "end": "17:05" } }),
+        ] {
+            assert!(!device_op_shape(&bad), "{bad}");
         }
     }
 
