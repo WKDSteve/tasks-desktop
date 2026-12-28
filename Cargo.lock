@@ -4408,7 +4408,6 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "flate2",
- "futures-core",
  "getrandom 0.4.3",
  "hub-testkit",
  "ical",

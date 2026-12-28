@@ -5084,7 +5084,7 @@ fn device_capture_entry(entry: &serde_json::Map<String, serde_json::Value>) -> b
     }
 }
 
-/// A file name as the upload of the hub makes it (`upload::clean_name`): letters, digits and `_ . -`, starting with a
+/// A file name as the upload of the hub makes it (`appkit_hub::upload::clean_name`): letters, digits and `_ . -`, starting with a
 /// letter, a digit or `_`, no `..`, at most 120 bytes; nothing of a path.
 fn plain_asset_name(name: &str) -> bool {
     !name.is_empty()

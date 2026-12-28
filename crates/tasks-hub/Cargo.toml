@@ -44,7 +44,6 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 # the location of the machine).
 netdev = { version = "0.48.1", default-features = false, features = ["gateway"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
-futures-core = "0.3"
 # The stable line of notify; 9.0 is a release candidate (concept 7.1, 13.14).
 notify = { version = "8.2", default-features = false }
 # The scheduler of meeting notices and reminders at a time of day (src/schedule.rs): wall times of a zone to instants,

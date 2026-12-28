@@ -11,7 +11,7 @@
   import { translate, type Key } from '../lib/i18n';
   import type { PathNode, PathProgress, TaskTree } from '../lib/contract';
   import { markHidden } from '../lib/text';
-  import ChoiceMenu, { type Choice } from './ChoiceMenu.svelte';
+  import ChoiceMenu, { type Choice } from 'appkit-ui/ChoiceMenu.svelte';
   import PointLinks from './PointLinks.svelte';
   import {
     clickedState,

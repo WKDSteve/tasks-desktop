@@ -33,7 +33,7 @@
   import { saveBlob } from '../lib/exportDom';
   import { translate, type Key } from '../lib/i18n';
   import { PART_MS } from '../lib/recording';
-  import ChoiceMenu, { type Choice } from './ChoiceMenu.svelte';
+  import ChoiceMenu, { type Choice } from 'appkit-ui/ChoiceMenu.svelte';
   import Lazy from './Lazy.svelte';
   import RecordingState from './RecordingState.svelte';
   import type { BoardSaved } from '../lib/api';

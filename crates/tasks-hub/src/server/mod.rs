@@ -23,7 +23,6 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
@@ -35,7 +34,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
-use futures_core::Stream;
 use serde_json::json;
 use tokio::sync::{broadcast, mpsc};
 use tokio::task::JoinHandle;
@@ -284,7 +282,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         push.as_ref().map(|p| Arc::clone(&p.push)),
     )?;
     if let Some(dir) = &upload_dir {
-        self::upload::sweep_leftovers(dir);
+        appkit_hub::upload::sweep(dir);
     }
     let (vault, refresh) = match cfg.watch {
         Some(w) => (Some(w.vault), w.refresh),
@@ -573,7 +571,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         )
         .route(
             &r("upload"),
-            post(self::upload::upload).layer(DefaultBodyLimit::disable()),
+            post(self::upload::attach).layer(DefaultBodyLimit::disable()),
         )
         // A whiteboard of the page's drawing surface, saved with `board_save` (concept 7.8): the board and its preview
         // as texts, written to the upload folder by the hub.

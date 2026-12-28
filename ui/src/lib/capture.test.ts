@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { audioExt, audioFormat, captureBlocked, captureFailure, captureName, handOver, keepAfter, kindOf, kindOfFile, openCamera, openMicrophone, screenFrame, settled, SETTLE_FALLBACK_MS, SETTLE_FRAMES, SETTLE_MAX_MS, stopStream, videoFormat, type MediaEnv } from './capture';
+import { describe, expect, it } from 'vitest';
+import { audioExt, audioFormat, captureBlocked, captureFailure, captureName, handOver, keepAfter, kindOf, kindOfFile, openCamera, openMicrophone, videoFormat, type MediaEnv } from './capture';
 import attachBar from '../views/AttachBar.svelte?raw';
 
 const env = (over: Partial<MediaEnv> = {}): MediaEnv => ({
@@ -127,17 +127,6 @@ describe('a screenshot without a screen', () => {
   });
 });
 
-describe('stopStream', () => {
-  it('ends every track, and takes no stream for nothing to do', () => {
-    const stopped: string[] = [];
-    const stream = { getTracks: () => [{ stop: () => stopped.push('a') }, { stop: () => stopped.push('b') }] } as unknown as MediaStream;
-    stopStream(stream);
-    expect(stopped).toEqual(['a', 'b']);
-    stopStream(null);
-    stopStream(undefined);
-  });
-});
-
 const refused = (name: string): Error => Object.assign(new Error(name), { name });
 
 describe('openCamera', () => {
@@ -210,76 +199,8 @@ describe('keepAfter', () => {
   });
 });
 
-describe('settled (a screenshot waits until the browser\'s picker is gone)', () => {
-  afterEach(() => vi.useRealTimers());
-  /** A video double whose frames come when the test says so. */
-  function frames() {
-    const waiting: (() => void)[] = [];
-    const cancelled: number[] = [];
-    const video = {
-      requestVideoFrameCallback: (callback: () => void) => waiting.push(callback),
-      cancelVideoFrameCallback: (handle: number) => void cancelled.push(handle),
-    };
-    const show = () => waiting.shift()?.();
-    return { video, show, waiting, cancelled };
-  }
-  const state = (p: Promise<void>) => {
-    const s = { done: false };
-    void p.then(() => (s.done = true));
-    return s;
-  };
-
-  it('waits for the frames after the first one, then resolves', async () => {
-    vi.useFakeTimers();
-    const { video, show } = frames();
-    const s = state(settled(video));
-    for (let i = 1; i < SETTLE_FRAMES; i += 1) {
-      show();
-      await Promise.resolve();
-      expect(s.done).toBe(false);
-    }
-    show();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(s.done).toBe(true);
-  });
-
-  it('a screen that sends no frame is taken after the longest wait, and its callback is cancelled', async () => {
-    vi.useFakeTimers();
-    const { video, cancelled } = frames();
-    const s = state(settled(video));
-    await vi.advanceTimersByTimeAsync(SETTLE_MAX_MS - 1);
-    expect(s.done).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(s.done).toBe(true);
-    expect(cancelled).toHaveLength(1);
-  });
-
-  it('a browser without requestVideoFrameCallback waits a short fixed time', async () => {
-    vi.useFakeTimers();
-    const s = state(settled({}));
-    await vi.advanceTimersByTimeAsync(SETTLE_FALLBACK_MS - 1);
-    expect(s.done).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(s.done).toBe(true);
-  });
-
-  it('screenFrame takes the picture only once the shared screen has settled, never the first frame', async () => {
-    const order: string[] = [];
-    let release = () => {};
-    const video = {} as HTMLVideoElement;
-    const taken = screenFrame(video, {} as MediaStream, {
-      play: async () => void order.push('play'),
-      settle: () => new Promise<void>((resolve) => { order.push('settle'); release = resolve; }),
-      frame: async () => { order.push('frame'); return new Blob(['png']); },
-    });
-    await new Promise((r) => setTimeout(r, 10));
-    expect(order).toEqual(['play', 'settle']);
-    release();
-    await taken;
-    expect(order).toEqual(['play', 'settle', 'frame']);
-  });
-
-  it('the screenshot of the attach bar goes through screenFrame', () => {
+describe('a screenshot', () => {
+  it('of the attach bar goes through screenFrame of the kit, which waits until the picker of the browser is gone', () => {
     const source = attachBar;
     const shot = source.slice(source.indexOf('async function takeScreenshot'), source.indexOf('const videoChoices'));
     expect(shot).toContain('await screenFrame(video, shared)');

@@ -12,7 +12,7 @@
   import Info from 'appkit-ui/Info.svelte';
   import Blocks from 'appkit-ui/Blocks.svelte';
   import { hostOf, parseMarkdown } from 'appkit-ui/markdown';
-  import ChoiceMenu, { type Choice } from './ChoiceMenu.svelte';
+  import ChoiceMenu, { type Choice } from 'appkit-ui/ChoiceMenu.svelte';
   import AssetImg from './AssetImg.svelte';
   import ImageViewer from './ImageViewer.svelte';
   import ItemIcon from './ItemIcon.svelte';
