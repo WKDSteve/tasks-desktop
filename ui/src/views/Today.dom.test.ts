@@ -151,3 +151,45 @@ describe('the overview and the learning tasks', () => {
     expect(o.leftOut()?.textContent).toContain('2 Lern-Task(s) ausgelassen');
   });
 });
+
+describe('the tile of the plans', () => {
+  const row = (id: string, title: string, open: number, done: number) => ({
+    id,
+    title,
+    tasks: { open, done },
+    progress: done / (open + done),
+  });
+
+  it('names the open plans, the closest to their end first, and marks the almost done one', async () => {
+    const m = make({ token: 't' });
+    made = m;
+    m.hub.capabilities = [...(m.hub.capabilities ?? []), 'plan_compare'];
+    m.hub.compareRows = [row('pub/far', 'Far plan', 8, 2), row('pub/done', 'Done plan', 0, 5), row('pub/near', 'Near plan', 1, 19)];
+    m.hub.doc = {
+      ...snapshot([task('pub/need', { title: 'Last step', plan: 'pub/near', readiness: { state: 'ready' } as never })]),
+      plans: [{ id: 'pub/near', title: 'Near plan' }],
+      projects: [],
+      plan: {
+        summary: { tasks: 1, ready: 1, decision: 0, waiting: 0, stuck: 0, freed: 0, parked: 0 },
+        critical_path: { days: 0, path: [], unknown_effort: 0 },
+        stage_sizes: [],
+        cycles: [],
+        conflict_groups: [],
+        warnings: [],
+      },
+      estimate: { tasks: 1, days: 0, n_with_effort: 0, n_without_effort: 1, value: 0, n_with_value: 0, quick_wins: [], unestimated: [] },
+    } as unknown as Snapshot;
+    await m.app.start(null);
+    const target = document.createElement('div');
+    document.body.append(target);
+    mounted = mount(Today, { target, props: { app: m.app } });
+    const items = () => [...target.querySelectorAll('[data-tile="plans"] li[data-plan]')];
+    await vi.waitFor(() => expect(items().length).toBe(2));
+    expect(items().map((li) => li.getAttribute('data-plan'))).toEqual(['pub/near', 'pub/far']);
+    expect(items()[0]!.textContent).toContain('Last step');
+    expect(items()[0]!.textContent).toMatch(/Almost done|Fast fertig/);
+    expect(items()[1]!.textContent).not.toMatch(/Almost done|Fast fertig/);
+    items()[0]!.querySelector('button')!.click();
+    expect(m.app.planChoice).toBe('pub/near');
+  });
+});

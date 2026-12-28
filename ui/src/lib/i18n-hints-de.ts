@@ -268,6 +268,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.ui.today.remind': 'Tasks mit einer Erinnerung, die fällig ist.',
   'hint.ui.today.cdx': 'Bereite Tasks, die eine KI-Sitzung übernehmen könnte (ihr Actor ist cdx).',
   'hint.ui.today.review': 'Meetings, die vorbei und noch geplant oder ohne Ergebnis erledigt sind: Ergebnis eintragen, als erledigt markieren oder wegklicken.',
+  'hint.ui.today.plans': 'Die offenen Pläne, die dem Abschluss nächsten zuerst, mit ihren nächsten bereiten Tasks. Ab 90 % gilt ein Plan als fast fertig.',
   'hint.ui.list.search': 'Tasks über die Worte ihres Titels oder ihrer ID finden.',
   'hint.ui.list.areas': 'Nur die Tasks dieser Areas zeigen (die Ordner des Vaults).',
   'hint.ui.list.status': 'Nur die Tasks mit einem dieser Status zeigen.',

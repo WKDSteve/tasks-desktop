@@ -267,6 +267,7 @@ const hintsEn = {
   'hint.ui.today.remind': 'Tasks with a reminder that is due.',
   'hint.ui.today.cdx': 'Ready tasks an AI session could take (their actor is cdx).',
   'hint.ui.today.review': 'Meetings that are over and still planned, or done without a result: add the result, mark them done, or put them away.',
+  'hint.ui.today.plans': 'The plans still open, those closest to their end first, with their next ready tasks. From 90 % on a plan is marked almost done.',
   'hint.ui.list.search': 'Find tasks by the words of their title or id.',
   'hint.ui.list.areas': 'Show only the tasks of these areas (the folders of the vault).',
   'hint.ui.list.status': 'Show only the tasks with one of these statuses.',

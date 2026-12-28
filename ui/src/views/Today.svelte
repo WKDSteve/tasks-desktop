@@ -140,6 +140,8 @@
     });
   });
 
+  const hasPlans = $derived(app.can('plan_compare') && (app.snapshot?.plans?.length ?? 0) > 0);
+
   const visible = $derived(
     app.tileOrder.filter(
       (tile) =>
@@ -147,7 +149,8 @@
         (tile !== 'remind' || reminders.length > 0) &&
         (tile !== 'cdx' || cdx.length > 0) &&
         (tile !== 'parked' || (waits?.parked ?? 0) > 0) &&
-        (tile !== 'review' || app.review.length > 0),
+        (tile !== 'review' || app.review.length > 0) &&
+        (tile !== 'plans' || hasPlans),
     ),
   );
   const rank = (tile: OrderedTile) => app.tileOrder.indexOf(tile) + 1;
@@ -575,6 +578,17 @@
           <button type="button" class="hide" aria-label={t('today.hide')} title={t('today.hide')} onclick={() => app.hideTile('review')}>×</button>
         </header>
         <Lazy {app} load={() => import('./MeetingReview.svelte')} />
+      </section>
+    {/if}
+
+    {#if shown('plans') && hasPlans}
+      <section use:sizeable={sizeParams('plans')} data-tile="plans" style:order={rank('plans')} class:drop={over === 'plans'} ondragover={(e) => dragOver(e, 'plans')} ondragleave={() => (over = null)} ondrop={(e) => drop(e, 'plans')} class="card" aria-label={t('today.plans')}>
+        <header>
+          <h2 class="eyebrow" data-hint={t('hint.ui.today.plans')}>{t('today.plans')}</h2>
+          {@render handle('plans')}
+          <button type="button" class="hide" aria-label={t('today.hide')} title={t('today.hide')} onclick={() => app.hideTile('plans')}>×</button>
+        </header>
+        <Lazy {app} load={() => import('./PlanTile.svelte')} extra={{ open }} />
       </section>
     {/if}
   </div>

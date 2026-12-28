@@ -265,8 +265,8 @@ describe('the start page layout', () => {
     const p = profile({ 'tasks-desktop.tiles-hidden': '["next","nonsense","daily"]', 'tasks-desktop.tiles-order': '["waiting","next","remind","cdx"]' });
     const state = new TodayState(p.host);
     expect(state.hidden).toEqual(['next', 'daily']);
-    // Blocks that came after the order was kept (parked, review) are put at its end.
-    expect(state.order).toEqual(['waiting', 'next', 'remind', 'cdx', 'parked', 'review']);
+    // Blocks that came after the order was kept (parked, review, plans) are put at its end.
+    expect(state.order).toEqual(['waiting', 'next', 'remind', 'cdx', 'parked', 'review', 'plans']);
     expect(state.orderChanged).toBe(true);
   });
 

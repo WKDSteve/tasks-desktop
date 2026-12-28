@@ -526,6 +526,12 @@ export class FakeHub {
   graphError: ApiError | null = null;
   /** Questions of the graph that wait for these promises, in the order asked. */
   graphHold: Promise<void>[] = [];
+  /** What `plan_compare` answers. */
+  compareRows: unknown[] = [];
+  async planCompare() {
+    return { plans: this.compareRows } as never;
+  }
+
   async planFor(id: string, direction: 'needs' | 'unlocks') {
     this.graphs.push({ id, direction });
     const held = this.graphHold.shift();
