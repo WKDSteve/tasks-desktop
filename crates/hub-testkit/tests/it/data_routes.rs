@@ -312,6 +312,16 @@ async fn reports_and_report_pass_their_parameters_on() {
     assert_eq!(doc["kind"], "tasks.reports", "{doc}");
     assert_eq!(doc["area"], "alpha.nvim", "{doc}");
     assert_eq!(doc["report_kind"], "reference", "{doc}");
+    // the words of a person arrive percent-encoded and are decoded, the other values stay as they are
+    let r = get(
+        &h,
+        "/api/tasks/reports?kind=report&search=%C3%9Cber%20a%2Bb%26c",
+        &[],
+    )
+    .await;
+    assert_eq!(r.status, 200, "{r:?}");
+    let doc: Value = serde_json::from_str(&r.body).unwrap();
+    assert_eq!(doc["search"], "Über a+b&c", "{doc}");
     for id in ["alpha.nvim/2026-01-10_spike", "alpha.nvim/ref/status"] {
         let r = get(&h, &format!("/api/tasks/report?id={id}"), &[]).await;
         assert_eq!(r.status, 200, "{id}: {r:?}");
@@ -739,6 +749,13 @@ async fn queries_that_are_not_plain_are_refused_before_the_engine() {
         "/api/tasks/reports?x=1",
         "/api/tasks/reports?area=..",
         "/api/tasks/reports?kind=memo",
+        "/api/tasks/reports?search=",
+        "/api/tasks/reports?search=%20",
+        "/api/tasks/reports?search=a%0Ab",
+        "/api/tasks/reports?search=%zz",
+        "/api/tasks/reports?search=%2",
+        "/api/tasks/reports?search=%FF",
+        "/api/tasks/reports?search=a&search=b",
         "/api/tasks/report",
         "/api/tasks/report?id=ALL",
         "/api/tasks/report?id=ALL/../x",

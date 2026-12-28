@@ -220,6 +220,19 @@ export type Snapshot = Head & {
     done_in?: string;
   }[];
   /**
+   * Conflict copies a sync service made of files this snapshot lists (tasks, plans, projects, meetings, finished tasks), by `file`, at most 100 (capability `snapshot_sync_conflicts`); left out when there is none. A copy is no task and is not among them; `check` looks at every file of the vault and says what to do. Paths are relative to the vault.
+   *
+   * @maxItems 100
+   */
+  sync_conflicts?: {
+    file: string;
+    original: string;
+    /**
+     * False: the file the copy was made of is gone.
+     */
+    original_there: boolean;
+  }[];
+  /**
    * Task files in `ROADMAP/tasks` that are not open work: a finished task left there, a status nobody knows.
    */
   unlisted: {
@@ -3945,6 +3958,10 @@ export interface TaskEntry {
    */
   links?: string[];
   /**
+   * Files in the folder of a sync service, `<service>:<path>` with `/` between the names; each device resolves them against its own folder. Only when the task names some. Capability `cloud_refs`.
+   */
+  cloud_refs?: string[];
+  /**
    * Places in code the task is about (capability `code_places`), each `[<repo>:]<repo-relative path>[#<name>]`: the id of a docmap node and the declared name of a function in it, no line number. Without `<repo>` the repo of the task's area (the repo named like the area). `<repo>:` alone is the root of a repo. Only when the task names any; a place that breaks a rule is the task's `bad-code` problem and is left out.
    *
    * @maxItems 50
@@ -5218,6 +5235,12 @@ export interface ReportEntry {
    * A calendar day, YYYY-MM-DD.
    */
   date?: string;
+  /**
+   * `tags:` of the frontmatter; only when there are any (capability `reports_filter`). Untrusted text.
+   *
+   * @minItems 1
+   */
+  tags?: [string, ...string[]];
   /**
    * The file, relative to the vault.
    */

@@ -552,3 +552,30 @@ test('Reports: under a document stand the reports and the open tasks that name i
     removeFile(task);
   }
 });
+
+test('Reference works: the search finds words of the text, and a tag narrows the list', async ({ page }) => {
+  write();
+  writeFileSync(
+    join(references(), `${STATUS}.md`),
+    '---\ntags: [e2e-rep-tag]\n---\n# E2e rep status\n\nStand 2026-11-20\n\nThe quokkaword stands only in this text, next to a Löffel-quokka&co.\n',
+  );
+  const problems = await pair(page, '/#view=references');
+  const row = page.locator(`[data-report="lib.nvim/ref/${STATUS}"]`);
+  await expect(row).toBeVisible();
+  await expect(row.locator('[data-report-tags]')).toHaveText('#e2e-rep-tag');
+  const search = page.locator('[data-reports-search]');
+  // two words in another order, an umlaut and a sign the address must encode: only the engine finds them in the text
+  await search.fill('Löffel-quokka&co quokkaword');
+  await expect(row).toBeVisible();
+  await expect(page.locator('[data-report]')).toHaveCount(1);
+  await search.fill('quokkaword');
+  await expect(row).toBeVisible();
+  await expect(page.locator('[data-report]')).toHaveCount(1);
+  await search.fill('quokkaword nowhere-e2e-rep');
+  await expect(page.locator('[data-reports-empty]')).toBeVisible();
+  await search.fill('');
+  await page.locator('[data-reports-tag]').selectOption('e2e-rep-tag');
+  await expect(page.locator('[data-report]')).toHaveCount(1);
+  await expectAccessible(page, 'reference works filtered by a tag');
+  expect(problems).toEqual([]);
+});

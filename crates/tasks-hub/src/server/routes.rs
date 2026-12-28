@@ -1855,18 +1855,32 @@ pub(super) async fn machines(State(st): State<Arc<Shared>>, RawQuery(query): Raw
     }
 }
 
-/// `GET /api/tasks/reports?area=&kind=`: the reports and reference works of the vault or an area, by area and newest
-/// first (capability `reports`). A phone gets those of the released areas, cut (`device_cut::reports`).
+/// `GET /api/tasks/reports?area=&kind=&search=`: the reports and reference works of the vault or an area, by area and newest
+/// first (capability `reports`). `search` (capability `reports_filter`) keeps the documents whose title, tags or text hold every
+/// word; it is for the PC: a phone gets the list without it, those of the released areas, cut (`device_cut::reports`).
 pub(super) async fn reports(
     State(st): State<Arc<Shared>>,
     caller: Option<axum::Extension<Caller>>,
     RawQuery(query): RawQuery,
 ) -> Response {
     let device = is_device(caller.as_deref());
-    let params = match parse_query(query.as_deref(), &["area", "kind"]) {
+    // `search` is words of a person, percent-encoded; the other values are plain text (`parse_query`).
+    let (rest, search) = match split_search(query.as_deref()) {
+        Ok(split) => split,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
+    };
+    let params = match parse_query(rest.as_deref(), &["area", "kind"]) {
         Ok(p) => p,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
     };
+    // The words search the whole text, of which a phone is only shown a cut: whether a word is in it would tell more.
+    if device && search.is_some() {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_query",
+            "search is not served to a phone",
+        );
+    }
     if let Some(area) = params.get("area")
         && crate::config::valid_area_name(area).is_err()
     {
@@ -1896,6 +1910,9 @@ pub(super) async fn reports(
             request.insert(key.to_owned(), json!(value));
         }
     }
+    if let Some(search) = search {
+        request.insert("search".to_owned(), json!(search));
+    }
     let request = serde_json::Value::Object(request);
     match ask_as(&st, device, Calls::Reports, Some(&request)).await {
         Ok(reply) if device => {
@@ -1906,6 +1923,49 @@ pub(super) async fn reports(
         Ok(reply) => json_response(StatusCode::OK, reply.text, None),
         Err(response) => response,
     }
+}
+
+/// The query without its `search` part, and the words of that part decoded: one line of UTF-8, not empty, at most 200
+/// characters.
+fn split_search(query: Option<&str>) -> Result<(Option<String>, Option<String>), &'static str> {
+    const BAD: &str = "search is at most 200 characters of one line";
+    let mut rest = Vec::new();
+    let mut search = None;
+    for part in query.into_iter().flat_map(|q| q.split('&')) {
+        match part.strip_prefix("search=") {
+            Some(_) if search.is_some() => return Err("a query parameter is given twice"),
+            Some(raw) => {
+                let words = decoded_words(raw).ok_or(BAD)?;
+                if words.trim().is_empty()
+                    || words.chars().count() > 200
+                    || words.chars().any(char::is_control)
+                {
+                    return Err(BAD);
+                }
+                search = Some(words);
+            }
+            None => rest.push(part),
+        }
+    }
+    let rest = rest.join("&");
+    Ok(((!rest.is_empty()).then_some(rest), search))
+}
+
+/// Strict percent-decoding: every `%` has its two hex digits, the bytes are UTF-8.
+fn decoded_words(raw: &str) -> Option<String> {
+    let mut out = Vec::with_capacity(raw.len());
+    let mut bytes = raw.bytes();
+    while let Some(b) = bytes.next() {
+        if b == b'%' {
+            let hex = |b: u8| char::from(b).to_digit(16);
+            let high = hex(bytes.next()?)?;
+            let low = hex(bytes.next()?)?;
+            out.push(u8::try_from(high * 16 + low).ok()?);
+        } else {
+            out.push(b);
+        }
+    }
+    String::from_utf8(out).ok()
 }
 
 /// Whether `id` can be the id of a report: `<area>/<name>` (a reference work `<area>/ref/<name>`), the area a name of the

@@ -1198,6 +1198,11 @@ async fn a_phone_reads_the_reports_of_released_areas_without_the_references_it_m
     );
     assert_eq!(doc["partial"], true, "{doc}");
     assert_eq!(tells_secret(&doc), None, "{doc}");
+    // Whether a word is in the text a phone does not see in full would tell more than its cut: no search for a phone.
+    let (status, doc) = r
+        .send("GET", "/api/tasks/reports?search=spike", &phone, "")
+        .await;
+    assert_eq!(status, 400, "{doc}");
 
     let (status, doc) = r
         .send("GET", "/api/tasks/report?id=alpha.nvim/r1", &phone, "")

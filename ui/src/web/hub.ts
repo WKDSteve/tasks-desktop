@@ -797,6 +797,28 @@ export function timeStatsQuery(query: string): Record<string, unknown> | string 
 }
 
 /** A query of plain pairs, or the reason it is not (`parse_query` of appkit-hub). */
+/** The query without its `search` part, and the words of that part decoded (`split_search` of the hub): one line, not
+ * empty, at most 200 characters. A string says why it is refused. */
+export function splitSearch(query: string): { rest: string; search?: string } | string {
+  const bad = 'search is at most 200 characters of one line';
+  const rest: string[] = [];
+  let search: string | undefined;
+  for (const part of query === '' ? [] : query.split('&')) {
+    if (!part.startsWith('search=')) {
+      rest.push(part);
+      continue;
+    }
+    if (search !== undefined) return 'a query parameter is given twice';
+    try {
+      search = decodeURIComponent(part.slice('search='.length));
+    } catch {
+      return bad;
+    }
+    if (search.trim() === '' || [...search].length > 200 || /\p{Cc}/u.test(search)) return bad;
+  }
+  return { rest: rest.join('&'), ...(search !== undefined ? { search } : {}) };
+}
+
 export function parseQuery(query: string, allowed: readonly string[]): Map<string, string> | string {
   const out = new Map<string, string>();
   if (query === '') return out;
@@ -1268,7 +1290,11 @@ export function createWebHub(deps: HubDeps): WebHub {
       }
       case 'reports': {
         // the reports and reference works (capability `reports`), judged as the hub judges the query
-        const q = parseQuery(query, ['area', 'kind']);
+        // `search` is words of a person, percent-encoded; the other values are plain text, as in the hub
+        const split = splitSearch(query);
+        if (typeof split === 'string') return errorBody(400, 'bad_query', split);
+        const { rest, search } = split;
+        const q = parseQuery(rest, ['area', 'kind']);
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);
         const area = q.get('area');
         if (area !== undefined && !validAreaName(area)) return errorBody(400, 'bad_query', 'area is not a name');
@@ -1276,7 +1302,11 @@ export function createWebHub(deps: HubDeps): WebHub {
         if (kind !== undefined && kind !== 'report' && kind !== 'reference') {
           return errorBody(400, 'bad_query', 'kind is report or reference');
         }
-        return passOn('reports', { ...(area !== undefined ? { area } : {}), ...(kind !== undefined ? { kind } : {}) });
+        return passOn('reports', {
+          ...(area !== undefined ? { area } : {}),
+          ...(kind !== undefined ? { kind } : {}),
+          ...(search !== undefined ? { search } : {}),
+        });
       }
       case 'report': {
         // one report or reference work: `<area>/<name>` or `<area>/ref/<name>` (`valid_report_id` of the hub)

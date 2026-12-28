@@ -636,7 +636,9 @@ print stay in View. The palette (Ctrl+K) has "Go to ..." for each of them ("Go t
 The tab **Documents** of the menu bar (before Learning plans; there only when the engine serves `reports` and `report`)
 holds two views: **Reports** (`#view=reports`: the files below `ROADMAP/reports/` of each area, written once for an
 occasion) and **Reference works** (`#view=references`: those below `ROADMAP/nachschlagewerke/`, kept current, with the
-day of their `Stand` line). Each lists its documents by area, newest first, with a filter by words, area and month; a
+day of their `Stand` line). Each lists its documents by area, newest first, with a filter by words, tag (`tags:` of the
+frontmatter), area and month; the words are looked for in title, id and tags at once and, a moment later, in the text too
+(by the engine, capability `reports_filter`; not for a phone). A
 click reads one beside the list (`&report=<id>` in the link, so a document can be bookmarked and opened in a new tab).
 The engine says which references of the text lead somewhere: a task (`lib.nvim/alpha`), another report or reference work,
 a file in a folder beside the report, a rule of the rules-vault (`ABC-12`, when the engine finds it there once) and a

@@ -13,6 +13,7 @@ import {
   reportFileQuery,
   reportFileShape,
   reportNames,
+  splitSearch,
 } from '../src/web/hub.ts';
 import { cutAtCharacter, readFileAt } from 'appkit-web/folder-files';
 import { fakeDisk } from './fake-folder.mjs';
@@ -178,5 +179,13 @@ test('cutAtCharacter drops only a character the cut split', () => {
   ];
   for (const [input, want] of cases) {
     assert.deepEqual([...cutAtCharacter(new Uint8Array(input))], want, JSON.stringify(input));
+  }
+});
+
+test('the words of a search are decoded, the other query parts left as they are, as the Rust hub does', () => {
+  assert.deepEqual(splitSearch('kind=report&search=%C3%9Cber%20a%2Bb%26c'), { rest: 'kind=report', search: 'Über a+b&c' });
+  assert.deepEqual(splitSearch(''), { rest: '' });
+  for (const bad of ['search=', 'search=%20', 'search=a%0Ab', 'search=%zz', 'search=%FF', 'search=a&search=b', `search=${'a'.repeat(201)}`]) {
+    assert.equal(typeof splitSearch(bad), 'string', bad);
   }
 });

@@ -410,6 +410,9 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             if let Some(kind) = params.get("kind") {
                 doc["report_kind"] = kind.clone();
             }
+            if let Some(search) = params.get("search") {
+                doc["search"] = search.clone();
+            }
             doc["items"] = json!([
                 { "id": "alpha.nvim/2026-01-10_spike", "area": "alpha.nvim", "kind": "report", "title": "Spike",
                   "date": "2026-01-10", "file": "alpha.nvim/ROADMAP/reports/2026-01-10_spike.md", "files": [] },

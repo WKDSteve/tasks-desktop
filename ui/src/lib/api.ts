@@ -1592,7 +1592,7 @@ export class Hub extends HubClient<Snapshot> {
   }
 
   /** The reports or reference works of the vault or an area, by area and newest first (`tasks.reports`). */
-  reports(query: { area?: string; kind?: 'report' | 'reference' } = {}, signal?: AbortSignal): Promise<Reports> {
+  reports(query: { area?: string; kind?: 'report' | 'reference'; search?: string } = {}, signal?: AbortSignal): Promise<Reports> {
     return this.json<Reports>(this.listPath('reports', query), signal ? { signal } : undefined);
   }
 

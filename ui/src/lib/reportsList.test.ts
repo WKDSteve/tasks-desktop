@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReportEntry } from './contract';
-import { filterReports, NO_REPORT_FILTER, plainTitle, reportChoices } from './reportsList';
+import { filterReports, NO_REPORT_FILTER, plainTitle, reportChoices, searchWords } from './reportsList';
 
 const entry = (id: string, title: string, date?: string): ReportEntry =>
   ({ id, area: id.split('/')[0]!, kind: 'report', title, file: `${id}.md`, files: [], ...(date ? { date } : {}) }) as ReportEntry;
@@ -36,6 +36,31 @@ describe('the list of the documents', () => {
   });
 
   it('offers the areas by name and the months newest first; a document without a day is in none', () => {
-    expect(reportChoices(ITEMS)).toEqual({ areas: ['ALL', 'takt'], months: ['2026-11', '2026-10'] });
+    expect(reportChoices(ITEMS)).toEqual({ areas: ['ALL', 'takt'], months: ['2026-11', '2026-10'], tags: [] });
+  });
+
+  it('offers the tags by name, filters by one and finds a word of a tag', () => {
+    const tagged = [
+      { ...ITEMS[0]!, tags: ['video', 'notes'] as [string, ...string[]] },
+      { ...ITEMS[1]!, tags: ['audio'] as [string] },
+      ITEMS[2]!,
+    ];
+    expect(reportChoices(tagged).tags).toEqual(['audio', 'notes', 'video']);
+    expect(filterReports(tagged, { ...NO_REPORT_FILTER, tag: 'video' }).map((r) => r.id)).toEqual(['ALL/2026-11-27_katalog']);
+    expect(filterReports(tagged, { ...NO_REPORT_FILTER, text: 'audio' }).map((r) => r.id)).toEqual(['ALL/2026-10-30_analyse']);
+  });
+
+  it('lets a document through the words when the engine found them in its text, the other filters still apply', () => {
+    const found = new Set(['takt/2026-11-17_spike']);
+    expect(filterReports(ITEMS, { ...NO_REPORT_FILTER, text: 'nowhere' }, found).map((r) => r.id)).toEqual([
+      'takt/2026-11-17_spike',
+    ]);
+    expect(filterReports(ITEMS, { ...NO_REPORT_FILTER, text: 'nowhere', area: 'ALL' }, found)).toEqual([]);
+  });
+
+  it('asks the engine for one line of at most 200 characters, or nothing', () => {
+    expect(searchWords('  two\twords\n')).toBe('two words');
+    expect(searchWords('   ')).toBe('');
+    expect([...searchWords('ü'.repeat(300))]).toHaveLength(200);
   });
 });

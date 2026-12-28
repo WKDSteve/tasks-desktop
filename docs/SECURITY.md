@@ -1686,7 +1686,9 @@ Two data routes behind a session. A paired phone (`MOB-02`, released at `read`, 
 them cut (`device_cut::reports`, `device_cut::report`): the list holds only the reports and reference works of a `public`
 or `internal` area, each with its id, area, kind, title and day, no path and no files, and says only that a folder
 could not be read (`partial`), not which. One report of another area, or a list asked for such an area, is `404` before
-the engine is asked. The engine's table of references names ids of every area and says of each that it exists: of it a
+the engine is asked. The search in the texts (`search=`, percent-encoded, one line of at most 200 characters, the only
+query value of this route that is decoded) is for the PC: a phone that sends it is refused, because whether a word is in
+a text it is only shown cut would tell more than the cut does. The engine's table of references names ids of every area and says of each that it exists: of it a
 phone gets the tasks and reports of released areas, nothing else (no file, no rule, no commit). The text is given as it
 is, like the text of a task: what somebody wrote there about another area is in it. The files of a report and the rules
 stay on the PC. Tested in `devices.rs`,

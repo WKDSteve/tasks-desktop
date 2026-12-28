@@ -3376,8 +3376,8 @@ export class App {
   }
 
   /** The reports or reference works of the vault, by area and newest first (`tasks.reports`). */
-  readReports(kind: 'report' | 'reference', signal?: AbortSignal): Promise<Reports> {
-    return this.env.hub.reports({ kind }, signal);
+  readReports(kind: 'report' | 'reference', signal?: AbortSignal, search?: string): Promise<Reports> {
+    return this.env.hub.reports(search ? { kind, search } : { kind }, signal);
   }
 
   /** One report or reference work with its text and the table of its references (`tasks.report`). */

@@ -1340,11 +1340,19 @@ export class FakeHub {
   /** The reports and reference works the double lists, and the text and references each one is read with. */
   reportItems: ReportEntry[] = [];
   reportDocs = new Map<string, { text: string; refs: ReportDocument['refs'] }>();
-  reportQueries: { area?: string; kind?: string }[] = [];
+  reportQueries: { area?: string; kind?: string; search?: string }[] = [];
   reportReads: string[] = [];
-  async reports(query: { area?: string; kind?: 'report' | 'reference' } = {}): Promise<Reports> {
+  async reports(query: { area?: string; kind?: 'report' | 'reference'; search?: string } = {}): Promise<Reports> {
     this.reportQueries.push({ ...query });
-    const items = this.reportItems.filter((r) => (query.area === undefined || r.area === query.area) && (query.kind === undefined || r.kind === query.kind));
+    // as the engine: every word of `search` in the title, the tags or the text
+    const words = (query.search ?? '').toLowerCase().split(/\s+/).filter((w) => w !== '');
+    const holds = (r: ReportEntry): boolean => {
+      const hay = `${r.title}\n${(r.tags ?? []).join('\n')}\n${this.reportDocs.get(r.id)?.text ?? ''}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    };
+    const items = this.reportItems.filter(
+      (r) => (query.area === undefined || r.area === query.area) && (query.kind === undefined || r.kind === query.kind) && holds(r),
+    );
     return { kind: 'tasks.reports', items, incomplete: [] } as unknown as Reports;
   }
   namedBy = new Map<string, ReportNamedByDocument['items']>();

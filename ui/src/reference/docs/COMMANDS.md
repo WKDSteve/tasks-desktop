@@ -245,7 +245,6 @@ window.
 | `q` (normal) / `<C-q>` | cancel -- nothing is created |
 | `g?` | help in a float that stays until `q` / `<Esc>` or until you leave it |
 | `<C-e>` (normal) | pick the icon with emojis.nvim (soft dependency) into the `Icon:` line |
-| `g?` | help |
 
 The tick is cascade.nvim's checkbox toggle (`require("cascade").toggle_checkbox`) when that
 plugin is installed (a soft dependency, wrapped in `pcall`), with the result normalised to
@@ -385,9 +384,10 @@ changed (an identical value rewrites nothing). Settable: `title status waits_for
 category scope severity value actor model summary blocked_by after order plan phase refs rules done_in commits created remind due start repeat repeat_from repeat_after repeat_step`. A value may contain spaces
 (`title=Fix the thing status=doing`: a word that does not start with a known `key=`
 continues the value before it); an empty value removes the key (`kind=`). `status=done` is
-refused: finishing moves the file, see `task done`. A *finished* task takes `remind=` only (a date, or `+7d` / `+2w` from today;
-an empty value takes the reminder away) and nothing else: the startup line names the finished tasks whose reminder is due, so
-there is a way to clear it. A buffer showing the file is reloaded when it has no unsaved changes.
+refused: finishing moves the file, see `task done`. A *finished* task takes bookkeeping keys only: `remind remind_at remind_to ci commits refs tags worked_on
+finished_on` (`remind=` takes a date, or `+7d` / `+2w` from today; an empty value takes a key away). The startup line
+names the finished tasks whose reminder is due, so there is a way to clear it; `commits=` takes a fix that came after
+`done`. A buffer showing the file is reloaded when it has no unsaved changes.
 
 `waits_for=<key>` says **why a task is parked**: something outside is missing (a machine, a licence, somebody else's
 decision). The key is one word of your own (lower-case letters, digits and `-`, at most 40 characters; `none` is
@@ -419,7 +419,7 @@ no `links`; a `links` given to `setup()` (also `"plain"`) wins.
 plan or project file (and no open task of that id) changes the frontmatter of that file, the same as `path_set`,
 `plan_set` and `project_set` of the write door (`plans.SET_KEYS`): a path takes `title`, `status` (`planning`,
 `doing`, `parked`; finished with `path_close`), `areas`, `target`, `project`, `links`, `icon`, `cover` and `tags`; a
-plan also `phase_order`, `gate`, `phase`; a project `phase_order` and `gate`. Lists are written with commas
+plan also `phase_order`, `gate`, `phase`, `milestone` (`none`: no milestone when it is finished); a project `phase_order` and `gate`. Lists are written with commas
 (`areas=a,b`, `tags=not-on-workstation`), an empty value removes a key (not `title`, `status`). A change that would
 leave the file wrong (a project that is none, an unknown status) is refused (exit 2) and nothing is written.
 
@@ -727,6 +727,13 @@ light and dark pages. A plain path becomes its folder form, as with `attach`. It
 (25 %, 50 %, 75 %, path finished); the section itself is not touched. A picture of your own goes there with
 `attach <id> <file> --kind=badge`.
 
+A path names what it teaches in its frontmatter (`topics: [caching, resilienz]`); the words of a vault stand in
+`<vault>/topics.json` (a JSON list, its order is the order of the map), and `check` names an unknown one
+(`path-unknown-topic`). `tasks topics [--format=json]` lists per topic the paths and their progress and marks a topic
+without a path as a gap, `tasks paths --topic=<word>` lists the paths of one, and `tasks topics
+--write=<area>/<project>` renders the map between the lines `<!-- GENERATED:topics start -->` and
+`<!-- GENERATED:topics end -->` of a project (every other byte stays).
+
 Headless `path <area>/<slug> [--format=text|json]` is the XP overview of a path while it is planned (`path_stats`):
 
 ```
@@ -753,6 +760,14 @@ points (`{optional}`) stand apart in a line `optional` and count in none of the 
 <id> --ack` does the same for the point a promoted task came from.
 
 `path <area>/<slug> --machine=private|workstation|wsl|env` lists only what may be practised on that machine (`todo` lines, `hidden N` for the points of other machines; `env` reads `NVIM_MACHINE_ROLE`; `all` shows every point). Without `--machine` the text output filters by the role in `NVIM_MACHINE_ROLE` (empty/`default`: `private`, which has `wsl` too; an unknown value filters nothing and prints a `note` line); `--format=json` and `--schedule` stay whole. `{safety}` points (`safety` lines) always come first. See [ENGINE.md](ENGINE.md#machine-and-safety-marks).
+
+`path <area>/<slug> --verify` proves the `{check}` points with commands. The command is the first code span of the note
+line that starts with `Prüfung:` or `Check:`. Without `--yes` or `--point=<key>` the commands are only printed and nothing
+runs (exit 1): read them first, they run with your rights. They run in bash (Git Bash on Windows) in the current directory
+or `--cwd=<dir>`, for at most 30 s (the whole process tree is ended then), and only exit status 0 counts. Nothing is
+ticked without `--write`, which sets the point to learned and notes date and command. A point under `{safety}`, or with a
+`{machine=…}` mark that cannot be read, is never run; on the workstation (or where the machine role is unclear) nothing
+runs without `--on-workstation`, and then only what the workstation may run. `--dry-run` only prints.
 
 `path <area>/<slug> --schedule` prints the table of `## Zeitplan` made from the tree, for a path with a fixed rhythm:
 each point (one level below a stage, or a stage itself) with planned hours `{h=8}` or `{h=8-10}` is a row, with the
@@ -1236,6 +1251,13 @@ with `--commit [--commit-message=<text>]` commit those files at once (default me
 `new: lib.nvim Fix the parser` or `reopen: lib.nvim/fix-parser`). A run that fails (exit 1 or 2) neither lists nor
 commits; `--commit-message` without `--commit` is exit 2.
 
+A file the command wrote that git ignores (`.gitignore`, `info/exclude`) is never passed over: with `--commit` nothing
+is committed, exit 1, the message names the files and the files are kept as written; `commit-paths` lists the whole
+write (`tasks commit` refuses it until the rule is gone, so a move never lands half). Without `--commit` the same is a
+`warn:` line. A `.md` file that was ignored before and only changed or moved along beside a write git does take is a
+`warn:` and the rest is committed; an ignored attachment that stays ignored is not mentioned. `tasks commit` refuses an
+ignored file named by itself and warns about an ignored `.md` file below a named folder.
+
 Rule R6, after a confirmation (`--yes` skips it): `status: done`, `done_in`, `commits`; the file moves
 to `Backlog/FEATURES/` (`feature`, `idea`, `research`) or `Backlog/TASKS/` (`task`, `bug`, no
 kind) as `YYYY-MM-DD_<slug>.md`; its row goes on top of that section of `Backlog/README.md`;
@@ -1601,6 +1623,12 @@ somewhere, one line `ref <kind> <target>` each (`tasks.report`). `tasks report-n
 tasks, behind the open ones (`tasks.report_named_by`). `tasks rule <ID> [--format=json]` shows a rule the
 reports name (`ABC-12`): its id, ruleset and title, then its text (`tasks.rule`), read from the rules-vault the setting
 `reports.rules_vault` or `$RULES_VAULT` names (`<rules-vault>/rulesets/<ruleset>/_rules/<FAMILY>/<ID>.md`).
+
+A **note** is a reference work (`<area>/ROADMAP/nachschlagewerke/<topic>.md`; what spans areas goes to `ALL`) with a
+`Stand <day>` line, a `## Änderungslog` and optional `tags:`. `tasks note-new <area> --title=<text> [--tags=a,b]
+[--slug=<slug>]` makes one and never overwrites, `tasks reports --tag=<tag> --search=<words>` finds it (every word, in
+title, tags and text), and `check` names a note without its head (`note-head`) or with a relative link that leads nowhere
+(`note-dead-link`).
 
 ### Headless: `contact` and `contacts`
 

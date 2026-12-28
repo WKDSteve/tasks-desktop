@@ -20,7 +20,14 @@
   import { DOC_VIEWS } from '../lib/docViews';
   import { translate, type Key } from '../lib/i18n';
   import { refsOf, type RefAction } from '../lib/reportRefs';
-  import { filterReports, NO_REPORT_FILTER, plainTitle, reportChoices, type ReportFilter } from '../lib/reportsList';
+  import {
+    filterReports,
+    NO_REPORT_FILTER,
+    plainTitle,
+    reportChoices,
+    searchWords,
+    type ReportFilter,
+  } from '../lib/reportsList';
   import { isReportsKey, reportsText, type ReportsKey } from '../lib/reportsTexts';
   import { markHidden } from '../lib/text';
   import ReportNamedBy from './ReportNamedBy.svelte';
@@ -64,8 +71,38 @@
     return () => abort.abort();
   });
 
+  // The documents the engine finds the words in (title, tags, text), asked a moment after the typing stops. Titles, ids
+  // and tags are filtered at once; an engine without the filter leaves it at that.
+  let inText = $state<ReadonlySet<string>>(new Set());
+  let searchFailed = $state(false);
+  const words = $derived(app.can('reports_filter') ? searchWords(filter.text) : '');
+  $effect(() => {
+    void app.snapshot?.rev;
+    const wanted = kind;
+    const asked = words;
+    // what was found for other words would let documents through that do not hold these
+    inText = new Set();
+    searchFailed = false;
+    if (asked === '') return;
+    const abort = new AbortController();
+    const timer = setTimeout(() => {
+      app
+        .readReports(wanted, abort.signal, asked)
+        .then((doc) => {
+          if (!abort.signal.aborted) inText = new Set(doc.items.map((r) => r.id));
+        })
+        .catch(() => {
+          if (!abort.signal.aborted) searchFailed = true;
+        });
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  });
+
   const choices = $derived(reportChoices(found));
-  const shown = $derived(filterReports(found, filter));
+  const shown = $derived(filterReports(found, filter, inText));
 
   // The document read: the one the place names (`app.reportChoice`), when it belongs to this view.
   let doc = $state<ReportDocument | null>(null);
@@ -202,6 +239,17 @@
         {#each choices.areas as area (area)}<option value={area}>{area}</option>{/each}
       </select>
     </label>
+    {#if choices.tags.length > 0 || filter.tag !== ''}
+      <label class="field" data-hint={t('reports.tag.hint')}>
+        <span>{t('reports.tag')}</span>
+        <select bind:value={filter.tag} data-reports-tag>
+          <option value="">{t('reports.tag.all')}</option>
+          <!-- the tag chosen stays a choice when the other list (reports, reference works) has no document with it -->
+          {#if filter.tag !== '' && !choices.tags.includes(filter.tag)}<option value={filter.tag}>{filter.tag}</option>{/if}
+          {#each choices.tags as tag (tag)}<option value={tag}>{markHidden(tag)}</option>{/each}
+        </select>
+      </label>
+    {/if}
     <label class="field" data-hint={t('reports.month.hint')}>
       <span>{t('reports.month')}</span>
       <select bind:value={filter.month} data-reports-month>
@@ -210,6 +258,8 @@
       </select>
     </label>
   </div>
+
+  {#if searchFailed}<p class="note" role="status" data-reports-search-failed>{t('reports.search.failed')}</p>{/if}
 
   <div class="split">
     <nav class="list" aria-label={t('reports.list')}>
@@ -235,6 +285,7 @@
               >
                 <span class="title">{markHidden(plainTitle(r.title))}</span>
                 <span class="meta">{r.date ?? t('reports.undated')} · {r.area}</span>
+                {#if r.tags?.length}<span class="meta" data-report-tags>{markHidden(r.tags.map((g) => `#${g}`).join(' '))}</span>{/if}
               </button>
             </li>
           {/each}

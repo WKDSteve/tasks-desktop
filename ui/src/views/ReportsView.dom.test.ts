@@ -129,6 +129,53 @@ describe('the tab Documents', () => {
     expect(rows(root)).toEqual([OLDER.id]);
   });
 
+  const type = (root: HTMLElement, text: string): void => {
+    const box = root.querySelector<HTMLInputElement>('[data-reports-search]')!;
+    box.value = text;
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+  };
+  const asked = async (): Promise<void> => {
+    await new Promise((r) => setTimeout(r, 300));
+    await settle();
+  };
+
+  it('finds words of the text through the engine, and of title and id without it', async () => {
+    const m = await boot();
+    m.hub.capabilities = ['reports', 'report', 'reports_filter'];
+    await m.app.start(null);
+    const root = await show(m, 'reports');
+    type(root, 'older text');
+    expect(rows(root)).toEqual([]);
+    await asked();
+    expect(m.hub.reportQueries.at(-1)).toEqual({ kind: 'report', search: 'older text' });
+    expect(rows(root)).toEqual([OLDER.id]);
+    // what was found for other words is gone at once
+    type(root, 'spike');
+    expect(rows(root)).toEqual([SPIKE.id]);
+  });
+
+  it('does not ask an engine without the filter', async () => {
+    const m = await boot();
+    const root = await show(m, 'reports');
+    type(root, 'older text');
+    await asked();
+    expect(m.hub.reportQueries.at(-1)).toEqual({ kind: 'report' });
+    expect(rows(root)).toEqual([]);
+  });
+
+  it('shows the tags of a document and filters by one', async () => {
+    const m = await boot();
+    m.hub.reportItems = [{ ...SPIKE, tags: ['video'] }, OTHER, OLDER, STATUS];
+    const root = await show(m, 'reports');
+    expect(root.querySelector('[data-report-tags]')?.textContent).toBe('#video');
+    const tag = root.querySelector<HTMLSelectElement>('[data-reports-tag]')!;
+    tag.value = 'video';
+    tag.dispatchEvent(new Event('change', { bubbles: true }));
+    flushSync();
+    expect(rows(root)).toEqual([SPIKE.id]);
+  });
+
   it('reads the document chosen, with the references the engine named as links and the rest as text', async () => {
     const m = await boot();
     const root = await show(m, 'reports');
