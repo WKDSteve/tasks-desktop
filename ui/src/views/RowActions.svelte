@@ -2,8 +2,11 @@
   // The actions at the end of a row of a list (lib/rowActions.ts): the ones the person chose, for this task. The bar
   // keeps its place in every row (nothing moves when the pointer goes over a row) and is drawn in the row under the
   // pointer, with the focus or selected, or in every row when that is switched on. The element around the row and the
-  // bar carries the class `row-host`.
+  // bar carries the class `row-host`. A narrow row of the list has no room for the bar: there a button *More*, always to
+  // be seen, opens the context menu of the row, which has the same actions.
+  import { contextTarget } from 'appkit-ui/contextmenu';
   import type { App } from '../lib/app.svelte';
+  import { taskTarget } from '../lib/context';
   import type { TaskEntry } from '../lib/contract';
   import { translate, type Key } from '../lib/i18n';
   import { claimClass } from '../lib/claims';
@@ -71,6 +74,14 @@
   const widthOf = (labels: readonly string[]): string => `min(7.5rem, ${Math.max(1, ...labels.map((l) => l.length))}ch + 2.4rem)`;
   const statusWidth = $derived(widthOf(statuses.map((choice) => labelOf(app.lang, 'status', choice))));
   const prioWidth = $derived(widthOf([...prios.map((prio) => `P${prio}`), ...(task.prio === undefined ? [t('rowact.no_prio')] : [])]));
+
+  // The bar that every row shows all the time stands below a narrow row and needs no button beside it.
+  const more = $derived(!(app.rowActions.always && offered.length > 0));
+  /** The context menu of the row, opened under the button as a right click there would. */
+  function openMenu(button: HTMLElement): void {
+    const box = button.getBoundingClientRect();
+    button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left, clientY: box.bottom }));
+  }
 
   // A page that is not served securely has no clipboard: the helper says so instead of throwing.
   async function copyId(): Promise<void> {
@@ -188,6 +199,17 @@
     {/each}
   </span>
 {/if}
+{#if more}
+  <button
+    type="button"
+    class="row-more"
+    data-row-more
+    aria-haspopup="menu"
+    aria-label={t('rowact.more', { id: task.id })}
+    use:contextTarget={taskTarget(task)}
+    onclick={(e) => openMenu(e.currentTarget)}><span aria-hidden="true">⋯</span></button
+  >
+{/if}
 
 <style>
   /* The bar lies over the end of its row (the marks of the row that is meant), on the ground of that row: it takes no
@@ -209,11 +231,24 @@
     background: var(--surface-2);
   }
   /* A row of the list that is narrow (a small window, the columns dragged wide) has no end to spare: its title is cut
-     already and the bar would lie on it. There the bar is not drawn; the context menu of the row has the same. The
-     rows that are a container say so themselves (`row-line`, TaskRow). */
+     already and the bar would lie on it. There the bar is not drawn and the button *More* stands beside the row. The rows
+     that are a container say so themselves (`row-line`, TaskRow). */
+  button.row-more {
+    display: none;
+  }
   @container row-line (max-width: 52rem) {
     .row-actions:not(.always) {
       display: none;
+    }
+    /* As wide as the head of the list keeps free for it (`.more-space`, ListView.svelte), at least 24 px each way. */
+    button.row-more {
+      display: block;
+      flex: none;
+      width: 2rem;
+      min-height: 2rem;
+      padding: 0;
+      border-color: transparent;
+      font-size: 1rem;
     }
   }
   /* Always shown: beside the marks, in the row (which gives the room), not over them. */
@@ -232,6 +267,15 @@
     .row-actions.always {
       flex: 1 0 100%;
       justify-content: flex-end;
+    }
+  }
+  /* A row that stacks (TaskRow.svelte, the same width) keeps its whole width for the title: the button stands at the end
+     of the marks, the last line, which leaves it its room. */
+  @container row-line (max-width: 36rem) {
+    button.row-more {
+      position: absolute;
+      right: 0;
+      bottom: 0;
     }
   }
   .row-actions.shown,

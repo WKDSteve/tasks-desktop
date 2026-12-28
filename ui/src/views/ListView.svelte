@@ -405,7 +405,7 @@
   >
     {#snippet lead()}<MarkAll {app} ids={openIds} what={t('bulk.shown')} column />{/snippet}
     <!-- The place the bar takes in a row where every row shows it, kept in the head too (never drawn, never reached). -->
-    {#snippet tail()}{#if app.rowActions.always && shown[0]}<span class="actions-space" aria-hidden="true" inert><RowActions {app} task={shown[0]} /></span>{/if}{/snippet}
+    {#snippet tail()}{#if app.rowActions.always && shown[0]}<span class="actions-space" aria-hidden="true" inert><RowActions {app} task={shown[0]} /></span>{:else}<span class="more-space" aria-hidden="true"></span>{/if}{/snippet}
   </ListColumnsHead>
   <div class="rows" class:zebra={app.zebra} data-areas={layout}>
     {#snippet row(task: TaskEntry, band: boolean)}
@@ -481,6 +481,11 @@
   @container list-head (max-width: 53.25rem) {
     .actions-space {
       display: none;
+    }
+    /* The button *More* of a narrow row (RowActions.svelte). */
+    .more-space {
+      flex: none;
+      width: 2rem;
     }
   }
   /* As high as the main area, and higher when its bars and a few rows do not fit in it (a short or narrow window, the

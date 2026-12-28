@@ -3,6 +3,7 @@
 // entry does goes through the same methods of `App` as the buttons and keys do (the engine judges, WEB-13).
 
 import { claimClass } from './claims';
+import { offeredRowActions } from './rowActions';
 import { metricOfFigure, metricOfTile } from './statsHistory';
 import { ContextRegistry, type ContextTarget } from 'appkit-ui/contextmenu';
 import type { MenuItem } from 'appkit-ui/menu';
@@ -163,6 +164,18 @@ export function createContextRegistry(app: App): ContextRegistry {
         disabled: app.locked,
         onselect: () => void app.toggleClaim(task.id),
       });
+    }
+    // What the bar at the end of a row does besides the choices below: a narrow row shows none and has this menu
+    // (RowActions.svelte), so each of them is here, whether or not the person put it in the bar.
+    if (env.selection.length <= 1) {
+      const caps = { move: app.can('move_area'), write: app.can('ops'), machine: app.machineActions, claim: app.canClaim };
+      for (const action of offeredRowActions({ shown: ['finish', 'move', 'editor'], always: false }, caps, task)) {
+        if (action === 'finish')
+          items.push({ kind: 'action', label: t('ctx.finish'), hint: t('hint.ui.detail.finish'), disabled: app.locked, onselect: () => void app.startFinish(task.id) });
+        else if (action === 'move')
+          items.push({ kind: 'action', label: t('drop.choose'), disabled: app.locked, onselect: () => app.chooseDropMove(task.id) });
+        else items.push({ kind: 'action', label: t('ctx.editor'), hint: t('hint.ui.detail.open_editor'), onselect: () => void app.openInEditor(task.id) });
+      }
     }
     // Handing it to an agent: only where the AI functions are offered, and for one task.
     if (app.aiFeatures && env.selection.length <= 1) {

@@ -246,3 +246,61 @@ test('the column names of a list stand over their columns where the actions of a
   expect(head!.length).toBe(4);
   head!.forEach((value, i) => expect(Math.abs(value - row![i]!), `head ${head} against row ${row}`).toBeLessThanOrEqual(4));
 });
+
+// Below 52rem the bar of a row is not drawn: what it does must stay to be seen, without a hover, a key to know or a long
+// press (tasks-desktop/zeilenaktionen-unter-52rem-sichtbares-mehr-statt).
+test('a narrow row has a button More with the actions of the bar, by mouse, finger and key', async ({ newContext, baseURL }) => {
+  const actions = ['Move to another area', 'Finish ...', 'Copy the id', 'P1', 'blocked'];
+  for (const hasTouch of [false, true]) {
+    const context = await newContext({ viewport: { width: 420, height: 800 }, hasTouch, locale: 'en-US', baseURL: baseURL! });
+    const page = await context.newPage();
+    const letGo = await listWithLinksHeld(page);
+    letGo();
+    const row = page.locator('.line').first();
+    const more = row.getByRole('button', { name: /^More for / });
+    // seen before anything is pointed at, and large enough for a finger
+    await expect(more).toBeVisible();
+    const box = (await more.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);
+    // beside the marks, not over them nor over the title
+    const clear = await row.evaluate((line) => {
+      const button = line.querySelector('[data-row-more]')!.getBoundingClientRect();
+      return [line.querySelector('.title')!, ...line.querySelectorAll('.meta .tag')].every((el) => {
+        const r = el.getBoundingClientRect();
+        return r.right <= button.left + 1 || r.left >= button.right || r.bottom <= button.top + 1 || r.top >= button.bottom;
+      });
+    });
+    expect(clear, 'the button lies over nothing').toBe(true);
+    expect(await row.evaluate((line) => line.scrollWidth - line.clientWidth)).toBeLessThanOrEqual(1);
+
+    const menu = page.getByRole('menu', { name: 'Context menu' });
+    const listed = async () => {
+      await expect(menu).toBeVisible();
+      for (const name of actions) await expect(menu.getByText(name, { exact: true })).toBeVisible();
+    };
+    if (hasTouch) await more.tap();
+    else await more.click();
+    await listed();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await page.keyboard.press('Enter');
+    await listed();
+    // an action of it works from there: the choice of the area opens
+    await menu.getByText('Move to another area', { exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await context.close();
+  }
+});
+
+test('a wide row has its bar and no button More; the names of the columns stand over them where it is', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const letGo = await listWithLinksHeld(page);
+  letGo();
+  await expect(page.locator('.line').first()).toBeVisible();
+  await expect(page.locator('[data-row-more]:visible')).toHaveCount(0);
+  await page.setViewportSize({ width: 700, height: 800 });
+  await expect(page.locator('.line [data-row-more]').first()).toBeVisible();
+  const right = (selector: string) => page.locator(selector).first().evaluate((el) => el.getBoundingClientRect().right);
+  expect(Math.abs((await right('.head .cols')) - (await right('button.row')))).toBeLessThanOrEqual(4);
+});

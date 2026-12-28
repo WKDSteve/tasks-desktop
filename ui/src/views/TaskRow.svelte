@@ -216,11 +216,12 @@
     min-width: 0;
     display: grid;
     /* The title keeps a width of its own: the tags wrap before they push it to nothing. The id and the marks take
-       the widths the head of the list was dragged to (--col-id, --col-meta), else these defaults. The marks have a
+       the widths the head of the list was dragged to (--col-id, --col-meta), else these defaults; an id dragged wider
+       than the row has room gives way before the title leaves the row. The marks have a
        width of their own too, not the width of what they hold, so that a mark that comes later (the links, `↔ n`) does
        not move the title: 18rem, at most 30 % of the row (a window of middle width keeps its titles), and less where
        the row has no room (the tags wrap; a narrow window does not scroll sideways). */
-    grid-template-columns: var(--col-id, minmax(8rem, 14rem)) minmax(6rem, 1fr) var(--col-meta, minmax(0, min(18rem, 30%)));
+    grid-template-columns: minmax(min(8rem, var(--col-id, 8rem)), var(--col-id, 14rem)) minmax(6rem, 1fr) var(--col-meta, minmax(0, min(18rem, 30%)));
     gap: 0.75rem;
     align-items: baseline;
     width: 100%;
@@ -323,6 +324,8 @@
     .meta {
       justify-content: flex-start;
       max-width: none;
+      /* the button *More* of the row (RowActions.svelte) */
+      padding-right: 2rem;
     }
   }
 </style>

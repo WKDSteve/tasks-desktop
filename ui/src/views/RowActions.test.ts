@@ -72,12 +72,16 @@ describe('the actions at the end of a row', () => {
     expect(html(claimOnly, { me: 'me@pc', claimedBy: 'cdx:other' })).toContain('aria-label="Claim pub/a"');
     expect(html(claimOnly, { me: 'me@pc', claimedBy: 'me@pc' })).toContain('aria-label="Release the claim on pub/a"');
     // Without the engine's claims there is nothing to offer.
-    expect(html(claimOnly, { caps: ['ops'] })).toBe('');
+    expect(html(claimOnly, { caps: ['ops'] })).not.toContain('row-actions');
   });
 
-  it('draws nothing where nothing is chosen or nothing can be done, and holds back what writes while the page is locked', () => {
-    expect(html({ shown: [], always: true })).toBe('');
-    expect(html({ shown: ['move', 'editor'], always: false }, { caps: [], machine: false })).toBe('');
+  it('draws no bar where nothing is chosen or nothing can be done, but the way to the menu, and holds back what writes while the page is locked', () => {
+    for (const out of [html({ shown: [], always: true }), html({ shown: ['move', 'editor'], always: false }, { caps: [], machine: false })]) {
+      expect(out).not.toContain('row-actions');
+      expect(out).toContain('aria-label="More for pub/a"');
+    }
+    // The bar that every narrow row shows below itself needs no button beside it.
+    expect(html({ shown: ['copy'], always: true })).not.toContain('More for');
     const locked = html({ shown: ['move', 'copy'], always: false }, { locked: true });
     expect(locked).toMatch(/data-row-action="move"[^>]*disabled/);
     expect(locked).not.toMatch(/data-row-action="copy"[^>]*disabled/);

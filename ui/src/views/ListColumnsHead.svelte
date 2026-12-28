@@ -185,7 +185,7 @@
     min-width: 0;
     display: grid;
     /* The same columns as the rows (TaskRow.svelte). */
-    grid-template-columns: var(--col-id, minmax(8rem, 14rem)) minmax(6rem, 1fr) var(--col-meta, minmax(0, min(18rem, 30%)));
+    grid-template-columns: minmax(min(8rem, var(--col-id, 8rem)), var(--col-id, 14rem)) minmax(6rem, 1fr) var(--col-meta, minmax(0, min(18rem, 30%)));
     gap: 0.75rem;
     padding: 0.25rem 0.6rem;
   }
