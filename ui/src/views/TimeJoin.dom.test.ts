@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // "Join the one before" and "up to the next one" in the form of a calendar entry (Stefan's wish of 2026-12-16): the
-// beginning at the end of the entry before, the end at the beginning of the next one, with no minute between. The
+// beginning a minute after the end of the entry before, the end a minute before the beginning of the next one. The
 // neighbours are the entries the page hands the form (the calendar's), or the day the form asks for when it got none.
 // A button with no neighbour is `aria-disabled` and a click does nothing; the reason is its hint. Every name is invented.
 import { flushSync, mount, tick, unmount } from 'svelte';
@@ -85,23 +85,23 @@ const press = (root: HTMLElement, name: string): void => {
 };
 
 describe('join the one before and up to the next one', () => {
-  it('sets the beginning to the end of the entry before and the end to the beginning of the next, with the entries handed over', async () => {
+  it('sets the beginning after the entry before and the end before the next one, with the entries handed over', async () => {
     const root = await form('11:00', '11:30', true);
     expect(made!.hub.timeQueries).toHaveLength(0);
     press(root, 'start-prev');
-    expect(field(root, 'start')).toBe('10:30');
+    expect(field(root, 'start')).toBe('10:31');
     // the length is kept like for a typed beginning: 11:00-11:30 was 30 min
-    expect(field(root, 'end')).toBe('11:00');
+    expect(field(root, 'end')).toBe('11:01');
     press(root, 'end-next');
-    expect(field(root, 'end')).toBe('12:00');
-    expect(field(root, 'start')).toBe('10:30');
+    expect(field(root, 'end')).toBe('11:59');
+    expect(field(root, 'start')).toBe('10:31');
   });
 
   it('asks for its day once when it was handed nothing', async () => {
     const root = await form('11:00', '11:30', false);
     expect(made!.hub.timeQueries).toEqual([{ since: DAY, until: DAY }]);
     press(root, 'end-next');
-    expect(field(root, 'end')).toBe('12:00');
+    expect(field(root, 'end')).toBe('11:59');
   });
 
   it('is aria-disabled without a neighbour, says why in its hint, and a click changes nothing', async () => {
@@ -124,13 +124,18 @@ describe('join the one before and up to the next one', () => {
     expect(field(root, 'end')).toBe('13:30');
   });
 
-  it('does not join across an entry: a beginning inside one has no entry before', async () => {
+  it('joins from anywhere after the beginning of an entry, also from inside it (a click falls on a step of the grid)', async () => {
     const root = await form('10:15', '10:45', true);
-    const prev = button(root, 'start-prev');
-    expect(prev.getAttribute('aria-disabled')).toBe('true');
-    expect(prev.getAttribute('data-hint')).toMatch(/inside|in einem Eintrag/);
     press(root, 'start-prev');
-    expect(field(root, 'start')).toBe('10:15');
+    expect(field(root, 'start')).toBe('10:31');
+    press(root, 'end-next');
+    expect(field(root, 'end')).toBe('11:59');
+  });
+
+  it('joins the last entry far before the beginning, whatever lies between', async () => {
+    const root = await form('23:00', '23:30', true);
+    press(root, 'start-prev');
+    expect(field(root, 'start')).toBe('12:31');
   });
 
   it('does not count the entry being edited as its own neighbour', async () => {
@@ -138,7 +143,7 @@ describe('join the one before and up to the next one', () => {
     // 10:00-10:30 is the first of the day: nothing before it, the next is 12:00
     expect(button(root, 'start-prev').getAttribute('aria-disabled')).toBe('true');
     press(root, 'end-next');
-    expect(field(root, 'end')).toBe('12:00');
+    expect(field(root, 'end')).toBe('11:59');
   });
 
   it('cannot join an open entry before it', async () => {
@@ -147,23 +152,14 @@ describe('join the one before and up to the next one', () => {
     expect(button(root, 'start-prev').getAttribute('data-hint')).toMatch(/open|offen/);
   });
 
-  it('has no entry to run up to from a beginning inside an entry, and says so', async () => {
-    const root = await form('10:15', '10:45', true);
-    const next = button(root, 'end-next');
-    expect(next.getAttribute('aria-disabled')).toBe('true');
-    expect(next.getAttribute('data-hint')).toMatch(/inside|in einem Eintrag/);
-    press(root, 'end-next');
-    expect(field(root, 'end')).toBe('10:45');
-  });
-
-  it('treats a beginning exactly on the beginning of an entry as inside it, for both buttons', async () => {
-    const root = await form('12:00', '12:15', true);
-    expect(button(root, 'start-prev').getAttribute('aria-disabled')).toBe('true');
-    expect(button(root, 'end-next').getAttribute('aria-disabled')).toBe('true');
-  });
-
-  it('does not join after an open entry that began before the beginning', async () => {
+  it('joins past an open entry that began before the last known end', async () => {
     const root = await form('12:00', '12:30', true, [entry(1, '09:00', undefined as unknown as string, { open: true, minutes: 1 }), entry(2, '10:00', '11:00')]);
+    press(root, 'start-prev');
+    expect(field(root, 'start')).toBe('11:01');
+  });
+
+  it('cannot join when the open entry is the last one before the beginning', async () => {
+    const root = await form('12:00', '12:30', true, [entry(1, '10:00', '11:00'), entry(2, '11:30', undefined as unknown as string, { open: true, minutes: 1 })]);
     expect(button(root, 'start-prev').getAttribute('aria-disabled')).toBe('true');
     expect(button(root, 'start-prev').getAttribute('data-hint')).toMatch(/open|offen/);
   });
@@ -173,7 +169,7 @@ describe('join the one before and up to the next one', () => {
     const first = await form('11:00', '12:00', true);
     press(first, 'end-next');
     press(first, 'start-prev');
-    expect([field(first, 'start'), field(first, 'end')]).toEqual(['10:30', '12:00']);
+    expect([field(first, 'start'), field(first, 'end')]).toEqual(['10:31', '11:59']);
     void unmount(mounted!);
     mounted = undefined;
     made?.app.stop();
@@ -181,7 +177,7 @@ describe('join the one before and up to the next one', () => {
     const second = await form('11:00', '12:00', true);
     press(second, 'start-prev');
     press(second, 'end-next');
-    expect([field(second, 'start'), field(second, 'end')]).toEqual(['10:30', '12:00']);
+    expect([field(second, 'start'), field(second, 'end')]).toEqual(['10:31', '11:59']);
   });
 
   it('has no neighbour while the beginning is not a time', async () => {

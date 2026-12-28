@@ -366,7 +366,7 @@ describe('the form with the calendar and the learning path', () => {
     expect(m.hub.timeQueries).toEqual([{ since: TODAY, until: TODAY, calendar: 'study' }]);
     root.querySelector<HTMLButtonElement>('[data-time-end-next]')!.click();
     await settle();
-    expect(root.querySelector<HTMLInputElement>('[data-time-end]')!.value).toBe('18:00');
+    expect(root.querySelector<HTMLInputElement>('[data-time-end]')!.value).toBe('17:59');
   });
 
   it('offers neither to an engine without them, and no calendar for an event taken over', async () => {

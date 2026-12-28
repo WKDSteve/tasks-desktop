@@ -131,8 +131,8 @@
     provisional = null;
   }
 
-  // "Join the one before" and "up to the next one" (Stefan's wish of 2026-12-16): the beginning at the end of the entry
-  // that ends last before it, the end at the beginning of the entry that begins next, with no minute between. The
+  // "Join the one before" and "up to the next one" (Stefan's wish of 2026-12-16, a minute apart since 2026-12-28): the
+  // beginning a minute after the end of the entry before it, the end a minute before the entry that begins next. The
   // neighbours are the entries of the day the page already shows (the calendar hands them over; a day it did not show,
   // or a form opened elsewhere, asks for its day once): display, the engine still judges the span.
   // A neighbour is one of the same calendar: study time joins study time.
@@ -162,7 +162,7 @@
   });
   const dayItems = $derived(handed ?? (asked !== null && asked.place === place ? asked.items : null));
   const placed = $derived(form !== null && dayItems !== null ? (layoutEntries(dayItems, [form.date]).timed.get(form.date) ?? []) : null);
-  type Reason = 'none' | 'inside' | 'open' | 'open_start' | 'start' | 'wait' | 'failed';
+  type Reason = 'none' | 'open' | 'open_start' | 'start' | 'wait' | 'failed';
   /** The beginning the neighbours are looked for from; an open one is none. */
   const from = $derived(form === null || form.openStart === true ? null : minutesOf(form.start));
   const waiting = $derived<{ why: 'wait' | 'failed' }>({ why: unread !== null && unread === place ? 'failed' : 'wait' });

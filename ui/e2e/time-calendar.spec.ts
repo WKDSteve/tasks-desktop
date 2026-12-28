@@ -213,8 +213,8 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-// The form of an entry joins its neighbours: "join the one before" sets the beginning to the end of the entry before,
-// "up to the next one" the end to the beginning of the next, with no minute between; the engine writes the entry.
+// The form of an entry joins its neighbours: "join the one before" sets the beginning a minute after the end of the entry before,
+// "up to the next one" the end a minute before the beginning of the next; the engine writes the entry.
 for (const theme of ['light', 'dark'] as const) {
   test(`time: the form joins the entry before and the next one (${theme})`, async ({ page }) => {
     mkdirSync(dirname(dayFile()), { recursive: true });
@@ -231,16 +231,16 @@ for (const theme of ['light', 'dark'] as const) {
     await form.locator('[data-time-title]').fill('Joined between');
 
     await form.locator('[data-time-start-prev]').click();
-    await expect(form.locator('[data-time-start]')).toHaveValue('10:00');
+    await expect(form.locator('[data-time-start]')).toHaveValue('10:01');
     await form.locator('[data-time-end-next]').click();
-    await expect(form.locator('[data-time-end]')).toHaveValue('11:00');
+    await expect(form.locator('[data-time-end]')).toHaveValue('10:59');
     await expectAccessible(page, `the form with its joint buttons (${theme})`);
 
     await form.locator('[data-time-save]').click();
     await expect(form).toBeHidden({ timeout: WRITE_BUDGET });
     await expect
       .poll(() => dayFilesOfToday().map((f) => readFileSync(f, 'utf8')).join('\n'), { timeout: WRITE_BUDGET })
-      .toContain('10:00-11:00 work: Joined between');
+      .toContain('10:01-10:59 work: Joined between');
     expect(await violations(page)).toEqual([]);
     expect(problems).toEqual([]);
   });

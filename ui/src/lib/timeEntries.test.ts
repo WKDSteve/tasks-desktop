@@ -305,48 +305,41 @@ describe('the neighbours of a beginning', () => {
     item('Zeit/2026-11-20#3', '2026-11-20', '14:00', '15:00', { open: true } as Partial<TimeEntryItem>),
   ];
   const placed = layoutEntries(day, ['2026-11-20']).timed.get('2026-11-20')!;
-  it('joins the entry before and the entry after, exactly', () => {
-    expect(previousEnd(placed, null, 11 * 60)).toEqual({ at: 10 * 60 + 30 });
-    expect(nextStart(placed, null, 11 * 60)).toEqual({ at: 12 * 60 });
+  it('joins a minute after the entry before and ends a minute before the entry after', () => {
+    expect(previousEnd(placed, null, 11 * 60)).toEqual({ at: 10 * 60 + 31 });
+    expect(nextStart(placed, null, 11 * 60)).toEqual({ at: 11 * 60 + 59 });
   });
   it('has none before the first and none after the last', () => {
     expect(previousEnd(placed, null, 9 * 60)).toEqual({ why: 'none' });
-    // after the open entry of 14:00 nothing is joined (it has no end), which is its own reason
-    expect(nextStart(placed, null, 14 * 60 + 30)).toEqual({ why: 'open' });
-    expect(nextStart(placed, null, 13 * 60)).toEqual({ at: 14 * 60 });
+    expect(nextStart(placed, null, 14 * 60 + 30)).toEqual({ why: 'none' });
+    expect(nextStart(placed, null, 13 * 60)).toEqual({ at: 13 * 60 + 59 });
   });
   it('leaves the entry being edited out', () => {
     expect(previousEnd(placed, 'Zeit/2026-11-20#1', 11 * 60)).toEqual({ why: 'none' });
     // without #2 the next one after 11:00 is the third, at 14:00
-    expect(nextStart(placed, 'Zeit/2026-11-20#2', 11 * 60)).toEqual({ at: 14 * 60 });
+    expect(nextStart(placed, 'Zeit/2026-11-20#2', 11 * 60)).toEqual({ at: 13 * 60 + 59 });
   });
-  it('has no neighbour before a beginning inside an entry, and does not jump', () => {
-    expect(previousEnd(placed, null, 10 * 60 + 15)).toEqual({ why: 'inside' });
-    // touching the end of an entry is not inside it
-    expect(previousEnd(placed, null, 10 * 60 + 30)).toEqual({ at: 10 * 60 + 30 });
+  it('joins from inside an entry and from its beginning', () => {
+    expect(previousEnd(placed, null, 10 * 60 + 15)).toEqual({ at: 10 * 60 + 31 });
+    expect(previousEnd(placed, null, 10 * 60 + 30)).toEqual({ at: 10 * 60 + 31 });
+    expect(previousEnd(placed, null, 12 * 60)).toEqual({ at: 10 * 60 + 31 });
+    expect(nextStart(placed, null, 10 * 60 + 15)).toEqual({ at: 11 * 60 + 59 });
+    expect(nextStart(placed, null, 12 * 60)).toEqual({ at: 13 * 60 + 59 });
   });
-  it('cannot join an open entry before it', () => {
+  it('cannot join an open entry that is the last one before the beginning', () => {
     expect(previousEnd(placed, null, 16 * 60)).toEqual({ why: 'open' });
   });
-  it('has no entry to run up to from a beginning inside an entry', () => {
-    // 10:15 lies inside 10:00-10:30: the next one (12:00) would cover it
-    expect(nextStart(placed, null, 10 * 60 + 15)).toEqual({ why: 'inside' });
-    expect(nextStart(placed, null, 10 * 60 + 30)).toEqual({ at: 12 * 60 });
-  });
-  it('counts a beginning exactly on the beginning of an entry as inside it', () => {
-    expect(previousEnd(placed, null, 12 * 60)).toEqual({ why: 'inside' });
-    expect(nextStart(placed, null, 12 * 60)).toEqual({ why: 'inside' });
-    // the entry being edited is not in the way of its own beginning
-    expect(previousEnd(placed, 'Zeit/2026-11-20#2', 12 * 60)).toEqual({ at: 10 * 60 + 30 });
-  });
-  it('is blocked by an open entry that began at or before the beginning, as the gaps are', () => {
+  it('joins past an open entry that began before the last known end', () => {
     const past = layoutEntries(
       [item('Zeit/2026-11-20#1', '2026-11-20', '09:00', null, { open: true } as Partial<TimeEntryItem>), item('Zeit/2026-11-20#2', '2026-11-20', '10:00', '11:00')],
       ['2026-11-20'],
     ).timed.get('2026-11-20')!;
-    // open from 09:00 (one minute long on a past day), 10:00-11:00, beginning at 12:00: not joined to 11:00
-    expect(previousEnd(past, null, 12 * 60)).toEqual({ why: 'open' });
-    expect(nextStart(past, null, 12 * 60)).toEqual({ why: 'open' });
+    expect(previousEnd(past, null, 12 * 60)).toEqual({ at: 11 * 60 + 1 });
+  });
+  it('has nothing to run up to when the next entry begins the next minute, and no beginning at 24:00', () => {
+    expect(nextStart(placed, null, 11 * 60 + 59)).toEqual({ why: 'none' });
+    const late = layoutEntries([item('Zeit/2026-11-20#1', '2026-11-20', '23:00', '24:00')], ['2026-11-20']).timed.get('2026-11-20')!;
+    expect(previousEnd(late, null, 23 * 60 + 30)).toEqual({ why: 'none' });
   });
   it('has no neighbour for a beginning that is not a time yet', () => {
     expect(previousEnd(placed, null, null)).toEqual({ why: 'start' });
@@ -358,10 +351,10 @@ describe('the neighbours of a beginning', () => {
     const known = item(`Zeit/${day}#1`, day, null, '10:00', { all_day: false, open_start: true, end: '10:00', minutes: 0 });
     const next = item(`Zeit/${day}#2`, day, '11:00', '12:00');
     const placed = layoutEntries([known, next], [day]).timed.get(day)!;
-    expect(previousEnd(placed, null, 630)).toEqual({ at: 600 });
+    expect(previousEnd(placed, null, 630)).toEqual({ at: 601 });
     // from 09:00: the one that ended at 10:00 began nobody knows when
     expect(nextStart(placed, null, 540)).toEqual({ why: 'open_start' });
-    expect(nextStart(placed, null, 630)).toEqual({ at: 660 });
+    expect(nextStart(placed, null, 630)).toEqual({ at: 659 });
   });
 });
 

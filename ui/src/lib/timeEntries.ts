@@ -289,37 +289,37 @@ export interface TimeNear {
   items: readonly TimeEntryItem[];
 }
 
-/** Where a form's beginning or end can join its neighbour, or why it cannot: no neighbour, the beginning inside another entry, an open neighbour. */
-export type Joint = { at: number } | { why: 'none' | 'inside' | 'open' | 'open_start' | 'start' };
+/** Where a form's beginning or end can join its neighbour, or why it cannot: no neighbour, an open neighbour. */
+export type Joint = { at: number } | { why: 'none' | 'open' | 'open_start' | 'start' };
 
 /**
- * The entry before a beginning, for "join the one before" (display: the same laid out entries of the day as in the grid,
- * the one being edited left out by its id): the end of the entry that ends last at or before `start`. A beginning inside
- * another entry has none (no silent jump to what lies before that one), and an open entry before it cannot be joined
- * (it has no end yet).
+ * The beginning that joins the entry before, for "join the one before" (display: the same laid out entries of the day as
+ * in the grid, the one being edited left out by its id): one minute after the end of the entry that ends last among
+ * those that began before `start`. Where in the day the beginning stands does not matter, also inside an entry (a
+ * click in the grid falls on a step of it). An open entry has no end: when it began after the last known end there is
+ * nothing to join.
  */
 export function previousEnd(placed: readonly PlacedEntry[], selfId: string | null, start: number | null): Joint {
   if (start === null) return { why: 'start' };
   const others = placed.filter((p) => p.entry.id !== selfId);
-  if (others.some((p) => p.start <= start && start < p.end)) return { why: 'inside' };
-  // an open entry that began at or before the beginning has no end: nothing after it is joined (the engine's gaps stop there too)
-  if (others.some((p) => p.entry.open === true && p.start <= start)) return { why: 'open' };
-  const before = others.filter((p) => p.end <= start).sort((a, b) => b.end - a.end || b.start - a.start)[0];
-  if (before === undefined) return { why: 'none' };
-  return before.entry.open === true ? { why: 'open' } : { at: before.end };
+  // one with an open beginning is placed at its end (start = end), so the end alone says whether it is before
+  const before = others.filter((p) => p.entry.open !== true && (p.end <= start || p.start < start)).sort((a, b) => b.end - a.end || b.start - a.start)[0];
+  const openAt = Math.max(-1, ...others.filter((p) => p.entry.open === true && p.start <= start).map((p) => p.start));
+  if (openAt >= 0 && (before === undefined || before.end <= openAt)) return { why: 'open' };
+  // a beginning at 24:00 would be none
+  if (before === undefined || before.end + 1 >= 24 * 60) return { why: 'none' };
+  return { at: before.end + 1 };
 }
 
-/** The beginning of the entry that begins first after `start` (the one being edited left out), for "up to the next one". */
+/** One minute before the beginning of the entry that begins first after `start` (the one being edited left out), for "up to the next one". */
 export function nextStart(placed: readonly PlacedEntry[], selfId: string | null, start: number | null): Joint {
   if (start === null) return { why: 'start' };
   const others = placed.filter((p) => p.entry.id !== selfId);
-  // as for the entry before: a beginning inside an entry, or after an open one, has no entry to run up to
-  if (others.some((p) => p.start <= start && start < p.end)) return { why: 'inside' };
-  if (others.some((p) => p.entry.open === true && p.start <= start)) return { why: 'open' };
   const after = others.filter((p) => p.entry.open_start !== true && p.start > start).sort((a, b) => a.start - b.start)[0];
   // an entry with an open beginning ends in between: where it begins, and so where this one may end, is not known
   if (others.some((p) => p.entry.open_start === true && p.end > start && (after === undefined || p.end <= after.start))) return { why: 'open_start' };
-  return after === undefined ? { why: 'none' } : { at: after.start };
+  // the next one begins with the next minute: no span is left to end in
+  return after === undefined || after.start - 1 <= start ? { why: 'none' } : { at: after.start - 1 };
 }
 
 /** The sums of one day, the engine's, in the order of the types (a type it does not list comes last). */
