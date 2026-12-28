@@ -9,7 +9,7 @@ use std::pin::Pin;
 use appkit_hub::background::Background;
 pub use appkit_hub::background::{
     has_order, left_alone, run_command, start_from, started_now, Autostart, InstallOptions,
-    UninstallOptions,
+    LinkName, UninstallOptions,
 };
 
 use crate::config::Env;
@@ -88,7 +88,14 @@ pub fn program_file() -> String {
 ///
 /// A text for the person at the terminal.
 pub async fn install(opts: InstallOptions) -> Result<String, String> {
-    appkit_hub::background::install(&APP, opts).await
+    appkit_hub::background::install(&APP, named(opts)).await
+}
+
+/// The links in the Start menu and on the desktop carry the name of the app, as its command does, not its title
+/// (the kit takes away the link of an earlier install under the title).
+fn named(mut opts: InstallOptions) -> InstallOptions {
+    opts.link_name = LinkName::App;
+    opts
 }
 
 /// Take the integration of the program with the system away.
@@ -152,13 +159,14 @@ mod tests {
         assert!(program_file().starts_with("tasks-hub"));
     }
 
-    /// The desktop link keeps what the link of the script host was: the name `Tasks.lnk`,
-    /// `start --open`, minimized, the description of the app.
+    /// The links are named after the app (`tasks-desktop.lnk`, not `Tasks.lnk`); what one does is what the link
+    /// of the script host did: `start --open`, minimized, the description of the app.
     #[test]
-    fn the_desktop_link_is_the_one_it_always_was() {
+    fn a_link_carries_the_name_of_the_app_and_starts_the_hub() {
+        assert_eq!(named(InstallOptions::default()).link_name, LinkName::App);
         assert_eq!(
-            appkit_hub::background::desktop_link_name(crate::IDENTITY.title),
-            "Tasks.lnk"
+            appkit_hub::background::desktop_link_name(crate::IDENTITY.app),
+            "tasks-desktop.lnk"
         );
         let link = appkit_hub::background::app_link(
             crate::IDENTITY.app,

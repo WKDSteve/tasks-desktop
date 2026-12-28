@@ -1007,7 +1007,7 @@ ten minutes.
 **What an open page does then.** "A page" is a connection, not a tab: a browser that puts a background tab to sleep
 (the memory saver of Chrome, sleeping tabs of Edge) closes it, so a hub can end while its tab is still there. The page
 notices (its event stream broke and `hello` does not answer) and says so in a quiet line above the view, with the way
-to start the hub again ("Tasks" in the Start menu, or `tasks-hub start --open`); a page in a browser cannot start a
+to start the hub again (`tasks-desktop` in the Start menu, or `tasks-hub start --open`); a page in a browser cannot start a
 program itself. The list, the open task and what you typed stay where they are, and what is not saved is named as not
 saved. When a hub answers again:
 
