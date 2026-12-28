@@ -21,6 +21,7 @@ import { openPastedPlace, openStartAddress } from './lib/startAddress';
 import { askForSession, shareSession, type ChannelLike } from 'appkit-ui/handoff';
 import { takePairingCode } from 'appkit-ui/pair';
 import { installTooltips } from 'appkit-ui/tooltip';
+import { reportClosingBeforeKeys } from './lib/dialogClose';
 
 // The native window has no address bar: its shell hands the code over as `window.__TASKS_PAIR`
 // (an initialization script). The page takes it once and removes it.
@@ -108,6 +109,7 @@ void loadLang(state.lang)
   })
   .then(() => {
     // The popup is the kit's; the name of its region is this page's word, in the page's language.
+    reportClosingBeforeKeys(document);
     installTooltips(document, window, { regionLabel: () => translate(state.lang, 'hint.region') });
     // The place the address names now, not when the script started: a link opened in the tab, or Back, while the words
     // were loading counts. From here to `trackHistory` nothing else runs, so no change of the address falls in between.

@@ -109,7 +109,6 @@
 
   $effect(() => {
     if (!dialog) return;
-    void app.captureAsked;
     if (app.capturing && !dialog.open) {
       // The area of the filter, when exactly one is chosen, is the one most
       // likely meant (an area group with one member counts; a group is never a place to write to).
@@ -169,11 +168,6 @@
       if (dialog.open) dialog.close();
     }
   });
-
-  /** The browser reports a closing only with its next frame: by then the form may have been opened again. */
-  function closed(): void {
-    if (!dialog?.open) app.closeCapture();
-  }
 
   /** Ask ai-desktop for the fields of the text; the draft fills the form, nothing is created. */
   async function suggest(): Promise<void> {
@@ -317,7 +311,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} use:floating={{ kind: 'capture', moveLabel: t('float.move'), moveHint: t('hint.float.move') }} use:closeOnBackdrop={{ closeable: () => !isDirty() }} use:leaveGuard={{ dirty: isDirty, ask: () => (leaving = true) }} aria-labelledby="capture-title" onclose={closed}>
+<dialog bind:this={dialog} use:floating={{ kind: 'capture', moveLabel: t('float.move'), moveHint: t('hint.float.move') }} use:closeOnBackdrop={{ closeable: () => !isDirty() }} use:leaveGuard={{ dirty: isDirty, ask: () => (leaving = true) }} aria-labelledby="capture-title" onclose={() => app.closeCapture()}>
   <form onsubmit={submit} novalidate aria-busy={busy} bind:this={formEl}>
     <div class="dialog-head">
       <h2 id="capture-title">{t('capture.title')}</h2>

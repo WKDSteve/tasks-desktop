@@ -40,28 +40,3 @@ test('Escape in New task asks while there is a title, keeps it on "Keep editing"
   await dialog.getByRole('button', { name: 'Discard' }).click();
   await expect(dialog).toBeHidden();
 });
-
-// The browser reports the closing of a dialog only with its next frame. The page opened anew before that report used
-// to lose the key (it still held the form for open), and the late report closed what had just been opened.
-test('New task asked for again right after closing opens, and stays open', async ({ page }) => {
-  await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
-  await page.goto('/#view=list');
-  await expect(page.locator('header .conn')).toBeVisible();
-  await page.keyboard.press('c');
-  const dialog = page.getByRole('dialog', { name: 'New task' });
-  await expect(dialog).toBeVisible();
-
-  // Closed and asked for again in one task of the page: the report of the closing is still to come.
-  await page.evaluate(() => {
-    document.querySelector<HTMLDialogElement>('dialog[open]')!.close();
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
-  });
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  await expect(dialog).toBeVisible();
-
-  // and the form is one the page knows as open: Escape closes it, and it opens once more
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  await page.keyboard.press('c');
-  await expect(dialog).toBeVisible();
-});

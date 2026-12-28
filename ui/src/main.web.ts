@@ -22,6 +22,7 @@ import { takeLateAddress, wasReloaded } from './lib/lateAddress';
 import { openStartAddress } from './lib/startAddress';
 import { followTaskRoute } from './lib/followRoute.svelte';
 import { installTooltips } from 'appkit-ui/tooltip';
+import { reportClosingBeforeKeys } from './lib/dialogClose';
 import { loadParts, startBlobWorker, WorkerClient, type EngineParts } from 'appkit-web/lua-client';
 import { createBrowserHub } from './web/client';
 import { engineInit } from './web/engine';
@@ -343,6 +344,7 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
   // address when the window lets go of the task (followRoute.svelte.ts).
   takeLateAddress(window, wasReloaded(performance));
   openStartAddress(state, window.location);
+  reportClosingBeforeKeys(document);
   installTooltips(document, window, { regionLabel: () => translate(state.lang, 'hint.region') });
   void unmount(entryUi);
   target.replaceChildren();
