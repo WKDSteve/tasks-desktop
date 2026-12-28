@@ -232,13 +232,18 @@ appkit's [release-kit](https://github.com/WKDSteve/appkit/tree/main/release-kit)
 channel: on Windows they are for build machines (`scripts/test-install.*` try the script of the pinned kit against the
 hub in the CI of every commit and in the build of every release), not the way a person installs.
 
-**Or build this checkout and install it** (Windows; Rust, Node and the toolchain of [Build](#build)):
+**Or build this checkout and install it** (Rust, Node and the toolchain of [Build](#build)):
 the same steps as the rolling build, then `tasks-hub install` of the program built here. Nothing is downloaded but the packages
 of the lock files, and a file built on the machine carries no mark for SmartScreen to stop.
 
 ```
 .\scripts\build-install.ps1 [-BuildOnly] [-InstallArgs '--shortcut']
+scripts/build-install.sh [--build-only] [--no-shell] [-- --shortcut]      # Linux/macOS
 ```
+
+On Linux the script builds the shell ([its window](docs/SHELL.md)) as on Windows, although the rolling build has none for
+Linux; that needs the development files of WebKitGTK 4.1 (`libwebkit2gtk-4.1-dev`), `--no-shell` builds the hub alone.
+macOS has no shell yet.
 
 ```
 .\scripts\uninstall.ps1 [-PurgeSettings]
