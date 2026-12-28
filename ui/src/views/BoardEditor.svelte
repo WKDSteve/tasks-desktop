@@ -43,7 +43,7 @@
   } from '../lib/ink';
   import { inkText, type InkKey } from '../lib/inkTexts';
   import { percentText } from '../lib/numbers';
-  import { rovingToolbar } from '../lib/rovingToolbar';
+  import { rovingToolbar } from 'appkit-ui/rovingToolbar';
 
   let {
     app,
@@ -487,7 +487,7 @@
     <button type="button" onclick={() => void close()}>{t('close')}</button>
   </header>
   {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
-  <!-- One stop for Tab; Left, Right, Home and End walk the tools (lib/rovingToolbar.ts). -->
+  <!-- One stop for Tab; Left, Right, Home and End walk the tools (appkit-ui/rovingToolbar). -->
   <div class="tools" role="toolbar" aria-label={t('title', { name })} use:rovingToolbar>
     <div class="group">
       {#each ['pen', 'marker', 'eraser'] as const as k (k)}
