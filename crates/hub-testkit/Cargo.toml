@@ -25,6 +25,8 @@ path = "src/bin/sheet-probe.rs"
 
 [dependencies]
 appkit-core.workspace = true
+# The gzip versions of a page as the build script makes them (tests/it/ui_files.rs).
+appkit-embed = { workspace = true, features = ["gzip"] }
 appkit-hub.workspace = true
 appkit-testkit.workspace = true
 tasks-hub = { path = "../tasks-hub" }

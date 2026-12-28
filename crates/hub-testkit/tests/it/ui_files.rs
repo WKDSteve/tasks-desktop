@@ -143,7 +143,7 @@ fn the_interface_in_the_binary_is_the_build_there_is() {
         .join("ui")
         .join("dist")
         .join("index.html");
-    let embedded = UiFiles::embedded();
+    let embedded = tasks_hub::ui::embedded();
     assert_eq!(embedded.has_index(), index.is_file());
     if embedded.has_index() {
         let page = embedded.get("/").expect("the page");
@@ -201,8 +201,12 @@ fn script() -> String {
 }
 
 /// A gzip version as `build.rs` makes it.
-fn packed(bytes: &[u8]) -> Vec<u8> {
-    tasks_hub::precompress::gzip(bytes).expect("smaller")
+fn packed(bytes: &[u8]) -> Option<&'static [u8]> {
+    Some(Box::leak(
+        appkit_embed::gzip(bytes)
+            .expect("smaller")
+            .into_boxed_slice(),
+    ))
 }
 
 #[tokio::test]
@@ -216,18 +220,25 @@ async fn a_text_file_is_sent_gzip_to_a_request_that_accepts_it_and_never_cached(
         .into_boxed_str(),
     );
     let ui = UiFiles::from_static(&[
-        ("index.html", "text/html; charset=utf-8", b"<!doctype html>"),
-        ("m/index.html", "text/html; charset=utf-8", html.as_bytes()),
+        (
+            "index.html",
+            "text/html; charset=utf-8",
+            b"<!doctype html>",
+            None,
+        ),
+        (
+            "m/index.html",
+            "text/html; charset=utf-8",
+            html.as_bytes(),
+            packed(html.as_bytes()),
+        ),
         (
             "m/assets/app-1.js",
             "text/javascript; charset=utf-8",
             js.as_bytes(),
+            packed(js.as_bytes()),
         ),
-        ("m/icons/logo.png", "image/png", b"\x89PNG not text"),
-    ])
-    .with_gzip([
-        ("m/index.html", packed(html.as_bytes())),
-        ("m/assets/app-1.js", packed(js.as_bytes())),
+        ("m/icons/logo.png", "image/png", b"\x89PNG not text", None),
     ]);
     let server = hub(ui).await;
     let port = server.addr().port();
@@ -316,7 +327,7 @@ async fn a_text_file_is_sent_gzip_to_a_request_that_accepts_it_and_never_cached(
 
 #[tokio::test]
 async fn the_embedded_phone_page_is_sent_gzip_to_a_request_that_accepts_it() {
-    let embedded = UiFiles::embedded();
+    let embedded = tasks_hub::ui::embedded();
     let Some(script) = embedded.get("/m/sw.js").map(|f| f.bytes.clone()) else {
         println!("n/a  this build has no phone page (ui/dist-mobile): tools/build-mobile.py");
         return;

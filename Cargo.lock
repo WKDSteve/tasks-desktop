@@ -1863,6 +1863,7 @@ version = "0.0.0"
 dependencies = [
  "aes-gcm",
  "appkit-core",
+ "appkit-embed",
  "appkit-hub",
  "appkit-keyring",
  "appkit-mobile",
@@ -4399,6 +4400,7 @@ name = "tasks-hub"
 version = "0.0.0"
 dependencies = [
  "appkit-core",
+ "appkit-embed",
  "appkit-hub",
  "appkit-keyring",
  "appkit-mobile",

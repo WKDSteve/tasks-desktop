@@ -103,7 +103,7 @@ network; where this page is served so (the phone page, `/m/`, over a tunnel) the
 `ui_files.rs` pins the answer for the page and for an asset.
 
 The text files of the phone page (`/m/`: HTML, scripts, styles, the manifest, the worker) have a gzip version, made
-when the hub is built (`crates/tasks-hub/build.rs`, `src/precompress.rs`), not per request. The hub sends it to a
+when the hub is built (`crates/tasks-hub/build.rs`, `appkit-embed`), not per request. The hub sends it to a
 request that accepts gzip, with `Content-Encoding: gzip` and `Vary: Accept-Encoding`; every other request gets the
 plain file, and `no-store` stays on both. The phone page crosses a network (the tailnet): its script goes from 229 kB
 to 69 kB on the first start, and the versions add 77 kB to the binary. The desktop page has none: it is answered on

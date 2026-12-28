@@ -156,14 +156,25 @@ impl Subject for TasksWithPhonePage {
         start_phone_hub(
             cfg,
             tasks_hub::ui::UiFiles::from_static(&[
-                ("index.html", "text/html; charset=utf-8", b"<!doctype html>"),
+                (
+                    "index.html",
+                    "text/html; charset=utf-8",
+                    b"<!doctype html>",
+                    None,
+                ),
                 (
                     "m/index.html",
                     "text/html; charset=utf-8",
                     b"<!doctype html>",
+                    None,
                 ),
-                ("m/sw.js", "text/javascript; charset=utf-8", b"//"),
-                ("m/manifest.webmanifest", "application/manifest+json", b"{}"),
+                ("m/sw.js", "text/javascript; charset=utf-8", b"//", None),
+                (
+                    "m/manifest.webmanifest",
+                    "application/manifest+json",
+                    b"{}",
+                    None,
+                ),
             ]),
             Some(self.dir.join("devices.json")),
             self.tailnet.map(str::to_owned),

@@ -971,10 +971,10 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
                     "note: the interface in {} cannot be used: {e}",
                     dir.display()
                 );
-                crate::ui::UiFiles::embedded()
+                crate::ui::embedded()
             }
         },
-        None => crate::ui::UiFiles::embedded(),
+        None => crate::ui::embedded(),
     };
 
     let control = Secret::generate(TOKEN_BYTES).map_err(|e| e.to_string())?;
