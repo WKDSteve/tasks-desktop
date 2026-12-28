@@ -8228,11 +8228,6 @@ export class App {
       const known = new Set(this.hubAreas.map((a) => a.name));
       const moved = this.classesMoved;
       if (this.hubAreas.length === 0 || moved || doc.tasks.some((t) => !known.has(t.area))) {
-        if (moved) {
-          // A read under way was asked before the classes changed: this asks again instead of joining it.
-          this.classesMoved = false;
-          this.areasRead = null;
-        }
         const reading: Promise<HubAreas> = (this.areasRead ??= this.env.hub.areas().finally(() => {
           if (this.areasRead === reading) this.areasRead = null;
         }));
@@ -8251,12 +8246,18 @@ export class App {
           throw error;
         }
         // Only the newest question sets the classes: an older one that is answered late carries the classes of before.
-        if (this.areasNewest === reading) this.hubAreas = read.areas;
+        if (this.areasNewest === reading) {
+          this.hubAreas = read.areas;
+          this.classesMoved = false;
+        }
       }
-      const list = cacheableList(doc, this.etag, this.hubAreas, this.env.now());
-      // The list is kept with the vault the hub reads, so that a start can tell a list of another vault.
-      if (list) void this.env.cache.save({ ...list, hubVault: this.vaultList?.active ?? null });
-      else void this.env.cache.clear();
+      // A read beside the list that joined the question before the change has no say: the classes it holds are old.
+      if (!this.classesMoved) {
+        const list = cacheableList(doc, this.etag, this.hubAreas, this.env.now());
+        // The list is kept with the vault the hub reads, so that a start can tell a list of another vault.
+        if (list) void this.env.cache.save({ ...list, hubVault: this.vaultList?.active ?? null });
+        else void this.env.cache.clear();
+      }
     } catch {
       // No classes, no cache: nothing is written.
     }
@@ -8528,7 +8529,7 @@ export class App {
   private areasRead: Promise<HubAreas> | null = null;
   /** The last question for the areas that was asked: its answer is the one that counts. */
   private areasNewest: Promise<HubAreas> | null = null;
-  /** The hub said it read the data classes again: the next read beside the list asks for the areas anew. */
+  /** The hub said it read the data classes again, and they are not read here yet: nothing is kept until they are. */
   private classesMoved = false;
 
   /** The next task, read when the list it belongs to is not the one held. */
@@ -8956,6 +8957,9 @@ export class App {
     if (message.event === 'classes') {
       // What the cache and the exports rest on may be out of date: the classes are asked again with the list.
       this.classesMoved = true;
+      // A question under way was asked before the change: it is not joined, and its answer does not count.
+      this.areasRead = null;
+      this.areasNewest = null;
       void this.refresh();
       return;
     }

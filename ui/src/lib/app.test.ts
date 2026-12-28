@@ -2109,6 +2109,33 @@ describe('App, cache and hub', () => {
       m.app.stop();
     });
 
+    it('keeps no list cut by the old classes while the new ones are still on their way', async () => {
+      const m = await readWithTwoAreas();
+      const original = m.hub.areas.bind(m.hub);
+      let release: () => void = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      m.hub.areas = async () => {
+        await held;
+        return original();
+      };
+      m.hub.areaList = [
+        { name: 'pub', data_class: 'public' },
+        { name: 'sec', data_class: 'private' },
+      ];
+      tell(m.app, 'classes');
+      await new Promise((r) => setTimeout(r, 10));
+      // The tasks changed meanwhile: a second read beside the list, while the question for the areas is open.
+      m.hub.doc = snapshot([task('pub/a', { etag: 'e3' }), task('sec/b', { etag: 'e4' })]);
+      tell(m.app, 'resync');
+      await m.app.refresh();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(m.saved.length).toBe(1);
+      release();
+      await vi.waitFor(() => expect(m.saved.length).toBeGreaterThan(1));
+      for (const list of m.saved.slice(1)) expect(list.tasks.map((t) => t.id)).toEqual(['pub/a']);
+      m.app.stop();
+    });
+
     it('asks again also when an older question is still unanswered, and the older answer does not win', async () => {
       const m = await readWithTwoAreas();
       let releaseOld: () => void = () => {};
