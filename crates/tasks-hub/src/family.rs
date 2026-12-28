@@ -34,14 +34,15 @@ pub const DOCMAP_LOG_VAR: &str = "TASKS_DESKTOP_DOCMAP_LOG";
 /// page it would open in the browser, instead of opening it. The page must still be there: only the start is replaced.
 pub const DOCMAP_PAGE_LOG_VAR: &str = "TASKS_DESKTOP_DOCMAP_PAGE_LOG";
 
-/// testing-desktop: shows the CI state of the commits of a task (`crate::testing_commits`).
+/// testing-desktop: shows the CI state of the commits of a task and what ran on a machine
+/// (`crate::testing_commits`).
 const TESTING_DESKTOP: Member<'static> = Member {
     app: "testing-desktop",
     env_prefix: "TESTING_DESKTOP",
 };
 
-/// A file the tests give the hub (`TASKS_DESKTOP_TESTING_LOG`): the hub then writes the commits it would start
-/// testing-desktop with, one line each time, instead of starting anything.
+/// A file the tests give the hub (`TASKS_DESKTOP_TESTING_LOG`): the hub then writes the word of `open` and what
+/// it would start testing-desktop with, one line each time, instead of starting anything.
 pub const TESTING_LOG_VAR: &str = "TASKS_DESKTOP_TESTING_LOG";
 
 /// The machine role that never opens the generated page of a repo (`MASCHINE-04`; the kit checks it as well).
@@ -103,8 +104,13 @@ pub trait FamilyApps: Send + Sync {
         Err("the page of the repo is not opened here".to_owned())
     }
 
-    /// Show the CI state of the commits `list` (checked, joined with a comma) in testing-desktop.
-    fn show_commits<'a>(&'a self, _list: &'a str) -> BoxFuture<'a, Result<(), ShowError>> {
+    /// Open testing-desktop with `open <word> <what>` (`crate::testing_commits`): the CI state of commits (checked, joined
+    /// with a comma) or one machine (checked).
+    fn show_in_testing<'a>(
+        &'a self,
+        _word: &'static str,
+        _what: &'a str,
+    ) -> BoxFuture<'a, Result<(), ShowError>> {
         Box::pin(async { Err(ShowError::Absent) })
     }
 }
@@ -208,7 +214,11 @@ impl FamilyApps for Discovered {
         appkit_hub::browser::open_index_html(folder, relative, node)
     }
 
-    fn show_commits<'a>(&'a self, list: &'a str) -> BoxFuture<'a, Result<(), ShowError>> {
+    fn show_in_testing<'a>(
+        &'a self,
+        word: &'static str,
+        what: &'a str,
+    ) -> BoxFuture<'a, Result<(), ShowError>> {
         Box::pin(async move {
             if let Some(log) = self.env.path(TESTING_LOG_VAR) {
                 use std::io::Write as _;
@@ -216,7 +226,7 @@ impl FamilyApps for Discovered {
                     .create(true)
                     .append(true)
                     .open(log)
-                    .and_then(|mut file| writeln!(file, "{list}"))
+                    .and_then(|mut file| writeln!(file, "{word} {what}"))
                     .map_err(|e| ShowError::Failed(e.to_string()));
             }
             let vars = |name: &str| self.env.path(name);
@@ -225,7 +235,7 @@ impl FamilyApps for Discovered {
                 .program
                 .filter(|_| app.installed)
                 .ok_or(ShowError::Absent)?;
-            crate::testing_commits::show(&program, list).await
+            crate::testing_commits::show(&program, word, what).await
         })
     }
 }

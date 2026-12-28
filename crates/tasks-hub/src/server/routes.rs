@@ -3259,7 +3259,7 @@ pub(super) async fn docmap_open(State(st): State<Arc<Shared>>, body: Bytes) -> R
 /// task) in testing-desktop. The page of the PC only; nothing is written. A testing-desktop that is not there is
 /// `404 testing_absent`, one that does not know the word yet `409 testing_old`: the page says the next step.
 pub(super) async fn commits_ci(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
-    use crate::testing_commits::{is_commit, ShowError, MAX_COMMITS};
+    use crate::testing_commits::{is_commit, COMMITS_WORD, MAX_COMMITS};
     let map = match vault_request(&body, &["commits"]) {
         Ok(m) => m,
         Err(r) => return r,
@@ -3280,8 +3280,31 @@ pub(super) async fn commits_ci(State(st): State<Arc<Shared>>, body: Bytes) -> Re
             "commits are 1 to 20 of <repo>@<sha>",
         );
     };
+    show_in_testing(&st, COMMITS_WORD, &commits.join(",")).await
+}
+
+/// `POST /api/tasks/testing_machine` `{ "name" }`: show what testing.nvim ran on this machine in testing-desktop (`this`:
+/// the one of the hub). The page of the PC only; nothing is written; refused as `commits_ci` is.
+pub(super) async fn testing_machine(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    use crate::testing_commits::{is_machine, MACHINE_WORD};
+    let map = match vault_request(&body, &["name"]) {
+        Ok(m) => m,
+        Err(r) => return r,
+    };
+    match map.get("name").and_then(serde_json::Value::as_str) {
+        Some(name) if is_machine(name) => show_in_testing(&st, MACHINE_WORD, name).await,
+        _ => error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_name",
+            "name is the plain name of a machine",
+        ),
+    }
+}
+
+async fn show_in_testing(st: &Shared, word: &'static str, what: &str) -> Response {
+    use crate::testing_commits::ShowError;
     let shown = match st.rt().family.clone() {
-        Some(family) => family.show_commits(&commits.join(",")).await,
+        Some(family) => family.show_in_testing(word, what).await,
         None => Err(ShowError::Absent),
     };
     match shown {
@@ -3294,7 +3317,7 @@ pub(super) async fn commits_ci(State(st): State<Arc<Shared>>, body: Bytes) -> Re
         Err(ShowError::Old) => error_body(
             StatusCode::CONFLICT,
             "testing_old",
-            "this testing-desktop does not know `open --commits` yet",
+            &format!("this testing-desktop does not know `open {word}` yet"),
         ),
         Err(ShowError::Failed(why)) => error_body(StatusCode::BAD_GATEWAY, "testing_failed", &why),
     }

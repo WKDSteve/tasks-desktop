@@ -596,6 +596,13 @@ family does (the manifest of its installer), reads its `help` once (10 s, 64 KiB
 `409 testing_old` or `502 testing_failed`. The hub reads no run and writes nothing. A paired phone does not reach the
 route.
 
+## A machine in testing-desktop (`POST /api/tasks/testing_machine`)
+
+A session names one machine (`{ "name" }`: letters, digits, `_`, `.`, `-`, at most 80, beginning with a letter or a
+digit; `this` is the machine of the hub); anything else is a `400` and starts nothing. The hub starts testing-desktop with
+`open --machine <name>` under the same rules as the commits above, with the same refusals. A paired phone does not reach
+the route.
+
 ## ai-desktop on this machine (`GET /api/tasks/ai_desktop`)
 
 A session reads whether ai-desktop is installed and running (`{ "installed": bool, "running": bool, "port": number |

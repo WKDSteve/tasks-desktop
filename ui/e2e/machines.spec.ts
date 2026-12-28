@@ -5,13 +5,15 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { logLines } from './lines';
 
 // The page of the machines and the choice of one, against the real engine: the cards, the finished tasks of a machine,
 // and the list of finished tasks that follows the choice, over a reload. With TASKS_E2E_SHOTS the pictures for the look.
 
 test.use({ locale: 'en-US' });
 
-const state = (): { token: string; vault: string } => JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; vault: string };
+const state = (): { token: string; vault: string; config: string } =>
+  JSON.parse(readFileSync(STATE, 'utf8')) as { token: string; vault: string; config: string };
 const shots = process.env.TASKS_E2E_SHOTS;
 
 async function pair(page: Page, path: string): Promise<string[]> {
@@ -71,6 +73,12 @@ test('the page of the machines counts each, and the finished tasks follow the ch
     const details = page.locator('#machines-details');
     await expect(details.getByRole('button', { name: 'Machine task alpha' })).toBeVisible();
     await expect(details).not.toContainText('Machine task bravo');
+    // what testing.nvim ran there: testing-desktop is started at the machine, on a click
+    const log = join(state().config, '..', 'testing.log');
+    removeFile(log);
+    await details.getByRole('button', { name: 'Show test runs in testing-desktop' }).click();
+    await expect(details.getByRole('status').filter({ hasText: 'testing-desktop opens.' })).toBeVisible();
+    await expect.poll(() => logLines(log)).toEqual(['--machine e2e-box-a']);
     await look(page, 'machines');
     // the cards add up to the number of the tile Today, the tasks of no machine included (none here is of two)
     const todayOf = (card: string) => page.locator(`.machines ${card} dl > div:first-child dd`).allTextContents();

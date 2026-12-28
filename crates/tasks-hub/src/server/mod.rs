@@ -640,6 +640,10 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             post(commits_ci).layer(DefaultBodyLimit::max(4 * 1024)),
         )
         .route(
+            &r("testing_machine"),
+            post(testing_machine).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
             &r("agent"),
             post(agent_send).layer(DefaultBodyLimit::max(small)),
         )

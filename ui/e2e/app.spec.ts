@@ -6871,7 +6871,7 @@ test('the commits of a task are shown with their CI state in testing-desktop, on
   const button = detail.getByRole('button', { name: 'Show CI state in testing-desktop' });
   await button.click();
   await expect(detail.getByText('testing-desktop opens.', { exact: true })).toBeVisible();
-  await expect.poll(() => logLines(log)).toEqual(['lib.nvim@abc1234,my.nvim@0123456789']);
+  await expect.poll(() => logLines(log)).toEqual(['--commits lib.nvim@abc1234,my.nvim@0123456789']);
   await expect(button).toBeFocused();
   expect(await violations(page)).toEqual([]);
   expect(consoleProblems.get(page)).toEqual([]);

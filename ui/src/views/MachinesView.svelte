@@ -11,6 +11,7 @@
   import { forgetMachineNames } from '../lib/machineNames';
   import { LABEL_MAX } from '../lib/machineLabels';
   import { markHidden } from '../lib/text';
+  import TestingMachine from './TestingMachine.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: MachinesKey, params: Record<string, string | number> = {}) => machinesText(app.lang, key, params);
@@ -159,6 +160,10 @@
             </label>
             <span class="muted">{t('machines.label_hint', { name: markHidden(real) })}</span>
           </p>
+          {#if !__WEB_PAGE__ && app.machineActions}
+            <!-- what the button said belongs to the machine it was pressed at -->
+            {#key shown.key}<TestingMachine {app} name={real} here={shown.here} />{/key}
+          {/if}
         {/if}
         {#if shown.days.length > 0}
           <table>

@@ -1491,6 +1491,12 @@ export class FakeHub {
     this.commitsShown.push([...commits]);
     if (this.commitsError) throw this.commitsError;
   }
+  /** The machines testing-desktop was asked to show; refused as the commits are. */
+  machinesShown: string[] = [];
+  async showTestingMachine(name: string): Promise<void> {
+    this.machinesShown.push(name);
+    if (this.commitsError) throw this.commitsError;
+  }
   /** The places of each task the hub resolves (`code`), what was asked and what was opened (`<id> <place>`). */
   codeDocs = new Map<string, CodePlacesAnswer['places']>();
   codeAsked: string[] = [];

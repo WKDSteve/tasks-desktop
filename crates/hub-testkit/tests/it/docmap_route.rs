@@ -271,13 +271,19 @@ async fn the_commits_of_a_task_go_to_testing_desktop_in_their_form_only() {
     let good = r#"{"commits":["lib.nvim@abc1234","my_app@0123456789abcdef"]}"#;
     let (status, doc) = call(&r, "POST", route, good).await;
     assert_eq!(status, 200, "{doc}");
-    assert_eq!(started(&r), ["lib.nvim@abc1234,my_app@0123456789abcdef"]);
+    assert_eq!(
+        started(&r),
+        ["--commits lib.nvim@abc1234,my_app@0123456789abcdef"]
+    );
     // the most commits the page sends, each with its whole id, pass the limit of the body
     let all = vec![format!("{}@{}", "r".repeat(40), "0123456789".repeat(4)); 20];
     let whole = serde_json::json!({ "commits": all }).to_string();
     let (status, doc) = call(&r, "POST", route, &whole).await;
     assert_eq!(status, 200, "{doc}");
-    assert_eq!(started(&r).last(), Some(&all.join(",")));
+    assert_eq!(
+        started(&r).last(),
+        Some(&format!("--commits {}", all.join(",")))
+    );
 
     for family in [Family::None, Family::Page(None)] {
         let r = rig_with("commits-absent", "", "", family).await;
@@ -285,6 +291,34 @@ async fn the_commits_of_a_task_go_to_testing_desktop_in_their_form_only() {
         assert_eq!(status, 404, "{doc}");
         assert_eq!(doc["error"]["code"], "testing_absent", "{doc}");
     }
+}
+
+/// "Show in testing-desktop" at a machine: a plain name reaches it as one argument, anything else starts nothing.
+#[tokio::test]
+async fn a_machine_goes_to_testing_desktop_by_its_plain_name_only() {
+    let route = "/api/tasks/testing_machine";
+    let r = rig("machine", "", "", true).await;
+    for bad in [
+        "{}",
+        r#"{"name":""}"#,
+        r#"{"name":["this"]}"#,
+        r#"{"name":"--json"}"#,
+        r#"{"name":"a b"}"#,
+        r#"{"name":"a&run=x"}"#,
+        r#"{"name":"this","x":1}"#,
+    ] {
+        let (status, doc) = call(&r, "POST", route, bad).await;
+        assert_eq!(status, 400, "{bad}: {doc}");
+    }
+    assert!(started(&r).is_empty());
+    let (status, doc) = call(&r, "POST", route, r#"{"name":"BOX-1.local"}"#).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(started(&r), ["--machine BOX-1.local"]);
+
+    let r = rig_with("machine-absent", "", "", Family::None).await;
+    let (status, doc) = call(&r, "POST", route, r#"{"name":"this"}"#).await;
+    assert_eq!(status, 404, "{doc}");
+    assert_eq!(doc["error"]["code"], "testing_absent", "{doc}");
 }
 
 #[tokio::test]

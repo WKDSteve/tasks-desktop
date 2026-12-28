@@ -1441,6 +1441,11 @@ export class Hub extends HubClient<Snapshot> {
     return this.vaultPost('/api/tasks/commits_ci', { commits });
   }
 
+  /** Show in testing-desktop what ran on a machine (`this`: the one of the hub); throws with its code when it cannot. */
+  showTestingMachine(name: string): Promise<void> {
+    return this.vaultPost('/api/tasks/testing_machine', { name });
+  }
+
   /**
    * The places in code of a task (`code:`), as the engine resolves them (`tasks.code_places`: repo, the state of the
    * docmap map, the addresses on GitHub), each with `open` when the hub can open the docmap page of its repo here.
