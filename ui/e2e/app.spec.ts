@@ -7172,6 +7172,35 @@ test('help: the about dialog names the build and the engine, and the report carr
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
+test('help: the window Versions names the pins of the build and the engine that answers, and About leads to it', async ({ page }) => {
+  await watchViolations(page);
+  await pair(page);
+  await showList(page);
+  await page.getByRole('menuitem', { name: 'Help', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'About ...' }).click();
+  const about = page.getByRole('dialog', { name: 'About tasks-desktop' });
+  await about.getByRole('button', { name: 'Versions ...' }).click();
+  await expect(about).toHaveCount(0);
+  const dialog = page.getByRole('dialog', { name: 'Versions', exact: true });
+  const lock = readFileSync(new URL('../../engine.lock', import.meta.url), 'utf8');
+  const pin = (key: string): string => new RegExp(`^${key}\\s*=\\s*([0-9a-f]{40})`, 'm').exec(lock)![1]!;
+  const engine = dialog.locator('[data-group="engine-0"]');
+  await expect(engine.getByRole('heading')).toHaveText('tasks.nvim');
+  await expect(engine.locator('[data-row="pinned"] a')).toHaveAttribute('href', `https://github.com/WKDSteve/tasks.nvim/commit/${pin('commit')}`);
+  await expect(engine.locator('[data-row="running"] code')).toHaveText(/^[0-9a-f]{7}$/);
+  await expect(engine.locator('[data-row="runtime"]')).toContainText(/Neovim \d/);
+  const parts = dialog.locator('[data-group="parts"]');
+  for (const [name, key] of [['lib.nvim', 'lib_commit'], ['testing.nvim', 'testing_commit']] as const) {
+    await expect(parts.locator('.kit-versions-row').filter({ hasText: name })).toContainText(pin(key).slice(0, 7));
+  }
+  await expect(parts).toContainText(/appkit\s*v\d+\.\d+\.\d+/);
+  await expectAccessible(page, 'the window Versions');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+  expect(consoleProblems.get(page)).toEqual([]);
+});
+
 test('dialogs: a click on the backdrop beside a dialog closes it, unless it holds a draft', async ({ page }) => {
   await pair(page);
   await showList(page);

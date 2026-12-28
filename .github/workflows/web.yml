@@ -160,7 +160,8 @@ jobs:
         working-directory: ui
         # The build the page names (Options > Update the page, Help > Info): the ref, its commit and the day it was built.
         # GITHUB_SHA of a workflow_run is the tip of main when the run started, not the commit built: name HEAD.
-        run: WEB_BUILD="$GITHUB_REF_NAME@$(git rev-parse --short=7 HEAD) $(date -u +%Y-%m-%d)" pnpm web:build
+        # APP_COMMIT: the same for the window "Versions".
+        run: APP_COMMIT="$(git rev-parse HEAD)" APP_BUILD_NUMBER="$GITHUB_RUN_NUMBER" WEB_BUILD="$GITHUB_REF_NAME@$(git rev-parse --short=7 HEAD) $(date -u +%Y-%m-%d)" pnpm web:build
       # The same project as in ci.yml (ui/e2e-web/): the built file itself, from disk, in Chrome. What is published is
       # what was tested. Both test steps run through tools/run-with-temp.mjs, as in ci.yml: a temp dir of their own, and
       # the step fails when a test left a folder of its own in it.

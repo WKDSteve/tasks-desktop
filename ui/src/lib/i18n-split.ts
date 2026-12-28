@@ -73,6 +73,7 @@ export const LOADS_WITH_VIEWS: Readonly<Record<string, string>> = {
   'timetravel.': 'the time travel',
   'update.': 'the update dialog',
   'vaults.': 'the vaults dialog',
+  'versions.': 'the window "Versions"',
 };
 
 /** Whether a key is of a prefix that loads with the views (the start may still keep it, see above). */

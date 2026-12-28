@@ -242,6 +242,7 @@ const hintsEn = {
   'hint.item.menu.save_manual': 'The fields of a task are written only when you press Save (or Ctrl+S), all at once. Off: each field is written as soon as it changes.',
   'hint.item.menu.lookup': 'The commands of the engine, its documents and the documents of this app: search and read them here.',
   'hint.item.menu.about': 'Version and build of this app, and the engine that answers.',
+  'hint.item.menu.versions': 'The app, the kit and the engines with their commits: what this build was tested with, and what answers.',
   'hint.item.menu.report': 'The form for a problem report, and where it belongs.',
   'hint.item.menu.vault_switch': 'Work in this vault: the lists are read again.',
   'hint.item.menu.vault_switch_allow': 'Work in this vault: the browser asks once for access to its folder.',

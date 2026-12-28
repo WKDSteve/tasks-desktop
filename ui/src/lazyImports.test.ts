@@ -11,6 +11,7 @@ const ON_DEMAND = [
   'ShortcutDialog',
   'UpdateDialog',
   'VaultsDialog',
+  'VersionsDialog',
   'ListView',
   'PlanView',
   'PlanWizard',

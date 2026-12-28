@@ -866,6 +866,13 @@
           },
           {
             kind: 'action',
+            label: t('menu.versions'),
+            hint: t('hint.item.menu.versions'),
+            disabled: !app.canAbout,
+            onselect: () => (app.versionsOpen = true),
+          },
+          {
+            kind: 'action',
             label: t('menu.report'),
             hint: t('hint.item.menu.report'),
             disabled: !app.canAbout,
@@ -1211,6 +1218,7 @@
   {/if}
   <!-- Outside the ready block: the Info dialog and its report are there when the engine is not (app.canAbout). -->
   <Lazy {app} when={app.about.state !== 'closed'} load={() => import('./views/AboutDialog.svelte')} onfailed={() => app.closeAbout()} />
+  <Lazy {app} when={app.versionsOpen} load={() => import('./views/VersionsDialog.svelte')} onfailed={() => (app.versionsOpen = false)} />
   <Lazy {app} when={app.messagesOpen} load={() => import('./views/MessagesDialog.svelte')} onfailed={() => app.closeMessages()} />
   <!-- A chunk that did not come takes the dialog's state back: the entry of the menu then loads it again. -->
   <Lazy

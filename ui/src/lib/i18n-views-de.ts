@@ -1256,6 +1256,8 @@ const viewsDe: Record<ViewKey, string> = {
   'stats.open_cell': '{area}, {bucket}: {n} - in der Liste zeigen',
   'stats.open_bucket': 'Alle Bereiche, {bucket}: {n} - in der Liste zeigen',
   'stats.legend_entry': '{bucket} {n} - nur diese zählen (mehrere sind möglich)',
+  'versions.no_commit': 'antwortet, nennt aber keinen Commit',
+  'versions.no_hub': 'der Hub antwortet nicht',
   'update.title': 'Seite aktualisieren',
   'update.build': 'Diese Seite: Version {version}, Build {build}',
   'update.build_local': 'lokal',

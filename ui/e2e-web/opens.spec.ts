@@ -127,6 +127,14 @@ test('the search finds a word only the text holds, and the page names the web mo
   await expect(about).not.toContainText('0.0.0');
   await expect(about).toContainText('web+Lua5.4');
   await expect(about).not.toContainText('Neovim');
+  // Versions names the same engine beside the commit the page was tested with, and no program behind it.
+  await about.getByRole('button', { name: /^(Versions|Versionen) \.\.\.$/ }).click();
+  const versions = page.getByRole('dialog', { name: /^(Versions|Versionen)$/ });
+  await expect(versions.getByRole('heading', { name: 'tasks-web' })).toBeVisible();
+  await expect(versions.locator('[data-group="engine-0"] [data-row="running"] code')).toHaveText(pin.slice(0, 7));
+  await expect(versions.locator('[data-group="engine-0"] [data-state="same"]')).toBeVisible();
+  await expect(versions).not.toContainText('Neovim');
+  await expect(versions).not.toContainText('testing.nvim');
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);

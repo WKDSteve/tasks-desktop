@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vitest/config';
+import { buildInfo } from './src/lib/buildInfo';
 import { entriesOf } from './src/lib/docTitles';
 import { vitestWorkers } from './src/lib/vitestWorkers';
 import { packWordsPlugin, WEB_DICTIONARIES } from './web/pack-words.mjs';
@@ -20,6 +21,20 @@ const docIndex = JSON.stringify(
         .map((name) => read(`../docs/${name}`)),
     ]),
   ).map(({ id, title }) => ({ id, title })),
+);
+
+// What this build is made of, for the window "Versions": the pins from the lock files, the commit and the release from
+// the workflow that builds. The day of a build that names its commit is now; one on a developer's machine has none.
+const built = process.env['APP_COMMIT'] ? { APP_DATE: new Date().toISOString() } : {};
+const build = JSON.stringify(
+  buildInfo(
+    { ...built, ...process.env },
+    {
+      engineLock: readFileSync('../engine.lock', 'utf8'),
+      packageJson: readFileSync('package.json', 'utf8'),
+      pnpmLock: readFileSync('pnpm-lock.yaml', 'utf8'),
+    },
+  ),
 );
 
 const test = {
@@ -53,6 +68,7 @@ const web = defineConfig({
   base: './',
   define: {
     __DOC_INDEX__: docIndex,
+    __BUILD__: build,
     __WEB_VERSION__: JSON.stringify((JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version),
     __WEB_BUILD__: JSON.stringify(process.env['WEB_BUILD'] ?? null),
     // `true` in the web page only: what needs a hub is then left out of the one file, not only hidden.
@@ -80,7 +96,7 @@ const hub = defineConfig({
   plugins: [svelte()],
   resolve,
   base: './',
-  define: { __DOC_INDEX__: docIndex, __WEB_PAGE__: 'false' },
+  define: { __DOC_INDEX__: docIndex, __BUILD__: build, __WEB_PAGE__: 'false' },
   build: {
     outDir: 'dist',
     target: 'baseline-widely-available',

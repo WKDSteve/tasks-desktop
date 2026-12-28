@@ -113,6 +113,7 @@ export function paletteActions(app: App): PaletteAction[] {
   if (app.conflicts.length > 0) add('conflicts.show', t('palette.conflicts', { n: app.conflicts.length }), () => app.openConflicts());
   add('rescan', t('menu.rescan'), () => app.focused());
   add('about', t('menu.about'), () => app.openAbout('info'));
+  add('versions', t('menu.versions'), () => void (app.versionsOpen = true));
   add('report', t('menu.report'), () => app.openAbout('report'));
   add('messages', t('menu.messages'), () => app.openMessages(), t('hint.item.menu.messages'));
   add('marks.all', t('bulk.all'), () => {

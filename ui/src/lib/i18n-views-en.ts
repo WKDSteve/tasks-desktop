@@ -1256,6 +1256,8 @@ const viewsEn = {
   'stats.open_cell': '{area}, {bucket}: {n} - show in the list',
   'stats.open_bucket': 'All areas, {bucket}: {n} - show in the list',
   'stats.legend_entry': '{bucket} {n} - count only these (several can be chosen)',
+  'versions.no_commit': 'answers, but names no commit',
+  'versions.no_hub': 'the hub does not answer',
   'update.title': 'Update the page',
   'update.build': 'This page: version {version}, build {build}',
   'update.build_local': 'local',

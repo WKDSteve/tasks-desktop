@@ -134,6 +134,16 @@
     {/if}
   {/if}
   <div class="actions">
+    {#if !reporting}
+      <!-- One window at a time: it takes the place of this one. -->
+      <button
+        type="button"
+        onclick={() => {
+          app.closeAbout();
+          app.versionsOpen = true;
+        }}>{t('menu.versions')}</button
+      >
+    {/if}
     {#if doc && reporting}
       <button type="button" onclick={() => void copy()}>{t('about.copy')}</button>
       <a class="button primary" href={url} target="_blank" rel="noopener noreferrer" bind:this={formLink}

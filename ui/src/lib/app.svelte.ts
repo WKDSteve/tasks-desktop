@@ -1261,7 +1261,9 @@ export class App {
   get about(): AboutDialog {
     return this.aboutState.dialog;
   }
-  /** What this build is, for the dialog that updates the web variant (the Info dialog keeps its own). */
+  /** The window "Versions" is open. */
+  versionsOpen = $state(false);
+  /** What this build is, for the window "Versions" and the update of the web variant (the Info dialog keeps its own). */
   readAbout(): Promise<About> {
     return this.env.hub.about();
   }

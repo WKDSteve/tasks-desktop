@@ -7,5 +7,8 @@ declare const __WEB_VERSION__: string;
 declare const __WEB_BUILD__: string | null;
 declare const __WEB_PAGE__: boolean;
 
+/** What this build is made of (lib/buildInfo.ts), put in by vite.config.ts. */
+declare const __BUILD__: import('./lib/buildInfo').BuildInfo;
+
 /** The documents of the project, without their text (`vite.config.ts`). */
 declare const __DOC_INDEX__: readonly { id: string; title: string }[];
