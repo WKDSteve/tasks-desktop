@@ -47,6 +47,9 @@ async function pair(page: Page, path: string): Promise<string[]> {
   await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
   await page.goto(path);
   await expect(page.getByRole('menubar')).toBeVisible();
+  // The menu bar is there before the page is ready, and until then it takes no key: the state of the connection is
+  // drawn only once it does.
+  await expect(page.locator('header .conn')).toBeVisible();
   return problems;
 }
 
@@ -131,6 +134,17 @@ test('Plan: the project tree and the plans are there; a submenu opens with the k
   await expect(more.getByRole('menuitemradio').first()).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#view=views/);
+});
+
+test('a chord typed right after pairing is taken, also when the first answers of the hub are slow', async ({ page }) => {
+  await page.route('**/api/tasks/**', async (route) => {
+    await new Promise((done) => setTimeout(done, 1_500));
+    await route.continue().catch(() => undefined);
+  });
+  await pair(page, '/#view=list');
+  await page.keyboard.press('g');
+  await page.keyboard.press('t');
+  await expect(page).toHaveURL(/#view=tree/);
 });
 
 test('g t, g c and g d go to the project tree, the connections and the finished tasks', async ({ page }) => {
