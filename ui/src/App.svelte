@@ -47,6 +47,7 @@
   import Toast from './views/Toast.svelte';
   import Lazy from './views/Lazy.svelte';
   import { OPTION_SECTIONS, type OptionSection } from './lib/optionSections';
+  import { pageTitle } from './lib/pageTitle';
   import { loader, preload } from './views/loader';
   import { resolveFallbackFonts } from './lib/fallbackFonts';
   import { loadAttachBar } from './views/attachLoader';
@@ -151,6 +152,11 @@
     // How close the rows of the lists stand (`--row-pad-y` in app.css); normal is no attribute.
     if (app.density === 'normal') document.documentElement.removeAttribute('data-density');
     else document.documentElement.dataset.density = app.density;
+  });
+
+  // The tab says which vault it shows: two of them open side by side are told apart.
+  $effect(() => {
+    document.title = pageTitle(app, t('app.title'));
   });
 
   function typing(target: EventTarget | null): boolean {

@@ -64,7 +64,12 @@ test('the view, the order and the filter of a vault do not go along to another o
     await page.reload();
     await expect(heading).toHaveText('List', { timeout: 15_000 });
 
+    // the tab says which vault it shows, and says the other one after the switch
+    await expect(page).toHaveTitle(/^Tasks - .+/);
+    const first = await page.title();
+    expect(first).not.toContain('second');
     await choose(/^second \(/, 'second', 'Today');
+    await expect(page).toHaveTitle('Tasks - vault-second');
     expect(new URL(page.url()).hash).not.toMatch(/sort=|filter=/);
     await page.goto(`http://127.0.0.1:${port}/#view=list`);
     await expect(order).toHaveValue('default');
@@ -73,6 +78,7 @@ test('the view, the order and the filter of a vault do not go along to another o
     expect(await vaultPref(page, 'filter')).not.toContain('"open"');
 
     await choose(/\(main\)$/, 'main', 'List');
+    await expect(page).toHaveTitle(first);
     await expect(order).toHaveValue('roi');
     expect(await vaultPref(page, 'filter')).toContain('"open"');
     expect(problems).toEqual([]);

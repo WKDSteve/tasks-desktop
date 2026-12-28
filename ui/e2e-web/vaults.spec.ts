@@ -64,11 +64,13 @@ test('the menu lists the vaults used before, marks the one read, and one click s
 
   await projectMenu(page);
   await expect(page.getByText(`Vault: ${B}`)).toBeVisible();
+  await expect(page).toHaveTitle(`Tasks - ${B}`);
   await expect(page.getByRole('menuitemradio', { name: B, exact: true })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByRole('menuitemradio', { name: A, exact: true })).toHaveAttribute('aria-checked', 'false');
   await page.keyboard.press('Escape');
 
   await switchTo(page, A, 'Eta tests');
+  await expect(page).toHaveTitle(`Tasks - ${A}`);
   await expect(page.getByText('Zeta in the other vault')).toHaveCount(0);
   // The first vault is back in its board, the address names no place of the other one.
   await expect(page.getByRole('group', { name: 'Board' })).toBeVisible();
