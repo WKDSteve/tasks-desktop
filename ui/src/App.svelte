@@ -1037,6 +1037,7 @@
         <HubNotice {app} />
         <Lazy {app} when={app.hasChapterDrafts} load={() => import('./views/ChapterDraftsLeft.svelte')} />
         <VaultSyncNotice {app} />
+        <Lazy {app} when={(app.snapshot?.sync_conflicts?.length ?? 0) > 0} load={() => import('./views/ConflictNotice.svelte')} />
         {#if !__WEB_PAGE__}
           {#await import('./views/PhoneViewNotice.svelte') then { default: PhoneViewNotice }}<PhoneViewNotice {app} />{:catch}<!-- not loaded: said next time -->{/await}
         {/if}

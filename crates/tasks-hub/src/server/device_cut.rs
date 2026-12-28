@@ -2044,6 +2044,22 @@ mod tests {
             .is_none());
     }
 
+    /// The conflict copies of a sync service (`sync_conflicts`) name files of any area, released or not: a phone is
+    /// told none of them.
+    #[test]
+    fn conflict_copies_never_reach_a_phone() {
+        let doc = json!({
+            "kind": "tasks.snapshot", "schema": 1,
+            "areas": [{ "name": "open" }, { "name": "secret" }],
+            "plans": [], "projects": [], "tasks": [],
+            "sync_conflicts": [{ "file": "secret/ROADMAP/tasks/x.sync-conflict.md",
+                                 "original": "secret/ROADMAP/tasks/x.md", "original_there": true }]
+        });
+        let cut = snapshot(&classes(), &doc);
+        assert!(cut.get("sync_conflicts").is_none());
+        assert!(!cut.to_string().contains("sync-conflict"));
+    }
+
     /// `touches` reaches a phone (capability `touches`): at a task the plans it plays into that the phone is given, at a
     /// plan the plans it plays into and who plays into it, all of it cut to what the phone is given; `open` counted
     /// again over that, never the engine's count with the tasks of a private area in it.
