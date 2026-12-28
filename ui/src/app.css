@@ -18,6 +18,8 @@
    of text and its padding): a row is a control. */
 :root {
   --row-pad-y: 0.4rem;
+  /* How wide a view of short lines grows: past it the end of a line is too far from its beginning. */
+  --reading-width: 64rem;
 }
 :root[data-density='compact'] {
   --row-pad-y: 0.15rem;

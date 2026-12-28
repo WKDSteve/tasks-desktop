@@ -179,9 +179,11 @@
   }
 
   function handleKey(event: KeyboardEvent, tile: OrderedTile): void {
-    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    // The blocks stand side by side on a wide window: left is one place before, as up is.
+    const back = event.key === 'ArrowUp' || event.key === 'ArrowLeft';
+    if (!back && event.key !== 'ArrowDown' && event.key !== 'ArrowRight') return;
     event.preventDefault();
-    step(tile, event.key === 'ArrowUp');
+    step(tile, back);
   }
 
   function open(id: string): void {
@@ -633,11 +635,21 @@
     gap: 0.5rem;
     min-width: 0;
   }
+  /* The blocks stand side by side as far as the window has room, none of them wider than two columns of the narrowest;
+     an empty column stays empty rather than stretching the others. What is no block (the figures of the day, notes)
+     takes the row. */
   .main {
     grid-area: main;
     display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(26rem, 100%), 1fr));
+    align-items: start;
     gap: 1rem;
     min-width: 0;
+  }
+  .main > :global(:not([data-tile])),
+  .main > :global([data-tile='daily']),
+  .main > :global(.sized) {
+    grid-column: 1 / -1;
   }
   @media (max-width: 52rem) {
     .today {

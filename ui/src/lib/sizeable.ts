@@ -34,6 +34,8 @@ export function sizeable(node: HTMLElement, params: SizeableParams) {
     // `resize` works only on a box that does not show its overflow; a sized block scrolls what does not fit.
     node.style.overflow = active || size ? 'auto' : '';
     node.classList.toggle('sizing', active);
+    // In a layout of columns a block of a size of its own takes a row of its own: it would lie over its neighbour.
+    node.classList.toggle('sized', active || size !== null);
   }
 
   // The grip is the browser's: its drag starts with a press in the block and ends with the release, anywhere.

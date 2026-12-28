@@ -145,6 +145,7 @@
 
 <style>
   .contacts {
+    max-inline-size: var(--reading-width);
     display: flex;
     flex-direction: column;
     gap: 0.6rem;

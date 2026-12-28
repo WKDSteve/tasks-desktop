@@ -370,6 +370,7 @@
 
 <style>
   .abnahme {
+    max-inline-size: var(--reading-width);
     display: flex;
     flex-direction: column;
     gap: 0.8rem;

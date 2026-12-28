@@ -898,7 +898,7 @@ const de: Record<MainKey, string> = {
   'today.ci_open': 'Erledigt, CI offen oder rot: {n}',
   'today.hide': 'Diese Kachel ausblenden',
   'today.hidden': 'Ausgeblendete Kacheln ({n}): wieder anzeigen',
-  'today.move': 'Diese Kachel verschieben: ziehen oder mit den Pfeiltasten hoch und runter',
+  'today.move': 'Diese Kachel verschieben: ziehen oder mit den Pfeiltasten',
   'today.move_up': 'Diese Kachel nach oben',
   'today.move_down': 'Diese Kachel nach unten',
   'today.moved': '{tile} ist jetzt Nummer {n} von {total}',

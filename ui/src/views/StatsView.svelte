@@ -71,6 +71,7 @@
   // Not asked while its tile is hidden: nobody reads the answer.
   // A view of the statistics draws its cards (statsViews.ts); a window of one card draws that card alone.
   const shows = (card: CardName): boolean => (app.statsCard === null ? cardsOf(app.view).includes(card) : app.statsCard === card);
+  const cardCount = $derived(app.statsCard === null ? cardsOf(app.view).length : 1);
   const figuresDrawn = $derived(shows('figures') && (app.statsCard === 'figures' || !app.statsFolded.includes('figures')));
   const source = $derived(
     app.can('estimate') && figuresDrawn && tileShown(app.statsTiles, 'n:effort') ? effortSource(tasks, app.tasks) : null,
@@ -217,7 +218,7 @@
   <Lazy {app} words={false} load={() => import('./MachineFilter.svelte')} extra={{ note: 'machines.finished_only' as const }} />
 {/snippet}
 
-<div class="stats">
+<div class="stats" class:one={cardCount === 1}>
   {#if app.statsCard === null}
     <ViewFilter {app} />
   {:else}
@@ -412,10 +413,21 @@
 </div>
 
 <style>
+  /* The cards side by side as far as the window has room; a card alone ends at the reading width. The filter, the
+     bars of the areas (a part of a bar is a control, too thin to press in half a row) and their table take the row. */
   .stats {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(34rem, 100%), 1fr));
+    align-items: start;
     gap: 1rem;
+  }
+  .stats.one {
+    grid-template-columns: minmax(0, var(--reading-width));
+  }
+  .stats > :global(:not([data-card])),
+  .stats > :global([data-card='chart']),
+  .stats > :global([data-card='table']) {
+    grid-column: 1 / -1;
   }
   .alone {
     display: flex;

@@ -2359,7 +2359,7 @@ test('the tiles of the overview can be put in another order with the keys, the o
   await read;
   await expect(page.getByText('Next task')).toBeVisible();
   const order = () => page.locator('section[data-tile]:has(button.grip)').evaluateAll((els) =>
-    els.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((e) => (e as HTMLElement).dataset.tile));
+    els.map((e) => ({ e, r: e.getBoundingClientRect() })).sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left).map(({ e }) => (e as HTMLElement).dataset.tile));
   const shown = (await order()) as string[];
   expect(shown.length).toBeGreaterThan(1);
   // Only the two tiles moved are compared, as in the drag test below: a test of another worker can make a tile appear
@@ -2411,7 +2411,7 @@ test('a tile of the overview is dragged by its grip with the mouse onto another,
   await read;
   await expect(page.getByText('Next task')).toBeVisible();
   const order = () => page.locator('section[data-tile]:has(button.grip)').evaluateAll((els) =>
-    els.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((e) => (e as HTMLElement).dataset.tile));
+    els.map((e) => ({ e, r: e.getBoundingClientRect() })).sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left).map(({ e }) => (e as HTMLElement).dataset.tile));
   const shown = (await order()) as string[];
   expect(shown.length).toBeGreaterThan(1);
   // Only the two tiles dragged are compared: a test of another worker can make a tile appear meanwhile in the shared

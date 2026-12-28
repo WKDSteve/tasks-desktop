@@ -383,6 +383,7 @@
 
 <style>
   .learnnext {
+    max-inline-size: var(--reading-width);
     display: flex;
     flex-direction: column;
     gap: 0.75rem;

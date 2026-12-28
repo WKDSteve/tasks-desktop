@@ -895,7 +895,7 @@ const en = {
   'today.ci_open': 'Finished, CI open or red: {n}',
   'today.hide': 'Hide this tile',
   'today.hidden': 'Hidden tiles ({n}): show again',
-  'today.move': 'Move this tile: drag it, or press the arrow keys up and down',
+  'today.move': 'Move this tile: drag it, or press the arrow keys',
   'today.move_up': 'Move this tile up',
   'today.move_down': 'Move this tile down',
   'today.moved': '{tile} is now number {n} of {total}',

@@ -220,8 +220,8 @@ test('notes and sources: the engine searches, the hits are marked, Enter opens t
   try {
     const problems = await pair(page, '/#view=learnnotes');
     await expect(page.getByRole('heading', { name: 'Notes & sources', level: 2 })).toBeVisible();
-    // / puts the focus into the search.
-    await page.locator('body').click();
+    // / puts the focus into the search. (Pressed on the heading: the middle of the page may be a hit.)
+    await page.getByRole('heading', { name: 'Notes & sources', level: 2 }).click();
     await page.keyboard.press('/');
     const search = page.getByRole('searchbox');
     await expect(search).toBeFocused();
