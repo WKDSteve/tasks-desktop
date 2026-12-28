@@ -994,6 +994,8 @@ export class App {
   messagesOpen = $state(false);
   /** The capture dialog is open. */
   capturing = $state(false);
+  /** Counts the requests for it: one can come while `capturing` still stands for a dialog that just closed. */
+  captureAsked = $state(0);
   /** The title the capture dialog opens with: a line of a task that becomes a task of its own. */
   captureTitle = $state('');
   /** The area the capture dialog opens with, for such a line: that of its task. */
@@ -2101,6 +2103,7 @@ export class App {
     this.captureArea = area;
     this.captureFill = fill;
     this.capturing = true;
+    this.captureAsked += 1;
   }
 
   closeCapture(): void {
