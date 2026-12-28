@@ -905,3 +905,22 @@ describe('Worktime: a day file changed outside the hub (`event: time`)', () => {
     expect(m.app.snapshot?.rev).toBe(rev);
   });
 });
+
+describe('the week says the whole and the paid time', () => {
+  it('shows both on each day and their sum under the row; a lunch break within the work is taken off', async () => {
+    const at = (id: number, type: string, start: string, end: string, minutes: number): TimeEntryItem => ({
+      ...ITEM,
+      id: `Zeit/${TODAY}#${id}`,
+      type,
+      start,
+      end,
+      minutes,
+    });
+    const items = [at(1, 'work', '09:00', '17:25', 505), at(2, 'lunch_break', '12:00', '12:40', 40)];
+    const { root } = await show(CAPS, new Map([['tasks-desktop.worktime', 'week']]), NOW, items);
+    expect(cell(root, TODAY).querySelector('[data-worktime-whole]')?.textContent).toBe('8:25');
+    expect(cell(root, TODAY).querySelector('[data-worktime-net]')?.textContent).toBe('bezahlt 7:45');
+    expect(root.querySelector('[data-worktime-weeksum]')?.textContent).toBe('Woche: 8:25 h eingetragen · 7:45 h bezahlt');
+    expect(cell(root, TODAY).getAttribute('aria-label')).toContain('7:45 h bezahlt');
+  });
+});

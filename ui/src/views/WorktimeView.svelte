@@ -14,6 +14,7 @@
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import { gridOf, heatLevel, monthsOf, periodOf, stepPeriod } from '../lib/taskCalendar';
   import { emptyForm, formOf, holdsOpen, hoursText, layoutEntries } from '../lib/timeEntries';
+  import { dayTimes, sumTimes } from '../lib/netTime';
   import ForeignCalendars from './ForeignCalendars.svelte';
   import TimeLegend from './TimeLegend.svelte';
   import { categoryLabel, countsAsWork, isAbsence, typeWords } from '../lib/timeTypes';
@@ -132,10 +133,48 @@
     return `${longDay(period.from)} – ${longDay(period.to)}`;
   });
 
+  // The week shows each day's whole and net time, which the figures (sums per type) cannot say: a break within the work
+  // is only known from the spans of the entries. They are read for the week alone.
+  let weekDoc = $state<TimeEntries | null>(null);
+  const weekTick = $derived(holdsOpen(weekDoc) ? tick60 : -1);
+  $effect(() => {
+    void app.writes;
+    void app.snapshot?.rev;
+    void app.timeTick;
+    void weekTick;
+    const { from, to } = period;
+    if (span !== 'week' || !app.canTimeEntries) {
+      weekDoc = null;
+      return;
+    }
+    const abort = new AbortController();
+    app
+      .timeEntriesIn(from, to, abort.signal)
+      .then((read) => {
+        if (!abort.signal.aborted) weekDoc = read;
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) weekDoc = null;
+      });
+    return () => abort.abort();
+  });
+  // Those of the week shown: the entries of another week still standing while the next are on the way say nothing here.
+  const weekTimes = $derived(
+    span === 'week' && weekDoc !== null && weekDoc.since === period.from && weekDoc.until === period.to
+      ? dayTimes(weekDoc.items, app.timeBook)
+      : null,
+  );
+  const weekSum = $derived(weekTimes === null ? null : sumTimes(weekTimes.values()));
+
   /** What a day says to a screen reader and in its tip: the date, the hours of work, the absences. */
   function dayLabel(day: string): string {
     const work = workOf(day);
-    const text = work > 0 ? t('worktime.day', { date: longDay(day), hours: hoursText(work) }) : t('worktime.day_none', { date: longDay(day) });
+    const times = weekTimes?.get(day);
+    const text = times
+      ? t('worktime.day_times', { date: longDay(day), whole: hoursText(times.whole), net: hoursText(times.net) })
+      : work > 0
+        ? t('worktime.day', { date: longDay(day), hours: hoursText(work) })
+        : t('worktime.day_none', { date: longDay(day) });
     const away = absencesOf(day);
     return away.length > 0 ? `${text}, ${away.join(', ')}` : text;
   }
@@ -376,6 +415,7 @@
     <td class="off" aria-hidden="true"></td>
   {:else}
     {@const work = workOf(day)}
+    {@const times = weekTimes?.get(day)}
     {@const away = absencesOf(day).length > 0}
     <td
       role="gridcell"
@@ -392,7 +432,10 @@
       onclick={() => void chooseDay(day)}
     >
       <span class="num" aria-hidden="true">{Number(day.slice(8))}</span>
-      {#if work > 0}<span class="hours" aria-hidden="true">{hoursText(work)}</span>{/if}
+      {#if times}
+        <span class="hours" aria-hidden="true" data-worktime-whole>{hoursText(times.whole)}</span>
+        <span class="net" aria-hidden="true" data-worktime-net>{t('worktime.net', { hours: hoursText(times.net) })}</span>
+      {:else if work > 0}<span class="hours" aria-hidden="true">{hoursText(work)}</span>{/if}
       {#if away}<span class="sign" aria-hidden="true">◌</span>{/if}
     </td>
   {/if}
@@ -508,6 +551,9 @@
           {/each}
         </tbody>
       </table>
+      {#if weekSum !== null && weekSum.whole > 0}
+        <p class="weeksum" data-worktime-weeksum>{t('worktime.week', { whole: hoursText(weekSum.whole), net: hoursText(weekSum.net) })}</p>
+      {/if}
     {/if}
     <p class="legend" aria-hidden="true">
       {t('worktime.legend')}
@@ -693,6 +739,20 @@
     font-size: 1.05rem;
     font-weight: 600;
     margin-block-start: 0.2rem;
+  }
+  .tiles td .net {
+    display: block;
+    font-size: 0.85rem;
+  }
+  /* A bracket under the row of the week: it says the sum of all of it. */
+  .weeksum {
+    margin: -0.25rem 0 0.5rem;
+    padding: 0.35rem 0.5rem 0.2rem;
+    border: 2px solid var(--line);
+    border-block-start: 0;
+    border-radius: 0 0 8px 8px;
+    text-align: center;
+    font-weight: 600;
   }
   .tiles td .num {
     font-size: 0.8rem;

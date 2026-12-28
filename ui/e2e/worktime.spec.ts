@@ -471,3 +471,26 @@ for (const theme of ['light', 'dark'] as const) {
     expect(problems).toEqual([]);
   });
 }
+
+// The week says two figures per day, the whole time entered and the paid one, and their sum under the row: a lunch break
+// within the work is taken off (the sums per type of the engine cannot say this). Light and dark, no finding of axe.
+for (const theme of ['light', 'dark'] as const) {
+  test(`worktime: the week shows the whole and the paid time of a day and of the week (${theme})`, async ({ page }) => {
+    mkdirSync(dirname(dayFile()), { recursive: true });
+    writeFileSync(dayFile(), ['---', `date: ${today()}`, '---', '', '- 09:00-17:25 work: Alpha', '- 12:00-12:40 lunch_break', ''].join('\n'));
+    await page.addInitScript((th) => {
+      localStorage.setItem('tasks-desktop.theme', th);
+      localStorage.setItem('tasks-desktop.worktime', 'week');
+    }, theme);
+    const problems = await pair(page, '/#view=worktime');
+    const tile = page.locator(`td[data-day="${today()}"]`);
+    await expect(tile.locator('[data-worktime-whole]')).toHaveText('8:25', { timeout: WRITE_BUDGET });
+    await expect(tile.locator('[data-worktime-net]')).toHaveText('paid 7:45');
+    await expect(page.locator('[data-worktime-weeksum]')).toHaveText('Week: 8:25 h entered · 7:45 h paid');
+    await page.locator('[data-worktime-grid]').screenshot({ path: test.info().outputPath(`week-${theme}.png`) });
+    if (process.env.SHOT_DIR) await page.locator('section.worktime').screenshot({ path: join(process.env.SHOT_DIR, `week-${theme}.png`) });
+    await expectAccessible(page, `the week with the whole and the paid time (${theme})`);
+    expect(await violations(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+}
