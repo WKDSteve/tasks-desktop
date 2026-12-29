@@ -1436,6 +1436,8 @@ const en = {
   'peek.label': 'Task',
   'peek.close': 'Close',
   'peek.in_list': 'Show in the list',
+  'peek.pin': 'Pin as a tab',
+  'tabs.held': 'The tab "{name}" stays until this page closes: its area may not be kept in the browser.',
   'peek.detach': 'Open in a window of its own',
   'peek.detach_failed': 'The browser opened no new window (a blocked popup?). Allow popups for this page and try again.',
   'peek.missing': 'The task {id} is not in the list (finished, moved or deleted).',

@@ -27,6 +27,7 @@ export function trackHistory(
       void app.selectedId;
       void app.peeking;
       void app.solo;
+      void app.full;
       void app.statsCard;
       void app.filter;
       void app.planChoice;

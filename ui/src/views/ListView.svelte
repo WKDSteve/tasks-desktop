@@ -245,6 +245,7 @@
     size: app.tileSizes['list'] ?? null,
     active: app.sizing === 'list',
     onsize: (size) => app.setTileSize('list', size),
+    toggle: 'list',
   }}
 >
   <ViewOptions {app}>
@@ -265,6 +266,7 @@
     <span class="pick">
       <SizeToggle
         lang={app.lang}
+        name="list"
         what={t('size.list')}
         active={app.sizing === 'list'}
         sized={app.tileSizes['list'] !== undefined}

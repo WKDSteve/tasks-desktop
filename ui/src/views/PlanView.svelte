@@ -33,6 +33,7 @@
   import { shownIcon } from '../lib/icons';
   import ItemCover from './ItemCover.svelte';
   import ItemIcon from './ItemIcon.svelte';
+  import ViewOptions from './ViewOptions.svelte';
   import { allButtonFold, foldOf, withAll, withFold } from '../lib/fold';
   import { contributions } from '../lib/touches';
 
@@ -227,13 +228,15 @@
             </select>
           </label>
         {/if}
-        <div class="display" role="group" aria-label={t('plan.display')}>
-          {#each ['stages', 'graph', 'compare'] as const as display (display)}
-            <button type="button" aria-pressed={app.planDisplay === display} onclick={() => app.setPlanDisplay(display)}
-              >{t(`plan.display.${display}`)}</button
-            >
-          {/each}
-        </div>
+        <ViewOptions {app}>
+          <div class="display" role="group" aria-label={t('plan.display')}>
+            {#each ['stages', 'graph', 'compare'] as const as display (display)}
+              <button type="button" aria-pressed={app.planDisplay === display} onclick={() => app.setPlanDisplay(display)}
+                >{t(`plan.display.${display}`)}</button
+              >
+            {/each}
+          </div>
+        </ViewOptions>
         {#if canAdd}
           <button type="button" class="newplan" data-add="plan" data-hint={t('hint.ui.plan.add')} disabled={app.saving} onclick={() => addTo()}
             >{t('add.button')}</button

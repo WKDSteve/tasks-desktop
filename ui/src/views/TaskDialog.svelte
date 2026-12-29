@@ -11,6 +11,7 @@
   import { floating } from '../lib/floating';
   import { scrollByKey } from '../lib/scrollKeys';
   import { translate, type Key } from '../lib/i18n';
+  import { areaOf } from '../lib/shellAreas';
   import Detail from './Detail.svelte';
   import Toast from './Toast.svelte';
 
@@ -70,6 +71,11 @@
             app.reveal(app.selectedId as string);
             void tick().then(() => dialog?.querySelector<HTMLButtonElement>('button[data-close]')?.focus());
           }}>{t('peek.in_list')}</button
+        >
+      {/if}
+      {#if areaOf(app.view) !== null}
+        <button type="button" data-pin-task data-hint={t('hint.ui.peek.pin')} onclick={() => app.pinTask(app.selectedId as string)}
+          >{t('peek.pin')}</button
         >
       {/if}
       {#if app.canDetach}

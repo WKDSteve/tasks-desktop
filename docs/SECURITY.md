@@ -436,6 +436,11 @@ only for an area that is `public` or `internal`, as the cache: the id names its
 area. A view to try (opened from a context menu) lives in the page only and is
 written nowhere until it is saved.
 
+The tabs a person pins (`tasks-desktop.tabs@<vault>`) keep the id and the title of
+a task, a plan or a document under the same rule: only for an area that is `public`
+or `internal`. One of another area stays in the page until it closes
+(`ui/src/lib/areaPins.svelte.ts`).
+
 A file from the page goes through `POST /api/tasks/upload?id=<area>/<slug>` (a
 button and a drop on the detail): the body is the file as it is, of at most 2 GiB (`upload_max_mb` of `config.json`, read when the hub starts, 1 to 1048576)
 and of a type on the allow-list of its kind (*Uploads*, below). It is one of the routes an app names to the guard (`with_upload_path`), so

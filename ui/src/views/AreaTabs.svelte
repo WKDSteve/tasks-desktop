@@ -2,10 +2,11 @@
   // The strip above the content: the tabs of the area shown (lib/shellAreas.ts), its rare views behind "More", and at
   // the far end the button for what is made here. Worktime has none: its "New entry" stands beside "Lunch break".
   import Pop from 'appkit-ui/Pop.svelte';
-  import { tabId } from 'appkit-ui/shell';
+  import { tabId, type PinnedTabs, type Tab } from 'appkit-ui/shell';
   import TabStrip from 'appkit-ui/TabStrip.svelte';
   import type { App, View } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
+  import { pinnedThing } from '../lib/areaPins.svelte';
   import { areaOf } from '../lib/shellAreas';
   import ExportMenu from './ExportMenu.svelte';
   import MoreViews from './MoreViews.svelte';
@@ -26,6 +27,8 @@
     more,
     current,
     panel,
+    pins,
+    offer,
   }: {
     app: App;
     /** A hint of the part that loads after the start (menuGroupHints.ts); empty until then. */
@@ -35,6 +38,9 @@
     more: readonly ViewTab[];
     current: string;
     panel: string;
+    /** What the person pinned in this area, and what is shown and could be. */
+    pins: PinnedTabs;
+    offer: Tab | null;
   } = $props();
 
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -87,7 +93,29 @@
   });
 
   const go = (view: string): void => app.setView(view as View);
-  const viewOf = (id: string): string => tabs.find((tab) => tab.id === id)?.view ?? id;
+  function open(id: string): void {
+    if (pinnedThing(id)) return app.openPin(id);
+    // The tab of the view is the view without the pinned plan or document, which has a tab of its own.
+    const has = (kind: string, thing: string): boolean => pins.has(`${kind}:${thing}`);
+    if (id === 'plan' && has('plan', app.planChoice)) app.planChoice = '';
+    if ((id === 'reports' || id === 'references') && has('report', app.reportChoice)) app.closeReport();
+    go(tabs.find((tab) => tab.id === id)?.view ?? id);
+  }
+
+  // A tab says what its thing is called now.
+  $effect(() => {
+    for (const tab of pins.list) {
+      const thing = pinnedThing(tab.id);
+      const label = thing && app.titleOf(thing.kind, thing.id);
+      if (label && label !== tab.label) pins.pin({ ...tab, label });
+    }
+  });
+  /** Gone: a task that is not open any more, a plan without its file. Whether a document is there says the reader. */
+  function gone(id: string): boolean {
+    const thing = pinnedThing(id);
+    if (thing === null || thing.kind === 'report' || app.snapshot === null || app.cachedAt !== null) return false;
+    return app.titleOf(thing.kind, thing.id) === null;
+  }
 </script>
 
 {#snippet actions()}
@@ -132,7 +160,7 @@
   {/if}
 {/snippet}
 
-<TabStrip {label} {tabs} {current} {panel} {t} onselect={(tab) => go(viewOf(tab.id))} {actions} />
+<TabStrip {label} {tabs} pinned={pins} {offer} {gone} {current} {panel} {t} onselect={(tab) => open(tab.id)} {actions} />
 
 <style>
   /* The buttons at the end of the tabs, also those of ExportMenu. */

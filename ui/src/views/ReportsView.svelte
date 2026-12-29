@@ -147,6 +147,7 @@
       .then((d) => {
         if (abort.signal.aborted) return;
         doc = d;
+        app.reportShown = { id, title: d.report.title };
         reading = 'idle';
       })
       .catch(() => {

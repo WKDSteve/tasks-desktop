@@ -9,7 +9,7 @@ import { expectAccessible, violations, watchViolations } from './a11y';
 import { aiDesktopDoubleIn } from './ai-desktop';
 import { STATE } from './global';
 import { ABNAHME_SLUG, HAND_KEYS_SLUG, HAND_SLUG, MIXED_SLUG, origin, pairingLink, pickedFolder, removeFile } from './hub';
-import { expectOrder, exportAs, exportButton, exportEntries, goTo, inViewOptions, openViewOptions, railItem, setOrder, viewTab } from './menu';
+import { expectOrder, exportAs, exportButton, exportEntries, goTo, inViewOptions, openViewOptions, railItem, setOrder, viewTab, showPlanAs, expectPlanAs, zoomTimeline } from './menu';
 import { logLines } from './lines';
 import { closeOptions, openOptions, optionSwitch, setOption, toggleOption } from './options';
 import { vaultPref } from './vault-prefs';
@@ -1298,9 +1298,8 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await pair(page);
     await chooseView(page, 'Plan');
-    const choice = page.getByRole('group', { name: 'Show the plan as' });
-    await choice.getByRole('button', { name: 'Graph' }).click();
-    await expect(choice.getByRole('button', { name: 'Graph' })).toHaveAttribute('aria-pressed', 'true');
+    await showPlanAs(page, 'Graph');
+    await expectPlanAs(page, 'Graph');
     const graph = page.getByRole('region', { name: 'The plan as a graph' });
     await expect(graph).toBeVisible();
     const node = (id: string) => graph.locator(`[data-node="${id}"]`);
@@ -1361,8 +1360,7 @@ for (const scheme of ['light', 'dark'] as const) {
 test('the plan as a graph: n draws only what a task needs, u only what waits for it, and one press gives the whole plan back', async ({ page }) => {
   await pair(page);
   await chooseView(page, 'Plan');
-  const choice = page.getByRole('group', { name: 'Show the plan as' });
-  await choice.getByRole('button', { name: 'Graph' }).click();
+  await showPlanAs(page, 'Graph');
   const graph = page.getByRole('region', { name: 'The plan as a graph' });
   const node = (id: string) => graph.locator(`[data-node="${id}"]`);
   // The fixture: beta and iota wait for alpha (blocked_by), cyc-a and cyc-b for each other.
@@ -1416,7 +1414,7 @@ test('the plan as a graph: an arrow is taken away or turned hard or soft, by its
     const select = page.getByRole('combobox', { name: 'Plan' });
     await expect(select.locator(`option[value="lib.nvim/${plan}"]`)).toBeAttached();
     await select.selectOption(`lib.nvim/${plan}`);
-    await page.getByRole('group', { name: 'Show the plan as' }).getByRole('button', { name: 'Graph' }).click();
+    await showPlanAs(page, 'Graph');
     const graph = page.getByRole('region', { name: 'The plan as a graph' });
     // A write of the graph: its answer, then the list read again (the graph is busy until then).
     const graphWrite = async (step: () => Promise<unknown>): Promise<void> => {
@@ -1497,7 +1495,7 @@ test('the plan as a graph: a task dropped on another joins them, so do l and the
     const select = page.getByRole('combobox', { name: 'Plan' });
     await expect(select.locator(`option[value="lib.nvim/${plan}"]`)).toBeAttached();
     await select.selectOption(`lib.nvim/${plan}`);
-    await page.getByRole('group', { name: 'Show the plan as' }).getByRole('button', { name: 'Graph' }).click();
+    await showPlanAs(page, 'Graph');
     const graph = page.getByRole('region', { name: 'The plan as a graph' });
     const node = (n: string) => graph.locator(`[data-node="${id(n)}"]`);
     const line = (from: string, to: string) => graph.locator(`path.line[data-edge="${id(from)}>${id(to)}"]`);
@@ -1568,7 +1566,7 @@ test('the plan as a graph by phase: a row per phase, a drop on the free space of
     const select = page.getByRole('combobox', { name: 'Plan' });
     await expect(select.locator(`option[value="lib.nvim/${plan}"]`)).toBeAttached();
     await select.selectOption(`lib.nvim/${plan}`);
-    await page.getByRole('group', { name: 'Show the plan as' }).getByRole('button', { name: 'Graph' }).click();
+    await showPlanAs(page, 'Graph');
     const graph = page.getByRole('region', { name: 'The plan as a graph' });
     const node = (n: string) => graph.locator(`[data-node="${id(n)}"]`);
     const rowOf = (n: string) => node(n).evaluate((el) => el.closest('[data-row]')?.getAttribute('data-row'));
@@ -1671,7 +1669,7 @@ test('the plan as a graph: a task moves inside its row with Shift and a key or a
     const select = page.getByRole('combobox', { name: 'Plan' });
     await expect(select.locator(`option[value="lib.nvim/${plan}"]`)).toBeAttached();
     await select.selectOption(`lib.nvim/${plan}`);
-    await page.getByRole('group', { name: 'Show the plan as' }).getByRole('button', { name: 'Graph' }).click();
+    await showPlanAs(page, 'Graph');
     const graph = page.getByRole('region', { name: 'The plan as a graph' });
     // The three wait for nothing: one row (the first stage).
     const order = () => graph.locator('[data-row="0"] [data-node]').evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-node')!));
@@ -5920,8 +5918,8 @@ test('the timeline shows a task as a bar from start to due; the keys, a drag and
   expect(readFileSync(file, 'utf8')).toContain(`start: ${localDay(1)}`);
 
   // Another zoom and the rows by area: the bar is still there, under the head of its area.
-  await page.locator('select[data-timeline-zoom]').selectOption('week');
-  await page.locator('select[data-timeline-group]').selectOption('area');
+  await zoomTimeline(page, 'week');
+  await inViewOptions(page, (options) => options.locator('select[data-timeline-group]').selectOption('area'));
   await expect(page.locator('[data-group="area:lib.nvim"]')).toHaveAttribute('aria-expanded', 'true');
   await expect(bar).toBeVisible();
   expect(await violations(page)).toEqual([]);
@@ -8322,7 +8320,7 @@ test.describe('a finger', () => {
     await page.getByRole('searchbox', { name: /search/i }).first().fill('Timeline finger e2e');
     await chooseView(page, 'Timeline');
     // A week zoom: 40 pixels a day, and an end wide enough for a finger.
-    await page.locator('select[data-timeline-zoom]').selectOption('week');
+    await zoomTimeline(page, 'week');
     const id = 'lib.nvim/timeline-touch-e2e';
     const bar = page.locator(`[data-bar="${id}"]`);
     await expect(bar).toBeVisible();
@@ -9205,8 +9203,7 @@ test('Defaults: start view, order and filter are set in a dialog, hold after a r
 test('Defaults: the layout of one view is reset in the dialog, the others stay, and it holds after a reload', async ({ page }) => {
   await pair(page);
   await chooseView(page, 'Plan');
-  const display = page.getByRole('group', { name: 'Show the plan as' });
-  await display.getByRole('button', { name: 'Graph' }).click();
+  await showPlanAs(page, 'Graph');
   await chooseView(page, 'Overview');
   const stats = { dim: 'kind', sort: 'count' };
   await page.evaluate((s) => localStorage.setItem('tasks-desktop.stats', JSON.stringify(s)), stats);
@@ -9228,7 +9225,7 @@ test('Defaults: the layout of one view is reset in the dialog, the others stay, 
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('tasks-desktop.stats'))) ?? '{}')).toEqual(stats);
   await page.reload();
   await chooseView(page, 'Plan');
-  await expect(display.getByRole('button', { name: 'Stages' })).toHaveAttribute('aria-pressed', 'true');
+  await expectPlanAs(page, 'Stages');
   await page.evaluate(() => localStorage.removeItem('tasks-desktop.stats'));
   expect(consoleProblems.get(page) ?? []).toEqual([]);
 });
@@ -10683,7 +10680,7 @@ test('the plan view compares the open plans: the engine\'s figures, sorted by a 
     }
     await pair(page);
     await chooseView(page, 'Plan');
-    await page.getByRole('group', { name: 'Show the plan as' }).getByRole('button', { name: 'Compare' }).click();
+    await showPlanAs(page, 'Compare');
     const table = page.getByRole('table', { name: 'Plans compared' });
     const a = table.locator('tr[data-plan="nvim-config/e2e-cmpplan-a001"]');
     const b = table.locator('tr[data-plan="nvim-config/e2e-cmpplan-b001"]');
@@ -10768,7 +10765,7 @@ test('the plan view compares the open plans: the engine\'s figures, sorted by a 
     // The plan opens in the plan view, with its stages.
     await a.getByRole('button', { name: 'Cmpplan a001' }).click();
     await expect(page.getByRole('combobox', { name: 'Plan', exact: true })).toHaveValue('nvim-config/e2e-cmpplan-a001');
-    await expect(page.getByRole('group', { name: 'Show the plan as' }).getByRole('button', { name: 'Stages' })).toHaveAttribute('aria-pressed', 'true');
+    await expectPlanAs(page, 'Stages');
     expect(consoleProblems.get(page) ?? []).toEqual([]);
   } finally {
     for (const [path] of files) removeFile(path);

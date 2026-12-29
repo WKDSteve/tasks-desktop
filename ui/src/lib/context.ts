@@ -2,6 +2,7 @@
 // every target around the pointer, the innermost first. The page declares the targets (`use:contextTarget`); what an
 // entry does goes through the same methods of `App` as the buttons and keys do (the engine judges, WEB-13).
 
+import { areaOf } from './shellAreas';
 import { claimClass } from './claims';
 import { offeredRowActions } from './rowActions';
 import { metricOfFigure, metricOfTile } from './statsHistory';
@@ -154,6 +155,9 @@ export function createContextRegistry(app: App): ContextRegistry {
           });
         },
       },
+      ...(areaOf(app.view) !== null
+        ? [{ kind: 'action', label: t('peek.pin'), hint: t('hint.ui.peek.pin'), onselect: () => app.pinTask(task.id) } satisfies MenuItem]
+        : []),
     ];
     // Claiming it under this browser's name, or giving back its own claim (a foreign one is named, not passed over).
     if (app.canClaim && env.selection.length <= 1 && task.status !== 'done') {

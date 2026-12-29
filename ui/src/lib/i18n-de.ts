@@ -1439,6 +1439,8 @@ const de: Record<MainKey, string> = {
   'peek.label': 'Task',
   'peek.close': 'Schließen',
   'peek.in_list': 'In der Liste zeigen',
+  'peek.pin': 'Als Reiter anheften',
+  'tabs.held': 'Der Reiter „{name}“ bleibt, bis diese Seite geschlossen wird: Sein Gebiet darf nicht im Browser gespeichert werden.',
   'peek.detach': 'In eigenem Fenster öffnen',
   'peek.detach_failed':
     'Der Browser hat kein neues Fenster geöffnet (Popup blockiert?). Popups für diese Seite erlauben und noch einmal versuchen.',

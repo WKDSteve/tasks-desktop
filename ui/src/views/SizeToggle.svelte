@@ -10,6 +10,7 @@
     sized,
     ontoggle,
     onreset,
+    name = '',
   }: {
     lang: Lang;
     /** The name of the block, for the labels. */
@@ -19,6 +20,8 @@
     sized: boolean;
     ontoggle: () => void;
     onreset: () => void;
+    /** Of a button outside its block: the `toggle` of the block (sizeable.ts). */
+    name?: string;
   } = $props();
 
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(lang, key, params);
@@ -30,7 +33,7 @@
   class:on={active}
   aria-pressed={active}
   aria-label={t('size.toggle', { what })}
-  data-size-toggle
+  data-size-toggle={name}
   data-hint={t('hint.size')}
   onclick={ontoggle}
 >

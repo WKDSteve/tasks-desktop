@@ -378,6 +378,7 @@ const hintsDe: Record<HintKey, string> = {
     'Jeder Klick klappt eine Stufe weiter: offen, dann nur der Kopf (keine Höhe mehr), dann ein schmaler Streifen (auch keine Breite), dann wieder offen. So stehen die Blöcke, die du vergleichst, nebeneinander.',
   'hint.list.col_edge':
     'Ziehen stellt die Breite der Spalte ein, die Pfeiltasten auch. Doppelklick oder Enter gibt ihr die Standardbreite zurück. Ein Text, der nicht passt, wird abgeschnitten; der Mauszeiger darauf zeigt ihn ganz.',
+  'hint.ui.peek.pin': 'Stellt diesen Task als Reiter neben die Ansichten dieses Gebiets, über die ganze Breite. Er bleibt auch nach einem Neustart, bis du ihn schließt.',
   'hint.ui.peek.detach':
     'Öffnet diesen Task in einem neuen, eigenen Fenster neben diesem (dieselbe Seite, bei diesem Task); das Float hier schließt sich.',
   'hint.about.build': 'Der Commit, aus dem dieses Programm gebaut wurde: gesetzt vom Rolling-Build, fehlt in einem Release und in einem Build auf dem eigenen Rechner.',

@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
+import { zoomTimeline } from './menu';
 import { removeFile } from './hub';
 import { closeOptions, openOptions } from './options';
 
@@ -181,7 +182,7 @@ test('the milestones stand on their days in the timeline, the state as a shape a
     await page.keyboard.press('Escape');
     await expect(several).toBeFocused();
     // in the week each has its own place
-    await page.locator('[data-timeline-zoom]').selectOption('week');
+    await zoomTimeline(page, 'week');
     const mark = (title: string, kind: 'due' | 'reached') => lane.locator(`[data-milestone-mark][data-kind="${kind}"]`).and(page.getByRole('button', { name: new RegExp(`^Milestone ${title}:`) }));
     await expect(mark(SOON, 'due')).toHaveAttribute('data-state', 'open');
     await expect(mark(SOON, 'due')).toHaveAccessibleName(`Milestone ${SOON}: open, due on ${dayFrom(2)}`);

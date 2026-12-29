@@ -44,6 +44,6 @@ it('the button Export loads the copy kit as it opens, and stands only where the 
   expect(preload).not.toHaveBeenCalled();
   button()!.click();
   flushSync();
-  expect(document.querySelector('[data-export="menu.copy_md_html"]')).not.toBeNull();
   expect(preload).toHaveBeenCalled();
+  await vi.waitFor(() => expect(document.querySelector('[data-export="menu.copy_md_html"]')).not.toBeNull());
 });

@@ -33,6 +33,8 @@ export function placeRoute(place: Place): Route {
   return {
     view: place.view,
     ...(place.selectedId !== null ? { open: place.selectedId } : {}),
+    // The open task fills the page (a tab of its own).
+    ...(place.selectedId !== null && place.full ? { full: '1' } : {}),
     // A filter with nothing on is no part of the address (an address without one keeps the filter the page has).
     ...(place.filter !== undefined && place.filter !== '{}' ? { filter: place.filter } : {}),
     // The plan view of all plans and the plan's order are what a page shows without a word: no part of the address.
@@ -62,6 +64,7 @@ export function routePlace(route: Record<string, string>): Place | null {
   return {
     view: view as View,
     selectedId: route.open ?? null,
+    ...(route.open !== undefined && route.full === '1' ? { full: true as const } : {}),
     ...(route.filter !== undefined ? { filter: route.filter } : {}),
     ...(route.plan !== undefined ? { plan: route.plan } : {}),
     ...(route.sort !== undefined ? { sort: route.sort } : {}),
@@ -87,6 +90,8 @@ export interface Place {
   view: View;
   selectedId: string | null;
   peek?: true;
+  /** The open task fills the page in place of the view (a pinned tab). There only when it is true. */
+  full?: true;
   /** The filter of the list at this place (`filterText`); missing in a place from before it was kept: left as it is. */
   filter?: string;
   /** The plan chosen in the plan view (`''`: every task); missing: left as it is. */
@@ -137,6 +142,7 @@ export function isPlace(value: unknown): value is Place {
     VIEWS.includes(v.view) &&
     (v.selectedId === null || typeof v.selectedId === 'string') &&
     (v.peek === undefined || v.peek === true) &&
+    (v.full === undefined || v.full === true) &&
     KEPT.every((key) => v[key] === undefined || typeof v[key] === 'string')
   );
 }
@@ -147,6 +153,8 @@ export interface HistoryApp {
   selectedId: string | null;
   /** The open task is looked at in the popup over the view. */
   peeking: boolean;
+  /** The open task fills the page in place of the view (`openTaskFull`). */
+  readonly full?: boolean;
   /** The filter of the list: kept with the place, set again by Back and Forward. */
   filter: Filter;
   /** The plan chosen in the plan view, the order of the list, the field and order of the statistics: kept the same way. */
@@ -173,8 +181,9 @@ export interface HistoryApp {
    * The task of a place is not in the list: when the list is not read yet it is opened once it is (true). Called with
    * `null` for a place that waits for no task. A page without it leaves such a place as the view alone.
    */
-  awaitOpen?(id: string | null): boolean;
+  awaitOpen?(id: string | null, full?: boolean): boolean;
   peek(id: string): void;
+  openTaskFull?(id: string): void;
   closePeek(): void;
 }
 
@@ -202,7 +211,7 @@ const windowTimers: HistoryTimers = {
 
 /** The same place, what it keeps aside. */
 function samePlace(a: Place, b: Place): boolean {
-  return a.view === b.view && a.selectedId === b.selectedId && a.peek === b.peek;
+  return a.view === b.view && a.selectedId === b.selectedId && a.peek === b.peek && a.full === b.full;
 }
 
 /** The same place keeps the same filter, plan, order and statistics. */
@@ -260,17 +269,19 @@ export function installAppHistory(
       const open = place.selectedId !== null && app.tasks.some((t) => t.id === place.selectedId);
       app.select(open ? place.selectedId : null);
       // A link with a task the list does not have yet (it is being read): the task opens when the list is there.
-      const awaiting = !open && place.selectedId !== null && (app.awaitOpen?.(place.selectedId) ?? false);
+      const awaiting = !open && place.selectedId !== null && (app.awaitOpen?.(place.selectedId, place.full === true) ?? false);
       if (!awaiting) app.awaitOpen?.(null);
       waiting = awaiting;
       // Back closes the popup of the place it leaves, Forward opens it again.
       const peek = open && place.peek === true;
       if (peek && place.selectedId !== null) app.peek(place.selectedId);
       else app.closePeek();
+      const full = open && place.full === true;
+      if (full && place.selectedId !== null) app.openTaskFull?.(place.selectedId);
       // What the place keeps; a place from before a state was kept leaves that state as it is.
       applyKept(app, place);
       const kept = keptOf(app);
-      last = { view, selectedId: open ? place.selectedId : null, ...(peek ? { peek: true as const } : {}), ...kept };
+      last = { view, selectedId: open ? place.selectedId : null, ...(peek ? { peek: true as const } : {}), ...(full ? { full: true as const } : {}), ...kept };
       if (view !== place.view || (!open && place.selectedId !== null) || KEPT.some((key) => place[key] !== kept[key])) nav.record(last, { replace: true });
     },
   });
@@ -288,6 +299,7 @@ export function installAppHistory(
         view: app.view,
         selectedId: app.selectedId,
         ...(app.peeking && app.selectedId !== null ? { peek: true as const } : {}),
+        ...(app.full && app.selectedId !== null ? { full: true as const } : {}),
         ...keptOf(app),
       };
       if (last !== null && samePlace(last, now)) {

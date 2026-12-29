@@ -264,6 +264,37 @@ describe('installAppHistory', () => {
     expect([app.view, app.selectedId, app.peeking]).toEqual(['plan', null, false]);
   });
 
+  it('a task that fills the page is a place of its own: Back shows its view, Forward the task again, and the address says so', () => {
+    const tb = tab();
+    const app: ReturnType<typeof fakeApp> & { full: boolean } = Object.assign(fakeApp(['a/1']), { full: false });
+    const setView = app.setView.bind(app);
+    app.setView = (view) => {
+      setView(view);
+      app.full = false;
+    };
+    app.openTaskFull = (id) => {
+      app.select(id);
+      app.full = true;
+    };
+    const h = installAppHistory(app, tb);
+    app.view = 'list';
+    app.select('a/1');
+    h.sync();
+    app.openTaskFull('a/1');
+    h.sync();
+    expect(tb.at).toBe(1);
+    tb.go(-1);
+    expect([app.view, app.selectedId, app.full]).toEqual(['list', 'a/1', false]);
+    tb.go(1);
+    expect([app.view, app.selectedId, app.full]).toEqual(['list', 'a/1', true]);
+    const route = placeRoute({ view: 'list', selectedId: 'a/1', full: true });
+    expect(route).toMatchObject({ view: 'list', open: 'a/1', full: '1' });
+    expect(routePlace({ ...route })).toEqual({ view: 'list', selectedId: 'a/1', full: true });
+    // without a task there is nothing to fill the page with
+    expect(routePlace({ view: 'list', full: '1' })).toEqual({ view: 'list', selectedId: null });
+    expect(isPlace({ view: 'list', selectedId: 'a/1', full: 'yes' })).toBe(false);
+  });
+
   it('a place with a task the list does not have yet waits for it, and the task takes the entry of the link', () => {
     const tb = tab();
     const app = fakeApp(['a/late']);

@@ -47,6 +47,7 @@
   import { markHidden } from '../lib/text';
   import ViewFilter from './ViewFilter.svelte';
   import TimelineActual from './TimelineActual.svelte';
+  import ViewOptions from './ViewOptions.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -544,6 +545,20 @@
 
 <section class="timeline" aria-label={t('nav.timeline')} bind:this={root}>
   <ViewFilter {app} view="timeline" />
+  <ViewOptions {app}>
+    <label class="pick" data-hint={t('hint.form.timeline.zoom')}>
+      <span>{t('timeline.zoom')}</span>
+      <select data-timeline-zoom value={zoom} onchange={(e) => app.setTimelinePrefs({ ...app.timelinePrefs, zoom: e.currentTarget.value as TimelineZoom })}>
+        {#each TIMELINE_ZOOMS as z (z)}<option value={z}>{t(`timeline.zoom.${z}` as Key)}</option>{/each}
+      </select>
+    </label>
+    <label class="pick" data-hint={t('hint.form.timeline.group')}>
+      <span>{t('timeline.group')}</span>
+      <select data-timeline-group value={grouping} onchange={(e) => app.setTimelinePrefs({ ...app.timelinePrefs, grouping: e.currentTarget.value as TimelineGrouping })}>
+        {#each TIMELINE_GROUPINGS as g (g)}<option value={g}>{t(`timeline.group.${g}` as Key)}</option>{/each}
+      </select>
+    </label>
+  </ViewOptions>
   <header class="intro">
     <div class="head">
       <h2>{t('timeline.title')}</h2>
@@ -558,18 +573,6 @@
         </select>
       </label>
       {#if mode === 'planned'}<button type="button" onclick={toToday}>{t('timeline.today')}</button>{/if}
-      <label data-hint={t('hint.form.timeline.zoom')}>
-        <span>{t('timeline.zoom')}</span>
-        <select data-timeline-zoom value={zoom} onchange={(e) => app.setTimelinePrefs({ ...app.timelinePrefs, zoom: e.currentTarget.value as TimelineZoom })}>
-          {#each TIMELINE_ZOOMS as z (z)}<option value={z}>{t(`timeline.zoom.${z}` as Key)}</option>{/each}
-        </select>
-      </label>
-      <label data-hint={t('hint.form.timeline.group')}>
-        <span>{t('timeline.group')}</span>
-        <select data-timeline-group value={grouping} onchange={(e) => app.setTimelinePrefs({ ...app.timelinePrefs, grouping: e.currentTarget.value as TimelineGrouping })}>
-          {#each TIMELINE_GROUPINGS as g (g)}<option value={g}>{t(`timeline.group.${g}` as Key)}</option>{/each}
-        </select>
-      </label>
     </div>
     <p class="help">{t(mode === 'planned' ? 'timeline.help' : 'timeline.actual.help')}</p>
     {#if mode === 'planned' && meetingsTotal > meetings.length}
@@ -821,7 +824,8 @@
     gap: 0.6rem 1rem;
     margin-top: 0.4rem;
   }
-  .tools label {
+  .tools label,
+  .pick {
     display: flex;
     align-items: center;
     gap: 0.4rem;

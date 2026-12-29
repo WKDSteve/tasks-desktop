@@ -12,6 +12,8 @@ export interface SizeableParams {
   active: boolean;
   /** The size the block has after a drag of the grip or a press of an arrow key. */
   onsize: (size: Size) => void;
+  /** The `data-size-toggle` of a size button that does not stand in the block (that of the list, under View options). */
+  toggle?: string;
 }
 
 export function sizeable(node: HTMLElement, params: SizeableParams) {
@@ -52,7 +54,9 @@ export function sizeable(node: HTMLElement, params: SizeableParams) {
 
   // The keyboard: while the grip is shown, the arrow keys on the block's size button move its lower right corner.
   function key(event: KeyboardEvent): void {
-    if (!current.active || !(event.target instanceof Element) || !event.target.closest('[data-size-toggle]')) return;
+    if (!current.active || !(event.target instanceof Element)) return;
+    const button = event.target.closest('[data-size-toggle]');
+    if (button === null || !(node.contains(button) || (current.toggle && button.getAttribute('data-size-toggle') === current.toggle))) return;
     const next = keyedSize(measure(), event.key);
     if (next === null) return;
     event.preventDefault();
@@ -61,7 +65,7 @@ export function sizeable(node: HTMLElement, params: SizeableParams) {
 
   apply();
   node.addEventListener('pointerdown', down);
-  node.addEventListener('keydown', key);
+  document.addEventListener('keydown', key);
   window.addEventListener('pointerup', up);
   return {
     update(next: SizeableParams): void {
@@ -70,7 +74,7 @@ export function sizeable(node: HTMLElement, params: SizeableParams) {
     },
     destroy(): void {
       node.removeEventListener('pointerdown', down);
-      node.removeEventListener('keydown', key);
+      document.removeEventListener('keydown', key);
       window.removeEventListener('pointerup', up);
     },
   };

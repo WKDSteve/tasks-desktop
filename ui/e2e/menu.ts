@@ -104,6 +104,21 @@ export async function inViewOptions(page: Page, act: (options: Locator) => Promi
   await expect(options).toHaveCount(0);
 }
 
+type PlanDisplay = 'Stages' | 'Graph' | 'Compare';
+const planDisplay = (options: Locator, as: PlanDisplay): Locator =>
+  options.getByRole('group', { name: 'Show the plan as' }).getByRole('button', { name: as });
+
+/** Show the plan as its stages, as a graph or as the comparison. */
+export const showPlanAs = (page: Page, as: PlanDisplay): Promise<void> => inViewOptions(page, (options) => planDisplay(options, as).click());
+
+/** The plan is shown as `as`. */
+export const expectPlanAs = (page: Page, as: PlanDisplay): Promise<void> =>
+  inViewOptions(page, (options) => expect(planDisplay(options, as)).toHaveAttribute('aria-pressed', 'true'));
+
+/** Choose the zoom of the timeline. */
+export const zoomTimeline = (page: Page, zoom: string): Promise<void> =>
+  inViewOptions(page, (options) => options.locator('select[data-timeline-zoom]').selectOption(zoom).then(() => undefined));
+
 /** Choose the order of the list. */
 export const setOrder = (page: Page, order: string | { label: string }): Promise<void> =>
   inViewOptions(page, (options) => options.locator('select[data-sort]').selectOption(order));

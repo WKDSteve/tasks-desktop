@@ -10,7 +10,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expectAccessible } from '../e2e/a11y';
 import { HOSTILE } from '../e2e/hub';
 import { closeFloat, editOnDisk, openVault, vaultFiles, violations, watchPage, type Watch } from './page';
-import { goTo } from '../e2e/menu';
+import { goTo, showPlanAs, expectPlanAs } from '../e2e/menu';
 import { setOption } from '../e2e/options';
 
 test.use({ locale: 'en-US' });
@@ -322,9 +322,8 @@ test('the plan view: the stages, the graph with an arrow for each dependency, th
   const seen = await start(page);
   await chooseView(page, 'Plan');
   await expect(page.getByRole('region', { name: 'Stages' })).toBeVisible();
-  const choice = page.getByRole('group', { name: 'Show the plan as' });
-  await choice.getByRole('button', { name: 'Graph' }).click();
-  await expect(choice.getByRole('button', { name: 'Graph' })).toHaveAttribute('aria-pressed', 'true');
+  await showPlanAs(page, 'Graph');
+  await expectPlanAs(page, 'Graph');
   const graph = page.getByRole('region', { name: 'The plan as a graph' });
   await expect(graph).toBeVisible();
   const node = (id: string) => graph.locator(`[data-node="${id}"]`);

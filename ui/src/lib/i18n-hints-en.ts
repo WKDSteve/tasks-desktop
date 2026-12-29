@@ -377,6 +377,7 @@ const hintsEn = {
     'Each press folds one step further: open, then only the head (it takes no height), then a narrow strip (no width either), then open again. Folded blocks let you put the ones you compare next to each other.',
   'hint.list.col_edge':
     'Drag to set the width of the column, or use the arrow keys. A double click or Enter gives it its default width back. A text that does not fit is cut; the pointer on it shows all of it.',
+  'hint.ui.peek.pin': 'Puts this task beside the views of this area as a tab that fills the page. It stays there after a restart until you close it.',
   'hint.ui.peek.detach':
     'Opens this task in a new window of its own, beside this one (the same page, at this task); the float here closes.',
   'hint.item.menu.install': 'Copies this program to your user folder, with a link in the Start menu; the hub then starts from there. Shown while the hub runs from a download.',

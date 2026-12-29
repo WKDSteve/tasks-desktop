@@ -21,6 +21,7 @@ function openPlaceOf(app: Pick<App, 'openPlace'>, location: Address): boolean {
   const place = placeOf(placeAddress(location, () => false));
   if (place === null) return false;
   app.openPlace(place.view, place.selectedId, place.filter, {
+    ...(place.full ? { full: true } : {}),
     ...(place.plan !== undefined ? { plan: place.plan } : {}),
     ...(place.sort !== undefined ? { sort: place.sort } : {}),
     ...(place.report !== undefined ? { report: place.report } : {}),

@@ -213,17 +213,14 @@ describe('TimelineView', () => {
     expect(sent(m)).toEqual([]);
 
     // A click that wobbles a few pixels is a click, in the narrowest zoom too (half a day is 2.5 pixels there).
-    const zoom = root.querySelector<HTMLSelectElement>('select[data-timeline-zoom]')!;
-    zoom.value = 'quarter';
-    zoom.dispatchEvent(new Event('change', { bubbles: true }));
+    m.app.setTimelinePrefs({ ...m.app.timelinePrefs, zoom: 'quarter' });
     flushSync();
     pointer('pointerdown', 100, bar(root, 'pub/first'));
     pointer('pointermove', 104, document.body);
     pointer('pointerup', 104, document.body);
     await settle();
     expect(sent(m), 'a wobble writes nothing').toEqual([]);
-    zoom.value = 'month';
-    zoom.dispatchEvent(new Event('change', { bubbles: true }));
+    m.app.setTimelinePrefs({ ...m.app.timelinePrefs, zoom: 'month' });
     flushSync();
 
     // A real drag ends where the pointer is let go, off the bar too, and writes once.
@@ -292,8 +289,8 @@ describe('TimelineView', () => {
     key(end, 'keydown', 'ArrowRight', { shiftKey: true });
     flushSync();
     expect(root.querySelector('[data-timeline-moving]')?.textContent).not.toBe('');
-    const zoom = root.querySelector<HTMLSelectElement>('select[data-timeline-zoom]')!;
-    end.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: zoom }));
+    const mode = root.querySelector<HTMLSelectElement>('select[data-timeline-mode]')!;
+    end.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: mode }));
     flushSync();
     expect(root.querySelector('[data-timeline-moving]')?.textContent).toBe('');
     key(end, 'keyup', 'Shift');
@@ -414,13 +411,9 @@ describe('TimelineView', () => {
   });
 
   it('remembers the zoom and the grouping over a restart', async () => {
-    const { m, root } = await show();
-    const zoom = root.querySelector<HTMLSelectElement>('select[data-timeline-zoom]')!;
-    zoom.value = 'week';
-    zoom.dispatchEvent(new Event('change', { bubbles: true }));
-    const group = root.querySelector<HTMLSelectElement>('select[data-timeline-group]')!;
-    group.value = 'area';
-    group.dispatchEvent(new Event('change', { bubbles: true }));
+    const { m } = await show();
+    m.app.setTimelinePrefs({ ...m.app.timelinePrefs, zoom: 'week' });
+    m.app.setTimelinePrefs({ ...m.app.timelinePrefs, grouping: 'area' });
     flushSync();
     expect(m.prefs.get('tasks-desktop.timeline')).toBe('{"zoom":"week","grouping":"area"}');
     const next = make({ token: 't', prefs: m.prefs });

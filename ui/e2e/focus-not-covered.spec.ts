@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { violations, watchViolations } from './a11y';
 import { STATE } from './global';
+import { inViewOptions } from './menu';
 
 // WCAG 2.4.11 (rule ACC-05): the keyboard focus is never hidden by content of the page itself. The sticky bars of the
 // list (area heads), the inbox (area heads) and the timeline (header row, task column) sit over the scrolled content;

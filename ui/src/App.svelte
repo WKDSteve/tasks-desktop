@@ -37,6 +37,8 @@
   import { ShellState, tabId } from 'appkit-ui/shell';
   import { AREA_ICONS } from './views/AreaIcons.svelte';
   import AreaTabs from './views/AreaTabs.svelte';
+  import { pinnedThing } from './lib/areaPins.svelte';
+  import { shownThing } from './lib/shownThing';
   import { areaOf, railOf, tabsOf, type AreaId } from './lib/shellAreas';
   import { viewMenu } from 'appkit-ui/viewTabMenu';
   import { viewFacts, VIEW_GROUPS } from './lib/viewTabMenu';
@@ -184,8 +186,10 @@
     if (on) chordTimer = setTimeout(() => (chord = false), keymap.chord.timeoutMs);
   }
 
-  /** The page is a window of one task (detached from a float): its detail stands alone, in place of the view. */
-  const alone = $derived(app.solo && app.selected !== null);
+  /** One task in place of the view: a window of its own (detached from a float), or a pinned tab. */
+  const alone = $derived((app.solo || app.full) && app.selected !== null);
+  /** The window of its own: without the rail's mark and the tabs. */
+  const apartTask = $derived(app.solo && app.selected !== null);
 
   /**
    * The key `c` in the float of a task, on one of its buttons (not in a field): a new task, as from the page. The
@@ -461,26 +465,38 @@
       icon: AREA_ICONS[id],
       href: placeOf(view),
       // A window of one task or one card shows no area: the rail leads out of it.
-      current: area === id && !alone && app.statsCard === null,
+      current: area === id && !apartTask && app.statsCard === null,
       onselect: () => app.setView(view as View),
     })),
   );
   const tabOf = (view: string) => ({ label: entryLabel(view), hint: viewHint(view, true), href: placeOf(view) });
   /** The strip above the content; none in a window of one task or one card, which has nothing beside it. */
   const strip = $derived.by(() => {
-    if (app.phase !== 'ready' || alone || app.statsCard !== null || area === null) return null;
+    if (app.phase !== 'ready' || apartTask || app.statsCard !== null || area === null) return null;
     const { fixed, more } = tabsOf(area, offered, app.view);
+    const thing = shownThing(app);
+    const pins = app.pins.of(area);
     return {
+      pins,
+      offer: thing,
       label: t('shell.tabs_of', { area: t(`shell.area.${area}`) }),
       tabs: fixed.map(({ id, view }) => ({ id, view, ...tabOf(view) })),
       more: more.map(({ id, view }) => ({ id, view, ...tabOf(view) })),
-      current: fixed.find(({ id }) => id === app.view || familyOf(id)?.views.includes(app.view))?.id ?? '',
+      current:
+        // A task is its tab while it fills the page, a plan and a document while their view shows them.
+        // The id of an unpinned task stays the current one: the strip closes the tab first and asks then whether it was
+        // the open one, to show its neighbour.
+        thing !== null && (app.full || (pinnedThing(thing.id)?.kind !== 'task' && pins.has(thing.id)))
+          ? thing.id
+          : fixed.find(({ id }) => id === app.view || familyOf(id)?.views.includes(app.view))?.id ?? '',
     };
   });
+  /** The shown thing has a tab in the strip: its name is the panel's. */
+  const hasTab = $derived(strip !== null && [...strip.tabs, ...strip.pins.list].some((tab) => tab.id === strip.current));
   const uid = $props.id();
   const panel = `${uid}-view`;
   // The name of the content (the landmark `main`), and what the shell remembers its panels under.
-  $effect(() => shell.show({ id: app.view, label: alone ? t('peek.label') : shownLabel(app.view) }));
+  $effect(() => shell.show({ id: alone ? 'task' : app.view, label: alone ? t('peek.label') : shownLabel(app.view) }));
   // A right click on an empty place of the content is one on the view, so the target is the whole landmark.
   $effect(() => {
     const main = mainArea?.closest('main');
@@ -872,7 +888,7 @@
 {/snippet}
 
 <Shell {shell} {t} rail={railItems} {bar} {tabs}>
-  <div class="view" id={panel} role={strip ? 'tabpanel' : undefined} aria-labelledby={strip ? tabId(panel, strip.current) : undefined} bind:this={mainArea}>
+  <div class="view" id={panel} role={strip ? 'tabpanel' : undefined} aria-labelledby={strip && hasTab ? tabId(panel, strip.current) : undefined} aria-label={strip && !hasTab ? t('peek.label') : undefined} bind:this={mainArea}>
     <!-- The data is somebody else's text: one task that breaks a view must
          not take the whole page with it. -->
     <svelte:boundary>
@@ -939,7 +955,7 @@
           <FamilyTabs label={familyShown.label} tabs={familyShown.tabs} current={app.view} onselect={(view) => app.setView(view)} />
         {/if}
         {#if alone}
-          <!-- A window of one task (detached from a float): its detail, alone, as wide as the window allows. -->
+          <!-- A window of one task (detached from a float) or a pinned one: its detail, alone, as wide as the window allows. -->
           <div class="solo"><Lazy {app} load={loadDetail} words={false} /></div>
         {:else if app.view === 'today'}
           <Today {app} />

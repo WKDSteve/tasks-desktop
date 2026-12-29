@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
+import { zoomTimeline } from './menu';
 import { removeFile } from './hub';
 
 // The timeline in a vault that has projects (capability `projects`), against the real hub and the real engine: a
@@ -103,7 +104,7 @@ test('a bar held at the right edge of the picture scrolls it on, and giving the 
   writeFileSync(file, text);
   try {
     const problems = await pair(page, '/#view=timeline');
-    await page.locator('select[data-timeline-zoom]').selectOption('week');
+    await zoomTimeline(page, 'week');
     const bar = page.locator('[data-bar="lib.nvim/tl-e2e-far"]');
     await expect(bar).toBeVisible({ timeout: 15_000 });
     const scroller = page.locator('.timeline .scroll');

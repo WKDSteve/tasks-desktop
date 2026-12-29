@@ -4,7 +4,7 @@
 import { expect, test } from './load-guard';
 import type { Page } from '@playwright/test';
 import { openVault, vaultFiles, violations, watchPage } from './page';
-import { exportButton, exportEntries, goTo } from '../e2e/menu';
+import { exportButton, exportEntries, goTo, inViewOptions } from '../e2e/menu';
 
 test.use({ locale: 'en-US', viewport: { width: 1280, height: 1100 } });
 
@@ -217,7 +217,7 @@ for (const touch of [false, true]) {
     await expect(page.locator('h3.area').first().getByRole('checkbox')).toBeVisible();
     expect(await over('h3.area')).toBeLessThanOrEqual(1);
     await go('l');
-    await page.getByRole('checkbox', { name: 'By area' }).check();
+    await inViewOptions(page, (options) => options.getByRole('checkbox', { name: 'By area' }).check());
     await expect(page.locator('.area-head').first().getByRole('checkbox')).toBeVisible();
     expect(await over('.area-head')).toBeLessThanOrEqual(1);
     await context.close();

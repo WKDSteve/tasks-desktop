@@ -133,6 +133,9 @@ export interface AnswerView {
   followUpMade?: string;
 }
 import { indexOfLinks, touchedAreas } from './cross';
+import { AreaPins, pinnedThing, pinOf, type PinKind } from './areaPins.svelte';
+import { areaOf } from './shellAreas';
+import { markHidden } from './text';
 import { planProjects, projectOfTask, projectsOf, type ClosePreview, type Project } from './projects';
 import { parseCompareSort, serializeCompareSort, type CompareSort } from './planCompare';
 import { cleanClaimName, agentNews, asClaimant, claimClass, claimStep, shownStatus, validClaim, type AgentNews } from './claims';
@@ -1493,6 +1496,7 @@ export class App {
       setItem: (key, value) => void safe(() => env.prefs.setItem(key, value)),
     });
     this.minutesShortcuts = parseShortcuts(safe(() => env.prefs.getItem(MINUTES_SHORTCUTS_KEY)));
+    this.pins = this.#newPins();
     this.viewsState = new ViewsState({
       can: (capability) => this.can(capability),
       rev: () => this.snapshot?.rev,
@@ -1598,6 +1602,7 @@ export class App {
    */
   #takeVaultPrefs(): void {
     const sort = this.#readVaultPrefs();
+    this.pins = this.#newPins();
     // the words of the search are gone with the filter
     this.scheduleTextSearch('', 0);
     this.viewsState.openId = safe(() => this.env.prefs.getItem(OPEN_VIEW_KEY)) || null;
@@ -3246,6 +3251,13 @@ export class App {
     this.setView(/^[^/]+\/ref\//.test(id) ? 'references' : 'reports');
   }
 
+  /** Let go of the document in the reader. */
+  closeReport(): void {
+    this.reportChoice = '';
+    this.ruleChoice = '';
+    this.reportFileChoice = '';
+  }
+
   /** Show the rule `id` (`ABC-12`) a reference of the document names in its float over the reader; '' closes it. */
   openRule(id: string): void {
     this.ruleChoice = id;
@@ -4127,6 +4139,7 @@ export class App {
     const selectedBefore = this.selectedId;
     const peekingBefore = this.peeking;
     const soloBefore = this.solo;
+    const fullBefore = this.full;
     // A click while the write under way still re-reads the list is queued, not lost.
     if (this.settling) await this.settling;
     const result = await this.write(ops, {
@@ -4152,11 +4165,13 @@ export class App {
       const op = ops[r.n - 1];
       return r.ok && r.outcome === 'moved' && typeof r.new_id === 'string' && op?.op === 'move_area' && op.id === selectedBefore;
     });
+    if (back?.new_id && selectedBefore !== null) this.pins.renamed('task', selectedBefore, back.new_id);
     if (back?.new_id) {
       this.select(back.new_id);
       // And the float it was open in opens again on it (or the window of it alone shows it again).
       this.peeking = peekingBefore;
       this.solo = soloBefore;
+      this.full = fullBefore;
     }
     // Not sent at all (the page is not ready any more): say so, the toast is gone.
     if (!result && !this.toast) this.say('error', 'write.failed', { code: 'offline' });
@@ -4362,18 +4377,21 @@ export class App {
     const selectedBefore = this.selectedId;
     const peekingBefore = this.peeking;
     const soloBefore = this.solo;
+    const fullBefore = this.full;
     const result = await this.write([
       { op: 'move_area', id, to_area: toArea, ...(etag ? { if_match: etag } : {}) },
     ]);
     const entry = result?.results[0];
     if (!entry?.ok || entry.outcome !== 'moved' || typeof entry.new_id !== 'string') return false;
     this.moveDraft(id, entry.new_id);
+    this.pins.renamed('task', id, entry.new_id);
     if (selectedBefore === id) {
       this.select(entry.new_id);
       // The float the task was moved from shows it again under its new id (the read of the list closed it), and so
       // does a window of that task alone.
       this.peeking = peekingBefore;
       this.solo = soloBefore;
+      this.full = fullBefore;
     }
     return true;
   }
@@ -4520,6 +4538,8 @@ export class App {
    * or gave its tables of figures.
    */
   get exportable(): boolean {
+    // a task that fills the page is no list
+    if (this.full) return false;
     return this.view === 'list' || this.view === 'board' || this.view === 'plan' || (this.view === 'views' && this.viewsState.open !== null) || this.ownTables !== null;
   }
 
@@ -7398,6 +7418,64 @@ export class App {
    * detail alone, until a view is chosen.
    */
   solo = $state(false);
+  /** The open task fills the page in place of its view, beside the tabs: a pinned task (areaPins.svelte.ts). */
+  full = $state(false);
+
+  /** Show the task `id` in the whole page, in the area the person is in. */
+  openTaskFull(id: string): void {
+    this.peeking = false;
+    this.solo = false;
+    this.select(id);
+    this.full = true;
+  }
+
+  #newPins(): AreaPins {
+    return new AreaPins(
+      this.env.prefs,
+      (id) => this.mayRememberArea(areaOfId(id)),
+      (name) => this.say('ok', 'tabs.held', { name }),
+    );
+  }
+
+  /** The pinned tabs of each area; read again when the hub names another vault. */
+  pins = $state.raw() as AreaPins;
+
+  /** The document the reader of the tab Documents shows, with its title. */
+  reportShown = $state.raw<{ id: string; title: string } | null>(null);
+
+  /** The title of a thing that is or can be a tab; null while the page does not know it. */
+  titleOf(kind: PinKind, id: string): string | null {
+    const title =
+      kind === 'task'
+        ? this.tasks.find((t) => t.id === id)?.title
+        : kind === 'plan'
+          ? this.snapshot?.plans?.find((p) => p.id === id)?.title
+          : this.reportShown?.id === id
+            ? this.reportShown.title
+            : undefined;
+    return title === undefined ? null : markHidden(title);
+  }
+
+  /** Pin the task as a tab of the area the person is in, and show it there. */
+  pinTask(id: string): void {
+    const area = areaOf(this.view);
+    const title = this.titleOf('task', id);
+    if (area === null || title === null) return;
+    this.pins.of(area).pin(pinOf('task', id, title, this.view));
+    this.openTaskFull(id);
+  }
+
+  /** Show a pinned thing. */
+  openPin(tab: string): void {
+    const thing = pinnedThing(tab);
+    if (thing === null) return;
+    if (thing.kind === 'plan') this.openPlan(thing.id);
+    else if (thing.kind === 'report') this.openReport(thing.id);
+    else if (this.tasks.some((t) => t.id === thing.id)) this.openTaskFull(thing.id);
+    // Finished: shown read only; gone: said.
+    else void this.openFinishedTask(thing.id);
+  }
+
   /** A finished task that is looked at (read only: the engine reads open tasks only). */
   finishedPeek = $state<Finished['items'][number] | null>(null);
   /** The task the address named, waiting for the list to know it. */
@@ -7420,6 +7498,9 @@ export class App {
   /** The task the address named open in its view (`#view=list&open=<id>`, history.ts), waiting for the list. */
   #openRoute: string | null = null;
 
+  /** ...and whether it fills the page there (a pinned tab). */
+  #openFull = false;
+
   /** The task of #openRoute that came with a link into the shown page (`awaitOpen`), not with the start. */
   #awaitedRoute: string | null = null;
 
@@ -7428,12 +7509,13 @@ export class App {
    * has not been read yet, the task is opened as soon as it is (true); with the list read, it is gone, and nothing waits
    * (false). `null` lets go of what waited: a place come to by other ways opens no task of an earlier link later.
    */
-  awaitOpen(id: string | null): boolean {
+  awaitOpen(id: string | null, full = false): boolean {
     if (this.#awaitedRoute !== null && this.#openRoute === this.#awaitedRoute) this.#openRoute = null;
     this.#awaitedRoute = null;
     if (id === null || this.tasks.some((t) => t.id === id)) return false;
     if (this.phase === 'ready' && this.cachedAt === null) return false;
     this.#openRoute = id;
+    this.#openFull = full;
     this.#awaitedRoute = id;
     return true;
   }
@@ -7446,7 +7528,7 @@ export class App {
     view: View,
     open: string | null,
     filter?: string,
-    kept: { plan?: string; sort?: string; report?: string; rule?: string; file?: string; path?: string } = {},
+    kept: { full?: boolean; plan?: string; sort?: string; report?: string; rule?: string; file?: string; path?: string } = {},
   ): void {
     this.view = view;
     this.#openedOn = null;
@@ -7471,6 +7553,7 @@ export class App {
       }
     }
     this.#openRoute = open;
+    this.#openFull = kept.full === true;
     if (open !== null && this.tasks.some((t) => t.id === open)) this.takeRoute();
   }
 
@@ -7503,8 +7586,9 @@ export class App {
     const open = this.#openRoute;
     if (open !== null) {
       this.#openRoute = null;
-      if (this.tasks.some((t) => t.id === open)) this.select(open);
-      else this.say('error', 'peek.missing', { id: open });
+      if (!this.tasks.some((t) => t.id === open)) this.say('error', 'peek.missing', { id: open });
+      else if (this.#openFull) this.openTaskFull(open);
+      else this.select(open);
     }
     const id = this.#route;
     if (id === null) return;
@@ -7552,6 +7636,7 @@ export class App {
   /** Look at a task without leaving the view: it is selected (its detail is read) and the popup opens over the view. */
   peek(id: string): void {
     this.select(id);
+    this.full = false;
     this.peeking = true;
   }
 
@@ -8721,6 +8806,7 @@ export class App {
     // A window of one task (or of one card of the statistics) becomes a page of views when one is chosen.
     this.solo = false;
     this.statsCard = null;
+    this.full = false;
     // the way back from the history belongs to the visit it was opened for: leaving the statistics another way ends it
     if (!isStatsView(view)) this.historyFrom = null;
     this.view = view;
@@ -8751,6 +8837,7 @@ export class App {
       this.peeking = false;
       // A window of one task whose task is gone (finished there, moved away) shows its view again, for good.
       this.solo = false;
+      this.full = false;
       return;
     }
     // The file changed under the open detail: read it again.
@@ -8804,6 +8891,7 @@ export class App {
       // A window of one task that lets go of its task is a page of views again: the next task chosen there opens in a
       // float over its view, not alone in place of it.
       this.solo = false;
+      this.full = false;
       this.detailAbort?.abort();
       this.detailRead = null;
       this.detail = { state: 'none' };
