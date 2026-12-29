@@ -234,18 +234,18 @@ impl Standing {
 }
 
 /// What a git said.
-struct Said {
-    code: Option<i32>,
-    stdout: Vec<u8>,
+pub(crate) struct Said {
+    pub(crate) code: Option<i32>,
+    pub(crate) stdout: Vec<u8>,
 }
 
 impl Said {
-    fn ok(&self) -> bool {
+    pub(crate) fn ok(&self) -> bool {
         self.code == Some(0)
     }
 
     /// The first line, when git ended well and it is not empty.
-    fn line(&self) -> Option<String> {
+    pub(crate) fn line(&self) -> Option<String> {
         let text = std::str::from_utf8(&self.stdout).ok()?;
         let line = text.lines().next()?.trim();
         (self.ok() && !line.is_empty()).then(|| line.to_owned())
@@ -254,7 +254,7 @@ impl Said {
 
 /// Git did not start, took too long or said too much.
 #[derive(Debug)]
-struct NoAnswer;
+pub(crate) struct NoAnswer;
 
 /// How a hub follows the server of its vault: the git of this machine, and whether it may move a vault forward.
 #[derive(Debug, Clone)]
@@ -891,43 +891,57 @@ impl VaultSync {
     ) -> BoxFuture<'a, Result<Said, NoAnswer>> {
         Box::pin(async move {
             let program = self.git.as_ref().ok_or(NoAnswer)?;
-            let start = Start::new("tasks-hub vault sync (git)", program)
-                .args(FIXED)
-                .args(args.iter().copied())
-                .cwd(vault)
-                // The environment of the person: git finds its settings and the login of `gh` there.
-                .env(Environment::Inherited {
-                    set: [
-                        ("GIT_TERMINAL_PROMPT", "0"),
-                        ("GCM_INTERACTIVE", "never"),
-                        ("GH_PROMPT_DISABLED", "1"),
-                        ("SSH_ASKPASS_REQUIRE", "never"),
-                        ("GIT_OPTIONAL_LOCKS", "0"),
-                        ("GIT_LITERAL_PATHSPECS", "1"),
-                    ]
-                    .iter()
-                    // The later of two of one name counts.
-                    .chain(more)
-                    .map(|(name, value)| (name.into(), value.into()))
-                    .collect(),
-                    remove: NOT_INHERITED.iter().map(Into::into).collect(),
-                });
-            let said = child::run(Run {
-                start,
-                stdin,
-                timeout,
-                max_stdout: MAX_OUTPUT,
-                max_stderr: 1024 * 1024,
-                leftovers: Leftovers::End,
-            })
-            .await
-            .map_err(|_| NoAnswer)?;
-            Ok(Said {
-                code: said.code,
-                stdout: said.stdout,
-            })
+            let label = "tasks-hub vault sync (git)";
+            run_git(program, label, vault, args, timeout, stdin, more).await
         })
     }
+}
+
+/// Run `program` (a git) in `dir`, the way the head of this module says. `more`: variables of this call.
+pub(crate) async fn run_git(
+    program: &Path,
+    label: &'static str,
+    dir: &Path,
+    args: &[&str],
+    timeout: Duration,
+    stdin: Vec<u8>,
+    more: &[(&str, &str)],
+) -> Result<Said, NoAnswer> {
+    let start = Start::new(label, program)
+        .args(FIXED)
+        .args(args.iter().copied())
+        .cwd(dir)
+        // The environment of the person: git finds its settings and the login of `gh` there.
+        .env(Environment::Inherited {
+            set: [
+                ("GIT_TERMINAL_PROMPT", "0"),
+                ("GCM_INTERACTIVE", "never"),
+                ("GH_PROMPT_DISABLED", "1"),
+                ("SSH_ASKPASS_REQUIRE", "never"),
+                ("GIT_OPTIONAL_LOCKS", "0"),
+                ("GIT_LITERAL_PATHSPECS", "1"),
+            ]
+            .iter()
+            // The later of two of one name counts.
+            .chain(more)
+            .map(|(name, value)| (name.into(), value.into()))
+            .collect(),
+            remove: NOT_INHERITED.iter().map(Into::into).collect(),
+        });
+    let said = child::run(Run {
+        start,
+        stdin,
+        timeout,
+        max_stdout: MAX_OUTPUT,
+        max_stderr: 1024 * 1024,
+        leftovers: Leftovers::End,
+    })
+    .await
+    .map_err(|_| NoAnswer)?;
+    Ok(Said {
+        code: said.code,
+        stdout: said.stdout,
+    })
 }
 
 /// Where the checkout and the server stand.

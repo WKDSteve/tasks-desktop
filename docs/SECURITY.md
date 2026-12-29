@@ -590,6 +590,21 @@ A paired phone reaches none of the routes (`not_for_devices`), and `cloud_refs` 
 Tests: `open_file::a_file_of_a_sync_service_is_listed_resolved_shown_and_copied`,
 `open_file::the_folder_of_a_service_comes_from_the_folder_dialog`, `cloud::tests`, `device_cut::tests`.
 
+## The mirror for phones (`tasks-hub phone mirror`)
+
+A command of this PC, no route: it pushes what a phone is given to the repository of `mirror` in `config.json`. Only the
+areas of the class `public` or `internal` go in; `crate::mirror` looks at the finished document once more and sends nothing
+when it names another one. It refuses a repository that is not empty and no mirror (the vault itself, a project), an address
+with a login in it, one that would start a program (`ext::`), and a vault of the work. Git runs without the hooks and
+without a question for a password; its login comes from the credential helper of the person.
+
+The branch is only ever moved from the commit that was looked at (`--force-with-lease`), so a wish a phone put there
+meanwhile is never lost. When an area is closed, the branch begins anew without its history. Whoever holds the token of a
+phone can still write to the whole repository: change what the phones show until the next run, or delete wishes. The vault is
+out of reach, and a wish counts only with the signature of a paired device. The server may keep commits that no branch names
+for a while: after closing an area that was open by mistake, delete the repository there and make a new one.
+Tests: `mirror::tests`, `cli::phone_mirror_writes_the_released_areas_only`.
+
 ## takt (`/api/tasks/takt`)
 
 PC only. A film below `assets/`, checked as the player checks it, goes to takt without a shell.

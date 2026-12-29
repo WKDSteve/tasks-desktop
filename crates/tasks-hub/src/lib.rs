@@ -33,6 +33,7 @@ pub mod mail;
 pub mod marker;
 pub mod meeting_search;
 pub mod meetings;
+pub mod mirror;
 pub mod model_rule;
 pub mod net_address;
 pub mod newvault;

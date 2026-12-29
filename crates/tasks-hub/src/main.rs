@@ -88,6 +88,9 @@ const OWN_USAGE: [(&str, &str); 11] = [
                                               write what a paired phone is given (with the option:
                                               public and internal areas only) as a file the phone
                                               opens, read only (no running hub needed)
+  tasks-desktop phone mirror                  bring the repository of `mirror` in config.json to the
+                                              public and internal areas, for a phone that reads them
+                                              while this PC is off (no running hub needed)
   tasks-desktop phone work-vault on|off <folder>
                                               whether phones see every area of a vault of the work
                                               (off: the released areas only)\n",
@@ -665,6 +668,11 @@ async fn run_own(args: &[String]) -> Result<(), Failed> {
         Some("usage") => {
             let days = parse_days(&args[1..]).map_err(Failed::usage)?;
             print!("{}", app::usage(days)?);
+        }
+        Some("phone") if args.len() == 2 && args[1] == "mirror" => {
+            // A task of the runtime like the export: the same engine calls.
+            let said = tokio::spawn(app::phone_mirror()).await;
+            println!("{}", said.map_err(|e| format!("the mirror stopped: {e}"))??);
         }
         Some("phone") if args.len() == 3 && args[1] == "export" => {
             phone_export(&args[2], false).await?;

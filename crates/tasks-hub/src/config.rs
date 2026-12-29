@@ -60,6 +60,10 @@ pub struct TasksSettings {
     /// the folders that are found. Changed in the page (Options, "Cloud folders").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cloud: Option<crate::cloud::CloudSettings>,
+    /// The repository `tasks-hub phone mirror` writes for the phones (`crate::mirror`). None: it writes nothing. Set by
+    /// hand in the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirror: Option<crate::mirror::MirrorSettings>,
     /// Other calendars the views lay over the own entries (`crate::calendars`), per vault (its folder). Never a link:
     /// that is in the keyring of the system. Changed in the page.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

@@ -104,6 +104,8 @@ tasks-hub usage [--days=14]           on how many of the last days the interface
 tasks-hub devices [revoke <id> | level <id> read|create|change|trigger]
                                       the paired phones: list, revoke, set what one may do
 tasks-hub phone export <file>         what a paired phone is given, as a read-only file
+tasks-hub phone mirror                bring a repository of its own to the released areas, for a phone
+                                      that reads them while this PC is off
 tasks-hub time export [<file.ics>] [--calendar=work|study|meetings|tasks] [--titles=busy|full]
                                       write one calendar as a file another program subscribes to
 tasks-hub testing link <link> | unlink
@@ -960,6 +962,23 @@ snapshot and the proposals of `next`, of the areas of the class `public` or `int
 Copy it to the phone however you like (a synced folder, a cable, a cloned repository); the phone page opens it and shows
 it with the time of the file. Creating or changing a task still needs the hub. With no area released at all, nothing is
 written.
+
+**A repository instead of a connection** (`tasks-hub phone mirror`). The same document goes into a repository of its own,
+which a phone can fetch while this PC is off. Set it by hand in `config.json`, with an empty **private** repository that
+holds nothing else:
+
+```json
+"mirror": { "dir": "D:/tasks-mirror", "remote": "https://github.com/<you>/tasks-mirror.git" }
+```
+
+`dir` is a folder of the hub's own (made when it is missing); `remote` is never given a login, git asks its credential
+helper as for any push. Without `mirror` the command does nothing and says so. It writes `export/tasks.json` and
+`mirror.json`, always without the private areas and those without a class, whatever a paired phone sees, and leaves
+`inbox/` (the wishes of the phones) and `results/` as they are. A commit is made only when something changed, so
+`exported_at` is the time of the last change. When an area is not released any more, the branch begins anew with one
+commit, so the area is not in the history; the wishes are taken along, and the command says that the server may keep the old
+commits for a while. A vault of the work gets no mirror. The hub does not run the command by itself, and the phone page
+does not read the repository yet. See `docs/SECURITY.md`.
 
 For Android there is also an app around the same page, **tasks mobile** (`mobile/`, built and signed by hand on a
 private machine): [docs/MOBILE.md](docs/MOBILE.md).

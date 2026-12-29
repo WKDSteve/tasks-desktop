@@ -1467,6 +1467,67 @@ fn phone_export_writes_the_released_areas_only() {
     assert!(!empty.exists());
 }
 
+/// `phone mirror` as a program: nothing without its setting; with it the released areas only, although a paired phone
+/// would see every one.
+#[test]
+fn phone_mirror_writes_the_released_areas_only() {
+    let config = temp_dir("phone-mirror");
+    let run = || command(&config).args(["phone", "mirror"]).output().unwrap();
+    let said = |out: &std::process::Output| {
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    };
+    let out = run();
+    assert!(out.status.success(), "{}", said(&out));
+    assert!(said(&out).contains("no mirror is set"), "{}", said(&out));
+
+    let server = config.join("server.git");
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .arg("--git-dir")
+            .arg(&server)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", said(&out));
+        String::from_utf8(out.stdout).unwrap()
+    };
+    git(&["init", "--bare", "--quiet"]);
+    let file = config.join("config.json");
+    let mut settings: Value = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    settings["mirror"] =
+        serde_json::json!({ "dir": config.join("mirror"), "remote": server.to_str().unwrap() });
+    std::fs::write(&file, settings.to_string()).unwrap();
+    std::fs::write(
+        config.join("areas.json"),
+        r#"{"schema":1,"areas":{"cascade.nvim":{"class":"internal"},"lib.nvim":{"class":"private"}}}"#,
+    )
+    .unwrap();
+    let out = run();
+    if !out.status.success()
+        && said(&out).contains("not ready")
+        && std::env::var_os("TASKS_DESKTOP_REQUIRE_ENGINE").is_none()
+    {
+        eprintln!("skipped: no engine on this machine");
+        return;
+    }
+    assert!(out.status.success(), "{}", said(&out));
+    let text = git(&["show", "refs/heads/main:export/tasks.json"]);
+    assert!(text.contains("cascade.nvim"));
+    for hidden in ["lib.nvim", "nvim-config", "\"ALL"] {
+        assert!(!text.contains(hidden), "{hidden} in the mirror");
+    }
+    let out = run();
+    assert!(said(&out).contains("up to date"), "{}", said(&out));
+    assert_eq!(git(&["rev-list", "--count", "refs/heads/main"]).trim(), "1");
+}
+
 /// A vault of the work (invented, by its folder) is exported as before until the person opens it.
 #[test]
 fn phone_export_of_a_vault_of_the_work_holds_the_released_areas_until_it_is_opened() {

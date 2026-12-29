@@ -1700,39 +1700,7 @@ pub fn phone_work_vault(vault: &Path, open: bool) -> Result<String, String> {
 /// No engine, an engine that fails, no data class at all, or a file that cannot be written.
 pub async fn phone_export(target: &Path, without_private: bool) -> Result<String, String> {
     let env = Env::from_process();
-    let dir = app_dir(&env)?;
-    let file = config::load_file(&dir).map_err(|e| e.to_string())?;
-    let state = engine_state(&file.effective(), &env, AreaCheck::Now).await;
-    let state = only_released(state, &start_policy(&dir, &env, &file)?).await;
-    let Some(engine) = state.engine else {
-        return Err(format!(
-            "the engine is not ready: {}",
-            state.note.unwrap_or_default()
-        ));
-    };
-    let policy = Classes::load(&dir)
-        .map_err(|e| e.to_string())?
-        .for_vault(file.active_name());
-    let snapshot = engine_doc(engine.as_ref(), Calls::Snapshot, None).await?;
-    let next = engine_doc(
-        engine.as_ref(),
-        Calls::Next,
-        Some(&serde_json::json!({ "n": 10 })),
-    )
-    .await?;
-    // The file is a way onto the phone: it holds what a paired phone sees.
-    let exported_at = utc_now();
-    let cut = async { server::device_cut::phone_export(&policy, &snapshot, &next, &exported_at) };
-    // The vault the engine was found for: also one named by `TASKS_VAULT`.
-    let vault = state.vault.clone();
-    let open = phone_view_of(&env, dir.clone())
-        .vault_open(vault.as_deref())
-        .await;
-    let doc = if without_private || crate::released::is_server(&env) || !open {
-        cut.await
-    } else {
-        crate::classes::for_a_phone_that_sees_all(cut).await
-    };
+    let (doc, _) = phone_document(&env, without_private).await?;
     let areas = doc["areas"].as_array().map_or(0, Vec::len);
     if areas == 0 {
         return Err(
@@ -1757,6 +1725,81 @@ pub async fn phone_export(target: &Path, without_private: bool) -> Result<String
         "written: {} ({tasks} tasks in {areas} released areas; private and unclassified areas are left out)",
         target.display()
     ))
+}
+
+/// `tasks-hub phone mirror`: bring the repository of `mirror` in `config.json` to what a phone is given
+/// ([`crate::mirror`]), the released areas only, whatever a paired phone sees.
+///
+/// # Errors
+///
+/// No engine, a vault of the work, or a repository that did not take it.
+pub async fn phone_mirror() -> Result<String, String> {
+    use crate::mirror::{Mirror, Outcome};
+    let env = Env::from_process();
+    let file = config::load_file(&app_dir(&env)?).map_err(|e| e.to_string())?;
+    let Some(settings) = file.app.mirror else {
+        return Ok(
+            "no mirror is set (mirror in config.json: dir and remote): nothing done".to_owned(),
+        );
+    };
+    let git = crate::repos::status::program_on(env.get("PATH").map(std::ffi::OsStr::new), "git")
+        .ok_or("git was not found on the PATH")?;
+    let mirror = Mirror::new(git, &settings)?;
+    let (doc, vault) = phone_document(&env, true).await?;
+    if vault.is_none_or(|vault| crate::vault_sync::of_tricentis(&vault, "")) {
+        return Err("a vault of the work gets no mirror: nothing sent".to_owned());
+    }
+    Ok(match mirror.write(&doc).await? {
+        Outcome::Same => "the mirror is up to date".to_owned(),
+        Outcome::Written => "the mirror is written".to_owned(),
+        Outcome::Fresh(gone) => format!(
+            "the mirror began anew without {}: these areas are not released any more. The wishes of the phones were taken \
+             along. The server may keep the old commits for a while; to be sure, delete the repository there and make a new one",
+            gone.join(", ")
+        ),
+    })
+}
+
+/// What a paired phone would be given, as one document, and the vault it is of: every area, or the released ones only
+/// (`without_private`, a server, a vault of the work not opened).
+async fn phone_document(
+    env: &Env,
+    without_private: bool,
+) -> Result<(Value, Option<PathBuf>), String> {
+    let dir = app_dir(env)?;
+    let file = config::load_file(&dir).map_err(|e| e.to_string())?;
+    let state = engine_state(&file.effective(), env, AreaCheck::Now).await;
+    let state = only_released(state, &start_policy(&dir, env, &file)?).await;
+    let Some(engine) = state.engine else {
+        return Err(format!(
+            "the engine is not ready: {}",
+            state.note.unwrap_or_default()
+        ));
+    };
+    let policy = Classes::load(&dir)
+        .map_err(|e| e.to_string())?
+        .for_vault(file.active_name());
+    let snapshot = engine_doc(engine.as_ref(), Calls::Snapshot, None).await?;
+    let next = engine_doc(
+        engine.as_ref(),
+        Calls::Next,
+        Some(&serde_json::json!({ "n": 10 })),
+    )
+    .await?;
+    // The file is a way onto the phone: it holds what a paired phone sees.
+    let exported_at = utc_now();
+    let cut = async { server::device_cut::phone_export(&policy, &snapshot, &next, &exported_at) };
+    // The vault the engine was found for: also one named by `TASKS_VAULT`.
+    let vault = state.vault.clone();
+    let open = phone_view_of(env, dir.clone())
+        .vault_open(vault.as_deref())
+        .await;
+    let doc = if without_private || crate::released::is_server(env) || !open {
+        cut.await
+    } else {
+        crate::classes::for_a_phone_that_sees_all(cut).await
+    };
+    Ok((doc, vault))
 }
 
 /// `tasks-hub time export [<file.ics>] [--calendar=work|study|meetings|tasks] [--titles=busy|full]`: write a calendar of
