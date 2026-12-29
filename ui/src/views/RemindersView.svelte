@@ -324,7 +324,7 @@
           <p class="note" data-no-account>
             {t('reminders.no_account')}
             {#if app.mailAccount !== null}
-              <button type="button" class="link" data-set-up-mail onclick={() => (app.mailAccountOpen = true)}
+              <button type="button" class="link" data-set-up-mail onclick={() => app.options.open('mail_account')}
                 >{t('reminders.set_up')}</button
               >
             {/if}
@@ -333,7 +333,7 @@
         {#if mail.account && app.mailAccount?.lastFailure}
           <p class="note" data-mail-last-failure>
             {t('reminders.last_failure', { why: app.mailAccount.lastFailure.why })}
-            <button type="button" class="link" data-open-mail-account onclick={() => (app.mailAccountOpen = true)}
+            <button type="button" class="link" data-open-mail-account onclick={() => app.options.open('mail_account')}
               >{t('menu.mail_account')}</button
             >
           </p>

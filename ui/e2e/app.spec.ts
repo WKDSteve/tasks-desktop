@@ -2416,18 +2416,19 @@ test('the tiles of the overview can be put in another order with the keys, the o
   await expect(page.getByRole('button', { name: 'Reset the order of the tiles' })).toHaveCount(0);
 
   // A tap does the same as the arrow key (a touch screen cannot drag): the down button of the first block, then the
-  // menu entry of the View menu puts the standard order back.
+  // button in the view options puts the standard order back.
   await page.locator(`section[data-tile="${first}"] button[data-nudge="down"]`).click();
   await expect.poll(two).toEqual(after);
   await page.locator(`section[data-tile="${first}"] button[data-nudge="up"]`).click();
   await expect.poll(two).toEqual(before);
   await page.locator(`section[data-tile="${first}"] button[data-nudge="down"]`).click();
   await expect.poll(two).toEqual(after);
-  await page.getByRole('menuitem', { name: 'Options' }).click();
-  await page.getByRole('menuitem', { name: 'Reset the order of the tiles' }).click();
-  await expect.poll(two).toEqual(before);
-  await page.getByRole('menuitem', { name: 'Options' }).click();
-  await expect(page.getByRole('menuitem', { name: 'Reset the order of the tiles' })).toBeDisabled();
+  await inViewOptions(page, async (o) => {
+    const reset = o.getByRole('button', { name: 'Reset the order of the tiles' });
+    await reset.click();
+    await expect.poll(two).toEqual(before);
+    await expect(reset).toBeDisabled();
+  });
 });
 
 test('a tile of the overview is dragged by its grip with the mouse onto another, and the order stays', async ({ page }) => {

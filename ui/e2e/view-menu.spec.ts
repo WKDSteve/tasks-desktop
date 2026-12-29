@@ -255,15 +255,16 @@ test('Export and View options stand at the end of the tabs, and only where the v
   await goTo(page, 'Board');
   await expect((await openViewOptions(page)).getByText('All columns')).toBeVisible();
   await page.keyboard.press('Escape');
-  // Today has neither: an export from there would take the list, which is not shown.
+  // Today has its tiles under View options, and no export: that would take the list, which is not shown.
   await goTo(page, 'Today');
-  await expect(options).toHaveCount(0);
+  await expect((await openViewOptions(page)).getByRole('checkbox', { name: 'Plans' })).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(exportButton(page)).toHaveCount(0);
   await goTo(page, 'List');
   await inViewOptions(page, (o) => o.locator('select[data-sort]').selectOption('default'));
 });
 
-test('Options: the kinds of options open a dialog on their tab, the tiles only on Today', async ({ page }) => {
+test('Options: the kinds of options open the options on their tab', async ({ page }) => {
   await pair(page, '/#view=list');
   await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
   const options = page.getByRole('menu', { name: 'Options' });
@@ -272,8 +273,6 @@ test('Options: the kinds of options open a dialog on their tab, the tiles only o
   }
   // The switches themselves are in the dialog, not in the menu.
   await expect(options.getByRole('menuitemradio', { name: 'Dark' })).toHaveCount(0);
-  await expect(options.getByRole('group', { name: 'Overview “Today”' })).toHaveCount(0);
-  await expect(options.getByRole('menuitem', { name: /Reset the order of the tiles/ })).toHaveCount(0);
   await options.getByRole('menuitem', { name: 'Appearance ...', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Options' });
   await expect(dialog.getByRole('tab', { name: 'Appearance' })).toHaveAttribute('aria-selected', 'true');
@@ -299,10 +298,13 @@ test('Options: the kinds of options open a dialog on their tab, the tiles only o
   await expect(dialog.getByRole('tab', { name: 'Messages' })).toBeFocused();
   await expect(dialog.getByLabel('Messages at the bottom right go away')).toHaveValue('0');
   await expect(dialog.getByRole('checkbox', { name: 'Error messages stay until closed' })).toBeChecked();
-  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowDown');
   await expect(dialog.getByRole('tab', { name: 'Defaults' })).toBeFocused();
   await expect(dialog.getByLabel('Open on')).toBeVisible();
   await expectAccessible(page, 'the tab Defaults of the dialog Options');
+  // the forms of the hub and of the vault stand behind them
+  await page.keyboard.press('End');
+  await expect(dialog.getByRole('tab', { name: 'Time types' })).toBeFocused();
   await page.keyboard.press('Home');
   await expect(dialog.getByRole('radio', { name: 'English' })).toBeChecked();
   await page.keyboard.press('Escape');
@@ -325,10 +327,6 @@ test('Options: the kinds of options open a dialog on their tab, the tiles only o
   await setOption(page, 'look', /^As the vault writes them \(\d{4}-\d{2}-\d{2}\)$/);
   await expect(page.locator('html')).not.toHaveAttribute('data-density', /./);
 
-  await viewTab(page, 'Today').click();
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await expect(page.getByRole('menu', { name: 'Options' }).getByRole('menuitem', { name: /Reset the order of the tiles/ })).toBeVisible();
-  await expect(page.getByRole('menu', { name: 'Options' }).getByRole('menuitem', { name: /Show hidden tiles/ })).toBeVisible();
 });
 
 test('a message stands at the bottom right (in the float of a task at the left) and goes away after the time chosen in Options > Messages', async ({

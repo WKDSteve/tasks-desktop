@@ -1,4 +1,4 @@
-// The dialog Options (OptionsDialog.svelte): the menu Options names the kinds of options, each opens the dialog on its
+// The options (OptionsDialog.svelte): the menu Options names the kinds of options, each opens the float on its
 // tab. Shared by the hub's tests and those of the web variant.
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -10,6 +10,11 @@ const ENTRIES = {
   hub: /^Hub \.\.\.$/,
   messages: /^(Messages|Meldungen) \.\.\.$/,
   defaults: /^(Defaults|Standard-Einstellungen) \.\.\.$/,
+  engine_vars: /^(Engine variables|Engine-Variablen) \.\.\.$/,
+  reading: /^(Reading places|Lesestellen) \.\.\.$/,
+  mail_account: /^(Mail account|Mail-Konto) \.\.\.$/,
+  calendar_address: /^(Calendar address|Kalender-Adresse) \.\.\.$/,
+  time_types: /^(Time types|Zeit-Typen) \.\.\.$/,
 } as const;
 
 export type OptionsTab = keyof typeof ENTRIES;
@@ -19,15 +24,14 @@ export async function openOptions(page: Page, tab: OptionsTab): Promise<Locator>
   await page.getByRole('menuitem', { name: /^(Options|Optionen)$/ }).click();
   await page.getByRole('menuitem', { name: ENTRIES[tab] }).click();
   const dialog = page.getByTestId('options-dialog');
-  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(`[data-options-tab="${tab}"]`)).toHaveAttribute('aria-selected', 'true');
   return dialog;
 }
 
-/** Close the dialog Options with its button. */
+/** Close the options with the x in their head. */
 export async function closeOptions(page: Page): Promise<void> {
   const dialog = page.getByTestId('options-dialog');
-  // The button of the dialog, not the × of a toast that stands inside it (also named Close).
-  await dialog.locator('.actions').getByRole('button', { name: /^(Close|Schließen)$/ }).click();
+  await dialog.locator('[data-options-close]').click();
   await expect(dialog).toBeHidden();
 }
 

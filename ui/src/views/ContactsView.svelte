@@ -57,7 +57,7 @@
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target === null || target.closest('input, select, textarea, [contenteditable="true"]') !== null) return;
     // a dialog on top (a contact page, a form) has the keys
-    if (document.querySelector('dialog[open]') !== null) return;
+    if (document.querySelector('dialog[open]:not(.options)') !== null) return;
     if (event.key.toLowerCase() === 'n' && canNew) {
       event.preventDefault();
       app.openContactForm();

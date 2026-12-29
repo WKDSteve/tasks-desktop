@@ -5,7 +5,7 @@ import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { make } from '../lib/appDouble';
 import type { TimeFeedState } from '../lib/timeFeed';
-import CalendarAddressDialog from './CalendarAddressDialog.svelte';
+import OptionsCalendarAddress from './OptionsCalendarAddress.svelte';
 import TimeExportDialog from './TimeExportDialog.svelte';
 
 // jsdom has no modal dialog
@@ -36,14 +36,14 @@ async function settle(): Promise<void> {
   }
 }
 
-async function show(change: Partial<TimeFeedState> = {}, component: typeof CalendarAddressDialog = CalendarAddressDialog): Promise<{ m: Made; root: HTMLElement }> {
+async function show(change: Partial<TimeFeedState> = {}, own = true): Promise<{ m: Made; root: HTMLElement }> {
   const m = make({ token: 't' });
   made = m;
   m.hub.timeFeedDoc = { ...m.hub.timeFeedDoc!, ...change };
   await m.app.start(null);
   const root = document.createElement('div');
   document.body.append(root);
-  mounted = mount(component, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+  mounted = own ? mount(OptionsCalendarAddress, { target: root, props: { app: m.app } }) : mount(TimeExportDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
   await settle();
   return { m, root };
 }
@@ -111,7 +111,7 @@ describe('the calendar address in the local network', () => {
     expect(root.querySelector('[data-time-feed-net]')).toBeNull();
     await unmount(mounted!);
     made!.app.stop();
-    const other = await show({ feed }, TimeExportDialog);
+    const other = await show({ feed }, false);
     expect(other.root.querySelector('[data-time-feed]')).not.toBeNull();
     expect(other.root.querySelector('[data-time-feed-net]')).toBeNull();
   });
@@ -124,7 +124,7 @@ describe('the calendar address in the local network', () => {
     await m.app.start(null);
     const root = document.createElement('div');
     document.body.append(root);
-    mounted = mount(CalendarAddressDialog, { target: root, props: { app: m.app, open: true, onclose: () => undefined } });
+    mounted = mount(OptionsCalendarAddress, { target: root, props: { app: m.app } });
     await settle();
     await press(root, '[data-calendar-choice="meetings"]');
     expect(root.querySelector('[data-time-feed-net-choice]')).toBeNull();

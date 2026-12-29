@@ -52,19 +52,14 @@ describe('the reading places', () => {
     await expect(offline.reading()).rejects.toThrow('offline');
   });
 
-  it('opens the dialog only on settings that were read, and keeps the known ones when the read fails', async () => {
+  it('says whether the settings were read, and keeps the known ones when they were not', async () => {
     const { app, hub } = make();
     app.setLang('en');
     hub.readingDoc = { ...hub.readingDoc!, folders: [{ path: 'E:/books', there: true }], viewer: 'sumatra' };
-    expect(await app.readyForReadingDialog()).toBe(true);
-    expect(app.toast).toBeNull();
+    expect(await app.readReading()).toBe(true);
     hub.readingError = new ApiError(502, 'reading_failed', 'the settings file cannot be read');
-    expect(await app.readyForReadingDialog()).toBe(false);
-    expect(app.toast).toMatchObject({ kind: 'error', text: expect.stringMatching(/^The reading places could not be read/) as string });
+    expect(await app.readReading()).toBe(false);
     expect(app.reading).toEqual(hub.readingDoc);
-    hub.readingError = null;
-    hub.readingDoc = null;
-    expect(await app.readyForReadingDialog()).toBe(false);
   });
 
   it('does not say that no folder is entered when it could not ask', async () => {

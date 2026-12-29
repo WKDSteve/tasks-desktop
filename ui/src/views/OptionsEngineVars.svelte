@@ -3,18 +3,14 @@
   // of the hub's settings, by default RULES_VAULT). The page sees names and whether each is set there, never a value. A
   // list is changed here and saved as a whole; the hub checks it again and starts the engine anew with it, and says why
   // when it does not take it. Only a hub that starts the engine itself offers this (not the web variant, not the phone).
-  import Info from 'appkit-ui/Info.svelte';
-  import { closeOnBackdrop } from 'appkit-ui/backdrop';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { refusalOf, type EngineVar } from '../lib/engineVars';
-  import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
 
-  let { app, open, onclose }: { app: App; open: boolean; onclose: () => void } = $props();
+  let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
-  let dialog: HTMLDialogElement | undefined = $state();
   let rows = $state<EngineVar[]>([]);
   let draft = $state('');
   let problem = $state<string | null>(null);
@@ -25,23 +21,19 @@
   const max = $derived(app.engineVars?.max ?? 32);
   const defaults = $derived(app.engineVars?.defaults ?? []);
 
-  // the list of the hub when the dialog opens (not again while it is open: a late read would throw the changes away)
-  let shown = false;
-  $effect(() => {
-    if (open && !shown) {
-      rows = untrack(() => (app.engineVars?.vars ?? []).map((v) => ({ ...v })));
-      draft = '';
-      problem = null;
-      failed = null;
-    }
-    shown = open;
-  });
+  const listed = (): EngineVar[] => (app.engineVars?.vars ?? []).map((v) => ({ ...v }));
+  /** The list of the hub, once: a late read would throw the changes away. */
+  function restore(): void {
+    rows = listed();
+    draft = '';
+    problem = null;
+    failed = null;
+  }
+  untrack(restore);
 
-  $effect(() => {
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  });
+  const dirty = (): boolean =>
+    draft.trim() !== '' || rows.map((r) => r.name).join('\n') !== listed().map((r) => r.name).join('\n');
+  $effect(() => app.options.guard(dirty));
 
   function add(): void {
     const name = draft.trim();
@@ -72,6 +64,7 @@
   }
 
   async function save(): Promise<void> {
+    if (saving) return;
     // a name typed and not added goes with the list (or says why not, and nothing is saved)
     if (draft.trim() !== '') {
       add();
@@ -81,25 +74,12 @@
     failed = null;
     const why = await app.saveEngineVars(rows.map((r) => r.name));
     saving = false;
-    if (why === null) onclose();
+    if (why === null) restore();
     else failed = why;
   }
 </script>
 
-<dialog
-  bind:this={dialog}
-  use:floating={{ kind: 'engine-vars', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
-  use:closeOnBackdrop
-  aria-labelledby="engine-vars-title"
-  data-engine-vars
-  onclose={() => {
-    if (open) onclose();
-  }}
->
-  <div class="dialog-head">
-    <h2 id="engine-vars-title">{t('engine_vars.title')}</h2>
-    <Info hint={t('hint.dialog.engine_vars')} label={t('hint.about', { what: t('engine_vars.title') })} />
-  </div>
+<div data-engine-vars>
   <p class="muted">{t('engine_vars.intro')}</p>
   {#if rows.length === 0}
     <p class="muted" data-engine-vars-none>{t('engine_vars.none')}</p>
@@ -162,29 +142,21 @@
       >{t('engine_vars.defaults', { names: defaults.join(', ') || '-' })}</button
     >
     <span class="spacer"></span>
-    <button type="button" data-engine-vars-cancel onclick={onclose}>{t('engine_vars.cancel')}</button>
-    <button type="button" class="primary" data-engine-vars-save disabled={saving} onclick={() => void save()}
+    <button
+      type="button"
+      data-engine-vars-cancel
+      onclick={() => {
+        restore();
+        input?.focus();
+      }}>{t('kit.leave.discard')}</button
+    >
+    <button type="button" class="primary" data-engine-vars-save aria-disabled={saving ? 'true' : undefined} onclick={() => void save()}
       >{t('engine_vars.save')}</button
     >
   </div>
-</dialog>
+</div>
 
 <style>
-  dialog {
-    background: var(--surface);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 1rem 1.25rem;
-    width: min(36rem, calc(100vw - 2rem));
-  }
-  dialog::backdrop {
-    background: var(--backdrop);
-  }
-  h2 {
-    margin: 0 0 0.5rem;
-    font-size: 1.1rem;
-  }
   .muted {
     color: var(--muted);
   }

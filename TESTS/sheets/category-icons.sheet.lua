@@ -9,7 +9,7 @@
 -- tasks-desktop/abnahme-runde-tasks-desktop-ansichten-und-bedienung-im.
 
 local OPTIONS = "button.mb-trigger[data-for=options]"
-local DIALOG = "[data-testid=options-dialog]"
+local DIALOG = "dialog.options"
 local FIELD = "[data-category-icon=bug]"
 local SWITCH = "[data-pref=category-icons]"
 local BUG = "document.querySelector('" .. FIELD .. "')"
@@ -27,7 +27,7 @@ local function open_lists()
       note = "its third entry: Lists",
     },
     {
-      wait = "document.querySelector('#options-tab-lists')?.getAttribute('aria-selected') === 'true'"
+      wait = "document.querySelector('[data-options-tab=lists]')?.getAttribute('aria-selected') === 'true'"
         .. " && "
         .. BUG
         .. " !== null",
@@ -98,7 +98,7 @@ add(steps, {
   },
   { click = SWITCH, note = "and on again" },
   { wait = "!" .. BUG .. ".disabled" },
-  { click = DIALOG .. " .actions button", note = "the dialog closed" },
+  { click = DIALOG .. " [data-options-close]", note = "the dialog closed" },
   { wait = "!document.querySelector('" .. DIALOG .. "').open" },
   { open = "${link}&view=list", note = "the page loaded again" },
   { wait = "document.querySelector('button.row') !== null", timeout = 20000 },

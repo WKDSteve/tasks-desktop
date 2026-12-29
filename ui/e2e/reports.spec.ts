@@ -1,3 +1,4 @@
+import { closeOptions, openOptions } from './options';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -484,10 +485,7 @@ test('Reports: the hub hands on only a file the report names; another file of th
 
 test('Options: the engine variables name RULES_VAULT as set on the machine of the hub, without its value; axe', async ({ page }) => {
   const problems = await pair(page, '/#view=list');
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Engine variables ...' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Engine variables' });
-  await expect(dialog).toBeVisible();
+  const dialog = await openOptions(page, 'engine_vars');
   await expect(dialog.locator('[data-engine-var]')).toHaveCount(1);
   await expect(dialog.locator('[data-engine-var="RULES_VAULT"] [data-engine-var-state]')).toHaveAttribute('data-engine-var-state', 'set');
   // never a value: the folder of the run is not on the page
@@ -498,16 +496,13 @@ test('Options: the engine variables name RULES_VAULT as set on the machine of th
   await dialog.locator('[data-engine-vars-add]').click();
   await expect(dialog.locator('[data-engine-vars-problem]')).toBeVisible();
   await dialog.locator('[data-engine-vars-cancel]').click();
-  await expect(dialog).toBeHidden();
+  await closeOptions(page);
   expect(problems).toEqual([]);
 });
 
 test('Options: the mail account of the hub opens with its fields and a password field that is empty; axe', async ({ page }) => {
   const problems = await pair(page, '/#view=list');
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Mail account ...' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Mail account' });
-  await expect(dialog).toBeVisible();
+  const dialog = await openOptions(page, 'mail_account');
   // The shared test hub has no account (another test needs a hub that cannot send): nothing is saved here.
   await expect(dialog.locator('[data-mail-account-state]')).toHaveAttribute('data-mail-account-state', 'not-ready');
   await expect(dialog.locator('[data-mail-field="password"]')).toHaveValue('');
@@ -521,8 +516,8 @@ test('Options: the mail account of the hub opens with its fields and a password 
   await dialog.locator('[data-mail-field="host"]').fill('smtp.example.org:25');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog.locator('[data-mail-account-problem]')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
+  await dialog.getByRole('button', { name: 'Discard' }).click();
+  await closeOptions(page);
   expect(problems).toEqual([]);
 });
 

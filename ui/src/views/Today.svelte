@@ -2,7 +2,7 @@
   import TaskIcon from './TaskIcon.svelte';
   import { tick, untrack } from 'svelte';
   import { metricOfTile } from '../lib/statsHistory';
-  import { type App, type OrderedTile, type Tile } from '../lib/app.svelte';
+  import { TILES, type App, type OrderedTile, type Tile } from '../lib/app.svelte';
   import type { TaskBrief, TaskEntry } from '../lib/contract';
   import { narrows, waitingForMe } from '../lib/filter';
   import { dueItems } from '../lib/remind';
@@ -19,6 +19,7 @@
   import Lazy from './Lazy.svelte';
   import FilterNote from './FilterNote.svelte';
   import SizeToggle from './SizeToggle.svelte';
+  import ViewOptions from './ViewOptions.svelte';
   import { sizeable } from '../lib/sizeable';
 
   let { app }: { app: App } = $props();
@@ -51,6 +52,8 @@
   // A finished task is not in the list, so no filter can match it.
   const reminders = $derived(dueItems(app.shown, filtered ? [] : snapshot?.reminders, app.today));
   const shown = (tile: Tile) => !app.hiddenTiles.includes(tile);
+  const tileName = (tile: Tile): string =>
+    t(tile === 'remind' ? 'remind.title' : tile === 'counts' ? 'today.overview' : tile === 'daily' ? 'daily.title' : (`today.${tile}` as Key));
   // How many finished tasks wait for their CI or have a red one (the engine counts): read when the vault or the finished
   // tasks changed or after a write of the page, while the overview is shown.
   $effect(() => {
@@ -247,6 +250,19 @@
     onreset={() => app.setTileSize(key, null)}
   />
 {/snippet}
+
+<ViewOptions {app}>
+  <fieldset class="tiles" data-tile-choice>
+    <legend>{t('today.tiles')}</legend>
+    {#each TILES as tile (tile)}
+      <label data-hint={t('today.tiles.hint')}>
+        <input type="checkbox" checked={shown(tile)} onchange={(e) => (e.currentTarget.checked ? app.showTile(tile) : app.hideTile(tile))} data-tile-shown={tile} />
+        {tileName(tile)}
+      </label>
+    {/each}
+  </fieldset>
+  <button type="button" class="reset" aria-disabled={app.tileOrderChanged ? undefined : 'true'} onclick={() => app.resetTileOrder()}>{t('today.reset_order')}</button>
+</ViewOptions>
 
 <div class="today" class:solo={!showOverview}>
   {#if showOverview}
@@ -597,6 +613,35 @@
 </div>
 
 <style>
+  .tiles {
+    display: grid;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .tiles legend {
+    padding: 0 0 0.3rem;
+    font-weight: 600;
+  }
+  .tiles label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-block-size: 24px;
+  }
+  .reset {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.3rem 0.7rem;
+    cursor: pointer;
+  }
+  .reset[aria-disabled='true'] {
+    opacity: 0.6;
+    cursor: default;
+  }
   /* The overview sits at the top right, in view when the page opens; the
      blocks of the work stand to its left. */
   .today {

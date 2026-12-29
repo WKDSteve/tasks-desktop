@@ -57,7 +57,7 @@
   {/if}
   </div>
   {#if app.canEditTimeTypes}
-    <button type="button" class="manage" onclick={() => (app.timeTypesOpen = true)} data-time-types-open="legend">{timeTypesTexts.t(app.lang, 'types.manage')}</button>
+    <button type="button" class="manage" onclick={() => app.options.open('time_types')} data-time-types-open="legend">{timeTypesTexts.t(app.lang, 'types.manage')}</button>
   {/if}
 </details>
 

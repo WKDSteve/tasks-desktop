@@ -290,8 +290,8 @@ test('the plan, the order of the list and the field of the statistics belong to 
       return part === undefined ? null : decodeURIComponent(part.slice(k.length + 1));
     }, key);
   const plan = page.getByRole('combobox', { name: 'Plan', exact: true });
-  // Where the list is shown: its button of the options.
-  const list = page.locator('[data-pop="view-options"] > button');
+  // Where the list is shown: its rows (Today has View options too).
+  const list = page.locator('button.row').first();
   const cut = page.getByRole('group', { name: 'Cut up by' });
 
   // The plan view with a plan: no entry of its own, the address names it.

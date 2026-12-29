@@ -7,6 +7,7 @@ import { learnMenu } from './learnViews';
 import { exportWord } from './exportWord';
 import { labelOf, translate, type Key } from './i18n';
 import { isColumn } from './board';
+import { moreSections, OPTION_SECTIONS } from './optionSections';
 import type { PaletteAction } from 'appkit-ui/palette';
 import { isViewField, selectOfFilter } from './views';
 import { tagCounts } from './tagging';
@@ -99,6 +100,11 @@ export function paletteActions(app: App): PaletteAction[] {
   if (app.can('check')) add('check.open', t('check.open'), () => app.openChecks());
   if (app.can('estimate') && app.view === 'list') add('matrix.open', t('matrix.open'), () => app.openMatrix());
 
+  // The options, tab by tab, with the words of the menu.
+  for (const id of [...OPTION_SECTIONS, ...moreSections(app)]) {
+    const word = t((OPTION_SECTIONS as readonly string[]).includes(id) ? (`menu.opt.${id}` as Key) : (`menu.${id}` as Key));
+    add(`settings:${id}`, `${t('menu.options')}: ${word}`, () => app.options.open(id));
+  }
   // The export of what the view shows, by format and way out (the same entries as the button of the view), only where
   // the view shows tasks.
   // A view that gives its own tables (`ViewTables.label`) says so: "Export tables: ..." instead of "Export: ...".

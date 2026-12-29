@@ -1,41 +1,56 @@
 <script lang="ts">
-  // "Options": the settings of the page, by kind, in one dialog with a tab per kind. The menu Options names the kinds;
-  // each opens this dialog on its tab. Every change counts at once (the same calls as the menu had); nothing here writes
-  // to the vault.
+  // "Options": the settings of the page, by kind, in one float with a tab per kind (`app.options` says which one). The
+  // page behind it stays usable and shows at once what a change does. The kinds of this page and browser count at once;
+  // the further ones (the variables of the engine, the accounts of the hub, the types of time) are forms that are saved,
+  // and leaving one with something entered asks first. Nothing here but the types of time writes to the vault.
   import Info from 'appkit-ui/Info.svelte';
-  import { closeOnBackdrop } from 'appkit-ui/backdrop';
+  import LeaveAsk from 'appkit-ui/LeaveAsk.svelte';
+  import OptionsFloat, { type OptionsPage } from 'appkit-ui/OptionsFloat.svelte';
+  import { tick, untrack } from 'svelte';
   import { TOAST_HIDE_CHOICES, type App } from '../lib/app.svelte';
   import { DATE_FORMATS, showDate } from '../lib/dateFormat';
   import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
-  import { OPTION_SECTIONS, type OptionSection } from '../lib/optionSections';
+  import { moreSections, OPTION_SECTIONS, type OptionSection } from '../lib/optionSections';
+  import Lazy from './Lazy.svelte';
   import OptionsCalendar from './OptionsCalendar.svelte';
   import OptionsDefaults from './OptionsDefaults.svelte';
   import OptionsDurationMark from './OptionsDurationMark.svelte';
   import OptionsMilestones from './OptionsMilestones.svelte';
   import OptionsLists from './OptionsLists.svelte';
-  import Toast from './Toast.svelte';
 
-  let {
-    app,
-    open,
-    section = 'lang',
-    onclose,
-  }: { app: App; open: boolean; section?: OptionSection; onclose: () => void } = $props();
+  let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
-  let dialog: HTMLDialogElement | undefined = $state();
-  /** The tab shown; set from `section` each time the dialog opens. */
-  let shown = $state<OptionSection>('lang');
-  const tabs: Record<string, HTMLButtonElement | undefined> = Object.create(null);
+  let float: { focus: () => void } | undefined = $state();
+  const more = $derived(moreSections(app));
+  const pages: OptionsPage[] = $derived(
+    [...OPTION_SECTIONS, ...more].map((id) => ({ id, label: t(`options.sec.${id}` as Key), content: panel, apart: id === more[0] })),
+  );
+  const open = $derived(app.options.section !== null);
+  /** The tab shown: the first one when the page has not (or no longer) the one asked for, as the float does it. */
+  const shown = $derived(pages.some((p) => p.id === app.options.section) ? app.options.section! : OPTION_SECTIONS[0]);
+  /** What the info button says: of the forms with a limit worth knowing that, of the others what the menu says. */
+  const hint = $derived(
+    shown === 'engine_vars' || shown === 'reading' || shown === 'mail_account'
+      ? t(`hint.dialog.${shown}`)
+      : shown === 'calendar_address' || shown === 'time_types'
+        ? t(`hint.item.menu.${shown}`)
+        : t(`hint.item.menu.opt.${shown}` as Key),
+  );
 
+  // Asked for again (from the menu, or a notice of a view) while they are open: the focus goes to the tab, unless the
+  // question about what was entered has it.
   $effect(() => {
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      shown = section;
-      dialog.showModal();
-    }
-    if (!open && dialog.open) dialog.close();
+    void app.options.calls;
+    if (untrack(() => app.options.asked) === null) void tick().then(() => float?.focus());
+  });
+  // In a narrow window the tabs are a row that scrolls: the open one is brought into sight.
+  let host: HTMLElement | undefined = $state();
+  $effect(() => {
+    void app.options.calls;
+    if (!open || shown === undefined) return;
+    void tick().then(() => host?.querySelector('[role="tab"][aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
   });
 
   /** The date the choices of the date format show: three days before today. */
@@ -85,64 +100,38 @@
         switching = false;
       });
   }
-
-  /** Arrow keys, Home and End move between the tabs (the tabs pattern of the ARIA practices). */
-  function tabKey(e: KeyboardEvent): void {
-    const at = OPTION_SECTIONS.indexOf(shown);
-    const last = OPTION_SECTIONS.length - 1;
-    const to =
-      e.key === 'ArrowRight' || e.key === 'ArrowDown'
-        ? (at + 1) % OPTION_SECTIONS.length
-        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
-          ? (at + last) % OPTION_SECTIONS.length
-          : e.key === 'Home'
-            ? 0
-            : e.key === 'End'
-              ? last
-              : -1;
-    if (to < 0) return;
-    e.preventDefault();
-    shown = OPTION_SECTIONS[to]!;
-    tabs[shown]?.focus();
-  }
 </script>
 
-<dialog
-  bind:this={dialog}
-  use:floating={{ kind: 'options', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
-  use:closeOnBackdrop
-  aria-labelledby="options-title"
-  onclose={() => onclose()}
-  data-testid="options-dialog"
->
-  {#if open}
+{#snippet panel()}
+  <div class="panel">
+    {#if app.options.asked !== null}
+      <LeaveAsk
+        confirm={t('kit.leave.confirm')}
+        discard={t('kit.leave.discard')}
+        keep={t('kit.leave.keep')}
+        ondiscard={() => app.options.discard()}
+        onkeep={() => app.options.keep()}
+      />
+    {/if}
     <div class="dialog-head">
-      <h2 id="options-title">{t('options.title')}</h2>
-      <Info hint={t('hint.dialog.options')} label={t('hint.about', { what: t('options.title') })} />
+      <h3>{t(`options.sec.${shown}` as Key)}</h3>
+      <Info {hint} label={t('hint.about', { what: t(`options.sec.${shown}` as Key) })} />
     </div>
-
-    <div class="body">
-      <div class="tabs" role="tablist" aria-label={t('options.sections')} aria-orientation="vertical">
-        {#each OPTION_SECTIONS as id (id)}
-          <button
-            bind:this={tabs[id]}
-            type="button"
-            role="tab"
-            id="options-tab-{id}"
-            aria-selected={shown === id}
-            tabindex={shown === id ? 0 : -1}
-            onclick={() => (shown = id)}
-            onkeydown={tabKey}
-          >
-            {t(`options.sec.${id}` as Key)}
-          </button>
-        {/each}
-      </div>
-
-      <div class="panel" role="tabpanel" id="options-panel-{shown}" aria-labelledby="options-tab-{shown}">
+    {#if shown === 'time_types'}
+      <Lazy {app} load={() => import('./OptionsTimeTypes.svelte')} />
+    {:else if !__WEB_PAGE__ && shown === 'engine_vars'}
+      <Lazy {app} load={() => import('./OptionsEngineVars.svelte')} />
+    {:else if !__WEB_PAGE__ && shown === 'reading'}
+      <Lazy {app} load={() => import('./OptionsReading.svelte')} />
+    {:else if !__WEB_PAGE__ && shown === 'mail_account'}
+      <Lazy {app} load={() => import('./OptionsMailAccount.svelte')} />
+    {:else if !__WEB_PAGE__ && shown === 'calendar_address'}
+      <Lazy {app} load={() => import('./OptionsCalendarAddress.svelte')} />
+    {:else}
+      <div class="plain">
         {#if shown === 'lang'}
           <fieldset>
-            <legend>{t('lang.label')}</legend>
+            <legend class="sr-only">{t('lang.label')}</legend>
             <label class="check" data-hint={t('hint.item.lang.de')}>
               <input type="radio" name="options-lang" value="de" checked={app.lang === 'de'} onchange={(e) => chooseTo(e, () => app.setLang('de'), app.lang)} />
               Deutsch
@@ -213,7 +202,7 @@
           <OptionsDefaults {app} />
         {:else if shown === 'behaviour'}
           <fieldset>
-            <legend>{t('options.sec.behaviour')}</legend>
+            <legend class="sr-only">{t('options.sec.behaviour')}</legend>
             <label class="check" data-hint={t('hint.item.shortcuts.label')}>
               <input type="checkbox" checked={app.shortcuts} onchange={(e) => app.setShortcuts(e.currentTarget.checked)} />
               {t('shortcuts.label')}
@@ -273,7 +262,7 @@
           </fieldset>
         {:else if shown === 'hub'}
           <fieldset data-testid="options-hub">
-            <legend>{t('options.sec.hub')}</legend>
+            <legend class="sr-only">{t('options.sec.hub')}</legend>
             {#if app.hubControl === null}
               <p>{t('hub.none')}</p>
             {:else}
@@ -308,7 +297,7 @@
           </fieldset>
         {:else}
           <fieldset>
-            <legend>{t('options.sec.messages')}</legend>
+            <legend class="sr-only">{t('options.sec.messages')}</legend>
             <label for="options-toast-hide" data-hint={t('hint.form.options.toast_hide')}>{t('options.toast_hide')}</label>
             <select
               id="options-toast-hide"
@@ -338,64 +327,67 @@
           </fieldset>
         {/if}
       </div>
-    </div>
+    {/if}
+  </div>
+{/snippet}
 
-    <div class="actions">
-      <button type="button" class="primary" onclick={() => dialog?.close()}>{t('options.close')}</button>
-    </div>
-    <!-- The dialog is modal: what a switch here says (the hub refused the start with the login, the browser the notices)
-         stands inside it, as in the float of a task (App draws the toast otherwise). -->
-    <Toast {app} />
-  {/if}
-</dialog>
+<!-- No box of its own: the float is a sibling of the page, placed in the window. -->
+<div class="host" bind:this={host} data-testid="options-dialog">
+  <OptionsFloat
+    bind:this={float}
+    {open}
+    title={t('options.title')}
+    {pages}
+    bind:current={() => shown, (id) => app.options.go(id as OptionSection)}
+    {t}
+    float={floating}
+    onclose={() => app.options.go(null)}
+  />
+</div>
 
 <style>
-  dialog {
-    background: var(--surface);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 1rem 1.25rem;
-    width: min(38rem, calc(100vw - 2rem));
+  .host {
+    @supports (display: contents) {
+      display: contents;
+    }
   }
-  dialog::backdrop {
-    background: var(--backdrop);
-  }
-  h2 {
-    margin: 0 0 0.5rem;
-    font-size: 1.1rem;
-  }
-  .body {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    align-items: flex-start;
-  }
-  .tabs {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    flex: 0 0 auto;
-    padding-inline-start: 0.5rem;
-  }
-  .tabs button {
-    position: relative;
-    text-align: start;
-  }
-  /* The chosen tab has a bar at its start edge: a shape, not a colour alone (WCAG 1.4.1), drawn as a border so forced
-     colours keep it, and nothing that changes the size of the tab. */
-  .tabs button[aria-selected='true']::before {
-    content: '';
-    position: absolute;
-    inset-block: 0.2rem;
-    inset-inline-start: -0.45rem;
-    border-inline-start: 3px solid var(--accent);
-  }
+  /* One width for all tabs: the float does not jump while one looks through them. */
   .panel {
-    flex: 1 1 16rem;
-    min-width: 0;
+    inline-size: 34rem;
+    max-inline-size: 100%;
   }
-  .panel :global(fieldset) {
+  h3 {
+    margin: 0;
+    font-size: 1rem;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  .dialog-head {
+    margin-block-end: 0.5rem;
+  }
+  /* At the right, under the tabs of the page and over the status bar, until the person puts it elsewhere: the tabs and
+     the start of the rows stay in sight and in reach. */
+  @media (min-width: 40.01rem) {
+    :global(dialog.options.options) {
+      inset: 6.25rem auto auto max(1rem, calc(100vw - 48rem));
+      max-inline-size: min(47rem, calc(100vw - 2rem));
+      max-block-size: calc(100dvh - 8.5rem);
+    }
+  }
+  /* What a change says stands over the options, not under them; in a narrow window, where they are a sheet at the lower
+     edge, at the upper one. */
+  :global(body:has(dialog.options[open]) .toast-place .toasts.toasts) {
+    z-index: 41;
+  }
+  @media (max-width: 40rem) {
+    .panel {
+      inline-size: 100%;
+    }
+    :global(body:has(dialog.options[open]) .toast-place .toasts.toasts) {
+      inset-block: 0.5rem auto;
+    }
+  }
+  .plain :global(fieldset) {
     border: 1px solid var(--border);
     border-radius: var(--radius);
     margin: 0 0 0.75rem;
@@ -403,11 +395,11 @@
     display: grid;
     gap: 0.4rem;
   }
-  .panel :global(legend) {
+  .plain :global(legend) {
     font-weight: 600;
     padding: 0 0.25rem;
   }
-  .panel :global(.check) {
+  .plain :global(.check) {
     display: flex;
     gap: 0.5rem;
     align-items: center;
@@ -424,45 +416,36 @@
   .hub-state dd {
     margin: 0;
   }
-  .panel button[aria-disabled='true'] {
+  .plain button[aria-disabled='true'] {
     opacity: 0.6;
     cursor: progress;
   }
-  .panel :global(.row) {
+  .plain :global(.row) {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
     align-items: center;
   }
-  .panel :global(.muted) {
+  .plain :global(.muted) {
     color: var(--muted);
     margin: 0 0 0.75rem;
   }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 0.75rem;
-  }
-  button,
-  select,
-  .panel :global(button),
-  .panel :global(select),
-  .panel :global(input[type='text']) {
+  .plain :global(button),
+  .plain :global(select),
+  .plain :global(input[type='text']) {
     background: var(--surface-2);
     color: var(--text);
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 0.35rem 0.8rem;
   }
-  button,
-  .panel :global(button) {
+  .plain :global(button) {
     cursor: pointer;
   }
-  .primary,
-  .panel :global(.primary) {
+  .plain :global(.primary) {
     border-color: var(--accent);
   }
-  .panel :global(button:disabled) {
+  .plain :global(button:disabled) {
     opacity: 0.6;
     cursor: default;
   }

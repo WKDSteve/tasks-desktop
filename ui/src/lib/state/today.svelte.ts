@@ -61,6 +61,12 @@ export class TodayState {
     this.saveHidden();
   }
 
+  show(tile: Tile): void {
+    if (!this.hidden.includes(tile)) return;
+    this.hidden = this.hidden.filter((t) => t !== tile);
+    this.saveHidden();
+  }
+
   showAll(): void {
     this.hidden = [];
     this.saveHidden();

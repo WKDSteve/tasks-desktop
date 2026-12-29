@@ -1,11 +1,10 @@
 // Help is in the same place in every view: the head of a dialog or a form has its title and, right beside it, the info
-// button that explains the dialog (`Info`). These are the six dialogs and forms that had none. Each title sits in a
+// button that explains the dialog (`Info`). These are the dialogs and forms that had none. Each title sits in a
 // `.dialog-head` together with an `Info` whose text exists in both languages.
 
 import { describe, expect, it } from 'vitest';
 import about from './views/AboutDialog.svelte?raw';
 import capture from './views/Capture.svelte?raw';
-import options from './views/OptionsDialog.svelte?raw';
 import messages from './views/MessagesDialog.svelte?raw';
 import meeting from './views/MeetingForm.svelte?raw';
 import wizard from './views/PlanWizard.svelte?raw';
@@ -18,7 +17,6 @@ const HEADS: Record<string, { source: string; key: string }> = {
   SetupCard: { source: setup, key: 'setup' },
   MeetingForm: { source: meeting, key: 'meeting' },
   Capture: { source: capture, key: 'capture' },
-  OptionsDialog: { source: options, key: 'options' },
   MessagesDialog: { source: messages, key: 'messages' },
 };
 

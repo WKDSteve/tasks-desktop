@@ -710,10 +710,8 @@ test('a reading place opens in the viewer of the machine, once its folder is ent
     expect(pdfs()).toEqual([]);
     await closeToast(page);
 
-    await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Reading places ...' }).click();
-    const dialog = page.locator('dialog[data-reading]');
-    await expect(dialog).toBeVisible();
+    const dialog = await openOptions(page, 'reading');
+    await expect(dialog.locator('[data-reading-new]')).toBeVisible();
     await expectAccessible(page, 'the dialog of the reading places');
     // the button and its text stand on one line (24 px of button beside a line of text: on the baseline it stood above)
     const viewer = dialog.locator('label.choice').first();
@@ -722,7 +720,8 @@ test('a reading place opens in the viewer of the machine, once its folder is ent
     await dialog.locator('[data-reading-add]').click();
     await dialog.locator('[data-reading-save]').click();
     entered = true;
-    await expect(dialog).toBeHidden();
+    await expect(page.locator('.toast')).toContainText('The reading places are saved');
+    await closeOptions(page);
     await closeToast(page);
 
     await expect(chip).toHaveAccessibleName('3.1 Prozess, os h01.pdf, page 132 (opens in the viewer)');

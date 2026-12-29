@@ -1,3 +1,4 @@
+import { closeOptions, openOptions } from './options';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -175,11 +176,8 @@ test('Options: the calendar address answers in the local network only when an ad
     if (at !== null && typeof doc['address'] === 'string') doc['net_address'] = doc['address'].replace('127.0.0.1', at);
     await route.fulfill({ response: reply, json: doc }).catch(() => undefined);
   });
-  const problems = await open(page, async () => {
-    await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Calendar address ...' }).click();
-  });
-  const dialog = page.getByRole('dialog', { name: 'Calendar address' });
+  const problems = await open(page, async () => void (await openOptions(page, 'calendar_address')));
+  const dialog = page.getByTestId('options-dialog');
   await expect(dialog.locator('[data-time-feed-state]')).toContainText('The address is off', { timeout: WRITE_BUDGET });
   await expect(dialog).toContainText('Switch the address on first');
   await dialog.locator('[data-time-feed-on]').click();
@@ -199,10 +197,8 @@ test('Options: the calendar address answers in the local network only when an ad
 
   // the PC is in another network with the same address: said, and opened again with the button alone
   elsewhere = true;
-  await dialog.locator('[data-calendar-address-close]').click();
-  await expect(dialog).toBeHidden();
-  await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Calendar address ...' }).click();
+  await closeOptions(page);
+  await openOptions(page, 'calendar_address');
   await expect(dialog.locator('[data-time-feed-net-elsewhere]')).toContainText('192.168.1.5', { timeout: WRITE_BUDGET });
   await expectAccessible(page, 'the calendar address in another network');
   await dialog.getByRole('button', { name: 'Apply' }).click();
@@ -212,8 +208,7 @@ test('Options: the calendar address answers in the local network only when an ad
   await here.check();
   await dialog.getByRole('button', { name: 'Apply' }).click();
   await expect(dialog.locator('[data-time-feed-address="net"]')).toHaveCount(0, { timeout: WRITE_BUDGET });
-  await dialog.locator('[data-calendar-address-close]').click();
-  await expect(dialog).toBeHidden();
+  await closeOptions(page);
   expect(await violations(page)).toEqual([]);
   expect(problems).toEqual([]);
 });

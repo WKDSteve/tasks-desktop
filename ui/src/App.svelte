@@ -47,7 +47,7 @@
   import PageStatus from './views/PageStatus.svelte';
   import Toast from './views/Toast.svelte';
   import Lazy from './views/Lazy.svelte';
-  import { OPTION_SECTIONS, type OptionSection } from './lib/optionSections';
+  import { moreSections, OPTION_SECTIONS } from './lib/optionSections';
   import { pageTitle } from './lib/pageTitle';
   import { loader, preload } from './views/loader';
   import { resolveFallbackFonts } from './lib/fallbackFonts';
@@ -65,11 +65,6 @@
   const fromDisk = location.protocol === 'file:';
   let shortcutOpen = $state(false);
   let installOpen = $state(false);
-  let engineVarsOpen = $state(false);
-  let readingOpen = $state(false);
-  let calendarAddressOpen = $state(false);
-  /** The dialog Options is open on this tab; null: closed. */
-  let optionsOpen = $state<OptionSection | null>(null);
   // These dialogs are loaded when they are first opened (the main chunk has a budget) and kept from then on (`Lazy`).
   let updateOpen = $state(false);
   // A view of the menu is a link to its place: the browser's context menu (and Shift+click) opens it in a new tab, which
@@ -531,6 +526,7 @@
   });
   // The menu bar of the page (the native shell shows the same entries): actions only, the views are in the rail and the tabs.
   const menus = $derived.by((): Menu[] => {
+    const more = moreSections(app);
     const ready = app.phase === 'ready';
     return [
       {
@@ -659,91 +655,21 @@
         label: t('menu.options'),
         hint: t('hint.ui.menu.options'),
         items: [
-          // The kinds of options: each opens the dialog Options on its tab (OptionsDialog.svelte).
+          // The kinds of options: each opens the options on its tab (OptionsDialog.svelte); what only some pages have
+          // (the engine's variables, the accounts of the hub, the types of time) stands apart.
           ...OPTION_SECTIONS.map((id) => ({
             kind: 'action' as const,
             label: t(`menu.opt.${id}` as Key),
             hint: t(`hint.item.menu.opt.${id}` as Key),
-            onselect: () => (optionsOpen = id),
+            onselect: () => app.options.open(id),
           })),
-          // The tiles of the overview Today: only where it is shown (they act on nothing else).
-          ...(app.view === 'today'
-            ? [
-                { kind: 'section' as const, label: t('menu.sec.tiles') },
-                {
-                  kind: 'action' as const,
-                  label: t('menu.show_tiles', { n: app.hiddenTiles.length }),
-                  hint: t('hint.item.menu.show_tiles'),
-                  disabled: app.hiddenTiles.length === 0,
-                  onselect: () => app.showTiles(),
-                },
-                {
-                  kind: 'action' as const,
-                  label: t('menu.reset_order'),
-                  hint: t('hint.item.menu.reset_order'),
-                  disabled: !app.tileOrderChanged,
-                  onselect: () => app.resetTileOrder(),
-                },
-              ]
-            : []),
-          // only a hub that starts the engine itself has a list (not the web variant)
-          ...(app.engineVars === null
-            ? []
-            : [
-                { kind: 'section' as const, label: t('menu.sec.more_settings') },
-                {
-                  kind: 'action' as const,
-                  label: t('menu.engine_vars'),
-                  hint: t('hint.item.menu.engine_vars'),
-                  onselect: () => (engineVarsOpen = true),
-                },
-              ]),
-          // the folders and the viewer of the reading places (a hub that opens files, not the web variant)
-          ...(app.reading === null
-            ? []
-            : [
-                {
-                  kind: 'action' as const,
-                  label: t('menu.reading'),
-                  hint: t('hint.item.menu.reading'),
-                  onselect: () => {
-                    void app.readyForReadingDialog().then((ready) => (readingOpen = ready));
-                  },
-                },
-              ]),
-          // the mail account of the hub (not the web variant): the reminders are sent through it
-          ...(app.mailAccount === null
-            ? []
-            : [
-                {
-                  kind: 'action' as const,
-                  label: t('menu.mail_account'),
-                  hint: t('hint.item.menu.mail_account'),
-                  onselect: () => (app.mailAccountOpen = true),
-                },
-              ]),
-          // the calendar entries under an address (not the web variant), and whether the local network reaches it
-          ...(app.canExportTime
-            ? [
-                {
-                  kind: 'action' as const,
-                  label: t('menu.calendar_address'),
-                  hint: t('hint.item.menu.calendar_address'),
-                  onselect: () => (calendarAddressOpen = true),
-                },
-              ]
-            : []),
-          // the types and categories of the calendar entries, those of the vault made and changed
-          ...(app.canEditTimeTypes
-            ? [
-                {
-                  kind: 'action' as const,
-                  label: t('menu.time_types'),
-                  hint: t('hint.item.menu.time_types'),
-                  onselect: () => (app.timeTypesOpen = true),
-                },
-              ]
-            : []),
+          ...(more.length === 0 ? [] : [{ kind: 'section' as const, label: t('menu.sec.more_settings') }]),
+          ...more.map((id) => ({
+            kind: 'action' as const,
+            label: t(`menu.${id}` as Key),
+            hint: t(`hint.item.menu.${id}` as Key),
+            onselect: () => app.options.open(id),
+          })),
           ...(fromDisk
             ? [
                 { kind: 'section' as const, label: t('menu.sec.shortcut') },
@@ -1155,49 +1081,10 @@
 />
 <Lazy
   {app}
-  when={optionsOpen !== null}
+  when={app.options.section !== null}
   load={() => import('./views/OptionsDialog.svelte')}
-  extra={{ open: optionsOpen !== null, section: optionsOpen ?? 'lang', onclose: () => (optionsOpen = null) }}
-  onfailed={() => (optionsOpen = null)}
+  onfailed={() => (app.options.section = null)}
 />
-<Lazy
-  {app}
-  when={engineVarsOpen}
-  load={() => import('./views/EngineVarsDialog.svelte')}
-  extra={{ open: engineVarsOpen, onclose: () => (engineVarsOpen = false) }}
-  onfailed={() => (engineVarsOpen = false)}
-/>
-{#if !__WEB_PAGE__}
-  <Lazy
-    {app}
-    when={readingOpen}
-    load={() => import('./views/ReadingDialog.svelte')}
-    extra={{ open: readingOpen, onclose: () => (readingOpen = false) }}
-    onfailed={() => (readingOpen = false)}
-  />
-  <Lazy
-    {app}
-    when={calendarAddressOpen}
-    load={() => import('./views/CalendarAddressDialog.svelte')}
-    extra={{ open: calendarAddressOpen, onclose: () => (calendarAddressOpen = false) }}
-    onfailed={() => (calendarAddressOpen = false)}
-  />
-{/if}
-<Lazy
-  {app}
-  when={app.timeTypesOpen}
-  load={() => import('./views/TimeTypesDialog.svelte')}
-  onfailed={() => (app.timeTypesOpen = false)}
-/>
-{#if !__WEB_PAGE__}
-  <Lazy
-    {app}
-    when={app.mailAccountOpen}
-    load={() => import('./views/MailAccountDialog.svelte')}
-    extra={{ open: app.mailAccountOpen, onclose: () => (app.mailAccountOpen = false) }}
-    onfailed={() => (app.mailAccountOpen = false)}
-  />
-{/if}
 <Lazy
   {app}
   when={fromDisk && updateOpen}
@@ -1205,9 +1092,9 @@
   extra={{ open: updateOpen, onclose: () => (updateOpen = false) }}
   onfailed={() => (updateOpen = false)}
 />
-<!-- While the float of a task, the dialog Options, Vaults or of the time types is open the toast is drawn inside it: they are
-     modal, and the toast out here could not be reached nor be read out. -->
-{#if !app.taskFloatOpen && optionsOpen === null && !app.managingVaults && !app.timeTypesOpen}<Toast {app} />{/if}
+<!-- While the float of a task or the dialog Vaults is open the toast is drawn inside it: they are modal, and the toast out
+     here could not be reached nor be read out. -->
+{#if !app.taskFloatOpen && !app.managingVaults}<Toast {app} />{/if}
 
 <style>
   .brand-mark {

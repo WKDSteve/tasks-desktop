@@ -41,7 +41,6 @@ const OPENERS: [string, (page: Page) => Promise<void>, 'same' | 'page' | ((page:
   ['Check the vault', (p) => p.getByRole('button', { name: 'Check ...' }).click(), (p) => p.getByRole('button', { name: 'Check ...' })],
   ['Documentation', (p) => menu(p, 'Help', 'Releasing'), 'page'],
   ['Create a plan', (p) => menu(p, 'Project', 'Create a plan'), 'page'],
-  ['Options', (p) => menu(p, 'Options', 'Appearance ...'), 'page'],
 ];
 
 type Back = 'same' | 'page' | ((page: Page) => Locator);

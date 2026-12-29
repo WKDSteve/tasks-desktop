@@ -2,18 +2,14 @@
   // Options, "Reading places": the folders whose PDFs a link of a learning point may open, and the viewer. No folder is
   // entered by default, so nothing opens. The hub checks a new folder and says why it does not take one. A viewer is
   // offered only where the machine has it; one that was chosen and is gone stays shown, so the choice is not lost.
-  import Info from 'appkit-ui/Info.svelte';
-  import { closeOnBackdrop } from 'appkit-ui/backdrop';
-  import { untrack } from 'svelte';
+  import { onMount } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { floating } from '../lib/floating';
   import { translate, type Key } from '../lib/i18n';
   import { VIEWERS, type Reading, type Viewer } from '../lib/reading';
 
-  let { app, open, onclose }: { app: App; open: boolean; onclose: () => void } = $props();
+  let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
-  let dialog: HTMLDialogElement | undefined = $state();
   let input: HTMLInputElement | undefined = $state();
   let rows = $state<Reading['folders']>([]);
   let viewer = $state<Viewer>('system');
@@ -26,26 +22,32 @@
   const has = (name: Viewer): boolean => app.reading?.viewers.includes(name) ?? false;
   const offered = $derived(VIEWERS.filter((name) => has(name) || viewer === name));
 
-  // the settings when the dialog opens (not again while it is open: a late read would throw the changes away)
-  let shown = false;
-  $effect(() => {
-    if (open && !shown) {
-      untrack(() => {
-        rows = (app.reading?.folders ?? []).map((f) => ({ ...f }));
-        viewer = app.reading?.viewer ?? 'system';
-      });
-      draft = '';
-      problem = null;
-      failed = null;
-    }
-    shown = open;
-  });
+  function restore(): void {
+    rows = (app.reading?.folders ?? []).map((f) => ({ ...f }));
+    viewer = app.reading?.viewer ?? 'system';
+    draft = '';
+    problem = null;
+    failed = null;
+  }
+  /**
+   * The settings are read again first (a drive may be there or gone since the page was loaded). When they cannot be read
+   * nothing is offered: the whole list is saved, so one that stood on a guess would overwrite the folders.
+   */
+  let read = $state<'reading' | 'there' | 'failed'>('reading');
+  async function load(): Promise<void> {
+    read = 'reading';
+    const done = await app.readReading();
+    if (done) restore();
+    read = done ? 'there' : 'failed';
+  }
+  onMount(() => void load());
 
-  $effect(() => {
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  });
+  const dirty = (): boolean =>
+    read === 'there' &&
+    (draft.trim() !== '' ||
+      viewer !== (app.reading?.viewer ?? 'system') ||
+      rows.map((r) => r.path).join('\n') !== (app.reading?.folders ?? []).map((f) => f.path).join('\n'));
+  $effect(() => app.options.guard(dirty));
 
   function take(path: string): void {
     if (rows.length >= max) {
@@ -72,6 +74,7 @@
   }
 
   async function save(): Promise<void> {
+    if (saving) return;
     // a folder typed and not added goes with the list
     if (draft.trim() !== '') {
       add();
@@ -84,26 +87,17 @@
       viewer,
     );
     saving = false;
-    if (why === null) onclose();
+    if (why === null) restore();
     else failed = why;
   }
 </script>
 
-<dialog
-  bind:this={dialog}
-  use:floating={{ kind: 'reading', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
-  use:closeOnBackdrop
-  aria-labelledby="reading-title"
-  data-reading
-  onclose={() => {
-    if (open) onclose();
-  }}
->
-  <div class="dialog-head">
-    <h2 id="reading-title">{t('reading.title')}</h2>
-    <Info hint={t('hint.dialog.reading')} label={t('hint.about', { what: t('reading.title') })} />
-  </div>
+<div data-reading>
   <p class="muted">{t('reading.intro')}</p>
+  {#if read === 'failed'}
+    <p class="warn" role="alert" data-reading-unread>{t('reading.not_read')}</p>
+    <button type="button" onclick={() => void load()}>{t('reading.retry')}</button>
+  {:else if read === 'there'}
   {#if rows.length === 0}
     <p class="muted" data-reading-none>{t('reading.none')}</p>
   {:else}
@@ -166,27 +160,20 @@
     <p class="warn" role="alert" data-reading-failed>{failed}</p>
   {/if}
   <div class="actions">
-    <button type="button" data-reading-cancel onclick={onclose}>{t('reading.cancel')}</button>
-    <button type="button" class="primary" data-reading-save disabled={saving} onclick={() => void save()}>{t('reading.save')}</button>
+    <button
+      type="button"
+      data-reading-cancel
+      onclick={() => {
+        restore();
+        input?.focus();
+      }}>{t('kit.leave.discard')}</button
+    >
+    <button type="button" class="primary" data-reading-save aria-disabled={saving ? 'true' : undefined} onclick={() => void save()}>{t('reading.save')}</button>
   </div>
-</dialog>
+  {/if}
+</div>
 
 <style>
-  dialog {
-    background: var(--surface);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 1rem 1.25rem;
-    width: min(36rem, calc(100vw - 2rem));
-  }
-  dialog::backdrop {
-    background: var(--backdrop);
-  }
-  h2 {
-    margin: 0 0 0.5rem;
-    font-size: 1.1rem;
-  }
   .muted {
     color: var(--muted);
   }

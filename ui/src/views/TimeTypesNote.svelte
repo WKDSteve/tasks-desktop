@@ -41,7 +41,7 @@
       {#each lines.slice(0, SHOWN) as line, i (i)}<li>{line}</li>{/each}
       {#if lines.length > SHOWN}<li>{t('types.more', { n: lines.length - SHOWN })}</li>{/if}
     </ul>
-    {#if door && app.canEditTimeTypes}<button type="button" class="door" onclick={() => (app.timeTypesOpen = true)} data-time-types-open="note">{t('types.open')}</button>{/if}
+    {#if door && app.canEditTimeTypes}<button type="button" class="door" onclick={() => app.options.open('time_types')} data-time-types-open="note">{t('types.open')}</button>{/if}
   {/if}
 </div>
 

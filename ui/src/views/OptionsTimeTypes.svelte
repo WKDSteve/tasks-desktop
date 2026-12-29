@@ -1,14 +1,12 @@
 <script lang="ts">
-  // Options, "Time types" (`app.timeTypesOpen`): the types and categories of the calendar entries. The built-in ones are only
+  // Options, "Time types": the types and categories of the calendar entries. The built-in ones are only
   // hidden and shown; those of the vault (`time-types.json`) are made, changed and removed, one at a time in the form of
-  // this dialog. The engine judges every value and says, in a dry run before each change, which entries count otherwise
+  // this tab. The engine judges every value and says, in a dry run before each change, which entries count otherwise
   // afterwards: the page asks about exactly that answer, and asks again when it is another one at the saving.
-  import { closeOnBackdrop } from 'appkit-ui/backdrop';
   import FieldError from 'appkit-ui/FieldError.svelte';
   import { focusFirstInvalid } from 'appkit-ui/formErrors';
   import LeaveAsk from 'appkit-ui/LeaveAsk.svelte';
-  import { leaveGuard } from 'appkit-ui/leaveGuard';
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import type { Op } from '../lib/api';
   import type { App } from '../lib/app.svelte';
   import type { ResultEntry, TimeCategoryInfo, TimeTypeInfo, TimeTypes, TimeTypesAffected } from '../lib/contract';
@@ -34,12 +32,11 @@
     type TypeForm,
   } from '../lib/timeTypesEdit';
   import TimeTypesNote from './TimeTypesNote.svelte';
-  import Toast from './Toast.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: TypesDialogKey | Key, params: Record<string, string | number> = {}) => timeTypesDialogTexts.t(app.lang, key, params);
 
-  let dialog: HTMLDialogElement | undefined = $state();
+  let root: HTMLElement | undefined = $state();
   let doc = $state.raw<TimeTypes | null>(null);
   let unread = $state(false);
   /** The form: what it opened with (`before`, null for a new one), the version of the file it stands on, what is entered. */
@@ -49,10 +46,10 @@
   /** The name was typed by hand: the label proposes none any more. */
   let named = false;
   let busy = $state(false);
-  /** Counts how often the form or the dialog was left: a change under way then is not written any more. */
+  /** Counts how often the form or the tab was left: a change under way then is not written any more. */
   let left = 0;
-  /** The question about what was entered: asked on the way back to the list, or out of the dialog. */
-  let leaving = $state<'list' | 'out' | null>(null);
+  /** The question about what was entered, on the way back to the list (the options ask on the way out of the tab). */
+  let leaving = $state(false);
   let wrong = $state<{ field: Field; text: string; engine?: string } | null>(null);
   let fault = $state<{ text: string; engine?: string } | null>(null);
   /** What cannot be removed because it is used: hiding it is offered. */
@@ -111,20 +108,14 @@
     }
   }
 
-  $effect(() => {
-    if (!dialog) return;
-    if (app.timeTypesOpen && !dialog.open) {
-      untrack(toList);
-      late = null;
-      dialog.showModal();
-    }
-    if (!app.timeTypesOpen && dialog.open) dialog.close();
+  $effect(() => app.options.guard(dirty));
+  onDestroy(() => {
+    left += 1;
   });
-  // The list while the dialog is open: read again after a change of the file outside, and after a write (an undo too).
+  // The list: read again after a change of the file outside, and after a write (an undo too).
   $effect(() => {
     void app.timeTick;
     void app.writes;
-    if (!app.timeTypesOpen) return;
     const abort = new AbortController();
     void untrack(() => load(abort.signal));
     return () => abort.abort();
@@ -135,17 +126,17 @@
     fault = null;
     used = null;
     asked = null;
-    leaving = null;
+    leaving = false;
   }
   function toList(): void {
     clear();
     form = null;
     before = null;
   }
-  /** The focus on a control of the dialog, or on its first button of the list when that is not there any more. */
+  /** The focus on a control of the tab, or on its first button of the list when that is not there any more. */
   async function focusOn(selector: string): Promise<void> {
     await tick();
-    (dialog?.querySelector<HTMLElement>(selector) ?? dialog?.querySelector<HTMLElement>('[data-types-new="type"], [data-types-close]'))?.focus();
+    (root?.querySelector<HTMLElement>(selector) ?? root?.querySelector<HTMLElement>('[data-types-new="type"], button'))?.focus();
   }
   const rowOf = (kind: Kind, name: string): string => `[data-types-row="${kind} ${name}"] button`;
 
@@ -230,7 +221,7 @@
     const was = book;
     try {
       const dry = await app.tryTimeTypes(change.make(change.version));
-      // the person left the form or the dialog meanwhile: nothing is written any more
+      // the person left the form or the tab meanwhile: nothing is written any more
       if (left !== mine) return;
       if (dry === null || app.saving) {
         fault = { text: t('failed') };
@@ -265,8 +256,8 @@
       busy = false;
       // the fields waited for the answer: the one that had the focus lost it
       await tick();
-      if (wrong !== null) focusFirstInvalid(dialog);
-      else if (dialog?.open && document.activeElement === document.body) void focusOn('[data-types-save]');
+      if (wrong !== null) focusFirstInvalid(root);
+      else if (left === mine && root && document.activeElement === document.body) void focusOn('[data-types-save]');
     }
   }
 
@@ -276,7 +267,7 @@
     if (before === null && taken(book, kind, name)) {
       clear();
       wrong = { field: 'name', text: t('bad.taken') };
-      void tick().then(() => focusFirstInvalid(dialog));
+      void tick().then(() => focusFirstInvalid(root));
       return;
     }
     const patch = patchOf(before, form);
@@ -350,25 +341,13 @@
   {/if}
 {/snippet}
 
-<dialog
-  bind:this={dialog}
-  aria-labelledby="time-types-title"
-  use:closeOnBackdrop={{ closeable: () => !dirty() }}
-  use:leaveGuard={{ dirty, ask: () => (leaving = 'out') }}
-  onclose={() => {
-    app.timeTypesOpen = false;
-    left += 1;
-    toList();
-  }}
-  data-time-types
->
-  <h2 id="time-types-title">{t('dialog')}</h2>
-  {#if leaving !== null}
-    <LeaveAsk confirm={t('leave.confirm')} discard={t('leave.discard')} keep={t('leave.keep')} ondiscard={() => (leaving === 'list' ? back() : dialog?.close())} onkeep={() => (leaving = null)} />
+<div class="types" bind:this={root} data-time-types>
+  {#if leaving}
+    <LeaveAsk confirm={t('leave.confirm')} discard={t('leave.discard')} keep={t('leave.keep')} ondiscard={back} onkeep={() => (leaving = false)} />
   {/if}
   {#if form === null}
     <p class="muted">{t('intro')}</p>
-    {#if app.timeTypesOpen}<TimeTypesNote {app} door={false} />{/if}
+    <TimeTypesNote {app} door={false} />
     {#if doc === null}
       <p class="muted" role="status">{t(unread ? 'unread' : 'loading')}</p>
       {#if unread}<button type="button" onclick={() => void load()}>{t('retry')}</button>{/if}
@@ -420,9 +399,6 @@
       {/each}
     {/if}
     <p class="late" role="status" data-types-late>{late === null ? '' : `${t('late')} ${late}`}</p>
-    <div class="buttons end">
-      <button type="button" onclick={() => dialog?.close()} data-types-close>{t('close')}</button>
-    </div>
   {:else}
     {@const f = form}
     <form
@@ -563,46 +539,18 @@
           <button type="button" class="danger" onclick={remove} aria-disabled={busy || asked !== null ? 'true' : undefined} data-types-remove>{t('remove')}</button>
         {/if}
         <span class="grow"></span>
-        <button type="button" onclick={() => (dirty() ? (leaving = 'list') : back())} data-types-back>{t('back')}</button>
+        <button type="button" onclick={() => (dirty() ? (leaving = true) : back())} data-types-back>{t('back')}</button>
         {#if asked === null}
           <button type="submit" class="primary" aria-disabled={busy ? 'true' : undefined} data-types-save>{t('save')}</button>
         {/if}
       </div>
     </form>
   {/if}
-  <!-- The dialog is modal: what a write says, and its way back, stand inside it (App draws the toast otherwise). -->
-  <Toast {app} />
-</dialog>
+</div>
 
 <style>
-  dialog {
-    background: var(--surface);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 1rem 1.25rem;
-    inline-size: min(38rem, calc(100vw - 2rem));
-    max-block-size: calc(100dvh - 2rem);
-    overflow: auto;
-    box-sizing: border-box;
+  .types {
     overflow-wrap: anywhere;
-  }
-  /* The toast has a place of its own at the end of the dialog, in view while the list is scrolled: fixed to the window it
-     lay over Close on a phone. */
-  dialog :global(.toast-place.right .toasts.toasts) {
-    position: sticky;
-    inset: auto auto 0 auto;
-    max-width: none;
-  }
-  dialog :global(.toasts .toast) {
-    margin-block-start: 0.5rem;
-  }
-  dialog::backdrop {
-    background: var(--backdrop);
-  }
-  h2 {
-    margin: 0 0 0.4rem;
-    font-size: 1.1rem;
   }
   h3 {
     margin: 0;
@@ -825,16 +773,6 @@
     color: var(--bad);
   }
   @media (max-width: 30rem) {
-    dialog {
-      inline-size: 100vw;
-      max-inline-size: 100vw;
-      block-size: 100dvh;
-      max-block-size: 100dvh;
-      margin: 0;
-      border: 0;
-      border-radius: 0;
-      padding: 0.75rem;
-    }
     button,
     select,
     input[type='text'],

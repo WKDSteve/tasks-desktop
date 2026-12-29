@@ -44,7 +44,7 @@ test('the tab Hub shows the engine ready and starts it anew; the new engine read
     const answer = await answered;
     expect(answer.status()).toBe(200);
     expect(await answer.json()).toEqual({ engine: { ready: true, problem: null }, actions: ['restart_engine'] });
-    await expect(dialog.getByRole('status').getByText('The engine was started anew.')).toBeVisible();
+    await expect(page.locator('.toast').getByText('The engine was started anew.')).toBeVisible();
     await expect(restart).toBeFocused();
     await expect(restart).toHaveAttribute('aria-disabled', 'false');
     await expect(state.nth(1)).toHaveText('Ready');

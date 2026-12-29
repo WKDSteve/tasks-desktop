@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
-// The dialog Options in a DOM: it opens on the tab it was asked for, a switch the hub refuses shows what the page
-// holds (not what was clicked), and what a switch says stands inside the dialog (it is modal: the page behind it is
-// inert). The toast keeps going away by itself when the button that held the focus went with the last message.
+// The options in a DOM: they open on the tab that was asked for, a switch the hub refuses shows what the page holds (not
+// what was clicked), and what was entered in a form is not lost without a question. The toast keeps going away by itself when the button that held the focus went with the last message.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadEmojis } from 'appkit-ui/emoji';
@@ -10,7 +9,10 @@ import { OPTION_SECTIONS, type OptionSection } from '../lib/optionSections';
 import OptionsDialog from './OptionsDialog.svelte';
 import Toast from './Toast.svelte';
 
-// jsdom has no modal dialog
+// jsdom opens no dialog
+HTMLDialogElement.prototype.show ??= function (this: HTMLDialogElement) {
+  this.setAttribute('open', '');
+};
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.setAttribute('open', '');
 };
@@ -44,9 +46,10 @@ async function dialog(section: OptionSection): Promise<{ m: Made; root: HTMLElem
   made = m;
   await m.app.start(null);
   m.app.autostart = false;
+  m.app.options.open(section);
   const root = document.createElement('div');
   document.body.append(root);
-  mounted = mount(OptionsDialog, { target: root, props: { app: m.app, open: true, section, onclose: () => undefined } });
+  mounted = mount(OptionsDialog, { target: root, props: { app: m.app } });
   await settle();
   return { m, root };
 }
@@ -56,13 +59,13 @@ const box = (root: HTMLElement, name: string): HTMLInputElement =>
 
 describe('the dialog Options', () => {
   it('has every switch and field in one tab only, the defaults included', async () => {
-    const { root } = await dialog('lang');
+    const { m, root } = await dialog('lang');
     const seen = new Map<string, string>();
     for (const id of OPTION_SECTIONS) {
-      root.querySelector<HTMLButtonElement>(`#options-tab-${id}`)!.click();
+      root.querySelector<HTMLButtonElement>(`[data-options-tab="${id}"]`)!.click();
       await settle();
       const panel = root.querySelector('[role="tabpanel"]')!;
-      expect(panel.id).toBe(`options-panel-${id}`);
+      expect(m.app.options.section).toBe(id);
       for (const input of panel.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')) {
         // a field of its own: the text of its label, or its id where the label is apart (icons by category)
         const name = input.id || input.closest('label')?.textContent?.trim() || '';
@@ -84,7 +87,7 @@ describe('the dialog Options', () => {
     expect(box(root, 'Keys')).toBeTruthy();
   });
 
-  it('a start with the login the hub refuses leaves the box off, and the message stands inside the dialog', async () => {
+  it('a start with the login the hub refuses leaves the box off, and says why', async () => {
     const { m, root } = await dialog('behaviour');
     m.hub.autostartRefused = true;
     const login = box(root, 'Start the hub at login');
@@ -92,8 +95,6 @@ describe('the dialog Options', () => {
     await settle();
     expect(login.checked).toBe(false);
     expect(m.app.autostart).toBe(false);
-    const toast = root.querySelector('dialog .toast');
-    expect(toast?.textContent).toContain(m.app.toast?.text ?? '-');
     expect(m.app.toast?.kind).toBe('error');
   });
 
@@ -121,6 +122,78 @@ describe('the dialog Options', () => {
   });
 });
 
+describe('the tabs that are forms', () => {
+  const current = (root: HTMLElement): string | undefined => root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.dataset.optionsTab;
+  const press = async (root: HTMLElement, selector: string): Promise<void> => {
+    root.querySelector<HTMLElement>(selector)!.click();
+    await settle();
+  };
+  async function entered(): Promise<{ m: Made; root: HTMLElement }> {
+    const got = await dialog('engine_vars');
+    await vi.waitFor(() => expect(got.root.querySelector('[data-engine-vars-new]')).not.toBeNull());
+    const field = got.root.querySelector<HTMLInputElement>('[data-engine-vars-new]')!;
+    field.value = 'OTHER_ONE';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    return got;
+  }
+
+  it('stand behind the kinds of this page, set apart, and only where the page has them', async () => {
+    const { m, root } = await dialog('lang');
+    const ids = (): (string | undefined)[] => [...root.querySelectorAll<HTMLElement>('[role="tab"]')].map((x) => x.dataset.optionsTab);
+    expect(ids().slice(0, OPTION_SECTIONS.length)).toEqual([...OPTION_SECTIONS]);
+    expect(ids()).toContain('engine_vars');
+    expect(root.querySelector('.apart')?.getAttribute('data-options-tab')).toBe('engine_vars');
+    m.app.engineVars = null;
+    m.app.reading = null;
+    m.app.mailAccount = null;
+    await settle();
+    expect(ids()).not.toContain('engine_vars');
+    expect(ids()).not.toContain('reading');
+    expect(ids()).not.toContain('mail_account');
+  });
+
+  it('ask before another tab, or closing, loses what was entered', async () => {
+    const { m, root } = await entered();
+    await press(root, '[data-options-tab="look"]');
+    expect(current(root)).toBe('engine_vars');
+    const buttons = () => [...root.querySelectorAll<HTMLButtonElement>('.leave-ask button')];
+    expect(buttons()).toHaveLength(2);
+    buttons()[1]!.click();
+    await settle();
+    expect(root.querySelector('.leave-ask')).toBeNull();
+    expect(root.querySelector<HTMLInputElement>('[data-engine-vars-new]')!.value).toBe('OTHER_ONE');
+    // Escape and the x ask too
+    root.querySelector('dialog')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle();
+    expect(m.app.options.section).toBe('engine_vars');
+    buttons()[0]!.click();
+    await settle();
+    expect(m.app.options.section).toBeNull();
+    expect(root.querySelector('dialog')!.hasAttribute('open')).toBe(false);
+    // a way out from elsewhere in the page is no other
+    const again = await entered();
+    again.m.app.options.open('hub');
+    await settle();
+    expect(current(again.root)).toBe('engine_vars');
+    again.root.querySelector<HTMLButtonElement>('.leave-ask button')!.click();
+    await settle();
+    expect(current(again.root)).toBe('hub');
+    expect(document.activeElement).toBe(again.root.querySelector('[data-options-tab="hub"]'));
+  });
+
+  it('take the focus to the tab each time they are asked for, also when they are open', async () => {
+    const { m, root } = await dialog('look');
+    await press(root, '[data-options-tab="hub"]');
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    outside.focus();
+    m.app.options.open('hub');
+    await settle();
+    expect(document.activeElement).toBe(root.querySelector('[data-options-tab="hub"]'));
+  });
+});
+
 describe('the tab Hub', () => {
   const restart = (root: HTMLElement): HTMLButtonElement =>
     [...root.querySelectorAll<HTMLButtonElement>('[data-testid="options-hub"] button')].find((b) => /engine/i.test(b.textContent ?? ''))!;
@@ -134,9 +207,9 @@ describe('the tab Hub', () => {
     expect(state(root)).toEqual([`Running (version ${m.app.appVersion})`, 'Ready', 'On']);
     // the engine went away meanwhile: the tab shown again says so, with the code
     m.hub.controlDoc = { engine: { ready: false, problem: 'nvim_not_found' }, actions: ['restart_engine'] };
-    root.querySelector<HTMLButtonElement>('#options-tab-lang')!.click();
+    root.querySelector<HTMLButtonElement>('[data-options-tab="lang"]')!.click();
     await settle();
-    root.querySelector<HTMLButtonElement>('#options-tab-hub')!.click();
+    root.querySelector<HTMLButtonElement>('[data-options-tab="hub"]')!.click();
     await settle();
     expect(state(root)[1]).toBe('Not ready (nvim_not_found)');
   });
@@ -159,7 +232,6 @@ describe('the tab Hub', () => {
     await settle();
     expect(button.getAttribute('aria-disabled')).toBe('false');
     expect(m.app.toast).toEqual({ kind: 'ok', text: 'The engine was started anew.' });
-    expect(root.querySelector('dialog .toast')?.textContent).toContain('started anew');
   });
 
   it('an engine that does not start anew is said with the reason of the hub, and the state is read again', async () => {
@@ -176,7 +248,7 @@ describe('the tab Hub', () => {
   it('a hub without the route (the web variant) shows no state and no button', async () => {
     const { m, root } = await dialog('lang');
     m.hub.controlDoc = null;
-    root.querySelector<HTMLButtonElement>('#options-tab-hub')!.click();
+    root.querySelector<HTMLButtonElement>('[data-options-tab="hub"]')!.click();
     await settle();
     expect(root.querySelector('.hub-state')).toBeNull();
     expect(root.querySelector('[data-testid="options-hub"]')?.textContent).toContain('the engine runs in the page itself');
@@ -186,7 +258,7 @@ describe('the tab Hub', () => {
   it('a hub that starts no engine anew offers no button', async () => {
     const { m, root } = await dialog('lang');
     m.hub.controlDoc = { engine: { ready: true, problem: null }, actions: [] };
-    root.querySelector<HTMLButtonElement>('#options-tab-hub')!.click();
+    root.querySelector<HTMLButtonElement>('[data-options-tab="hub"]')!.click();
     await settle();
     expect(state(root)[1]).toBe('Ready');
     expect(root.querySelectorAll('[data-testid="options-hub"] button')).toHaveLength(0);

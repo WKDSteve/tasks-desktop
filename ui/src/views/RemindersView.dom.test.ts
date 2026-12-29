@@ -288,7 +288,7 @@ describe('RemindersView', () => {
     await settle();
     expect(root.querySelector('[data-mail-last-failure]')?.textContent).toContain('the mail server refused the login');
     button(root, 'open-mail-account').click();
-    expect(m.app.mailAccountOpen).toBe(true);
+    expect(m.app.options.section).toBe('mail_account');
     m.app.mailAccount = { ...m.app.mailAccount, lastFailure: null };
     flushSync();
     expect(root.querySelector('[data-mail-last-failure]')).toBeNull();

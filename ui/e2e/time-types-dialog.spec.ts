@@ -65,13 +65,13 @@ for (const [name, theme, size] of [
     await page.setViewportSize(size);
     await page.addInitScript((th) => localStorage.setItem('tasks-desktop.theme', th), theme);
     const problems = await open(page);
-    const dialog = page.locator('dialog[data-time-types]');
+    const dialog = page.locator('dialog.options');
     const picture = async (what: string): Promise<void> => {
       // nothing of the dialog is wider than it, and it fits the screen
       expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth), what).toBeLessThanOrEqual(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), what).toBeLessThanOrEqual(0);
       if (size.width < 480) {
-        const small = await dialog.locator('button:visible, select:visible, input[type="text"]:visible, .place:visible').evaluateAll((all) =>
+        const small = await dialog.locator('[data-time-types]').locator('button:visible, select:visible, input[type="text"]:visible, .place:visible').evaluateAll((all) =>
           all.filter((x) => !x.closest('.toast-place') && x.getBoundingClientRect().height < 43.5).map((x) => x.outerHTML.slice(0, 90)),
         );
         expect(small, what).toEqual([]);
@@ -140,9 +140,9 @@ for (const [name, theme, size] of [
     await expect(listed(page, 'type brigade')).not.toContainText('does not');
     expect(own().types).toMatchObject([{ name: 'brigade', counts_as_work: true }]);
 
-    // and back: the engine's inverse, from the toast inside the dialog
+    // and back: the engine's inverse, from the toast
     await picture('undo');
-    await dialog.getByRole('button', { name: 'Undo' }).click();
+    await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
     await expect(listed(page, 'type brigade')).toContainText('does not count as work');
     expect(readFileSync(typesFile(), 'utf8')).toBe(before);
 
@@ -154,8 +154,9 @@ for (const [name, theme, size] of [
     await expect(listed(page, 'type brigade')).toContainText('hidden');
     expect(own().hidden?.types).toEqual(['brigade']);
 
-    await page.locator('[data-types-close]').click();
+    await dialog.locator('[data-options-close]').click();
     await expect(dialog).toBeHidden();
+    await expect(page.locator('[data-time-types-open="legend"]')).toBeFocused();
     expect(await violations(page)).toEqual([]);
     expect(problems).toEqual([]);
   });

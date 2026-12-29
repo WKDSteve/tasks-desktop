@@ -299,6 +299,7 @@ export type View = 'today' | 'list' | 'board' | 'plan' | 'workorder' | 'inbox' |
 export type Theme = 'auto' | 'light' | 'dark';
 /** The blocks of the Today view that a person may hide. */
 export { ORDERED_TILES, TILES, type OrderedTile, type Tile } from './tiles-list';
+import { OptionsState } from './state/options.svelte';
 import { TILES as TODAY_TILES, type OrderedTile, type Tile } from './tiles-list';
 
 /** The views whose layout can be put back as it came (Defaults ...). */
@@ -1363,10 +1364,8 @@ export class App {
   reading = $state<Reading | null>(null);
   /** The mail account of the hub (never its password); null: this hub offers none (web variant). */
   mailAccount = $state<MailAccount | null>(null);
-  /** The dialog of the mail account is open (Options, or the reminders without an account). */
-  mailAccountOpen = $state(false);
-  /** The dialog of the types of the calendar entries (`TimeTypesDialog`), opened from the menu and from the views. */
-  timeTypesOpen = $state(false);
+  /** The options: the tab shown, and the question before something entered there is lost. */
+  readonly options = new OptionsState();
   /** The state of the hub's engine (tab Hub of the options); null: this hub has no such route (the web variant). */
   hubControl = $state<HubControl | null>(null);
   /** A new start of the engine is under way: a second one waits for it. */
@@ -7137,17 +7136,6 @@ export class App {
     }
   }
 
-  /**
-   * Whether the dialog of the reading places may open: the settings are read again first (a drive may be there or gone
-   * since the page was loaded). When they cannot be read it stays closed and that is told: the dialog saves the whole
-   * list, so one that opened on a guess would overwrite the folders.
-   */
-  async readyForReadingDialog(): Promise<boolean> {
-    if ((await this.readReading()) && this.reading !== null) return true;
-    this.say('error', 'reading.not_read');
-    return false;
-  }
-
   /** Keep the folders and the viewer (Options, "Reading places"). Null when it is done (told), else what the hub said. */
   async saveReading(folders: string[], viewer: Viewer): Promise<string | null> {
     try {
@@ -7652,6 +7640,10 @@ export class App {
 
   hideTile(tile: Tile): void {
     this.todayState.hide(tile);
+  }
+
+  showTile(tile: Tile): void {
+    this.todayState.show(tile);
   }
 
   /** The view a number shows its tasks in. */

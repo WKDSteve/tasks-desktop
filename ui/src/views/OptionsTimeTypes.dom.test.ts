@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The dialog of the types and categories of the calendar entries: what it offers for which entry, the form and its patch,
+// The tab of the options for the types and categories of the calendar entries: what it offers for which entry, the form and its patch,
 // the question before a change and that a yes holds only for the answer it was given to, a refusal at its field, a
 // conflict that keeps what was entered, the removal of a used one, and the way back. Every name is invented.
 import { flushSync, mount, tick, unmount } from 'svelte';
@@ -8,15 +8,7 @@ import { make, snapshot } from '../lib/appDouble';
 import type { Op } from '../lib/api';
 import type { Result, ResultEntry, TimeTypes, TimeTypesAffected } from '../lib/contract';
 import { FALLBACK_BOOK } from '../lib/timeTypes';
-import TimeTypesDialog from './TimeTypesDialog.svelte';
-
-// jsdom has no modal dialog
-HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
-  this.setAttribute('open', '');
-};
-HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
-  this.removeAttribute('open');
-};
+import OptionsTimeTypes from './OptionsTimeTypes.svelte';
 
 type Made = ReturnType<typeof make>;
 const CAPS = ['time_entries', 'time_ops', 'time_type_list', 'time_types_edit'];
@@ -55,10 +47,10 @@ async function start(rest: Partial<TimeTypes> = lists(), caps = CAPS, readOnly =
   m.hub.doc = snapshot([]);
   await m.app.start(null);
   await m.app.setLang('en');
-  m.app.timeTypesOpen = true;
+  m.app.options.open('time_types');
   const root = document.createElement('div');
   document.body.append(root);
-  mounted = mount(TimeTypesDialog, { target: root, props: { app: m.app } });
+  mounted = mount(OptionsTimeTypes, { target: root, props: { app: m.app } });
   await settle();
   return { m, root };
 }
@@ -106,7 +98,7 @@ describe('the list', () => {
     expect(root.textContent).toContain('type 2: mark must be');
     expect(root.querySelector('[data-types-blocked]')).not.toBeNull();
     expect(root.querySelectorAll('[data-types-hide], [data-types-edit], [data-types-new]')).toHaveLength(0);
-    // and no door to the dialog inside it
+    // and no door to the tab inside it
     expect(root.querySelector('[data-time-types-open]')).toBeNull();
   });
 
@@ -118,8 +110,6 @@ describe('the list', () => {
     const op = { op: 'time_type_set', id: 'work', patch: { hidden: true }, if_match: V1 };
     expect(sent(m)).toEqual([{ dry: true, op }, { dry: false, op }]);
     expect(m.app.toast?.undo).toEqual([back]);
-    // the toast with it stands inside the modal dialog
-    expect(root.querySelector('dialog .toast-place')!.textContent).toContain('Undo');
   });
 });
 
@@ -177,10 +167,17 @@ describe('the form', () => {
     await press(root, '[data-types-back]');
     expect(root.querySelector('.leave-ask')).not.toBeNull();
     expect(root.querySelector('[data-types-form]')).not.toBeNull();
-    // discarding leads to the list, not out of the dialog
+    // the way out of the tab asks too (the options do it)
+    m.app.options.go('lang');
+    expect(m.app.options.section).toBe('time_types');
+    expect(m.app.options.asked).toEqual({ to: 'lang' });
+    m.app.options.keep();
+    // discarding leads to the list, not out of the tab
     await press(root, '.leave-ask button');
     expect(root.querySelector('[data-types-form]')).toBeNull();
-    expect(m.app.timeTypesOpen).toBe(true);
+    expect(m.app.options.section).toBe('time_types');
+    m.app.options.go('lang');
+    expect(m.app.options.section).toBe('lang');
   });
 });
 
@@ -231,7 +228,7 @@ describe('the question before a change', () => {
     expect(root.querySelector('[data-types-late]')!.textContent).toContain('will count as work.');
   });
 
-  it('writes nothing when the dialog was left while the change was checked, and takes no entry meanwhile', async () => {
+  it('writes nothing when the tab was left while the change was checked, and takes no entry meanwhile', async () => {
     const { m, root } = await start();
     await press(root, `${row('club')} [data-types-edit]`);
     await type(root, 'mark', 'X');
@@ -239,8 +236,8 @@ describe('the question before a change', () => {
     m.hub.holdOps = promise;
     await save(root);
     expect(root.querySelector<HTMLFieldSetElement>('fieldset.plain')!.disabled).toBe(true);
-    m.app.timeTypesOpen = false;
-    root.querySelector('dialog')!.dispatchEvent(new Event('close'));
+    void unmount(mounted!);
+    mounted = undefined;
     await settle();
     resolve();
     await settle();
@@ -318,7 +315,7 @@ describe('a refusal', () => {
   });
 });
 
-describe('who gets the dialog', () => {
+describe('who gets the tab', () => {
   it.each([
     ['without the capability', CAPS.filter((x) => x !== 'time_types_edit'), false],
     ['on a page that only reads', CAPS, true],
