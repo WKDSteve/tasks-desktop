@@ -503,6 +503,7 @@ const de: Record<MainKey, string> = {
   'attach.none': 'Kein Bild in der Zwischenablage und kein neuer Screenshot: nichts angehängt.',
   'attach.link': 'Link zur angehängten Datei',
   'attach.file': 'Datei anhängen',
+  'attach.cloud': 'Cloud-Ordner',
   'attach.uploading': 'Wird angehängt …',
   'attach.group': 'An diese Task anhängen',
   'attach.video': 'Video',

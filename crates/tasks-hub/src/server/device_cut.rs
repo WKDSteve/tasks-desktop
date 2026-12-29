@@ -2014,10 +2014,13 @@ mod tests {
             "kind": "tasks.snapshot", "schema": 1, "rev": "rev:000001", "digest": "sha256:1",
             "areas": [{ "name": "open", "open": 1, "by_status": { "open": 1 } }],
             "tasks": [{ "id": "open/a", "area": "open", "slug": "a", "title": "A", "status": "open",
-                        "code": ["lua/x.lua#M.f", "appkit:"], "file": "E:/vault/open/ROADMAP/tasks/a.md" }],
+                        "code": ["lua/x.lua#M.f", "appkit:"], "cloud_refs": ["dropbox:secret/x.pdf"],
+                        "file": "E:/vault/open/ROADMAP/tasks/a.md" }],
         });
         let cut = snapshot(&classes(), &doc);
         assert_eq!(cut["tasks"][0]["code"], json!(["lua/x.lua#M.f", "appkit:"]));
+        // What lies in the folders of a sync service of the PC is not the phone's.
+        assert!(!cut.to_string().contains("dropbox"), "{cut}");
         assert!(cut["tasks"][0].get("file").is_none());
     }
 

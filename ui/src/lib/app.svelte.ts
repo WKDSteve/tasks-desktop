@@ -6016,6 +6016,25 @@ export class App {
     this.setDraft(id, next);
   }
 
+  /** Whether a file of a cloud folder can be attached: only the hub of this PC knows those folders. */
+  get canCloudFolders(): boolean {
+    return this.machineActions && this.can('cloud_refs');
+  }
+
+  /**
+   * Change the files of cloud folders the task names (`cloud_refs`), written at once in every way of saving: the list is
+   * no field of the form. `change` gets the list as it is now; null: nothing to do.
+   */
+  async setCloudRefs(id: string, change: (all: readonly string[]) => string[] | null): Promise<'written' | 'same' | 'failed'> {
+    const task = this.tasks.find((t) => t.id === id);
+    if (!task) return 'failed';
+    const list = change(task.cloud_refs ?? []);
+    if (list === null) return 'same';
+    const patch = { cloud_refs: list.length === 0 ? null : list };
+    const result = await this.write([{ op: 'set', id, patch, ...(task.etag ? { if_match: task.etag } : {}) }]);
+    return result?.results.every((r) => r.ok) ? 'written' : 'failed';
+  }
+
   /**
    * Several fields of the detail changed together (a new plan takes the phase of the old one away): one write at once
    * (`auto`), or each held in the draft (`manual`), as `editField` does for one.

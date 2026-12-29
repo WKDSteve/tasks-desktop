@@ -1084,6 +1084,10 @@
     {#if app.can('code_places') && (task.code?.length ?? 0) > 0}
       <Lazy {app} load={() => import('./CodePlaces.svelte')} words={false} extra={{ task }} />
     {/if}
+    <!-- The files in the folders of sync services the task names (`cloud_refs`). -->
+    {#if (task.cloud_refs?.length ?? 0) > 0}
+      <Lazy {app} load={() => import('./CloudRefs.svelte')} words={false} extra={{ task }} />
+    {/if}
     <!-- The learning tree of the file, only for a task whose text has the section: the engine reads it and judges every
          write, and the section stays away when it finds no tree. -->
     {#if app.can('task_tree') && hasLearnSection(body)}

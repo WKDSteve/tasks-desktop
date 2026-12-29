@@ -66,6 +66,7 @@ mod calendars;
 mod chapters;
 mod check;
 mod checklists;
+mod cloud;
 mod code_places;
 mod cold_read;
 mod contacts;
@@ -165,6 +166,8 @@ pub struct Extras {
     /// The folders whose PDFs a learning point may open, and the viewer (`reading` of the settings); none: the page
     /// opens no file.
     pub reading: Option<Arc<dyn crate::reading::ReadingAdmin>>,
+    /// The folders of sync services on this device (`cloud` of the settings); none: the page offers none.
+    pub cloud: Option<Arc<crate::cloud::Cloud>>,
     /// The variables the engine gets besides the fixed ones (`engine_vars` of the settings); none: the page offers no
     /// list to change.
     pub engine_vars: Option<Arc<dyn crate::enginevars::EngineVarsAdmin>>,
@@ -246,6 +249,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         brief_mine,
         phone_view,
         reading,
+        cloud,
         engine_vars,
         takt,
         family,
@@ -304,6 +308,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         brief_mine,
         phone_view,
         reading,
+        cloud,
         engine_vars,
         takt,
         family,
@@ -632,6 +637,25 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(
             &r("open_link"),
             post(self::reading::open_link).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("cloud"),
+            get(self::cloud::cloud_get)
+                .post(self::cloud::cloud_set)
+                .layer(DefaultBodyLimit::max(small)),
+        )
+        .route(&r("cloud_refs"), get(self::cloud::refs_get))
+        .route(
+            &r("cloud_list"),
+            post(self::cloud::list).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("cloud_open"),
+            post(self::cloud::open).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("cloud_copy"),
+            post(self::cloud::copy).layer(DefaultBodyLimit::max(small)),
         )
         .route(&r("ai_desktop"), get(ai_desktop_get))
         .route(&r("docmap"), get(docmap_get))
@@ -1048,6 +1072,7 @@ mod tests {
                 brief_mine: None,
                 phone_view: None,
                 reading: None,
+                cloud: None,
                 engine_vars: None,
                 takt: None,
                 family: None,

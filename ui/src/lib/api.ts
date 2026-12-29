@@ -1,6 +1,7 @@
 // The hub's routes, as typed calls. Only the shapes the UI needs.
 
 import { parseEngineVars, type EngineVars } from './engineVars';
+import type { Cloud, CloudChange, CloudEntry } from './cloud';
 import { FolderRefused, parseReading, refusedFolder, type LinkPlace, type OpenedLink, type Reading, type Viewer } from './reading';
 import { parseHubControl, RESTART_ENGINE, type HubControl } from './hubControl';
 import { parseTimeFeed, type TimeFeedOrder, type TimeFeedState } from './timeFeed';
@@ -1228,6 +1229,47 @@ export class Hub extends HubClient<Snapshot> {
     const doc = parseReading(await response.json());
     if (!doc) throw new Error('the hub answered no settings');
     return doc;
+  }
+
+  /** The folders sync services keep on the PC of the hub, and the largest copy. */
+  cloud(): Promise<Cloud> {
+    return this.json<Cloud>('/api/tasks/cloud');
+  }
+
+  /** One change of them; `pick` shows the folder dialog of the system on the PC. The answer is what holds afterwards. */
+  async setCloud(change: CloudChange): Promise<Cloud> {
+    return (await this.cloudPost('cloud', change)).json() as Promise<Cloud>;
+  }
+
+  /** The entries of the folder `path` below the folder of `service`. */
+  async cloudList(service: string, path: string): Promise<{ entries: CloudEntry[]; more: boolean }> {
+    return (await this.cloudPost('cloud_list', { service, path })).json() as Promise<{ entries: CloudEntry[]; more: boolean }>;
+  }
+
+  /** What each reference of a task leads to on this device (`name` is the reference). */
+  async cloudRefs(id: string): Promise<CloudEntry[]> {
+    const path = `/api/tasks/cloud_refs?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
+    return (await this.json<{ refs: CloudEntry[] }>(path)).refs;
+  }
+
+  /** Show the folder of a reference of a task in the file manager of the PC. */
+  openCloudRef(id: string, ref: string): Promise<void> {
+    return this.vaultPost('/api/tasks/cloud_open', { id, ref });
+  }
+
+  /** The bytes of a file, for a copy; the hub refuses one that is too large or only online. */
+  async cloudCopy(ref: string): Promise<Blob> {
+    return (await this.cloudPost('cloud_copy', { ref })).blob();
+  }
+
+  private async cloudPost(route: string, body: object): Promise<Response> {
+    const response = await this.request(`/api/tasks/${route}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw await failure(response);
+    return response;
   }
 
   /** Let the hub open the PDF a link of a learning point names. Its refusal throws (`no_reading_folder`, `link_changed`, ...). */

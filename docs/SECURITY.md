@@ -572,6 +572,24 @@ machine. A session can therefore enter any local folder: what that gives is that
 the PC, never its content to the page. A paired phone reaches none of the routes (`not_for_devices`). Tests:
 `open_file::a_link_of_a_learning_point_opens_its_pdf_below_an_entered_folder`, `reading::tests`.
 
+## Cloud folders (`GET` and `POST /api/tasks/cloud`, `GET /api/tasks/cloud_refs`, `POST /api/tasks/cloud_list`, `cloud_open`, `cloud_copy`)
+
+The folders OneDrive, Dropbox and others keep on this PC. No service is asked, there is no token and no connection: the hub
+looks at the folder the program of the service keeps in step. Where it is stays in the settings of this device (`cloud` of
+`config.json`), never in the vault; the vault holds `<service>:<path>` (`cloud_refs`), written and checked by the engine.
+
+A session of the PC names a service and a path below its folder, never a path of the machine: each name is checked (no
+`..`, no separator, colon or control character, no device name), and no symbolic link or junction below the folder is
+followed. It can list these folders and read a file in them up to the limit of a copy (5 MB, at most 200). That is more than
+the page can read otherwise, so a request cannot make another folder a "service": a folder is entered only through the
+folder dialog of the system, which the person answers. A copy goes into the vault as an upload, with the checks of its name
+and content. A file whose content is only online (its attributes say so) is listed and never read, since that would
+download it. `cloud_open` shows the folder of a file a task names in the file manager; no route opens a file.
+
+A paired phone reaches none of the routes (`not_for_devices`), and `cloud_refs` is not among the fields of a task it gets.
+Tests: `open_file::a_file_of_a_sync_service_is_listed_resolved_shown_and_copied`,
+`open_file::the_folder_of_a_service_comes_from_the_folder_dialog`, `cloud::tests`, `device_cut::tests`.
+
 ## takt (`/api/tasks/takt`)
 
 PC only. A film below `assets/`, checked as the player checks it, goes to takt without a shell.

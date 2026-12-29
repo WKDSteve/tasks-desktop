@@ -2,6 +2,7 @@
 // that are maps, a clock that stands still. `make` builds an `App` on them; the tests of the state (app.test.ts) and
 // the tests that mount a component in a DOM (`*.dom.test.ts`) share it, so both test the app as it is, not a copy.
 
+import type { Cloud, CloudChange, CloudEntry } from './cloud';
 import type { CopyPayload } from 'appkit-ui/copy';
 import type { SumsQuery } from './areaSums';
 import type { EngineVars } from './engineVars';
@@ -1505,6 +1506,41 @@ export class FakeHub {
   async showTestingMachine(name: string): Promise<void> {
     this.machinesShown.push(name);
     if (this.commitsError) throw this.commitsError;
+  }
+  /** The cloud folders of the PC, the folders listed (by `<service>:<path>`), the states of references, and what was asked. */
+  cloudDoc: Cloud = { roots: [], copy_max_mb: 5 };
+  cloudFolders = new Map<string, CloudEntry[]>();
+  cloudStates = new Map<string, CloudEntry>();
+  cloudCalls: string[] = [];
+  cloudError: Error | null = null;
+  /** Holds the list of one folder back until it is settled (a slow drive). */
+  holdCloudList = new Map<string, Promise<void>>();
+  async cloud(): Promise<Cloud> {
+    return this.cloudDoc;
+  }
+  async setCloud(change: CloudChange): Promise<Cloud> {
+    this.cloudCalls.push(`set ${JSON.stringify(change)}`);
+    if (this.cloudError) throw this.cloudError;
+    return this.cloudDoc;
+  }
+  async cloudList(service: string, path: string): Promise<{ entries: CloudEntry[]; more: boolean }> {
+    await this.holdCloudList.get(`${service}:${path}`);
+    const entries = this.cloudFolders.get(`${service}:${path}`);
+    if (!entries) throw new ApiError(404, 'no_folder', 'no such folder here');
+    return { entries, more: false };
+  }
+  async cloudRefs(id: string): Promise<CloudEntry[]> {
+    this.cloudCalls.push(`refs ${id}`);
+    if (this.cloudError) throw this.cloudError;
+    return [...this.cloudStates.values()];
+  }
+  async openCloudRef(id: string, ref: string): Promise<void> {
+    this.cloudCalls.push(`open ${id} ${ref}`);
+  }
+  async cloudCopy(ref: string): Promise<Blob> {
+    this.cloudCalls.push(`copy ${ref}`);
+    if (this.cloudError) throw this.cloudError;
+    return new Blob(['bytes']);
   }
   /** The places of each task the hub resolves (`code`), what was asked and what was opened (`<id> <place>`). */
   codeDocs = new Map<string, CodePlacesAnswer['places']>();

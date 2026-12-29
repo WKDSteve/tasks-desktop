@@ -178,6 +178,7 @@ const hintsEn = {
   'hint.ui.project.phase': 'Move the plan to another stage of the project.',
   'hint.ui.project.detach': 'The plan stays as it is, only no longer part of this project.',
   'hint.ui.detail.attach_audio': 'Attach a recording or a dictation: a file of this computer, or recorded now with the microphone. It goes to assets/audio.',
+  'hint.ui.detail.attach_cloud': 'Take a file or folder from OneDrive, Dropbox or another folder of a service on this PC: as a reference, or a small file as a copy.',
   'hint.ui.detail.attach_board': 'Draw with a pen or the mouse. It is saved in assets/boards and linked in the notes.',
   'hint.ui.detail.attach_video': 'Attach a video to this task: a file from this computer, or one recorded with the camera. It goes to assets/videos of the task.',
   'hint.ui.detail.attach_image':

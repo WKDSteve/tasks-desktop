@@ -56,6 +56,10 @@ pub struct TasksSettings {
     /// so nothing opens. Changed in the page (Options, "Reading places").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading: Option<crate::reading::ReadingSettings>,
+    /// The folders of sync services on this device and the largest file taken from one as a copy (`crate::cloud`). None:
+    /// the folders that are found. Changed in the page (Options, "Cloud folders").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud: Option<crate::cloud::CloudSettings>,
     /// Other calendars the views lay over the own entries (`crate::calendars`), per vault (its folder). Never a link:
     /// that is in the keyring of the system. Changed in the page.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

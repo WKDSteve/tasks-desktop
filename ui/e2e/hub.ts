@@ -329,6 +329,11 @@ export function rulesVault(vault: string): string {
   return join(vault, '..', 'rules-vault');
 }
 
+/** The home folder the hub of a run looks for the folders of sync services in, never that of this machine. */
+export function cloudHome(config: string): string {
+  return join(config, '..', 'cloud-home');
+}
+
 /** The folder the folder dialog returns in a test. */
 export function pickedFolder(config: string): string {
   return join(config, '..', 'picked-vault');
@@ -349,6 +354,7 @@ export function env(config: string): NodeJS.ProcessEnv {
     TASKS_DESKTOP_TESTING_LOG: join(config, '..', 'testing.log'),
     // The folder dialog is not shown in a test: the folder it "returns" is this one (see `pickedFolder`).
     TASKS_DESKTOP_PICK_RESULT: pickedFolder(config),
+    TASKS_DESKTOP_CLOUD_HOME: cloudHome(config),
     TASKS_DESKTOP_PORT: String(port()),
     // The repo status never asks GitHub in a test (the checkouts are still read with git).
     TASKS_DESKTOP_NO_GH: '1',

@@ -178,6 +178,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.ui.project.phase': 'Den Plan in eine andere Etappe des Projekts hängen.',
   'hint.ui.project.detach': 'Der Plan bleibt, wie er ist, gehört nur nicht mehr zu diesem Projekt.',
   'hint.ui.detail.attach_audio': 'Eine Aufnahme oder ein Diktat anhängen: eine Datei dieses Rechners oder jetzt mit dem Mikrofon aufgenommen. Sie kommt nach assets/audio.',
+  'hint.ui.detail.attach_cloud': 'Eine Datei oder einen Ordner aus OneDrive, Dropbox oder einem anderen Dienst-Ordner dieses PCs nehmen: als Verweis, eine kleine Datei als Kopie.',
   'hint.ui.detail.attach_board': 'Mit Stift oder Maus zeichnen. Es kommt nach assets/boards und in die Notizen.',
   'hint.ui.detail.attach_video': 'Ein Video an diese Task hängen: eine Datei von diesem Rechner oder eine Aufnahme mit der Kamera. Es kommt nach assets/videos der Task.',
   'hint.ui.detail.attach_image':

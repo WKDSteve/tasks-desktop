@@ -4725,6 +4725,11 @@ pub(super) fn guard_rules() -> GuardRules {
         crate::IDENTITY.route("machines"),
         crate::engine::SCAN_TIMEOUT + std::time::Duration::from_secs(30),
     )
+    // The folder dialog of the system waits for the person.
+    .with_long_path(
+        crate::IDENTITY.route("cloud"),
+        std::time::Duration::from_secs(600),
+    )
     .with_long_path(
         crate::IDENTITY.route("calendar_events"),
         super::calendars::ROUTE_TIME,

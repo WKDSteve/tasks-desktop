@@ -502,6 +502,7 @@ const en = {
   'attach.none': 'No image on the clipboard and no new screenshot: nothing was attached.',
   'attach.link': 'Link to the attached file',
   'attach.file': 'Attach file',
+  'attach.cloud': 'Cloud folder',
   'attach.uploading': 'Attaching …',
   'attach.group': 'Attach to this task',
   'attach.video': 'Video',

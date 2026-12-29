@@ -229,6 +229,13 @@ row two
                 Arc::new(tasks_hub::reading::SettingsFile::new(settings))
                     as Arc<dyn tasks_hub::reading::ReadingAdmin>
             }),
+            cloud: with_opener.then(|| {
+                let settings = base.join("cloud");
+                std::fs::create_dir_all(&settings).unwrap();
+                let home = base.join("home").to_string_lossy().into_owned();
+                let env = Env::from_pairs([("USERPROFILE", home)]);
+                Arc::new(tasks_hub::cloud::Cloud::new(settings, env).with_drives(Vec::new()))
+            }),
             engine_vars: None,
             family,
             agent,
@@ -2944,6 +2951,119 @@ async fn a_link_of_a_learning_point_opens_its_pdf_below_an_entered_folder() {
             .0,
         404
     );
+}
+
+/// A file in the folder of a sync service: the page lists the folder, resolves the references of a task, shows the
+/// folder of one and takes a copy; it names a service and a path, never a path of the machine.
+#[tokio::test]
+async fn a_file_of_a_sync_service_is_listed_resolved_shown_and_copied() {
+    let r = rig("cloud", true).await;
+    let base = r.vault.parent().unwrap().to_path_buf();
+    let code = |doc: &Value| doc["error"]["code"].as_str().unwrap_or("").to_owned();
+    let (status, doc) = get(&r, "/api/tasks/cloud").await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc, json!({ "roots": [], "copy_max_mb": 5, "max": 16 }));
+
+    let dropbox = base.join("home/Dropbox");
+    std::fs::create_dir_all(dropbox.join("plans")).unwrap();
+    std::fs::write(dropbox.join("plans/a.txt"), "hello").unwrap();
+    let doc = get(&r, "/api/tasks/cloud").await.1;
+    assert_eq!(doc["roots"][0]["service"], "dropbox");
+    assert_eq!(doc["roots"][0]["own"], false);
+
+    let list = |path: &str| json!({ "service": "dropbox", "path": path }).to_string();
+    let (status, doc) = post(&r, "/api/tasks/cloud_list", &list("plans"), true).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(
+        doc,
+        json!({ "entries": [{ "name": "a.txt", "state": "file", "size": 5 }], "more": false })
+    );
+    let (status, doc) = post(&r, "/api/tasks/cloud_list", &list("no"), true).await;
+    assert_eq!((status, code(&doc).as_str()), (404, "no_folder"));
+    for bad in ["..", "plans/../..", "/etc", "C:/x"] {
+        let (status, doc) = post(&r, "/api/tasks/cloud_list", &list(bad), true).await;
+        assert_eq!((status, code(&doc).as_str()), (400, "bad_path"), "{bad}");
+    }
+
+    let refs = ["dropbox:plans/a.txt", "dropbox:gone", "onedrive:x"];
+    let task = json!({ "task": { "id": "alpha.nvim/t1", "cloud_refs": refs } });
+    std::fs::write(r.vault.join(".fake-merge-task.json"), task.to_string()).unwrap();
+    let (status, doc) = get(&r, "/api/tasks/cloud_refs?id=alpha.nvim/t1").await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(
+        doc["refs"],
+        json!([
+            { "name": refs[0], "state": "file", "size": 5 },
+            { "name": refs[1], "state": "missing" },
+            { "name": refs[2], "state": "no_service" },
+        ])
+    );
+
+    let open = |of: &str| json!({ "id": "alpha.nvim/t1", "ref": of }).to_string();
+    let (status, doc) = post(&r, "/api/tasks/cloud_open", &open(refs[0]), true).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(opened(&r).len(), 1, "{:?}", opened(&r));
+    assert!(opened(&r)[0].replace('\\', "/").ends_with("Dropbox/plans"));
+    // Not here; one the task does not name.
+    for (of, want) in [
+        (refs[1], "not_here"),
+        (refs[2], "not_here"),
+        ("dropbox:plans", "not_found"),
+    ] {
+        let (status, doc) = post(&r, "/api/tasks/cloud_open", &open(of), true).await;
+        assert_eq!((status, code(&doc).as_str()), (404, want), "{of}");
+        assert!(!doc.to_string().contains("home"), "no path in an answer");
+    }
+    assert_eq!(opened(&r).len(), 1, "what is refused opens nothing");
+
+    let copy = |of: &str| json!({ "ref": of }).to_string();
+    assert_eq!(
+        post(&r, "/api/tasks/cloud_copy", &copy(refs[0]), true)
+            .await
+            .0,
+        200
+    );
+    let (status, doc) = post(&r, "/api/tasks/cloud_copy", &copy("dropbox:plans"), true).await;
+    assert_eq!((status, code(&doc).as_str()), (404, "not_here"));
+    assert_eq!(
+        post(&r, "/api/tasks/cloud_copy", &copy(refs[0]), false)
+            .await
+            .0,
+        401
+    );
+
+    // The page names no folder: a request that does is none, and the dialog of the system gives it.
+    for bad in [
+        json!({ "roots": { "nextcloud": base } }),
+        json!({ "pick": "Next cloud" }),
+        json!({ "copy_max_mb": 201 }),
+        json!({ "copy_max_mb": 9, "remove": "dropbox" }),
+        json!({}),
+    ] {
+        let status = post(&r, "/api/tasks/cloud", &bad.to_string(), true).await.0;
+        assert_eq!(status, 400, "{bad}");
+    }
+    let (status, doc) = post(&r, "/api/tasks/cloud", r#"{"copy_max_mb":9}"#, true).await;
+    assert_eq!((status, &doc["copy_max_mb"]), (200, &json!(9)), "{doc}");
+}
+
+/// The folder of a service is the one the person chose in the dialog of the system; a dialog that was closed changes
+/// nothing.
+#[tokio::test]
+async fn the_folder_of_a_service_comes_from_the_folder_dialog() {
+    const CLOUD: &str = "/api/tasks/cloud";
+    let own = hub_testkit::scratch::Scratch::new("cloud-own");
+    let folder = own.to_string_lossy().into_owned();
+    let r = rig_with("cloud-pick", true, Some(&folder)).await;
+    let (status, doc) = post(&r, CLOUD, r#"{"pick":"nextcloud"}"#, true).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["roots"][0]["service"], "nextcloud");
+    assert_eq!(doc["roots"][0]["own"], true);
+    let (_, doc) = post(&r, CLOUD, r#"{"remove":"nextcloud"}"#, true).await;
+    assert_eq!(doc["roots"], json!([]));
+    let closed = rig_with("cloud-closed", true, None).await;
+    let (status, doc) = post(&closed, CLOUD, r#"{"pick":"nextcloud"}"#, true).await;
+    assert_eq!((status, &doc["roots"]), (200, &json!([])), "{doc}");
 }
 
 /// A conflict copy of a sync service is no task, so it has no id: it is opened by the file the last check named in a

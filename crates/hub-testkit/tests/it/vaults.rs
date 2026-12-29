@@ -303,6 +303,7 @@ async fn rig_with(name: &str, with_admin: bool, policy: Arc<AreaPolicy>) -> Rig 
                 brief_mine: None,
                 phone_view: None,
                 reading: None,
+                cloud: None,
                 engine_vars: Some(
                     Arc::clone(&fake) as Arc<dyn tasks_hub::enginevars::EngineVarsAdmin>
                 ),

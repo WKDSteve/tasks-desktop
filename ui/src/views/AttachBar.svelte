@@ -41,6 +41,8 @@
   let { app, id, owner = 'task' }: { app: App; id: string; owner?: 'task' | 'plan' | 'project' | 'meeting' | 'checklist' } = $props();
   /** The drawing surface is open for a new board of this item. */
   let drawing = $state(false);
+  /** The dialog of the cloud folders is open. */
+  let fromCloud = $state(false);
 
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
@@ -361,6 +363,16 @@
     disabled={busy}
     onclick={() => (drawing = true)}>✎ {t('minutes.kind.board')}</button
   >
+  {#if !__WEB_PAGE__ && owner === 'task' && app.canCloudFolders}
+    <button
+      type="button"
+      class="attach"
+      data-attach="cloud"
+      data-hint={t('hint.ui.detail.attach_cloud')}
+      disabled={busy}
+      onclick={() => (fromCloud = true)}>{t('attach.cloud')}</button
+    >
+  {/if}
   <input
     type="file"
     class="picker"
@@ -401,6 +413,9 @@
     onchange={(e) => picked(e.currentTarget, 'audio')}
   />
 </span>
+{#if !__WEB_PAGE__ && fromCloud}
+  <Lazy {app} load={() => import('./CloudDialog.svelte')} words={false} extra={{ id, onclose: () => (fromCloud = false) }} onfailed={() => (fromCloud = false)} />
+{/if}
 {#if drawing}
   <!-- A new board on the drawing surface (its own chunk); its first save is linked in the notes of a task or a meeting
        (`append_note` takes no plan or project: there the board is an asset of the folder). -->

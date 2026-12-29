@@ -458,6 +458,13 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         ("GET", "/api/tasks/reading"),
         ("POST", "/api/tasks/reading"),
         ("POST", "/api/tasks/open_link"),
+        // the folders of sync services on this machine, and what lies in them
+        ("GET", "/api/tasks/cloud"),
+        ("POST", "/api/tasks/cloud"),
+        ("GET", "/api/tasks/cloud_refs?id=alpha.nvim/t1"),
+        ("POST", "/api/tasks/cloud_list"),
+        ("POST", "/api/tasks/cloud_open"),
+        ("POST", "/api/tasks/cloud_copy"),
         ("GET", "/api/tasks/meeting/ics?id=alpha.nvim/m1"),
         ("GET", "/api/tasks/meeting/thumb?id=alpha.nvim/m1"),
         (

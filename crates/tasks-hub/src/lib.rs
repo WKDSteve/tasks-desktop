@@ -17,6 +17,7 @@ pub mod briefmine;
 pub mod bundle;
 pub mod calendars;
 pub mod classes;
+pub mod cloud;
 pub mod config;
 pub mod crossvault;
 pub mod discovery;
