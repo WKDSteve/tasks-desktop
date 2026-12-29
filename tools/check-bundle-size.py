@@ -112,6 +112,9 @@ On 2026-12-26 the card of a task and its float left the start too (896 to 818 kB
 On 2026-12-27 the words of the kit's components left the main chunk too, one language a chunk like the page's
 (`appkit-ui/kit-words-*`, counted above): the start went from 820 to 811 kB.
 
+On 2026-12-29 New task (`Capture`) left the start as well, the last of the candidates above: 848 to 818 kB. The budget
+stays, it is the measured start plus 30 kB again.
+
 usage: check-bundle-size.py [--dist ui/dist] [--budget-kb 848]
 """
 import argparse

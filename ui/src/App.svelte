@@ -15,7 +15,6 @@
   import { helpItems, type DocEntry } from 'appkit-ui/docs';
   import MenuBar, { type Menu, type MenuItem } from 'appkit-ui/MenuBar.svelte';
   import AreaFilter from './views/AreaFilter.svelte';
-  import Capture from './views/Capture.svelte';
   import Palette from './views/Palette.svelte';
   import { DOC_LIST, LICENSE, loadDocs, REPO_URL } from './lib/docs';
   import { scrollByKey } from './lib/scrollKeys';
@@ -25,6 +24,7 @@
   import { routeHref } from 'appkit-ui/route';
   import { watchWriting } from './lib/writePlace';
   import { installTaskApart } from './lib/taskApart';
+  import { typedAhead } from './lib/typedAhead';
   import { createContextRegistry, taskTarget, viewTarget } from './lib/context';
   import { vaultMenuItems, vaultMenuOpened } from './lib/vaultMenu';
   import { learnMenu } from './lib/learnViews';
@@ -91,13 +91,15 @@
   const loadTaskDialog = loader(() => import('./views/TaskDialog.svelte'));
   // What finishing a task asks: of the dialogs the one opened most, so it comes with the idle chunks too.
   const loadDone = loader(() => import('./views/DoneDialog.svelte'));
+  // New task, with all its fields the largest dialog of the page: `keepTyped` keeps what is typed until it is there.
+  const loadCapture = loader(() => import('./views/Capture.svelte'));
   const loadDocsDialog = loader(() => import('appkit-ui/DocsDialog.svelte'));
   let preloaded = false;
   $effect(() => {
     if (app.phase !== 'ready' || preloaded) return;
     preloaded = true;
     // The words of the views that load on demand too (i18n.ts `loadViewWords`): `Lazy` draws a view once they are there.
-    preload([loadList, loadViews, loadBoard, loadInbox, loadDetail, loadTaskDialog, loadDone, loadAttachBar, loadMarkdown, loader(() => loadViewWords(app.lang))]);
+    preload([loadList, loadViews, loadBoard, loadInbox, loadDetail, loadTaskDialog, loadCapture, loadDone, loadAttachBar, loadMarkdown, loader(() => loadViewWords(app.lang))]);
     // The fonts of the signs the page's font lacks, found while idle too: else the first view that shows one finds it
     // in its layout (lib/fallbackFonts.ts).
     resolveFallbackFonts(document);
@@ -207,7 +209,19 @@
     return true;
   }
 
+  /** New task was asked for and is still on its way: a letter goes to its title, Escape takes the wish back. */
+  function keepTyped(event: KeyboardEvent): boolean {
+    if (!app.capturing || loadCapture.loaded() !== undefined) return false;
+    const title = typedAhead(app.captureTitle, event);
+    if (title !== null) app.captureTitle = title;
+    else if (event.key === 'Escape') app.closeCapture();
+    else return false;
+    event.preventDefault();
+    return true;
+  }
+
   function onKey(event: KeyboardEvent): void {
+    if (keepTyped(event)) return;
     if (alone) scrollByKey(event, document.querySelector('.solo .detail-body'));
     // The palette is not a single-key shortcut: it opens with Ctrl or Cmd and K, also in a field and with the keys off;
     // not when the field took the key already (Ctrl+K puts a link into a Markdown text with its formatting row).
@@ -1057,7 +1071,7 @@
   </div>
 </Shell>
 {#if app.phase === 'ready'}
-  <Capture {app} />
+  <Lazy {app} when={app.capturing} load={loadCapture} words={false} onfailed={() => app.closeCapture()} />
   <Lazy {app} when={app.planning} load={() => import('./views/PlanWizard.svelte')} onfailed={() => app.closePlanWizard()} />
   <Lazy {app} when={app.meetingDraft !== null} load={() => import('./views/MeetingForm.svelte')} onfailed={() => app.closeMeetingForm()} />
   <Lazy {app} when={app.meetingOpen !== null} load={() => import('./views/MeetingPage.svelte')} onfailed={() => app.closeMeeting()} />
