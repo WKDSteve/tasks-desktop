@@ -522,3 +522,40 @@ A task of the tests.
     removeFile(file);
   }
 });
+
+// "Work from now" and "End now" of the phone page against this hub: both presses arrive as one entry of the day, written
+// by the engine with the times of the presses. The clock of the page stands still, so no test meets the end of a minute.
+test('work begun and ended on the phone is one entry of the day in the vault', async ({ page }) => {
+  const problems = watchConsole(page);
+  const { vault, config } = state();
+  const today = new Date();
+  const at = (h: number, m: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), h, m);
+  const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const file = join(vault, 'lib.nvim', 'TIME', `${day}.md`);
+  const entries = (): string[] => (existsSync(file) ? readFileSync(file, 'utf8') : '').split(/\r?\n/).filter((line) => /^- .*04:12/.test(line));
+  const present = existsSync(file);
+  await page.clock.setFixedTime(at(4, 12));
+  await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
+  await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
+  await page.getByTestId('open-worktime').click();
+  try {
+    // The hub serves the day to a phone: no word that a newer hub is needed.
+    await expect(page.getByTestId('worktime-now')).toContainText('No work is running');
+    await expect(page.getByTestId('worktime-refused')).toHaveCount(0);
+    await page.getByLabel('Area', { exact: true }).selectOption('lib.nvim');
+    await page.getByRole('button', { name: 'Work from now' }).click();
+    await expect(page.getByTestId('worktime-now')).toContainText('Running since 04:12');
+    await expect.poll(entries).toHaveLength(1);
+    expect(entries()[0]).not.toContain('04:45');
+
+    await page.clock.setFixedTime(at(4, 45));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.getByRole('button', { name: 'End now' }).click();
+    await expect(page.getByTestId('worktime-rows')).toContainText('04:12 – 04:45');
+    await expect(page.getByTestId('worktime-now')).toContainText('No work is running');
+    await expect.poll(entries).toEqual(['- 04:12-04:45 work']);
+    expect(problems).toEqual([]);
+  } finally {
+    if (!present) removeFile(file);
+  }
+});
