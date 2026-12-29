@@ -36,6 +36,7 @@
     dragged,
     durationText,
     hhmm,
+    laneWidth,
     movePatch,
     nowOnGrid,
     placeSign,
@@ -107,11 +108,10 @@
 
   // The lane of the calendar entries: the left part of a column that has some, the meetings beside it. The plan of
   // Worktime has no meetings: there it is the whole column, up to the lane of the other calendars.
-  const LANE = '30%';
   const laneOf = (day: string): string => {
     if (makes === 'time') return 'calc(100% - var(--foreign, 0%))';
     // an entry dragged over a day without one opens the lane there, as it will stand after the drop
-    return draggedOver(day, false) || timedOn(day, false) ? LANE : '0%';
+    return draggedOver(day, false) || timedOn(day, false) ? laneWidth(Math.max(1, ...(time.timed.get(day) ?? []).filter((p) => !isOpen(p.entry)).map((p) => p.cols))) : '0%';
   };
   const timedOn = (day: string, open: boolean): boolean => (time.timed.get(day) ?? []).some((p) => isOpen(p.entry) === open);
   const draggedOver = (day: string, open: boolean): boolean => entryDrag !== null && entryDrag.moved && entryDrag.day === day && entryDrag.open === open;

@@ -276,3 +276,12 @@ export function nowOnGrid(at: string): { day: string; minutes: number } {
 export function conflictCount(blocks: readonly Block[]): number {
   return blocks.filter((b) => b.conflict).length;
 }
+
+/** The least width of a button of the page (24 px, app.css) and the gap between two entries side by side. */
+const ENTRY_PITCH = 26;
+
+/**
+ * The part of a day's column that is the lane of the calendar entries, `cols` of them side by side: a third of it, and
+ * in a narrow column (the week beside the rail) as much as they need so that none covers the next, up to a half.
+ */
+export const laneWidth = (cols: number): string => (cols < 2 ? '30%' : `min(50%, max(30%, ${cols * ENTRY_PITCH}px))`);

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { MeetingEntry } from './contract';
 import { drawnEnd, MIN_DRAWN } from './timeEntries';
 import {
+  laneWidth,
   allDayByDay,
   allDayDays,
   blocksByDay,
@@ -43,6 +44,13 @@ function meeting(id: string, starts: string, ends: string | undefined, more: Par
     ...more,
   } as unknown as MeetingEntry;
 }
+
+describe('the lane of the calendar entries', () => {
+  it('is 30 % of a column, and wide enough for entries side by side, each as wide as a button is at least', () => {
+    expect(laneWidth(1)).toBe('30%');
+    expect(laneWidth(3)).toBe('min(50%, max(30%, 78px))');
+  });
+});
 
 describe('spanOn', () => {
   it('gives the minutes of the day, and the default length for a meeting without an end', () => {

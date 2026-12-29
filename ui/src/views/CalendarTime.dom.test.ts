@@ -101,7 +101,8 @@ describe('the layer time in the hour grid', () => {
   it('puts the timed entries in a lane, overlapping ones side by side, and the day-long one above', async () => {
     const { root } = await week();
     const col = root.querySelector<HTMLElement>(`[data-col="${TODAY}"]`)!;
-    expect(col.style.getPropertyValue('--lane')).toBe('30%');
+    // two entries side by side: room for both in a narrow column
+    expect(col.style.getPropertyValue('--lane')).toBe('min(50%, max(30%, 52px))');
     const lane = [...col.querySelectorAll<HTMLElement>('.entry[data-time-entry]')];
     expect(lane.map((e) => e.dataset.timeEntry)).toEqual([`Zeit/${TODAY}#2`, `Zeit/${TODAY}#3`, `Zeit/${TODAY}#4`]);
     // 09:00-10:00 and 09:30-10:30 overlap: two columns of the lane
