@@ -13,12 +13,14 @@ use hub_testkit::engine_home::{engine_env, settle};
 use hub_testkit::patient;
 use hub_testkit::scratch::Scratch;
 use serde_json::{json, Value};
+use tasks_hub::calendars::{Calendars, NetFetch, SettingsFile};
 use tasks_hub::classes::{AreaPolicy, Class, Entry};
 use tasks_hub::config::{Env, FileConfig, TasksSettings};
 use tasks_hub::discovery::{discover, SetupProblem};
 use tasks_hub::engine::{probe, CliEngine, Engine};
 use tasks_hub::meetings::MeetingFiles;
-use tasks_hub::server::{start_with, Extras, HubStatus, Limits, ServerConfig};
+use tasks_hub::server::{start_with, Extras, HubStatus, Limits, ServerConfig, WatchConfig};
+use tasks_hub::store::RefreshOptions;
 
 /// The public key a paired phone names (any valid P-256 point; the tests of the guard take the same).
 const DEVICE_KEY: &str = "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5";
@@ -263,6 +265,14 @@ fn set_class(vault: &Path, id: &str, value: Option<&str>) {
 }
 
 async fn start(name: &str) -> Option<(Rig, PathBuf, Scratch, Arc<CliEngine>, Scratch, impl Sized)> {
+    start_rig(name, false).await
+}
+
+/// `watched`: the hub knows the folder of its vault (it keeps the calendar sources per vault) and watches it.
+async fn start_rig(
+    name: &str,
+    watched: bool,
+) -> Option<(Rig, PathBuf, Scratch, Arc<CliEngine>, Scratch, impl Sized)> {
     let dir = Scratch::new(name);
     let vault = dir.join("vault");
     copy_dir(&fixture(), &vault);
@@ -291,11 +301,19 @@ async fn start(name: &str) -> Option<(Rig, PathBuf, Scratch, Arc<CliEngine>, Scr
             policy: Arc::new(policy()),
             usage: None,
             ui: tasks_hub::ui::UiFiles::none(),
-            watch: None,
+            watch: watched.then(|| WatchConfig {
+                vault: vault.clone(),
+                refresh: RefreshOptions::default(),
+            }),
         },
         Extras {
             meetings: Some(Arc::new(MeetingFiles::in_dir(&settings, false))),
             upload_dir: Some(settings.join("uploads")),
+            calendars: Some(Arc::new(Calendars::new(
+                Arc::new(SettingsFile::new(settings.clone(), Arc::default())),
+                None,
+                Arc::new(NetFetch::new(&[], false).unwrap()),
+            ))),
             ..Extras::default()
         },
     )
@@ -841,6 +859,164 @@ async fn a_phone_reads_and_answers_decisions_and_moves_a_task_in_the_working_ord
     let place = |id: &str| after.iter().position(|e| e == id).unwrap();
     assert!(place(&moved) < place(&neighbour), "{before:?} -> {after:?}");
     drop(server);
+}
+
+/// The calendars of other programs for a paired phone, against the real engine: a new source is private and no route tells
+/// it; a released one is told for the next days, cut to when, title and link; taken back, it is gone again.
+#[tokio::test]
+async fn a_phone_reads_the_events_of_released_calendars_and_nothing_of_the_others() {
+    let Some((rig, vault, dir, engine, _home, server)) =
+        start_rig("real-phone-calendars", true).await
+    else {
+        return;
+    };
+    let info = probe(engine.as_ref()).await.expect("hello");
+    assert!(info.capabilities.iter().any(|c| c == "time_read_ics"));
+    let settings = dir.join("settings");
+    std::fs::create_dir_all(&settings).unwrap();
+    let today = jiff::Zoned::now().date();
+    let day = |n: i64| {
+        today
+            .checked_add(jiff::Span::new().days(n))
+            .unwrap()
+            .strftime("%Y%m%d")
+            .to_string()
+    };
+    let event = |title: &str, n: i64| {
+        format!(
+            "BEGIN:VEVENT\r\nUID:{title}@test\r\nSUMMARY:{title}\r\nDTSTART:{0}T080000Z\r\nDTEND:{0}T083000Z\r\n\
+             DESCRIPTION:Fall Muster\r\nLOCATION:Room Muster\r\nCATEGORIES:Muster\r\nORGANIZER;CN=Muster:mailto:m@example.com\r\n\
+             ATTENDEE;CN=Muster:mailto:n@example.com\r\nURL:https://meet.example.com/{title}\r\nEND:VEVENT\r\n",
+            day(n)
+        )
+    };
+    let mut ids = Vec::new();
+    for (name, events) in [
+        ("Shared", event("Standup", 1) + &event("Faraway", 40)),
+        ("Quiet", event("Hidden", 1)),
+    ] {
+        let file = dir.join(format!("{name}.ics"));
+        std::fs::write(
+            &file,
+            format!(
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\n{events}END:VCALENDAR\r\n"
+            ),
+        )
+        .unwrap();
+        let body = json!({ "name": name, "path": file.to_str().unwrap() }).to_string();
+        let (status, doc) = rig
+            .call(&rig.pc, "POST", "/api/tasks/calendars", &body)
+            .await;
+        assert_eq!(status, 200, "{doc}");
+        let source = doc["sources"].as_array().unwrap().last().unwrap().clone();
+        assert_eq!(source["class"], "private", "a new source: {doc}");
+        ids.push(source["id"].as_str().unwrap().to_owned());
+    }
+    let last = today.checked_add(jiff::Span::new().days(13)).unwrap();
+    let read = format!("/api/tasks/calendar_released?from={today}&to={last}&tz=UTC");
+    let set = |id: String, class: &'static str| {
+        let body = json!({ "set": id, "class": class }).to_string();
+        let rig = &rig;
+        async move {
+            rig.call(&rig.pc, "POST", "/api/tasks/calendars", &body)
+                .await
+        }
+    };
+
+    let (status, doc) = rig.call("Bearer nobody", "GET", &read, "").await;
+    assert_eq!(status, 401, "without a pairing: {doc}");
+    let (status, doc) = rig.phone_get(&read).await;
+    assert_eq!((status, &doc["sources"]), (200, &json!([])), "{doc}");
+
+    let (status, doc) = set(ids[0].clone(), "devices").await;
+    assert_eq!(
+        (
+            status,
+            &doc["sources"][0]["class"],
+            &doc["sources"][1]["class"]
+        ),
+        (200, &json!("devices"), &json!("private")),
+        "{doc}"
+    );
+    let (status, doc) = rig.phone_get(&read).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["sources"].as_array().unwrap().len(), 1, "{doc}");
+    assert_eq!(doc["sources"][0]["name"], "Shared");
+    let events = doc["sources"][0]["events"].as_array().unwrap();
+    assert_eq!(events.len(), 1, "only the next days: {doc}");
+    assert_eq!(
+        (&events[0]["title"], &events[0]["start"], &events[0]["link"]),
+        (
+            &json!("Standup"),
+            &json!("08:00"),
+            &json!("https://meet.example.com/Standup")
+        ),
+        "{doc}"
+    );
+    // The other source on no route a phone may ask, and of the released one nothing but what is told above.
+    let window = format!("from={today}&to={last}");
+    for path in [
+        read.clone(),
+        "/api/tasks/calendars".to_owned(),
+        format!("/api/tasks/calendar_events?{window}"),
+        "/api/tasks/snapshot".to_owned(),
+        "/api/tasks/meetings".to_owned(),
+        format!("/api/tasks/worktime?date={today}"),
+        "/api/tasks/hello".to_owned(),
+    ] {
+        let (status, doc) = rig.phone_get(&path).await;
+        let told = doc.to_string();
+        for word in ["Quiet", "Hidden", "Muster", ".ics"] {
+            assert!(
+                !told.contains(word),
+                "{path} ({status}) tells {word}: {told}"
+            );
+        }
+    }
+    let (status, _) = rig
+        .call(
+            &rig.phone,
+            "POST",
+            "/api/tasks/calendars",
+            &json!({ "set": ids[1], "class": "devices" }).to_string(),
+        )
+        .await;
+    assert_eq!(status, 403, "a phone releases nothing itself");
+    let (status, _) = rig.phone_get(&format!("{read}&refresh=1")).await;
+    assert_eq!(status, 400);
+
+    let (status, doc) = set(ids[0].clone(), "private").await;
+    assert_eq!(status, 200, "{doc}");
+    let (_, doc) = rig.phone_get(&read).await;
+    assert_eq!(doc["sources"], json!([]), "taken back: {doc}");
+    for body in [
+        json!({ "set": ids[0], "class": "public" }),
+        json!({ "set": ids[0], "class": "devices", "icon": "zoom" }),
+        json!({ "name": "New", "path": "C:/new.ics", "class": "devices" }),
+    ] {
+        let (status, doc) = rig
+            .call(&rig.pc, "POST", "/api/tasks/calendars", &body.to_string())
+            .await;
+        assert_eq!(status, 400, "{doc}");
+    }
+    // Nothing of an event is on the disk but the calendar files themselves.
+    let mut kept = Vec::new();
+    files_with(&vault, "Standup", &mut kept);
+    files_with(&settings, "Standup", &mut kept);
+    assert!(kept.is_empty(), "{kept:?}");
+    drop(server);
+}
+
+/// Every file below `root` that holds `word`.
+fn files_with(root: &Path, word: &str, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(root).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files_with(&path, word, found);
+        } else if String::from_utf8_lossy(&std::fs::read(&path).unwrap()).contains(word) {
+            found.push(path);
+        }
+    }
 }
 
 /// "Work from now" and "End now" of a phone against the real engine: the entry stands in the work time of the PC with the

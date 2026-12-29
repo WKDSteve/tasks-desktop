@@ -24,7 +24,7 @@ const NOW = new Date('2026-11-20T10:00:00').getTime();
 const TODAY = '2026-11-20';
 const CAPS = ['meetings', 'meeting', 'meeting_ops', 'time_entries', 'time_ops', 'time_stats', 'time_read_ics'];
 
-const source = (id: string, name: string, more: Partial<CalendarSource> = {}): CalendarSource => ({ id, name, kind: 'file', path: `C:\\${name}.ics`, hint: null, readAt: null, error: null, icon: 'general', ...more });
+const source = (id: string, name: string, more: Partial<CalendarSource> = {}): CalendarSource => ({ id, name, kind: 'file', path: `C:\\${name}.ics`, hint: null, readAt: null, error: null, icon: 'general', released: false, ...more });
 function event(id: string, key: string, more: Partial<ForeignEvent> = {}): ForeignEvent {
   return { id: `${id}/${key}`, source: id, sourceName: id === 'a1' ? 'Outlook' : 'Club', key, date: TODAY, all_day: false, start: '09:00', end: '10:00', minutes: 60, type: 'work', title: `Event ${key}`, tags: [], link: null, ...more };
 }
@@ -248,6 +248,25 @@ describe('the symbol and the link of an event', () => {
     m.hub.setCalendars = () => Promise.reject(new Error('no'));
     await pick('google');
     expect(field.value).toBe('zoom');
+    expect(root.querySelector('[data-foreign-refused]')).not.toBeNull();
+  });
+
+  it('is released to paired phones per source, off at first, and set back when the hub does not take it', async () => {
+    const { m, root } = await show();
+    await click(root, '[data-foreign-manage]');
+    const box = one<HTMLInputElement>(root, '[data-foreign-phones="b2"]');
+    expect([box.checked, one<HTMLInputElement>(root, '[data-foreign-phones="a1"]').checked]).toEqual([false, false]);
+    const press = async (): Promise<void> => {
+      box.click();
+      await settle();
+    };
+    await press();
+    await press();
+    await press();
+    expect(m.hub.calendarOrders).toEqual(['devices', 'private', 'devices'].map((c) => ({ set: 'b2', class: c })));
+    m.hub.setCalendars = () => Promise.reject(new Error('no'));
+    await press();
+    expect(box.checked).toBe(true);
     expect(root.querySelector('[data-foreign-refused]')).not.toBeNull();
   });
 
@@ -521,6 +540,8 @@ describe('the calendars of a page without a hub', () => {
     await click(root, '[data-foreign-add]');
     expect(m.hub.calendarOrders).toEqual([{ name: 'Outlook', pick: true, icon: 'general' }]);
     expect(one(root, '[data-foreign-source]').textContent).toContain('chosen.ics');
+    // no phone is paired with a page without a hub
+    expect(root.querySelector('[data-foreign-phones]')).toBeNull();
   });
 
   it('say in the language of the page why a file was not taken, and nothing when the choice was closed', async () => {

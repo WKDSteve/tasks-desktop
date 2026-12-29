@@ -283,3 +283,32 @@ test('calendar: an event becomes a meeting once: the form is filled, and a secon
   expect(await violations(page)).toEqual([]);
   expect(problems).toEqual([]);
 });
+
+test('a calendar is released to paired phones in its dialog, off at first, and taken back', async ({ page, request }) => {
+  const problems = await open(page);
+  await add(page);
+  const day = today().replace(/(....)(..)(..)/, '$1-$2-$3');
+  const told = async (): Promise<string[]> => {
+    const doc = (await (await request.get(`/api/tasks/calendar_released?from=${day}&to=${day}`, { headers: auth() })).json()) as { sources: { name: string; events: { title: string }[] }[] };
+    return doc.sources.flatMap((s) => s.events.map((e) => `${s.name}: ${e.title}`));
+  };
+  expect(await told()).toEqual([]);
+  await page.locator('[data-foreign-manage]').click();
+  const box = page.getByRole('checkbox', { name: `Show the calendar ${NAME} on paired phones` });
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await expect.poll(told, { timeout: READ_BUDGET }).toEqual(expect.arrayContaining([`${NAME}: ${TITLE}`]));
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expectAccessible(page, `the dialog with a released calendar, ${colorScheme}`);
+    if (process.env.SHOT_DIR) await page.getByRole('dialog', { name: 'Other calendars' }).screenshot({ path: join(process.env.SHOT_DIR, `released-${colorScheme}.png`) });
+  }
+  // kept over a reload, and taken back
+  await page.reload();
+  await page.locator('[data-foreign-manage]').click({ timeout: READ_BUDGET });
+  await expect(box).toBeChecked();
+  await box.uncheck();
+  await expect.poll(told, { timeout: READ_BUDGET }).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+  expect(problems).toEqual([]);
+});

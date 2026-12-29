@@ -61,6 +61,25 @@ impl Icon {
     }
 }
 
+/// Who may be told the events of a source: the person's choice, never guessed from the source.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Class {
+    /// Only the page of this PC.
+    #[default]
+    Private,
+    /// Paired devices too: time, title, link and the name of the source (`server::calendars::calendar_released`).
+    Devices,
+}
+
+impl Class {
+    /// Not written into the settings: a source without a word is private.
+    #[allow(clippy::trivially_copy_pass_by_ref)] // the shape serde asks for
+    fn is_private(&self) -> bool {
+        *self == Class::Private
+    }
+}
+
 /// One source as the settings keep it. A link itself is not here.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -77,6 +96,8 @@ pub struct Source {
     pub hint: Option<String>,
     #[serde(default, skip_serializing_if = "Icon::is_general")]
     pub icon: Icon,
+    #[serde(default, skip_serializing_if = "Class::is_private")]
+    pub class: Class,
 }
 
 /// Is this a source the hub may keep (the settings are checked on load)?
@@ -533,6 +554,7 @@ impl Calendars {
                         path: Some(path),
                         hint: None,
                         icon,
+                        class: Class::Private,
                     },
                     None,
                 )
@@ -547,6 +569,7 @@ impl Calendars {
                         path: None,
                         hint: Some(hint_of(&url)),
                         icon,
+                        class: Class::Private,
                     },
                     Some(url.as_str().to_owned()),
                 )
@@ -583,6 +606,20 @@ impl Calendars {
 
     /// Give the source `id` of `vault` another symbol. Blocking.
     pub fn set_icon(&self, vault: &str, id: &str, icon: Icon) -> Result<(), Refused> {
+        self.change_source(vault, id, |source| source.icon = icon)
+    }
+
+    /// Release the source `id` of `vault` to paired devices, or take that back. Blocking.
+    pub fn set_class(&self, vault: &str, id: &str, class: Class) -> Result<(), Refused> {
+        self.change_source(vault, id, |source| source.class = class)
+    }
+
+    fn change_source(
+        &self,
+        vault: &str,
+        id: &str,
+        change: impl FnOnce(&mut Source),
+    ) -> Result<(), Refused> {
         let _change = self
             .change
             .lock()
@@ -592,7 +629,7 @@ impl Calendars {
             .iter_mut()
             .find(|s| s.id == id)
             .ok_or(Refused::Unknown)?;
-        source.icon = icon;
+        change(source);
         self.file.save(vault, &sources).map_err(Refused::Failed)
     }
 
@@ -878,6 +915,7 @@ impl Calendars {
                     "path": s.path,
                     "hint": s.hint,
                     "icon": s.icon,
+                    "class": s.class,
                     "read_at": state.and_then(|h| h.good.as_ref()).map(|(_, at)| at.to_string()),
                     "error": state.and_then(|h| h.error.clone()),
                 })
@@ -1004,6 +1042,12 @@ mod tests {
         let source: Source = serde_json::from_value(plain.clone()).unwrap();
         assert_eq!(source.icon, Icon::General);
         assert_eq!(serde_json::to_value(&source).unwrap(), plain);
+        assert_eq!(source.class, Class::Private);
+        let released = Source {
+            class: Class::Devices,
+            ..source.clone()
+        };
+        assert_eq!(serde_json::to_value(&released).unwrap()["class"], "devices");
         let zoom = Source {
             icon: Icon::Zoom,
             ..source

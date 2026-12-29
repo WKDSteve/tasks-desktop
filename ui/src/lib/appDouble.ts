@@ -255,13 +255,13 @@ export class FakeHub {
     this.calendarOrders.push(order);
     const before = this.calendarsDoc ?? { keyring: true, reader: true, sources: [] };
     if ('remove' in order) this.calendarsDoc = { ...before, sources: before.sources.filter((s) => s.id !== order.remove) };
-    else if ('set' in order) this.calendarsDoc = { ...before, sources: before.sources.map((s) => (s.id === order.set ? { ...s, icon: order.icon } : s)) };
+    else if ('set' in order) this.calendarsDoc = { ...before, sources: before.sources.map((s) => (s.id === order.set ? { ...s, ...('icon' in order ? { icon: order.icon } : { released: order.class === 'devices' }) } : s)) };
     else {
       if (Object.hasOwn(this.calendarRefusals, order.name)) throw new ApiError(400, this.calendarRefusals[order.name] as string, 'said by the hub');
       if (order.name === 'FAILS') throw new ApiError(400, 'bad_request', 'a vault has 8 calendar sources at most');
       const id = String(this.calendarOrders.length).padStart(16, '0');
       const place = 'pick' in order ? { kind: 'file' as const, path: 'chosen.ics', hint: null } : 'path' in order ? { kind: 'file' as const, path: order.path, hint: null } : { kind: 'link' as const, path: null, hint: 'calendar.example.org …abc123' };
-      this.calendarsDoc = { ...before, sources: [...before.sources, { id, name: order.name, ...place, readAt: null, error: null, icon: order.icon }] };
+      this.calendarsDoc = { ...before, sources: [...before.sources, { id, name: order.name, ...place, readAt: null, error: null, icon: order.icon, released: false }] };
     }
     return this.calendarsDoc;
   };

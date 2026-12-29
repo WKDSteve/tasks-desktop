@@ -1360,6 +1360,14 @@ memory only, so nothing of a foreign calendar is on disk or in git because of th
   a tab of its own without `opener` and without a `Referer`. The symbol of a source is one of four the page draws; no
   picture is loaded for it.
 - **Not for devices:** no paired phone reaches these routes (guard, and the handlers refuse it too).
+- **What a paired phone may read:** `GET /api/tasks/calendar_released` alone. Each source has a class (`class` in
+  `config.json`): `private`, what every new one is and what one without the word is, or `devices`, set only by the person
+  on the PC and taken back there. Only the sources of the class `devices` are read for it, and one taken back while it is
+  read is left out. A phone is told the name of the calendar and of each event the day, the times, the title and an
+  `https` link without a user name; never tags, a description, people, the path or the host of the source, or why one
+  could not be read. The window is 14 days at most, from yesterday to 14 days ahead, and a phone cannot make the hub ask a
+  link again. What a phone has read stays on it as the phone page keeps it: taking a source back does not reach it there
+  before its next question.
 - **In the web variant** (`ui/src/web/calendar-files.ts`, the same two routes answered in the page) a source is a file
   the person chose in the browser's own dialog; a path or a link is not taken, and the policy of the page stays
   `connect-src 'none'`. The browser keeps the handle, the name and the symbol in IndexedDB (`tasks-web-calendars`, per

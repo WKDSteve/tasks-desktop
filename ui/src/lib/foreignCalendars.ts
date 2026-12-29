@@ -23,6 +23,8 @@ export interface CalendarSource {
   readAt: string | null;
   error: string | null;
   icon: SourceIcon;
+  /** Paired phones are told its events (when, title, link). A new source is not released. */
+  released: boolean;
 }
 
 export interface CalendarsState {
@@ -35,8 +37,8 @@ export interface CalendarsState {
   sources: CalendarSource[];
 }
 
-/** What the hub is told: add a file or a link, give a source another symbol, or take it away. */
-export type CalendarOrder = { name: string; path: string; icon: SourceIcon } | { name: string; pick: true; icon: SourceIcon } | { name: string; link: string; icon: SourceIcon } | { set: string; icon: SourceIcon } | { remove: string };
+/** What the hub is told: add a file or a link, give a source another symbol, release it to paired phones or not, or take it away. */
+export type CalendarOrder = { name: string; path: string; icon: SourceIcon } | { name: string; pick: true; icon: SourceIcon } | { name: string; link: string; icon: SourceIcon } | { set: string; icon: SourceIcon } | { set: string; class: 'private' | 'devices' } | { remove: string };
 
 /** An event of another calendar on one day (one over several days is one per day). */
 export interface ForeignEvent {
@@ -114,6 +116,7 @@ export function parseCalendars(doc: unknown): CalendarsState | null {
       readAt: text(s['read_at']),
       error: text(s['error']),
       icon: SOURCE_ICONS.find((icon) => icon === s['icon']) ?? 'general',
+      released: s['class'] === 'devices',
     });
   }
   return { keyring: d['keyring'] === true, reader: d['reader'] === true, ...(d['pick'] === true ? { pick: true as const } : {}), sources };

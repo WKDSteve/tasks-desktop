@@ -489,6 +489,10 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         )
         .route(&r("calendar_events"), get(self::calendars::calendar_events))
         .route(
+            &r("calendar_released"),
+            get(self::calendars::calendar_released),
+        )
+        .route(
             &r("time_feed"),
             get(self::time_feed::time_feed_get)
                 .post(self::time_feed::time_feed_set)

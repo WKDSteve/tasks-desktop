@@ -4729,6 +4729,10 @@ pub(super) fn guard_rules() -> GuardRules {
         crate::IDENTITY.route("calendar_events"),
         super::calendars::ROUTE_TIME,
     )
+    .with_long_path(
+        crate::IDENTITY.route("calendar_released"),
+        super::calendars::ROUTE_TIME,
+    )
     // The phone page (tasks-mobile) under /m/, with its manifest, its worker and the Trusted Types policy it
     // registers the worker with (tasks-mobile/src/lib/worker.ts).
     .with_installable_page("/m", MOBILE_WORKER_POLICY)
@@ -4792,6 +4796,9 @@ pub(super) fn guard_rules() -> GuardRules {
     // The work entries of a day of the released areas, their times alone (`device_cut::worktime`): "Work from now" and
     // "End now" write through `ops` (`time_add`, level `create`; `time_set`, level `change`).
     .with_device_route(crate::IDENTITY.route("worktime"), Level::Read)
+    // The events of the other calendars the person released to paired devices, for the next days, cut to when, title and
+    // link (`calendars::calendar_released`). The sources themselves and `calendar_events` stay on the PC.
+    .with_device_route(crate::IDENTITY.route("calendar_released"), Level::Read)
     // The milestone a notice `milestone` names, of a released area, cut (`device_cut::milestone`).
     .with_device_route(crate::IDENTITY.route("milestone"), Level::Read)
     // The page Lernen of the phone: the next steps and the series of the released areas (`learn::read_for`).

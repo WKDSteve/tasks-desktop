@@ -386,6 +386,9 @@ The calendar entries stay on the PC, with one exception for the two buttons of t
 a phone the entries of the type `work` of that day in the released areas, their times and nothing else (no title, tag
 or note, no sum, no absence or break). `time_add` begins such an entry at the time the phone names (open, or with its end
 when both buttons were pressed without a connection), `time_set` ends one; neither writes anything but the times.
+The calendars of other programs stay on the PC too, except those the person released (*On paired phones* in the dialog
+*Other calendars*, off for every new one): `calendar_released?from=&to=&tz=` gives their events, from yesterday to 14 days
+ahead, with the time, the title, the `https` link and the name of the calendar.
 The PC gets everything as before. Its level decides what it may write (`MOB-03`):
 
 | Level | The phone may |
@@ -1622,7 +1625,10 @@ focus back. The numbers of the overview on the Today page (ready, doing, blocked
   as taken and not offered again. An event of a whole day or without an end cannot be taken over
   as an entry. *Take over as a meeting ...* in the details opens the form of a new meeting with the title, the time and
   the link of the event; the place and the people are not read from a calendar. The meeting remembers the event, so a
-  second time the button opens the meeting that is there; a later change of the event does not change it. The link of a calendar is kept in the keyring of the system, not in a file ([SECURITY](docs/SECURITY.md#other-calendars-get-and-post-apitaskscalendars-get-apitaskscalendar_events)).
+  second time the button opens the meeting that is there; a later change of the event does not change it. A calendar
+  stays on this PC until you switch on *On paired phones* for it in the dialog: then a paired phone may read the events
+  of the next days, each with its time, title and `https` link and the name of the calendar, no description and no
+  people. Switched off again, the hub tells a phone nothing of it any more. The link of a calendar is kept in the keyring of the system, not in a file ([SECURITY](docs/SECURITY.md#other-calendars-get-and-post-apitaskscalendars-get-apitaskscalendar_events)).
   **In the web variant** (Chrome, Edge) there is a file only, no link, because the page asks no network: *Choose the file
   ...* once, and this browser remembers it for this folder, as it remembers the folder. The bar says when the file was
   written and marks one of a week or more as old; for newer events export it again under the same name, and *Read again*

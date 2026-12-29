@@ -60,8 +60,8 @@ describe('a link of an event', () => {
 
 describe('the sources', () => {
   it('are read as the hub names them', () => {
-    const doc = { kind: 'hub.calendars', keyring: true, reader: true, sources: [{ id: 'a1', name: 'Team', kind: 'link', path: null, hint: 'calendar.example.org …abc123', read_at: null, error: 'no answer', icon: 'zoom' }, { id: 'b2', name: 'Own', kind: 'file', path: '/a.ics', icon: 'https://example.com/logo.png' }, { id: 4 }] };
-    expect(parseCalendars(doc)).toEqual({ keyring: true, reader: true, sources: [{ id: 'a1', name: 'Team', kind: 'link', path: null, hint: 'calendar.example.org …abc123', readAt: null, error: 'no answer', icon: 'zoom' }, { id: 'b2', name: 'Own', kind: 'file', path: '/a.ics', hint: null, readAt: null, error: null, icon: 'general' }] });
+    const doc = { kind: 'hub.calendars', keyring: true, reader: true, sources: [{ id: 'a1', name: 'Team', kind: 'link', path: null, hint: 'calendar.example.org …abc123', read_at: null, error: 'no answer', icon: 'zoom', class: 'devices' }, { id: 'b2', name: 'Own', kind: 'file', path: '/a.ics', icon: 'https://example.com/logo.png', class: 'everyone' }, { id: 4 }] };
+    expect(parseCalendars(doc)).toEqual({ keyring: true, reader: true, sources: [{ id: 'a1', name: 'Team', kind: 'link', path: null, hint: 'calendar.example.org …abc123', readAt: null, error: 'no answer', icon: 'zoom', released: true }, { id: 'b2', name: 'Own', kind: 'file', path: '/a.ics', hint: null, readAt: null, error: null, icon: 'general', released: false }] });
     expect(parseCalendars({ kind: 'hub.calendars', pick: true, reader: true, sources: [] })).toEqual({ keyring: false, reader: true, pick: true, sources: [] });
     expect(parseCalendars({ kind: 'hub.calendars' })).toBeNull();
   });

@@ -107,6 +107,11 @@
     if (busy || next === undefined || !(await tell({ set: source.id, icon: next }))) field.value = source.icon;
   }
 
+  /** Release a source to paired phones, or take that back; a box the hub did not follow is set back. */
+  async function release(source: CalendarSource, box: HTMLInputElement): Promise<void> {
+    if (busy || !(await tell({ set: source.id, class: box.checked ? 'devices' : 'private' }))) box.checked = source.released;
+  }
+
   async function ask(source: CalendarSource): Promise<void> {
     going = source.id;
     await tick();
@@ -165,6 +170,19 @@
               {#each SOURCE_ICONS as i (i)}<option value={i}>{t(`foreign.icon.${i}`)}</option>{/each}
             </select>
           </label>
+          <!-- the page of the web variant serves no phone -->
+          {#if !known.pick}
+            <label class="choice" data-hint={t('foreign.phones.hint')}>
+              <input
+                type="checkbox"
+                checked={s.released}
+                aria-label={t('foreign.phones.of', { name: s.name })}
+                onchange={(e) => void release(s, e.currentTarget)}
+                data-foreign-phones={s.id}
+              />
+              <span>{t('foreign.phones')}</span>
+            </label>
+          {/if}
           {#if going === s.id}
             <div class="sure" role="group" aria-label={t('foreign.sources.sure', { name: s.name })}>
               <span>{t('foreign.sources.sure', { name: s.name })}</span>
@@ -357,7 +375,7 @@
     gap: 0.4rem;
   }
   select,
-  input:not([type='radio']) {
+  input:not([type='radio'], [type='checkbox']) {
     font: inherit;
     background: var(--surface-2);
     color: var(--text);
