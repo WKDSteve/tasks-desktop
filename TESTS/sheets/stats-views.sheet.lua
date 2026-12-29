@@ -1,9 +1,9 @@
--- The views of the statistics in the tab Check of the menu bar, in the page, against a hub with a vault and the real
+-- The views of the statistics, one entry in the tab Check of the menu bar and inner tabs in the page, against a hub with a vault and the real
 -- engine (the app `levels-hub` of .testing.lua), step by step:
 --   testing sheets step stats-views --headed
 -- The steps go by the ids of the menus, the addresses of the items and the cards, not by their words: the page speaks
 -- the language of the browser. Which views the tab offers is ui/src/lib/viewTabMenu.ts and statsViews.ts
--- (statsViews.test.ts); the whole page in a DOM is ui/src/AppStatsViews.dom.test.ts, the real hub with axe
+-- (statsViews.test.ts), which of them are inner tabs of one page viewFamilies.ts; the whole page in a DOM is ui/src/AppStatsViews.dom.test.ts, the real hub with axe
 -- ui/e2e/view-menu.spec.ts. The eye on the section in both themes and in the installed window stays in the hand run
 -- tasks-desktop/projekt-baum-und-reiter-planen-review-im-echten-fenster.
 
@@ -11,16 +11,19 @@ local TRIGGER = "button.mb-trigger[data-for=check]"
 local POPUP = "[role=menu][data-menu=check]"
 local CARDS =
   "[...document.querySelectorAll('.stats [data-card]')].map((el) => el.dataset.card).join(',')"
--- The ids of the views the tab offers, in the order of the menu.
-local IDS = "[...document.querySelectorAll('"
-  .. POPUP
-  .. " [role=menuitemradio]')].map((a) => new URLSearchParams((a.getAttribute('href') ?? '').replace(/^[^#]*#/, '')).get('view'))"
+-- The ids of the views the links of `selector` lead to, in their order.
+local function ids_of(selector)
+  return "[...document.querySelectorAll('"
+    .. selector
+    .. "')].map((a) => new URLSearchParams((a.getAttribute('href') ?? '').replace(/^[^#]*#/, '')).get('view'))"
+end
+local INNER = "nav.family a"
 
 return {
   id = "tasks.stats-views",
   feature = "tasks.stats-views",
   task = "tasks-desktop/reiter-auswertung-mit-mehreren-statistik-ansichten",
-  title = "tasks-desktop: the views of the statistics in the tab Check (overview, areas, history, figures), each with its cards",
+  title = "tasks-desktop: the views of the statistics as inner tabs of one page of the tab Check (overview, areas, history, figures), each with its cards",
   engine = "browser",
   app = "levels-hub",
   sizes = { { cols = 1200, rows = 900 } },
@@ -51,36 +54,39 @@ return {
     { wait = "document.querySelector('" .. POPUP .. "') !== null", timeout = 5000 },
     {
       expect = "(() => { const ids = "
-        .. IDS
-        .. "; const stats = ids.filter((v) => v.startsWith('stats'));"
-        .. " return ids[0] === 'abnahme'"
-        .. " && ['stats', 'statsareas', 'statsfigures'].every((v) => stats.includes(v))"
-        .. " && stats.join(',') === ['stats', 'statsareas', 'statshistory', 'statsfigures'].filter((v) => stats.includes(v)).join(',')"
-        .. " && (ids.indexOf('done') === -1 || ids.indexOf('done') > ids.indexOf('statsfigures')); })()",
-      note = "the acceptance first, then the views of the statistics in their order (the history where the engine keeps"
-        .. " the series), the finished tasks after them",
-    },
-    {
-      expect = "document.querySelectorAll('" .. POPUP .. " [role=group]').length >= 1",
-      note = "the statistics stand in a section with a heading",
+        .. ids_of(POPUP .. " [role=menuitemradio]")
+        .. "; return ids[0] === 'abnahme'"
+        .. " && ids.filter((v) => v.startsWith('stats')).join(',') === 'stats'"
+        .. " && (ids.indexOf('done') === -1 || ids.indexOf('done') > ids.indexOf('stats')); })()",
+      note = "the acceptance first, then the statistics as one entry, the finished tasks after it",
     },
     {
       expect = "document.querySelector('"
         .. POPUP
-        .. ' [role=menuitemradio][href*="view=statsareas"]\')'
+        .. ' [role=menuitemradio][href$="view=stats"]\')'
         .. "?.getAttribute('aria-checked') === 'true'",
-      note = "the areas, checked",
+      note = "the entry of the statistics, checked while one of its views is shown",
     },
     { shot = "tab-open" },
+    { press = "Escape", note = "the menu closed" },
+    { wait = "document.querySelector('" .. POPUP .. "') === null", timeout = 5000 },
     {
-      click = POPUP .. ' [role=menuitemradio][href*="view=statsfigures"]',
-      note = "the figures chosen",
+      expect = "(() => { const ids = "
+        .. ids_of(INNER)
+        .. "; return ids.join(',') === ['stats', 'statsareas', 'statshistory', 'statsfigures'].filter((v) => v !== 'statshistory' || ids.includes(v)).join(','); })()",
+      note = "the views as inner tabs of the page in their order (the history where the engine keeps the series)",
     },
+    {
+      expect = "document.querySelector('"
+        .. INNER
+        .. "[aria-current=page]')"
+        .. "?.getAttribute('href').endsWith('view=statsareas') === true",
+      note = "the areas, marked as the one shown",
+    },
+    { click = INNER .. '[href*="view=statsfigures"]', note = "the figures chosen" },
     { wait = CARDS .. " === 'figures'", timeout = 5000, note = "the figures alone" },
     { shot = "figures" },
-    { click = TRIGGER, note = "the tab opened again" },
-    { wait = "document.querySelector('" .. POPUP .. "') !== null", timeout = 5000 },
-    { click = POPUP .. ' [role=menuitemradio][href$="view=stats"]', note = "the overview chosen" },
+    { click = INNER .. '[href$="view=stats"]', note = "the overview chosen" },
     {
       wait = "['chart', 'figures', 'table'].every((c) => document.querySelector(`.stats [data-card=\"${c}\"]`) !== null)",
       timeout = 5000,
@@ -89,8 +95,9 @@ return {
     { shot = "overview" },
   },
   judge = {
-    "the heading Statistics in the tab Check reads as a section between the acceptance and the finished tasks",
-    "the heading of the page names the family and the view (Statistics: Areas) and the tab says the same",
+    "the statistics are one entry of the tab Check between the acceptance and the finished tasks",
+    "the inner tabs stand over the page and show which one is open",
+    "the heading of the page names the family and the view (Statistics: Areas) and the inner tab says the same",
     "each view shows only its cards, the filter bar on top stays the same between them",
   },
 }
