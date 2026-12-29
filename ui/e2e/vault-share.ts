@@ -13,8 +13,9 @@ import { join } from 'node:path';
 
 /** Where a task can land: open tasks of every area, and those a test finished. And the saved views: a test that stops
  *  before it deletes its view would leave it chosen for the next (app.spec "a task moved between the groups of a view"
- *  broke off on the runner, and the board test after it found the view). */
-const TASK_DIRS = [join('ROADMAP', 'tasks'), join('Backlog', 'TASKS'), join('ROADMAP', 'views')];
+ *  broke off on the runner, and the board test after it found the view). And the milestones: the engine makes one when a
+ *  test finishes a plan, and the timeline of a later test then draws it on the day of that test's own. */
+const TASK_DIRS = [join('ROADMAP', 'tasks'), join('Backlog', 'TASKS'), join('ROADMAP', 'views'), join('ROADMAP', 'milestones')];
 
 /** The path of every task (a file, or the folder of a folder task) and every saved view in the vault right now. */
 export function vaultTasks(vault: string): Set<string> {
