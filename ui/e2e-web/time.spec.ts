@@ -5,6 +5,7 @@
 import { expect, isMachineFault, test } from './load-guard';
 import type { Page } from '@playwright/test';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
 function today(): string {
@@ -13,8 +14,7 @@ function today(): string {
 }
 
 async function calendar(page: Page): Promise<void> {
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
+  await goTo(page, 'Time');
   await expect(page.locator('[data-calendar-time]')).toBeVisible({ timeout: 30_000 });
 }
 

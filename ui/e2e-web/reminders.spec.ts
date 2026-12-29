@@ -2,7 +2,7 @@
 // due day alone were missing there without a word. They stand under "Due" now, and what is finished is read by the
 // engine in the page when its part is opened. Listing only: sending needs a hub. The titles are invented.
 
-import { chooseFromMenu } from '../e2e/menu';
+import { goTo } from '../e2e/menu';
 import { expect, isMachineFault, test } from './load-guard';
 import { openVault, vaultFiles, violations, watchPage } from './page';
 
@@ -21,7 +21,7 @@ test('the reminders show what is due without one, and what is finished only once
     'lib.nvim/ROADMAP/tasks/web-remind-due.md': front('Web remind due only', 'open', [`due: ${today()}`]),
     [`lib.nvim/Backlog/TASKS/${today()}_web-remind-done.md`]: front('Web remind finished one', 'done', [`due: ${today()}`]),
   });
-  await chooseFromMenu(page, 'Office', 'Reminders');
+  await goTo(page, 'Reminders');
   await expect(page.locator('[data-reminder="lib.nvim/web-remind-both"]')).toBeVisible({ timeout: 30_000 });
   const due = page.locator('[data-due-tasks]');
   await expect(due.locator('[data-due-task="lib.nvim/web-remind-due"] [data-due]')).toHaveText('today');

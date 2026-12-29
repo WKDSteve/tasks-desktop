@@ -7,6 +7,7 @@
 import { expect, isMachineFault, test } from './load-guard';
 import type { Page } from '@playwright/test';
 import { openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
 function today(): string {
@@ -30,8 +31,7 @@ async function look(page: Page): Promise<void> {
 }
 
 async function week(page: Page): Promise<void> {
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
+  await goTo(page, 'Time');
   await expect(page.locator('[data-calendar-time]')).toBeVisible({ timeout: 30_000 });
   await page.locator('select').filter({ has: page.locator('option[value="week"]') }).first().selectOption('week');
   await expect(page.locator('[data-timegrid="week"]')).toBeVisible({ timeout: 30_000 });

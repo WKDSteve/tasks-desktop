@@ -10,7 +10,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expectAccessible } from '../e2e/a11y';
 import { HOSTILE } from '../e2e/hub';
 import { closeFloat, editOnDisk, openVault, vaultFiles, violations, watchPage, type Watch } from './page';
-import { chooseFromMenu } from '../e2e/menu';
+import { goTo } from '../e2e/menu';
 import { setOption } from '../e2e/options';
 
 test.use({ locale: 'en-US' });
@@ -56,13 +56,13 @@ async function reopen(page: Page): Promise<void> {
   await page.getByRole('menubar').waitFor({ timeout: 30_000 });
 }
 
-async function chooseView(page: Page, menu: string, item: string): Promise<void> {
+async function chooseView(page: Page, item: string): Promise<void> {
   await closeFloat(page);
-  await chooseFromMenu(page, menu, item);
+  await goTo(page, item);
 }
 
 async function showList(page: Page): Promise<void> {
-  await chooseView(page, 'View', 'List');
+  await chooseView(page, 'List');
   await expect(page.locator('button.row').first()).toBeVisible();
 }
 
@@ -320,7 +320,7 @@ test('filters: a choice of several areas says how they combine and does not move
 
 test('the plan view: the stages, the graph with an arrow for each dependency, the keys walk the tasks, and the choice stays over a reload', async ({ page }) => {
   const seen = await start(page);
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   await expect(page.getByRole('region', { name: 'Stages' })).toBeVisible();
   const choice = page.getByRole('group', { name: 'Show the plan as' });
   await choice.getByRole('button', { name: 'Graph' }).click();
@@ -356,7 +356,7 @@ test('the plan view: the stages, the graph with an arrow for each dependency, th
 
   // The choice stays over a reload.
   await reopen(page);
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   await expect(page.getByRole('region', { name: 'The plan as a graph' })).toBeVisible();
   await expectQuiet(page, seen);
 });
@@ -409,7 +409,7 @@ test('the check runs as a job in the engine and its findings reach the list and 
 
 test('the board shows the columns of the statuses with the tasks of the vault', async ({ page }) => {
   const seen = await start(page);
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   const board = page.getByRole('group', { name: 'Board' });
   await expect(board).toBeVisible();
   await expect(board.locator('.card', { hasText: 'lib.nvim/alpha' }).first()).toBeVisible();
@@ -434,11 +434,11 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.locator('aside.detail .prose table')).toBeVisible();
     await expectAccessible(page, `a wide table (${scheme})`);
 
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     await expect(page.getByRole('region', { name: 'Stages' })).toBeVisible();
     await expectAccessible(page, `the plan (${scheme})`);
 
-    await chooseView(page, 'View', 'Board');
+    await chooseView(page, 'Board');
     await expect(page.getByRole('group', { name: 'Board' })).toBeVisible();
     await expectAccessible(page, `the board (${scheme})`);
     await page.keyboard.press('Control+k');
@@ -452,14 +452,13 @@ for (const scheme of ['light', 'dark'] as const) {
 test('the German page has no violations either, and the name of the app stays', async ({ page }) => {
   const seen = await start(page);
   await setOption(page, 'lang', 'Deutsch');
-  await expect(page.getByRole('menuitem', { name: 'Ansicht' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Optionen' })).toBeVisible();
   await expect(page.locator('.kit-brand')).toHaveAttribute('aria-label', 'Tasks');
   // The icons are in the file: the bar and the tab name a data: URL, and the policy lets it through.
   await expect.poll(() => page.locator('.kit-brand img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
   await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', /^data:image\/svg\+xml/);
-  await expect(page.getByRole('menubar').getByRole('menuitem')).toHaveText(['Arbeit', 'Projekt', /^\W*Ansicht$/, 'Planen', 'Prüfen', 'Office', 'Listen', 'Dokumente', 'Lernpläne', 'Optionen', 'Hilfe']);
-  await page.getByRole('menuitem', { name: /^Ansicht(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Liste', exact: true }).click();
+  await expect(page.getByRole('menubar').getByRole('menuitem')).toHaveText(['Arbeit', 'Projekt', 'Optionen', 'Hilfe']);
+  await goTo(page, 'Liste');
   await expect(page.locator('button.row').first()).toBeVisible();
   await expectAccessible(page, 'the German list');
   await expectQuiet(page, seen);

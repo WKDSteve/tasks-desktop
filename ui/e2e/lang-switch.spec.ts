@@ -69,8 +69,8 @@ async function closeDialog(page: Page, name: string): Promise<void> {
 const keysSeen = (page: Page): Promise<string[]> =>
   page.evaluate(() => [...(window as unknown as { __keysSeen: Set<string> }).__keysSeen]);
 
-const ENGLISH = ['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Documents', 'Learning plans', 'Options', 'Help'];
-const GERMAN = ['Arbeit', 'Projekt', /^\W*Ansicht$/, 'Planen', 'Prüfen', 'Office', 'Listen', 'Dokumente', 'Lernpläne', 'Optionen', 'Hilfe'];
+const ENGLISH = ['Work', 'Project', 'Options', 'Help'];
+const GERMAN = ['Arbeit', 'Projekt', 'Optionen', 'Hilfe'];
 
 test('switching the language and starting again in it never shows a key, in the list and in a dialog', async ({ page }) => {
   expect(KEYS.length).toBeGreaterThan(500);
@@ -134,14 +134,14 @@ test('the explanations come after the first paint: before them no popup, no key 
   await expect(bar).toHaveText(ENGLISH);
   await expect(page.locator('button.row').first()).toBeVisible();
   await expect.poll(() => asked).toBe(1);
-  // the trigger of View has its hint only from the later chunk: empty until then, and no popup on hover
-  const view = page.locator('button.mb-trigger[data-for="view"]');
-  expect((await view.getAttribute('data-hint')) ?? '').toBe('');
+  // the menu Project has its hint only from the later chunk: empty until then, and no popup on hover
+  const project = page.locator('button.mb-trigger[data-for="project"]');
+  expect((await project.getAttribute('data-hint')) ?? '').toBe('');
   await expectAccessible(page, 'before the explanations');
   release();
-  await expect(view).toHaveAttribute('data-hint', /.{20,}/);
-  await view.hover();
-  await expect(page.locator('#hint-tip')).toContainText(/view/i);
+  await expect(project).toHaveAttribute('data-hint', /.{20,}/);
+  await project.hover();
+  await expect(page.locator('#hint-tip')).toContainText(/vault/i);
   await expectAccessible(page, 'with the explanations');
   expect(await keysSeen(page)).toEqual([]);
 });
@@ -156,9 +156,6 @@ const VIEWS: readonly View[] = [
   'learnnext', 'learnstats', 'learntime', 'learnnotes', 'reports', 'references',
 ];
 const VIEW_BATCH = 6;
-// The tab of the open view carries a mark before its name (`●Plan`): any name of the bar may have one here.
-const marked = (names: readonly (string | RegExp)[]): (string | RegExp)[] =>
-  names.map((n) => (typeof n === 'string' ? new RegExp(`^\\W*${n}$`) : n));
 const VIEW_WORDS = (lang: string) => new RegExp(`/assets/i18n-views-${lang}-[^/]+\\.js$`);
 // What `Lazy` drew under the heading of `App` (`main h1`): the elements after it but a notice that a chunk failed. The
 // context menu there is drawn only while it is open.
@@ -194,7 +191,7 @@ for (const lang of ['en', 'de'] as const) {
       for (const view of views) {
         await page.goto('about:blank');
         await page.goto(`/#view=${view}`);
-        await expect(bar).toHaveText(marked(lang === 'de' ? GERMAN : ENGLISH));
+        await expect(bar).toHaveText(lang === 'de' ? GERMAN : ENGLISH);
         // The view is drawn under the heading of the page, once its words came, and no chunk failed.
         await expect(page.locator('main h1').first()).not.toBeEmpty();
         await expect.poll(() => asked, view).toBeGreaterThan(0);

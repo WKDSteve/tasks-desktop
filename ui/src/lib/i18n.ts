@@ -11,6 +11,7 @@
 // come the same way, one language a chunk (`appkit-ui/kit-words-*`), together with the page's.
 
 import { ago as kitAgo, formatNumber as kitFormatNumber, hintOf as kitHintOf, labelOf as kitLabelOf, lookup, pickLang, type KitKey } from 'appkit-ui/i18n';
+import { shellTexts, type ShellKey } from 'appkit-ui/shell';
 
 export type Lang = 'de' | 'en';
 
@@ -23,7 +24,7 @@ export type ViewKey = keyof typeof import('./i18n-views-en').default;
 /** A key of the page's own words. */
 export type PageKey = MainKey | HintKey | ViewKey;
 /** A key of the page's words or of the kit's (`kit.ago.minutes`), which the kit's parts look up in the same table. */
-export type Key = PageKey | KitKey;
+export type Key = PageKey | KitKey | ShellKey;
 
 /** The page's words of one language that its first chunk has (no explanations). */
 export type PageWords = Readonly<Record<MainKey, string>>;
@@ -73,7 +74,7 @@ export function isLoaded(lang: Lang): boolean {
  * chunk of its own, and the start would be made of dozens of small files).
  */
 export function provideLang(lang: Lang, words: PageWords, kit: KitWords): void {
-  loaded[lang] = { ...kit, ...hintWords[lang], ...viewWords[lang], ...words };
+  loaded[lang] = { ...kit, ...shellTexts[lang], ...hintWords[lang], ...viewWords[lang], ...words };
 }
 
 /** Hand the explanations of a language over (`loadHints`, and the tests). */

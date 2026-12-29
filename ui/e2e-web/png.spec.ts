@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, isMachineFault, test } from './load-guard';
 import { openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 test.use({ locale: 'en-US' });
 
@@ -11,8 +12,7 @@ const classes = JSON.stringify({ schema: 1, areas: { 'lib.nvim': { class: 'inter
 test('the view is saved as a PNG without the private areas, and the rules of the page hold', async ({ page }) => {
   const seen = await watchPage(page);
   await openVault(page, { ...vaultFiles(), 'areas.json': classes });
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'List', exact: true }).click();
+  await goTo(page, 'List');
   const rows = page.locator('button.row');
   await expect(rows.first()).toBeVisible();
   const shown = await rows.count();

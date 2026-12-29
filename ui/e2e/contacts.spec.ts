@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
-import { menuTab } from './menu';
+import { goToArea, menuTab, viewTab } from './menu';
 import { removeFile } from './hub';
 
 // The contacts against the real hub and engine: the view in the tab Office with its search and filters, the page with
@@ -53,13 +53,16 @@ async function statusText(page: Page): Promise<string> {
   return (await page.locator('[role="status"], [role="alert"]').allTextContents()).join(' | ');
 }
 
-test('Office: People holds Contacts and Create holds New contact', async ({ page }) => {
+test('Contacts: a tab of Office, New contact in the menu Work and at the end of the tabs', async ({ page }) => {
   await pair(page, '/#view=list');
-  await menuTab(page, 'Office').click();
-  const menu = page.getByRole('menu', { name: /^Office/ });
-  await expect(menu.getByRole('group', { name: 'People' })).toBeVisible();
-  await expect(menu.getByRole('menuitemradio', { name: 'Contacts' })).toHaveAttribute('href', /#view=contacts/);
-  await expect(menu.getByRole('menuitem', { name: 'New contact ...' })).toBeVisible();
+  await menuTab(page, 'Work').click();
+  await expect(page.getByRole('menu', { name: 'Work' }).getByRole('menuitem', { name: 'New contact ...' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await goToArea(page, 'office');
+  await expect(viewTab(page, 'Contacts')).toHaveAttribute('href', /#view=contacts/);
+  await viewTab(page, 'Contacts').click();
+  await page.locator('[data-new-here="contacts"]').click();
+  await expect(page.getByRole('dialog', { name: 'New contact' })).toBeVisible();
 });
 
 test('Contacts: the list shows what a person is, searches, filters and opens the page with its links', async ({ page }) => {
@@ -132,7 +135,7 @@ test('Contacts: n and the menu make a contact; the page opens, the status names 
 
 test('Contacts: Esc does not throw a changed form away; an untouched form closes', async ({ page }) => {
   await pair(page, '/#view=contacts');
-  await menuTab(page, 'Office').click();
+  await menuTab(page, 'Work').click();
   await page.getByRole('menuitem', { name: 'New contact ...' }).click();
   const form = page.getByRole('dialog', { name: 'New contact' });
   await expect(form).toBeVisible();
@@ -149,7 +152,7 @@ test('Contacts: Esc does not throw a changed form away; an untouched form closes
   // nothing was written
   expect(existsSync(join(dir(), 'e2e-typed.md'))).toBe(false);
   // an untouched form closes at once
-  await menuTab(page, 'Office').click();
+  await menuTab(page, 'Work').click();
   await page.getByRole('menuitem', { name: 'New contact ...' }).click();
   await expect(form).toBeVisible();
   await page.keyboard.press('Escape');

@@ -3,13 +3,13 @@
 
 import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 test('a line says what it does, then begins an entry and ends the running one on the disk; Undo gives both back', async ({ page }) => {
   const seen = await watchPage(page);
   await page.clock.setFixedTime(new Date(2026, 10, 20, 12, 7));
   await openVault(page, vaultFiles());
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Worktime|Arbeitszeit)$/ }).click();
+  await goTo(page, 'Worktime');
   const quick = page.locator('[data-worktime-quick]');
   const text = quick.locator('[data-worktime-quick-text]');
   const said = quick.locator('[data-worktime-quick-said]');

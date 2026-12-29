@@ -656,7 +656,6 @@
       </label>
     {/if}
     <span class="tools">
-      <button type="button" data-lists-new data-hint={t('lists.new.hint')} disabled={!canWrite} onclick={() => openForm('new')}>{t('lists.new')}</button>
       {#if currentList}
         <button type="button" data-lists-rename data-hint={t('lists.rename.hint')} disabled={!canWrite} onclick={() => openForm('rename')}
           >{t('lists.rename')}</button

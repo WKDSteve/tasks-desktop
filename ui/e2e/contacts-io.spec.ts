@@ -4,7 +4,6 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
-import { menuTab } from './menu';
 import { removeFile } from './hub';
 
 // The import and the export of contacts against the real hub and engine, with the example files of the engine
@@ -53,10 +52,13 @@ async function pair(page: Page, path: string): Promise<string[]> {
   return problems;
 }
 
+/** Import and export stand behind the button beside the tabs. */
+const openFiles = (page: Page): Promise<void> => page.locator('[data-pop="contacts-files"] > button').click();
+
 test('Contacts: a vCard is a trial run first, imported on confirm, and a second import makes only duplicates', async ({ page }) => {
   const problems = await pair(page, '/#view=contacts');
-  await menuTab(page, 'Office').click();
-  await page.getByRole('menuitem', { name: 'Import contacts ...' }).click();
+  await openFiles(page);
+  await page.locator('[data-contacts-import]').click();
   const dialog = page.getByRole('dialog', { name: 'Import contacts' });
   await expect(dialog).toBeVisible();
   await dialog.locator('[data-io-area]').selectOption('lib.nvim');
@@ -81,6 +83,7 @@ test('Contacts: a vCard is a trial run first, imported on confirm, and a second 
 
   // again: both are duplicates, named by the holder, none is made or overwritten
   const before = made().map((f) => readFileSync(join(dir(), f), 'utf8'));
+  await openFiles(page);
   await page.locator('[data-contacts-import]').click();
   await dialog.locator('[data-io-area]').selectOption('lib.nvim');
   await dialog.locator('[data-io-file]').setInputFiles(fixture('outlook-v3.vcf'));
@@ -94,6 +97,7 @@ test('Contacts: a vCard is a trial run first, imported on confirm, and a second 
 test('Contacts: the export of an area as CSV saves a file, a phone that starts with + is text for a spreadsheet', async ({ page }) => {
   const problems = await pair(page, '/#view=contacts');
   // the contacts to export: the example file, imported for real through the dialog
+  await openFiles(page);
   await page.locator('[data-contacts-import]').click();
   const importing = page.getByRole('dialog', { name: 'Import contacts' });
   await importing.locator('[data-io-area]').selectOption('lib.nvim');
@@ -105,6 +109,7 @@ test('Contacts: the export of an area as CSV saves a file, a phone that starts w
   mkdirSync(dir(), { recursive: true });
   writeFileSync(join(dir(), `${BROKEN}.md`), '---\nname: E2e Broken Mail\nemails: [broken@@example]\n---\n\nBroken.\n');
 
+  await openFiles(page);
   await page.locator('[data-contacts-export]').click();
   const dialog = page.getByRole('dialog', { name: 'Export contacts' });
   await dialog.locator('[data-io-format="csv"]').check();

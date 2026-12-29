@@ -645,7 +645,9 @@ describe('the tab Lists', () => {
   it('says an empty name of a new or renamed list at the field, takes the focus there and writes nothing', async () => {
     const { m, root } = await boot();
     for (const kind of ['new', 'rename'] as const) {
-      root.querySelector<HTMLButtonElement>(`[data-lists-${kind}]`)!.click();
+      // a new list is asked for outside the view (beside the tabs, the menu)
+      if (kind === 'new') m.app.askNewChecklist();
+      else root.querySelector<HTMLButtonElement>('[data-lists-rename]')!.click();
       await settle();
       const form = root.querySelector<HTMLFormElement>(`[data-lists-form="${kind}"]`)!;
       const input = form.querySelector<HTMLInputElement>('input')!;

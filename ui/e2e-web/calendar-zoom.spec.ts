@@ -6,6 +6,7 @@
 import { expect, isMachineFault, test } from './load-guard';
 import type { Locator, Page } from '@playwright/test';
 import { openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
 function today(): string {
@@ -27,8 +28,7 @@ async function grid(page: Page, view: 'week' | 'day'): Promise<Locator> {
   const [y, m, d] = today().split('-').map(Number) as [number, number, number];
   await page.clock.setFixedTime(new Date(y, m - 1, d, 3, 0));
   await openVault(page, { ...vaultFiles(), ...FILES });
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
+  await goTo(page, 'Time');
   await page.locator('select').filter({ has: page.locator(`option[value="${view}"]`) }).first().selectOption(view);
   const g = page.locator(`[data-timegrid="${view}"]`);
   await expect(g.locator('[data-meeting="lib.nvim/zoom-z002"]')).toBeAttached({ timeout: 30_000 });

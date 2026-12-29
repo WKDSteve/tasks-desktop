@@ -4,14 +4,14 @@
 
 import { expect, test } from './load-guard';
 import { disk, openVault, vaultFiles, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 test('a list in the page: a line with a #tag, a pasted picture, the entry made a task with it', async ({ page }) => {
   await watchPage(page);
   await openVault(page, vaultFiles());
-  await page.getByRole('menuitem', { name: /^(Lists|Listen)(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Lists|Listen)$/ }).click();
+  await goTo(page, 'Lists');
 
   const line = page.locator('[data-lists-line]');
   await line.fill('Web list #webtag');

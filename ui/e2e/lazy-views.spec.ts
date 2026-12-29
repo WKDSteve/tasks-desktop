@@ -117,7 +117,7 @@ test('the board, the views and the inbox come without flicker: fetched while idl
   await chord(page, 'b');
   await expect(page.getByRole('group', { name: 'Board' })).toBeVisible();
   await chord(page, 'v');
-  await expect(page.locator('main h1')).toHaveText('Views');
+  await expect(page.locator('main h1')).toHaveText('Saved views');
   await expect(page.getByRole('group', { name: 'Saved views' })).toBeVisible();
   await chord(page, 'i');
   await expect(page.locator('main h1')).toHaveText('Inbox');

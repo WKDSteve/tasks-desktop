@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, isMachineFault, test } from './load-guard';
 import { closeFloat, fakePicker, pageUrl, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 test('the file opens from disk, starts its engine and asks for a folder, without a request', async ({ page }) => {
   const seen = await watchPage(page);
@@ -89,8 +90,7 @@ test('the search finds a word only the text holds, and the page names the web mo
   await page.getByRole('button', { name: /Choose folder|Ordner wählen/ }).click();
   await expect(page.getByText('Eta tests').first()).toBeVisible({ timeout: 30_000 });
 
-  await page.getByRole('menuitem', { name: /^(View|Ansicht)(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(List|Liste)$/ }).click();
+  await goTo(page, 'List');
   await page.getByRole('searchbox').first().fill('QuokkaBody');
   const hit = page.locator('button.hit', { hasText: 'cascade.nvim/web-search-e2e' });
   await expect(hit).toBeVisible({ timeout: 15_000 });

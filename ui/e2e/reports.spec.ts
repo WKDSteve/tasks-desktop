@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
-import { menuTab } from './menu';
+import { goToArea, viewTab, viewTabs } from './menu';
 import { removeFile, rulesVault } from './hub';
 
 // The tab Documents against the real hub and engine: the reports of the vault and its reference works in their views,
@@ -66,13 +66,12 @@ async function pair(page: Page, path: string): Promise<string[]> {
   return problems;
 }
 
-test('Documents: the tab holds Reports and Reference works, each a link to its view', async ({ page }) => {
+test('Documents: an area with Reports, Reference works and the page Look up, each tab a link to its view', async ({ page }) => {
   const problems = await pair(page, '/#view=list');
-  await menuTab(page, 'Documents').click();
-  const menu = page.getByRole('menu', { name: /^Documents/ });
-  await expect(menu.getByRole('menuitemradio')).toHaveText(['Reports', 'Reference works']);
-  await expect(menu.getByRole('menuitemradio', { name: 'Reports' })).toHaveAttribute('href', /#view=reports/);
-  await menu.getByRole('menuitemradio', { name: 'Reference works' }).click();
+  await goToArea(page, 'documents');
+  await expect(viewTabs(page).getByRole('tab')).toHaveText(['Reports', 'Reference works', 'Look up']);
+  await expect(viewTab(page, 'Reports')).toHaveAttribute('href', /#view=reports/);
+  await viewTab(page, 'Reference works').click();
   await expect(page).toHaveURL(/#view=references/);
   expect(problems).toEqual([]);
 });

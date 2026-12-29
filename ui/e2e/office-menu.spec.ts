@@ -4,11 +4,11 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
-import { menuTab } from './menu';
+import { goTo, goToArea, menuTab, railItem, viewTab, viewTabs } from './menu';
 import { removeFile } from './hub';
 
-// The tab Office of the menu bar against the real hub and engine: Dates (Meetings, Calendar, Timeline), Remind
-// (Reminders) and Create (New meeting), the views gone from View, the list of the meetings and its filters.
+// The area Office of the rail against the real hub and engine: its tabs, the button that makes what its tab shows, the
+// same in the menu Work, the list of the meetings and its filters.
 
 test.use({ locale: 'en-US' });
 
@@ -27,35 +27,47 @@ async function pair(page: Page, path: string): Promise<string[]> {
   return problems;
 }
 
-test('Office: sections, the views with their links, the dot, and nothing of it left in View', async ({ page }) => {
+test('Office: its tabs with their links, the button of each tab, and nothing of it left among the tasks', async ({ page }) => {
   const problems = await pair(page, '/#view=list');
-  await menuTab(page, 'Office').click();
-  const menu = page.getByRole('menu', { name: /^Office/ });
-  for (const group of ['Dates', 'Remind', 'People', 'Create']) await expect(menu.getByRole('group', { name: group })).toBeVisible();
-  await expect(menu.getByRole('menuitemradio').locator('.mb-text')).toHaveText(['Meetings', 'Time', 'Worktime', 'Reminders', 'Contacts']);
-  await expect(menu.getByRole('menuitemradio', { name: 'Time', exact: true })).toHaveAttribute('href', /#view=calendar/);
-  await expect(menu.getByRole('menuitem', { name: 'New meeting ...' })).toBeVisible();
-  await menu.getByRole('menuitemradio', { name: 'Time', exact: true }).click();
+  await expect(viewTab(page, 'Meetings')).toHaveCount(0);
+  await goToArea(page, 'office');
+  const tabs = viewTabs(page).getByRole('tab');
+  await expect(tabs).toHaveText(['Time', 'Meetings', 'Worktime', 'Reminders', 'Contacts']);
+  await expect(viewTab(page, 'Time')).toHaveAttribute('href', /#view=calendar/);
   await expect(page).toHaveURL(/#view=calendar/);
-  await expect(menuTab(page, 'Office')).toHaveAccessibleName('Office, current: Time: Calendar');
-  await expect(menuTab(page, 'View')).toHaveAccessibleName('View');
-
-  await menuTab(page, 'View').click();
-  const view = page.getByRole('menu', { name: /^View/ });
-  await expect(view.getByRole('menuitem', { name: /^Time/ })).toHaveCount(0);
-  await expect(view.getByRole('menuitemradio', { name: 'Time', exact: true })).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await menuTab(page, 'Project').click();
-  await expect(page.getByRole('menu', { name: /^Project/ }).getByRole('menuitem', { name: 'New meeting ...' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Time: Calendar');
+  await expect(railItem(page, 'office')).toHaveAttribute('aria-current', 'page');
+  // What a tab makes stands at the end of the strip; Worktime has its own "New entry", a reminder is made on a task.
+  const make = page.locator('[data-new-here]');
+  for (const [tab, label] of [
+    ['Time', 'New meeting'],
+    ['Meetings', 'New meeting'],
+    ['Worktime', null],
+    ['Reminders', null],
+    ['Contacts', 'New contact'],
+  ] as const) {
+    await viewTab(page, tab).click();
+    await expect(viewTab(page, tab)).toHaveAttribute('aria-selected', 'true');
+    if (label === null) await expect(make).toHaveCount(0);
+    else await expect(make).toContainText(label);
+  }
   expect(problems).toEqual([]);
 });
 
-test('Office: the New meeting entry opens the form of a meeting', async ({ page }) => {
+test('New meeting: the entry of the menu Work and the button of the tab open the form of a meeting', async ({ page }) => {
   await pair(page, '/#view=list');
-  await menuTab(page, 'Office').click();
+  const form = page.getByRole('dialog', { name: 'New meeting' });
+  await menuTab(page, 'Work').click();
   await page.getByRole('menuitem', { name: 'New meeting ...' }).click();
-  await expect(page.getByRole('dialog', { name: 'New meeting' })).toBeVisible();
+  await expect(form).toBeVisible();
+  // The focus is on the explanation beside the title: the first Escape takes its popup away, the next closes the form.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(form).toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+  await goTo(page, 'Meetings');
+  await page.locator('[data-new-here="meetings"]').click();
+  await expect(form).toBeVisible();
 });
 
 /** A day `offset` days from today on the wall of this machine, `YYYY-MM-DD`. */

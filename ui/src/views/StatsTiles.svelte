@@ -370,6 +370,10 @@
     color: var(--muted);
     font-size: 0.85em;
   }
+  /* The button of the history stands in the lower corner: the last line of the number ends before it. */
+  .tile:has(> .trend) .sub {
+    padding-right: 1.1rem;
+  }
   .figure .n {
     font-size: 1.6em;
     font-variant-numeric: tabular-nums;

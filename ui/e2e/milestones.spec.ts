@@ -162,6 +162,8 @@ function threeDays(): string[] {
 test('the milestones stand on their days in the timeline, the state as a shape and in words; close ones stand as one', async ({ page }) => {
   const files = threeDays();
   try {
+    // Room for a mark per day in the week, beside the rail.
+    await page.setViewportSize({ width: 1440, height: 800 });
     const problems = await pair(page, '/#view=timeline');
     const shots = process.env['W16_SHOTS'];
     const lane = page.locator('[data-timeline-milestones]');

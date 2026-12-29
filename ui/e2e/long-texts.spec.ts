@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
 import { removeFile } from './hub';
-import { chooseFromMenu } from './menu';
+import { goTo } from './menu';
 
 // Long texts and empty lists in the layout (task tasks-desktop/abnahme-lange-texte-und-leerzustaende-im-layout): a task
 // whose title is 300 characters without a space and whose text holds a path of 200 characters. In the list, the board,
@@ -67,22 +67,22 @@ test('a title of 300 characters and a path of 200 without a space stay in their 
   );
   try {
     await pair(page, '/');
-    await chooseFromMenu(page, 'View', 'List');
+    await goTo(page, 'List');
     const search = page.getByRole('searchbox', { name: /search/i }).first();
     await search.fill(SLUG);
     await fits(page, TITLE, 'list');
 
-    await chooseFromMenu(page, 'View', 'Board');
+    await goTo(page, 'Board');
     await fits(page, TITLE, 'board');
 
-    await chooseFromMenu(page, 'View', 'List');
+    await goTo(page, 'List');
     await page.getByText(TITLE.slice(0, 30)).first().click();
     await expect(page.getByText(PATH.slice(0, 30)).first()).toBeVisible();
     await fits(page, TITLE, 'detail: the title');
     await fits(page, PATH, 'detail: the path');
     await page.keyboard.press('Escape');
 
-    await chooseFromMenu(page, 'View', 'Repos');
+    await goTo(page, 'Repos');
     await noSideways(page, 'repos');
     await page.goto('/#view=stats');
     await expect(page.getByRole('table', { name: 'The numbers per area' })).toBeVisible();
@@ -90,14 +90,14 @@ test('a title of 300 characters and a path of 200 without a space stay in their 
 
     // Empty: a search that matches nothing.
     await page.goto('/');
-    await chooseFromMenu(page, 'View', 'List');
+    await goTo(page, 'List');
     await page
       .getByRole('searchbox', { name: /search/i })
       .first()
       .fill('zz-lt-e2e-nothing-matches');
     await expect(page.getByText('No task matches.')).toBeVisible();
     await noSideways(page, 'empty list');
-    await chooseFromMenu(page, 'View', 'Board');
+    await goTo(page, 'Board');
     await expect(page.getByText('Nothing here').first()).toBeVisible();
     await noSideways(page, 'empty board');
   } finally {

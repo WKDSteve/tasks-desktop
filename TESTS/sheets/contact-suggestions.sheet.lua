@@ -84,12 +84,12 @@ return {
 
     -- the form: the names offered, one contact fills, two do not
     {
-      wait = "document.querySelector('section.meetings [data-meetings-new]')?.disabled === false",
+      wait = "document.querySelector('[data-new-here=meetings]')?.disabled === false && document.querySelector('section.meetings header button') !== null",
       timeout = 20000,
       note = "the view of the meetings, a new one can be made (the meetings of the vault are older than its past part)",
     },
     -- the key belongs to the view: the focus in it, as after a click into the list
-    { focus = "section.meetings [data-meetings-new]" },
+    { focus = "section.meetings header button" },
     { press = "n", note = "n: a new meeting" },
     {
       wait = "document.querySelector('" .. FORM .. "') !== null",

@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './load-guard';
 import { openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 /** A `showDirectoryPicker` that hands out a folder of Markdown files (name -> text): read only, in the page's own memory. */
 async function fakeFolder(page: Page): Promise<void> {
@@ -40,8 +41,7 @@ test('Look up: the commands of the engine, a search, a command copied, a documen
     });
   });
   await openVault(page, vaultFiles());
-  await page.getByRole('menuitem', { name: 'Help', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Look up', exact: true }).click();
+  await goTo(page, 'Look up');
   await expect(page.locator('[data-lookup-item="commands:claim"]')).toBeVisible({ timeout: 30_000 });
 
   await page.locator('[data-lookup-search]').fill('claim');
@@ -65,8 +65,7 @@ test('Look up: the commands of the engine, a search, a command copied, a documen
 test('Look up: a folder chosen at run time is searched with the rest and leaves nothing in the page', async ({ page }) => {
   const seen = await watchPage(page);
   await openVault(page, vaultFiles());
-  await page.getByRole('menuitem', { name: 'Help', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Look up', exact: true }).click();
+  await goTo(page, 'Look up');
   await expect(page.locator('[data-lookup-item]').first()).toBeVisible({ timeout: 30_000 });
   await fakeFolder(page);
   await page.locator('[data-lookup-folder-choose]').click();

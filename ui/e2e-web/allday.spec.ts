@@ -5,6 +5,7 @@
 
 import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 function today(): string {
   const d = new Date();
@@ -15,8 +16,7 @@ test('a double click on the row of whole days makes an all-day meeting, and the 
   const seen = await watchPage(page);
   await page.setViewportSize({ width: 1400, height: 900 });
   await openVault(page, vaultFiles());
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
+  await goTo(page, 'Time');
   await page.locator('select').filter({ has: page.locator('option[value="week"]') }).first().selectOption('week');
   const row = page.locator(`[data-timegrid="week"] ul[data-allday="${today()}"]`);
   await expect(row).toBeVisible({ timeout: 30_000 });
@@ -39,8 +39,7 @@ test('a double click on the row of whole days makes an all-day meeting, and the 
 test('a double click on the row of whole days in the plan of a day makes an all-day calendar entry', async ({ page }) => {
   const seen = await watchPage(page);
   await openVault(page, vaultFiles());
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Worktime|Arbeitszeit)$/ }).click();
+  await goTo(page, 'Worktime');
   await page.locator(`td[data-day="${today()}"]`).click();
   const row = page.locator(`[data-worktime-plan="${today()}"] ul[data-allday="${today()}"]`);
   await expect(row).toBeVisible({ timeout: 30_000 });

@@ -6,12 +6,12 @@ import { expect, isMachineFault, test } from './load-guard';
 import type { Page } from '@playwright/test';
 import { expectAccessible } from '../e2e/a11y';
 import { disk, fakePicker, openVault, pageUrl, vaultFiles, violations, watchPage } from './page';
+import { goTo, railItem } from '../e2e/menu';
 
 test.use({ locale: 'en-US' });
 
 async function showList(page: Page): Promise<void> {
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'List', exact: true }).click();
+  await goTo(page, 'List');
   await expect(page.locator('button.row').first()).toBeVisible();
 }
 
@@ -159,8 +159,7 @@ test('Enter in the summary writes it and keeps the focus there; keys that fall o
 test('Enter in the summary of the inbox keeps the focus there: the next letter is typed, not a key of the inbox', async ({ page }) => {
   const seen = await watchPage(page);
   await openVault(page, vaultFiles(), 'Next task');
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Inbox', exact: true }).click();
+  await goTo(page, 'Inbox');
   const detail = page.locator('main aside.detail');
   await expect(detail.locator('.id')).not.toHaveText('');
   const id = (await detail.locator('.id').innerText()).trim();
@@ -224,23 +223,18 @@ test('the file opened at a task shows that task alone once the folder is open', 
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
 
-test('a middle click on a view of the menu opens the same file in a new window at that view; this one keeps its own', async ({
+test('a middle click on an area opens the same file in a new window at that view; this one keeps its own', async ({
   page,
   context,
 }) => {
   const seen = await watchPage(page);
   await openVault(page, vaultFiles(), 'Next task');
   await showList(page);
-  await page.getByRole('menuitem', { name: /^Plan(,|$)/ }).click();
-  const [win] = await Promise.all([
-    context.waitForEvent('page'),
-    page.getByRole('menuitemradio', { name: 'Plan', exact: true }).click({ button: 'middle' }),
-  ]);
+  const [win] = await Promise.all([context.waitForEvent('page'), railItem(page, 'plan').click({ button: 'middle' })]);
   expect(win.url()).toBe(`${pageUrl()}#view=plan`);
   await expect(win.getByRole('button', { name: /Choose folder/ })).toBeVisible({ timeout: 30_000 });
   await win.close();
-  // The menu closed, and this window still shows the list.
-  await expect(page.getByRole('menuitemradio', { name: 'Plan', exact: true })).toHaveCount(0);
+  // This window still shows the list.
   await expect(page.locator('button.row').first()).toBeVisible();
   expect(seen.requests).toEqual([]);
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
@@ -254,7 +248,7 @@ test('the file opened at a view shows that view once the folder is open, and the
   expect(page.url()).toBe(`${pageUrl()}#view=plan`);
   await page.getByRole('button', { name: /Choose folder/ }).click();
   await expect(page.locator('.stage-list').first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole('menuitem', { name: /^View(,|$)/ })).toBeVisible();
+  await expect(railItem(page, 'plan')).toHaveAttribute('aria-current', 'page');
   // Not kept as the view of the page: the other windows open on theirs.
   expect(await page.evaluate(() => localStorage.getItem('tasks-desktop.view'))).not.toBe('plan');
   expect(seen.requests).toEqual([]);

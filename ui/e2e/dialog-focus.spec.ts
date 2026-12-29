@@ -124,8 +124,8 @@ const SETUP: [string | RegExp, string, (page: Page) => Promise<void>, Back][] = 
     },
     (p) => p.locator('button.row').first(),
   ],
-  ['New contact', '/#view=contacts', (p) => menu(p, 'Office', 'New contact ...'), 'page'],
-  ['New meeting', '/#view=list', (p) => menu(p, 'Office', 'New meeting ...'), 'page'],
+  ['New contact', '/#view=contacts', (p) => menu(p, 'Work', 'New contact ...'), 'page'],
+  ['New meeting', '/#view=list', (p) => menu(p, 'Work', 'New meeting ...'), 'page'],
   [/Today/, '/#view=today', (p) => p.locator('section[data-tile="daily"]').getByRole('heading', { name: /Today/ }).getByRole('button').click(), (p) => p.locator('section[data-tile="daily"]').getByRole('heading', { name: /Today/ }).getByRole('button')],
 ];
 

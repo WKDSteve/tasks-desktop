@@ -1,91 +1,92 @@
--- The tab Learning plans of the menu bar in the page, against a hub with a vault and the real engine (the app
--- `levels-hub` of .testing.lua), step by step:
+-- The area Learning of the rail in the page, against a hub with a vault and the real engine (the app `levels-hub` of
+-- .testing.lua), step by step:
 --   testing sheets step learn-tab --headed
--- The steps go by the ids of the menus and the addresses of the items, not by their words: the page speaks the language
--- of the browser. Which views the tab offers is ui/src/lib/learnViews.ts (learnViews.test.ts); the whole page in a DOM
--- is ui/src/AppLearnTab.dom.test.ts, the real hub with axe ui/e2e/learn-tab.spec.ts. A screen reader, the eye on both
--- themes and the installed window stay in the hand run tasks-desktop/abnahme-reiter-lernplaene-und-ansichten-von-hand.
+-- The steps go by the ids of the areas and the addresses of the tabs, not by their words: the page speaks the language
+-- of the browser. Which views the area offers is ui/src/lib/learnViews.ts and shellAreas.ts (unit tests beside them); the
+-- whole page in a DOM is ui/src/AppAreas.dom.test.ts, the real hub with axe ui/e2e/learn-tab.spec.ts. A screen reader,
+-- the eye on both themes and the installed window stay in the hand run
+-- tasks-desktop/abnahme-reiter-lernplaene-und-ansichten-von-hand.
 
-local TRIGGER = "button.mb-trigger[data-for=learn]"
-local POPUP = "[role=menu][data-menu=learn]"
--- The views of the tab (LEARN_SECTIONS of ui/src/lib/learnViews.ts); which of them the menu offers is the engine's
--- (its capabilities) and the switch of gamification. These four need no capability of their own: always there.
-local TAB_VIEWS =
-  "['learn','learnnext','paths','pathmap','competences','learnstats','learntime','badges','rewards','evidence','learnnotes']"
-local ALWAYS = "['learn','paths','pathmap','learnstats']"
+local AREA = "[data-rail=learning]"
+local MORE = "[data-pop=more-views]"
+-- The views of the area (shellAreas.ts); which of them it offers is the engine's (its capabilities) and the switch of
+-- gamification. Those of ALWAYS need no capability of their own.
+local AREA_VIEWS =
+  "['learn','learnnext','paths','pathmap','competences','learnstats','learntime','badges','evidence','learnnotes']"
+
+--- The ids of the views the links of `selector` lead to, in their order.
+---@param selector string
+---@return string
+local function ids_of(selector)
+  return "[...document.querySelectorAll('"
+    .. selector
+    .. "')].map((a) => new URLSearchParams((a.getAttribute('href') ?? '').replace(/^[^#]*#/, '')).get('view'))"
+end
+local TABS = ids_of("[role=tablist] [role=tab]")
 
 return {
   id = "tasks.learn-tab",
   feature = "tasks.learn-tab",
   task = "tasks-desktop/menue-ansichten-kategorie-lernplaene-mit-untereintraegen",
-  title = "tasks-desktop: the tab Learning plans of the menu bar (its place, its views, the dot of the view shown)",
+  title = "tasks-desktop: the area Learning of the rail (its place, its tabs, the rare views behind More)",
   engine = "browser",
   app = "levels-hub",
   sizes = { { cols = 1200, rows = 900 } },
   steps = {
     { open = "${link}&view=paths", note = "the link of the hub, straight to the learning paths" },
     {
-      wait = "document.querySelector('" .. TRIGGER .. "') !== null",
+      wait = "document.querySelector('" .. AREA .. "') !== null",
       timeout = 20000,
-      note = "paired: the tab is in the bar (the engine has the learning paths)",
+      note = "paired: the area is in the rail (the engine has the learning paths)",
     },
     {
-      -- Documents stands between Lists and the learning plans when the engine has views of documents (`docViews`).
-      expect = "['tasks,project,view,plan,check,office,lists,docs,learn,options,help',"
-        .. " 'tasks,project,view,plan,check,office,lists,learn,options,help']"
-        .. ".includes([...document.querySelectorAll('button.mb-trigger')].map((b) => b.dataset.for).join(','))",
-      note = "its place: after Lists (and Documents), before Options (View, Plan and Check hold the views of the page)",
+      expect = "[...document.querySelectorAll('[data-rail]')].map((a) => a.dataset.rail).join(',')"
+        .. " === 'tasks,plan,review,office,lists,documents,learning'",
+      note = "its place: the last of the areas",
     },
     {
-      expect = "document.querySelector('"
-        .. TRIGGER
-        .. " .mb-current') !== null"
-        .. " && document.querySelector('"
-        .. TRIGGER
-        .. "').getAttribute('aria-label').length"
-        .. " > document.querySelector('"
-        .. TRIGGER
-        .. "').textContent.length",
-      note = "the link #view=paths puts the dot on the tab, and its name says the view shown",
-    },
-    { shot = "tab-current" },
-    { click = TRIGGER, note = "the tab opened" },
-    { wait = "document.querySelector('" .. POPUP .. "') !== null", timeout = 5000 },
-    {
-      expect = "document.querySelector('"
-        .. POPUP
-        .. ' [role=menuitemradio][href*="view=paths"]\')'
-        .. "?.getAttribute('aria-checked') === 'true'",
-      note = "the learning paths, checked",
+      expect = "[...document.querySelectorAll('[data-rail][aria-current=page]')].map((a) => a.dataset.rail).join(',') === 'learning'",
+      note = "the link #view=paths marks the area, and no other",
     },
     {
-      expect = "(() => { const ids = [...document.querySelectorAll('"
-        .. POPUP
-        .. " [role=menuitemradio]')].map((a) => new URLSearchParams((a.getAttribute('href') ?? '').replace(/^[^#]*#/, '')).get('view'));"
-        .. " return "
-        .. ALWAYS
-        .. ".every((v) => ids.includes(v)) && ids.every((v) => "
-        .. TAB_VIEWS
-        .. ".includes(v)) && document.querySelector('"
-        .. POPUP
-        .. " [role=menuitemradio]:disabled, "
-        .. POPUP
-        .. " [aria-disabled=true]') === null; })()",
-      note = "the views the engine of the run allows: the four without a capability of their own, none of another tab, none greyed",
+      expect = "(() => { const ids = "
+        .. TABS
+        .. "; return ['learn','paths','pathmap'].every((v) => ids.includes(v)) && ids.every((v) => "
+        .. AREA_VIEWS
+        .. ".includes(v)); })()",
+      note = "the tabs the engine of the run allows: those without a capability of their own, none of another area",
     },
-    { shot = "tab-open" },
-    { press = "Escape", note = "closed" },
-    { click = "button.mb-trigger[data-for=view]", note = "the menu View" },
-    { wait = "document.querySelector('[role=menu][data-menu=view]') !== null", timeout = 5000 },
     {
-      expect = "document.querySelector('[role=menu][data-menu=view] [href*=\"view=paths\"]') === null"
-        .. " && document.querySelector('[role=menu][data-menu=view] [href*=\"view=pathmap\"]') === null",
-      note = "View has neither the learning paths nor the competence map any more",
+      expect = "document.querySelector('[role=tab][aria-selected=true]')?.getAttribute('href').endsWith('view=paths') === true",
+      note = "the learning paths, the tab chosen",
     },
-    { press = "Escape" },
+    { shot = "tabs" },
+    { click = MORE .. " > button", note = "the rare views" },
+    { wait = "document.querySelector('" .. MORE .. " a') !== null", timeout = 5000 },
+    {
+      expect = ids_of(MORE .. " a") .. ".includes('learnstats')",
+      note = "the statistics of the learning plans are among them",
+    },
+    { shot = "more-open" },
+    { click = MORE .. ' a[href*="view=learnstats"]', note = "the statistics chosen" },
+    {
+      wait = TABS .. ".at(-1) === 'learnstats' && location.hash.includes('view=learnstats')",
+      timeout = 5000,
+      note = "shown, they stand as the last tab",
+    },
+    { click = "[data-rail=tasks]", note = "the area Tasks" },
+    {
+      wait = "document.querySelector('[role=tab][href*=\"view=list\"]') !== null",
+      timeout = 5000,
+      note = "its tabs",
+    },
+    {
+      expect = "!" .. TABS .. ".some((v) => " .. AREA_VIEWS .. ".includes(v))",
+      note = "none of the learning views is among the tasks",
+    },
   },
   judge = {
-    "the dot before Learning plans reads as the mark of the view shown, as the dot of a checked item does",
-    "the sections of the tab read as one menu with View and Options, in light and dark",
+    "the area shown is told from the others by more than its colour, folded to the icons too",
+    "the tabs and the button for the rare views read as one row, in light and dark",
   },
 }

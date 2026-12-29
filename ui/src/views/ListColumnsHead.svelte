@@ -191,7 +191,7 @@
   }
   /* The rows below have two lines and no columns: no names and no edges to drag. The box for all rows stays. The head
      is wider than a row by the scroll bar of the list (at most 1.25rem), so it asks for that much more. */
-  @container list-head (max-width: 37.25rem) {
+  @container list-head (max-width: 41.25rem) {
     .cols {
       display: none;
     }

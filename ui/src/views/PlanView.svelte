@@ -250,7 +250,6 @@
             >{t('plan.close')}</button
           >
         {/if}
-        <button type="button" class="newplan" data-hint={t('hint.ui.plan.new')} disabled={!app.can('plan_new')} onclick={() => app.openPlanWizard()}>{t('plan.new.button')}</button>
         {#if app.can('project_new')}
           <button type="button" class="newplan" data-hint={t('hint.ui.project.new')} onclick={() => app.openPlanWizard('project')}>{t('project.new.button')}</button>
         {/if}

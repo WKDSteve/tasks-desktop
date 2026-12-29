@@ -47,7 +47,7 @@ export const AREAS: readonly Area[] = [
   },
   {
     id: 'office',
-    views: [{ id: 'meetings', side: true }, { id: 'calendar', side: true }, { id: 'worktime', side: true }, { id: 'reminders' }, { id: 'contacts', side: true }],
+    views: [{ id: 'calendar', side: true }, { id: 'meetings', side: true }, { id: 'worktime', side: true }, { id: 'reminders' }, { id: 'contacts', side: true }],
   },
   { id: 'lists', views: [{ id: 'lists', side: true }] },
   {

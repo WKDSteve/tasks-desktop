@@ -80,8 +80,8 @@ test('the menu bar: a letter in an open menu goes to the next item with it, a le
   await work.focus();
   // The letters typed in the menu before are a word for a short while: wait it out.
   await page.waitForTimeout(1100);
-  await page.keyboard.press('o');
-  await expect(page.getByRole('menuitem', { name: 'Office', exact: true })).toBeFocused();
+  await page.keyboard.press('p');
+  await expect(page.getByRole('menuitem', { name: 'Project', exact: true })).toBeFocused();
   await page.waitForTimeout(1100);
   await page.keyboard.press('o');
   await expect(page.getByRole('menuitem', { name: 'Options', exact: true })).toBeFocused();

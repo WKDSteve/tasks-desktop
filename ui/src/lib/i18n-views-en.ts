@@ -94,7 +94,6 @@ const viewsEn = {
   'calendar.cancelled': 'cancelled',
   'calendar.kind.meeting': 'Meeting',
   'calendar.kind.task': 'Task',
-  'calendar.new_meeting': 'New meeting',
   'taskcal.title': 'Task calendar',
   'taskcal.intro': 'Every task, open and finished, on the day of the date you choose: made, finished, due, start, changed or reminder. The filter of the list holds here too; for the finished tasks only the parts they carry (kind, priority, effort, value, tags, plan, phase, area, text). A week or a month shows a tile per day with its tasks, the year the number of tasks per day as a density, a day or a range of your own a list by day. A click on a day lists all its tasks; a click on a task opens it. Nothing is moved here: the calendar moves due dates.',
   'taskcal.help': 'The arrow keys go over the days, Home and End to the ends of the week, Enter lists the tasks of the day beside the grid; Tab reaches them.',

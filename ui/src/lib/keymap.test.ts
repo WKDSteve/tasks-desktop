@@ -1,6 +1,7 @@
 import { matches } from 'appkit-ui/keymap';
 import { describe, expect, it } from 'vitest';
-import { chordOf, chordWatch, keymap, pressOf } from './keymap';
+import { areaKeyOf, chordOf, chordWatch, keymap, pressOf } from './keymap';
+import { AREAS } from './shellAreas';
 
 // The tests run without a DOM: an event is the few fields the page reads.
 const key = (init: Partial<KeyboardEvent> & { key: string }) =>
@@ -11,6 +12,11 @@ describe('the keys of the page', () => {
     expect(keymap.chord.prefix).toBe('g');
     expect(keymap.chord.targets).toEqual({ h: 'today', l: 'list', p: 'plan', b: 'board', i: 'inbox', a: 'abnahme', s: 'stats', v: 'views', r: 'repos', k: 'taskcalendar', t: 'tree', c: 'cross', d: 'done' });
     expect(keymap.chord.timeoutMs).toBe(1500);
+  });
+
+  it('gives each area of the rail the digit of its place, which no view has', () => {
+    expect(AREAS.map((a) => areaKeyOf(a.id))).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+    for (const digit of '1234567') expect(keymap.chord.targets).not.toHaveProperty(digit);
   });
 
   it('names the keys that go to a view as people write them, and none for a view without them', () => {

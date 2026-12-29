@@ -9,7 +9,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
-import { chooseFromMenu } from './menu';
+import { goTo, viewTab } from './menu';
 import { setVaultPref } from './vault-prefs';
 
 test.use({ locale: 'en-US' });
@@ -33,8 +33,7 @@ async function pair(page: Page, path = '/'): Promise<string[]> {
 }
 
 async function showList(page: Page): Promise<void> {
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'List', exact: true }).click();
+  await goTo(page, 'List');
   await expect(page.locator('button.row').first()).toBeVisible();
 }
 
@@ -160,8 +159,7 @@ test('a task is detached from its float into a window of its own, which shows th
   await expect(win.locator('main aside.detail .id')).toHaveText('lib.nvim/beta');
   await expectAccessible(win, 'the window of one task');
   // A view chosen in that window makes it a page of views again.
-  await win.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await win.getByRole('menuitemradio', { name: 'List', exact: true }).click();
+  await goTo(win, 'List');
   await expect(win.locator('section.list')).toBeVisible();
   await expect(win.locator('aside.detail')).toHaveCount(0);
   // The address is the history's again: the view, and the task that stays chosen in it.
@@ -215,16 +213,15 @@ test('a new tab takes the session of an open tab that answers late', async ({ pa
   await tab.close();
 });
 
-test('a view of the menu is a link: a new tab at its address takes the session of an open tab, a reload keeps the place, Back walks the places', async ({ page, context }) => {
+test('a tab is a link: a new tab at its address takes the session of an open tab, a reload keeps the place, Back walks the places', async ({ page, context }) => {
   const problems = await pair(page);
   await showList(page);
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#view=list');
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  const inbox = page.getByRole('menuitemradio', { name: 'Inbox', exact: true });
+  const inbox = viewTab(page, 'Inbox');
   expect(await inbox.evaluate((e) => e.tagName)).toBe('A');
   const href = await inbox.getAttribute('href');
-  expect(href).toBe('/#view=inbox');
-  await page.keyboard.press('Escape');
+  // (whole, not from the root: axe reads a link that begins with `/#` as a skip link)
+  expect(href).toBe(new URL('/#view=inbox', page.url()).href);
   // A tab the browser opens itself (its context menu): it gets no copy of this tab's session storage.
   const tab = await context.newPage();
   await tab.goto(href!);
@@ -248,9 +245,6 @@ test('the filter belongs to its place: typing writes no entry, Back and Forward 
   const problems = await pair(page);
   await showList(page);
   const search = page.getByRole('searchbox', { name: /search/i }).first();
-  const goTo = async (name: string) => {
-    await chooseFromMenu(page, 'View', name);
-  };
   const entries = () => page.evaluate(() => history.length);
   const filterInAddress = () =>
     page.evaluate(() => {
@@ -265,7 +259,7 @@ test('the filter belongs to its place: typing writes no entry, Back and Forward 
   expect(await entries()).toBe(before);
 
   // Another place keeps the filter; the list, come back to, drops it there; Forward gives the other place its own.
-  await goTo('Inbox');
+  await goTo(page, 'Inbox');
   await expect(page.locator('section.inbox')).toBeVisible();
   await page.goBack();
   await expect(search).toHaveValue('beta');
@@ -289,9 +283,6 @@ test('the filter belongs to its place: typing writes no entry, Back and Forward 
 
 test('the plan, the order of the list and the field of the statistics belong to their place: no entry of their own, Back and Forward set them, a link carries plan and order', async ({ page, context }) => {
   const problems = await pair(page);
-  const goTo = async (name: string) => {
-    await chooseFromMenu(page, 'View', name);
-  };
   const entries = () => page.evaluate(() => history.length);
   const inAddress = (key: string) =>
     page.evaluate((k) => {
@@ -303,56 +294,63 @@ test('the plan, the order of the list and the field of the statistics belong to 
   const cut = page.getByRole('group', { name: 'Cut up by' });
 
   // The plan view with a plan: no entry of its own, the address names it.
-  await goTo('Plan');
+  await goTo(page, 'Plan');
   const before = await entries();
   await plan.selectOption('lib.nvim/the-plan');
   await expect.poll(() => inAddress('plan')).toBe('lib.nvim/the-plan');
   expect(await entries()).toBe(before);
   // The list in another order, the statistics by kind.
-  await goTo('List');
+  await goTo(page, 'List');
   await order.selectOption('roi');
   await expect.poll(() => inAddress('sort')).toBe('roi');
-  await chooseFromMenu(page, 'View', 'Overview');
+  await goTo(page, 'Overview');
   await cut.getByRole('button', { name: 'Kind' }).click();
   await expect(cut.getByRole('button', { name: 'Kind' })).toHaveAttribute('aria-pressed', 'true');
   // The field of the statistics is kept in the entry, not in the address.
   await page.waitForTimeout(600);
   expect(await inAddress('stats')).toBeNull();
   // Elsewhere each changes again.
-  await goTo('Plan');
+  await goTo(page, 'Plan');
   await plan.selectOption('');
-  await goTo('List');
+  await goTo(page, 'List');
   await order.selectOption('default');
-  await chooseFromMenu(page, 'View', 'Overview');
+  await goTo(page, 'Overview');
   await cut.getByRole('button', { name: 'Status' }).click();
   await page.waitForTimeout(600);
 
+  // An area opened for the first time shows its first view, a place of its own on the way to the tab: it is passed.
+  const walk = async (step: 'goBack' | 'goForward', to: Locator): Promise<void> => {
+    await expect(async () => {
+      await page[step]();
+      await expect(to).toBeVisible({ timeout: 1500 });
+    }).toPass({ timeout: 10_000 });
+  };
   // Back walks the places, each with its own.
-  await page.goBack();
+  await walk('goBack', order);
   await expect(order).toHaveValue('default');
-  await page.goBack();
+  await walk('goBack', plan);
   await expect(plan).toHaveValue('');
-  await page.goBack();
+  await walk('goBack', cut);
   await expect(cut.getByRole('button', { name: 'Kind' })).toHaveAttribute('aria-pressed', 'true');
-  await page.goBack();
+  await walk('goBack', order);
   await expect(order).toHaveValue('roi');
-  await page.goBack();
+  await walk('goBack', plan);
   await expect(plan).toHaveValue('lib.nvim/the-plan');
   // Forward too.
-  await page.goForward();
+  await walk('goForward', order);
   await expect(order).toHaveValue('roi');
-  await page.goForward();
+  await walk('goForward', cut);
   await expect(cut.getByRole('button', { name: 'Kind' })).toHaveAttribute('aria-pressed', 'true');
 
   // A link with plan and order: a new tab shows them (from the address: the order remembered in this browser is the
   // plan's order meanwhile).
-  await page.goBack();
+  await walk('goBack', order);
   await setVaultPref(page, 'sort', 'default');
   const tab = await context.newPage();
   await tab.goto(page.url());
   await expect(tab.locator('select[data-sort]')).toHaveValue('roi');
   await tab.close();
-  await page.goBack();
+  await walk('goBack', plan);
   const second = await context.newPage();
   await second.goto(page.url());
   await expect(second.getByRole('combobox', { name: 'Plan', exact: true })).toHaveValue('lib.nvim/the-plan');
@@ -452,8 +450,7 @@ test('the handle of a dialog comes first in the order of the focus without takin
 
     // A dialog without a field of its own to focus: the browser's first control would be the handle; the focus goes on
     // to the control after it.
-    await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-    await page.getByRole('menuitemradio', { name: 'Today', exact: true }).click();
+    await goTo(page, 'Today');
     await page.locator('button.tile[data-count="doing"]').click();
     // The actions of a row are drawn in the row under the pointer (or with the focus).
     const move = page.getByRole('region', { name: 'doing' }).getByRole('button', { name: `Move lib.nvim/${slug} to another area` });
@@ -596,8 +593,7 @@ test('the float is moved and sized by the keyboard on its handle, and Home puts 
 test('board and views open a task in the float, the inbox keeps its panel for its keys', async ({ page }) => {
   await pair(page);
   await showList(page);
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Board', exact: true }).click();
+  await goTo(page, 'Board');
   await expect(page.locator('.board')).toBeVisible();
   await expect(page.locator('main aside.detail')).toHaveCount(0);
   const card = page.locator('.card').first();
@@ -614,8 +610,7 @@ test('board and views open a task in the float, the inbox keeps its panel for it
   await page.keyboard.press('Escape');
   await expect(float(page)).toHaveCount(0);
 
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Inbox', exact: true }).click();
+  await goTo(page, 'Inbox');
   await expect(page.locator('main aside.detail')).toHaveCount(1);
 });
 
@@ -682,8 +677,7 @@ test('the other floats move too, each keeps its own place, and they have no viol
 test('the float speaks German too, and has no violation there', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('tasks-desktop.lang', 'de'));
   await pair(page);
-  await page.getByRole('menuitem', { name: /^Ansicht(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Liste', exact: true }).click();
+  await goTo(page, 'Liste');
   await page.locator('button.row', { hasText: 'lib.nvim/alpha' }).first().click();
   const f = page.getByRole('dialog', { name: 'Task' });
   await expect(f.locator('aside.detail .prose')).toBeVisible();

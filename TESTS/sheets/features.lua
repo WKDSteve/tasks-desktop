@@ -10,7 +10,7 @@ return {
   },
   {
     id = "tasks.lists",
-    title = "The tab Lists: quick lists of short entries, the first line making the first list, a #word a tag, newest on top, ticked, filtered by the engine, an entry made a task, the done ones deleted in one step",
+    title = "The area Lists: quick lists of short entries, the first line making the first list, a #word a tag, newest on top, ticked, filtered by the engine, an entry made a task, the done ones deleted in one step",
     docs = "README.md",
   },
   {
@@ -100,12 +100,12 @@ return {
   },
   {
     id = "tasks.learn-tab",
-    title = "The tab Learning plans of the menu bar: after View, the views of the learning plans that are there, the dot of the view shown, a link to a view not built yet",
+    title = "The area Learning of the rail: the views of the learning plans that are there as tabs, the rare ones behind More, a link to a view not built yet",
     docs = "README.md",
   },
   {
     id = "tasks.stats-views",
-    title = "The views of the statistics in the tab Check: overview, areas, history and figures, each with its cards and its link, the dot of the view shown",
+    title = "The views of the statistics in the area Review: overview, areas, history and figures, each with its cards and its link, their tab chosen on each",
     docs = "README.md",
   },
   {

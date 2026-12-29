@@ -5,6 +5,7 @@
 
 import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 const FILE = 'lib.nvim/ROADMAP/paths/exercise-web.md';
 
@@ -28,8 +29,7 @@ A learning path of one browser test.
 test('web variant: a click on an exercise point opens its task float; the result is written and the point learned', async ({ page }) => {
   const seen = await watchPage(page);
   await openVault(page, { ...vaultFiles(), [FILE]: PATH });
-  await page.getByRole('menuitem', { name: /^(Learning plans|Lernpläne)$/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Learning paths|Lernpfade)$/ }).click();
+  await goTo(page, 'Learning paths');
   await page.locator('button[data-path="lib.nvim/exercise-web"]').click({ timeout: 30_000 });
   const tree = page.getByRole('list', { name: /^(Learning points of|Lernpunkte von) Exercise web$/ });
   await expect(tree).toBeVisible({ timeout: 30_000 });

@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
 import { removeFile } from './hub';
-import { chooseFromMenu } from './menu';
+import { goTo } from './menu';
 
 // "Reduce motion" of the system (task tasks-desktop/abnahme-bewegung-reduzieren-am-echten-system): the browser hands
 // the setting to the page as `prefers-reduced-motion: reduce`, and the page has its transitions only under
@@ -62,7 +62,7 @@ for (const motion of ['reduce', 'no-preference'] as const) {
     try {
       // The guided connections table: the number under the pointer grows.
       await pair(page, '/');
-      await chooseFromMenu(page, 'View', 'Connections');
+      await goTo(page, 'Connections');
       const cell = page.getByRole('button', { name: /^cascade\.nvim and lib\.nvim: \d+ links?, open the list$/ });
       await expect(cell).toBeVisible();
       const chip = page.locator('table.guided .chip').first();

@@ -85,8 +85,8 @@ test.describe('a window as narrow as a phone', () => {
 // A narrow row stacks: the title over its whole width, below it the id, below that the marks. In one line the title
 // keeps 6rem, and the name of the area and the marks lay over it
 // (tasks-desktop/schmale-liste-marken-ueberdecken-den-titel-einer-task). The width asked is the one of the row, not of
-// the window: 36rem.
-for (const width of [320, 390, 480, 600, 640, 700, 1280]) {
+// the window: 40rem (at 700 px the row is just over the 36rem that stood here before, and a long claim lay on the title).
+for (const width of [320, 390, 480, 600, 640, 700, 780, 1280]) {
   test.describe(`marks beside a long title, ${width} px`, () => {
     test.use({ viewport: { width, height: 800 } });
 
@@ -188,7 +188,7 @@ test('the head of a narrow list names no columns, and the box for all rows stays
 
 test('actions shown in every row of a narrow list stand below the row and leave its marks their width', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('tasks-desktop.row-actions', JSON.stringify({ shown: ['status', 'prio', 'move', 'finish'], always: true })));
-  await page.setViewportSize({ width: 700, height: 800 });
+  await page.setViewportSize({ width: 780, height: 800 });
   const letGo = await listWithLinksHeld(page);
   letGo();
   const rows = page.locator('.line');
@@ -229,7 +229,7 @@ test('the head of a list names no columns where its rows, beside a scroll bar, h
 
 test('the column names of a list stand over their columns where the actions of a row stand below it', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('tasks-desktop.row-actions', JSON.stringify({ shown: ['status', 'prio', 'move', 'finish'], always: true })));
-  await page.setViewportSize({ width: 700, height: 800 });
+  await page.setViewportSize({ width: 820, height: 800 });
   const letGo = await listWithLinksHeld(page);
   letGo();
   await expect(page.locator('.line .row-actions.always').first()).toBeVisible();
@@ -299,7 +299,7 @@ test('a wide row has its bar and no button More; the names of the columns stand 
   letGo();
   await expect(page.locator('.line').first()).toBeVisible();
   await expect(page.locator('[data-row-more]:visible')).toHaveCount(0);
-  await page.setViewportSize({ width: 700, height: 800 });
+  await page.setViewportSize({ width: 820, height: 800 });
   await expect(page.locator('.line [data-row-more]').first()).toBeVisible();
   const right = (selector: string) => page.locator(selector).first().evaluate((el) => el.getBoundingClientRect().right);
   expect(Math.abs((await right('.head .cols')) - (await right('button.row')))).toBeLessThanOrEqual(4);

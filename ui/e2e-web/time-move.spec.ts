@@ -6,6 +6,7 @@
 import { expect, isMachineFault, test } from './load-guard';
 import type { Locator, Page } from '@playwright/test';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 function day(offset = 0): string {
   const d = new Date();
@@ -35,8 +36,7 @@ test('a calendar entry is dragged, made longer, moved to the next day, and Undo 
     ...vaultFiles(),
     [file]: ['---', `date: ${day()}`, '---', '', '- 09:00-10:00 work: Move t001', ''].join('\n'),
   });
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
+  await goTo(page, 'Time');
   await page.locator('select').filter({ has: page.locator('option[value="day"]') }).first().selectOption('day');
   const grid = page.locator('[data-timegrid="day"]');
   const entry = grid.locator(`.entry[data-time-entry="lib.nvim/${day()}#1"]`);

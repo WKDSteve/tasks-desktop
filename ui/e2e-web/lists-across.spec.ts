@@ -6,7 +6,7 @@
 import { expect, isMachineFault, test } from './load-guard';
 import type { Page } from '@playwright/test';
 import { askedFor, closeFloat, disk, diskOf, dropAccess, fakeFolders, pageUrl, pickNext, vaultFiles, violations, watchPage } from './page';
-import { chooseFromMenu } from '../e2e/menu';
+import { goTo } from '../e2e/menu';
 
 test.use({ locale: 'en-US' });
 
@@ -34,7 +34,7 @@ async function openBoth(page: Page): Promise<void> {
 /** The tab Lists, a new entry `title` with a picture pasted into the line, opened. */
 async function entryWithPicture(page: Page, title: string) {
   await closeFloat(page);
-  await chooseFromMenu(page, 'Lists', 'Lists');
+  await goTo(page, 'Lists');
   const line = page.locator('[data-lists-line]');
   await line.fill(title);
   await line.evaluate((input, base64) => {

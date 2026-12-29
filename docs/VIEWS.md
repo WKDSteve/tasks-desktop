@@ -3,7 +3,7 @@
 A saved view shows the **open tasks of a vault grouped by one field**: as columns side by side, as a list of sections
 that fold, or as a matrix of two fields. The view is a plain file of the vault, `<area>/ROADMAP/views/<slug>.md`, so it
 is the same on every machine (a pull that brings or changes one shows it in the tab without a reload). The tab is
-**Saved views** (`g v`, the View menu, or `View: <name>` in the palette). This page adds workflows and examples to the
+**Saved views** (`g v`, *Tasks › More views*, or `View: <name>` in the palette). This page adds workflows and examples to the
 paragraph **Views** of the [README](../README.md); the README stays the full reference.
 
 ## What it is, and what it is not

@@ -72,12 +72,13 @@ return {
       timeout = 5000,
       note = "nothing on: the address carries no filter",
     },
-    { click = "button.mb-trigger[data-for=view]", note = "the menu View" },
-    { wait = "document.querySelector('[role=menu][data-menu=view]') !== null", timeout = 5000 },
+    { click = "[data-rail=tasks]", note = "the area Tasks" },
     {
-      click = '[role=menu][data-menu=view] [role=menuitemradio][href*="view=board"]',
-      note = "the board chosen",
+      wait = "document.querySelector('[role=tab][href*=\"view=board\"]') !== null",
+      timeout = 5000,
+      note = "its tabs",
     },
+    { click = '[role=tab][href*="view=board"]', note = "the board chosen" },
     {
       wait = "document.querySelector('[data-testid=filter-note-load] " .. LOAD .. "') !== null",
       timeout = 10000,
@@ -105,12 +106,7 @@ return {
       note = "the strip names the filter and the saved one",
     },
     { shot = "board-loaded" },
-    { click = "button.mb-trigger[data-for=check]", note = "the tab Check" },
-    { wait = "document.querySelector('[role=menu][data-menu=check]') !== null", timeout = 5000 },
-    {
-      click = '[role=menu][data-menu=check] [role=menuitemradio][href$="view=stats"]',
-      note = "the statistics again",
-    },
+    { click = "[data-rail=review]", note = "the area Review, on the statistics it was left on" },
     {
       wait = "document.querySelector('button.list-delete') !== null",
       timeout = 5000,

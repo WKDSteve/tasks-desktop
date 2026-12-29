@@ -5,6 +5,7 @@
 import { expectAccessible } from '../e2e/a11y';
 import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 const ROADMAP = 'lib.nvim/ROADMAP';
 const DAYS = 'created: 2026-12-07\nupdated: 2026-12-07\n';
@@ -27,8 +28,7 @@ test('a plan shows its learning paths, a path is put into a plan, and a finished
   await openVault(page, files(), 'Web lp task');
   const plans = page.locator('.plan-select select');
   const line = page.locator('[data-plan-paths]');
-  await page.getByRole('menuitem', { name: /^(Learning plans|Lernpläne)$/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Learning paths|Lernpfade)$/ }).click();
+  await goTo(page, 'Learning paths');
   await page.locator('button[data-path="lib.nvim/web-lp-two"]').click({ timeout: 30_000 });
 
   // the head puts the second path into the stage of the work

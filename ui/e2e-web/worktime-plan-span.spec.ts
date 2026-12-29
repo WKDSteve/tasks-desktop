@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { expect, isMachineFault, test } from './load-guard';
 import type { Page } from '@playwright/test';
 import { openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 /** Friday 2026-11-20, 10:00 on the wall of this machine. */
 const NOW = new Date('2026-11-20T10:00:00');
@@ -42,8 +43,7 @@ for (const scheme of ['light', 'dark'] as const) {
         '- 10:30-11:00 note: Planwoche five',
       ]),
     });
-    await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-    await page.getByRole('menuitemradio', { name: /^(Worktime|Arbeitszeit)$/ }).click();
+    await goTo(page, 'Worktime');
     await page.locator(`td[data-day="${TODAY}"]`).click();
     const plan = page.locator('[data-worktime-plan]');
     await expect(plan).toHaveAttribute('data-worktime-plan-span', 'day', { timeout: 30_000 });

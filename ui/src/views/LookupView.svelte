@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The page Look up (Help > Look up): the commands of the engine, its documents and the documents of this app, with a
+  // The page Look up (the area Documents): the commands of the engine, its documents and the documents of this app, with a
   // search, an outline by source and a reader beside it. A command is shown as code and copied with one click; a document
   // section is drawn from its Markdown by the reader of the kit (it parses to blocks, never to raw HTML) and can be shown
   // as written instead. The texts are the build's (lib/lookupData.ts, frozen from the engine at its pin by

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
-import { chooseFromMenu } from './menu';
+import { goTo, goToArea, moreViews, railItem, viewTabs, type Area } from './menu';
 
 // The findings of the walk through the page (2026-10-17): layout, keyboard and wording, each with the test that was
 // red before its fix. The page is the one of `app.spec.ts`, paired the same way; every test runs axe on the state
@@ -36,8 +36,7 @@ async function closeFloat(page: Page): Promise<void> {
 
 async function showList(page: Page): Promise<void> {
   await closeFloat(page);
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'List', exact: true }).click();
+  await goTo(page, 'List');
   await expect(page.locator('button.row').first()).toBeVisible();
 }
 
@@ -218,9 +217,8 @@ test('a hint that lies on the next control lets the pointer through, so the firs
   });
   await page.mouse.move(x, y, { steps: 4 });
   const under = () => page.evaluate(([px, py]) => document.elementFromPoint(px!, py!)?.id ?? '', [x, y]);
-  // Still there with the pointer on it, and it lets the pointer through.
+  // A popup is still there with the pointer on it (or the one of a control that has a hint of its own).
   await expect(tip).toBeVisible();
-  expect(await tip.evaluate((el) => (el as HTMLElement).style.pointerEvents)).toBe('none');
   // The popup lies on the control but lets the pointer through: the element under the pointer is not the popup (before,
   // it stayed while the pointer was on it and caught the first press).
   expect(await under()).not.toBe('hint-tip');
@@ -234,8 +232,7 @@ test('a hint that lies on the next control lets the pointer through, so the firs
 test('an explanation stays open when it is pressed in (its text can be copied) until a press outside', async ({ page }) => {
   await pair(page);
   await closeFloat(page);
-  await page.getByRole('menuitem', { name: /^Plan(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Plan', exact: true }).click();
+  await goTo(page, 'Plan');
   await page.keyboard.press('Escape');
   const tip = page.locator('#hint-tip');
   // An explanation that has a place of its own (one that lies on a control lets the pointer through and cannot be
@@ -265,12 +262,11 @@ test('an explanation stays open when it is pressed in (its text can be copied) u
   await expect(tip).toBeHidden();
 });
 
-test('in a menu the explanation of an entry goes at once when the pointer is on the next entry', async ({ page }) => {
+test('the explanation of a tab goes at once when the pointer is on the next tab', async ({ page }) => {
   await pair(page);
   await showList(page);
   await page.keyboard.press('Escape');
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  const items = page.getByRole('menu').getByRole('menuitemradio');
+  const items = viewTabs(page).getByRole('tab');
   const first = items.nth(0);
   const second = items.nth(1);
   const hintOf = async (item: typeof first) => (await item.getAttribute('data-hint')) ?? '';
@@ -413,7 +409,7 @@ test('the finished view dims the old figures and says "Loading" until the answer
     if (held) await gate;
     await route.continue();
   });
-  await chooseFromMenu(page, 'View', 'Finished');
+  await goTo(page, 'Finished');
   const view = page.locator('.done');
   await expect(view).toHaveAttribute('aria-busy', 'false');
   held = true;
@@ -470,7 +466,7 @@ test('"Show more" in the finished view loads the next page and adds it below the
     const body = { ...doc, total: 120, limit: 100, items, ...(offset === 0 ? { next_offset: 100 } : { next_offset: undefined }) };
     await route.fulfill({ response, json: body });
   });
-  await chooseFromMenu(page, 'View', 'Finished');
+  await goTo(page, 'Finished');
   const list = page.getByRole('region', { name: 'Finished tasks, newest first' });
   await expect(list.getByText('Paged finished task 99')).toBeVisible();
   await expect(list.getByText('Paged finished task 100')).toHaveCount(0);
@@ -499,11 +495,9 @@ test('the marks of rows, cards and stage lines are explained with one tab stop e
   await showList(page);
   await check('p.count');
   await expectAccessible(page, 'the list with its legend');
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Board', exact: true }).click();
+  await goTo(page, 'Board');
   await check('.wrap > p.count');
-  await page.getByRole('menuitem', { name: /^Plan(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Plan', exact: true }).click();
+  await goTo(page, 'Plan');
   // The plan explains its stages first, and says so in the name of the button.
   await check('section.stages', 'the stages and the marks of a task');
 });
@@ -512,8 +506,8 @@ test('the marks of rows, cards and stage lines are explained with one tab stop e
 // it): no key of the dictionary shows as text, the page does not scroll sideways, axe finds no contrast problem. One
 // walk in three parts, each on a page of its own: the whole walk took 52-55 s alone and past the 90 s of a slow test
 // on a busy machine, step by step without a stop (two traces of 2026-12-14: no step over 2 s, axe about 40 s of it).
-type Part = 'the tab View' | 'the tabs Plan and Check' | 'the tab Office, a context menu and a matrix';
-const PARTS: readonly Part[] = ['the tab View', 'the tabs Plan and Check', 'the tab Office, a context menu and a matrix'];
+type Part = 'the area Tasks' | 'the areas Plan and Review' | 'the area Office, a context menu and a matrix';
+const PARTS: readonly Part[] = ['the area Tasks', 'the areas Plan and Review', 'the area Office, a context menu and a matrix'];
 
 /** The page paired in `lang` and `theme`, and the check of what it shows now. */
 async function startIn(page: Page, lang: 'en' | 'de', theme: 'light' | 'dark'): Promise<(name: string) => Promise<void>> {
@@ -536,57 +530,41 @@ async function startIn(page: Page, lang: 'en' | 'de', theme: 'light' | 'dark'): 
     expect(bad.wide, `${lang} ${theme} ${name}: sideways scroll`).toBeLessThanOrEqual(1);
     await expectAccessible(page, `${lang} ${theme} ${name}`);
   };
-  // The memory was read: the menu has the words of the language, the page has the colours of the theme.
-  await expect(page.getByRole('menuitem', { name: lang === 'de' ? /^Ansicht(,|$)/ : /^View(,|$)/ })).toBeVisible();
+  // The memory was read: the rail has the words of the language, the page has the colours of the theme.
+  await expect(railItem(page, 'review')).toContainText(lang === 'de' ? 'Prüfen' : 'Review');
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   const lum = bg.match(/\d+/g)!.slice(0, 3).map(Number).reduce((x, y) => x + y, 0) / 3;
   expect(theme === 'dark' ? lum < 100 : lum > 150, `${theme} background ${bg}`).toBe(true);
-  // The tab names the view shown once the page has drawn it (a click before that finds the tab drawn again).
-  await expect(page.getByRole('menubar').getByRole('menuitem').nth(2)).toHaveAccessibleName(/current: |aktuell: /);
+  await expect(viewTabs(page).getByRole('tab', { selected: true })).toHaveCount(1);
   return readsWell;
 }
 
-/** Every view of the tab at `idx` of the menu bar (View 2, Plan 3, Check 4) reads well. */
-async function walkTab(page: Page, idx: number, readsWell: (name: string) => Promise<void>): Promise<void> {
-  const tabMenu = page.getByRole('menubar').getByRole('menuitem').nth(idx);
-  await tabMenu.click();
-  // The views of the tab: the plain entries, then the views of each submenu (they are in the page while it is open).
-  const plain = await (async () => {
-    // The first click right after the start may find the bar drawn again: click until the menu is open.
-    await expect(async () => {
-      if ((await page.getByRole('menuitemradio').count()) === 0) await tabMenu.click();
-      await expect(page.getByRole('menuitemradio').first()).toBeVisible({ timeout: 1000 });
-    }).toPass({ timeout: 10000 });
-    const n = await page.getByRole('menuitemradio').count();
-    await page.keyboard.press('Escape');
-    return n;
-  })();
-  await tabMenu.click();
-  const parents = await page.locator('button.mb-parent:not([disabled])').count();
-  await page.keyboard.press('Escape');
-  const sizes: number[] = [];
-  for (let j = 0; j < parents; j++) {
-    await tabMenu.click();
-    await page.locator('button.mb-parent:not([disabled])').nth(j).click();
-    sizes.push(await page.locator('.mb-subpopup').getByRole('menuitemradio').count());
-    // The first Escape closes the submenu, the second the menu.
-    await page.keyboard.press('Escape');
+/** Every view of the area reads well: its tabs, and those under "More" (at least `least` in all). */
+async function walkArea(page: Page, area: Area, least: number, readsWell: (name: string) => Promise<void>): Promise<void> {
+  await goToArea(page, area);
+  const tabs = viewTabs(page).getByRole('tab');
+  await expect(tabs.first()).toBeVisible();
+  const places = await tabs.evaluateAll((all) => all.map((a) => a.getAttribute('href')!));
+  const more = page.locator('[data-pop="more-views"]');
+  if ((await moreViews(page).count()) > 0) {
+    await moreViews(page).click();
+    await expect(more.getByRole('link').first()).toBeVisible();
+    await readsWell(`${area}: More`);
+    places.push(...(await more.getByRole('link').evaluateAll((all) => all.map((a) => a.getAttribute('href')!))));
     await page.keyboard.press('Escape');
   }
-  // View holds the daily views and More, Plan and Check their views plain; the export submenu has no view in it.
-  expect(plain).toBeGreaterThan(idx === 2 ? 3 : 2);
-  if (idx === 2) expect(sizes.filter((n) => n > 0).length).toBeGreaterThanOrEqual(1);
-  const visit = async (sub: number | null, i: number): Promise<void> => {
-    await tabMenu.click();
-    if (sub !== null) await page.locator('button.mb-parent:not([disabled])').nth(sub).click();
-    const radio = (sub === null ? page.getByRole('menuitemradio') : page.locator('.mb-subpopup').getByRole('menuitemradio')).nth(i);
-    const name = (await radio.textContent())?.trim() ?? String(i);
-    await radio.click();
+  expect(places.length, area).toBeGreaterThanOrEqual(least);
+  for (const place of places) {
+    const tab = viewTabs(page).locator(`[role="tab"][href="${place}"]`);
+    if ((await tab.count()) > 0) await tab.click();
+    else {
+      await moreViews(page).click();
+      await more.locator(`a[href="${place}"]`).click();
+    }
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
     await page.waitForTimeout(400);
-    await readsWell(name);
-  };
-  for (let i = 0; i < plain; i++) await visit(null, i);
-  for (let j = 0; j < sizes.length; j++) for (let i = 0; i < sizes[j]!; i++) await visit(j, i);
+    await readsWell(place);
+  }
 }
 
 for (const lang of ['en', 'de'] as const) {
@@ -595,33 +573,19 @@ for (const lang of ['en', 'de'] as const) {
       test(`every view reads well in ${lang} and ${theme}, ${part}: no raw key, no sideways scroll, no violation`, async ({ page }) => {
         test.slow();
         const readsWell = await startIn(page, lang, theme);
-        if (part === 'the tab View') {
-          await walkTab(page, 2, readsWell);
+        if (part === 'the area Tasks') {
+          await walkArea(page, 'tasks', 6, readsWell);
           return;
         }
-        if (part === 'the tabs Plan and Check') {
-          await walkTab(page, 3, readsWell);
-          await walkTab(page, 4, readsWell);
+        if (part === 'the areas Plan and Review') {
+          await walkArea(page, 'plan', 4, readsWell);
+          await walkArea(page, 'review', 5, readsWell);
           return;
         }
-        // The tab Office: its views (meetings, calendar, timeline, reminders) read well too.
-        const officeTab = page.getByRole('menubar').getByRole('menuitem', { name: /^Office(,|$)/ });
-        await officeTab.click();
-        const offices = await page.getByRole('menuitemradio').count();
-        await page.keyboard.press('Escape');
-        expect(offices).toBeGreaterThanOrEqual(3);
-        for (let i = 0; i < offices; i++) {
-          await officeTab.click();
-          const radio = page.getByRole('menuitemradio').nth(i);
-          const name = (await radio.textContent())?.trim() ?? String(i);
-          await radio.click();
-          await page.waitForTimeout(400);
-          await readsWell(name);
-        }
+        await walkArea(page, 'office', 5, readsWell);
 
         // The views beyond their tab: the context menu of a row, open, and a matrix (a view to try) with an open cell.
-        await page.getByRole('menubar').getByRole('menuitem').nth(2).click();
-        await page.getByRole('menuitemradio', { name: lang === 'de' ? 'Liste' : 'List', exact: true }).click();
+        await goTo(page, 'List');
         const row = page.locator('button.row').first();
         await expect(row).toBeVisible();
         const menu = page.getByRole('menu', { name: lang === 'de' ? 'Kontextmenü' : 'Context menu' });
@@ -662,8 +626,7 @@ test('Back and Forward of the browser walk through the views and the open task',
 
 test('Back closes the popup of a task and Forward opens it again; closing it by hand leaves the place', async ({ page }) => {
   await pair(page);
-  await page.getByRole('menuitem', { name: /^Plan(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Plan', exact: true }).click();
+  await goTo(page, 'Plan');
   const first = page.getByRole('region', { name: 'Stages' }).locator('.stage li').getByRole('button').first();
   const title = (await first.innerText()).trim();
   await first.click();

@@ -13,7 +13,7 @@ return {
   engine = "manual",
   steps = {
     {
-      ask = "Office > Calendar, week and day: each grid once (minute, quarter, half, hour, whole day); the hours zoom with"
+      ask = "Office > Time > Calendar, week and day: each grid once (minute, quarter, half, hour, whole day); the hours zoom with"
         .. " it, and the minute at the top of the view stays where it was? The choice is still there after a reload?",
     },
     {

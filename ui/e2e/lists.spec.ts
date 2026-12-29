@@ -5,7 +5,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { WRITE_BUDGET } from './camera';
-import { menuTab } from './menu';
+import { menuTab, railItem } from './menu';
 import { removeFile } from './hub';
 
 // The tab Lists against the real hub and engine: a list made from the tab, a line typed with a #tag, the filter, a
@@ -55,12 +55,11 @@ async function pair(page: Page, path: string): Promise<string[]> {
 /** The entries of the list on disk: their file names (plain and folder form). */
 const onDisk = (): string[] => readdirSync(join(state().vault, LIST)).filter((n) => n !== 'list.md');
 
-test('Lists: the tab holds the view and New list, which makes a list', async ({ page }) => {
+test('Lists: an area of its own, New list in the menu Work makes a list', async ({ page }) => {
   const problems = await pair(page, '/#view=list');
-  await menuTab(page, 'Lists').click();
-  const menu = page.getByRole('menu', { name: /^Lists/ });
-  await expect(menu.getByRole('menuitemradio', { name: 'Lists' })).toHaveAttribute('href', /#view=lists/);
-  await menu.getByRole('menuitem', { name: 'New list' }).click();
+  await expect(railItem(page, 'lists')).toHaveAttribute('href', /#view=lists/);
+  await menuTab(page, 'Work').click();
+  await page.getByRole('menu', { name: 'Work' }).getByRole('menuitem', { name: 'New list' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lists');
   const form = page.locator('[data-lists-form="new"]');
   await expect(form.getByRole('textbox')).toBeFocused();

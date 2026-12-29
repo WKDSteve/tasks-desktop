@@ -183,7 +183,7 @@ test('the form names a meeting at the same time, and makes the meeting with its 
   const prepFile = join(vault, 'lib.nvim', 'ROADMAP', 'tasks', 'prepare-ext-e2e-m03.md');
   try {
     const problems = await pair(page, '/#view=meetings');
-    await page.locator('[data-meetings-new]').click();
+    await page.locator('[data-new-here="meetings"]').click();
     const form = page.getByRole('dialog', { name: 'New meeting' });
     await expect(form).toBeVisible();
     // The list of the zones is the browser's own (Intl.supportedValuesOf, Baseline 2022): it is filled.

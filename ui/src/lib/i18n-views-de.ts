@@ -94,7 +94,6 @@ const viewsDe: Record<ViewKey, string> = {
   'calendar.cancelled': 'abgesagt',
   'calendar.kind.meeting': 'Meeting',
   'calendar.kind.task': 'Task',
-  'calendar.new_meeting': 'Neues Meeting',
   'taskcal.title': 'Tasks-Kalender',
   'taskcal.intro': 'Alle Tasks, offene und erledigte, an dem Tag des Datums, das du wählst: angelegt, erledigt, fällig, Start, geändert oder Erinnerung. Der Filter der Liste gilt auch hier; bei den erledigten nur die Teile, die sie tragen (Art, Priorität, Aufwand, Nutzen, Tags, Plan, Phase, Bereich, Text). Eine Woche oder ein Monat zeigt je Tag eine Kachel mit seinen Tasks, das Jahr die Zahl der Tasks je Tag als Dichte, ein Tag oder ein eigener Zeitraum eine Liste nach Tagen. Ein Klick auf einen Tag listet alle seine Tasks, ein Klick auf einen Task öffnet ihn. Verschoben wird hier nichts: das macht der Kalender.',
   'taskcal.help': 'Die Pfeiltasten gehen über die Tage, Pos1 und Ende an die Enden der Woche, Enter listet die Tasks des Tages neben dem Raster; Tab erreicht sie.',

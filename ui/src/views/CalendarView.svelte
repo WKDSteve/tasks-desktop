@@ -487,9 +487,18 @@
       if (next !== mode) setMode(next);
     } else if (key === 'n' && canNew) {
       event.preventDefault();
-      app.openMeetingForm({ date: mode === 'month' ? (chosen ?? app.today) : anchor });
+      newMeeting();
     }
   }
+  /** A new meeting on the day that is chosen, or the one the day or week stands on. */
+  const newMeeting = (): void => app.openMeetingForm({ date: mode === 'month' ? (chosen ?? app.today) : anchor });
+  // The button for it stands with the tabs (AreaTabs.svelte).
+  $effect(() => {
+    app.newHere = newMeeting;
+    return () => {
+      if (app.newHere === newMeeting) app.newHere = null;
+    };
+  });
   function limitOf(day: string, count: number): number {
     return opened === day ? count : CELL_LIMIT;
   }
@@ -591,11 +600,6 @@
             <option value="without">{t('calendar.filter.people.without')}</option>
           </select>
         </label>
-        {#if canNew}
-          <button type="button" data-calendar-new onclick={() => app.openMeetingForm({ date: mode === 'month' ? (chosen ?? app.today) : anchor })}>
-            {t('calendar.new_meeting')}
-          </button>
-        {/if}
       </div>
     {/if}
     {#if app.canTimeEntries && layer.on}

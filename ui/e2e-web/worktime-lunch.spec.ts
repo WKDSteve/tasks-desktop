@@ -4,6 +4,7 @@
 
 import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
 function today(): string {
@@ -22,8 +23,7 @@ test('"Lunch break" writes 12:07-12:37 lunch_break today, first in the bar with 
   const [y, m, d] = today().split('-').map(Number) as [number, number, number];
   await page.clock.setFixedTime(new Date(y, m - 1, d, 12, 7));
   await openVault(page, vaultFiles());
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Worktime|Arbeitszeit)$/ }).click();
+  await goTo(page, 'Worktime');
 
   const bar = page.locator('.worktime .bar');
   const add = bar.locator('[data-worktime-add]');
@@ -55,8 +55,7 @@ test('the minutes typed in set the length of "Lunch break", 12:07-12:52 for 45, 
   await page.clock.setFixedTime(new Date(y, m - 1, d, 12, 7));
   await openVault(page, vaultFiles());
   const worktime = async () => {
-    await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-    await page.getByRole('menuitemradio', { name: /^(Worktime|Arbeitszeit)$/ }).click();
+    await goTo(page, 'Worktime');
   };
   await worktime();
   const length = page.locator('.worktime .bar [data-worktime-lunch-length]');

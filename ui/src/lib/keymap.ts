@@ -3,6 +3,7 @@
 
 import { defaultKeymap, withChord, type KeyPress } from 'appkit-ui/keymap';
 import type { View } from './app.svelte';
+import { AREAS, type AreaId } from './shellAreas';
 
 /**
  * `g h` is Today, `g l` the list, `g p` the plan, `g b` the board, `g i` the inbox, `g a` the acceptance, `g s` the
@@ -24,6 +25,9 @@ export const keymap = withChord(defaultKeymap, {
   c: 'cross',
   d: 'done',
 } satisfies Record<string, View>);
+
+/** The key of an area of the rail after the prefix: `g 1` is the first of the table, whether or not all are offered. */
+export const areaKeyOf = (id: AreaId): string => String(AREAS.findIndex((a) => a.id === id) + 1);
 
 /**
  * The keys that go to `view`, as people write them ("g p"), or null when no key goes there. The menu shows them on the

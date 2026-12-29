@@ -309,7 +309,7 @@
   /* A narrow row stacks: the title, the id and the marks, each over the whole width. In one line the title is left its
      6rem there, and the area and the marks lie over it. The dragged widths hold for the columns of a wide row only; the
      head shows no columns here either (ListColumnsHead.svelte, the same width). */
-  @container row-line (max-width: 36rem) {
+  @container row-line (max-width: 40rem) {
     .row {
       grid-template-columns: minmax(0, 1fr);
       row-gap: 0.2rem;

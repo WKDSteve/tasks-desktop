@@ -4,6 +4,7 @@
 import { expect, test } from './load-guard';
 import type { Page } from '@playwright/test';
 import { openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 test.use({ locale: 'en-US', viewport: { width: 1280, height: 1100 } });
 
@@ -28,8 +29,7 @@ async function open(page: Page): Promise<void> {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => void kept.push(text) } });
   });
   await openVault(page, files(), 'Overview');
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'List', exact: true }).click();
+  await goTo(page, 'List');
   await page.getByPlaceholder('Search id and title').fill('many-');
   await expect(page.locator('button.row')).toHaveCount(N);
 }

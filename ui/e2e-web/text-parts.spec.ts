@@ -10,6 +10,7 @@ import { setOption } from '../e2e/options';
 import { expect, isMachineFault, test } from './load-guard';
 import { fakePicker, FILE, FIXTURE, openVault, pageUrl, vaultFiles, violations, watchPage } from './page';
 import { cutFile, holdUnpacking } from './parts';
+import { goTo } from '../e2e/menu';
 
 /**
  * What the file may weigh. It was 5.25 MB before the long texts were compressed and 4.71 MB after (2026-12-25). When the
@@ -29,8 +30,7 @@ const counted = (page: Page) => page.locator('p.count > span[role=status]');
 const HINT = { en: 'How many tasks the filters leave, out of all the tasks', de: 'Wie viele Tasks die Filter übrig lassen, von allen Tasks' };
 
 async function openList(page: Page): Promise<void> {
-  await page.getByRole('menuitem', { name: /^(View|Ansicht)(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(List|Liste)$/ }).click();
+  await goTo(page, 'List');
 }
 
 const letGo = (page: Page) => page.evaluate(() => (window as unknown as { __go: () => void }).__go());
@@ -38,8 +38,7 @@ const letGo = (page: Page) => page.evaluate(() => (window as unknown as { __go: 
 const claim = (page: Page) => page.locator('[data-lookup-item="commands:claim"]');
 
 async function openLookUp(page: Page): Promise<void> {
-  await page.getByRole('menuitem', { name: /^(Help|Hilfe)$/ }).click();
-  await page.getByRole('menuitem', { name: /^(Look up|Nachschlagen)$/ }).click();
+  await goTo(page, 'Look up');
 }
 
 test('the file stays within its budget, and the long texts are not in the script', () => {
@@ -112,7 +111,7 @@ test.describe('in English', () => {
     // The words of the other language are there at once, its explanations wait.
     await holdUnpacking(page);
     await setOption(page, 'lang', 'Deutsch');
-    await expect(page.getByRole('menuitem', { name: 'Ansicht' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Optionen' })).toBeVisible();
     await expect(counted(page)).toHaveAttribute('data-hint', '');
     await counted(page).hover();
     await page.waitForTimeout(1000); // longer than the pause before a popup (300 ms)
@@ -153,8 +152,7 @@ test.describe('in English', () => {
     await expect(page.getByRole('alert').filter({ hasText: 'The documentation could not be loaded.' })).toBeVisible();
 
     // the vault is as usable as before
-    await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-    await page.getByRole('menuitemradio', { name: 'List', exact: true }).click();
+    await goTo(page, 'List');
     await page.locator('button.row', { hasText: 'Eta tests' }).first().click();
     await expect(page.locator('aside.detail input[data-field="title"]')).toHaveValue('Eta tests');
     expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);

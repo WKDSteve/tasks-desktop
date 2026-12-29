@@ -1,14 +1,14 @@
--- The views of the statistics, one entry in the tab Check of the menu bar and inner tabs in the page, against a hub with a vault and the real
+-- The views of the statistics, one tab of the area Review and inner tabs in the page, against a hub with a vault and the real
 -- engine (the app `levels-hub` of .testing.lua), step by step:
 --   testing sheets step stats-views --headed
--- The steps go by the ids of the menus, the addresses of the items and the cards, not by their words: the page speaks
--- the language of the browser. Which views the tab offers is ui/src/lib/viewTabMenu.ts and statsViews.ts
+-- The steps go by the ids of the areas, the addresses of the tabs and the cards, not by their words: the page speaks
+-- the language of the browser. Which views the area offers is ui/src/lib/viewTabMenu.ts and statsViews.ts
 -- (statsViews.test.ts), which of them are inner tabs of one page viewFamilies.ts; the whole page in a DOM is ui/src/AppStatsViews.dom.test.ts, the real hub with axe
 -- ui/e2e/view-menu.spec.ts. The eye on the section in both themes and in the installed window stays in the hand run
 -- tasks-desktop/projekt-baum-und-reiter-planen-review-im-echten-fenster.
 
-local TRIGGER = "button.mb-trigger[data-for=check]"
-local POPUP = "[role=menu][data-menu=check]"
+local AREA = "[data-rail=review]"
+local TABS = "[role=tablist] [role=tab]"
 local CARDS =
   "[...document.querySelectorAll('.stats [data-card]')].map((el) => el.dataset.card).join(',')"
 -- The ids of the views the links of `selector` lead to, in their order.
@@ -23,7 +23,7 @@ return {
   id = "tasks.stats-views",
   feature = "tasks.stats-views",
   task = "tasks-desktop/reiter-auswertung-mit-mehreren-statistik-ansichten",
-  title = "tasks-desktop: the views of the statistics as inner tabs of one page of the tab Check (overview, areas, history, figures), each with its cards",
+  title = "tasks-desktop: the views of the statistics as inner tabs of one page of the area Review (overview, areas, history, figures), each with its cards",
   engine = "browser",
   app = "levels-hub",
   sizes = { { cols = 1200, rows = 900 } },
@@ -46,30 +46,24 @@ return {
       note = "the areas: the bars, their table and the engine's sums per area (statsViews.ts), nothing else",
     },
     {
-      expect = "document.querySelector('" .. TRIGGER .. " .mb-current') !== null",
-      note = "the tab Check carries the dot of the view shown",
+      expect = "document.querySelector('" .. AREA .. "')?.getAttribute('aria-current') === 'page'",
+      note = "the area Review is marked",
     },
     { shot = "areas" },
-    { click = TRIGGER, note = "the tab opened" },
-    { wait = "document.querySelector('" .. POPUP .. "') !== null", timeout = 5000 },
     {
       expect = "(() => { const ids = "
-        .. ids_of(POPUP .. " [role=menuitemradio]")
+        .. ids_of(TABS)
         .. "; return ids[0] === 'abnahme'"
         .. " && ids.filter((v) => v.startsWith('stats')).join(',') === 'stats'"
         .. " && (ids.indexOf('done') === -1 || ids.indexOf('done') > ids.indexOf('stats')); })()",
-      note = "the acceptance first, then the statistics as one entry, the finished tasks after it",
+      note = "the acceptance first, then the statistics as one tab, the finished tasks after it",
     },
     {
       expect = "document.querySelector('"
-        .. POPUP
-        .. ' [role=menuitemradio][href$="view=stats"]\')'
-        .. "?.getAttribute('aria-checked') === 'true'",
-      note = "the entry of the statistics, checked while one of its views is shown",
+        .. TABS
+        .. "[aria-selected=true]')?.getAttribute('href').endsWith('view=stats') === true",
+      note = "the tab of the statistics, chosen while one of its views is shown",
     },
-    { shot = "tab-open" },
-    { press = "Escape", note = "the menu closed" },
-    { wait = "document.querySelector('" .. POPUP .. "') === null", timeout = 5000 },
     {
       expect = "(() => { const ids = "
         .. ids_of(INNER)
@@ -95,7 +89,7 @@ return {
     { shot = "overview" },
   },
   judge = {
-    "the statistics are one entry of the tab Check between the acceptance and the finished tasks",
+    "the statistics are one tab of the area Review between the acceptance and the finished tasks",
     "the inner tabs stand over the page and show which one is open",
     "the heading of the page names the family and the view (Statistics: Areas) and the inner tab says the same",
     "each view shows only its cards, the filter bar on top stays the same between them",

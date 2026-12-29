@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { STATE } from './global';
 import { removeFile } from './hub';
-import { chooseFromMenu } from './menu';
+import { goTo } from './menu';
 
 // The meetings of the calendar with the mouse and with real meetings (task
 // tasks-desktop/abnahme-meetings-kalender-woche-tag-ziehen-zeitleisten-raute): meetings-calendar.spec.ts moves them with
@@ -133,7 +133,7 @@ test('meetings with the mouse: a picture in the month, overlap, the day, diamond
 
     // The timeline: a diamond with the picture on the row of each task of a; the pointer on one lights up both; c has
     // no task and stands in a row "Meetings".
-    await chooseFromMenu(page, 'Office', 'Timeline');
+    await goTo(page, 'Timeline');
     const diamondsA = page.locator(`.diamond[data-meeting="${idA}"]`);
     await expect(diamondsA).toHaveCount(2);
     await expect(diamondsA.first().locator('img')).toHaveAttribute('src', /^blob:/);

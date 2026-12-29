@@ -5,7 +5,7 @@ import { expect, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
-import { chooseFromMenu } from './menu';
+import { goTo } from './menu';
 
 // The switch "Hide acceptance lists" of the filter bar against the real hub and engine: the tasks tagged
 // needs-live-test go and come back, the chip names what is hidden, the address keeps it, and a saved view made from
@@ -40,7 +40,7 @@ async function pair(page: Page): Promise<void> {
   await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
   await page.goto('/');
   await expect(page.getByRole('menubar')).toBeVisible();
-  await chooseFromMenu(page, 'View', 'List');
+  await goTo(page, 'List');
   await page.getByRole('searchbox', { name: /search/i }).first().fill(TITLE);
 }
 
@@ -87,7 +87,7 @@ test('a saved view made from a filter that hides a tag keeps it: the form names 
   await pair(page);
   await page.getByRole('checkbox', { name: 'Hide acceptance lists' }).check();
   await expect(page.locator('button.row .title')).toHaveCount(1);
-  await chooseFromMenu(page, 'View', 'Saved views');
+  await goTo(page, 'Saved views');
   const make = page.getByRole('button', { name: 'New view' });
   await expect(make).toBeEnabled();
   await make.click();

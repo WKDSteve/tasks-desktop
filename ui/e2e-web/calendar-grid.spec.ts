@@ -7,6 +7,7 @@
 import { expect, isMachineFault, test } from './load-guard';
 import type { Locator, Page } from '@playwright/test';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 /** A day on the wall of this machine, `YYYY-MM-DD`, `n` days from today. */
 function day(n = 0): string {
@@ -19,8 +20,7 @@ const FILE = 'lib.nvim/MEETINGS/grid-g001.md';
 const MEETING = ['---', 'title: Grid g001', 'status: planned', `date: ${day()}`, 'time: "10:00"', 'duration: 1h', '---', '', '# Grid g001', ''].join('\n');
 
 async function week(page: Page): Promise<Locator> {
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
+  await goTo(page, 'Time');
   await page.locator('select').filter({ has: page.locator('option[value="week"]') }).first().selectOption('week');
   const grid = page.locator('[data-timegrid="week"]');
   await expect(grid.locator('[data-meeting="lib.nvim/grid-g001"]')).toBeVisible({ timeout: 30_000 });

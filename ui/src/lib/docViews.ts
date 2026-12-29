@@ -19,11 +19,6 @@ export const DOC_VIEWS: readonly DocView[] = [
 /** The capabilities of the engine the tab needs: the list and one document. */
 export const DOC_NEEDS: readonly string[] = ['reports', 'report'];
 
-/** Whether `view` is a view of the tab. */
-export function isDocView(view: string): view is DocView['id'] {
-  return DOC_VIEWS.some((v) => v.id === view);
-}
-
 /** The views of the tab the engine serves now: both or none. */
 export function docMenu(can: (capability: string) => boolean): DocView['id'][] {
   return DOC_NEEDS.every((c) => can(c)) ? DOC_VIEWS.map((v) => v.id) : [];

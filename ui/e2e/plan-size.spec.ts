@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
+import { goTo, railItem } from './menu';
 
 // The plan view of a large vault: the first tasks are drawn at once and the rest in the frames after, so the first
 // stage does not wait for two thousand rows (measured without the chunks: about 50 ms for 600, 150 ms for 2000).
@@ -46,26 +47,22 @@ async function bigSnapshot(page: Page, n: number, planned = 0): Promise<void> {
   await expect(page.getByRole('menubar')).toBeVisible();
 }
 
-/** Open the plan view from the list. */
-async function openPlan(page: Page): Promise<void> {
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'List', exact: true }).click();
+/** Show the list, from where the area Plan opens the plan. */
+async function readyForPlan(page: Page): Promise<void> {
+  await goTo(page, 'List');
   await expect(page.locator('button.row').first()).toBeVisible();
-  await page.getByRole('menuitem', { name: /^Plan(,|$)/ }).click();
-  await expect(page.getByRole('menuitemradio', { name: 'Plan', exact: true })).toBeVisible();
+  await expect(railItem(page, 'plan')).toBeVisible();
 }
 
 for (const n of [600, 2000]) {
   test(`the plan view of ${n} tasks draws the first ones at once and all of them soon`, async ({ page }) => {
     await bigSnapshot(page, n);
-    await openPlan(page);
+    await readyForPlan(page);
     // Time from the click to the frame after the stages are in the page.
     const first = await page.evaluate(
       () =>
         new Promise<{ ms: number; rows: number }>((resolve) => {
-          const el = [...document.querySelectorAll('[role="menuitemradio"]')].find(
-            (e) => e.querySelector('.mb-text')?.textContent === 'Plan',
-          ) as HTMLElement;
+          const el = document.querySelector<HTMLElement>('[data-rail="plan"]')!;
           const t0 = performance.now();
           const done = (rows: number) =>
             requestAnimationFrame(() => requestAnimationFrame(() => resolve({ ms: performance.now() - t0, rows })));
@@ -90,8 +87,8 @@ for (const n of [600, 2000]) {
 
 test('a stage with many tasks scrolls in itself, so the stages after it stay in reach', async ({ page }) => {
   await bigSnapshot(page, 600);
-  await openPlan(page);
-  await page.getByRole('menuitemradio', { name: 'Plan', exact: true }).click();
+  await readyForPlan(page);
+  await railItem(page, 'plan').click();
   await expect(page.locator('.stages li')).toHaveCount(600);
   const list = page.locator('.stage').first().locator('.stage-list');
   const { client, scroll } = await list.evaluate((el) => ({ client: el.clientHeight, scroll: el.scrollHeight }));
@@ -105,14 +102,12 @@ test('a stage with many tasks scrolls in itself, so the stages after it stay in 
 
 test('the button for all stages folds every stage, also the ones not drawn yet when it is pressed', async ({ page }) => {
   await bigSnapshot(page, 2000);
-  await openPlan(page);
+  await readyForPlan(page);
   // The press comes in the first frame of the plan, while only its first tasks are drawn.
   const drawnAtPress = await page.evaluate(
     () =>
       new Promise<number>((resolve) => {
-        const el = [...document.querySelectorAll('[role="menuitemradio"]')].find(
-          (e) => e.querySelector('.mb-text')?.textContent === 'Plan',
-        ) as HTMLElement;
+        const el = document.querySelector<HTMLElement>('[data-rail="plan"]')!;
         const obs = new MutationObserver(() => {
           const all = document.querySelector<HTMLButtonElement>('button[aria-label="Fold all stages"]');
           if (!all) return;
@@ -135,8 +130,8 @@ test('another plan starts from the first tasks again, not from the number the la
   page,
 }) => {
   await bigSnapshot(page, 2000, 1500);
-  await openPlan(page);
-  await page.getByRole('menuitemradio', { name: 'Plan', exact: true }).click();
+  await readyForPlan(page);
+  await railItem(page, 'plan').click();
   await expect(page.locator('.stages li')).toHaveCount(2000);
   // Choose the plan inside the page. At the next frame the plan stands with its first tasks only: a limit that kept
   // the number the other plan had grown to would show the whole of it (1500 rows) at once.
@@ -157,8 +152,8 @@ test('another plan starts from the first tasks again, not from the number the la
 
 test('leaving a plan does not draw the number of rows the plan had grown to', async ({ page }) => {
   await bigSnapshot(page, 2000, 1500);
-  await openPlan(page);
-  await page.getByRole('menuitemradio', { name: 'Plan', exact: true }).click();
+  await readyForPlan(page);
+  await railItem(page, 'plan').click();
   await expect(page.locator('.stages li')).toHaveCount(2000);
   await page.locator('.plan-select select').selectOption(PLAN);
   await expect(page.locator('.stages li')).toHaveCount(1500);

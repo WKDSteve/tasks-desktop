@@ -36,12 +36,12 @@ const open = (id: string): void => {
   flushSync();
 };
 
-it.each(['project', 'view'])('the tab %s loads the copy kit as it opens', async (id) => {
+it('the menu Project loads the copy kit as it opens', async () => {
   const { app } = await start();
   expect(app.phase).toBe('ready');
   const preload = vi.spyOn(app, 'preloadCopy');
   expect(preload).not.toHaveBeenCalled();
-  open(id);
-  expect(document.querySelector(`[role="menu"][data-menu="${id}"]`)).not.toBeNull();
+  open('project');
+  expect(document.querySelector('[role="menu"][data-menu="project"]')).not.toBeNull();
   expect(preload).toHaveBeenCalled();
 });

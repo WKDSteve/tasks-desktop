@@ -9,7 +9,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
 import { removeFile } from './hub';
-import { chooseFromMenu } from './menu';
+import { goTo } from './menu';
 
 test.use({ locale: 'en-US', viewport: { width: 1100, height: 800 } });
 
@@ -116,7 +116,7 @@ test('Blocker: "Block" without a blocker says so at the field, with the focus on
   try {
     await pair(page);
     await known(page, 'lib.nvim/form-errors-b001');
-    await chooseFromMenu(page, 'View', 'Board');
+    await goTo(page, 'Board');
     const card = page.getByRole('region', { name: 'open', exact: true }).locator('.card', { hasText: 'Form errors block b001' });
     // A key first: the focus of a script is "from the keyboard" only after the last input was one.
     await page.keyboard.press('Shift');
@@ -194,7 +194,7 @@ test('A saved filter: "Save" without a name says so at the field, with the focus
 
 test('A new view: "Create view" without a name says so at the field, with the focus on it, and writes nothing', async ({ page }) => {
   await pair(page);
-  await chooseFromMenu(page, 'View', 'Saved views');
+  await goTo(page, 'Saved views');
   const make = page.getByRole('button', { name: 'New view' });
   await expect(make).toBeEnabled();
   await make.click();

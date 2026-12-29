@@ -20,6 +20,8 @@ async function small(page: Page, min: number): Promise<string[]> {
     const sel = 'button, [role=button], select, summary, input[type=checkbox], input[type=radio], a[href]';
     for (const el of document.querySelectorAll<HTMLElement>(sel)) {
       if (el.closest('[inert], [hidden], .sr-only, .sr')) continue;
+      // The link past the rail is one pixel until it has the focus, and then as large as its words.
+      if (el.matches('.kit-shell-skip:not(:focus)')) continue;
       const style = getComputedStyle(el);
       if (style.visibility === 'hidden' || style.display === 'none') continue;
       // A link or a button inside a line of text, and a button made to look like one, is exempt.

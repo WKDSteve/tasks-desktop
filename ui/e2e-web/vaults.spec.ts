@@ -5,7 +5,7 @@
 import { expect, isMachineFault, test } from './load-guard';
 import type { Page } from '@playwright/test';
 import { askedFor, closeFloat, dropAccess, fakeFolders, pageUrl, pickNext, vaultFiles, violations, watchPage } from './page';
-import { chooseFromMenu } from '../e2e/menu';
+import { goTo } from '../e2e/menu';
 
 test.use({ locale: 'en-US' });
 
@@ -28,7 +28,7 @@ async function projectMenu(page: Page): Promise<void> {
 
 async function chooseView(page: Page, item: string): Promise<void> {
   await closeFloat(page);
-  await chooseFromMenu(page, 'View', item);
+  await goTo(page, item);
 }
 
 /** Read `name` through the menu: the page loads again and shows the vault. */

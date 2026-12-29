@@ -4,7 +4,7 @@
 import { expect, isMachineFault, test } from './load-guard';
 import { expectAccessible } from '../e2e/a11y';
 import { openVault, pageUrl, vaultFiles, watchPage } from './page';
-import { menuTab, submenu } from '../e2e/menu';
+import { goTo, viewTab } from '../e2e/menu';
 import { closeOptions, openOptions } from '../e2e/options';
 
 test('the defaults dialog of the web variant: a start view that holds when the page is opened again', async ({ page }) => {
@@ -27,9 +27,7 @@ test('the defaults dialog of the web variant: a start view that holds when the p
   await page.goto(pageUrl());
   await page.getByRole('button', { name: /Choose folder|Ordner wählen/ }).click();
   await expect(page.getByRole('menubar')).toBeVisible({ timeout: 30_000 });
-  await menuTab(page, 'Review').click();
-  await expect(page.getByRole('menuitemradio', { name: 'Statistics', exact: true })).toHaveAttribute('aria-checked', 'true');
-  await page.keyboard.press('Escape');
+  await expect(viewTab(page, 'Statistics')).toHaveAttribute('aria-selected', 'true');
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
   expect(seen.requests).toEqual([]);
 });
@@ -40,8 +38,7 @@ test('the icons of the categories in the web variant: chosen in the defaults, ke
   files['lib.nvim/ROADMAP/tasks/webicons-e2e-c01.md'] =
     '---\ntitle: Webicons e2e c01\nstatus: open\nprio: 1\ncategory: [bug]\ncreated: 2026-11-21\nupdated: 2026-11-21\n---\n\nA task with the icon of its category.\n';
   await openVault(page, files, 'Webicons e2e c01');
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'List', exact: true }).click();
+  await goTo(page, 'List');
   const icon = page.locator('button.row', { hasText: 'Webicons e2e c01' }).locator('[data-icon="category"]');
   await expect(icon).toHaveText('🐞');
   const dialog = await openOptions(page, 'lists');

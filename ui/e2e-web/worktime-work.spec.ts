@@ -5,6 +5,7 @@
 
 import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
 function today(): string {
@@ -23,8 +24,7 @@ test('"Work from now" writes an open 08:42- work today without the form, and Und
   const [y, m, d] = today().split('-').map(Number) as [number, number, number];
   await page.clock.setFixedTime(new Date(y, m - 1, d, 8, 42));
   await openVault(page, vaultFiles());
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Worktime|Arbeitszeit)$/ }).click();
+  await goTo(page, 'Worktime');
 
   const work = page.locator('.worktime .bar [data-worktime-work]');
   await expect(work).toBeVisible({ timeout: 30_000 });

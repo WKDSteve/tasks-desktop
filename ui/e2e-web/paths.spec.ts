@@ -4,13 +4,13 @@
 
 import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 test('a learning path in the web variant: a point ticked and a note written into the file on the disk', async ({ page }) => {
   const seen = await watchPage(page);
   await openVault(page, vaultFiles());
   // The learning paths are in the tab Learning plans of the menu bar.
-  await page.getByRole('menuitem', { name: /^(Learning plans|Lernpläne)$/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Learning paths|Lernpfade)$/ }).click();
+  await goTo(page, 'Learning paths');
   const tree = page.getByRole('list', { name: /^(Learning points of|Lernpunkte von) Lua lernen$/ });
   await expect(tree).toBeVisible({ timeout: 30_000 });
   const point = (key: string) => tree.locator(`li[data-point="${key}"]`);

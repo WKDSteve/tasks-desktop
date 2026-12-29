@@ -5,6 +5,7 @@
 import { expect, isMachineFault, test } from './load-guard';
 import type { Page } from '@playwright/test';
 import { closeFloat, disk, editOnDisk, fakePicker, pageUrl, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 async function openVault(page: Page, files: Record<string, string> = vaultFiles()): Promise<void> {
   await fakePicker(page, files);
@@ -16,8 +17,7 @@ async function openVault(page: Page, files: Record<string, string> = vaultFiles(
 async function showList(page: Page): Promise<void> {
   // The task just made opens in its float over the list: it is closed first.
   await closeFloat(page);
-  await page.getByRole('menuitem', { name: /^(View|Ansicht)(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(List|Liste)$/ }).click();
+  await goTo(page, 'List');
   await expect(page.locator('button.row').first()).toBeVisible();
 }
 
@@ -176,8 +176,7 @@ test('contacts: read in the list, made through the form into a file on the disk,
   };
   await openVault(page, files);
   await closeFloat(page);
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Contacts' }).click();
+  await goTo(page, 'Contacts');
   const rick = page.locator('[data-contact="lib.nvim/web-rick"]');
   await expect(rick).toBeVisible();
   await expect(rick).toContainText('Web GmbH');

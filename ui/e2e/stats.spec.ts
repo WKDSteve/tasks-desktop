@@ -68,7 +68,8 @@ test('the numbers per area: the row under the pointer and the row with the focus
 
     // The keyboard: the row a cell of which has the focus stands out, with the pointer elsewhere.
     await away.hover();
-    await second.getByRole('button').first().focus();
+    // (without scrolling: that would bring a row under the pointer)
+    await second.getByRole('button').first().evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
     await expect.poll(() => background(second), { message: `${scheme}: the row with the focus` }).not.toBe(plain);
     expect(await background(first), scheme).toBe(plain);
     // The same ground as under the pointer, which axe has read above: one pass per scheme keeps the test short.

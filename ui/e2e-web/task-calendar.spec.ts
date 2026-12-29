@@ -6,6 +6,7 @@
 import { expect, isMachineFault, test } from './load-guard';
 import type { Page } from '@playwright/test';
 import { openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
 function today(): string {
@@ -17,8 +18,7 @@ const front = (title: string, status: string, more: string[] = []): string =>
   ['---', `title: ${title}`, `status: ${status}`, 'kind: bug', 'prio: 2', `created: ${today()}`, `updated: ${today()}`, ...more, '---', '', 'Body.', ''].join('\n');
 
 async function open(page: Page, view: RegExp): Promise<void> {
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
+  await goTo(page, 'Time');
   await page.getByRole('navigation', { name: /^(Time|Zeit)$/ }).getByRole('link', { name: view }).click();
 }
 

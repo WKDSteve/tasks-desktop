@@ -5,6 +5,7 @@
 
 import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
 function today(): string {
@@ -21,8 +22,7 @@ test('an entry running now is marked, and "end now" writes the minute of now', a
     ...vaultFiles(),
     [file]: ['---', `date: ${today()}`, '---', '', '- 09:30-12:00 work: Endnow e001', '- 11:00-12:00 work: Endnow e002', ''].join('\n'),
   });
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
+  await goTo(page, 'Time');
   await page.locator('select').filter({ has: page.locator('option[value="week"]') }).first().selectOption('week');
   const grid = page.locator('[data-timegrid="week"]');
   const running = grid.locator(`.entry[data-time-entry="lib.nvim/${today()}#1"]`);

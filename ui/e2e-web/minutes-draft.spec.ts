@@ -11,6 +11,7 @@
 import { expect, isMachineFault, test } from './load-guard';
 import type { Locator, Page } from '@playwright/test';
 import { closeFloat, disk, fakeFolders, pageUrl, pickNext, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 test.use({ locale: 'en-US' });
 
@@ -28,8 +29,7 @@ const meeting = (): string =>
 /** The meeting of the day view, opened on its page (the page's clock stands inside it: the tab "In the meeting"). */
 async function openMeeting(page: Page): Promise<Locator> {
   await closeFloat(page);
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Time' }).or(page.getByRole('menuitem', { name: 'Time' })).first().click();
+  await goTo(page, 'Time');
   await page.locator('select').filter({ has: page.locator('option[value="day"]') }).first().selectOption('day');
   await page.locator(`[data-timegrid="day"] .block[data-meeting="${ID}"] .open`).click();
   const meetingPage = page.getByRole('dialog', { name: /Minutes w001/ });

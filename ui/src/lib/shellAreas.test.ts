@@ -50,7 +50,7 @@ describe('the tabs of an area', () => {
   });
 
   it('are one for a family, with the first view of it that is offered', () => {
-    expect(tabsOf('office', all, 'timeline').fixed[1]).toEqual({ id: 'calendar', view: 'calendar' });
+    expect(tabsOf('office', all, 'timeline').fixed[0]).toEqual({ id: 'calendar', view: 'calendar' });
     expect(tabsOf('learning', without('evidence'), 'learn').fixed).toContainEqual({ id: 'evidence', view: 'learnnotes' });
     expect(ids(tabsOf('learning', without('badges', 'rewards'), 'learn').fixed)).not.toContain('badges');
   });

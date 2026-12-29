@@ -5,6 +5,7 @@
 import { expect, isMachineFault, test } from './load-guard';
 import type { Page } from '@playwright/test';
 import { disk, editOnDisk, fakePicker, pageUrl, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 async function openVault(page: Page, extra: Record<string, string> = {}): Promise<void> {
   await fakePicker(page, { ...vaultFiles(), ...extra });
@@ -160,8 +161,7 @@ test('the calendar fetches entries from a supplier in another tab: a button only
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   await openVault(page, { 'Zeit/ROADMAP/README.md': '# Zeit\n' });
   const calendar = async () => {
-    await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-    await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
+    await goTo(page, 'Time');
     await expect(page.locator('[data-calendar-time]')).toBeVisible({ timeout: 30_000 });
   };
   // no supplier: no button

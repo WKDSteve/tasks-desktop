@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
+import { goTo } from './menu';
 
 // The page Look up (Help > Look up) against the real hub: the commands of the engine from the build, the search, a command
 // copied with one click, a document drawn from its Markdown and shown as written. The texts are the build's, so nothing
@@ -47,8 +48,7 @@ async function open(page: Page): Promise<void> {
   await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
   await page.goto('/#view=list');
   await expect(page.getByRole('menubar')).toBeVisible();
-  await page.getByRole('menuitem', { name: 'Help', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Look up', exact: true }).click();
+  await goTo(page, 'Look up');
   await expect(page.locator('[data-lookup-item]').first()).toBeVisible();
 }
 

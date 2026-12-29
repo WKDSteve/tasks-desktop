@@ -31,11 +31,15 @@ interface Case {
   what: string;
   start: string;
   dialog: string;
-  /** The button that opens it (and has the focus afterwards), or the entry of the menu Options. */
-  by: { button: string; first?: (page: Page) => Promise<void> } | { entry: string };
+  /** The button that opens it (and has the focus afterwards, unless `back` names another), or the entry of the menu Options. */
+  by: { button: string; first?: (page: Page) => Promise<void>; back?: string } | { entry: string };
 }
 
 const times = (page: Page): Promise<void> => page.locator('[data-calendar-time]').check();
+
+/** The import and the export of contacts stand behind this button, which has the focus afterwards. */
+const FILES = '[data-pop="contacts-files"] > button';
+const files = (page: Page): Promise<void> => page.locator(FILES).click();
 
 const CASES: Case[] = [
   { what: 'a time entry, from the calendar', start: '/#view=calendar', dialog: 'dialog[data-time-dialog]', by: { button: '[data-time-new]', first: times } },
@@ -57,8 +61,8 @@ const CASES: Case[] = [
   { what: 'the calendar file', start: '/#view=worktime', dialog: 'dialog[data-time-export]', by: { button: '[data-worktime-export]' } },
   // `button[...]`: the part of the dialog carries the same name as the button that opens it, and for a moment after
   // Escape both are there (the dialog is closed, its content not yet gone).
-  { what: 'the import of contacts', start: '/#view=contacts', dialog: 'dialog.contacts-io', by: { button: 'button[data-contacts-import]' } },
-  { what: 'the export of contacts', start: '/#view=contacts', dialog: 'dialog.contacts-io', by: { button: 'button[data-contacts-export]' } },
+  { what: 'the import of contacts', start: '/#view=contacts', dialog: 'dialog.contacts-io', by: { button: 'button[data-contacts-import]', first: files, back: FILES } },
+  { what: 'the export of contacts', start: '/#view=contacts', dialog: 'dialog.contacts-io', by: { button: 'button[data-contacts-export]', first: files, back: FILES } },
   { what: 'a learning path from a draft', start: '/#view=paths', dialog: 'dialog[data-path-draft]', by: { button: '[data-path-from-draft]' } },
   { what: 'the engine variables', start: '/#view=list', dialog: 'dialog[data-engine-vars]', by: { entry: 'Engine variables ...' } },
   { what: 'the reading places', start: '/#view=list', dialog: 'dialog[data-reading]', by: { entry: 'Reading places ...' } },
@@ -88,7 +92,7 @@ for (const { what, start, dialog: selector, by } of CASES) {
       // the entry of the menu is gone: the focus is on the page, not lost on its body
       await expect.poll(() => page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body)).toBe(true);
     } else {
-      await expect(page.locator(by.button)).toBeFocused();
+      await expect(page.locator(by.back ?? by.button)).toBeFocused();
     }
   });
 }

@@ -271,7 +271,7 @@
   }
   /* A row that stacks (TaskRow.svelte, the same width) keeps its whole width for the title: the button stands at the end
      of the marks, the last line, which leaves it its room. */
-  @container row-line (max-width: 36rem) {
+  @container row-line (max-width: 40rem) {
     button.row-more {
       position: absolute;
       right: 0;

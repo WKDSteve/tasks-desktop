@@ -18,6 +18,7 @@ import {
   watchPage,
   watchText,
 } from './page';
+import { goTo } from '../e2e/menu';
 
 test.use({ locale: 'en-US' });
 
@@ -31,8 +32,7 @@ const classes = (areas: Record<string, string>, extra: Record<string, unknown> =
 const exportAsk = (page: Page) => page.getByRole('dialog', { name: 'Export areas that are not released?' });
 
 async function showList(page: Page): Promise<void> {
-  await page.getByRole('menuitem', { name: /^(View|Ansicht)(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(List|Liste)$/ }).click();
+  await goTo(page, 'List');
   await expect(page.locator('button.row').first()).toBeVisible();
 }
 

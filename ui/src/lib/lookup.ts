@@ -1,4 +1,4 @@
-// The page Look up (Help > Look up): the commands of the engine, its public documents and, later, a folder of Markdown the
+// The page Look up (the area Documents): the commands of the engine, its public documents and, later, a folder of Markdown the
 // person chooses. This file is the pure part: it takes the text of `tasks --help` apart into one entry per command and cuts a
 // Markdown document into sections, so that a search finds a command or a section and not a whole 140 kB file. It reads no
 // file (lookupData.ts brings the text) and draws nothing (views/LookupView.svelte).

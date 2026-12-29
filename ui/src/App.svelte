@@ -1,15 +1,14 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { shownMarkIds } from './lib/markDom';
   import type { App, View } from './lib/app.svelte';
   import { logo } from './lib/logo';
   import { matches } from 'appkit-ui/keymap';
-  import { chordOf, keymap, pressOf } from './lib/keymap';
+  import { areaKeyOf, chordOf, keymap, pressOf } from './lib/keymap';
   import { ago, hasKey, loadViewWords, translate, type Key } from './lib/i18n';
   import Today from './views/Today.svelte';
   import { floating } from './lib/floating';
   import ConflictsButton from './views/ConflictsButton.svelte';
-  import FinishedDialog from './views/FinishedDialog.svelte';
   import { triageKey } from './lib/inbox';
   import { copyText } from './lib/exportDom';
   import { exportWord } from './lib/exportWord';
@@ -18,10 +17,6 @@
   import MenuBar, { type Menu, type MenuItem } from 'appkit-ui/MenuBar.svelte';
   import AreaFilter from './views/AreaFilter.svelte';
   import Capture from './views/Capture.svelte';
-  import DoneDialog from './views/DoneDialog.svelte';
-  import PrioDialog from './views/PrioDialog.svelte';
-  import BlockDialog from './views/BlockDialog.svelte';
-  import DropMoveDialog from './views/DropMoveDialog.svelte';
   import Palette from './views/Palette.svelte';
   import { DOC_LIST, LICENSE, loadDocs, REPO_URL } from './lib/docs';
   import { scrollByKey } from './lib/scrollKeys';
@@ -33,14 +28,19 @@
   import { installTaskApart } from './lib/taskApart';
   import { createContextRegistry, taskTarget, viewTarget } from './lib/context';
   import { vaultMenuItems, vaultMenuOpened } from './lib/vaultMenu';
-  import { isLearnView, learnMenu } from './lib/learnViews';
-  import { isOfficeView, officeMenu } from './lib/officeViews';
-  import { docMenu, isDocView } from './lib/docViews';
+  import { learnMenu } from './lib/learnViews';
+  import { officeMenu } from './lib/officeViews';
+  import { docMenu } from './lib/docViews';
   import { isStatsView } from './lib/statsViews';
-  import { familyOf, oneEntryEach } from './lib/viewFamilies';
+  import { familyOf } from './lib/viewFamilies';
   import FamilyTabs from './views/FamilyTabs.svelte';
+  import Shell from 'appkit-ui/Shell.svelte';
+  import { ShellState, tabId } from 'appkit-ui/shell';
+  import { AREA_ICONS } from './views/AreaIcons.svelte';
+  import AreaTabs from './views/AreaTabs.svelte';
+  import { areaOf, railOf, tabsOf, type AreaId } from './lib/shellAreas';
   import { viewMenu } from 'appkit-ui/viewTabMenu';
-  import { groupsOf, isMenuView, viewFacts, type ViewTabId } from './lib/viewTabMenu';
+  import { viewFacts, VIEW_GROUPS } from './lib/viewTabMenu';
   import MarkerRefused from './views/MarkerRefused.svelte';
   import { MARKER_PROBLEM } from './lib/marker';
   import SetupCard from './views/SetupCard.svelte';
@@ -90,13 +90,15 @@
   // The card of a task and its float are drawn after the start, and are about 45 kB of it: loaded with the idle chunks.
   const loadDetail = loader(() => import('./views/Detail.svelte'));
   const loadTaskDialog = loader(() => import('./views/TaskDialog.svelte'));
+  // What finishing a task asks: of the dialogs the one opened most, so it comes with the idle chunks too.
+  const loadDone = loader(() => import('./views/DoneDialog.svelte'));
   const loadDocsDialog = loader(() => import('appkit-ui/DocsDialog.svelte'));
   let preloaded = false;
   $effect(() => {
     if (app.phase !== 'ready' || preloaded) return;
     preloaded = true;
     // The words of the views that load on demand too (i18n.ts `loadViewWords`): `Lazy` draws a view once they are there.
-    preload([loadList, loadViews, loadBoard, loadInbox, loadDetail, loadTaskDialog, loadAttachBar, loadMarkdown, loader(() => loadViewWords(app.lang))]);
+    preload([loadList, loadViews, loadBoard, loadInbox, loadDetail, loadTaskDialog, loadDone, loadAttachBar, loadMarkdown, loader(() => loadViewWords(app.lang))]);
     // The fonts of the signs the page's font lacks, found while idle too: else the first view that shows one finds it
     // in its layout (lib/fallbackFonts.ts).
     resolveFallbackFonts(document);
@@ -112,7 +114,7 @@
     searchBoxWanted = [];
     for (const take of waiting) take(box);
   }
-  // The hints of the submenus of View come from a part loaded after the start (menuGroupHints.ts).
+  // The hints of the views come from a part loaded after the start (menuGroupHints.ts).
   let groupHint = $state<(lang: string, group: string) => string>(() => '');
 
   onMount(() => {
@@ -228,6 +230,13 @@
       const target = keymap.chord.targets[event.key];
       if (target !== undefined) {
         app.setView(target as View);
+        event.preventDefault();
+        return;
+      }
+      // `g 1` to `g 7`: the areas of the rail, by their place in it whether or not all are offered.
+      const area = rail.find((r) => areaKeyOf(r.id) === event.key);
+      if (area) {
+        app.setView(area.view as View);
         event.preventDefault();
         return;
       }
@@ -388,98 +397,30 @@
       .concat({ kind: 'action' as const, label: tl('menu.print_view'), hint: tl('hint.item.menu.print_view'), disabled: !ready || !app.exportable, onselect: () => void app.printView() })
       .concat(app.canPng ? [{ kind: 'action' as const, label: tl('export.png'), hint: tl('hint.item.menu.png'), disabled: !ready || !app.exportable, onselect: () => void app.pngView() }] : []);
 
-  /** The name of a view in the menu: the saved views are named so there, as "Views" would stand twice beside the tab. */
-  const viewLabel = (id: string): string => (id === 'views' ? t('menu.saved_views') : t(`nav.${id}` as Key));
-  /** The name of the entry that stands for a view in the menu: its family's (viewFamilies.ts), or its own. */
+  /** The name of a view in its tab. */
+  const viewLabel = (id: string): string => (id === 'views' ? t('menu.saved_views') : id === 'lookup' ? t('menu.lookup') : t(`nav.${id}` as Key));
+  /** The name of the tab that stands for a view in the strip of its area: its family's (viewFamilies.ts), or its own. */
   const entryLabel = (id: string): string => {
     const family = familyOf(id);
     return family === null ? viewLabel(id) : t(`family.${family.id}`);
   };
   /**
-   * The name of the view shown, in the tab's `current` and in the heading: an inner tab with its family ("Statistics:
+   * The name of the view shown, in the heading and as the name of the content: an inner tab with its family ("Statistics:
    * Areas"), a page that is one with its family by that name alone.
    */
   const shownLabel = (id: string): string => {
     const family = familyOf(id);
     return family === null || family.onePage ? entryLabel(id) : t('family.heading', { family: entryLabel(id), view: viewLabel(id) });
   };
-  /** The hint of a view's entry: what it shows (`entry`: what its family shows), and the keys that go there while the single keys are on. */
+  /** The hint of a view's tab: what it shows (`entry`: what its family shows), and the keys that go there while the single keys are on. */
   const viewHint = (id: string, entry = false): string => {
     const family = entry ? familyOf(id) : null;
-    const hint = (family && groupHint(app.lang, `family.${family.id}`)) || groupHint(app.lang, `nav.${id}`) || t(`hint.item.nav.${id}` as Key);
+    const hint = (family && groupHint(app.lang, `family.${family.id}`)) || groupHint(app.lang, `nav.${id}`) || t((id === 'lookup' ? 'hint.item.menu.lookup' : `hint.item.nav.${id}`) as Key);
     const keys = viewKeys(id);
     return keys === null ? hint : `${hint} ${t('menu.view_key', { keys })}`;
   };
   /** The keys that go to a view (`g p`), or null: no key goes there, or the single keys are off. */
   const viewKeys = (id: string): string | null => (app.shortcuts ? chordOf(id) : null);
-  const withKeys = (keys: string | null): { keys?: string } => (keys === null ? {} : { keys });
-  /** A view of the tab View: a radio that goes there (as a link, with the new tab where the page can open one). */
-  const viewItem = (id: string, disabled: boolean): MenuItem => ({
-    kind: 'radio',
-    label: entryLabel(id),
-    // Some hints come with the part loaded after the start (menuGroupHints.ts), the others are the page's; the keys
-    // that go there (`g p`) follow while the single keys are on (keymap.ts, chordOf). They stand on the right of the
-    // entry too, where a screen reader does not read them: it has them from the hint.
-    hint: viewHint(id, true),
-    ...withKeys(viewKeys(id)),
-    ...(disabled ? { disabled } : {}),
-    checked: app.view === id || (familyOf(id)?.views.includes(app.view) ?? false),
-    onselect: () => app.setView(id as View),
-    ...apart(id as View),
-  });
-  /**
-   * A tab of views (viewTabMenu.ts: View, Plan, Check): the name of the view shown where it is one of the tab, the
-   * entries the engine and the variant offer, and the export of the view shown. Left out when it holds no view.
-   */
-  const viewTab = (id: ViewTabId, label: string, hint: string, ready: boolean): Menu[] => {
-    const groups = groupsOf(id);
-    const entries = oneEntryEach(viewMenu(viewFacts((c) => app.can(c), app.machineActions, app.briefShown), groups), (e) => (e.kind === 'view' ? e.id : null));
-    if (entries.length === 0) return [];
-    return [
-      {
-        id,
-        label,
-        hint,
-        current: isMenuView(app.view, groups) ? shownLabel(app.view) : null,
-        // its submenu Export copies as rich text and with the links written out: the kit is loaded as the tab opens
-        onopen: preloadCopy,
-        items: [
-          ...entries.map((entry): MenuItem => {
-            if (entry.kind === 'section') return { kind: 'section', label: t(`menu.sec.view_${entry.group}` as Key) };
-            if (entry.kind === 'view') return viewItem(entry.id, entry.disabled);
-            return {
-              kind: 'submenu',
-              label: t(`menu.sub.${entry.group}` as Key),
-              hint: groupHint(app.lang, entry.group),
-              items: entry.views.map((v) => viewItem(v.id, v.disabled)),
-            };
-          }),
-          // The learning paths and the other views of the learning plans are in a tab of their own (learnViews.ts).
-          // The export belongs to the view that is shown: it takes what that view draws.
-          exportSubmenu(ready),
-        ],
-      },
-    ];
-  };
-  /** The submenu Export of the tab View: what the view shown draws, to a file, the clipboard or the printer. */
-  const exportSubmenu = (ready: boolean): MenuItem => {
-    const all = exportItems(ready);
-    return {
-      kind: 'submenu',
-      label: t('menu.sub.export'),
-      hint: groupHint(app.lang, 'export'),
-      items: [
-        { kind: 'info', label: t('menu.export_of', { view: hasKey(app.lang, `nav.${app.view}`) ? t(`nav.${app.view}` as Key) : app.view }) },
-        { kind: 'section', label: groupHint(app.lang, 'save') },
-        ...all.slice(0, 3),
-        { kind: 'section', label: groupHint(app.lang, 'copy') },
-        ...all.slice(3, 8),
-        { kind: 'section', label: groupHint(app.lang, 'print') },
-        ...all.slice(8),
-      ],
-    };
-  };
-
   /** The task the engine names as the next one to take: the one the tile of that name shows. */
   const nextTaskId = $derived(app.next?.task?.id ?? null);
 
@@ -511,23 +452,81 @@
   const learnSections = $derived(learnMenu({ can: (c) => app.can(c), gamification: app.gamification }));
   // The views of the tab Office the engine serves now (officeViews.ts).
   const officeSections = $derived(officeMenu((c) => app.can(c)));
-  const single = (views: readonly string[]): string[] => oneEntryEach(views, (id) => id);
-
   // The inner tabs of the family the view shown belongs to: those the engine serves, as the menus have them. None for a
   // view that stands alone, for a family that is one page, with one tab left, and in a window of one card or one task.
   const familyShown = $derived.by(() => {
     const family = familyOf(app.view);
     if (family === null || family.onePage || app.statsCard !== null) return null;
-    const checks = viewMenu(viewFacts((c) => app.can(c), app.machineActions, app.briefShown), groupsOf('check'));
-    const offered = [...checks.flatMap((e) => (e.kind === 'view' ? [e.id] : [])), ...[...officeSections, ...learnSections].flatMap((s) => s.views)];
     const tabs = family.views
-      .filter((id) => offered.includes(id))
+      .filter((id) => offered.has(id))
       .map((id) => ({ id: id as View, label: viewLabel(id), hint: viewHint(id), ...apart(id as View) }));
     return tabs.length < 2 ? null : { label: t(`family.${family.id}`), tabs };
   });
   // The views of the tab Documents the engine serves now (docViews.ts): both or none.
   const docViews = $derived(docMenu((c) => app.can(c)));
-  // The menu bar of the page (the native shell shows the same entries).
+
+  // ── the areas (lib/shellAreas.ts): the rail, and the tabs of the one shown ─────────────────────────────────────
+
+  const shell = new ShellState('tasks.shell', window.localStorage);
+  /** Every view that can be opened now: what the engine serves and this variant has. The reference (`lookup`) always. */
+  const offered = $derived(
+    new Set<string>([
+      ...viewMenu(viewFacts((c) => app.can(c), app.machineActions, app.briefShown), VIEW_GROUPS).flatMap((e) =>
+        (e.kind === 'view' ? [e] : e.kind === 'submenu' ? e.views : []).filter((v) => !v.disabled).map((v) => v.id),
+      ),
+      ...[...officeSections, ...learnSections].flatMap((s) => s.views),
+      ...docViews,
+      ...(app.canChecklists ? ['lists'] : []),
+      'lookup',
+    ]),
+  );
+  /** The view shown last in each area: the rail goes back to it. */
+  let left = $state.raw<Partial<Record<AreaId, string>>>({});
+  const area = $derived(areaOf(app.view));
+  $effect(() => {
+    const view = app.view;
+    const at = area;
+    if (at !== null) left = { ...untrack(() => left), [at]: view };
+  });
+  // Before the page is ready nothing can be opened: the rail is empty then.
+  const rail = $derived(app.phase === 'ready' ? railOf(offered, left) : []);
+  /** The whole address of a view: `/#view=...` alone reads as a jump inside the page (axe: a skip link without a target). */
+  const placeOf = (view: string): string => new URL(apart(view as View).href, location.href).href;
+  const railItems = $derived(
+    rail.map(({ id, view }) => ({
+      id,
+      label: t(`shell.area.${id}`),
+      icon: AREA_ICONS[id],
+      href: placeOf(view),
+      // A window of one task or one card shows no area: the rail leads out of it.
+      current: area === id && !alone && app.statsCard === null,
+      onselect: () => app.setView(view as View),
+    })),
+  );
+  const tabOf = (view: string) => ({ label: entryLabel(view), hint: viewHint(view, true), href: placeOf(view) });
+  /** The strip above the content; none in a window of one task or one card, which has nothing beside it. */
+  const strip = $derived.by(() => {
+    if (app.phase !== 'ready' || alone || app.statsCard !== null || area === null) return null;
+    const { fixed, more } = tabsOf(area, offered, app.view);
+    return {
+      label: t('shell.tabs_of', { area: t(`shell.area.${area}`) }),
+      tabs: fixed.map(({ id, view }) => ({ id, view, ...tabOf(view) })),
+      more: more.map(({ id, view }) => ({ id, view, ...tabOf(view) })),
+      current: fixed.find(({ id }) => id === app.view || familyOf(id)?.views.includes(app.view))?.id ?? '',
+    };
+  });
+  const uid = $props.id();
+  const panel = `${uid}-view`;
+  // The name of the content (the landmark `main`), and what the shell remembers its panels under.
+  $effect(() => shell.show({ id: app.view, label: alone ? t('peek.label') : shownLabel(app.view) }));
+  // A right click on an empty place of the content is one on the view, so the target is the whole landmark.
+  $effect(() => {
+    const main = mainArea?.closest('main');
+    if (!main) return;
+    const target = contextTarget(main, viewTarget(app.view));
+    return () => target.destroy();
+  });
+  // The menu bar of the page (the native shell shows the same entries): actions only, the views are in the rail and the tabs.
   const menus = $derived.by((): Menu[] => {
     const ready = app.phase === 'ready';
     return [
@@ -552,6 +551,39 @@
             disabled: !ready,
             onselect: () => app.openIntent(),
           },
+          ...(app.canMeetings
+            ? [
+                {
+                  kind: 'action' as const,
+                  label: t('menu.meeting'),
+                  hint: t('hint.item.menu.meeting'),
+                  disabled: !ready || !app.canMakeMeetings,
+                  onselect: () => app.openMeetingForm(),
+                },
+              ]
+            : []),
+          ...(app.canContacts
+            ? [
+                {
+                  kind: 'action' as const,
+                  label: t('menu.contact'),
+                  hint: groupHint(app.lang, 'menu.contact'),
+                  disabled: !ready || !app.canMakeContacts,
+                  onselect: () => app.openContactForm(),
+                },
+              ]
+            : []),
+          ...(app.canChecklists
+            ? [
+                {
+                  kind: 'action' as const,
+                  label: t('menu.list_new'),
+                  hint: t('hint.item.menu.list_new'),
+                  disabled: !ready || app.readOnly,
+                  onselect: () => app.askNewChecklist(),
+                },
+              ]
+            : []),
           { kind: 'section', label: t('menu.sec.find') },
           {
             kind: 'action',
@@ -619,146 +651,12 @@
             onselect: () => app.openPlanWizard(),
           },
           { kind: 'section', label: t('menu.sec.export') },
-          { kind: 'info', label: t('menu.export_where') },
+          { kind: 'info', label: t('menu.export_of', { view: shownLabel(app.view) }) },
           ...exportItems(ready),
           { kind: 'section', label: t('menu.sec.page') },
           { kind: 'action', label: t('menu.reload'), hint: t('hint.item.menu.reload'), onselect: () => window.location.reload() },
         ],
       },
-      ...viewTab('view', t('menu.view'), t('hint.ui.menu.view'), ready),
-      ...viewTab('plan', t('menu.tab_plan'), t('hint.ui.menu.tab_plan'), ready),
-      ...viewTab('check', t('menu.tab_check'), t('hint.ui.menu.tab_check'), ready),
-      // The tab Office, after View: appointments (meetings, calendar, timeline), reminders and the new meeting
-      // (officeViews.ts); only the views the engine serves.
-      ...(officeSections.length > 0
-        ? [
-            {
-              id: 'office',
-              label: t('menu.office'),
-              hint: groupHint(app.lang, 'office'),
-              current: isOfficeView(app.view) ? shownLabel(app.view) : null,
-              items: [
-                ...officeSections.flatMap(({ section, views }): MenuItem[] => [
-                  { kind: 'section', label: t(`menu.sec.office_${section}` as Key) },
-                  ...single(views).map((id) => viewItem(id, false)),
-                ]),
-                ...(app.canMeetings || app.canContacts
-                  ? ([
-                      { kind: 'section', label: t('menu.sec.office_create') },
-                      ...(app.canMeetings
-                        ? [
-                            {
-                              kind: 'action',
-                              label: t('menu.meeting'),
-                              hint: t('hint.item.menu.meeting'),
-                              disabled: app.phase !== 'ready' || !app.canMakeMeetings,
-                              onselect: () => app.openMeetingForm(),
-                            },
-                          ]
-                        : []),
-                      ...(app.canContacts
-                        ? [
-                            {
-                              kind: 'action',
-                              label: t('menu.contact'),
-                              hint: groupHint(app.lang, 'menu.contact'),
-                              disabled: app.phase !== 'ready' || !app.canMakeContacts,
-                              onselect: () => app.openContactForm(),
-                            },
-                            ...(app.canImportContacts
-                              ? [
-                                  {
-                                    kind: 'action',
-                                    label: t('menu.contacts_import'),
-                                    hint: groupHint(app.lang, 'menu.contacts_import'),
-                                    disabled: app.phase !== 'ready',
-                                    onselect: () => app.openContactsIo('import'),
-                                  },
-                                ]
-                              : []),
-                            ...(app.canExportContacts
-                              ? [
-                                  {
-                                    kind: 'action',
-                                    label: t('menu.contacts_export'),
-                                    hint: groupHint(app.lang, 'menu.contacts_export'),
-                                    disabled: app.phase !== 'ready',
-                                    onselect: () => app.openContactsIo('export'),
-                                  },
-                                ]
-                              : []),
-                          ]
-                        : []),
-                    ] as MenuItem[])
-                  : []),
-              ],
-            },
-          ]
-        : []),
-      // The tab Lists, after Office: the quick lists of short entries (checklists of the engine), the view and a new list.
-      ...(app.canChecklists
-        ? [
-            {
-              id: 'lists',
-              label: t('menu.lists'),
-              hint: t('hint.ui.menu.lists'),
-              current: app.view === 'lists' ? t('nav.lists') : null,
-              items: [
-                {
-                  kind: 'radio' as const,
-                  label: t('nav.lists'),
-                  hint: t('hint.item.nav.lists'),
-                  checked: app.view === 'lists',
-                  onselect: () => app.setView('lists'),
-                  ...apart('lists'),
-                },
-                {
-                  kind: 'action' as const,
-                  label: t('menu.list_new'),
-                  hint: t('hint.item.menu.list_new'),
-                  disabled: app.phase !== 'ready' || app.readOnly,
-                  onselect: () => app.askNewChecklist(),
-                },
-              ],
-            },
-          ]
-        : []),
-      // The tab Documents, after Lists: the reports and the reference works of the vault, read with the references in
-      // them followed (docViews.ts); only when the engine lists and reads them.
-      ...(docViews.length > 0
-        ? [
-            {
-              id: 'docs',
-              label: t('menu.docs'),
-              hint: t('hint.ui.menu.docs'),
-              current: isDocView(app.view) ? t(`nav.${app.view}` as Key) : null,
-              items: docViews.map((id) => ({
-                kind: 'radio' as const,
-                label: t(`nav.${id}` as Key),
-                hint: t(`hint.item.nav.${id}` as Key),
-                checked: app.view === id,
-                onselect: () => app.setView(id as View),
-                ...apart(id as View),
-              })),
-            },
-          ]
-        : []),
-      // The tab of the learning plans, after Office: only with the learning paths of the engine, and only the views the
-      // page has and the engine serves (learnViews.ts); the export and the print of the view shown stay in View.
-      ...(learnSections.length > 0
-        ? [
-            {
-              id: 'learn',
-              label: t('menu.learn'),
-              hint: t('hint.ui.menu.learn'),
-              current: isLearnView(app.view) ? shownLabel(app.view) : null,
-              items: learnSections.flatMap(({ section, views }): MenuItem[] => [
-                { kind: 'section', label: t(`menu.sec.learn_${section}` as Key) },
-                ...single(views).map((id) => viewItem(id, false)),
-              ]),
-            },
-          ]
-        : []),
       {
         id: 'options',
         label: t('menu.options'),
@@ -898,12 +796,6 @@
           },
           {
             kind: 'action',
-            label: t('menu.lookup'),
-            hint: t('hint.item.menu.lookup'),
-            onselect: () => app.setView('lookup'),
-          },
-          {
-            kind: 'action',
             label: t('menu.messages'),
             hint: t('hint.item.menu.messages'),
             onselect: () => app.openMessages(),
@@ -993,8 +885,8 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="shell">
-  <header class="bar">
+{#snippet bar()}
+  <div class="bar">
     <!-- The mark alone: beside the menu Tasks the word stood twice. The name and the version are in the hint. -->
     <Brand label={t('app.title')} hint={t('hint.ui.brand', { name: t('app.title'), version: app.appVersion })} onclick={() => app.setView('today')}>
       <span class="brand-mark" translate="no"><img src={logo} alt="" width="24" height="24" /></span>
@@ -1018,9 +910,15 @@
            shows the pairing state. -->
       <SignOutButton label={t('session.sign_out')} hint={t('hint.ui.session.sign_out')} onsignout={() => app.signOut()} />
     {/if}
-  </header>
+  </div>
+{/snippet}
 
-  <main tabindex="-1" bind:this={mainArea} use:contextTarget={viewTarget(app.view)}>
+{#snippet tabs()}
+  {#if strip}<AreaTabs {app} {...strip} {panel} lateHint={(group) => groupHint(app.lang, group)} />{/if}
+{/snippet}
+
+<Shell {shell} {t} rail={railItems} {bar} {tabs}>
+  <div class="view" id={panel} role={strip ? 'tabpanel' : undefined} aria-labelledby={strip ? tabId(panel, strip.current) : undefined} bind:this={mainArea}>
     <!-- The data is somebody else's text: one task that breaks a view must
          not take the whole page with it. -->
     <svelte:boundary>
@@ -1080,8 +978,8 @@
           <p class="banner" role="alert">{t('data.incomplete')}</p>
         {/if}
         <h1 class="sr-only">
-          <!-- Every view is named as its entry of the menu (`nav.<view>`; Look up has none), an inner tab with its family. -->
-          {alone ? t('peek.label') : app.view === 'lookup' ? t('nav.list') : familyOf(app.view) ? shownLabel(app.view) : t(`nav.${app.view}` as Key)}
+          <!-- Every view is named as its tab, an inner tab with its family. -->
+          {alone ? t('peek.label') : shownLabel(app.view)}
         </h1>
         {#if !alone && familyShown}
           <FamilyTabs label={familyShown.label} tabs={familyShown.tabs} current={app.view} onselect={(view) => app.setView(view)} />
@@ -1186,130 +1084,133 @@
     <!-- The context menu belongs to the content it was opened on: inside the main landmark. -->
     <!-- The marked rows of the list are the selection: a right click on one of them works on all of them. -->
     {#if app.phase === 'ready'}<ContextMenu registry={contextRegistry} label={t('ctx.label')} selection={markedTargets} />{/if}
-  </main>
-  {#if app.phase === 'ready'}
-    <Capture {app} />
-    <Lazy {app} when={app.planning} load={() => import('./views/PlanWizard.svelte')} onfailed={() => app.closePlanWizard()} />
-    <Lazy {app} when={app.meetingDraft !== null} load={() => import('./views/MeetingForm.svelte')} onfailed={() => app.closeMeetingForm()} />
-    <Lazy {app} when={app.meetingOpen !== null} load={() => import('./views/MeetingPage.svelte')} onfailed={() => app.closeMeeting()} />
-    <Lazy {app} when={app.contactDraft !== null} load={() => import('./views/ContactForm.svelte')} onfailed={() => app.closeContactForm()} />
-    <Lazy {app} when={app.contactsIo !== null} load={() => import('./views/ContactsIoDialog.svelte')} onfailed={() => app.closeContactsIo()} />
-    <Lazy {app} when={app.timeDraft !== null} load={() => import('./views/TimeEntryDialog.svelte')} onfailed={() => app.closeTimeEntry()} />
-    <Lazy {app} when={app.timeImportOpen} load={() => import('./views/TimeImportDialog.svelte')} onfailed={() => app.closeTimeImport()} />
-    <Lazy {app} when={app.pathDraftOpen} load={() => import('./views/PathDraftDialog.svelte')} onfailed={() => app.closePathDraft()} />
-    <Lazy {app} when={app.timeFetch !== null} load={() => import('./views/TimeFetchDialog.svelte')} onfailed={() => app.closeTimeFetch()} />
-    <Lazy {app} when={app.contactOpen !== null} load={() => import('./views/ContactPage.svelte')} onfailed={() => app.closeContact()} />
-    <DoneDialog {app} />
-    <PrioDialog {app} />
-    <Lazy {app} when={app.matrix !== null} load={() => import('./views/Matrix.svelte')} onfailed={() => app.closeMatrix()} />
-    <Lazy {app} when={app.peeking && app.selectedId !== null} load={loadTaskDialog} words={false} onfailed={() => app.closePeek()} />
-    <FinishedDialog {app} />
-    <Lazy {app} when={app.checking} load={() => import('./views/CheckDialog.svelte')} onfailed={() => app.closeChecks()} />
-    <BlockDialog {app} />
-    <DropMoveDialog {app} />
-    <Lazy {app} when={app.exportAsk !== null} load={() => import('./views/ExportAskDialog.svelte')} onfailed={() => app.takeExportAsk()} />
-    <Palette {app} />
-    {#if DocsDialog}<DocsDialog
-      float={floating}
-      floatParams={{ kind: 'docs', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
-      open={docsOpen}
-      docs={docTexts}
-      docId={docsAt}
-      onclose={() => (docsOpen = false)}
-      labels={{
-        title: t('kit.docs.title'),
-        label: t('kit.docs.label'),
-        placeholder: t('kit.docs.placeholder'),
-        none: t('kit.docs.none'),
-        list: t('kit.docs.list'),
-        close: t('kit.dismiss'),
-      }}
-    />{/if}
-    <Lazy {app} when={app.conflictsOpen} load={() => import('./views/ConflictCenter.svelte')} onfailed={() => app.closeConflicts()} />
+  </div>
+</Shell>
+{#if app.phase === 'ready'}
+  <Capture {app} />
+  <Lazy {app} when={app.planning} load={() => import('./views/PlanWizard.svelte')} onfailed={() => app.closePlanWizard()} />
+  <Lazy {app} when={app.meetingDraft !== null} load={() => import('./views/MeetingForm.svelte')} onfailed={() => app.closeMeetingForm()} />
+  <Lazy {app} when={app.meetingOpen !== null} load={() => import('./views/MeetingPage.svelte')} onfailed={() => app.closeMeeting()} />
+  <Lazy {app} when={app.contactDraft !== null} load={() => import('./views/ContactForm.svelte')} onfailed={() => app.closeContactForm()} />
+  <Lazy {app} when={app.contactsIo !== null} load={() => import('./views/ContactsIoDialog.svelte')} onfailed={() => app.closeContactsIo()} />
+  <Lazy {app} when={app.timeDraft !== null} load={() => import('./views/TimeEntryDialog.svelte')} onfailed={() => app.closeTimeEntry()} />
+  <Lazy {app} when={app.timeImportOpen} load={() => import('./views/TimeImportDialog.svelte')} onfailed={() => app.closeTimeImport()} />
+  <Lazy {app} when={app.pathDraftOpen} load={() => import('./views/PathDraftDialog.svelte')} onfailed={() => app.closePathDraft()} />
+  <Lazy {app} when={app.timeFetch !== null} load={() => import('./views/TimeFetchDialog.svelte')} onfailed={() => app.closeTimeFetch()} />
+  <Lazy {app} when={app.contactOpen !== null} load={() => import('./views/ContactPage.svelte')} onfailed={() => app.closeContact()} />
+  <Lazy {app} when={app.finishing !== null} load={loadDone} words={false} onfailed={() => app.cancelFinish()} />
+  <Lazy {app} when={app.repriority !== null} load={() => import('./views/PrioDialog.svelte')} words={false} onfailed={() => app.cancelRepriority()} />
+  <Lazy {app} when={app.matrix !== null} load={() => import('./views/Matrix.svelte')} onfailed={() => app.closeMatrix()} />
+  <Lazy {app} when={app.peeking && app.selectedId !== null} load={loadTaskDialog} words={false} onfailed={() => app.closePeek()} />
+  <Lazy {app} when={app.finishedPeek !== null} load={() => import('./views/FinishedDialog.svelte')} words={false} onfailed={() => (app.finishedPeek = null)} />
+  <Lazy {app} when={app.checking} load={() => import('./views/CheckDialog.svelte')} onfailed={() => app.closeChecks()} />
+  <Lazy {app} when={app.blocking !== null} load={() => import('./views/BlockDialog.svelte')} words={false} onfailed={() => app.cancelBlock()} />
+  <Lazy {app} when={app.dropMove !== null || app.dropChoose !== null} load={() => import('./views/DropMoveDialog.svelte')} words={false} onfailed={() => (app.cancelDropMove(), app.cancelDropChoose())} />
+  <Lazy {app} when={app.exportAsk !== null} load={() => import('./views/ExportAskDialog.svelte')} onfailed={() => app.takeExportAsk()} />
+  <Palette {app} />
+  {#if DocsDialog}<DocsDialog
+    float={floating}
+    floatParams={{ kind: 'docs', moveLabel: t('float.move'), moveHint: t('hint.float.move') }}
+    open={docsOpen}
+    docs={docTexts}
+    docId={docsAt}
+    onclose={() => (docsOpen = false)}
+    labels={{
+      title: t('kit.docs.title'),
+      label: t('kit.docs.label'),
+      placeholder: t('kit.docs.placeholder'),
+      none: t('kit.docs.none'),
+      list: t('kit.docs.list'),
+      close: t('kit.dismiss'),
+    }}
+  />{/if}
+  <Lazy {app} when={app.conflictsOpen} load={() => import('./views/ConflictCenter.svelte')} onfailed={() => app.closeConflicts()} />
+  <!-- The vaults of a hub: the page opened from disk has no entry for them (it chooses folders), and its one file does not carry them. -->
+  {#if !__WEB_PAGE__}
     <Lazy {app} when={app.managingVaults} load={() => import('./views/VaultsDialog.svelte')} onfailed={() => app.closeVaults()} />
-    <Lazy {app} when={app.agentFor !== null} load={() => import('./views/AgentDialog.svelte')} onfailed={() => app.closeAgent()} />
-    <Lazy {app} when={app.splitFor !== null} load={() => import('./views/SplitDialog.svelte')} onfailed={() => app.closeSplit()} />
-    <Lazy {app} when={app.answer !== null} load={() => import('./views/AnswerDialog.svelte')} onfailed={() => app.closeAnswer()} />
-    <Lazy {app} when={app.tagging !== null} load={() => import('./views/TagDialog.svelte')} onfailed={() => app.closeTagging()} />
   {/if}
-  <!-- Outside the ready block: the Info dialog and its report are there when the engine is not (app.canAbout). -->
-  <Lazy {app} when={app.about.state !== 'closed'} load={() => import('./views/AboutDialog.svelte')} onfailed={() => app.closeAbout()} />
-  <Lazy {app} when={app.versionsOpen} load={() => import('./views/VersionsDialog.svelte')} onfailed={() => (app.versionsOpen = false)} />
-  <Lazy {app} when={app.messagesOpen} load={() => import('./views/MessagesDialog.svelte')} onfailed={() => app.closeMessages()} />
-  <!-- A chunk that did not come takes the dialog's state back: the entry of the menu then loads it again. -->
-  <Lazy
-    {app}
-    when={fromDisk && shortcutOpen}
-    load={() => import('./views/ShortcutDialog.svelte')}
-    extra={{ open: shortcutOpen, onclose: () => (shortcutOpen = false) }}
-    onfailed={() => (shortcutOpen = false)}
-  />
-  <Lazy
-    {app}
-    when={installOpen}
-    load={() => import('./views/InstallDialog.svelte')}
-    extra={{ open: installOpen, onclose: () => (installOpen = false) }}
-    onfailed={() => (installOpen = false)}
-  />
-  <Lazy
-    {app}
-    when={app.intentOpen}
-    load={() => import('./views/IntentDialog.svelte')}
-    extra={{ open: app.intentOpen, onclose: () => app.closeIntent() }}
-    onfailed={() => app.closeIntent()}
-  />
-  <Lazy
-    {app}
-    when={optionsOpen !== null}
-    load={() => import('./views/OptionsDialog.svelte')}
-    extra={{ open: optionsOpen !== null, section: optionsOpen ?? 'lang', onclose: () => (optionsOpen = null) }}
-    onfailed={() => (optionsOpen = null)}
-  />
-  <Lazy
-    {app}
-    when={engineVarsOpen}
-    load={() => import('./views/EngineVarsDialog.svelte')}
-    extra={{ open: engineVarsOpen, onclose: () => (engineVarsOpen = false) }}
-    onfailed={() => (engineVarsOpen = false)}
-  />
-  <Lazy
-    {app}
-    when={readingOpen}
-    load={() => import('./views/ReadingDialog.svelte')}
-    extra={{ open: readingOpen, onclose: () => (readingOpen = false) }}
-    onfailed={() => (readingOpen = false)}
-  />
-  <Lazy
-    {app}
-    when={calendarAddressOpen}
-    load={() => import('./views/CalendarAddressDialog.svelte')}
-    extra={{ open: calendarAddressOpen, onclose: () => (calendarAddressOpen = false) }}
-    onfailed={() => (calendarAddressOpen = false)}
-  />
-  <Lazy
-    {app}
-    when={app.timeTypesOpen}
-    load={() => import('./views/TimeTypesDialog.svelte')}
-    onfailed={() => (app.timeTypesOpen = false)}
-  />
-  <Lazy
-    {app}
-    when={app.mailAccountOpen}
-    load={() => import('./views/MailAccountDialog.svelte')}
-    extra={{ open: app.mailAccountOpen, onclose: () => (app.mailAccountOpen = false) }}
-    onfailed={() => (app.mailAccountOpen = false)}
-  />
-  <Lazy
-    {app}
-    when={fromDisk && updateOpen}
-    load={() => import('./views/UpdateDialog.svelte')}
-    extra={{ open: updateOpen, onclose: () => (updateOpen = false) }}
-    onfailed={() => (updateOpen = false)}
-  />
-  <!-- While the float of a task, the dialog Options, Vaults or of the time types is open the toast is drawn inside it: they are
-       modal, and the toast out here could not be reached nor be read out. -->
-  {#if !app.taskFloatOpen && optionsOpen === null && !app.managingVaults && !app.timeTypesOpen}<Toast {app} />{/if}
-</div>
+  <Lazy {app} when={app.agentFor !== null} load={() => import('./views/AgentDialog.svelte')} onfailed={() => app.closeAgent()} />
+  <Lazy {app} when={app.splitFor !== null} load={() => import('./views/SplitDialog.svelte')} onfailed={() => app.closeSplit()} />
+  <Lazy {app} when={app.answer !== null} load={() => import('./views/AnswerDialog.svelte')} onfailed={() => app.closeAnswer()} />
+  <Lazy {app} when={app.tagging !== null} load={() => import('./views/TagDialog.svelte')} onfailed={() => app.closeTagging()} />
+{/if}
+<!-- Outside the ready block: the Info dialog and its report are there when the engine is not (app.canAbout). -->
+<Lazy {app} when={app.about.state !== 'closed'} load={() => import('./views/AboutDialog.svelte')} onfailed={() => app.closeAbout()} />
+<Lazy {app} when={app.versionsOpen} load={() => import('./views/VersionsDialog.svelte')} onfailed={() => (app.versionsOpen = false)} />
+<Lazy {app} when={app.messagesOpen} load={() => import('./views/MessagesDialog.svelte')} onfailed={() => app.closeMessages()} />
+<!-- A chunk that did not come takes the dialog's state back: the entry of the menu then loads it again. -->
+<Lazy
+  {app}
+  when={fromDisk && shortcutOpen}
+  load={() => import('./views/ShortcutDialog.svelte')}
+  extra={{ open: shortcutOpen, onclose: () => (shortcutOpen = false) }}
+  onfailed={() => (shortcutOpen = false)}
+/>
+<Lazy
+  {app}
+  when={installOpen}
+  load={() => import('./views/InstallDialog.svelte')}
+  extra={{ open: installOpen, onclose: () => (installOpen = false) }}
+  onfailed={() => (installOpen = false)}
+/>
+<Lazy
+  {app}
+  when={app.intentOpen}
+  load={() => import('./views/IntentDialog.svelte')}
+  extra={{ open: app.intentOpen, onclose: () => app.closeIntent() }}
+  onfailed={() => app.closeIntent()}
+/>
+<Lazy
+  {app}
+  when={optionsOpen !== null}
+  load={() => import('./views/OptionsDialog.svelte')}
+  extra={{ open: optionsOpen !== null, section: optionsOpen ?? 'lang', onclose: () => (optionsOpen = null) }}
+  onfailed={() => (optionsOpen = null)}
+/>
+<Lazy
+  {app}
+  when={engineVarsOpen}
+  load={() => import('./views/EngineVarsDialog.svelte')}
+  extra={{ open: engineVarsOpen, onclose: () => (engineVarsOpen = false) }}
+  onfailed={() => (engineVarsOpen = false)}
+/>
+<Lazy
+  {app}
+  when={readingOpen}
+  load={() => import('./views/ReadingDialog.svelte')}
+  extra={{ open: readingOpen, onclose: () => (readingOpen = false) }}
+  onfailed={() => (readingOpen = false)}
+/>
+<Lazy
+  {app}
+  when={calendarAddressOpen}
+  load={() => import('./views/CalendarAddressDialog.svelte')}
+  extra={{ open: calendarAddressOpen, onclose: () => (calendarAddressOpen = false) }}
+  onfailed={() => (calendarAddressOpen = false)}
+/>
+<Lazy
+  {app}
+  when={app.timeTypesOpen}
+  load={() => import('./views/TimeTypesDialog.svelte')}
+  onfailed={() => (app.timeTypesOpen = false)}
+/>
+<Lazy
+  {app}
+  when={app.mailAccountOpen}
+  load={() => import('./views/MailAccountDialog.svelte')}
+  extra={{ open: app.mailAccountOpen, onclose: () => (app.mailAccountOpen = false) }}
+  onfailed={() => (app.mailAccountOpen = false)}
+/>
+<Lazy
+  {app}
+  when={fromDisk && updateOpen}
+  load={() => import('./views/UpdateDialog.svelte')}
+  extra={{ open: updateOpen, onclose: () => (updateOpen = false) }}
+  onfailed={() => (updateOpen = false)}
+/>
+<!-- While the float of a task, the dialog Options, Vaults or of the time types is open the toast is drawn inside it: they are
+     modal, and the toast out here could not be reached nor be read out. -->
+{#if !app.taskFloatOpen && optionsOpen === null && !app.managingVaults && !app.timeTypesOpen}<Toast {app} />{/if}
 
 <style>
   .brand-mark {
@@ -1317,18 +1218,11 @@
     align-items: center;
     gap: 0.4rem;
   }
-  .shell {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-  }
   .bar {
     display: flex;
     align-items: center;
     gap: 0.75rem;
     padding: 0.5rem 1rem;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
     flex-wrap: wrap;
   }
   .spacer {
@@ -1349,12 +1243,24 @@
   }
   /* Positioned, so what is absolute in a view without a box of its own (the hidden labels, .sr-only) scrolls and is
      clipped with it: else it hangs on the page, and a long view (the finished tasks) makes the window scroll too. */
-  main {
+  :global(.kit-shell-main) {
     position: relative;
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-    padding: 1rem;
+    padding: 1rem 1rem 0;
+  }
+  /* The panel of the tabs, with a box of its own (without one a screen reader may lose its role). As high as the room,
+     for the views that fill it (`height: 100%`); a longer one grows past it and the landmark scrolls. The space below
+     is an element after the content: the padding of the landmark would end with the panel, not with a longer view. */
+  .view {
+    block-size: calc(100% - 1rem);
+  }
+  .view::after {
+    content: '';
+    display: block;
+    block-size: 1rem;
+  }
+  /* Nothing stands in it yet. */
+  :global(.kit-shell-status:empty) {
+    display: none;
   }
   .note,
   .muted {

@@ -9,7 +9,7 @@ import { expectAccessible, violations, watchViolations } from './a11y';
 import { aiDesktopDoubleIn } from './ai-desktop';
 import { STATE } from './global';
 import { ABNAHME_SLUG, HAND_KEYS_SLUG, HAND_SLUG, MIXED_SLUG, origin, pairingLink, pickedFolder, removeFile } from './hub';
-import { chooseFromMenu, openExportMenu } from './menu';
+import { goTo, openExportMenu, railItem, viewTab } from './menu';
 import { logLines } from './lines';
 import { closeOptions, openOptions, optionSwitch, setOption, toggleOption } from './options';
 import { vaultPref } from './vault-prefs';
@@ -50,14 +50,14 @@ async function prepare(page: Page): Promise<void> {
 }
 
 
-/** Choose a view in the menu bar (the labels are the page's own language); a float of a task is closed first. */
-async function chooseView(page: Page, menu: string, item: string): Promise<void> {
+/** Go to a view by its name (in the language of the page); a float of a task is closed first. */
+async function chooseView(page: Page, item: string): Promise<void> {
   await closeFloat(page);
-  await chooseFromMenu(page, menu, item);
+  await goTo(page, item);
 }
 
 async function showList(page: Page): Promise<void> {
-  await chooseView(page, 'View', 'List');
+  await chooseView(page, 'List');
   await expect(page.locator('button.row').first()).toBeVisible();
 }
 
@@ -71,6 +71,8 @@ async function drag(
   target: Locator,
   place: 'upper' | 'lower' | 'middle' = 'middle',
 ): Promise<void> {
+  // Both in the window: a drop below its edge meets nothing.
+  await target.scrollIntoViewIfNeeded();
   const from = (await source.boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
@@ -624,7 +626,7 @@ test('the context menu opens a selection as a view to try: by key from a row, Es
 
   // The plan chosen in the Plan view: the menu opens on the choice, Tab closes it and goes on from the choice, Escape
   // gives the focus back to the choice (not to the label around it).
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   const choice = page.getByRole('combobox', { name: 'Plan' });
   await choice.selectOption({ index: 1 });
   await choice.focus();
@@ -748,10 +750,7 @@ test('the board is the built-in view of the views: g b shows it in their bar, it
   await expect(page.getByRole('group', { name: 'Board' })).toHaveCount(0);
   await choice.selectOption('@board');
   await expect(page.getByRole('group', { name: 'Board' })).toBeVisible();
-  await expect(page.getByRole('menuitemradio', { name: 'Board', exact: true })).toHaveCount(0);
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await expect(page.getByRole('menuitemradio', { name: 'Board', exact: true })).toHaveAttribute('aria-checked', 'true');
-  await page.keyboard.press('Escape');
+  await expect(viewTab(page, 'Board')).toHaveAttribute('aria-selected', 'true');
 
   // Leave the vault as the other tests know it.
   await choice.selectOption({ label: 'E2e builtin v001' });
@@ -908,8 +907,8 @@ test('the page writes nothing to the console, in any view', async ({ page }) => 
   ]) {
     await open(page, id);
   }
-  await chooseView(page, 'View', 'Today');
-  await chooseView(page, 'View', 'List');
+  await chooseView(page, 'Today');
+  await chooseView(page, 'List');
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
@@ -1179,7 +1178,7 @@ test('the export: the button of a view, the View menu and the palette take what 
 
     // The board from the View menu: CSV with the column each task stands in, open before parked. (Parked, not doing:
     // the overview's list of doing tasks is dragged in by another test, and a row coming and going there moves it.)
-    await chooseView(page, 'View', 'Board');
+    await chooseView(page, 'Board');
     await expect(page.locator('.foldall details.export summary')).toBeVisible();
     await openExportMenu(page);
     await page.getByRole('menuitem', { name: 'Save tasks as CSV file ...', exact: true }).click();
@@ -1190,7 +1189,7 @@ test('the export: the button of a view, the View menu and the palette take what 
     expect(lines.slice(1).map((l) => l.split(',').slice(0, 2).join(' '))).toEqual([`open ${lib[1]}`, `parked ${lib[0]}`]);
 
     // The plan from the palette: each task with its stage.
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     await expect(page.locator('.toolbar details.export summary')).toBeVisible();
     await page.keyboard.press('Control+k');
     await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
@@ -1257,7 +1256,7 @@ test('the view prints as a page of its own: its rows and groups, the filters on 
       await expect(page.locator('.rows .line')).toHaveCount(3, { timeout: 2000 });
     }).toPass({ timeout: WRITE_BUDGET });
 
-    await chooseView(page, 'View', 'Board');
+    await chooseView(page, 'Board');
     await page.locator('.foldall details.export summary').click();
     await page.getByRole('button', { name: 'Print or save as PDF ...' }).click();
     const ask = page.getByRole('dialog', { name: 'Export areas that are not released?' });
@@ -1282,7 +1281,7 @@ test('the view prints as a page of its own: its rows and groups, the filters on 
     await expect(sheet).toBeHidden();
     await page.emulateMedia({ media: 'print' });
     await expect(sheet).toBeVisible();
-    await expect(page.locator('div.shell')).toBeHidden();
+    await expect(page.locator('div.kit-shell')).toBeHidden();
     await page.emulateMedia({ media: 'screen' });
 
     // When the dialog is done the page goes.
@@ -1301,7 +1300,7 @@ for (const scheme of ['light', 'dark'] as const) {
   }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await pair(page);
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     const choice = page.getByRole('group', { name: 'Show the plan as' });
     await choice.getByRole('button', { name: 'Graph' }).click();
     await expect(choice.getByRole('button', { name: 'Graph' })).toHaveAttribute('aria-pressed', 'true');
@@ -1356,7 +1355,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
     // The choice stays over a reload.
     await page.reload();
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     await expect(page.getByRole('region', { name: 'The plan as a graph' })).toBeVisible();
     expect(consoleProblems.get(page)).toEqual([]);
   });
@@ -1364,7 +1363,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
 test('the plan as a graph: n draws only what a task needs, u only what waits for it, and one press gives the whole plan back', async ({ page }) => {
   await pair(page);
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   const choice = page.getByRole('group', { name: 'Show the plan as' });
   await choice.getByRole('button', { name: 'Graph' }).click();
   const graph = page.getByRole('region', { name: 'The plan as a graph' });
@@ -1416,7 +1415,7 @@ test('the plan as a graph: an arrow is taken away or turned hard or soft, by its
   writeFileSync(b, `---\ntitle: Edit second ${tag}\nstatus: open\nkind: task\nplan: lib.nvim/${plan}\nblocked_by: [lib.nvim/${plan}-a]\n---\n\nText.\n`);
   try {
     await pair(page);
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     const select = page.getByRole('combobox', { name: 'Plan' });
     await expect(select.locator(`option[value="lib.nvim/${plan}"]`)).toBeAttached();
     await select.selectOption(`lib.nvim/${plan}`);
@@ -1497,7 +1496,7 @@ test('the plan as a graph: a task dropped on another joins them, so do l and the
   writeFileSync(file('c'), `---\ntitle: Join c ${tag}\nstatus: open\nkind: task\nplan: lib.nvim/${plan}\n---\n\nText.\n`);
   try {
     await pair(page);
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     const select = page.getByRole('combobox', { name: 'Plan' });
     await expect(select.locator(`option[value="lib.nvim/${plan}"]`)).toBeAttached();
     await select.selectOption(`lib.nvim/${plan}`);
@@ -1568,7 +1567,7 @@ test('the plan as a graph by phase: a row per phase, a drop on the free space of
   writeFileSync(file('c'), `---\ntitle: Phase c ${tag}\nstatus: open\nkind: task\nplan: lib.nvim/${plan}\n---\n\nText.\n`);
   try {
     await pair(page);
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     const select = page.getByRole('combobox', { name: 'Plan' });
     await expect(select.locator(`option[value="lib.nvim/${plan}"]`)).toBeAttached();
     await select.selectOption(`lib.nvim/${plan}`);
@@ -1645,7 +1644,7 @@ test('the plan as a graph by phase: a row per phase, a drop on the free space of
 
     // The choice stays over a reload (the plan is chosen again: the page does not keep it).
     await page.reload();
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     await page.getByRole('combobox', { name: 'Plan' }).selectOption(`lib.nvim/${plan}`);
     await expect(page.getByRole('group', { name: 'Rows by' }).getByRole('button', { name: 'Phase' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('group', { name: 'Rows by' }).getByRole('button', { name: 'Stage' }).click();
@@ -1671,7 +1670,7 @@ test('the plan as a graph: a task moves inside its row with Shift and a key or a
   const before = texts();
   try {
     await pair(page);
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     const select = page.getByRole('combobox', { name: 'Plan' });
     await expect(select.locator(`option[value="lib.nvim/${plan}"]`)).toBeAttached();
     await select.selectOption(`lib.nvim/${plan}`);
@@ -1713,7 +1712,7 @@ test('the plan as a graph: a task moves inside its row with Shift and a key or a
 
     // Kept for the plan over a reload.
     await page.reload();
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     await page.getByRole('combobox', { name: 'Plan' }).selectOption(`lib.nvim/${plan}`);
     await expect.poll(order).toEqual([z, y, x]);
     await expectAccessible(page, 'the plan graph with an order of its own');
@@ -1874,7 +1873,7 @@ test('the chips of the filter say how they combine: or within a field, and betwe
   await expect.poll(() => words(listChips)).toEqual(['', 'or', 'and', '']);
   await expect(listChips.locator('li').nth(1)).toHaveText(/^or\s*Area/);
   // The strip over the other views says the same.
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   const strip = page.getByTestId('filter-note').getByRole('list');
   await expect.poll(() => words(strip)).toEqual(['', 'or', 'and', '', '']);
   expect(await violations(page)).toEqual([]);
@@ -1946,7 +1945,7 @@ test('the warnings of the plan are folded when the page opens, and the stages fo
 }) => {
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   // The warnings: their head with the count, the list only on a press.
   const warnings = page.getByRole('group', { name: 'Warnings of the plan' });
   await expect(warnings.locator('summary')).toHaveText(/Warnings of the plan \(\d+\)/);
@@ -1998,7 +1997,7 @@ test('a column of the board folds to its head and to a narrow strip, the others 
 }) => {
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   const column = (name: string) => page.getByRole('region', { name, exact: true });
   const open = column('open');
   await expect(open.locator('.card').first()).toBeVisible();
@@ -2019,7 +2018,7 @@ test('a column of the board folds to its head and to a narrow strip, the others 
 
 test('h and l on the board pass a folded column: the selection never lands on a card that is not drawn', async ({ page }) => {
   await pair(page);
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   const column = (name: string) => page.getByRole('region', { name, exact: true });
   await expect(column('blocked').locator('.card').first()).toBeVisible();
   await column('decision').getByRole('button', { name: 'Fold decision', exact: true }).click();
@@ -2038,7 +2037,7 @@ test('a tile of today and the list take the size their grip is dragged to, keep 
 }) => {
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   const tile = page.getByRole('region', { name: 'Waits for you' });
   await expect(tile).toBeVisible();
   const toggle = tile.getByRole('button', { name: 'Change the size of Waits for you' });
@@ -2171,7 +2170,7 @@ test('the list comes from the cache before the hub answers', async ({ page }) =>
   });
   await page.reload();
   const started = Date.now();
-  await chooseView(page, 'View', 'List');
+  await chooseView(page, 'List');
   await expect(page.locator('button.row').first()).toBeVisible();
   console.log(`first list after reload, the hub held: ${Date.now() - started} ms`);
   await expect(page.locator('.banner')).toContainText('last known list');
@@ -2206,13 +2205,13 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(wide.violations, JSON.stringify(wide.violations, null, 1)).toEqual([]);
 
     // The plan view: stages, a path, tags in the accent colour.
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     await expect(page.getByRole('region', { name: 'Stages' })).toBeVisible();
     const plan = await new AxeBuilder({ page }).analyze();
     expect(plan.violations, JSON.stringify(plan.violations, null, 1)).toEqual([]);
 
     // The board, and the command palette over it.
-    await chooseView(page, 'View', 'Board');
+    await chooseView(page, 'Board');
     await expect(page.getByRole('group', { name: 'Board' })).toBeVisible();
     await expectAccessible(page, 'the board');
     // Hover and focus show the colours of the app's palette (the accent, the focus ring): no violation either.
@@ -2243,29 +2242,29 @@ test('the page loads only the language it shows, and the other one when the pers
   });
   await pair(page);
   const bar = page.getByRole('menubar').getByRole('menuitem');
-  await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Documents', 'Learning plans', 'Options', 'Help']);
+  await expect(bar).toHaveText(['Work', 'Project', 'Options', 'Help']);
   expect(words).toEqual(['i18n-en']);
   await toggleOption(page, 'Deutsch');
   await expect.poll(() => words).toEqual(['i18n-en', 'i18n-de']);
   // While German loads, the page stays English: never a key in place of a word.
-  await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Documents', 'Learning plans', 'Options', 'Help']);
+  await expect(bar).toHaveText(['Work', 'Project', 'Options', 'Help']);
   release();
-  await expect(bar).toHaveText(['Arbeit', 'Projekt', /^\W*Ansicht$/, 'Planen', 'Prüfen', 'Office', 'Listen', 'Dokumente', 'Lernpläne', 'Optionen', 'Hilfe']);
+  await expect(bar).toHaveText(['Arbeit', 'Projekt', 'Optionen', 'Hilfe']);
   // A reload starts in German, with the German words alone.
   await page.unroute(/\/assets\/i18n-de-[^/]+\.js$/);
   words.length = 0;
   await page.reload();
-  await expect(bar).toHaveText(['Arbeit', 'Projekt', /^\W*Ansicht$/, 'Planen', 'Prüfen', 'Office', 'Listen', 'Dokumente', 'Lernpläne', 'Optionen', 'Hilfe']);
+  await expect(bar).toHaveText(['Arbeit', 'Projekt', 'Optionen', 'Hilfe']);
   expect(words).toEqual(['i18n-de']);
   // Back to English for the tests after this one in the same profile.
   await setOption(page, 'lang', 'English');
-  await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Documents', 'Learning plans', 'Options', 'Help']);
+  await expect(bar).toHaveText(['Work', 'Project', 'Options', 'Help']);
 });
 
 test('the German page has no violations either', async ({ page }) => {
   await pair(page);
   await toggleOption(page, 'Deutsch');
-  await expect(page.getByRole('menuitem', { name: 'Ansicht' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Optionen' })).toBeVisible();
   // The name of the app is a name: it stays "Tasks" in German. The menus: the appearance is in the view,
   // the vaults in the project, and the language is in the options.
   // The mark alone, its name for a screen reader, the name and the version in the hint (a build has a version, and a word was never there twice).
@@ -2275,16 +2274,16 @@ test('the German page has no violations either', async ({ page }) => {
   // Its icon is really drawn: the policy of the page lets it through.
   await expect.poll(() => page.locator('.kit-brand img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
   const bar = page.getByRole('menubar').getByRole('menuitem');
-  await expect(bar).toHaveText(['Arbeit', 'Projekt', /^\W*Ansicht$/, 'Planen', 'Prüfen', 'Office', 'Listen', 'Dokumente', 'Lernpläne', 'Optionen', 'Hilfe']);
+  await expect(bar).toHaveText(['Arbeit', 'Projekt', 'Optionen', 'Hilfe']);
   await showListDe(page);
   const result = await new AxeBuilder({ page }).analyze();
   expect(result.violations, JSON.stringify(result.violations, null, 1)).toEqual([]);
   // The region of the hint popup is named in German too: the word comes from the page, not from the kit.
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   await page.locator('.chips .info').focus();
   await expect(page.getByRole('region', { name: 'Erklärung', exact: true })).toBeAttached();
   await page.keyboard.press('Escape');
-  await chooseView(page, 'Ansicht', 'Board');
+  await chooseView(page, 'Board');
   await expect(page.getByRole('group', { name: 'Board' })).toBeVisible();
   await expectAccessible(page, 'the board, German');
   await page.keyboard.press('Control+k');
@@ -2294,7 +2293,7 @@ test('the German page has no violations either', async ({ page }) => {
 });
 
 async function showListDe(page: Page): Promise<void> {
-  await chooseView(page, 'Ansicht', 'Liste');
+  await chooseView(page, 'Liste');
   await expect(page.locator('button.row').first()).toBeVisible();
 }
 
@@ -2491,8 +2490,7 @@ test('the start page has a small summary of today: tasks finished, made and chan
   await expect(dialog).toHaveCount(0);
   // Making a task shows it in the list, in its float: back to the start page.
   await closeFloat(page);
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Today', exact: true }).click();
+  await goTo(page, 'Today');
   await expect.poll(() => figure('created')).toBe(before.created + 1);
 
   // ... and finished today when it is finished (the engine counts the Backlog).
@@ -2502,8 +2500,7 @@ test('the start page has a small summary of today: tasks finished, made and chan
   const done = page.getByRole('dialog', { name: 'Finish this task?' });
   await done.getByRole('button', { name: 'Finish', exact: true }).click();
   await expect(done).toHaveCount(0);
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Today', exact: true }).click();
+  await goTo(page, 'Today');
   await expect.poll(() => figure('finished')).toBe(before.finished + 1);
 
   // The tile can be hidden like the others, and comes back.
@@ -2537,9 +2534,9 @@ test('the tile Today counts only the tasks the filter of the list keeps: finishe
     // The search box is the list's: the word is typed there, and the start page counts with it.
     const search = async (word: string) => {
       // The list may show no row (the word finds no open task): not `showList`, which waits for one.
-      await chooseView(page, 'View', 'List');
+      await chooseView(page, 'List');
       await page.getByRole('searchbox', { name: /search/i }).first().fill(word);
-      await chooseView(page, 'View', 'Today');
+      await chooseView(page, 'Today');
     };
 
     // The word of the titles: two finished, one made, none changed - and the tile says that it is filtered.
@@ -2581,9 +2578,9 @@ test('a number of the tile Today opens the tasks it counts in a float; the title
       writeFileSync(path, text);
     }
     await pair(page);
-    await chooseView(page, 'View', 'List');
+    await chooseView(page, 'List');
     await page.getByRole('searchbox', { name: /search/i }).first().fill('Dailylist');
-    await chooseView(page, 'View', 'Today');
+    await chooseView(page, 'Today');
     const card = page.locator('section[data-tile="daily"]');
     // The figure counts the open one made today and the finished one made today (`finished_created`); the float lists only
     // the open ones: the finished one is counted there, and listed in the group "finished".
@@ -2644,9 +2641,9 @@ test('the float of the tile Today lists a task finished twice once per file, and
       writeFileSync(path, text);
     }
     await pair(page);
-    await chooseView(page, 'View', 'List');
+    await chooseView(page, 'List');
     await page.getByRole('searchbox', { name: /search/i }).first().fill('Dailytwice');
-    await chooseView(page, 'View', 'Today');
+    await chooseView(page, 'Today');
     const card = page.locator('section[data-tile="daily"]');
     await expect(card.locator('li[data-figure="finished"] .num')).toHaveText('2');
     await card.getByRole('button', { name: /^Show the 2 finished,/ }).click();
@@ -2751,7 +2748,7 @@ test('a routine: the detail sets its interval and rhythm, finishing it names the
     expect(readFileSync(round, 'utf8')).toMatch(new RegExp(`^start: ${nextDue}$`, 'm'));
 
     // The next round is ready but not before its start day: the tile Next task says the engine left it for later.
-    await chooseView(page, 'View', 'Today');
+    await chooseView(page, 'Today');
     await expect(page.locator('section[data-tile="next"] .later')).toHaveText(
       /^Later: \d+ ready task\(s\) whose start day has not come yet\.$/,
     );
@@ -3126,13 +3123,6 @@ test('every entry of the header explains itself on hover: every menu and the con
   const entries = [
     [page.getByRole('menuitem', { name: 'Work', exact: true }), /Create, find and edit tasks/],
     [page.getByRole('menuitem', { name: 'Project', exact: true }), /vault, the plan and the export/],
-    [page.getByRole('menuitem', { name: /^View(,|$)/ }), /Switch the view/],
-    [page.getByRole('menuitem', { name: 'Plan', exact: true }), /Projects, plans and what goes with them/],
-    [page.getByRole('menuitem', { name: 'Review', exact: true }), /Look back and judge/],
-    [page.getByRole('menuitem', { name: /^Office(,|$)/ }), /Appointments, reminders and people/],
-    [page.getByRole('menuitem', { name: 'Lists', exact: true }), /Quick lists of short entries/],
-    [page.getByRole('menuitem', { name: 'Documents', exact: true }), /reports and the reference works of the vault/],
-    [page.getByRole('menuitem', { name: 'Learning plans', exact: true }), /views of the learning plans/],
     [page.getByRole('menuitem', { name: 'Options', exact: true }), /the look and how the page behaves/],
     [page.getByRole('menuitem', { name: 'Help', exact: true }), /About this app/],
     [page.locator('header .conn'), /gets every change of the vault at once/],
@@ -3145,7 +3135,7 @@ test('every entry of the header explains itself on hover: every menu and the con
     await expect(tip).toBeHidden();
   }
   // Every entry of the bar is on the list above: a menu added without a hint fails here.
-  await expect(page.getByRole('menubar').getByRole('menuitem')).toHaveCount(11);
+  await expect(page.getByRole('menubar').getByRole('menuitem')).toHaveCount(4);
 });
 
 test('the controls of the list and the headings of the tiles explain themselves on hover', async ({ page }) => {
@@ -3180,7 +3170,7 @@ test('the menus are Tasks, Project, View, Options and Help, with sections and th
   await pair(page);
   await showList(page);
   const bar = page.getByRole('menubar').getByRole('menuitem');
-  await expect(bar).toHaveText(['Work', 'Project', /^\W*View$/, 'Plan', 'Review', 'Office', 'Lists', 'Documents', 'Learning plans', 'Options', 'Help']);
+  await expect(bar).toHaveText(['Work', 'Project', 'Options', 'Help']);
   // The name of the app is no name of a menu too: one word must not stand twice in the bar.
   const brandName = (await page.locator('.kit-brand').getAttribute('aria-label')) ?? '';
   expect(await bar.allTextContents()).not.toContain(brandName);
@@ -3216,10 +3206,7 @@ test('the menus are Tasks, Project, View, Options and Help, with sections and th
   await expect(project.getByRole('menuitem', { name: 'Read the vault again' })).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // Options holds the theme and the language, each kind on a tab of its dialog; View holds none of them.
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await expect(page.getByRole('menuitemradio', { name: 'Dark' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  // Options holds the theme and the language, each kind on a tab of its dialog.
   const options = await openOptions(page, 'lang');
   await expect(options.getByRole('radio', { name: 'Deutsch' })).toBeVisible();
   await options.getByRole('tab', { name: 'Appearance' }).click();
@@ -3227,50 +3214,41 @@ test('the menus are Tasks, Project, View, Options and Help, with sections and th
   await closeOptions(page);
 });
 
-test('the menu bar opens with the keyboard, switches views, language and theme', async ({ page }) => {
+test('the menu bar opens with the keyboard, the tabs switch views, the options language and theme', async ({ page }) => {
   await watchViolations(page);
   await pair(page);
   await expect(page.getByText('Next task')).toBeVisible();
 
-  // Down opens a menu and focuses its first item; Escape gives the focus back.
-  const view = page.getByRole('menuitem', { name: /^View(,|$)/ });
-  await view.focus();
+  // Down opens a menu and focuses its first item (in Project the vaults, which are radios); Escape gives the focus back.
+  const work = page.getByRole('menuitem', { name: 'Work', exact: true });
+  await work.focus();
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitemradio', { name: 'Today' })).toBeFocused();
-  await expect(page.getByRole('menuitemradio', { name: 'Today' })).toHaveAttribute('aria-checked', 'true');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('section.list')).toBeVisible();
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).focus();
-  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menu').getByRole('menuitem').first()).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(view).toBeFocused();
+  await expect(work).toBeFocused();
 
   // A menu that was opened with the mouse closes when the focus leaves the bar.
-  await page.getByRole('menuitem', { name: 'Project' }).click();
+  await work.click();
   await expect(page.getByRole('menu')).toHaveCount(1);
   await page.locator('main button').first().focus();
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).focus();
+  await work.focus();
 
   // Left and Right walk the menus.
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('menuitem', { name: /^Plan(,|$)/ })).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('menuitem', { name: /^Review(,|$)/ })).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('menuitem', { name: 'Office' })).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('menuitem', { name: 'Lists' })).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('menuitem', { name: 'Documents' })).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('menuitem', { name: 'Learning plans' })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: 'Project', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('menuitem', { name: 'Options' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('menuitem', { name: 'Help' })).toBeFocused();
+
+  // The views are the tabs beside it: the arrows walk them, Enter opens one.
+  await viewTab(page, 'Today').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(viewTab(page, 'List')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('section.list')).toBeVisible();
 
   expect(await violations(page)).toEqual([]);
   await toggleOption(page, 'Dark');
@@ -3967,6 +3945,8 @@ test('the board: cards move by key and by drag, the engine keeps the order, a pr
   // Two writes are made slow on purpose (SLOW_WRITE each), and each of the others may take a few seconds on a busy
   // runner, up to WRITE_BUDGET: the 30 s of a test are not enough for that (test.slow gives three times as much).
   test.slow();
+  // Room below the cards: the notice in the corner stays in the tests, and lay over the card a drag ends on.
+  await page.setViewportSize({ width: 1280, height: 960 });
   await watchViolations(page);
   await pair(page);
   await showList(page);
@@ -3981,7 +3961,7 @@ test('the board: cards move by key and by drag, the engine keeps the order, a pr
   // The filter of the list is the filter of the board.
   await page.getByRole('searchbox', { name: /search/i }).first().fill(prefix);
   await expect(page.locator('.rows .line')).toHaveCount(3);
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
 
   const column = (name: string) => page.getByRole('region', { name, exact: true });
   const titles = (name: string) => column(name).locator('.card .title').allInnerTexts();
@@ -4001,9 +3981,9 @@ test('the board: cards move by key and by drag, the engine keeps the order, a pr
   await page.reload();
   await expect(page.getByRole('menubar')).toBeVisible();
   // The filter is not kept over a reload: narrow to the three again through the list.
-  await chooseView(page, 'View', 'List');
+  await chooseView(page, 'List');
   await page.getByRole('searchbox', { name: /search/i }).first().fill(prefix);
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   await expect(column('open').locator('.card')).toHaveCount(3);
   expect(await titles('open')).toEqual(moved);
 
@@ -4080,9 +4060,9 @@ test('the board: cards move by key and by drag, the engine keeps the order, a pr
   await expect.poll(() => titles('open')).toEqual([other, mover]);
   await page.reload();
   await expect(page.getByRole('menubar')).toBeVisible();
-  await chooseView(page, 'View', 'List');
+  await chooseView(page, 'List');
   await page.getByRole('searchbox', { name: /search/i }).first().fill(prefix);
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   await expect.poll(() => titles('open')).toEqual([other, mover]);
   await column('open').locator('.card', { hasText: mover }).click();
   await expect(taskFloat(page).getByLabel('Priority')).toHaveValue('1');
@@ -4097,7 +4077,7 @@ test('explanations: a chip says what it means on hover, the info button on focus
 }) => {
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   const tip = page.locator('#hint-tip');
   await expect(tip).toBeHidden();
 
@@ -4140,7 +4120,7 @@ test('connections: the links between areas, narrowed to the chosen areas, and th
 }) => {
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Connections');
+  await chooseView(page, 'Connections');
   // The fixture has one task of cascade.nvim that waits for one of lib.nvim.
   const row = page.locator('.pairs > li', { hasText: 'cascade.nvim ↔ lib.nvim' });
   await expect(row).toBeVisible();
@@ -4188,7 +4168,7 @@ test('connections: the links between areas, narrowed to the chosen areas, and th
 test('connections: the net of the areas beside the matrix, its lines by key, the number on each line', async ({ page }) => {
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Connections');
+  await chooseView(page, 'Connections');
   const net = page.getByRole('group', { name: 'The net of the areas: a line per pair, its number of links on it' });
   await expect(net).toBeVisible();
   // The line of the pair says what the cell of the matrix says, and carries the number (not colour alone).
@@ -4272,7 +4252,7 @@ test('finished: the figures of a period come from the engine, a click on an area
 }) => {
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Finished');
+  await chooseView(page, 'Finished');
   // The fixture finished four tasks between 2025-12-30 and 2026-01-02 (other tests finish more, today).
   await page.getByRole('combobox', { name: /^Period/ }).selectOption('custom');
   await page.getByLabel('From', { exact: true }).fill('2025-12-01');
@@ -4352,7 +4332,7 @@ test('finished: the list shows them under the open ones, narrowed by the area an
 
   // The period of the view of the finished tasks is kept over a reload.
   await page.getByRole('searchbox').fill('');
-  await chooseView(page, 'View', 'Finished');
+  await chooseView(page, 'Finished');
   const period = page.getByRole('combobox', { name: /^Period/ });
   await period.selectOption('30');
   // The view that was left open asks as soon as it is drawn from the cache, before the hub has answered hello: that
@@ -4376,7 +4356,7 @@ test('finished: the list shows them under the open ones, narrowed by the area an
 test('finished: a plan shows its finished tasks ticked when asked, and only those of the chosen plan', async ({ page }) => {
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   // The whole vault is no plan: there is nothing to ask for.
   await expect(page.getByLabel('Show the finished tasks of this plan')).toHaveCount(0);
   await page.getByRole('combobox', { name: 'Plan' }).selectOption('lib.nvim/the-plan');
@@ -4401,7 +4381,7 @@ test('explanations: the board, the inbox and the matrix say what their labels me
   await pair(page);
   const tip = page.locator('#hint-tip');
 
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   await page.locator('.column h2 > span[data-hint]').first().hover();
   await expect(tip).toContainText('Somebody works on it');
   await page.locator('.column h2 .n').first().hover();
@@ -4416,7 +4396,7 @@ test('explanations: the board, the inbox and the matrix say what their labels me
   await expect(tip).toContainText('Drop a card on the strip above the columns');
   await page.keyboard.press('Escape');
 
-  await chooseView(page, 'View', 'Inbox');
+  await chooseView(page, 'Inbox');
   await page.getByRole('button', { name: 'Explanation: Inbox' }).focus();
   await expect(tip).toContainText('lack a priority, an effort or a who');
   await page.locator('.inbox .row .tag').first().hover();
@@ -4512,7 +4492,7 @@ test('explanations: the popup stays while the pointer crosses to it, follows fro
   page,
 }) => {
   await pair(page);
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   const tip = page.locator('#hint-tip');
   const chips = page.locator('.chips .chip');
 
@@ -4547,7 +4527,7 @@ test('explanations: the popup stays while the pointer crosses to it, follows fro
 
 test('explanations: every info button has a name of its own, and its text is not read twice', async ({ page }) => {
   await pair(page);
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   await expect(page.getByRole('button', { name: 'Explanation: Counters' })).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Explanation: Estimate' })).toHaveCount(1);
   const info = page.getByRole('button', { name: 'Explanation: Counters' });
@@ -4558,14 +4538,14 @@ test('explanations: every info button has a name of its own, and its text is not
   expect(described).not.toContain('hint-tip');
 });
 
-test('the plan header: the label belongs to the choice, the button comes after it and stays inside the window', async ({
+test('the plan header: the label belongs to the choice, and the button for a new plan is in the strip of the tabs, inside the window', async ({
   page,
 }) => {
   await pair(page);
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   const label = page.locator('.plan-select > span');
   const select = page.locator('.plan-select select');
-  const button = page.getByRole('button', { name: 'Create a plan' });
+  const button = page.locator('[data-new-here="plan"]');
   await expect(select).toBeVisible();
   await expect(button).toBeVisible();
 
@@ -4581,8 +4561,8 @@ test('the plan header: the label belongs to the choice, the button comes after i
     expect(l.y + l.height / 2).toBeGreaterThan(c.y);
     expect(l.y + l.height / 2).toBeLessThan(c.y + c.height);
     expect(l.x).toBeLessThan(c.x);
-    // The button is not between the label and the choice: it is after the choice (right of it, or in the line below).
-    expect(b.y >= c.y + c.height - 1 || b.x >= c.x + c.width - 1).toBe(true);
+    // The button stands in the strip, above the choice.
+    expect(b.y + b.height).toBeLessThanOrEqual(c.y);
     // Nothing leaves the window.
     expect(c.x + c.width).toBeLessThanOrEqual(width + 1);
     expect(b.x + b.width).toBeLessThanOrEqual(width + 1);
@@ -4775,6 +4755,8 @@ function addFrontmatter(slug: string, lines: string): void {
 test('the board does not place a card beside one of its priority in another stage, which the engine would refuse', async ({
   page,
 }) => {
+  // Room below the cards: the notice in the corner stays in the tests, and lay over the card a drag ends on.
+  await page.setViewportSize({ width: 1280, height: 960 });
   await watchViolations(page);
   await pair(page);
   await showList(page);
@@ -4784,7 +4766,7 @@ test('the board does not place a card beside one of its priority in another stag
   addFrontmatter('stage-e2e-b', 'prio: 1\nblocked_by: [lib.nvim/stage-e2e-a]');
   addFrontmatter('stage-e2e-c', 'prio: 2');
   await page.getByRole('searchbox', { name: /search/i }).first().fill('Stage e2e');
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   const open = page.getByRole('region', { name: 'open', exact: true });
   await expect(open.locator('.card .title')).toHaveText(['Stage e2e a', 'Stage e2e c', 'Stage e2e b']);
   await expect(open.locator('.group')).toHaveCount(3);
@@ -4814,7 +4796,7 @@ test('the board: a held key writes once, a card the filter hides is not moved, a
   for (const n of ['uno', 'dos', 'tres']) await capture(page, `Keys e2e ${n}`);
   await page.getByRole('searchbox', { name: /search/i }).first().fill('Keys e2e');
   await expect(page.locator('.rows .line')).toHaveCount(3);
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   const column = (name: string) => page.getByRole('region', { name, exact: true });
   const first = column('open').locator('.card').first();
   const firstTitle = (await first.locator('.title').innerText()).trim();
@@ -4865,9 +4847,9 @@ test('the board: a held key writes once, a card the filter hides is not moved, a
 
   // The filter hides the selected card: the keys do not move it behind the person's back.
   await selectCard(page, column('doing').locator('.card', { hasText: firstTitle }));
-  await chooseView(page, 'View', 'List');
+  await chooseView(page, 'List');
   await page.getByRole('searchbox', { name: /search/i }).first().fill(secondTitle);
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   await expect(column('doing').locator('.card')).toHaveCount(1);
   const before = writes;
   // The focus is on the page, not in the menu that was just used.
@@ -4970,7 +4952,7 @@ test('a reminder set on a task comes back on the Today page when it is due', asy
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
   await expect(page.locator('button.row', { hasText: 'lib.nvim/alpha' }).locator('.tag.due')).toBeVisible();
 
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   const card = page.getByRole('region', { name: 'To look at again' });
   await expect(card).toBeVisible();
   await expect(card.getByText('lib.nvim/alpha')).toBeVisible();
@@ -4982,7 +4964,7 @@ test('a reminder set on a task comes back on the Today page when it is due', asy
   await open(page, 'lib.nvim/alpha');
   await page.locator('aside.detail').getByLabel('Remind me').selectOption('');
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   await expect(page.getByRole('region', { name: 'To look at again' })).toHaveCount(0);
   expect(consoleProblems.get(page)).toEqual([]);
 });
@@ -5036,7 +5018,7 @@ test('a finished task with a reminder comes back on Today and the reminder can b
   await expect(done).toHaveCount(0);
   await expect(page.locator('button.row', { hasText: id })).toHaveCount(0);
 
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   const card = page.getByRole('region', { name: 'To look at again' });
   await expect(card.getByText(id)).toBeVisible();
   await expect(card.getByText('finished')).toBeVisible();
@@ -5074,7 +5056,7 @@ test('the plan view lists the stages as `tasks plan` of the engine does, in its 
 }) => {
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   const stages = page.getByRole('region', { name: 'Stages' });
   await expect(stages.locator('.stage').first()).toBeVisible();
   /** Per stage of the page: its number (`-`: none), the ids drawn, the total its heading names. */
@@ -5111,7 +5093,7 @@ test('the plan view lists the stages as `tasks plan` of the engine does, in its 
 test('the plan view shows the stages and the critical path, and opens a task', async ({ page }) => {
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   await expect(page.getByRole('region', { name: 'Stages' })).toBeVisible();
   await expect(page.getByRole('heading', { name: /^Stage 0/ })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Critical path' })).toBeVisible();
@@ -5152,7 +5134,7 @@ test('the plan view shows the stages and the critical path, and opens a task', a
 
 test('the plan view has a search for title and id that narrows the stages', async ({ page }) => {
   await pair(page);
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   const stages = page.getByRole('region', { name: 'Stages' });
   await expect(stages.getByRole('button', { name: 'Cycle A' })).toBeVisible();
   const search = page.getByRole('searchbox', { name: 'Search id and title' });
@@ -5170,7 +5152,7 @@ test('the plan view has a search for title and id that narrows the stages', asyn
 test('the plan view narrows to the chosen plan and keeps the choice', async ({ page }) => {
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   const stages = page.getByRole('region', { name: 'Stages' });
   const cycle = page.getByText('lib.nvim/cyc-a', { exact: false });
   const hint = page.getByText(/the phase counts are those of the chosen plan/);
@@ -5193,8 +5175,8 @@ test('the plan view narrows to the chosen plan and keeps the choice', async ({ p
   expect(await violations(page)).toEqual([]);
 
   // The choice is kept when the view is left and come back to.
-  await chooseView(page, 'View', 'List');
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'List');
+  await chooseView(page, 'Plan');
   await expect(select).toHaveValue('lib.nvim/the-plan');
   await expect(stages.getByRole('button', { name: 'Cycle A' })).toHaveCount(0);
   expect(consoleProblems.get(page)).toEqual([]);
@@ -5210,7 +5192,7 @@ test('the board: a card dropped on blocked asks for the blocker, a card dropped 
   for (const n of [1, 2]) await capture(page, `Block e2e ${n}`);
   await page.getByRole('searchbox', { name: /search/i }).first().fill('Block e2e');
   await expect(page.locator('.rows .line')).toHaveCount(2);
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
 
   const column = (name: string) => page.getByRole('region', { name, exact: true });
   const card = (title: string) => column('open').locator('.card', { hasText: title });
@@ -5270,7 +5252,7 @@ test('the board: taking back a move that numbered its neighbours gives every fil
   for (const n of [1, 2, 3]) await capture(page, `Restore e2e ${n}`);
   await page.getByRole('searchbox', { name: /search/i }).first().fill('Restore e2e');
   await expect(page.locator('.rows .line')).toHaveCount(3);
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   const open = page.getByRole('region', { name: 'open', exact: true });
   const titles = () => open.locator('.card .title').allInnerTexts();
   const first = await titles();
@@ -5757,7 +5739,7 @@ test('the calendar shows a task on its due day; dragging sets the date, dragging
   await pair(page);
   const title = `Calendar drag ${Date.now()}`;
   await capture(page, title);
-  await chooseView(page, 'Office', 'Calendar');
+  await chooseView(page, 'Calendar');
   const heading = page.locator('[data-calendar-heading]');
   await expect(heading).toBeVisible();
   const today = page.locator('td.today');
@@ -5807,7 +5789,7 @@ test('the calendar is worked with the keys: m and Enter put a task on a day, Shi
   await pair(page);
   const title = `Calendar keys ${Date.now()}`;
   await capture(page, title);
-  await chooseView(page, 'Office', 'Calendar');
+  await chooseView(page, 'Calendar');
   // The month has the day cells the keys walk over (the week is the hour grid).
   await page.locator('label.mode select').first().selectOption('month');
   const today = page.locator('td.today');
@@ -5879,7 +5861,7 @@ test('the timeline shows a task as a bar from start to due; the keys, a drag and
   await pair(page);
   await showList(page);
   await page.getByRole('searchbox', { name: /search/i }).first().fill('Timeline bar e2e');
-  await chooseView(page, 'Office', 'Timeline');
+  await chooseView(page, 'Timeline');
   const id = 'lib.nvim/timeline-bar-e2e';
   const bar = page.locator(`[data-bar="${id}"]`);
   await expect(bar).toBeVisible();
@@ -6009,7 +5991,7 @@ test('the reminders view lists a reminder by its day and shows the mail of the h
   writeFileSync(file, `---\ntitle: Reminder mail e2e\nstatus: open\nkind: task\nremind: ${localDay(-1)}\n---\n\nThe text of the task is not for a mail.\n`);
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'Office', 'Reminders');
+  await chooseView(page, 'Reminders');
   const id = 'lib.nvim/reminder-mail-e2e';
   const row = page.locator(`[data-reminder="${id}"]`);
   await expect(row).toBeVisible();
@@ -6048,7 +6030,7 @@ test('the reminders view lists what is due without a reminder, and what is finis
   try {
     await watchViolations(page);
     await pair(page);
-    await chooseView(page, 'Office', 'Reminders');
+    await chooseView(page, 'Reminders');
     const due = page.locator('[data-due-task="lib.nvim/due-only-e2e"]');
     await expect(due).toBeVisible();
     await expect(due.locator('[data-due]')).toHaveText('overdue');
@@ -6090,7 +6072,7 @@ test('a task past its due date is marked on its board card and found by the over
   await closeFloat(page);
 
   // the card of the board carries the mark
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   const card = page.locator('button.card', { hasText: title });
   await expect(card).toBeVisible();
   await expect(card.locator('.tag.overdue')).toContainText('2020-01-02');
@@ -6607,7 +6589,7 @@ test('another vault is chosen: the page loads again and shows its tasks, and the
 test('a number of the overview opens its tasks, in views that can be switched, with the key v and the mouse', async ({ page }) => {
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   const tile = page.locator('button.tile[data-count="blocked"]');
   await expect(tile).toBeVisible();
   const number = Number(await tile.locator('.num').innerText());
@@ -6795,7 +6777,7 @@ test('a finished task is brought back by the undo of the finish and from the rem
   await done.getByLabel('Remind me about the result').selectOption('+0d');
   await done.getByRole('button', { name: 'Finish', exact: true }).click();
   await expect(done).toHaveCount(0);
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   const card = page.getByRole('region', { name: 'To look at again' });
   await card.getByRole('button', { name: `Reopen: ${id}` }).click();
   await expect(page.getByRole('region', { name: 'To look at again' })).toHaveCount(0);
@@ -7275,8 +7257,7 @@ test('the name at the left of the bar leads back to today and says so on hover',
   await brand.hover();
   await expect(page.locator('#hint-tip')).toHaveText(/Back to today/);
   await brand.click();
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await expect(page.getByRole('menuitemradio', { name: 'Today', exact: true })).toBeChecked();
+  await expect(viewTab(page, 'Today')).toHaveAttribute('aria-selected', 'true');
 });
 
 test('help: the repository and the license are linked, and the documentation opens and is searched', async ({ page }) => {
@@ -7326,7 +7307,7 @@ test('connections: the row and the column under the pointer are drawn to the num
   page,
 }) => {
   await pair(page);
-  await chooseView(page, 'View', 'Connections');
+  await chooseView(page, 'Connections');
   const cell = page.getByRole('button', { name: 'cascade.nvim and lib.nvim: 2 links, open the list' });
   await expect(cell).toBeVisible();
   const table = page.locator('table.guided');
@@ -7360,7 +7341,7 @@ test('connections: the row and the column under the pointer are drawn to the num
   await expect(table.locator('td.g-col')).toHaveCount(2);
   await expect(table.locator('td.g-row')).toHaveCount(2);
   await page.reload();
-  await chooseView(page, 'View', 'Connections');
+  await chooseView(page, 'Connections');
   await expect(page.getByLabel('Guide lines')).toHaveValue('cross');
 
   // None: nothing is drawn; the numbers are as they were.
@@ -7372,7 +7353,7 @@ test('connections: the row and the column under the pointer are drawn to the num
 
 test('the inbox says what it is, shows its keys as keys and lists the tasks area by area', async ({ page }) => {
   await pair(page);
-  await chooseView(page, 'View', 'Inbox');
+  await chooseView(page, 'Inbox');
   const inbox = page.getByRole('region', { name: 'Inbox' });
   await expect(inbox.getByRole('heading', { name: 'Inbox', level: 2 })).toBeVisible();
   // One sentence says what the view is for; the count says what is to be done, in the same words as the task.
@@ -7560,7 +7541,7 @@ test('the context menu of a task changes its status and priority and shows it in
   await expect.poll(() => readFileSync(file, 'utf8'), { timeout: WRITE_BUDGET }).toMatch(/^status: doing$/m);
 
   // A view has entries of its own: the board offers the task menu on a card too, and the plan has no "new task".
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   const card = page.locator('[data-card="lib.nvim/ctxmenu-r001-task"]');
   await card.click({ button: 'right' });
   await expect(menu.getByRole('menuitem', { name: 'Copy the id' })).toBeVisible();
@@ -7580,7 +7561,7 @@ test('menus: every entry of every menu of the bar explains itself with a hint', 
   await showList(page);
   const bar = page.getByRole('menubar');
   const names = await bar.locator('button.mb-trigger').allInnerTexts();
-  expect(names.length).toBeGreaterThanOrEqual(5);
+  expect(names).toEqual(['Work', 'Project', 'Options', 'Help']);
   for (const trigger of await bar.locator('button.mb-trigger').all()) {
     await trigger.click();
     const popup = page.locator('.mb-popup');
@@ -7603,7 +7584,7 @@ test('menus: every entry of every menu of the bar explains itself with a hint', 
 test('connections: the net of the areas is a tile that takes the size its grip is dragged to and keeps it', async ({ page }) => {
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Connections');
+  await chooseView(page, 'Connections');
   const tile = page.getByRole('region', { name: 'Net of the areas' });
   await expect(tile).toBeVisible();
   const toggle = tile.getByRole('button', { name: 'Change the size of the net of the areas' });
@@ -7642,7 +7623,7 @@ test('the strip of the filter: switching off a chip puts the focus on the next c
   await prioMin.selectOption(options[options.length - 1]!);
   await page.locator('input[data-date="updated-from"]').fill('2999-01-01');
 
-  await chooseView(page, 'View', 'Inbox');
+  await chooseView(page, 'Inbox');
   const note = page.getByTestId('filter-note');
   // The chip of the search comes first; the buttons of the other two are the ones counted here.
   const chips = note.getByRole('button', { name: /^Switch off: (?!Search)/ });
@@ -7674,7 +7655,7 @@ test('the filter has at least / at most and spans of days, outlives a reload, an
   // Words in the search box narrow the other views too, so those say so (the words are no chip of the list).
   await page.getByRole('searchbox').fill('zzqq-no-task-has-this');
   await expect.poll(shown).toBe(0);
-  await chooseView(page, 'View', 'Inbox');
+  await chooseView(page, 'Inbox');
   await expect(page.getByTestId('filter-note')).toContainText('Search: zzqq-no-task-has-this');
   await expect(page.locator('.inbox button.row')).toHaveCount(0);
   await page.getByTestId('filter-note').getByRole('button', { name: /^Switch off: Search/ }).click();
@@ -7684,7 +7665,7 @@ test('the filter has at least / at most and spans of days, outlives a reload, an
   expect(await shown()).toBe(all);
 
   // The phase counts of a chosen plan are those of the whole plan: read now, compared once the filter is on.
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   const planSelect = page.locator('label.plan-select select');
   const planIds = await planSelect.locator('option').evaluateAll((os) =>
     os.map((o) => (o as HTMLOptionElement).value).filter((v) => v !== ''),
@@ -7723,13 +7704,13 @@ test('the filter has at least / at most and spans of days, outlives a reload, an
   await page.reload();
   await expect(page.getByRole('menubar')).toBeVisible();
   // Not showList: with this filter the list has no row, and its wait for one would run to its limit.
-  await chooseView(page, 'View', 'List');
+  await chooseView(page, 'List');
   await expect(page.getByRole('list', { name: 'Filters that are on' })).toContainText('Changed: from 2999-01-01');
 
   // The same filter holds in the plan, the board, the inbox and the overview: each says so and shows nothing of the tasks.
   const note = page.getByTestId('filter-note');
   for (const view of ['Plan', 'Board', 'Inbox', 'Today']) {
-    await chooseView(page, 'View', view);
+    await chooseView(page, view);
     await expect(note).toContainText('Filter on: 0 of');
     if (view === 'Plan') {
       // The plan with phases: its counts do not follow the filter (the strip says so).
@@ -7788,7 +7769,7 @@ test('a task of the overview is dropped on an area: the engine is asked first, a
   writeFileSync(from, `---\ntitle: Dropped task e2e\nstatus: doing\nkind: task\n---\n\nTo be moved by a drop.\n`);
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   await page.locator('button.tile[data-count="doing"]').click();
   const panel = page.getByRole('region', { name: 'doing' });
   const row = panel.locator('li', { hasText: 'Dropped task e2e' });
@@ -7847,7 +7828,7 @@ test('marked tasks dropped together on an area are moved in one batch, after the
   await pair(page);
   await showList(page);
   for (const slug of slugs) await page.getByRole('checkbox', { name: `Mark lib.nvim/${slug}` }).check();
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   await page.locator('button.tile[data-count="doing"]').click();
   const panel = page.getByRole('region', { name: 'doing' });
   await dropRowOnArea(page, panel.locator('li', { hasText: `Drop batch ${slugs[0]}` }), panel, 'cascade.nvim');
@@ -7872,7 +7853,7 @@ test('a task of the overview is given another area with the key m and a dialog, 
   writeFileSync(from, `---\ntitle: Dropped by key e2e\nstatus: doing\nkind: task\n---\n\nTo be moved by the keys.\n`);
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   await page.locator('button.tile[data-count="doing"]').click();
   const panel = page.getByRole('region', { name: 'doing' });
   await panel.getByRole('button', { name: 'Dropped by key e2e', exact: true }).focus();
@@ -7896,7 +7877,7 @@ test('the button of a row opens the same choice of an area', async ({ page }) =>
   const from = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${slug}.md`);
   writeFileSync(from, `---\ntitle: Dropped by button e2e\nstatus: doing\nkind: task\n---\n\nx\n`);
   await pair(page);
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   await page.locator('button.tile[data-count="doing"]').click();
   const panel = page.getByRole('region', { name: 'doing' });
   // The actions of a row are drawn in the row under the pointer (or with the focus).
@@ -7993,7 +7974,7 @@ test('a filter saved in the statistics, with its search words, is loaded on the 
   await bar.getByRole('button', { name: 'Clear all filters' }).click();
   await bar.getByRole('searchbox', { name: /search/i }).fill('');
   await expect.poll(filterInAddress).toBeNull();
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   const load = page.getByTestId('filter-note-load').locator('select[data-lists]');
   await load.selectOption({ label: 'E2E stats to board r000' });
   await expect.poll(filterInAddress).toEqual(made);
@@ -8043,7 +8024,7 @@ test('the lists of the engine are offered next to the own ones and apply what th
 test('the palette offers the lists, the page\'s own and the engine\'s, and a pick shows the list', async ({ page }) => {
   await watchViolations(page);
   await pair(page);
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   // The engine's built-in list is there at once; a list of the page is made in the list view.
   await showList(page);
   await page.getByRole('button', { name: /^Status(: [0-9]+)?$/ }).click();
@@ -8053,7 +8034,7 @@ test('the palette offers the lists, the page\'s own and the engine\'s, and a pic
   await page.getByLabel('Name of the filter').fill('E2E palette list');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status').getByText('Filter E2E palette list saved.')).toBeVisible();
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
 
   await page.keyboard.press('Control+k');
   const palette = page.getByRole('dialog', { name: 'Command palette' });
@@ -8068,7 +8049,7 @@ test('the palette offers the lists, the page\'s own and the engine\'s, and a pic
   await expect(note.locator('select[data-lists]')).toHaveValue('mine:E2E palette list');
 
   // The engine's list by its name.
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   await page.keyboard.press('Control+k');
   await page.keyboard.type('quick-wins');
   await expect(palette.getByText('List of the engine: quick-wins')).toBeVisible();
@@ -8092,7 +8073,7 @@ test.describe('a finger', () => {
     writeFileSync(from, `---\ntitle: Dropped by finger e2e\nstatus: doing\nkind: task\n---\n\nTo be moved by a finger.\n`);
     await watchViolations(page);
     await pair(page);
-    await chooseView(page, 'View', 'Today');
+    await chooseView(page, 'Today');
     await page.locator('button.tile[data-count="doing"]').click();
     const panel = page.getByRole('region', { name: 'doing' });
     const row = panel.locator('li', { hasText: 'Dropped by finger e2e' });
@@ -8272,7 +8253,7 @@ test.describe('a finger', () => {
     writeFileSync(file, `---\ntitle: Calendar finger e2e\nstatus: open\nkind: task\n---\n\nTo be moved by a finger.\n`);
     await watchViolations(page);
     await pair(page);
-    await chooseView(page, 'Office', 'Calendar');
+    await chooseView(page, 'Calendar');
     await page.locator('label.mode select').first().selectOption('month');
     const today = page.locator('td.today');
     const day = (await today.getAttribute('data-day')) ?? '';
@@ -8337,7 +8318,7 @@ test.describe('a finger', () => {
     await pair(page);
     await showList(page);
     await page.getByRole('searchbox', { name: /search/i }).first().fill('Timeline finger e2e');
-    await chooseView(page, 'Office', 'Timeline');
+    await chooseView(page, 'Timeline');
     // A week zoom: 40 pixels a day, and an end wide enough for a finger.
     await page.locator('select[data-timeline-zoom]').selectOption('week');
     const id = 'lib.nvim/timeline-touch-e2e';
@@ -8396,7 +8377,7 @@ test.describe('a finger', () => {
     await pair(page);
     await showList(page);
     await page.getByRole('searchbox', { name: /search/i }).first().fill('Board finger e2e');
-    await chooseView(page, 'View', 'Board');
+    await chooseView(page, 'Board');
     const column = (name: string) => page.getByRole('region', { name, exact: true });
     const card = column('open').locator('.card', { hasText: 'Board finger e2e' });
     await expect(card).toBeVisible();
@@ -8453,7 +8434,7 @@ To be flicked by a finger.
     await pair(page);
     await showList(page);
     await page.getByRole('searchbox', { name: /search/i }).first().fill('Board flick e2e');
-    await chooseView(page, 'View', 'Board');
+    await chooseView(page, 'Board');
     const column = (name: string) => page.getByRole('region', { name, exact: true });
     const card = (name: string) => column(name).locator('.card', { hasText: 'Board flick e2e' });
     await expect(card('open')).toBeVisible();
@@ -8782,7 +8763,7 @@ test('a learning task carries its mark in the list and on the board, the filter 
   await expect(row.locator('[data-learning]')).toHaveText('learning');
   await expectAccessible(page, 'a learning task in the list');
   // The same mark on its card of the board.
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   await expect(page.locator('.card', { hasText: 'Learnq l001' }).locator('[data-learning]')).toHaveText('learning');
   await showList(page);
   await search.fill('');
@@ -8820,7 +8801,7 @@ test('a learning task carries its mark in the list and on the board, the filter 
   const nextRead = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/tasks/next' && new URL(r.url()).searchParams.get('not_category') === 'learning',
   );
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   const answer = await nextRead;
   expect(answer.status()).toBe(200);
   const doc = (await answer.json()) as { task?: { id: string }; left_out?: number };
@@ -8870,8 +8851,7 @@ test('with the option to save with a button, the fields of a task are held until
   await expect(draftMark).toContainText('✎ 2');
   // And its card on the board; back in the list the draft is still there.
   await closeFloat(page);
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Board', exact: true }).click();
+  await goTo(page, 'Board');
   await expect(page.locator(`[data-card="${id}"] .tag.draft`)).toContainText('✎ 2');
   await showList(page);
   await open(page, id);
@@ -8908,10 +8888,10 @@ test('the size button shows the grip inside the window: the page scrolls in its 
   // The window does not scroll in any of the three views with the size button; the lower end of the list is in it.
   const windowScrolls = () =>
     page.evaluate(() => document.scrollingElement!.scrollHeight > window.innerHeight + 1);
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   await expect(page.locator('.tile').first()).toBeVisible();
   expect(await windowScrolls()).toBe(false);
-  await chooseView(page, 'View', 'Connections');
+  await chooseView(page, 'Connections');
   await expect(page.locator('[data-size-toggle]').first()).toBeVisible();
   expect(await windowScrolls()).toBe(false);
 
@@ -9000,7 +8980,7 @@ test('in a narrow window the board and the inbox keep a few cards and rows in si
     got.length > 0 && got.every((p) => p.shown >= Math.min(p.holds, 150));
   await page.setViewportSize({ width: 400, height: 700 });
   await pair(page);
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   // A chosen task fills the detail below the board: the board must not give its room up to it (77 px of cards).
   await selectCard(page, page.locator('.cards .card').first());
   await expect(page.locator('.cards .card.selected')).toBeVisible();
@@ -9012,7 +8992,7 @@ test('in a narrow window the board and the inbox keep a few cards and rows in si
   const frame = await parts('.wrap.with-board');
   expect(frame).toHaveLength(1);
   expect(frame[0]!.holds).toBeLessThanOrEqual(frame[0]!.shown + 1);
-  await chooseView(page, 'View', 'Inbox');
+  await chooseView(page, 'Inbox');
   await page.locator('.inbox .row').first().click();
   await expect.poll(async () => roomy(await parts('.inbox .rows')), { message: 'rows of the inbox' }).toBe(true);
   await expect
@@ -9027,7 +9007,7 @@ test('in a narrow window the board and the inbox keep a few cards and rows in si
     ['Board', '.wrap:has(> .layout)'],
     ['Inbox', '.split'],
   ] as const) {
-    await chooseView(page, 'View', view);
+    await chooseView(page, view);
     await expect
       .poll(
         () =>
@@ -9074,7 +9054,7 @@ test('no view makes the window itself scroll: a hidden label of a row stays insi
   ]) {
     await page.setViewportSize(size);
     for (const [view, ready] of views) {
-      await chooseView(page, 'View', view);
+      await chooseView(page, view);
       await expect(page.locator(ready).first()).toBeVisible();
       await expect
         .poll(() => page.evaluate(() => document.scrollingElement!.scrollHeight - window.innerHeight), {
@@ -9085,7 +9065,7 @@ test('no view makes the window itself scroll: a hidden label of a row stays insi
   }
   // The main area holds what it scrolls: a hidden label at the end of a view taller than it (the finished tasks after
   // many were finished, 39 px too high in the whole run) stays inside, wherever no box of the view is positioned.
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   await expect(page.locator('main section').first()).toBeVisible();
   const grown = await page.evaluate(() => {
     const main = document.querySelector('main') as HTMLElement;
@@ -9104,25 +9084,20 @@ test('no view makes the window itself scroll: a hidden label of a row stays insi
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
-test('a middle click on a view of the menu opens it in a new tab, paired; this tab keeps its view', async ({ page, context }) => {
+test('a middle click on an area or a tab opens it in a new tab, paired; this tab keeps its view', async ({ page, context }) => {
   await pair(page);
   await showList(page);
-  await page.getByRole('menuitem', { name: /^Plan(,|$)/ }).click();
-  const [tab] = await Promise.all([
-    context.waitForEvent('page'),
-    page.getByRole('menuitemradio', { name: 'Plan', exact: true }).click({ button: 'middle' }),
-  ]);
+  const [tab] = await Promise.all([context.waitForEvent('page'), railItem(page, 'plan').click({ button: 'middle' })]);
   // The new tab has the session of this one (a copy of its session storage) and opens on the plan.
   await expect(tab.locator('.stage-list').first()).toBeVisible();
-  await expect(tab.getByRole('menuitem', { name: /^View(,|$)/ })).toBeVisible();
+  await expect(railItem(tab, 'plan')).toHaveAttribute('aria-current', 'page');
   // Its address names its place, so that a reload of it stays there.
   expect(new URL(tab.url()).hash).toBe('#view=plan');
   await tab.close();
   await expect(page.locator('button.row').first()).toBeVisible();
   expect(await vaultPref(page, 'view')).toBe('list');
-  // Ctrl+Enter does the same from the keyboard.
-  await page.getByRole('menuitem', { name: /^View(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Inbox', exact: true }).focus();
+  // Ctrl+Enter does the same from the keyboard, on a tab.
+  await viewTab(page, 'Inbox').focus();
   const [next] = await Promise.all([context.waitForEvent('page'), page.keyboard.press('Control+Enter')]);
   await expect(next.getByRole('region', { name: 'Inbox' })).toBeVisible();
   await next.close();
@@ -9207,9 +9182,7 @@ test('Defaults: start view, order and filter are set in a dialog, hold after a r
   await page.keyboard.press('Escape');
   await page.goto('/');
   await expect(page.getByRole('menubar')).toBeVisible();
-  await page.getByRole('menuitem', { name: /^Plan(,|$)/ }).click();
-  await expect(page.getByRole('menuitemradio', { name: 'Plan', exact: true })).toHaveAttribute('aria-checked', 'true');
-  await page.keyboard.press('Escape');
+  await expect(viewTab(page, 'Plan')).toHaveAttribute('aria-selected', 'true');
   expect((await prefsOf()).filter ?? '').not.toContain('"open"');
 
   // Back to the defaults: the default filter is the one shown again.
@@ -9228,10 +9201,10 @@ test('Defaults: start view, order and filter are set in a dialog, hold after a r
 
 test('Defaults: the layout of one view is reset in the dialog, the others stay, and it holds after a reload', async ({ page }) => {
   await pair(page);
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   const display = page.getByRole('group', { name: 'Show the plan as' });
   await display.getByRole('button', { name: 'Graph' }).click();
-  await chooseView(page, 'View', 'Overview');
+  await chooseView(page, 'Overview');
   const stats = { dim: 'kind', sort: 'count' };
   await page.evaluate((s) => localStorage.setItem('tasks-desktop.stats', JSON.stringify(s)), stats);
   await page.reload();
@@ -9251,7 +9224,7 @@ test('Defaults: the layout of one view is reset in the dialog, the others stay, 
   expect(await page.evaluate(() => localStorage.getItem('tasks-desktop.plan-display'))).toBe('stages');
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('tasks-desktop.stats'))) ?? '{}')).toEqual(stats);
   await page.reload();
-  await chooseView(page, 'View', 'Plan');
+  await chooseView(page, 'Plan');
   await expect(display.getByRole('button', { name: 'Stages' })).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => localStorage.removeItem('tasks-desktop.stats'));
   expect(consoleProblems.get(page) ?? []).toEqual([]);
@@ -9884,7 +9857,7 @@ test('"Split into tasks": the plan and its tasks go to ai-desktop, only the tick
     readdirSync(tasksDir).filter((f) => f !== `${plan}-member.md` && readFileSync(join(tasksDir, f), 'utf8').includes(`plan: lib.nvim/${plan}`));
   try {
     await pair(page);
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     const select = page.getByRole('combobox', { name: 'Plan' });
     await expect(select.locator(`option[value="lib.nvim/${plan}"]`)).toBeAttached({ timeout: 15_000 });
     await select.selectOption(`lib.nvim/${plan}`);
@@ -10538,7 +10511,7 @@ test('a project: its page with goal, rollup, own tasks and the plans by stage, t
       writeFileSync(path, text);
     }
     await pair(page);
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption('ALL/e2e-projekt-p001');
 
     const head = page.getByRole('region', { name: 'Project', exact: true });
@@ -10635,7 +10608,7 @@ test('the plan view finishes the chosen plan by hand, also one in no project; an
       writeFileSync(path, text);
     }
     await pair(page);
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     const choice = page.getByRole('combobox', { name: 'Plan', exact: true });
     // All plans: nothing to finish.
     await expect(page.getByRole('button', { name: 'Finish the plan …' })).toHaveCount(0);
@@ -10706,7 +10679,7 @@ test('the plan view compares the open plans: the engine\'s figures, sorted by a 
       writeFileSync(path, text);
     }
     await pair(page);
-    await chooseView(page, 'View', 'Plan');
+    await chooseView(page, 'Plan');
     await page.getByRole('group', { name: 'Show the plan as' }).getByRole('button', { name: 'Compare' }).click();
     const table = page.getByRole('table', { name: 'Plans compared' });
     const a = table.locator('tr[data-plan="nvim-config/e2e-cmpplan-a001"]');
@@ -10845,7 +10818,7 @@ test('a claimed task carries a mark in the list, the board and the detail, and t
       await expectAccessible(page, `the claim marks of the list (${scheme})`);
     }
     // the board marks the card the same way
-    await chooseView(page, 'View', 'Board');
+    await chooseView(page, 'Board');
     await expect(page.locator('[data-claim="foreign"]', { hasText: 'cdx:e2eother' }).first()).toBeVisible();
     await expect(page.locator('[data-claim="own"]').first()).toBeVisible();
     await showList(page);
@@ -10895,7 +10868,7 @@ test('a claimed task whose file says open shows as doing in the list, the board 
     await expect(page.getByTestId('detail-status')).toHaveText(/doing\s*\(file: open\)/);
     await closeFloat(page);
     // The board puts the card under doing.
-    await chooseView(page, 'View', 'Board');
+    await chooseView(page, 'Board');
     await expect(page.locator('[data-column="doing"]').getByText('Shownclaim s001')).toBeVisible();
     await showList(page);
 
@@ -11051,7 +11024,7 @@ test('a reason parks a task, the overview counts it by reason, and Bring all bac
     await closeFloat(page);
 
     // The overview has a line for the reason, with the number of its tasks and their areas.
-    await chooseView(page, 'View', 'Today');
+    await chooseView(page, 'Today');
     const tile = page.getByRole('region', { name: 'Parked' });
     const line = tile.locator(`li[data-waits="${key}"]`);
     await expect(line).toContainText('1');
@@ -11179,7 +11152,7 @@ test('repo tiles: groups and tiles are made, an image or a letter, moved with th
   mkdirSync(below, { recursive: true });
   try {
     await pair(page);
-    await chooseView(page, 'View', 'Repos');
+    await chooseView(page, 'Repos');
     const tab = page.getByRole('region', { name: 'Repos', exact: true });
     await expect(tab).toBeVisible();
 
@@ -11230,7 +11203,7 @@ test('repo tiles: groups and tiles are made, an image or a letter, moved with th
     expect(file).toContain(`UI ${tag}`);
     expect(file).not.toContain('logo.svg');
     await page.reload();
-    await chooseView(page, 'View', 'Repos');
+    await chooseView(page, 'Repos');
     await expect(row(`UI ${tag}`)).toHaveText([/plain/, /hostile/]);
 
     // The menu of a tile opens its folder on the machine of the hub (the test writes down what would be opened).
@@ -11276,7 +11249,7 @@ test('repo status: a tile has a row with its checkout, read again by the button;
   try {
     await watchViolations(page);
     await pair(page);
-    await chooseView(page, 'View', 'Repos');
+    await chooseView(page, 'Repos');
     const tab = page.getByRole('region', { name: 'Repos', exact: true });
     await tab.getByLabel('New group', { exact: true }).fill(`Status ${tag}`);
     await tab.getByRole('button', { name: 'Make the group' }).click();
@@ -11286,7 +11259,7 @@ test('repo status: a tile has a row with its checkout, read again by the button;
     await tab.getByRole('button', { name: 'Add the repo' }).click();
     await expect(tab.locator('button.face', { hasText: name })).toBeVisible();
 
-    await chooseView(page, 'View', 'Repo status');
+    await chooseView(page, 'Repo status');
     const row = page.locator('tr[data-repo]', { hasText: name });
     // The hub starts git for it: the first answer may take a moment on a busy machine.
     await expect(row).toHaveAttribute('data-local', 'clean', { timeout: WRITE_BUDGET });
@@ -11475,7 +11448,7 @@ for (const scheme of ['light', 'dark'] as const) {
 test('the area filter in the top bar: the same filter as the list, in every view, switched on in Options', async ({ page }) => {
   await pair(page);
   await showList(page);
-  const bar = page.locator('header.bar');
+  const bar = page.locator('header.kit-shell-bar');
   await expect(bar.getByRole('button', { name: /^Areas/ })).toHaveCount(0);
   await toggleOption(page, 'Area filter in the top bar');
   const inBar = bar.getByRole('button', { name: /^Areas/ });
@@ -11491,7 +11464,7 @@ test('the area filter in the top bar: the same filter as the list, in every view
   const total = await page.locator('.list .rows button.row').count();
 
   // On the board: choosing an area there narrows the board, with the counts the list's choice has.
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
   await expect(page.getByRole('group', { name: 'Board' })).toBeVisible();
   await inBar.click();
   const lib = page.getByRole('group', { name: 'Areas' }).getByRole('checkbox', { name: /^lib\.nvim \(\d+\)$/ });
@@ -11515,9 +11488,9 @@ test('the area filter in the top bar: the same filter as the list, in every view
 
   // It holds after a reload, and goes when switched off.
   await page.reload();
-  await expect(page.locator('header.bar').getByRole('button', { name: /^Areas/ })).toBeVisible();
+  await expect(page.locator('header.kit-shell-bar').getByRole('button', { name: /^Areas/ })).toBeVisible();
   await toggleOption(page, 'Area filter in the top bar');
-  await expect(page.locator('header.bar').getByRole('button', { name: /^Areas/ })).toHaveCount(0);
+  await expect(page.locator('header.kit-shell-bar').getByRole('button', { name: /^Areas/ })).toHaveCount(0);
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
@@ -11858,7 +11831,7 @@ test('a number of Today is a target of the context menu: the tasks it counts are
   await page.getByRole('button', { name: /^Areas/ }).click();
   await page.getByRole('group', { name: 'Areas' }).getByRole('checkbox', { name: /^cascade\.nvim( \(\d+\))?$/ }).check();
   await page.keyboard.press('Escape');
-  await chooseView(page, 'View', 'Today');
+  await chooseView(page, 'Today');
   await expect(ready).toBeVisible();
   const narrowed = await listed('ready');
   await ready.click({ button: 'right' });
@@ -12490,7 +12463,7 @@ test('the board without dragging: the move bar moves the selected card by click 
   for (const n of [1, 2]) await capture(page, `${prefix} ${n}`);
   await page.getByRole('searchbox', { name: /search/i }).first().fill(prefix);
   await expect(page.locator('.rows .line')).toHaveCount(2);
-  await chooseView(page, 'View', 'Board');
+  await chooseView(page, 'Board');
 
   const column = (name: string) => page.getByRole('region', { name, exact: true });
   const titles = (name: string) => column(name).locator('.card .title').allInnerTexts();

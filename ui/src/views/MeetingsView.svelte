@@ -119,11 +119,6 @@
   <header class="head">
     <h2>{t('meetings.title')}</h2>
     <Info hint={t('meetings.intro')} label={t('hint.about', { what: t('nav.meetings') })} />
-    {#if canNew}
-      <button type="button" data-meetings-new data-hint={t('hint.item.menu.meeting')} onclick={() => app.openMeetingForm({ date: app.today })}>
-        {t('meetings.new')}
-      </button>
-    {/if}
   </header>
 
   <div class="bar" role="group" aria-label={t('meetings.filters')}>

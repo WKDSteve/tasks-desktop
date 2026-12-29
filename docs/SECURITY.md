@@ -1782,7 +1782,7 @@ again. Tested in `real_lists.rs`, `a_phone_reads_and_answers_decisions_and_moves
 
 ## Files of a report (`GET /api/tasks/report_file`, `POST /api/tasks/report_file_reveal`)
 
-The file view of the tab Documents. A data route behind a session, not for a paired phone (the guard keeps it from a
+The file view of the area Documents. A data route behind a session, not for a paired phone (the guard keeps it from a
 device, the handler refuses one again with `403 not_for_devices`, `hub-testkit/tests/it/devices.rs`). The query names the
 report (`id`, `valid_report_id`) and a path relative to the vault (`file`, percent-decoded strictly like the file of an
 asset, `decoded_file`, then plain parts: no `..`, `.`, empty part, root, drive, colon, backslash or control character);

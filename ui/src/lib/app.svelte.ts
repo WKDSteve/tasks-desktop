@@ -1419,6 +1419,11 @@ export class App {
    * (dialogs, typing, the `g` chord); true when it took the key.
    */
   viewKeys: ((event: KeyboardEvent) => boolean) | null = null;
+  /**
+   * What the button of the tab makes, where the view on screen knows more of it than the tab (the calendar: the day that
+   * is shown). Set and taken away by the view, like `viewKeys`.
+   */
+  newHere: (() => void) | null = null;
   snapshot = $state.raw<Snapshot | null>(null);
   /** The named lists of the engine (read only; the ones of the editor, built in, or from its configuration). */
   engineLists = $state.raw<EngineList[]>([]);

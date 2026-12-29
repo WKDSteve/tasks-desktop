@@ -8,7 +8,6 @@ const EN = {
   'meetings.title': 'Meetings',
   'meetings.intro':
     'Every meeting of the vault in one list: today, this week and later, the series, and the past ones. A past meeting with no minutes and no result is marked. Choose a row to open the meeting; n makes a new one.',
-  'meetings.new': 'New meeting',
   'meetings.search': 'Search',
   'meetings.search.hint': 'Words of the title, the summary, the area or a tag; all of them must be in a meeting.',
   'meetings.area': 'Area',
@@ -44,7 +43,6 @@ const DE: Record<MeetingsKey, string> = {
   'meetings.title': 'Meetings',
   'meetings.intro':
     'Alle Meetings des Vaults in einer Liste: heute, diese Woche und später, die Serien und die vergangenen. Ein vergangenes Meeting ohne Protokoll und ohne Ergebnis ist markiert. Eine Zeile öffnet das Meeting; n legt ein neues an.',
-  'meetings.new': 'Neues Meeting',
   'meetings.search': 'Suche',
   'meetings.search.hint': 'Wörter aus Titel, Zusammenfassung, Bereich oder einem Tag; alle müssen im Meeting vorkommen.',
   'meetings.area': 'Bereich',

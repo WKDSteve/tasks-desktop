@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { removeTree, tempDir } from '../web/tmp.mjs';
 import { closeFloat, FIXTURE, pageUrl, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 async function withoutPicker(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -35,8 +36,7 @@ test('without the picker the vault is read through the input, shown read only, a
 
   // The controls that change a task are locked, and what cannot be locked says why at once.
   await closeFloat(page);
-  await page.getByRole('menuitem', { name: /^(View|Ansicht)(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(List|Liste)$/ }).click();
+  await goTo(page, 'List');
   await page.locator('button.row', { hasText: 'Eta tests' }).first().click();
   const detail = page.locator('aside.detail');
   const effort = detail.getByLabel(/Effort|Aufwand/);
@@ -76,8 +76,7 @@ test('without the picker the page Look up reads a folder of Markdown through an 
     await chooseByInput(page);
     await expect(page.getByText('Eta tests').first()).toBeVisible({ timeout: 30_000 });
     await closeFloat(page);
-    await page.getByRole('menuitem', { name: /^(Help|Hilfe)$/ }).click();
-    await page.getByRole('menuitem', { name: /^(Look up|Nachschlagen)$/ }).click();
+    await goTo(page, 'Look up');
     await expect(page.locator('[data-lookup-item]').first()).toBeVisible({ timeout: 30_000 });
     const chooser = page.waitForEvent('filechooser');
     await page.locator('[data-lookup-folder-choose]').click();

@@ -8,6 +8,7 @@ import { expect, isMachineFault, test } from './load-guard';
 import type { Page } from '@playwright/test';
 import { removeTree, tempDir } from '../web/tmp.mjs';
 import { closeFloat, disk, openVault, pageUrl, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 const TARGET = 'lib.nvim/ROADMAP/plans/web-touch-target.md';
 const TASK = 'lib.nvim/ROADMAP/tasks/web-touch-direct.md';
@@ -24,8 +25,7 @@ function files(touching: boolean): Record<string, string> {
 
 async function showTask(page: Page): Promise<ReturnType<Page['locator']>> {
   await closeFloat(page);
-  await page.getByRole('menuitem', { name: /^(View|Ansicht)(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(List|Liste)$/ }).click();
+  await goTo(page, 'List');
   await page.locator('button.row', { hasText: 'lib.nvim/web-touch-direct' }).first().click();
   const detail = page.locator('aside.detail');
   await expect(detail.locator('.id')).toHaveText('lib.nvim/web-touch-direct');

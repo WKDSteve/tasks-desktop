@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { violations, watchViolations } from './a11y';
 import { STATE } from './global';
-import { chooseFromMenu } from './menu';
+import { goTo } from './menu';
 import { removeFile } from './hub';
 
 // The searchable choices (`PickList`): the plan of a task chosen from the engine's plans, a new plan made from that
@@ -41,9 +41,9 @@ async function closeFloat(page: Page): Promise<void> {
   }).toPass({ timeout: 10_000 });
 }
 
-async function chooseView(page: Page, menu: string, item: string): Promise<void> {
+async function chooseView(page: Page, item: string): Promise<void> {
   await closeFloat(page);
-  await chooseFromMenu(page, menu, item);
+  await goTo(page, item);
 }
 
 /** Make a task in lib.nvim through the capture dialog; its float stays open when `keep` asks for it. */
@@ -68,7 +68,7 @@ const front = (slug: string): string => (existsSync(taskFile(slug)) ? readFileSy
 
 test('the plan of a task is chosen from the plans, and a plan made from that choice is given to the task', async ({ page }) => {
   const problems = await pair(page);
-  await chooseView(page, 'View', 'List');
+  await chooseView(page, 'List');
   const plan = 'pick-e2e-made-plan';
   try {
     await capture(page, 'Pick e2e plan task', { keep: true });
@@ -127,7 +127,7 @@ test('the plan of a task is chosen from the plans, and a plan made from that cho
 test('tasks are put into a phase of a plan from the plan view, and a new task is made in the plan', async ({ page }) => {
   test.slow();
   const problems = await pair(page);
-  await chooseView(page, 'View', 'List');
+  await chooseView(page, 'List');
   const plan = 'pick-e2e-add-plan';
   try {
     for (const n of ['r000', 'r001', 'r002']) await capture(page, `Pick e2e add ${n}`);
@@ -193,7 +193,7 @@ test('a task of another plan is moved only on the answer, and the focus follows 
 }) => {
   test.slow();
   const problems = await pair(page);
-  await chooseView(page, 'View', 'List');
+  await chooseView(page, 'List');
   const from = 'pick-e2e-move-from';
   const to = 'pick-e2e-move-to';
   try {
@@ -259,14 +259,14 @@ test.describe('on a touchscreen', () => {
   test('tasks are added to a project with taps, and a new task is made in the project', async ({ page }) => {
     test.slow();
     const problems = await pair(page);
-    await chooseView(page, 'View', 'List');
+    await chooseView(page, 'List');
     const project = 'pick-e2e-touch-project';
     const projectFile = join(state().vault, 'lib.nvim', 'ROADMAP', 'projects', `${project}.md`);
     try {
       await capture(page, 'Pick e2e touch r000');
 
       // A project, made in the wizard: the plan view shows its page.
-      await chooseView(page, 'View', 'Plan');
+      await chooseView(page, 'Plan');
       await page.getByRole('button', { name: 'Create a project', exact: true }).tap();
       const wizard = page.getByRole('dialog', { name: 'Create a project' });
       await wizard.getByLabel('Title', { exact: true }).fill('Pick e2e touch project');

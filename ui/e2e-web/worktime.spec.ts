@@ -6,6 +6,7 @@
 
 import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
 function today(): string {
@@ -23,8 +24,7 @@ test('the hours of a day file stand on its day in the month, and a click in its 
     ...vaultFiles(),
     [file]: ['---', `date: ${today()}`, '---', '', '- 09:00-10:30 work: SAP 400004 #sap-400004', ''].join('\n'),
   });
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Worktime|Arbeitszeit)$/ }).click();
+  await goTo(page, 'Worktime');
 
   const tile = page.locator(`td[data-day="${today()}"]`);
   await expect(tile.locator('.hours')).toHaveText('1:30', { timeout: 30_000 });
@@ -79,8 +79,7 @@ test('a partly covered entry says what counts of it, in the day and in the week 
       '',
     ].join('\n'),
   });
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Worktime|Arbeitszeit)$/ }).click();
+  await goTo(page, 'Worktime');
   await page.locator(`td[data-day="${day}"]`).click();
   const plan = page.locator('[data-worktime-plan]');
   const block = (n: number) => plan.locator(`.entry[data-time-entry="lib.nvim/${day}#${n}"]`);
@@ -109,8 +108,7 @@ test('the plan of today opens at 08:00 also after midnight, and the table of the
   await page.clock.setFixedTime(night);
   const seen = await watchPage(page);
   await openVault(page, vaultFiles());
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Worktime|Arbeitszeit)$/ }).click();
+  await goTo(page, 'Worktime');
 
   await page.locator(`td[data-day="${today()}"]`).click();
   const plan = page.locator(`[data-worktime-plan="${today()}"]`);

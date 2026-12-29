@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
-import { chooseFromMenu, menuTab } from './menu';
+import { goTo, menuTab } from './menu';
 import { removeFile } from './hub';
 
 test.use({ locale: 'en-US', viewport: { width: 1100, height: 800 } });
@@ -33,7 +33,7 @@ async function expectFieldError(field: Locator, message: string | RegExp): Promi
 test('Repos: a group without a name and a repo without a folder say so at the field, with the focus on it', async ({ page }) => {
   const tag = `fe${Date.now()}`;
   await pair(page);
-  await chooseFromMenu(page, 'View', 'Repos');
+  await goTo(page, 'Repos');
   const tab = page.getByRole('region', { name: 'Repos', exact: true });
   await expect(tab).toBeVisible();
 

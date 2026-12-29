@@ -4,6 +4,7 @@
 
 import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
+import { goTo } from '../e2e/menu';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
 function today(): string {
@@ -20,8 +21,7 @@ test('"End now" ends the entry begun last at 10:07, and Undo puts its end back',
     ...vaultFiles(),
     [file]: ['---', `date: ${today()}`, '---', '', '- 09:00-12:00 work: Endbar e001', '- 09:30-11:00 work: Endbar e002', ''].join('\n'),
   });
-  await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Worktime|Arbeitszeit)$/ }).click();
+  await goTo(page, 'Worktime');
 
   const end = page.locator('.worktime .bar [data-worktime-end]');
   await expect(end).toBeVisible({ timeout: 30_000 });

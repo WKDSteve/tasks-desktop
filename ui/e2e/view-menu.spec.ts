@@ -3,12 +3,12 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
-import { innerTabs, menuTab, openExportMenu, submenu } from './menu';
+import { goToArea, innerTabs, moreViews, openExportMenu, railItem, viewTab, viewTabs, type Area } from './menu';
 import { closeOptions, openOptions, setOption, toggleOption } from './options';
 
-// The tabs View, Plan and Review of the menu bar against the real hub and engine: only views, the daily ones and the submenu
-// More in View, the saved views under their own name, the export as a submenu, and the theme and the tiles in Options.
-// Which view is offered where is viewTabMenu.ts (unit tests).
+// The areas Tasks, Plan and Review of the rail against the real hub and engine: their tabs, the rare views under "More",
+// the keys of the areas and of the views, the menu bar with actions only, the export, and the theme and the tiles in
+// Options. Which view is offered where is viewTabMenu.ts and shellAreas.ts (unit tests).
 
 test.use({ locale: 'en-US' });
 
@@ -58,82 +58,74 @@ test('the ids the hub refuses in a question of the estimate are found as its rul
   expect(refusedIds(['bad area/x', 'Über/x', 'a/.x', '.a/x', 'a/b/c', 'a/' + 'x'.repeat(129), 'a/', 7])).toHaveLength(8);
 });
 
-test('View: the daily views and More, a view chosen in Review, its link and its dot', async ({ page }) => {
+test('the rail and the tabs: the daily views, the rare ones under More, a view of Review, their links', async ({ page }) => {
   const problems = await pair(page, '/#view=list');
-  await expect(menuTab(page, 'View')).toHaveAccessibleName('View, current: List');
-  await menuTab(page, 'View').click();
-  const menu = page.getByRole('menu', { name: /^View/ });
-  // Views only: no export entry, no tiles, no theme beside them.
-  await expect(menu.getByRole('group', { name: 'Daily' })).toBeVisible();
-  for (const name of ['Today', 'List', 'Board', 'Inbox']) {
-    await expect(menu.getByRole('menuitemradio', { name, exact: true })).toBeVisible();
-  }
-  // Plan, Connections and the Acceptance are in the tabs Plan and Review; the calendar and the other dates are in the tab Office.
-  for (const name of ['Plan', 'Connections', 'Acceptance', 'Overview', 'Areas', 'Finished']) {
-    await expect(menu.getByRole('menuitemradio', { name, exact: true })).toHaveCount(0);
-  }
-  await expect(menu.getByRole('menuitemradio', { name: 'Calendar', exact: true })).toHaveCount(0);
-  await expect(menu.getByRole('menuitem', { name: 'Save tasks as CSV file ...' })).toHaveCount(0);
-  await expect(menu.getByRole('menuitem', { name: /tiles/ })).toHaveCount(0);
-  await expect(menu.getByRole('menuitemradio', { name: 'Dark' })).toHaveCount(0);
-  for (const name of ['More', 'Export']) await expect(submenu(page, name)).toBeVisible();
-  // The saved views are named so, and sit in More with the repos.
-  await submenu(page, 'More').hover();
-  const more = page.getByRole('menu', { name: 'More' });
-  await expect(more.getByRole('menuitemradio', { name: 'Saved views', exact: true })).toHaveAttribute('href', /#view=views/);
+  // The menu bar has actions only.
+  await expect(page.getByRole('menubar').getByRole('menuitem')).toHaveText(['Work', 'Project', 'Options', 'Help']);
+  await expect(page.locator('[data-rail]')).toHaveCount(7);
+  await expect(railItem(page, 'tasks')).toHaveAttribute('aria-current', 'page');
+  const tabs = viewTabs(page).getByRole('tab');
+  await expect(tabs).toHaveText(['Today', 'List', 'Board', 'Inbox']);
+  await expect(viewTab(page, 'List')).toHaveAttribute('aria-selected', 'true');
+  // The saved views are named so, and stand under More with the repos.
+  await moreViews(page).click();
+  const more = page.locator('[data-pop="more-views"]');
+  await expect(more.getByRole('link', { name: 'Saved views', exact: true })).toHaveAttribute('href', /#view=views/);
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  await expect(more.getByRole('link')).toHaveCount(0);
+  await expect(moreViews(page)).toBeFocused();
 
-  // The tab Review: its views are links to their places, and the view shown is named by the tab.
-  await menuTab(page, 'Review').click();
-  const check = page.getByRole('menu', { name: /^Review/ });
-  await expect(check.getByRole('menuitemradio').locator('.mb-text')).toHaveText(['Acceptance', 'Decisions', 'Statistics', 'Machines', 'Finished']);
-  await expect(check.getByRole('menuitemradio', { name: 'Finished' })).toHaveAttribute('href', /#view=done/);
-  await check.getByRole('menuitemradio', { name: 'Statistics' }).click();
-  await expect(page).toHaveURL(/#view=stats/);
-  await expect(menuTab(page, 'Review')).toHaveAccessibleName('Review, current: Statistics: Overview');
-  await expect(menuTab(page, 'View')).toHaveAccessibleName('View');
+  // Review: its views are links to their places, and the view shown is the tab chosen.
+  await goToArea(page, 'review');
+  await expect(page).toHaveURL(/#view=abnahme/);
+  await expect(tabs).toHaveText(['Acceptance', 'Decisions', 'Statistics', 'Machines', 'Finished']);
+  await expect(viewTab(page, 'Finished')).toHaveAttribute('href', /#view=done/);
+  await viewTab(page, 'Statistics').click();
+  await expect(page).toHaveURL(/#view=stats$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics: Overview');
+  await expect(railItem(page, 'tasks')).not.toHaveAttribute('aria-current');
+  await expectAccessible(page, 'the rail and the tabs of Review');
   expect(problems).toEqual([]);
 });
 
-// A window of a phone's width (375 px): the popup of View once stood over the right edge, a click on its entry scrolled
-// the page sideways and the bar opened the menu that then lay under the pointer (Options). Since appkit v0.62 the menu
-// bar keeps the popup inside the window; this holds it for tasks-desktop, with the mouse.
-test('View in a window of 375 px: the popup stays inside the window and an entry is chosen with the mouse', async ({ page }) => {
+// A window of a phone's width (375 px): the popup beside the tabs stays inside it, and a view is chosen with the mouse.
+test('More in a window of 375 px: the popup stays inside the window and an entry is chosen with the mouse', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   const problems = await pair(page, '/#view=list');
-  await menuTab(page, 'View').click();
-  const menu = page.getByRole('menu', { name: /^View/ });
-  await expect(menu).toBeVisible();
-  const box = await menu.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(375);
-  const board = menu.getByRole('menuitemradio', { name: 'Board', exact: true });
-  const entry = await board.boundingBox();
+  await moreViews(page).click();
+  const link = page.locator('[data-pop="more-views"]').getByRole('link', { name: 'Repos', exact: true });
+  await expect(link).toBeVisible();
+  const entry = await link.boundingBox();
+  expect(entry!.x).toBeGreaterThanOrEqual(0);
   expect(entry!.x + entry!.width).toBeLessThanOrEqual(375);
   // the pointer itself, not a click that scrolls the entry into view first
   await page.mouse.click(entry!.x + entry!.width / 2, entry!.y + entry!.height / 2);
-  await expect(page).toHaveURL(/#view=board/);
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page).toHaveURL(/#view=repos$/);
   expect(await page.evaluate(() => window.scrollX)).toBe(0);
-  await expect(menuTab(page, 'View')).toHaveAccessibleName('View, current: Board');
+  await expect(viewTab(page, 'Repos')).toHaveAttribute('aria-selected', 'true');
+  await expectAccessible(page, 'the frame in a narrow window');
   expect(problems).toEqual([]);
 });
 
-test('Plan: the project tree and the plans are there; a submenu opens with the keys and the view is chosen with Enter', async ({ page }) => {
-  await pair(page, '/#view=list');
-  await menuTab(page, 'Plan').click();
-  await expect(page.getByRole('menu', { name: /^Plan/ }).getByRole('menuitemradio').first().locator('.mb-text')).toHaveText('Plan');
-  await page.keyboard.press('Escape');
-  await menuTab(page, 'View').focus();
-  await page.keyboard.press('ArrowDown');
-  await submenu(page, 'More').focus();
-  await page.keyboard.press('ArrowRight');
-  const more = page.getByRole('menu', { name: 'More' });
-  await expect(more.getByRole('menuitemradio').first()).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/#view=views/);
+test('g 1 to g 7 go to the areas, each on the view left there last', async ({ page }) => {
+  const problems = await pair(page, '/#view=list');
+  await viewTab(page, 'Board').click();
+  for (const [digit, view, area] of [
+    ['2', 'plan', 'plan'],
+    ['3', 'abnahme', 'review'],
+    ['4', 'calendar', 'office'],
+    ['5', 'lists', 'lists'],
+    ['6', 'reports', 'documents'],
+    ['7', 'learn', 'learning'],
+    ['1', 'board', 'tasks'],
+  ] as const) {
+    await page.locator('main').focus();
+    await page.keyboard.press('g');
+    await page.keyboard.press(digit);
+    await expect(page).toHaveURL(new RegExp(`#view=${view}$`));
+    await expect(railItem(page, area)).toHaveAttribute('aria-current', 'page');
+  }
+  expect(problems).toEqual([]);
 });
 
 test('a chord typed right after pairing is taken, also when the first answers of the hub are slow', async ({ page }) => {
@@ -165,41 +157,35 @@ test('g t, g c and g d go to the project tree, the connections and the finished 
   expect(problems).toEqual([]);
 });
 
-test('Plan and Review: the entry of a view shows the keys that go there and its hint names them, while the keys are on', async ({ page }) => {
+test('Plan and Review: the hint of a tab names the keys that go to its view, while the keys are on', async ({ page }) => {
   await pair(page, '/#view=list');
-  // `shown`: the keys on the right of the entry. The name of the entry stays the view's alone (`exact`).
-  const hintOf = async (tab: string, view: string, shown: string | null): Promise<string> => {
-    await menuTab(page, tab).focus();
-    await page.keyboard.press('ArrowDown');
-    const entry = page.getByRole('menu', { name: new RegExp(`^${tab}`) }).getByRole('menuitemradio', { name: view, exact: true });
-    await expect(entry.locator('.mb-keys')).toHaveText(shown === null ? [] : [shown]);
-    await entry.focus();
-    const tip = page.getByRole('tooltip');
+  const hintOf = async (area: Area, view: string): Promise<string> => {
+    await goToArea(page, area);
+    await viewTab(page, view).hover();
+    const tip = page.locator('#hint-tip');
     await expect(tip).toBeVisible();
     const text = (await tip.textContent()) ?? '';
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
+    await page.mouse.move(0, 400);
+    await expect(tip).toBeHidden();
     return text;
   };
-  expect(await hintOf('Plan', 'Plan', 'g p')).toContain('Key: g p');
-  expect(await hintOf('Review', 'Acceptance', 'g a')).toContain('Key: g a');
-  expect(await hintOf('Plan', 'Project tree', 'g t')).toContain('Key: g t');
-  expect(await hintOf('Plan', 'Connections', 'g c')).toContain('Key: g c');
-  expect(await hintOf('Review', 'Finished', 'g d')).toContain('Key: g d');
-  expect(await hintOf('Review', 'Statistics', 'g s')).toContain('Key: g s');
+  expect(await hintOf('plan', 'Plan')).toContain('Key: g p');
+  expect(await hintOf('review', 'Acceptance')).toContain('Key: g a');
+  expect(await hintOf('plan', 'Project tree')).toContain('Key: g t');
+  expect(await hintOf('plan', 'Connections')).toContain('Key: g c');
+  expect(await hintOf('review', 'Finished')).toContain('Key: g d');
+  expect(await hintOf('review', 'Statistics')).toContain('Key: g s');
   // A view no key goes to names none.
-  expect(await hintOf('Review', 'Decisions', null)).not.toContain('Key:');
-  // With the single keys off the chord does nothing, and neither the entry nor the hint offers it.
+  expect(await hintOf('review', 'Decisions')).not.toContain('Key:');
+  // With the single keys off the chord does nothing, and the hint does not offer it.
   await toggleOption(page, 'Keys');
-  expect(await hintOf('Plan', 'Plan', null)).not.toContain('Key:');
+  expect(await hintOf('plan', 'Plan')).not.toContain('Key:');
 });
 
-test('Review: the statistics are one entry, their views inner tabs, each with its cards, its link and the dot', async ({ page }) => {
+test('Review: the statistics are one tab, their views inner tabs, each with its cards and its link', async ({ page }) => {
   const problems = await pair(page, '/#view=list');
-  await menuTab(page, 'Review').click();
-  const menu = page.getByRole('menu', { name: /^Review/ });
-  await expect(menu.getByRole('group', { name: 'Look back' })).toBeVisible();
-  await menu.getByRole('menuitemradio', { name: 'Statistics' }).click();
+  await goToArea(page, 'review');
+  await viewTab(page, 'Statistics').click();
   await expect(page).toHaveURL(/#view=stats$/);
   const strip = innerTabs(page);
   await expect(strip.getByRole('link')).toHaveText(['Overview', 'Areas', 'History', 'Figures']);
@@ -207,7 +193,7 @@ test('Review: the statistics are one entry, their views inner tabs, each with it
   await expect(page).toHaveURL(/#view=statsareas/);
   await expect(strip.getByRole('link', { name: 'Areas' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics: Areas');
-  await expect(menuTab(page, 'Review')).toHaveAccessibleName('Review, current: Statistics: Areas');
+  await expect(viewTab(page, 'Statistics')).toHaveAttribute('aria-selected', 'true');
   const cards = page.locator('.stats [data-card]');
   await expect(cards).toHaveCount(3);
   await expect(page.locator('.stats [data-card="chart"]')).toBeVisible();
@@ -229,12 +215,12 @@ test('Review: the statistics are one entry, their views inner tabs, each with it
   expect(problems).toEqual([]);
 });
 
-test('View: the export is a submenu that names the view it takes', async ({ page }) => {
+test('Project: the export names the view it takes', async ({ page }) => {
   await pair(page, '/#view=list');
   await openExportMenu(page);
-  const menu = page.getByRole('menu', { name: 'Export' });
+  const menu = page.getByRole('menu', { name: 'Project' });
   await expect(menu.getByText('Exporting: List')).toBeVisible();
-  await expect(menu.getByRole('group', { name: 'Save' })).toBeVisible();
+  await expect(menu.getByRole('group', { name: 'Export' })).toBeVisible();
   const [csv] = await Promise.all([
     page.waitForEvent('download'),
     menu.getByRole('menuitem', { name: 'Save tasks as CSV file ...', exact: true }).click(),
@@ -304,30 +290,10 @@ test('Options: the kinds of options open a dialog on their tab, the tiles only o
   await setOption(page, 'look', /^As the vault writes them \(\d{4}-\d{2}-\d{2}\)$/);
   await expect(page.locator('html')).not.toHaveAttribute('data-density', /./);
 
-  await menuTab(page, 'View').click();
-  await page.getByRole('menuitemradio', { name: 'Today', exact: true }).click();
+  await viewTab(page, 'Today').click();
   await page.getByRole('menuitem', { name: 'Options', exact: true }).click();
   await expect(page.getByRole('menu', { name: 'Options' }).getByRole('menuitem', { name: /Reset the order of the tiles/ })).toBeVisible();
   await expect(page.getByRole('menu', { name: 'Options' }).getByRole('menuitem', { name: /Show hidden tiles/ })).toBeVisible();
-});
-
-test('View: in a narrow window the submenu folds open inside the menu, in the light and the dark theme', async ({ page }) => {
-  await page.setViewportSize({ width: 380, height: 760 });
-  await pair(page, '/#view=list');
-  for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await menuTab(page, 'View').click();
-    await submenu(page, 'More').click();
-    const time = page.getByRole('menu', { name: 'More' });
-    await expect(time).toBeVisible();
-    await expect(time).toHaveClass(/mb-fold/);
-    const box = await time.boundingBox();
-    expect(box!.x).toBeGreaterThanOrEqual(0);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(380);
-    await expectAccessible(page, `the folded submenu (${scheme})`);
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
-  }
 });
 
 test('a message stands at the bottom right (in the float of a task at the left) and goes away after the time chosen in Options > Messages', async ({

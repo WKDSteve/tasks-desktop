@@ -14,7 +14,7 @@ return {
   engine = "manual",
   steps = {
     {
-      ask = "View > Calendar on a touch screen (a tablet, or a laptop with one): a task of 'Without a date' dragged by"
+      ask = "Office > Time > Calendar on a touch screen (a tablet, or a laptop with one): a task of 'Without a date' dragged by"
         .. " its grip onto a day gets that due date, dragged back the date is gone, and a short touch on the grip moves"
         .. " nothing? The page still scrolls with a finger beside the grips?",
     },
@@ -58,13 +58,13 @@ return {
         .. " says the dates while they move?",
     },
     {
-      ask = "View > Reminders: every task with a reminder is listed by day, finished ones too, the due ones marked;"
+      ask = "Office > Reminders: every task with a reminder is listed by day, finished ones too, the due ones marked;"
         .. " 'The due ones' ticks exactly those; with an address, 'Show the mail' shows a mail with day, title and id"
         .. " only, a task of a private area is named under 'Not in the mail' with its reason, and the view says that"
         .. " this hub has no mail account (nothing is sent)?",
     },
     {
-      ask = "View > Repo status with a few repo tiles and gh logged in: each row shows the checkout as 'git status'"
+      ask = "Tasks > More views > Repo status with a few repo tiles and gh logged in: each row shows the checkout as 'git status'"
         .. " says it and the CI of the newest push as the Actions page of GitHub shows it; 'Open the run' opens that"
         .. " run in the browser; a change in a checkout shows after 'Ask again now'?",
     },
