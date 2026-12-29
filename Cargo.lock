@@ -70,7 +70,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 [[package]]
 name = "appkit-check-start"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
 dependencies = [
  "serde",
  "serde_json",
@@ -80,7 +80,7 @@ dependencies = [
 [[package]]
 name = "appkit-cli-entry"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -88,7 +88,7 @@ dependencies = [
 [[package]]
 name = "appkit-core"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
 dependencies = [
  "appkit-check-start",
  "appkit-cli-entry",
@@ -102,12 +102,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "appkit-embed"
+version = "0.0.0"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
+dependencies = [
+ "flate2",
+]
+
+[[package]]
 name = "appkit-hub"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
 dependencies = [
  "aes-gcm",
  "appkit-core",
+ "appkit-embed",
  "axum",
  "futures-core",
  "hkdf",
@@ -128,7 +137,7 @@ dependencies = [
 [[package]]
 name = "appkit-keyring"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
 dependencies = [
  "apple-native-keyring-store",
  "keyring-core",
@@ -139,7 +148,7 @@ dependencies = [
 [[package]]
 name = "appkit-mobile"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
 dependencies = [
  "appkit-core",
  "getrandom 0.4.3",
@@ -154,7 +163,7 @@ dependencies = [
 [[package]]
 name = "appkit-scratch"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
 dependencies = [
  "tempfile",
 ]
@@ -162,9 +171,10 @@ dependencies = [
 [[package]]
 name = "appkit-testkit"
 version = "0.0.0"
-source = "git+https://github.com/WKDSteve/appkit?tag=v0.124.0#56c7f16cf2f98920f7ae90f6981bc0d7d874d1af"
+source = "git+https://github.com/WKDSteve/appkit?tag=v0.125.0#2f3ee5ae2f7658a9bfc535f3d02f295a25cf3803"
 dependencies = [
  "appkit-core",
+ "appkit-embed",
  "appkit-hub",
  "appkit-scratch",
  "axum",
