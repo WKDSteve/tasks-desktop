@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 
 vi.mock('./lib/logo', () => ({ logo: '' }));
-import { make } from './lib/appDouble';
+import { make, snapshot } from './lib/appDouble';
 
 let page: ReturnType<typeof mount> | undefined;
 let made: ReturnType<typeof make> | undefined;
@@ -20,9 +20,11 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-async function start(capabilities: string[] | null): Promise<ReturnType<typeof make>> {
-  made = make({ token: 't' });
+async function start(capabilities: string[] | null, view = 'today'): Promise<ReturnType<typeof make>> {
+  made = make({ token: 't', prefs: new Map([['tasks-desktop.view', view]]) });
   made.hub.capabilities = capabilities;
+  // the page reads the incomplete files of the snapshot, which the helper leaves out
+  made.hub.doc = { ...snapshot([]), incomplete: [] };
   page = mount(App, { target: document.body, props: { app: made.app, code: null } });
   flushSync();
   // Up to 2 s: with contacts the page reads more before it is ready, and a quick run beside other work is slow.
@@ -46,7 +48,7 @@ it('stands between View and the learning plans with its sections, and View has n
   expect([...document.querySelectorAll<HTMLButtonElement>('button.mb-trigger')].map((b) => b.dataset.for)).toEqual(['tasks', 'project', 'view', 'plan', 'check', 'office', 'learn', 'options', 'help']);
   const office = open('office');
   expect(trigger('office')!.textContent).toBe('Office');
-  expect(labels(office)).toEqual(['Meetings', 'Kalender', 'Tasks-Kalender', 'Zeitleiste', 'Erinnerungen', 'Neues Meeting ...']);
+  expect(labels(office)).toEqual(['Meetings', 'Zeit', 'Erinnerungen', 'Neues Meeting ...']);
   expect([...office.querySelectorAll('[role="group"]')].length).toBe(3);
   expect(office.textContent).toContain('Termine');
   expect(office.textContent).toContain('Erinnern');
@@ -71,16 +73,40 @@ it('stands between View and the learning plans with its sections, and View has n
 it('carries the dot and the name of the view shown', async () => {
   const { app } = await start(['meetings', 'meeting', 'meeting_ops']);
   expect(trigger('office')!.hasAttribute('aria-label')).toBe(false);
-  [...open('office').querySelectorAll<HTMLElement>('.mb-item')].find((el) => el.querySelector('.mb-text')?.textContent === 'Kalender')!.click();
+  [...open('office').querySelectorAll<HTMLElement>('.mb-item')].find((el) => el.querySelector('.mb-text')?.textContent === 'Zeit')!.click();
   flushSync();
   expect(app.view).toBe('calendar');
-  expect(trigger('office')!.getAttribute('aria-label')).toBe('Office, aktuell: Kalender');
+  expect(trigger('office')!.getAttribute('aria-label')).toBe('Office, aktuell: Zeit: Kalender');
   expect(trigger('view')!.hasAttribute('aria-label')).toBe(false);
+});
+
+it('shows the calendars and the timeline as inner tabs, the address of each on its own, and keeps the one entry checked', async () => {
+  // not from Today, which needs more of a snapshot than the helper makes
+  const { app } = await start([], 'timeline');
+  const strip = document.querySelector<HTMLElement>('main nav.family')!;
+  expect(strip.getAttribute('aria-label')).toBe('Zeit');
+  const links = [...strip.querySelectorAll('a')];
+  expect(links.map((a) => a.textContent)).toEqual(['Kalender', 'Tasks-Kalender', 'Zeitleiste']);
+  expect(links.map((a) => a.getAttribute('aria-current'))).toEqual([null, null, 'page']);
+  expect(links.map((a) => a.getAttribute('href')!.replace(/^.*#/, '#'))).toEqual(['#view=calendar', '#view=taskcalendar', '#view=timeline']);
+  expect(document.querySelector('h1')?.textContent?.trim()).toBe('Zeit: Zeitleiste');
+  // the link stays the same element, so the focus stays on it
+  links[1]!.focus();
+  links[1]!.click();
+  flushSync();
+  expect(app.view).toBe('taskcalendar');
+  expect(document.activeElement).toBe(links[1]);
+  const entry = [...open('office').querySelectorAll<HTMLElement>('.mb-item')].find((el) => el.querySelector('.mb-text')?.textContent === 'Zeit')!;
+  expect(entry.getAttribute('aria-checked')).toBe('true');
+  // a view that stands alone has no strip
+  app.setView('reminders');
+  flushSync();
+  expect(document.querySelector('main nav.family')).toBeNull();
 });
 
 it('leaves Meetings and the new meeting out without meetings in the engine, not greyed', async () => {
   await start([]);
-  expect(labels(open('office'))).toEqual(['Kalender', 'Tasks-Kalender', 'Zeitleiste', 'Erinnerungen']);
+  expect(labels(open('office'))).toEqual(['Zeit', 'Erinnerungen']);
 });
 
 it('greys the new meeting when the engine reads meetings but cannot make them', async () => {
@@ -92,7 +118,7 @@ it('greys the new meeting when the engine reads meetings but cannot make them', 
 it('offers the contacts under People and "New contact ..." under Create when the engine reads contacts, and neither without', async () => {
   await start(['meetings', 'meeting', 'meeting_ops', 'contacts', 'contact']);
   const office = open('office');
-  expect(labels(office)).toEqual(['Meetings', 'Kalender', 'Tasks-Kalender', 'Zeitleiste', 'Erinnerungen', 'Kontakte', 'Neues Meeting ...', 'Neuer Kontakt ...']);
+  expect(labels(office)).toEqual(['Meetings', 'Zeit', 'Erinnerungen', 'Kontakte', 'Neues Meeting ...', 'Neuer Kontakt ...']);
   expect(office.textContent).toContain('Leute');
   expect(office.querySelector<HTMLAnchorElement>('[href*="#view=contacts"]')).not.toBeNull();
   for (const item of office.querySelectorAll('.mb-item')) expect((item.getAttribute('data-hint') ?? item.getAttribute('title') ?? '').length, item.textContent ?? '').toBeGreaterThan(10);
@@ -103,9 +129,7 @@ it('offers the import and the export of contacts under Create, each with a hint,
   const office = open('office');
   expect(labels(office)).toEqual([
     'Meetings',
-    'Kalender',
-    'Tasks-Kalender',
-    'Zeitleiste',
+    'Zeit',
     'Erinnerungen',
     'Kontakte',
     'Neues Meeting ...',

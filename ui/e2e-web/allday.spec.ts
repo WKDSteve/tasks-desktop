@@ -16,7 +16,7 @@ test('a double click on the row of whole days makes an all-day meeting, and the 
   await page.setViewportSize({ width: 1400, height: 900 });
   await openVault(page, vaultFiles());
   await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Calendar|Kalender)$/ }).or(page.getByRole('menuitem', { name: /^(Calendar|Kalender)$/ })).first().click();
+  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
   await page.locator('select').filter({ has: page.locator('option[value="week"]') }).first().selectOption('week');
   const row = page.locator(`[data-timegrid="week"] ul[data-allday="${today()}"]`);
   await expect(row).toBeVisible({ timeout: 30_000 });

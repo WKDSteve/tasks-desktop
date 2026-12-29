@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// The views of the statistics in the tab Check, in the whole page: a section Statistics between the acceptance and the
-// finished tasks, every entry with a hint, the dot of the view shown, the heading naming the family, and the cards each
-// view of the statistics draws; an engine without the history or the finished tasks leaves those views out.
+// The statistics in the tab Check, in the whole page: one entry between the acceptance and the finished tasks, its views
+// as inner tabs with their hints, the dot of the view shown, the heading naming the family, and the cards each view
+// draws; an engine without the history or the finished tasks leaves those views out.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import App from './App.svelte';
@@ -44,6 +44,8 @@ const open = (id: string): HTMLElement => {
   return document.querySelector<HTMLElement>(`[role="menu"][data-menu="${id}"]`)!;
 };
 const labels = (menu: HTMLElement) => [...menu.querySelectorAll('.mb-item .mb-text')].map((el) => el.textContent);
+/** The inner tabs of the page. */
+const inner = () => [...document.querySelectorAll<HTMLAnchorElement>('main nav.family a')];
 const cards = () => [...document.querySelectorAll<HTMLElement>('[data-card]')].map((el) => el.dataset['card']);
 
 // The statistics are a part loaded on demand: wait for its cards.
@@ -57,20 +59,20 @@ async function drawn(): Promise<void> {
   );
 }
 
-it('stands in Check as a section Statistics between the acceptance and the finished tasks', async () => {
+it('stands in Check as one entry between the acceptance and the finished tasks', async () => {
   await start(['finished', 'history']);
   // The page starts on the overview: the tab carries the dot and says the view.
   expect(trigger('check')!.textContent).toBe('●Prüfen');
   expect(trigger('check')!.getAttribute('aria-label')).toBe('Prüfen, aktuell: Statistik: Überblick');
   const tab = open('check');
-  expect(labels(tab)).toEqual(['Abnahme', 'Überblick', 'Bereiche', 'Verlauf', 'Kennzahlen', 'Erledigt', 'Exportieren']);
-  expect(tab.textContent).toContain('Statistik');
+  expect(labels(tab)).toEqual(['Abnahme', 'Statistik', 'Erledigt', 'Exportieren']);
+  expect(inner().map((a) => a.textContent)).toEqual(['Überblick', 'Bereiche', 'Verlauf', 'Kennzahlen']);
   expect(tab.textContent).toContain('Zurückblicken');
-  expect(tab.querySelector<HTMLAnchorElement>('[href*="#view=statsareas"]')).not.toBeNull();
+  expect(tab.querySelector<HTMLAnchorElement>('[href*="#view=stats"]')).not.toBeNull();
   // Every view carries a hint (the submenu Export has its own test, its hint comes with the part loaded later).
   // Some come with that part: wait for them, and never take the key for a hint.
   await vi.waitFor(() => {
-    for (const item of tab.querySelectorAll('.mb-item:not(.mb-parent)')) {
+    for (const item of [...tab.querySelectorAll('.mb-item:not(.mb-parent)'), ...inner()]) {
       const hint = item.getAttribute('data-hint') ?? item.getAttribute('title') ?? '';
       expect(hint.length, item.textContent ?? '').toBeGreaterThan(10);
       expect(hint, item.textContent ?? '').not.toMatch(/^hint\./);
@@ -81,7 +83,7 @@ it('stands in Check as a section Statistics between the acceptance and the finis
 
 it('opens a view of the statistics with its cards, carries the dot and names the family in the heading', async () => {
   const { app } = await start(['finished', 'history']);
-  [...open('check').querySelectorAll<HTMLElement>('.mb-item')].find((el) => el.textContent?.includes('Bereiche'))!.click();
+  inner().find((el) => el.textContent === 'Bereiche')!.click();
   flushSync();
   expect(app.view).toBe('statsareas');
   await drawn();
@@ -102,7 +104,7 @@ it('shows the keys that go to a view on the right of its entry, and none while t
   const keysOf = (tab: HTMLElement) =>
     Object.fromEntries([...tab.querySelectorAll('.mb-item:not(.mb-parent)')].map((el) => [el.querySelector('.mb-text')?.textContent, el.querySelector('.mb-keys')?.textContent ?? null]));
   const tab = open('check');
-  expect(keysOf(tab)).toEqual({ Abnahme: 'g a', Überblick: 'g s', Bereiche: null, Verlauf: null, Kennzahlen: null, Erledigt: 'g d' });
+  expect(keysOf(tab)).toEqual({ Abnahme: 'g a', Statistik: 'g s', Erledigt: 'g d' });
   app.setShortcuts(false);
   flushSync();
   expect(tab.querySelectorAll('.mb-keys')).toHaveLength(0);
@@ -111,5 +113,6 @@ it('shows the keys that go to a view on the right of its entry, and none while t
 
 it('leaves the history and the finished tasks out when the engine serves neither (not greyed)', async () => {
   await start([]);
-  expect(labels(open('check'))).toEqual(['Abnahme', 'Überblick', 'Bereiche', 'Kennzahlen', 'Exportieren']);
+  expect(labels(open('check'))).toEqual(['Abnahme', 'Statistik', 'Exportieren']);
+  expect(inner().map((a) => a.textContent)).toEqual(['Überblick', 'Bereiche', 'Kennzahlen']);
 });

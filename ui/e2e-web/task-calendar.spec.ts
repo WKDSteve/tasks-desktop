@@ -18,7 +18,8 @@ const front = (title: string, status: string, more: string[] = []): string =>
 
 async function open(page: Page, view: RegExp): Promise<void> {
   await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: view }).or(page.getByRole('menuitem', { name: view })).first().click();
+  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
+  await page.getByRole('navigation', { name: /^(Time|Zeit)$/ }).getByRole('link', { name: view }).click();
 }
 
 test('the task calendar and the timeline actual show open and finished tasks in the page without a hub', async ({ page }) => {

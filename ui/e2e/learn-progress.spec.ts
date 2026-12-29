@@ -126,6 +126,21 @@ test('the rewards: open, granted and coming; Granted writes the mark into the fi
   try {
     const problems = await pair(page, '/#view=rewards');
     await expect(page.getByRole('heading', { name: 'Rewards', level: 2 })).toBeVisible();
+    // Below the badges of the same page: their address leads down to them, also in a low window and once the badges above
+    // are read; the address of the badges starts at the top.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: size.width, height: 360 });
+    await page.goto('/#view=list');
+    await page.goto('/#view=rewards');
+    await expect(page.locator('[data-badges-count]')).toBeAttached();
+    await expect(page.getByRole('heading', { name: 'Rewards', level: 2 })).toBeInViewport();
+    await expect(page.getByRole('heading', { name: 'Badges', level: 2 })).not.toBeInViewport();
+    await page.goto('/#view=list');
+    await page.goto('/#view=badges');
+    await expect(page.locator('[data-rewards-part="open"]')).toBeAttached();
+    await expect(page.getByRole('heading', { name: 'Badges', level: 2 })).toBeInViewport();
+    await page.setViewportSize(size);
+    await page.goto('/#view=rewards');
     const open = page.locator('[data-rewards-part="open"]');
     const given = page.locator('[data-rewards-part="given"]');
     const coming = page.locator('[data-rewards-part="coming"]');

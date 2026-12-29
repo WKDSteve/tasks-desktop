@@ -37,6 +37,8 @@
   import { isOfficeView, officeMenu } from './lib/officeViews';
   import { docMenu, isDocView } from './lib/docViews';
   import { isStatsView } from './lib/statsViews';
+  import { familyOf, oneEntryEach } from './lib/viewFamilies';
+  import FamilyTabs from './views/FamilyTabs.svelte';
   import { viewMenu } from 'appkit-ui/viewTabMenu';
   import { groupsOf, isMenuView, viewFacts, type ViewTabId } from './lib/viewTabMenu';
   import MarkerRefused from './views/MarkerRefused.svelte';
@@ -388,14 +390,23 @@
 
   /** The name of a view in the menu: the saved views are named so there, as "Views" would stand twice beside the tab. */
   const viewLabel = (id: string): string => (id === 'views' ? t('menu.saved_views') : t(`nav.${id}` as Key));
+  /** The name of the entry that stands for a view in the menu: its family's (viewFamilies.ts), or its own. */
+  const entryLabel = (id: string): string => {
+    const family = familyOf(id);
+    return family === null ? viewLabel(id) : t(`family.${family.id}`);
+  };
   /**
-   * The name of the view shown in the tab's `current`: a view of the statistics with its family ("Statistics: Areas"),
-   * as the heading names it; in the menu the section says that.
+   * The name of the view shown, in the tab's `current` and in the heading: an inner tab with its family ("Statistics:
+   * Areas"), a page that is one with its family by that name alone.
    */
-  const shownLabel = (id: string): string => (isStatsView(id) ? t('stats.heading', { view: t(`nav.${id}` as Key) }) : viewLabel(id));
-  /** The hint of a view's entry: what it shows, and the keys that go there while the single keys are on. */
-  const viewHint = (id: string): string => {
-    const hint = groupHint(app.lang, `nav.${id}`) || t(`hint.item.nav.${id}` as Key);
+  const shownLabel = (id: string): string => {
+    const family = familyOf(id);
+    return family === null || family.onePage ? entryLabel(id) : t('family.heading', { family: entryLabel(id), view: viewLabel(id) });
+  };
+  /** The hint of a view's entry: what it shows (`entry`: what its family shows), and the keys that go there while the single keys are on. */
+  const viewHint = (id: string, entry = false): string => {
+    const family = entry ? familyOf(id) : null;
+    const hint = (family && groupHint(app.lang, `family.${family.id}`)) || groupHint(app.lang, `nav.${id}`) || t(`hint.item.nav.${id}` as Key);
     const keys = viewKeys(id);
     return keys === null ? hint : `${hint} ${t('menu.view_key', { keys })}`;
   };
@@ -405,14 +416,14 @@
   /** A view of the tab View: a radio that goes there (as a link, with the new tab where the page can open one). */
   const viewItem = (id: string, disabled: boolean): MenuItem => ({
     kind: 'radio',
-    label: viewLabel(id),
+    label: entryLabel(id),
     // Some hints come with the part loaded after the start (menuGroupHints.ts), the others are the page's; the keys
     // that go there (`g p`) follow while the single keys are on (keymap.ts, chordOf). They stand on the right of the
     // entry too, where a screen reader does not read them: it has them from the hint.
-    hint: viewHint(id),
+    hint: viewHint(id, true),
     ...withKeys(viewKeys(id)),
     ...(disabled ? { disabled } : {}),
-    checked: app.view === id,
+    checked: app.view === id || (familyOf(id)?.views.includes(app.view) ?? false),
     onselect: () => app.setView(id as View),
     ...apart(id as View),
   });
@@ -422,7 +433,7 @@
    */
   const viewTab = (id: ViewTabId, label: string, hint: string, ready: boolean): Menu[] => {
     const groups = groupsOf(id);
-    const entries = viewMenu(viewFacts((c) => app.can(c), app.machineActions, app.briefShown), groups);
+    const entries = oneEntryEach(viewMenu(viewFacts((c) => app.can(c), app.machineActions, app.briefShown), groups), (e) => (e.kind === 'view' ? e.id : null));
     if (entries.length === 0) return [];
     return [
       {
@@ -500,6 +511,20 @@
   const learnSections = $derived(learnMenu({ can: (c) => app.can(c), gamification: app.gamification }));
   // The views of the tab Office the engine serves now (officeViews.ts).
   const officeSections = $derived(officeMenu((c) => app.can(c)));
+  const single = (views: readonly string[]): string[] => oneEntryEach(views, (id) => id);
+
+  // The inner tabs of the family the view shown belongs to: those the engine serves, as the menus have them. None for a
+  // view that stands alone, for a family that is one page, with one tab left, and in a window of one card or one task.
+  const familyShown = $derived.by(() => {
+    const family = familyOf(app.view);
+    if (family === null || family.onePage || app.statsCard !== null) return null;
+    const checks = viewMenu(viewFacts((c) => app.can(c), app.machineActions, app.briefShown), groupsOf('check'));
+    const offered = [...checks.flatMap((e) => (e.kind === 'view' ? [e.id] : [])), ...[...officeSections, ...learnSections].flatMap((s) => s.views)];
+    const tabs = family.views
+      .filter((id) => offered.includes(id))
+      .map((id) => ({ id: id as View, label: viewLabel(id), hint: viewHint(id), ...apart(id as View) }));
+    return tabs.length < 2 ? null : { label: t(`family.${family.id}`), tabs };
+  });
   // The views of the tab Documents the engine serves now (docViews.ts): both or none.
   const docViews = $derived(docMenu((c) => app.can(c)));
   // The menu bar of the page (the native shell shows the same entries).
@@ -611,11 +636,11 @@
               id: 'office',
               label: t('menu.office'),
               hint: groupHint(app.lang, 'office'),
-              current: isOfficeView(app.view) ? t(`nav.${app.view}` as Key) : null,
+              current: isOfficeView(app.view) ? shownLabel(app.view) : null,
               items: [
                 ...officeSections.flatMap(({ section, views }): MenuItem[] => [
                   { kind: 'section', label: t(`menu.sec.office_${section}` as Key) },
-                  ...views.map((id) => viewItem(id, false)),
+                  ...single(views).map((id) => viewItem(id, false)),
                 ]),
                 ...(app.canMeetings || app.canContacts
                   ? ([
@@ -726,17 +751,10 @@
               id: 'learn',
               label: t('menu.learn'),
               hint: t('hint.ui.menu.learn'),
-              current: isLearnView(app.view) ? t(`nav.${app.view}` as Key) : null,
+              current: isLearnView(app.view) ? shownLabel(app.view) : null,
               items: learnSections.flatMap(({ section, views }): MenuItem[] => [
                 { kind: 'section', label: t(`menu.sec.learn_${section}` as Key) },
-                ...views.map((id) => ({
-                  kind: 'radio' as const,
-                  label: t(`nav.${id}` as Key),
-                  hint: t(`hint.item.nav.${id}` as Key),
-                  checked: app.view === id,
-                  onselect: () => app.setView(id as View),
-                  ...apart(id as View),
-                })),
+                ...single(views).map((id) => viewItem(id, false)),
               ]),
             },
           ]
@@ -1062,13 +1080,12 @@
           <p class="banner" role="alert">{t('data.incomplete')}</p>
         {/if}
         <h1 class="sr-only">
-          <!-- Every view is named as its entry of the menu (`nav.<view>`; Look up has none); the statistics say what they are too. -->
-          {alone
-            ? t('peek.label')
-            : isStatsView(app.view)
-              ? t('stats.heading', { view: t(`nav.${app.view}` as Key) })
-              : t(app.view === 'lookup' ? 'nav.list' : (`nav.${app.view}` as Key))}
+          <!-- Every view is named as its entry of the menu (`nav.<view>`; Look up has none), an inner tab with its family. -->
+          {alone ? t('peek.label') : app.view === 'lookup' ? t('nav.list') : familyOf(app.view) ? shownLabel(app.view) : t(`nav.${app.view}` as Key)}
         </h1>
+        {#if !alone && familyShown}
+          <FamilyTabs label={familyShown.label} tabs={familyShown.tabs} current={app.view} onselect={(view) => app.setView(view)} />
+        {/if}
         {#if alone}
           <!-- A window of one task (detached from a float): its detail, alone, as wide as the window allows. -->
           <div class="solo"><Lazy {app} load={loadDetail} words={false} /></div>
@@ -1130,10 +1147,9 @@
           <Lazy {app} load={() => import('./views/PathMapView.svelte')} />
         {:else if app.view === 'competences'}
           <Lazy {app} load={() => import('./views/CompetencesView.svelte')} />
-        {:else if app.view === 'badges'}
-          <Lazy {app} load={() => import('./views/BadgesView.svelte')} />
-        {:else if app.view === 'rewards'}
-          <Lazy {app} load={() => import('./views/RewardsView.svelte')} />
+        {:else if app.view === 'badges' || app.view === 'rewards'}
+          <!-- One page: the address of the rewards goes to their section. -->
+          <Lazy {app} load={() => import('./views/BadgesPage.svelte')} />
         {:else if app.view === 'evidence'}
           <Lazy {app} load={() => import('./views/EvidenceView.svelte')} />
         {:else if app.view === 'learn'}

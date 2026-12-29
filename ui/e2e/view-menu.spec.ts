@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
-import { menuTab, openExportMenu, submenu } from './menu';
+import { innerTabs, menuTab, openExportMenu, submenu } from './menu';
 import { closeOptions, openOptions, setOption, toggleOption } from './options';
 
 // The tabs View, Plan and Review of the menu bar against the real hub and engine: only views, the daily ones and the submenu
@@ -87,9 +87,9 @@ test('View: the daily views and More, a view chosen in Review, its link and its 
   // The tab Review: its views are links to their places, and the view shown is named by the tab.
   await menuTab(page, 'Review').click();
   const check = page.getByRole('menu', { name: /^Review/ });
-  await expect(check.getByRole('menuitemradio').locator('.mb-text')).toHaveText(['Acceptance', 'Decisions', 'Overview', 'Areas', 'History', 'Figures', 'Machines', 'Finished']);
+  await expect(check.getByRole('menuitemradio').locator('.mb-text')).toHaveText(['Acceptance', 'Decisions', 'Statistics', 'Machines', 'Finished']);
   await expect(check.getByRole('menuitemradio', { name: 'Finished' })).toHaveAttribute('href', /#view=done/);
-  await check.getByRole('menuitemradio', { name: 'Overview' }).click();
+  await check.getByRole('menuitemradio', { name: 'Statistics' }).click();
   await expect(page).toHaveURL(/#view=stats/);
   await expect(menuTab(page, 'Review')).toHaveAccessibleName('Review, current: Statistics: Overview');
   await expect(menuTab(page, 'View')).toHaveAccessibleName('View');
@@ -186,21 +186,26 @@ test('Plan and Review: the entry of a view shows the keys that go there and its 
   expect(await hintOf('Plan', 'Project tree', 'g t')).toContain('Key: g t');
   expect(await hintOf('Plan', 'Connections', 'g c')).toContain('Key: g c');
   expect(await hintOf('Review', 'Finished', 'g d')).toContain('Key: g d');
+  expect(await hintOf('Review', 'Statistics', 'g s')).toContain('Key: g s');
   // A view no key goes to names none.
-  expect(await hintOf('Review', 'Areas', null)).not.toContain('Key:');
+  expect(await hintOf('Review', 'Decisions', null)).not.toContain('Key:');
   // With the single keys off the chord does nothing, and neither the entry nor the hint offers it.
   await toggleOption(page, 'Keys');
   expect(await hintOf('Plan', 'Plan', null)).not.toContain('Key:');
 });
 
-test('Review: the views of the statistics in their section, each with its cards, its link and the dot', async ({ page }) => {
+test('Review: the statistics are one entry, their views inner tabs, each with its cards, its link and the dot', async ({ page }) => {
   const problems = await pair(page, '/#view=list');
   await menuTab(page, 'Review').click();
   const menu = page.getByRole('menu', { name: /^Review/ });
-  await expect(menu.getByRole('group', { name: 'Statistics' })).toBeVisible();
   await expect(menu.getByRole('group', { name: 'Look back' })).toBeVisible();
-  await menu.getByRole('menuitemradio', { name: 'Areas' }).click();
+  await menu.getByRole('menuitemradio', { name: 'Statistics' }).click();
+  await expect(page).toHaveURL(/#view=stats$/);
+  const strip = innerTabs(page);
+  await expect(strip.getByRole('link')).toHaveText(['Overview', 'Areas', 'History', 'Figures']);
+  await strip.getByRole('link', { name: 'Areas' }).click();
   await expect(page).toHaveURL(/#view=statsareas/);
+  await expect(strip.getByRole('link', { name: 'Areas' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics: Areas');
   await expect(menuTab(page, 'Review')).toHaveAccessibleName('Review, current: Statistics: Areas');
   const cards = page.locator('.stats [data-card]');
@@ -210,11 +215,11 @@ test('Review: the views of the statistics in their section, each with its cards,
   await expect(page.locator('.stats [data-card="sums"]')).toBeVisible();
   await expectAccessible(page, 'statistics: areas');
   // Another view of the family, by the keys: the cards change, the filter bar stays.
-  await menuTab(page, 'Review').focus();
-  await page.keyboard.press('ArrowDown');
-  await page.getByRole('menuitemradio', { name: 'Figures' }).focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#view=statsfigures/);
+  await expect(strip.getByRole('link', { name: 'Figures' })).toBeFocused();
   await expect(cards).toHaveCount(1);
   await expect(page.locator('.stats [data-card="figures"]')).toBeVisible();
   // The overview has every card, as the statistics had before.
@@ -366,5 +371,42 @@ test('a message stands at the bottom right (in the float of a task at the left) 
   await expect(toast).toHaveCount(0, { timeout: 8_000 });
 
   await page.evaluate(() => localStorage.setItem('tasks-desktop.toast-hide', '0'));
+  expect(problems).toEqual([]);
+});
+
+// Every address and key from before the views were merged still leads to its view, now an inner tab of its page.
+test('the addresses of the merged views open the page on their inner tab', async ({ page }) => {
+  const problems = await pair(page, '/#view=list');
+  for (const [view, label, heading] of [
+    ['stats', 'Overview', 'Statistics: Overview'],
+    ['statsareas', 'Areas', 'Statistics: Areas'],
+    ['statshistory', 'History', 'Statistics: History'],
+    ['statsfigures', 'Figures', 'Statistics: Figures'],
+    ['calendar', 'Calendar', 'Time: Calendar'],
+    ['taskcalendar', 'Task calendar', 'Time: Task calendar'],
+    ['timeline', 'Timeline', 'Time: Timeline'],
+    ['evidence', 'Evidence', 'Knowledge: Evidence'],
+    ['learnnotes', 'Notes & sources', 'Knowledge: Notes & sources'],
+  ] as const) {
+    await page.goto(`/#view=${view}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
+    await expect(innerTabs(page).locator('[aria-current="page"]')).toHaveText(label);
+  }
+  // Badges and rewards are one page without a strip; the address of the rewards goes down to them.
+  await page.goto('/#view=rewards');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Badges');
+  await expect(innerTabs(page)).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Badges' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Rewards' })).toBeInViewport();
+  // The key of the task calendar, and Back to the page before.
+  await page.locator('main').focus();
+  await page.keyboard.press('g');
+  await page.keyboard.press('k');
+  await expect(page).toHaveURL(/#view=taskcalendar/);
+  // A phone's width: the strip wraps inside the window.
+  await page.setViewportSize({ width: 320, height: 700 });
+  const wide = await innerTabs(page).evaluate((el) => [...el.querySelectorAll('a')].every((a) => a.getBoundingClientRect().right <= innerWidth));
+  expect(wide).toBe(true);
+  await expectAccessible(page, 'the inner tabs, narrow');
   expect(problems).toEqual([]);
 });

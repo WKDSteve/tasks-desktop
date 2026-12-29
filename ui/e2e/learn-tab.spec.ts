@@ -59,9 +59,7 @@ test('the tab Learning plans: after View, the learning paths with the dot of the
     'Learning statistics',
     'Learning time',
     'Badges',
-    'Rewards',
-    'Evidence',
-    'Notes & sources',
+    'Knowledge',
   ]);
   await expect(menu.getByRole('menuitemradio', { name: 'Competence map' })).toHaveAttribute('href', /#view=pathmap/);
   await expectAccessible(page, 'the open tab Learning plans');

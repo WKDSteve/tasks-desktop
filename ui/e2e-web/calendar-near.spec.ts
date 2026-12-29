@@ -25,7 +25,7 @@ const ENTRIES = ['- 08:00-08:10 work: Near e001', '- 08:10-08:20 work: Near e002
 
 async function calendar(page: Page, view: 'week' | 'day'): Promise<Locator> {
   await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Calendar|Kalender)$/ }).or(page.getByRole('menuitem', { name: /^(Calendar|Kalender)$/ })).first().click();
+  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
   await expect(page.locator('[data-calendar-time]')).toBeVisible({ timeout: 30_000 });
   await page.locator('select').filter({ has: page.locator(`option[value="${view}"]`) }).first().selectOption(view);
   const grid = page.locator(`[data-timegrid="${view}"]`);

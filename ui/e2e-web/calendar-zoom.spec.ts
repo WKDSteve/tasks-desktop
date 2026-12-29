@@ -28,7 +28,7 @@ async function grid(page: Page, view: 'week' | 'day'): Promise<Locator> {
   await page.clock.setFixedTime(new Date(y, m - 1, d, 3, 0));
   await openVault(page, { ...vaultFiles(), ...FILES });
   await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Calendar|Kalender)$/ }).or(page.getByRole('menuitem', { name: /^(Calendar|Kalender)$/ })).first().click();
+  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
   await page.locator('select').filter({ has: page.locator(`option[value="${view}"]`) }).first().selectOption(view);
   const g = page.locator(`[data-timegrid="${view}"]`);
   await expect(g.locator('[data-meeting="lib.nvim/zoom-z002"]')).toBeAttached({ timeout: 30_000 });

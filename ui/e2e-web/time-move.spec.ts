@@ -36,7 +36,7 @@ test('a calendar entry is dragged, made longer, moved to the next day, and Undo 
     [file]: ['---', `date: ${day()}`, '---', '', '- 09:00-10:00 work: Move t001', ''].join('\n'),
   });
   await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Calendar|Kalender)$/ }).or(page.getByRole('menuitem', { name: /^(Calendar|Kalender)$/ })).first().click();
+  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
   await page.locator('select').filter({ has: page.locator('option[value="day"]') }).first().selectOption('day');
   const grid = page.locator('[data-timegrid="day"]');
   const entry = grid.locator(`.entry[data-time-entry="lib.nvim/${day()}#1"]`);

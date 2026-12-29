@@ -22,10 +22,9 @@ describe('statsViews', () => {
     expect([...elsewhere].sort()).toEqual([...STATS_CARDS].sort());
   });
 
-  it('stands in the tab Check as a section between the acceptance and the finished tasks', () => {
+  it('stands in the tab Check between the acceptance and the finished tasks', () => {
     expect(viewMenu(facts(['history', 'finished']), groupsOf('check'))).toEqual([
       { kind: 'view', id: 'abnahme', disabled: false },
-      { kind: 'section', group: 'stats' },
       { kind: 'view', id: 'stats', disabled: false },
       { kind: 'view', id: 'statsareas', disabled: false },
       { kind: 'view', id: 'statshistory', disabled: false },
@@ -38,7 +37,6 @@ describe('statsViews', () => {
   it('leaves the history and the finished tasks out, not greyed, when the engine cannot serve them', () => {
     expect(viewMenu(facts([]), groupsOf('check'))).toEqual([
       { kind: 'view', id: 'abnahme', disabled: false },
-      { kind: 'section', group: 'stats' },
       { kind: 'view', id: 'stats', disabled: false },
       { kind: 'view', id: 'statsareas', disabled: false },
       { kind: 'view', id: 'statsfigures', disabled: false },

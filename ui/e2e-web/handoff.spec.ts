@@ -161,7 +161,7 @@ test('the calendar fetches entries from a supplier in another tab: a button only
   await openVault(page, { 'Zeit/ROADMAP/README.md': '# Zeit\n' });
   const calendar = async () => {
     await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-    await page.getByRole('menuitemradio', { name: /^(Calendar|Kalender)$/ }).or(page.getByRole('menuitem', { name: /^(Calendar|Kalender)$/ })).first().click();
+    await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
     await expect(page.locator('[data-calendar-time]')).toBeVisible({ timeout: 30_000 });
   };
   // no supplier: no button

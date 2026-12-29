@@ -14,7 +14,7 @@ function today(): string {
 
 async function calendar(page: Page): Promise<void> {
   await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Calendar|Kalender)$/ }).or(page.getByRole('menuitem', { name: /^(Calendar|Kalender)$/ })).first().click();
+  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
   await expect(page.locator('[data-calendar-time]')).toBeVisible({ timeout: 30_000 });
 }
 

@@ -17,14 +17,14 @@ describe('viewTabMenu', () => {
     const f = facts(['finished', 'views', 'reorder', 'projects', 'history', 'decisions', 'work_order']);
     expect(tab('view', f)).toEqual(['§daily', 'today', 'list', 'board', 'inbox', 'more▸views,repos,repostatus']);
     expect(tab('plan', f)).toEqual(['plan', 'workorder', 'tree', 'cross']);
-    // Check: the acceptance, the decisions of the sessions (only with an engine that keeps them), the views of the statistics in a section (statsViews.ts), then the finished tasks.
-    expect(tab('check', f)).toEqual(['abnahme', 'decisions', '§stats', 'stats', 'statsareas', 'statshistory', 'statsfigures', '§past', 'done']);
+    // Check: the acceptance, the decisions of the sessions (only with an engine that keeps them), the views of the statistics (statsViews.ts; the menu shows them as one entry, viewFamilies.ts), then the finished tasks.
+    expect(tab('check', f)).toEqual(['abnahme', 'decisions', 'stats', 'statsareas', 'statshistory', 'statsfigures', '§past', 'done']);
     expect(VIEW_TABS.map((t) => t.id)).toEqual(['view', 'plan', 'check']);
   });
 
   it('offers the project tree only with projects, the history of the statistics only with history, the finished view only with finished', () => {
     expect(tab('plan', facts([]))).toEqual(['plan', 'cross']);
-    expect(tab('check', facts([]))).toEqual(['abnahme', '§stats', 'stats', 'statsareas', 'statsfigures']);
+    expect(tab('check', facts([]))).toEqual(['abnahme', 'stats', 'statsareas', 'statsfigures']);
   });
 
   it('turns More into a plain entry with one view and leaves it out with none', () => {

@@ -29,7 +29,7 @@ const meeting = (): string =>
 async function openMeeting(page: Page): Promise<Locator> {
   await closeFloat(page);
   await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Calendar' }).or(page.getByRole('menuitem', { name: 'Calendar' })).first().click();
+  await page.getByRole('menuitemradio', { name: 'Time' }).or(page.getByRole('menuitem', { name: 'Time' })).first().click();
   await page.locator('select').filter({ has: page.locator('option[value="day"]') }).first().selectOption('day');
   await page.locator(`[data-timegrid="day"] .block[data-meeting="${ID}"] .open`).click();
   const meetingPage = page.getByRole('dialog', { name: /Minutes w001/ });

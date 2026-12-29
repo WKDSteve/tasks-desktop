@@ -19,15 +19,8 @@ const WHERE: Record<string, { tab: string[]; sub?: string[] }> = {
   Verbindungen: { tab: PLAN },
   Acceptance: { tab: CHECK },
   Abnahme: { tab: CHECK },
-  // The views of the statistics, in a section of Check.
-  Overview: { tab: CHECK },
-  Überblick: { tab: CHECK },
-  Areas: { tab: CHECK },
-  Bereiche: { tab: CHECK },
-  History: { tab: CHECK },
-  Verlauf: { tab: CHECK },
-  Figures: { tab: CHECK },
-  Kennzahlen: { tab: CHECK },
+  Statistics: { tab: CHECK },
+  Statistik: { tab: CHECK },
   Finished: { tab: CHECK },
   Erledigt: { tab: CHECK },
   'Saved views': { tab: ['View', 'Ansicht'], sub: MORE },
@@ -36,6 +29,19 @@ const WHERE: Record<string, { tab: string[]; sub?: string[] }> = {
   'Repo status': { tab: ['View', 'Ansicht'], sub: MORE },
   Repostatus: { tab: ['View', 'Ansicht'], sub: MORE },
 };
+
+/**
+ * The views that are inner tabs of a page (`ui/src/lib/viewFamilies.ts`), by their English and German names: the entry of
+ * the menu that leads to the page, then the tab in it.
+ */
+const INNER: Record<string, string[]> = {
+  ...Object.fromEntries(['Overview', 'Überblick', 'Areas', 'Bereiche', 'History', 'Verlauf', 'Figures', 'Kennzahlen'].map((v) => [v, ['Statistics', 'Statistik']])),
+  ...Object.fromEntries(['Calendar', 'Kalender', 'Task calendar', 'Tasks-Kalender', 'Timeline', 'Zeitleiste'].map((v) => [v, ['Time', 'Zeit']])),
+  ...Object.fromEntries(['Evidence', 'Nachweise', 'Notes & sources', 'Notizen & Quellen'].map((v) => [v, ['Knowledge', 'Wissen']])),
+};
+
+/** The strip of the inner tabs of the page. */
+export const innerTabs = (page: Page): Locator => page.locator('main nav.family');
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -49,13 +55,16 @@ export const submenu = (page: Page, name: string | string[]): Locator =>
 
 /** Open the menu `menu` and choose the view `item`, in the tab and the submenu it sits in (`WHERE`). */
 export async function chooseFromMenu(page: Page, menu: string, item: string): Promise<void> {
-  const place = menu === 'View' || menu === 'Ansicht' ? WHERE[item] : undefined;
+  const family = INNER[item];
+  const entry = family?.[0] ?? item;
+  const place = menu === 'View' || menu === 'Ansicht' ? WHERE[entry] : undefined;
   await menuTab(page, place?.tab ?? menu).click();
-  const radio = page.getByRole('menuitemradio', { name: item, exact: true });
+  const radio = page.getByRole('menuitemradio', { name: family ? new RegExp(`^(${family.join('|')})$`) : item, exact: true });
   // A view of a submenu is not in the page until the submenu is open; one that stands alone (a submenu with one view
   // left is a plain entry, as Repos in the web variant) is there at once.
   if (place?.sub !== undefined && (await radio.count()) === 0) await submenu(page, place.sub).click();
   await radio.click();
+  if (family) await innerTabs(page).getByRole('link', { name: item, exact: true }).click();
 }
 
 /** Open the submenu Export of the tab View: what the view shown draws, as a file, on the clipboard or on paper. */

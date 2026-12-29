@@ -28,7 +28,7 @@ return {
         .. " tasks, and picking a task up is said ('Moving ...') with what the keys do?",
     },
     {
-      ask = "Office > Task calendar with the real vault: by 'finished', a month and then the year show up quickly"
+      ask = "Office > Time > Task calendar with the real vault: by 'finished', a month and then the year show up quickly"
         .. " (note the seconds until the tiles stand); by 'made', a month a year back (does the bar say 'only the"
         .. " newest ... were read'?); the tiles read well in light and dark, and the shades of the year differ?",
     },
@@ -43,7 +43,7 @@ return {
         .. " an overdue one is in the warning colour; NVDA reads title, days and plan per row?",
     },
     {
-      ask = "View > Timeline with tasks that have start and due: bars, marks for one date, the line of today, the zoom"
+      ask = "Office > Time > Timeline with tasks that have start and due: bars, marks for one date, the line of today, the zoom"
         .. " (week, month, quarter) and the groups by plan and by area look right; a group folds; an arrow from a task"
         .. " that ends after its follower begins is thick and in the warning colour, and the table says so in words?",
     },

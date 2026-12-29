@@ -20,7 +20,7 @@ const MEETING = ['---', 'title: Grid g001', 'status: planned', `date: ${day()}`,
 
 async function week(page: Page): Promise<Locator> {
   await page.getByRole('menuitem', { name: /^Office(,|$)/ }).click();
-  await page.getByRole('menuitemradio', { name: /^(Calendar|Kalender)$/ }).or(page.getByRole('menuitem', { name: /^(Calendar|Kalender)$/ })).first().click();
+  await page.getByRole('menuitemradio', { name: /^(Time|Zeit)$/ }).or(page.getByRole('menuitem', { name: /^(Time|Zeit)$/ })).first().click();
   await page.locator('select').filter({ has: page.locator('option[value="week"]') }).first().selectOption('week');
   const grid = page.locator('[data-timegrid="week"]');
   await expect(grid.locator('[data-meeting="lib.nvim/grid-g001"]')).toBeVisible({ timeout: 30_000 });

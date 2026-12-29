@@ -48,10 +48,11 @@ export const VIEW_TABS: readonly ViewTab<string, ViewNeed, ViewGroupId, ViewTabI
     id: 'check',
     groups: [
       { id: 'check', form: 'bare', views: [{ id: 'abnahme' }, { id: 'decisions', needs: ['decisions'] }] },
-      // The statistics cut into views of their own (statsViews.ts): the overview draws every card, the others a part.
+      // The statistics cut into views of their own (statsViews.ts): the overview draws every card, the others a part. The
+      // menu shows them as one entry (viewFamilies.ts), so the group needs no heading.
       {
         id: 'stats',
-        form: 'section',
+        form: 'bare',
         views: [{ id: 'stats' }, { id: 'statsareas' }, { id: 'statshistory', needs: ['history'] }, { id: 'statsfigures' }, { id: 'machines', needs: ['machines'] }],
       },
       { id: 'past', form: 'section', views: [{ id: 'brief', needs: [BRIEF] }, { id: 'done', needs: ['finished'] }] },

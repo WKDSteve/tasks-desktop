@@ -3,6 +3,10 @@
 
 const HINTS = {
   en: {
+    'family.stats': 'The open tasks in numbers: every card at a glance, or by tab the areas, the history of a figure and the headline numbers.',
+    'family.time': 'The tasks on their days: the planning calendar, the task calendar for looking back and the timeline, as tabs of one page.',
+    'family.badges': 'The badges of all learning paths, earned and open, and below them the rewards you promised yourself.',
+    'family.knowledge': 'What you can prove and what you wrote down: the evidence of all learning paths, and their notes, links and images.',
     'nav.calendar': 'The open tasks on their days: a month or a week, with the bar from start to due. Drag a task onto a day to set its due date.',
     'nav.worktime': 'The hours of your calendar entries per day, week, month and year, the year as a heatmap; a day opens its plan in quarter hours, where a click or a drag makes an entry.',
     'nav.taskcalendar': 'Every task, open and finished, on the day of a date of your choice (made, finished, due, start, changed, reminder): tiles per day, a density for the year, the filter of the list on.',
@@ -36,6 +40,10 @@ const HINTS = {
     print: 'Print',
   },
   de: {
+    'family.stats': 'Die offenen Tasks in Zahlen: alle Karten auf einen Blick, oder je Reiter die Bereiche, der Verlauf einer Zahl und die Kennzahlen.',
+    'family.time': 'Die Tasks an ihren Tagen: der Kalender zum Planen, der Tasks-Kalender zum Zurückblicken und die Zeitleiste, als Reiter einer Seite.',
+    'family.badges': 'Die Abzeichen aller Lernpfade, verdiente und offene, und darunter die Belohnungen, die du dir versprochen hast.',
+    'family.knowledge': 'Was du belegen kannst und was du notiert hast: die Nachweise aller Lernpfade und ihre Notizen, Links und Bilder.',
     'nav.calendar': 'Die offenen Tasks an ihren Tagen: ein Monat oder eine Woche, mit dem Balken von Start bis Fällig. Einen Task auf einen Tag ziehen setzt sein Fälligkeitsdatum.',
     'nav.worktime': 'Die Stunden deiner Kalendereinträge je Tag, Woche, Monat und Jahr, das Jahr als Heatmap; ein Tag öffnet seinen Plan in Viertelstunden, dort legt ein Klick oder Ziehen einen Eintrag an.',
     'nav.taskcalendar': 'Alle Tasks, offene und erledigte, am Tag eines wählbaren Datums (angelegt, erledigt, fällig, Start, geändert, Erinnerung): Kacheln je Tag, eine Dichte fürs Jahr, mit dem Filter der Liste.',
