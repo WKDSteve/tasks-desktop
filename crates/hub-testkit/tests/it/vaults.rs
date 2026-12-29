@@ -334,6 +334,7 @@ async fn rig_with(name: &str, with_admin: bool, policy: Arc<AreaPolicy>) -> Rig 
                 push: None,
                 past_the_guard: Vec::new(),
                 look_at_areas: false,
+                as_server: false,
             },
         )
         .await

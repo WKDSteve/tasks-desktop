@@ -294,8 +294,12 @@ the vault is not `main` or the file is already schema 2, and keeps what the othe
 only when every area of it is `public` or `internal` in the `areas.json` of the server. One area that is `private` or has
 no class, and the hub starts without the vault, or refuses to change to it. The areas are looked at again while the
 vault is read, so a new area that a pull brings closes it as well, until the area is gone or `areas.json` names it and the
-hub is started again. The log of the server names the areas; a page only hears `areas_not_released`. Without the variable
-nothing changes.
+hub is started again. The log of the server names the areas; a page only hears `areas_not_released`.
+
+Nobody sits at the machine of a server, so its hub starts nothing there and takes no path of it: no editor, file manager or
+other app, no run of test sheets, no folder dialog, no vault or repo or calendar file by its path, no autostart, no
+screenshot from its clipboard, no job to ai-desktop. The page leaves these buttons out. Its vault and repos stand in its
+settings; a calendar is read by its link, a file is attached from the browser. Without the variable nothing changes.
 
 ### A vault in a synced folder
 

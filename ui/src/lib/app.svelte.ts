@@ -47,7 +47,7 @@ import {
 import { addOps, type AddTarget } from './picker';
 import { connectOp, edgeOp, parseGraphOrder, phaseOp, type DepEdge, type EdgeAction, type EdgeKind, type GraphOrder } from './depGraph';
 import { COLUMNS, columnsOf, isColumn, neighbourColumn, placeNear, stepInGroup, type Column, type Move } from './board';
-import { ApiError, type ActivityQuery, type AgentKind, type AgentTab, type AiDesktop, type BoardRequest, type BoardSaved, type CheckAll, type PromoteAcross, type PromoteTargets, type SheetRunState, type Hub, type HubArea, type HubAreas, type SearchResult, type VaultList } from './api';
+import { ApiError, offersLocal, type ActivityQuery, type AgentKind, type AgentTab, type AiDesktop, type BoardRequest, type BoardSaved, type CheckAll, type PromoteAcross, type PromoteTargets, type SheetRunState, type Hello, type Hub, type HubArea, type HubAreas, type SearchResult, type VaultList } from './api';
 import { cacheableClass, cacheableList, type CachedList, type ListStore } from './cache';
 import type {
   Activity,
@@ -1283,17 +1283,33 @@ export class App {
   get locked(): boolean {
     return this.saving || this.readOnly;
   }
-  /**
-   * The page can start something on the machine or read from it: show the vault's folder in the file explorer, open a
-   * task's file in the editor, attach a screenshot from the clipboard or the screenshot folder. The web variant cannot
-   * (it has no hub), so it does not offer them.
-   */
-  get machineActions(): boolean {
+  /** The page is a hub's: what the hub reads or keeps beside the vault is there. The web variant has none. */
+  get hasHub(): boolean {
     return this.mode !== 'web';
   }
-  /** A screenshot can be attached to a task: the engine can, and the page has a machine to take it from. */
+  /**
+   * What the hub said it does on its machine (`hello`); before the first answer nothing is left out, so that the page of
+   * a PC does not grow its buttons a moment after it is drawn.
+   */
+  #offered = $state.raw<Pick<Hello, 'localActions'>>({});
+  /**
+   * The hub does this on its machine: `programs` (an editor, a file manager, another app), `sheets` (a run of test
+   * sheets), `folders` (a dialog, or a path that is typed), `install`, `ai_desktop`: the list of the hub is
+   * `server/local.rs`. A hub that runs as a server does none of it, and the web variant has no hub.
+   */
+  onMachine(action: 'programs' | 'sheets' | 'folders'): boolean {
+    return this.hasHub && offersLocal(this.#offered, action);
+  }
+  /**
+   * The page can start something on the machine or read from it: show the vault's folder in the file explorer, open a
+   * task's file in the editor, attach a screenshot from the clipboard or the screenshot folder.
+   */
+  get machineActions(): boolean {
+    return this.onMachine('programs');
+  }
+  /** A file can be attached to a task: the engine can, and there is a hub that takes it. */
   get canAttach(): boolean {
-    return this.machineActions && this.can('attach');
+    return this.hasHub && this.can('attach');
   }
   readonly conflictsState = new ConflictsState((mode) => safe(() => this.env.prefs.setItem('tasks-desktop.conflict-mode', mode)));
   get conflicts(): Conflict[] {
@@ -2769,7 +2785,7 @@ export class App {
 
   /** The hub can write the entries as a calendar file on its machine: the engine makes the text, and there is a hub. */
   get canExportTime(): boolean {
-    return this.canTimeEntries && this.can('time_export_ics') && this.machineActions && !this.readOnly;
+    return this.canTimeEntries && this.can('time_export_ics') && this.onMachine('folders') && !this.readOnly;
   }
   /** The engine writes the meetings, the tasks with a date and the private study time as calendars of their own, too. */
   get canExportCalendars(): boolean {
@@ -2797,7 +2813,7 @@ export class App {
    * that keeps a chosen file (`calendar_files`, the web variant).
    */
   get canCalendars(): boolean {
-    return this.can('time_read_ics') && (this.machineActions || this.can('calendar_files'));
+    return this.can('time_read_ics') && (this.hasHub || this.can('calendar_files'));
   }
   /** The calendars this PC has for the vault; null: the hub could not say. */
   calendars(): Promise<CalendarsState | null> {
@@ -7688,6 +7704,7 @@ export class App {
       try {
         const hello = await this.env.hub.hello();
         this.#hubInstance = hello.instance;
+        this.#offered = hello;
         this.hubState = 'here';
         this.appVersion = hello.build ? `${hello.version} (${hello.build})` : hello.version;
         if (!hello.engine.ready) {
@@ -8040,6 +8057,7 @@ export class App {
       safe(() => this.env.session.setItem(TOKEN_KEY, token));
       this.env.hub.onUnauthorized = () => this.lostSession();
       this.#hubInstance = hello.instance;
+      this.#offered = hello;
       this.#sessionGen += 1;
       this.sessionHeld = true;
       this.hubState = 'here';

@@ -134,7 +134,7 @@
               >
             {/if}
           {/if}
-          {#if moving !== vault.name}
+          {#if moving !== vault.name && app.onMachine('folders')}
             <button
               type="button"
               disabled={app.vaultBusy}
@@ -212,48 +212,52 @@
     </div>
   {/if}
 
-  <h3>{t('vaults.add_title')}</h3>
-  <div class="add" role="group" aria-label={t('vaults.add_title')} bind:this={addEl}>
-    <label data-hint={t('hint.form.vaults.name')}>
-      <span>{t('vaults.name')} <small>({t('vaults.name_hint')})</small></span>
-      <input spellcheck="true" type="text" bind:value={name} maxlength="40" disabled={app.vaultBusy} {...attrs(nameMissing, 'vaults-name-error')} />
-    </label>
-    <FieldError id="vaults-name-error" text={nameMissing ? t('form.name_required') : null} />
-    <label data-hint={t('hint.form.vaults.path')}>
-      <span>{t('vaults.path')} <small>({t('vaults.path_hint')})</small></span>
-      <span class="path-row">
-        <input spellcheck="false" type="text" bind:value={path} maxlength="1024" disabled={app.vaultBusy} {...attrs(pathMissing, 'vaults-path-error')} />
-        <button
-          type="button"
-          class="pick"
-          data-hint={t('hint.vaults.pick')}
-          disabled={app.vaultBusy}
-          onclick={() => void pick()}>{t('vaults.pick')}</button
-        >
-      </span>
-    </label>
-    <FieldError id="vaults-path-error" text={pathMissing ? t('form.folder_required') : null} />
-    <label class="check" data-hint={t('hint.form.vaults.create')}>
-      <input type="checkbox" bind:checked={create} disabled={app.vaultBusy} />
-      <span>{t('vaults.create')} <small>({t('vaults.create_hint')})</small></span>
-    </label>
-    {#if create}
-      <label data-hint={t('hint.form.vaults.area')}>
-        <span>{t('vaults.area')} <small>({t('vaults.name_hint')})</small></span>
-        <input spellcheck="false" type="text" bind:value={area} maxlength="128" disabled={app.vaultBusy} {...attrs(areaMissing, 'vaults-area-error')} />
+  {#if app.onMachine('folders')}
+    <h3>{t('vaults.add_title')}</h3>
+    <div class="add" role="group" aria-label={t('vaults.add_title')} bind:this={addEl}>
+      <label data-hint={t('hint.form.vaults.name')}>
+        <span>{t('vaults.name')} <small>({t('vaults.name_hint')})</small></span>
+        <input spellcheck="true" type="text" bind:value={name} maxlength="40" disabled={app.vaultBusy} {...attrs(nameMissing, 'vaults-name-error')} />
       </label>
-      <FieldError id="vaults-area-error" text={areaMissing ? t('form.area_required') : null} />
-    {/if}
-    <p class="warn">{t('vaults.warn')}</p>
-  </div>
+      <FieldError id="vaults-name-error" text={nameMissing ? t('form.name_required') : null} />
+      <label data-hint={t('hint.form.vaults.path')}>
+        <span>{t('vaults.path')} <small>({t('vaults.path_hint')})</small></span>
+        <span class="path-row">
+          <input spellcheck="false" type="text" bind:value={path} maxlength="1024" disabled={app.vaultBusy} {...attrs(pathMissing, 'vaults-path-error')} />
+          <button
+            type="button"
+            class="pick"
+            data-hint={t('hint.vaults.pick')}
+            disabled={app.vaultBusy}
+            onclick={() => void pick()}>{t('vaults.pick')}</button
+          >
+        </span>
+      </label>
+      <FieldError id="vaults-path-error" text={pathMissing ? t('form.folder_required') : null} />
+      <label class="check" data-hint={t('hint.form.vaults.create')}>
+        <input type="checkbox" bind:checked={create} disabled={app.vaultBusy} />
+        <span>{t('vaults.create')} <small>({t('vaults.create_hint')})</small></span>
+      </label>
+      {#if create}
+        <label data-hint={t('hint.form.vaults.area')}>
+          <span>{t('vaults.area')} <small>({t('vaults.name_hint')})</small></span>
+          <input spellcheck="false" type="text" bind:value={area} maxlength="128" disabled={app.vaultBusy} {...attrs(areaMissing, 'vaults-area-error')} />
+        </label>
+        <FieldError id="vaults-area-error" text={areaMissing ? t('form.area_required') : null} />
+      {/if}
+      <p class="warn">{t('vaults.warn')}</p>
+    </div>
+  {/if}
   <div class="actions">
     <button type="button" onclick={() => app.closeVaults()}>{t('vaults.close')}</button>
-    <button
-      type="button"
-      class="primary"
-      disabled={app.vaultBusy}
-      onclick={() => void add()}>{create ? t('vaults.create_button') : t('vaults.add')}</button
-    >
+    {#if app.onMachine('folders')}
+      <button
+        type="button"
+        class="primary"
+        disabled={app.vaultBusy}
+        onclick={() => void add()}>{create ? t('vaults.create_button') : t('vaults.add')}</button
+      >
+    {/if}
   </div>
   <!-- The dialog is modal: what a step here says (added, moved, the hub's refusal) stands inside it (App draws the toast
        otherwise). -->

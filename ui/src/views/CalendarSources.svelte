@@ -22,7 +22,10 @@
   const t = (key: ForeignKey | Key, params: Record<string, string | number> = {}) => foreignTexts.t(app.lang, key, params);
 
   let dialog: HTMLDialogElement | undefined = $state();
-  let kind = $state<'file' | 'link'>('file');
+  /** A file is one of the hub's machine: a hub that takes no path of it reads links only. */
+  const files = $derived(app.onMachine('folders'));
+  let picked = $state<'file' | 'link'>('file');
+  const kind = $derived(files ? picked : 'link');
   let name = $state('');
   let path = $state('');
   let link = $state('');
@@ -228,12 +231,14 @@
       {#if !known.pick}
         <fieldset>
           <legend>{t('foreign.add.kind')}</legend>
-          <label class="choice" data-hint={t('foreign.add.file.hint')}>
-            <input type="radio" name="calendar-source-kind" value="file" bind:group={kind} onchange={() => (wrong = null)} data-foreign-kind="file" />
-            <span>{t('foreign.add.file')}</span>
-          </label>
+          {#if files}
+            <label class="choice" data-hint={t('foreign.add.file.hint')}>
+              <input type="radio" name="calendar-source-kind" value="file" checked={kind === 'file'} onchange={() => ((picked = 'file'), (wrong = null))} data-foreign-kind="file" />
+              <span>{t('foreign.add.file')}</span>
+            </label>
+          {/if}
           <label class="choice" data-hint={t(known.keyring ? 'foreign.add.link.hint' : 'foreign.add.no_keyring')}>
-            <input type="radio" name="calendar-source-kind" value="link" bind:group={kind} disabled={!known.keyring} onchange={() => (wrong = null)} data-foreign-kind="link" />
+            <input type="radio" name="calendar-source-kind" value="link" checked={kind === 'link'} disabled={!known.keyring} onchange={() => ((picked = 'link'), (wrong = null))} data-foreign-kind="link" />
             <span>{t('foreign.add.link')}</span>
           </label>
           {#if !known.keyring}<p class="muted" data-foreign-no-keyring>{t('foreign.add.no_keyring')}</p>{/if}

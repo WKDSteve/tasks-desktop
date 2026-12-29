@@ -168,6 +168,11 @@ pub(super) async fn calendars_set(
     let Ok(change) = serde_json::from_slice::<Change>(&body) else {
         return bad();
     };
+    if change.path.is_some()
+        && let Some(refused) = super::local::off(&st)
+    {
+        return refused;
+    }
     let (calendars, vault) = match of_hub(&st) {
         Ok(found) => found,
         Err(response) => return response,

@@ -783,6 +783,15 @@ pub(super) fn check_ops_request(body: &[u8]) -> Result<serde_json::Value, String
     Ok(value)
 }
 
+/// Does the request take an attachment from the machine of the hub (its clipboard, its screenshot folder)? Only an upload
+/// comes from the page.
+pub(super) fn from_the_machine(request: &serde_json::Value) -> bool {
+    request["ops"].as_array().is_some_and(|ops| {
+        ops.iter()
+            .any(|op| op["op"] == "attach" && op["from"] != "upload")
+    })
+}
+
 /// The folders of `attach` with `from: latest` are the hub's (its settings), never the page's: the door above refuses
 /// `attach_dirs` from a page. With none, `latest` is refused here without asking the engine (only the clipboard is
 /// read); with some, the request carries them to the engine.
@@ -971,6 +980,11 @@ pub(super) async fn ops(
     } else {
         Vec::new()
     };
+    if from_the_machine(&request)
+        && let Some(refused) = super::local::off(&st)
+    {
+        return refused;
+    }
     let request = match with_attach_dirs(request, &st.rt().attach_dirs) {
         Ok(r) => r,
         Err(why) => {

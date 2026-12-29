@@ -23,7 +23,7 @@
 
   const rs = $derived(app.reposState);
   $effect(() => {
-    if (app.machineActions) void rs.load();
+    if (app.hasHub) void rs.load();
   });
   const repos = $derived(
     Object.entries(rs.doc?.repos ?? {})
@@ -85,7 +85,7 @@
     saying = false;
   }
   $effect(() => {
-    if (ids === '' || !app.machineActions) return;
+    if (ids === '' || !app.hasHub) return;
     untrack(() => void round(false));
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') void round(false);
@@ -118,7 +118,7 @@
       <h2>{t('repostatus.title')}</h2>
       <Info hint={t('repostatus.intro')} label={t('hint.about', { what: t('nav.repostatus') })} />
     </div>
-    {#if app.machineActions && repos.length > 0}
+    {#if app.hasHub && repos.length > 0}
       <div class="tools">
         <button type="button" data-ask disabled={asking} onclick={() => void round(true)}>{t('repostatus.ask')}</button>
         <span role="status" data-asking>{saying ? t('repostatus.asking') : ''}</span>
@@ -126,7 +126,7 @@
     {/if}
   </header>
 
-  {#if !app.machineActions}
+  {#if !app.hasHub}
     <p class="note" data-repostatus-web>{t('repostatus.web')}</p>
   {:else if rs.read === 'unavailable' || rs.read === 'failed'}
     <p class="note">{t('repostatus.no_hub')}</p>

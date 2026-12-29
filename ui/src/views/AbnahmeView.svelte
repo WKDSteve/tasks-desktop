@@ -254,7 +254,7 @@
             <header class="thead" class:cursor={head} data-cursor={head ? 'true' : undefined}>
               <h4>{markHidden(task.title)}</h4>
               <span class="id" translate="no">{task.id}</span>
-              {#if app.machineActions && task.sheets}
+              {#if app.onMachine('sheets') && task.sheets}
                 <button
                   type="button"
                   class="link"

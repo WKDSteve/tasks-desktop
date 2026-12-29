@@ -261,6 +261,7 @@ row two
             push: None,
             past_the_guard: Vec::new(),
             look_at_areas: false,
+            as_server: name.starts_with("server"),
         },
     )
     .await
@@ -347,6 +348,84 @@ fn opened(r: &Rig) -> Vec<String> {
     std::fs::read_to_string(&r.log)
         .map(|t| t.lines().map(str::to_owned).collect())
         .unwrap_or_default()
+}
+
+/// A hub that runs as a server starts nothing at its machine and takes no path of it, says so in `hello`, and does
+/// everything else as before. The same requests on the person's own machine are answered by their routes.
+#[tokio::test]
+async fn as_a_server_the_hub_does_nothing_on_its_machine() {
+    let asked = [
+        ("open", r#"{"id":"alpha.nvim/t1"}"#),
+        ("check_open", r#"{"file":"alpha.nvim/ROADMAP/tasks/t1.md"}"#),
+        ("vault_reveal", "{}"),
+        ("code_open", r#"{"id":"alpha.nvim/t1","index":0}"#),
+        ("open_link", r#"{"id":"alpha.nvim/t1","index":0}"#),
+        ("docmap_open", r#"{"id":"alpha.nvim/t1","index":0}"#),
+        ("repos/open", r#"{"id":"r1","what":"folder"}"#),
+        ("testing_start", r#"{"id":"alpha.nvim/t1"}"#),
+        ("sheet_run", r#"{"id":"alpha.nvim/t1"}"#),
+        ("vault_pick", "{}"),
+        (
+            "vault_create",
+            r#"{"path":"/new","area":"a","confirm":true}"#,
+        ),
+        ("repos/add", r#"{"path":"/repo","group":"g"}"#),
+        ("reading", r#"{"folders":["/books"]}"#),
+        ("time_export", r#"{"write":true}"#),
+        ("cloud", r#"{"pick":"dropbox"}"#),
+        ("cloud_list", r#"{"service":"dropbox","path":""}"#),
+        ("cloud_open", r#"{"id":"alpha.nvim/t1","ref":"dropbox:a"}"#),
+        ("cloud_copy", r#"{"ref":"dropbox:a"}"#),
+        ("setup_vault", "{}"),
+        ("autostart", r#"{"on":true}"#),
+        ("keep_running", r#"{"on":true}"#),
+        ("setup_install", r#"{"autostart":true,"shortcut":true}"#),
+        ("agent", r#"{"id":"alpha.nvim/t1"}"#),
+        ("draft", r#"{"text":"a"}"#),
+        (
+            "ops",
+            r#"{"ops":[{"op":"attach","id":"alpha.nvim/t1","from":"clipboard"}]}"#,
+        ),
+        (
+            "ops",
+            r#"{"ops":[{"op":"attach","id":"alpha.nvim/t1","from":"latest"}],"dry_run":true}"#,
+        ),
+        ("calendars", r#"{"name":"Work","path":"/work.ics"}"#),
+    ];
+    let names = serde_json::json!(["programs", "sheets", "folders", "install", "ai_desktop"]);
+    for (name, offered) in [("server", serde_json::json!([])), ("own", names)] {
+        let as_server = name == "server";
+        let r = rig(name, true).await;
+        let (_, hello) = get(&r, "/api/tasks/hello").await;
+        assert_eq!(hello["local_actions"], offered, "{name}");
+        for (route, body) in asked {
+            let (status, doc) = post(&r, &format!("/api/tasks/{route}"), body, true).await;
+            let refused =
+                (status, doc["error"]["code"].as_str()) == (403, Some("local_action_off"));
+            assert_eq!(refused, as_server, "{name} {route} {body}: {status} {doc}");
+        }
+        for path in ["/api/vaults/add", "/api/vaults/update"] {
+            let (_, doc) = post(&r, path, r#"{"name":"v","path":"/v"}"#, true).await;
+            assert_eq!(
+                doc["error"]["code"] == "local_action_off",
+                as_server,
+                "{name} {path}: {doc}"
+            );
+        }
+        // No ai-desktop is asked for a badge; the picture of a path (its GET) is not one of these.
+        let (status, _) = post(&r, "/api/tasks/badge", r#"{"id":"a","text":"b"}"#, true).await;
+        assert_ne!(status, 200, "{name}");
+        // Only on the own machine something was started.
+        assert_eq!(opened(&r).is_empty(), as_server, "{name}: {:?}", opened(&r));
+        // The engine, a write and a calendar by its link go on.
+        assert_eq!(get(&r, "/api/tasks/snapshot").await.0, 200, "{name}");
+        let set = r#"{"ops":[{"op":"set","id":"alpha.nvim/t1","patch":{"status":"doing"},"if_match":"x"}]}"#;
+        let (_, doc) = post(&r, "/api/tasks/ops", set, true).await;
+        assert_ne!(doc["error"]["code"], "local_action_off", "{name}: {doc}");
+        let link = r#"{"name":"Work","link":"https://example.org/a.ics"}"#;
+        let (_, doc) = post(&r, "/api/tasks/calendars", link, true).await;
+        assert_ne!(doc["error"]["code"], "local_action_off", "{name}: {doc}");
+    }
 }
 
 #[tokio::test]

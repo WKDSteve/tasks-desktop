@@ -80,6 +80,7 @@ fn command_of(program: &Path, config: &Path) -> Command {
         // `start` waits for the hub's answer and tells an end of the hub at once; its limit only ends a hang.
         .env("TASKS_DESKTOP_START_SECS", STUCK.as_secs().to_string())
         .env_remove("TASKS_DESKTOP_PORT")
+        .env_remove("TASKS_DESKTOP_SERVER")
         // With the tailnet name of the machine `open` prints a second link (the phone's), and the tests that read
         // the link took both lines for one: red on every machine that has the variable set.
         .env_remove("TASKS_DESKTOP_TAILNET");
@@ -132,6 +133,27 @@ async fn get_hello(port: u16) -> Value {
         .expect("hello");
     assert_eq!(r.status, 200);
     serde_json::from_str(&r.body).unwrap()
+}
+
+/// The variable of a server reaches the list of what happens on the machine (`server/local.rs`).
+#[tokio::test]
+async fn a_hub_of_a_server_offers_nothing_on_its_machine() {
+    let every = ["programs", "sheets", "folders", "install", "ai_desktop"];
+    for (value, offered) in [("1", &[][..]), ("", &every[..])] {
+        let config = temp_dir("server");
+        let port = free_port();
+        let hub = serve(
+            command(&config).env("TASKS_DESKTOP_SERVER", value),
+            &config,
+            port,
+        );
+        let hello = get_hello(hub.port).await;
+        assert_eq!(
+            hello["local_actions"],
+            serde_json::json!(offered),
+            "{hello}"
+        );
+    }
 }
 
 #[tokio::test]

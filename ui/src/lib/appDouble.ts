@@ -467,10 +467,17 @@ export class FakeHub {
   /** The instance `hello` names: another one is a hub that was started anew. */
   instance = 'i';
   helloCalls = 0;
+  /** What `hello` says the hub does on its machine; null: a hub that does not say. */
+  localActions: string[] | null = null;
   async hello() {
     this.helloCalls += 1;
     if (this.hubDown) throw new Error('down');
-    return { instance: this.instance, version: '0', engine: { ready: this.engineReady, problem: this.engineProblem, capabilities: this.capabilities } };
+    return {
+      instance: this.instance,
+      version: '0',
+      engine: { ready: this.engineReady, problem: this.engineProblem, capabilities: this.capabilities },
+      ...(this.localActions ? { localActions: this.localActions } : {}),
+    };
   }
   /** Each answer of `about` waits for the next of these gates first (none: it answers at once). */
   aboutGates: Promise<void>[] = [];

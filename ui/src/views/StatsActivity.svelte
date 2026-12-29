@@ -48,7 +48,7 @@
   // not narrow them.
   let leftOut = $state.raw<ReadonlySet<string>>(readLeftOut());
   // The page without a hub has no repos to read.
-  const canRepos = $derived(withSessions && app.machineActions && app.can('activity_extra_commits'));
+  const canRepos = $derived(withSessions && app.hasHub && app.can('activity_extra_commits'));
 
   // Of the filter the engine takes one area (or one area group): several names count the whole vault, and the page
   // says so; the other parts of the filter (status, tags, a search) do not narrow what the engine counts from the files.
@@ -434,7 +434,7 @@
             </p>
           {:else if unavailable !== null}
             <!-- the page without a hub has no git to start, whatever is installed: it does not blame the machine -->
-            <p class="empty" data-sessions-empty={unavailable}>{w(unavailable === 'no_git' && !app.machineActions ? 'sessions.web' : `sessions.${unavailable}`)}</p>
+            <p class="empty" data-sessions-empty={unavailable}>{w(unavailable === 'no_git' && !app.hasHub ? 'sessions.web' : `sessions.${unavailable}`)}</p>
           {:else if sessions.length === 0}
             {@const commits = read.sessions.total.commits ?? 0}
             <p class="empty" data-sessions-empty={commits > 0 ? 'none_began' : 'none'}>{commits > 0 ? w('sessions.none_began', { n: commits }) : w('sessions.none')}</p>

@@ -46,10 +46,12 @@
         {/each}
       </ul>
     {/if}
-    <label class="check" data-hint={t('hint.form.task.attach')}>
-      <input type="checkbox" bind:checked={screenshot} />
-      <span>{t('capture.attach')}</span>
-    </label>
+    {#if app.machineActions}
+      <label class="check" data-hint={t('hint.form.task.attach')}>
+        <input type="checkbox" bind:checked={screenshot} />
+        <span>{t('capture.attach')}</span>
+      </label>
+    {/if}
   </fieldset>
 {/if}
 

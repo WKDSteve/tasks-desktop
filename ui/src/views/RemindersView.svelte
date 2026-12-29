@@ -266,7 +266,7 @@
       <span role="status">{t('reminders.count', { n: chosen.length, total: seen.length })}</span>
     </div>
 
-    {#if app.machineActions}
+    {#if app.hasHub}
       <form
         class="mail"
         aria-label={t('reminders.mail')}

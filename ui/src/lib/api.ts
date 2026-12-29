@@ -77,11 +77,11 @@ import { parseRepoStatus, type RepoStatus } from './repoStatus';
 import { parseVaultSync, type VaultSync } from './vaultSync';
 import type { About } from './about';
 import { parseMarker } from './marker';
-import { ApiError, failure, HubClient, textOf, type Hello, type SnapshotResult as KitSnapshotResult } from 'appkit-ui/client';
+import { ApiError, failure, HubClient, offersLocal, textOf, type Hello, type SnapshotResult as KitSnapshotResult } from 'appkit-ui/client';
 
 // The transport (the bearer token, the refusal, the pairing code, hello, the snapshot with its tag, rescan) is the
 // kit's; this file is the routes of the tasks.
-export { ApiError, type Hello };
+export { ApiError, offersLocal, type Hello };
 
 /**
  * What `activity` is asked for: an area (or group), the days of the window (both included), and per day, per week or

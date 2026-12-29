@@ -469,7 +469,7 @@
   /** Every view that can be opened now: what the engine serves and this variant has. The reference (`lookup`) always. */
   const offered = $derived(
     new Set<string>([
-      ...viewMenu(viewFacts((c) => app.can(c), app.machineActions, app.briefShown), VIEW_GROUPS).flatMap((e) =>
+      ...viewMenu(viewFacts((c) => app.can(c), app.hasHub, app.briefShown), VIEW_GROUPS).flatMap((e) =>
         (e.kind === 'view' ? [e] : e.kind === 'submenu' ? e.views : []).filter((v) => !v.disabled).map((v) => v.id),
       ),
       ...[...officeSections, ...learnSections].flatMap((s) => s.views),

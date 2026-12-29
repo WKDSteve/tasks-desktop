@@ -177,7 +177,7 @@
         <FieldError id="{uid}-group-error" text={groupMissing ? t('form.name_required') : null} />
         <button type="submit" disabled={rs.saving}>{t('repos.group.add')}</button>
       </form>
-      {#if groups.length > 0}
+      {#if groups.length > 0 && app.onMachine('folders')}
         <form novalidate onsubmit={(e) => (e.preventDefault(), void addRepo(e.currentTarget))}>
           <label data-hint={t('hint.form.repos.path')}
             ><span>{t('repos.add.path')}</span><input spellcheck="false" type="text" bind:value={path} maxlength="1024" list={rs.suggestions.length > 0 ? suggestId : undefined} autocomplete="off" {...attrs(pathMissing, `${uid}-path-error`)} /></label
@@ -195,7 +195,7 @@
           </label>
           <button type="submit" disabled={rs.saving}>{t('repos.add.save')}</button>
         </form>
-      {:else if rs.read === 'ready'}
+      {:else if rs.read === 'ready' && groups.length === 0}
         <p class="muted">{t('repos.empty')}</p>
       {/if}
     </div>
@@ -270,8 +270,10 @@
             {/if}
             <button type="button" disabled={rs.saving} onclick={() => void act(() => rs.save(tileTaken(groups, id, group.id)))}>{t('repos.tile.take')}</button>
             <button type="button" disabled={rs.saving} onclick={() => void act(() => rs.save(repoRemoved(groups, id)))}>{t('repos.tile.delete')}</button>
-            <button type="button" onclick={() => void app.openRepo(id, 'folder')}>{t('repos.tile.folder')}</button>
-            <button type="button" onclick={() => void app.openRepo(id, 'nvim')}>{t('repos.tile.nvim')}</button>
+            {#if app.machineActions}
+              <button type="button" onclick={() => void app.openRepo(id, 'folder')}>{t('repos.tile.folder')}</button>
+              <button type="button" onclick={() => void app.openRepo(id, 'nvim')}>{t('repos.tile.nvim')}</button>
+            {/if}
             <button type="button" onclick={() => (menuOf = null)}>{t('repos.cancel')}</button>
           </div>
         {/if}

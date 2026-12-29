@@ -254,6 +254,23 @@ is read for the plans there are today. What a released file itself says about an
 that is open stays open and gets nothing new; what a browser has loaded before stays there. The names of the areas are
 in the log only.
 
+**What happens on the machine of the hub** stands in one list, `crates/tasks-hub/src/server/local.rs`:
+
+| Name | What |
+|---|---|
+| `programs` | open the file of a task, of a finding, of code, of a report, a link, the folder of the vault or of a repo; docmap-desktop, takt, the CI of commits, the hub of testing-desktop, the place of a file in a cloud folder |
+| `sheets` | start a test in testing-desktop, run the test sheets of a task |
+| `folders` | the folder dialog; a vault (`/api/vaults/add`, `/api/vaults/update`, `vault_create`), a repo, the folders for reading and the time export by their path; the folders of sync services and the files in them; the first start |
+| `install` | autostart, keep running, the installation from the first start |
+| `ai_desktop` | every job to ai-desktop and its answer |
+
+On a hub that runs as a server the guard refuses each of these routes (`403 local_action_off`), after the session check, and
+`hello` names none of them (`local_actions: []`), so the page does not draw their buttons. Three routes do more than one
+thing and refuse the part: `ops` with an attachment from the clipboard or the screenshot folder, `calendars` with a file by
+its path, `badge` with a job to ai-desktop. The engine and `git` (`vault_sync`, the state of the repos) run on a server as
+on a PC. A test reads the routes of the router and is red for one that is neither in the list nor said to do nothing on the
+machine.
+
 Two consumers of these rules exist: a job handed to ai-desktop says whether its
 areas may go to a model in the cloud (`private` of the job, `routes.rs` and
 `path_questions.rs`), and the caches of the web variant and of the phone keep

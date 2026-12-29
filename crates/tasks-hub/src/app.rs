@@ -1099,7 +1099,8 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         snapshot_root: snapshot_root.clone(),
         vaults: Some(Arc::clone(&vaults)),
         opener: Some(Arc::clone(&opener) as Arc<dyn crate::editor::FileOpener>),
-        first_start: Some(Arc::clone(&first_start)),
+        // Its steps are dialogs on the screen of the machine: a server is set up by its settings.
+        first_start: (!crate::released::is_server(&env)).then(|| Arc::clone(&first_start)),
         login: Some(Arc::new(crate::loginentry::SystemLoginEntry)),
         keep_running: Some(Arc::new(
             crate::keeprunning::SettingsFile::new(dir.clone())
@@ -1125,7 +1126,10 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         // ai-desktop as the discovery of appkit finds it (its manifest, its hub.json), read anew on each request.
         family: Some(Arc::new(crate::family::Discovered::new(env.clone()))),
         // A task handed to an agent goes to the job intake of the running ai-desktop.
-        agent: Some(Arc::new(crate::agent::AiDesktop::new(env.clone()))),
+        agent: (!crate::released::is_server(&env)).then(|| {
+            Arc::new(crate::agent::AiDesktop::new(env.clone())) as Arc<dyn crate::agent::JobIntake>
+        }),
+        as_server: crate::released::is_server(&env),
         all_vaults: Some(Arc::clone(&all_vaults)),
         other_vaults: Some(Arc::clone(&other_vaults)),
         sheet_run: Some(Arc::clone(&sheet_run)),

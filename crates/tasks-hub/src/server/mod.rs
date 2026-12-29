@@ -73,6 +73,7 @@ pub(crate) mod device_cut;
 mod events;
 mod history;
 mod learn;
+mod local;
 mod mail;
 mod media;
 mod meetings;
@@ -223,6 +224,9 @@ pub struct Extras {
     /// The runtime of the start looks at the areas of the vault once the hub serves (`spawn_area_look`): the start did
     /// not ask them (`app::AreaCheck::Later`). Off where the engine was asked already, and in the tests.
     pub look_at_areas: bool,
+    /// The hub runs as a server (`crate::released::is_server`): nobody is at its machine, so it starts no program there
+    /// and takes no path of it (`local`).
+    pub as_server: bool,
 }
 
 /// Bind and serve, with a list of vaults the page may choose from.
@@ -271,8 +275,10 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         push,
         past_the_guard,
         look_at_areas,
+        as_server,
     } = extras;
-    let rules = past_the_guard.iter().fold(guard_rules(), |rules, name| {
+    let rules = self::local::named(guard_rules(), as_server);
+    let rules = past_the_guard.iter().fold(rules, |rules, name| {
         rules.with_device_route(crate::IDENTITY.route(name), Level::Read)
     });
     let guard_rules = device_rules(
