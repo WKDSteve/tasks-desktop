@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
-import { type Area, exportButton, goTo, goToArea, innerTabs, inViewOptions, menuTab, moreViews, openViewOptions, railItem, viewTab, viewTabs } from './menu';
+import { type Area, exportButton, goTo, goToArea, innerTabs, inViewOptions, menuTab, moreViews, openViewOptions, railItem, viewTab, viewTabs, statusField } from './menu';
 import { closeOptions, openOptions, setOption, toggleOption } from './options';
 
 // The areas Tasks, Plan and Review of the rail against the real hub and engine: their tabs, the rare views under "More",
@@ -49,7 +49,7 @@ async function pair(page: Page, path: string): Promise<string[]> {
   await expect(page.getByRole('menubar')).toBeVisible();
   // The menu bar is there before the page is ready, and until then it takes no key: the state of the connection is
   // drawn only once it does.
-  await expect(page.locator('header .conn')).toBeVisible();
+  await expect(statusField(page, 'hub')).toBeVisible();
   return problems;
 }
 

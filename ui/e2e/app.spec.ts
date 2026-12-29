@@ -9,7 +9,7 @@ import { expectAccessible, violations, watchViolations } from './a11y';
 import { aiDesktopDoubleIn } from './ai-desktop';
 import { STATE } from './global';
 import { ABNAHME_SLUG, HAND_KEYS_SLUG, HAND_SLUG, MIXED_SLUG, origin, pairingLink, pickedFolder, removeFile } from './hub';
-import { expectOrder, exportAs, exportButton, exportEntries, goTo, inViewOptions, openViewOptions, railItem, setOrder, viewTab, showPlanAs, expectPlanAs, zoomTimeline } from './menu';
+import { expectOrder, exportAs, exportButton, exportEntries, goTo, inViewOptions, openViewOptions, railItem, setOrder, viewTab, showPlanAs, expectPlanAs, zoomTimeline, statusField } from './menu';
 import { logLines } from './lines';
 import { closeOptions, openOptions, optionSwitch, setOption, toggleOption } from './options';
 import { vaultPref } from './vault-prefs';
@@ -2035,7 +2035,8 @@ test('a tile of today and the list take the size their grip is dragged to, keep 
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  // The grip is the browser's, in the lower right corner.
+  // The grip is the browser's, in the lower right corner: in view, not under the status bar.
+  await tile.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const before = (await tile.boundingBox())!;
   await page.mouse.move(before.x + before.width - 3, before.y + before.height - 3);
   await page.mouse.down();
@@ -2164,10 +2165,47 @@ test('the list comes from the cache before the hub answers', async ({ page }) =>
   await chooseView(page, 'List');
   await expect(page.locator('button.row').first()).toBeVisible();
   console.log(`first list after reload, the hub held: ${Date.now() - started} ms`);
-  await expect(page.locator('.banner')).toContainText('last known list');
+  // Said in the status bar; the view keeps its place.
+  await expect(statusField(page, 'hub')).toContainText('from cache');
+  await statusField(page, 'hub').getByRole('button').click();
+  await expect(statusField(page, 'hub')).toContainText('last known list');
+  await page.keyboard.press('Escape');
   expect(answered).toBe(0);
   release();
   await page.unroute('**/api/**');
+});
+
+test('the detail in the inbox ends above the status bar', async ({ page }) => {
+  await pair(page);
+  await chooseView(page, 'Inbox');
+  await expect(page.locator('aside.detail')).toBeVisible();
+  const room = await page.evaluate(() => {
+    const main = document.querySelector('.kit-shell-main')!;
+    const height = main.clientHeight - parseFloat(getComputedStyle(main).paddingTop);
+    return height - document.querySelector('aside.detail')!.getBoundingClientRect().height;
+  });
+  expect(room).toBeGreaterThanOrEqual(0);
+});
+
+test('folders that could not be read stay a banner over the view, told aloud, with a button that reads again', async ({ page }) => {
+  let broken = true;
+  await page.route('**/api/tasks/snapshot**', async (route) => {
+    const response = await route.fetch().catch(() => null);
+    if (response === null) return;
+    if (!broken || response.status() !== 200) return route.fulfill({ response }).catch(() => undefined);
+    await route.fulfill({ response, json: { ...(await response.json()), incomplete: ['ROADMAP/tasks'] } }).catch(() => undefined);
+  });
+  await pair(page);
+  const banner = page.locator('.banner');
+  await expect(banner.getByRole('alert')).toHaveText('Some folders could not be read: the picture may be incomplete.');
+  await expectAccessible(page, 'the page with folders that could not be read');
+  const rescan = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('scan'));
+  await banner.getByRole('button', { name: 'Read the vault again' }).click();
+  await rescan;
+  broken = false;
+  await page.reload();
+  await expect(statusField(page, 'hub')).toContainText('live');
+  await expect(banner).toHaveCount(0);
 });
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -3108,7 +3146,7 @@ test('the tile does not show the finished figure of one period under the days of
   await expect(finished).toHaveText('0');
 });
 
-test('every entry of the header explains itself on hover: every menu and the connection', async ({ page }) => {
+test('every menu of the header and the connection in the status bar explain themselves on hover', async ({ page }) => {
   await pair(page);
   const tip = page.locator('#hint-tip');
   const entries = [
@@ -3116,7 +3154,7 @@ test('every entry of the header explains itself on hover: every menu and the con
     [page.getByRole('menuitem', { name: 'Project', exact: true }), /vault, the plan and the export/],
     [page.getByRole('menuitem', { name: 'Options', exact: true }), /the look and how the page behaves/],
     [page.getByRole('menuitem', { name: 'Help', exact: true }), /About this app/],
-    [page.locator('header .conn'), /gets every change of the vault at once/],
+    [statusField(page, 'hub').locator('.kit-status-field'), /gets every change of the vault at once/],
   ] as const;
   for (const [entry, words] of entries) {
     await entry.hover();
@@ -11453,12 +11491,12 @@ test('the area filter in the top bar: the same filter as the list, in every view
   await toggleOption(page, 'Area filter in the top bar');
   const inBar = bar.getByRole('button', { name: /^Areas/ });
   await expect(inBar).toBeVisible();
-  // It stands before the state of the connection.
+  // It stands before the button that ends the session.
   expect(
     await bar.evaluate((el) => {
       const filter = el.querySelector('.multi');
-      const conn = el.querySelector('.conn');
-      return filter !== null && conn !== null && (filter.compareDocumentPosition(conn) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      const end = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Sign out');
+      return filter !== null && end !== undefined && (filter.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     }),
   ).toBe(true);
   const total = await page.locator('.list .rows button.row').count();

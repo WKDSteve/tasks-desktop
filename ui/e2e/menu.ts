@@ -38,6 +38,9 @@ export const railItem = (page: Page, area: Area): Locator => page.locator(`[data
 /** The strip of the tabs of the area shown. */
 export const viewTabs = (page: Page): Locator => page.getByRole('tablist');
 
+/** A field of the status bar (`vault`, `hub`, `claims`, ...), with its popover while that is open. */
+export const statusField = (page: Page, id: string): Locator => page.locator(`footer [data-status="${id}"]`);
+
 /** The tab of a view in the strip. */
 export const viewTab = (page: Page, name: string | string[]): Locator => viewTabs(page).getByRole('tab', { name: oneOf(name) });
 

@@ -1833,7 +1833,9 @@
     min-height: 0;
     /* A tall form must not stretch the row of the page it stands in (the board's columns would grow with it). */
     align-self: start;
-    max-height: calc(100vh - 5rem);
+    /* Less the bar, the tabs, the padding of the page and the status bar: the whole detail is in sight where it stands
+       in the page (the inbox, a window of its own). */
+    max-height: calc(100vh - 8.5rem);
   }
   .detail-body {
     flex: 1 1 auto;

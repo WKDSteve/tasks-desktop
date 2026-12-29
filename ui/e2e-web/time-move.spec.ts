@@ -42,6 +42,8 @@ test('a calendar entry is dragged, made longer, moved to the next day, and Undo 
   const entry = grid.locator(`.entry[data-time-entry="lib.nvim/${day()}#1"]`);
   await expect(entry).toBeVisible({ timeout: 30_000 });
   await grid.locator('.scroll').evaluate((el) => (el.scrollTop = 8 * 48));
+  // the pointer goes by position: the entry in the middle of the page, not under the status bar
+  await entry.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   // the day file can show a write before its answer is back; until then the entry takes no drag and no key (not
   // `movable`, `app.locked`): each step waits for the write before it to be done
   const ready = () => expect(entry).toHaveClass(/\bmovable\b/, { timeout: 15_000 });

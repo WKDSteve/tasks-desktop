@@ -32,7 +32,7 @@ test('without the picker the vault is read through the input, shown read only, a
   await expect(page.getByText(/Used before|Zuletzt genutzt/)).toHaveCount(0);
   await chooseByInput(page);
   await expect(page.getByText('Eta tests').first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole('status').filter({ hasText: /Read only|Nur lesen/ })).toBeVisible();
+  await expect(page.locator('footer [data-status="readonly"]')).toBeVisible();
 
   // The controls that change a task are locked, and what cannot be locked says why at once.
   await closeFloat(page);

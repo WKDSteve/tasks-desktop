@@ -5,7 +5,7 @@
   import { logo } from './lib/logo';
   import { matches } from 'appkit-ui/keymap';
   import { areaKeyOf, chordOf, keymap, pressOf } from './lib/keymap';
-  import { ago, hasKey, loadViewWords, translate, type Key } from './lib/i18n';
+  import { hasKey, loadViewWords, translate, type Key } from './lib/i18n';
   import Today from './views/Today.svelte';
   import { floating } from './lib/floating';
   import ConflictsButton from './views/ConflictsButton.svelte';
@@ -44,7 +44,7 @@
   import { viewFacts, VIEW_GROUPS } from './lib/viewTabMenu';
   import { MARKER_PROBLEM } from './lib/marker';
   import HubNotice from './views/HubNotice.svelte';
-  import VaultSyncNotice from './views/VaultSyncNotice.svelte';
+  import PageStatus from './views/PageStatus.svelte';
   import Toast from './views/Toast.svelte';
   import Lazy from './views/Lazy.svelte';
   import { OPTION_SECTIONS, type OptionSection } from './lib/optionSections';
@@ -369,13 +369,6 @@
     const code = app.problem ?? '';
     return hasKey(app.lang, `setup.${code}.title`) ? code : 'unknown';
   });
-
-  const age = $derived(app.cachedAt === null ? '' : ago(app.lang, Date.now() - app.cachedAt));
-
-  /** What the bar says of the connection: the list from the cache, a stream the hub refused (too many windows), or the stream. */
-  const connState = $derived(
-    app.cachedAt !== null ? 'cached' : app.streamsFull && app.connection !== 'live' ? 'full' : app.connection,
-  );
 
   /** The name of a view in its tab. */
   const viewLabel = (id: string): string => (id === 'views' ? t('menu.saved_views') : id === 'lookup' ? t('menu.lookup') : t(`nav.${id}` as Key));
@@ -884,11 +877,6 @@
       <!-- A trial: the areas of the filter, for whatever view is shown (the same filter the list has). -->
       <AreaFilter {app} hint={t('hint.ui.bar.areas')} />
     {/if}
-    {#if app.phase === 'ready'}
-      <span class="conn conn-{app.connection}" class:conn-full={connState === 'full'} role="status" data-hint={t(`hint.ui.conn.${connState}` as Key)}>
-        {t(`conn.${connState}` as Key)}
-      </span>
-    {/if}
     {#if app.phase === 'ready' && app.mode !== 'web'}
       <!-- In every view: the bar is the same in all of them. The hub ends the session and its streams; the page then
            shows the pairing state. -->
@@ -901,7 +889,11 @@
   {#if strip}<AreaTabs {app} {...strip} {panel} lateHint={(group) => groupHint(app.lang, group)} />{/if}
 {/snippet}
 
-<Shell {shell} {t} rail={railItems} {bar} {tabs}>
+{#snippet status()}
+  {#if app.phase === 'ready'}<PageStatus {app} />{/if}
+{/snippet}
+
+<Shell {shell} {t} rail={railItems} {bar} {tabs} {status}>
   <div class="view" id={panel} role={strip ? 'tabpanel' : undefined} aria-labelledby={strip && hasTab ? tabId(panel, strip.current) : undefined} aria-label={strip && !hasTab ? t('peek.label') : undefined} bind:this={mainArea}>
     <!-- The data is somebody else's text: one task that breaks a view must
          not take the whole page with it. -->
@@ -938,13 +930,9 @@
           <Lazy {app} words={false} load={() => import('./views/SetupCard.svelte')} />
         </section>
       {:else}
-        {#if app.readOnly}
-          <p class="banner" role="status">{t('web.readonly.banner')}</p>
-        {/if}
+        <!-- Over the view stands only what the person has to act on; states that last are in the status bar (PageStatus). -->
         <HubNotice {app} />
         <Lazy {app} when={app.hasChapterDrafts} load={() => import('./views/ChapterDraftsLeft.svelte')} />
-        <VaultSyncNotice {app} />
-        <Lazy {app} when={(app.snapshot?.sync_conflicts?.length ?? 0) > 0} load={() => import('./views/ConflictNotice.svelte')} />
         {#if !__WEB_PAGE__}
           {#await import('./views/PhoneViewNotice.svelte') then { default: PhoneViewNotice }}<PhoneViewNotice {app} />{:catch}<!-- not loaded: said next time -->{/await}
         {/if}
@@ -952,14 +940,11 @@
           <!-- comes after the start, as a chunk of its own; without it the page is whole -->
           {#await import('./views/MilestoneReached.svelte') then { default: MilestoneReached }}<MilestoneReached {app} />{:catch}<!-- not loaded: no congratulation -->{/await}
         {/if}
-        {#if app.cachedAt !== null}
-          <p class="banner">{t('state.stale', { age })}</p>
-        {:else if app.claimsFresh.old}
-          <!-- No live region: its age changes with the clock. -->
-          <p class="banner" data-testid="claims-old">{app.claimsFresh.text(app.lang)}</p>
-        {/if}
         {#if (app.snapshot?.incomplete.length ?? 0) > 0}
-          <p class="banner" role="alert">{t('data.incomplete')}</p>
+          <div class="banner">
+            <span role="alert">{t('data.incomplete')}</span>
+            <button type="button" onclick={() => app.focused()}>{t('menu.rescan')}</button>
+          </div>
         {/if}
         <h1 class="sr-only">
           <!-- Every view is named as its tab, an inner tab with its family. -->
@@ -1222,19 +1207,6 @@
   .spacer {
     flex: 1;
   }
-  .conn {
-    font-size: 0.8rem;
-    color: var(--muted);
-  }
-  .conn-live {
-    color: var(--ok);
-  }
-  .conn-offline {
-    color: var(--bad);
-  }
-  .conn-full {
-    color: var(--warn);
-  }
   /* Positioned, so what is absolute in a view without a box of its own (the hidden labels, .sr-only) scrolls and is
      clipped with it: else it hangs on the page, and a long view (the finished tasks) makes the window scroll too. */
   :global(.kit-shell-main) {
@@ -1281,6 +1253,9 @@
     padding: 0.4rem 0.75rem;
     margin: 0 0 1rem;
     color: var(--warn);
+  }
+  .banner button {
+    margin-inline-start: 0.5rem;
   }
   pre {
     background: var(--surface-2);

@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
+import { statusField } from './menu';
 
 test.use({ locale: 'en-US' });
 
@@ -22,7 +23,7 @@ for (const { name, key, select } of DIALOGS) {
   test(`${name}: asked for again right after closing, it opens and stays open`, async ({ page }) => {
     await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
     await page.goto('/#view=list');
-    await expect(page.locator('header .conn')).toBeVisible();
+    await expect(statusField(page, 'hub')).toBeVisible();
     await expect(page.locator('button.row').first()).toBeVisible();
     if (select) await page.keyboard.press('j');
     const press = `${key.ctrlKey ? 'Control+' : ''}${key.key}`;
@@ -57,7 +58,7 @@ for (const { name, key, select } of DIALOGS) {
 test('a dialog closed by a key after it was reopened at once still tells the page', async ({ page }) => {
   await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
   await page.goto('/#view=list');
-  await expect(page.locator('header .conn')).toBeVisible();
+  await expect(statusField(page, 'hub')).toBeVisible();
   await page.keyboard.press('c');
   const dialog = page.locator('dialog[open]');
   await expect(dialog).toHaveCount(1);

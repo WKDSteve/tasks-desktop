@@ -1,5 +1,6 @@
 import { expectAccessible, watchViolations } from './a11y';
 import { expect, test } from './fixtures';
+import { statusField } from './menu';
 import { prepareVault } from './hub';
 import { endOwn, linkOf, startOwn } from './own-hub';
 import { freePort } from 'appkit-web/e2e-node';
@@ -34,7 +35,11 @@ test('a page whose hub ends says so and keeps what was typed; a new hub takes th
     await endOwn(hub);
     await expect(notice).toContainText('The hub is not running any more', { timeout: 30_000 });
     await expect(notice).toContainText('tasks-desktop start --open');
-    await expect(notice).toHaveAttribute('role', 'status');
+    // Told aloud, with a button to go on, and the field of the hub in the status bar is an error at the same time.
+    await expect(notice.getByRole('status')).toContainText('The hub is not running any more');
+    await expect(notice.getByRole('button', { name: 'Copy the command' })).toBeVisible();
+    await expect(statusField(page, 'hub')).toContainText('hub not reachable');
+    await expect(statusField(page, 'hub').locator('.kit-status-tone')).toHaveClass(/error/);
     // No toast in a loop, the page is not emptied, and what was typed stands.
     await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0);
     await expect(capture.getByLabel('Title')).toHaveValue('Typed before the hub ended');
@@ -44,6 +49,7 @@ test('a page whose hub ends says so and keeps what was typed; a new hub takes th
     hub = await startOwn(config, port);
     await expect(notice).toContainText('The hub was started anew', { timeout: 30_000 });
     await expect(notice).toContainText('tasks-desktop link');
+    await expect(statusField(page, 'hub')).toContainText('hub restarted');
     await expect(page.getByRole('menubar')).toBeVisible();
     await expect(capture.getByLabel('Title')).toHaveValue('Typed before the hub ended');
     await expectAccessible(page, 'the page that waits for the link of a new hub');

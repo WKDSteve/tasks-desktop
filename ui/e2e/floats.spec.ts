@@ -9,7 +9,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
-import { expectOrder, goTo, setOrder, viewTab } from './menu';
+import { expectOrder, goTo, setOrder, viewTab, statusField } from './menu';
 import { setVaultPref } from './vault-prefs';
 
 test.use({ locale: 'en-US' });
@@ -197,7 +197,7 @@ test('a new tab takes the session of an open tab that answers late', async ({ pa
   test.slow();
   await pair(page);
   // Only a tab with an open stream answers.
-  await expect(page.locator('header .conn')).toHaveText('live', { timeout: 60_000 });
+  await expect(statusField(page, 'hub').locator('.kit-status-text')).toHaveText('live', { timeout: 60_000 });
   const tab = await context.newPage();
   // A busy machine: the open tab answers long after the new tab stopped waiting and offered to pair. Only the new tab
   // is waited for: when the block ends says nothing, and a loaded machine can take very long to report it.
@@ -371,7 +371,7 @@ test('eight windows of one tab are all live on one stream, and the next one take
   });
   const problems = await pair(page);
   await showList(page);
-  const conn = (p: Page): Locator => p.locator('header .conn');
+  const conn = (p: Page): Locator => statusField(p, 'hub').locator('.kit-status-text');
   await expect(conn(page)).toHaveText('live', { timeout: WRITE_BUDGET });
   const windows: Page[] = [];
   const ids = ['lib.nvim/alpha', 'lib.nvim/beta', 'lib.nvim/gamma', 'lib.nvim/delta'];
@@ -397,7 +397,7 @@ test('a browser that cannot share the stream: the fifth window of one tab gets n
   });
   const problems = await pair(page);
   await showList(page);
-  const conn = (p: Page): Locator => p.locator('header .conn');
+  const conn = (p: Page): Locator => statusField(p, 'hub').locator('.kit-status-text');
   await expect(conn(page)).toHaveText('live', { timeout: WRITE_BUDGET });
   // The detached windows share the session of the tab, and the hub gives one session four event streams.
   const windows: Page[] = [];
@@ -410,7 +410,7 @@ test('a browser that cannot share the stream: the fifth window of one tab gets n
   for (const win of windows.slice(0, 3)) await expect(conn(win)).toHaveText('live', { timeout: WRITE_BUDGET });
   const fifth = windows[3] as Page;
   await expect(conn(fifth)).toHaveText('not live: too many windows', { timeout: WRITE_BUDGET });
-  await expect(conn(fifth)).toHaveAttribute('data-hint', /at most four live connections/);
+  await expect(statusField(fifth, 'hub').locator('.kit-status-field')).toHaveAttribute('data-hint', /at most four live connections/);
   await expectAccessible(fifth, 'the bar of a window the hub gave no stream');
   for (const win of windows) await win.close();
   // The other windows let go of theirs: this tab still has its own.

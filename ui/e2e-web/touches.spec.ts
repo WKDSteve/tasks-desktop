@@ -73,7 +73,7 @@ test('without the picker the page shows what a task plays into and locks the fie
     await page.getByRole('button', { name: /Choose folder|Ordner wählen/ }).click();
     await (await chooser).setFiles(root);
     await expect(page.getByText('Web touch direct').first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole('status').filter({ hasText: /Read only|Nur lesen/ })).toBeVisible();
+    await expect(page.locator('footer [data-status="readonly"]')).toBeVisible();
 
     const detail = await showTask(page);
     await expect(detail.locator('dd[data-field="touches"]')).toHaveText('Web touch target');

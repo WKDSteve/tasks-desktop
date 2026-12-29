@@ -63,7 +63,7 @@ test('the menu lists the vaults used before, marks the one read, and one click s
   await expect(page.locator('button.row').first()).toBeVisible();
 
   await projectMenu(page);
-  await expect(page.getByText(`Vault: ${B}`)).toBeVisible();
+  await expect(page.getByRole('menu', { name: 'Project' }).getByText(`Vault: ${B}`)).toBeVisible();
   await expect(page).toHaveTitle(`Tasks - ${B}`);
   await expect(page.getByRole('menuitemradio', { name: B, exact: true })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByRole('menuitemradio', { name: A, exact: true })).toHaveAttribute('aria-checked', 'false');

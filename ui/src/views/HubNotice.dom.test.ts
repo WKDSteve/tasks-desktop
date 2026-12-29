@@ -105,6 +105,21 @@ describe('a page whose hub is gone', () => {
     expect(m.hub.token).toBe('t');
   });
 
+  it('copies the command that goes on: to start the hub, or to get the link of a new one', async () => {
+    const m = await page();
+    const copied = vi.spyOn(m.app, 'copyText').mockResolvedValue(true);
+    expect(document.querySelector('button')).toBeNull();
+    m.app.hubState = 'gone';
+    await settle();
+    document.querySelector('button')!.click();
+    m.app.hubState = 'replaced';
+    await settle();
+    document.querySelector('button')!.click();
+    await settle();
+    expect(copied.mock.calls).toEqual([['tasks-desktop start --open'], ['tasks-desktop link']]);
+    expect(m.app.toast?.kind).toBe('ok');
+  });
+
   it('names typed chapters and an entry of a checklist as not saved too', async () => {
     const m = await page();
     m.app.drafts = {};

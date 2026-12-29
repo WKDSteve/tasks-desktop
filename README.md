@@ -155,7 +155,7 @@ Which browser does what (the page checks the browser itself and says so on the f
 | Browser | Folder | Reading | Writing | Remembers the folder | Sees changes on disk | Other calendars |
 | --- | --- | --- | --- | --- | --- | --- |
 | Chrome, Edge (Baseline widely available) | picker (`showDirectoryPicker`) | yes | yes | yes, "Allow access" after a restart | yes, on focus and every 30 s | an `.ics` file, chosen once |
-| Firefox, Safari (Baseline widely available) | folder input (`webkitdirectory`) | yes | **no**: the page is a view, a banner says so, a change is refused with the reason | no, choose the folder at every start | no, choose the folder again | no |
+| Firefox, Safari (Baseline widely available) | folder input (`webkitdirectory`) | yes | **no**: the page is a view, the status bar says so, a change is refused with the reason | no, choose the folder at every start | no, choose the folder again | no |
 | any other | none | no, the page names Chrome and Edge | no | no | no | no |
 
 The oldest browser is the one of Baseline "widely available" (`.mwgrc`, `browserslist` in `ui/package.json`; today Chrome and
@@ -1056,8 +1056,8 @@ ten minutes.
 
 **What an open page does then.** "A page" is a connection, not a tab: a browser that puts a background tab to sleep
 (the memory saver of Chrome, sleeping tabs of Edge) closes it, so a hub can end while its tab is still there. The page
-notices (its event stream broke and `hello` does not answer) and says so in a quiet line above the view, with the way
-to start the hub again (`tasks-desktop` in the Start menu, or `tasks-hub start --open`); a page in a browser cannot start a
+notices (its event stream broke and `hello` does not answer) and says so in a quiet line above the view (and the hub's field in the status bar turns red), with the way
+to start the hub again and a button that copies the command (`tasks-desktop` in the Start menu, or `tasks-hub start --open`); a page in a browser cannot start a
 program itself. The list, the open task and what you typed stay where they are, and what is not saved is named as not
 saved. When a hub answers again:
 
@@ -1069,6 +1069,14 @@ saved. When a hub answers again:
 
 A session that the hub of the page itself refuses (it was ended there) still empties the page and asks to pair.
 
+### The status bar
+
+The line at the bottom of the page holds the states that last, so that none of them pushes the view down: the vault, the
+connection to the hub (or that the list comes from the cache, and how old it is) and, only while there is something to
+say, that this browser cannot write, how far the vault is behind its server, the conflict copies of a sync service and
+claims of other machines that are old. A field that opens says the whole sentence and what to do. A banner over the view
+is left for what needs you: the hub ended or was started anew, or folders of the vault could not be read.
+
 ### The vault follows its server
 
 A vault that is a git repository with a remote `origin` gets the commits of other machines only when somebody pulls
@@ -1079,8 +1087,8 @@ it (same author, date and message, signed when they were or when `commit.gpgsign
 reflog); one that has landed already, apart from the generated files, is left out. What arrives is on the page a moment
 later, without a restart.
 
-It moves nothing, and a notice above the view says **how many commits** the vault is behind, **why** the hub leaves it
-there and **when** the server answered last, while
+It moves nothing, and the status bar says **how many commits** the vault is behind; a click on that field says **why**
+the hub leaves it there and **when** the server answered last, while
 
 - a file of the vault is changed, or new and not committed (ignored files do not count),
 - commits made here do not go upon those of the server cleanly: a conflict, a merge among them, or a commit that cannot
