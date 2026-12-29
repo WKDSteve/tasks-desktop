@@ -1,9 +1,10 @@
--- The menu bar and the tabs in a narrow and in a wide window, against the hub of the example vault (the app `levels-hub`
+-- The menu bar and the tabs in a narrow window, against the hub of the example vault (the app `levels-hub`
 -- of .testing.lua), step by step:
 --   testing sheets step menu-narrow --headed
 -- A menu and the popup of the rare views lie inside the window, and nothing pushes the page aside. The steps go by the
 -- ids of the menus and the attributes of the kit, not by words: the page speaks the language of the browser. The same in
--- Playwright with axe is ui/e2e/view-menu.spec.ts. The impression in the window of the installed hub stays in the hand
+-- Playwright, also in a wide window, is ui/e2e/view-menu.spec.ts. One size only: the link of the hub pairs once, and a
+-- second size opened the page of a browser that is not paired. The impression in the window of the installed hub stays in the hand
 -- run tasks-desktop/abnahme-runde-tasks-desktop-ansichten-und-bedienung-im.
 
 local TRIGGER = "button.mb-trigger[data-for=project]"
@@ -25,16 +26,16 @@ return {
   id = "tasks.menu-narrow",
   feature = "tasks.menu-bar",
   task = "tasks-desktop/abnahme-runde-tasks-desktop-ansichten-und-bedienung-im",
-  title = "tasks-desktop: a menu of the bar and the popup beside the tabs stay inside a narrow and a wide window",
+  title = "tasks-desktop: a menu of the bar and the popup beside the tabs stay inside a narrow window",
   engine = "browser",
   app = "levels-hub",
-  sizes = { { cols = 380, rows = 760 }, { cols = 1280, rows = 800 } },
+  sizes = { { cols = 380, rows = 760 } },
   steps = {
     { open = "${link}&view=list", note = "the link of the hub, straight to the list" },
     {
-      wait = "document.querySelector('" .. TRIGGER .. "') !== null",
+      wait = "document.querySelector('" .. MORE .. " > button') !== null",
       timeout = 20000,
-      note = "paired: the menu bar is there",
+      note = "paired: the tabs are there (the menu bar is, paired or not)",
     },
     { expect = NO_SIDE_SCROLL, note = "the frame itself does not push the page aside" },
     { click = TRIGGER, note = "the menu Project" },
@@ -55,6 +56,5 @@ return {
   },
   judge = {
     "narrow: long labels wrap, nothing is cut off, and the areas and the tabs stay in reach",
-    "wide: the menu and the popup stand under what opened them",
   },
 }

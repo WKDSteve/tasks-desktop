@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
@@ -105,6 +105,24 @@ test('More in a window of 375 px: the popup stays inside the window and an entry
   await expect(viewTab(page, 'Repos')).toHaveAttribute('aria-selected', 'true');
   await expectAccessible(page, 'the frame in a narrow window');
   expect(problems).toEqual([]);
+});
+
+test('a wide window: the menu Project and the popup of More stand under what opened them, inside the window', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await pair(page, '/#view=list');
+  const under = async (opener: Locator, popup: Locator): Promise<void> => {
+    await opener.click();
+    await expect(popup).toBeVisible();
+    const [from, to] = [(await opener.boundingBox())!, (await popup.boundingBox())!];
+    expect(to.y).toBeGreaterThanOrEqual(from.y + from.height - 1);
+    expect(to.x).toBeGreaterThanOrEqual(0);
+    expect(to.x + to.width).toBeLessThanOrEqual(1280);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(popup).toBeHidden();
+  };
+  await under(page.locator('button.mb-trigger[data-for="project"]'), page.locator('[role="menu"][data-menu="project"]'));
+  await under(moreViews(page), page.locator('[data-pop="more-views"] ul'));
 });
 
 test('g 1 to g 7 go to the areas, each on the view left there last', async ({ page }) => {

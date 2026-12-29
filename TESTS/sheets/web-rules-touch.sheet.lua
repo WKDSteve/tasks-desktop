@@ -15,6 +15,7 @@ local function small_controls(limit)
   return "(() => { let n = 0; const sel = 'button, [role=button], select, summary, input[type=checkbox], input[type=radio], a[href]';"
     .. " for (const el of document.querySelectorAll(sel)) {"
     .. " if (el.closest('[inert], [hidden], .sr-only, .sr')) continue;"
+    .. " if (el.matches('.kit-shell-skip:not(:focus)')) continue;"
     .. " const s = getComputedStyle(el); if (s.visibility === 'hidden' || s.display === 'none') continue;"
     .. " if (el.matches('.link') || (el.tagName === 'A' && s.display === 'inline')) continue;"
     .. " let r = el.getBoundingClientRect();"
