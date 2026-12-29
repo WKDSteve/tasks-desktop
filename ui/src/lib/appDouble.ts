@@ -248,6 +248,8 @@ export class FakeHub {
   /** The calendars of other programs; null: the hub could not say. A name `FAILS` is refused as the hub would. */
   calendarsDoc: CalendarsState | null = { keyring: true, reader: true, sources: [] };
   calendarOrders: CalendarOrder[] = [];
+  /** Names that are refused, each with its code (the web variant's refusals). */
+  calendarRefusals: Record<string, string> = {};
   calendars = async (): Promise<CalendarsState | null> => this.calendarsDoc;
   setCalendars = async (order: CalendarOrder): Promise<CalendarsState> => {
     this.calendarOrders.push(order);
@@ -255,9 +257,10 @@ export class FakeHub {
     if ('remove' in order) this.calendarsDoc = { ...before, sources: before.sources.filter((s) => s.id !== order.remove) };
     else if ('set' in order) this.calendarsDoc = { ...before, sources: before.sources.map((s) => (s.id === order.set ? { ...s, icon: order.icon } : s)) };
     else {
+      if (Object.hasOwn(this.calendarRefusals, order.name)) throw new ApiError(400, this.calendarRefusals[order.name] as string, 'said by the hub');
       if (order.name === 'FAILS') throw new ApiError(400, 'bad_request', 'a vault has 8 calendar sources at most');
       const id = String(this.calendarOrders.length).padStart(16, '0');
-      const place = 'path' in order ? { kind: 'file' as const, path: order.path, hint: null } : { kind: 'link' as const, path: null, hint: 'calendar.example.org …abc123' };
+      const place = 'pick' in order ? { kind: 'file' as const, path: 'chosen.ics', hint: null } : 'path' in order ? { kind: 'file' as const, path: order.path, hint: null } : { kind: 'link' as const, path: null, hint: 'calendar.example.org …abc123' };
       this.calendarsDoc = { ...before, sources: [...before.sources, { id, name: order.name, ...place, readAt: null, error: null, icon: order.icon }] };
     }
     return this.calendarsDoc;

@@ -2787,9 +2787,12 @@ export class App {
     return this.env.hub.setTimeFeed(order, calendar);
   }
 
-  /** The hub can show calendars of other programs (a file, a link): the engine reads them, and there is a hub. */
+  /**
+   * Calendars of other programs can be shown: the engine reads them, and there is a hub (a file, a link) or a browser
+   * that keeps a chosen file (`calendar_files`, the web variant).
+   */
   get canCalendars(): boolean {
-    return this.can('time_read_ics') && this.machineActions;
+    return this.can('time_read_ics') && (this.machineActions || this.can('calendar_files'));
   }
   /** The calendars this PC has for the vault; null: the hub could not say. */
   calendars(): Promise<CalendarsState | null> {

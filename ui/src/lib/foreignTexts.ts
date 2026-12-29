@@ -81,6 +81,20 @@ const EN = {
   'foreign.take.failed': 'Your entries of this day could not be read, so it is not known whether this event is one already. Close this and try again.',
   'foreign.details.link': 'Open the event',
   'foreign.details.link.hint': 'Opens {host} in the browser.',
+  'foreign.manage.hint.pick': 'Choose an .ics file, for example one exported from Outlook, and take one away again.',
+  'foreign.again.hint.pick': 'Reads the files now, and asks the browser for them again if it wants to be asked. By itself the page looks every 5 minutes. For newer events export the file again under the same name.',
+  'foreign.file_of': 'file of {at}',
+  'foreign.file_of_days': 'file of {at}, {n} days old',
+  'foreign.access': '{name}: the browser wants to be asked for the file again. Press "Read again" and allow it.',
+  'foreign.sources.info.pick': 'Calendars of other programs, shown beside your entries in this browser and for this folder only. The browser remembers the file you chose; it is read while the page is open, and nothing of it is written into the vault. The page asks no network, so a published link cannot be added here: export the calendar as an .ics file, and again when it should be up to date.',
+  'foreign.sources.remove.hint.pick': 'This browser forgets the file. The file itself stays as it is.',
+  'foreign.add.pick': 'Choose the file …',
+  'foreign.add.pick.hint': 'Opens the choice of an .ics file. A file inside the open folder is not taken: the events would go into the vault with it.',
+  'foreign.refused.in_vault': 'This file is inside the open folder. Export the calendar to another place, so that the events of another program do not go into the vault.',
+  'foreign.refused.place_unknown': 'The browser could not say whether this file is inside the open folder, so it was not taken.',
+  'foreign.refused.not_ics': 'This is no .ics file.',
+  'foreign.refused.too_many': 'There are 8 calendars already. Remove one first.',
+  'foreign.refused.no_picker': 'The browser did not open the choice of a file. Press the button again.',
 } as const;
 
 const DE: Record<keyof typeof EN, string> = {
@@ -158,6 +172,20 @@ const DE: Record<keyof typeof EN, string> = {
   'foreign.take.failed': 'Deine Einträge dieses Tages ließen sich nicht lesen, darum ist nicht klar, ob dieser Termin schon einer ist. Schließe das und versuche es noch einmal.',
   'foreign.details.link': 'Termin öffnen',
   'foreign.details.link.hint': 'Öffnet {host} im Browser.',
+  'foreign.manage.hint.pick': 'Eine .ics-Datei wählen, etwa einen Export aus Outlook, und wieder entfernen.',
+  'foreign.again.hint.pick': 'Liest die Dateien jetzt und fragt den Browser wieder nach ihnen, wenn er gefragt werden will. Von selbst sieht die Seite alle 5 Minuten nach. Für neuere Termine exportiere die Datei noch einmal unter demselben Namen.',
+  'foreign.file_of': 'Datei vom {at}',
+  'foreign.file_of_days': 'Datei vom {at}, {n} Tage alt',
+  'foreign.access': '{name}: Der Browser will für die Datei noch einmal gefragt werden. Drücke „Neu lesen“ und erlaube es.',
+  'foreign.sources.info.pick': 'Kalender anderer Programme, nur in diesem Browser und nur für diesen Ordner neben deinen Einträgen gezeigt. Der Browser merkt sich die gewählte Datei; sie wird gelesen, solange die Seite offen ist, und nichts davon kommt in den Vault. Die Seite fragt kein Netz, darum geht hier kein veröffentlichter Link: Exportiere den Kalender als .ics-Datei, und noch einmal, wenn er aktuell sein soll.',
+  'foreign.sources.remove.hint.pick': 'Dieser Browser vergisst die Datei. Die Datei selbst bleibt, wie sie ist.',
+  'foreign.add.pick': 'Datei wählen …',
+  'foreign.add.pick.hint': 'Öffnet die Auswahl einer .ics-Datei. Eine Datei im geöffneten Ordner wird nicht genommen: Mit ihr kämen die Termine in den Vault.',
+  'foreign.refused.in_vault': 'Diese Datei liegt im geöffneten Ordner. Exportiere den Kalender an einen anderen Ort, damit die Termine eines anderen Programms nicht in den Vault kommen.',
+  'foreign.refused.place_unknown': 'Der Browser konnte nicht sagen, ob diese Datei im geöffneten Ordner liegt, darum wurde sie nicht genommen.',
+  'foreign.refused.not_ics': 'Das ist keine .ics-Datei.',
+  'foreign.refused.too_many': 'Es sind schon 8 Kalender. Entferne erst einen.',
+  'foreign.refused.no_picker': 'Der Browser hat die Auswahl der Datei nicht geöffnet. Drücke den Knopf noch einmal.',
 };
 
 export type ForeignKey = keyof typeof EN;

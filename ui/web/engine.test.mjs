@@ -146,6 +146,14 @@ const WORK_ORDER_CASES = [
   ['work_order', JSON.stringify({ area: 'lib.nvim', actor: 'none' })],
 ];
 
+/** Calendars of other programs (`time_read_ics`), the engine's own examples of the pinned commit, a window and none. */
+function icsCases() {
+  const lock = readLock();
+  const files = [...gitFiles(checkout('TASKS_ENGINE_DIR', 'tasks.nvim'), lock.commit, ['TESTS/fixtures/ics/'])];
+  assert.ok(files.length >= 3, `the engine has examples: ${files.length}`);
+  return files.flatMap(([, content]) => [{}, { from: '2026-07-01', to: '2026-12-31', tz: 'Europe/Vienna' }].map((more) => ['time_read_ics', JSON.stringify({ text: Buffer.from(content).toString('utf8'), ...more })]));
+}
+
 const mask = (text) =>
   text.trim().replace(/"generated_at":"[^"]*"/g, '"generated_at":"*"').replace(/"time":"\d\d:\d\d"/g, '"time":"*"').replace(/"engine":\{[^}]*\}/g, '"engine":{*}');
 
@@ -272,6 +280,18 @@ test('the edge cases of a real vault answer as nvim does, for every read method 
     for (const method of BY_ID) check(method, JSON.stringify({ id: item.id }));
   }
   assert.deepEqual(differs, [], 'the documents that differ from nvim');
+});
+
+test('the calendar of another program is read as nvim reads it', { skip: NEEDS_NVIM }, async (t) => {
+  const nvim = nvimCaller(t, 'ics', () => fixture);
+  const e = await engine();
+  let entries = 0;
+  for (const [method, params] of icsCases()) {
+    const web = e.call(method, `{"params":${params}}`, { root: ROOT }).text;
+    assert.equal(mask(web), mask(nvim(method, params)), `${params.slice(-80)} differs`);
+    entries += JSON.parse(web).blocks?.entries?.length ?? 0;
+  }
+  assert.ok(entries > 5, `the examples hold events: ${entries}`);
 });
 
 test('an unknown method is a tasks.error, not a throw', async () => {

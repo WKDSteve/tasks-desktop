@@ -56,8 +56,8 @@ const TWO: ForeignSource[] = [
   reading('b2', 'Club', [event('b2', 'run', { start: '18:00', end: '19:00' })]),
 ];
 
-async function show(View: typeof CalendarView | typeof WorktimeView = CalendarView, sources = TWO, caps = CAPS, before?: (m: Made) => void): Promise<{ m: Made; root: HTMLElement }> {
-  const m = make({ token: 't', now: NOW });
+async function show(View: typeof CalendarView | typeof WorktimeView = CalendarView, sources = TWO, caps = CAPS, before?: (m: Made) => void, mode?: 'web'): Promise<{ m: Made; root: HTMLElement }> {
+  const m = make({ token: 't', now: NOW, ...(mode ? { mode } : {}) });
   made = m;
   m.hub.capabilities = caps;
   m.hub.doc = snapshot([]);
@@ -489,5 +489,71 @@ describe('an event taken over as a meeting', () => {
     await click(root, '[data-foreign-event="a1/one"]');
     expect(root.querySelector('[data-foreign-meet]')).toBeNull();
     expect(m.hub.sent).toEqual([]);
+  });
+});
+
+// The web variant: no hub, a file chosen in the browser (web/calendar-files.ts).
+describe('the calendars of a page without a hub', () => {
+  const PICK = (m: Made): void => {
+    m.hub.calendarsDoc = { ...m.hub.calendarsDoc!, keyring: false, pick: true };
+  };
+  const FILE = [...CAPS, 'calendar_files'];
+  const at = (days: number): string => new Date(NOW - days * 86_400_000).toISOString();
+
+  it('are offered only where the browser can keep a file', async () => {
+    const { m, root } = await show(CalendarView, TWO, CAPS, PICK, 'web');
+    expect(m.app.canCalendars).toBe(false);
+    expect(root.querySelector('[data-foreign]')).toBeNull();
+  });
+
+  it('are added with a name and the choice of the browser, without a path or a link', async () => {
+    const { m, root } = await show(CalendarView, [], FILE, PICK, 'web');
+    await click(root, '[data-foreign-manage]');
+    expect(root.querySelector('[data-foreign-kind]')).toBeNull();
+    expect(root.querySelector('[data-foreign-field="path"]')).toBeNull();
+    expect(root.querySelector('[data-foreign-no-keyring]')).toBeNull();
+    expect(one(root, '[data-foreign-add]').textContent).toBe('Datei wählen …');
+    // without a name the choice is not opened
+    await click(root, '[data-foreign-add]');
+    expect(m.hub.calendarOrders).toEqual([]);
+    expect(one(root, '[data-foreign-problem]').textContent).toContain('1 bis 60');
+    await type(root, 'name', 'Outlook');
+    await click(root, '[data-foreign-add]');
+    expect(m.hub.calendarOrders).toEqual([{ name: 'Outlook', pick: true, icon: 'general' }]);
+    expect(one(root, '[data-foreign-source]').textContent).toContain('chosen.ics');
+  });
+
+  it('say in the language of the page why a file was not taken, and nothing when the choice was closed', async () => {
+    const { m, root } = await show(CalendarView, [], FILE, PICK, 'web');
+    m.hub.calendarRefusals = { Inside: 'in_vault', Closed: 'cancelled', Other: 'not_saved' };
+    await click(root, '[data-foreign-manage]');
+    await type(root, 'name', 'Inside');
+    await click(root, '[data-foreign-add]');
+    expect(one(root, '[data-foreign-refused]').textContent).toContain('im geöffneten Ordner');
+    await type(root, 'name', 'Closed');
+    await click(root, '[data-foreign-add]');
+    expect(root.querySelector('[data-foreign-refused]')).toBeNull();
+    expect(one<HTMLInputElement>(root, '[data-foreign-field="name"]').value).toBe('Closed');
+    await type(root, 'name', 'Other');
+    await click(root, '[data-foreign-add]');
+    expect(one(root, '[data-foreign-refused]').textContent).toBe('said by the hub');
+  });
+
+  it('show how old the file is, and mark one of a week or more', async () => {
+    const { root } = await show(CalendarView, [reading('a1', 'Outlook', [], { readAt: null, fileAt: at(1) }), reading('b2', 'Club', [], { readAt: null, fileAt: at(17) })], FILE, PICK, 'web');
+    const fresh = one(root, '[data-foreign-file-age="a1"]');
+    expect(fresh.textContent).toContain('Datei vom 19.11.2026');
+    expect(fresh.classList.contains('warn')).toBe(false);
+    const old = one(root, '[data-foreign-file-age="b2"]');
+    expect(old.textContent).toContain('17 Tage alt');
+    expect(old.classList.contains('warn')).toBe(true);
+  });
+
+  it('say that the browser wants to be asked, and "Read again" asks', async () => {
+    const { m, root } = await show(CalendarView, [reading('a1', 'Outlook', [], { readAt: null, access: true, error: 'the browser wants to be asked' })], FILE, PICK, 'web');
+    expect(one(root, '[data-foreign-access="a1"]').textContent).toContain('Neu lesen');
+    expect(root.querySelector('[data-foreign-error]')).toBeNull();
+    await click(root, '[data-foreign-again]');
+    expect(m.hub.calendarAsked.at(-1)?.refresh).toBe(true);
   });
 });

@@ -28,6 +28,7 @@ import { MARKER_PROBLEM, parseMarker } from '../lib/marker.ts';
 import { UPLOAD_DIR, type ClaimsPlace } from './vault-files.ts';
 import { validEntryId, type SourceSide } from './crossvault.ts';
 import type { OtherPromoted, OtherTarget } from './other-folders.ts';
+import { calendarChange, CalendarRefused, eventsQuery, type CalendarFiles } from './calendar-files.ts';
 
 /** How a request of `ops` ended (`VaultSession.ops`). */
 export type OpsOutcome =
@@ -94,6 +95,11 @@ export interface HubDeps {
       today: string,
     ): Promise<OtherPromoted & { label?: string }>;
   };
+  /**
+   * The calendars of other programs, as files the person chose (web/calendar-files.ts): `calendars` and
+   * `calendar_events`. Without it (a browser that cannot keep a file) the page does not offer them.
+   */
+  calendars?: Pick<CalendarFiles, 'list' | 'add' | 'setIcon' | 'remove' | 'texts'>;
   /** Today's date (YYYY-MM-DD) in the person's time zone: the day an entry made a task elsewhere is done. */
   today?(): string;
 }
@@ -1010,6 +1016,73 @@ export function createWebHub(deps: HubDeps): WebHub {
     return file;
   }
 
+  /** The sources of this folder (`hub.calendars`): only files, and none of them named by a path. */
+  async function calendars(): Promise<Response> {
+    if (!deps.calendars) return errorBody(404, 'not_available', 'this browser cannot keep a calendar file');
+    try {
+      const sources = await deps.calendars.list();
+      return respond(200, JSON.stringify({ kind: 'hub.calendars', keyring: false, reader: true, pick: true, sources }));
+    } catch {
+      return errorBody(500, 'not_read', 'the browser did not hand out what it keeps');
+    }
+  }
+
+  /** One source of `calendar_events`: its text read by the engine, or why there is none. */
+  async function calendarRow(source: Awaited<ReturnType<CalendarFiles['texts']>>[number], window: { from: string; to: string; tz: string | null }): Promise<unknown> {
+    let doc: Record<string, unknown> | null = null;
+    let error = source.error;
+    if (source.text !== null) {
+      const { from, to, tz } = window;
+      const r = await engine('time_read_ics', { text: source.text, from, to, ...(tz === null ? {} : { tz }) });
+      if (!(r instanceof Response)) doc = JSON.parse(r.text) as Record<string, unknown>;
+      else {
+        const why = ((await r.json()) as { error: { code: string; message: string } }).error;
+        // only what the engine says of the text itself is about this calendar
+        error = ['invalid_argument', 'payload_too_large'].includes(why.code) && why.message !== '' ? why.message : 'the engine could not read the calendar';
+      }
+    }
+    return {
+      id: source.id,
+      name: source.name,
+      kind: source.kind,
+      ok: error === null,
+      error,
+      access: source.access,
+      file_at: source.fileAt,
+      read_at: null,
+      blocks: doc?.['blocks'] ?? null,
+      report: doc?.['report'] ?? null,
+    };
+  }
+
+  async function calendarEvents(query: string): Promise<Response> {
+    if (!deps.calendars) return errorBody(404, 'not_available', 'this browser cannot keep a calendar file');
+    const window = eventsQuery(query);
+    if (typeof window === 'string') return errorBody(400, 'bad_query', window);
+    try {
+      const sources: unknown[] = [];
+      for (const source of await deps.calendars.texts(window.refresh)) sources.push(await calendarRow(source, window));
+      return respond(200, JSON.stringify({ kind: 'hub.calendar_events', from: window.from, to: window.to, sources }));
+    } catch {
+      return errorBody(500, 'not_read', 'the calendars could not be read');
+    }
+  }
+
+  async function changeCalendars(body: string): Promise<Response> {
+    if (!deps.calendars) return errorBody(404, 'not_available', 'this browser cannot keep a calendar file');
+    const change = calendarChange(body);
+    if (change === null) return errorBody(400, 'bad_request', 'the body is { name, pick: true, icon } or { set, icon } or { remove }');
+    try {
+      if ('remove' in change) await deps.calendars.remove(change.remove);
+      else if ('set' in change) await deps.calendars.setIcon(change.set, change.icon);
+      else await deps.calendars.add(change.add, change.icon);
+    } catch (error) {
+      if (error instanceof CalendarRefused) return errorBody(error.code === 'not_found' ? 404 : 400, error.code, error.message);
+      return errorBody(500, 'not_saved', 'the browser did not keep the calendar');
+    }
+    return calendars();
+  }
+
   const noQuery = (query: string): Response | null =>
     query === '' ? null : errorBody(400, 'bad_query', 'this route takes no query');
 
@@ -1025,7 +1098,8 @@ export function createWebHub(deps: HubDeps): WebHub {
         const told = r instanceof Response ? null : (JSON.parse(r.text) as { capabilities?: string[] }).capabilities ?? null;
         // The engine keeps the decisions of sessions, this page has no route for them yet: without the capability the
         // view is not offered.
-        const caps = told === null ? null : claimCapabilities(told.filter((c) => c !== 'decisions'), deps.claims?.() ?? 'unreadable');
+        const kept = told?.filter((c) => c !== 'decisions') ?? null;
+        const caps = kept === null ? null : claimCapabilities(deps.calendars ? [...kept, 'calendar_files'] : kept, deps.claims?.() ?? 'unreadable');
         // The engine says hello for a folder whose marker file it refuses, and refuses every other question.
         const refused = !(r instanceof Response) && Boolean(parseMarker((JSON.parse(r.text) as { marker?: unknown }).marker)?.problem);
         return respond(
@@ -1041,6 +1115,10 @@ export function createWebHub(deps: HubDeps): WebHub {
           }),
         );
       }
+      case 'calendars':
+        return noQuery(query) ?? calendars();
+      case 'calendar_events':
+        return calendarEvents(query);
       case 'snapshot': {
         const refused = noQuery(query);
         if (refused) return refused;
@@ -2004,6 +2082,8 @@ export function createWebHub(deps: HubDeps): WebHub {
         return ops(body);
       case 'promote_across':
         return promoteAcrossRoute(body);
+      case 'calendars':
+        return changeCalendars(body);
       case 'promote_allow': {
         // From the click on "Allow access" of another folder: the browser is asked for it (web variant only).
         if (!deps.otherVaults) return errorBody(404, 'not_available', 'this page reads one folder');

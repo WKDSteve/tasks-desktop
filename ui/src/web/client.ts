@@ -26,6 +26,8 @@ export interface BrowserHubOptions {
   upload?: HubDeps['upload'];
   /** The other folders used before, as targets of "Make it a task" (web/other-folders.ts). */
   otherVaults?: HubDeps['otherVaults'];
+  /** The calendars of other programs, as files the person chose (web/calendar-files.ts). */
+  calendars?: HubDeps['calendars'];
   /** Where the claims of the folder are (`VaultSession.claimsPlace`). */
   claims?: HubDeps['claims'];
   /** Today's date in the person's time zone. */
@@ -48,6 +50,7 @@ export function createBrowserHub(client: WorkerClient, opts: BrowserHubOptions):
     unreadSeries: opts.unreadSeries,
     upload: opts.upload,
     otherVaults: opts.otherVaults,
+    calendars: opts.calendars,
     claims: opts.claims,
     today: opts.today,
   });

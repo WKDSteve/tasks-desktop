@@ -2,7 +2,7 @@
 // comes from outside), only an https link is one, and what a new source has to look like. Every name is invented.
 import { describe, expect, it } from 'vitest';
 import type { TimeEntryItem } from './contract';
-import { foreignByDay, formOfEvent, meetingOfEvent, originOf, parseCalendarEvents, parseCalendars, parseHidden, safeLink, serializeHidden, sourceProblem, takenKeys, takeProblem } from './foreignCalendars';
+import { daysOld, foreignByDay, formOfEvent, meetingOfEvent, originOf, parseCalendarEvents, parseCalendars, parseHidden, safeLink, serializeHidden, sourceProblem, takenKeys, takeProblem } from './foreignCalendars';
 import { foreignLabel } from './foreignTexts';
 
 const entry = (more: Record<string, unknown> = {}) => ({ key: 'h-1:2026-03-02', date: '2026-03-02', start: '09:00', end: '10:30', type: 'work', title: 'Planning', ...more });
@@ -33,6 +33,17 @@ describe('the events of a window', () => {
     expect(parseCalendarEvents(answer([], { error: 'the file is not there', blocks: null, report: null, read_at: null }))?.sources[0]).toMatchObject({ error: 'the file is not there', readAt: null, messages: [], events: [] });
   });
 
+  it('says how old a chosen file is, and that the browser wants to be asked for it', () => {
+    const [source] = parseCalendarEvents(answer([], { file_at: '2026-02-01T08:00:00Z', read_at: null, access: true }))?.sources ?? [];
+    expect(source).toMatchObject({ fileAt: '2026-02-01T08:00:00Z', access: true });
+    expect(daysOld('2026-02-01T08:00:00Z', Date.parse('2026-02-08T07:59:00Z'))).toBe(6);
+    expect(daysOld('2026-02-01T08:00:00Z', Date.parse('2026-02-08T08:00:00Z'))).toBe(7);
+    // a file dated ahead is new; no time is no age
+    expect(daysOld('2026-02-09T08:00:00Z', Date.parse('2026-02-08T08:00:00Z'))).toBe(0);
+    expect(daysOld('soon', 0)).toBeNull();
+    expect(daysOld(null, 0)).toBeNull();
+  });
+
   it('is null for another document', () => {
     for (const doc of [null, [], {}, { kind: 'hub.calendars' }, { kind: 'hub.calendar_events' }]) expect(parseCalendarEvents(doc)).toBeNull();
   });
@@ -51,6 +62,7 @@ describe('the sources', () => {
   it('are read as the hub names them', () => {
     const doc = { kind: 'hub.calendars', keyring: true, reader: true, sources: [{ id: 'a1', name: 'Team', kind: 'link', path: null, hint: 'calendar.example.org …abc123', read_at: null, error: 'no answer', icon: 'zoom' }, { id: 'b2', name: 'Own', kind: 'file', path: '/a.ics', icon: 'https://example.com/logo.png' }, { id: 4 }] };
     expect(parseCalendars(doc)).toEqual({ keyring: true, reader: true, sources: [{ id: 'a1', name: 'Team', kind: 'link', path: null, hint: 'calendar.example.org …abc123', readAt: null, error: 'no answer', icon: 'zoom' }, { id: 'b2', name: 'Own', kind: 'file', path: '/a.ics', hint: null, readAt: null, error: null, icon: 'general' }] });
+    expect(parseCalendars({ kind: 'hub.calendars', pick: true, reader: true, sources: [] })).toEqual({ keyring: false, reader: true, pick: true, sources: [] });
     expect(parseCalendars({ kind: 'hub.calendars' })).toBeNull();
   });
 

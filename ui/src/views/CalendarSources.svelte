@@ -4,9 +4,10 @@
   import Info from 'appkit-ui/Info.svelte';
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
   import { tick } from 'svelte';
+  import { ApiError } from '../lib/api';
   import type { App } from '../lib/app.svelte';
   import { floating } from '../lib/floating';
-  import { SOURCE_ICONS, sourceProblem, type SourceIcon as Icon, type CalendarOrder, type CalendarSource, type CalendarsState } from '../lib/foreignCalendars';
+  import { nameProblem, SOURCE_ICONS, sourceProblem, type SourceIcon as Icon, type CalendarOrder, type CalendarSource, type CalendarsState } from '../lib/foreignCalendars';
   import { foreignTexts, type ForeignKey } from '../lib/foreignTexts';
   import type { Key } from '../lib/i18n';
   import SourceIcon from './SourceIcon.svelte';
@@ -48,6 +49,18 @@
     if (open) onclose();
   }
 
+  /** The refusals the page has words of its own for (web/calendar-files.ts); any other is told as the hub said it. */
+  const REFUSALS = ['in_vault', 'place_unknown', 'not_ics', 'too_many', 'no_picker'] as const;
+  function saidOf(error: unknown): string | null {
+    if (error instanceof ApiError) {
+      // the person closed the choice of the file: nothing went wrong
+      if (error.code === 'cancelled') return null;
+      const known = REFUSALS.find((code) => code === error.code);
+      if (known) return t(`foreign.refused.${known}`);
+    }
+    return error instanceof Error && error.message !== '' ? error.message : t('foreign.refused');
+  }
+
   async function tell(order: CalendarOrder): Promise<boolean> {
     busy = true;
     failed = null;
@@ -56,7 +69,7 @@
       onchanged(await app.setCalendars(order));
       return true;
     } catch (error) {
-      failed = error instanceof Error && error.message !== '' ? error.message : t('foreign.refused');
+      failed = saidOf(error);
       return false;
     } finally {
       busy = false;
@@ -68,7 +81,8 @@
     if (busy || !known) return;
     const form = event.currentTarget as HTMLFormElement;
     const place = kind === 'file' ? path : link;
-    wrong = sourceProblem(kind, name, place);
+    // a file is chosen after this, so only the name can be wrong
+    wrong = known.pick ? (nameProblem(name) ? 'name' : null) : sourceProblem(kind, name, place);
     failed = null;
     if (wrong !== null) {
       await tick();
@@ -76,7 +90,7 @@
       return;
     }
     const called = name.trim();
-    if (await tell(kind === 'file' ? { name: called, path: place.trim(), icon } : { name: called, link: place.trim(), icon })) {
+    if (await tell(known.pick ? { name: called, pick: true, icon } : kind === 'file' ? { name: called, path: place.trim(), icon } : { name: called, link: place.trim(), icon })) {
       name = '';
       path = '';
       link = '';
@@ -125,7 +139,7 @@
 >
   <div class="dialog-head">
     <h2 id="calendar-sources-title">{t('foreign.sources.title')}</h2>
-    <Info hint={t('foreign.sources.info')} label={t('hint.about', { what: t('foreign.sources.title') })} />
+    <Info hint={t(known?.pick ? 'foreign.sources.info.pick' : 'foreign.sources.info')} label={t('hint.about', { what: t('foreign.sources.title') })} />
   </div>
   {#if known === null}
     <p class="warn">{t('foreign.sources.unread')}</p>
@@ -161,7 +175,7 @@
             <button
               type="button"
               aria-label={t('foreign.sources.remove_label', { name: s.name })}
-              data-hint={t('foreign.sources.remove.hint')}
+              data-hint={t(known.pick ? 'foreign.sources.remove.hint.pick' : 'foreign.sources.remove.hint')}
               disabled={busy}
               onclick={() => void ask(s)}
               data-foreign-remove={s.id}>{t('foreign.sources.remove')}</button
@@ -193,55 +207,59 @@
         </select>
         <SourceIcon {icon} />
       </label>
-      <fieldset>
-        <legend>{t('foreign.add.kind')}</legend>
-        <label class="choice" data-hint={t('foreign.add.file.hint')}>
-          <input type="radio" name="calendar-source-kind" value="file" bind:group={kind} onchange={() => (wrong = null)} data-foreign-kind="file" />
-          <span>{t('foreign.add.file')}</span>
-        </label>
-        <label class="choice" data-hint={t(known.keyring ? 'foreign.add.link.hint' : 'foreign.add.no_keyring')}>
-          <input type="radio" name="calendar-source-kind" value="link" bind:group={kind} disabled={!known.keyring} onchange={() => (wrong = null)} data-foreign-kind="link" />
-          <span>{t('foreign.add.link')}</span>
-        </label>
-        {#if !known.keyring}<p class="muted" data-foreign-no-keyring>{t('foreign.add.no_keyring')}</p>{/if}
-      </fieldset>
-      {#if kind === 'file'}
-        <label data-hint={t('foreign.add.path.hint')}>
-          <span>{t('foreign.add.path')}</span>
-          <input
-            bind:value={path}
-            maxlength="1000"
-            spellcheck="false"
-            autocomplete="off"
-            autocapitalize="none"
-            translate="no"
-            data-foreign-field="path"
-            aria-invalid={wrong === 'path'}
-            aria-describedby={wrong === 'path' ? 'calendar-sources-problem' : undefined}
-          />
-        </label>
-      {:else}
-        <label data-hint={t('foreign.add.address.hint')}>
-          <span>{t('foreign.add.address')}</span>
-          <input
-            type="url"
-            bind:value={link}
-            maxlength="1000"
-            spellcheck="false"
-            autocomplete="off"
-            autocapitalize="none"
-            translate="no"
-            data-foreign-field="link"
-            aria-invalid={wrong === 'link'}
-            aria-describedby={wrong === 'link' ? 'calendar-sources-problem' : undefined}
-          />
-        </label>
+      {#if !known.pick}
+        <fieldset>
+          <legend>{t('foreign.add.kind')}</legend>
+          <label class="choice" data-hint={t('foreign.add.file.hint')}>
+            <input type="radio" name="calendar-source-kind" value="file" bind:group={kind} onchange={() => (wrong = null)} data-foreign-kind="file" />
+            <span>{t('foreign.add.file')}</span>
+          </label>
+          <label class="choice" data-hint={t(known.keyring ? 'foreign.add.link.hint' : 'foreign.add.no_keyring')}>
+            <input type="radio" name="calendar-source-kind" value="link" bind:group={kind} disabled={!known.keyring} onchange={() => (wrong = null)} data-foreign-kind="link" />
+            <span>{t('foreign.add.link')}</span>
+          </label>
+          {#if !known.keyring}<p class="muted" data-foreign-no-keyring>{t('foreign.add.no_keyring')}</p>{/if}
+        </fieldset>
+        {#if kind === 'file'}
+          <label data-hint={t('foreign.add.path.hint')}>
+            <span>{t('foreign.add.path')}</span>
+            <input
+              bind:value={path}
+              maxlength="1000"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="none"
+              translate="no"
+              data-foreign-field="path"
+              aria-invalid={wrong === 'path'}
+              aria-describedby={wrong === 'path' ? 'calendar-sources-problem' : undefined}
+            />
+          </label>
+        {:else}
+          <label data-hint={t('foreign.add.address.hint')}>
+            <span>{t('foreign.add.address')}</span>
+            <input
+              type="url"
+              bind:value={link}
+              maxlength="1000"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="none"
+              translate="no"
+              data-foreign-field="link"
+              aria-invalid={wrong === 'link'}
+              aria-describedby={wrong === 'link' ? 'calendar-sources-problem' : undefined}
+            />
+          </label>
+        {/if}
       {/if}
       {#if wrong !== null}<p id="calendar-sources-problem" class="warn" role="alert" data-foreign-problem>{t(`foreign.bad.${wrong}`)}</p>{/if}
       {#if failed !== null}<p class="warn" role="alert" data-foreign-refused>{failed}</p>{/if}
       <p role="status" class="muted" data-foreign-added>{added === '' ? '' : t('foreign.add.done', { name: added })}</p>
       <div class="actions">
-        <button type="submit" class="primary" disabled={busy} data-foreign-add>{t('foreign.add.submit')}</button>
+        <button type="submit" class="primary" disabled={busy} data-hint={known.pick ? t('foreign.add.pick.hint') : undefined} data-foreign-add
+          >{t(known.pick ? 'foreign.add.pick' : 'foreign.add.submit')}</button
+        >
         <button type="button" onclick={() => dialog?.close()} data-foreign-close>{t('foreign.close')}</button>
       </div>
     </form>

@@ -31,6 +31,7 @@ import { PAGE_STYLE, putStyle, sayNoStyle } from './web/page-style';
 import { pageTrust } from './web/trusted-types';
 import { pageCache } from './web/page-cache';
 import { forgetList } from './web/scoped-cache';
+import { CalendarFiles, CALENDARS_DB, canPickFile, forgetCalendars, type FilePickerWindow, type FolderOfFile } from './web/calendar-files';
 import { Entry } from './web/entry';
 import { HANDLES_DB, idbKeyValue, RecentFolders, type DirHandle, type PickerWindow } from './web/folder';
 import { otherFoldersFor, type FolderEngine } from './web/other-folders';
@@ -149,6 +150,8 @@ let hub: WebHub | null = null;
 
 // The folders used before: the start page lists them, the menu "Project" switches between them.
 const recent = new RecentFolders(idbKeyValue(window.indexedDB, HANDLES_DB));
+/** The calendar files chosen before (web/calendar-files.ts). */
+const calendarHandles = idbKeyValue(window.indexedDB, CALENDARS_DB);
 /** The page at the way in again, without the fragment: neither the view nor a task of this folder goes along. */
 const toEntry = () => window.location.assign(`${window.location.pathname}${window.location.search}`);
 
@@ -182,6 +185,7 @@ const entry = new Entry({
       // storage blocked: nothing was kept under the id either
     }
     await forgetList(indexedDbStore(window.indexedDB), id);
+    await forgetCalendars(calendarHandles, id);
   },
   // The vault the menu switched to (the page before put its id into the tab).
   pending: () => takeSwitch(tabStorage()),
@@ -238,6 +242,18 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
     unreadSeries: () => session.unreadSeries(),
     // A file of the page (an attachment, a board): into the engine's upload folder, through the engine into the folder.
     upload: readOnly ? undefined : (files, request) => session.upload(files, request),
+    // The calendars of other programs: files the person chose, kept as handles. A folder read through an input has no
+    // handle to tell whether a file is inside of it, so there it is not offered.
+    calendars:
+      readOnly || !canPickFile(window as unknown as FilePickerWindow)
+        ? undefined
+        : new CalendarFiles({
+            win: window as unknown as FilePickerWindow,
+            kv: calendarHandles,
+            folder,
+            vault: session.folderHandle as unknown as FolderOfFile,
+            newId: () => crypto.randomUUID(),
+          }),
     // The other folders used before, as targets of "Make it a task" of an entry: only where this one is written (a
     // folder read through an input, as in Firefox and Safari, makes no task anywhere).
     otherVaults: otherFoldersFor(readOnly, { recent, active: folder, open: openFolderEngine }),

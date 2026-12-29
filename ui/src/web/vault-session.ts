@@ -193,6 +193,11 @@ export class VaultSession {
     return [...this.seriesLeft];
   }
 
+  /** The open folder itself, to tell whether a file is inside of it. */
+  get folderHandle(): DirHandleLike {
+    return this.deps.handle;
+  }
+
   /** Where the claims of the folder are, as the last read found it. */
   claimsPlace(): ClaimsPlace {
     return this.claims;

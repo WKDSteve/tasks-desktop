@@ -1360,6 +1360,12 @@ memory only, so nothing of a foreign calendar is on disk or in git because of th
   a tab of its own without `opener` and without a `Referer`. The symbol of a source is one of four the page draws; no
   picture is loaded for it.
 - **Not for devices:** no paired phone reaches these routes (guard, and the handlers refuse it too).
+- **In the web variant** (`ui/src/web/calendar-files.ts`, the same two routes answered in the page) a source is a file
+  the person chose in the browser's own dialog; a path or a link is not taken, and the policy of the page stays
+  `connect-src 'none'`. The browser keeps the handle, the name and the symbol in IndexedDB (`tasks-web-calendars`, per
+  folder), never the text or an event; *Forget* of a folder takes them away. Handles are not told apart between pages
+  from disk (they share the origin `file://`), as those of the folders are not. A file inside the open folder is refused,
+  and so is one whose place the browser cannot tell.
 - A debug build can be told to trust the certificate of a test server on this machine
   (`TASKS_DESKTOP_TEST_CALENDAR_ROOT`); a release build ignores it.
 

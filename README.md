@@ -150,11 +150,11 @@ one).
 
 Which browser does what (the page checks the browser itself and says so on the first screen):
 
-| Browser | Folder | Reading | Writing | Remembers the folder | Sees changes on disk |
-| --- | --- | --- | --- | --- | --- |
-| Chrome, Edge (Baseline widely available) | picker (`showDirectoryPicker`) | yes | yes | yes, "Allow access" after a restart | yes, on focus and every 30 s |
-| Firefox, Safari (Baseline widely available) | folder input (`webkitdirectory`) | yes | **no**: the page is a view, a banner says so, a change is refused with the reason | no, choose the folder at every start | no, choose the folder again |
-| any other | none | no, the page names Chrome and Edge | no | no | no |
+| Browser | Folder | Reading | Writing | Remembers the folder | Sees changes on disk | Other calendars |
+| --- | --- | --- | --- | --- | --- | --- |
+| Chrome, Edge (Baseline widely available) | picker (`showDirectoryPicker`) | yes | yes | yes, "Allow access" after a restart | yes, on focus and every 30 s | an `.ics` file, chosen once |
+| Firefox, Safari (Baseline widely available) | folder input (`webkitdirectory`) | yes | **no**: the page is a view, a banner says so, a change is refused with the reason | no, choose the folder at every start | no, choose the folder again | no |
+| any other | none | no, the page names Chrome and Edge | no | no | no | no |
 
 The oldest browser is the one of Baseline "widely available" (`.mwgrc`, `browserslist` in `ui/package.json`; today Chrome and
 Edge 125, Firefox 126, Safari 17.5, and the line moves up with the Baseline), no longer a version named here. That
@@ -1605,7 +1605,7 @@ focus back. The numbers of the overview on the Today page (ready, doing, blocked
 - **Moving by drag.** In the tasks behind a number of the Today page, a row can be dragged onto an area: the other areas show as places to drop, the engine is asked first (a dry run: the new id, how many places follow, a taken name, a change of the data class), and only the confirmation moves the file, under the version that was shown. If the row is one of several marked tasks, they go together. Without a mouse, the key `m` on a task or the button beside it opens the choice of the area. On a touch screen a finger or a pen drags by the grip (the dotted mark) on a row of the panel, on a card of the board, on a card of a view and on a card of an opened matrix cell; the places count after the finger has gone 24 px, and what the finger lets go over takes the drop (an area, a column, the strip for finishing).
 - **Repo status.** The menu View › Repos › *Repo status* is a light for each repo of your tiles (the same data as `:Terminal repos` of terminal.nvim): the checkout (clean, files changed, commits ahead of or behind the remote, also the changes of other sessions in a shared checkout) and the CI of the newest pushed commit (green, RED, running, queued, cancelled, skipped, no run); with several workflows the worst state wins. *Waiting for approval* is a state of its own, not red: the runner guard of testing.nvim refused the job of a commit of a public repository that is not approved yet; the row shows the command that approves it (`testing ci trust <owner/repo> <sha>`) with a button that copies it. *Open the run* opens the run on github.com in a new tab. Every state has its own sign and word, so the light is never a colour alone, and what needs a look comes first (red, then waiting for approval). The hub asks `git` and `gh` in the folder of the tile, `git` at most every five seconds and GitHub at most once a minute for each repo; the view asks again every quarter of a minute while it is in view, and *Ask again now* reads the checkouts at once. `gh` uses its own login, the app reads no token. Without `gh`, without a login or offline the row says so in words instead of failing; `TASKS_DESKTOP_NO_GH=1` in the environment of the hub makes it never ask GitHub. The web variant has no hub and does not offer the view.
 - **Reminders.** The menu Office › *Reminders* lists every reminder: the open tasks with a `remind` day and the finished ones, the earliest day first, with the time of day and the addresses of `remind_to` when a reminder has them; one whose day has come is marked *due*. Tick some (or *All*, *The due ones*), give one e-mail address and *Show the mail*: the hub writes the mail (day, title and id of each task, nothing of its text) and the page shows it word for word before anything is sent. What is sent is exactly the mail that was shown: if a task was renamed or moved meanwhile, the hub sends nothing and the view asks you to look at the mail again. Only tasks of `public` and `internal` areas are ever in a mail; a task of a private area or of one without a class is left out, and the preview names it with the reason. Sending needs the mail account of the hub: without one the view shows the mail, says that this hub cannot send, offers to set one up, and sends nothing. The web variant lists the reminders and says that sending needs the desktop app.
-- **Other calendars** (hub only). *Other calendars ...* in the calendar and in the day plan of Worktime adds an `.ics`
+- **Other calendars.** *Other calendars ...* in the calendar and in the day plan of Worktime adds an `.ics`
   file or a published calendar link (for example the one Outlook makes under *Publish calendar*) as a source of the
   vault, on this PC. Its events stand beside your own entries: in the month, in the row of whole days and in the hour
   grid of the week and the day (in Worktime in the hour grid only), dotted, with the name of their calendar and a symbol
@@ -1621,6 +1621,12 @@ focus back. The numbers of the overview on the Today page (ready, doing, blocked
   as an entry. *Take over as a meeting ...* in the details opens the form of a new meeting with the title, the time and
   the link of the event; the place and the people are not read from a calendar. The meeting remembers the event, so a
   second time the button opens the meeting that is there; a later change of the event does not change it. The link of a calendar is kept in the keyring of the system, not in a file ([SECURITY](docs/SECURITY.md#other-calendars-get-and-post-apitaskscalendars-get-apitaskscalendar_events)).
+  **In the web variant** (Chrome, Edge) there is a file only, no link, because the page asks no network: *Choose the file
+  ...* once, and this browser remembers it for this folder, as it remembers the folder. The bar says when the file was
+  written and marks one of a week or more as old; for newer events export it again under the same name, and *Read again*
+  (or the look every 5 minutes) shows them. After a restart the browser may want to be asked for the file again: *Read
+  again* asks. A file inside the open folder is refused, so that the events do not get into the vault with it. At most 8
+  files of 240000 bytes each; from a larger calendar export fewer days.
 - **Worktime as a calendar file** (hub only). *Write as ICS file ...* in Worktime writes the calendar entries of the
   vault as an `.ics` file into a folder of this PC, for example a synchronised one: 30 days back to 90 days ahead unless
   you say otherwise. Others see only *busy* and the times; the titles go in only if you choose it (a title can name a

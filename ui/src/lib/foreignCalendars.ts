@@ -30,11 +30,13 @@ export interface CalendarsState {
   keyring: boolean;
   /** The engine can read a calendar. */
   reader: boolean;
+  /** A file is chosen in the browser, not named by its path, and there are no links (the web variant). */
+  pick?: true;
   sources: CalendarSource[];
 }
 
 /** What the hub is told: add a file or a link, give a source another symbol, or take it away. */
-export type CalendarOrder = { name: string; path: string; icon: SourceIcon } | { name: string; link: string; icon: SourceIcon } | { set: string; icon: SourceIcon } | { remove: string };
+export type CalendarOrder = { name: string; path: string; icon: SourceIcon } | { name: string; pick: true; icon: SourceIcon } | { name: string; link: string; icon: SourceIcon } | { set: string; icon: SourceIcon } | { remove: string };
 
 /** An event of another calendar on one day (one over several days is one per day). */
 export interface ForeignEvent {
@@ -64,6 +66,10 @@ export interface ForeignSource {
   name: string;
   error: string | null;
   readAt: string | null;
+  /** When the file was written last, as the browser says; left out: the hub reads it (its `readAt` says how old it is). */
+  fileAt?: string;
+  /** The browser wants to be asked for the file again, by a click (after a restart). */
+  access?: true;
   /** What the engine left out, by the number of the event, never by its title. */
   messages: string[];
   events: ForeignEvent[];
@@ -110,7 +116,7 @@ export function parseCalendars(doc: unknown): CalendarsState | null {
       icon: SOURCE_ICONS.find((icon) => icon === s['icon']) ?? 'general',
     });
   }
-  return { keyring: d['keyring'] === true, reader: d['reader'] === true, sources };
+  return { keyring: d['keyring'] === true, reader: d['reader'] === true, ...(d['pick'] === true ? { pick: true as const } : {}), sources };
 }
 
 function eventOf(raw: unknown, source: string, sourceName: string): ForeignEvent | null {
@@ -153,6 +159,8 @@ export function parseCalendarEvents(doc: unknown): ForeignRead | null {
       name,
       error: text(s['error']),
       readAt: text(s['read_at']),
+      ...(text(s['file_at']) === null ? {} : { fileAt: text(s['file_at']) as string }),
+      ...(s['access'] === true ? { access: true as const } : {}),
       messages: words(record(s['report'])?.['messages']),
       events: list(record(s['blocks'])?.['entries']).flatMap((e) => eventOf(e, id, name) ?? []),
     });
@@ -160,13 +168,25 @@ export function parseCalendarEvents(doc: unknown): ForeignRead | null {
   return { from: d['from'], to: d['to'], sources };
 }
 
+/** Whether a source cannot be called this. */
+export const nameProblem = (name: string): boolean => name.trim() === '' || [...name].length > 60;
+
 /** The first field of a new source the page knows to be wrong (the hub checks again), or null. */
 export function sourceProblem(kind: 'file' | 'link', name: string, place: string): 'name' | 'path' | 'link' | null {
-  if (name.trim() === '' || [...name].length > 60) return 'name';
+  if (nameProblem(name)) return 'name';
   const at = place.trim();
   // a path copied from the Explorer comes in quotes
   if (kind === 'file') return /^(?:[A-Za-z]:[\\/]|[\\/])/.test(at.replace(/^"/, '')) && /\.ics"?$/i.test(at) ? null : 'path';
   return safeLink(at.replace(/^webcal:\/\//i, 'https://')) === null ? 'link' : null;
+}
+
+/** From this many days on, an exported file is marked as old. */
+export const OLD_FILE_DAYS = 7;
+
+/** The whole days since `at`, or null for no time; a file dated ahead (another clock) counts as new. */
+export function daysOld(at: string | null, now: number): number | null {
+  const then = at === null ? Number.NaN : new Date(at).getTime();
+  return Number.isNaN(then) ? null : Math.max(0, Math.floor((now - then) / 86_400_000));
 }
 
 /** The events of each day: whole days first, then by their beginning. */

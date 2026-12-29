@@ -5,7 +5,7 @@
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import type { TimeEntryItem } from '../lib/contract';
-  import { takenKeys, type CalendarsState } from '../lib/foreignCalendars';
+  import { daysOld, OLD_FILE_DAYS, takenKeys, type CalendarsState } from '../lib/foreignCalendars';
   import { foreignOf } from '../lib/foreignCalendars.svelte';
   import { foreignTexts, type ForeignKey } from '../lib/foreignTexts';
   import type { Key } from '../lib/i18n';
@@ -118,26 +118,35 @@
     <div class="bar" role="group" aria-label={t('foreign.bar')}>
       {#each sources as s (s.id)}
         {@const at = moment(readOf(s.id)?.readAt ?? null)}
+        {@const written = moment(readOf(s.id)?.fileAt ?? null)}
+        {@const old = daysOld(readOf(s.id)?.fileAt ?? null, app.nowMs()) ?? 0}
         <label class="source" data-hint={t('foreign.show.hint')}>
           <input type="checkbox" checked={!foreign.hidden.has(s.id)} onchange={(e) => foreign.show(s.id, e.currentTarget.checked)} data-foreign-show={s.id} />
           <SourceIcon icon={s.icon} />
           <span class="name">{s.name}</span>
           {#if at !== '' && !foreign.hidden.has(s.id)}<small data-foreign-age={s.id}>{t('foreign.as_of', { at })}</small>{/if}
+          {#if written !== '' && !foreign.hidden.has(s.id)}
+            <small class:warn={old >= OLD_FILE_DAYS} data-foreign-file-age={s.id}
+              >{old >= OLD_FILE_DAYS ? `⚠ ${t('foreign.file_of_days', { at: written, n: old })}` : t('foreign.file_of', { at: written })}</small
+            >
+          {/if}
         </label>
       {/each}
       {#if wanted}
-        <button type="button" data-hint={t('foreign.again.hint')} aria-disabled={reading ? 'true' : undefined} onclick={() => !reading && again()} data-foreign-again
+        <button type="button" data-hint={t(known?.pick ? 'foreign.again.hint.pick' : 'foreign.again.hint')} aria-disabled={reading ? 'true' : undefined} onclick={() => !reading && again()} data-foreign-again
           >{t('foreign.again')}</button
         >
       {/if}
-      <button type="button" aria-haspopup="dialog" data-hint={t('foreign.manage.hint')} onclick={() => (managing = true)} data-foreign-manage>{t('foreign.manage')}</button>
+      <button type="button" aria-haspopup="dialog" data-hint={t(known?.pick ? 'foreign.manage.hint.pick' : 'foreign.manage.hint')} onclick={() => (managing = true)} data-foreign-manage>{t('foreign.manage')}</button>
       {#if reading && foreign.read === null}<small>{t('foreign.reading')}</small>{/if}
     </div>
     <!-- Always in the page, so that a screen reader hears it fill. -->
     <div role="status" data-foreign-status>
       {#if failed}<p class="warn" data-foreign-failed>{t('foreign.failed')}</p>{/if}
       {#each troubled as s (s.id)}
-        {#if s.error !== null}
+        {#if s.access}
+          <p class="warn" data-foreign-access={s.id}>⚠ {t('foreign.access', { name: s.name })}</p>
+        {:else if s.error !== null}
           {@const at = moment(s.readAt)}
           <p class="warn" data-foreign-error={s.id}>⚠ {t('foreign.source_failed', { name: s.name, why: s.error })}{at !== '' && s.events.length > 0 ? ` ${t('foreign.source_old', { at })}` : ''}</p>
         {/if}
