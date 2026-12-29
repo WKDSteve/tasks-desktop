@@ -6039,6 +6039,43 @@ test('the reminders view lists a reminder by its day and shows the mail of the h
   removeFile(file);
 });
 
+test('the reminders view lists what is due without a reminder, and what is finished in a part that is folded', async ({ page }) => {
+  const area = join(state().vault, 'lib.nvim');
+  const open = join(area, 'ROADMAP', 'tasks', 'due-only-e2e.md');
+  const finished = join(area, 'Backlog', 'TASKS', `${localDay(-1)}_was-due-e2e.md`);
+  writeFileSync(open, `---\ntitle: Due only e2e\nstatus: open\nkind: task\ndue: ${localDay(-1)}\n---\n\nText.\n`);
+  writeFileSync(finished, `---\ntitle: Was due e2e\nstatus: done\nkind: task\ndue: ${localDay(-2)}\n---\n\nText.\n`);
+  try {
+    await watchViolations(page);
+    await pair(page);
+    await chooseView(page, 'Office', 'Reminders');
+    const due = page.locator('[data-due-task="lib.nvim/due-only-e2e"]');
+    await expect(due).toBeVisible();
+    await expect(due.locator('[data-due]')).toHaveText('overdue');
+    const part = page.locator('[data-finished-part]');
+    const row = part.locator('[data-finished-task="lib.nvim/was-due-e2e"]');
+    await expect(part).not.toHaveAttribute('open');
+    await expect(row).toHaveCount(0);
+    // On a phone's width too: opened by the keyboard, nothing pushes the page aside, and it reads well in both themes.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await part.locator('summary').focus();
+    await page.keyboard.press('Enter');
+    await expect(row).toBeVisible();
+    expect(await page.evaluate(() => document.querySelector('main')!.scrollWidth - document.querySelector('main')!.clientWidth)).toBeLessThanOrEqual(1);
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      if (process.env['REM_SHOTS']) await page.screenshot({ path: `${process.env['REM_SHOTS']}/rem-${colorScheme}.png` });
+      expect(await violations(page)).toEqual([]);
+    }
+    await row.getByRole('button', { name: 'Was due e2e' }).click();
+    await expect(page.getByRole('dialog')).toContainText('Was due e2e');
+    expect(consoleProblems.get(page)).toEqual([]);
+  } finally {
+    removeFile(open);
+    removeFile(finished);
+  }
+});
+
 test('a task past its due date is marked on its board card and found by the overdue filter', async ({ page }) => {
   await watchViolations(page);
   await pair(page);

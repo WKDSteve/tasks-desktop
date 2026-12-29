@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { DoneReminder } from './remind';
 import { task } from './fixtures';
-import { looksLikeAddress, parseRemindersMail, reminderRows } from './reminders';
+import type { FinishedItem } from './contract';
+import { dueRows, finishedDueRows, looksLikeAddress, parseRemindersMail, reminderRows } from './reminders';
 
 describe('the list of all reminders', () => {
   const finished = [
@@ -44,6 +45,35 @@ describe('the list of all reminders', () => {
     );
     expect(rows.map((r) => r.id)).toEqual(['pub/day', 'pub/early', 'pub/late']);
     expect(rows.every((r) => !r.due)).toBe(true);
+  });
+});
+
+describe('what is due without a reminder', () => {
+  it('holds the open tasks with a due day and no reminder, the earliest day first, and says where the day stands', () => {
+    const rows = dueRows(
+      [
+        task('pub/later', { title: 'Later', due: '2026-11-20' }),
+        task('pub/both', { title: 'Both', due: '2026-11-17', remind: '2026-11-16' }),
+        // A reminder that is no day is none: the list above leaves it out, so it stands here.
+        task('pub/word', { title: 'Word', due: '2026-11-18', remind: 'soon' }),
+        task('pub/past', { title: 'Past', due: '2026-11-17' }),
+        task('pub/none', { title: 'None' }),
+        task('pub/never', { title: 'Never', due: '2026-13-45' }),
+      ],
+      '2026-11-18',
+    );
+    expect(rows.map((r) => `${r.day} ${r.id} ${r.state}`)).toEqual(['2026-11-17 pub/past overdue', '2026-11-18 pub/word today', '2026-11-20 pub/later later']);
+  });
+
+  it('takes of the finished tasks those that had a due day and carry no reminder, a task finished twice twice', () => {
+    const item = (id: string, file: string, more: object) => ({ id, area: 'pub', title: id, file, ...more }) as unknown as FinishedItem;
+    const rows = finishedDueRows([
+      item('pub/a', 'a1.md', { due: '2026-11-01' }),
+      item('pub/a', 'a2.md', { due: '2026-11-02' }),
+      item('pub/b', 'b.md', { due: '2026-11-01', remind: '2026-11-03' }),
+      item('pub/c', 'c.md', {}),
+    ]);
+    expect(rows.map((r) => `${r.key} ${r.day}`)).toEqual(['pub/a:a1.md 2026-11-01', 'pub/a:a2.md 2026-11-02']);
   });
 });
 

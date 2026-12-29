@@ -1,6 +1,8 @@
 <script lang="ts">
-  // All reminders: every task with a `remind:` day, open or finished, by day, with a mark on those whose day has
-  // come (see `lib/reminders.ts`). Several can be chosen and sent to one e-mail address: the hub writes the mail from
+  // All reminders: every open task with a `remind:` day, by day, with a mark on those whose day has come (see
+  // `lib/reminders.ts`); below them the open tasks that are due and have no reminder, and folded away what is finished:
+  // the reminders of finished tasks, and the finished tasks that had a due day (asked of the engine when the part is
+  // opened). Several can be chosen and sent to one e-mail address: the hub writes the mail from
   // its own list and leaves out the tasks of areas that may not leave it (private, or without a class), so what the
   // page shows before sending is the hub's answer, the mail word for word. A hub without a mail account shows the mail
   // and says that it cannot send. The web variant has no hub: it lists, and says so.
@@ -8,21 +10,48 @@
   import type { App } from '../lib/app.svelte';
   import { ApiError } from '../lib/api';
   import { translate, type Key } from '../lib/i18n';
-  import { looksLikeAddress, reminderRows, type RemindersMail } from '../lib/reminders';
+  import { readFinished, type FinishedRead } from '../lib/finishedRead';
+  import { dueRows, finishedDueRows, looksLikeAddress, reminderRows, type ReminderRow, type RemindersMail } from '../lib/reminders';
   import Info from 'appkit-ui/Info.svelte';
   import { markHidden } from '../lib/text';
 
   let { app }: { app: App } = $props();
+  const uid = $props.id();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
   const rows = $derived(reminderRows(app.tasks, app.snapshot?.reminders, app.today));
+  const open = $derived(rows.filter((r) => !r.finished));
+  const finished = $derived(rows.filter((r) => r.finished));
+  const finishedDue = $derived(finished.filter((r) => r.due).length);
+  const due = $derived(dueRows(app.tasks, app.today));
   const dayFormat = $derived(new Intl.DateTimeFormat(app.lang, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }));
   const say = (day: string): string => dayFormat.format(new Date(`${day}T00:00:00Z`));
   const titleOf = (id: string): string => rows.find((r) => r.id === id)?.title ?? id;
 
-  // The choice: ids, kept while the list changes under it (a task that lost its reminder drops out).
+  // What is finished: folded each time the view opens. The tasks with a due day are read when it is opened, the newest
+  // finished first, one page of the engine.
+  let unfolded = $state(false);
+  const canAskDue = $derived(app.can('finished_dates') && app.can('finished_window_dates'));
+  let read = $state.raw<FinishedRead | 'failed' | null>(null);
+  $effect(() => {
+    void app.writes;
+    void app.snapshot?.rev;
+    if (!unfolded || !canAskDue) return;
+    const abort = new AbortController();
+    // `since` is only there to ask for the tasks that have a due day at all.
+    void readFinished((q, signal) => app.finished(q, signal), { window: 'due', since: '1970-01-01', ...untrack(() => app.machineScope()) }, abort.signal, 1).then((got) => {
+      if (!abort.signal.aborted) read = got ?? 'failed';
+    });
+    return () => abort.abort();
+  });
+  const wereDue = $derived(read === null || read === 'failed' ? [] : finishedDueRows(read.items));
+  const cut = $derived(read !== null && read !== 'failed' && read.items.length < read.total ? read : null);
+
+  // The choice: ids, kept while the list changes under it (a task that lost its reminder drops out). Only what is seen
+  // can be chosen: the finished ones while their part is open.
+  const seen = $derived(unfolded ? rows : open);
   let picked = $state<ReadonlySet<string>>(new Set());
-  const chosen = $derived(rows.filter((r) => picked.has(r.id)).map((r) => r.id));
+  const chosen = $derived(seen.filter((r) => picked.has(r.id)).map((r) => r.id));
   let to = $state('');
   const addressOk = $derived(looksLikeAddress(to.trim()));
 
@@ -54,6 +83,12 @@
   function pick(ids: readonly string[]): void {
     picked = new Set(ids);
     forget();
+  }
+  function fold(isOpen: boolean): void {
+    if (isOpen === unfolded) return;
+    // A finished reminder that was chosen leaves the choice with its row: the mail shown is not the mail of the choice.
+    if (!isOpen && finished.some((r) => picked.has(r.id))) pick([...picked].filter((id) => !finished.some((r) => r.id === id)));
+    unfolded = isOpen;
   }
   function toggle(id: string, on: boolean): void {
     const next = new Set(picked);
@@ -105,6 +140,51 @@
   }
 </script>
 
+{#snippet plainHead()}
+  <tr>
+    <th scope="col">{t('reminders.col.day')}</th>
+    <th scope="col">{t('reminders.col.task')}</th>
+    <th scope="col">{t('reminders.col.area')}</th>
+  </tr>
+{/snippet}
+
+{#snippet reminders(list: readonly ReminderRow[])}
+  <table>
+    <thead>
+      <tr>
+        <th scope="col"><span class="sr-only">{t('reminders.col.pick')}</span></th>
+        <th scope="col">{t('reminders.col.day')}</th>
+        <th scope="col">{t('reminders.col.task')}</th>
+        <th scope="col">{t('reminders.col.area')}</th>
+        <th scope="col" class="to">{t('reminders.col.to')}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {#each list as row (row.id)}
+        <tr class:due={row.due} class:finished={row.finished} data-reminder={row.id}>
+          <td data-hint={t('hint.form.reminders.pick')}>
+            <input
+              type="checkbox"
+              checked={picked.has(row.id)}
+              aria-label={t('reminders.pick.one', { title: row.title })}
+              onchange={(e) => toggle(row.id, e.currentTarget.checked)}
+            />
+          </td>
+          <td class="day">
+            {say(row.day)}{#if row.at}, {row.at}{/if}
+            {#if row.due}<strong class="mark" data-due>{t('reminders.due')}</strong>{/if}
+          </td>
+          <th scope="row">
+            <button type="button" class="link" onclick={() => (row.finished ? void app.openFinishedTask(row.id) : app.peek(row.id))}>{markHidden(row.title)}</button>
+          </th>
+          <td class="area">{row.area}</td>
+          <td class="to">{row.to.join(', ')}</td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+{/snippet}
+
 <section class="reminders" aria-label={t('nav.reminders')}>
   <header class="intro">
     <div class="head">
@@ -113,53 +193,78 @@
     </div>
   </header>
 
-  {#if rows.length === 0}
+  {#if open.length === 0}
     <p class="none">{t('reminders.none')}</p>
   {:else}
+    {@render reminders(open)}
+  {/if}
+
+  {#if due.length > 0}
+    <section class="part" aria-labelledby="{uid}-due" data-due-tasks>
+      <div class="head">
+        <h3 id="{uid}-due">{t('reminders.tasks_due', { n: due.length })}</h3>
+        <Info hint={t('reminders.tasks_due.intro')} label={t('hint.about', { what: t('reminders.tasks_due', { n: due.length }) })} />
+      </div>
+      <table>
+        <thead>{@render plainHead()}</thead>
+        <tbody>
+          {#each due as row (row.id)}
+            <tr class:due={row.state !== 'later'} data-due-task={row.id}>
+              <td class="day">
+                {say(row.day)}
+                {#if row.state !== 'later'}<strong class="mark" data-due>{t(`reminders.day.${row.state}`)}</strong>{/if}
+              </td>
+              <th scope="row"><button type="button" class="link" onclick={() => app.peek(row.id)}>{markHidden(row.title)}</button></th>
+              <td class="area">{row.area}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </section>
+  {/if}
+
+  {#if finished.length > 0 || canAskDue}
+    <details class="part" data-finished-part ontoggle={(e) => fold(e.currentTarget.open)}>
+      <!-- Its words stand inside and not as a hint: a hint of the focused line lay over the rows it had just opened. -->
+      <summary>
+        {t('reminders.finished')}
+        {#if finishedDue > 0}<strong class="mark" data-finished-due>{t('reminders.finished.due', { n: finishedDue })}</strong>{/if}
+      </summary>
+      {#if unfolded}
+        <p class="note">{t('reminders.finished.intro')}</p>
+        {#if finished.length > 0}{@render reminders(finished)}{/if}
+        {#if wereDue.length > 0}
+          <h3>{t('reminders.finished.had_due')}</h3>
+          <table>
+            <thead>{@render plainHead()}</thead>
+            <tbody>
+              {#each wereDue as row (row.key)}
+                <tr class="finished" data-finished-task={row.id}>
+                  <td class="day">{say(row.day)}</td>
+                  <th scope="row"><button type="button" class="link" onclick={() => void app.openFinishedTask(row.id)}>{markHidden(row.title)}</button></th>
+                  <td class="area">{row.area}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
+        {#if cut}<p class="note">{t('reminders.finished.cut', { n: cut.items.length, total: cut.total })}</p>{/if}
+        <p class="note" role="status">
+          {#if canAskDue && read === null}{t('reminders.finished.reading')}{:else if read === 'failed'}{t('reminders.finished.failed')}{:else if finished.length === 0 && wereDue.length === 0}{t(
+              'reminders.finished.none',
+            )}{/if}
+        </p>
+      {/if}
+    </details>
+  {/if}
+
+  {#if seen.length > 0}
     <div class="choose" role="group" aria-label={t('reminders.choose')}>
-      <button type="button" data-pick="all" onclick={() => pick(rows.map((r) => r.id))}>{t('reminders.pick.all')}</button>
-      <button type="button" data-pick="due" onclick={() => pick(rows.filter((r) => r.due).map((r) => r.id))}>{t('reminders.pick.due')}</button>
+      <button type="button" data-pick="all" onclick={() => pick(seen.map((r) => r.id))}>{t('reminders.pick.all')}</button>
+      <button type="button" data-pick="due" onclick={() => pick(seen.filter((r) => r.due).map((r) => r.id))}>{t('reminders.pick.due')}</button>
       <button type="button" data-pick="none" onclick={() => pick([])} disabled={chosen.length === 0}>{t('reminders.pick.none')}</button>
-      <span role="status">{t('reminders.count', { n: chosen.length, total: rows.length })}</span>
+      <span role="status">{t('reminders.count', { n: chosen.length, total: seen.length })}</span>
     </div>
-    <table>
-      <thead>
-        <tr>
-          <th scope="col"><span class="sr-only">{t('reminders.col.pick')}</span></th>
-          <th scope="col">{t('reminders.col.day')}</th>
-          <th scope="col">{t('reminders.col.task')}</th>
-          <th scope="col">{t('reminders.col.area')}</th>
-          <th scope="col">{t('reminders.col.to')}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each rows as row (row.id)}
-          <tr class:due={row.due} class:finished={row.finished} data-reminder={row.id}>
-            <td data-hint={t('hint.form.reminders.pick')}>
-              <input
-                type="checkbox"
-                checked={picked.has(row.id)}
-                aria-label={t('reminders.pick.one', { title: row.title })}
-                onchange={(e) => toggle(row.id, e.currentTarget.checked)}
-              />
-            </td>
-            <td class="day">
-              {say(row.day)}{#if row.at}, {row.at}{/if}
-              {#if row.due}<strong class="mark" data-due>{t('reminders.due')}</strong>{/if}
-            </td>
-            <th scope="row">
-              {#if row.finished}
-                <span>{markHidden(row.title)}</span> <small>({t('remind.finished')})</small>
-              {:else}
-                <button type="button" class="link" onclick={() => app.peek(row.id)}>{markHidden(row.title)}</button>
-              {/if}
-            </th>
-            <td>{row.area}</td>
-            <td class="to">{row.to.join(', ')}</td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
 
     {#if app.machineActions}
       <form
@@ -251,7 +356,7 @@
     gap: 0.6rem;
     min-width: 0;
   }
-  .intro .head {
+  .head {
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -260,6 +365,24 @@
   h3,
   h4 {
     margin: 0;
+  }
+  .part {
+    min-width: 0;
+  }
+  .part h3 {
+    font-size: 1rem;
+  }
+  summary {
+    padding: 0.35rem 0;
+    min-height: 24px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .note:empty {
+    display: none;
+  }
+  .area {
+    overflow-wrap: anywhere;
   }
   h4 {
     margin-top: 0.5rem;
@@ -396,9 +519,13 @@
     margin: 0;
     padding-left: 1.2rem;
   }
+  @media (pointer: coarse) {
+    summary {
+      min-height: 44px;
+    }
+  }
   @media (max-width: 40rem) {
-    .to,
-    thead th:last-child {
+    .to {
       display: none;
     }
   }

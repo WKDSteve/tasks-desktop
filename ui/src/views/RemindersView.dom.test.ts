@@ -25,7 +25,7 @@ async function settle(): Promise<void> {
 }
 
 /** The view on a vault with a due reminder, a later one and a finished task's. */
-async function show(overrides: Parameters<typeof make>[0] = {}) {
+async function show(overrides: Parameters<typeof make>[0] = {}, capabilities: string[] = []) {
   const m = make({ token: 't', ...overrides });
   made = m;
   const today = m.app.today;
@@ -34,9 +34,12 @@ async function show(overrides: Parameters<typeof make>[0] = {}) {
       task('pub/later', { title: 'Later one', remind: addDays(today, 3), remind_at: '09:30' }),
       task('pub/due', { title: 'Due one', remind: addDays(today, -1), remind_to: ['team@example.org'] }),
       task('pub/plain', { title: 'No reminder' }),
+      task('pub/deadline', { title: 'Deadline only', due: today }),
+      task('pub/both', { title: 'Later one too', due: addDays(today, -2), remind: addDays(today, 5) }),
     ]),
     reminders: [{ id: 'pub/old', area: 'pub', title: 'Finished one', remind: addDays(today, -9) }],
   } as unknown as Snapshot;
+  m.hub.capabilities = [...(m.hub.capabilities ?? []), ...capabilities];
   await m.app.start(null);
   const root = document.createElement('div');
   document.body.append(root);
@@ -59,6 +62,13 @@ function type(root: HTMLElement, text: string): void {
   field.dispatchEvent(new Event('input', { bubbles: true }));
   flushSync();
 }
+/** Open or fold the part with what is finished (jsdom tells no `toggle` of its own accord in time). */
+async function fold(root: HTMLElement, open: boolean): Promise<void> {
+  const part = root.querySelector<HTMLDetailsElement>('[data-finished-part]')!;
+  part.open = open;
+  part.dispatchEvent(new Event('toggle'));
+  await settle();
+}
 const button = (root: HTMLElement, name: string): HTMLButtonElement => root.querySelector<HTMLButtonElement>(`[data-${name}]`)!;
 
 afterEach(() => {
@@ -70,13 +80,72 @@ afterEach(() => {
 });
 
 describe('RemindersView', () => {
-  it('lists every reminder by day, the finished ones too, and marks the due ones', async () => {
+  it('lists the open tasks that are due without a reminder in a part of their own, below the reminders', async () => {
+    const { m, root } = await show();
+    expect(rowsOf(root)).toEqual(['pub/due', 'pub/later', 'pub/both']);
+    const part = root.querySelector<HTMLElement>('[data-due-tasks]')!;
+    expect([...part.querySelectorAll<HTMLElement>('[data-due-task]')].map((r) => r.dataset.dueTask)).toEqual(['pub/deadline']);
+    expect(part.querySelector('[data-due]')?.textContent).toBe('heute');
+    expect(root.querySelector('table')!.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Not a reminder: it cannot be chosen for the mail.
+    expect(part.querySelector('input')).toBeNull();
+    part.querySelector<HTMLButtonElement>('button.link')!.click();
+    expect(m.app.selectedId).toBe('pub/deadline');
+  });
+
+  it('keeps what is finished folded, says that a reminder in it is due, and asks the engine only when it is opened', async () => {
+    const { m, root } = await show({}, ['finished_dates', 'finished_window_dates']);
+    const part = root.querySelector<HTMLDetailsElement>('[data-finished-part]')!;
+    expect(part.open).toBe(false);
+    expect(part.querySelector('[data-finished-due]')?.textContent).toBe('1 fällig');
+    expect(rowsOf(root)).not.toContain('pub/old');
+    expect(m.hub.finishedQueries).toEqual([]);
+    m.hub.finishedDoc = {
+      kind: 'tasks.finished',
+      items: [
+        { id: 'pub/paid', area: 'pub', title: 'Paid', file: 'x/paid.md', done: '2026-01-02', due: '2026-01-01', tags: [] },
+        { id: 'pub/old', area: 'pub', title: 'Finished one', file: 'x/old.md', done: '2026-01-02', due: '2026-01-01', remind: '2026-01-05', tags: [] },
+      ],
+      total: 2,
+    };
+    await fold(root, true);
+    expect(m.hub.finishedQueries).toHaveLength(1);
+    expect(m.hub.finishedQueries[0]).toMatchObject({ window: 'due', limit: 100 });
+    expect(rowsOf(part)).toEqual(['pub/old']);
+    expect([...part.querySelectorAll<HTMLElement>('[data-finished-task]')].map((r) => r.dataset.finishedTask)).toEqual(['pub/paid']);
+    m.hub.finishedDoc = null;
+    await fold(root, false);
+    await fold(root, true);
+    expect(part.querySelector('[role="status"]')?.textContent).toContain('ließen sich nicht lesen');
+  });
+
+  it('offers no choice while the only reminders are finished ones in the folded part', async () => {
+    const { m, root } = await show();
+    m.app.tasks = [];
+    flushSync();
+    expect(root.querySelector('.choose')).toBeNull();
+    await fold(root, true);
+    expect(root.querySelector('.choose [role="status"]')?.textContent).toBe('0 von 1 ausgewählt');
+  });
+
+  it('takes a finished reminder out of the choice when its part is folded', async () => {
     const { root } = await show();
-    expect(rowsOf(root)).toEqual(['pub/old', 'pub/due', 'pub/later']);
+    await fold(root, true);
+    button(root, 'pick="all"').click();
+    flushSync();
+    expect(root.querySelector('.choose [role="status"]')?.textContent).toBe('4 von 4 ausgewählt');
+    await fold(root, false);
+    expect(root.querySelector('.choose [role="status"]')?.textContent).toBe('3 von 3 ausgewählt');
+  });
+
+  it('lists the reminders by day, the finished ones in their part, and marks the due ones', async () => {
+    const { root } = await show();
+    await fold(root, true);
+    expect(rowsOf(root)).toEqual(['pub/due', 'pub/later', 'pub/both', 'pub/old']);
     const due = [...root.querySelectorAll<HTMLElement>('[data-reminder]')].filter((r) => r.querySelector('[data-due]')).map((r) => r.dataset.reminder);
-    expect(due).toEqual(['pub/old', 'pub/due']);
-    // A finished task cannot be opened from here; an open one can.
-    expect(root.querySelector('[data-reminder="pub/old"] button.link')).toBeNull();
+    expect(due).toEqual(['pub/due', 'pub/old']);
+    // Both open: the finished one read only.
+    expect(root.querySelector('[data-reminder="pub/old"] button.link')).not.toBeNull();
     expect(root.querySelector('[data-reminder="pub/due"] button.link')).not.toBeNull();
     expect(root.querySelector('[data-reminder="pub/due"]')?.textContent).toContain('team@example.org');
     expect(root.querySelector('[data-reminder="pub/later"]')?.textContent).toContain('09:30');
@@ -85,6 +154,7 @@ describe('RemindersView', () => {
   it('asks the hub for the mail only with a choice and an address, and shows its answer word for word', async () => {
     const { m, root } = await show();
     const preview = () => button(root, 'preview');
+    await fold(root, true);
     expect(preview().disabled).toBe(true);
     button(root, 'pick="due"').click();
     flushSync();
@@ -243,7 +313,7 @@ describe('RemindersView', () => {
 
   it('lists in the web variant, and says that sending needs the desktop app', async () => {
     const { m, root } = await show({ mode: 'web' });
-    expect(rowsOf(root)).toHaveLength(3);
+    expect(rowsOf(root)).toEqual(['pub/due', 'pub/later', 'pub/both']);
     expect(root.querySelector('[data-reminders-web]')).not.toBeNull();
     expect(root.querySelector('input[type="email"]')).toBeNull();
     expect(m.hub.mailAsked).toEqual([]);

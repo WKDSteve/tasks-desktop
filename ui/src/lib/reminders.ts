@@ -2,7 +2,7 @@
 // for a choice of them. The page only lists and chooses: which reminders may go into a mail is decided by the hub
 // (the classes of the areas), and the mail the page shows is the hub's answer, word for word.
 
-import type { TaskEntry } from './contract';
+import type { FinishedItem, TaskEntry } from './contract';
 import { parseDate } from './calendar';
 import { isDue, type DoneReminder } from './remind';
 
@@ -47,6 +47,49 @@ export function reminderRows(tasks: readonly TaskEntry[], finished: readonly Don
   for (const task of tasks) add(task, false);
   for (const entry of finished ?? []) add(entry as unknown as Parameters<typeof add>[0], true);
   return rows.sort((a, b) => a.day.localeCompare(b.day) || (a.at ?? '').localeCompare(b.at ?? '') || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+}
+
+/** An open task that has a due day and no reminder. */
+export interface DueRow {
+  id: string;
+  title: string;
+  area: string;
+  /** Its `due` day, `YYYY-MM-DD`. */
+  day: string;
+  state: 'overdue' | 'today' | 'later';
+}
+
+/**
+ * The open tasks with a `due` day that carry no reminder of their own, the earliest day first: a task somebody gave a
+ * day but no "Remind me" is not missing from the view. One with both stands with the reminders only.
+ */
+export function dueRows(tasks: readonly TaskEntry[], today: string): DueRow[] {
+  return tasks
+    .flatMap((task): DueRow[] => {
+      const day = task.due ?? '';
+      if (!parseDate(day) || parseDate(task.remind ?? '')) return [];
+      return [{ id: task.id, title: task.title, area: task.area, day, state: day < today ? 'overdue' : day === today ? 'today' : 'later' }];
+    })
+    .sort((a, b) => a.day.localeCompare(b.day) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+}
+
+/** A finished task that had a due day and carries no reminder. */
+export interface FinishedDueRow {
+  /** One file of the Backlog: a task finished twice is two of them. */
+  key: string;
+  id: string;
+  title: string;
+  area: string;
+  day: string;
+}
+
+/** Of the finished tasks the engine lists, those with a `due` day and no reminder (the snapshot lists those), in its order. */
+export function finishedDueRows(items: readonly FinishedItem[]): FinishedDueRow[] {
+  return items.flatMap((item) => {
+    const day = item.due ?? '';
+    if (!parseDate(day) || parseDate(item.remind ?? '')) return [];
+    return [{ key: `${item.id}:${item.file}`, id: item.id, title: item.title, area: item.area, day }];
+  });
 }
 
 /**
