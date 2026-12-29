@@ -41,13 +41,13 @@ type Kept = Partial<Record<AreaId, Tab[]>>;
 
 export class AreaPins {
   readonly #tabs: ReadonlyMap<AreaId, PinnedTabs>;
-  /** Of each area the whole list last written, and what of it the browser got. */
-  readonly #whole = new Map<AreaId, { tabs: Tab[]; kept: string }>();
+  /** Of each area the whole list last written, what of it the browser got, and which tabs were said to be held here only. */
+  readonly #whole = new Map<AreaId, { tabs: Tab[]; kept: string; told: ReadonlySet<string> }>();
 
   constructor(
     private readonly prefs: Store,
-    /** May the browser keep a thing of this id? */
-    private readonly mayKeep: (id: string) => boolean,
+    /** May the browser keep a thing of this id? `null`: not known yet (`settle`). */
+    private readonly mayKeep: (id: string) => boolean | null,
     /** A tab was pinned that the browser does not keep. */
     private readonly onheld: (label: string) => void = () => undefined,
   ) {
@@ -90,26 +90,62 @@ export class AreaPins {
     }
   }
 
+  /**
+   * The classes of the areas were read (or read again): what was pinned before is written now, and what may no longer be
+   * kept is taken out of the browser.
+   */
+  settle(): void {
+    for (const { id } of AREAS) {
+      const stored = this.#stored(id);
+      const tabs = JSON.parse(this.#get(id)) as Tab[];
+      if (!tabs.some((tab) => this.#keeps(tab, stored) !== stored.has(tab.id))) continue;
+      try {
+        this.#set(id, tabs);
+      } catch {
+        // The browser is full or keeps nothing: the tabs stay in the page.
+      }
+    }
+  }
+
+  /** The tabs the browser holds for the area; what is no tab (the text can be anything) is left out. */
+  #list(area: AreaId): Tab[] {
+    const list: unknown = this.#all()[area];
+    return Array.isArray(list) ? list.filter((tab): tab is Tab => typeof (tab as Tab | null)?.id === 'string') : [];
+  }
+
+  #stored(area: AreaId): Set<string> {
+    return new Set(this.#list(area).map((tab) => tab.id));
+  }
+
   #get(area: AreaId): string {
-    const kept = JSON.stringify(this.#all()[area] ?? []);
+    const kept = JSON.stringify(this.#list(area));
     const whole = this.#whole.get(area);
     if (!whole) return kept;
     if (whole.kept === kept) return JSON.stringify(whole.tabs);
     // Another window changed them: its list, and after it what only this one has.
-    return JSON.stringify([...(JSON.parse(kept) as Tab[]), ...whole.tabs.filter((tab) => !this.#keeps(tab))]);
+    const mine = new Set((JSON.parse(whole.kept) as Tab[]).map((tab) => tab.id));
+    const now = this.#stored(area);
+    return JSON.stringify([...(JSON.parse(kept) as Tab[]), ...whole.tabs.filter((tab) => !mine.has(tab.id) && !now.has(tab.id))]);
   }
 
   #set(area: AreaId, tabs: Tab[]): void {
-    const kept = tabs.filter((tab) => this.#keeps(tab));
-    const before = this.#whole.get(area)?.tabs ?? [];
+    const stored = this.#stored(area);
+    const kept = tabs.filter((tab) => this.#keeps(tab, stored));
+    const told = this.#whole.get(area)?.told ?? new Set();
+    const held = tabs.filter((tab) => this.#may(tab) === false);
     this.prefs.setItem(PINS_KEY, JSON.stringify({ ...this.#all(), [area]: kept }));
-    this.#whole.set(area, { tabs, kept: JSON.stringify(kept) });
-    const held = tabs.find((tab) => !kept.includes(tab) && !before.some((one) => one.id === tab.id));
-    if (held) this.onheld(held.label);
+    this.#whole.set(area, { tabs, kept: JSON.stringify(kept), told: new Set(held.map((tab) => tab.id)) });
+    const news = held.find((tab) => !told.has(tab.id));
+    if (news) this.onheld(news.label);
   }
 
-  #keeps(tab: Tab): boolean {
+  #may(tab: Tab): boolean | null {
     const thing = pinnedThing(tab.id);
-    return thing !== null && this.mayKeep(thing.id);
+    return thing === null ? false : this.mayKeep(thing.id);
+  }
+
+  /** While nobody knows, nothing new is written, and what is there stays. */
+  #keeps(tab: Tab, stored: ReadonlySet<string>): boolean {
+    return this.#may(tab) ?? stored.has(tab.id);
   }
 }

@@ -18,7 +18,23 @@ const TASK = (): string => file('tasks', 'e2e-pin-task.md');
 const PLAN = (): string => file('plans', 'e2e-pin-plan.md');
 const REPORT = (): string => file('reports', '2026-12-01_e2e-pin-report.md');
 
-test.beforeEach(() => {
+/**
+ * Until the hub's own list has the plan and the task (or no longer has them): a page that is opened at the address of a
+ * plan the hub does not know yet lets the choice go, as it does with one that was deleted.
+ */
+const hubKnows = (page: Page, there: boolean): Promise<void> =>
+  expect
+    .poll(
+      async () => {
+        const r = await page.request.get('/api/tasks/snapshot', { headers: { Authorization: `Bearer ${state().token}` } });
+        const { tasks, plans } = (await r.json()) as { tasks: { id: string }[]; plans?: { id: string }[] };
+        return [...tasks, ...(plans ?? [])].filter((x) => /^lib\.nvim\/e2e-pin-(task|plan)$/.test(x.id)).length;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(there ? 2 : 0);
+
+test.beforeEach(async ({ page }) => {
   for (const [path, text] of [
     [TASK(), '---\ntitle: Pinned zeta task\nstatus: open\ncreated: 2026-12-01\nupdated: 2026-12-01\n---\n\nThe text of zeta.\n'],
     [PLAN(), '---\ntitle: Pinned zeta plan\nstatus: doing\nareas: [lib.nvim]\nphase_order: []\ncreated: 2026-12-01\nupdated: 2026-12-01\n---\n\nThe plan.\n'],
@@ -27,9 +43,11 @@ test.beforeEach(() => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
   }
+  await hubKnows(page, true);
 });
-test.afterEach(() => {
+test.afterEach(async ({ page }) => {
   for (const path of [TASK(), PLAN(), REPORT()]) removeFile(path);
+  await hubKnows(page, false);
 });
 
 async function pair(page: Page, path: string): Promise<string[]> {
@@ -102,6 +120,27 @@ test('a pinned task that is gone says so in its tab, a renamed one has its new n
   await expect(viewTab(page, 'Pinned zeta renamed')).toBeVisible();
   removeFile(TASK());
   await expect(viewTabs(page).getByRole('tab', { name: /^Pinned zeta renamed ?, no longer there/ })).toBeVisible();
+});
+
+test('a tab pinned before the classes of the areas are read stays over a reload', async ({ page }) => {
+  const gate = Promise.withResolvers<void>();
+  let held = 0;
+  await page.route('**/api/tasks/areas', async (route) => {
+    held += 1;
+    await gate.promise;
+    await route.continue().catch(() => undefined);
+  });
+  await pair(page, '/#view=plan&plan=lib.nvim%2Fe2e-pin-plan');
+  await expect.poll(() => held).toBeGreaterThan(0);
+  await page.locator('[data-tab-pin]').click();
+  const plan = viewTab(page, 'Pinned zeta plan');
+  await expect(plan).toBeVisible();
+  const kept = () => page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith('tasks-desktop.tabs'))?.[1] ?? '');
+  expect(await kept()).not.toContain('zeta');
+  gate.resolve();
+  await expect.poll(kept).toContain('zeta');
+  await page.reload();
+  await expect(plan).toBeVisible();
 });
 
 test('a plan and a report are pinned beside their views; the tab of the view shows the view without them', async ({ page }) => {

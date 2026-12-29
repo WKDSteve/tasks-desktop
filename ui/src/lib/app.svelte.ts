@@ -7432,7 +7432,8 @@ export class App {
   #newPins(): AreaPins {
     return new AreaPins(
       this.env.prefs,
-      (id) => this.mayRememberArea(areaOfId(id)),
+      // The classes come after the list: a tab pinned before them waits for them (`settle`).
+      (id) => (this.hubAreas.length === 0 ? null : this.mayRememberArea(areaOfId(id))),
       (name) => this.say('ok', 'tabs.held', { name }),
     );
   }
@@ -8408,6 +8409,7 @@ export class App {
         if (this.areasNewest === reading) {
           this.hubAreas = read.areas;
           this.classesMoved = false;
+          this.pins.settle();
         }
       }
       // A read beside the list that joined the question before the change has no say: the classes it holds are old.

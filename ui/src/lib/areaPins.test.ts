@@ -51,6 +51,35 @@ describe('the pinned tabs of an area', () => {
     expect(ids(mine)).toEqual(['task:pub/other', 'task:secret/x', 'task:pub/a']);
   });
 
+  it('pinned before the classes of the areas are known are written once they are, and what was kept stays till then', () => {
+    const prefs = store();
+    new AreaPins(prefs, open).of('tasks').pin(task('pub/old'));
+    let known = false;
+    const held = vi.fn();
+    const pins = new AreaPins(prefs, (id) => (known ? open(id) : null), held);
+    pins.of('tasks').pin(task('pub/a'));
+    pins.of('tasks').pin(task('secret/x'));
+    expect(ids(pins)).toEqual(['task:pub/old', 'task:pub/a', 'task:secret/x']);
+    expect(ids(new AreaPins(prefs, open))).toEqual(['task:pub/old']);
+    expect(held).not.toHaveBeenCalled();
+    known = true;
+    pins.settle();
+    expect(ids(new AreaPins(prefs, open))).toEqual(['task:pub/old', 'task:pub/a']);
+    expect(ids(pins)).toEqual(['task:pub/old', 'task:pub/a', 'task:secret/x']);
+    expect(held.mock.calls).toEqual([['SECRET/X']]);
+    pins.settle();
+    expect(held).toHaveBeenCalledTimes(1);
+  });
+
+  it('leave the browser when their area became private', () => {
+    const prefs = store();
+    new AreaPins(prefs, open).of('tasks').pin(task('pub/a'));
+    const pins = new AreaPins(prefs, () => false);
+    pins.settle();
+    expect([...prefs.kept.values()].join()).not.toContain('pub/a');
+    expect(ids(pins)).toEqual(['task:pub/a']);
+  });
+
   it('follow a task that got another id, in its place', () => {
     const pins = new AreaPins(store(), open);
     for (const id of ['pub/a', 'pub/b', 'pub/c']) pins.of('tasks').pin(task(id));
@@ -60,10 +89,12 @@ describe('the pinned tabs of an area', () => {
   });
 
   it('start empty where what was kept is broken', () => {
-    for (const text of ['{', '[]', 'null', '{"tasks":7}', '{"tasks":[{"id":"task:pub/a","label":"A","href":"https://x"}]}']) {
+    for (const text of ['{', '[]', 'null', '{"tasks":7}', '{"tasks":[null,7,{}]}', '{"tasks":[{"id":"task:pub/a","label":"A","href":"https://x"}]}']) {
       const prefs = store();
       prefs.kept.set(PINS_KEY, text);
-      expect(ids(new AreaPins(prefs, open)), text).toEqual([]);
+      const pins = new AreaPins(prefs, open);
+      expect(() => pins.settle(), text).not.toThrow();
+      expect(ids(pins), text).toEqual([]);
     }
   });
 });
