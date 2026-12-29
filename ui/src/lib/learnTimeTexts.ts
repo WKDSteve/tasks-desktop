@@ -4,7 +4,8 @@
 // has a budget, tools/check-bundle-size.py). The menu entry and its hint stay in `i18n`.
 
 import type { Lang } from './i18n';
-import { span } from './learnTime';
+import { parseDate } from './calendar';
+import { span, type DueInfo } from './learnTime';
 
 const EN = {
   'learntime.title': 'Learning time',
@@ -36,6 +37,20 @@ const EN = {
   'learntime.no_plan': 'no hours planned',
   'learntime.col.bar': 'Done of planned',
   'learntime.col.forecast': 'Done in',
+  'learntime.col.due': 'Target day',
+  'learntime.due': 'Target day: {day}',
+  'learntime.due.today': 'today',
+  'learntime.due.in_one': 'in 1 day',
+  'learntime.due.in': 'in {n} days',
+  'learntime.due.past_one': 'passed 1 day ago',
+  'learntime.due.past': 'passed {n} days ago',
+  'learntime.due.weekly': '{n} a week needed',
+  'learntime.due.rest': '{n} left until then',
+  'learntime.due.nothing_left': 'no planned hours left',
+  'learntime.due.no_hours': 'no hours planned, so no hours a week',
+  'learntime.due.in_time': 'the pace of the last four weeks is enough',
+  'learntime.due.tight': 'the pace of the last four weeks is only just enough',
+  'learntime.due.late': 'the pace of the last four weeks is not enough',
   'learntime.h': '{n} h',
   'learntime.over': '+{n} h over the plan',
   'learntime.over_short': '+{n} h',
@@ -103,6 +118,20 @@ const DE: Record<LearnTimeKey, string> = {
   'learntime.no_plan': 'keine Stunden geplant',
   'learntime.col.bar': 'Geleistet vom Plan',
   'learntime.col.forecast': 'Fertig in',
+  'learntime.col.due': 'Zieldatum',
+  'learntime.due': 'Zieldatum: {day}',
+  'learntime.due.today': 'heute',
+  'learntime.due.in_one': 'in 1 Tag',
+  'learntime.due.in': 'in {n} Tagen',
+  'learntime.due.past_one': 'seit 1 Tag vorbei',
+  'learntime.due.past': 'seit {n} Tagen vorbei',
+  'learntime.due.weekly': '{n} je Woche nötig',
+  'learntime.due.rest': 'bis dahin noch {n}',
+  'learntime.due.nothing_left': 'keine geplanten Stunden mehr offen',
+  'learntime.due.no_hours': 'keine Stunden geplant, darum keine Stunden je Woche',
+  'learntime.due.in_time': 'das Tempo der letzten vier Wochen reicht',
+  'learntime.due.tight': 'das Tempo der letzten vier Wochen reicht nur knapp',
+  'learntime.due.late': 'das Tempo der letzten vier Wochen reicht nicht',
   'learntime.h': '{n} h',
   'learntime.over': '+{n} h über dem Plan',
   'learntime.over_short': '+{n} h',
@@ -172,4 +201,36 @@ export function pointHours(lang: Lang, node: { h?: { min: number; max: number };
     ...(node.h ? [learnTimeText(lang, 'learntime.point.planned', { n: hoursIn(lang, node.h.min, node.h.max) })] : []),
     ...(node.done_h !== undefined ? [learnTimeText(lang, 'learntime.point.done', { n: hoursIn(lang, node.done_h) })] : []),
   ].join(' · ');
+}
+
+const DAYS: Record<Lang, Intl.DateTimeFormat> = {
+  de: new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeZone: 'UTC' }),
+  en: new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }),
+};
+
+/** A day `YYYY-MM-DD` in the language of the page; a text that is no day stays as it is. */
+export function dayIn(lang: Lang, text: string): string {
+  const date = parseDate(text);
+  return date ? DAYS[lang].format(date) : text;
+}
+
+/**
+ * What stands beside the day a path is aimed at: the days left (`past`: it is over), the hours a week the rest takes
+ * until then, and whether the pace is enough (`slow`: it is not). Every figure is the engine's; a path without planned
+ * hours says so, and without a forecast nothing is said of the pace.
+ */
+export function dueNotes(lang: Lang, due: DueInfo): { past: boolean; slow: boolean; notes: string[] } {
+  const plan = due.plan;
+  if (!plan) return { past: false, slow: false, notes: [] };
+  const word = (key: LearnTimeKey, n: string | number = '') => learnTimeText(lang, key, { n });
+  const days = plan.in_days;
+  if (days < 0) return { past: true, slow: false, notes: [days === -1 ? word('learntime.due.past_one') : word('learntime.due.past', -days)] };
+  const notes = [days === 0 ? word('learntime.due.today') : days === 1 ? word('learntime.due.in_one') : word('learntime.due.in', days)];
+  const { weekly_min: min, weekly_max: max } = plan;
+  if (min === undefined || max === undefined) return { past: false, slow: false, notes: [...notes, word('learntime.due.no_hours')] };
+  if (max === 0) return { past: false, slow: false, notes: [...notes, word('learntime.due.nothing_left')] };
+  // with less than a week left the engine's figure is the whole rest
+  notes.push(word(days < 7 ? 'learntime.due.rest' : 'learntime.due.weekly', hoursIn(lang, min, max)));
+  if (due.outlook) notes.push(word(`learntime.due.${due.outlook}`));
+  return { past: false, slow: due.outlook === 'late', notes };
 }

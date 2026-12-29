@@ -106,6 +106,33 @@ async function openForm(page: HTMLElement): Promise<HTMLFormElement> {
 const field = (form: HTMLElement, id: string) => form.querySelector<HTMLInputElement>(`#${id}`)!;
 
 describe('PathsView: setting the head of a path', () => {
+  it('shows the day the path is aimed at with the hours a week, and sets it in the form', async () => {
+    const due = { due: '2027-01-05', due_plan: { in_days: 14, weekly_min: 1.5, weekly_max: 2 } };
+    const { m, page } = await show({ doc: doc(due) });
+    await m.app.setLang('en');
+    await settle();
+    const line = page.querySelector('[data-path-due]')!;
+    expect(line.textContent?.trim()).toBe('Target day: Jan 5, 2027 · in 14 days · 1.5–2 h a week needed');
+    expect(line.classList.contains('past')).toBe(false);
+    const form = await openForm(page);
+    expect(field(form, 'path-head-due').value).toBe('2027-01-05');
+    type(field(form, 'path-head-due'), '2027-02-01');
+    form.requestSubmit();
+    await vi.waitFor(() => expect(sentOps(m)).toEqual([{ op: 'path_set', id: 'lib/lua', patch: { due: '2027-02-01' }, if_match: 'e1' }]));
+  });
+
+  it('says a target day that has passed, and offers none with an engine that does not know it', async () => {
+    const passed = await show({ doc: doc({ due: '2026-01-05', due_plan: { in_days: -3 } }) });
+    expect(passed.page.querySelector('[data-path-due]')?.classList.contains('past')).toBe(true);
+    void unmount(mounted!);
+    mounted = undefined;
+    passed.m.app.stop();
+    document.body.replaceChildren();
+    const { page } = await show({ capabilities: ['paths', 'path', 'path_set'] });
+    expect(page.querySelector('[data-path-due]')).toBeNull();
+    expect((await openForm(page)).querySelector('#path-head-due')).toBeNull();
+  });
+
   it('fills the form with the head read, sends only what changed as one path_set on the version read, and closes', async () => {
     const { m, page } = await show();
     const form = await openForm(page);

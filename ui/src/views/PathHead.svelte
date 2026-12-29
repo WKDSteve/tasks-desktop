@@ -1,7 +1,7 @@
 <script lang="ts">
   // The head of a learning path as a form (capability `path_set`): title, status, project, plan and stage (capability
   // `path_plan`), areas, tags (capability
-  // `path_tags`), links, icon and cover. Loaded only when the person opens it (PathsView). The form sends only what changed, on the version it was
+  // `path_tags`), the day it is aimed at (capability `path_due`), links, icon and cover. Loaded only when the person opens it (PathsView). The form sends only what changed, on the version it was
   // filled from; the engine writes the frontmatter and judges every rule (a project that does not exist, an icon that
   // is none, a cover that is no picture of the path) and its reason is shown. The form says only a link that is no web
   // address.
@@ -177,6 +177,13 @@
       </select>
     </span>
   {/if}
+  {#if app.can('path_due')}
+    <span class="field" data-hint={w('hint.due')}>
+      <label for="path-head-due">{w('due')}</label>
+      <!-- a day typed in half is held back by the browser when the form is sent -->
+      <input id="path-head-due" type="date" bind:value={form.due} />
+    </span>
+  {/if}
   <span class="field" data-hint={w('hint.areas')}>
     <label for="path-head-areas">{w('areas')} <small>({w('areas_hint')})</small></label>
     <input
@@ -257,6 +264,7 @@
     color: var(--muted);
   }
   input[type='text'],
+  input[type='date'],
   select {
     font: inherit;
     color: var(--text);
@@ -294,6 +302,7 @@
   @media (pointer: coarse) {
     button,
     input[type='text'],
+    input[type='date'],
     select {
       min-height: 2.75rem;
     }

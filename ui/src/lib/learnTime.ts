@@ -21,27 +21,43 @@ export interface TimeRow {
   /** The hours done beyond the plan's upper end; 0 within it. */
   over: number;
   forecast?: NonNullable<LearnHistory['paths'][number]['forecast_weeks']>;
+  /** The day the path is aimed at and what the engine says of it (capability `path_due`). */
+  due?: DueInfo;
+}
+
+/** The day a path is aimed at: the engine's `due` and `due_plan`, and `due_outlook` of the series where it was read. */
+export interface DueInfo {
+  day: string;
+  plan?: PathEntry['due_plan'];
+  outlook?: LearnHistory['paths'][number]['due_outlook'];
+}
+
+/** The day of path `p`, or undefined when it has none. */
+export function dueOf(p: Pick<PathEntry, 'due' | 'due_plan'>, outlook?: DueInfo['outlook']): DueInfo | undefined {
+  if (!p.due) return undefined;
+  return { day: p.due, ...(p.due_plan ? { plan: p.due_plan } : {}), ...(outlook ? { outlook } : {}) };
 }
 
 /** The days the recorded time is read over, today the last (the engine takes 400 at most). */
 export const RECORDED_DAYS = 365;
 
 /**
- * The paths that plan or note hours or have recorded time, in the engine's order, each with its bar and its forecast
- * where there is one.
+ * The paths that plan or note hours, have recorded time or a day they are aimed at, in the engine's order, each with its
+ * bar and its forecast where there is one.
  */
 export function timeRows(paths: readonly PathEntry[], history: LearnHistory | null, recorded: TimeByPath | null = null): TimeRow[] {
   const times = new Map((recorded?.paths ?? []).map((r) => [r.id, r] as const));
-  const forecasts = new Map((history?.paths ?? []).map((p) => [p.id, p.forecast_weeks] as const));
+  const series = new Map((history?.paths ?? []).map((p) => [p.id, p] as const));
   return paths.flatMap((p) => {
     const hours = p.hours;
     const time = times.get(p.id);
-    if (!hours && !time) return [];
+    const due = dueOf(p, series.get(p.id)?.due_outlook);
+    if (!hours && !time && !due) return [];
     const plan = hours?.planned_max ?? 0;
     const done = hours?.done ?? 0;
     const share = plan > 0 ? Math.min(1, done / plan) : done > 0 ? 1 : 0;
     const over = Math.max(0, round2(done - plan));
-    const forecast = forecasts.get(p.id);
+    const forecast = series.get(p.id)?.forecast_weeks;
     return [
       {
         id: p.id,
@@ -53,6 +69,7 @@ export function timeRows(paths: readonly PathEntry[], history: LearnHistory | nu
         share,
         over: plan > 0 ? over : 0,
         ...(forecast ? { forecast } : {}),
+        ...(due ? { due } : {}),
       },
     ];
   });

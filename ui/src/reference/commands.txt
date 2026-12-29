@@ -217,6 +217,8 @@ commands:
   note-new <area> --title=<text> [--tags=a,b] [--slug=<slug>] [--dry-run]
                                           make a note, a reference work of the area (spanning areas: ALL); never
                                           overwrites
+  notes-index [area] [--dry-run]          write the table of an area's notes (ROADMAP/nachschlagewerke/README.md),
+                                          of every area without one; a README.md of your own is never overwritten
   reports [area] [--kind=report|reference] [--tag=<tag>] [--search=<words>] [--format=json]
                                           the reports (ROADMAP/reports) and reference works (ROADMAP/nachschlagewerke),
                                           by area, newest first: id, day, kind, title (tasks.reports)

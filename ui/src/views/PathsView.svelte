@@ -19,7 +19,8 @@
   import PointLinks from './PointLinks.svelte';
   import Lazy from './Lazy.svelte';
   import { askFor, type RecordingAsk } from '../lib/recordingAsk';
-  import { learnTimeText, pointHours } from '../lib/learnTimeTexts';
+  import { dayIn, dueNotes, learnTimeText, pointHours } from '../lib/learnTimeTexts';
+  import { dueOf } from '../lib/learnTime';
   import PathSessions from './PathSessions.svelte';
   import LearnScopeNote from './LearnScopeNote.svelte';
   import { scopeOf } from '../lib/learnScope';
@@ -884,6 +885,13 @@
               <AssetImg {images} file={doc.path.cover} alt={t('image.cover_of', { title: doc.path.title })} missing={t('image.missing')} onopen={view} />
             </div>
           {/if}
+          {#if app.can('path_due') && doc.path.due}
+            {@const due = dueOf(doc.path)!}
+            {@const said = dueNotes(app.lang, due)}
+            <p class="due-day" class:past={said.past} data-path-due>
+              {[learnTimeText(app.lang, 'learntime.due', { day: dayIn(app.lang, due.day) }), ...said.notes].join(' · ')}
+            </p>
+          {/if}
           {#if doc.path.summary}<p class="summary">{markHidden(doc.path.summary)}</p>{/if}
           {#if proseBlocks.length > 0}
             <div class="prose path-text" data-path-text><Blocks blocks={proseBlocks} headingBase={2} images={imageSource} onrecording={play} /></div>
@@ -1565,9 +1573,13 @@
   .problems,
   .conflict,
   .summary,
+  .due-day,
   .level,
   .reward {
     margin: 0;
+  }
+  .due-day.past {
+    color: var(--warn);
   }
   .xp {
     height: 0.45rem;

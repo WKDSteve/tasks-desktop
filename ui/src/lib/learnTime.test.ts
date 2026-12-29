@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LearnHistory, PathEntry, TimeByPath } from './contract';
-import { forecastWeeks, otherRecorded, rowProjects, span, timeRows } from './learnTime';
-import { isLearnTimeKey, learnTimeText } from './learnTimeTexts';
+import { dueOf, forecastWeeks, otherRecorded, rowProjects, span, timeRows } from './learnTime';
+import { dayIn, dueNotes, isLearnTimeKey, learnTimeText } from './learnTimeTexts';
 
 const hours = (planned_min: number, planned_max: number, done: number) => ({
   planned_min,
@@ -48,6 +48,36 @@ describe('the learning time', () => {
     const rows = timeRows([entry('a/half', { hours: hours(8, 10, 10.333) })], history);
     expect(rows[0]!.forecast).toEqual({ hours_min: 1.2, hours_max: 2.6 });
     expect(rows[0]!.over).toBe(0.33);
+  });
+
+  it('lists a path for its target day alone, with what the engine says of it', () => {
+    const history = { paths: [{ id: 'a/dex', due_outlook: 'late' }] } as unknown as LearnHistory;
+    const rows = timeRows([entry('a/dex', { due: '2027-01-05', due_plan: { in_days: 14, weekly_min: 7, weekly_max: 8 } }), entry('a/none')], history);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.due).toEqual({ day: '2027-01-05', plan: { in_days: 14, weekly_min: 7, weekly_max: 8 }, outlook: 'late' });
+    expect(dueOf({})).toBeUndefined();
+  });
+
+  it('says the days left, the hours a week and the pace, each only when the engine does', () => {
+    const say = (in_days: number, weekly?: [number, number], outlook?: 'in_time' | 'tight' | 'late') =>
+      dueNotes('en', { day: '2027-01-05', plan: { in_days, ...(weekly ? { weekly_min: weekly[0], weekly_max: weekly[1] } : {}) }, ...(outlook ? { outlook } : {}) });
+    expect(say(14, [7, 8])).toEqual({ past: false, slow: false, notes: ['in 14 days', '7–8 h a week needed'] });
+    expect(say(14, [7, 7], 'late')).toEqual({ past: false, slow: true, notes: ['in 14 days', '7 h a week needed', 'the pace of the last four weeks is not enough'] });
+    expect(say(14, [7, 7], 'in_time').slow).toBe(false);
+    // less than a week: the whole rest, not a figure per week
+    expect(say(6, [5, 5]).notes).toEqual(['in 6 days', '5 h left until then']);
+    expect(say(7, [5, 5]).notes).toEqual(['in 7 days', '5 h a week needed']);
+    expect(say(0, [5, 5]).notes[0]).toBe('today');
+    expect(say(1, [5, 5]).notes[0]).toBe('in 1 day');
+    // no hours planned is said, never 0; nothing left is no question of pace
+    expect(say(14).notes).toEqual(['in 14 days', 'no hours planned, so no hours a week']);
+    expect(say(14, [0, 0], 'late')).toEqual({ past: false, slow: false, notes: ['in 14 days', 'no planned hours left'] });
+    expect(say(-1)).toEqual({ past: true, slow: false, notes: ['passed 1 day ago'] });
+    expect(say(-3).notes).toEqual(['passed 3 days ago']);
+    // a finished path has its day and nothing else
+    expect(dueNotes('en', { day: '2027-01-05' }).notes).toEqual([]);
+    expect(dayIn('de', '2027-01-05')).toBe('05.01.2027');
+    expect(dayIn('en', 'soon')).toBe('soon');
   });
 
   it('says the weeks as whole weeks up, the hours first, else the points; none without a forecast', () => {

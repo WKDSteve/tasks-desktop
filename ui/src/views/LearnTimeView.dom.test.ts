@@ -87,6 +87,24 @@ describe('LearnTimeView', () => {
     expect(m.hub.learnQueries).toEqual([['learn_history', { step: 'week' }]]);
   });
 
+  it('shows the target day with the hours a week and the pace, in a column of its own', async () => {
+    const lua = { ...LUA, due: '2027-01-05', due_plan: { in_days: 14, weekly_min: 1.5, weekly_max: 2.5 } };
+    const bare = { ...BARE, due: '2026-12-01', due_plan: { in_days: -21 } };
+    const { page } = await show([lua, SHELL, bare], true, (m) => {
+      (m.hub.learnDocs.learn_history as unknown as { paths: object[] }).paths[0] = { id: 'lib/lua', area: 'lib', first: '2026-10-01', levels: [], rewards: [], due_outlook: 'late' };
+    });
+    const due = (id: string) => row(page, id).querySelector('[data-due]')!;
+    expect(due('lib/lua').textContent?.replace(/\s+/g, ' ').trim()).toBe('Jan 5, 2027 in 14 days 1.5–2.5 h a week needed the pace of the last four weeks is not enough');
+    expect(due('lib/lua').querySelectorAll('.behind')).toHaveLength(3);
+    expect(due('ops/shell').textContent?.trim()).toBe('–');
+    expect(due('ops/bare').textContent).toContain('passed 21 days ago');
+  });
+
+  it('has no column for the target day when no path has one', async () => {
+    const { page } = await show();
+    expect(page.querySelector('[data-due]')).toBeNull();
+  });
+
   const sum = (minutes: number, more: object = {}) => ({ minutes, days: 0, count: minutes > 0 ? 1 : 0, ...more });
   const RECORDED = {
     paths: [

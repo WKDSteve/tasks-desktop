@@ -13,6 +13,7 @@ const ENTRY = {
   links: ['https://www.lua.org'],
   icon: { kind: 'emoji' as const, value: '🌙' },
   cover: 'assets/cover.png',
+  due: '2027-01-05',
 };
 
 describe('headForm', () => {
@@ -28,11 +29,12 @@ describe('headForm', () => {
       links: 'https://www.lua.org',
       icon: '🌙',
       cover: 'assets/cover.png',
+      due: '2027-01-05',
     });
   });
 
   it('reads a path without a head field as empty, and a status that is none (or done) as planning', () => {
-    expect(headForm({ title: 'T', areas: [] })).toEqual({ title: 'T', status: 'planning', project: '', plan: '', phase: '', areas: '', tags: '', links: '', icon: '', cover: '' });
+    expect(headForm({ title: 'T', areas: [] })).toEqual({ title: 'T', status: 'planning', project: '', plan: '', phase: '', areas: '', tags: '', links: '', icon: '', cover: '', due: '' });
     expect(headForm({ title: 'T', areas: [], status: 'done' }).status).toBe('planning');
   });
 
@@ -43,6 +45,11 @@ describe('headForm', () => {
 
 describe('headOp', () => {
   const before = headForm(ENTRY);
+
+  it('sends another target day, and null for an emptied one', () => {
+    expect(headOp('lib/lua', 'e1', before, { ...before, due: '2027-02-01' })).toMatchObject({ op: 'path_set', patch: { due: '2027-02-01' } });
+    expect(headOp('lib/lua', 'e1', before, { ...before, due: '' })).toMatchObject({ patch: { due: null } });
+  });
 
   it('sends the plan and the stage it changed, and removes an emptied one', () => {
     const inPlan = headForm({ ...ENTRY, plan: 'lib/app', phase: 'lernen' });

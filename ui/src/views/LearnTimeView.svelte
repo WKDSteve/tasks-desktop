@@ -4,12 +4,13 @@
   // the weeks until done at the pace of the last four weeks. Every figure is the engine's (`PathEntry.hours`,
   // capability `path_hours`; `forecast_weeks` of `tasks.learn_history`; WEB-13). Beside them, with an engine that counts
   // it (capability `time_by_path`), the time recorded in the calendars: work, private study and their sum, never mixed
-  // with the hours done. A row unfolds the sessions of its path (`tasks.path` `schedule`), read when first unfolded.
+  // with the hours done. With an engine that knows the day a path is aimed at (capability `path_due`) a column says it, the
+  // hours a week it takes until then and whether the pace is enough. A row unfolds the sessions of its path (`tasks.path` `schedule`), read when first unfolded.
   // Read only.
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
-  import { hoursIn, hoursNumber, isLearnTimeKey, learnTimeText, type LearnTimeKey } from '../lib/learnTimeTexts';
+  import { dayIn, dueNotes, hoursIn, hoursNumber, isLearnTimeKey, learnTimeText, type LearnTimeKey } from '../lib/learnTimeTexts';
   import type { LearnHistory, PathDocument, Paths, TimeByPath, TimeByPathSum } from '../lib/contract';
   import Info from 'appkit-ui/Info.svelte';
   import PathSessions from './PathSessions.svelte';
@@ -18,7 +19,7 @@
   import ItemIcon from './ItemIcon.svelte';
   import { shownIcon } from '../lib/icons';
   import { markHidden } from '../lib/text';
-  import { addDays, parseDate } from '../lib/calendar';
+  import { addDays } from '../lib/calendar';
   import { hoursText } from '../lib/timeEntries';
   import { forecastWeeks, otherRecorded, RECORDED_DAYS, rowProjects, timeRows, type TimeRow } from '../lib/learnTime';
 
@@ -77,6 +78,8 @@
   // The paths of the areas the area filter of the page shows (lib/learnScope.ts); a forecast is per path.
   const scope = $derived(scopeOf(app));
   const rows = $derived(doc ? timeRows(scope.keep(doc.items), history, recorded) : []);
+  // the column of the target days is there when a path has one
+  const withDue = $derived(rows.some((r) => r.due));
   const hiddenByScope = $derived(rows.length === 0 && scope.active && doc !== null && timeRows(doc.items, history, recorded).length > 0);
   const others = $derived(doc ? otherRecorded(doc.items, recorded, scope.has) : []);
   const recordedGaps = $derived(recorded !== null && recorded.problems.length + recorded.incomplete.length > 0);
@@ -120,11 +123,7 @@
   const plain = (n: number): string => hoursNumber(app.lang, n);
   const h = (n: number): string => hoursIn(app.lang, n);
   const hSpan = (min: number, max: number): string => hoursIn(app.lang, min, max);
-  const day = $derived(new Intl.DateTimeFormat(app.lang === 'de' ? 'de-DE' : 'en-US', { dateStyle: 'medium', timeZone: 'UTC' }));
-  const dayText = (text: string): string => {
-    const date = parseDate(text);
-    return date ? day.format(date) : text;
-  };
+  const dayText = (text: string): string => dayIn(app.lang, text);
   /** Recorded time as `1:45 h`, the whole days beside it (they are no hours); a dash when nothing is recorded. */
   function recordedText(sum: TimeByPathSum | undefined): string {
     if (!sum || sum.count === 0) return '–';
@@ -214,6 +213,7 @@
               <th scope="col" class="num">{t('learntime.col.left')}</th>
               <th scope="col">{t('learntime.col.bar')}</th>
               <th scope="col">{t('learntime.col.forecast')}</th>
+              {#if withDue}<th scope="col">{t('learntime.col.due')}</th>{/if}
             </tr>
           </thead>
           <tbody>
@@ -259,11 +259,19 @@
                 <td data-label={t('learntime.col.forecast')}>
                   {#if w}{w}{:else}<span class="sub" title={t('learntime.no_pace_hint')}>{t('learntime.no_pace')}</span>{/if}
                 </td>
+                {#if withDue}
+                  <td data-label={t('learntime.col.due')} data-due>
+                    {#if row.due}
+                      {@const due = dueNotes(app.lang, row.due)}
+                      {dayText(row.due.day)}{#each due.notes as note (note)}{' '}<span class="sub note" class:behind={due.past || due.slow}>{note}</span>{/each}
+                    {:else}–{/if}
+                  </td>
+                {/if}
               </tr>
               {#if isOpen}
                 {@const s = sessions.get(row.id)}
                 <tr class="sessions-row" id="learntime-sessions-{row.id}">
-                  <td colspan={recorded ? 9 : 6}>
+                  <td colspan={(recorded ? 9 : 6) + (withDue ? 1 : 0)}>
                     {#if !s || s.state === 'reading'}
                       <p class="sub" role="status">{t('learntime.sessions_reading')}</p>
                     {:else if s.state === 'failed'}
@@ -365,9 +373,12 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .num .note {
+  .note {
     display: block;
     font-size: 0.85em;
+  }
+  .behind {
+    color: var(--warn);
   }
   .others ul {
     margin: 0.25rem 0 0;

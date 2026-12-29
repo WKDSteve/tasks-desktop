@@ -508,6 +508,8 @@ export interface HeadForm {
   icon: string;
   /** A picture below `assets/`, or empty. */
   cover: string;
+  /** The day the path is aimed at (capability `path_due`), `YYYY-MM-DD`, or empty. */
+  due: string;
 }
 
 export type PathStatus = 'planning' | 'doing' | 'parked';
@@ -515,7 +517,7 @@ export type PathStatus = 'planning' | 'doing' | 'parked';
 export const PATH_STATUSES: readonly PathStatus[] = ['planning', 'doing', 'parked'];
 
 /** The head of path `entry` as the form starts from it (what the engine read). */
-export function headForm(entry: Pick<PathEntry, 'title' | 'status' | 'project' | 'plan' | 'phase' | 'areas' | 'tags' | 'links' | 'icon' | 'cover'>): HeadForm {
+export function headForm(entry: Pick<PathEntry, 'title' | 'status' | 'project' | 'plan' | 'phase' | 'areas' | 'tags' | 'links' | 'icon' | 'cover' | 'due'>): HeadForm {
   return {
     title: entry.title,
     status: entry.status === 'doing' || entry.status === 'parked' ? entry.status : 'planning',
@@ -527,6 +529,7 @@ export function headForm(entry: Pick<PathEntry, 'title' | 'status' | 'project' |
     links: (entry.links ?? []).join(', '),
     icon: entry.icon?.value ?? '',
     cover: entry.cover ?? '',
+    due: entry.due ?? '',
   };
 }
 
@@ -570,6 +573,7 @@ export function headOp(
   if (icon !== before.icon) patch['icon'] = icon === '' ? null : icon;
   const cover = form.cover.trim();
   if (cover !== before.cover) patch['cover'] = cover === '' ? null : cover;
+  if (form.due !== before.due) patch['due'] = form.due === '' ? null : form.due;
   if (Object.keys(patch).length === 0) return null;
   return { op: 'path_set', id, patch, ...match(etag) };
 }
