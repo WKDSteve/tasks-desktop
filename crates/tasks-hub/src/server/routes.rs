@@ -4851,7 +4851,7 @@ pub(super) fn device_op_fields(op: &str) -> &'static [&'static str] {
         "contact_set" => &["op", "id", "patch", "if_match"],
         // A task moved in the working order of its area (`device_reorder`).
         "reorder" => &["op", "id", "before", "after", "basis", "area", "if_match"],
-        // An answer picked for a decision of a session (`device_choice`): no `follow`, the title of a task.
+        // An answer to a decision of a session (`device_choice`): no `follow`, the title of a task.
         "decision_answer" => &["op", "id", "choice", "if_match"],
         // Work begun or ended on the phone (`device_time`): the times of an entry of the type `work`, nothing else.
         "time_add" => &["op", "area", "date", "entry"],
@@ -5013,9 +5013,25 @@ fn device_time(name: &str, map: &serde_json::Map<String, serde_json::Value>) -> 
         })
 }
 
-/// A `decision_answer` of a phone: exactly one of "as the session chose" (`{"ok": true}`) and one of the options that are
-/// there (`{"option": n}`; the engine refuses one that is not). No `other` and no `text`: a phone writes no words of its
-/// own into a decision. `if_match` is the version it read.
+/// The longest answer of a phone in its own words, in characters (the engine's `decisions.LIMITS.answer`).
+const DEVICE_ANSWER_MAX: usize = 2000;
+
+/// The own words of a phone as the answer to a decision (`{"other": "<text>"}`): not empty once trimmed, no longer than
+/// [`DEVICE_ANSWER_MAX`], no control character but a line break or a tab. The engine trims it and looks once more (also at
+/// a line that would read as a heading or a checkbox of the file).
+fn device_words(text: &str) -> bool {
+    let text = text.trim();
+    !text.is_empty()
+        && text.chars().count() <= DEVICE_ANSWER_MAX
+        && !text
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t')
+}
+
+/// A `decision_answer` of a phone: exactly one of "as the session chose" (`{"ok": true}`), one of the options that are
+/// there (`{"option": n}`; the engine refuses one that is not) and an answer in its own words (`{"other": text}`,
+/// [`device_words`]; allowed by Stefan 2026-12-29, told as [`crate::app::DECISION_OTHER`]). No `text` beside an option.
+/// `if_match` is the version it read.
 fn device_choice(map: &serde_json::Map<String, serde_json::Value>) -> bool {
     let Some(choice) = map.get("choice").and_then(serde_json::Value::as_object) else {
         return false;
@@ -5027,7 +5043,11 @@ fn device_choice(map: &serde_json::Map<String, serde_json::Value>) -> bool {
             || choice
                 .get("option")
                 .and_then(serde_json::Value::as_u64)
-                .is_some_and(|n| n >= 1))
+                .is_some_and(|n| n >= 1)
+            || choice
+                .get("other")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(device_words))
 }
 
 /// The entry of a `meeting_capture` of a phone: a line of text (`text`, `task`, `decision`, `question`; its text and a
@@ -5724,14 +5744,27 @@ mod phone_order_and_decision_ops {
     }
 
     #[test]
-    fn a_phone_picks_an_answer_that_is_there_and_writes_no_words() {
+    fn a_phone_picks_an_answer_that_is_there_or_writes_one_text_of_its_own() {
         assert_eq!(device_op_level("decision_answer"), Some(Level::Change));
         let of = |choice: Value| json!({ "op": "decision_answer", "id": "a/dec/x", "choice": choice, "if_match": "e" });
-        for good in [json!({ "ok": true }), json!({ "option": 2 })] {
+        for good in [
+            json!({ "ok": true }),
+            json!({ "option": 2 }),
+            json!({ "other": "my own words" }),
+            json!({ "other": "two\nlines" }),
+            json!({ "other": "\u{e4}".repeat(2000) }),
+        ] {
             assert!(device_op_shape(&of(good.clone())), "{good}");
         }
         for bad in [
-            json!({ "other": "my own words" }),
+            json!({ "other": "" }),
+            json!({ "other": " \n " }),
+            json!({ "other": "a".repeat(2001) }),
+            json!({ "other": "a\u{1b}[31m" }),
+            json!({ "other": "a\u{85}b" }),
+            json!({ "other": 1 }),
+            json!({ "other": "mine", "option": 1 }),
+            json!({ "other": "mine", "text": "and why" }),
             json!({ "option": 1, "text": "and why" }),
             json!({ "ok": true, "option": 1 }),
             json!({ "ok": false }),

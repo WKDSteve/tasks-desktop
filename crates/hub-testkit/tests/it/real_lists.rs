@@ -762,14 +762,25 @@ async fn a_phone_reads_and_answers_decisions_and_moves_a_task_in_the_working_ord
         .call(stranger, "POST", "/api/tasks/ops", &body.to_string())
         .await;
     assert_eq!(status, 401, "without a pairing: {doc}");
+    for refused in [
+        json!({ "other": "a".repeat(2001) }),
+        json!({ "other": "  " }),
+    ] {
+        let (status, doc) = rig.phone_op(answer(&id, refused, &first)).await;
+        assert_eq!(
+            (status, &doc["error"]["code"]),
+            (403, &json!("not_for_devices")),
+            "no words of an answer: {doc}"
+        );
+    }
     let (status, doc) = rig
-        .phone_op(answer(&id, json!({ "other": "my own way" }), &first))
+        .phone_op(answer(&private, json!({ "other": "my own way" }), &first))
         .await;
-    assert_eq!(
-        (status, &doc["error"]["code"]),
-        (403, &json!("not_for_devices")),
-        "free text: {doc}"
-    );
+    assert_eq!(status, 404, "own words for a private area: {doc}");
+    let (_, doc) = rig
+        .phone_op(answer(&id, json!({ "other": "# A heading" }), &first))
+        .await;
+    assert_eq!(code(&doc), json!("invalid_argument"), "{doc}");
     let (status, doc) = rig
         .phone_op(answer(&private, json!({ "ok": true }), &first))
         .await;
@@ -804,6 +815,32 @@ async fn a_phone_reads_and_answers_decisions_and_moves_a_task_in_the_working_ord
     );
     let (_, doc) = rig.phone_get("/api/tasks/decisions").await;
     assert_eq!(doc["items"][0]["status"], "ok", "{doc}");
+    let third = doc["items"][0]["etag"].as_str().unwrap().to_owned();
+    let (status, doc) = rig
+        .phone_op(answer(
+            &id,
+            json!({ "other": "  Neither, wait for the new kit.\nThen left. " }),
+            &third,
+        ))
+        .await;
+    assert_eq!(
+        (status, &doc["results"][0]["ok"]),
+        (200, &json!(true)),
+        "own words: {doc}"
+    );
+    let text = std::fs::read_to_string(
+        vault
+            .join("lib.nvim/ROADMAP/decisions")
+            .join("2026-12-27_which-way.md"),
+    )
+    .unwrap()
+    .replace("\r\n", "\n");
+    assert!(
+        text.contains("Neither, wait for the new kit.\nThen left.")
+            && text.contains("status: other")
+            && !text.contains("[x]"),
+        "the answer stands in the file as the PC writes it: {text}"
+    );
 
     // -- the working order
     for title in ["Order one", "Order two"] {

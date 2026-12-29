@@ -209,7 +209,7 @@ async fn engine_state(file: &FileConfig, env: &Env, areas: AreaCheck) -> EngineS
             status: HubStatus {
                 engine_ready: true,
                 problem: None,
-                capabilities: info.capabilities,
+                capabilities: told(info.capabilities),
             },
             engine: Some(Arc::new(engine)),
             refusing: None,
@@ -225,6 +225,18 @@ async fn engine_state(file: &FileConfig, env: &Env, areas: AreaCheck) -> EngineS
         },
         Err(problem) => failed(problem.code(), problem.to_string()),
     }
+}
+
+/// The hub takes an answer to a decision in a phone's own words (`server::routes::device_choice`); a phone offers the
+/// field only where `hello` says so, since a hub of before refuses it.
+pub(crate) const DECISION_OTHER: &str = "decision_other";
+
+/// What `hello` tells the pages: what the engine can, and what this hub allows a phone with it.
+fn told(mut capabilities: Vec<String>) -> Vec<String> {
+    if capabilities.iter().any(|c| c == "decisions") {
+        capabilities.push(DECISION_OTHER.to_owned());
+    }
+    capabilities
 }
 
 /// `state`, or on a server the refusal of its vault when an area of it is not released (`crate::released`).
@@ -1948,6 +1960,16 @@ fn scheduler_of(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn own_words_for_a_decision_are_told_only_with_an_engine_that_keeps_decisions() {
+        let of = |c: &[&str]| super::told(c.iter().map(|c| (*c).to_owned()).collect());
+        assert_eq!(
+            of(&["snapshot", "decisions"]),
+            ["snapshot", "decisions", super::DECISION_OTHER]
+        );
+        assert_eq!(of(&["snapshot"]), ["snapshot"]);
+    }
+
     #[test]
     fn only_the_hubs_own_link_is_opened() {
         assert!(super::is_own_link(

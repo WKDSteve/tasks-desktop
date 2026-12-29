@@ -1737,7 +1737,10 @@ Allowed 2026-12-27. A paired phone (route released at `read`) reads the decision
 (`device_cut::decisions`): the question, the options and why as the session wrote them, never who made it (`by`), the
 machine (`host`), the file or the references; `task` and `follow` only of released areas; the counts over the released
 areas alone. Asking for another area is `404`. At `change` it answers one (`decision_answer` of `ops`) with exactly one
-of `{"ok": true}` or `{"option": n}` and `if_match` (`device_choice`): no free text (`other`, `text`) and no `follow`,
+of `{"ok": true}`, `{"option": n}` or `{"other": "<text>"}` and `if_match` (`device_choice`). The own words are allowed
+since 2026-12-29 (Stefan) and told as `decision_other` in `hello`: not empty once trimmed, at most 2000 characters, no
+control character but a line break or a tab; the engine looks at the text once more and refuses a line that would read as
+a heading, a checkbox or a fence of the file. No `text` beside an option and no `follow`,
 refused by the hub, not only by the page; an option that is not there and an old version are the engine's
 `invalid_argument` and `conflict`. An answer that differs from what the session chose leaves a follow-up in the same
 way as on the PC (a note on the task it names, else a new task, in the engine's own words). The answer can be picked

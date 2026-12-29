@@ -559,3 +559,33 @@ test('work begun and ended on the phone is one entry of the day in the vault', a
     if (!present) removeFile(file);
   }
 });
+
+// "Something else" of the phone page against this hub: the field is there because `hello` names `decision_other`, and
+// the sentence stands in the file of the decision as the PC writes it.
+test('a decision is answered on the phone in own words', async ({ page }) => {
+  const problems = watchConsole(page);
+  const { vault, config } = state();
+  const folder = join(vault, 'lib.nvim', 'ROADMAP', 'decisions');
+  const file = join(folder, '2026-12-27_e2e-own-words.md');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(
+    file,
+    '---\ntitle: Which grid\ndecided: 2026-12-27T10:00:00+01:00\nby: a-session\nchosen: 1\nweight: important\nreversible: true\nstatus: open\n---\n\n## Kontext\n\nShorter.\n\n## Offene Fragen\n\n### Which grid? [q1]\n\n- [ ] Two columns\n- [ ] Three columns\n',
+  );
+  try {
+    await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
+    await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
+    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await page.getByTestId('open-decisions').click();
+    const card = page.getByTestId('decision').filter({ hasText: 'Which grid' });
+    await expect(card).toBeVisible();
+    await card.getByRole('button', { name: 'Something else', exact: true }).click();
+    await card.locator('#decision-own').fill('One column, the table is narrow.');
+    await card.locator('form button[type="submit"]').click();
+    await expect.poll(() => readFileSync(file, 'utf8')).toContain('One column, the table is narrow.');
+    expect(readFileSync(file, 'utf8')).toMatch(/^status: other$/m);
+    expect(problems).toEqual([]);
+  } finally {
+    removeFile(file);
+  }
+});
