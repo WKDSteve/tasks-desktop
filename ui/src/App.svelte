@@ -41,9 +41,7 @@
   import { areaOf, railOf, tabsOf, type AreaId } from './lib/shellAreas';
   import { viewMenu } from 'appkit-ui/viewTabMenu';
   import { viewFacts, VIEW_GROUPS } from './lib/viewTabMenu';
-  import MarkerRefused from './views/MarkerRefused.svelte';
   import { MARKER_PROBLEM } from './lib/marker';
-  import SetupCard from './views/SetupCard.svelte';
   import HubNotice from './views/HubNotice.svelte';
   import VaultSyncNotice from './views/VaultSyncNotice.svelte';
   import Toast from './views/Toast.svelte';
@@ -950,8 +948,8 @@
           <h1>{t(`setup.${setupKey}.title` as Key)}</h1>
           <p>{t(`setup.${setupKey}.body` as Key)}</p>
           <p class="muted">{t('state.unavailable.body')} <code translate="no">{app.problem ?? '?'}</code></p>
-          {#if app.problem === MARKER_PROBLEM}<MarkerRefused {app} />{/if}
-          <SetupCard {app} />
+          <Lazy {app} words={false} when={app.problem === MARKER_PROBLEM} load={() => import('./views/MarkerRefused.svelte')} />
+          <Lazy {app} words={false} load={() => import('./views/SetupCard.svelte')} />
         </section>
       {:else}
         {#if app.readOnly}
@@ -1037,7 +1035,7 @@
           <Lazy {app} load={() => import('./views/BriefView.svelte')} />
         {:else if app.view === 'machines'}
           <Lazy {app} load={() => import('./views/MachinesView.svelte')} />
-        {:else if app.view === 'repostatus'}
+        {:else if !__WEB_PAGE__ && app.view === 'repostatus'}
           <Lazy {app} load={() => import('./views/RepoStatusView.svelte')} />
         {:else if app.view === 'paths'}
           <Lazy {app} load={() => import('./views/PathsView.svelte')} />
@@ -1138,6 +1136,7 @@
 <Lazy {app} when={app.about.state !== 'closed'} load={() => import('./views/AboutDialog.svelte')} onfailed={() => app.closeAbout()} />
 <Lazy {app} when={app.versionsOpen} load={() => import('./views/VersionsDialog.svelte')} onfailed={() => (app.versionsOpen = false)} />
 <Lazy {app} when={app.messagesOpen} load={() => import('./views/MessagesDialog.svelte')} onfailed={() => app.closeMessages()} />
+<!-- What only a hub fills (the installation, the reading places, the calendar address, the mail account) is not in the one file of the web page. -->
 <!-- A chunk that did not come takes the dialog's state back: the entry of the menu then loads it again. -->
 <Lazy
   {app}
@@ -1146,13 +1145,15 @@
   extra={{ open: shortcutOpen, onclose: () => (shortcutOpen = false) }}
   onfailed={() => (shortcutOpen = false)}
 />
-<Lazy
-  {app}
-  when={installOpen}
-  load={() => import('./views/InstallDialog.svelte')}
-  extra={{ open: installOpen, onclose: () => (installOpen = false) }}
-  onfailed={() => (installOpen = false)}
-/>
+{#if !__WEB_PAGE__}
+  <Lazy
+    {app}
+    when={installOpen}
+    load={() => import('./views/InstallDialog.svelte')}
+    extra={{ open: installOpen, onclose: () => (installOpen = false) }}
+    onfailed={() => (installOpen = false)}
+  />
+{/if}
 <Lazy
   {app}
   when={app.intentOpen}
@@ -1174,33 +1175,37 @@
   extra={{ open: engineVarsOpen, onclose: () => (engineVarsOpen = false) }}
   onfailed={() => (engineVarsOpen = false)}
 />
-<Lazy
-  {app}
-  when={readingOpen}
-  load={() => import('./views/ReadingDialog.svelte')}
-  extra={{ open: readingOpen, onclose: () => (readingOpen = false) }}
-  onfailed={() => (readingOpen = false)}
-/>
-<Lazy
-  {app}
-  when={calendarAddressOpen}
-  load={() => import('./views/CalendarAddressDialog.svelte')}
-  extra={{ open: calendarAddressOpen, onclose: () => (calendarAddressOpen = false) }}
-  onfailed={() => (calendarAddressOpen = false)}
-/>
+{#if !__WEB_PAGE__}
+  <Lazy
+    {app}
+    when={readingOpen}
+    load={() => import('./views/ReadingDialog.svelte')}
+    extra={{ open: readingOpen, onclose: () => (readingOpen = false) }}
+    onfailed={() => (readingOpen = false)}
+  />
+  <Lazy
+    {app}
+    when={calendarAddressOpen}
+    load={() => import('./views/CalendarAddressDialog.svelte')}
+    extra={{ open: calendarAddressOpen, onclose: () => (calendarAddressOpen = false) }}
+    onfailed={() => (calendarAddressOpen = false)}
+  />
+{/if}
 <Lazy
   {app}
   when={app.timeTypesOpen}
   load={() => import('./views/TimeTypesDialog.svelte')}
   onfailed={() => (app.timeTypesOpen = false)}
 />
-<Lazy
-  {app}
-  when={app.mailAccountOpen}
-  load={() => import('./views/MailAccountDialog.svelte')}
-  extra={{ open: app.mailAccountOpen, onclose: () => (app.mailAccountOpen = false) }}
-  onfailed={() => (app.mailAccountOpen = false)}
-/>
+{#if !__WEB_PAGE__}
+  <Lazy
+    {app}
+    when={app.mailAccountOpen}
+    load={() => import('./views/MailAccountDialog.svelte')}
+    extra={{ open: app.mailAccountOpen, onclose: () => (app.mailAccountOpen = false) }}
+    onfailed={() => (app.mailAccountOpen = false)}
+  />
+{/if}
 <Lazy
   {app}
   when={fromDisk && updateOpen}

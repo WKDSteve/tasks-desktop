@@ -58,6 +58,9 @@ test('the file stays within its budget, and the long texts are not in the script
   expect(html.split('<style>')[1]?.split('</style>')[0]?.length, 'the head has the colours of the start only').toBeLessThan(500);
   // What needs the hub is not carried along: the form that has ai-desktop draw a badge (PathBadgeAsk).
   expect(html.includes('data-badge-prompt'), 'the form to draw a badge is in the page').toBe(false);
+  // And the dialogs a hub alone can open, and the light of the repos (App.svelte).
+  for (const mark of ['data-mail-account-failed', 'data-reading-add', 'data-calendar-address-close', '"repostatus svelte-'])
+    expect(html.includes(mark), `${mark}: a part only a hub fills is in the page`).toBe(false);
 });
 
 test('without DecompressionStream the engine starts, the vault opens and every text is there', async ({ page }) => {
