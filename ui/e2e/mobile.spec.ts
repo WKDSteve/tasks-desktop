@@ -4,6 +4,7 @@ import { devices } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
 import { devicesCommand, origin, pairingLink, removeFile } from './hub';
+import { removeTree, tempDir } from '../web/tmp.mjs';
 
 // The phone page (tasks-mobile, mobile.lock) as this hub serves it under /m/: the real binary, the real engine, the
 // vault of the tests, with the screen and touch of a phone. The page itself is tested in tasks-mobile on a synthetic
@@ -20,6 +21,7 @@ test.use({
 interface State {
   vault: string;
   config: string;
+  token: string;
 }
 
 const state = (): State => JSON.parse(readFileSync(STATE, 'utf8')) as State;
@@ -557,6 +559,85 @@ test('work begun and ended on the phone is one entry of the day in the vault', a
     expect(problems).toEqual([]);
   } finally {
     if (!present) removeFile(file);
+  }
+});
+
+// The calendars of other programs on the phone: only once the person released one on the PC, with the hub cutting what it
+// tells (the page alone is tested in tasks-mobile on a hub of its own), and gone again when it is taken back.
+test('a released calendar stands in the day of the meetings on the phone, and goes when it is taken back', async ({ page }) => {
+  test.slow();
+  const problems = watchConsole(page);
+  const { vault, config, token } = state();
+  const now = new Date();
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const auth = { authorization: `Bearer ${token}` };
+  const tell = async (data: Record<string, unknown>): Promise<{ sources: { id: string; name: string }[] }> => {
+    const r = await page.request.post(`${origin()}/api/tasks/calendars`, { data, headers: auth });
+    expect(r.ok(), await r.text()).toBe(true);
+    return (await r.json()) as { sources: { id: string; name: string }[] };
+  };
+  const dir = tempDir('e2e-phone-calendar');
+  const ics = join(dir, 'team.ics');
+  const stamp = day.replaceAll('-', '');
+  writeFileSync(
+    ics,
+    ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//example//e2e//EN', 'BEGIN:VEVENT', 'UID:e2e-phone@example.org', `DTSTART:${stamp}T093000`, `DTEND:${stamp}T110000`]
+      .concat(['SUMMARY:Fair m005', 'DESCRIPTION:SECRET-m005', 'URL:https://calendar.example.org/event/5', 'END:VEVENT', 'END:VCALENDAR', ''])
+      .join('\r\n'),
+  );
+  // A day of the list opens as a day only when it has a meeting.
+  const meeting = join(vault, 'lib.nvim', 'MEETINGS', 'phone-calendar-m005.md');
+  let id: string | undefined;
+  try {
+    mkdirSync(join(vault, 'lib.nvim', 'MEETINGS'), { recursive: true });
+    writeFileSync(meeting, `---\ntitle: Phone calendar m005\nstatus: planned\ndate: ${day}\ntime: "23:50"\nduration: 5m\n---\n\nA meeting of one phone test.\n`);
+    id = (await tell({ name: 'Team m005', path: ics, icon: 'general' })).sources.find((s) => s.name === 'Team m005')!.id;
+    // The hub holds the meetings for the state of the vault it last read: the phone is paired once it sees the file, asked
+    // with the question of the phone page (today and the 13 days after it), whose answer it holds.
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14);
+    const until = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
+    await expect
+      .poll(async () => (await page.request.get(`${origin()}/api/tasks/meetings?since=${day}&until=${until}&limit=100`, { headers: auth })).text(), { timeout: 20_000 })
+      .toContain('phone-calendar-m005');
+    await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
+    await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
+    // The page asks for the released calendars when the day is opened (its answer is awaited: before it nothing is said).
+    const list = page.getByTestId('meetday-list');
+    const openDay = async (): Promise<void> => {
+      const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/tasks/calendar_released', { timeout: 20_000 });
+      await page.locator(`[data-meeting-day="${day}"]`).first().click({ timeout: 20_000 });
+      await (await answer).finished();
+    };
+    await openDay();
+    await expect(list).toContainText('Phone calendar m005');
+    // Not released: the phone is told nothing of it.
+    await expect(list.locator('[data-foreign]')).toHaveCount(0);
+
+    const reread = async (count: number): Promise<void> => {
+      await page.getByRole('button', { name: '← Meetings' }).click();
+      await openDay();
+      await expect(list.locator('[data-foreign]')).toHaveCount(count);
+    };
+    await tell({ set: id, class: 'devices' });
+    await reread(1);
+    const event = list.locator('[data-foreign]');
+    await expect(event).toContainText('09:30–11:00');
+    await expect(event).toContainText('Fair m005');
+    await expect(event).toContainText('Team m005');
+    await event.locator('summary').click();
+    await expect(event.getByRole('link')).toHaveAttribute('href', 'https://calendar.example.org/event/5');
+    expect(await page.content()).not.toContain('SECRET-m005');
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('SECRET-m005');
+
+    // Taken back: gone from the page and from what the phone kept.
+    await tell({ set: id, class: 'private' });
+    await reread(0);
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('Fair m005');
+    expect(problems).toEqual([]);
+  } finally {
+    if (id) await page.request.post(`${origin()}/api/tasks/calendars`, { data: { remove: id }, headers: auth });
+    removeFile(meeting);
+    removeTree(dir);
   }
 });
 
